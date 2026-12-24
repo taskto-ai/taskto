@@ -412,7 +412,10 @@ async function seed(s, layout) {
 }
 
 async function draft(page) {
-  await page.getByRole('button', { name: /^draft\.md/ }).click()
+  await page
+    .getByRole('list', { name: 'Documents' })
+    .getByRole('button', { name: /^draft\.md/ })
+    .click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await editor(page).fill('unsaved draft')
 }
@@ -681,7 +684,10 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
   await page.getByText('Second workspace', { exact: true }).click()
   await page.waitForURL(`**/w/${other}/home`)
   await nav(page, 'Files & Docs').click()
-  await page.getByRole('button', { name: /^draft\.md/ }).click()
+  await page
+    .getByRole('list', { name: 'Documents' })
+    .getByRole('button', { name: /^draft\.md/ })
+    .click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await editor(page).fill('unsaved draft')
   deliver.release()

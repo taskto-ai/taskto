@@ -47,7 +47,7 @@ export function sourcePath(workspace: number, id: number, folders: FolderPart[] 
   }
 }
 
-function sourceRoute(workspace: number, item?: string): { id: number; folders: FolderPart[] } | null {
+export function sourceRoute(workspace: number, item?: string): { id: number; folders: FolderPart[] } | null {
   const match = /^source:(\d+)(?::([A-Za-z0-9_-]+))?$/.exec(item ?? '')
   if (!match) return null
   try {
@@ -90,7 +90,7 @@ export function FilesPage({ workspace, item, role }: { workspace: number; item?:
       )}
       {error && <Notice tone="warning">{t('files.sourcesError')}</Notice>}
       {!!sources?.length && (
-        <nav className="files-breadcrumbs" aria-label={t('files.places')}>
+        <nav className="files-breadcrumbs files-sources" aria-label={t('files.places')}>
           <Link href={routePath({ workspace, section: 'files' })} aria-current={selected ? undefined : 'page'}>
             {title}
           </Link>

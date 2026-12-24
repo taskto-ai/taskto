@@ -402,7 +402,7 @@ function HeldPage({
         <ErrorBoundary fallback={failed} resetKey={tab.path}>
           {route ? (
             <SectionPage
-              key={`${tab.id}/${route.section}`}
+              key={`${tab.id}/${route.section === 'files' ? 'knowledge' : route.section}`}
               route={route}
               me={me}
               workspace={workspace}

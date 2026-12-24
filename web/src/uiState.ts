@@ -87,7 +87,7 @@ export function forgetDraftsOf(user: number): void {
   }
   forgetOperationsOf(user)
   const kinds = ['builder', 'builder-pane', 'builder-start', 'message', 'note', 'attachments', 'conversation-list']
-  const prefixes = [...kinds, 'desk', 'palette', 'seen'].map((k) => `taskto:${k}:${user}:`)
+  const prefixes = [...kinds, 'desk', 'palette', 'seen', 'viewed'].map((k) => `taskto:${k}:${user}:`)
   try {
     const keys: string[] = []
     for (let i = 0; i < window.localStorage.length; i++) {

@@ -16,6 +16,14 @@ open them in the file viewer, or download, rename or delete them. The same scree
 to connected file sources, when available. A file you want the team to use can be copied
 to a team space after you choose the destination.
 
+My files and the connected sources open beside the list of documents, which stays in place. On a
+phone they take the whole screen, and the link above the title goes back to the list.
+
+On a wide screen, Personal shows **Recent files** while no document is open: up to ten documents and
+whiteboards, by when each was last edited or viewed. Edits come from the space's history. Views are
+kept in this browser only, per person, and are never sent to the server. Files in My files are not
+in this list.
+
 Use **Attach from My files** in an unshared conversation to select an existing file.
 The choice adds a draft chip without making another copy. Sending the message gives
 that conversation's agent read access to the selected version while it remains at

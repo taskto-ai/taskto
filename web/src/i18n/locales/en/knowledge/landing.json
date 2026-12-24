@@ -10,6 +10,10 @@
       "description": "Documents shared in this space.",
       "browse": "Browse all documents",
       "recent": "Recently changed",
+      "recentFiles": "Recent files",
+      "edited": "Edited {time}",
+      "viewed": "Viewed {time}",
+      "noRecentFiles": "No recent files to show.",
       "error": "Could not load recent documents",
       "empty": "No recent document changes to show. Browse all documents to explore this space."
     }

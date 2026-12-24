@@ -27,6 +27,14 @@ for (const viewport of [
         .getByRole('link', { name: 'My files' })
         .click()
       await page.getByRole('heading', { name: 'My files' }).waitFor()
+      const documents = page.getByRole('list', { name: 'Documents' })
+      if (viewport.width > 500) {
+        await documents.getByRole('button', { name: /^wiki\.md/ }).click()
+        await page.getByRole('heading', { name: 'Wiki document' }).waitFor()
+        await page.goBack()
+        await page.getByRole('heading', { name: 'My files' }).waitFor()
+        await documents.waitFor()
+      } else assert.equal(await documents.isVisible(), false)
       await page.getByRole('button', { name: 'Chat uploads', exact: true }).click()
       await page.getByRole('button', { name: '2026-12-06', exact: true }).click()
       await page.getByRole('link', { name: 'budget.md' }).waitFor()
@@ -34,7 +42,11 @@ for (const viewport of [
 
       await open('Files & Docs')
       await page.getByRole('heading', { name: 'Files & Docs', exact: true }).waitFor()
-      await page.getByRole('button', { name: /^wiki\.md/ }).waitFor()
+      await documents.getByRole('button', { name: /^wiki\.md/ }).waitFor()
+      if (viewport.width > 500) {
+        const recent = page.getByRole('region', { name: 'Recent files' })
+        await recent.getByRole('button', { name: /wiki\.md.*Viewed/ }).waitFor()
+      }
       assert.equal(await page.getByRole('button', { name: /^attachments/ }).count(), 0)
 
       await page.goto(`/w/1/knowledge/${encodeURIComponent(`${mine.id}:${attachment}`)}`)

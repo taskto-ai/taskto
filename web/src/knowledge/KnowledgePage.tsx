@@ -1,6 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Doc, ws } from '../api'
 import { SaveDeskFolder } from '../desk/DeskItems'
+import { FilesPage } from '../files/FilesPage'
 import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
 import { canPublishFile, PublishDialog } from '../publish/PublishDialog'
@@ -34,8 +35,10 @@ import { Move } from './Move'
 import { matchNames } from './matchNames'
 import { NewDoc } from './NewDoc'
 import { PersonalPlaces } from './PersonalPlaces'
+import { RecentFiles } from './RecentFiles'
 import { SpaceLanding } from './SpaceLanding'
 import { Upload } from './Upload'
+import { rememberViewed } from './viewed'
 import { boardMatches, Whiteboards, whiteboardsOf } from './Whiteboards'
 import './knowledge.css'
 
@@ -67,15 +70,18 @@ export function KnowledgePage({
   workspace,
   admin = false,
   open: link,
+  files,
 }: {
   workspace: number
   admin?: boolean
   open?: string
+  files?: { item?: string }
 }) {
   const folderLink = link?.startsWith('folder:') ? parseDocumentItem(link.slice(7)) : null
   const target = folderLink ? { space: folderLink.space, path: undefined } : parseDocumentItem(link)
   const { spaces, space: selected, choose } = useSpaces(workspace, target?.space)
-  const space = target?.path || folderLink ? spaces.data?.find((s) => s.id === target?.space) : selected
+  const mine = files && spaces.data?.find((s) => s.kind === 'private')
+  const space = mine ?? (target?.path || folderLink ? spaces.data?.find((s) => s.id === target?.space) : selected)
   const unavailable = (!!target?.path || !!folderLink) && !!spaces.data && !space
   const navigate = useNavigate()
   const base = space ? `${ws(workspace)}/spaces/${space.id}` : null
@@ -109,7 +115,21 @@ export function KnowledgePage({
     !!matches &&
     !!docs.data?.length &&
     !docs.data.some((doc) => (isWhiteboard(doc.path) ? boardMatches(doc, matches) : matches(doc.path)))
-  const showResults = !!query && (!open || resultsInFront)
+  const showResults = !!query && (!(open || files) || resultsInFront)
+  const closeResults = () => {
+    setQuery(null)
+    setResultsInFront(false)
+  }
+  const filesPlace = files ? (files.item ?? '') : null
+  const mineId = mine?.id
+  useLayoutEffect(() => {
+    if (filesPlace === null) return
+    setQuery(null)
+    setResultsInFront(false)
+  }, [filesPlace])
+  useLayoutEffect(() => {
+    if (mineId !== undefined) choose(mineId)
+  }, [mineId, choose])
   const [adding, setAdding] = useState<{ kind: 'new' | 'whiteboard' | 'upload' | 'folder'; folder?: string } | null>(
     null,
   )
@@ -136,7 +156,7 @@ export function KnowledgePage({
   const t = useT()
   const library = t('shell.sections.knowledge')
   const spaceName = space?.kind === 'shared' ? spaceLabel(space) : library
-  usePlaceTitle(open && base && !showResults ? null : spaceName)
+  usePlaceTitle((files || (open && base)) && !showResults ? null : spaceName)
   const guard = useGuard()
   const { ask } = guard
   const chat = useFileChat(workspace, marks.loading || marks.error ? undefined : space?.id, space?.kind !== 'shared')
@@ -190,7 +210,7 @@ export function KnowledgePage({
     setDeleted(null)
     if (spaceId !== undefined && link !== documentItem(spaceId, path)) {
       ownLink.current = documentItem(spaceId, path)
-      navigate(route(spaceId, path), { replace: true })
+      navigate(route(spaceId, path), { replace: !files })
     }
   }
   const openDoc = (path: string, go: () => void) => {
@@ -290,9 +310,14 @@ export function KnowledgePage({
   }, [open, query, deleted, showResults])
 
   const loadingList = (spaces.data === undefined || !!base) && docs.data === undefined && !docs.error && !spaces.error
+  const viewed = !files && space && open && docs.data?.some((d) => d.path === open.path) ? open.path : null
+  const viewedSpace = space?.id
+  useEffect(() => {
+    if (viewed && viewedSpace !== undefined) rememberViewed(workspace, viewedSpace, viewed)
+  }, [workspace, viewedSpace, viewed])
   const empty = docs.data?.length === 0
-  const landing = !!base && !!docs.data?.length && space?.kind === 'shared' && !open && !query && !browsing
-  const listing = !open && !query && !landing
+  const landing = !!base && !!docs.data?.length && space?.kind === 'shared' && !files && !open && !query && !browsing
+  const listing = !files && !open && !query && !landing
   const deletedNotice = base && deleted && deleted.base === base && (
     <div data-deleted tabIndex={-1} className="kb-deleted">
       <Deleted
@@ -321,17 +346,21 @@ export function KnowledgePage({
     <GuardContext.Provider value={pageGuard}>
       <LoadingStatus>
         <div className="kb-frame">
-          <div {...drop.dropProps} className="kb kb-droppable" data-open={open || query || landing ? 'main' : 'list'}>
-            <div className="kb-side" ref={side}>
+          <div
+            {...(files ? {} : drop.dropProps)}
+            className="kb kb-droppable"
+            data-open={files || open || query || landing ? 'main' : 'list'}
+          >
+            <div {...(files ? drop.dropProps : {})} className="kb-side kb-droppable" ref={side}>
               <div className="kb-side-head">
-                <Heading level={open || landing ? 2 : 1} size="title" tabIndex={-1}>
+                <Heading level={files || open || landing ? 2 : 1} size="title" tabIndex={-1}>
                   {spaceName}
                 </Heading>
                 {base && canWrite && (
                   <Menu>
                     <MenuButton
                       label={t('knowledge.newMenuLabel', { space: spaceName })}
-                      variant={editing || open || (listing && empty) ? 'secondary' : 'primary'}
+                      variant={editing || files || open || (listing && empty) ? 'secondary' : 'primary'}
                       size="sm"
                     >
                       {t('knowledge.new')}
@@ -440,7 +469,12 @@ export function KnowledgePage({
               )}
               {spaces.data?.length === 0 && <EmptyState title={t('knowledge.noSpaces')} />}
               {space?.kind === 'private' && spaces.data && (
-                <PersonalPlaces workspace={workspace} spaces={spaces.data} />
+                <PersonalPlaces
+                  workspace={workspace}
+                  spaces={spaces.data}
+                  current={showResults ? undefined : files}
+                  onOpen={closeResults}
+                />
               )}
               {base && docs.data && marks.error && <PrivateNotes marks={marks} />}
               {base && (
@@ -560,13 +594,17 @@ export function KnowledgePage({
                     }}
                     onClose={() => {
                       if (!filter) emptyBox()
-                      setQuery(null)
-                      setResultsInFront(false)
+                      closeResults()
                     }}
                   />
                 </Page>
               )}
-              <Page className="kb-page" hidden={showResults && !asking}>
+              {files && (
+                <div className="kb-files" hidden={showResults && !asking}>
+                  <FilesPage workspace={workspace} item={files.item} role={admin ? 'admin' : undefined} />
+                </div>
+              )}
+              <Page className="kb-page" hidden={!!files || (showResults && !asking)}>
                 {unavailable ? (
                   <EmptyState
                     title={t('knowledge.unavailable')}
@@ -581,7 +619,7 @@ export function KnowledgePage({
                       </>
                     }
                   />
-                ) : personal ? null : base && space && open ? (
+                ) : personal || files ? null : base && space && open ? (
                   <DocView
                     key={`${base}/${open.path}`}
                     base={base}
@@ -641,7 +679,16 @@ export function KnowledgePage({
                     </EmptyState>
                   </div>
                 ) : (
-                  docs.data && <EmptyState icon={<Icon name="file" size={24} />} title={t('knowledge.pick')} />
+                  docs.data &&
+                  space && (
+                    <RecentFiles
+                      key={base}
+                      workspace={workspace}
+                      space={space.id}
+                      docs={docs.data}
+                      onOpen={(path) => openDoc(path, () => show(path))}
+                    />
+                  )
                 )}
               </Page>
             </div>

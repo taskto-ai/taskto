@@ -73,6 +73,15 @@
     min-block-size: 0;
   }
 
+  .kb-files {
+    flex: 1;
+    min-block-size: 0;
+  }
+
+  .kb-files .files-sources {
+    display: none;
+  }
+
   .kb-page {
     flex: 1;
     min-block-size: 0;
@@ -573,6 +582,10 @@
     .kb[data-open="list"] .kb-page {
       block-size: auto;
       overflow: visible;
+    }
+
+    .kb-files .files-sources {
+      display: flex;
     }
 
     .kb-side:has(+ .kb-main .kb-empty) {

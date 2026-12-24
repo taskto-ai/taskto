@@ -650,7 +650,10 @@ scenario(
     // triggers the conflict while the Tabs list is open.
     const [saved] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith(`${desk}/layout`) && r.request().method() === 'PUT'),
-      page.getByRole('button', { name: /^draft\.md/ }).click(),
+      page
+        .getByRole('list', { name: 'Documents' })
+        .getByRole('button', { name: /^draft\.md/ })
+        .click(),
     ])
     assert.equal(saved.status(), 200)
     await page.getByRole('button', { name: 'Edit', exact: true }).click()

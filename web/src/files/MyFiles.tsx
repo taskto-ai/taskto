@@ -13,11 +13,10 @@ import { useDropUpload } from '../knowledge/dropUpload'
 import { useFileChat } from '../knowledge/FileChat'
 import { FileLinks } from '../knowledge/FileLinks'
 import { FolderMove } from '../knowledge/FolderMove'
-import { GuardContext, useGuard } from '../knowledge/guard'
 import { Move } from '../knowledge/Move'
 import { NewDoc } from '../knowledge/NewDoc'
 import { useLoad } from '../load'
-import { documentItem, parseDocumentItem, routePath, useBeforeLeave, useNavigate } from '../router'
+import { documentItem, parseDocumentItem, routePath, useNavigate } from '../router'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
@@ -80,8 +79,6 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
   const space = useMySpace(workspace)
   const base = space.data ? `${ws(workspace)}/spaces/${space.data.id}` : null
   const docs = useDocs(base, 'personal')
-  const guard = useGuard()
-  useBeforeLeave(file ? (go) => guard.ask(go) : null)
   const marks = useAgentPrivate(base, docs.data)
   const fileChat = useFileChat(workspace, marks.loading || marks.error ? undefined : space.data?.id, true)
   const validFolder = isPersonalPath(initialFolder) || initialFolder === chatUploads ? initialFolder : personalRoot
@@ -138,31 +135,29 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
     const path = target.path
     const back = () => navigate(filesFolderPath(workspace, path.slice(0, path.lastIndexOf('/'))))
     return (
-      <GuardContext.Provider value={guard}>
-        <DocView
-          key={path}
-          base={base}
-          path={path}
-          space={t('files.mine.title')}
-          spaceInfo={space.data}
-          workspace={workspace}
-          canWrite
-          shared={false}
-          archived={false}
-          visible
-          admin={admin}
-          editing={false}
-          back="files"
-          takeFocus
-          onBack={back}
-          onOpen={(name) => (isPersonalPath(name) ? openFile(name) : openWikiFile(spaceId, name))}
-          onChanged={docs.reload}
-          onDeleted={() => {
-            docs.reload()
-            back()
-          }}
-        />
-      </GuardContext.Provider>
+      <DocView
+        key={path}
+        base={base}
+        path={path}
+        space={t('files.mine.title')}
+        spaceInfo={space.data}
+        workspace={workspace}
+        canWrite
+        shared={false}
+        archived={false}
+        visible
+        admin={admin}
+        editing={false}
+        back="files"
+        takeFocus
+        onBack={back}
+        onOpen={(name) => (isPersonalPath(name) ? openFile(name) : openWikiFile(spaceId, name))}
+        onChanged={docs.reload}
+        onDeleted={() => {
+          docs.reload()
+          back()
+        }}
+      />
     )
   }
 
