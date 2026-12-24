@@ -324,8 +324,8 @@ test('touch-action: none is set on the signature pad and nowhere else in the app
     }
   }
   walk(join(import.meta.dirname, '..'))
-  expect(found.sort()).toEqual(['apps/SignaturePad.tsx', 'apps/capture.css', 'whiteboard/Whiteboard.css'])
-  const surfaces = { 'apps/capture.css': '.ui-signature-canvas', 'whiteboard/Whiteboard.css': '.wb-stage' }
+  expect(found.sort()).toEqual(['apps/SignaturePad.tsx', 'apps/capture.css'])
+  const surfaces = { 'apps/capture.css': '.ui-signature-canvas' }
   for (const [file, surface] of Object.entries(surfaces)) {
     const css = readFileSync(join(import.meta.dirname, '..', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const selectors = [...css.matchAll(/([^{}]+)\{[^}]*touch-action:\s*none[^}]*\}/g)].map((m) => m[1].trim())

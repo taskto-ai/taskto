@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { api, scenario, setUp, TOUCH_TARGET } from '../support.mjs'
 
-const BOARD = JSON.stringify({ version: 1, shapes: [] })
 const TABLET = { width: 820, height: 1100 }
 
 const coarse = (page) => page.evaluate(() => matchMedia('(pointer: coarse)').matches)
@@ -46,48 +45,6 @@ for (const [path, heading] of [
     { viewport: TABLET, touch: true },
   )
 }
-
-scenario(
-  'on a touch tablet every colour swatch of the whiteboard is a 44px target, and a mouse keeps the 20px swatch',
-  async (s) => {
-    const { page, context, browser, base } = s
-    await setUp(s)
-    const team = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Team' })
-    await api(context, 'PUT', `/api/workspaces/1/spaces/${team.id}/docs/plan.whiteboard.json`, {
-      content_base64: Buffer.from(BOARD).toString('base64'),
-    })
-    const open = async (p) => {
-      await p.goto(`/w/1/knowledge/${encodeURIComponent(`${team.id}:plan.whiteboard.json`)}`)
-      await p.locator('.wb-stage').waitFor()
-    }
-    await open(page)
-    assert.equal(await coarse(page), true)
-    assert.equal((await page.locator('.wb-swatch').count()) > 0, true)
-    assert.deepEqual(await tooSmall(page, '.wb-swatch', true), [])
-    const pressed = page.locator('.wb-swatch[aria-pressed="true"]')
-    assert.equal(await pressed.count(), 1)
-    const next = page.locator('.wb-swatch[aria-pressed="false"]').first()
-    const name = await next.getAttribute('aria-label')
-    await next.click()
-    assert.equal(await page.getByRole('button', { name, exact: true }).getAttribute('aria-pressed'), 'true')
-
-    const mouse = await browser.newContext({
-      baseURL: base,
-      viewport: { width: 1280, height: 900 },
-      storageState: await context.storageState(),
-    })
-    const desk = await mouse.newPage()
-    await open(desk)
-    assert.equal(await coarse(desk), false)
-    const sizes = await desk
-      .locator('.wb-swatch')
-      .evaluateAll((els) => els.map((el) => [el.offsetWidth, el.offsetHeight]))
-    assert.ok(sizes.length > 0)
-    for (const size of sizes) assert.deepEqual(size, [20, 20])
-    await mouse.close()
-  },
-  { viewport: TABLET, touch: true },
-)
 
 for (const [label, viewport, contextOptions] of [
   ['tablet', TABLET, { hasTouch: true }],

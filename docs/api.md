@@ -428,8 +428,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `too_many_streams` | 429 | The caller has `max` event streams open (conversations and live resources count separately): close one first. |
 | `instance_streams_full` | 429 | The server's `max_open_streams` limit is reached: that many live streams (conversations and live resources together, every person's) are open, so a new one is refused until one closes; open streams are never closed by the limit. The per-person `too_many_streams` is checked first and stays. |
 | `instance_turns_busy` | 429 | The server's `max_concurrent_turns` limit is reached: that many agent turns (the built-in agent's and the coding agents', every person's) are running, so a new turn is refused before anything is sent and nothing is recorded; running turns are never stopped. Try again in a moment. |
-| `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown shape type or colour, a property that can't be changed, a malformed shape). |
-| `whiteboard_limit` | 413 | A whiteboard would go over its limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file. |
+| `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown element type, an unknown property in an operation, a value of the wrong kind, an unsafe link, an image). |
+| `whiteboard_outdated` | 400 | The request doesn't say `format` 2, the whiteboard format this server speaks: the page is older or newer than the server. Reload it. |
+| `whiteboard_limit` | 413 | A whiteboard would go over its limits: 5000 elements, 256 KiB of text in all, 20,000 points in one line, 1 MiB for one element, 8 MiB as a file, or [patterns](whiteboard.md#patterns) too costly to draw. |
 | `whiteboard_rate_limited` | 429 | One person sent more than 120 batches of operations in 10 seconds. |
 | `whiteboard_cursor_rate_limited` | 429 | One person sent more than 20 pointer positions in one second. |
 | `live_closed` | 503 | A live stream was asked for while the server is shutting down. |
@@ -3357,7 +3358,9 @@ path after `/whiteboards/`, are session only, and a space the caller can't read 
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}`
 
-Read access. `{"version":1,"shapes":[…],"seq":N,"discarded":M}`: the board as it is now, including
+Read access. The query must be `?format=2`, the format the client can draw (`400 whiteboard_outdated`
+otherwise). `{"version":2,"elements":[…],"appState":{…},"seq":N,"discarded":M}`: the board as it is now (a
+document of the first format is converted), including
 changes not yet saved to the document, and the number of the last batch of operations in it.
 `discarded` is the number of acknowledged batches that were not kept when someone else changed or
 removed the document (the rule is in [whiteboard.md](whiteboard.md#when-someone-else-changes-the-document));
@@ -3367,20 +3370,20 @@ unsaved changes are gone.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/ops`
 
-Write access (`403` for a viewer). `{"ops":[…]}`, 1 to 100 operations in at most 48 KiB, and
-nothing after the object (`400 invalid_json` for trailing data, `413 request_too_large` for a body
+Write access (`403` for a viewer). `{"format":2,"ops":[…]}`, 1 to 500 operations in at most 1 MiB and 32 KiB, and
+nothing after the object (`400 invalid_json` for trailing data or no `format`, `400 whiteboard_outdated` for another one, `413 request_too_large` for a body
 over the cap); replies
 `{"seq":N}`. The batch is all or nothing: if any operation is refused (`400 whiteboard_invalid`,
-`413 whiteboard_limit`) nothing is applied, kept or announced; a batch whose announcement would
-be over the live hub's 64 KiB once encoded (text full of characters JSON escapes) is refused whole
-with `413 request_too_large`. Write access is checked inside the transaction that logs the
+`413 whiteboard_limit`) nothing is applied, kept or announced. Every 16 KiB of a batch count as one
+more batch towards the rate limit. Write access is checked inside the transaction that logs the
 batch, so a person downgraded or removed while their request waited writes nothing.
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/live`
 
 Read access. A [live stream](architecture.md#live-updates) of the board: an `ops` event
 `{"seq":N,"ops":[…]}` for each accepted batch, in `seq` order. Open it first, and when `ready`
-arrives read the snapshot; apply the events whose `seq` is above the snapshot's. A `replaced`
+arrives read the snapshot; apply the events whose `seq` is above the snapshot's. A batch over the
+stream's 64 KiB for one event is announced as `reload` `{"seq":N}`: read the snapshot again. A `replaced`
 event `{"seq":N,"discarded":M}` says that someone else changed the document: the board is
 now the document as they left it, read the snapshot again, and the `M` batches that had not been
 saved are not in it. The stream carries on from `seq` `N`. When the document is removed, or access

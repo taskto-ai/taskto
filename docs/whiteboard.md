@@ -1,10 +1,10 @@
 # Whiteboards
 
-People in a space draw together on a whiteboard (sticky notes, rectangles, ellipses, arrows, text,
-freehand) and see each other's changes live. A whiteboard is a document of the space, so it has the
-space's access, history, export and backups like any other. This page is the server's side; the
-web app draws a board (SVG, pan and zoom, kept live) but its tools are not built yet, and search
-covers a board's text.
+People in a space draw together on a whiteboard and see each other's changes live. A whiteboard is a
+document of the space, so it has the space's access, history, export and backups like any other. The
+canvas is [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT), built into the web app and
+loaded only when a whiteboard is opened. Everything it draws is kept by this server, and nothing it
+does contacts another one ([below](#nothing-leaves-the-server)).
 
 In Files & Docs the web app presents whiteboards as their own kind: the pane of a space has a
 "Whiteboards" group after the search box and before the file tree, listing that space's
@@ -19,40 +19,120 @@ same hide-from-agents mark and lock as a file's.
 
 ## The document
 
-A file whose name ends `.whiteboard.json` (any case), in any folder of a space:
+A file whose name ends `.whiteboard.json` (any case), in any folder of a space. It is Excalidraw's own
+scene, version 2, with one element on each line:
 
 ```json
-{"version":1,"shapes":[{"id":"a1","type":"sticky","x":10,"y":20,"w":120,"h":80,"rotation":0,"text":"Ship it","color":"amber"}]}
+{"type":"excalidraw","version":2,"source":"taskto","elements":[
+{"id":"a1","type":"rectangle","x":10,"y":20,"width":120,"height":80,"strokeColor":"#1c4f9c","index":"a0"}
+],"appState":{"viewBackgroundColor":"#ffffff"},"files":{}}
 ```
 
-- `type` is `sticky`, `rect`, `ellipse`, `arrow`, `text` or `draw`; `points` (each exactly two
-  numbers) only on an `arrow` or a `draw`.
-- `color` is one of the label colour roles (`amber`, `blue`, `green`, `pink`, `teal`, `violet`), never
-  a literal, so every theme applies.
-- Shapes are listed back to front. `id` is 1 to 64 letters, digits, `-` or `_`; coordinates and sizes
-  stay within one million in either direction; a size is never negative.
-- Limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file — measured as the file is kept again,
-  not as it was written (a number written `1e+06` is kept `1000000`), so a board near the limit cannot
-  slip in as fewer bytes and then refuse every edit. A file that breaks them is refused with
-  `413 whiteboard_limit`, and one that has a field this version doesn't know, or is not a board, with
-  `400 whiteboard_invalid`: `internal/knowledge` refuses to write either, and opening a file that became
-  one some other way (a rename) says so.
+So a downloaded whiteboard opens in any Excalidraw, a scene saved by one can be uploaded as a
+whiteboard, and a version in the history differs from the next only in the lines of the elements that
+changed.
+
+- `type` of an element is `rectangle`, `diamond`, `ellipse`, `line`, `arrow`, `freedraw`, `text` or
+  `frame`. Each type has a closed list of properties, each with its own check: numbers in a range,
+  a colour that is only a colour, an id of 1 to 64 letters, digits, `-` or `_`, points of exactly
+  two numbers. Keys are matched exactly, and a `null` is no number.
+- **What isn't on the list is never kept.** Another version of Excalidraw may write a property, an
+  `appState` key or a top-level key this server doesn't know. In a file it is ignored: the board opens
+  without it, and no reply, stream or later save has it. In an operation an unknown property is refused, since
+  only this web app sends them. `customData` is dropped in both. An uploaded file itself stays in the
+  repository as it was uploaded until the board's next save.
+- A `link` starts with `http://`, `https://` or `mailto:` and something after it, has no whitespace or
+  control character and is at most 2048 bytes, so never `javascript:` or `data:`. A stray `%` is fine. The
+  web app has the same rule (`internal/whiteboard/scene/testdata/links.json` is checked by both), and
+  takes only the link off a pasted shape that breaks it.
+- **No images and no embedded pages.** An `image`, `embeddable`, `iframe` or `magicframe` element
+  and any entry in `files` are refused ([images](#images)).
+- `index` is the element's place from back to front: a text that sorts between its neighbours', so
+  moving one element to the front changes that element alone. Elements without good ones get them in
+  the order of the file. Two people can add an element at one place at the same moment, so a live board
+  may have an index twice, with the ids deciding the order; they are made different when the board is next opened, unless it is so
+  close to its limits that longer ones don't fit, and then it stays as it is.
+- `appState` keeps only `viewBackgroundColor`, `gridSize`, `gridStep` and `gridModeEnabled`. A
+  selection, a zoom or a tool is each person's own and is never sent.
+- `version`, `versionNonce` and `updated` are kept because they belong to the format. The server
+  doesn't decide anything by them.
+- Limits: 5000 elements, 256 KiB of text in all, 20,000 points in one line or stroke, 1 MiB for one
+  element, 8 MiB as a file, measured as the file is kept again and not as it was written. They are
+  this wide so that every board of the first format fits: its 64 KiB of text can take six bytes a
+  character in JSON, and a text is stored twice. There is also a limit on [patterns](#patterns). A file that breaks them is refused with
+  `413 whiteboard_limit`, and one that is not a board with `400 whiteboard_invalid`:
+  `internal/knowledge` refuses to write either, and opening a file that became one some other way
+  (a rename) says so.
+
+### Patterns
+
+A hachure, cross-hatch or zigzag fill is drawn line by line, on the main thread of everyone who opens
+the board, so one very large shape with thin lines could freeze it for all. The server estimates the
+work of each fill from the shape's size, its stroke width and, for a line or a stroke, the length and
+number of its points (`internal/whiteboard/scene/fill.go`), and refuses more than 25,000 for an
+element or 100,000 for a board with `413 whiteboard_limit`. A solid rectangle, diamond or ellipse costs nothing. Dashes, dots
+and roughness are cheap at any size and have no limit. The web app works it out the same way
+(`limits.ts`; both check `testdata/fills.json`) and, when a shape is over, gives it a plain fill, or none if
+that is still too much, with a notice. The first format has solid fills only.
+
+### The first format
+
+`{"version":1,"shapes":[…]}`, with sticky notes, rectangles, ellipses, arrows, texts and drawings, is
+still accepted (up to its own limits: 2000 shapes, 64 KiB of text, 1 MiB). The server converts it
+when the board is opened, always to the same elements: a note is a filled rectangle with its text
+bound to it, a drawing is a line through the very points it had, and a label colour becomes that
+hue's light theme colour, which Excalidraw darkens for the dark theme. Opening a board writes
+nothing. The document becomes version 2 with the first change's snapshot, and the version before it
+stays in the history. New boards are version 2 from the start.
 
 ## Operations
 
-A batch is 1 to 100 operations that are applied in order and either all take effect or none does.
+A batch is 1 to 500 operations that are applied in order and either all take effect or none does.
 
 | Operation | Effect |
 |---|---|
-| `{"op":"add","shape":{…}}` | Appends a shape. An id that exists is left as it is, so a resent `add` does nothing twice; a batch as a whole is not idempotent (resending an `update` or an `order` applies it again, over what others did meanwhile, and takes a `seq` of its own). |
-| `{"op":"update","id":"…","set":{…}}` | Sets `x`, `y`, `w`, `h`, `rotation`, `text`, `color` or `points`, each a value of the property's own kind and never `null`; `id` and `type` never change. The properties are checked even when the shape is not there, so a batch that names a missing shape is refused for a bad value just the same, never logged unseen. |
-| `{"op":"delete","id":"…"}` | Removes the shape. |
-| `{"op":"order","id":"…","to":"front"\|"back"}` | Moves the shape to the end or the start of the list. |
+| `{"op":"add","element":{…}}` | Adds an element, which must have an `index`. An id that exists is left as it is, so a resent `add` does nothing twice; a batch as a whole is not idempotent. |
+| `{"op":"update","id":"…","set":{…},"bind":{"add":[…],"remove":[…]}}` | Sets the properties in `set`; `id` and `type` never change. `bind` adds and removes entries of `boundElements` (the arrows and the text attached to an element), so two arrows attached at once both stay. The values are checked even when the element is not there. |
+| `{"op":"delete","id":"…"}` | Removes the element. |
+| `{"op":"view","set":{…}}` | Sets properties of `appState`. |
 
-Naming a shape that no longer exists does nothing (someone deleted it first). There is no CRDT:
+Naming an element that no longer exists does nothing (someone deleted it first). There is no CRDT:
 the server takes batches one at a time in the order they arrive, numbers each with `seq`, and the
-last writer wins per property. Two people moving one shape at once is rare on a whiteboard, and
-harmless: the later position stays.
+last writer wins **per property**. One person moving an element while another recolours it keeps both.
+
+Excalidraw's own way (`reconcileElements`) keeps the whole element with the higher `version`, and of
+those two changes it would silently drop one, so it isn't used. The web app compares three states for each
+property: what the server last said, what it says now, and what is on the canvas. It sends only what
+the person changed, one batch at a time, and lays the others' changes under what isn't sent yet.
+Changes made while the connection is down are sent when it returns. If the server refuses a batch, for
+what is in it or for a limit, the web app sends it again in halves until it has found the
+operation, and only that one is undone, with a notice.
+
+A line drawn by hand has its points rounded to a thousandth, and one of more than 20,000 points
+becomes several strokes in one group, each starting where the one before ended. It is one step of undo, and if it was selected, all its pieces are.
+
+### Closing a board before everything is saved
+
+The canvas goes, and what wasn't sent yet is still sent (`sync.ts`, `closing.ts`): the page waits for the
+batch on its way, tries again after a lost connection, a `429` or a `5xx`, and keeps the board's
+stream open until the server has everything, for at most ten minutes.
+
+- After three seconds a message says the board is still being saved, then that it was, or, if it
+  can't be, that the last changes are lost and why.
+- The browser asks before the page is closed or reloaded meanwhile. If it is closed anyway, what is left
+  goes in one last request when it is small enough for the browser to send.
+- A line or a stroke still being drawn is saved as it is on the canvas.
+- Two panes of one board are each saved, and opening the board again waits for both, so it never shows an
+  older board.
+- Signing out ends it without a message and sends nothing more, so no change is ever sent by the
+  next person to sign in. Unsaved changes are then lost.
+- A resend is safe: an element that was added keeps its id, so it is added once, and an update sets
+  values. When a request's answer was lost and someone else changed the same property in
+  between, the resend is the last writer.
+
+What can still be lost, by the rule above: when two people type in one text at the same moment, the
+later text stays, whole; and an element someone deletes is gone even if another person was changing
+it.
 
 ## How a board is kept
 
@@ -85,9 +165,94 @@ harmless: the later position stays.
   after it doesn't undo it. A stream's access check is the space check plus the board still
   existing with a document.
 - **Not yet:** a snapshot when the last person leaves (only the timer, a recovered board's own save
-  and shutdown); the web app's canvas draws a board, keeps it live and edits it (six tools, select,
-  move, resize, order, text, and a hidden list of the shapes that selects one without the pointer),
-  but a shape's rotation has no handle of its own.
+  and shutdown).
+
+## Nothing leaves the server
+
+Excalidraw by itself loads its fonts from a public CDN and offers features that open other sites. Here:
+
+- **Fonts** come from `/assets/excalidraw-<version>/fonts/`, inside the server's binary. The build
+  (`web/pwa/excalidraw.ts`) copies them there, takes the CDN's address out of the bundle, and fails if the bundle names
+  a font the copy doesn't have or a CDN. The development server (`make dev-web`) gets the same
+  changes and the same fonts.
+- **Off:** the library and its site, embedded pages, diagrams from text (Mermaid) and AI, collaboration,
+  shareable links, and the links to Excalidraw's own pages. Pasted content loses its images and embeds
+  before Excalidraw sees them, since a pasted scene can name an image by an outside address.
+- A link a person puts on an element opens only when someone follows it.
+
+`web/e2e/app/whiteboard.e2e.mjs` types in every font, in Chinese too, pastes images, embeds and crafted scenes, opens the menus,
+exports, and
+fails if the page asks anything of another host.
+
+- **Chinese, Japanese and Korean** text is drawn in the device's own font. Excalidraw's font for it (Xiaolai,
+  over 200 files) is not shipped, and neither is Liberation Sans, which a document can name but no
+  menu offers and whose version there is under the GPL. The build takes both out of the code that
+  registers fonts, so nothing asks for them, here or at the CDN. They are the only two it lets be missing,
+  by name.
+- The addresses of Excalidraw's services are replaced in the bundle by one that can't exist
+  (`off.invalid`), and the build fails if one is left.
+
+The licences of the fonts that are shipped are in `web/licenses/excalidraw-fonts.txt` and in the
+app's own list of notices.
+
+## The list of shapes
+
+The canvas is a picture, which a screen reader can't read. The **Shapes** button in the row above it
+opens a list of everything on the board, from back to front, as buttons that say the kind, the text
+and, for an arrow, what it connects. Two people who label one shape at the same moment make two texts,
+and each is listed (`web/src/whiteboard/ShapesPanel.tsx`). Choosing one selects it
+on the canvas and scrolls to it. With one chosen:
+
+- the arrow keys move it, further with Shift, and Delete removes it; Ctrl+Z and Ctrl+Shift+Z undo
+  and redo. The same actions are buttons: edit the text, move, bring to the front, send to the back,
+  delete;
+- a locked shape can only be unlocked;
+- **Add a shape** makes one of the chosen kind, with a text, in the middle of the view.
+
+Each action changes the canvas's own scene, so it is a step of undo and reaches the server as the
+same checked operations as a change made with the pointer. A reader has the list without the
+actions.
+
+## Images
+
+Images are off. The tool is hidden and the server refuses image elements and files. A pasted image, a
+pasted SVG, an image in a pasted scene and the tool's shortcut are refused with a message. A picture dropped on the
+board is uploaded to the space's own files, and a message says so. Excalidraw keeps an image's
+bytes inside the scene, which would put megabytes in every version of the document and in the live
+stream. To support them, each image would be a file of the space of its own, named by its hash and
+written by `internal/knowledge` within the file limits and the quota, with only its name in the
+element.
+
+## Upgrading and going back
+
+The web app says which format it speaks: `?format=2` on a read and `"format":2` with a batch. There is no
+migration and nothing for a person to do, so the release that brings version 2 updates by itself (it needs no
+`manual-upgrade: true`).
+
+- **A tab left open from before the upgrade** is refused, for reading and for writing, before anything
+  is applied. It says the server couldn't read its request and to reload the page. The change it was
+  sending is lost, and nothing on the board is changed. A tab of this version that meets
+  another format stops sending, keeps what is on the canvas and offers a button to reload.
+- **A board that can't be opened** says why: it isn't a whiteboard this server can read, or it is over a limit.
+  The web app of a server from before this version says that the connection was lost instead, which
+  can't be changed any more.
+- **Changes the older server had accepted and not yet saved** are in `whiteboard_ops` in the first format.
+  At its start the new server replays them, converts the board and saves it as version 2.
+- **Going back to an older server** loses nothing, but a version 2 board can't be opened there: it
+  answers `400 whiteboard_invalid` and leaves the document and its log as they are. Boards nobody changed since the
+  upgrade are still version 1 and open. To use a changed board there, restore its last version 1 from
+  the history; the later changes stay in the history too. A board that still has unsaved version 2
+  changes waits, untouched, for the newer server; stopping the newer server normally saves every
+  board first. Restoring a version while such changes wait drops them, as for
+  [any other change to the document](#when-someone-else-changes-the-document).
+
+## Known limits
+
+- An attached arrow follows a shape moved by the person who moves it; an arrow another person attached a
+  moment ago may follow only from the next move.
+- Excalidraw doesn't record a move with the arrow keys as a step of undo. The web app makes one when
+  the key is released, so holding a key down is one step.
+- On a touch screen the opacity slider's track is thinner than 44 px.
 
 ## When someone else changes the document
 
@@ -133,7 +298,7 @@ access again before it writes any event that carries data, and ends when access 
   part has arrived, and a stream that fell behind before the list was in is cut with a `resync` and
   asks again.
 - **Pointers.** `POST …/whiteboards/{path}/cursor` with `{"x":…,"y":…}` in board coordinates
-  (within the same one million as shapes) is a `cursor` event `{"user":1,"x":…,"y":…}` for everyone
+  (within one million either way) is a `cursor` event `{"user":1,"x":…,"y":…}` for everyone
   here except the sender, on all of the sender's streams. It is not stored, not numbered (its stream
   `seq` is 0, as a `join`'s is, so no one sees a gap), and not saved in a snapshot. A reader may send them (a viewer is on the board
   too). A pointer from a person with no open, announced stream is answered `204` and sent to no

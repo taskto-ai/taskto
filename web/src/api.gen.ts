@@ -3160,19 +3160,6 @@ export type ServersettingsSetting = {
   models?: LocalmodelInfo[]
 }
 
-export type ShapesShape = {
-  id: string
-  type: string
-  x: number
-  y: number
-  w: number
-  h: number
-  rotation: number
-  text?: string
-  color: string
-  points?: number[][]
-}
-
 export type SharedSearchPage = {
   results: SharedSearchResult[]
   next_before?: number
@@ -3786,7 +3773,8 @@ export type WhiteboardOpsReply = {
 
 export type WhiteboardSnapshot = {
   version: number
-  shapes: ShapesShape[]
+  elements: unknown[]
+  appState: Record<string, unknown>
   seq: number
   discarded: number
 }

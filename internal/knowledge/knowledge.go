@@ -26,6 +26,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/db/dbguard"
 	"taskto.ai/taskto/internal/secretscan"
+	"taskto.ai/taskto/internal/whiteboard/scene"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
@@ -550,7 +551,7 @@ func (s *Store) putFileGuarded(ctx context.Context, sp access.Space, name string
 	if IsMarkdown(name) || shapes.IsPath(name) {
 		limit := lim.LargeFileSize
 		if shapes.IsPath(name) {
-			limit = shapes.MaxFileBytes
+			limit = scene.MaxFileBytes
 		}
 		content, err := io.ReadAll(io.LimitReader(src, limit+1))
 		if err != nil {
@@ -1200,7 +1201,7 @@ func checkWhiteboard(name string, content []byte) error {
 	if !shapes.IsPath(name) {
 		return nil
 	}
-	_, err := shapes.Parse(content)
+	_, err := scene.Parse(content)
 	return err
 }
 

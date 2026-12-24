@@ -53,19 +53,11 @@ export const ALLOWED = new Map([
     },
   ],
   [
-    'src/whiteboard/tools.tsx',
+    'src/whiteboard/ShapesPanel.tsx',
     {
       button: 1,
       reason:
-        'a colour swatch of the whiteboard toolbar: a toggle drawn as the colour dot it picks, which no component of src/ui/ is',
-    },
-  ],
-  [
-    'src/whiteboard/Whiteboard.tsx',
-    {
-      button: 1,
-      reason:
-        "the canvas's shapes for the keyboard and screen readers: one visually hidden button per shape, selecting it without the pointer, which no component of src/ui/ is",
+        "a shape in a whiteboard's list: its kind and its whole text, on as many lines as it takes, is the button that selects it, which no button component's one-line shape holds",
     },
   ],
 ])

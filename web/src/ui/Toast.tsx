@@ -18,9 +18,10 @@ export interface ToastOptions {
   tone?: ToastTone
   action?: { label: string; onClick: () => void }
   duration?: number
+  lasting?: boolean
 }
 
-interface ToastItem extends Required<Omit<ToastOptions, 'action'>> {
+interface ToastItem extends Required<Omit<ToastOptions, 'action' | 'lasting'>> {
   id: number
   offline: boolean
   action?: ToastOptions['action']
@@ -39,6 +40,7 @@ const announcing = new Map<number, ReturnType<typeof setTimeout>>()
 let raise: (() => void) | null = null
 
 const MAX = 4
+const LASTING_MS = 24 * 60 * 60_000
 export const ANNOUNCE_MS = 1500
 
 function set(change: Partial<State>) {
@@ -51,11 +53,11 @@ export function toast(options: ToastOptions | string): number {
   const tone = o.tone ?? 'neutral'
   const item: ToastItem = {
     id: next++,
-    offline: typeof navigator !== 'undefined' && navigator.onLine === false,
+    offline: !o.lasting && typeof navigator !== 'undefined' && navigator.onLine === false,
     message: o.message,
     tone,
     action: o.action,
-    duration: o.duration ?? (o.action || tone === 'danger' ? 10_000 : 5_000),
+    duration: o.lasting ? LASTING_MS : (o.duration ?? (o.action || tone === 'danger' ? 10_000 : 5_000)),
   }
   ensureToaster()
   raise?.()

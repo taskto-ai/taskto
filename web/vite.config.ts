@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, normalize, sep } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { excalidraw, isExcalidraw, onlyForExcalidraw } from './pwa/excalidraw.ts'
 import { notices } from './pwa/notices.ts'
 import { pwa } from './pwa/plugin.ts'
 
@@ -55,7 +56,25 @@ function novnc(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), novnc(), notices(import.meta.dirname), pwa(join(import.meta.dirname, 'pwa/sw.template.js'))],
+  plugins: [
+    react(),
+    novnc(),
+    excalidraw(import.meta.dirname),
+    notices(import.meta.dirname),
+    pwa(join(import.meta.dirname, 'pwa/sw.template.js')),
+  ],
+  build: {
+    rolldownOptions: {
+      output: {
+        chunkFileNames: (chunk) =>
+          chunk.moduleIds.some(onlyForExcalidraw) ? 'assets/excalidraw/[name]-[hash].js' : 'assets/[name]-[hash].js',
+        assetFileNames: (asset) =>
+          asset.originalFileNames.some(isExcalidraw) || asset.names.some((name) => name.startsWith('ExcalidrawCanvas'))
+            ? 'assets/excalidraw/[name]-[hash][extname]'
+            : 'assets/[name]-[hash][extname]',
+      },
+    },
+  },
   test: { setupFiles: ['src/test/setup.ts'], testTimeout: 60_000, hookTimeout: 60_000 },
   server: {
     proxy: { '/healthz': 'http://127.0.0.1:8080', '/api': { target: 'http://127.0.0.1:8080', ws: true } },

@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
+import { DEVICE_FONTS, excalidrawPackage } from './excalidraw'
 import { FONT_PACKAGES, PACKAGES, thirdPartyNotices } from './notices'
 
 const root = join(import.meta.dirname, '..')
@@ -45,4 +46,20 @@ test('the notices carry JSZip under the MIT licence it is used under, and name t
   expect(text).toContain(`docx-preview ${read('docx-preview').version} (Apache-2.0)`)
   expect(text).toContain('Copyright (c) 2016-2023 Volodymyr Baydalka')
   expect(text).not.toContain('GPL version 3')
+})
+
+test('every font the whiteboard is built with has its licence in the notices', () => {
+  const text = thirdPartyNotices(root)
+  const licences: Record<string, string> = {
+    Assistant: 'Copyright 2020 The Assistant Project Authors',
+    Cascadia: 'with Reserved Font Name Cascadia Code',
+    ComicShanns: 'Copyright (c) 2018 Shannon Miwa',
+    Excalifont: 'Copyright (c) 2024 by Excalidraw',
+    Lilita: 'with Reserved Font Name Lilita',
+    Nunito: 'Copyright 2014 The Nunito Project Authors',
+    Virgil: 'with Reserved Font Name Virgil',
+  }
+  const folders = readdirSync(join(excalidrawPackage(root).root, 'dist/prod/fonts'))
+  expect(Object.keys(licences)).toEqual(folders.filter((name) => !DEVICE_FONTS.includes(name)).sort())
+  for (const copyright of Object.values(licences)) expect(text).toContain(copyright)
 })

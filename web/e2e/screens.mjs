@@ -870,8 +870,8 @@ export const SCREENS = [
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge', `${s.ids.space}:Launch planning.whiteboard.json`)),
     ready: (s) => [
-      s.page.getByRole('application', { name: /Launch planning/ }),
-      s.page.getByRole('group', { name: 'Whiteboard tools' }),
+      s.page.getByRole('region', { name: /Launch planning/ }),
+      s.page.locator('.excalidraw canvas.interactive'),
     ],
   },
   {

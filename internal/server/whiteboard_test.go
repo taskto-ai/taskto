@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/whiteboard"
+	"taskto.ai/taskto/internal/whiteboard/scene"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
@@ -156,7 +158,7 @@ func (w *wbStack) create(cookie string, space int64, path string) string {
 	return body["doc"].(map[string]any)["version"].(string)
 }
 
-func (w *wbStack) content(cookie string, space int64, path string) shapes.Board {
+func (w *wbStack) content(cookie string, space int64, path string) scene.Scene {
 	w.t.Helper()
 	rec := w.stack.request(http.MethodGet, w.doc(space, path), nil, sameOrigin(cookie))
 	var doc struct {
@@ -169,7 +171,7 @@ func (w *wbStack) content(cookie string, space int64, path string) shapes.Board 
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	b, err := shapes.Parse(raw)
+	b, err := scene.Parse(raw)
 	if err != nil {
 		w.t.Fatalf("the saved file is not a whiteboard: %v", err)
 	}
@@ -177,12 +179,13 @@ func (w *wbStack) content(cookie string, space int64, path string) shapes.Board 
 }
 
 func addOp(id string) map[string]any {
-	return map[string]any{"op": "add", "shape": map[string]any{"id": id, "type": "rect", "color": "blue", "w": 10, "h": 10}}
+	return map[string]any{"op": "add", "element": map[string]any{
+		"id": id, "type": "rectangle", "index": "a1", "x": 0, "y": 0, "width": 10, "height": 10}}
 }
 
 func (w *wbStack) ops(cookie string, space int64, path string, ops ...map[string]any) (int, map[string]any) {
 	w.t.Helper()
-	return w.browser(cookie, http.MethodPost, w.route(space, path, "/ops"), map[string]any{"ops": ops})
+	return w.browser(cookie, http.MethodPost, w.route(space, path, "/ops"), map[string]any{"format": scene.Version, "ops": ops})
 }
 
 func (w *wbStack) draw(cookie string, space int64, path string, ids ...string) {
@@ -196,22 +199,28 @@ func (w *wbStack) draw(cookie string, space int64, path string, ids ...string) {
 
 func (w *wbStack) snapshot(cookie string, space int64, path string) (int, map[string]any) {
 	w.t.Helper()
-	return w.browser(cookie, http.MethodGet, w.route(space, path, ""), nil)
+	return w.browser(cookie, http.MethodGet, w.route(space, path, "?format=2"), nil)
 }
 
 func shapeIDs(body map[string]any) string {
 	var out []string
-	list, _ := body["shapes"].([]any)
+	list, _ := body["elements"].([]any)
 	for _, s := range list {
 		out = append(out, s.(map[string]any)["id"].(string))
 	}
 	return strings.Join(out, ",")
 }
 
-func wbIDs(b shapes.Board) string {
+func wbIDs(b scene.Scene) string {
+	return rawIDs(b.Raw())
+}
+
+func rawIDs(elements []json.RawMessage) string {
 	var out []string
-	for _, sh := range b.Shapes {
-		out = append(out, sh.ID)
+	for _, raw := range elements {
+		var e struct{ ID string }
+		_ = json.Unmarshal(raw, &e)
+		out = append(out, e.ID)
 	}
 	return strings.Join(out, ",")
 }
@@ -319,7 +328,7 @@ func TestEditorsSeeEachOthersShapesWithinTheSameSecond(t *testing.T) {
 		}
 	}
 	code, snap := w.snapshot(w.alice.cookie, w.team, path)
-	shapesList, _ := snap["shapes"].([]any)
+	shapesList, _ := snap["elements"].([]any)
 	if code != http.StatusOK || snap["seq"] != float64(2) || len(shapesList) != 1 || shapesList[0].(map[string]any)["x"] != float64(40) {
 		t.Fatalf("snapshot = %d %v", code, snap)
 	}
@@ -351,11 +360,13 @@ func TestTwoWritersAtOnceGetOneOrderEverybodyAgreesOn(t *testing.T) {
 			t.Fatalf("event %d carried seq %v", want, data["seq"])
 		}
 		for _, op := range data["ops"].([]any) {
-			replay.WriteString(op.(map[string]any)["shape"].(map[string]any)["id"].(string) + ",")
+			replay.WriteString(op.(map[string]any)["element"].(map[string]any)["id"].(string) + ",")
 		}
 	}
 	_, snap := w.snapshot(w.bob.cookie, w.team, path)
-	if got := strings.Join(strings.Split(strings.TrimSuffix(replay.String(), ","), ","), ","); got != shapeIDs(snap) {
+	got := strings.Split(strings.TrimSuffix(replay.String(), ","), ",")
+	slices.Sort(got)
+	if got := strings.Join(got, ","); got != shapeIDs(snap) {
 		t.Fatalf("replaying the events gives %s, the snapshot has %s", got, shapeIDs(snap))
 	}
 }
@@ -366,12 +377,12 @@ func TestASnapshotIsACommitOfTheLastEditorAndTheLogGoesWithIt(t *testing.T) {
 	w.create(w.bob.cookie, w.team, path)
 	w.draw(w.alice.cookie, w.team, path, "a")
 	w.draw(w.bob.cookie, w.team, path, "b")
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 0 {
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 0 {
 		t.Fatalf("the document changed before the save: %+v", got)
 	}
 	w.save()
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 2 {
-		t.Fatalf("the saved document has %+v", got.Shapes)
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 2 {
+		t.Fatalf("the saved document has %+v", got.Elements)
 	}
 	code, history := w.browser(w.bob.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/spaces/%d/history/%s", w.one, w.team, path), nil)
 	commits, _ := history["commits"].([]any)
@@ -406,15 +417,15 @@ func TestACrashLosesNothingAndTheLogIsSavedAfterIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap, err := restarted.Snapshot(context.Background(), sp, path)
-	if err != nil || len(snap.Shapes) != 2 || snap.Seq != 2 {
+	if err != nil || len(snap.Elements) != 2 || snap.Seq != 2 {
 		t.Fatalf("after a restart: %+v, %v", snap, err)
 	}
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 0 {
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 0 {
 		t.Fatal("the document had the shapes before any save")
 	}
 	restarted.Close(context.Background())
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 2 {
-		t.Fatalf("the shutdown save wrote %+v", got.Shapes)
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 2 {
+		t.Fatalf("the shutdown save wrote %+v", got.Elements)
 	}
 	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
 		t.Fatalf("%d ops are still logged", got)
@@ -435,7 +446,7 @@ func TestAChangeOfTheDocumentWhileTheLogWaitsReplacesTheBoardAtOnceAndAfterARest
 	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{})
 	sp, _ := w.checker.Check(context.Background(), w.bob.id, w.team)
 	snap, err := restarted.Snapshot(context.Background(), sp, path)
-	if err != nil || len(snap.Shapes) != 1 || snap.Shapes[0].ID != "restored" || snap.Seq != 2 || snap.Discarded != 1 {
+	if err != nil || len(snap.Elements) != 1 || rawIDs(snap.Elements) != "restored" || snap.Seq != 2 || snap.Discarded != 1 {
 		t.Fatalf("snapshot %+v, %v: the log must not be laid over a document it was not made on, and the loss is told", snap, err)
 	}
 }
@@ -459,7 +470,7 @@ func TestAnExternalWriteWinsAtOnceAndTheClientsAreToldWhatWasNotKept(t *testing.
 		t.Fatalf("a client that reconnects reads %d %v", code, snap)
 	}
 	w.save()
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 1 || got.Shapes[0].ID != "restored" {
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 1 || wbIDs(got) != "restored" {
 		t.Fatalf("the save overwrote the external write: %+v", got)
 	}
 	w.draw(w.bob.cookie, w.team, path, "c")
@@ -520,11 +531,7 @@ func TestABoardRecreatedWithTheSameBytesStartsEmpty(t *testing.T) {
 			if err != nil {
 				return 500, err.Error()
 			}
-			var ids []string
-			for _, s := range snap.Shapes {
-				ids = append(ids, s.ID)
-			}
-			return 200, strings.Join(ids, ",")
+			return 200, rawIDs(snap.Elements)
 		},
 	} {
 		if code, ids := read(); code != http.StatusOK || ids != "" {
@@ -532,7 +539,7 @@ func TestABoardRecreatedWithTheSameBytesStartsEmpty(t *testing.T) {
 		}
 	}
 	w.save()
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 0 {
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 0 {
 		t.Fatalf("the old board's edits were saved over the new file: %+v", got)
 	}
 }
@@ -579,7 +586,7 @@ func TestOnlyAWhiteboardIsEverWrittenAtAWhiteboardPath(t *testing.T) {
 	if code, _ := w.browser(w.bob.cookie, http.MethodGet, w.doc(w.team, "bad.whiteboard.json"), nil); code != http.StatusNotFound {
 		t.Fatalf("a refused write left a document (%d)", code)
 	}
-	big := `{"version":1,"shapes":[],"pad":"` + strings.Repeat("x", shapes.MaxFileBytes) + `"}`
+	big := `{"version":1,"shapes":[],"pad":"` + strings.Repeat("x", scene.MaxFileBytes) + `"}`
 	if code, body := w.put(w.bob.cookie, w.team, "big.whiteboard.json", big, ""); code == http.StatusCreated {
 		t.Fatalf("a board over the size limit was stored: %v", body)
 	}
@@ -703,15 +710,15 @@ func TestAnInvalidBatchChangesNothingAndStaysSilent(t *testing.T) {
 	const path = "plan.whiteboard.json"
 	w.create(w.bob.cookie, w.team, path)
 	stream := w.watch(w.alice.cookie, w.team, path)
-	code, body := w.ops(w.bob.cookie, w.team, path, addOp("ok"), map[string]any{"op": "add", "shape": map[string]any{"id": "bad", "type": "star", "color": "blue"}})
+	code, body := w.ops(w.bob.cookie, w.team, path, addOp("ok"), map[string]any{"op": "add", "element": map[string]any{"id": "bad", "type": "image", "x": 0, "y": 0, "width": 1, "height": 1}})
 	if code != http.StatusBadRequest || body["code"] != "whiteboard_invalid" {
 		t.Fatalf("a bad batch = %d %v", code, body)
 	}
-	if code, _ := w.browser(w.bob.cookie, http.MethodPost, w.route(w.team, path, "/ops"), map[string]any{"ops": []any{}, "extra": 1}); code != http.StatusBadRequest {
+	if code, _ := w.browser(w.bob.cookie, http.MethodPost, w.route(w.team, path, "/ops"), map[string]any{"format": scene.Version, "ops": []any{}, "extra": 1}); code != http.StatusBadRequest {
 		t.Fatalf("an unknown field = %d", code)
 	}
-	if code, _ := w.browser(w.bob.cookie, http.MethodPost, w.route(w.team, path, "/ops"), map[string]any{"ops": make([]any, 101)}); code != http.StatusBadRequest {
-		t.Fatalf("101 operations = %d", code)
+	if code, _ := w.browser(w.bob.cookie, http.MethodPost, w.route(w.team, path, "/ops"), map[string]any{"format": scene.Version, "ops": make([]any, scene.MaxOps+1)}); code != http.StatusBadRequest {
+		t.Fatalf("a batch of too many operations = %d", code)
 	}
 	if _, snap := w.snapshot(w.bob.cookie, w.team, path); snap["seq"] != float64(0) || shapeIDs(snap) != "" {
 		t.Fatalf("the board changed: %v", snap)
@@ -728,8 +735,8 @@ func TestTheShutdownSaveWritesWhatWasNotSavedYet(t *testing.T) {
 	w.create(w.bob.cookie, w.team, path)
 	w.draw(w.bob.cookie, w.team, path, "a")
 	w.svc.Close(context.Background())
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 1 {
-		t.Fatalf("the document has %+v", got.Shapes)
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 1 {
+		t.Fatalf("the document has %+v", got.Elements)
 	}
 	w.svc.Close(context.Background())
 	code, history := w.browser(w.bob.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/spaces/%d/history/%s", w.one, w.team, path), nil)
@@ -784,14 +791,14 @@ func TestAWhiteboardIsCheckedAndKeptVersionedOnBothSidesOfTheStorageCutoff(t *te
 			t.Errorf("%s: a valid board as raw bytes = %d %s", name, code, got)
 		}
 		for _, path := range []string{"put.whiteboard.json", "raw.whiteboard.json"} {
-			if code, snap := w.snapshot(w.bob.cookie, w.team, path); code != http.StatusOK || len(snap["shapes"].([]any)) != 1 {
+			if code, snap := w.snapshot(w.bob.cookie, w.team, path); code != http.StatusOK || len(snap["elements"].([]any)) != 1 {
 				t.Errorf("%s: opening %s = %d %v", name, path, code, snap)
 			}
 		}
 		if code, got := w.raw(w.bob.cookie, "junk.whiteboard.json", strings.Repeat("x", 300)); code != http.StatusBadRequest || !strings.Contains(got, "whiteboard_invalid") {
 			t.Errorf("%s: junk above the cutoff as raw bytes = %d %s", name, code, got)
 		}
-		over := `{"version":1,"shapes":[],"pad":"` + strings.Repeat("x", shapes.MaxFileBytes) + `"}`
+		over := `{"version":1,"shapes":[],"pad":"` + strings.Repeat("x", scene.MaxFileBytes) + `"}`
 		if code, got := w.raw(w.bob.cookie, "over.whiteboard.json", over); code != http.StatusRequestEntityTooLarge || !strings.Contains(got, "whiteboard_limit") {
 			t.Errorf("%s: a board over the limit as raw bytes = %d %.120s", name, code, got)
 		}
@@ -821,27 +828,35 @@ func TestAStreamEndsWhenItsReaderLosesTheSpace(t *testing.T) {
 	stream.endedWithoutData()
 }
 
-func TestABatchThatWouldGrowPastTheHubsLimitWhenEncodedIsRefusedWhole(t *testing.T) {
+func TestABatchTooLargeForOneEventIsKeptAndTellsTheStreamsToReadTheBoardAgain(t *testing.T) {
 	w := newWBStack(t)
 	const path = "plan.whiteboard.json"
 	w.create(w.bob.cookie, w.team, path)
 	stream := w.watch(w.alice.cookie, w.team, path)
-	text := strings.Repeat("<", 40<<10)
-	req := httptest.NewRequest(http.MethodPost, w.route(w.team, path, "/ops"),
-		strings.NewReader(`{"ops":[{"op":"add","shape":{"id":"t","type":"text","color":"blue","text":"`+text+`"}}]}`))
-	req.Header.Set("Content-Type", "application/json")
-	sameOrigin(w.bob.cookie)(req)
-	rec := httptest.NewRecorder()
-	w.h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "request_too_large") {
-		t.Fatalf("the batch = %d %.200s", rec.Code, rec.Body)
+	points := make([][2]int, 12_000)
+	for i := range points {
+		points[i] = [2]int{i, i}
 	}
-	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
-		t.Fatalf("%d ops of the refused batch were logged", got)
+	drawing := map[string]any{"op": "add", "element": map[string]any{"id": "long", "type": "freedraw", "index": "a1",
+		"x": 0, "y": 0, "width": 12_000, "height": 12_000, "points": points}}
+	if code, body := w.ops(w.bob.cookie, w.team, path, drawing); code != http.StatusOK {
+		t.Fatalf("a long drawing = %d %v", code, body)
 	}
-	w.draw(w.bob.cookie, w.team, path, "next")
-	if _, data := stream.nextOps(); data["seq"] != float64(1) {
-		t.Fatalf("the stream's first batch is %v: an acknowledged batch must reach it", data)
+	if typ, data := stream.nextOps(); typ != whiteboard.EventReload || data["seq"] != float64(1) || len(data) != 1 {
+		t.Fatalf("the stream got %s %.200v", typ, data)
+	}
+	if _, snap := w.snapshot(w.alice.cookie, w.team, path); shapeIDs(snap) != "long" || snap["seq"] != float64(1) {
+		t.Fatalf("the board read again has %s", shapeIDs(snap))
+	}
+	refused := 0
+	for i := range 20 {
+		drawing["element"].(map[string]any)["id"] = fmt.Sprintf("long-%d", i)
+		if code, _ := w.ops(w.bob.cookie, w.team, path, drawing); code == http.StatusTooManyRequests {
+			refused++
+		}
+	}
+	if refused == 0 {
+		t.Fatal("large batches are not charged by their size")
 	}
 }
 
@@ -894,11 +909,11 @@ func TestASnapshotSaveFinishedAfterAReplacementAndANewBatchLeavesTheNewBoardAlon
 	}
 	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{})
 	snap, err := restarted.Snapshot(context.Background(), sp, path)
-	if err != nil || len(snap.Shapes) != 2 || snap.Shapes[0].ID != "restored" || snap.Shapes[1].ID != "c" || snap.Seq != 3 || snap.Discarded != 0 {
+	if err != nil || len(snap.Elements) != 2 || rawIDs(snap.Elements) != "restored,c" || snap.Seq != 3 || snap.Discarded != 0 {
 		t.Fatalf("after a restart: %+v, %v: the batch acknowledged on the replacing document must be kept", snap, err)
 	}
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 1 || got.Shapes[0].ID != "restored" {
-		t.Fatalf("the external document did not win: %+v", got.Shapes)
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 1 || wbIDs(got) != "restored" {
+		t.Fatalf("the external document did not win: %+v", got.Elements)
 	}
 }
 
@@ -915,26 +930,27 @@ func TestABatchWithBytesAfterItsJSONIsRefused(t *testing.T) {
 		w.h.ServeHTTP(rec, req)
 		return rec.Code
 	}
-	batch := `{"ops":[{"op":"delete","id":"zz"}]}`
+	batch := `{"format":2,"ops":[{"op":"delete","id":"zz"}]}`
+	padding := strings.Repeat(" ", scene.MaxElementBytes+64<<10)
 	if code := post(batch + ` x`); code != http.StatusBadRequest {
 		t.Errorf("a batch with trailing data = %d, want 400", code)
 	}
 	if code := post(batch + ` {}`); code != http.StatusBadRequest {
 		t.Errorf("a batch with a second JSON value = %d, want 400", code)
 	}
-	if code := post(batch + ` {}` + strings.Repeat(" ", 48<<10)); code != http.StatusRequestEntityTooLarge {
+	if code := post(batch + ` {}` + padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the cap with an early trailing object = %d, want 413", code)
 	}
-	if code := post(batch + ` x` + strings.Repeat(" ", 48<<10)); code != http.StatusRequestEntityTooLarge {
+	if code := post(batch + ` x` + padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the cap with early trailing junk = %d, want 413", code)
 	}
-	if code := post(`x` + strings.Repeat(" ", 48<<10)); code != http.StatusRequestEntityTooLarge {
+	if code := post(`x` + padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the cap that is not JSON = %d, want 413", code)
 	}
-	if code := post(batch + strings.Repeat(" ", 48<<10)); code != http.StatusRequestEntityTooLarge {
+	if code := post(batch + padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a batch over the cap in trailing whitespace = %d, want 413", code)
 	}
-	if code := post(strings.Repeat(" ", 48<<10+1)); code != http.StatusRequestEntityTooLarge {
+	if code := post(padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the cap that is only whitespace = %d, want 413", code)
 	}
 	if code := post(batch + " "); code != http.StatusOK {
@@ -984,8 +1000,8 @@ func TestASaveThatDiesAfterItsCommitIsFinishedByTheNextSave(t *testing.T) {
 		WHEN OLD.pending_version <> '' BEGIN SELECT RAISE(ABORT, 'boom'); END`)
 	w.save()
 	w.exec(`DROP TRIGGER the_row_was_not_finished`)
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 2 {
-		t.Fatalf("the commit the row never saw was not made: %+v", got.Shapes)
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 2 {
+		t.Fatalf("the commit the row never saw was not made: %+v", got.Elements)
 	}
 	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 2 {
 		t.Fatalf("%d ops are still logged", got)
@@ -1023,7 +1039,7 @@ func TestASaveThatDiesAfterItsCommitIsFinishedAfterARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap, err := restarted.Snapshot(context.Background(), sp, path)
-	if err != nil || len(snap.Shapes) != 2 || snap.Seq != 2 || snap.Discarded != 0 {
+	if err != nil || len(snap.Elements) != 2 || snap.Seq != 2 || snap.Discarded != 0 {
 		t.Fatalf("the restarted board reads %+v, %v: its own commit must be recovered", snap, err)
 	}
 	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
@@ -1056,7 +1072,7 @@ func TestABoardThatComesBackWithALaterLogKeepsTheBatchesAfterTheSnapshot(t *test
 		t.Fatal(err)
 	}
 	snap, err := restarted.Snapshot(context.Background(), sp, path)
-	if err != nil || snap.Seq != 3 || wbIDs(snap.Board) != "a,b,c" {
+	if err != nil || snap.Seq != 3 || rawIDs(snap.Elements) != "a,b,c" {
 		t.Fatalf("the restarted board reads %+v, %v: the batches after the snapshot must be replayed onto it", snap, err)
 	}
 	restarted.Close(context.Background())
@@ -1136,7 +1152,7 @@ func TestASaveAfterAFailedOneAgreesWithTheRepositoryAboutTheMarker(t *testing.T)
 		t.Fatal(err)
 	}
 	snap, err := restarted.Snapshot(context.Background(), sp, path)
-	if err != nil || snap.Seq != 3 || wbIDs(snap.Board) != "a,b,c" {
+	if err != nil || snap.Seq != 3 || rawIDs(snap.Elements) != "a,b,c" {
 		t.Fatalf("after a restart the board reads %+v, %v", snap, err)
 	}
 }
@@ -1159,7 +1175,7 @@ func TestABoardThatComesBackWithAnUnsavedLogSavesItWithoutANewEdit(t *testing.T)
 		t.Fatal(err)
 	}
 	snap, err := recovered.Snapshot(context.Background(), sp, path)
-	if err != nil || len(snap.Shapes) != 1 {
+	if err != nil || len(snap.Elements) != 1 {
 		t.Fatalf("the recovered board reads %+v, %v: its log must be replayed", snap, err)
 	}
 	mu.Lock()
@@ -1171,8 +1187,8 @@ func TestABoardThatComesBackWithAnUnsavedLogSavesItWithoutANewEdit(t *testing.T)
 	for _, f := range fires {
 		f()
 	}
-	if got := w.content(w.bob.cookie, w.team, path); len(got.Shapes) != 1 {
-		t.Fatalf("the recovered log was not saved: %+v", got.Shapes)
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 1 {
+		t.Fatalf("the recovered log was not saved: %+v", got.Elements)
 	}
 	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 0 {
 		t.Fatalf("%d ops are still logged", got)
@@ -1240,5 +1256,221 @@ func TestABoardInAnArchivedSpaceIsLeftAloneAtStart(t *testing.T) {
 	}
 	if got := w.count(`SELECT count(*) FROM whiteboard_ops`); got != 1 {
 		t.Fatalf("%d ops are logged, want the unsaved one still there", got)
+	}
+}
+
+func TestABoardOfTheFirstFormatOpensConvertedAndItsFileChangesOnlyWithTheFirstEdit(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	old := `{"version":1,"shapes":[{"id":"note","type":"sticky","x":10,"y":20,"w":120,"h":80,"rotation":0,"text":"Ship it","color":"amber"}]}`
+	if code, body := w.put(w.bob.cookie, w.team, path, old, ""); code != http.StatusCreated {
+		t.Fatalf("create = %d %v", code, body)
+	}
+	if _, snap := w.snapshot(w.bob.cookie, w.team, path); shapeIDs(snap) != "note,note-text" || snap["version"] != float64(2) {
+		t.Fatalf("the board opened as %v", snap)
+	}
+	if w.saves() != 0 {
+		t.Fatal("opening a board scheduled a save")
+	}
+	if code, body := w.ops(w.bob.cookie, w.team, path, map[string]any{"op": "update", "id": "note", "set": map[string]any{"x": 50}}); code != http.StatusOK {
+		t.Fatalf("an edit = %d %v", code, body)
+	}
+	w.save()
+	if got := w.content(w.bob.cookie, w.team, path); wbIDs(got) != "note,note-text" || got.Text() != "Ship it" {
+		t.Fatalf("the saved board has %s: %q", wbIDs(got), got.Text())
+	}
+}
+
+func TestTheUnsavedLogOfAnOlderServerIsAppliedBeforeTheBoardIsConverted(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "later")
+	w.exec(`UPDATE whiteboard_ops SET seq = 3`)
+	for seq, ops := range []string{
+		`[{"op":"add","shape":{"id":"note","type":"sticky","x":1,"y":2,"w":30,"h":40,"rotation":0,"text":"first","color":"blue"}}]`,
+		`[{"op":"update","id":"note","set":{"text":"second"}}]`,
+	} {
+		w.exec(`INSERT INTO whiteboard_ops (board_id, seq, ops) SELECT id, ?, ? FROM whiteboards`, seq+1, ops)
+	}
+	w.exec(`UPDATE whiteboards SET seq = 3`)
+	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{})
+	if err := restarted.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := w.content(w.bob.cookie, w.team, path)
+	if ids := wbIDs(got); ids != "note,later,note-text" && ids != "note,note-text,later" {
+		t.Fatalf("the recovered board has %s", ids)
+	}
+	if got.Text() != "second" {
+		t.Fatalf("the recovered text is %q", got.Text())
+	}
+	if n := w.count(`SELECT count(*) FROM whiteboard_ops`); n != 0 {
+		t.Fatalf("%d batches are still logged", n)
+	}
+}
+
+func TestAPageOfAnotherFormatIsRefusedAndChangesNothing(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	old := `{"version":1,"shapes":[{"id":"note","type":"sticky","x":10,"y":20,"w":120,"h":80,"rotation":0,"text":"Ship it","color":"amber"}]}`
+	if code, body := w.put(w.bob.cookie, w.team, path, old, ""); code != http.StatusCreated {
+		t.Fatalf("create = %d %v", code, body)
+	}
+	for tail, want := range map[string]string{"": "whiteboard_outdated", "?format=1": "whiteboard_outdated", "?format=3": "whiteboard_outdated"} {
+		code, body := w.browser(w.bob.cookie, http.MethodGet, w.route(w.team, path, tail), nil)
+		if code != http.StatusBadRequest || body["code"] != want {
+			t.Errorf("a read with %q = %d %v, want 400 %s", tail, code, body, want)
+		}
+	}
+	stream := w.watch(w.alice.cookie, w.team, path)
+	for name, c := range map[string]struct {
+		body map[string]any
+		want string
+	}{
+		"the older page's move":   {map[string]any{"ops": []any{map[string]any{"op": "update", "id": "note", "set": map[string]any{"x": 90, "y": 90}}}}, "invalid_json"},
+		"the older page's delete": {map[string]any{"ops": []any{map[string]any{"op": "delete", "id": "note"}}}, "invalid_json"},
+		"the older page's shape":  {map[string]any{"ops": []any{map[string]any{"op": "add", "shape": map[string]any{"id": "b", "type": "rect"}}}}, "invalid_json"},
+		"a later format's delete": {map[string]any{"format": 3, "ops": []any{map[string]any{"op": "delete", "id": "note"}}}, "whiteboard_outdated"},
+		"no operations at all":    {map[string]any{"format": 2}, "invalid_json"},
+	} {
+		code, body := w.browser(w.bob.cookie, http.MethodPost, w.route(w.team, path, "/ops"), c.body)
+		if code != http.StatusBadRequest || body["code"] != c.want {
+			t.Errorf("%s = %d %v, want 400 %s", name, code, body, c.want)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM whiteboard_ops`); n != 0 {
+		t.Errorf("%d refused batches were logged", n)
+	}
+	_, snap := w.snapshot(w.bob.cookie, w.team, path)
+	if snap["seq"] != float64(0) || shapeIDs(snap) != "note,note-text" || snap["elements"].([]any)[0].(map[string]any)["x"] != float64(10) {
+		t.Errorf("a refused batch changed the board: %v", snap)
+	}
+	w.draw(w.bob.cookie, w.team, path, "fine")
+	if kind, data := stream.nextOps(); kind != "ops" || data["seq"] != float64(1) {
+		t.Errorf("the stream carried a refused batch: %s %v", kind, data)
+	}
+}
+
+func TestAnOlderServerRefusesWhatThisOneWrites(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a")
+	var logged string
+	if err := w.sqlDB.QueryRow(`SELECT ops FROM whiteboard_ops`).Scan(&logged); err != nil {
+		t.Fatal(err)
+	}
+	var olderLog []shapes.Op
+	if err := json.Unmarshal([]byte(logged), &olderLog); err == nil {
+		t.Fatalf("an older server reads the log %s as its own and would drop what it says", logged)
+	}
+	w.save()
+	saved, err := scene.Encode(w.content(w.bob.cookie, w.team, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := shapes.Parse(saved); err == nil {
+		t.Fatal("an older server takes the saved document for one of its own")
+	}
+	dec := json.NewDecoder(strings.NewReader(`{"format":2,"ops":[{"op":"delete","id":"a"}]}`))
+	dec.DisallowUnknownFields()
+	var olderRequest struct {
+		Ops []shapes.Op `json:"ops"`
+	}
+	if err := dec.Decode(&olderRequest); err == nil {
+		t.Fatal("an older server accepts a batch of this format")
+	}
+}
+
+func TestTwoPeopleChangingDifferentPropertiesOfOneElementBothKeepTheirChange(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	w.draw(w.bob.cookie, w.team, path, "a")
+	for cookie, op := range map[string]map[string]any{
+		w.bob.cookie: {"op": "update", "id": "a", "set": map[string]any{"x": 40, "version": 2, "versionNonce": 9},
+			"bind": map[string]any{"add": []any{map[string]any{"id": "one", "type": "arrow"}}}},
+		w.alice.cookie: {"op": "update", "id": "a", "set": map[string]any{"strokeColor": "#ff0000", "version": 2, "versionNonce": 5},
+			"bind": map[string]any{"add": []any{map[string]any{"id": "two", "type": "arrow"}}}},
+	} {
+		if code, body := w.ops(cookie, w.team, path, op); code != http.StatusOK {
+			t.Fatalf("update = %d %v", code, body)
+		}
+	}
+	_, snap := w.snapshot(w.bob.cookie, w.team, path)
+	e := snap["elements"].([]any)[0].(map[string]any)
+	if e["x"] != float64(40) || e["strokeColor"] != "#ff0000" || len(e["boundElements"].([]any)) != 2 {
+		t.Fatalf("the element is %v", e)
+	}
+}
+
+func TestTheHeaviestTextOfTheFirstFormatIsOpenedEditedAndSaved(t *testing.T) {
+	w := newWBStack(t)
+	for name, letter := range map[string]string{"markup": "<", "control": "\x01"} {
+		path := name + ".whiteboard.json"
+		text := strings.Repeat(letter, shapes.MaxText)
+		old, err := shapes.Encode(shapes.Board{Version: 1, Shapes: []shapes.Shape{{ID: "note", Type: "sticky", W: 9, H: 9, Color: "amber", Text: text}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, body := w.put(w.bob.cookie, w.team, path, string(old), ""); code != http.StatusCreated {
+			t.Fatalf("%s: create = %d %v", name, code, body)
+		}
+		if code, snap := w.snapshot(w.bob.cookie, w.team, path); shapeIDs(snap) != "note,note-text" {
+			t.Fatalf("%s: the board opened as %d %.200v", name, code, snap)
+		}
+		edit := map[string]any{"op": "update", "id": "note-text", "set": map[string]any{"text": text + "!", "originalText": text + "!"}}
+		if code, body := w.ops(w.bob.cookie, w.team, path, edit); code != http.StatusOK {
+			t.Fatalf("%s: an edit = %d %v", name, code, body)
+		}
+		w.save()
+		if got := w.content(w.bob.cookie, w.team, path); got.Text() != text+"!" {
+			t.Fatalf("%s: %d bytes of text were saved", name, len(got.Text()))
+		}
+	}
+}
+
+func TestWhatIsNotCheckedNeverReachesTheLogOrTheOthers(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	stream := w.watch(w.alice.cookie, w.team, path)
+	op := addOp("a")
+	op["element"].(map[string]any)["customData"] = map[string]any{"payload": "<unchecked>"}
+	if code, body := w.ops(w.bob.cookie, w.team, path, op); code != http.StatusOK {
+		t.Fatalf("add = %d %v", code, body)
+	}
+	if _, data := stream.nextOps(); shapeIDs(map[string]any{"elements": []any{data["ops"].([]any)[0].(map[string]any)["element"]}}) != "a" || strings.Contains(fmt.Sprint(data), "unchecked") {
+		t.Fatalf("the stream got %v", data)
+	}
+	if n := w.count(`SELECT COUNT(*) FROM whiteboard_ops WHERE ops LIKE '%customData%' OR ops LIKE '%unchecked%'`); n != 0 {
+		t.Fatalf("%d rows of the log hold what was not checked", n)
+	}
+}
+
+func TestALargeElementWithASharedIndexIsSaved(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	ops := make([]map[string]any, 70)
+	for i := range ops {
+		ops[i] = addOp(fmt.Sprintf("e%02d", i))
+		ops[i]["element"].(map[string]any)["index"] = "a1"
+	}
+	if code, body := w.ops(w.bob.cookie, w.team, path, ops...); code != http.StatusOK {
+		t.Fatalf("add = %d %v", code, body)
+	}
+	head := `{"height":1,"id":"z","index":"a1","type":"rectangle","width":1,"x":1.`
+	large := head + strings.Repeat("0", scene.MaxElementBytes-len(head)-len(`,"y":0}`)) + `,"y":0}`
+	if code, body := w.ops(w.bob.cookie, w.team, path, map[string]any{"op": "add", "element": json.RawMessage(large)}); code != http.StatusOK {
+		t.Fatalf("add the large element = %d %v", code, body)
+	}
+	w.save()
+	if n := w.count(`SELECT COUNT(*) FROM whiteboard_ops`); n != 0 {
+		t.Fatalf("%d batches are still in the log after the save", n)
+	}
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 71 {
+		t.Fatalf("%d elements were saved", len(got.Elements))
 	}
 }

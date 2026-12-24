@@ -1,12 +1,14 @@
 package whiteboard
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"taskto.ai/taskto/internal/access"
@@ -14,17 +16,19 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
+	"taskto.ai/taskto/internal/whiteboard/scene"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
 const (
-	maxBody  = 48 << 10
+	maxBody  = scene.MaxElementBytes + 32<<10
 	opsTail  = "/ops"
 	liveTail = "/live"
 )
 
 type OpsRequest struct {
-	Ops []shapes.Op `json:"ops"`
+	Format int             `json:"format"`
+	Ops    json.RawMessage `json:"ops"`
 }
 
 type OpsReply struct {
@@ -54,6 +58,10 @@ func (s *Service) handleGet(w http.ResponseWriter, r *http.Request, c *access.Ch
 		return
 	}
 	if !isLive {
+		if r.URL.Query().Get("format") != strconv.Itoa(scene.Version) {
+			outdated(w)
+			return
+		}
 		snap, err := s.Snapshot(r.Context(), sp, path)
 		if err != nil {
 			fail(w, r, err)
@@ -86,18 +94,7 @@ func (s *Service) handlePost(w http.ResponseWriter, r *http.Request) {
 	}
 	var req OpsRequest
 	capped := http.MaxBytesReader(w, r.Body, maxBody)
-	dec := json.NewDecoder(capped)
-	dec.DisallowUnknownFields()
-	err := dec.Decode(&req)
-	if err == nil {
-		_, tail := dec.Token()
-		if !errors.Is(tail, io.EOF) {
-			err = tail
-			if err == nil {
-				err = fmt.Errorf("a second JSON value follows the body")
-			}
-		}
-	}
+	err := decodeOne(capped, &req)
 	if err != nil {
 		tooBig := (*http.MaxBytesError)(nil)
 		if !errors.As(err, &tooBig) {
@@ -112,16 +109,44 @@ func (s *Service) handlePost(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf("the request body is over %d bytes", maxBody), apierr.Params{"max": maxBody})
 		return
 	}
-	if err != nil {
+	if err == nil && req.Format != 0 && req.Format != scene.Version {
+		outdated(w)
+		return
+	}
+	var ops []scene.Op
+	if err == nil && req.Format == scene.Version {
+		err = decodeOne(bytes.NewReader(req.Ops), &ops)
+	}
+	if err != nil || req.Format == 0 {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
 		return
 	}
-	seq, err := s.Apply(r.Context(), u.ID, sp, path, req.Ops)
+	seq, err := s.Apply(r.Context(), u.ID, sp, path, ops)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	writeJSON(w, OpsReply{Seq: seq})
+}
+
+func decodeOne(r io.Reader, v any) error {
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	_, tail := dec.Token()
+	if errors.Is(tail, io.EOF) {
+		return nil
+	}
+	if tail == nil {
+		return errors.New("a second JSON value follows the body")
+	}
+	return tail
+}
+
+func outdated(w http.ResponseWriter) {
+	apierr.Write(w, http.StatusBadRequest, apierr.CodeWhiteboardOutdated, "this client doesn't speak the server's whiteboard format")
 }
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -139,5 +164,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(v)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
 }

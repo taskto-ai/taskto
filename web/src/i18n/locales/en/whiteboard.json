@@ -12,31 +12,75 @@
       "replaced_zero": "This whiteboard was changed outside the canvas and has been reloaded from its document.",
       "replaced_one": "This whiteboard was changed outside the canvas and has been reloaded from its document; your unsaved change was not kept.",
       "replaced_other": "This whiteboard was changed outside the canvas and has been reloaded from its document; {count} unsaved batches of changes were not kept.",
-      "gone": "This whiteboard no longer exists, or no longer does.",
-      "invalid": "This file is not a whiteboard the canvas can draw.",
+      "gone": "This whiteboard no longer exists.",
+      "invalid": "This file can’t be opened as a whiteboard. It may be damaged, or made by a newer version of taskto.ai than this server’s.",
+      "large": "This whiteboard is over the limits, so it can’t be opened here. Its file is unchanged and can still be downloaded.",
+      "saving": "Saving your last changes to this whiteboard before it opens…",
+      "outdated": "This page and the server are on different versions of the whiteboards. Reload the page to go on; a change made in the last moments may not have been saved.",
+      "reload": "Reload the page",
       "stage": "{name}: the whiteboard’s drawing",
-      "shapes": "Shapes on the whiteboard"
+      "reader": "You can read this whiteboard, but not change it.",
+      "refused": "The server didn’t accept part of your change, so that part was undone. {reason}",
+      "dropped": {
+        "content": "Images and embedded pages can’t be kept on a whiteboard yet, so they were left out.",
+        "link": "A link on a whiteboard must be a web or email address, so that one was removed.",
+        "image": "Images can’t be put on a whiteboard yet. An image you drop here is uploaded to the space’s files instead.",
+        "fill": "A pattern that dense would freeze the whiteboard, so the shape has a plain fill or none instead."
+      }
     },
-    "tools": {
-      "label": "Whiteboard tools",
-      "select": "Select and move",
-      "sticky": "Sticky note",
-      "rect": "Rectangle",
-      "ellipse": "Ellipse",
-      "arrow": "Arrow",
-      "draw": "Draw",
+    "closing": {
+      "saving": "Still saving your last changes to the whiteboard “{name}”. Keep this page open.",
+      "saved": "Your last changes to the whiteboard “{name}” are saved.",
+      "lost": "Your last changes to the whiteboard “{name}” couldn’t all be saved. {reason}"
+    },
+    "shapes": {
+      "open": "Shapes ({n})",
+      "title": "Shapes on the whiteboard",
+      "list": "Shapes, from back to front",
+      "hint": "Choose a shape to work on it. With a shape focused, the arrow keys move it (with Shift, further), Delete removes it and Escape clears the choice.",
+      "readerHint": "Choose a shape to bring it into view.",
+      "empty": "Nothing is on this whiteboard yet.",
+      "add": "Add a shape",
+      "addIt": "Add",
+      "kindLabel": "Kind",
       "text": "Text",
+      "textMissing": "Write the text to add.",
+      "named": "{kind}: {text}",
+      "from": "from {name}",
+      "to": "to {name}",
+      "locked": "locked",
+      "actions": "Change {name}",
+      "edit": "Edit text",
+      "rename": "Rename",
+      "save": "Save",
+      "cancel": "Cancel",
       "front": "Bring to the front",
       "back": "Send to the back",
       "delete": "Delete",
-      "textLabel": "The shape’s text",
-      "color": {
-        "amber": "Amber",
-        "blue": "Blue",
-        "green": "Green",
-        "pink": "Pink",
-        "teal": "Teal",
-        "violet": "Violet"
+      "unlock": "Unlock",
+      "move": {
+        "left": "Move left",
+        "right": "Move right",
+        "up": "Move up",
+        "down": "Move down"
+      },
+      "kind": {
+        "note": "Note",
+        "rectangle": "Rectangle",
+        "ellipse": "Ellipse",
+        "diamond": "Diamond",
+        "text": "Text",
+        "arrow": "Arrow",
+        "line": "Line",
+        "drawing": "Drawing",
+        "frame": "Frame"
+      },
+      "said": {
+        "added": "{kind} added.",
+        "saved": "Text saved.",
+        "deleted": "{name} deleted.",
+        "front": "{name} is now in front.",
+        "back": "{name} is now at the back."
       }
     }
   }

@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/whiteboard/scene"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
@@ -238,7 +239,7 @@ func (x *Index) load(ctx context.Context, sp access.Space, head string, c knowle
 		d.title = docTitle(c.Path, d.body)
 		return d, nil
 	}
-	if board, err := shapes.Parse(got.Content); err == nil {
+	if board, err := scene.Parse(got.Content); err == nil {
 		if d.body = cleanBody([]byte(board.Text())); d.body != "" {
 			d.markdown = true
 		}

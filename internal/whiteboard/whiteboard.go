@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/ratelimit"
+	"taskto.ai/taskto/internal/whiteboard/scene"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
@@ -26,10 +27,12 @@ const (
 	Kind          = "whiteboard"
 	EventOps      = "ops"
 	EventReplaced = "replaced"
+	EventReload   = "reload"
 	FlushEvery    = 2 * time.Minute
 	SnapshotNote  = "Whiteboard edited"
 	rateBatches   = 120
 	rateWindow    = 10 * time.Second
+	rateBytes     = 16 << 10
 )
 
 var errGone = apierr.New(http.StatusNotFound, apierr.CodeDocNotFound, "that whiteboard doesn't exist, or no longer does")
@@ -44,9 +47,16 @@ type Options struct {
 }
 
 type Snapshot struct {
-	shapes.Board
-	Seq       int64 `json:"seq"`
-	Discarded int64 `json:"discarded"`
+	Version   int                        `json:"version"`
+	Elements  []json.RawMessage          `json:"elements" apitypes:"json,nonnull"`
+	AppState  map[string]json.RawMessage `json:"appState" apitypes:"json,nonnull"`
+	Seq       int64                      `json:"seq"`
+	Discarded int64                      `json:"discarded"`
+}
+
+type batch struct {
+	Version int        `json:"v"`
+	Ops     []scene.Op `json:"ops"`
 }
 
 type Service struct {
@@ -77,7 +87,8 @@ type board struct {
 	gone atomic.Bool
 
 	writing   atomic.Pointer[string]
-	state     shapes.Board
+	state     scene.Scene
+	old       *shapes.Board
 	seq       int64
 	committed int64
 	discarded int64
@@ -140,12 +151,14 @@ func (s *Service) load(ctx context.Context, sp access.Space, k key) (*board, err
 	if s.opts.AfterRead != nil {
 		s.opts.AfterRead(k.path)
 	}
-	state, err := shapes.Parse(doc.Content)
-	if err != nil {
+	b := &board{svc: s, key: k, sp: sp, version: doc.Version}
+	if err := b.read(doc.Content); err != nil {
 		return nil, err
 	}
-	b := &board{svc: s, key: k, sp: sp, state: state, version: doc.Version}
 	if err := b.restore(ctx); err != nil {
+		return nil, err
+	}
+	if err := b.convert(); err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
@@ -157,6 +170,63 @@ func (s *Service) load(ctx context.Context, sp access.Space, k key) (*board, err
 	}
 	b.mu.Unlock()
 	return b, nil
+}
+
+func (b *board) read(content []byte) error {
+	if scene.FileVersion(content) == scene.Version {
+		state, err := scene.Parse(content)
+		b.state = state
+		return err
+	}
+	old, err := shapes.Parse(content)
+	b.old = &old
+	return err
+}
+
+func (b *board) convert() error {
+	if b.old == nil {
+		return nil
+	}
+	state, err := scene.FromShapes(*b.old)
+	if err != nil {
+		return err
+	}
+	b.state, b.old = state, nil
+	return nil
+}
+
+func (b *board) replayBatch(raw []byte) error {
+	if len(raw) > 0 && raw[0] == '[' {
+		var ops []shapes.Op
+		if err := json.Unmarshal(raw, &ops); err != nil {
+			return err
+		}
+		if b.old == nil {
+			return errors.New("a batch of the first format follows one of the second")
+		}
+		next, err := shapes.Apply(*b.old, ops)
+		if err != nil {
+			return err
+		}
+		b.old = &next
+		return nil
+	}
+	var logged batch
+	if err := json.Unmarshal(raw, &logged); err != nil {
+		return err
+	}
+	if logged.Version != scene.Version {
+		return fmt.Errorf("a batch of version %d", logged.Version)
+	}
+	if err := b.convert(); err != nil {
+		return err
+	}
+	next, _, err := scene.Apply(b.state, logged.Ops)
+	if err != nil {
+		return err
+	}
+	b.state = next
+	return nil
 }
 
 func (s *Service) cached(k key) *board {
@@ -275,14 +345,10 @@ func (b *board) replay(ctx context.Context, tx *sql.Tx) error {
 	for rows.Next() {
 		var seq int64
 		var raw string
-		var ops []shapes.Op
 		if err := rows.Scan(&seq, &raw); err != nil {
 			return err
 		}
-		if err := json.Unmarshal([]byte(raw), &ops); err != nil {
-			return fmt.Errorf("whiteboard %d: the log at %d is damaged: %w", b.id, seq, err)
-		}
-		if b.state, err = shapes.Apply(b.state, ops); err != nil {
+		if err := b.replayBatch([]byte(raw)); err != nil {
 			return fmt.Errorf("whiteboard %d: the log at %d doesn't apply: %w", b.id, seq, err)
 		}
 	}
@@ -296,7 +362,7 @@ func (s *Service) Snapshot(ctx context.Context, sp access.Space, path string) (S
 			return Snapshot{}, err
 		}
 		b.mu.Lock()
-		snap, dead := Snapshot{Board: b.state, Seq: b.seq, Discarded: b.discarded}, b.gone.Load()
+		snap, dead := b.snapshot(), b.gone.Load()
 		b.mu.Unlock()
 		if !dead {
 			return snap, nil
@@ -304,11 +370,32 @@ func (s *Service) Snapshot(ctx context.Context, sp access.Space, path string) (S
 	}
 }
 
+func (b *board) snapshot() Snapshot {
+	view := b.state.View
+	if view == nil {
+		view = map[string]json.RawMessage{}
+	}
+	return Snapshot{Version: scene.Version, Elements: b.state.Raw(), AppState: view, Seq: b.seq, Discarded: b.discarded}
+}
+
 var errRetired = errors.New("whiteboard: the board was put away while the request waited")
 
-func (s *Service) Apply(ctx context.Context, user int64, sp access.Space, path string, ops []shapes.Op) (int64, error) {
-	if ok, _ := s.limit.Take(fmt.Sprint(user)); !ok {
-		return 0, apierr.New(http.StatusTooManyRequests, apierr.CodeWhiteboardRateLimited, "too many changes at once: slow down")
+func (s *Service) admit(user int64, size int) error {
+	for range 1 + size/rateBytes {
+		if ok, _ := s.limit.Take(fmt.Sprint(user)); !ok {
+			return apierr.New(http.StatusTooManyRequests, apierr.CodeWhiteboardRateLimited, "too many changes at once: slow down")
+		}
+	}
+	return nil
+}
+
+func (s *Service) Apply(ctx context.Context, user int64, sp access.Space, path string, ops []scene.Op) (int64, error) {
+	size, err := scene.Marshal(ops)
+	if err != nil {
+		return 0, err
+	}
+	if err := s.admit(user, len(size)); err != nil {
+		return 0, err
 	}
 	for {
 		b, err := s.board(ctx, sp, path)
@@ -321,27 +408,29 @@ func (s *Service) Apply(ctx context.Context, user int64, sp access.Space, path s
 	}
 }
 
-func (b *board) apply(ctx context.Context, user int64, ops []shapes.Op) (int64, error) {
+func (b *board) apply(ctx context.Context, user int64, sent []scene.Op) (int64, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.gone.Load() {
 		return 0, errRetired
 	}
-	next, err := shapes.Apply(b.state, ops)
+	next, ops, err := scene.Apply(b.state, sent)
 	if err != nil {
 		return 0, err
 	}
-	raw, err := json.Marshal(ops)
+	raw, err := scene.Marshal(batch{Version: scene.Version, Ops: ops})
 	if err != nil {
 		return 0, err
 	}
 	seq := b.seq + 1
-	payload, err := json.Marshal(map[string]any{"seq": seq, "ops": json.RawMessage(raw)})
+	event := EventOps
+	payload, err := scene.Marshal(map[string]any{"seq": seq, "ops": ops})
+	if err == nil && len(payload) > live.MaxEventBytes {
+		event = EventReload
+		payload, err = scene.Marshal(map[string]int64{"seq": seq})
+	}
 	if err != nil {
 		return 0, err
-	}
-	if len(payload) > live.MaxEventBytes {
-		return 0, apierr.New(http.StatusRequestEntityTooLarge, apierr.CodeRequestTooLarge, "that batch is too large to send live", apierr.Params{"max": live.MaxEventBytes})
 	}
 	if b.svc.opts.BeforeApply != nil {
 		b.svc.opts.BeforeApply(b.key.path)
@@ -374,7 +463,7 @@ func (b *board) apply(ctx context.Context, user int64, ops []shapes.Op) (int64, 
 		return 0, err
 	}
 	b.state, b.seq, b.editor, b.discarded = next, seq, user, 0
-	if _, err := b.svc.hub.Publish(b.topic(), EventOps, payload); err != nil {
+	if _, err := b.svc.hub.Publish(b.topic(), event, payload); err != nil {
 		slog.Error("whiteboard: announcing a change", "board", b.id, "err", err)
 	}
 	if b.stop == nil {
@@ -409,7 +498,7 @@ func (b *board) save(ctx context.Context) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	content, err := shapes.Encode(b.state)
+	content, err := scene.Encode(b.state)
 	if err != nil {
 		return err
 	}
