@@ -272,5 +272,5 @@ notes say so.
 
 An install can follow `main` instead (`TASKTO_UPDATE_CHANNEL=main`): the newest commit whose
 CI passed, that descends from the install's, and whose images (tagged with the commit's full
-SHA) are published. It ignores releases and `manual-upgrade`: it is for a server you use to
+SHA) are published. Only the newest commit's images are kept ([install.md](install.md#prebuilt-images)). It ignores releases and `manual-upgrade`: it is for a server you use to
 try what is about to be released.
