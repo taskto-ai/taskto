@@ -17,6 +17,7 @@ import { Button } from '../ui/Button'
 import { type ConfirmOptions, useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
+import { Email } from '../ui/Email'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -427,7 +428,9 @@ function Modes({ base, onChanged }: { base: string; onChanged: () => void }) {
             <li key={m.user_id} className="settings-mode">
               <span className="settings-person-text">
                 <span className="settings-person-name">{m.name}</span>
-                <span className="settings-muted">{m.email}</span>
+                <span className="settings-muted">
+                  <Email address={m.email} />
+                </span>
               </span>
               <Select
                 size="sm"

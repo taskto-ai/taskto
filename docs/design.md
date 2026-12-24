@@ -552,13 +552,18 @@ and composer have their own scroll arrangements.
 - **Lists** are `Rows` of `Row` (a title, a line of detail, a status badge, the actions) in a
   `Panel`; a table of many columns is `Table`, whose column with a `hiddenHeader` is the row's actions
   and sits at the end of the row.
+  A conversation's row keeps no standing button: its owner's Rename is the item of the row's menu
+  ("More actions for <title>", the item named "Rename <title>"), so the title takes the width a
+  button would; a row of a conversation shared with you has no menu.
 - **A settings form has one rhythm:** `--space-2` inside a field, `--space-4` between the parts of a
   form or a padded panel, `--space-3` under a section's heading and between a field and the button
   beside it, whose bottoms line up. A field takes no room for an error it doesn't have, and a button
   keeps its own width.
-  A conversation's row keeps no standing button: its owner's Rename is the item of the row's menu
-  ("More actions for <title>", the item named "Rename <title>"), so the title takes the width a
-  button would; a row of a conversation shared with you has no menu.
+- **A button beside a field lines up with its input**, also when the field has a hint or an error under
+  it. On a phone the field then takes a line of its own and the button goes below it.
+- **On a phone a settings page says what it is for before its buttons**, a table of people leaves out
+  the avatars, and a list of a name, a state and one button is `Rows`, not a `Table`. An email address
+  is written with `Email`, which lets it break before its `@`.
 - **An open card** is a `Drawer` over its board, not modal: the board stays usable beside it. On a
   wide window the columns keep the width they have with the card closed and lie under it; the
   board's head (Add a card, the filters) stays clear of it; the columns' sideways scroll brings the

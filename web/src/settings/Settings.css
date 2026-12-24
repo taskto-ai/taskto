@@ -232,6 +232,10 @@
     gap: var(--space-2);
   }
 
+  .settings-section[data-level="3"] > .ui-field:not(:last-child) {
+    margin-block-end: var(--space-2);
+  }
+
   .settings-section-head {
     display: flex;
     flex-wrap: wrap;
@@ -285,9 +289,25 @@
     align-items: start;
   }
 
+  @container settings-content (min-width: 36rem) {
+    .settings-form-row:has(> .ui-field > :is(.ui-field-hint, .ui-field-live:not(:empty))) {
+      align-items: start;
+    }
+
+    .settings-form-row:has(> .ui-field > :is(.ui-field-hint, .ui-field-live:not(:empty))) > .ui-button {
+      margin-block-start: calc(var(--space-4) + var(--space-1) / 2 + var(--space-2));
+    }
+  }
+
   .settings-form-row > .ui-field {
     flex: 1 1 calc(var(--space-12) * 4);
     min-inline-size: 0;
+  }
+
+  @container settings-content (width < 36rem) {
+    .settings-form-row:has(> .ui-field > :is(.ui-field-hint, .ui-field-live:not(:empty))) > .ui-field {
+      flex-basis: 100%;
+    }
   }
 
   .settings-actions {
@@ -384,6 +404,31 @@
     .settings-fact {
       grid-template-columns: minmax(0, 1fr);
       gap: 0;
+    }
+
+    .settings-page .ui-page-header:has(> .ui-page-header-help) > .ui-page-header-line {
+      display: contents;
+    }
+
+    .settings-page .ui-page-header:has(> .ui-page-header-help) .ui-page-header-actions {
+      order: 1;
+      margin-block-start: var(--space-2);
+    }
+
+    .settings-page .ui-table .settings-person {
+      min-inline-size: calc(var(--space-10) * 3 + var(--space-4));
+    }
+
+    .settings-page .ui-table .settings-person > .ui-avatar {
+      display: none;
+    }
+
+    .settings-page :is(.ui-table-head, .ui-table-cell):has(+ *) {
+      padding-inline-end: var(--space-2);
+    }
+
+    .settings-page * + :is(.ui-table-head, .ui-table-cell) {
+      padding-inline-start: var(--space-2);
     }
   }
 

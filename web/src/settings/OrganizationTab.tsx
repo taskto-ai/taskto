@@ -18,7 +18,6 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { Table } from '../ui/Table'
 import { OrganizationDefaults } from './OrganizationDefaults'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 
@@ -105,31 +104,17 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
         <>
           <Section title={t('settings.organization.workspacesTitle')} help={t('settings.organization.workspacesHelp')}>
             <Panel>
-              <Table
-                caption={t('settings.organization.workspacesCaption')}
-                rows={data.workspaces}
-                rowKey={(w: OrganizationWorkspace) => w.id}
-                columns={[
-                  {
-                    key: 'name',
-                    header: t('settings.organization.workspace'),
-                    rowHeader: true,
-                    cell: (w) => w.name,
-                  },
-                  {
-                    key: 'state',
-                    header: t('settings.organization.state'),
-                    cell: (w) => (
+              <Rows label={t('settings.organization.workspacesCaption')}>
+                {data.workspaces.map((w: OrganizationWorkspace) => (
+                  <Row
+                    key={w.id}
+                    title={w.name}
+                    detail={
                       <Badge tone={w.in_organization ? 'success' : 'neutral'} dot>
                         {t(w.in_organization ? 'settings.organization.member' : 'settings.organization.notMember')}
                       </Badge>
-                    ),
-                  },
-                  {
-                    key: 'action',
-                    header: t('settings.actionsColumn'),
-                    hiddenHeader: true,
-                    cell: (w) => (
+                    }
+                    actions={
                       <Button
                         variant="ghost"
                         size="sm"
@@ -142,10 +127,10 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
                       >
                         {t(w.in_organization ? 'settings.organization.remove' : 'settings.organization.add')}
                       </Button>
-                    ),
-                  },
-                ]}
-              />
+                    }
+                  />
+                ))}
+              </Rows>
             </Panel>
           </Section>
           {data.defaults && (

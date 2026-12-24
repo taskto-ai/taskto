@@ -19,6 +19,7 @@ import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
+import { Email } from '../ui/Email'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
@@ -258,7 +259,9 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                             m.disabled && <Badge tone="warning">{t('settings.members.disabled')}</Badge>
                           )}
                         </span>
-                        <span className="settings-muted">{m.email}</span>
+                        <span className="settings-muted">
+                          <Email address={m.email} />
+                        </span>
                       </span>
                     </span>
                   ),

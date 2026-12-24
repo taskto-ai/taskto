@@ -69,3 +69,21 @@ test('a button placed straight in a page, a section, a panel or a form keeps its
   expect(rule?.selector).toContain('.settings-form')
   expect(rule?.body).toMatch(/place-self:\s*start/)
 })
+
+test('a button beside a field that has a hint or an error lines up with the input, not with the text under it', () => {
+  const row = rules.filter((r) => r.selector.includes('.settings-form-row:has(> .ui-field > :is('))
+  expect(row.map((r) => r.selector).every((s) => s.includes('.ui-field-hint, .ui-field-live:not(:empty)'))).toBe(true)
+  expect(row.find((r) => !r.selector.endsWith('> .ui-button'))?.body).toMatch(/align-items:\s*start/)
+  expect(row.find((r) => r.selector.endsWith('> .ui-button'))?.body).toMatch(/margin-block-start:/)
+})
+
+test('a field before a panel in a small section keeps the room between two parts', () => {
+  const rule = rules.find((r) => r.selector === '.settings-section[data-level="3"] > .ui-field:not(:last-child)')
+  expect(rule?.body).toMatch(/margin-block-end:\s*var\(--space-2\)/)
+})
+
+test('on a phone a page says what it is for before its buttons, and a table of people gives its room to their names', () => {
+  const phone = css.slice(css.indexOf('@container settings-content (max-width: 30rem)'))
+  expect(phone).toMatch(/\.ui-page-header-actions \{\s*order: 1;/)
+  expect(phone).toMatch(/\.settings-person > \.ui-avatar \{\s*display: none;/)
+})
