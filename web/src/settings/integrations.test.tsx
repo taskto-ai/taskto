@@ -736,7 +736,7 @@ test('the empty live region stays in the accessibility tree: out of sight, never
   expect(rule).not.toMatch(/display:\s*none|visibility:\s*hidden/)
 })
 
-test('mailbox setup explains the first poll and reports a remote check', async () => {
+test('mailbox setup explains which mail an app gets and reports a remote check', async () => {
   const provider: IntegrationRegistry['providers'][number] = {
     id: 'email_imap',
     kinds: ['messages'],
@@ -772,7 +772,9 @@ test('mailbox setup explains the first poll and reports a remote check', async (
   fireEvent.click(screen.getByRole('button', { name: 'Connect a service' }))
   const form = screen.getByRole('form', { name: 'Connect an outside service' })
   fireEvent.change(within(form).getByLabelText('Service'), { target: { value: 'email_imap' } })
-  expect(within(form).getByText(/existing mail is not imported/)).toBeTruthy()
+  expect(
+    within(form).getByText(/published app gets the mail that arrives from its approval on.*older mail is not imported/),
+  ).toBeTruthy()
   expect((within(form).getByLabelText('Port') as HTMLSelectElement).value).toBe('993')
   expect((within(form).getByLabelText('Folder') as HTMLInputElement).value).toBe('INBOX')
   expect((within(form).getByLabelText('Username') as HTMLInputElement).maxLength).toBe(320)

@@ -42,6 +42,7 @@ type Message struct {
 	Body        string
 	Attachments int
 	OccurredAt  time.Time
+	ArrivedAt   time.Time
 }
 
 type Result struct {
@@ -75,8 +76,9 @@ type Writer interface {
 }
 
 type Target struct {
-	AppID int64
-	Slot  string
+	AppID         int64
+	Slot          string
+	ApprovedSince time.Time
 }
 
 type Targets interface {

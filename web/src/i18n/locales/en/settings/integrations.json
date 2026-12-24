@@ -156,7 +156,7 @@
       "modeConnected": "Connected",
       "checkRemoteOk": "Connected to the mailbox and opened the folder read-only.",
       "emailImap": {
-        "help": "Use your mail provider’s IMAP server. After an app is approved, the first poll starts from that moment; existing mail is not imported. Microsoft 365 requires OAuth, which is not available yet. The three sending fields (outgoing server, SMTP port and sending address) let apps reply from this mailbox, once an admin approves a reply and the app is published; without them it only receives. Changing the outgoing server asks for the app password again.",
+        "help": "Use your mail provider’s IMAP server. A published app gets the mail that arrives from its approval on, usually within a few minutes; older mail is not imported. Microsoft 365 requires OAuth, which is not available yet. The three sending fields (outgoing server, SMTP port and sending address) let apps reply from this mailbox, once an admin approves a reply and the app is published; without them it only receives. Changing the outgoing server asks for the app password again.",
         "passwordHint": "Use an app password from your mail provider. It is encrypted and never shown again.",
         "credentialsRefused": "The mail server refused the username or app password. Check them and try again.",
         "canReply": "Can send replies from {address}: its outgoing settings are complete. An app still needs an admin’s approval to reply through it.",

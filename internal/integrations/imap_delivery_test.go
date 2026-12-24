@@ -110,7 +110,7 @@ func TestIMAPDeliveryToApprovedApp(t *testing.T) {
 						switch strings.ToUpper(fields[2]) {
 						case "SEARCH":
 							uid := "2"
-							if strings.Contains(scanner.Text(), "1:1") {
+							if next.Load() == 2 {
 								uid = "1"
 							}
 							_, _ = fmt.Fprintf(conn, "* SEARCH %s\r\n%s OK done\r\n", uid, tag)
@@ -120,7 +120,9 @@ func TestIMAPDeliveryToApprovedApp(t *testing.T) {
 							if uid == "1" {
 								raw = "From: old@example.test\r\nSubject: Old\r\nMessage-ID: <old@example.test>\r\n\r\nOld mail"
 							}
-							if strings.Contains(scanner.Text(), "RFC822.SIZE") {
+							if strings.Contains(scanner.Text(), "INTERNALDATE") {
+								_, _ = fmt.Fprintf(conn, "* %s FETCH (UID %s INTERNALDATE \"01-Jan-2026 00:00:00 +0000\")\r\n%s OK done\r\n", uid, uid, tag)
+							} else if strings.Contains(scanner.Text(), "RFC822.SIZE") {
 								_, _ = fmt.Fprintf(conn, "* %s FETCH (UID %s RFC822.SIZE %d)\r\n%s OK done\r\n", uid, uid, len(raw), tag)
 							} else {
 								_, _ = fmt.Fprintf(conn, "* %s FETCH (UID %s BODY[]<0> {%d}\r\n%s)\r\n%s OK done\r\n", uid, uid, len(raw), raw, tag)
