@@ -81,6 +81,11 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 - It shows that origin only: pages, frames, redirects and new windows elsewhere are refused, and a link
   the person clicks opens in the system browser. If the rule can't be set, the window doesn't open, and
   a build without a rule for its system opens none.
+- **A new window opens in place.** One for the server's own page replaces the page; a blank one is ignored,
+  since it would replace taskto with nothing. So an app's own small window (**Open in window**) doesn't open
+  here until slice 5 gives the window real popups.
+- **On macOS the system chooses where the window's cookies are kept**, by the program's name or bundle
+  identifier. The package (slice 6) sets an identifier that never changes, or an update signs people out.
 - This is about what is **shown**. The page can still send requests, as in any browser, and WebView2
   sends the request of a refused page before it refuses it.
 - **Permissions:** the microphone is asked for, the camera and location are refused. Notifications are
@@ -269,7 +274,7 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 | 2 | Node: control channel, pause, checks before work, moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
 | 3 | App: tray and This computer, with the server's activity route, paused state and Settings → Computers | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
-| 5 | The whole web app in the window: uploads, downloads, notifications, microphone | 1, 4 |
+| 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
 | 6 | Packages and signing | 4 |
 | 7 | Updates | 6 |
 | 8 | Local MCP servers | 3 |
@@ -295,21 +300,26 @@ to another address, follows a redirect there, and asks for the camera.
 
 | Check | Linux | Windows 11 | macOS |
 |---|---|---|---|
-| The page finds a bridge or reaches the panel | no | no | not yet |
-| The page shows another address (frame, popup, redirect, script) | no | no | not yet |
-| The sign-in cookie is kept after a restart | yes | yes | not yet |
-| Killing the app ends the client and the window | yes | yes | not yet |
-| A normal end of the window and of the client | clean | clean | not yet |
-| Started elevated | refused, with the reason | refused, with the reason | not yet |
+| The page finds a bridge or reaches the panel | no | no | no |
+| The page shows another address (frame, popup, redirect, script) | no | no | no |
+| The sign-in cookie is kept after a restart | yes | yes | yes |
+| Killing the app ends the client and the window | yes | yes | yes, with a stand-in client |
+| A normal end of the window and of the client | clean | clean | clean, with a stand-in client |
+| A blank popup, and a new window for the server's own page | ignored; opens in place | ignored; opens in place | ignored; opens in place |
+| Started elevated | refused, with the reason | refused, with the reason | the tests only |
 
 Linux: Wayland and WebKitGTK 4.1, on a headless display. Windows: 11 Enterprise in a virtual machine, as
-a standard account in its desktop session, and as an administrator for the refusal.
+a standard account in its desktop session, and as an administrator for the refusal. macOS: 27.3 on Apple
+silicon, with the screen locked, so clicks were events sent inside the app and nobody saw the windows. Its
+account has `sudo` without a password: the real client refused to start and the panel showed why, and a
+stand-in that waits as the client does took its place.
 
 An earlier build on Linux also paired with a real taskto server from a `taskto://` argument, handed a second
 launch's link to the running app and quit from the tray menu. It showed the server's pages in a toolkit window:
 without the gate, the attacking page changed the app's settings. That is why the window has its own process.
 
-**Not tested:** pairing and a turn from the app on Windows and macOS; a real tray on GNOME or KDE; the
+**Not tested:** the real client under the app on macOS, the look of the windows and the menu bar item there,
+and outside links pressed with VoiceOver; pairing and a turn from the app on Windows and macOS; a real tray on GNOME or KDE; the
 system opening `taskto://` links, which needs a package; single sign-on, uploads, downloads, live updates,
 the microphone and notifications; Windows on ARM (it compiles).
 
@@ -332,9 +342,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 |---|---|
 | The server's pages reach nothing local | a page calls every known bridge entry point; nothing runs |
 | The panel's process answers the panel only | `TestOnlyThePanelReachesTheApp` |
-| The window stays on its server | `TestTheWindowStaysOnItsServer`, and the attacking page on each system |
+| The window stays on its server, and a blank popup replaces nothing | `TestTheWindowStaysOnItsServer`, and the attacking page on each system |
 | The window is its own process, one per server | `TestTheTasktoWindowIsAProcessOfItsOwn` |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
+| Stopping the client never waits for the app's own menu | `TestAStopNeverWaitsForTheOneItTells` |
 | The client ends with the app | `TestTheNodeEndsWithTheAppThatStartedIt`, `TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce` |
 | The person accepts the pairing they were shown | `TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin` |
 | A link alone changes nothing | open `taskto://pair` and dismiss it; no request is sent |

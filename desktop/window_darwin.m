@@ -22,7 +22,7 @@ static void openOutside(NSURL *url) {
 - (void)webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
 	NSURL *url = action.request.URL;
 	if (!stays(url)) {
-		if (action.navigationType == WKNavigationTypeLinkActivated) openOutside(url);
+		if (action.navigationType == WKNavigationTypeLinkActivated && action.buttonNumber) openOutside(url);
 		decide(WKNavigationActionPolicyCancel);
 		return;
 	}
