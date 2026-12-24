@@ -36,9 +36,10 @@ const BATCH_OPS = 400
 const BATCH_BYTES = 200 << 10
 const CHARGED_BYTES = 16 << 10
 const KEEPALIVE_BYTES = 60_000
-const LAST_TRIES = 5
+export const DRAIN_MS = 10 * 60_000
 
-export type BoardStatus = 'connecting' | 'live' | 'retrying' | 'gone' | 'invalid' | 'outdated'
+export type BoardStatus = 'connecting' | 'live' | 'retrying' | 'gone' | 'invalid' | 'large' | 'outdated' | 'saving'
+export type Closed = 'gone' | 'invalid' | 'large' | 'outdated'
 export type BoardState = {
   status: BoardStatus
   opening: WhiteboardSnapshot | null
@@ -62,6 +63,9 @@ export type SyncOptions = {
   onState: (state: BoardState) => void
 }
 
+export type Left = 'saved' | 'lost' | 'ended'
+export type Drained = (left: Left, reason: ApiError | null) => void
+
 type InFlight = { ops: WhiteboardOp[]; seq: number | null }
 
 export const EMPTY_STATE: BoardState = {
@@ -75,9 +79,32 @@ export const EMPTY_STATE: BoardState = {
 const sizeOf = (ops: readonly WhiteboardOp[]) => new TextEncoder().encode(JSON.stringify(ops)).length
 const OUTDATED = new Set(['whiteboard_outdated', 'invalid_json'])
 const otherFormat = (e: unknown) => e instanceof ApiError && e.status === 400 && OUTDATED.has(e.code ?? '')
+const CLOSED: Record<number, Closed> = { 400: 'invalid', 404: 'gone', 413: 'large' }
+const closedBy = (e: unknown): Closed | undefined =>
+  otherFormat(e) ? 'outdated' : e instanceof ApiError ? CLOSED[e.status] : undefined
 const speaksOurFormat = (snapshot: WhiteboardSnapshot) =>
   snapshot.version === WHITEBOARD_FORMAT && Array.isArray(snapshot.elements)
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+function frozen(editor: Editor): Editor {
+  const last = editor.read()
+  const scene = new Map(last.elements.map((e) => [e.id, { ...e } as LocalElement & Props]))
+  let view = last.view
+  return {
+    restore: editor.restore,
+    read: () => ({ elements: [...scene.values()], view, unfinished: last.unfinished }),
+    write: (changes, shown) => {
+      for (const change of changes) {
+        const have = scene.get(change.id)
+        if ('remove' in change && !have) continue
+        const set = 'remove' in change ? { isDeleted: true } : 'set' in change ? change.set : change.add
+        const back = 'add' in change ? { isDeleted: false } : {}
+        const version = Math.max(Number(have?.version ?? 0), Number((set as Props).version ?? 0)) + 1
+        scene.set(change.id, { ...have, ...set, ...back, version } as LocalElement & Props)
+      }
+      view = { ...view, ...shown }
+    },
+  }
+}
 
 export class BoardSync {
   private state = EMPTY_STATE
@@ -100,14 +127,17 @@ export class BoardSync {
   private reads = 0
   private buffered: Array<{ seq: number; ops: WhiteboardOp[] }> = []
   private stopped = false
+  private drained: Drained | null = null
+  private life: ReturnType<typeof setTimeout> | undefined
   private readonly me = sessionUser()
   private readonly same = sameSession()
   private readonly unwatch: () => void
 
   constructor(private readonly options: SyncOptions) {
     this.unwatch = onSessionChange(() => {
-      if (!this.same()) this.end()
+      if (!this.same()) this.over('ended')
     })
+    window.addEventListener('online', this.online)
     this.connect()
   }
 
@@ -128,8 +158,19 @@ export class BoardSync {
   }
 
   detach() {
-    if (this.canSend()) void this.sendLast()
-    this.editor = null
+    this.editor = this.editor && !this.stopped ? frozen(this.editor) : null
+  }
+
+  finish(drained: Drained): boolean {
+    if (this.stopped || !this.unsaved()) {
+      this.end()
+      return false
+    }
+    this.drained = drained
+    this.life = setTimeout(() => this.over('lost'), DRAIN_MS)
+    this.set({ refused: null })
+    this.schedule(0)
+    return true
   }
 
   changed() {
@@ -152,7 +193,10 @@ export class BoardSync {
   }
 
   unsaved(): boolean {
-    return this.editor !== null && this.mayWrite() && (this.inFlight !== null || this.pending().length > 0)
+    if (!this.editor || !this.mayWrite()) return false
+    if (this.inFlight || this.halves.length) return true
+    const ops = this.next()
+    return ops.length > 0 && JSON.stringify(ops) !== this.settledOps
   }
 
   clearNotices() {
@@ -166,14 +210,34 @@ export class BoardSync {
     clearTimeout(this.retry)
     clearTimeout(this.timer)
     clearTimeout(this.echo)
+    clearTimeout(this.life)
     this.source?.close()
     this.source = null
     this.unwatch()
+    window.removeEventListener('online', this.online)
   }
 
-  private close(status: 'gone' | 'invalid' | 'outdated') {
+  private over(left: Left) {
+    const { drained } = this
+    this.drained = null
     this.end()
+    drained?.(left, this.state.refused)
+  }
+
+  private rest() {
+    if (this.drained && !this.unsaved()) this.over(this.state.refused ? 'lost' : 'saved')
+  }
+
+  private close(status: Closed) {
+    this.over('lost')
     this.set({ status })
+  }
+
+  private readonly online = () => {
+    if (this.stopped || this.state.status !== 'retrying') return
+    this.refusals = 0
+    clearTimeout(this.retry)
+    this.connect()
   }
 
   private set(patch: Partial<BoardState>) {
@@ -195,6 +259,10 @@ export class BoardSync {
     return diff(this.server, elements, view, unfinished, this.marks)
   }
 
+  private next() {
+    return batchOf(this.pending(), BATCH_OPS, BATCH_BYTES)
+  }
+
   private pull(before: Board) {
     if (!this.editor) return
     const local = this.editor.read()
@@ -204,6 +272,7 @@ export class BoardSync {
   }
 
   private schedule(wait = SEND_EVERY_MS) {
+    this.rest()
     if (!this.canSend() || this.inFlight || this.timer !== undefined) return
     this.timer = setTimeout(
       () => {
@@ -216,10 +285,12 @@ export class BoardSync {
 
   private send() {
     if (!this.canSend() || this.inFlight) return
-    const ops = this.halves.shift() ?? batchOf(this.pending(), BATCH_OPS, BATCH_BYTES)
-    if (!ops.length) return
+    const ops = this.halves.shift() ?? this.next()
     const written = JSON.stringify(ops)
-    if (written === this.settledOps) return
+    if (!ops.length || written === this.settledOps) {
+      this.rest()
+      return
+    }
     const flight: InFlight = { ops, seq: null }
     this.inFlight = flight
     this.notBefore = Date.now() + Math.max(SEND_EVERY_MS, (written.length / CHARGED_BYTES) * 100)
@@ -259,6 +330,7 @@ export class BoardSync {
     } else if (status === 403 && e instanceof ApiError) {
       this.inFlight = null
       this.set({ readOnly: true, refused: e })
+      this.rest()
     } else if ((status === 400 || status === 413) && e instanceof ApiError) {
       this.refuse(flight, e)
     } else {
@@ -268,7 +340,7 @@ export class BoardSync {
 
   private refuse(flight: InFlight, e: ApiError) {
     this.inFlight = null
-    if (flight.ops.length > 1 && e.code !== 'whiteboard_limit') {
+    if (flight.ops.length > 1) {
       const middle = Math.ceil(flight.ops.length / 2)
       this.halves.unshift(flight.ops.slice(0, middle), flight.ops.slice(middle))
     } else {
@@ -279,29 +351,6 @@ export class BoardSync {
       this.set({ refused: e })
     }
     this.schedule()
-  }
-
-  private async sendLast() {
-    const { opsUrl } = this.options
-    const waiting = this.inFlight
-    const base = this.server
-    if (waiting) this.server = applyOps(base, waiting.ops)
-    const ops = this.pending()
-    this.server = base
-    let rest = ops
-    while (rest.length) {
-      const batch = batchOf(rest, BATCH_OPS, BATCH_BYTES)
-      rest = rest.slice(batch.length)
-      for (let tries = 1; tries <= LAST_TRIES; tries++) {
-        try {
-          await whiteboardOps(opsUrl, batch)
-          break
-        } catch (e) {
-          if (!(e instanceof ApiError) || e.status === 429 || e.status >= 500) await pause(BUSY_WAIT_MS * tries)
-          else break
-        }
-      }
-    }
   }
 
   private reconnect() {
@@ -332,14 +381,31 @@ export class BoardSync {
       },
       (e: unknown) => {
         if (this.stopped || this.reading !== id) return
-        this.reading = 0
-        const status = e instanceof ApiError ? e.status : 0
-        if (otherFormat(e)) this.close('outdated')
-        else if (status === 404) this.close('gone')
-        else if (status === 400) this.close('invalid')
-        else {
-          this.reconnect()
-        }
+        this.unread(e)
+      },
+    )
+  }
+
+  private unread(e: unknown) {
+    this.reading = 0
+    const closed = closedBy(e)
+    if (closed) this.close(closed)
+    else this.reconnect()
+  }
+
+  private whyRefused() {
+    this.source?.close()
+    this.source = null
+    const id = ++this.reads
+    this.reading = id
+    whiteboardSnapshot(this.options.snapshotUrl).then(
+      (snapshot) => {
+        if (this.stopped || this.reading !== id) return
+        if (speaksOurFormat(snapshot)) this.reconnect()
+        else this.close('outdated')
+      },
+      (e: unknown) => {
+        if (!this.stopped && this.reading === id) this.unread(e)
       },
     )
   }
@@ -395,7 +461,9 @@ export class BoardSync {
 
   private connect() {
     if (this.stopped || this.me === null) return
+    this.source?.close()
     const source = this.options.factory(this.options.liveUrl)
+    let answered = false
     this.source = source
     source.onmessage = (message) => {
       if (source !== this.source) return
@@ -406,10 +474,13 @@ export class BoardSync {
         return
       }
       this.refusals = 0
+      answered = true
       this.heard(event)
     }
     source.onerror = () => {
-      if (source === this.source && source.readyState === 2) this.reconnect()
+      if (source !== this.source || source.readyState !== 2) return
+      if (answered) this.reconnect()
+      else this.whyRefused()
     }
   }
 

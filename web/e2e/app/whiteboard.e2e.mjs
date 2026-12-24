@@ -505,3 +505,110 @@ scenario('a whiteboard fills the width of its page', async (s) => {
     assert.ok(stage.height >= 200, `at ${width}px the stage is ${stage.height}px high`)
   }
 })
+
+scenario('what is not saved yet when a whiteboard is closed inside the app is saved later, and told', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { stored, open, url } = await team(s, OLD)
+  const at = await open(page)
+  const x = async () => (await stored()).find((e) => e.id === 'note').x
+  const move = async (to) => {
+    await page.getByRole('button', { name: /^Shapes \(/ }).click()
+    await page.getByRole('button', { name: 'Note: Launch plan' }).click()
+    for (let i = 0; i < to; i++) await page.keyboard.press('ArrowRight')
+    await page.getByRole('button', { name: /^Shapes \(/ }).click()
+  }
+  const leave = () => page.getByRole('link', { name: 'Boards', exact: true }).click()
+  const asks = () =>
+    page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+  await page.mouse.click(...at(200, 420))
+
+  await context.setOffline(true)
+  await move(3)
+  await leave()
+  await page.locator('.wb-stage').waitFor({ state: 'detached' })
+  await page.locator('.ui-toaster').getByText('Still saving your last changes to the whiteboard “plan”.').waitFor()
+  assert.equal(await asks(), true, 'closing the page would lose the change, so it asks')
+  await context.setOffline(false)
+  await eventually(x, (now) => now === 3, 'the change made offline is saved after the board was closed')
+  await page.locator('.ui-toaster').getByText('Your last changes to the whiteboard “plan” are saved.').waitFor()
+  assert.equal(await asks(), false)
+
+  let refusals = 0
+  await open(page)
+  await page.route(`**${url}/ops`, (route) => {
+    if (refusals++ < 2) return route.fulfill({ status: 503, json: { error: 'busy', code: 'busy_retry' } })
+    return route.continue()
+  })
+  await move(2)
+  await leave()
+  await page.goBack()
+  await eventually(x, (now) => now === 5, 'a batch refused for a moment is sent again')
+  await page.locator('.excalidraw canvas.interactive').waitFor()
+  await page.unrouteAll()
+  await page.waitForTimeout(700)
+  assert.equal(await x(), 5, 'opening it again brings the change along')
+})
+
+scenario('a very long stroke is saved whole, and a pattern that would freeze the page is drawn plain', async (s) => {
+  const { page, context } = s
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await setUp(s)
+  const { stored, open } = await team(s, EMPTY)
+  const at = await open(page)
+  const paste = async (element) => {
+    const scene = JSON.stringify({ type: 'excalidraw/clipboard', elements: [element] })
+    await page.evaluate((text) => navigator.clipboard.writeText(text), scene)
+    await page.mouse.click(...at(300, 300))
+    await page.keyboard.press('Control+v')
+  }
+  const stroke = (n) => ({
+    id: 's',
+    type: 'freedraw',
+    x: 0,
+    y: 0,
+    width: 700,
+    height: 200,
+    points: Array.from({ length: n }, (_, i) => [((i * 700) / n) * 1.000000001, 100 + Math.sin(i / 50) * 99.123456789]),
+    pressures: [],
+    simulatePressure: true,
+  })
+  const pointsOf = (els) => of(els, 'freedraw').reduce((sum, e) => sum + e.points.length, 0)
+  await paste(stroke(7_000))
+  await eventually(stored, (els) => pointsOf(els) === 7_000, 'a stroke of 7,000 points is kept')
+  await page.keyboard.press('Control+z')
+  await eventually(stored, (els) => !els.length, 'and undone')
+
+  await paste(stroke(45_000))
+  const pieces = await eventually(stored, (els) => pointsOf(els) === 45_002, 'one of 45,000 is kept in three pieces')
+  assert.equal(pieces.length, 3)
+  assert.equal(new Set(pieces.map((e) => e.groupIds.at(-1))).size, 1, 'the pieces are one group')
+  await page.keyboard.press('Control+z')
+  await eventually(stored, (els) => !els.length, 'one undo takes the whole stroke away')
+  await page.keyboard.press('Control+Shift+z')
+  await page.keyboard.press('Control+Shift+z')
+  await eventually(stored, (els) => pointsOf(els) === 45_002, 'and redoing it brings all of it back')
+  await page.keyboard.press('Control+z')
+  await eventually(stored, (els) => !els.length, 'undone again')
+
+  const huge = { id: 'h', type: 'rectangle', x: 0, y: 0, width: 1e6, height: 1e6, strokeWidth: 1, roughness: 1 }
+  await paste({ ...huge, backgroundColor: '#ffc9c9', fillStyle: 'cross-hatch', strokeColor: '#1e1e1e' })
+  const [plain] = await eventually(stored, (els) => els.length === 1, 'the shape is kept')
+  assert.equal(plain.fillStyle, 'solid')
+  await page.getByText('A pattern that dense would freeze the whiteboard', { exact: false }).waitFor()
+})
+
+scenario('a whiteboard that can’t be opened says why, and not that the connection was lost', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { id } = await team(s, EMPTY)
+  await api(context, 'PUT', `/api/workspaces/1/spaces/${id}/docs/notes.md`, { content: '# words' })
+  await api(context, 'PATCH', `/api/workspaces/1/spaces/${id}/docs/notes.md`, { to: 'broken.whiteboard.json' })
+  await page.goto(`/w/1/knowledge/${encodeURIComponent(`${id}:broken.whiteboard.json`)}`)
+  await page.getByText('This file can’t be opened as a whiteboard.', { exact: false }).waitFor()
+  assert.equal(await page.getByText('The connection was lost', { exact: false }).count(), 0)
+})

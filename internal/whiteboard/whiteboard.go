@@ -221,7 +221,7 @@ func (b *board) replayBatch(raw []byte) error {
 	if err := b.convert(); err != nil {
 		return err
 	}
-	next, err := scene.Apply(b.state, logged.Ops)
+	next, _, err := scene.Apply(b.state, logged.Ops)
 	if err != nil {
 		return err
 	}
@@ -390,11 +390,11 @@ func (s *Service) admit(user int64, size int) error {
 }
 
 func (s *Service) Apply(ctx context.Context, user int64, sp access.Space, path string, ops []scene.Op) (int64, error) {
-	raw, err := json.Marshal(batch{Version: scene.Version, Ops: ops})
+	size, err := scene.Marshal(ops)
 	if err != nil {
 		return 0, err
 	}
-	if err := s.admit(user, len(raw)); err != nil {
+	if err := s.admit(user, len(size)); err != nil {
 		return 0, err
 	}
 	for {
@@ -402,28 +402,32 @@ func (s *Service) Apply(ctx context.Context, user int64, sp access.Space, path s
 		if err != nil {
 			return 0, err
 		}
-		if seq, err := b.apply(ctx, user, ops, raw); !errors.Is(err, errRetired) {
+		if seq, err := b.apply(ctx, user, ops); !errors.Is(err, errRetired) {
 			return seq, err
 		}
 	}
 }
 
-func (b *board) apply(ctx context.Context, user int64, ops []scene.Op, raw []byte) (int64, error) {
+func (b *board) apply(ctx context.Context, user int64, sent []scene.Op) (int64, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.gone.Load() {
 		return 0, errRetired
 	}
-	next, err := scene.Apply(b.state, ops)
+	next, ops, err := scene.Apply(b.state, sent)
+	if err != nil {
+		return 0, err
+	}
+	raw, err := scene.Marshal(batch{Version: scene.Version, Ops: ops})
 	if err != nil {
 		return 0, err
 	}
 	seq := b.seq + 1
 	event := EventOps
-	payload, err := json.Marshal(map[string]any{"seq": seq, "ops": ops})
+	payload, err := scene.Marshal(map[string]any{"seq": seq, "ops": ops})
 	if err == nil && len(payload) > live.MaxEventBytes {
 		event = EventReload
-		payload, err = json.Marshal(map[string]int64{"seq": seq})
+		payload, err = scene.Marshal(map[string]int64{"seq": seq})
 	}
 	if err != nil {
 		return 0, err

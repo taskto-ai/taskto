@@ -391,7 +391,7 @@
     "instance_turns_busy": "This server is already working on {max} agent replies at once, its limit. Try again in a moment.",
     "instance_streams_full": "This server already has {max} live connections open, its limit. Try again in a moment.",
     "whiteboard_invalid": "That whiteboard isn’t valid.",
-    "whiteboard_limit": "The whiteboard is over its limits: 5000 elements, 256 KiB of text or 4 MiB.",
+    "whiteboard_limit": "The whiteboard would be over its limits: 5000 elements, 256 KiB of text, 8 MiB, or patterned fills too dense to draw.",
     "whiteboard_rate_limited": "You are changing the whiteboard too fast: wait a moment.",
     "whiteboard_outdated": "This page and the server are on different versions of the whiteboards. Reload the page and try again.",
     "whiteboard_cursor_rate_limited": "You are moving your pointer too fast: wait a moment.",

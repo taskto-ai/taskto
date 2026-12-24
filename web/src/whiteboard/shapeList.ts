@@ -61,17 +61,26 @@ const spoken = (text: string) => {
   return line.length > SPOKEN ? `${line.slice(0, SPOKEN).trimEnd()}…` : line
 }
 
+export function labelOf<T extends Props & { id: string }>(container: Props, texts: readonly T[]): T | undefined {
+  const order = (container.boundElements ?? []) as readonly { id: string }[]
+  const first = order.find((b) => texts.some((text) => text.id === b.id))
+  return texts.find((text) => text.id === first?.id) ?? texts[0]
+}
+
 export function describe(elements: readonly LocalElement[]): Shape[] {
   const live = (elements as readonly Listed[]).filter((element) => !element.isDeleted)
   const byId = new Map(live.map((element) => [element.id, element]))
-  const labels = new Map<string, string>()
+  const inside = new Map<string, Listed[]>()
   for (const element of live) {
-    if (element.type === 'text' && typeof element.containerId === 'string' && byId.has(element.containerId))
-      labels.set(element.containerId, textOf(element))
+    const container = String(element.containerId)
+    if (element.type === 'text' && byId.has(container))
+      inside.set(container, [...(inside.get(container) ?? []), element])
   }
+  const labels = new Map([...inside].map(([id, texts]) => [id, labelOf(byId.get(id) as Listed, texts) as Listed]))
+  const shown = new Set([...labels.values()].map((label) => label.id))
   const written = (element: Listed) => {
     if (element.type === 'text') return textOf(element)
-    return element.type === 'frame' ? String(element.name ?? '') : (labels.get(element.id) ?? '')
+    return element.type === 'frame' ? String(element.name ?? '') : textOf(labels.get(element.id))
   }
   const end = (binding: unknown): End | undefined => {
     const other = byId.get(String((binding as { elementId?: unknown } | null | undefined)?.elementId))
@@ -80,7 +89,7 @@ export function describe(elements: readonly LocalElement[]): Shape[] {
     return { kind: kindOf(other, text), text: spoken(text) }
   }
   return live
-    .filter((element) => !(element.type === 'text' && byId.has(String(element.containerId))))
+    .filter((element) => !shown.has(element.id))
     .map((element) => {
       const text = written(element)
       const kind = kindOf(element, text)

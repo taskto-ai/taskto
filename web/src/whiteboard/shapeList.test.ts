@@ -25,6 +25,27 @@ test('each shape is listed once, with its whole text and not only the first line
   expect(shapes[0].text).toBe('Launch\nplan')
 })
 
+test('a second label of a shape is listed too, whichever comes first in the scene', () => {
+  const shapes = describe(
+    scene(
+      { id: 'second', type: 'text', containerId: 'n', originalText: 'Bob’s' },
+      { id: 'first', type: 'text', containerId: 'n', originalText: 'Ana’s' },
+      {
+        id: 'n',
+        type: 'ellipse',
+        boundElements: [
+          { id: 'first', type: 'text' },
+          { id: 'second', type: 'text' },
+        ],
+      },
+    ),
+  )
+  expect(shapes.map((shape) => [shape.id, shape.kind, shape.label])).toEqual([
+    ['second', 'text', 'Bob’s'],
+    ['n', 'ellipse', 'Ana’s'],
+  ])
+})
+
 test('a text whose container is gone is still listed, and what is deleted is not', () => {
   const shapes = describe(
     scene(

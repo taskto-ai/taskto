@@ -29,7 +29,7 @@ func set(id, props string) Op {
 
 func apply(t *testing.T, s Scene, ops ...Op) Scene {
 	t.Helper()
-	out, err := Apply(s, ops)
+	out, _, err := Apply(s, ops)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestApply(t *testing.T) {
 
 func TestABatchThatIsRefusedLeavesTheSceneAsItWas(t *testing.T) {
 	s := apply(t, Scene{}, add(element("a", "")))
-	if _, err := Apply(s, []Op{set("a", `{"x":50}`), {Op: "delete", ID: "a"}, add(element("b", `,"link":"javascript:alert(1)"`))}); status(err) != 400 {
+	if _, _, err := Apply(s, []Op{set("a", `{"x":50}`), {Op: "delete", ID: "a"}, add(element("b", `,"link":"javascript:alert(1)"`))}); status(err) != 400 {
 		t.Fatalf("the batch = %v", err)
 	}
 	if ids(s) != "a" || fields(t, s, "a")["x"] != float64(1) {
@@ -126,6 +126,17 @@ func TestElementsThatAreRefused(t *testing.T) {
 		"a broken index":              string(element("a", `,"index":"a"`)),
 		"an index with a zero tail":   string(element("a", `,"index":"a10"`)),
 		"no points":                   `{"id":"a","type":"line","index":"a1","x":0,"y":0,"width":1,"height":1,"points":[]}`,
+		"a null in a point":           `{"id":"a","type":"line","index":"a1","x":0,"y":0,"width":1,"height":1,"points":[[0,0],[1,null]]}`,
+		"a null pressure":             `{"id":"a","type":"freedraw","index":"a1","x":0,"y":0,"width":1,"height":1,"points":[[0,0]],"pressures":[null]}`,
+		"a null focus":                arrow + `,"endBinding":{"elementId":"b","focus":null,"gap":0}}`,
+		"a null gap":                  arrow + `,"endBinding":{"elementId":"b","focus":0,"gap":null}}`,
+		"a null in a fixed point":     arrow + `,"endBinding":{"elementId":"b","focus":0,"gap":0,"fixedPoint":[0,null]}}`,
+		"a null in a segment":         arrow + `,"fixedSegments":[{"start":[0,0],"end":[1,1],"index":null}]}`,
+		"a binding in capitals":       arrow + `,"endBinding":{"ELEMENTID":"b","focus":0,"gap":0}}`,
+		"a bound element in capitals": string(element("a", `,"boundElements":[{"ID":"b","TYPE":"text"}]`)),
+		"a bound element said twice":  string(element("a", `,"boundElements":[{"id":{"any":"thing"},"id":"b","type":"text"}]`)),
+		"a roundness in capitals":     string(element("a", `,"roundness":{"Type":3}`)),
+		"a roundness with more":       string(element("a", `,"roundness":{"type":3,"note":"x"}`)),
 		"a point of three":            `{"id":"a","type":"line","index":"a1","x":0,"y":0,"width":1,"height":1,"points":[[0,0,0]]}`,
 		"a null point":                `{"id":"a","type":"line","index":"a1","x":0,"y":0,"width":1,"height":1,"points":[null]}`,
 		"an unknown arrowhead":        arrow + `,"endArrowhead":"skull"}`,
@@ -133,7 +144,7 @@ func TestElementsThatAreRefused(t *testing.T) {
 		"a binding to a strange id":   arrow + `,"endBinding":{"elementId":"../b","focus":0,"gap":0}}`,
 		"a segment with a bad corner": arrow + `,"fixedSegments":[{"start":[0],"end":[1,1],"index":1}]}`,
 	} {
-		if _, err := Apply(Scene{}, []Op{add(json.RawMessage(raw))}); status(err) != 400 {
+		if _, _, err := Apply(Scene{}, []Op{add(json.RawMessage(raw))}); status(err) != 400 {
 			t.Errorf("%s = %v", name, err)
 		}
 	}
@@ -159,15 +170,18 @@ func TestOperationsThatAreRefused(t *testing.T) {
 		"delete with a set":           {Op: "delete", ID: "a", Set: x},
 		"an unknown view property":    {Op: "view", Set: x},
 		"a view that loads":           {Op: "view", Set: map[string]json.RawMessage{"viewBackgroundColor": json.RawMessage(`"url(//x)"`)}},
+		"an update of a strange id":   {Op: "update", ID: "<b>", Set: x},
+		"a delete of a strange id":    {Op: "delete", ID: strings.Repeat("a", 65)},
+		"a bind in capitals":          {Op: "update", ID: "a", Bind: &Bind{Add: []json.RawMessage{json.RawMessage(`{"ID":"b","TYPE":"text"}`)}}},
 		"an empty bind":               {Op: "update", ID: "a", Bind: &Bind{}},
 		"a bind of a strange type":    {Op: "update", ID: "a", Bind: &Bind{Add: []json.RawMessage{json.RawMessage(`{"id":"b","type":"frame"}`)}}},
 	} {
-		if _, err := Apply(s, []Op{op}); status(err) != 400 {
+		if _, _, err := Apply(s, []Op{op}); status(err) != 400 {
 			t.Errorf("%s = %v", name, err)
 		}
 	}
 	for _, n := range []int{0, MaxOps + 1} {
-		if _, err := Apply(s, make([]Op, n)); status(err) != 400 {
+		if _, _, err := Apply(s, make([]Op, n)); status(err) != 400 {
 			t.Errorf("%d operations = %v", n, err)
 		}
 	}
@@ -185,14 +199,18 @@ func TestLimits(t *testing.T) {
 		return json.RawMessage(fmt.Sprintf(`{"id":%q,"type":"freedraw","index":"a1","x":0,"y":0,"width":1,"height":1,"points":[[0,0]%s]}`,
 			id, strings.Repeat(",[1234.567,1234.567]", n)))
 	}
+	wide := func(id string, n int) json.RawMessage {
+		return json.RawMessage(fmt.Sprintf(`{"id":%q,"type":"freedraw","index":"a1","x":0,"y":0,"width":1,"height":1,"points":[[0,0]%s]}`,
+			id, strings.Repeat(",[1234.56789012345678901234567890,1234.56789012345678901234567890]", n)))
+	}
 	var lines []json.RawMessage
-	for i := range 20 {
-		lines = append(lines, line(fmt.Sprintf("l%d", i), 12_000))
+	for i := range 30 {
+		lines = append(lines, line(fmt.Sprintf("l%d", i), 19_000))
 	}
 	for name, elements := range map[string][]json.RawMessage{
 		"too many elements":     many,
 		"too much text":         {text("a", MaxText/2), text("b", MaxText/2), text("c", 1)},
-		"an element too large":  {line("a", 14_000)},
+		"an element too large":  {wide("a", maxPoints-1)},
 		"a board that is large": lines,
 	} {
 		raw, err := json.Marshal(map[string]any{"type": Kind, "version": Version, "elements": elements})
@@ -203,7 +221,7 @@ func TestLimits(t *testing.T) {
 			t.Errorf("%s = %v", name, err)
 		}
 	}
-	if _, err := Apply(Scene{}, []Op{add(line("a", maxPoints))}); status(err) != 400 {
+	if _, _, err := Apply(Scene{}, []Op{add(line("a", maxPoints))}); status(err) != 400 {
 		t.Errorf("too many points = %v", err)
 	}
 }
@@ -237,8 +255,8 @@ func TestParse(t *testing.T) {
 		"another type":        `{"type":"excalidrawlib","version":2,"elements":[]}`,
 		"a later version":     `{"type":"excalidraw","version":3,"elements":[]}`,
 		"an image's bytes":    `{"type":"excalidraw","version":2,"elements":[],"files":{"f":{"dataURL":"data:image/png;base64,AA=="}}}`,
-		"an unknown field":    `{"type":"excalidraw","version":2,"elements":[],"libraryItems":[]}`,
-		"a selection kept":    `{"type":"excalidraw","version":2,"elements":[],"appState":{"selectedElementIds":{"a":true}}}`,
+		"a view that loads":   `{"type":"excalidraw","version":2,"elements":[],"appState":{"viewBackgroundColor":"url(//x)"}}`,
+		"a script link":       `{"type":"excalidraw","version":2,"elements":[` + string(element("a", `,"polygon":true,"link":"javascript:alert(1)"`)) + `]}`,
 		"a second value":      `{"type":"excalidraw","version":2,"elements":[]} {}`,
 		"an id twice":         `{"type":"excalidraw","version":2,"elements":[` + string(element("a", "")) + `,` + string(element("a", "")) + `]}`,
 		"the first, damaged":  `{"version":1,"shapes":[{"id":"a","type":"star","color":"blue"}]}`,

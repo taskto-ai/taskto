@@ -35,9 +35,16 @@ changed.
 - `type` of an element is `rectangle`, `diamond`, `ellipse`, `line`, `arrow`, `freedraw`, `text` or
   `frame`. Each type has a closed list of properties, each with its own check: numbers in a range,
   a colour that is only a colour, an id of 1 to 64 letters, digits, `-` or `_`, points of exactly
-  two numbers. A property that isn't on the list is refused, and `customData` is dropped.
-- A `link` is an `http`, `https` or `mailto` address of at most 2048 bytes, so never `javascript:` or
-  `data:`.
+  two numbers. Keys are matched exactly, and a `null` is no number.
+- **What isn't on the list is never kept.** Another version of Excalidraw may write a property, an
+  `appState` key or a top-level key this server doesn't know. In a file it is ignored: the board opens
+  without it, and no reply, stream or later save has it. In an operation an unknown property is refused, since
+  only this web app sends them. `customData` is dropped in both. An uploaded file itself stays in the
+  repository as it was uploaded until the board's next save.
+- A `link` starts with `http://`, `https://` or `mailto:` and something after it, has no whitespace or
+  control character and is at most 2048 bytes, so never `javascript:` or `data:`. A stray `%` is fine. The
+  web app has the same rule (`internal/whiteboard/scene/testdata/links.json` is checked by both), and
+  takes only the link off a pasted shape that breaks it.
 - **No images and no embedded pages.** An `image`, `embeddable`, `iframe` or `magicframe` element
   and any entry in `files` are refused ([images](#images)).
 - `index` is the element's place from back to front: a text that sorts between its neighbours', so
@@ -47,11 +54,24 @@ changed.
   selection, a zoom or a tool is each person's own and is never sent.
 - `version`, `versionNonce` and `updated` are kept because they belong to the format. The server
   doesn't decide anything by them.
-- Limits: 5000 elements, 256 KiB of text in all, 256 KiB for one element, 4 MiB as a file, measured as
-  the file is kept again and not as it was written. A file that breaks them is refused with
+- Limits: 5000 elements, 256 KiB of text in all, 20,000 points in one line or stroke, 1 MiB for one
+  element, 8 MiB as a file, measured as the file is kept again and not as it was written. They are
+  this wide so that every board of the first format fits: its 64 KiB of text can take six bytes a
+  character in JSON, and a text is stored twice. There is also a limit on [patterns](#patterns). A file that breaks them is refused with
   `413 whiteboard_limit`, and one that is not a board with `400 whiteboard_invalid`:
   `internal/knowledge` refuses to write either, and opening a file that became one some other way
   (a rename) says so.
+
+### Patterns
+
+A hachure, cross-hatch or zigzag fill is drawn line by line, on the main thread of everyone who opens
+the board, so one very large shape with thin lines could freeze it for all. The server estimates the
+work of each fill from the shape's size, its stroke width and, for a line or a stroke, the length and
+number of its points (`internal/whiteboard/scene/fill.go`), and refuses more than 25,000 for an
+element or 100,000 for a board with `413 whiteboard_limit`. A solid rectangle, diamond or ellipse costs nothing. Dashes, dots
+and roughness are cheap at any size and have no limit. The web app works it out the same way
+(`limits.ts`; both check `testdata/fills.json`) and, when a shape is over, gives it a plain fill, or none if
+that is still too much, with a notice. The first format has solid fills only.
 
 ### The first format
 
@@ -82,8 +102,29 @@ Excalidraw's own way (`reconcileElements`) keeps the whole element with the high
 those two changes it would silently drop one, so it isn't used. The web app compares three states for each
 property: what the server last said, what it says now, and what is on the canvas. It sends only what
 the person changed, one batch at a time, and lays the others' changes under what isn't sent yet.
-Changes made while the connection is down are sent when it returns, and if the server refuses a batch, only the
-operation it refuses is undone, with a notice.
+Changes made while the connection is down are sent when it returns. If the server refuses a batch, for
+what is in it or for a limit, the web app sends it again in halves until it has found the
+operation, and only that one is undone, with a notice.
+
+A line drawn by hand has its points rounded to a thousandth, and one of more than 20,000 points
+becomes several strokes in one group, each starting where the one before ended. It is one step of undo.
+
+### Closing a board before everything is saved
+
+The canvas goes, and what wasn't sent yet is still sent (`sync.ts`, `closing.ts`): the page waits for the
+batch on its way, tries again after a lost connection, a `429` or a `5xx`, and keeps the board's
+stream open until the server has everything, for at most ten minutes.
+
+- After three seconds a message says the board is still being saved, then that it was, or, if it
+  can't be, that the last changes are lost and why.
+- The browser asks before the page is closed or reloaded meanwhile. If it is closed anyway, what is left
+  goes in one last request when it is small enough for the browser to send.
+- Opening the same board again waits for that save, so it never shows an older board.
+- Signing out ends it without a message and sends nothing more, so no change is ever sent by the
+  next person to sign in. Unsaved changes are then lost.
+- A resend is safe: an element that was added keeps its id, so it is added once, and an update sets
+  values. When a request's answer was lost and someone else changed the same property in
+  between, the resend is the last writer.
 
 What can still be lost, by the rule above: when two people type in one text at the same moment, the
 later text stays, whole; and an element someone deletes is gone even if another person was changing
@@ -154,7 +195,8 @@ app's own list of notices.
 
 The canvas is a picture, which a screen reader can't read. The **Shapes** button in the row above it
 opens a list of everything on the board, from back to front, as buttons that say the kind, the text
-and, for an arrow, what it connects (`web/src/whiteboard/ShapesPanel.tsx`). Choosing one selects it
+and, for an arrow, what it connects. Two people who label one shape at the same moment make two texts,
+and each is listed (`web/src/whiteboard/ShapesPanel.tsx`). Choosing one selects it
 on the canvas and scrolls to it. With one chosen:
 
 - the arrow keys move it, further with Shift, and Delete removes it; Ctrl+Z and Ctrl+Shift+Z undo
@@ -187,6 +229,9 @@ migration and nothing for a person to do, so the release that brings version 2 u
   is applied. It says the server couldn't read its request and to reload the page. The change it was
   sending is lost, and nothing on the board is changed. A tab of this version that meets
   another format stops sending, keeps what is on the canvas and offers a button to reload.
+- **A board that can't be opened** says why: it isn't a whiteboard this server can read, or it is over a limit.
+  The web app of a server from before this version says that the connection was lost instead, which
+  can't be changed any more.
 - **Changes the older server had accepted and not yet saved** are in `whiteboard_ops` in the first format.
   At its start the new server replays them, converts the board and saves it as version 2.
 - **Going back to an older server** loses nothing, but a version 2 board can't be opened there: it

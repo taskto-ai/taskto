@@ -20,13 +20,14 @@ const (
 	Source          = "taskto"
 	MaxElements     = 5000
 	MaxText         = 256 << 10
-	MaxElementBytes = 256 << 10
-	MaxFileBytes    = 4 << 20
+	MaxElementBytes = 1 << 20
+	MaxFileBytes    = 8 << 20
 	MaxOps          = 500
 )
 
 type Element struct {
 	id, index, words string
+	fill             float64
 	raw              json.RawMessage
 }
 
@@ -78,7 +79,6 @@ func Parse(content []byte) (Scene, error) {
 	}
 	var f file
 	dec := json.NewDecoder(bytes.NewReader(content))
-	dec.DisallowUnknownFields()
 	if err := dec.Decode(&f); err != nil {
 		return Scene{}, invalid("not a whiteboard: %v", err)
 	}
@@ -96,11 +96,16 @@ func Parse(content []byte) (Scene, error) {
 		if deleted(raw) {
 			continue
 		}
-		e, err := parseElement(raw)
+		e, err := readElement(raw)
 		if err != nil {
 			return Scene{}, err
 		}
 		s.Elements = append(s.Elements, e)
+	}
+	for key := range f.AppState {
+		if viewChecks[key] == nil {
+			delete(f.AppState, key)
+		}
 	}
 	if err := s.setView(f.AppState); err != nil {
 		return Scene{}, err
@@ -130,11 +135,12 @@ func (s *Scene) reindex() error {
 		return nil
 	}
 	for i, e := range s.Elements {
-		key, err := json.Marshal(indexAt(i))
+		d, err := e.edit()
 		if err != nil {
 			return err
 		}
-		if s.Elements[i], err = e.with(map[string]json.RawMessage{"index": key}, nil); err != nil {
+		d.fields["index"] = json.RawMessage(`"` + indexAt(i) + `"`)
+		if s.Elements[i], err = d.finish(); err != nil {
 			return err
 		}
 	}
@@ -146,32 +152,43 @@ func (s Scene) check() error {
 		return limit("a whiteboard has at most %d elements", MaxElements)
 	}
 	seen := make(map[string]struct{}, len(s.Elements))
-	text := 0
+	text, fill := 0, 0.0
 	for _, e := range s.Elements {
 		if _, dup := seen[e.id]; dup {
 			return invalid("element %q appears twice", e.id)
 		}
 		seen[e.id] = struct{}{}
 		text += len(e.words)
+		fill += e.fill
 	}
 	if text > MaxText {
 		return limit("the text of a whiteboard is at most %d bytes", MaxText)
 	}
-	_, err := Encode(s)
+	if fill > MaxBoardFill {
+		return limit("the fills of a whiteboard take too many strokes to draw")
+	}
+	_, _, err := s.measure()
 	return err
 }
 
-func Encode(s Scene) ([]byte, error) {
-	view, err := json.Marshal(s.view())
-	if err != nil {
-		return nil, err
+func (s Scene) measure() (view json.RawMessage, size int, err error) {
+	if view, err = Marshal(s.view()); err != nil {
+		return nil, 0, err
 	}
-	size := len(view) + 128
+	size = len(view) + 128
 	for _, e := range s.Elements {
 		size += len(e.raw) + 2
 	}
 	if size > MaxFileBytes {
-		return nil, limit("a whiteboard is at most %d bytes", MaxFileBytes)
+		return nil, 0, limit("a whiteboard is at most %d bytes", MaxFileBytes)
+	}
+	return view, size, nil
+}
+
+func Encode(s Scene) ([]byte, error) {
+	view, size, err := s.measure()
+	if err != nil {
+		return nil, err
 	}
 	var out bytes.Buffer
 	out.Grow(size)
@@ -231,85 +248,125 @@ type Op struct {
 	Bind    *Bind                      `json:"bind,omitempty"`
 }
 
-func Apply(s Scene, ops []Op) (Scene, error) {
-	if len(ops) == 0 || len(ops) > MaxOps {
-		return Scene{}, invalid("send between 1 and %d operations", MaxOps)
-	}
-	next := Scene{Elements: slices.Clone(s.Elements), View: s.View}
-	at := make(map[string]int, len(next.Elements))
-	for i, e := range next.Elements {
-		at[e.id] = i
-	}
-	gone := map[string]bool{}
-	for _, op := range ops {
-		if err := next.apply(op, at, gone); err != nil {
-			return Scene{}, err
-		}
-	}
-	if len(gone) > 0 {
-		next.Elements = slices.DeleteFunc(next.Elements, func(e Element) bool { return gone[e.id] })
-	}
-	slices.SortStableFunc(next.Elements, inOrder)
-	return next, next.check()
+type applying struct {
+	Scene
+	at   map[string]int
+	gone map[string]bool
+	open map[string]*draftElement
 }
 
-func (s *Scene) apply(op Op, at map[string]int, gone map[string]bool) error {
+func Apply(s Scene, ops []Op) (Scene, []Op, error) {
+	if len(ops) == 0 || len(ops) > MaxOps {
+		return Scene{}, nil, invalid("send between 1 and %d operations", MaxOps)
+	}
+	next := applying{Scene: Scene{Elements: slices.Clone(s.Elements), View: s.View}, at: make(map[string]int, len(s.Elements)),
+		gone: map[string]bool{}, open: map[string]*draftElement{}}
+	for i, e := range next.Elements {
+		next.at[e.id] = i
+	}
+	kept := slices.Clone(ops)
+	for i, op := range ops {
+		clean, err := next.apply(op)
+		if err != nil {
+			return Scene{}, nil, err
+		}
+		kept[i] = clean
+	}
+	if err := next.finish(); err != nil {
+		return Scene{}, nil, err
+	}
+	return next.Scene, kept, next.check()
+}
+
+func (s *applying) finish() error {
+	for i, e := range s.Elements {
+		d := s.open[e.id]
+		if d == nil || s.gone[e.id] {
+			continue
+		}
+		done, err := d.finish()
+		if err != nil {
+			return err
+		}
+		s.Elements[i] = done
+	}
+	if len(s.gone) > 0 {
+		s.Elements = slices.DeleteFunc(s.Elements, func(e Element) bool { return s.gone[e.id] })
+	}
+	slices.SortStableFunc(s.Elements, inOrder)
+	return nil
+}
+
+func (s *applying) apply(op Op) (Op, error) {
 	switch op.Op {
 	case "add":
 		if op.Element == nil || op.ID != "" || op.Set != nil || op.Bind != nil {
-			return invalid("add takes an element")
+			return op, invalid("add takes an element")
 		}
 		e, err := parseElement(op.Element)
 		if err != nil {
-			return err
+			return op, err
 		}
 		if e.index == "" {
-			return invalid("element %q has no index", e.id)
+			return op, invalid("element %q has no index", e.id)
 		}
-		i, known := at[e.id]
-		switch {
-		case !known:
-			at[e.id] = len(s.Elements)
-			s.Elements = append(s.Elements, e)
-		case gone[e.id]:
-			delete(gone, e.id)
-			s.Elements[i] = e
-		}
+		s.add(e)
+		return Op{Op: op.Op, Element: e.raw}, nil
 	case "update":
-		if op.Element != nil || (len(op.Set) == 0 && op.Bind == nil) {
-			return invalid("update takes an id and the properties to set")
+		if op.Element != nil || !idForm.MatchString(op.ID) || (len(op.Set) == 0 && op.Bind == nil) {
+			return op, invalid("update takes an id and the properties to set")
 		}
 		if err := checkSet(op.Set); err != nil {
-			return err
+			return op, err
 		}
 		if err := op.Bind.check(); err != nil {
-			return err
+			return op, err
 		}
-		i, known := at[op.ID]
-		if !known || gone[op.ID] {
-			return nil
-		}
-		e, err := s.Elements[i].with(op.Set, op.Bind)
-		if err != nil {
-			return err
-		}
-		s.Elements[i] = e
+		return op, s.update(op)
 	case "delete":
-		if op.Element != nil || op.Set != nil || op.Bind != nil {
-			return invalid("delete takes an id")
+		if op.Element != nil || op.Set != nil || op.Bind != nil || !idForm.MatchString(op.ID) {
+			return op, invalid("delete takes an id")
 		}
-		if _, known := at[op.ID]; known {
-			gone[op.ID] = true
+		if _, known := s.at[op.ID]; known {
+			s.gone[op.ID] = true
 		}
+		return op, nil
 	case "view":
 		if op.Element != nil || op.ID != "" || op.Bind != nil || len(op.Set) == 0 {
-			return invalid("view takes the properties to set")
+			return op, invalid("view takes the properties to set")
 		}
-		return s.setView(op.Set)
-	default:
-		return invalid("unknown operation %q", op.Op)
+		return op, s.setView(op.Set)
 	}
-	return nil
+	return op, invalid("unknown operation %.32q", op.Op)
+}
+
+func (s *applying) add(e Element) {
+	i, known := s.at[e.id]
+	switch {
+	case !known:
+		s.at[e.id] = len(s.Elements)
+		s.Elements = append(s.Elements, e)
+	case s.gone[e.id]:
+		delete(s.gone, e.id)
+		delete(s.open, e.id)
+		s.Elements[i] = e
+	}
+}
+
+func (s *applying) update(op Op) error {
+	i, known := s.at[op.ID]
+	if !known || s.gone[op.ID] {
+		return nil
+	}
+	d := s.open[op.ID]
+	if d == nil {
+		var err error
+		if d, err = s.Elements[i].edit(); err != nil {
+			return err
+		}
+		s.open[op.ID] = d
+	}
+	return d.change(op.Set, op.Bind)
 }
 
 func (s *Scene) setView(set map[string]json.RawMessage) error {
@@ -320,7 +377,7 @@ func (s *Scene) setView(set map[string]json.RawMessage) error {
 	for key, value := range set {
 		check, known := viewChecks[key]
 		if !known {
-			return invalid("%q is not a property of a whiteboard", key)
+			return invalid("%.64q is not a property of a whiteboard", key)
 		}
 		if err := check(value); err != nil {
 			return invalid("%q: %v", key, err)

@@ -12,8 +12,10 @@
       "replaced_zero": "This whiteboard was changed outside the canvas and has been reloaded from its document.",
       "replaced_one": "This whiteboard was changed outside the canvas and has been reloaded from its document; your unsaved change was not kept.",
       "replaced_other": "This whiteboard was changed outside the canvas and has been reloaded from its document; {count} unsaved batches of changes were not kept.",
-      "gone": "This whiteboard no longer exists, or no longer does.",
-      "invalid": "This file is not a whiteboard the canvas can draw.",
+      "gone": "This whiteboard no longer exists.",
+      "invalid": "This file can’t be opened as a whiteboard. It may be damaged, or made by a newer version of taskto.ai than this server’s.",
+      "large": "This whiteboard is over the limits, so it can’t be opened here. Its file is unchanged and can still be downloaded.",
+      "saving": "Saving your last changes to this whiteboard before it opens…",
       "outdated": "This page and the server are on different versions of the whiteboards. Reload the page to go on; a change made in the last moments may not have been saved.",
       "reload": "Reload the page",
       "stage": "{name}: the whiteboard’s drawing",
@@ -22,8 +24,14 @@
       "dropped": {
         "content": "Images and embedded pages can’t be kept on a whiteboard yet, so they were left out.",
         "link": "A link on a whiteboard must be a web or email address, so that one was removed.",
-        "image": "Images can’t be put on a whiteboard yet. An image you drop here is uploaded to the space’s files instead."
+        "image": "Images can’t be put on a whiteboard yet. An image you drop here is uploaded to the space’s files instead.",
+        "fill": "A pattern that dense would freeze the whiteboard, so the shape has a plain fill or none instead."
       }
+    },
+    "closing": {
+      "saving": "Still saving your last changes to the whiteboard “{name}”. Keep this page open.",
+      "saved": "Your last changes to the whiteboard “{name}” are saved.",
+      "lost": "Your last changes to the whiteboard “{name}” couldn’t all be saved. {reason}"
     },
     "shapes": {
       "open": "Shapes ({n})",

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,6 +28,8 @@ type check func(json.RawMessage) error
 var (
 	idForm    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	colorForm = regexp.MustCompile(`^(?:[A-Za-z]{1,32}|#[0-9A-Fa-f]{3,8}|(?:rgb|hsl)a?\([0-9.,%\s/]{1,64}\))$`)
+
+	linkForm = regexp.MustCompile(`^(?:[hH][tT][tT][pP][sS]?://[^/?#\\]|[mM][aA][iI][lL][tT][oO]:[^/])`)
 
 	arrowheads = []string{"arrow", "bar", "dot", "circle", "circle_outline", "triangle", "triangle_outline",
 		"diamond", "diamond_outline", "crowfoot_one", "crowfoot_many", "crowfoot_one_or_many"}
@@ -135,13 +136,32 @@ func everyCheck() map[string]check {
 	return out
 }
 
-func parseElement(raw json.RawMessage) (Element, error) {
+func fieldsOf(raw json.RawMessage) (map[string]json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
-		return Element{}, invalid("an element is an object")
+		return nil, invalid("an element is an object")
 	}
 	for _, key := range notKept {
 		delete(fields, key)
+	}
+	return fields, nil
+}
+
+func parseElement(raw json.RawMessage) (Element, error) {
+	fields, err := fieldsOf(raw)
+	if err != nil {
+		return Element{}, err
+	}
+	return elementOf(fields)
+}
+
+func readElement(raw json.RawMessage) (Element, error) {
+	fields, err := fieldsOf(raw)
+	if err == nil {
+		err = onlyKnown(fields)
+	}
+	if err != nil {
+		return Element{}, err
 	}
 	return elementOf(fields)
 }
@@ -170,12 +190,16 @@ func elementOf(fields map[string]json.RawMessage) (Element, error) {
 		}
 	}
 	delete(fields, "isDeleted")
-	out, err := json.Marshal(fields)
+	out, err := Marshal(fields)
 	if err != nil {
 		return Element{}, invalid("an element is not valid JSON")
 	}
 	if len(out) > MaxElementBytes {
 		return Element{}, limit("an element of a whiteboard is at most %d bytes", MaxElementBytes)
+	}
+	fill := fillOf(kind, fields)
+	if fill > MaxFill {
+		return Element{}, limit("the fill of a %s takes too many strokes to draw", kind)
 	}
 	words := stringOf(fields["originalText"])
 	if words == "" {
@@ -184,25 +208,49 @@ func elementOf(fields map[string]json.RawMessage) (Element, error) {
 	if words == "" {
 		words = stringOf(fields["name"])
 	}
-	return Element{id: stringOf(fields["id"]), index: stringOf(fields["index"]), words: words, raw: out}, nil
+	return Element{id: stringOf(fields["id"]), index: stringOf(fields["index"]), words: words, fill: fill, raw: out}, nil
 }
 
-func (e Element) with(set map[string]json.RawMessage, bind *Bind) (Element, error) {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(e.raw, &fields); err != nil {
-		return Element{}, err
-	}
+type draftElement struct {
+	fields map[string]json.RawMessage
+	bound  []bound
+	rebind bool
+}
+
+func (e Element) edit() (*draftElement, error) {
+	d := &draftElement{}
+	return d, json.Unmarshal(e.raw, &d.fields)
+}
+
+func (d *draftElement) change(set map[string]json.RawMessage, bind *Bind) error {
 	for key, value := range set {
-		fields[key] = value
+		d.fields[key] = value
 	}
-	if bind != nil {
-		bound, err := bind.on(fields["boundElements"])
+	if bind == nil {
+		return nil
+	}
+	if !d.rebind {
+		if current := d.fields["boundElements"]; current != nil {
+			if err := json.Unmarshal(current, &d.bound); err != nil {
+				return err
+			}
+		}
+		d.rebind = true
+	}
+	var err error
+	d.bound, err = bind.on(d.bound)
+	return err
+}
+
+func (d *draftElement) finish() (Element, error) {
+	if d.rebind {
+		list, err := Marshal(append([]bound{}, d.bound...))
 		if err != nil {
 			return Element{}, err
 		}
-		fields["boundElements"] = bound
+		d.fields["boundElements"] = list
 	}
-	return elementOf(fields)
+	return elementOf(d.fields)
 }
 
 func checkSet(set map[string]json.RawMessage) error {
@@ -246,13 +294,7 @@ func (b *Bind) check() error {
 	return nil
 }
 
-func (b *Bind) on(current json.RawMessage) (json.RawMessage, error) {
-	var list []bound
-	if current != nil {
-		if err := json.Unmarshal(current, &list); err != nil {
-			return nil, err
-		}
-	}
+func (b *Bind) on(list []bound) ([]bound, error) {
 	list = slices.DeleteFunc(list, func(x bound) bool { return slices.Contains(b.Remove, x.ID) })
 	for _, raw := range b.Add {
 		x, err := boundOf(raw)
@@ -263,17 +305,12 @@ func (b *Bind) on(current json.RawMessage) (json.RawMessage, error) {
 			list = append(list, x)
 		}
 	}
-	if list == nil {
-		list = []bound{}
-	}
-	return json.Marshal(list)
+	return list, nil
 }
 
 func strict(raw json.RawMessage, into any) error {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(into); err != nil {
-		return errors.New("a value of the wrong kind")
+	if json.Unmarshal(raw, into) != nil {
+		return errKind
 	}
 	return nil
 }
@@ -302,7 +339,8 @@ func value[T any](raw json.RawMessage) (T, error) {
 	if isNull(raw) {
 		return v, errors.New("it can't be null")
 	}
-	return v, strict(raw, &v)
+	err := strict(raw, &v)
+	return v, err
 }
 
 func isNumber(low, high float64) check {
@@ -392,35 +430,28 @@ func isLink(raw json.RawMessage) error {
 }
 
 func SafeLink(s string) bool {
-	if s == "" || len(s) > maxLink || strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
-		return false
-	}
-	u, err := url.Parse(s)
-	if err != nil {
-		return false
-	}
-	switch u.Scheme {
-	case "http", "https":
-		return u.Host != ""
-	case "mailto":
-		return u.Opaque != ""
-	}
-	return false
+	unseen := func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) || r == '\ufeff' }
+	return len(s) <= maxLink && linkForm.MatchString(s) && !strings.ContainsFunc(s, unseen)
 }
 
 func isRoundness(raw json.RawMessage) error {
-	r, err := value[struct {
-		Type  int      `json:"type"`
-		Value *float64 `json:"value"`
-	}](raw)
-	if err == nil && (r.Type < 1 || r.Type > 3 || (r.Value != nil && math.Abs(*r.Value) > maxNumber)) {
-		err = errors.New("a roundness out of range")
+	r, err := object(raw, roundKeys...)
+	if err != nil {
+		return err
 	}
-	return err
+	kind, err := value[int](r["type"])
+	if err != nil || kind < 1 || kind > 3 {
+		return errors.New("a roundness out of range")
+	}
+	if size, given := r["value"]; given {
+		return orNull(isNumber(-maxNumber, maxNumber))(size)
+	}
+	return nil
 }
 
 func boundOf(raw json.RawMessage) (bound, error) {
-	b, err := value[bound](raw)
+	fields, err := object(raw, boundKeys...)
+	b := bound{ID: stringOf(fields["id"]), Type: stringOf(fields["type"])}
 	if err == nil && (!idForm.MatchString(b.ID) || (b.Type != "arrow" && b.Type != "text")) {
 		err = errors.New("not a bound element")
 	}
@@ -444,25 +475,33 @@ func isBoundList(raw json.RawMessage) error {
 }
 
 func isBinding(raw json.RawMessage) error {
-	b, err := value[struct {
-		ElementID  string          `json:"elementId"`
-		Focus      float64         `json:"focus"`
-		Gap        float64         `json:"gap"`
-		FixedPoint json.RawMessage `json:"fixedPoint"`
-	}](raw)
-	switch {
-	case err != nil:
+	b, err := object(raw, bindingKeys...)
+	if err != nil {
 		return err
-	case !idForm.MatchString(b.ElementID) || math.Abs(b.Focus) > maxNumber || math.Abs(b.Gap) > maxNumber:
-		return errors.New("not a binding")
-	case b.FixedPoint != nil && !isNull(b.FixedPoint):
-		return isPoint(b.FixedPoint)
+	}
+	if err := isID(b["elementId"]); err != nil {
+		return err
+	}
+	for key, c := range map[string]check{"focus": isNumber(-maxNumber, maxNumber), "gap": isNumber(-maxNumber, maxNumber), "fixedPoint": orNull(isPoint)} {
+		if part, given := b[key]; given {
+			if err := c(part); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
 
+func numbers[T any](raw json.RawMessage) (T, error) {
+	if bytes.Contains(raw, []byte("null")) {
+		var none T
+		return none, errors.New("a number can't be null")
+	}
+	return value[T](raw)
+}
+
 func isPoint(raw json.RawMessage) error {
-	p, err := value[[]float64](raw)
+	p, err := numbers[[]float64](raw)
 	if err == nil && (len(p) != 2 || math.Abs(p[0]) > maxNumber || math.Abs(p[1]) > maxNumber) {
 		err = errors.New("a point is two numbers in range")
 	}
@@ -470,7 +509,7 @@ func isPoint(raw json.RawMessage) error {
 }
 
 func isPoints(raw json.RawMessage) error {
-	points, err := value[[][]float64](raw)
+	points, err := numbers[[][]float64](raw)
 	if err != nil {
 		return err
 	}
@@ -486,7 +525,7 @@ func isPoints(raw json.RawMessage) error {
 }
 
 func isPressures(raw json.RawMessage) error {
-	list, err := value[[]float64](raw)
+	list, err := numbers[[]float64](raw)
 	if err == nil && (len(list) > maxPoints || slices.ContainsFunc(list, func(n float64) bool { return n < 0 || n > 1 })) {
 		err = errors.New("a pressure is between 0 and 1")
 	}
@@ -494,19 +533,19 @@ func isPressures(raw json.RawMessage) error {
 }
 
 func isSegments(raw json.RawMessage) error {
-	list, err := value[[]struct {
-		Start json.RawMessage `json:"start"`
-		End   json.RawMessage `json:"end"`
-		Index int             `json:"index"`
-	}](raw)
+	list, err := value[[]json.RawMessage](raw)
 	if err != nil {
 		return err
 	}
 	if len(list) > maxSegments {
 		return fmt.Errorf("at most %d", maxSegments)
 	}
-	for _, s := range list {
-		if s.Index < 0 || s.Index > maxPoints || isPoint(s.Start) != nil || isPoint(s.End) != nil {
+	for _, one := range list {
+		s, err := object(one, segmentKeys...)
+		if err != nil {
+			return err
+		}
+		if at, err := value[int](s["index"]); err != nil || at < 0 || at > maxPoints || isPoint(s["start"]) != nil || isPoint(s["end"]) != nil {
 			return errors.New("not a segment")
 		}
 	}

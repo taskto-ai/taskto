@@ -1,0 +1,274 @@
+[
+ {
+  "name": "a note",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 200,
+   "height": 120,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "solid",
+   "strokeWidth": 1
+  },
+  "drawn": true
+ },
+ {
+  "name": "a hachure box on a screen",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 1440,
+   "height": 900,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "hachure",
+   "strokeWidth": 1
+  },
+  "drawn": true
+ },
+ {
+  "name": "a cross-hatch box over the whole view zoomed out",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 14400,
+   "height": 9000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "cross-hatch",
+   "strokeWidth": 1
+  },
+  "drawn": true
+ },
+ {
+  "name": "a hachure box ten times that",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 144000,
+   "height": 90000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "hachure",
+   "strokeWidth": 1
+  },
+  "drawn": false
+ },
+ {
+  "name": "the reported freeze",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 1000000,
+   "height": 1000000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "hachure",
+   "strokeWidth": 1
+  },
+  "drawn": false
+ },
+ {
+  "name": "wide strokes over a large box",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 1000000,
+   "height": 1000000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "hachure",
+   "strokeWidth": 100
+  },
+  "drawn": true
+ },
+ {
+  "name": "wide strokes over the whole board",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 10000000,
+   "height": 10000000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "zigzag",
+   "strokeWidth": 100
+  },
+  "drawn": false
+ },
+ {
+  "name": "hairlines over a large box",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 100000,
+   "height": 100000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "hachure",
+   "strokeWidth": 0.03
+  },
+  "drawn": false
+ },
+ {
+  "name": "a zigzag ellipse",
+  "element": {
+   "type": "ellipse",
+   "x": 0,
+   "y": 0,
+   "width": 60000,
+   "height": 60000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "zigzag",
+   "strokeWidth": 2
+  },
+  "drawn": false
+ },
+ {
+  "name": "a cross-hatch diamond",
+  "element": {
+   "type": "diamond",
+   "x": 0,
+   "y": 0,
+   "width": 60000,
+   "height": 60000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "cross-hatch",
+   "strokeWidth": 2
+  },
+  "drawn": false
+ },
+ {
+  "name": "the largest solid box",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 10000000,
+   "height": 10000000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "solid",
+   "strokeWidth": 1
+  },
+  "drawn": true
+ },
+ {
+  "name": "no fill at all",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": 10000000,
+   "height": 10000000,
+   "backgroundColor": "transparent",
+   "fillStyle": "hachure",
+   "strokeWidth": 1
+  },
+  "drawn": true
+ },
+ {
+  "name": "a negative size",
+  "element": {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "width": -1000000,
+   "height": -1000000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "hachure",
+   "strokeWidth": 1
+  },
+  "drawn": false
+ },
+ {
+  "name": "a filled scribble",
+  "element": {
+   "type": "freedraw",
+   "x": 0,
+   "y": 0,
+   "width": 400,
+   "height": 400,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "hachure",
+   "strokeWidth": 2,
+   "scribble": [
+    300,
+    400
+   ]
+  },
+  "drawn": true
+ },
+ {
+  "name": "a dense scribble",
+  "element": {
+   "type": "freedraw",
+   "x": 0,
+   "y": 0,
+   "width": 1000,
+   "height": 1000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "hachure",
+   "strokeWidth": 1,
+   "scribble": [
+    8000,
+    1000
+   ]
+  },
+  "drawn": false
+ },
+ {
+  "name": "a dense solid line",
+  "element": {
+   "type": "line",
+   "x": 0,
+   "y": 0,
+   "width": 1000,
+   "height": 1000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "solid",
+   "strokeWidth": 1,
+   "scribble": [
+    8000,
+    1000
+   ]
+  },
+  "drawn": false
+ },
+ {
+  "name": "a dense line with no fill",
+  "element": {
+   "type": "line",
+   "x": 0,
+   "y": 0,
+   "width": 1000,
+   "height": 1000,
+   "backgroundColor": "transparent",
+   "fillStyle": "hachure",
+   "strokeWidth": 1,
+   "scribble": [
+    8000,
+    1000
+   ]
+  },
+  "drawn": true
+ },
+ {
+  "name": "a large arrow",
+  "element": {
+   "type": "arrow",
+   "x": 0,
+   "y": 0,
+   "width": 1000000,
+   "height": 1000000,
+   "backgroundColor": "#ffc9c9",
+   "fillStyle": "hachure",
+   "strokeWidth": 1,
+   "scribble": [
+    100,
+    1000000
+   ]
+  },
+  "drawn": true
+ }
+]

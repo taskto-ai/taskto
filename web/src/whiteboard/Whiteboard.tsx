@@ -22,14 +22,23 @@ const Canvas = lazy(() => {
   return import('./ExcalidrawCanvas')
 })
 
-const ENDED = ['gone', 'invalid', 'outdated'] as const
+const ENDED = ['gone', 'invalid', 'large', 'outdated'] as const
 
 export type WhiteboardProps = { base: string; path: string; canWrite: boolean; streams?: EventSourceFactory }
 
 export function Whiteboard({ base, path, canWrite, streams }: WhiteboardProps) {
   const t = useT()
   const url = `${base}/whiteboards/${encodePath(path)}`
-  const board = useBoard({ snapshotUrl: url, opsUrl: `${url}/ops`, liveUrl: `${url}/live`, canWrite, factory: streams })
+  const file = path.split('/').pop() ?? path
+  const name = file.replace(/\.whiteboard\.json$/, '')
+  const board = useBoard({
+    name,
+    snapshotUrl: url,
+    opsUrl: `${url}/ops`,
+    liveUrl: `${url}/live`,
+    canWrite,
+    factory: streams,
+  })
   const { sendCursor, ...people } = usePresence({
     liveUrl: `${url}/live`,
     cursorUrl: `${url}/cursor`,
@@ -41,8 +50,6 @@ export function Whiteboard({ base, path, canWrite, streams }: WhiteboardProps) {
   const listButton = useRef<HTMLButtonElement>(null)
   const listId = useId()
   const [closed, setClosed] = useState<BoardStatus | null>(null)
-  const file = path.split('/').pop() ?? path
-  const name = file.replace(/\.whiteboard\.json$/, '')
   const ended = ENDED.find((status) => status === board.status) ?? null
   const editable = canWrite && !board.readOnly && !ended
   const waiting = !board.opening && !ended
@@ -81,6 +88,7 @@ export function Whiteboard({ base, path, canWrite, streams }: WhiteboardProps) {
         </Button>
         <span className="wb-canvas-state" role="status">
           {board.status === 'retrying' && t('whiteboard.canvas.retry')}
+          {board.status === 'saving' && t('whiteboard.canvas.saving')}
           {board.status !== 'retrying' && !canWrite && t('whiteboard.canvas.reader')}
         </span>
         <PresenceBar members={people.members} />

@@ -13,6 +13,7 @@ import type { WhiteboardSnapshot } from '../api'
 import { useLocale } from '../i18n'
 import { CursorLayer, type CursorLayerProps, type View } from './CursorLayer'
 import { type CanvasShapes, canvasShapes, makesUndoSteps } from './canvasShapes'
+import { drawableFill, isLong, piecesOf, secondPiece } from './limits'
 import { ShapesPanel } from './ShapesPanel'
 import { type Change, canHold, type LocalElement, type Props, safeLink, viewOf } from './scene'
 import type { ShapeEditor } from './shapeList'
@@ -20,7 +21,7 @@ import type { BoardSync, Editor } from './sync'
 import { useMode } from './theme'
 import '@excalidraw/excalidraw/index.css'
 
-export type Dropped = 'content' | 'link' | 'image'
+export type Dropped = 'content' | 'link' | 'image' | 'fill'
 export type ShapeList = { editor: ShapeEditor; Panel: typeof ShapesPanel }
 export type CanvasProps = {
   opening: WhiteboardSnapshot
@@ -138,6 +139,8 @@ function changed(have: SceneElement | undefined, change: Change): Props | null {
   return added ? { ...added, isDeleted: false, ...stamps(Math.max(have?.version ?? 0, added.version)) } : null
 }
 
+const sound = new WeakMap<object, unknown>()
+
 function fixes(elements: readonly LocalElement[]): { changes: Change[]; dropped: Dropped[] } {
   const changes: Change[] = []
   const dropped: Dropped[] = []
@@ -148,22 +151,71 @@ function fixes(elements: readonly LocalElement[]): { changes: Change[]; dropped:
       dropped.push('content')
       continue
     }
-    const { link } = element as LocalElement & { link?: string | null }
-    if (!link) continue
-    const safe = safeLink(link)
-    if (safe === link) continue
-    changes.push({ id: element.id, set: { link: safe } })
-    if (safe === null) dropped.push('link')
+    const { link, version } = element as LocalElement & { link?: string | null; version: number }
+    if (sound.get(element) === version) continue
+    const safe = link ? safeLink(link) : null
+    const badLink = Boolean(link) && safe !== link
+    const fill = drawableFill(element as LocalElement & Props)
+    if (!badLink && !fill) {
+      sound.set(element, version)
+      continue
+    }
+    changes.push({ id: element.id, set: { ...fill, ...(badLink ? { link: safe } : {}) } })
+    if (badLink && safe === null) dropped.push('link')
+    if (fill) dropped.push('fill')
   }
-  return { changes, dropped }
+  return { changes: [...changes, ...redone(elements)], dropped }
 }
 
-function withoutImages(data: ClipboardData): boolean {
-  const kept = data.elements?.filter((element) => canHold(element.type))
-  const cut = kept !== undefined && kept.length < (data.elements?.length ?? 0)
-  if (kept) data.elements = kept
+const takenBack = new Set<string>()
+
+function redone(all: readonly LocalElement[]): Change[] {
+  if (!takenBack.size) return []
+  const live = new Set(all.filter((e) => !e.isDeleted).map((e) => e.id))
+  const back = [...takenBack].filter((id) => live.has(secondPiece(id)))
+  for (const id of back) takenBack.delete(id)
+  return back.map((id) => ({ id, set: { isDeleted: false } }))
+}
+
+function splitLongStrokes(api: ExcalidrawImperativeAPI): boolean {
+  const all = api.getSceneElementsIncludingDeleted()
+  const drawn = heldIds(api.getAppState())
+  const long = all.filter((e) => !e.isDeleted && !drawn.has(e.id) && isLong(e))
+  if (!long.length) return false
+  const ids = new Set(all.map((e) => e.id))
+  const undone = long.filter((e) => ids.has(secondPiece(e.id)))
+  if (undone.length) {
+    for (const { id } of undone) takenBack.add(id)
+    editorOf(api).write(
+      undone.map(({ id }) => ({ id, remove: true })),
+      null,
+    )
+    return true
+  }
+  const elements = all.flatMap((element) => {
+    const pieces = long.includes(element) ? piecesOf(element) : null
+    if (!pieces) return [element]
+    const made = [{ ...element, ...pieces.first }, ...pieces.rest] as SceneElement[]
+    return made.map((e) => ({ ...e, ...stamps(element.version) }))
+  })
+  api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+  return true
+}
+
+function cleanPaste(data: ClipboardData): Dropped[] {
   data.files = undefined
-  return cut
+  if (!data.elements) return []
+  const dropped = new Set<Dropped>()
+  data.elements = data.elements.flatMap((element) => {
+    if (!canHold(element.type)) {
+      dropped.add('content')
+      return []
+    }
+    const fill = drawableFill(element as unknown as Props)
+    if (fill) dropped.add('fill')
+    return [{ ...element, ...fill }]
+  })
+  return [...dropped]
 }
 
 const isImage = (file: File) => file.type.startsWith('image/')
@@ -296,6 +348,12 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
       if (!attached.current) return
       shapes.current?.changed()
       const { changes, dropped } = canWrite ? fixes(elements) : { changes: [], dropped: [] }
+      const long = canWrite && elements.some((e) => !e.isDeleted && isLong(e))
+      if (long) {
+        queueMicrotask(() => {
+          if (attached.current && api.current && !splitLongStrokes(api.current)) sync.changed()
+        })
+      }
       if (changes.length) {
         for (const what of new Set(dropped)) onDropped(what)
         queueMicrotask(() => {
@@ -317,7 +375,7 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
         initialData={initialData}
         onChange={onChange}
         onPaste={(data) => {
-          if (withoutImages(data)) onDropped('content')
+          for (const what of cleanPaste(data)) onDropped(what)
           return true
         }}
         onPointerUpdate={({ pointer }) => onPointer(pointer.x, pointer.y)}

@@ -6,7 +6,7 @@ import {
 } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { flushSync } from 'react-dom'
-import { describe, type Listing, type NewKind, NOTHING, type ShapeEditor } from './shapeList'
+import { describe, type Listing, labelOf, type NewKind, NOTHING, type ShapeEditor } from './shapeList'
 
 type SceneElement = ReturnType<ExcalidrawImperativeAPI['getSceneElementsIncludingDeleted']>[number]
 type TextElement = Extract<SceneElement, { type: 'text' }>
@@ -108,9 +108,12 @@ export function canvasShapes(api: ExcalidrawImperativeAPI, box: HTMLElement): Ca
 
   const writeInside = (container: SceneElement, text: string) => {
     const held = container.boundElements ?? []
-    const label = all().find(
-      (element): element is TextElement =>
-        element.type === 'text' && !element.isDeleted && element.containerId === container.id,
+    const label = labelOf(
+      container,
+      all().filter(
+        (element): element is TextElement =>
+          element.type === 'text' && !element.isDeleted && element.containerId === container.id,
+      ),
     )
     const others = held.filter((bound) => bound.id !== label?.id)
     if (!text) {

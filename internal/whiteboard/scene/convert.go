@@ -44,7 +44,7 @@ func FromShapes(b shapes.Board) (Scene, error) {
 	out := Scene{Elements: make([]Element, 0, len(drafts)), View: map[string]json.RawMessage{}}
 	for i, d := range drafts {
 		d["index"] = indexAt(i)
-		raw, err := json.Marshal(d)
+		raw, err := Marshal(d)
 		if err != nil {
 			return Scene{}, err
 		}

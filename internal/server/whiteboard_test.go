@@ -931,25 +931,26 @@ func TestABatchWithBytesAfterItsJSONIsRefused(t *testing.T) {
 		return rec.Code
 	}
 	batch := `{"format":2,"ops":[{"op":"delete","id":"zz"}]}`
+	padding := strings.Repeat(" ", scene.MaxElementBytes+64<<10)
 	if code := post(batch + ` x`); code != http.StatusBadRequest {
 		t.Errorf("a batch with trailing data = %d, want 400", code)
 	}
 	if code := post(batch + ` {}`); code != http.StatusBadRequest {
 		t.Errorf("a batch with a second JSON value = %d, want 400", code)
 	}
-	if code := post(batch + ` {}` + strings.Repeat(" ", 300<<10)); code != http.StatusRequestEntityTooLarge {
+	if code := post(batch + ` {}` + padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the cap with an early trailing object = %d, want 413", code)
 	}
-	if code := post(batch + ` x` + strings.Repeat(" ", 300<<10)); code != http.StatusRequestEntityTooLarge {
+	if code := post(batch + ` x` + padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the cap with early trailing junk = %d, want 413", code)
 	}
-	if code := post(`x` + strings.Repeat(" ", 300<<10)); code != http.StatusRequestEntityTooLarge {
+	if code := post(`x` + padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the cap that is not JSON = %d, want 413", code)
 	}
-	if code := post(batch + strings.Repeat(" ", 300<<10)); code != http.StatusRequestEntityTooLarge {
+	if code := post(batch + padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a batch over the cap in trailing whitespace = %d, want 413", code)
 	}
-	if code := post(strings.Repeat(" ", 300<<10+1)); code != http.StatusRequestEntityTooLarge {
+	if code := post(padding); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the cap that is only whitespace = %d, want 413", code)
 	}
 	if code := post(batch + " "); code != http.StatusOK {
@@ -1401,5 +1402,49 @@ func TestTwoPeopleChangingDifferentPropertiesOfOneElementBothKeepTheirChange(t *
 	e := snap["elements"].([]any)[0].(map[string]any)
 	if e["x"] != float64(40) || e["strokeColor"] != "#ff0000" || len(e["boundElements"].([]any)) != 2 {
 		t.Fatalf("the element is %v", e)
+	}
+}
+
+func TestTheHeaviestTextOfTheFirstFormatIsOpenedEditedAndSaved(t *testing.T) {
+	w := newWBStack(t)
+	for name, letter := range map[string]string{"markup": "<", "control": "\x01"} {
+		path := name + ".whiteboard.json"
+		text := strings.Repeat(letter, shapes.MaxText)
+		old, err := shapes.Encode(shapes.Board{Version: 1, Shapes: []shapes.Shape{{ID: "note", Type: "sticky", W: 9, H: 9, Color: "amber", Text: text}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, body := w.put(w.bob.cookie, w.team, path, string(old), ""); code != http.StatusCreated {
+			t.Fatalf("%s: create = %d %v", name, code, body)
+		}
+		if code, snap := w.snapshot(w.bob.cookie, w.team, path); shapeIDs(snap) != "note,note-text" {
+			t.Fatalf("%s: the board opened as %d %.200v", name, code, snap)
+		}
+		edit := map[string]any{"op": "update", "id": "note-text", "set": map[string]any{"text": text + "!", "originalText": text + "!"}}
+		if code, body := w.ops(w.bob.cookie, w.team, path, edit); code != http.StatusOK {
+			t.Fatalf("%s: an edit = %d %v", name, code, body)
+		}
+		w.save()
+		if got := w.content(w.bob.cookie, w.team, path); got.Text() != text+"!" {
+			t.Fatalf("%s: %d bytes of text were saved", name, len(got.Text()))
+		}
+	}
+}
+
+func TestWhatIsNotCheckedNeverReachesTheLogOrTheOthers(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	stream := w.watch(w.alice.cookie, w.team, path)
+	op := addOp("a")
+	op["element"].(map[string]any)["customData"] = map[string]any{"payload": "<unchecked>"}
+	if code, body := w.ops(w.bob.cookie, w.team, path, op); code != http.StatusOK {
+		t.Fatalf("add = %d %v", code, body)
+	}
+	if _, data := stream.nextOps(); shapeIDs(map[string]any{"elements": []any{data["ops"].([]any)[0].(map[string]any)["element"]}}) != "a" || strings.Contains(fmt.Sprint(data), "unchecked") {
+		t.Fatalf("the stream got %v", data)
+	}
+	if n := w.count(`SELECT COUNT(*) FROM whiteboard_ops WHERE ops LIKE '%customData%' OR ops LIKE '%unchecked%'`); n != 0 {
+		t.Fatalf("%d rows of the log hold what was not checked", n)
 	}
 }

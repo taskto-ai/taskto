@@ -5,7 +5,7 @@ import type { WhiteboardOp } from '../api'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import type { LocalElement, Props } from './scene'
-import { type BoardState, BoardSync, BUSY_WAIT_MS, type Editor, SEND_EVERY_MS } from './sync'
+import { type BoardState, BoardSync, BUSY_WAIT_MS, DRAIN_MS, type Editor, SEND_EVERY_MS } from './sync'
 import { RECONNECT_MS } from './usePresence'
 
 const SNAP = '/api/workspaces/1/spaces/2/whiteboards/plan.whiteboard.json'
@@ -268,24 +268,200 @@ test('a document changed elsewhere is read again and told', async () => {
   expect(board.state().replaced).toBeNull()
 })
 
-test('closing the board sends what was not sent yet', async () => {
+const closed = (board: ReturnType<typeof start>) => {
+  const left: unknown[] = []
+  board.sync.detach()
+  const goesOn = board.sync.finish((how, reason) => left.push([how, reason?.code ?? null]))
+  return { left, goesOn }
+}
+const offline = () => Promise.reject(new TypeError('Failed to fetch')) as unknown as Answer
+
+test('a board closed with nothing unsent ends at once', async () => {
+  const board = start()
+  await board.open()
+  expect(closed(board)).toEqual({ left: [], goesOn: false })
+  expect(board.streams.sources[0].closed).toBe(true)
+})
+
+test('closing the board sends what was not sent yet, and then ends', async () => {
   const board = start()
   await board.open()
   board.edit('1', { x: 1 })
-  board.sync.detach()
-  board.sync.end()
-  await vi.advanceTimersByTimeAsync(1000)
-  expect(board.sent).toHaveLength(1)
+  const { left } = closed(board)
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
   expect(board.sent[0]).toMatchObject([{ id: '1', set: { x: 1 } }])
+  expect(left).toEqual([])
+  board.hear('ops', { seq: 6, ops: board.sent[0] })
+  expect(left).toEqual([['saved', null]])
+  expect(board.streams.sources[0].closed).toBe(true)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(board.sent).toHaveLength(1)
+})
+
+test('a board closed while the connection is lost sends its changes when it returns', async () => {
+  let down = true
+  const board = start({ answer: () => (down ? offline() : { body: { seq: 6 } }) })
+  await board.open()
+  board.edit('1', { x: 1 })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(board.state().status).toBe('retrying')
+  board.edit('1', { x: 2 })
+  board.edit('9', { x: 9 })
+  const { left } = closed(board)
+  await vi.advanceTimersByTimeAsync(RECONNECT_MS * 3)
+  expect(left).toEqual([])
+  expect(board.sync.unsaved()).toBe(true)
+  down = false
+  const before = board.sent.length
+  window.dispatchEvent(new Event('online'))
+  board.hear('ready')
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(board.sent).toHaveLength(before + 1)
+  expect(board.sent.at(-1)).toMatchObject([
+    { op: 'update', id: '1', set: { x: 2 } },
+    { op: 'add', element: { id: '9' } },
+  ])
+  board.hear('ops', { seq: 6, ops: board.sent.at(-1) })
+  expect(left).toEqual([['saved', null]])
+})
+
+test.each([429, 500, 503])('a board closed while a batch is on its way sends it again after a %i', async (status) => {
+  const board = start({ answer: (_, n) => (n === 1 ? { status, body: { error: 'busy' } } : { body: { seq: 6 } }) })
+  await board.open()
+  board.edit('1', { x: 1 })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS - 1)
+  vi.advanceTimersByTime(1)
+  const { left } = closed(board)
+  await vi.advanceTimersByTimeAsync(RECONNECT_MS)
+  if (status !== 429) board.hear('ready')
+  await vi.advanceTimersByTimeAsync(BUSY_WAIT_MS)
+  expect(board.sent).toHaveLength(2)
+  expect(board.sent[1]).toMatchObject([{ op: 'update', id: '1', set: { x: 1 } }])
+  board.hear('ops', { seq: 6, ops: board.sent[1] })
+  expect(left).toEqual([['saved', null]])
+})
+
+test('what is sent after closing waits for the batch before it', async () => {
+  let answer = (_: Answer) => {}
+  const board = start({
+    answer: (_, n) =>
+      n === 1
+        ? (new Promise<Answer>((resolve) => {
+            answer = resolve
+          }) as unknown as Answer)
+        : { body: { seq: 7 } },
+  })
+  await board.open()
+  board.edit('1', { x: 1 })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  board.edit('1', { x: 2 })
+  const { left } = closed(board)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(board.sent).toHaveLength(1)
+  answer({ body: { seq: 6 } })
+  await settle()
+  board.hear('ops', { seq: 6, ops: board.sent[0] })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(board.sent[1]).toMatchObject([{ id: '1', set: { x: 2 } }])
+  board.hear('ops', { seq: 7, ops: board.sent[1] })
+  expect(left).toEqual([['saved', null]])
+})
+
+test('a closed board whose last batch is partly refused saves the rest and says so', async () => {
+  const refuse = { status: 400, body: { error: 'no', code: 'whiteboard_invalid' } }
+  let seq = 5
+  const board = start({
+    answer: (ops) => (ops.some((op) => op.op === 'add' && op.element.id === '3') ? refuse : { body: { seq: ++seq } }),
+  })
+  await board.open()
+  for (const id of ['2', '3', '4']) board.edit(id, {})
+  const { left } = closed(board)
+  const kept = new Set<string>()
+  for (let i = 0; i < 12; i++) {
+    await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+    const last = board.sent.at(-1) ?? []
+    if (last.some((op) => op.op === 'add' && op.element.id === '3')) continue
+    for (const op of last) if (op.op === 'add') kept.add(String(op.element.id))
+    board.hear('ops', { seq, ops: last })
+  }
+  expect([...kept].sort()).toEqual(['2', '4'])
+  expect(left).toEqual([['lost', 'whiteboard_invalid']])
+})
+
+test('a closed board that can’t be saved gives up after a while and says so', async () => {
+  const board = start({ answer: () => offline() })
+  await board.open()
+  board.edit('1', { x: 1 })
+  const { left } = closed(board)
+  await vi.advanceTimersByTimeAsync(DRAIN_MS - 1)
+  expect(left).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(left).toEqual([['lost', null]])
+  const tried = board.sent.length
+  await vi.advanceTimersByTimeAsync(DRAIN_MS)
+  expect(board.sent).toHaveLength(tried)
 })
 
 test.each([
-  [404, 'gone'],
-  [400, 'invalid'],
-])('a board that answers %i is never opened, so nothing can be saved over it', async (status, name) => {
-  const board = start()
+  [403, 'space_read_only'],
+  [404, 'doc_not_found'],
+])('a closed board whose access is lost (%i) says so and stops', async (status, code) => {
+  const board = start({ answer: () => ({ status, body: { error: 'no', code } }) })
+  await board.open()
   board.server.snapshot = status
-  board.hear('ready')
+  board.edit('1', { x: 1 })
+  const { left } = closed(board)
+  await vi.advanceTimersByTimeAsync(RECONNECT_MS + SEND_EVERY_MS)
+  if (status === 404) board.streams.sources.at(-1)?.fail(true)
+  await settle()
+  expect(left).toEqual([['lost', status === 403 ? code : null]])
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(board.sent).toHaveLength(1)
+})
+
+test('nothing of a closed board is sent for the next login', async () => {
+  const board = start({ answer: () => offline() })
+  await board.open()
+  board.edit('1', { x: 1 })
+  const { left } = closed(board)
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  beginSession(2)
+  expect(left).toEqual([['ended', null]])
+  const tried = board.sent.length
+  window.dispatchEvent(new Event('online'))
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(board.sent).toHaveLength(tried)
+})
+
+test('a batch over the limit is halved, so only the operation over it is undone', async () => {
+  const limit = { status: 413, body: { error: 'no', code: 'whiteboard_limit' } }
+  let seq = 5
+  const board = start({
+    answer: (ops) => (ops.some((op) => op.op === 'add' && op.element.id === '3') ? limit : { body: { seq: ++seq } }),
+  })
+  await board.open()
+  board.edit('1', { x: 7 })
+  for (const id of ['2', '3', '4']) board.edit(id, {})
+  for (let i = 0; i < 12; i++) {
+    await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+    const last = board.sent.at(-1) ?? []
+    if (!last.some((op) => op.op === 'add' && op.element.id === '3')) board.hear('ops', { seq, ops: last })
+  }
+  expect(board.state().refused?.code).toBe('whiteboard_limit')
+  expect([...board.scene.values()].filter((e) => e.isDeleted).map((e) => e.id)).toEqual(['3'])
+  expect(board.scene.get('1')?.x).toBe(7)
+  expect(board.sync.unsaved()).toBe(false)
+})
+
+test.each([
+  [404, 'doc_not_found', 'gone'],
+  [400, 'whiteboard_invalid', 'invalid'],
+  [413, 'whiteboard_limit', 'large'],
+  [400, 'whiteboard_outdated', 'outdated'],
+])('a board that answers %i %s says why, though its stream is refused first', async (snapshot, code, name) => {
+  const board = start()
+  Object.assign(board.server, { snapshot, code })
+  board.streams.sources[0].fail(true)
   await settle()
   expect(board.state()).toMatchObject({ status: name, opening: null })
   await vi.advanceTimersByTimeAsync(60_000)
@@ -293,12 +469,27 @@ test.each([
   expect(board.streams.sources).toHaveLength(1)
 })
 
-test.each([
-  ['a server that no longer speaks this format', { snapshot: 400, code: 'whiteboard_outdated' }],
-  ['the answer of an older server', { version: 1 }],
-])('%s is told as another version, and nothing is opened', async (_, answer) => {
+test('a board removed between its stream and its reading says so too', async () => {
   const board = start()
-  Object.assign(board.server, answer)
+  board.server.snapshot = 404
+  board.hear('ready')
+  await settle()
+  expect(board.state()).toMatchObject({ status: 'gone', opening: null })
+})
+
+test('a stream refused for a board that can be read is tried again', async () => {
+  const board = start()
+  board.streams.sources[0].fail(true)
+  await settle()
+  expect(board.state()).toMatchObject({ status: 'retrying', opening: null })
+  await vi.advanceTimersByTimeAsync(RECONNECT_MS)
+  await board.open()
+  expect(board.state().status).toBe('live')
+})
+
+test('the answer of an older server is told as another version, and nothing is opened', async () => {
+  const board = start()
+  board.server.version = 1
   board.hear('ready')
   await settle()
   expect(board.state()).toMatchObject({ status: 'outdated', opening: null })

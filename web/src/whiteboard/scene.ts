@@ -73,22 +73,22 @@ const TEXT_GROUP = ['originalText', 'text', 'width', 'height']
 const GROUPS: ReadonlyArray<readonly string[]> = [PATH_GROUP, TEXT_GROUP]
 const VIEW: Props = { viewBackgroundColor: '#ffffff', gridSize: 20, gridStep: 5, gridModeEnabled: false }
 const NAME_BYTES = 200
-const LINK_LENGTH = 2048
+const LINK_BYTES = 2048
+const DECIMALS = 1000
 
 export const EMPTY_BOARD: Board = { elements: new Map(), view: VIEW }
 
 export const canHold = (type: string) => Object.hasOwn(OWN, type)
 
 export function safeLink(link: string): string | null {
-  const trimmed = link.trim()
-  if (!trimmed || trimmed.length > LINK_LENGTH || /[\s\p{Cc}]/u.test(trimmed)) return null
-  if (/^mailto:[^/]/i.test(trimmed)) return trimmed
+  const trimmed = wellFormed(link.trim())
   const full = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`
-  if (!/^https?:\/\/[^/]/i.test(full) || !URL.canParse(full)) return null
-  return full
+  if (!/^(?:https?:\/\/[^/?#\\]|mailto:[^/])/i.test(full) || /[\s\p{Cc}]/u.test(full)) return null
+  return new TextEncoder().encode(full).length > LINK_BYTES ? null : full
 }
 
 const wellFormed = (s: string) => s.replace(/\p{Surrogate}/gu, '\ufffd')
+const rounded = (n: number) => Math.round(n * DECIMALS) / DECIMALS
 
 function shortName(name: string): string {
   let out = wellFormed(name.slice(0, NAME_BYTES))
@@ -136,6 +136,10 @@ export function project(element: LocalElement): Props {
   const out: Props = {}
   for (const key of [...COMMON, ...(OWN[element.type] ?? [])]) {
     if (from[key] !== undefined) out[key] = kept(key, from[key])
+  }
+  if (element.type === 'freedraw') {
+    out.points = (out.points as [number, number][]).map(([x, y]) => [rounded(x), rounded(y)])
+    if (Array.isArray(out.pressures)) out.pressures = out.pressures.map(rounded)
   }
   return out
 }
@@ -267,10 +271,9 @@ function incoming(before: Props, after: Props, local: Props): Props | null {
   const mine = withGroups(differing(before, local))
   const set: Props = {}
   for (const key of differing(before, after)) if (!mine.has(key)) set[key] = after[key]
-  const bind = bindOf(before.boundElements, after.boundElements)
-  if (bind) {
-    const merged = bound(local.boundElements, bind)
-    if (bindOf(local.boundElements, merged)) set.boundElements = merged
+  if (!same(boundOf(before.boundElements), boundOf(after.boundElements))) {
+    const merged = bound(after.boundElements, bindOf(before.boundElements, local.boundElements) ?? {})
+    if (!same(boundOf(local.boundElements), merged)) set.boundElements = merged
   }
   return Object.keys(set).length ? set : null
 }

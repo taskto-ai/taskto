@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import type { WhiteboardOp } from '../api'
 import {
@@ -149,7 +150,26 @@ describe('what comes in', () => {
       [{ op: 'update', id: '1', bind: { add: [theirs] } }],
       element('1', { boundElements: [mine] }),
     )
-    expect(changes).toEqual([{ id: '1', set: { boundElements: [mine, theirs] } }])
+    expect(changes).toEqual([{ id: '1', set: { boundElements: [theirs, mine] } }])
+  })
+
+  test('two people who label one shape at once hold its labels in the server’s order', () => {
+    const bind = (id: string) => update('1', {}, { bind: { add: [{ id, type: 'text' }] } })
+    const server = [bind('a'), bind('b')]
+    const orders = ['a', 'b'].map((mine) => {
+      let known = board(element('1'))
+      let here = element('1', { boundElements: [{ id: mine, type: 'text' }] })
+      for (const op of server) {
+        const next = applyOps(known, [op])
+        for (const c of rebase(known, next, local(here))) here = { ...here, ...('set' in c ? c.set : {}) }
+        known = next
+      }
+      return (here as unknown as { boundElements: { id: string }[] }).boundElements.map((b) => b.id)
+    })
+    expect(orders).toEqual([
+      ['a', 'b'],
+      ['a', 'b'],
+    ])
   })
 
   test('a path being changed here is not mixed with another person’s', () => {
@@ -231,6 +251,25 @@ test.each([
   ['', null],
 ])('the link %s is kept as %s', (link, kept) => {
   expect(safeLink(link)).toBe(kept)
+})
+
+test('the links kept here are those the server keeps', () => {
+  const cases: { link: string; kept: boolean }[] = JSON.parse(
+    readFileSync('../internal/whiteboard/scene/testdata/links.json', 'utf8'),
+  )
+  expect(cases.length).toBeGreaterThan(20)
+  for (const { link, kept } of cases) expect([link, safeLink(link) === link]).toEqual([link, kept])
+})
+
+test('a long stroke is sent with short numbers, and says the same once it is stored', () => {
+  const points = Array.from({ length: 7000 }, (_, i) => [i / 3, Math.sin(i) * 100])
+  const stroke = element('1', { type: 'freedraw', points, pressures: points.map((_, i) => (i % 7) / 7) })
+  const [op] = diff(board(), [stroke], {})
+  expect(new TextEncoder().encode(JSON.stringify(op)).length).toBeLessThan(200 << 10)
+  const stored = applyOps(board(), [op])
+  expect(diff(stored, [stroke], {})).toEqual([])
+  const sent = (stored.elements.get('1') as { points: number[][] }).points
+  expect(sent.every(([x, y], i) => Math.abs(x - points[i][0]) < 0.001 && Math.abs(y - points[i][1]) < 0.001)).toBe(true)
 })
 
 test('a batch holds so many operations and bytes, and always at least one', () => {

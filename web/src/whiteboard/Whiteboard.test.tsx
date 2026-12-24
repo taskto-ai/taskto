@@ -40,7 +40,8 @@ const mount = (answer: { status?: number; body?: unknown }, canWrite = true) => 
   )
   const hear = (source: number, type: string, data?: unknown) =>
     act(async () => streams.sources[source].send({ type, data }))
-  return { calls, hear }
+  const refuse = (source: number) => act(async () => streams.sources[source].fail(true))
+  return { calls, hear, refuse }
 }
 const snapshot = { body: { version: 2, elements: [], appState: {}, seq: 1, discarded: 0 } }
 
@@ -68,18 +69,22 @@ test('a reader is told so and gets a canvas that can’t be changed', async () =
   screen.getByText('You can read this whiteboard, but not change it.')
 })
 
-test('a file that is not a whiteboard shows a notice and no canvas', async () => {
-  const { hear } = mount({ status: 400, body: { error: 'no', code: 'whiteboard_invalid' } })
-  await hear(0, 'ready')
-  await screen.findByText('This file is not a whiteboard the canvas can draw.')
+test.each([
+  [400, 'whiteboard_invalid', /can’t be opened as a whiteboard/],
+  [413, 'whiteboard_limit', /is over the limits, so it can’t be opened here/],
+])('a file that can’t be opened (%i) says why and shows no canvas', async (status, code, text) => {
+  const { refuse } = mount({ status, body: { error: 'no', code } })
+  await refuse(0)
+  await screen.findByText(text)
+  expect(screen.queryByText(/The connection was lost/)).toBeNull()
   expect(screen.queryByTestId('canvas')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-  expect(screen.queryByText('This file is not a whiteboard the canvas can draw.')).toBeNull()
+  expect(screen.queryByText(text)).toBeNull()
 })
 
 test('a page of another version than the server says so and offers to reload', async () => {
-  const { hear } = mount({ status: 400, body: { error: 'no', code: 'whiteboard_outdated' } })
-  await hear(0, 'ready')
+  const { refuse } = mount({ status: 400, body: { error: 'no', code: 'whiteboard_outdated' } })
+  await refuse(0)
   await screen.findByText(/different versions of the whiteboards/)
   expect(screen.queryByTestId('canvas')).toBeNull()
   screen.getByRole('button', { name: 'Reload the page' })

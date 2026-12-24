@@ -428,9 +428,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `too_many_streams` | 429 | The caller has `max` event streams open (conversations and live resources count separately): close one first. |
 | `instance_streams_full` | 429 | The server's `max_open_streams` limit is reached: that many live streams (conversations and live resources together, every person's) are open, so a new one is refused until one closes; open streams are never closed by the limit. The per-person `too_many_streams` is checked first and stays. |
 | `instance_turns_busy` | 429 | The server's `max_concurrent_turns` limit is reached: that many agent turns (the built-in agent's and the coding agents', every person's) are running, so a new turn is refused before anything is sent and nothing is recorded; running turns are never stopped. Try again in a moment. |
-| `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown element type or property, a value of the wrong kind, an unsafe link, an image). |
+| `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown element type, an unknown property in an operation, a value of the wrong kind, an unsafe link, an image). |
 | `whiteboard_outdated` | 400 | The request doesn't say `format` 2, the whiteboard format this server speaks: the page is older or newer than the server. Reload it. |
-| `whiteboard_limit` | 413 | A whiteboard would go over its limits: 5000 elements, 256 KiB of text in all, 256 KiB for one element, 4 MiB as a file. |
+| `whiteboard_limit` | 413 | A whiteboard would go over its limits: 5000 elements, 256 KiB of text in all, 20,000 points in one line, 1 MiB for one element, 8 MiB as a file, or [patterns](whiteboard.md#patterns) too costly to draw. |
 | `whiteboard_rate_limited` | 429 | One person sent more than 120 batches of operations in 10 seconds. |
 | `whiteboard_cursor_rate_limited` | 429 | One person sent more than 20 pointer positions in one second. |
 | `live_closed` | 503 | A live stream was asked for while the server is shutting down. |
@@ -3370,7 +3370,7 @@ unsaved changes are gone.
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/ops`
 
-Write access (`403` for a viewer). `{"format":2,"ops":[…]}`, 1 to 500 operations in at most 288 KiB, and
+Write access (`403` for a viewer). `{"format":2,"ops":[…]}`, 1 to 500 operations in at most 1 MiB and 32 KiB, and
 nothing after the object (`400 invalid_json` for trailing data or no `format`, `400 whiteboard_outdated` for another one, `413 request_too_large` for a body
 over the cap); replies
 `{"seq":N}`. The batch is all or nothing: if any operation is refused (`400 whiteboard_invalid`,
