@@ -1,0 +1,122 @@
+import { Call } from '/wails/runtime.js'
+
+const $ = (id) => document.getElementById(id)
+const call = (method, ...args) => Call.ByName(`main.Panel.${method}`, ...args)
+const TUNNEL = {
+  connected: 'Connected',
+  connecting: 'Connecting',
+  retrying: 'Offline, trying again',
+  unpaired: 'Not paired',
+  revoked: 'Removed on the server',
+  no_workspaces: 'Waiting for you to confirm it in Settings → Computers',
+  record_unusable: 'The pairing on this computer is damaged. Pair it again',
+  account_disabled: 'Your account is disabled on the server',
+  protocol: 'This app and the server do not match. Update both',
+}
+
+let offer = 0
+
+const act = (work) => async (event) => {
+  event?.preventDefault()
+  $('error').hidden = true
+  try {
+    await work()
+  } catch (e) {
+    $('error').textContent = e.message ?? String(e)
+    $('error').hidden = false
+  }
+  await refresh()
+}
+
+const refresh = async () => {
+  const view = await call('Overview')
+  const running = view.client === 'running'
+  $('summary').textContent = running
+    ? (TUNNEL[view.tunnel] ?? (view.tunnel || 'Starting'))
+    : view.paired
+      ? 'Client stopped'
+      : 'Not paired'
+  $('client').textContent =
+    `${view.paired ? 'Paired' : 'Not paired'}. The client ${view.client === 'failed' ? 'stopped with an error' : `is ${view.client}`}.`
+  $('problem').textContent = view.problem
+  $('problem').hidden = !view.problem
+  $('start').disabled = running || !view.paired
+  $('stop').disabled = !running
+  $('pair-form').hidden = view.paired
+  $('server').disabled = $('save').disabled = view.paired
+  $('open').disabled = !view.server
+  if (view.tunnel === 'connected') $('phrase').hidden = true
+  if (document.activeElement !== $('server')) $('server').value = view.server
+  offer = view.offer
+  $('offer').hidden = !view.pending
+  $('offer-server').textContent = view.pending
+  $('log').textContent = view.log.join('\n')
+}
+
+const row = (text, button) => {
+  const li = document.createElement('li')
+  const span = document.createElement('span')
+  span.textContent = text
+  li.append(span)
+  if (button) li.append(button)
+  return li
+}
+
+const folders = async () => {
+  const list = await call('Folders')
+  $('folders').replaceChildren(
+    ...list.map((folder) => {
+      const remove = document.createElement('button')
+      remove.textContent = 'Remove'
+      remove.onclick = act(async () => {
+        await call('RemoveFolder', folder.id)
+        await folders()
+      })
+      return row(`${folder.label} · ${folder.mode} · ${folder.path}`, remove)
+    }),
+  )
+}
+
+const terminal = async () => {
+  $('terminal').checked = (await call('Terminal')).startsWith('on')
+}
+
+const showPhrase = (phrase) => {
+  $('phrase').textContent = `Confirm this computer in Settings → Computers when it shows: ${phrase}`
+  $('phrase').hidden = false
+}
+
+$('open').onclick = act(() => call('OpenTaskto'))
+$('start').onclick = act(() => call('Start'))
+$('stop').onclick = act(() => call('Stop'))
+$('accept').onclick = act(async () => showPhrase(await call('AcceptPairing', offer)))
+$('dismiss').onclick = act(() => call('DismissPairing', offer))
+$('server-form').onsubmit = act(async () => {
+  await call('SetServer', $('server').value)
+  $('server').blur()
+})
+$('pair-form').onsubmit = act(async () => {
+  showPhrase(await call('Pair', $('server').value, $('code').value))
+  $('code').value = ''
+})
+$('folder-form').onsubmit = act(async () => {
+  await call('AddFolder', $('path').value, $('write').checked)
+  $('path').value = ''
+  await folders()
+})
+$('terminal').onchange = act(async () => {
+  try {
+    await call('SetTerminal', $('terminal').checked)
+  } finally {
+    await terminal()
+  }
+})
+$('check').onclick = act(async () => {
+  $('checks').replaceChildren(...(await call('Checks')).map((line) => row(line)))
+})
+
+await act(async () => {
+  await folders()
+  await terminal()
+})()
+setInterval(refresh, 1500)

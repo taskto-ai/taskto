@@ -1,0 +1,100 @@
+package main
+
+import (
+	"bufio"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	windowShow     = "show"
+	windowStopWait = 5 * time.Second
+)
+
+type tasktoWindow struct {
+	program string
+	output  io.Writer
+
+	mu     sync.Mutex
+	server string
+	child  *child
+}
+
+func (w *tasktoWindow) open(server string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.child != nil && !w.child.ended() && w.server == server {
+		if _, err := io.WriteString(w.child.stdin, windowShow+"\n"); err == nil {
+			return nil
+		}
+	}
+	w.end()
+	started, err := startChild(w.output, w.program, "-window", server)
+	if err != nil {
+		return err
+	}
+	w.child, w.server = started, server
+	return nil
+}
+
+func (w *tasktoWindow) close() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.end()
+}
+
+func (w *tasktoWindow) end() {
+	if w.child != nil {
+		w.child.end(windowStopWait)
+		w.child = nil
+	}
+}
+
+type windowPolicy struct{ server string }
+
+func (p windowPolicy) stays(address string) bool {
+	return address == "about:blank" || address == "about:srcdoc" || p.replacesPage(address)
+}
+
+func (p windowPolicy) replacesPage(address string) bool {
+	return sameOrigin(p.server, strings.TrimPrefix(address, "blob:"))
+}
+
+func (p windowPolicy) title() string {
+	u, err := url.Parse(p.server)
+	if err != nil {
+		return "taskto"
+	}
+	return "taskto · " + u.Host
+}
+
+func runWindow(address, data string, orders io.Reader) error {
+	server, err := serverOrigin(address)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(data, "window")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	go followOrders(orders, raiseWindow, func() {
+		time.AfterFunc(windowStopWait, func() { os.Exit(0) })
+		closeWindow()
+	})
+	return hostWindow(windowPolicy{server}, dir)
+}
+
+func followOrders(orders io.Reader, show, end func()) {
+	lines := bufio.NewScanner(orders)
+	for lines.Scan() {
+		if lines.Text() == windowShow {
+			show()
+		}
+	}
+	end()
+}

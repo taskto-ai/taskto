@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<title>This computer</title>
+<link rel="stylesheet" href="panel.css">
+<main>
+  <header>
+    <div><h1>This computer</h1><p id="summary" role="status">Loading…</p></div>
+    <button type="button" id="open" class="primary">Open taskto</button>
+  </header>
+  <p id="error" role="alert" hidden></p>
+  <section id="offer" hidden>
+    <h2>Connect this computer?</h2>
+    <p>A link asked to connect it to <strong id="offer-server"></strong>. That server will be able to run agents here as you. Connect only if you started this yourself.</p>
+    <div class="row"><button type="button" id="accept" class="primary">Connect</button><button type="button" id="dismiss">Not now</button></div>
+  </section>
+  <section>
+    <h2>Server</h2>
+    <form id="server-form" class="row"><input id="server" aria-label="Server address" placeholder="https://taskto.example.com" required><button type="submit" id="save">Save</button></form>
+  </section>
+  <section>
+    <h2>Local client</h2>
+    <p id="client"></p>
+    <p id="problem" role="alert" hidden></p>
+    <div class="row"><button type="button" id="start">Start</button><button type="button" id="stop">Stop</button></div>
+    <form id="pair-form" class="row"><input id="code" aria-label="Pairing code" placeholder="Pairing code from Settings → Computers" autocomplete="off" required><button type="submit">Pair</button></form>
+    <p id="phrase" role="status" hidden></p>
+  </section>
+  <section>
+    <h2>Shared folders</h2>
+    <ul id="folders"></ul>
+    <form id="folder-form" class="row"><input id="path" aria-label="Folder path" placeholder="/full/path/to/a/folder" required><label><input id="write" type="checkbox"> Allow changes</label><button type="submit">Share</button></form>
+  </section>
+  <section>
+    <h2>Terminal</h2>
+    <label><input id="terminal" type="checkbox"> Let me open a terminal on this computer from taskto</label>
+  </section>
+  <section>
+    <h2>Checks</h2>
+    <button type="button" id="check">Run checks</button>
+    <ul id="checks"></ul>
+  </section>
+  <section><h2>Log</h2><pre id="log"></pre></section>
+</main>
+<script type="module" src="panel.js"></script>
+</html>

@@ -31,7 +31,7 @@ func TestNodeCommandsUnsupported(t *testing.T) {
 		"node":                    "usage: taskto node install | pair | serve | unpair | uninstall | doctor | update | settings | terminal",
 		"node update extra":       "usage: taskto node update [--check]",
 		"node settings":           "usage: taskto node settings show | set <key> <value> | unset <key>; the keys are updates",
-		"node serve extra":        "usage: taskto node serve",
+		"node serve extra":        "usage: taskto node serve [--with-app]",
 		"node unpair extra":       "usage: taskto node unpair",
 		"node install extra":      "usage: taskto node install [--user | --protected]",
 		"node doctor extra":       "usage: taskto node doctor",
