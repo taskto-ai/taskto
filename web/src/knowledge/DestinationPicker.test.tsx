@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
 import { fileInput } from '../test/ui'
-import { NewDoc } from './NewDoc'
+import { EMPTY_WHITEBOARD, NewDoc } from './NewDoc'
 import { Upload } from './Upload'
 
 afterEach(() => {
@@ -77,7 +77,7 @@ test('new whiteboard creates an empty board in the chosen folder and opens it', 
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'launch.whiteboard.json' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
   await waitFor(() => expect(done).toHaveBeenCalledWith('plans/launch.whiteboard.json', 2))
-  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ content_base64: btoa('{"version":1,"shapes":[]}') })
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ content_base64: btoa(EMPTY_WHITEBOARD) })
 })
 test('upload conflict requires replace and uses the chosen destination version', async () => {
   let attempts = 0

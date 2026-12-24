@@ -12,110 +12,27 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
+    min-block-size: var(--space-6);
   }
 
-  .wb-canvas-side {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .wb-tools {
-    min-inline-size: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
-  }
-
-  .wb-tools-group {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1);
-    min-inline-size: 0;
-  }
-
-  .wb-swatch {
-    display: grid;
-    place-items: center;
-    inline-size: var(--space-5);
-    block-size: var(--space-5);
-    border: none;
-    border-radius: var(--radius-pill);
-    background: var(--color-neutral-soft);
-    cursor: pointer;
-  }
-
-  .wb-swatch-dot {
-    inline-size: var(--space-2);
-    block-size: var(--space-2);
-    border-radius: var(--radius-pill);
-    background: var(--hue-text);
-  }
-
-  .wb-swatch:focus-visible {
-    outline: var(--line-focus) solid var(--color-focus);
-    outline-offset: var(--line-focus-offset);
-  }
-
-  .wb-swatch[aria-pressed="true"] {
-    box-shadow:
-      0 0 0 2px var(--color-surface),
-      0 0 0 4px var(--hue-text);
-  }
-
-  @media (pointer: coarse) {
-    .wb-swatch {
-      position: relative;
-      inline-size: var(--control-touch);
-      block-size: var(--control-touch);
-      background: none;
-    }
-
-    .wb-swatch::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      margin: auto;
-      inline-size: var(--space-5);
-      block-size: var(--space-5);
-      border-radius: var(--radius-pill);
-      background: var(--color-neutral-soft);
-    }
-
-    .wb-swatch-dot {
-      position: relative;
-    }
-
-    .wb-swatch[aria-pressed="true"] {
-      box-shadow: none;
-    }
-
-    .wb-swatch[aria-pressed="true"]::before {
-      box-shadow:
-        0 0 0 2px var(--color-surface),
-        0 0 0 4px var(--hue-text);
-    }
-  }
-
-  .wb-handle {
-    fill: var(--color-surface);
-    stroke: var(--color-border-strong);
-    stroke-width: 1;
-  }
-
-  .wb-text-input {
+  .wb-notices {
     position: absolute;
-    min-inline-size: calc(var(--space-5) * 6);
-    max-inline-size: 60%;
+    inset-inline: var(--space-4);
+    inset-block-start: calc(var(--space-8) * 3);
+    z-index: var(--z-sticky);
+    display: grid;
+    gap: var(--space-2);
+    justify-items: center;
+    pointer-events: none;
+  }
+
+  .wb-notices > * {
+    pointer-events: auto;
+    background: linear-gradient(var(--ui-notice-ground), var(--ui-notice-ground)), var(--color-surface);
   }
 
   .wb-canvas-state {
+    flex: 1;
     color: var(--color-text-muted);
     font: var(--type-caption);
   }
@@ -129,72 +46,190 @@
     pointer-events: none;
   }
 
+  .wb-body {
+    display: flex;
+    flex: 1 0 min(28rem, 80dvh);
+    gap: var(--space-3);
+  }
+
+  .wb-shapes {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    flex: 0 0 18rem;
+    max-block-size: 100%;
+    overflow-y: auto;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    contain: size;
+  }
+
+  .wb-shapes-hint {
+    margin: 0;
+    color: var(--color-text-muted);
+    font: var(--type-caption);
+  }
+
+  .wb-shapes-list {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style-type: "";
+  }
+
+  .wb-shape {
+    inline-size: 100%;
+    min-block-size: var(--control-md);
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-text);
+    font: var(--type-body);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .wb-shape:hover {
+    background: var(--color-hover);
+  }
+
+  .wb-shape[aria-pressed="true"] {
+    border-color: var(--color-accent-edge);
+    background: var(--color-selected);
+  }
+
+  .wb-shape-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    margin: 0;
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  .wb-shape-form {
+    display: grid;
+    justify-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .wb-shapes-add,
+  .wb-shape-form > .ui-button {
+    justify-self: start;
+  }
+
+  @media (max-width: 60rem) {
+    .wb-body {
+      flex-direction: column;
+      flex-basis: auto;
+    }
+
+    .wb-shapes {
+      flex: 0 0 auto;
+      max-block-size: 60dvh;
+      contain: none;
+    }
+
+    .wb-body > .wb-stage {
+      flex: 1 0 min(28rem, 80dvh);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .wb-shape {
+      min-block-size: var(--control-touch);
+    }
+  }
+
   .wb-stage {
-    flex: 1 0 13rem;
+    flex: 1 1 0;
+    min-inline-size: 0;
     position: relative;
+    isolation: isolate;
     overflow: hidden;
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
     background: var(--color-surface);
-    background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
-    background-size: calc(var(--space-4) * 4) calc(var(--space-4) * 4);
-    cursor: grab;
-    touch-action: none;
   }
 
-  .wb-stage:active {
-    cursor: grabbing;
-  }
-
-  .wb-svg {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-  }
-
-  .wb-a11y-shapes {
+  .wb-excalidraw {
     position: absolute;
-    overflow: hidden;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    clip-path: inset(50%);
-    pointer-events: none;
+    inset: 0;
   }
 
-  .wb-shape {
-    pointer-events: none;
+  .wb-excalidraw > .wb-cursors {
+    z-index: var(--zIndex-svgLayer);
   }
 
-  .wb-shape-box {
-    fill: var(--hue-soft);
-    stroke: var(--hue-text);
-    stroke-width: 1.5;
+  .excalidraw :is(input, select, textarea) {
+    min-block-size: revert;
+    padding: revert;
+    border: revert;
+    border-radius: revert;
+    background: revert;
+    color: revert;
+    font: revert;
   }
 
-  .wb-shape-line {
-    fill: none;
-    stroke: var(--hue-text);
-    stroke-width: 1.5;
+  .excalidraw :is(h1, h2, h3) {
+    font-family: inherit;
+    letter-spacing: normal;
+  }
+}
+
+.excalidraw.excalidraw :is(.sidebar-trigger__label-element:has(.default-sidebar-trigger), .HelpDialog__header),
+.excalidraw.excalidraw .App-toolbar__extra-tools-dropdown [data-testid="toolbar-embeddable"],
+.excalidraw.excalidraw .App-toolbar__extra-tools-dropdown div:has(+ [data-testid="toolbar-embeddable"]),
+.excalidraw.excalidraw [data-testid="addToLibrary"],
+.excalidraw.excalidraw .sidebar-triggers {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .excalidraw.excalidraw {
+    --default-button-size: var(--control-touch);
+    --lg-button-size: var(--control-touch);
   }
 
-  .wb-shape-stroke {
-    fill: none;
-    stroke: var(--hue-text);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .excalidraw.excalidraw
+    :is(
+      .App-toolbar-container .ToolIcon__icon,
+      .ToolIcon--plain .ToolIcon__icon,
+      .ToolIcon_size_small .ToolIcon__icon,
+      .ToolIcon_type_floating .ToolIcon__icon,
+      .App-toolbar__extra-tools-trigger,
+      .color-picker__button,
+      .buttonList label,
+      .buttonList button,
+      .dropdown-menu-button,
+      .help-icon
+    ) {
+    inline-size: var(--control-touch);
+    block-size: var(--control-touch);
   }
 
-  .wb-shape-note {
-    fill: var(--hue-text);
-    font: var(--type-ui);
+  .excalidraw.excalidraw .dropdown-menu .dropdown-menu-container .dropdown-menu-item {
+    block-size: auto;
+    min-block-size: var(--control-touch);
+  }
+}
+
+@media (pointer: coarse) and (max-width: 40rem) {
+  .excalidraw.excalidraw .App-toolbar--mobile .Stack_horizontal {
+    grid-template-columns: repeat(5, var(--control-touch));
+    grid-auto-flow: row;
   }
 
-  .wb-shape-text {
-    fill: var(--hue-text);
-    font: var(--type-title);
+  .excalidraw.excalidraw .App-toolbar--mobile .App-toolbar__divider {
+    display: none;
+  }
+
+  .excalidraw.excalidraw .mobile-misc-tools-container {
+    inset-block-start: 0;
   }
 }

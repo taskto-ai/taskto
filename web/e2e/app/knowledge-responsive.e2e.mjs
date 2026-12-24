@@ -170,7 +170,7 @@ scenario(
 )
 
 scenario(
-  'a whiteboard grows with its pane, keeps its selection, and has a drawable stage in landscape',
+  'a whiteboard grows with its pane, and has a drawable stage in landscape',
   async (s) => {
     const { page, context } = s
     await setUp(s)
@@ -184,44 +184,24 @@ scenario(
     ).toString('base64')
     await api(context, 'PUT', docURL(id, name), { content_base64: board })
     await page.goto(libraryPath(id, name))
-    const stage = page.getByRole('application', { name: /whiteboard’s drawing/ })
+    const stage = page.getByRole('region', { name: /whiteboard’s drawing/ })
     const stageSize = () => stage.evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }))
-    await stage.locator('[data-shape]').waitFor()
-    await stage.click({ position: { x: 65, y: 65 } })
-    const toolbar = page.getByRole('group', { name: 'Whiteboard tools' })
-    const title = page.getByRole('heading', { name: 'plan', level: 1, exact: true })
+    const drawn = stage.locator('.excalidraw canvas.interactive')
+    await drawn.waitFor()
     assert.equal(await page.locator('.kb-frame').getByRole('heading', { level: 1 }).count(), 1)
-    assert.equal((await title.boundingBox()).x, (await toolbar.boundingBox()).x)
-    const removeShape = toolbar.getByRole('button', { name: 'Delete', exact: true })
-    assert.equal(await removeShape.isEnabled(), true)
     const laptop = await stageSize()
     await page.setViewportSize(viewports.at(-1))
     const wide = await stageSize()
     assert.ok(wide.width > laptop.width * 2)
     assert.ok(wide.height > laptop.height + 500, 'the canvas uses the extra pane height')
-    assert.equal(await removeShape.isEnabled(), true, 'the selected shape stays selected while the pane grows')
     await page.setViewportSize(viewports[2])
-    // The narrow desk remounts the drawing. Measure it once its shapes are back.
-    await page.locator('.desk-narrow').locator(stage).locator('[data-shape]').waitFor()
-    const landscape = await stageSize()
-    assert.ok(landscape.height >= 200, 'the stage keeps a usable drawing area')
+    await page.locator('.desk-narrow').locator(drawn).waitFor()
+    assert.ok((await stageSize()).height >= 200, 'the stage keeps a usable drawing area')
     await page.evaluate(() => {
       document.documentElement.dir = 'rtl'
       document.documentElement.style.fontSize = '125%'
     })
     assert.ok((await stageSize()).height >= 200)
-    assert.deepEqual(
-      await toolbar.getByRole('button').evaluateAll((buttons) =>
-        buttons
-          .filter((button) => {
-            const box = button.getBoundingClientRect()
-            return box.width < 44 || box.height < 44
-          })
-          .map((button) => button.getAttribute('aria-label')),
-      ),
-      [],
-    )
-    await toolbar.getByRole('button', { name: 'Rectangle', exact: true }).click()
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     await page.getByRole('dialog', { name: 'Share' }).waitFor()
   },

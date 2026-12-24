@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/secretscan"
+	"taskto.ai/taskto/internal/whiteboard/scene"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
@@ -224,7 +225,7 @@ func (b *batch) stage(name string, src io.Reader) (*staged, error) {
 	limit := b.s.limits().MaxFileSize
 	switch {
 	case shapes.IsPath(name):
-		limit = shapes.MaxFileBytes
+		limit = scene.MaxFileBytes
 	case IsMarkdown(name):
 		limit = b.s.limits().LargeFileSize
 	}

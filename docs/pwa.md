@@ -26,7 +26,7 @@ The build (`web/pwa/plugin.ts`, a Vite plugin that runs last) lists the static f
 build: the page, the manifest, the icons, and **every** script and stylesheet under `assets/`,
 the lazy-loaded ones too (the apps renderer, the language files, and the Settings, workspace admin and server pages, which are one chunk opened on first use and so absent from the first page load). It writes the template to
 `dist/sw.js` with that list and a version, a hash of the files' content. The noVNC files of the
-agent browser's live view, source maps and the worker itself are left out. The fonts' `.woff2`
+agent browser's live view, a whiteboard's canvas and its fonts, source maps and the worker itself are left out. The fonts' `.woff2`
 files (about 370 kB, [design.md](design.md#fonts)) are in the list, so the app is set in them offline.
 
 - **Install:** puts every file of the list into one cache, `taskto-shell-<version>`. The files

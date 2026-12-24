@@ -662,9 +662,10 @@ never the only way: the card's Move menu and the tab menus do the same with a ke
 ### Touch and motion
 
 - **44px targets.** On a touch screen (`pointer: coarse`) every control is `--control-touch` high,
-  also a disclosure's summary and a whiteboard's colour swatch; a mouse keeps the smaller size
-  (`web/e2e/app/touch-targets.e2e.mjs` checks the summaries and the swatches; the other controls
-  take the size from the components' own rules).
+  also a disclosure's summary; a mouse keeps the smaller size
+  (`web/e2e/app/touch-targets.e2e.mjs` checks the summaries; the other controls
+  take the size from the components' own rules). Excalidraw's own
+  buttons on a whiteboard are made that size too (`web/src/whiteboard/Whiteboard.css`).
 - **A touch tablet in portrait uses the phone's drawer.** The rail has no labels and a touch screen
   has no tooltip, so its menu button opens the same drawer as the phone, with every destination in
   words ([The shell](#the-shell)).

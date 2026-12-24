@@ -32,8 +32,10 @@ func TestWhiteboardTextIsIndexedAsTheDocumentsText(t *testing.T) {
 		t.Fatalf("the indexed text is %q, %v", body, err)
 	}
 
-	edited := `{"version":1,"shapes":[
-		{"id":"one","type":"sticky","color":"amber","text":"the vineyard rotation"}]}`
+	edited := `{"type":"excalidraw","version":2,"source":"taskto","elements":[
+		{"id":"one","type":"rectangle","x":0,"y":0,"width":90,"height":40,"index":"a0"},
+		{"id":"two","type":"text","x":0,"y":0,"width":90,"height":20,"index":"a1","containerId":"one","text":"the vineyard\nrotation","originalText":"the vineyard rotation"}
+	],"appState":{},"files":{}}`
 	doc := must[knowledge.Doc](t)(w.e.kb.Read(ctx, sp, "plan.whiteboard.json", ""))
 	must[knowledge.Result](t)(w.e.kb.Put(ctx, sp, "plan.whiteboard.json", []byte(edited), doc.Version, by, ""))
 	wantPaths(t, w.find(sp, "orchard"))

@@ -150,12 +150,19 @@ func TestReadDocTextFiles(t *testing.T) {
 	w.seed(sp, w.one, "big.txt", []byte(strings.Repeat("x", maxTextFile+1)))
 	w.seed(sp, w.one, "song.mp3", []byte("ID3"))
 	w.seed(sp, w.one, "just-over.txt", []byte(strings.Repeat("y", readChunk+10)))
+	board := `{"type":"excalidraw","version":2,"source":"taskto","elements":[
+{"id":"a","type":"text","x":0,"y":0,"width":9,"height":9,"index":"a0","text":"Launch plan"}
+],"appState":{},"files":{}}`
+	w.seed(sp, w.one, "plan.whiteboard.json", []byte(board))
 
 	if code, out := read("data/rows.csv"); code != http.StatusOK || out["content"] != "a,b\n1,2\n" || out["size"] != float64(8) {
 		t.Fatalf("csv = %d %v", code, out)
 	}
 	if code, out := read("src/main.go"); code != http.StatusOK || out["content"] != "package main\n" {
 		t.Fatalf("go file = %d %v", code, out)
+	}
+	if code, out := read("plan.whiteboard.json"); code != http.StatusOK || out["content"] != board {
+		t.Fatalf("whiteboard = %d %v", code, out)
 	}
 	for _, name := range []string{"photo.bin", "latin1.txt", "big.txt", "song.mp3"} {
 		if code, out := read(name); code != http.StatusBadRequest {

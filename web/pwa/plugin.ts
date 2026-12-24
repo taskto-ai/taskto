@@ -7,6 +7,7 @@ const SKIP = [
   /^sw\.js$/,
   /\.map$/,
   /^vendor\//,
+  /^assets\/excalidraw[^/]*\//,
   /(^|\/)zxing_writer[^/]*\.wasm$/,
   /(^|\/)(docx-preview|jszip)[^/]*\.js$/,
   /(^|\/)pdf-[^/]+\.js$/,

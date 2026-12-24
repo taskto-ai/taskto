@@ -405,34 +405,31 @@ export const workspaceDeletionPath = (workspace: number) => `${ws(workspace)}/de
 
 export type Doc = Gen.Doc
 
-export type WhiteboardShape = {
-  id: string
-  type: string
-  x: number
-  y: number
-  w: number
-  h: number
-  rotation: number
-  text?: string
-  color: string
-  points?: number[][]
-}
 export type WhiteboardSnapshot = Gen.WhiteboardSnapshot
 export type WhiteboardOpsReply = Gen.WhiteboardOpsReply
-export type WhiteboardOp = {
-  op: 'add' | 'update' | 'delete' | 'order'
-  shape?: WhiteboardShape
-  id?: string
-  set?: Record<string, unknown>
-  to?: string
-}
+export const WHITEBOARD_FORMAT = 2
+export type WhiteboardBound = { id: string; type: string }
+export type WhiteboardOp =
+  | { op: 'add'; element: Record<string, unknown> }
+  | {
+      op: 'update'
+      id: string
+      set?: Record<string, unknown>
+      bind?: { add?: WhiteboardBound[]; remove?: string[] }
+    }
+  | { op: 'delete'; id: string }
+  | { op: 'view'; set: Record<string, unknown> }
 
 export async function whiteboardSnapshot(url: string, init: RequestInit = {}): Promise<WhiteboardSnapshot> {
-  return api<WhiteboardSnapshot>(url, init)
+  return api<WhiteboardSnapshot>(`${url}?format=${WHITEBOARD_FORMAT}`, init)
 }
 
-export async function whiteboardOps(url: string, ops: WhiteboardOp[]): Promise<WhiteboardOpsReply> {
-  return api<WhiteboardOpsReply>(url, { method: 'POST', body: { ops } })
+export async function whiteboardOps(
+  url: string,
+  ops: readonly WhiteboardOp[],
+  init: { keepalive?: boolean } = {},
+): Promise<WhiteboardOpsReply> {
+  return api<WhiteboardOpsReply>(url, { ...init, method: 'POST', body: { format: WHITEBOARD_FORMAT, ops } })
 }
 
 export type Board = {

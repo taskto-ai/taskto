@@ -9,7 +9,8 @@ import { Input } from '../ui/Input'
 import { DestinationForm, DestinationPicker, type useDestination } from './DestinationPicker'
 import { type Change, encodePath, isConflict, isMarkdown, isWhiteboard, useMounted } from './docs'
 
-const EMPTY_WHITEBOARD = '{"version":1,"shapes":[]}'
+export const EMPTY_WHITEBOARD =
+  '{"type":"excalidraw","version":2,"source":"taskto","elements":[],"appState":{},"files":{}}'
 
 type Props = {
   base: string

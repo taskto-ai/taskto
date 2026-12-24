@@ -415,7 +415,7 @@ export function DocView({
       {doc.data &&
         mode === 'view' &&
         (isWhiteboard(path) ? (
-          <Whiteboard base={base} path={path} />
+          <Whiteboard base={base} path={path} canWrite={canWrite} />
         ) : source && text !== undefined ? (
           <pre className="kb-preview-text">{text}</pre>
         ) : (

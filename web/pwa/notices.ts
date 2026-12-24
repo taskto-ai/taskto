@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
+import { excalidrawPackage } from './excalidraw.ts'
 
 export const PACKAGES = ['barcode-detector', 'zxing-wasm'] as const
 export const FONT_PACKAGES = [
@@ -89,6 +90,19 @@ are in the one file loaded the first time a Word file is opened (docx-preview-*.
   parts.push(jszipNotice(root))
   parts.push(packageNotice(root, 'pdfjs-dist'))
   for (const name of ['@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-webgl']) parts.push(packageNotice(root, name))
+  parts.push(`${rule}
+@excalidraw/excalidraw ${excalidrawPackage(root).version} (MIT), https://www.npmjs.com/package/@excalidraw/excalidraw
+${rule}
+
+${readFileSync(join(root, 'licenses/excalidraw-MIT.txt'), 'utf8').trim()}
+
+The whiteboards are drawn by Excalidraw, loaded the first time a whiteboard is opened from the files under
+excalidraw/, with its drawing fonts under excalidraw-*/fonts/. Its address of a public font server is
+replaced by this server's, and its diagrams from text, the languages taskto.ai has not and the fonts
+Xiaolai and Liberation Sans are left out.
+
+${readFileSync(join(root, 'licenses/excalidraw-fonts.txt'), 'utf8').trim()}
+`)
   return parts.join('\n')
 }
 

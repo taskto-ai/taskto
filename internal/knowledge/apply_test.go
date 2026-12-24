@@ -16,7 +16,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/quota"
-	"taskto.ai/taskto/internal/whiteboard/shapes"
+	"taskto.ai/taskto/internal/whiteboard/scene"
 )
 
 var cli = Author{Name: "Alice", Email: "alice@example.com", Agent: "Claude Code"}
@@ -870,7 +870,7 @@ func TestApplyStopsReadingAFileAtItsKindsLimit(t *testing.T) {
 	s, _ := newStore(t, Options{MaxFileSize: 8 << 20, LargeFileSize: 50})
 	sp := writable(1)
 	text := &countingReader{r: bytes.NewReader(bytes.Repeat([]byte("m"), 10000))}
-	board := &countingReader{r: bytes.NewReader(bytes.Repeat([]byte(" "), 2*shapes.MaxFileBytes))}
+	board := &countingReader{r: bytes.NewReader(bytes.Repeat([]byte(" "), 2*scene.MaxFileBytes))}
 
 	res := apply(t, s, sp,
 		Op{Kind: OpPut, Path: "long.md", Content: text},
@@ -879,7 +879,7 @@ func TestApplyStopsReadingAFileAtItsKindsLimit(t *testing.T) {
 
 	wantRefused(t, res, "long.md", apierr.CodeFileTooLarge)
 	wantRefused(t, res, "big.whiteboard.json", apierr.CodeFileTooLarge)
-	if text.n > 51 || board.n > shapes.MaxFileBytes+1 {
+	if text.n > 51 || board.n > scene.MaxFileBytes+1 {
 		t.Fatalf("read %d bytes of the Markdown and %d of the whiteboard before refusing", text.n, board.n)
 	}
 }

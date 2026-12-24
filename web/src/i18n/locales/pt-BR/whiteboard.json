@@ -15,29 +15,65 @@
       "replaced_many": "Este quadro branco foi alterado fora da tela e foi recarregado do seu documento; {count} lotes de alterações não salvos não foram mantidos.",
       "gone": "Este quadro branco não existe mais.",
       "invalid": "Este arquivo não é um quadro branco que a tela consiga desenhar.",
+      "outdated": "Esta página e o servidor estão em versões diferentes dos quadros brancos. Recarregue a página para continuar; uma alteração feita nos últimos instantes pode não ter sido salva.",
+      "reload": "Recarregar a página",
       "stage": "{name}: o desenho do quadro branco",
-      "shapes": "Formas no quadro branco"
+      "reader": "Você pode ler este quadro branco, mas não alterar.",
+      "refused": "O servidor não aceitou parte da sua alteração, então essa parte foi desfeita. {reason}",
+      "dropped": {
+        "content": "Imagens e páginas incorporadas ainda não podem ficar em um quadro branco, então foram deixadas de fora.",
+        "link": "Um link em um quadro branco precisa ser um endereço da web ou de e-mail, então esse foi removido.",
+        "image": "Ainda não é possível colocar imagens em um quadro branco. Uma imagem solta aqui é enviada para os arquivos do espaço."
+      }
     },
-    "tools": {
-      "label": "Ferramentas do quadro branco",
-      "select": "Selecionar e mover",
-      "sticky": "Nota adesiva",
-      "rect": "Retângulo",
-      "ellipse": "Elipse",
-      "arrow": "Seta",
-      "draw": "Desenhar",
+    "shapes": {
+      "open": "Formas ({n})",
+      "title": "Formas no quadro branco",
+      "list": "Formas, do fundo para a frente",
+      "hint": "Escolha uma forma para trabalhar nela. Com uma forma em foco, as setas a movem (com Shift, mais longe), Delete a apaga e Esc desfaz a escolha.",
+      "readerHint": "Escolha uma forma para trazê-la à vista.",
+      "empty": "Ainda não há nada neste quadro branco.",
+      "add": "Adicionar uma forma",
+      "addIt": "Adicionar",
+      "kindLabel": "Tipo",
       "text": "Texto",
+      "textMissing": "Escreva o texto a adicionar.",
+      "named": "{kind}: {text}",
+      "from": "de {name}",
+      "to": "para {name}",
+      "locked": "bloqueada",
+      "actions": "Alterar {name}",
+      "edit": "Editar texto",
+      "rename": "Renomear",
+      "save": "Salvar",
+      "cancel": "Cancelar",
       "front": "Trazer para a frente",
       "back": "Enviar para trás",
-      "delete": "Excluir",
-      "textLabel": "O texto da forma",
-      "color": {
-        "amber": "Âmbar",
-        "blue": "Azul",
-        "green": "Verde",
-        "pink": "Rosa",
-        "teal": "Turquesa",
-        "violet": "Violeta"
+      "delete": "Apagar",
+      "unlock": "Desbloquear",
+      "move": {
+        "left": "Mover para a esquerda",
+        "right": "Mover para a direita",
+        "up": "Mover para cima",
+        "down": "Mover para baixo"
+      },
+      "kind": {
+        "note": "Nota",
+        "rectangle": "Retângulo",
+        "ellipse": "Elipse",
+        "diamond": "Losango",
+        "text": "Texto",
+        "arrow": "Seta",
+        "line": "Linha",
+        "drawing": "Desenho",
+        "frame": "Moldura"
+      },
+      "said": {
+        "added": "Forma adicionada: {kind}.",
+        "saved": "Texto salvo.",
+        "deleted": "Forma apagada: {name}.",
+        "front": "Agora na frente: {name}.",
+        "back": "Agora atrás: {name}."
       }
     }
   }

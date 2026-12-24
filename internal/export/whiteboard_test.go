@@ -17,6 +17,18 @@ import (
 )
 
 func TestTheExportCarriesAWhiteboardDocumentAsItIs(t *testing.T) {
+	for name, board := range map[string]string{
+		"the first format": `{"version":1,"shapes":[{"id":"one","type":"sticky","color":"amber","text":"shop list"}]}`,
+		"the scene": `{"type":"excalidraw","version":2,"source":"taskto","elements":[
+{"id":"one","type":"text","x":0,"y":0,"width":9,"height":9,"index":"a0","text":"shop list"}
+],"appState":{},"files":{}}`,
+	} {
+		t.Run(name, func(t *testing.T) { exportsTheBoardAsItIs(t, []byte(board)) })
+	}
+}
+
+func exportsTheBoardAsItIs(t *testing.T, board []byte) {
+	t.Helper()
 	ctx := t.Context()
 	dir := t.TempDir()
 	sqlDB, err := db.Open(ctx, filepath.Join(dir, db.FileName))
@@ -53,7 +65,6 @@ func TestTheExportCarriesAWhiteboardDocumentAsItIs(t *testing.T) {
 		t.Fatal("the member's private space was not found")
 	}
 	kb := knowledge.New(dir, knowledge.Options{})
-	board := []byte(`{"version":1,"shapes":[{"id":"one","type":"sticky","color":"amber","text":"shop list"}]}`)
 	if _, err := kb.Put(ctx, *sp, "plan.whiteboard.json", board, "", knowledge.Author{Name: "Who", Email: "who@example.com"}, "note"); err != nil {
 		t.Fatal(err)
 	}

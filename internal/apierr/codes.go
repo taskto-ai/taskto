@@ -628,6 +628,7 @@ const (
 	CodeWhiteboardInvalid     Code = "whiteboard_invalid"
 	CodeWhiteboardLimit       Code = "whiteboard_limit"
 	CodeWhiteboardRateLimited Code = "whiteboard_rate_limited"
+	CodeWhiteboardOutdated    Code = "whiteboard_outdated"
 
 	CodeWhiteboardCursorRateLimited Code = "whiteboard_cursor_rate_limited"
 
