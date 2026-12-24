@@ -83,7 +83,7 @@ type Timer = ReturnType<typeof setTimeout>
 
 export type UploadEvents = {
   progress: (adding: Adding | null) => void
-  saved: (id: string) => void
+  saved: (id: string, cleaned: boolean) => void
   failed: (id: string, failure: FailedImage) => void
 }
 
@@ -149,14 +149,14 @@ export class ImageUploads {
   private async send(id: string, upload: Upload) {
     upload.running = true
     try {
-      await whiteboardImage(`${this.url}/${id}`, upload.blob, this.stop.signal, (sent) => {
+      const { size } = await whiteboardImage(`${this.url}/${id}`, upload.blob, this.stop.signal, (sent) => {
         upload.sent = sent
         this.tell()
       })
       if (this.stop.signal.aborted) return
       this.uploads.delete(id)
       this.there.add(id)
-      this.events.saved(id)
+      this.events.saved(id, size !== upload.blob.size)
     } catch (e) {
       if (this.stop.signal.aborted) return
       upload.running = false
@@ -202,7 +202,7 @@ export class ImageLoads {
   constructor(
     private readonly url: string,
     private readonly loaded: (file: ImageFile) => void,
-    private readonly missing: () => void,
+    private readonly missing: (id: string) => void,
   ) {}
 
   want(id: string) {
@@ -242,7 +242,7 @@ export class ImageLoads {
           this.waiting.push({ id: job.id, tries: job.tries + 1 })
           this.next()
         }, waitAfter(job.tries))
-      } else this.missing()
+      } else this.missing(job.id)
     }
     this.running--
     this.next()

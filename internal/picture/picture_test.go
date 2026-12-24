@@ -122,7 +122,7 @@ func TestMetadataIsRemovedAndTheOrientationKept(t *testing.T) {
 	tagged := map[string][]byte{
 		"jpeg": bytes.Join([][]byte{photo[:2], segment, note, photo[2:], []byte("SECRET-TAIL")}, nil),
 		"png":  bytes.Join([][]byte{plain[:ihdr], chunks, plain[ihdr:], []byte("SECRET-TAIL")}, nil),
-		"webp": append(riff(canvas(webpEXIF|webpXMP, 24, 16), chunk{"ICCP", []byte("profile")}, bitstream(t, "lossy"),
+		"webp": append(riff(canvas(webpEXIF|0x04, 24, 16), chunk{"ICCP", []byte("profile")}, bitstream(t, "lossy"),
 			chunk{"EXIF", append([]byte("Exif\x00\x00"), tiffWithSecret(6)...)}, chunk{"XMP ", []byte("SECRET-XMP")}, chunk{"JUNK", []byte("SECRET-JUNK")}), "SECRET-TAIL"...),
 		"animated webp": riff(canvas(webpAnimated|webpEXIF, 24, 16), chunk{"ANIM", make([]byte, 6)}, frameOf(t, 24, 16, chunk{"JUNK", []byte("SECRET-FRAME")}),
 			frameOf(t, 24, 16), chunk{"EXIF", tiffWithSecret(6)}),
@@ -194,8 +194,8 @@ func TestAPictureThatIsTooLargeOrLiesAboutItsSizeIsRefused(t *testing.T) {
 }
 
 func FuzzStrip(f *testing.F) {
-	for _, name := range []string{"lossy", "alpha", "lossless"} {
-		data, err := os.ReadFile(filepath.Join("testdata", name+".webp"))
+	for _, name := range []string{"lossy.webp", "alpha.webp", "lossless.webp", "progressive.jpg"} {
+		data, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
 			f.Fatal(err)
 		}

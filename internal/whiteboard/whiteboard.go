@@ -47,8 +47,9 @@ type Options struct {
 	AfterSnapshotPut func(path string)
 	AfterImageWrite  func(id string)
 
-	DataDir string
-	Quota   *quota.Service
+	DataDir   string
+	Quota     *quota.Service
+	ImageWait time.Duration
 }
 
 type Snapshot struct {
@@ -81,6 +82,7 @@ type Service struct {
 	mu        sync.Mutex
 	open      map[key]*board
 	uploading map[int64]int
+	lines     map[int64]*line
 }
 
 type key struct {
@@ -118,9 +120,12 @@ func New(db *sql.DB, kb *knowledge.Store, hub *live.Hub, checker *access.Checker
 			return func() { t.Stop() }
 		}
 	}
+	if opts.ImageWait == 0 {
+		opts.ImageWait = imageWait
+	}
 	s := &Service{db: db, kb: kb, hub: hub, checker: checker, opts: opts, open: map[key]*board{},
 		limit: ratelimit.New(rateBatches, rateWindow, opts.Now), cursors: ratelimit.New(cursorRate, cursorWindow, opts.Now),
-		uploads: ratelimit.New(imageRate, imageWindow, opts.Now), decoding: make(chan struct{}, 1), uploading: map[int64]int{}}
+		uploads: ratelimit.New(imageRate, imageWindow, opts.Now), decoding: make(chan struct{}, 1), uploading: map[int64]int{}, lines: map[int64]*line{}}
 	kb.OnCommit(s.committed)
 	kb.SetWhiteboards(s)
 	return s

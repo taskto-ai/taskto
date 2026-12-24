@@ -42,6 +42,8 @@ const (
 	imageRate       = 120
 	imageWindow     = time.Minute
 	imageHookWait   = 30 * time.Second
+	imageWait       = 20 * time.Second
+	partOfImage     = ".tmp"
 	sweepAtOnce     = 500
 	imageStampStyle = "2006-01-02T15:04:05.000Z"
 )
@@ -136,13 +138,54 @@ func imageTooLarge() error {
 		fmt.Sprintf("an image is at most %d bytes", MaxImageBytes), apierr.Params{"max_mib": MaxImageBytes >> 20})
 }
 
-func (s *Service) clean(ctx context.Context, data []byte) (picture.Info, []byte, error) {
-	select {
-	case s.decoding <- struct{}{}:
-		defer func() { <-s.decoding }()
-	case <-ctx.Done():
-		return picture.Info{}, nil, ctx.Err()
+type line struct {
+	first   chan struct{}
+	waiting int
+}
+
+func (s *Service) takeTurn(ctx context.Context, user int64) (func(), error) {
+	s.mu.Lock()
+	own := s.lines[user]
+	if own == nil {
+		own = &line{first: make(chan struct{}, 1)}
+		s.lines[user] = own
 	}
+	own.waiting++
+	s.mu.Unlock()
+	var taken []chan struct{}
+	done := func() {
+		for _, gate := range slices.Backward(taken) {
+			<-gate
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if own.waiting--; own.waiting == 0 {
+			delete(s.lines, user)
+		}
+	}
+	bounded, cancel := context.WithTimeout(ctx, s.opts.ImageWait)
+	defer cancel()
+	for _, gate := range []chan struct{}{own.first, s.decoding} {
+		select {
+		case gate <- struct{}{}:
+			taken = append(taken, gate)
+		case <-bounded.Done():
+			done()
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			return nil, apierr.New(http.StatusServiceUnavailable, apierr.CodeBusyRetry, "the server is busy with other images: try again in a moment")
+		}
+	}
+	return done, nil
+}
+
+func (s *Service) clean(ctx context.Context, user int64, data []byte) (picture.Info, []byte, error) {
+	done, err := s.takeTurn(ctx, user)
+	if err != nil {
+		return picture.Info{}, nil, err
+	}
+	defer done()
 	info, err := picture.Inspect(data)
 	if size := (*picture.SizeError)(nil); errors.As(err, &size) {
 		return info, nil, imagePixels(info.Format)
@@ -205,7 +248,7 @@ func (s *Service) SaveImage(ctx context.Context, user int64, sp access.Space, pa
 	if len(held) >= MaxImages && !slices.Contains(held, id) {
 		return Image{}, imagesLimit()
 	}
-	info, stored, err := s.clean(ctx, data)
+	info, stored, err := s.clean(ctx, user, data)
 	if err != nil {
 		return Image{}, err
 	}
@@ -214,8 +257,11 @@ func (s *Service) SaveImage(ctx context.Context, user int64, sp access.Space, pa
 		state: "ready", sum: hex.EncodeToString(digest[:])}
 	defer s.lockImage(sp.ID, id)()
 	there, err := s.claimImage(ctx, user, sp, path, row)
-	if err != nil || there {
-		return row.Image, err
+	if err != nil {
+		return Image{}, err
+	}
+	if there {
+		return row.Image, s.repairImage(ctx, sp, row, stored)
 	}
 	if err := s.writeImage(ctx, sp, id, stored); err != nil {
 		return Image{}, errors.Join(err, s.dropImage(context.WithoutCancel(ctx), sp, id))
@@ -284,7 +330,7 @@ func (s *Service) writeImage(ctx context.Context, sp access.Space, id string, da
 	if err := root.MkdirAll(imagesDir, 0o700); err != nil {
 		return err
 	}
-	tmp := imageFile(id) + ".tmp"
+	tmp := imageFile(id) + partOfImage
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
@@ -297,6 +343,22 @@ func (s *Service) writeImage(ctx context.Context, sp access.Space, id string, da
 		return errors.Join(err, root.Remove(tmp))
 	}
 	return root.Rename(tmp, imageFile(id))
+}
+
+func (s *Service) repairImage(ctx context.Context, sp access.Space, row imageRow, data []byte) error {
+	root, done, err := s.imageRoot(ctx, sp)
+	if err != nil {
+		return err
+	}
+	kept, err := root.Stat(imageFile(row.ID))
+	done()
+	if err == nil && kept.Size() == row.Size {
+		return nil
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return s.writeImage(ctx, sp, row.ID, data)
 }
 
 func (s *Service) publishImage(ctx context.Context, user int64, sp access.Space, path, id string) error {
@@ -326,7 +388,7 @@ func (s *Service) dropImage(ctx context.Context, sp access.Space, id string) err
 		return err
 	}
 	defer done()
-	for _, name := range []string{imageFile(id) + ".tmp", imageFile(id)} {
+	for _, name := range []string{imageFile(id) + partOfImage, imageFile(id)} {
 		if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -558,35 +620,72 @@ func (s *Service) settleImages(ctx context.Context, sp access.Space, path string
 
 func (s *Service) adoptFiles(ctx context.Context, root *os.Root, sp access.Space, path string, ids []string) error {
 	for _, id := range ids {
-		var known bool
-		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM whiteboard_images WHERE space_id = ? AND id = ?)`, sp.ID, id).Scan(&known); err != nil {
-			return err
-		}
-		if known {
-			continue
-		}
-		data, err := root.ReadFile(imageFile(id))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		info, err := picture.Inspect(data)
-		if err != nil {
-			slog.Warn("whiteboard: a file among the images isn't one", "space", sp.ID, "err", err)
-			continue
-		}
-		digest := sha256.Sum256(data)
-		row := imageRow{Image: Image{ID: id, ContentType: info.ContentType, Size: int64(len(data)), Width: info.Width, Height: info.Height}, sum: hex.EncodeToString(digest[:])}
-		if err := insertImage(ctx, s.db, sp, row, "ready", s.opts.Now()); err != nil {
-			return err
-		}
-		if err := linkImages(ctx, s.db, sp, path, []string{id}); err != nil {
+		if _, err := s.adoptFile(ctx, root, sp, id, naming{shown: []string{path}}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+type naming struct{ shown, kept []string }
+
+func (s *Service) adoptFile(ctx context.Context, root *os.Root, sp access.Space, id string, by naming) (picture bool, err error) {
+	row, err := readImage(root, id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	if errors.Is(err, errNotImage) {
+		slog.Warn("whiteboard: a file among the images isn't one", "space", sp.ID)
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var known bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM whiteboard_images WHERE space_id = ? AND id = ?)`, sp.ID, id).Scan(&known); err != nil || known {
+		return true, err
+	}
+	if err := insertImage(ctx, tx, sp, row, "ready", s.opts.Now()); err != nil {
+		return false, err
+	}
+	for _, path := range slices.Concat(by.shown, by.kept) {
+		if err := linkImages(ctx, tx, sp, path, []string{id}); err != nil {
+			return false, err
+		}
+	}
+	for _, path := range by.kept {
+		if err := keep(ctx, tx, sp, path, []string{id}, map[string]imageRow{id: row}); err != nil {
+			return false, err
+		}
+	}
+	return true, tx.Commit()
+}
+
+var errNotImage = errors.New("not an image")
+
+func readImage(root *os.Root, id string) (imageRow, error) {
+	kept, err := root.Stat(imageFile(id))
+	if err != nil {
+		return imageRow{}, err
+	}
+	if !kept.Mode().IsRegular() || kept.Size() > MaxImageBytes {
+		return imageRow{}, errNotImage
+	}
+	data, err := root.ReadFile(imageFile(id))
+	if err != nil {
+		return imageRow{}, err
+	}
+	info, err := picture.Inspect(data)
+	if err != nil {
+		return imageRow{}, errNotImage
+	}
+	digest := sha256.Sum256(data)
+	return imageRow{Image: Image{ID: id, ContentType: info.ContentType, Size: int64(len(data)), Width: info.Width, Height: info.Height}, sum: hex.EncodeToString(digest[:])}, nil
 }
 
 type unusedImage struct {
@@ -603,7 +702,7 @@ func (s *Service) SweepImages(ctx context.Context) error {
 	now := s.opts.Now()
 	broken, unused := stamp(now.Add(-brokenImageAge)), stamp(now.Add(-UnusedImageAge))
 	var last unusedImage
-	var errs []error
+	errs := []error{s.sweepFolders(ctx, now.Add(-brokenImageAge))}
 	for {
 		due, err := s.dueImages(ctx, last, broken, unused)
 		if err != nil {

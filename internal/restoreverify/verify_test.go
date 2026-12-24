@@ -90,6 +90,19 @@ func newWorld(t *testing.T) *world {
 			t.Fatal(err)
 		}
 	}
+	images := filepath.Join(access.SpaceDir(w.dir, workspaceID, spaceID), access.ManagedDir, "whiteboard-images")
+	if err := os.MkdirAll(images, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		id, body := fmt.Sprintf("%032x", i+1), []byte("synthetic picture")
+		if err := os.WriteFile(filepath.Join(images, id), body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w.exec(`INSERT INTO whiteboard_images (space_id, generation, id, state, content_type, size, width, height, sha256, created_at)
+			VALUES (1, 1, ?, 'ready', 'image/png', ?, 1, 1, ?, '2026-12-01T00:00:00.000Z')`, id, len(body), strings.Repeat("c", 64))
+	}
+	w.exec(`INSERT INTO whiteboard_image_links (space_id, path, image_id, kept) VALUES (1, 'a.whiteboard.json', ?, 1)`, fmt.Sprintf("%032x", 1))
 	w.exec(`INSERT INTO document_removals (space_id, space_generation, path) VALUES (1, 1, 'gone.md')`)
 	doc := w.scalar(`INSERT INTO search_docs (space_id, path, version, markdown, title) VALUES (1, 'notes/welcome.md', 'v', 1, 'Welcome') RETURNING id`)
 	w.exec(`INSERT INTO search_fts (rowid, path, title, body) VALUES (?, 'notes/welcome.md', 'Welcome', 'synthetic content')`, doc)
@@ -242,7 +255,7 @@ func TestACleanRestorePassesEveryStep(t *testing.T) {
 			t.Fatalf("step %d is %s, want %s", i, rep.Steps[i].Code, code)
 		}
 	}
-	for _, code := range []Code{CodeExtract, CodeIntegrity, CodeForeignKeys, CodeSchemaVersion, CodeSealedValues, CodeRowCounts, CodeRepositories, CodeLargeObjects, CodeSearchIndex} {
+	for _, code := range []Code{CodeExtract, CodeIntegrity, CodeForeignKeys, CodeSchemaVersion, CodeSealedValues, CodeRowCounts, CodeRepositories, CodeLargeObjects, CodeBoardImages, CodeSearchIndex} {
 		if got := result(t, rep, code); got != Pass {
 			t.Fatalf("%s = %s", code, got)
 		}
@@ -253,6 +266,9 @@ func TestACleanRestorePassesEveryStep(t *testing.T) {
 	}
 	if large, _ := rep.Step(CodeLargeObjects); large.Counts["pointers"] != 1 {
 		t.Fatalf("large counts %v", large.Counts)
+	}
+	if images, _ := rep.Step(CodeBoardImages); images.Counts["images"] != 2 {
+		t.Fatalf("image counts %v", images.Counts)
 	}
 	if repos, _ := rep.Step(CodeRepositories); repos.Counts["blobs"] < 3 {
 		t.Fatalf("repository counts %v", repos.Counts)
@@ -320,6 +336,46 @@ func TestALargeObjectThatDoesNotMatchItsPointerFailsTheLargeObjectsStep(t *testi
 	}
 	rep, _ := restore(t, w.archive(t), Options{})
 	onlyFailing(t, rep, CodeLargeObjects)
+}
+
+func TestAnImageThatIsLostOrCutShortFailsTheWhiteboardImagesStep(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		id    int
+		spoil func(string) error
+		count string
+		fails bool
+	}{
+		{"lost", 1, os.Remove, "missing", true},
+		{"cut short", 1, func(p string) error { return os.Truncate(p, 3) }, "wrong_size", true},
+		{"lost, and shown by no board", 2, os.Remove, "unneeded", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t)
+			if err := tc.spoil(filepath.Join(access.SpaceDir(w.dir, workspaceID, spaceID), access.ManagedDir, "whiteboard-images", fmt.Sprintf("%032x", tc.id))); err != nil {
+				t.Fatal(err)
+			}
+			rep, _ := restore(t, w.archive(t), Options{})
+			if tc.fails {
+				onlyFailing(t, rep, CodeBoardImages)
+			} else if !rep.OK {
+				t.Fatalf("report %+v", rep.Steps)
+			}
+			if step, _ := rep.Step(CodeBoardImages); step.Counts[tc.count] != 1 {
+				t.Fatalf("counts %v", step.Counts)
+			}
+		})
+	}
+}
+
+func TestAnArchiveFromBeforeTheImagesSkipsTheirStep(t *testing.T) {
+	archive := tamper(t, newWorld(t).archive(t), serverDatabase(func(t *testing.T, content []byte) []byte {
+		return editDatabase(t, content, `DROP TABLE whiteboard_image_links`, `DROP TABLE whiteboard_images`)
+	}, t))
+	rep, _ := restore(t, archive, Options{})
+	if got := result(t, rep, CodeBoardImages); got != Skipped {
+		t.Fatalf("whiteboard images = %s", got)
+	}
 }
 
 func TestATruncatedTableFailsTheRowCountsStep(t *testing.T) {
@@ -490,6 +546,7 @@ func TestTheVerifierChangesNothingInTheRestoredData(t *testing.T) {
 func TestAnEmptyIndexSkipsTheSearchStep(t *testing.T) {
 	w := newWorld(t)
 	w.exec(`DELETE FROM search_docs`)
+	w.exec(`DELETE FROM whiteboard_images`)
 	rep, _ := restore(t, w.archive(t), Options{})
 	if got := result(t, rep, CodeSearchIndex); got != Skipped {
 		t.Fatalf("search = %s", got)
@@ -611,7 +668,7 @@ func TestASpaceWithIndexedDocumentsButNoDirectoryFailsTheRepositoriesStep(t *tes
 		t.Fatal(err)
 	}
 	rep, _ := restore(t, w.archive(t), Options{})
-	onlyFailing(t, rep, CodeRepositories)
+	onlyFailing(t, rep, CodeRepositories, CodeBoardImages)
 	step, _ := rep.Step(CodeRepositories)
 	if step.Counts["missing"] != 1 || step.Counts["absent"] != 0 {
 		t.Fatalf("repositories %+v", step)
@@ -624,6 +681,7 @@ func TestASpaceWithNothingIndexedAndNoDirectoryStaysAbsent(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.exec(`DELETE FROM search_docs`)
+	w.exec(`DELETE FROM whiteboard_images`)
 	rep, _ := restore(t, w.archive(t), Options{})
 	if !rep.OK {
 		t.Fatalf("report %+v", rep.Steps)

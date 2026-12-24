@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -434,4 +435,23 @@ func TestJPEGTrailerAfterTheEndIsDropped(t *testing.T) {
 	if _, err := stripMetadata(original[:len(original)-2], "jpeg"); !errors.Is(err, errNotPicture) {
 		t.Fatalf("a JPEG without its end: %v", err)
 	}
+}
+
+func TestAPhotoOfEndlessScansIsRefusedBeforeItIsDecoded(t *testing.T) {
+	w := newWorld(t)
+	s := w.alicePrivate
+	a := w.createPhotos(w.alice, s, "Photos")
+	plain := testJPEG(t, 64, 48)
+	at := bytes.Index(plain, []byte{0xff, 0xda})
+	scan := plain[at : len(plain)-2]
+	photo := slices.Concat(plain[:at], bytes.Repeat(scan, picture.MaxScans+1), plain[len(plain)-2:])
+	if _, err := thumbnail(photo, "jpeg"); err != nil {
+		t.Fatalf("the photo that is refused must be a readable one: %v", err)
+	}
+	id := w.start(w.alice, s, a, "photos", len(photo))
+	w.send(w.alice, s, a, id, photo, 5000)
+	for range cap(w.e.s.thumbs) {
+		w.e.s.thumbs <- struct{}{}
+	}
+	expectCode(t, w.alice.do(http.MethodPost, appPath(s, a.ID, "/uploads/"+id+"/finalize"), map[string]any{}), http.StatusBadRequest, "app_attachment_type")
 }

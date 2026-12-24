@@ -47,9 +47,17 @@ export function canvasImages(api: ExcalidrawImperativeAPI, sync: BoardSync, canW
   let ended = false
   const loads = new ImageLoads(
     sync.imagesUrl,
-    ({ id, type, dataURL }) => api.addFiles([fileOf(id, type, dataURL)]),
-    () => sync.imageFailed({ name: '', error: new DisplayError(t('whiteboard.images.unread')) }),
+    ({ id, type, dataURL }) => {
+      const file = fileOf(id, type, dataURL)
+      const shown = api.getFiles()[id]
+      if (shown) Object.assign(shown, file)
+      else api.addFiles([file])
+    },
+    (id) => {
+      if (!api.getFiles()[id]) sync.imageFailed({ name: '', error: new DisplayError(t('whiteboard.images.unread')) })
+    },
   )
+  sync.onCleaned = (id) => loads.want(id)
 
   const prepare = async (file: File): Promise<Prepared | null> => {
     try {
@@ -157,6 +165,7 @@ export function canvasImages(api: ExcalidrawImperativeAPI, sync: BoardSync, canW
     },
     end: () => {
       ended = true
+      sync.onCleaned = null
       loads.end()
     },
   }

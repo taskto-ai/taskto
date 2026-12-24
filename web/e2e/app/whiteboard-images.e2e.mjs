@@ -296,6 +296,80 @@ scenario('an image sent over a bad connection arrives, also when its board is cl
   await eventually(stored, images(2), 'an image still on its way when the board closed is saved')
 })
 
+const taken = (jpeg) => {
+  const note = Buffer.from('SECRET-PLACE')
+  const size = Buffer.alloc(2)
+  size.writeUInt16BE(note.length + 2)
+  return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xfe]), size, note, jpeg.subarray(2)])
+}
+
+const copied = async (page) => {
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Control+c')
+  const { files } = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))
+  return Object.values(files).map(({ dataURL }) => Buffer.from(dataURL.split(',')[1], 'base64').toString('latin1'))
+}
+
+scenario('the page of who adds a photo keeps the server’s copy of it, not the original', async (s) => {
+  const { page, context } = s
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await setUp(s)
+  const { stored, open } = await team(s, EMPTY)
+  await open(page)
+  let release
+  let lost = false
+  const hold = new Promise((done) => {
+    release = done
+  })
+  await page.route('**/images/*', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    if (lost) return route.fulfill({ status: 404, json: { error: 'gone', code: 'whiteboard_image_missing' } })
+    await hold
+    return route.continue()
+  })
+  const photo = taken(await picture(page, RED, { type: 'image/jpeg' }))
+  await pick(page, [{ name: 'photo.jpg', type: 'image/jpeg', data: photo }])
+  await eventually(stored, images(1), 'the photo is saved')
+  await seen(page, RED, 'and drawn')
+  assert.match((await copied(page))[0], /SECRET-PLACE/)
+  await page.evaluate(() => {
+    const canvas = document.querySelector('.excalidraw canvas.static')
+    window.leastRed = Number.POSITIVE_INFINITY
+    const look = () => {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+      let n = 0
+      for (let i = 0; i < data.length; i += 64) if (data[i] > 200 && data[i + 1] < 60 && data[i + 2] < 60) n++
+      window.leastRed = Math.min(window.leastRed, n)
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  release()
+  const [clean] = await eventually(
+    () => copied(page),
+    ([file]) => !file.includes('SECRET-PLACE'),
+    'the original is replaced by the server’s copy',
+  )
+  assert.ok(clean.length > 100)
+  assert.ok((await page.evaluate(() => window.leastRed)) > 50, 'the photo is never off the board meanwhile')
+  await page.keyboard.press('Control+z')
+  await eventually(stored, images(0), 'adding it is still one step to undo')
+  await page.keyboard.press('Control+Shift+z')
+  await eventually(stored, images(1), 'and to redo')
+  await seen(page, RED, 'with its picture')
+
+  lost = true
+  await page.keyboard.press('Escape')
+  await pick(page, [
+    { name: 'other.jpg', type: 'image/jpeg', data: taken(await picture(page, GREEN, { type: 'image/jpeg' })) },
+  ])
+  await eventually(stored, images(2), 'a second photo is saved')
+  await page.waitForTimeout(500)
+  await seen(page, GREEN, 'and stays when the server’s copy can’t be fetched')
+  assert.equal((await copied(page)).length, 2)
+  assert.equal(await page.locator('.wb-failed').count(), 0)
+})
+
 scenario('an image is described in the list of shapes, and its description is saved', async (s) => {
   const { page, context } = s
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

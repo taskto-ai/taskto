@@ -11,11 +11,13 @@ import (
 	"hash/crc32"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +32,8 @@ import (
 )
 
 const boardPath = "plan.whiteboard.json"
+
+const maxScans = 32
 
 func newImageStack(t *testing.T, extra ...func(*liveStack, *Options)) *wbStack {
 	t.Helper()
@@ -243,6 +247,17 @@ func TestAnImageOfAnEarlierSpaceWithTheSameIDIsNotServed(t *testing.T) {
 	}
 }
 
+func endlessScans(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewGray(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	at := bytes.Index(data, []byte{0xff, 0xda})
+	return slices.Concat(data[:at], bytes.Repeat(data[at:len(data)-2], maxScans+1), data[len(data)-2:])
+}
+
 func TestAnImageIsServedAsWhatItsBytesAre(t *testing.T) {
 	w := newImageStack(t)
 	w.boardWithImage()
@@ -273,6 +288,7 @@ func TestAnImageIsServedAsWhatItsBytesAre(t *testing.T) {
 		"a page":             {[]byte("<!doctype html><script>1</script>"), "whiteboard_image_type"},
 		"nothing":            {nil, "whiteboard_image_type"},
 		"a broken picture":   {broken, "whiteboard_image_type"},
+		"scans without end":  {endlessScans(t), "whiteboard_image_type"},
 		"a bomb":             {huge, "whiteboard_image_pixels"},
 		"a side too long":    {pictureOf(t, 1, whiteboard.MaxImageSide+1, 1), "whiteboard_image_pixels"},
 		"more than 10 MB":    {make([]byte, whiteboard.MaxImageBytes+1), "whiteboard_image_too_large"},
@@ -561,6 +577,217 @@ func TestAWhiteboardsFileCarriesItsImages(t *testing.T) {
 	}
 	if code, body := w.put(w.bob.cookie, w.team, "back.whiteboard.json", rec.Body.String(), ""); code != http.StatusBadRequest || body["code"] != "whiteboard_files" {
 		t.Errorf("a file with images uploaded as a document = %d %v", code, body)
+	}
+}
+
+func TestARefusedPictureSaysHowManyPixelsAreAllowed(t *testing.T) {
+	w := newImageStack(t)
+	w.create(w.bob.cookie, w.team, boardPath)
+	huge := pictureOf(t, 1, 8, 8)
+	binary.BigEndian.PutUint32(huge[16:], 50_000)
+	binary.BigEndian.PutUint32(huge[20:], 50_000)
+	binary.BigEndian.PutUint32(huge[29:], crc32.ChecksumIEEE(huge[12:29]))
+	for name, data := range map[string][]byte{"too many": huge, "too long": pictureOf(t, 1, whiteboard.MaxImageSide+1, 1)} {
+		_, body := w.upload(w.bob.cookie, w.team, boardPath, imageOf(1), data)
+		var reply struct{ Params map[string]int }
+		if err := json.Unmarshal([]byte(body), &reply); err != nil {
+			t.Fatal(err)
+		}
+		if reply.Params["max_megapixels"] != 24 || reply.Params["max_side"] != whiteboard.MaxImageSide {
+			t.Errorf("%s: %s", name, body)
+		}
+	}
+}
+
+func TestSendingAnImageAgainRepairsItsLostFile(t *testing.T) {
+	w := newImageStack(t)
+	w.boardWithImage()
+	for name, spoil := range map[string]func(string) error{
+		"lost":      os.Remove,
+		"cut short": func(p string) error { return os.Truncate(p, 10) },
+	} {
+		if err := spoil(w.imageFile(w.team, imageOf(1))); err != nil {
+			t.Fatal(err)
+		}
+		if code, body := w.upload(w.bob.cookie, w.team, boardPath, imageOf(1), pictureOf(t, 1, 30, 20)); code != http.StatusOK {
+			t.Fatalf("%s: sent again = %d %s", name, code, body)
+		}
+		rec := w.imageRequest(http.MethodGet, w.bob.cookie, w.team, boardPath, imageOf(1), nil)
+		if _, err := png.Decode(rec.Body); rec.Code != http.StatusOK || err != nil {
+			t.Errorf("%s: the image is still %d, %v", name, rec.Code, err)
+		}
+	}
+}
+
+func (w *wbStack) stray(id string, data []byte, age time.Duration) {
+	w.t.Helper()
+	p := w.imageFile(w.team, id)
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		w.t.Fatal(err)
+	}
+	w.mu.Lock()
+	at := w.now.Add(-age)
+	w.mu.Unlock()
+	if err := os.Chtimes(p, at, at); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func TestAFileWithNoRowIsCountedAndLeavesLikeAnyOther(t *testing.T) {
+	w := newImageStack(t)
+	w.boardWithImage()
+	w.save()
+	const day = 24 * time.Hour
+	w.stray(imageOf(2), pictureOf(t, 2, 30, 20), 30*day)
+	w.stray(imageOf(3), []byte("not an image"), 2*day)
+	w.stray(imageOf(4), []byte("not an image"), time.Hour)
+	w.stray(imageOf(5)+".tmp", []byte("half"), 2*day)
+	w.stray(imageOf(6)+".tmp", []byte("half"), time.Hour)
+	w.stray("notes.txt", []byte("somebody's"), 100*day)
+	w.sweep()
+	for name, want := range map[string]bool{imageOf(1): true, imageOf(2): true, imageOf(3): false, imageOf(4): true, imageOf(5) + ".tmp": false, imageOf(6) + ".tmp": true, "notes.txt": true} {
+		if w.hasFile(w.team, name) != want {
+			t.Errorf("%s: there = %v", name, !want)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM whiteboard_images WHERE id = ? AND state = 'ready' AND size > 0`, imageOf(2)); n != 1 {
+		t.Error("a file with no row isn't counted")
+	}
+	w.forward(whiteboard.UnusedImageAge + time.Hour)
+	w.sweep()
+	if w.hasFile(w.team, imageOf(2)) || !w.hasFile(w.team, imageOf(1)) {
+		t.Error("a file no board needs stays, or one that a board needs is gone")
+	}
+}
+
+func TestAFileWithNoRowStaysWhileSomethingNeedsIt(t *testing.T) {
+	const day = 24 * time.Hour
+	gone := func(w *wbStack) {
+		w.t.Helper()
+		if code, body := w.ops(w.bob.cookie, w.team, boardPath, map[string]any{"op": "delete", "id": "pic"}); code != http.StatusOK {
+			w.t.Fatalf("delete = %d %v", code, body)
+		}
+		w.save()
+		w.unwatched(w.team, boardPath)
+	}
+	for name, c := range map[string]struct {
+		need  func(w *wbStack)
+		stays bool
+	}{
+		"nothing": {func(w *wbStack) { gone(w); w.exec(`DELETE FROM whiteboard_images`) }, false},
+		"an old version": {func(w *wbStack) {
+			w.save()
+			gone(w)
+			w.exec(`DELETE FROM whiteboard_images`)
+		}, true},
+		"a change not saved yet": {func(w *wbStack) { w.exec(`DELETE FROM whiteboard_images`) }, true},
+		"a legal hold": {func(w *wbStack) {
+			gone(w)
+			w.exec(`DELETE FROM whiteboard_images`)
+			w.exec(`INSERT INTO legal_holds (workspace_id, kind, space_id, space_generation, placed_by)
+				SELECT workspace_id, 'space', id, generation, ? FROM spaces WHERE id = ?`, w.alice.id, w.team)
+		}, true},
+		"an archived space": {func(w *wbStack) {
+			gone(w)
+			w.exec(`DELETE FROM whiteboard_images`)
+			w.exec(`UPDATE spaces SET archived_at = '2026-12-01T00:00:00.000Z' WHERE id = ?`, w.team)
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newImageStack(t)
+			w.boardWithImage()
+			c.need(w)
+			for range 3 {
+				w.sweep()
+				w.forward(30 * day)
+			}
+			if w.hasFile(w.team, imageOf(1)) != c.stays {
+				t.Errorf("there = %v", !c.stays)
+			}
+		})
+	}
+}
+
+func TestNoFileIsRemovedFromAHeldOrArchivedSpace(t *testing.T) {
+	for name, q := range map[string]string{
+		"held":     `INSERT INTO legal_holds (workspace_id, kind, space_id, space_generation) SELECT workspace_id, 'space', id, generation FROM spaces WHERE id = ?`,
+		"archived": `UPDATE spaces SET archived_at = '2026-12-01T00:00:00.000Z' WHERE id = ?`,
+	} {
+		w := newImageStack(t)
+		w.boardWithImage()
+		w.stray(imageOf(3), []byte("not an image"), 48*time.Hour)
+		w.stray(imageOf(5)+".tmp", []byte("half"), 48*time.Hour)
+		w.exec(q, w.team)
+		w.sweep()
+		if !w.hasFile(w.team, imageOf(3)) || !w.hasFile(w.team, imageOf(5)+".tmp") {
+			t.Errorf("a file of a space that is %s was removed", name)
+		}
+	}
+}
+
+func TestAnUploadInProgressIsNotAStrayFile(t *testing.T) {
+	var w *wbStack
+	w = newImageStack(t, func(_ *liveStack, o *Options) {
+		o.Whiteboard.AfterImageWrite = func(string) {
+			w.forward(23 * time.Hour)
+			if err := w.svc.SweepImages(context.Background()); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	w.boardWithImage()
+	if !w.readable(w.bob.cookie, w.team, boardPath, imageOf(1)) {
+		t.Error("the cleanup took an image that was being saved")
+	}
+}
+
+func TestABackupTakenDuringAnUploadOrARemovalLosesNoImage(t *testing.T) {
+	for _, state := range []string{"writing", "removing"} {
+		t.Run(state, func(t *testing.T) {
+			w := newImageStack(t)
+			w.boardWithImage()
+			w.save()
+			if state == "writing" {
+				w.exec(`DELETE FROM whiteboard_image_links`)
+			}
+			w.exec(`UPDATE whiteboard_images SET state = ?`, state)
+			ctx := context.Background()
+			var archive bytes.Buffer
+			if _, err := backup.Create(ctx, w.dir, "test", &archive, backup.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			target := filepath.Join(t.TempDir(), "restored")
+			if _, err := backup.Restore(ctx, bytes.NewReader(archive.Bytes()), target); err != nil {
+				t.Fatal(err)
+			}
+			restored, err := db.Open(ctx, filepath.Join(target, db.FileName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer restored.Close()
+			later := time.Now().Add(30 * 24 * time.Hour)
+			checker := access.New(restored, nil)
+			svc := whiteboard.New(restored, knowledge.New(target, knowledge.Options{}), w.hub, checker,
+				whiteboard.Options{DataDir: target, Now: func() time.Time { return later }})
+			for range 2 {
+				if err := svc.SweepImages(ctx); err != nil {
+					t.Fatal(err)
+				}
+				later = later.Add(30 * 24 * time.Hour)
+			}
+			sp, err := checker.Check(ctx, w.bob.id, w.team)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.Snapshot(ctx, sp, boardPath); err != nil {
+				t.Fatal(err)
+			}
+			f, err := svc.OpenImage(ctx, sp, boardPath, imageOf(1))
+			if err != nil {
+				t.Fatalf("the restored board's image: %v", err)
+			}
+			_ = f.Close()
+		})
 	}
 }
 

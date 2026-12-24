@@ -141,6 +141,7 @@ export class BoardSync {
   private life: ReturnType<typeof setTimeout> | undefined
   private readonly sentAgain = new Set<string>()
   readonly images: ImageUploads
+  onCleaned: ((id: string) => void) | null = null
   private readonly me = sessionUser()
   private readonly same = sameSession()
   private readonly unwatch: () => void
@@ -153,7 +154,10 @@ export class BoardSync {
       progress: (adding) => {
         if (adding || this.state.adding) this.set({ adding })
       },
-      saved: () => this.changed(),
+      saved: (id, cleaned) => {
+        this.changed()
+        if (cleaned) this.onCleaned?.(id)
+      },
       failed: (id, failure) => this.notAdded(id, failure),
     })
     window.addEventListener('online', this.online)

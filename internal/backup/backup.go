@@ -624,6 +624,13 @@ func keepBoardImages(ctx context.Context, p string) error {
 	if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'whiteboard_image_links'`).Scan(&n); err != nil || n == 0 {
 		return err
 	}
+	if _, err := sqlDB.ExecContext(ctx, `DELETE FROM whiteboard_image_links
+		WHERE (space_id, image_id) IN (SELECT space_id, id FROM whiteboard_images WHERE state <> 'ready')`); err != nil {
+		return err
+	}
+	if _, err := sqlDB.ExecContext(ctx, `DELETE FROM whiteboard_images WHERE state <> 'ready'`); err != nil {
+		return err
+	}
 	_, err = sqlDB.ExecContext(ctx, `UPDATE whiteboard_image_links SET kept = 1`)
 	return err
 }

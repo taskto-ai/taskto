@@ -7,9 +7,11 @@ import (
 
 const (
 	webpAnimated = 0x02
-	webpXMP      = 0x04
 	webpEXIF     = 0x08
+	webpAlpha    = 0x10
+	webpICC      = 0x20
 	frameHeader  = 16
+	maxChunks    = 1 << 16
 )
 
 type webp struct {
@@ -38,7 +40,7 @@ func appendChunk(out []byte, c chunk) []byte {
 func chunksOf(data []byte) ([]chunk, error) {
 	var out []chunk
 	for len(data) > 0 {
-		if len(data) < 8 {
+		if len(data) < 8 || len(out) == maxChunks {
 			return nil, ErrNotPicture
 		}
 		size := binary.LittleEndian.Uint32(data[4:])
@@ -83,11 +85,17 @@ func readWebP(data []byte) (webp, error) {
 
 func (w *webp) readExtended(chunks []chunk) error {
 	animated, pictures := w.flags&webpAnimated != 0, 0
+	seen := map[string]bool{}
 	for _, c := range chunks {
+		again := seen[c.kind]
+		seen[c.kind] = true
 		switch c.kind {
 		case "ICCP":
+			if again {
+				return ErrNotPicture
+			}
 		case "ANIM":
-			if !animated || len(c.body) != 6 {
+			if again || !animated || len(c.body) != 6 {
 				return ErrNotPicture
 			}
 		case "ANMF":
@@ -98,7 +106,7 @@ func (w *webp) readExtended(chunks []chunk) error {
 			c.body = frame
 			pictures++
 		case "ALPH":
-			if animated {
+			if again || animated {
 				return ErrNotPicture
 			}
 		case "VP8 ", "VP8L":
@@ -135,10 +143,13 @@ func (w *webp) frame(body []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, pictures := bytes.Clone(body[:frameHeader]), 0
+	out, pictures, alphas := bytes.Clone(body[:frameHeader]), 0, 0
 	for _, p := range parts {
 		switch p.kind {
 		case "ALPH":
+			if alphas++; alphas > 1 {
+				return nil, ErrNotPicture
+			}
 		case "VP8 ", "VP8L":
 			pw, ph, err := bitstreamSize(p)
 			if err != nil || pw != width || ph != height {
@@ -184,7 +195,7 @@ func stripWebP(data []byte) ([]byte, error) {
 	}
 	out := append(make([]byte, 0, len(data)), "RIFF\x00\x00\x00\x00WEBP"...)
 	if w.extended {
-		flags := w.flags &^ (webpXMP | webpEXIF)
+		flags := w.flags & (webpICC | webpAlpha | webpAnimated)
 		if w.orientation != 1 {
 			flags |= webpEXIF
 		}

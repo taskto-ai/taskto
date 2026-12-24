@@ -469,9 +469,6 @@ func (s *Service) finalizeUpload(ctx context.Context, sp access.Space, a Actor, 
 	}
 	var thumb, stored []byte
 	if err == nil {
-		thumb, err = s.makeThumbnail(ctx, data, pic.Format)
-	}
-	if err == nil {
 		stored, err = stripMetadata(data, pic.Format)
 	}
 	if err == nil {
@@ -479,6 +476,9 @@ func (s *Service) finalizeUpload(ctx context.Context, sp access.Space, a Actor, 
 		if again, err = inspect(stored); err == nil && again != pic {
 			err = errNotPicture
 		}
+	}
+	if err == nil {
+		thumb, err = s.makeThumbnail(ctx, stored, pic.Format)
 	}
 	if errors.Is(err, errNotPicture) || errors.Is(err, errNotPNG) {
 		if derr := s.deleteAttachment(ctx, id, appID, root); derr != nil {

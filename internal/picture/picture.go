@@ -18,6 +18,8 @@ var ErrNotPicture = errors.New("not a picture of a kind and size that is accepte
 
 var MaxPixels = map[string]int{"jpeg": 50_000_000, "webp": 50_000_000, "png": 24_000_000, "gif": 24_000_000}
 
+const MaxScans = 32
+
 type Info struct {
 	Format        string
 	ContentType   string
@@ -58,7 +60,7 @@ func Inspect(data []byte) (Info, error) {
 		return Info{}, ErrNotPicture
 	}
 	if info.Width > MaxPixels[format]/info.Height {
-		return Info{}, &SizeError{info.Width, info.Height}
+		return info, &SizeError{info.Width, info.Height}
 	}
 	if Orientation(data, format) >= 5 {
 		info.Width, info.Height = info.Height, info.Width

@@ -7,6 +7,11 @@ import (
 	"slices"
 )
 
+const (
+	jfifHeader  = 14
+	adobeHeader = 12
+)
+
 func Strip(data []byte, format string) ([]byte, error) {
 	switch format {
 	case "jpeg":
@@ -61,12 +66,9 @@ func stripJPEG(data []byte) ([]byte, error) {
 		if size < 2 || i+2+size > len(data) {
 			return nil, ErrNotPicture
 		}
-		seg := data[i : i+2+size]
+		seg := keptJPEGSegment(marker, data[i:i+2+size])
 		i += 2 + size
-		if dropsJPEGSegment(marker) {
-			continue
-		}
-		if marker != 0xe0 {
+		if marker != 0xe0 && seg != nil {
 			insert()
 		}
 		out = append(out, seg...)
@@ -74,7 +76,7 @@ func stripJPEG(data []byte) ([]byte, error) {
 }
 
 func copyScans(out, data []byte, i int) ([]byte, error) {
-	for {
+	for scans := 0; ; {
 		if i+4 > len(data) {
 			return nil, ErrNotPicture
 		}
@@ -83,11 +85,12 @@ func copyScans(out, data []byte, i int) ([]byte, error) {
 		if size < 2 || i+2+size > len(data) {
 			return nil, ErrNotPicture
 		}
-		if !dropsJPEGSegment(marker) {
-			out = append(out, data[i:i+2+size]...)
-		}
+		out = append(out, keptJPEGSegment(marker, data[i:i+2+size])...)
 		i += 2 + size
 		if marker == 0xda {
+			if scans++; scans > MaxScans {
+				return nil, ErrNotPicture
+			}
 			start := i
 			for {
 				if i+1 >= len(data) {
@@ -115,12 +118,25 @@ func copyScans(out, data []byte, i int) ([]byte, error) {
 	}
 }
 
-func dropsJPEGSegment(marker byte) bool {
+func keptJPEGSegment(marker byte, whole []byte) []byte {
+	body := whole[4:]
 	switch {
-	case marker == 0xe1, marker >= 0xe3 && marker <= 0xed, marker == 0xef, marker == 0xfe:
-		return true
+	case marker >= 0xc0 && marker <= 0xcf, marker == 0xda, marker == 0xdb, marker == 0xdd:
+		return whole
+	case marker == 0xe0 && len(body) >= jfifHeader && string(body[:5]) == "JFIF\x00":
+		return appendJPEGSegment(nil, marker, append(bytes.Clone(body[:jfifHeader-2]), 0, 0))
+	case marker == 0xe2 && bytes.HasPrefix(body, []byte("ICC_PROFILE\x00")):
+		return whole
+	case marker == 0xee && len(body) >= adobeHeader && string(body[:5]) == "Adobe":
+		return appendJPEGSegment(nil, marker, body[:adobeHeader])
 	}
-	return false
+	return nil
+}
+
+func appendJPEGSegment(out []byte, marker byte, body []byte) []byte {
+	out = append(out, 0xff, marker)
+	out = binary.BigEndian.AppendUint16(out, uint16((len(body)+2)&0xffff))
+	return append(out, body...)
 }
 
 func appendOrientation(out []byte, orientation int) []byte {
@@ -144,8 +160,14 @@ func orientationTIFF(orientation int) []byte {
 
 const pngSignature = "\x89PNG\r\n\x1a\n"
 
-var pngKept = []string{"IHDR", "PLTE", "IDAT", "IEND", "tRNS", "cHRM", "gAMA", "iCCP", "sBIT", "sRGB", "cICP", "mDCV", "cLLI",
-	"bKGD", "hIST", "pHYs", "sPLT", "acTL", "fcTL", "fdAT"}
+var pngKept = map[string]struct{ least, most int }{
+	"IHDR": {13, 13}, "PLTE": {3, 768}, "IDAT": {0, 1<<31 - 1},
+	"tRNS": {1, 256}, "cHRM": {32, 32}, "gAMA": {4, 4}, "iCCP": {1, 1<<31 - 1}, "sBIT": {1, 4}, "sRGB": {1, 1},
+	"cICP": {4, 4}, "mDCV": {24, 24}, "cLLI": {8, 8}, "bKGD": {1, 6}, "pHYs": {9, 9},
+	"acTL": {8, 8}, "fcTL": {26, 26}, "fdAT": {4, 1<<31 - 1},
+}
+
+var pngRepeats = []string{"IDAT", "fcTL", "fdAT"}
 
 func eachPNGChunk(data []byte, visit func(kind string, whole []byte)) error {
 	if !bytes.HasPrefix(data, []byte(pngSignature)) {
@@ -173,10 +195,22 @@ func stripPNG(data []byte) ([]byte, error) {
 	orientation := orientationOfPNG(data)
 	out := make([]byte, 0, len(data))
 	out = append(out, pngSignature...)
+	seen, last := map[string]bool{}, ""
 	err := eachPNGChunk(data, func(kind string, whole []byte) {
-		if !slices.Contains(pngKept, kind) {
+		before := last
+		last = kind
+		if kind == "IEND" {
+			out = appendPNGChunk(out, kind, nil)
 			return
 		}
+		size, kept := pngKept[kind]
+		if !kept || len(whole)-12 < size.least || len(whole)-12 > size.most {
+			return
+		}
+		if seen[kind] && (!slices.Contains(pngRepeats, kind) || kind == "IDAT" && before != kind) {
+			return
+		}
+		seen[kind] = true
 		out = append(out, whole...)
 		if kind == "IHDR" && orientation != 1 {
 			out = appendPNGChunk(out, "eXIf", orientationTIFF(orientation))
@@ -216,8 +250,8 @@ func stripGIF(data []byte) ([]byte, error) {
 	if i > len(data) {
 		return nil, ErrNotPicture
 	}
-	out := make([]byte, 0, len(data))
-	out = append(out, data[:i]...)
+	out := append(make([]byte, 0, len(data)), data[:i]...)
+	var control []byte
 	for {
 		if i >= len(data) {
 			return nil, ErrNotPicture
@@ -243,41 +277,47 @@ func stripGIF(data []byte) ([]byte, error) {
 			if !ok {
 				return nil, ErrNotPicture
 			}
-			out = append(out, data[start:end]...)
-			i = end
+			out = append(append(out, control...), data[start:end]...)
+			control, i = nil, end
 		case 0x21:
 			if i+2 > len(data) {
 				return nil, ErrNotPicture
 			}
-			start, label := i, data[i+1]
 			end, ok := skipSubBlocks(data, i+2)
 			if !ok {
 				return nil, ErrNotPicture
 			}
-			switch label {
-			case 0xf9, 0x01:
-			case 0xfe:
-				i = end
-				continue
-			case 0xff:
-				if i+14 > end || data[i+2] != 11 {
+			whole := data[i:end]
+			i = end
+			switch whole[1] {
+			case 0xf9:
+				if len(whole) != 8 || whole[2] != 4 {
 					return nil, ErrNotPicture
 				}
-				switch string(data[i+3 : i+14]) {
-				case "NETSCAPE2.0", "ANIMEXTS1.0":
-				default:
-					i = end
-					continue
+				control = whole
+			case 0x01:
+				control = nil
+			case 0xfe:
+			case 0xff:
+				if len(whole) < 15 || whole[2] != 11 {
+					return nil, ErrNotPicture
 				}
+				out = append(out, loopOfGIF(whole)...)
 			default:
 				return nil, ErrNotPicture
 			}
-			out = append(out, data[start:end]...)
-			i = end
 		default:
 			return nil, ErrNotPicture
 		}
 	}
+}
+
+func loopOfGIF(extension []byte) []byte {
+	name, rest := string(extension[3:14]), extension[14:]
+	if (name != "NETSCAPE2.0" && name != "ANIMEXTS1.0") || len(rest) < 5 || rest[0] != 3 || rest[1] != 1 {
+		return nil
+	}
+	return append(bytes.Clone(extension[:18]), 0)
 }
 
 func skipSubBlocks(data []byte, i int) (int, bool) {

@@ -244,16 +244,24 @@ delete apart from its board. Pictures as versioned files would stay in history f
    person's own canvas and sends the file: `PUT …/whiteboards/{path}/images/{id}`, with an id the page
    makes at random (128 bits). A line above the canvas shows the progress.
 2. The server decides everything again from the bytes: never from a name or a header. It checks the
-   dimensions before decoding, decodes a PNG, JPEG or GIF whole, reads a WebP's structure and frames, and
-   removes the metadata: location, camera, comments, thumbnails and anything after the picture's end. The
-   colour profile and the orientation stay. Only that file is kept.
+   dimensions before decoding, decodes a PNG or JPEG whole and the first frame of a GIF, reads the structure
+   of a GIF's other frames and of a WebP, and removes the metadata. It keeps only the parts of a file that
+   are known to be needed to show it: the picture and its frames, the colour profile, the orientation, the
+   resolution and an animation's loop. Location, camera, comments, thumbnails, previews, parts it doesn't know and anything after
+   the picture's end are left out. A JPEG with more than 32 scans is refused: common encoders write about
+   10, and each scan costs the time of the whole picture. Only the cleaned file is kept.
 3. **Only then is the element sent** to the board, so the others never see a broken picture. The rest of
-   what the person draws isn't held up.
+   what the person draws isn't held up. If the server took something out of the file, the page then fetches the
+   server's copy and keeps that in place of the original, without drawing the image again.
 
 A lost connection or a busy server is tried again until it works, also after the board is closed
 ([above](#closing-a-board-before-everything-is-saved)). If the server refuses the image, it is taken off
 the canvas and a notice says which one and why. Signing out ends what is still being sent, like any
 unsaved change.
+
+The server reads one image at a time, because a large one takes hundreds of megabytes of memory. A person has
+one turn in that line however many images they send, so somebody else waits for one image of theirs, not for all. After
+20 seconds without a turn the answer is `503 busy_retry`, and the page tries again.
 
 **Animated GIF and WebP** are kept with all their frames, and the board shows the first one, still.
 
@@ -311,7 +319,10 @@ The 390 px figures are a narrow window on the same computer, not a phone.
 Otherwise an hourly pass removes the file and its rows. So restoring any version the history offers brings its
 images too. Deleting an image from a board that was saved with it frees no storage until the old versions
 are taken out of history, like deleting a document. An image that was never saved goes after
-the 7 days. If a page that was offline puts back an image that has gone, it sends the file again from its own memory.
+the 7 days. The pass also compares each space's folder with the table. An image file without a row gets one again, so it
+counts in the storage and leaves by the rules above; if a version in the history or an unsaved change
+names it, it belongs to that board again. A half-written file, or one that isn't an image and that nothing names, goes after a day.
+If a page that was offline puts back an image that has gone, it sends the file again from its own memory.
 
 ### What happens to images elsewhere
 
@@ -323,7 +334,7 @@ the 7 days. If a page that was offline puts back an image that has gone, it send
 | Take old versions out of history | Images only those versions had are removed by the next pass. |
 | Copy a document to another space | Whiteboards can't be copied that way ([api.md](api.md)); copy the shapes. |
 | Download, personal and workspace export | One `.whiteboard.json` with the images inside `files`, which opens in any Excalidraw. Uploading that file back as a document is refused with `400 whiteboard_files`; opened in an Excalidraw, its shapes can be copied into a board with their images. |
-| `taskto backup` and restore | The files are in the backup. A restore marks every image as kept, and a row the database's copy didn't have yet is made again from the file. |
+| `taskto backup` and restore | The files are in the backup. A restore marks every image as kept. A row the database's copy didn't have yet, or had while the image was being saved or removed, is made again from the file. `taskto restore -verify` checks that [every image has its file](install.md#restore), with the right size. |
 | Search | An image's description is part of the board's text. The picture isn't read. |
 | Agent tools and MCP | An agent reads and writes the document, so it sees an image's id, place and description, never its bytes. It can't add an image, and a document it writes with an id that isn't the board's is refused. |
 | Upload secret scan | Images aren't scanned, like the whiteboards themselves. |
@@ -366,11 +377,11 @@ and a new number would have locked every open tab out of every board.
 
 ## Known limits
 
-- Until the page is reloaded, the person who added an image has the original in their own page, with its metadata.
-  A picture they export from Excalidraw's menu with the scene inside it has those bytes. Everyone else, and they
-  after a reload, get the cleaned file.
+- If the server's copy can't be fetched after an upload, the page of the person who added the image keeps the original,
+  with its metadata, until it is reloaded. Everyone else gets the cleaned file.
 - A WebP's structure is checked and its pixels are not decoded on the server, so a WebP with damaged pixels may be kept
-  and be shown as a broken picture.
+  and be shown as a broken picture. A GIF's frames after the first aren't decoded either.
+- Metadata is removed; what is hidden inside the picture's own data, such as bytes after its last pixel, isn't looked for.
 - In the dark theme Excalidraw changes the colours of an image slightly.
 - A change made in the last two minutes may be missing from an export or a download, as before.
 - An attached arrow follows a shape moved by the person who moves it; an arrow another person attached a

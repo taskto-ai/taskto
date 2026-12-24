@@ -81,12 +81,21 @@ test('an upload goes out as raw bytes for the signed-in person, says how far it 
   sent[0].progress(40)
   expect(events.progress).toHaveBeenLastCalledWith({ count: 1, sent: 40, total: 100, waiting: false })
   expect(uploads.holds('a')).toBe(true)
-  sent[0].answer(200)
+  sent[0].answer(200, { size: 100 })
   await settle()
   expect(uploads.holds('a')).toBe(false)
   expect(uploads.knows('a')).toBe(true)
-  expect(events.saved).toHaveBeenCalledWith('a')
+  expect(events.saved).toHaveBeenCalledWith('a', false)
   expect(events.progress).toHaveBeenLastCalledWith(null)
+})
+
+test('an image the server took something out of is told apart, so that its copy is fetched', async () => {
+  const { sent, events, uploads } = start()
+  uploads.add('a', blob(), '')
+  await settle()
+  sent[0].answer(200, { size: 60 })
+  await settle()
+  expect(events.saved).toHaveBeenCalledWith('a', true)
 })
 
 test('at most two uploads run at once', async () => {

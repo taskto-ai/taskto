@@ -21,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/scim"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/whiteboard"
 )
 
 const DefaultSample = 20
@@ -150,6 +151,12 @@ func (v *Verifier) run(ctx context.Context, e backup.Extracted) error {
 			}
 		}
 		return passIf(c["failed"]+c["bad_objects"] == 0), c
+	})
+	v.timed(CodeBoardImages, func() (Result, map[string]int64) {
+		if server == nil {
+			return Skipped, nil
+		}
+		return boardImages(ctx, server, e.DataDir)
 	})
 	v.timed(CodeSearchIndex, func() (Result, map[string]int64) {
 		if server == nil {
@@ -361,6 +368,18 @@ func sampleSpaces(ctx context.Context, server *sql.DB, n int) []spaceRef {
 		out = append(out, all[i*len(all)/n])
 	}
 	return out
+}
+
+func boardImages(ctx context.Context, server *sql.DB, dataDir string) (Result, map[string]int64) {
+	check, err := whiteboard.CheckImages(ctx, server, dataDir)
+	if noSuchTable(err) {
+		return Skipped, map[string]int64{"images": 0, "absent": 1}
+	}
+	c := map[string]int64{"images": check.Images, "missing": check.Missing, "wrong_size": check.WrongSize, "unneeded": check.Unneeded, "failed": 0}
+	if err != nil {
+		c["failed"] = 1
+	}
+	return passIf(c["failed"]+c["missing"]+c["wrong_size"] == 0), c
 }
 
 func searchIndex(ctx context.Context, server *sql.DB) (Result, map[string]int64) {
