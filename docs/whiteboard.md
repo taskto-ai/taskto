@@ -104,13 +104,20 @@ Excalidraw's own way (`reconcileElements`) keeps the whole element with the high
 those two changes it would silently drop one, so it isn't used. The web app compares three states for each
 property: what the server last said, what it says now, and what is on the canvas. It sends only what
 the person changed, one batch at a time, and lays the others' changes under what isn't sent yet.
+A property someone else changed while it was being changed here is remembered as it was before both:
+if the change here is undone before it is saved, or the server refuses it, the other person's value
+shows, and the old one is never sent over it.
 Changes made while the connection is down are sent when it returns. If the server refuses a batch, for
 what is in it or for a limit, the web app sends it again in halves until it has found the
 operation, and only that one is undone, with a notice.
 
 A batch counts as part of the board from the moment it is sent, not from when its echo arrives on the
 stream. So what a person undoes or redoes while a save is being answered is a new change on top of it,
-and the late echo doesn't bring back or take away anything.
+and the late echo doesn't bring back or take away anything. That holds when the stream has to be read
+again while the save is still on its way: the page waits up to ten seconds more for its answer or
+its echo. After that, or when the connection was lost before the answer came, the page reads the
+board again and takes as saved what it finds there; if the batch arrives later still, it is
+an ordinary change, and something undone meanwhile can come back.
 
 A line drawn by hand has its points rounded to a thousandth, and one of more than 20,000 points
 becomes several strokes in one group, each starting where the one before ended. It is one step of undo, and if it was selected, all its pieces are.
@@ -257,6 +264,9 @@ migration and nothing for a person to do, so the release that brings version 2 u
 - Excalidraw doesn't record a move with the arrow keys as a step of undo. The web app makes one when
   the key is released, so holding a key down is one step. Another key, a click or leaving the window
   ends the move too, so undo with the key still down takes back the move and nothing before it.
+- If a person deletes an element and undoes that after the deletion was saved, the element comes back
+  as that person last had it. A change someone else made to it that the person had not received is lost, and
+  if two people bring the same element back at once, the last one's stays whole.
 - On a touch screen the opacity slider's track is thinner than 44 px.
 
 ## When someone else changes the document

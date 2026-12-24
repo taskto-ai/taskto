@@ -6,6 +6,7 @@ import {
   type Board,
   batchOf,
   boardOf,
+  catchUp,
   diff,
   type LocalElement,
   type Marks,
@@ -16,6 +17,7 @@ import {
   rebaseView,
   revert,
   safeLink,
+  seenIn,
 } from './scene'
 
 const element = (id: string, more: Props = {}): LocalElement =>
@@ -137,7 +139,7 @@ describe('what comes in', () => {
 
   test('an element removed here stays removed, and comes back when another person restores it', () => {
     const gone = element('1', { isDeleted: true })
-    expect(change(board(element('1')), [update('1', { x: 7 })], gone)).toEqual([])
+    expect(change(board(element('1')), [update('1', { x: 7 })], gone)).toEqual([{ id: '1', set: { x: 7 } }])
     const back = change(board(), [{ op: 'add', element: project(element('1')) }], gone)
     expect(back).toMatchObject([{ id: '1', add: { id: '1' } }])
   })
@@ -213,6 +215,68 @@ test('two people who change different things and swap their changes end with the
     expect(canvas[who].get('2')?.isDeleted).toBe(true)
     expect(diff(server, canvas[who].values(), {})).toEqual([])
   }
+})
+
+describe('a batch whose answer was lost', () => {
+  const view = (viewBackgroundColor: string) => ({ op: 'view', set: { viewBackgroundColor } }) as WhiteboardOp
+  const arrow = (id: string) => ({ id, type: 'arrow' })
+
+  test('is seen in the background only when it is the one it set', () => {
+    const now = applyOps(board(), [view('#111111')])
+    expect(seenIn([view('#111111')], now)).toEqual([view('#111111')])
+    expect(seenIn([view('#222222')], now)).toEqual([{ op: 'view', set: {} }])
+  })
+
+  test('is seen in the arrows it attached and detached, and not in the others', () => {
+    const bind = { add: [arrow('new'), arrow('missing')], remove: ['old', 'kept'] }
+    const now = board(element('1', { boundElements: [arrow('kept'), arrow('new')] }))
+    expect(seenIn([update('1', {}, { bind })], now)).toMatchObject([{ bind: { add: [arrow('new')], remove: ['old'] } }])
+  })
+
+  test('is seen in an element that is gone', () => {
+    const gone = { op: 'delete', id: '1' } as WhiteboardOp
+    expect(seenIn([gone], board())).toEqual([gone])
+    expect(seenIn([gone], board(element('1')))).toEqual([])
+  })
+})
+
+describe('what the canvas last agreed on with the server', () => {
+  const view = (viewBackgroundColor: string) => ({ op: 'view', set: { viewBackgroundColor } }) as WhiteboardOp
+  const arrow = (id: string) => ({ id, type: 'arrow' })
+  const white = { viewBackgroundColor: '#ffffff' }
+
+  test('follows the server, except where something was changed here or is on its way', () => {
+    const base = board(element('1'), element('2'))
+    const server = applyOps(base, [update('1', { x: 9, y: 9, angle: 9 }), update('2', { x: 9 })])
+    const mine = local(element('1', { x: 5 }), element('2'))
+    const next = catchUp(base, server, [update('1', { y: 1 })], mine, white)
+    expect(next.elements.get('1')).toMatchObject({ x: 0, y: 0, angle: 9 })
+    expect(next.elements.get('2')).toBe(server.elements.get('2'))
+  })
+
+  test('keeps an element whose removal is on its way as it was', () => {
+    const base = board(element('1'))
+    const server = applyOps(base, [update('1', { x: 9 })])
+    const next = catchUp(base, server, [{ op: 'delete', id: '1' }], local(element('1')), white)
+    expect(next.elements.get('1')).toMatchObject({ x: 0 })
+  })
+
+  test('keeps a background being changed here or on its way', () => {
+    const base = board()
+    const server = applyOps(base, [view('#222222')])
+    expect(catchUp(base, server, [], local(), white).view).toEqual(server.view)
+    expect(catchUp(base, server, [], local(), { viewBackgroundColor: '#111111' }).view).toEqual(base.view)
+    expect(catchUp(base, server, [view('#111111')], local(), white).view).toEqual(base.view)
+  })
+
+  test('keeps an arrow another person detached while it was being detached here', () => {
+    const base = board(element('1', { boundElements: [arrow('a'), arrow('b')] }))
+    const detach = [update('1', {}, { bind: { remove: ['a'] } })]
+    const server = applyOps(base, [...detach, update('1', {}, { bind: { add: [arrow('c')] } })])
+    const back = local(element('1', { boundElements: [arrow('a'), arrow('b'), arrow('c')] }))
+    const next = catchUp(base, server, detach, back, white)
+    expect(rebase(next, server, back)).toEqual([{ id: '1', set: { boundElements: [arrow('b'), arrow('c')] } }])
+  })
 })
 
 test('a refused batch goes back to what the server has', () => {

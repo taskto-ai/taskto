@@ -274,6 +274,20 @@ scenario('moves with the arrow keys are steps of undo of their own, however late
   await keyboard.up('ArrowRight')
   await keyboard.press('Control+Shift+z')
   await eventually(stored, movedBy(1), 'and redo brings it back')
+
+  await keyboard.down('ArrowRight')
+  await eventually(stored, movedBy(2), 'a key held down moves it again')
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await eventually(stored, movedBy(1), 'the Undo button with the key still down takes back that move only')
+  await keyboard.up('ArrowRight')
+
+  await keyboard.down('ArrowRight')
+  await eventually(stored, movedBy(2), 'a key is held down as the window is left')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await keyboard.press('ArrowRight')
+  await eventually(stored, movedBy(3), 'and pressed again after coming back')
+  await keyboard.press('Control+z')
+  await eventually(stored, movedBy(2), 'which is a step of its own')
 })
 
 scenario('a reader sees an old whiteboard with everything on it, and can’t change it', async (s) => {
