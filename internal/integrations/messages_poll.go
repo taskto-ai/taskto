@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"taskto.ai/taskto/internal/egress"
@@ -22,7 +23,7 @@ type transactionalMessageTargets interface {
 type mailboxPoll interface {
 	info() imapMailbox
 	discover(uint32, time.Time) (imapDiscovery, error)
-	arrivedSince([]uint32, time.Time) ([]uint32, error)
+	arrivals([]uint32) (map[uint32]time.Time, error)
 	fetch(uint32, time.Time) (inbound.Message, error)
 	close()
 }
@@ -48,10 +49,21 @@ func readingStart(targets []inbound.Target, mailboxSince time.Time) (time.Time, 
 	return first, nil
 }
 
-func (c imapCursor) searchSince() (time.Time, error) {
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func approvedAfter(targets []inbound.Target, at time.Time) bool {
+	return slices.ContainsFunc(targets, func(t inbound.Target) bool { return t.ApprovedSince.After(at) })
+}
+
+func (c imapCursor) searchSince(start time.Time) (time.Time, error) {
 	var since time.Time
-	if !c.StartAt.IsZero() {
-		since = c.StartAt.UTC().AddDate(0, 0, -1)
+	if start.After(c.CaughtUpAt) {
+		since = start.UTC().AddDate(0, 0, -1)
 	}
 	if c.RescanSince == "" {
 		return since, nil
@@ -94,6 +106,7 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	if err != nil {
 		return err
 	}
+	opened := s.now()
 	box, err := open(ctx, snapshot.Credentials)
 	if err != nil {
 		return err
@@ -103,6 +116,16 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	if info.UIDValidity == 0 || info.UIDNext == 0 {
 		return errCursorInvalid
 	}
+	cursor := imapCursor{UIDValidity: info.UIDValidity, NextUID: 1}
+	if snapshot.Cursor != nil {
+		cursor = *snapshot.Cursor
+		if cursor.UIDValidity != info.UIDValidity {
+			cursor.UIDValidity, cursor.NextUID, cursor.CaughtUpAt = info.UIDValidity, 1, time.Time{}
+			cursor.RescanSince = s.now().UTC().Add(-24 * time.Hour).Format("2006-01-02")
+		}
+	}
+	caughtUpAt := cursor.CaughtUpAt
+	dated := approvedAfter(available, caughtUpAt)
 	commit := func(expected *imapCursor, next imapCursor, messages []inbound.Message) error {
 		err := s.store.tx(ctx, func(tx *sql.Tx) error {
 			current, err := checked.MessageTargetsTx(ctx, tx, workspace, integration)
@@ -113,7 +136,7 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 			if err != nil {
 				return err
 			}
-			if !now.Equal(start) {
+			if !now.Equal(start) || !dated && len(messages) > 0 && approvedAfter(current, caughtUpAt) {
 				return errMessageTargetLost
 			}
 			if err := s.store.saveIMAPCursorTx(ctx, tx, workspace, integration, snapshot.Revision, expected, next); err != nil {
@@ -132,18 +155,7 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 		}
 		return err
 	}
-	cursor := imapCursor{UIDValidity: info.UIDValidity, NextUID: 1, StartAt: start}
-	if snapshot.Cursor != nil {
-		cursor = *snapshot.Cursor
-		if start.After(cursor.SavedAt) {
-			cursor.StartAt = start
-		}
-		if cursor.UIDValidity != info.UIDValidity {
-			cursor.UIDValidity, cursor.NextUID, cursor.StartAt = info.UIDValidity, 1, start
-			cursor.RescanSince = s.now().UTC().Add(-24 * time.Hour).Format("2006-01-02")
-		}
-	}
-	since, err := cursor.searchSince()
+	since, err := cursor.searchSince(start)
 	if err != nil {
 		return err
 	}
@@ -151,10 +163,16 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	if err != nil {
 		return err
 	}
-	if !cursor.StartAt.IsZero() {
-		if found.UIDs, err = box.arrivedSince(found.UIDs, cursor.StartAt); err != nil {
+	arrived := map[uint32]time.Time{}
+	if dated && len(found.UIDs) > 0 {
+		if arrived, err = box.arrivals(found.UIDs); err != nil {
 			return err
 		}
+		first := start.Truncate(time.Second)
+		found.UIDs = slices.DeleteFunc(found.UIDs, func(uid uint32) bool {
+			at, ok := arrived[uid]
+			return !ok || later(at, caughtUpAt).Before(first)
+		})
 	}
 	next := found.Next
 	if len(found.UIDs) > maxIMAPPollMessages {
@@ -175,11 +193,12 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 		if err := msg.Check(); err != nil {
 			return err
 		}
+		msg.ArrivedAt = later(arrived[uid], caughtUpAt)
 		messages = append(messages, msg)
 	}
 	cursor.NextUID = next
 	if next >= info.UIDNext {
-		cursor.RescanSince, cursor.StartAt = "", time.Time{}
+		cursor.RescanSince, cursor.CaughtUpAt = "", opened
 	}
 	if err := commit(snapshot.Cursor, cursor, messages); err != nil {
 		return err

@@ -129,7 +129,7 @@ func (s *imapPollSession) discover(start uint32, since time.Time) (imapDiscovery
 	return result, nil
 }
 
-func (s *imapPollSession) arrivedSince(uids []uint32, at time.Time) ([]uint32, error) {
+func (s *imapPollSession) arrivals(uids []uint32) (map[uint32]time.Time, error) {
 	arrived := make(map[uint32]time.Time, len(uids))
 	for part := range slices.Chunk(uids, imapDateBatch) {
 		var set imap.UIDSet
@@ -150,11 +150,7 @@ func (s *imapPollSession) arrivedSince(uids []uint32, at time.Time) ([]uint32, e
 			arrived[uint32(message.UID)] = message.InternalDate
 		}
 	}
-	first := at.Truncate(time.Second)
-	return slices.DeleteFunc(slices.Clone(uids), func(uid uint32) bool {
-		date, ok := arrived[uid]
-		return !ok || date.Before(first)
-	}), nil
+	return arrived, nil
 }
 
 func (s *imapPollSession) fetch(uid uint32, now time.Time) (inbound.Message, error) {

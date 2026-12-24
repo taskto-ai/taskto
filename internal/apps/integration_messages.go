@@ -76,20 +76,42 @@ func messageTargets(ctx context.Context, q queryer, workspaceID, integrationID i
 	return out, nil
 }
 
+const approvalStart = `min(decided_at, coalesce(covers_since, decided_at))`
+
 func approvedSince(ctx context.Context, q queryer, t inbound.Target, live Binding) (time.Time, error) {
 	var since string
-	err := q.QueryRowContext(ctx, `
-		SELECT min(a.decided_at) FROM app_integration_approvals a
-		WHERE a.app_id = ? AND a.integration_id = ? AND a.kind = ? AND a.status = 'approved'
-			AND ((a.slot = ? AND a.contract_hash = ?)
-				OR NOT EXISTS (SELECT 1 FROM app_integration_approvals taken
-					WHERE taken.app_id = a.app_id AND taken.slot = a.slot AND taken.status = 'revoked'
-						AND taken.id > a.id AND taken.decided_at > a.decided_at))`,
-		t.AppID, live.IntegrationID, live.Kind, t.Slot, live.ContractHash).Scan(&since)
+	err := q.QueryRowContext(ctx, `SELECT `+approvalStart+` FROM app_integration_approvals
+		WHERE app_id = ? AND slot = ? AND contract_hash = ? AND status = 'approved'`,
+		t.AppID, t.Slot, live.ContractHash).Scan(&since)
 	if err != nil {
 		return time.Time{}, err
 	}
 	return time.Parse(timeFormat, since)
+}
+
+func keepMessageStart(ctx context.Context, tx *sql.Tx, appID int64, replaced *Definition, live Definition) error {
+	if replaced == nil {
+		return nil
+	}
+	for _, before := range sortedKeys(replaced.Integrations) {
+		was := replaced.contract(before)
+		if was.Kind != KindMessages {
+			continue
+		}
+		for _, slot := range sortedKeys(live.Integrations) {
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE app_integration_approvals SET covers_since = earlier.since
+				FROM (SELECT integration_id AS integration, `+approvalStart+` AS since FROM app_integration_approvals
+					WHERE app_id = ?1 AND slot = ?2 AND contract_hash = ?3 AND status = 'approved') AS earlier
+				WHERE app_id = ?1 AND slot = ?4 AND contract_hash = ?5 AND kind = ?6 AND status = 'approved'
+					AND integration_id = earlier.integration
+					AND earlier.since < `+approvalStart,
+				appID, before, was.Hash(), slot, live.contract(slot).Hash(), KindMessages); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Service) WriteMessage(ctx context.Context, w inbound.Write) (inbound.Result, error) {

@@ -465,7 +465,8 @@ times with a backoff of 5 seconds doubling to 5 minutes, and ends it `failed` af
 worker that lost its lease can't settle the message. Messages of a disabled integration are not
 taken: they wait, and run when it is enabled again, unless the retention sweep has already deleted
 them. The worker asks `inbound.Targets` for the
-apps connected to the integration, for the integration's own workspace only, and calls
+apps connected to the integration, for the integration's own workspace only, leaves out those
+approved after a mailbox message arrived ([Where reading starts](#where-reading-starts)), and calls
 `inbound.Writer` once for each. Every call carries a `Write.Done`, which the writer calls inside
 the transaction that makes its record: for every target but the last it only checks that this
 try still holds the message's lease, and for the last it also ends the message. Each `Done`
@@ -2068,32 +2069,44 @@ server restarts.
 
 #### Where reading starts
 
-An app gets the mail that arrives from its approval on, and none from before it. The start is
-the time of the approval, which is stored, and not the mailbox's end at the first poll, so
-mail that arrives between the two is read however late that poll is: after a restart, or once
-a mail server that didn't answer is back.
+An app gets the mail that the mailbox received from its approval on, and none from before it.
+The start is the time of the approval, which is stored, and not the mailbox's end at the first
+poll, so mail that arrives between the two is read however late that poll is: after a restart,
+or once a mail server that didn't answer is back.
 
+A mailbox is read once for all of its apps, from the earliest start among them, and each message
+is then handed only to the apps approved by the time it arrived
+(`integration_messages.arrived_at`). So a second app never gets mail from before its own
+approval, not after an outage and not while the first one's older mail is still being read.
+
+- **The approval counts, not the publication.** An app approved a while before it is published
+  gets the mail that waited in between once it is live. The exception is a mailbox that another
+  app reads already: what was read before the publication isn't read again for the new app.
 - **The first poll** searches by date from the day before the start, reads the `INTERNALDATE`
   of what it finds (when the mail server got the message) and passes over what is older than
-  the start. The start is kept with the cursor (`integration_cursors.start_at`) until the
-  reading has caught up with the mailbox's end. From then on only the UIDs say what is new, so a
-  message moved into the folder later is read whatever its date.
-- **Two clocks.** The start is in this server's time and `INTERNALDATE` in the mail server's, to
-  the second. If the clocks differ, the start is off by that much, for the mail that is already
-  there at the first poll only: with a mail server that is behind, mail that arrived right after
-  the approval can be passed over, and with one that is ahead, mail from right before it can be read.
-- **Another app** approved for a mailbox that is already read changes nothing for the first: the
-  position stays, and both get what is read from then on. That can include mail that arrived
-  before the second approval and was not read yet, usually at most two minutes of it.
-- **Revoked and approved again.** With no other approved app on the mailbox, reading starts at
-  the new approval: mail from the time between is not read. A new contract of an app whose earlier
-  approval still stands is not a new start.
+  the start. A mail server that gives no such time fails the poll, which saves nothing.
+- **Two clocks.** An approval is in this server's time and `INTERNALDATE` in the mail server's, to
+  the second. If the clocks differ, an app's start is off by that much, until the first poll
+  after its approval that reads to the mailbox's end: with a mail server that is behind, mail
+  that arrived right after the approval can be passed over, and with one that is ahead, mail
+  from right before it can be read. Mail read after such a poll arrived after it, by this
+  server's own clock (`integration_cursors.caught_up_at`), so from then on every app approved
+  before it gets the mail whatever date it has, a message moved into the folder included.
+- **A new contract** of an app that reads the mailbox is not a new start: publishing it, or rolling
+  back to it, keeps the start of the release it replaces (`app_integration_approvals.covers_since`),
+  under another slot name too. An approved draft that was never live doesn't count, and neither
+  does a release whose approval was revoked or was for another mailbox.
+- **Revoked and approved again.** The app starts at the new approval: mail from the time
+  between isn't handed to it, whatever other approvals it has.
+- **The app's space taken off the mailbox and given back** leaves the approval standing: mail
+  from the time between is read when the space is allowed again. The same goes for an app that
+  was archived. If another app read the mailbox meanwhile, that mail isn't read again.
 - **Switched off and on.** The position stays, and mail that came in while the mailbox was off
   is read when it is on again.
-- **Changed settings** drop the position, since it may be another mailbox: reading starts at the
-  change (`integrations.mailbox_since`) or at the approval, whichever is later. A new app password
-  keeps the position.
-- **A new UIDVALIDITY** reads the last day again, never from before the start.
+- **Another host, port, login or folder** drops the position, since it may be another mailbox:
+  reading starts at the change (`integrations.mailbox_since`) or at the approval, whichever is
+  later. Any other setting, such as those for replies, and a new app password keep the position.
+- **A new UIDVALIDITY** reads the last day again, never from before an app's start.
 
 Two polls at once can't make a record twice: the cursor is saved with its version, and only
 one of them saves, together with the messages it read.

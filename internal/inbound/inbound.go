@@ -42,6 +42,7 @@ type Message struct {
 	Body        string
 	Attachments int
 	OccurredAt  time.Time
+	ArrivedAt   time.Time
 }
 
 type Result struct {

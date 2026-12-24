@@ -128,6 +128,7 @@ func (m *mailRig) arrive(folder, subject string, at time.Time) {
 
 type mailApp struct {
 	path     string
+	slot     string
 	id       int64
 	version  int64
 	approval int64
@@ -148,7 +149,7 @@ func (m *mailRig) draft(name string) *mailApp {
 	rec := m.owner.do(http.MethodPost, base, map[string]any{"name": name, "definition": mailDefinition(m.t, "", "")})
 	expect(m.t, rec, http.StatusCreated)
 	app := decode[apps.App](m.t, rec)
-	return &mailApp{path: fmt.Sprintf("%s/%d", base, app.ID), id: app.ID, version: app.Version}
+	return &mailApp{path: fmt.Sprintf("%s/%d", base, app.ID), slot: "inbox", id: app.ID, version: app.Version}
 }
 
 func (m *mailRig) approve(a *mailApp) {
@@ -156,7 +157,7 @@ func (m *mailRig) approve(a *mailApp) {
 	rec := m.owner.do(http.MethodGet, a.path+"/integrations", nil)
 	expect(m.t, rec, http.StatusOK)
 	status := decode[apps.IntegrationStatus](m.t, rec)
-	rec = m.owner.do(http.MethodPost, a.path+"/integrations/inbox/request", map[string]any{"contract_hash": status.Slots[0].ContractHash})
+	rec = m.owner.do(http.MethodPost, a.path+"/integrations/"+a.slot+"/request", map[string]any{"contract_hash": status.Slots[0].ContractHash})
 	expect(m.t, rec, http.StatusOK)
 	a.approval = decode[apps.IntegrationApproval](m.t, rec).ID
 	expect(m.t, m.owner.do(http.MethodPost, wsPath(m.ws, fmt.Sprintf("integration-approvals/%d/approve", a.approval)), map[string]any{"integration_id": m.in.ID}), http.StatusOK)
@@ -240,7 +241,7 @@ func (m *mailRig) approvedAt(a *mailApp, at time.Time) {
 
 func (m *mailRig) polledAt(at time.Time) {
 	m.t.Helper()
-	if _, err := m.db.Exec(`UPDATE integration_cursors SET updated_at = ? WHERE integration_id = ?`, m.store.stamp(at), m.in.ID); err != nil {
+	if _, err := m.db.Exec(`UPDATE integration_cursors SET caught_up_at = ? WHERE integration_id = ?`, m.store.stamp(at), m.in.ID); err != nil {
 		m.t.Fatal(err)
 	}
 }
@@ -264,6 +265,7 @@ func (m *mailRig) change(a *mailApp, field, set string) {
 	rec := m.owner.do(http.MethodPatch, a.path, map[string]any{"definition": mailDefinition(m.t, field, set), "version": a.version})
 	expect(m.t, rec, http.StatusOK)
 	a.version = decode[apps.App](m.t, rec).Version
+	a.slot = "inbox"
 }
 
 func ago(d time.Duration) time.Time { return time.Now().Add(-d) }
@@ -517,10 +519,9 @@ func TestASearchByDateIsBounded(t *testing.T) {
 	if err != nil || len(found.UIDs) != imapUIDWindow || found.Next != imapUIDWindow+1 {
 		t.Fatalf("first: %d UIDs, next %d, %v", len(found.UIDs), found.Next, err)
 	}
-	for at, want := range map[time.Time]int{ago(2 * time.Hour): imapUIDWindow, ago(time.Minute): 0} {
-		if arrived, err := box.arrivedSince(found.UIDs, at); err != nil || len(arrived) != want {
-			t.Fatalf("%d arrived since %s, want %d: %v", len(arrived), at, want, err)
-		}
+	arrived, err := box.arrivals(found.UIDs)
+	if err != nil || len(arrived) != imapUIDWindow {
+		t.Fatalf("%d arrivals: %v", len(arrived), err)
 	}
 	found, err = box.discover(found.Next, ago(48*time.Hour))
 	if err != nil || len(found.UIDs) != 3 || found.Next != imapUIDWindow+4 {

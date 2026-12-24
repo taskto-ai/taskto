@@ -46,7 +46,9 @@ func (f *fixtureMailbox) discover(start uint32, since time.Time) (imapDiscovery,
 	}
 	return imapDiscovery{UIDs: uids, Next: end}, nil
 }
-func (*fixtureMailbox) arrivedSince(uids []uint32, _ time.Time) ([]uint32, error) { return uids, nil }
+func (*fixtureMailbox) arrivals(uids []uint32) (map[uint32]time.Time, error) {
+	return arrivedNow(uids), nil
+}
 func (f *fixtureMailbox) fetch(uid uint32, now time.Time) (inbound.Message, error) {
 	if f.onFetch != nil {
 		f.onFetch()
