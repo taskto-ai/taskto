@@ -149,8 +149,18 @@ func (h userHost) tunnel(dir *os.File) gateTunnel {
 }
 
 func ServeUser(opts NodeOptions, state *NodeState) error {
+	return serveUserProcess(context.Background(), opts, productionUserHost(state))
+}
+
+func ServeUserWithApp(opts NodeOptions, state *NodeState, app io.Reader) error {
+	host := productionUserHost(state)
+	host.updater = nil
+	return serveUserProcess(UntilAppEnds(context.Background(), app, AppEndLimit, func() { os.Exit(1) }), opts, host)
+}
+
+func serveUserProcess(ctx context.Context, opts NodeOptions, host userHost) error {
 	opts.watchSignals = true
-	return serveUserMode(context.Background(), opts, productionUserHost(state))
+	return serveUserMode(ctx, opts, host)
 }
 
 func serveUserMode(parent context.Context, opts NodeOptions, host userHost) error {

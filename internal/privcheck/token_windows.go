@@ -190,3 +190,10 @@ func CheckNode(token windows.Token) error {
 	}
 	return CheckUAC()
 }
+
+func Elevated() bool { return elevatedToken(windows.GetCurrentProcessToken()) }
+
+func elevatedToken(token windows.Token) bool {
+	elevated, err := tokenNumber(token, windows.TokenElevation)
+	return err != nil || elevated != 0 || !limitedIntegrity(token)
+}

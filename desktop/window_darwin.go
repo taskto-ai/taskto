@@ -1,0 +1,42 @@
+//go:build darwin && cgo
+
+package main
+
+/*
+#cgo CFLAGS: -x objective-c -fobjc-arc -mmacosx-version-min=12.0
+#cgo LDFLAGS: -framework Cocoa -framework WebKit -mmacosx-version-min=12.0
+#include <stdlib.h>
+void tasktoHost(const char *server, const char *title);
+void tasktoPost(int raise);
+*/
+import "C"
+
+import "unsafe"
+
+var shown windowPolicy
+
+//export tasktoStays
+func tasktoStays(uri *C.char) C.int { return cBool(shown.stays(C.GoString(uri))) }
+
+//export tasktoOutside
+func tasktoOutside(uri *C.char) C.int { return cBool(opensOutside(C.GoString(uri))) }
+
+func cBool(yes bool) C.int {
+	if yes {
+		return 1
+	}
+	return 0
+}
+
+func raiseWindow() { C.tasktoPost(1) }
+
+func closeWindow() { C.tasktoPost(0) }
+
+func hostWindow(policy windowPolicy, _ string) error {
+	shown = policy
+	server, title := C.CString(policy.server), C.CString(policy.title())
+	defer C.free(unsafe.Pointer(server))
+	defer C.free(unsafe.Pointer(title))
+	C.tasktoHost(server, title)
+	return nil
+}

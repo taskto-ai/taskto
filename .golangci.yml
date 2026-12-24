@@ -937,6 +937,26 @@ linters:
         text: 'G103'
         source: 'uintptr\(unsafe\.Pointer\(windows\.StringToUTF16Ptr\(a\.Name\)\)\), uintptr\(unsafe\.Pointer\(windows\.StringToUTF16Ptr\(host\)\)\),|uintptr\(unsafe\.Pointer\(windows\.StringToUTF16Ptr\(a\.Password\)\)\), interactive, defaultProvider, uintptr\(unsafe\.Pointer\(&token\)\)\)'
 
+      # The desktop app starts the taskto program beside it and its own program, by path, with
+      # fixed words and arguments the panel checked; it reads the client's own status file.
+      - path: '^desktop/child\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), program, args\.\.\.\)'
+      - path: '^desktop/client\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, c\.program,'
+      - path: '^desktop/paths\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'os\.ReadFile\(filepath\.Join\(dir, "status\.json"\)\)'
+      # The window's host on Windows calls the system's window and WebView2 interfaces, which take
+      # and give pointers.
+      - path: '^desktop/window_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+
 formatters:
   enable:
     - gofmt

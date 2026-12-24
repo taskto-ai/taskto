@@ -1,0 +1,372 @@
+# The desktop app
+
+> **Status: design, with a prototype in `desktop/`.** The [owner's decisions](#decided-by-the-owner)
+> are of 2026-12-24. An independent review of the design the same day asked for changes, which are in
+> it. The [prototype's results](#what-the-prototype-showed) say what was tried on which system. The
+> toolkit is a recommendation until the whole list of slice 1 passes on all three.
+
+A person can pair their computer today, but what runs there is a background program with no window:
+it is installed with copied commands and seen only in Settings → Computers. This note designs one
+app for Windows, macOS and Linux that shows taskto itself (chat, boards, files), shows and controls
+what taskto does on this computer, and adds three kinds of local connection.
+
+It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
+[paired-computers.md](paired-computers.md). A rule of theirs that is not mentioned here holds.
+
+## The design in short
+
+- **The app is the local client.** It carries the node of today and runs `taskto node serve` as its own
+  child process: the node works in the background while the app runs, and ends when the app quits or
+  crashes. There is no separate service to install.
+- **The service stays for computers with no desktop**, such as a home server.
+- **Two kinds of page, never mixed.** The **local panel** is bundled with the app and may call the
+  app's Go code. The **taskto window** shows the server's web app in a process of its own, a plain
+  system webview that can call nothing local.
+- **Nothing runs as administrator.** The app refuses to start elevated, asks for no elevation, and has
+  no button for it.
+- **The server can never turn on a local switch.** Folders, terminals, MCP servers, local services
+  and private server addresses are changed at the computer only.
+- **Signing in uses the person's own browser** where a provider needs it, and comes back with a
+  one-time code.
+- **The server program does not change shape:** no cgo and no desktop toolkit in `cmd/taskto`.
+
+## What the person sees
+
+| Part | What it holds |
+|---|---|
+| Tray icon | connected, working, paused, offline, needs attention; open taskto, open This computer, pause, quit |
+| taskto window | the web app of the server the person chose |
+| This computer | connection, running work, folders, CLI sign-ins, browser, terminal switch, MCP servers, local services, checks, logs, updates |
+
+- **Quit** ends the node and takes the computer offline. It asks first when a turn or job is running.
+- **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
+  again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
+  opening it again keeps the sign-in.
+- **Pause** refuses new work and lets running work finish. It lasts until the person resumes, also
+  across restarts.
+- On a Linux desktop with no tray, the window holds everything the tray does.
+- With `-paired-computers` off on the server, or before pairing, the taskto window still works.
+
+## Processes and trust
+
+| Process | Holds | May call |
+|---|---|---|
+| `taskto node serve --with-app`, the app's child | the node's credential, the tunnel, the turns | as today |
+| the app: tray and local panel | nothing secret | the node's settings and commands, the control channel, start and stop |
+| `taskto-desktop -window <server>`, the app's child | the web session's cookie, in a store of its own | the server only |
+
+**Why a child process** and not code inside the app: a fault in the webview can't corrupt the tunnel,
+the node stays free of cgo, and it is the program that is already tested.
+
+**A child ends with the app through its standard input.** The app holds the only writing end of a pipe
+and never writes to the node. When the app quits it closes the pipe; when it crashes or is killed the
+system does. The child reads the end of the pipe, stops as it does for a signal, and exits by itself
+after 30 seconds (the window: 5) if stopping hangs. It is one mechanism for a normal quit and a crash, the
+same on every system, with no process number to check and nothing to miss when the app is gone before the
+child looks. The turns' own processes end with the node, as today. On Windows the node gets no job
+object from the app, because its CLI jobs carry limits that don't nest.
+
+`--with-app` also turns the node's own updater off: the app and the node are one package. An update
+asked for from the server is not carried out by such a node; slice 7 decides what the server shows.
+
+The app never reads the node's credential and never uses it to show the web app: it is for the
+routes under `/node/` only. The web session is an ordinary session, listed and ended in Settings.
+
+### The taskto window
+
+- The process has **no toolkit, no bridge, no bundled page and no message handler**: it is the
+  system's webview in a plain window (WebKitGTK, WKWebView, WebView2). There is nothing local to
+  reach, whatever the page does. It takes two orders from the app, *show* and *end*, and answers none.
+- **One server for its whole life**, given when it starts. Another server is another process.
+- It shows that origin only: pages, frames, redirects and new windows elsewhere are refused, and a link
+  the person clicks opens in the system browser. If the rule can't be set, the window doesn't open, and
+  a build without a rule for its system opens none.
+- This is about what is **shown**. The page can still send requests, as in any browser, and WebView2
+  sends the request of a refused page before it refuses it.
+- **Permissions:** the microphone is asked for, the camera and location are refused. Notifications are
+  asked for on Linux and Windows. Downloads are saved where the person or the system's webview says.
+
+The local panel's process keeps a gate as a second guard: the bundled pages and the toolkit's runtime
+answer only the panel's window id, which the toolkit sets and a page can't.
+
+This is what keeps a hostile server, or an injection in the web app, from sharing a folder or
+turning on a terminal.
+
+### The control channel
+
+`status.json` holds only the tunnel's state, so live activity needs a new channel: a Unix socket in
+the state directory (0700), or a named pipe with a private access list on Windows.
+
+It offers a closed set: the running turns and jobs (kind, CLI, start time), pause and resume, and
+the version. It gives no prompt, output, conversation title, token or credential, and it can't
+answer an approval.
+
+A command an agent runs has the person's uid, so it can reach this channel and edit `node.json`,
+as it can today ([what is weaker](paired-computers-user-mode.md#what-is-weaker-than-the-protected-install)).
+The channel therefore offers nothing that raises access. It is not a boundary against such a command.
+It checks the other side's account, has a version, a size limit and a time limit for each message.
+
+## Administrator rights
+
+[agent-safety.md](agent-safety.md#1-never-root-never-sudo) holds unchanged. What the app guarantees:
+**it never asks for administrator rights, never starts an agent with them, refuses the setups known to
+give them away, and says what it can't prevent.** It does not promise that nothing on the computer can
+ever gain them: a command the person approves runs as the person, with everything their account can do.
+
+1. **The app refuses to start elevated**, before it opens a window, makes a file or starts the node: as
+   root, with `sudo`, or with an elevated or unverifiable Windows token, also one inherited from an
+   installer. It says so in one message and exits. The node checks for itself as well.
+2. **The node refuses unsafe accounts**, as today, and the panel shows its reason:
+
+| System | The node refuses |
+|---|---|
+| Linux, macOS | root; `sudo` or `doas` that works without a password, for any command, also from a cached password |
+| Windows | an elevated token; UAC off or silent; an administrator group or privilege in the token |
+
+3. **There are no exceptions**, neither a list in the program nor a box to tick. Exact passwordless
+   rules, such as those Omarchy ships for DNS, themes, locale and browser extensions, were reviewed one
+   by one: each changes the system as root, and allowing one means trusting its program and every later
+   version. Someone with such rules removes them, or uses the app without the node.
+4. **The taskto window works anyway.** A refused node costs the local connections, not chat, boards or files.
+5. **No "run as administrator" approval.** An agent that needs it is refused, and the person runs the
+   command themselves, in their own terminal.
+6. **Asked again before work** (slice 2): the node checks its own identity and token before each turn, job,
+   terminal, browser and sign-in, which is cheap. The `sudo` probe stays at start and at a slow interval:
+   it runs a program, writes to the system's log and can refresh a cached password.
+7. **What stays possible.** On Linux a CLI has `no_new_privs`, so `sudo` fails inside a turn, but a program
+   started through the person's own service manager doesn't inherit that. macOS has no such switch. On
+   Windows an administrator's ordinary token is not a standard account: UAC is not a security boundary.
+   The pairing page keeps its warning, and a standard account is the stronger choice.
+
+## Pairing
+
+1. In the taskto window or a browser, the person presses **Connect this computer** and gives their
+   password, as today.
+2. The page opens `taskto://pair` with the server's address and the one-time code.
+3. The local panel shows the server's address and what pairing allows, and asks. Any page can open
+   such a link, so nothing happens before that answer.
+4. The app redeems the code and starts the node. The panel shows the check phrase.
+5. The person confirms the phrase and the workspaces on the server, as today.
+
+**A computer that already has the user-mode service** is moved over once, with the person's consent: the
+app removes the service and keeps the pairing, folders and sign-ins. `taskto node uninstall` removes
+the pairing too, so this needs a step of its own. Two nodes can't run at once: the second finds
+`serve.lock` taken. For a protected install the panel is read-only.
+
+## Signing in
+
+A password sign-in works in the taskto window. Google refuses sign-in in embedded windows, so single
+sign-on goes through the system browser:
+
+One sign-in is one transaction: it belongs to the server chosen when it began, ends after five minutes,
+on cancel, on a change of server or when the app quits, and a new one replaces it.
+
+1. The app makes a random verifier and a random transaction id, and opens the server's page with its SHA-256 challenge.
+2. The person signs in there and approves **Sign in to the desktop app**.
+3. The server makes a code: single use, 60 seconds, bound to the challenge, kept as a keyed hash.
+4. `taskto://signin` returns the code. The app opens the server's exchange page with the code and
+   verifier in the URL's fragment, and the page posts both to get its session and removes them from the
+   address. The code is used up in the same write that makes the session. Neither is ever logged.
+
+Any program can register `taskto://`, so the link is never trusted by itself. An address the system
+verifies (universal links, app links for `https`) can't be used: every server has its own domain.
+
+A code taken by another program is useless without the verifier. The new session keeps how the
+person signed in, so the two-factor requirement and the session policy hold. Making and using a code
+are audited.
+
+## Local connections
+
+### What the node does today
+
+Folders, CLI sign-ins, the browser, jobs and terminals move into the panel with no change of rule.
+The Windows node reads only `updates` through `taskto node settings`; it must first read the other
+settings the panel shows.
+
+### Local MCP servers
+
+- The person adds a server in the panel: a program with arguments, or an address on this computer.
+  The taskto server can't add, change or start one; it sees names and tool names.
+- The node starts it and relays it beside taskto's own tools, so its configuration and secrets are
+  in no CLI's settings, environment or command line. `--strict-mcp-config` stays.
+- It is offered only to CLI turns on this computer, not to the built-in agent, `/mcp` or a turn
+  elsewhere.
+- Every call asks through the CLI's permission prompt, also in a conversation that allows everything:
+  the relay refuses a call that carries no answer. Results enter the conversation, so they reach
+  the taskto server and the model's provider. The panel says so when a server is added.
+- A local server runs as the person and is as trusted as any program they start.
+
+### Localhost and databases
+
+A CLI's commands on this computer already reach localhost: there is no network wall in a node. What
+is refused today is the agent's **browser**, whose only switch, `browser.allow_lan`, opens whole
+private ranges.
+
+- The panel gets a list of **local services**: an exact address and port with a name. The browser's
+  filter allows those and nothing else private, checked on the connected socket. Removing one ends its
+  open connections.
+- The node's own ports (relay, filter, approval hook) can't be added.
+- **Databases go through a local MCP server.** taskto builds no database client and stores no
+  database password. The panel recommends a read-only database account.
+
+### Direct link to the server
+
+The node dials public addresses and loopback, so a server on the same machine works today. A server
+at a private address is refused.
+
+- The person may allow **one** server at a private address, in the panel, while pairing. The
+  permission is for that host only and is removed with the pairing.
+- HTTPS is still required outside loopback, with a certificate the computer trusts. There is no
+  "ignore certificate" switch.
+- A redirect to another host is refused, as today. The same origin is used for pairing, the tunnel and
+  every reconnection.
+
+## Toolkit
+
+| | For | Against |
+|---|---|---|
+| **Wails v3** (recommended, for the panel and tray) | Go; tray, menus and one local window; stable since October 2026 | young; needs cgo on macOS and Linux; gives every window its bridge, so it doesn't show the server's pages |
+| Tauri v2 | mature, explicit permissions per window | adds Rust to a Go project |
+| Electron | the same Chromium everywhere | large; ships and patches a browser; a Node process with full rights |
+
+- The app is a Go module of its own in `desktop/`, so the toolkit is not in the server's `go.mod` and
+  `go test ./...` needs no webview headers.
+- The taskto window uses the system's webview directly: a small host per system in `desktop/window_*`. On
+  Windows it takes only the core of the WebView2 binding: the generated part crashes at start on
+  64-bit Windows.
+- **Advisories, checked on 2026-12-24:** none is open for Wails 3.2.0 or the WebView2 binding. Most of the
+  published ones are holes in the bridge between a page and the app, which the taskto window doesn't have.
+- If the panel fails slice 1 on some system, Tauri is compared next, then Electron. The window's host stays.
+- The panel is React in `web/`, a second Vite entry with the same components and translations.
+
+## Releases
+
+- The manifest names the product, system, architecture, version, expiry and each file's hash. An
+  update is replaced in one step, and one that was interrupted starts the version before it.
+- **Packages:** a signed and notarized `.dmg` (Apple silicon), a signed per-user installer for
+  Windows (x64, arm64), AppImage and `.deb` for Linux (x64, arm64).
+- The app comes from the same release as the node but has **a manifest of its own**, signed with the
+  same keys, so nodes already installed read theirs unchanged.
+- The app and the node it carries are one package with one version. It downloads an update, waits for
+  the node to be idle, and restarts, never to an older version. The node's own updater is off when
+  the app runs it.
+- Signing certificates are needed before the public release, not for the prototype.
+
+## Settings → Computers
+
+The server shows what the node reports: running, paused, the app's version, and the names of MCP
+servers and local services. The node answers on a **new route**: replies are decoded strictly, so a
+new field in an old one would break older servers. An older node answers `404` and shows as today.
+A paused computer refuses a turn with a code of its own, and the web app says it is paused.
+
+## Slices
+
+The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
+
+| # | Title | Depends on |
+|---|---|---|
+| 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
+| 2 | Node: control channel, pause, checks before work, moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
+| 3 | App: tray and This computer, with the server's activity route, paused state and Settings → Computers | 2 |
+| 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
+| 5 | The whole web app in the window: uploads, downloads, notifications, microphone | 1, 4 |
+| 6 | Packages and signing | 4 |
+| 7 | Updates | 6 |
+| 8 | Local MCP servers | 3 |
+| 9 | Local services in the browser's filter | 3 |
+| 10 | A server at a private address | 4 |
+
+### 1. Prototype
+
+Code in `desktop/`, run on real Windows, macOS and Linux machines. It passes when, on all three:
+
+- a page in the taskto window can't reach Go code, tried by calling the toolkit's message handlers
+  directly;
+- the session survives a restart, and live updates, uploads, downloads and the microphone work;
+- `taskto://` links reach the app when it is running and when it is not;
+- the tray works, on GNOME and KDE too, or the window replaces it.
+
+If the first point fails, or two others do, the toolkit choice is reopened.
+
+#### What the prototype showed
+
+Each check used a page made to attack the app: it calls every bridge it knows, frames, opens and moves
+to another address, follows a redirect there, and asks for the camera.
+
+| Check | Linux | Windows 11 | macOS |
+|---|---|---|---|
+| The page finds a bridge or reaches the panel | no | no | not yet |
+| The page shows another address (frame, popup, redirect, script) | no | no | not yet |
+| The sign-in cookie is kept after a restart | yes | yes | not yet |
+| Killing the app ends the client and the window | yes | yes | not yet |
+| A normal end of the window and of the client | clean | clean | not yet |
+| Started elevated | refused, with the reason | refused, with the reason | not yet |
+
+Linux: Wayland and WebKitGTK 4.1, on a headless display. Windows: 11 Enterprise in a virtual machine, as
+a standard account in its desktop session, and as an administrator for the refusal.
+
+An earlier build on Linux also paired with a real taskto server from a `taskto://` argument, handed a second
+launch's link to the running app and quit from the tray menu. It showed the server's pages in a toolkit window:
+without the gate, the attacking page changed the app's settings. That is why the window has its own process.
+
+**Not tested:** pairing and a turn from the app on Windows and macOS; a real tray on GNOME or KDE; the
+system opening `taskto://` links, which needs a package; single sign-on, uploads, downloads, live updates,
+the microphone and notifications; Windows on ARM (it compiles).
+
+**Known gaps:** the panel is plain HTML in English and reads the client's printed text for the check phrase
+and the checks. A paired computer that gets another link is told only when pairing fails.
+
+Build it beside `bin/taskto` from `make build`, in `desktop/`:
+
+```sh
+go build -tags gtk3 -o ../bin/taskto-desktop .                        # Linux, with the headers of WebKitGTK 4.1
+go build -o ../bin/taskto-desktop .                                   # macOS
+go build -ldflags=-H=windowsgui -o ../bin/taskto-desktop.exe .        # Windows
+```
+
+CI builds and tests it on all three (`.github/workflows/desktop.yml`).
+
+## Tests that prove each rule
+
+| Rule | Test |
+|---|---|
+| The server's pages reach nothing local | a page calls every known bridge entry point; nothing runs |
+| The panel's process answers the panel only | `TestOnlyThePanelReachesTheApp` |
+| The window stays on its server | `TestTheWindowStaysOnItsServer`, and the attacking page on each system |
+| The window is its own process, one per server | `TestTheTasktoWindowIsAProcessOfItsOwn` |
+| Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
+| The client ends with the app | `TestTheNodeEndsWithTheAppThatStartedIt`, `TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce` |
+| The person accepts the pairing they were shown | `TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin` |
+| A link alone changes nothing | open `taskto://pair` and dismiss it; no request is sent |
+| A sign-in code is single use and bound | replayed, expired and with another verifier: each refused |
+| The control channel gives no content | the reply's fields are compared with a closed list |
+| Pause refuses work and ends none | a turn goes on, a new one is refused, also after a restart |
+| Local services are exact | the next port, a rebinding name and the node's own ports are refused |
+| MCP secrets stay in the node | they are searched for in the CLI's environment, arguments and files |
+| A private server is one host | another private host and a bad certificate are refused |
+
+## Decided by the owner
+
+On 2026-12-24:
+
+1. **Local connections** cover what the node does today, local MCP servers, localhost and databases,
+   and a direct link to a server on the same machine or network.
+2. **Signing:** both Apple (Developer ID, notarized) and Windows, before the public release. This
+   replaces "unsigned for now" in the user-mode note for the app.
+3. **Macs:** Apple silicon only.
+4. **The app is the base and the local client folds into it:** the client runs in the background while
+   the app runs.
+5. **The first release holds everything in one app:** chat, boards and files as well as the local
+   controls.
+
+6. **Administrator rights** must be handled on every system: [refused](#administrator-rights), with no
+   exceptions, as the review asked.
+
+## Open questions for the owner
+
+Each has a default the slices take unless the owner says otherwise.
+
+1. **Are the three new local connections in the first release?** Default: no, right after it.
+2. **One server or several in the app?** Default: one. A node is paired with one server.
+3. **Start the app at sign-in?** Default: ask once when pairing, on. Without it the computer is offline
+   until the person opens the app.

@@ -1,0 +1,301 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"sync/atomic"
+	"syscall"
+	"unsafe"
+
+	"github.com/wailsapp/go-webview2/pkg/edge"
+	"golang.org/x/sys/windows"
+)
+
+const (
+	wmDestroy   = 0x0002
+	wmMove      = 0x0003
+	wmSize      = 0x0005
+	wmSetFocus  = 0x0007
+	wmRaise     = 0x8001
+	wmFinish    = 0x8002
+	swRestore   = 9
+	swShow      = 5
+	windowStyle = 0x00CF0000
+	useDefault  = 0x80000000
+	noInterface = 0x80004002
+
+	failedBit     = 0x80000000
+	messageFailed = 0xFFFFFFFF
+
+	comAlreadyStarted = syscall.Errno(1)
+)
+
+var (
+	user32           = windows.NewLazySystemDLL("user32.dll")
+	registerClass    = user32.NewProc("RegisterClassExW")
+	createWindow     = user32.NewProc("CreateWindowExW")
+	defWindowProc    = user32.NewProc("DefWindowProcW")
+	destroyWindow    = user32.NewProc("DestroyWindow")
+	postQuit         = user32.NewProc("PostQuitMessage")
+	postMessage      = user32.NewProc("PostMessageW")
+	getMessage       = user32.NewProc("GetMessageW")
+	translateMessage = user32.NewProc("TranslateMessage")
+	dispatchMessage  = user32.NewProc("DispatchMessageW")
+	showWindow       = user32.NewProc("ShowWindow")
+	isIconic         = user32.NewProc("IsIconic")
+	setForeground    = user32.NewProc("SetForegroundWindow")
+	loadCursor       = user32.NewProc("LoadCursorW")
+)
+
+type windowClass struct {
+	size, style                        uint32
+	proc                               uintptr
+	classExtra, windowExtra            int32
+	instance, icon, cursor, background windows.Handle
+	menuName, className                *uint16
+	smallIcon                          windows.Handle
+}
+
+type message struct {
+	window  uintptr
+	id      uint32
+	wParam  uintptr
+	lParam  uintptr
+	time    uint32
+	x, y    int32
+	private uint32
+}
+
+var hosted struct {
+	window atomic.Uintptr
+	page   *edge.Chromium
+	kept   []*comHandler
+}
+
+const (
+	viewNavigationStarting      = 7
+	viewFrameNavigationStarting = 17
+	viewNewWindowRequested      = 44
+
+	argsAddress          = 3
+	navigationAsked      = 4
+	navigationCancel     = 8
+	newWindowHandled     = 6
+	newWindowAsked       = 8
+	lastViewMethod       = viewNewWindowRequested
+	lastNavigationMethod = navigationCancel
+)
+
+type comView struct{ methods *[lastViewMethod + 1]uintptr }
+
+type comArgs struct {
+	methods *[lastNavigationMethod + 1]uintptr
+}
+
+func failed(result uintptr) bool { return result&failedBit != 0 }
+
+func (a *comArgs) call(method int, value uintptr) bool {
+	result, _, _ := syscall.SyscallN(a.methods[method], uintptr(unsafe.Pointer(a)), value)
+	return !failed(result)
+}
+
+func (a *comArgs) address() (string, bool) {
+	var text *uint16
+	if !a.call(argsAddress, uintptr(unsafe.Pointer(&text))) || text == nil {
+		return "", false
+	}
+	defer windows.CoTaskMemFree(unsafe.Pointer(text))
+	return windows.UTF16PtrToString(text), true
+}
+
+func (a *comArgs) asked(method int) bool {
+	var yes int32
+	return a.call(method, uintptr(unsafe.Pointer(&yes))) && yes != 0
+}
+
+type comHandler struct {
+	methods *[4]uintptr
+	handle  func(*comArgs)
+}
+
+var comHandlerMethods = [4]uintptr{
+	windows.NewCallback(func(_ *comHandler, _, _ uintptr) uintptr { return noInterface }),
+	windows.NewCallback(func(*comHandler) uintptr { return 1 }),
+	windows.NewCallback(func(*comHandler) uintptr { return 1 }),
+	windows.NewCallback(func(h *comHandler, _ uintptr, args *comArgs) uintptr { h.handle(args); return 0 }),
+}
+
+func (v *comView) on(method int, handle func(*comArgs)) error {
+	handler := &comHandler{methods: &comHandlerMethods, handle: handle}
+	hosted.kept = append(hosted.kept, handler)
+	var token int64
+	result, _, _ := syscall.SyscallN(v.methods[method], uintptr(unsafe.Pointer(v)), uintptr(unsafe.Pointer(handler)), uintptr(unsafe.Pointer(&token)))
+	if failed(result) {
+		return fmt.Errorf("the taskto window can't be kept on its server: %#x", result)
+	}
+	return nil
+}
+
+func keepInside(policy windowPolicy) func(*comArgs) {
+	return func(args *comArgs) {
+		address, ok := args.address()
+		if ok && policy.stays(address) {
+			return
+		}
+		if !args.call(navigationCancel, 1) {
+			windows.Exit(1)
+		}
+		if ok && args.asked(navigationAsked) {
+			openOutside(address)
+		}
+	}
+}
+
+func openHere(policy windowPolicy, load func(string)) func(*comArgs) {
+	return func(args *comArgs) {
+		if !args.call(newWindowHandled, 1) {
+			windows.Exit(1)
+		}
+		address, ok := args.address()
+		if !ok {
+			return
+		}
+		if policy.stays(address) {
+			load(address)
+		} else if args.asked(newWindowAsked) {
+			openOutside(address)
+		}
+	}
+}
+
+func openOutside(address string) {
+	if !opensOutside(address) {
+		return
+	}
+	if target, err := windows.UTF16PtrFromString(address); err == nil {
+		_ = windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), target, nil, nil, windows.SW_SHOWNORMAL)
+	}
+}
+
+func raiseWindow() { post(wmRaise) }
+
+func closeWindow() { post(wmFinish) }
+
+func post(id uintptr) {
+	if window := hosted.window.Load(); window != 0 {
+		_, _, _ = postMessage.Call(window, id, 0, 0)
+	}
+}
+
+func windowProc(window, id, wParam, lParam uintptr) uintptr {
+	switch id {
+	case wmDestroy:
+		hosted.window.Store(0)
+		_, _, _ = postQuit.Call(0)
+		return 0
+	case wmFinish:
+		_, _, _ = destroyWindow.Call(window)
+		return 0
+	case wmRaise:
+		if minimized, _, _ := isIconic.Call(window); minimized != 0 {
+			_, _, _ = showWindow.Call(window, swRestore)
+		}
+		_, _, _ = setForeground.Call(window)
+		return 0
+	}
+	if page := hosted.page; page != nil {
+		switch id {
+		case wmSize:
+			page.Resize()
+		case wmMove:
+			_ = page.NotifyParentWindowPositionChanged()
+		case wmSetFocus:
+			page.Focus()
+		}
+	}
+	result, _, _ := defWindowProc.Call(window, id, wParam, lParam)
+	return result
+}
+
+func newHostWindow(title string) (uintptr, error) {
+	var module windows.Handle
+	if err := windows.GetModuleHandleEx(windows.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, nil, &module); err != nil {
+		return 0, err
+	}
+	arrow, _, _ := loadCursor.Call(0, 32512)
+	class := windowClass{proc: windows.NewCallback(windowProc), instance: module, cursor: windows.Handle(arrow), background: 6, className: windows.StringToUTF16Ptr("TasktoWindow")}
+	class.size = uint32(unsafe.Sizeof(class))
+	if atom, _, err := registerClass.Call(uintptr(unsafe.Pointer(&class))); atom == 0 {
+		return 0, err
+	}
+	name, err := windows.UTF16PtrFromString(title)
+	if err != nil {
+		return 0, err
+	}
+	window, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(class.className)), uintptr(unsafe.Pointer(name)), windowStyle, useDefault, useDefault, 1280, 860, 0, 0, uintptr(module), 0)
+	if window == 0 {
+		return 0, err
+	}
+	return window, nil
+}
+
+func hostWindow(policy windowPolicy, dir string) error {
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && !errors.Is(err, comAlreadyStarted) {
+		return err
+	}
+	window, err := newHostWindow(policy.title())
+	if err != nil {
+		return err
+	}
+	_, _, _ = showWindow.Call(window, swShow)
+	page := edge.NewChromium()
+	var broken error
+	page.SetErrorCallback(func(err error) { broken = errors.Join(broken, err) })
+	page.DataPath = dir
+	for _, kind := range []edge.CoreWebView2PermissionKind{edge.CoreWebView2PermissionKindUnknownPermission, edge.CoreWebView2PermissionKindCamera, edge.CoreWebView2PermissionKindGeolocation, edge.CoreWebView2PermissionKindOtherSensors} {
+		page.SetPermission(kind, edge.CoreWebView2PermissionStateDeny)
+	}
+	if !page.Embed(window) || broken != nil || page.GetController() == nil {
+		return errors.Join(errors.New("the WebView2 runtime did not start"), broken)
+	}
+	if err := confine(page, policy); err != nil {
+		return err
+	}
+	hosted.page = page
+	hosted.window.Store(window)
+	page.Resize()
+	page.Navigate(policy.server)
+	page.Focus()
+	for {
+		var next message
+		got, _, err := getMessage.Call(uintptr(unsafe.Pointer(&next)), 0, 0, 0)
+		if got&messageFailed == messageFailed {
+			return err
+		}
+		if got == 0 {
+			return nil
+		}
+		_, _, _ = translateMessage.Call(uintptr(unsafe.Pointer(&next)))
+		_, _, _ = dispatchMessage.Call(uintptr(unsafe.Pointer(&next)))
+	}
+}
+
+func confine(page *edge.Chromium, policy windowPolicy) error {
+	settings, err := page.GetSettings()
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(settings.PutIsWebMessageEnabled(false), settings.PutAreHostObjectsAllowed(false), settings.PutAreDevToolsEnabled(false)); err != nil {
+		return err
+	}
+	core, err := page.GetController().GetCoreWebView2()
+	if err != nil {
+		return err
+	}
+	view := (*comView)(unsafe.Pointer(core))
+	return errors.Join(
+		view.on(viewNavigationStarting, keepInside(policy)),
+		view.on(viewFrameNavigationStarting, keepInside(policy)),
+		view.on(viewNewWindowRequested, openHere(policy, page.Navigate)),
+	)
+}

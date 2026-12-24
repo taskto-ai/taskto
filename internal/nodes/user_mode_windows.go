@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -158,6 +159,12 @@ func ServeUser(opts NodeOptions, state *NodeState) error {
 	ctx, end := watchKeeperParent(ctx, os.Getenv)
 	defer end()
 	return serveUserMode(ctx, opts, productionUserHost(state))
+}
+
+func ServeUserWithApp(opts NodeOptions, state *NodeState, app io.Reader) error {
+	host := productionUserHost(state)
+	host.updater = nil
+	return serveUserMode(UntilAppEnds(context.Background(), app, AppEndLimit, func() { os.Exit(1) }), opts, host)
 }
 
 type PermanentError struct{ Err error }

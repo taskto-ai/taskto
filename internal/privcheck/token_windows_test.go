@@ -118,6 +118,9 @@ func TestWindowsRunnerToken(t *testing.T) {
 		if err := Ordinary(current); err != nil {
 			t.Fatal(err)
 		}
+		if Elevated() {
+			t.Fatal("an ordinary token was called elevated")
+		}
 		return
 	}
 	if !Administrator(current) {
@@ -127,9 +130,12 @@ func TestWindowsRunnerToken(t *testing.T) {
 		if err := Ordinary(current); err != nil {
 			t.Fatal(err)
 		}
+		if Elevated() {
+			t.Fatal("an ordinary token was called elevated")
+		}
 		return
 	}
-	if Ordinary(current) == nil || CheckNode(current) == nil {
+	if Ordinary(current) == nil || CheckNode(current) == nil || !Elevated() {
 		t.Fatal("accepted elevated token")
 	}
 	filtered := wintest.Filtered(t)
