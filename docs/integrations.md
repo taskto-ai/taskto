@@ -2058,10 +2058,48 @@ The admin check connects over verified TLS, logs in and examines the folder read
 it does not change the mailbox. Microsoft 365 requires OAuth and cannot use an app
 password with this provider.
 
-The server polls enabled mailboxes with an approved app target every two minutes. The
-first poll starts at the mailbox’s current end, so it does not import old mail. Failed
-polls retry after two minutes, doubling up to one hour; a successful poll resets the
-delay. The schedule is held in memory and starts again when the server restarts.
+The server polls enabled mailboxes with an approved app target every two minutes. A
+mailbox with no such app is not connected to; the server looks in its own database every
+five seconds whether it has one by now, so its first poll follows the approval (or, for an
+app approved before it is published, the publication) within seconds. Approving never
+contacts the mail server. Failed polls retry after two minutes, doubling up to one hour; a
+successful poll resets the delay. The schedule is held in memory and starts again when the
+server restarts.
+
+#### Where reading starts
+
+An app gets the mail that arrives from its approval on, and none from before it. The start is
+the time of the approval, which is stored, and not the mailbox's end at the first poll, so
+mail that arrives between the two is read however late that poll is: after a restart, or once
+a mail server that didn't answer is back.
+
+- **The first poll** searches by date from the day before the start, reads the `INTERNALDATE`
+  of what it finds (when the mail server got the message) and passes over what is older than
+  the start. The start is kept with the cursor (`integration_cursors.start_at`) until the
+  reading has caught up with the mailbox's end. From then on only the UIDs say what is new, so a
+  message moved into the folder later is read whatever its date.
+- **Two clocks.** The start is in this server's time and `INTERNALDATE` in the mail server's, to
+  the second. If the clocks differ, the start is off by that much, for the mail that is already
+  there at the first poll only: with a mail server that is behind, mail that arrived right after
+  the approval can be passed over, and with one that is ahead, mail from right before it can be read.
+- **Another app** approved for a mailbox that is already read changes nothing for the first: the
+  position stays, and both get what is read from then on. That can include mail that arrived
+  before the second approval and was not read yet, usually at most two minutes of it.
+- **Revoked and approved again.** With no other approved app on the mailbox, reading starts at
+  the new approval: mail from the time between is not read. A new contract of an app whose earlier
+  approval still stands is not a new start.
+- **Switched off and on.** The position stays, and mail that came in while the mailbox was off
+  is read when it is on again.
+- **Changed settings** drop the position, since it may be another mailbox: reading starts at the
+  change (`integrations.mailbox_since`) or at the approval, whichever is later. A new app password
+  keeps the position.
+- **A new UIDVALIDITY** reads the last day again, never from before the start.
+
+Two polls at once can't make a record twice: the cursor is saved with its version, and only
+one of them saves, together with the messages it read.
+
+#### Refusals and limits
+
 A credential refusal notifies the current workspace admins once per failure streak. A successful
 poll clears the streak in the transaction that advances the cursor. The notice contains no
 server response or credentials.

@@ -75,8 +75,9 @@ type Writer interface {
 }
 
 type Target struct {
-	AppID int64
-	Slot  string
+	AppID         int64
+	Slot          string
+	ApprovedSince time.Time
 }
 
 type Targets interface {

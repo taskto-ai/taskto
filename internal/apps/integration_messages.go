@@ -68,9 +68,28 @@ func messageTargets(ctx context.Context, q queryer, workspaceID, integrationID i
 		case b.IntegrationID != integrationID || b.Kind != KindMessages:
 			continue
 		}
+		if t.ApprovedSince, err = approvedSince(ctx, q, t, b); err != nil {
+			return nil, err
+		}
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+func approvedSince(ctx context.Context, q queryer, t inbound.Target, live Binding) (time.Time, error) {
+	var since string
+	err := q.QueryRowContext(ctx, `
+		SELECT min(a.decided_at) FROM app_integration_approvals a
+		WHERE a.app_id = ? AND a.integration_id = ? AND a.kind = ? AND a.status = 'approved'
+			AND ((a.slot = ? AND a.contract_hash = ?)
+				OR NOT EXISTS (SELECT 1 FROM app_integration_approvals taken
+					WHERE taken.app_id = a.app_id AND taken.slot = a.slot AND taken.status = 'revoked'
+						AND taken.id > a.id AND taken.decided_at > a.decided_at))`,
+		t.AppID, live.IntegrationID, live.Kind, t.Slot, live.ContractHash).Scan(&since)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(timeFormat, since)
 }
 
 func (s *Service) WriteMessage(ctx context.Context, w inbound.Write) (inbound.Result, error) {

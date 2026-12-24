@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 
 const (
 	imapUIDWindow    = 1024
+	imapDateBatch    = 256
 	maxIMAPHeaders   = 64 << 10
 	maxIMAPPollBytes = 32 << 20
 )
@@ -97,7 +99,7 @@ func (s *imapPollSession) discover(start uint32, since time.Time) (imapDiscovery
 		return imapDiscovery{Next: start}, nil
 	}
 	end := s.mailbox.UIDNext - 1
-	if end-start >= imapUIDWindow {
+	if since.IsZero() && end-start >= imapUIDWindow {
 		end = start + imapUIDWindow - 1
 	}
 	var set imap.UIDSet
@@ -117,10 +119,42 @@ func (s *imapPollSession) discover(start uint32, since time.Time) (imapDiscovery
 			return imapDiscovery{}, errors.New("invalid imap search result")
 		}
 		for uid := first; uid <= last; uid++ {
+			if len(result.UIDs) == imapUIDWindow {
+				result.Next = uid
+				return result, nil
+			}
 			result.UIDs = append(result.UIDs, uid)
 		}
 	}
 	return result, nil
+}
+
+func (s *imapPollSession) arrivedSince(uids []uint32, at time.Time) ([]uint32, error) {
+	arrived := make(map[uint32]time.Time, len(uids))
+	for part := range slices.Chunk(uids, imapDateBatch) {
+		var set imap.UIDSet
+		for _, uid := range part {
+			set.AddNum(imap.UID(uid))
+		}
+		found, err := s.client.Fetch(set, &imap.FetchOptions{UID: true, InternalDate: true}).Collect()
+		if err != nil {
+			return nil, errIMAPFetch
+		}
+		for _, message := range found {
+			if message.UID == 0 {
+				continue
+			}
+			if message.InternalDate.IsZero() {
+				return nil, errIMAPFetch
+			}
+			arrived[uint32(message.UID)] = message.InternalDate
+		}
+	}
+	first := at.Truncate(time.Second)
+	return slices.DeleteFunc(slices.Clone(uids), func(uid uint32) bool {
+		date, ok := arrived[uid]
+		return !ok || date.Before(first)
+	}), nil
 }
 
 func (s *imapPollSession) fetch(uid uint32, now time.Time) (inbound.Message, error) {
