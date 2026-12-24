@@ -162,9 +162,9 @@ func ServeUser(opts NodeOptions, state *NodeState) error {
 }
 
 func ServeUserWithApp(opts NodeOptions, state *NodeState, app io.Reader) error {
-	host := productionUserHost(state)
-	host.updater = nil
-	return serveUserMode(UntilAppEnds(context.Background(), app, AppEndLimit, func() { os.Exit(1) }), opts, host)
+	return serveForApp(productionUserHost(state), app, func() { os.Exit(1) }, func(ctx context.Context, host userHost) error {
+		return serveUserMode(ctx, opts, host)
+	})
 }
 
 type PermanentError struct{ Err error }

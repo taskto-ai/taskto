@@ -48,7 +48,8 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 	}{
 		{"just a web unit test", []string{"web/src/home/home.test.tsx"}, "web"},
 		{"a Go lint rule", []string{".golangci.yml"}, "golint"},
-		{"the desktop app", []string{"desktop/main.go", "desktop/window_windows.go", "desktop/panel/panel.js"}, "go golint"},
+		{"the desktop app", []string{"desktop/main.go", "desktop/window_windows.go"}, "go golint"},
+		{"the desktop app's panel, which Biome checks", []string{"desktop/panel/panel.js"}, "go web golint"},
 		{"the network probe", []string{"deploy/worker-network-test.sh"}, "go network"},
 		{"the firewall", []string{"deploy/worker-firewall.sh"}, "go network"},
 		{"the install probe", []string{"deploy/install-start-test.sh"}, "go install"},

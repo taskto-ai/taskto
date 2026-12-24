@@ -81,6 +81,12 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 - It shows that origin only: pages, frames, redirects and new windows elsewhere are refused, and a link
   the person clicks opens in the system browser. If the rule can't be set, the window doesn't open, and
   a build without a rule for its system opens none.
+- **On Linux the page runs in WebKit's sandbox**, which WebKit leaves off unless the app asks: the page's
+  process then sees none of the person's files. It needs `bwrap` and `xdg-dbus-proxy`, and a system that lets
+  `bwrap` use user namespaces. Where it doesn't start, the window says so and doesn't open, rather than
+  open without it. Ubuntu 24.04 and later restrict user namespaces, so the package (slice 6) depends on both
+  programs and brings the AppArmor profile that allows them.
+- **A window that can't open says why**, in a message of its own, and its process ends.
 - **A new window opens in place.** One for the server's own page replaces the page; a blank one is ignored,
   since it would replace taskto with nothing. So an app's own small window (**Open in window**) doesn't open
   here until slice 5 gives the window real popups.
@@ -306,6 +312,8 @@ to another address, follows a redirect there, and asks for the camera.
 | Killing the app ends the client and the window | yes | yes | yes, with a stand-in client |
 | A normal end of the window and of the client | clean | clean | clean, with a stand-in client |
 | A blank popup, and a new window for the server's own page | ignored; opens in place | ignored; opens in place | ignored; opens in place |
+| The page's process sees the person's files | no, in WebKit's sandbox | not tried | not tried |
+| The webview can't start | a message, and the window ends | a message, and the window ends | not tried |
 | Started elevated | refused, with the reason | refused, with the reason | the tests only |
 
 Linux: Wayland and WebKitGTK 4.1, on a headless display. Windows: 11 Enterprise in a virtual machine, as
@@ -326,12 +334,13 @@ the microphone and notifications; Windows on ARM (it compiles).
 **Known gaps:** the panel is plain HTML in English and reads the client's printed text for the check phrase
 and the checks. A paired computer that gets another link is told only when pairing fails.
 
-Build it beside `bin/taskto` from `make build`, in `desktop/`:
+Build it beside `bin/taskto` from `make build`, in `desktop/`. The `production` tag leaves out the toolkit's
+developer tools and its development server, which an environment variable could otherwise point the panel at:
 
 ```sh
-go build -tags gtk3 -o ../bin/taskto-desktop .                        # Linux, with the headers of WebKitGTK 4.1
-go build -o ../bin/taskto-desktop .                                   # macOS
-go build -ldflags=-H=windowsgui -o ../bin/taskto-desktop.exe .        # Windows
+go build -tags gtk3,production -o ../bin/taskto-desktop .                        # Linux, with the headers of WebKitGTK 4.1
+go build -tags production -o ../bin/taskto-desktop .                             # macOS
+go build -tags production -ldflags=-H=windowsgui -o ../bin/taskto-desktop.exe .  # Windows
 ```
 
 CI builds and tests it on all three (`.github/workflows/desktop.yml`).
@@ -343,6 +352,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The server's pages reach nothing local | a page calls every known bridge entry point; nothing runs |
 | The panel's process answers the panel only | `TestOnlyThePanelReachesTheApp` |
 | The window stays on its server, and a blank popup replaces nothing | `TestTheWindowStaysOnItsServer`, and the attacking page on each system |
+| A server with an international name is the one the webview reports | `TestAServerWithAnInternationalNameIsTheOneTheWebviewReports` |
+| On Linux the window needs a working sandbox | `TestTheWindowNeedsAWorkingSandbox`; that the page's process is in it is checked by hand |
+| A webview that fails is explained and ends the window | `TestAWebviewThatFailsIsExplainedAndEndsTheWindow` (Windows) |
+| A node the app started has no updater of its own | `TestANodeTheAppStartedNeverUpdatesItself`, `TestOnlyTheFirstWordSaysTheAppStartedTheNode` |
 | The window is its own process, one per server | `TestTheTasktoWindowIsAProcessOfItsOwn` |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
 | Stopping the client never waits for the app's own menu | `TestAStopNeverWaitsForTheOneItTells` |

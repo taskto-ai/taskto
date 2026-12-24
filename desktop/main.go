@@ -26,6 +26,10 @@ func main() {
 		os.Exit(1)
 	}
 	if err := start(*program, *window, *open, flag.Args()); err != nil {
+		if *window != "" {
+			tellPerson(windowFailure(err))
+			os.Exit(1)
+		}
 		log.Fatal(err)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
@@ -20,6 +21,7 @@ const (
 	wmFinish    = 0x8002
 	swRestore   = 9
 	swShow      = 5
+	swHide      = 0
 	windowStyle = 0x00CF0000
 	useDefault  = 0x80000000
 	noInterface = 0x80004002
@@ -239,7 +241,15 @@ func newHostWindow(title string) (uintptr, error) {
 	return window, nil
 }
 
-func hostWindow(policy windowPolicy, dir string) error {
+func webviewFailed(hide func(), tell func(string), exit func(int)) func(error) {
+	return func(err error) {
+		hide()
+		tell(windowFailure(fmt.Errorf("the WebView2 runtime did not start or stopped: %w", err)))
+		exit(1)
+	}
+}
+
+func hostWindow(policy windowPolicy, dir string) (failure error) {
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && !errors.Is(err, comAlreadyStarted) {
 		return err
 	}
@@ -248,15 +258,20 @@ func hostWindow(policy windowPolicy, dir string) error {
 		return err
 	}
 	_, _, _ = showWindow.Call(window, swShow)
+	hide := func() { _, _, _ = showWindow.Call(window, swHide) }
+	defer func() {
+		if failure != nil {
+			hide()
+		}
+	}()
 	page := edge.NewChromium()
-	var broken error
-	page.SetErrorCallback(func(err error) { broken = errors.Join(broken, err) })
+	page.SetErrorCallback(webviewFailed(hide, tellPerson, os.Exit))
 	page.DataPath = dir
 	for _, kind := range []edge.CoreWebView2PermissionKind{edge.CoreWebView2PermissionKindUnknownPermission, edge.CoreWebView2PermissionKindCamera, edge.CoreWebView2PermissionKindGeolocation, edge.CoreWebView2PermissionKindOtherSensors} {
 		page.SetPermission(kind, edge.CoreWebView2PermissionStateDeny)
 	}
-	if !page.Embed(window) || broken != nil || page.GetController() == nil {
-		return errors.Join(errors.New("the WebView2 runtime did not start"), broken)
+	if !page.Embed(window) || page.GetController() == nil {
+		return errors.New("the WebView2 runtime did not start")
 	}
 	if err := confine(page, policy); err != nil {
 		return err

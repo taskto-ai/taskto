@@ -42,3 +42,25 @@ func TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce(t *testing.T) {
 		t.Fatal("the node started without its app")
 	}
 }
+
+func TestANodeTheAppStartedNeverUpdatesItself(t *testing.T) {
+	host := userHost{updater: func(func() (func(), bool)) *nodeUpdater { return nil }}
+	reader, writer := io.Pipe()
+	served := false
+	err := serveForApp(host, reader, func() {}, func(ctx context.Context, host userHost) error {
+		served = true
+		if host.updater != nil {
+			t.Error("the node has an updater of its own beside the app's")
+		}
+		_ = writer.Close()
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+			t.Error("the node outlived its app")
+		}
+		return nil
+	})
+	if err != nil || !served {
+		t.Fatalf("served %v: %v", served, err)
+	}
+}

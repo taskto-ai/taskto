@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
+
+	"golang.org/x/net/idna"
 )
 
 type pairLink struct {
@@ -43,7 +46,11 @@ func serverOrigin(raw string) (string, error) {
 	if u.Scheme != "https" && (u.Scheme != "http" || !onThisComputer(u.Hostname())) {
 		return "", errServer
 	}
-	return originOf(u), nil
+	origin := originOf(u)
+	if origin == "" {
+		return "", errServer
+	}
+	return origin, nil
 }
 
 func onThisComputer(host string) bool {
@@ -53,6 +60,13 @@ func onThisComputer(host string) bool {
 
 func originOf(u *url.URL) string {
 	host := strings.ToLower(u.Host)
+	if name := u.Hostname(); !isASCII(name) {
+		ascii, err := idna.Lookup.ToASCII(name)
+		if err != nil {
+			return ""
+		}
+		host = ascii + strings.TrimPrefix(u.Host, name)
+	}
 	if u.Scheme == "https" {
 		host = strings.TrimSuffix(host, ":443")
 	}
@@ -60,6 +74,10 @@ func originOf(u *url.URL) string {
 		host = strings.TrimSuffix(host, ":80")
 	}
 	return u.Scheme + "://" + host
+}
+
+func isASCII(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII })
 }
 
 func sameOrigin(server, raw string) bool {

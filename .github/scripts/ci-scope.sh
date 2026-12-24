@@ -91,6 +91,11 @@ while IFS= read -r path; do
     deploy/*)
       go=true
       ;;
+    desktop/panel/*)
+      go=true
+      golint=true
+      web=true
+      ;;
     desktop/*)
       go=true
       golint=true
