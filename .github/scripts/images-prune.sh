@@ -22,7 +22,8 @@ sha='^[0-9a-f]{40}$'
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+read_head() { gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha; }
+head=$(read_head)
 [[ $head =~ $sha ]] || { echo "::error::can't read main's head"; exit 1; }
 passed=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=push&status=success" --jq .total_count)
 if ! [ "$passed" -ge 1 ]; then
@@ -44,11 +45,19 @@ for p in $packages; do
 		| "\(.id) \(.tags[0])"' "$work/$p" >"$work/$p.old"
 done
 
+# A commit merged since the head was read may have published an image before the head's own, which
+# then looks like an earlier commit's: main has moved by then, so the next run does it.
+if [ "$(read_head)" != "$head" ]; then
+	echo "main moved while the images were read: nothing is deleted"
+	exit 0
+fi
+
 failed=0
 for p in $packages; do
 	echo "$p: $(wc -l <"$work/$p.old") of $(wc -l <"$work/$p") images are of earlier commits"
-	[ "${DRY_RUN:-false}" != true ] || continue
 	while read -r id tag; do
+		echo "$p:$tag (version $id)"
+		[ "${DRY_RUN:-false}" != true ] || continue
 		if ! gh api --method DELETE "orgs/$owner/packages/container/$p/versions/$id" >/dev/null </dev/null; then
 			echo "::warning::can't delete $p:$tag"
 			failed=$((failed + 1))

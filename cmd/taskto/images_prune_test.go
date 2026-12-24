@@ -31,7 +31,10 @@ if [ "$method" = DELETE ]; then
 	exit
 fi
 case $path in
-*/git/ref/heads/main) file=head ;;
+*/git/ref/heads/main)
+	file=head
+	[ ! -e "$FAKE/head-was-read" ] || file=head-later
+	touch "$FAKE/head-was-read" ;;
 */actions/workflows/ci.yml/runs*) file=ci ;;
 orgs/taskto-ai/packages/container/*/versions*) file=${path#*container/}; file=${file%%/*} ;;
 *) echo "unexpected $path" >&2; exit 1 ;;
@@ -47,6 +50,7 @@ type pruneImage struct {
 
 type pruneRegistry struct {
 	head     string
+	later    string
 	passed   int
 	packages map[string][]pruneImage
 	refused  string
@@ -65,7 +69,7 @@ func newPruneRegistry() pruneRegistry {
 			{base + 3, "2026-01-01T00:00:00Z", []string{"v0.1.0"}},
 		}
 	}
-	return pruneRegistry{head: pruneSHA("c"), passed: 1, packages: packages}
+	return pruneRegistry{head: pruneSHA("c"), later: pruneSHA("c"), passed: 1, packages: packages}
 }
 
 func (r pruneRegistry) run(t *testing.T) (deleted []string, output string, err error) {
@@ -83,6 +87,7 @@ func (r pruneRegistry) run(t *testing.T) (deleted []string, output string, err e
 	}
 	write("gh", pruneFakeGH, 0o755)
 	write("head", fmt.Sprintf(`{"object":{"sha":%q}}`, r.head), 0o644)
+	write("head-later", fmt.Sprintf(`{"object":{"sha":%q}}`, r.later), 0o644)
 	write("ci", fmt.Sprintf(`{"total_count":%d}`, r.passed), 0o644)
 	write("refused", r.refused+"\n", 0o644)
 	for name, images := range r.packages {
@@ -146,13 +151,31 @@ func TestPruneDeletesNothingUntilMainsHeadCanBeInstalled(t *testing.T) {
 	red.passed = 0
 	missing := newPruneRegistry()
 	missing.packages["taskto-oauth-broker"] = missing.packages["taskto-oauth-broker"][1:]
-	dry := newPruneRegistry()
-	dry.dryRun = true
-	for name, r := range map[string]pruneRegistry{"CI not passed": red, "an image of the head missing": missing, "dry run": dry} {
+	moved := newPruneRegistry()
+	moved.later = pruneSHA("d")
+	for name, r := range map[string]pruneRegistry{"CI not passed": red, "an image of the head missing": missing, "main moved meanwhile": moved} {
 		deleted, out, err := r.run(t)
 		if err != nil || len(deleted) != 0 {
 			t.Errorf("%s: deleted %v (%v)\n%s", name, deleted, err, out)
 		}
+	}
+}
+
+func TestPruneDryRunNamesTheImagesAndDeletesNone(t *testing.T) {
+	t.Parallel()
+	r := newPruneRegistry()
+	r.dryRun = true
+	deleted, out, err := r.run(t)
+	if err != nil || len(deleted) != 0 {
+		t.Fatalf("deleted %v (%v)\n%s", deleted, err, out)
+	}
+	for _, want := range []string{"taskto:" + pruneSHA("b") + " (version 12)", "taskto-oauth-broker:" + pruneSHA("b") + " (version 42)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the dry run doesn't name %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "v0.1.0") || strings.Contains(out, pruneSHA("c")) {
+		t.Errorf("the dry run names an image that is kept\n%s", out)
 	}
 }
 

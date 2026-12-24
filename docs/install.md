@@ -92,7 +92,8 @@ organisation:
 - Releases' images are kept. Of `main`, only the newest commit's are: once a day
   `.github/workflows/images-prune.yml` deletes those of earlier commits, after the newest has
   passed CI and has all its images. A server that runs an earlier commit goes on with the image
-  it has, but can't pull it again, so pin a release unless you follow `main`.
+  it has, but can't pull it again, so pin a release unless you follow `main`. If CI builds a
+  deleted commit's images again, they are new builds under the same tag.
 - They are built for linux/amd64.
 - `/healthz` reports the tag as the version.
 
