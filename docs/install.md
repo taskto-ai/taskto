@@ -89,6 +89,10 @@ organisation:
 - Each commit on `main` is tagged with its full SHA, and each release with its version tag
   (`v0.2.0`). Tags are immutable: CI never pushes a tag that exists, so a tag always means
   the same image. There is no `latest`; pin the tag you run.
+- Releases' images are kept. Of `main`, only the newest commit's are: once a day
+  `.github/workflows/images-prune.yml` deletes those of earlier commits, after the newest has
+  passed CI and has all its images. A server that runs an earlier commit goes on with the image
+  it has, but can't pull it again, so pin a release unless you follow `main`.
 - They are built for linux/amd64.
 - `/healthz` reports the tag as the version.
 

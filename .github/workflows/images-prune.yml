@@ -1,0 +1,45 @@
+# Deletes the images of main's earlier commits once a day, and keeps those of main's head and of
+# every release (.github/scripts/images-prune.sh, docs/install.md#prebuilt-images). Each merge
+# publishes four images, which nothing else removes.
+#
+# It has no pull_request or push trigger, so it is never a check of a change. It deletes with the
+# workflow's own GITHUB_TOKEN, which may because this repository published the packages. Started
+# by hand, it only says what it would delete unless dry_run is unticked.
+name: Prune images
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only say what would be deleted"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-prune
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Delete the images of earlier commits
+    if: github.repository == 'taskto-ai/taskto' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # whether CI passed on main's head
+      packages: write # to delete the packages' versions
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Delete the images of earlier commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: bash .github/scripts/images-prune.sh
