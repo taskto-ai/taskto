@@ -96,7 +96,7 @@ HTTP and HTTPS links without embedded credentials and turns the link into a plai
 attachment. It never opens the link. When files are present, accompanying text is ignored.
 Uploads use generated names so the original names and links stay out of request paths.
 
-The **New conversation** and **Library** shortcuts open in the most recently used workspace
+The **New conversation** and **Files & Docs** shortcuts open in the most recently used workspace
 the account can still access, falling back to its first workspace. Where the browser supports
 app badges, the active workspace's inbox count updates the icon. Reading the last item or
 signing out clears it. Badging requests no permission and works independently of push.

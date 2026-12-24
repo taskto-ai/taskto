@@ -32,6 +32,7 @@ import { type Guard, GuardContext, useGuard } from './guard'
 import { LoadingStatus } from './loading'
 import { Move } from './Move'
 import { NewDoc } from './NewDoc'
+import { PersonalPlaces } from './PersonalPlaces'
 import { SpaceLanding } from './SpaceLanding'
 import { Upload } from './Upload'
 import { Whiteboards, whiteboardsOf } from './Whiteboards'
@@ -412,6 +413,9 @@ export function KnowledgePage({
                 </Notice>
               )}
               {spaces.data?.length === 0 && <EmptyState title={t('knowledge.noSpaces')} />}
+              {space?.kind === 'private' && spaces.data && (
+                <PersonalPlaces workspace={workspace} spaces={spaces.data} />
+              )}
               {base && docs.data && marks.error && <PrivateNotes marks={marks} />}
               {base && (
                 <Whiteboards

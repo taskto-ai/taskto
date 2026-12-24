@@ -11,9 +11,9 @@
     },
     "startDismiss": "Got it",
     "customizeIntro": "Choose what shows on Home and which apps appear in the sidebar. Changes save as you go.",
-    "startTitle": "Start with your Library",
-    "startHelp": "Library holds your personal space and the Shared spaces you can access. Boards keep track of tasks, and Apps are tools for your work.",
-    "startAction": "Open Library",
+    "startTitle": "Start with Files & Docs",
+    "startHelp": "Files & Docs holds your personal space and the team spaces you can access. Boards keep track of tasks, and Apps are tools for your work.",
+    "startAction": "Open Files & Docs",
     "startChat": "What’s next?",
     "yourApps": "Your apps",
     "allApps": "All apps",
@@ -50,7 +50,7 @@
     "builtInHelp": {
       "resume": "Show your active conversations and last app build on Home.",
       "conversations": "Pick up where you left off.",
-      "knowledge": "Open your workspace’s Library.",
+      "knowledge": "Open your workspace’s files and documents.",
       "boards": "Go straight to your task boards."
     },
     "widgets": "Widgets",

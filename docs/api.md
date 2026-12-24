@@ -3165,7 +3165,7 @@ folder.
 `POST` to the same URL with `{"version":"…"}` deletes those files in one commit.
 The version is required and any intervening space commit returns `409`; fetch a new
 preview and confirm it before retrying. The GET requires read access and the POST requires write
-access. A folder deletion cannot cross between Library documents and My files.
+access. A folder deletion cannot cross between documents in Files & Docs and My files.
 A successful deletion ends published links and pins for every removed path.
 Versioned files remain in history; unversioned bytes can be collected and cannot be
 recovered from history. History continues to count toward storage limits. Removal
@@ -6730,7 +6730,7 @@ The personal export includes the color and links as `contents` on each named des
 POST accepts one operation and returns 204. Send `{"color":"green"}` (blue, green,
 orange, red or the empty string to clear), `{"remove":9}`, or `{"add":{"conversation":7}}`.
 Other targets are `{"space":3,"app":5}` and `{"space":3,"folder":"plans/June"}`.
-A folder is a path within the space and can be empty or missing. The Library route item
+A folder is a path within the space and can be empty or missing. The Files & Docs route item
 is `folder:3:plans/June`, encoded as one segment. The web app adds conversations and
 apps when opened on a named desk. Folders are added explicitly. A folder whose route, as the web app builds it, would be longer than a tab's 512 bytes
 or not a valid route is refused with `400` `desk_invalid` and reason `invalid_folder`. Repeating an addition
@@ -11369,7 +11369,7 @@ With the runtime enabled, a worker checks at startup and every five minutes. It 
 It retires and purges that runtime conversation, then deletes the matching server row.
 A failure leaves the claim for retry after an hour, including across restarts. With the
 runtime off, expiry still closes recovery and cleanup waits for the runtime. Account deletion
-takes precedence for accounts marked for deletion. Private Library files, including attachments,
+takes precedence for accounts marked for deletion. Private files in Files & Docs, including attachments,
 remain subject to their own lifecycle.
 
 Deleting the server row also queues [worker cleanup](cli-workers.md#conversation-expiry).

@@ -78,7 +78,7 @@ test('the data page says what is not included in a closed disclosure and the rat
     'POST /api/workspaces/1/export': { status: 429, body: { error: 'x', code: 'export_rate_limited' } },
   })
   page('data')
-  const never = await screen.findByText(/Content that stays in a shared space is never in it/)
+  const never = await screen.findByText(/Content that stays in a team space is never in it/)
   const disclosure = never.closest('details')
   expect(disclosure?.querySelector('summary')?.textContent).toBe('What is not included')
   expect(disclosure?.hasAttribute('open')).toBe(false)

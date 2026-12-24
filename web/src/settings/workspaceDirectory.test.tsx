@@ -35,7 +35,7 @@ function show(body: WorkspaceDirectory) {
   return calls
 }
 
-test('the operator sees each workspace with its date, members and shared spaces', async () => {
+test('the operator sees each workspace with its date, members and team spaces', async () => {
   show({
     workspaces: [
       {
@@ -62,7 +62,7 @@ test('the operator sees each workspace with its date, members and shared spaces'
   const headers = within(table)
     .getAllByRole('columnheader')
     .map((h) => h.textContent)
-  expect(headers).toEqual(['Workspace', 'Created', 'Members', 'Shared spaces', 'Status', 'Actions'])
+  expect(headers).toEqual(['Workspace', 'Created', 'Members', 'Team spaces', 'Status', 'Actions'])
   const rows = within(table)
     .getAllByRole('row')
     .slice(1)
@@ -102,7 +102,7 @@ test('the page is in Brazilian Portuguese too', async () => {
     within(table)
       .getAllByRole('columnheader')
       .map((h) => h.textContent),
-  ).toEqual(['Espaço de trabalho', 'Criado em', 'Membros', 'Espaços compartilhados', 'Situação', 'Ações'])
+  ).toEqual(['Espaço de trabalho', 'Criado em', 'Membros', 'Espaços de equipe', 'Situação', 'Ações'])
 })
 
 test('a refused request shows its error and no table', async () => {

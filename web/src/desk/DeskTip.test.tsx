@@ -7,7 +7,7 @@ import { DeskTip } from './DeskTip'
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 
-const dismiss = () => screen.queryByRole('button', { name: 'Dismiss desk tip' })
+const dismiss = () => screen.queryByRole('button', { name: 'Dismiss desktop tip' })
 
 it('remembers dismissal for the person in this browser', () => {
   const view = render(<DeskTip user={1} onDismiss={() => undefined} />)

@@ -169,7 +169,7 @@
       "terminal": {
         "action": "Terminal",
         "title": "Terminal on {name}",
-        "help": "With this you can open a terminal on this computer from your desk. It is only yours: the agent can’t open it, read it or type in it. It works when it is on in both places.",
+        "help": "With this you can open a terminal on this computer from your desktop. It is only yours: the agent can’t open it, read it or type in it. It works when it is on in both places.",
         "atComputer": "At the computer",
         "inSettings": "In taskto.ai",
         "atComputerHelp": "This can only be changed on {name} itself, with the command below. This page shows it and can’t change it.",

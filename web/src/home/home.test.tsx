@@ -113,9 +113,9 @@ test.each([false, true])('a fresh member sees a usable first step with shortcuts
     'GET /api/workspaces/1/home/available': { body: { apps: [] } },
   })
   render(<Shell me={member} onLogout={() => {}} />)
-  expect(await screen.findByText('Start with your Library')).toBeTruthy()
+  expect(await screen.findByText('Start with Files & Docs')).toBeTruthy()
   expect(await screen.findByText(/Ask a workspace admin to connect one/)).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/knowledge')
+  expect(screen.getByRole('link', { name: 'Open Files & Docs' }).getAttribute('href')).toBe('/w/1/knowledge')
   expect(screen.queryByText('Workspace admin')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
   if (shortcuts) {
@@ -138,7 +138,7 @@ test('a member who chose Resume work sees it instead of the first-visit prompts'
   render(<Shell me={member} onLogout={() => {}} />)
   const resume = within(await screen.findByRole('region', { name: 'Resume work' }))
   expect(await resume.findByText('No active conversations or app builds to resume.')).toBeTruthy()
-  expect(screen.queryByText('Start with your Library')).toBeNull()
+  expect(screen.queryByText('Start with Files & Docs')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Add to Home' })).toBeNull()
 })
 
@@ -169,17 +169,7 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
     within(nav)
       .getAllByRole('link')
       .map((a) => a.textContent),
-  ).toEqual([
-    'Home',
-    'Conversations',
-    'Boards',
-    'Apps',
-    'Library',
-    'My files',
-    'Notifications',
-    'Settings',
-    'Workspace admin',
-  ])
+  ).toEqual(['Home', 'Conversations', 'Boards', 'Apps', 'Files & Docs', 'Notifications', 'Settings', 'Workspace admin'])
   expect(within(nav).queryByText('Pinned apps')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
@@ -437,7 +427,7 @@ test('an empty Home opens customization with built-in options even when no apps 
   fireEvent.click(await screen.findByRole('button', { name: /^Add to Home$/ }))
   expect(await screen.findByRole('button', { name: 'Add Recent conversations to Home' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Add Boards to Home' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Add Library to Home' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Add Files & Docs to Home' })).toBeTruthy()
 })
 
 test('while Home loads it shows the shape of widgets, and says it is loading', async () => {
@@ -820,7 +810,7 @@ test('a chosen recent list stays beside the pins and replaces the examples', asy
   expect(screen.queryByRole('button', { name: 'Plan a project' })).toBeNull()
 })
 
-test('without a ready model an admin can connect one or go straight to Library', async () => {
+test('without a ready model an admin can connect one or go straight to Files & Docs', async () => {
   fakeFetch({
     'GET /api/workspaces/1/home': { body: home() },
     'GET /api/workspaces/1/models': { body: { providers: [] } },
@@ -829,7 +819,7 @@ test('without a ready model an admin can connect one or go straight to Library',
   expect((await screen.findByRole('link', { name: 'Connect an AI service' })).getAttribute('href')).toBe(
     '/w/1/admin/providers',
   )
-  expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/w/1/knowledge')
+  expect(screen.getByRole('link', { name: 'Open Files & Docs' }).getAttribute('href')).toBe('/w/1/knowledge')
   expect(screen.queryByRole('button', { name: 'Plan a project' })).toBeNull()
 })
 

@@ -445,15 +445,15 @@ test('the lock appears once a file is marked and goes once it is cleared', async
   await waitFor(() => expect(screen.queryByRole('img', { name: 'Hidden from agents' })).toBeNull())
 })
 
-test('a private file offers copy to a shared space, while whiteboards do not', async () => {
+test('a private file offers copy to a team space, while whiteboards do not', async () => {
   setUp({}, [doc(`${personalRoot}/notes.md`), doc(`${personalRoot}/drawing.whiteboard.json`)])
   await screen.findByText('notes.md')
   fireEvent.click(screen.getByRole('button', { name: 'Actions for notes.md' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy to shared space' }))
-  expect(await screen.findByRole('dialog', { name: 'Copy to shared space' })).toBeTruthy()
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy to team space' }))
+  expect(await screen.findByRole('dialog', { name: 'Copy to team space' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   fireEvent.click(screen.getByRole('button', { name: 'Actions for drawing.whiteboard.json' }))
-  expect(screen.queryByRole('menuitem', { name: 'Copy to shared space' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Copy to team space' })).toBeNull()
 })
 
 test('My Files keeps uploads personal even when writable team spaces exist', async () => {

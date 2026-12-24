@@ -10,7 +10,7 @@
   "theme_color": "#fcfdfb",
   "shortcuts": [
     { "name": "New conversation", "name_localized": { "pt-BR": "Nova conversa" }, "url": "/new" },
-    { "name": "Library", "name_localized": { "pt-BR": "Biblioteca" }, "url": "/library" }
+    { "name": "Files & Docs", "name_localized": { "pt-BR": "Arquivos e documentos" }, "url": "/library" }
   ],
   "share_target": {
     "action": "/share-target",

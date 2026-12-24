@@ -80,10 +80,6 @@
     min-inline-size: 0;
   }
 
-  .events-reference > :not(.ui-field) {
-    margin-block-end: var(--space-2);
-  }
-
   .events-reference-field {
     font-family: var(--font-mono);
   }

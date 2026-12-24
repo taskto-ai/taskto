@@ -454,7 +454,7 @@ function NameDialog({
         </>
       }
     >
-      <form id={formId} onSubmit={submit}>
+      <form id={formId} className="desk-name-form" onSubmit={submit}>
         <Field label={t('desk.name')}>
           <Input
             value={value}

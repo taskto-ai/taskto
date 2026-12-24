@@ -722,7 +722,7 @@ test('a pending help card does not follow the browser to another place', () => {
   view.rerender(<HelpCard {...props} where={{ kind: 'server' }} />)
   expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
   expect(screen.getByText('Look at the browser where it runs, then press Done.')).toBeTruthy()
-  view.rerender(<HelpCard {...props} where={{ ...mac, id: 3, name: 'Desk' }} />)
+  view.rerender(<HelpCard {...props} where={{ ...mac, id: 3, name: 'Desktop' }} />)
   expect(screen.queryByText(/Desk/)).toBeNull()
   view.rerender(<HelpCard {...props} where={mac} />)
   expect(screen.getByText('Look at the browser window on Mac, then press Done.')).toBeTruthy()

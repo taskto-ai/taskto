@@ -82,7 +82,7 @@ test('an invite link creates the account and opens the workspace, without the to
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'New' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  const library = await screen.findByRole('link', { name: 'Open Library' })
+  const library = await screen.findByRole('link', { name: 'Open Files & Docs' })
   expect(sent(calls, 'POST', '/api/invites/accept')).toEqual([
     { token: 'fake-invite-token', name: 'New', password: 'fake-password-123' },
   ])
@@ -130,7 +130,7 @@ test('an invited person with an account signs in, then joins', async () => {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-456' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in and join' }))
-  const library = await screen.findByRole('link', { name: 'Open Library' })
+  const library = await screen.findByRole('link', { name: 'Open Files & Docs' })
   expect(sent(calls, 'POST', '/api/login')).toEqual([{ email: 'alice@example.com', password: 'fake-password-456' }])
   expect(sent(calls, 'POST', '/api/invites/accept').at(-1)).toEqual({ token: 'fake-invite-token' })
   expect(window.location.pathname).toBe('/w/7/home')
@@ -151,7 +151,7 @@ test('signed in, an invite joins the new workspace and goes to it', async () => 
   render(<App />)
   expect((await screen.findByText('owner@example.com')).tagName).toBe('STRONG')
   fireEvent.click(screen.getByRole('button', { name: 'Join the workspace' }))
-  const library = await screen.findByRole('link', { name: 'Open Library' })
+  const library = await screen.findByRole('link', { name: 'Open Files & Docs' })
   expect(sent(calls, 'POST', '/api/invites/accept')).toEqual([{ token: 'fake-invite-token' }])
   expect(window.location.pathname).toBe('/w/9/home')
   expect(library.getAttribute('href')).toBe('/w/9/knowledge')
@@ -205,7 +205,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
   ).toEqual([
     ['General', '/w/1/admin/general'],
     ['Members', '/w/1/admin/members'],
-    ['Shared spaces', '/w/1/admin/spaces'],
+    ['Team spaces', '/w/1/admin/spaces'],
     ['Audit log', '/w/1/admin/audit'],
     ['Routines', '/w/1/admin/routines'],
     ['Workspace export', '/w/1/admin/export'],
@@ -535,7 +535,7 @@ test('a used or expired reset link says so', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('ask a workspace admin for a new one')
 })
 
-test('admins create, rename and archive shared spaces, and manage who is in them', async () => {
+test('admins create, rename and archive team spaces, and manage who is in them', async () => {
   const team: Space = {
     id: 4,
     workspace_id: 1,
@@ -590,7 +590,7 @@ test('admins create, rename and archive shared spaces, and manage who is in them
     },
   })
   render(<SettingsPage me={me} workspace={admin} tab="spaces" />)
-  const list = await screen.findByRole('list', { name: 'Shared spaces' })
+  const list = await screen.findByRole('list', { name: 'Team spaces' })
   expect(within(list).queryByText('Private')).toBeNull()
   expect(within(list).getByText('You are not a member; you can still manage this space')).toBeTruthy()
 
@@ -638,7 +638,7 @@ test('admins create, rename and archive shared spaces, and manage who is in them
   await within(crew).findByRole('button', { name: 'Unarchive' })
   expect(sent(calls, 'PATCH', '/api/workspaces/1/spaces/4')).toEqual([{ name: 'Crew' }, { archived: true }])
   fireEvent.click(within(crew).getByRole('button', { name: 'Close' }))
-  expect(await within(await screen.findByRole('list', { name: 'Shared spaces' })).findByText('Archived')).toBeTruthy()
+  expect(await within(await screen.findByRole('list', { name: 'Team spaces' })).findByText('Archived')).toBeTruthy()
 
   fireEvent.change(screen.getByLabelText('Name of the new space'), { target: { value: 'Garden' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
@@ -931,7 +931,7 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
   })
   render(<SettingsPage me={me} workspace={admin} tab="search" />)
 
-  const mine = await screen.findByRole('region', { name: 'Mine' })
+  const mine = await screen.findByRole('region', { name: 'Personal' })
   await within(mine).findByText(/Off\./)
   for (const value of ['Team gateway', 'embed-model', 'https://llm.example.com/v1']) {
     expect(within(mine).getAllByText(value, { exact: false }).length).toBeGreaterThan(0)
@@ -944,7 +944,7 @@ test('consent shows the exact endpoint, names it back, and a changed endpoint mu
 
   current = { ...endpoint, base_url: 'https://elsewhere.example.com/v1' }
   fireEvent.click(within(mine).getByRole('button', { name: 'Turn on search by meaning…' }))
-  const ask = within(mine).getByRole('group', { name: 'Turn on search by meaning for Mine' })
+  const ask = within(mine).getByRole('group', { name: 'Turn on search by meaning for Personal' })
   expect(ask.textContent).toMatch(/to https:\/\/llm\.example\.com\/v1 for the model embed-model/)
   fireEvent.click(within(ask).getByRole('button', { name: 'Yes, send them there' }))
   expect((await within(mine).findByRole('alert')).textContent).toMatch(/has a new address: review it/)
@@ -993,7 +993,7 @@ test('consent given for an earlier endpoint says that sending stopped', async ()
     },
   })
   render(<SettingsPage me={me} workspace={member} tab="search" />)
-  const mine = await screen.findByRole('region', { name: 'Mine' })
+  const mine = await screen.findByRole('region', { name: 'Personal' })
   expect((await within(mine).findByText(/Paused\./)).parentElement?.textContent).toMatch(/nothing is sent until/i)
   expect(screen.queryByRole('form', { name: 'Search by meaning' })).toBeNull()
 })
@@ -1405,7 +1405,7 @@ test('the data tab starts the export with a POST, then goes to the address it an
 test('the data tab says plainly that a moved app and the conversations come with what is in them', () => {
   fakeFetch({})
   render(<SettingsPage me={me} workspace={member} tab="data" />)
-  expect(screen.getByText(/moved there from a shared space/)).toBeTruthy()
+  expect(screen.getByText(/moved there from a team space/)).toBeTruthy()
   expect(screen.getByText(/teammates’ too/)).toBeTruthy()
   expect(screen.getByText(/shared documents the agent read for you/)).toBeTruthy()
 })

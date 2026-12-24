@@ -6,7 +6,7 @@ for (const viewport of [
   { width: 390, height: 844 },
 ]) {
   scenario(
-    `My files and Library have separate navigation at ${viewport.width}px`,
+    `My files opens from Files & Docs and keeps its own files at ${viewport.width}px`,
     async (s) => {
       const { page, context } = s
       await setUp(s)
@@ -21,15 +21,19 @@ for (const viewport of [
         if (viewport.width < 500) await page.getByRole('button', { name: 'Open the menu' }).click()
         await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).click()
       }
-      await open('My files')
+      await open('Files & Docs')
+      await page
+        .getByRole('navigation', { name: 'My files and connected sources' })
+        .getByRole('link', { name: 'My files' })
+        .click()
       await page.getByRole('heading', { name: 'My files' }).waitFor()
       await page.getByRole('button', { name: 'Chat uploads', exact: true }).click()
       await page.getByRole('button', { name: '2026-12-06', exact: true }).click()
       await page.getByRole('link', { name: 'budget.md' }).waitFor()
       assert.equal(await page.getByRole('link', { name: 'wiki.md' }).count(), 0)
 
-      await open('Library')
-      await page.getByRole('heading', { name: 'Library', exact: true }).waitFor()
+      await open('Files & Docs')
+      await page.getByRole('heading', { name: 'Files & Docs', exact: true }).waitFor()
       await page.getByRole('button', { name: /^wiki\.md/ }).waitFor()
       assert.equal(await page.getByRole('button', { name: /^attachments/ }).count(), 0)
 
@@ -132,7 +136,7 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
 })
 
 scenario(
-  'on a phone Back from a recent document focuses the shared space overview',
+  'on a phone Back from a recent document focuses the team space overview',
   async (s) => {
     const { page, context } = s
     await setUp(s)

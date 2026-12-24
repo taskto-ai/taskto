@@ -22,16 +22,7 @@ scenario(
     const links = tree.split('\n').filter((line) => /^\s*- link\b/.test(line))
     assert.ok(links.length >= 8, `the sections, the inbox, Settings and the pin: ${tree}`)
     for (const line of links) assert.match(line, /- link "[^"]+"/, `a link with no name: ${line}`)
-    for (const name of [
-      'Home',
-      'Conversations',
-      'Library',
-      'My files',
-      'Boards',
-      'Apps',
-      'Notifications',
-      'Settings',
-    ]) {
+    for (const name of ['Home', 'Conversations', 'Files & Docs', 'Boards', 'Apps', 'Notifications', 'Settings']) {
       assert.equal(await nav.getByRole('link', { name, exact: true }).count(), 1, name)
     }
     const pin = nav.getByRole('region', { name: 'Pinned apps' }).getByRole('link')
@@ -73,16 +64,7 @@ scenario(
     const names = await nav
       .locator('.ui-shell-link-label')
       .evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().width > 1).map((el) => el.textContent.trim()))
-    for (const name of [
-      'Home',
-      'Conversations',
-      'Library',
-      'My files',
-      'Boards',
-      'Apps',
-      'Notifications',
-      'Settings',
-    ]) {
+    for (const name of ['Home', 'Conversations', 'Files & Docs', 'Boards', 'Apps', 'Notifications', 'Settings']) {
       assert.ok(names.includes(name), `${name} is readable: ${names}`)
     }
     const pin = await nav.getByRole('region', { name: 'Pinned apps' }).locator('.ui-shell-link-label').textContent()
@@ -498,7 +480,7 @@ scenario('at 390px Tab and Shift+Tab stay in the open Tabs list, never reaching 
   assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
 })
 
-scenario('at 390px dismissing the desk tip with the keyboard keeps the focus in the open Tabs list', async (s) => {
+scenario('at 390px dismissing the desktop tip with the keyboard keeps the focus in the open Tabs list', async (s) => {
   const { page, context } = s
   await setUp(s)
   await saveDesk(context)
@@ -513,7 +495,7 @@ scenario('at 390px dismissing the desk tip with the keyboard keeps the focus in 
   assert.equal(await list.getByText(/Shift-click/).count(), 0, 'the list does not offer a shortcut it cannot run')
   const inside = () =>
     page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null && document.hasFocus())
-  const dismiss = list.getByRole('button', { name: 'Dismiss desk tip' })
+  const dismiss = list.getByRole('button', { name: 'Dismiss desktop tip' })
   await dismiss.focus()
   await page.keyboard.press('Enter')
   await dismiss.waitFor({ state: 'detached' })
@@ -589,7 +571,7 @@ scenario(
     const list = page.getByRole('dialog', { name: 'Tabs' })
     await list.waitFor()
     assert.equal(await list.getByRole('button', { name: 'Close Boards' }).count(), 0)
-    await list.getByRole('button', { name: 'Close Library' }).click()
+    await list.getByRole('button', { name: 'Close Files & Docs' }).click()
     assert.equal(await list.getByRole('button', { name: /^Close / }).count(), 0)
     let saved
     for (let i = 0; i < 40; i++) {

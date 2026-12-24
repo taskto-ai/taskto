@@ -123,7 +123,7 @@ test('a refusal is shown translated and the dialog stays open with the password 
   fireEvent.click(confirm)
   expect(
     await within(dialog).findByText(
-      'A legal hold covers this shared space, so it can’t be deleted while the hold is in force.',
+      'A legal hold covers this team space, so it can’t be deleted while the hold is in force.',
     ),
   ).toBeTruthy()
   expect((within(dialog).getByLabelText(/Your password/) as HTMLInputElement).value).toBe('')
@@ -197,7 +197,7 @@ test('a refused cancel after the purge started is shown translated', async () =>
   fireEvent.change(within(dialog).getByLabelText(/Your password/), { target: { value: 'secret' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel deletion' }))
   expect(
-    await within(dialog).findByText('The purge of this shared space has started, so the deletion can’t be cancelled.'),
+    await within(dialog).findByText('The purge of this team space has started, so the deletion can’t be cancelled.'),
   ).toBeTruthy()
 })
 

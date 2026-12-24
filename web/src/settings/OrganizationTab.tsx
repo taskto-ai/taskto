@@ -18,7 +18,6 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { Table } from '../ui/Table'
 import { OrganizationDefaults } from './OrganizationDefaults'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 
@@ -105,30 +104,17 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
         <>
           <Section title={t('settings.organization.workspacesTitle')} help={t('settings.organization.workspacesHelp')}>
             <Panel>
-              <Table
-                caption={t('settings.organization.workspacesCaption')}
-                rows={data.workspaces}
-                rowKey={(w: OrganizationWorkspace) => w.id}
-                columns={[
-                  {
-                    key: 'name',
-                    header: t('settings.organization.workspace'),
-                    rowHeader: true,
-                    cell: (w) => w.name,
-                  },
-                  {
-                    key: 'state',
-                    header: t('settings.organization.state'),
-                    cell: (w) => (
+              <Rows label={t('settings.organization.workspacesCaption')}>
+                {data.workspaces.map((w: OrganizationWorkspace) => (
+                  <Row
+                    key={w.id}
+                    title={w.name}
+                    detail={
                       <Badge tone={w.in_organization ? 'success' : 'neutral'} dot>
                         {t(w.in_organization ? 'settings.organization.member' : 'settings.organization.notMember')}
                       </Badge>
-                    ),
-                  },
-                  {
-                    key: 'action',
-                    header: '',
-                    cell: (w) => (
+                    }
+                    actions={
                       <Button
                         variant="ghost"
                         size="sm"
@@ -141,10 +127,10 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
                       >
                         {t(w.in_organization ? 'settings.organization.remove' : 'settings.organization.add')}
                       </Button>
-                    ),
-                  },
-                ]}
-              />
+                    }
+                  />
+                ))}
+              </Rows>
             </Panel>
           </Section>
           {data.defaults && (
@@ -156,7 +142,7 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
             />
           )}
           <Section title={t('settings.organization.adminsTitle')} help={t('settings.organization.adminsHelp')}>
-            <div className="settings-panel-body">
+            <Panel padded className="settings-panel-body">
               <form
                 className="settings-form"
                 onSubmit={(e) => {
@@ -177,49 +163,45 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
                   <Button type="submit" variant="primary" loading={action.busy}>
                     {t('settings.organization.grant')}
                   </Button>
+                  {!mineIsAdmin && (
+                    <Button disabled={action.busy} onClick={() => grant(email)}>
+                      {t('settings.organization.grantMe')}
+                    </Button>
+                  )}
                 </div>
               </form>
-              {!mineIsAdmin && (
-                <div className="settings-actions">
-                  <Button disabled={action.busy} onClick={() => grant(email)}>
-                    {t('settings.organization.grantMe')}
-                  </Button>
-                </div>
-              )}
               {data.admins.length === 0 && <p className="settings-muted">{t('settings.organization.noAdmins')}</p>}
               {data.admins.length > 0 && (
-                <Panel>
-                  <Rows label={t('settings.organization.adminsList')}>
-                    {data.admins.map((a) => (
-                      <Row
-                        key={a.user_id}
-                        leading={<Avatar name={a.name} size="sm" decorative />}
-                        title={a.name}
-                        detail={
-                          <Details
-                            items={[a.email, t('settings.organization.granted', { date: f.date(a.granted_at) })]}
-                          />
-                        }
-                        actions={
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={t('common.labelFor', {
-                              label: t('settings.organization.removeAdmin'),
-                              name: a.name,
-                            })}
-                            disabled={action.busy}
-                            onClick={() => withdraw(a)}
-                          >
-                            {t('settings.organization.removeAdmin')}
-                          </Button>
-                        }
-                      />
-                    ))}
-                  </Rows>
-                </Panel>
+                <Rows label={t('settings.organization.adminsList')}>
+                  {data.admins.map((a) => (
+                    <Row
+                      key={a.user_id}
+                      leading={<Avatar name={a.name} size="sm" decorative />}
+                      title={a.name}
+                      detail={
+                        <Details
+                          items={[a.email, t('settings.organization.granted', { date: f.date(a.granted_at) })]}
+                        />
+                      }
+                      actions={
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t('common.labelFor', {
+                            label: t('settings.organization.removeAdmin'),
+                            name: a.name,
+                          })}
+                          disabled={action.busy}
+                          onClick={() => withdraw(a)}
+                        >
+                          {t('settings.organization.removeAdmin')}
+                        </Button>
+                      }
+                    />
+                  ))}
+                </Rows>
               )}
-            </div>
+            </Panel>
           </Section>
         </>
       )}

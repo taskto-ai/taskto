@@ -9,12 +9,12 @@
     },
     "areaDescriptions": {
       "settings": "Your account and preferences in this workspace.",
-      "admin": "Members, shared spaces and features for this workspace.",
+      "admin": "Members, team spaces and features for this workspace.",
       "server": "Server-wide sign-in, email, limits, updates and backups."
     },
     "sections": {
       "conversations": "Conversations",
-      "knowledge": "Library",
+      "knowledge": "Files & Docs",
       "boards": "Boards",
       "apps": "Apps",
       "settings": "Settings",

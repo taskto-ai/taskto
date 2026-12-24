@@ -51,9 +51,9 @@
       "list": "Os efeitos do app",
       "result": {
         "card": "Cartão {id}: abrir os quadros",
-        "document": "{path}: abrir na Biblioteca",
+        "document": "{path}: abrir em Arquivos e documentos",
         "board": "Abrir os quadros",
-        "documentRoute": "Abrir na Biblioteca"
+        "documentRoute": "Abrir em Arquivos e documentos"
       },
       "preview": {
         "title": "Só uma prévia: fica nesta prévia, não é salvo",

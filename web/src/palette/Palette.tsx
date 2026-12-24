@@ -56,6 +56,7 @@ const ACTION_ICON: Record<string, IconName> = {
   goHome: 'home',
   goConversations: 'conversations',
   goKnowledge: 'knowledge',
+  goFiles: 'folder',
   goBoards: 'boards',
   goApps: 'apps',
   goInbox: 'bell',

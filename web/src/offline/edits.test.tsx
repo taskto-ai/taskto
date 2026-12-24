@@ -1605,9 +1605,13 @@ test('an overlay based on one revision is never stamped over a download at anoth
   expect(itemsOf(rev3, [noop])).toEqual([{ id: 1, _revision: 3, description: 'Tea', amount: 20 }])
   expect(itemsOf(rev1, [noop])).toEqual([{ id: 1, description: 'Coffee', amount: 9 }])
   const acked = (revision: number) =>
-    ({ ...queued, state: 'synced', ack: { id: 1, _revision: revision, description: 'Mine', amount: 9 } }) as OutboxItem
+    ({
+      ...queued,
+      state: 'synced',
+      ack: { id: 1, _revision: revision, description: 'Personal', amount: 9 },
+    }) as OutboxItem
   expect(itemsOf(rev3, [acked(2)])).toEqual([{ id: 1, _revision: 3, description: 'Tea', amount: 20 }])
-  expect(itemsOf(rev3, [acked(4)])).toEqual([{ id: 1, _revision: 4, description: 'Mine', amount: 9 }])
+  expect(itemsOf(rev3, [acked(4)])).toEqual([{ id: 1, _revision: 4, description: 'Personal', amount: 9 }])
 })
 
 test('an enqueue looks at every item of the record in its transaction: any that may be on the server blocks it, and any deletion refuses it', async () => {

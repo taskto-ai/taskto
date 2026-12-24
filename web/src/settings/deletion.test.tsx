@@ -109,7 +109,7 @@ test('the export copy lists what an export holds', () => {
   const en = readLocale('en') as {
     settings: { delete: { exportScope: string } }
   }
-  for (const word of ['desk layouts', 'personal skills', 'photos are listed, not included']) {
+  for (const word of ['desktop layouts', 'personal skills', 'photos are listed, not included']) {
     expect(en.settings.delete.exportScope).toContain(word)
   }
 })

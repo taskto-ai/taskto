@@ -94,7 +94,7 @@ for (const [label, viewport, contextOptions] of [
   ['desktop', { width: 1280, height: 900 }, {}],
 ]) {
   scenario(
-    `the heading the Library focuses after a search draws no focus ring (${label})`,
+    `the heading Files & Docs focuses after a search draws no focus ring (${label})`,
     async (s) => {
       const { page, context } = s
       await setUp(s)

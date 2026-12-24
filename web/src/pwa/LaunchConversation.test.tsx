@@ -180,7 +180,7 @@ test('removing the shared link leaves an empty draft and sends nothing', async (
   expect(writes(calls)).toEqual([])
 })
 
-test('a shared space cannot substitute for My files', async () => {
+test('a team space cannot substitute for My files', async () => {
   const { calls } = setup([spaces[0]])
   await screen.findByText(link)
   fireEvent.click(send())

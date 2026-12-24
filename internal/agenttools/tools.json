@@ -19,7 +19,7 @@
   },
   {
     "name": "list_spaces",
-    "description": "List the spaces of the knowledge base and boards the user can read: their private space and the shared spaces they belong to, with whether they may write each.",
+    "description": "List the spaces of the knowledge base and boards the user can read: their private space (the app calls it Personal) and the shared spaces they belong to (the app calls them team spaces), with whether they may write each. The app calls the knowledge base Files & Docs.",
     "read_only": true,
     "class": "read",
     "input_schema": {

@@ -48,7 +48,7 @@ async function frame() {
   return area
 }
 
-test('files dropped on the Library are uploaded to the space, and the list is read again', async () => {
+test('files dropped on Files & Docs are uploaded to the space, and the list is read again', async () => {
   const calls = library('write', {
     [`PUT ${S}/docs/a.pdf`]: { status: 201, body: {} },
     [`PUT ${S}/docs/b.png`]: { status: 201, body: {} },
@@ -261,7 +261,7 @@ test('a drop prunes hidden, dependency and unsafe entries before reading and nam
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([`${S}/docs/work/ok.txt`])
 })
 
-test('declining a folder in a shared space writes nothing', async () => {
+test('declining a folder in a team space writes nothing', async () => {
   const calls = library('write')
   render(<KnowledgePage workspace={1} />)
   fireEvent.drop(await frame(), entries(folderEntry('project', [fileEntry('plan.md')])))

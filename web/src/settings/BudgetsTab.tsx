@@ -97,7 +97,7 @@ function MyBudget({ workspace }: { workspace: number }) {
       {m === undefined && !mine.error && <Loading lines={3} />}
       {m && (
         <>
-          <Panel plain>
+          <Panel plain className="settings-panel-body">
             <Facts
               items={[
                 {

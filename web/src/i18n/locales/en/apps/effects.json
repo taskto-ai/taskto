@@ -50,9 +50,9 @@
       "list": "The app’s effects",
       "result": {
         "card": "Card {id}: open the boards",
-        "document": "{path}: open in the Library",
+        "document": "{path}: open in Files & Docs",
         "board": "Open the boards",
-        "documentRoute": "Open in the Library"
+        "documentRoute": "Open in Files & Docs"
       },
       "preview": {
         "title": "Preview only: kept in this preview, not saved",

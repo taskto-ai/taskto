@@ -1237,7 +1237,7 @@ test('an item added while a pass runs is sent by it, not left queued', async () 
 
 test('a tab that finds another one sending looks again soon, and sends its item once the lock is free', async () => {
   const store = await openStore()
-  await queue(store, { description: 'Mine', amount: '1' })
+  await queue(store, { description: 'Personal', amount: '1' })
   const calls = fakeFetch({ [`POST ${base}/actions`]: { body: [] } })
   let held = true
   Object.defineProperty(navigator, 'locks', {

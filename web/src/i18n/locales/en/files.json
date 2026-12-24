@@ -1,11 +1,12 @@
 {
   "files": {
     "modified": "Modified {date}",
-    "library": "Library",
+    "library": "Files & Docs",
+    "places": "My files and connected sources",
     "personal": "Personal",
-    "teamSpaces": "Shared spaces",
+    "teamSpaces": "Team spaces",
     "connectedSources": "Connected sources",
-    "noTeamSpaces": "No shared spaces available.",
+    "noTeamSpaces": "No team spaces available.",
     "noSources": "No connected sources yet. Ask a workspace admin to set one up for a space you can read.",
     "sourceUnavailable": "This source is no longer available.",
     "mine": {

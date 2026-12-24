@@ -67,50 +67,45 @@ scenario(
   },
 )
 
-scenario(
-  'agent policy: an admin denies a shared space, an agent is refused there, and the space says so',
-  async (s) => {
-    const { page, context } = s
-    await setUp(s)
-    const { token } = await api(context, 'POST', '/api/workspaces/1/tokens', { name: 'space check' })
-    const made = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Finance' })
-    const write = { space_id: made.id, path: 'note.md', content: 'hello' }
-    const spaceBox = () =>
-      page
-        .getByRole('group', { name: 'Shared spaces the agent may not use' })
-        .getByRole('checkbox', { name: 'Finance' })
+scenario('agent policy: an admin denies a team space, an agent is refused there, and the space says so', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { token } = await api(context, 'POST', '/api/workspaces/1/tokens', { name: 'space check' })
+  const made = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Finance' })
+  const write = { space_id: made.id, path: 'note.md', content: 'hello' }
+  const spaceBox = () =>
+    page.getByRole('group', { name: 'Team spaces the agent may not use' }).getByRole('checkbox', { name: 'Finance' })
 
-    assert.doesNotMatch(await callTool(context, token, 'write_doc', write), /agent_space_denied/)
+  assert.doesNotMatch(await callTool(context, token, 'write_doc', write), /agent_space_denied/)
 
-    await page.goto('/w/1/admin/agent-policy')
-    await page.getByRole('heading', { name: 'Agent policy', level: 1 }).waitFor()
-    await spaceBox().waitFor()
-    assert.equal(await spaceBox().isChecked(), false)
-    await spaceBox().check()
-    await page.getByRole('button', { name: 'Save the limits' }).click()
-    await page.getByRole('region', { name: 'Notifications' }).getByText('The limits were saved.').waitFor()
+  await page.goto('/w/1/admin/agent-policy')
+  await page.getByRole('heading', { name: 'Agent policy', level: 1 }).waitFor()
+  await spaceBox().waitFor()
+  assert.equal(await spaceBox().isChecked(), false)
+  await spaceBox().check()
+  await page.getByRole('button', { name: 'Save the limits' }).click()
+  await page.getByRole('region', { name: 'Notifications' }).getByText('The limits were saved.').waitFor()
 
-    await page.reload()
-    await page.getByRole('heading', { name: 'Agent policy', level: 1 }).waitFor()
-    await spaceBox().waitFor()
-    assert.equal(await spaceBox().isChecked(), true)
+  await page.reload()
+  await page.getByRole('heading', { name: 'Agent policy', level: 1 }).waitFor()
+  await spaceBox().waitFor()
+  assert.equal(await spaceBox().isChecked(), true)
 
-    assert.match(await callTool(context, token, 'write_doc', write), /agent_space_denied/)
+  assert.match(await callTool(context, token, 'write_doc', write), /agent_space_denied/)
 
-    await page.goto('/w/1/admin/spaces')
-    await page.getByRole('button', { name: 'Manage Finance' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Finance' })
-    await dialog.getByText('Agents may not use this space.').waitFor()
-    await dialog.getByRole('link', { name: 'See the agent policy' }).click()
-    await page.waitForURL('**/w/1/admin/agent-policy')
-    await spaceBox().waitFor()
+  await page.goto('/w/1/admin/spaces')
+  await page.getByRole('button', { name: 'Manage Finance' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Finance' })
+  await dialog.getByText('Agents may not use this space.').waitFor()
+  await dialog.getByRole('link', { name: 'See the agent policy' }).click()
+  await page.waitForURL('**/w/1/admin/agent-policy')
+  await spaceBox().waitFor()
 
-    await spaceBox().uncheck()
-    await page.getByRole('button', { name: 'Save the limits' }).click()
-    await page.getByRole('region', { name: 'Notifications' }).getByText('The limits were saved.').waitFor()
-    assert.doesNotMatch(await callTool(context, token, 'write_doc', write), /agent_space_denied/)
-  },
-)
+  await spaceBox().uncheck()
+  await page.getByRole('button', { name: 'Save the limits' }).click()
+  await page.getByRole('region', { name: 'Notifications' }).getByText('The limits were saved.').waitFor()
+  assert.doesNotMatch(await callTool(context, token, 'write_doc', write), /agent_space_denied/)
+})
 
 scenario('agent policy: a member has neither screen and the API refuses them', async (s) => {
   const { context, browser } = s

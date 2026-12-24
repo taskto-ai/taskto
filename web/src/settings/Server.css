@@ -289,11 +289,18 @@
   }
 
   .server-providers {
+    min-inline-size: 0;
+    margin-block-start: var(--space-3);
+  }
+
+  .server-providers-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
-    min-inline-size: 0;
-    margin-block-start: var(--space-3);
+  }
+
+  .server-providers-body > :is(a, .ui-button, .ui-badge) {
+    justify-self: start;
   }
 
   .server-providers-head {

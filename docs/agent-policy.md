@@ -526,7 +526,7 @@ be read, the call is refused (nothing is allowed on a guess).
   `Admit` does, so a list does not ask once per space. A denied space is never ranked, counted,
   paged to or reported as pending work, and the reply says nothing of it. A call that left out
   at least one space the person reads is counted as one `space_denied`, never one per space;
-  a call that left nothing out counts nothing. A person's private space ("Mine") is never
+  a call that left nothing out counts nothing. A person's private space ("Personal") is never
   left out. A policy that can't be read, or a service built with none, refuses the call (`500`)
   and lists nothing. The web app's own search and space lists don't ask the policy: it limits
   agents only. `search_conversations` (the owner's own conversations), `list_members` without a

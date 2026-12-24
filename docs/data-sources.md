@@ -171,7 +171,7 @@ the container's own limit.
   outside services, if it has any.
 - **The queue.** **Workspace admin → App requests** has a switch between outside services and data
   sources. It opens on **Data sources** when only that queue has waiting requests. Each request shows
-  the app, the space (shown as **Mine** for a personal space), who asked and when, and the contract
+  the app, the space (shown as **Personal** for a personal space), who asked and when, and the contract
   in words. Expand **Details of the exact contract** to see what the approval covers. An admin can
   approve a request, confirm turning it down, or revoke an existing approval. If a request no longer
   has the required state, the tab explains what happened and reloads the list.

@@ -15,9 +15,8 @@
 
   .organization-defaults-row {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-12) * 4), 1fr));
-    align-items: start;
-    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
     padding-block-end: var(--space-4);
     border-block-end: var(--line-thin) solid var(--color-border);
   }
@@ -28,8 +27,9 @@
   }
 
   .organization-defaults-facts {
-    display: grid;
-    gap: var(--space-2);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
     margin: 0;
     font: var(--type-small);
   }

@@ -9,8 +9,6 @@
       "workspacesTitle": "Workspaces",
       "workspacesHelp": "Adding or removing a workspace changes nobody’s access to anything in it.",
       "workspacesCaption": "Workspaces and whether they are in the organization",
-      "workspace": "Workspace",
-      "state": "In the organization",
       "member": "In the organization",
       "notMember": "Not in the organization",
       "add": "Add",

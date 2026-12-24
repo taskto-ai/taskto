@@ -169,7 +169,7 @@
       "terminal": {
         "action": "Terminal",
         "title": "Terminal em {name}",
-        "help": "Com isto você abre um terminal neste computador a partir da sua mesa. Ele é só seu: o agente não pode abrir, ler nem digitar nele. Ele funciona quando está ativado nos dois lugares.",
+        "help": "Com isto você abre um terminal neste computador a partir do seu desktop. Ele é só seu: o agente não pode abrir, ler nem digitar nele. Ele funciona quando está ativado nos dois lugares.",
         "atComputer": "No computador",
         "inSettings": "No taskto.ai",
         "atComputerHelp": "Isto só muda no próprio {name}, com o comando abaixo. Esta página mostra e não consegue mudar.",

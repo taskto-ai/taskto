@@ -80,10 +80,10 @@ test('admins read the log: actions translated, names, dates in their format, and
   })
   render(<SettingsPage me={me} workspace={admin} tab="audit" />)
   await screen.findByRole('table', { name: 'Audit log' })
-  expect(log().getByText('Shared space made')).toBeTruthy()
+  expect(log().getByText('Team space made')).toBeTruthy()
   expect(log().getByText('Member removed')).toBeTruthy()
   expect(screen.getAllByText('By Owner').length).toBe(2)
-  expect(screen.getByText('Shared space: Team')).toBeTruthy()
+  expect(screen.getByText('Team space: Team')).toBeTruthy()
   expect(screen.getByText('Member number 9')).toBeTruthy()
   expect(screen.getByText('Role')).toBeTruthy()
   expect(log().getByText('Member')).toBeTruthy()
@@ -198,7 +198,7 @@ test('filters go to the server, and older events are asked for with the cursor',
   render(<SettingsPage me={me} workspace={admin} tab="audit" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Show older events' }))
   expect(await log().findByText('Invite created')).toBeTruthy()
-  expect(log().getByText('Shared space made')).toBeTruthy()
+  expect(log().getByText('Team space made')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Show older events' })).toBeNull()
 
   await screen.findByRole('option', { name: 'Bea' })
@@ -313,9 +313,9 @@ test('the tab and the events are in the admin language', async () => {
   render(<SettingsPage me={me} workspace={admin} tab="audit" />)
   await screen.findByRole('table', { name: 'Registro de auditoria' })
   expect(
-    within(screen.getByRole('table', { name: 'Registro de auditoria' })).getByText('Espaço compartilhado criado'),
+    within(screen.getByRole('table', { name: 'Registro de auditoria' })).getByText('Espaço de equipe criado'),
   ).toBeTruthy()
-  expect(screen.getByText('Espaço compartilhado: Team')).toBeTruthy()
+  expect(screen.getByText('Espaço de equipe: Team')).toBeTruthy()
   expect(
     within(screen.getByRole('navigation', { name: 'Admin do espaço de trabalho' })).getByText('Auditoria'),
   ).toBeTruthy()

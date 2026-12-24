@@ -503,11 +503,11 @@ test('a stale change is shown, and redone over the current card only when asked'
 
   Object.assign(cards.find((c) => c.id === 1) as TestCard, { title: 'Newer title', version: 9 })
   fireEvent.click(within(view).getByRole('button', { name: 'Edit' }))
-  fireEvent.change(within(view).getByLabelText('Card title'), { target: { value: 'Mine' } })
+  fireEvent.change(within(view).getByLabelText('Card title'), { target: { value: 'Personal' } })
   fireEvent.click(within(view).getByRole('button', { name: 'Save' }))
   fireEvent.click(await within(view).findByRole('button', { name: 'Load their version' }))
   await screen.findByRole('region', { name: 'Newer title' })
-  expect(sent('PATCH', `${C}/1`)).toEqual([{ version: 6, title: 'Mine', body: 'Some **notes**' }])
+  expect(sent('PATCH', `${C}/1`)).toEqual([{ version: 6, title: 'Personal', body: 'Some **notes**' }])
 })
 
 test('creates a team board and shows it', async () => {
@@ -607,7 +607,7 @@ test('the document picker lists the board’s space, narrows by what is typed, a
   expect(asked.map((c) => c.path.split('?')[0])).toEqual(['/api/workspaces/1/spaces/3/docs'])
 })
 
-test('the linked documents are links to the document in the Library', async () => {
+test('the linked documents are links to the document in Files & Docs', async () => {
   server('write')
   render(<BoardsPage workspace={1} />)
   const view = await openCard('Write the post')
@@ -1449,7 +1449,7 @@ test('the board shows its shape while its cards load', async () => {
   expect(container.querySelector('[aria-busy="true"]')).toBeNull()
 })
 
-test('a shared space with no boards offers a writer to create one, and a viewer nothing', async () => {
+test('a team space with no boards offers a writer to create one, and a viewer nothing', async () => {
   server('write')
   const answered = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>

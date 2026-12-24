@@ -47,7 +47,7 @@
       },
       "uploadScan": {
         "title": "Verificação de segredos nos envios",
-        "help": "Procura chaves privadas e chaves de API conhecidas em textos e arquivos pequenos salvos na biblioteca, em documentos que o agente escreve e em anexos de conversas. Cada arquivo é verificado ao ser salvo e o que for encontrado nunca é guardado: só o tipo e a linha são informados. Fotos de apps, arquivos grandes, áudio, vídeo e quadros brancos não são verificados.",
+        "help": "Procura chaves privadas e chaves de API conhecidas em textos e arquivos pequenos salvos em Arquivos e documentos, em documentos que o agente escreve e em anexos de conversas. Cada arquivo é verificado ao ser salvo e o que for encontrado nunca é guardado: só o tipo e a linha são informados. Fotos de apps, arquivos grandes, áudio, vídeo e quadros brancos não são verificados.",
         "label": "Quando um arquivo tem algo que parece um segredo",
         "off": "Não fazer nada",
         "warn": "Salvar e avisar a pessoa",

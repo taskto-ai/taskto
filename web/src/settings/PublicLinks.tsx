@@ -15,7 +15,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
 import { toast } from '../ui/Toast'
-import { Alert, Loading, Section, useAction } from './parts'
+import { Alert, FormActions, Loading, Section, useAction } from './parts'
 
 export function PublicLinksPanel({ workspace, operator = false }: { workspace: number; operator?: boolean }) {
   const t = useT()
@@ -119,7 +119,7 @@ function FormCap({
     }
   }
   return (
-    <form onSubmit={save} noValidate>
+    <form className="settings-form" onSubmit={save} noValidate>
       <Alert error={action.error} />
       <Field
         label={t('settings.general.publicLinks.formCap')}
@@ -136,14 +136,16 @@ function FormCap({
           onChange={(e) => setDraft(e.target.value)}
         />
       </Field>
-      <Button
-        type="submit"
-        disabled={!valid || shut || value === saved}
-        title={value === saved ? t('settings.general.noChanges') : undefined}
-      >
-        {t('settings.general.publicLinks.formCapSave')}
-      </Button>
-      {value === saved && <p className="settings-muted">{t('settings.general.noChanges')}</p>}
+      <FormActions>
+        <Button
+          type="submit"
+          disabled={!valid || shut || value === saved}
+          title={value === saved ? t('settings.general.noChanges') : undefined}
+        >
+          {t('settings.general.publicLinks.formCapSave')}
+        </Button>
+        {value === saved && <span className="settings-muted">{t('settings.general.noChanges')}</span>}
+      </FormActions>
     </form>
   )
 }

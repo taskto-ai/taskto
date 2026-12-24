@@ -14,7 +14,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { draftKey, writeDraft } from '../uiState'
-import { Alert, Loading, useAction } from './parts'
+import { Alert, FormActions, Loading, useAction } from './parts'
 import { SkillMentions } from './SkillMentions'
 
 export function FolderSkills({ workspace, spaces }: { workspace: number; spaces: Space[] }) {
@@ -70,9 +70,11 @@ export function FolderSkills({ workspace, spaces }: { workspace: number; spaces:
               }}
             />
           </Field>
-          <Button disabled={!id || action.busy} onClick={() => setScan({ id, prefix })}>
-            {t('settings.skills.folder.scan')}
-          </Button>
+          <FormActions>
+            <Button disabled={!id || action.busy} onClick={() => setScan({ id, prefix })}>
+              {t('settings.skills.folder.scan')}
+            </Button>
+          </FormActions>
           {scan && (
             <Results workspace={workspace} scan={scan} action={action} onChanged={() => setRevision((n) => n + 1)} />
           )}

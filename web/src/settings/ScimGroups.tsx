@@ -106,7 +106,7 @@ function GroupCard({
       level={3}
       actions={<Badge>{t('settings.members.groups.people', { count: group.members })}</Badge>}
     >
-      <Panel className="settings-panel-body">
+      <Panel padded className="settings-panel-body">
         <Field
           label={t('settings.members.groups.roleOf', { name: group.name })}
           hint={t('settings.members.groups.roleHelp')}

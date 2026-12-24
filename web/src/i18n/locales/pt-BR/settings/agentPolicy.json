@@ -65,9 +65,9 @@
         "cleared": "A lista de {name} foi removida."
       },
       "spaces": {
-        "legend": "Espaços compartilhados que o agente não pode usar",
-        "hint": "Marque um espaço compartilhado para impedir que qualquer agente deste espaço de trabalho o leia ou o altere. As pessoas mantêm o próprio acesso a ele.",
-        "none": "Ainda não há espaços compartilhados."
+        "legend": "Espaços de equipe que o agente não pode usar",
+        "hint": "Marque um espaço de equipe para impedir que qualquer agente deste espaço de trabalho o leia ou o altere. As pessoas mantêm o próprio acesso a ele.",
+        "none": "Ainda não há espaços de equipe."
       }
     }
   }

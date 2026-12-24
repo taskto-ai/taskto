@@ -94,7 +94,9 @@ function BoardField({
         <option value="">{t('apps.templates.chooseBoard')}</option>
         {(choices ?? []).map((c) => (
           <option key={`${c.space.id}:${c.board.id}`} value={`${c.space.id}:${c.board.id}`}>
-            {t('apps.templates.boardIn', { board: c.board.name, space: spaceLabel(c.space) })}
+            {c.space.kind === 'private'
+              ? c.board.name
+              : t('apps.templates.boardIn', { board: c.board.name, space: spaceLabel(c.space) })}
           </option>
         ))}
       </Select>

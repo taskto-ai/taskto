@@ -60,7 +60,7 @@ test('an admin can reach space settings and a writer can open snapshot publishin
   expect(within(dialog).getByText(/even if they cannot access this space/)).toBeTruthy()
 })
 
-test('a private document offers the existing copy to shared space action', () => {
+test('a private document offers the existing copy to team space action', () => {
   const onCopyToShared = vi.fn()
   render(
     <ShareDialog
@@ -75,8 +75,8 @@ test('a private document offers the existing copy to shared space action', () =>
     />,
   )
   expect(screen.getByText(/Only you can open the current document/)).toBeTruthy()
-  expect(screen.getByText(/Members of the shared space can read the copy/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: /Copy to shared space/ }))
+  expect(screen.getByText(/Members of the team space can read the copy/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Copy to team space/ }))
   expect(onCopyToShared).toHaveBeenCalledOnce()
 })
 
@@ -121,7 +121,7 @@ test('a failed copy says so and offers nothing for a whiteboard or an unpublisha
   )
   fireEvent.click(screen.getByRole('button', { name: 'Copy document link' }))
   expect(await screen.findByRole('alert')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /Copy to shared space/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Copy to team space/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /Publish to a link/ })).toBeNull()
 })
 
@@ -138,8 +138,8 @@ test('each way to share says what it does in its own row', () => {
       onClose={() => {}}
     />,
   )
-  const row = screen.getByRole('button', { name: /Copy to shared space/ })
-  expect(row.closest('li')?.textContent).toMatch(/Members of the shared space can read the copy/)
+  const row = screen.getByRole('button', { name: /Copy to team space/ })
+  expect(row.closest('li')?.textContent).toMatch(/Members of the team space can read the copy/)
   expect(screen.getByRole('button', { name: /Publish to a link/ }).closest('li')?.textContent).toMatch(
     /Choose who can open it and when the copy updates/,
   )

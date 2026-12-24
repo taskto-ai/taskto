@@ -27,7 +27,7 @@ const space = (id: number, name: string, extra: object = {}) => ({
 })
 
 const spaces = {
-  spaces: [space(7, 'Design'), space(8, 'Legal'), space(9, 'Old'), { ...space(10, 'Mine'), kind: 'private' }].map(
+  spaces: [space(7, 'Design'), space(8, 'Legal'), space(9, 'Old'), { ...space(10, 'Personal'), kind: 'private' }].map(
     (s) => (s.id === 9 ? { ...s, archived_at: '2026-01-01T00:00:00.000Z' } : s),
   ),
 }
@@ -55,17 +55,17 @@ test('with no groups it says where they come from', async () => {
   expect(screen.getByText('When your identity provider sends its groups, they appear here.')).toBeTruthy()
 })
 
-test('a group shows its people, role and spaces, and offers only live shared spaces that are not mapped yet', async () => {
+test('a group shows its people, role and spaces, and offers only live team spaces that are not mapped yet', async () => {
   server([group({ role: 'member', spaces: [{ space_id: 7, name: 'Design', role: 'editor', archived: false }] })])
   render(<ScimGroupsPanel workspace={1} />)
   expect(await screen.findByRole('heading', { name: 'Engineering' })).toBeTruthy()
   expect(screen.getByText('3 people')).toBeTruthy()
   expect((screen.getByLabelText('Workspace role for Engineering') as HTMLSelectElement).value).toBe('member')
   expect((screen.getByLabelText('Role in Design for Engineering') as HTMLSelectElement).value).toBe('editor')
-  const choices = within(await screen.findByLabelText('Shared space for Engineering'))
+  const choices = within(await screen.findByLabelText('Team space for Engineering'))
     .getAllByRole('option')
     .map((o) => o.textContent)
-  expect(choices).toEqual(['Add a shared space…', 'Legal'])
+  expect(choices).toEqual(['Add a team space…', 'Legal'])
 })
 
 test('choosing admin asks first and then saves the role', async () => {
@@ -97,7 +97,7 @@ test('choosing no role removes the mapping', async () => {
 test('a space is added with a role, its role changed and removed', async () => {
   const calls = server([group({ spaces: [{ space_id: 7, name: 'Design', role: 'viewer', archived: false }] })])
   render(<ScimGroupsPanel workspace={1} />)
-  fireEvent.change(await screen.findByLabelText('Shared space for Engineering'), { target: { value: '8' } })
+  fireEvent.change(await screen.findByLabelText('Team space for Engineering'), { target: { value: '8' } })
   fireEvent.change(screen.getByLabelText('Role in the new space for Engineering'), { target: { value: 'editor' } })
   fireEvent.click(screen.getByRole('button', { name: 'Add the space to Engineering' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === `${BASE}/1/spaces/8`)).toBe(true))

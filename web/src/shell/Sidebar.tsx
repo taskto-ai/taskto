@@ -20,7 +20,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { liveWorkspaces, serverWorkspace } from './liveWorkspace'
 import { NavLink } from './NavLink'
 import type { StartWorkspace } from './NewWorkspace'
-import { BRAND, NAV, SECTION_ICON, SECTION_LABEL, SIDEBAR_ID } from './nav'
+import { BRAND, NAV, navSection, SECTION_ICON, SECTION_LABEL, SIDEBAR_ID } from './nav'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 export interface SidebarProps {
@@ -126,7 +126,7 @@ export function Sidebar({
           <NavLink
             key={n.section}
             href={routePath({ workspace: workspace.id, section: n.section })}
-            current={n.section === route.section}
+            current={n.section === navSection(route.section)}
             leading={<Icon name={n.icon} size={18} />}
             label={t(n.label)}
           />

@@ -25,7 +25,8 @@
     "actions": {
       "goHome": "Home",
       "goConversations": "Conversations",
-      "goKnowledge": "Library",
+      "goKnowledge": "Files & Docs",
+      "goFiles": "My files",
       "goBoards": "Boards",
       "goApps": "Apps",
       "goInbox": "Notifications",
@@ -40,7 +41,7 @@
       "settingsTokens": "Access tokens",
       "settingsSessions": "Sessions",
       "settingsMembers": "Members",
-      "settingsSpaces": "Shared spaces"
+      "settingsSpaces": "Team spaces"
     },
     "keywords": {
       "settings": "settings preferences",
@@ -54,7 +55,8 @@
       "email": "smtp public address url",
       "goHome": "home start",
       "goConversations": "conversations chat",
-      "goKnowledge": "library knowledge base documents files shared spaces",
+      "goKnowledge": "files docs library knowledge base documents files shared spaces team spaces",
+      "goFiles": "my files uploads chat uploads cloud drive",
       "goBoards": "boards cards",
       "goApps": "apps",
       "goInbox": "inbox notifications bell alerts",
@@ -72,7 +74,7 @@
       "settingsTokens": "tokens keys",
       "settingsSessions": "sessions devices browsers last used",
       "settingsMembers": "members people invites",
-      "settingsSpaces": "spaces shared"
+      "settingsSpaces": "spaces shared spaces"
     }
   }
 }

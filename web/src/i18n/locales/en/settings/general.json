@@ -47,7 +47,7 @@
       },
       "uploadScan": {
         "title": "Secret scanning of uploads",
-        "help": "Looks for private keys and well-known API keys in text and small files saved to the library, in documents the agent writes and in chat attachments. It checks each file as it is saved and never keeps what it finds: only the kind and the line are reported. App photos, large files, audio, video and whiteboards are not scanned.",
+        "help": "Looks for private keys and well-known API keys in text and small files saved to Files & Docs, in documents the agent writes and in chat attachments. It checks each file as it is saved and never keeps what it finds: only the kind and the line are reported. App photos, large files, audio, video and whiteboards are not scanned.",
         "label": "When a file holds what looks like a secret",
         "off": "Do nothing",
         "warn": "Save it and warn the person",

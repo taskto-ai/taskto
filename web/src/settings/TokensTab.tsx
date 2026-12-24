@@ -17,7 +17,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { AssistantGrant, type Grant, restricted } from './AssistantGrant'
-import { Alert, CopyButton, CopyField, day, Loading, SettingsTab, useAction } from './parts'
+import { Alert, CopyButton, CopyField, day, FormActions, Loading, SettingsTab, useAction } from './parts'
 
 type Made = TokenCreated
 
@@ -126,14 +126,16 @@ export function TokensTab({
       help={t('settings.help.tokens', { workspace: workspaceName })}
       actions={!empty && createButton}
     >
-      <Panel className="settings-panel-body">
+      <Panel padded className="settings-panel-body">
         <Heading level={3} size="subsection">
           {t('settings.tokens.assistants')}
         </Heading>
         <p className="settings-muted">{t('settings.tokens.consent')}</p>
-        <Button disabled={held} onClick={() => setCreating('assistant')}>
-          {t('settings.tokens.connectAssistant')}
-        </Button>
+        <FormActions>
+          <Button disabled={held} onClick={() => setCreating('assistant')}>
+            {t('settings.tokens.connectAssistant')}
+          </Button>
+        </FormActions>
       </Panel>
       {editing && (
         <EditAssistant

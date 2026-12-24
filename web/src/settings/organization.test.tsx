@@ -60,7 +60,7 @@ test('a server with no organization offers to create one and sends the name', as
   })
   fireEvent.change(await screen.findByLabelText(/Organization name/), { target: { value: 'Acme' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create organization' }))
-  expect(await screen.findByRole('table', { name: 'Workspaces and whether they are in the organization' })).toBeTruthy()
+  expect(await screen.findByRole('list', { name: 'Workspaces and whether they are in the organization' })).toBeTruthy()
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Acme' })
 })
 
@@ -76,9 +76,9 @@ test('the operator adds a workspace, and removes one only after confirming', asy
       return { status: 204 }
     },
   })
-  const table = await screen.findByRole('table', { name: 'Workspaces and whether they are in the organization' })
-  expect(within(table).getByText('Not in the organization')).toBeTruthy()
-  fireEvent.click(within(table).getByRole('button', { name: 'Add Finance' }))
+  const list = await screen.findByRole('list', { name: 'Workspaces and whether they are in the organization' })
+  expect(within(list).getByText('Not in the organization')).toBeTruthy()
+  fireEvent.click(within(list).getByRole('button', { name: 'Add Finance' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   fireEvent.click(await screen.findByRole('button', { name: 'Remove Finance' }))
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
@@ -131,6 +131,6 @@ test('a refused request shows its translated error', async () => {
 test('the page is in Brazilian Portuguese too', async () => {
   setPreferences({ user: 'pt-BR' })
   show(made)
-  expect(await screen.findByRole('table', { name: 'Espaços de trabalho e se estão na organização' })).toBeTruthy()
+  expect(await screen.findByRole('list', { name: 'Espaços de trabalho e se estão na organização' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Tornar-me pessoa administradora da organização' })).toBeTruthy()
 })

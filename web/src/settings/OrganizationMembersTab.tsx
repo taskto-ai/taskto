@@ -15,6 +15,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
+import { Email } from '../ui/Email'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -228,7 +229,9 @@ function WorkspaceMembers({ workspace, name, me }: { workspace: number; name: st
                           {m.id === me && <Badge>{t('settings.members.youBadge')}</Badge>}
                           {m.disabled && <Badge tone="warning">{t('settings.members.disabled')}</Badge>}
                         </span>
-                        <span className="settings-muted">{m.email}</span>
+                        <span className="settings-muted">
+                          <Email address={m.email} />
+                        </span>
                         <span className="settings-muted">{f.date(m.joined_at)}</span>
                       </span>
                     </span>
@@ -257,17 +260,15 @@ function WorkspaceMembers({ workspace, name, me }: { workspace: number; name: st
                   header: t('settings.actionsColumn'),
                   hiddenHeader: true,
                   cell: (m) => (
-                    <span className="settings-cell-end">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={t('common.labelFor', { label: t('settings.members.removeConfirm'), name: m.name })}
-                        disabled={action.busy}
-                        onClick={() => askRemove(m)}
-                      >
-                        {t('settings.members.removeConfirm')}
-                      </Button>
-                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t('common.labelFor', { label: t('settings.members.removeConfirm'), name: m.name })}
+                      disabled={action.busy}
+                      onClick={() => askRemove(m)}
+                    >
+                      {t('settings.members.removeConfirm')}
+                    </Button>
                   ),
                 },
               ]}

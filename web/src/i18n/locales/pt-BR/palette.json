@@ -25,7 +25,8 @@
     "actions": {
       "goHome": "Início",
       "goConversations": "Conversas",
-      "goKnowledge": "Biblioteca",
+      "goKnowledge": "Arquivos e documentos",
+      "goFiles": "Meus arquivos",
       "goBoards": "Quadros",
       "goApps": "Apps",
       "goInbox": "Notificações",
@@ -40,7 +41,7 @@
       "settingsTokens": "Tokens de acesso",
       "settingsSessions": "Sessões",
       "settingsMembers": "Membros",
-      "settingsSpaces": "Espaços compartilhados"
+      "settingsSpaces": "Espaços de equipe"
     },
     "keywords": {
       "settings": "configurações preferências",
@@ -54,7 +55,8 @@
       "email": "smtp endereço público url",
       "goHome": "início inicio começar",
       "goConversations": "conversas chat",
-      "goKnowledge": "biblioteca base de conhecimento documentos arquivos espaços compartilhados",
+      "goKnowledge": "arquivos documentos biblioteca base de conhecimento espaços compartilhados espaços de equipe",
+      "goFiles": "meus arquivos envios das conversas nuvem drive",
       "goBoards": "quadros cartões",
       "goApps": "apps aplicativos",
       "goInbox": "caixa de entrada notificações sino alertas",

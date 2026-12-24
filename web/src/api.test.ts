@@ -42,14 +42,14 @@ test("an invalid desk layout says its reason in the user's language, and an unkn
   const refused = (reason: string) =>
     new ApiError(400, 'invalid desk layout', { error: 'invalid desk layout', code: 'desk_invalid', params: { reason } })
   expect(errorText(refused('too_many_tabs'))).toBe(
-    'This desk layout can’t be saved: it has more than 20 tabs in a group or 60 in all.',
+    'This desktop layout can’t be saved: it has more than 20 tabs in a group or 60 in all.',
   )
   expect(errorText(refused('invalid_path'))).toBe(
-    'This desk layout can’t be saved: a tab’s address isn’t a page of this workspace.',
+    'This desktop layout can’t be saved: a tab’s address isn’t a page of this workspace.',
   )
-  expect(errorText(refused('from_a_newer_server'))).toBe('This desk layout can’t be saved: from_a_newer_server.')
+  expect(errorText(refused('from_a_newer_server'))).toBe('This desktop layout can’t be saved: from_a_newer_server.')
   await setPreferences({ user: 'pt-BR' })
-  expect(errorText(refused('too_large'))).toBe('Não foi possível salvar este layout da mesa: é maior que 32 KiB.')
+  expect(errorText(refused('too_large'))).toBe('Não foi possível salvar este layout do desktop: é maior que 32 KiB.')
 })
 
 test('unknown codes and unexpected exceptions never expose raw messages', async () => {

@@ -104,7 +104,7 @@ test('deleting the account offers the all-workspaces download, the list of what 
   fireEvent.click(await screen.findByRole('button', { name: 'Delete my account…' }))
   await screen.findByText(/download your data from every workspace you belong to in one step/)
   const section = screen.getByRole('heading', { name: 'Delete your account' }).closest('section') as HTMLElement
-  expect(section.textContent).toContain('Your desk layouts and your own skills in each workspace.')
+  expect(section.textContent).toContain('Your desktop layouts and your own skills in each workspace.')
   expect(section.textContent).not.toContain('Download once for each workspace')
   screen.getByRole('button', { name: 'Download data from Home (this workspace)' })
   screen.getByText(/The download of all workspaces has its own limit/)
@@ -195,7 +195,7 @@ test('the copy names the content classes and never promises a complete backup', 
       settings: { data: { all: Record<string, string> } }
     }
   const en = read('en').settings.data.all
-  for (const word of ['documents', 'board', 'conversations', 'desk layouts', 'skills', 'apps']) {
+  for (const word of ['documents', 'board', 'conversations', 'desktop layouts', 'skills', 'apps']) {
     expect(Object.values(en).join(' ')).toContain(word)
   }
   expect(en.never).toContain('not a complete backup')

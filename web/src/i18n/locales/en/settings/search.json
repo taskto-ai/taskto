@@ -39,7 +39,7 @@
       "consentOn": "Search by meaning: on",
       "consentPaused": "Search by meaning: paused",
       "consentOff": "Search by meaning: off",
-      "myFiles": "Mine",
+      "myFiles": "Personal",
       "changeTitle": "Change the search service?",
       "changeConfirm": "Stored data for search by meaning will be deleted across the workspace. Search by meaning stops in each space until its owner or an editor agrees to the new service.",
       "turnOffTitle": "Turn off search by meaning?",

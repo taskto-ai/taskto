@@ -98,7 +98,7 @@ test('a request is listed by app, space, requester and date, and a personal spac
   const rows = within(await screen.findByRole('list', { name: 'Requests' })).getAllByRole('listitem')
   expect(rows[0].textContent).toContain('each person’s storage use and quota, Shop floor, asked by Alice')
   expect(within(rows[0]).getByText('Waiting for an admin')).toBeTruthy()
-  expect(rows[1].textContent).toContain('Mine')
+  expect(rows[1].textContent).toContain('Personal')
   expect(rows[1].textContent).not.toContain(', Alice,')
 })
 

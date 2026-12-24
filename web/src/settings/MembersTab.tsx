@@ -19,6 +19,7 @@ import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
+import { Email } from '../ui/Email'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
@@ -258,7 +259,9 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                             m.disabled && <Badge tone="warning">{t('settings.members.disabled')}</Badge>
                           )}
                         </span>
-                        <span className="settings-muted">{m.email}</span>
+                        <span className="settings-muted">
+                          <Email address={m.email} />
+                        </span>
                       </span>
                     </span>
                   ),
@@ -288,34 +291,32 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                   hiddenHeader: true,
                   cell: (m) =>
                     m.id !== me && (
-                      <span className="settings-cell-end">
-                        <MoreMenu label={t('settings.moreFor', { name: m.name })}>
-                          {passwordLogin && (
-                            <MenuItem icon="edit" onSelect={() => askReset(m)} disabled={action.busy}>
-                              {t('settings.members.resetLink')}
-                            </MenuItem>
-                          )}
-                          {!m.deletion_at &&
-                            (m.disabled ? (
-                              <MenuItem icon="check" onSelect={() => setDisabled(m, false)} disabled={action.busy}>
-                                {t('settings.members.enable')}
-                              </MenuItem>
-                            ) : (
-                              <MenuItem icon="block" onSelect={() => askDisable(m)} disabled={action.busy}>
-                                {t('settings.members.disable')}
-                              </MenuItem>
-                            ))}
-                          {m.two_factor && (
-                            <MenuItem onSelect={() => askClearTwoFactor(m)} disabled={action.busy}>
-                              {t('settings.members.clearTwoFactor')}
-                            </MenuItem>
-                          )}
-                          <MenuSeparator />
-                          <MenuItem tone="danger" onSelect={() => askRemove(m)} disabled={action.busy}>
-                            {t('settings.members.remove')}
+                      <MoreMenu label={t('settings.moreFor', { name: m.name })}>
+                        {passwordLogin && (
+                          <MenuItem icon="edit" onSelect={() => askReset(m)} disabled={action.busy}>
+                            {t('settings.members.resetLink')}
                           </MenuItem>
-                        </MoreMenu>
-                      </span>
+                        )}
+                        {!m.deletion_at &&
+                          (m.disabled ? (
+                            <MenuItem icon="check" onSelect={() => setDisabled(m, false)} disabled={action.busy}>
+                              {t('settings.members.enable')}
+                            </MenuItem>
+                          ) : (
+                            <MenuItem icon="block" onSelect={() => askDisable(m)} disabled={action.busy}>
+                              {t('settings.members.disable')}
+                            </MenuItem>
+                          ))}
+                        {m.two_factor && (
+                          <MenuItem onSelect={() => askClearTwoFactor(m)} disabled={action.busy}>
+                            {t('settings.members.clearTwoFactor')}
+                          </MenuItem>
+                        )}
+                        <MenuSeparator />
+                        <MenuItem tone="danger" onSelect={() => askRemove(m)} disabled={action.busy}>
+                          {t('settings.members.remove')}
+                        </MenuItem>
+                      </MoreMenu>
                     ),
                 },
               ]}

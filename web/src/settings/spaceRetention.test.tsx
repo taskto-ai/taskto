@@ -435,7 +435,7 @@ test('a space that was replaced under its number closes the dialog with that err
   fireEvent.click(confirm)
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(await screen.findByText(/This isn’t the shared space you meant/)).toBeTruthy()
+  expect(await screen.findByText(/This isn’t the team space you meant/)).toBeTruthy()
   expect(calls.filter((c) => c.method === 'GET' && c.path === URL)).toHaveLength(1)
 })
 

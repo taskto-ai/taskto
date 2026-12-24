@@ -43,7 +43,7 @@ func folderContents(ctx context.Context, r *repo, sp access.Space, name string) 
 			return hiddenWrite(path, "")
 		}
 		if IsPersonalFile(sp, path) != personal {
-			return fmt.Errorf("%w: folder crosses the Library and My files boundary", ErrInvalid)
+			return fmt.Errorf("%w: folder crosses the Files & Docs and My files boundary", ErrInvalid)
 		}
 		_, ptr, err := r.describe(path, entry.Hash)
 		if err != nil {

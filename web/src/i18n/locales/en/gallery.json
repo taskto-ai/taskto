@@ -125,7 +125,7 @@
       "headerPath": "A path above the title, and several actions",
       "headerLong": "A long title wraps, with its actions",
       "appsTitle": "Apps",
-      "appsHelp": "Screens the agent builds for you. An app in a shared space belongs to its members.",
+      "appsHelp": "Screens the agent builds for you. An app in a team space belongs to its members.",
       "newApp": "New app",
       "private": "Private",
       "boards": "Boards",

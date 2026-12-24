@@ -50,7 +50,7 @@ scenario(
   { viewport: viewports[0], touch: true },
 )
 
-scenario('Library constrains prose and lets a document table use the pane', async (s) => {
+scenario('Files & Docs constrains prose and lets a document table use the pane', async (s) => {
   const { page, context } = s
   await setUp(s)
   const { id } = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Research' })
@@ -100,7 +100,7 @@ scenario('Library constrains prose and lets a document table use the pane', asyn
 })
 
 scenario(
-  'a Library draft and its text selection survive a desk pane becoming narrow',
+  'a draft in Files & Docs and its text selection survive a desk pane becoming narrow',
   async (s) => {
     const { page, context } = s
     await setUp(s)

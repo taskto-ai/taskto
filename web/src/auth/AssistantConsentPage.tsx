@@ -64,7 +64,7 @@ export function AssistantConsentPage({ me }: { me: Me }) {
         <Notice tone="danger">{preview.error || t('settings.tokens.invalidRequest')}</Notice>
       )}
       {preview.data && selected && (
-        <Panel className="settings-panel-body">
+        <Panel padded className="settings-panel-body">
           <div className="settings-form">
             <Notice tone="warning" title={preview.data.name}>
               <strong dir="ltr">{preview.data.host}</strong>
@@ -102,12 +102,14 @@ export function AssistantConsentPage({ me }: { me: Me }) {
               fixedHost
             />
             {error && <Notice tone="danger">{error}</Notice>}
-            <Button variant="primary" disabled={busy} onClick={() => void decide(true)}>
-              {t('settings.tokens.allowReads')}
-            </Button>
-            <Button disabled={busy} onClick={() => void decide(false)}>
-              {t('common.cancel')}
-            </Button>
+            <div className="settings-actions">
+              <Button variant="primary" disabled={busy} onClick={() => void decide(true)}>
+                {t('settings.tokens.allowReads')}
+              </Button>
+              <Button disabled={busy} onClick={() => void decide(false)}>
+                {t('common.cancel')}
+              </Button>
+            </div>
           </div>
         </Panel>
       )}

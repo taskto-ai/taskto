@@ -9,8 +9,6 @@
       "workspacesTitle": "Espaços de trabalho",
       "workspacesHelp": "Adicionar ou remover um espaço de trabalho não muda o acesso de ninguém ao que há nele.",
       "workspacesCaption": "Espaços de trabalho e se estão na organização",
-      "workspace": "Espaço de trabalho",
-      "state": "Na organização",
       "member": "Na organização",
       "notMember": "Fora da organização",
       "add": "Adicionar",

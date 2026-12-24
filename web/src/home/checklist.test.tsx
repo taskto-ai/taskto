@@ -70,7 +70,7 @@ test('an admin sees the required steps first and the optional ones under their o
   expect(titles(required)).toEqual([
     'Invite your team',
     'Connect an AI service',
-    'Create a shared space',
+    'Create a team space',
     'Install an app template',
   ])
   expect(titles(optional)).toEqual(['Start from a starter pack', 'Set up email', 'Set up backups'])
@@ -116,7 +116,7 @@ test('the provider step opens workspace admin', async () => {
 test('a member never sees the checklist or asks for it', async () => {
   const calls = fakeFetch({ 'GET /api/workspaces/1/home': { body: emptyHome } })
   render(<Shell me={member} onLogout={() => {}} />)
-  await screen.findByText('Start with your Library')
+  await screen.findByText('Start with Files & Docs')
   expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull()
   expect(calls.some((c) => c.path.includes('/checklist'))).toBe(false)
 })
@@ -391,7 +391,7 @@ test('a refused change is said, in words the person can read', async () => {
   })
   render(<Shell me={admin} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
-  fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Create a shared space' }))
+  fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Create a team space' }))
   const alert = await within(panel).findByRole('alert')
   expect(alert.textContent).not.toBe('')
   expect(alert.textContent).not.toContain('admin_only')
@@ -467,7 +467,7 @@ test('skipping the last step moves the keyboard to the page and says the list is
   })
   render(<Shell me={admin} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
-  const skip = within(panel).getByRole('button', { name: 'Skip: Create a shared space' })
+  const skip = within(panel).getByRole('button', { name: 'Skip: Create a team space' })
   skip.focus()
   fireEvent.click(skip)
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull())

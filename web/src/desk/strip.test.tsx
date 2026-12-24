@@ -158,11 +158,13 @@ test('creating, renaming and deleting a desk stay in the menu while it has one t
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Acme' }))
   await waitFor(() => expect(within(slot()).getByRole('button', { name: /^Desk/ }).textContent).toContain('Acme'))
   fireEvent.click(slotButton())
-  expect(screen.getByRole('menuitem', { name: 'New empty desk' }).hasAttribute('disabled')).toBe(false)
-  expect(screen.getByRole('menuitem', { name: 'Save this layout as a new desk' }).hasAttribute('disabled')).toBe(false)
-  expect(screen.getByRole('menuitem', { name: 'Rename this desk' }).hasAttribute('disabled')).toBe(false)
-  expect(screen.getByRole('menuitem', { name: 'Delete this desk' }).hasAttribute('disabled')).toBe(false)
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Rename this desk' }))
+  expect(screen.getByRole('menuitem', { name: 'New empty desktop' }).hasAttribute('disabled')).toBe(false)
+  expect(screen.getByRole('menuitem', { name: 'Save this layout as a new desktop' }).hasAttribute('disabled')).toBe(
+    false,
+  )
+  expect(screen.getByRole('menuitem', { name: 'Rename this desktop' }).hasAttribute('disabled')).toBe(false)
+  expect(screen.getByRole('menuitem', { name: 'Delete this desktop' }).hasAttribute('disabled')).toBe(false)
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Rename this desktop' }))
   expect(await screen.findByRole('dialog', { name: 'Rename Acme' })).toBeTruthy()
 })
 
@@ -176,9 +178,9 @@ test('the menu’s New tab shows the strip, and the menu’s split shows one in 
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { selected: true })))
 })
 
-const tip = () => screen.queryByRole('button', { name: 'Dismiss desk tip' })
+const tip = () => screen.queryByRole('button', { name: 'Dismiss desktop tip' })
 
-test('there is no desk tip with one tab, on a desk that already has two tabs, or on a split', async () => {
+test('there is no desktop tip with one tab, on a desk that already has two tabs, or on a split', async () => {
   await mount(one)
   expect(tip()).toBeNull()
   cleanup()
@@ -190,7 +192,7 @@ test('there is no desk tip with one tab, on a desk that already has two tabs, or
   expect(tip()).toBeNull()
 })
 
-test('the desk tip appears with the second tab, takes no focus, and closes with the keyboard', async () => {
+test('the desktop tip appears with the second tab, takes no focus, and closes with the keyboard', async () => {
   await mount(one)
   expect(tip()).toBeNull()
   fireEvent.click(slotButton())
@@ -208,7 +210,7 @@ test('the desk tip appears with the second tab, takes no focus, and closes with 
   expect(localStorage.getItem('taskto:desk-hint:1')).toBe('1')
 })
 
-test('the desk tip appears with the first split', async () => {
+test('the desktop tip appears with the first split', async () => {
   await mount(one)
   fireEvent.click(slotButton())
   fireEvent.click(screen.getByRole('menuitem', { name: 'Split to the side' }))
@@ -248,24 +250,24 @@ test('a closed tip does not come back with the next second tab', async () => {
 test('the desk menu explains desks at any time, with one tab and with two', async () => {
   await mount(one)
   fireEvent.click(slotButton())
-  expect(screen.getAllByText(/Desks are saved arrangements/).length).toBeGreaterThan(0)
+  expect(screen.getAllByText(/Desktops are saved arrangements/).length).toBeGreaterThan(0)
   cleanup()
   await mount(twoTabs)
   fireEvent.click(within(bar() as HTMLElement).getByRole('button', { name: /^Desk/ }))
-  expect(screen.getAllByText(/Desks are saved arrangements/).length).toBeGreaterThan(0)
+  expect(screen.getAllByText(/Desktops are saved arrangements/).length).toBeGreaterThan(0)
 })
 
 test('a dialog opened from the sidebar menu stays open and keeps its text when the strip appears', async () => {
   await mount(one)
   fireEvent.click(slotButton())
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Save this layout as a new desk' }))
-  const field = (await screen.findByRole('textbox', { name: 'Desk name' })) as HTMLInputElement
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Save this layout as a new desktop' }))
+  const field = (await screen.findByRole('textbox', { name: 'Desktop name' })) as HTMLInputElement
   fireEvent.change(field, { target: { value: 'Typed name' } })
   act(() => {
     openTabHandler()?.('/w/1/conversations', undefined)
   })
   await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2))
-  expect((screen.getByRole('textbox', { name: 'Desk name' }) as HTMLInputElement).value).toBe('Typed name')
+  expect((screen.getByRole('textbox', { name: 'Desktop name' }) as HTMLInputElement).value).toBe('Typed name')
 })
 
 test('the menu’s split opens a second pane and shows the strips', async () => {
@@ -290,7 +292,7 @@ test('opening a second tab shows the strip without moving the keyboard focus', a
 
 test('closing back to one tab hides the strip again and focuses the pane', async () => {
   await mount(twoTabs)
-  fireEvent.click(screen.getByRole('button', { name: 'Close Library' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Close Files & Docs' }))
   await waitFor(() => expect(screen.queryAllByRole('tab')).toHaveLength(0))
   expect(bar()).toBeNull()
   expect(slot().childElementCount).toBeGreaterThan(0)
@@ -314,7 +316,7 @@ test('maximizing and collapsing leave the same pages mounted and keep the comple
   paneAction(1, 'Collapse pane')
   expect(library.closest('[hidden]')).toBeTruthy()
   expect(screen.getAllByRole('tab')).toHaveLength(1)
-  fireEvent.click(screen.getByRole('button', { name: 'Expand Library' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Files & Docs' }))
   expect(screen.getByText('knowledge')).toBe(library)
   expect(screen.getAllByRole('tab')).toHaveLength(2)
   expect(localStorage.getItem('taskto:desk:1:1:view:0')).toBeNull()
@@ -332,14 +334,14 @@ test('a collapsed view returns only on the same device, user, workspace and desk
   paneAction(1, 'Collapse pane')
   cleanup()
   await mount(split)
-  expect(screen.getByRole('button', { name: 'Expand Library' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Expand Files & Docs' })).toBeTruthy()
 })
 
 test('the pane menu lists every tab and can open the browser as a route-only tab', async () => {
   const calls = await mount(twoTabs)
   fireEvent.click(screen.getByRole('button', { name: 'Pane actions and tabs' }))
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Library' }))
-  expect(screen.getByRole('tab', { name: 'Library' }).getAttribute('aria-selected')).toBe('true')
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Files & Docs' }))
+  expect(screen.getByRole('tab', { name: 'Files & Docs' }).getAttribute('aria-selected')).toBe('true')
   paneAction(0, 'Open the agent’s browser')
   await screen.findByRole('tab', { name: 'The agent’s browser' })
   expect(location.pathname).toBe('/w/1/conversations/browser')
@@ -366,5 +368,5 @@ test('the desk shortcut skips text controls and cycles in server order', async (
   await waitFor(() => expect(slotButton().textContent).toContain('Acme'))
   await act(async () => {})
   fireEvent.keyDown(document, { ...down, key: 'PageUp' })
-  await waitFor(() => expect(slotButton().textContent).toContain('Your main desk'))
+  await waitFor(() => expect(slotButton().textContent).toContain('Your main desktop'))
 })

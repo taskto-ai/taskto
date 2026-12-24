@@ -3,7 +3,7 @@
     "start": {
       "title": "Ask the agent, for example to:",
       "examples": "Things you can ask",
-      "findDocs": "Find something in your Library and summarise it",
+      "findDocs": "Find something in Files & Docs and summarise it",
       "addCard": "Add a card to a board",
       "buildApp": "Build a small app for you",
       "browse": "Look something up in the agent’s browser",

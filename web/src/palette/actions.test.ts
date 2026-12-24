@@ -119,14 +119,14 @@ test('settings and sidebar names and former names are searchable in both locales
   }
 })
 
-test('Library searches by its name and opens the landing page', () => {
+test('Files & Docs searches by its name and opens the landing page', () => {
   const action = paletteActions(me, member, 'home').find((item) => item.id === 'goKnowledge')
   expect(action).toBeDefined()
   if (!action) return
   expect(actionMatches(action, 'library', t)).toBe(true)
   const open = vi.fn()
   action.run({ workspace: 1, section: 'home', open, close: vi.fn(), setTheme: vi.fn() })
-  expect(open).toHaveBeenCalledWith('/w/1/files')
+  expect(open).toHaveBeenCalledWith('/w/1/knowledge')
 })
 
 test('former aliases still find their settings in both locales', async () => {

@@ -109,7 +109,7 @@ export function SignInProviders({
 
   return (
     <div ref={box} id={providersAnchor(scope)} className="server-providers">
-      <Panel plain>
+      <Panel plain className="server-providers-body">
         <div className="server-providers-head">
           <h3 className="server-providers-title">{t('settings.server.providers.title')}</h3>
           {pinned === '' && (

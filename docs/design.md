@@ -472,7 +472,7 @@ layout when the screen can share the same measure for its header, navigation and
   At 84rem it can expand to 1,328px with supporting sections or 1,848px with widgets.
   A checklist or a selected section can occupy the second column even without a model provider. A plain `Page`
   gives screens such as boards and document editors room for their own layout and scrolling.
-  When the Library editor has at least 1,120px it offers **Side by side** alongside **Write**
+  When the Files & Docs editor has at least 1,120px it offers **Side by side** alongside **Write**
   and **Preview**. Each side takes up to 760px. Narrowing the pane hides the live preview
   and leaves the same text area in place. Widening the pane restores the preview.
 
@@ -540,17 +540,30 @@ and composer have their own scroll arrangements.
   be picked up, opened or moved as a unit: a board card, an app in the list, a widget on Home. The
   sections of a page are a heading and space, so a form, a value or a block of text sits on the
   page's own background under its `Heading` (`<Panel plain>`, which draws no edge). A list of rows
-  or a table keeps one `Panel` with an edge around it, its rows told apart by hairlines. Never put
+  or a table keeps one `Panel` with an edge around it, its rows told apart by hairlines. That edge
+  has no padding, so rows and tables reach it; an `EmptyState` directly in it is inset by itself, and
+  the few panels that hold text or a form are `<Panel padded>` (rows at the end of one reach its edges
+  under a hairline). Never put
   a surface with an edge inside another: a `Panel` inside a framed `Panel` draws no edge (and
   says so in development), an app on its page has no frame of its own, and the tiles an app asks for
   (a stat, a chart) are plain inside a card of the app and inside a Home widget. The exceptions are
   a dialog's content, a board card in a column and the app's own cards on the page. A control
   (a field, a button) is not a surface in this sense.
 - **Lists** are `Rows` of `Row` (a title, a line of detail, a status badge, the actions) in a
-  `Panel`; a table of many columns is `Table`.
+  `Panel`; a table of many columns is `Table`, whose column with a `hiddenHeader` is the row's actions
+  and sits at the end of the row.
   A conversation's row keeps no standing button: its owner's Rename is the item of the row's menu
   ("More actions for <title>", the item named "Rename <title>"), so the title takes the width a
   button would; a row of a conversation shared with you has no menu.
+- **A settings form has one rhythm:** `--space-2` inside a field, `--space-4` between the parts of a
+  form or a padded panel, `--space-3` under a section's heading and between a field and the button
+  beside it, whose bottoms line up. A field takes no room for an error it doesn't have, and a button
+  keeps its own width.
+- **A button beside a field lines up with its input**, also when the field has a hint or an error under
+  it. On a phone the field then takes a line of its own and the button goes below it.
+- **On a phone a settings page says what it is for before its buttons**, a table of people leaves out
+  the avatars, and a list of a name, a state and one button is `Rows`, not a `Table`. An email address
+  is written with `Email`, which lets it break before its `@`.
 - **An open card** is a `Drawer` over its board, not modal: the board stays usable beside it. On a
   wide window the columns keep the width they have with the card closed and lie under it; the
   board's head (Add a card, the filters) stays clear of it; the columns' sideways scroll brings the
@@ -574,7 +587,7 @@ a rule with no test is kept by review. The words (names, wording, tone, the two 
 - **One short line of help per page at most.** What explains a first use is in the empty state, what
   explains a control is on the control, and what must stay long sits behind a disclosure: a
   conversation's Share dialog keeps its conditions behind "What they see", attaching a file adds one
-  short line to the message box, the Library's note about agents is the description of the "Hide
+  short line to the message box, the Files & Docs note about agents is the description of the "Hide
   from agents" item, and an app's schedules, offline use and history are in "About this app"
   ([the layout rule](#the-layout-rule), [About this app](#under-an-app-about-this-app)).
 - **Desktop does not show everything because there is room.** A header has one primary action, the
@@ -641,7 +654,7 @@ one **Try again** (`liveStates.test.tsx`, `web/src/conversations/turnFooter.test
 A dashed outline is a place to drop something ([the layout rule](#the-layout-rule)). Whatever is
 dragged shows where it will land: a board card's line between two cards, and a tab's drop zone on
 the desk, a mix of theme roles with a solid edge that is `danger` when the drop is refused and lets
-the page show through (`web/src/boards/dropCues.test.ts`). The Library accepts dropped files in a
+the page show through (`web/src/boards/dropCues.test.ts`). Files & Docs accepts dropped files in a
 space the person can write, with the dashed outline while a file is over it, and in a space they can
 only read shows no cue and says why on a drop (`web/src/knowledge/libraryDrop.test.tsx`). A drag is
 never the only way: the card's Move menu and the tab menus do the same with a keyboard or a touch.
@@ -727,7 +740,7 @@ The fonts' licence text and copyright lines go with the build, in `/assets/THIRD
 The frame around every page is led by the sidebar (`web/src/shell/`), with no top bar on a wide
 screen. From top to bottom: the logo; the workspace switcher (a menu: the current workspace with a
 square avatar, the person's workspaces, and "New workspace" when the server lets them); Search,
-with the command palette's shortcut; the sections (Home, Conversations, Boards, Apps, Library, My files), the current one marked; the inbox with
+with the command palette's shortcut; the sections (Home, Conversations, Boards, Apps, Files & Docs), the current one marked; the inbox with
 its unread count; the pinned apps, in a group of their own, each with a small avatar; then, at the
 foot, Settings, Workspace admin (for a workspace's admins) and Server admin (for an admin who
 runs the server), then the account (avatar, name and email), whose menu has "Your account", the theme, the language,
@@ -735,9 +748,12 @@ runs the server), then the account (avatar, name and email), whose menu has "You
 repeats the section's name over it, not even in the phone's bar: the page's own title is the one
 place the section's name appears, within its place.
 
-**Names of places.** Library is the section for documents, and Shared spaces are the team ones.
-**My files** is the sidebar's page of a person's own uploads and nothing else. A person's private
-space is labelled **Mine** where it is listed with other spaces (the Library's space selector and
+**Names of places.** **Files & Docs** is the section for documents, whiteboards and files, and
+**Team spaces** are the ones with members. A saved layout of tabs and panes is a **desktop**. The code,
+the API and the technical docs keep their own words for them: `knowledge`, `shared` space and `desk`.
+**My files** is the page of a person's own uploads and nothing else. It opens from Personal in Files &
+Docs, with the connected file sources, and marks Files & Docs as the current section. A person's private
+space is labelled **Personal** where it is listed with other spaces (the Files & Docs space selector and
 breadcrumbs, a board's place, the Apps page's group, settings and approval views) and is "your
 personal space" in a sentence; `web/src/i18n/libraryNames.test.ts` fails when an English string
 calls it My files outside a short list of the uploads page's own strings.
@@ -920,7 +936,7 @@ The dialog is a combobox: the field and a list of options grouped as Actions, Ap
 Documents, Cards, Records and Conversations. Arrow keys move through the options and wrap, Home and
 End go to the ends, Enter opens the choice, Shift+Enter opens it beside (the desk's next pane, when
 that opener is registered, and the same navigation otherwise; the footer hint names Shift+Enter only while the opener is registered), and Escape closes. The active option
-scrolls into view. A private space is matched here against the translated label "Mine", which the
+scrolls into view. A private space is matched here against the translated label "Personal", which the
 search itself does not know.
 
 With nothing typed, the list is the actions and the last five things opened from the palette on this
@@ -1315,7 +1331,7 @@ no agent or provider is run. The update and backup captures use synthetic API re
 host's status. Check `server-status-up-to-date` for “Backup succeeded” and
 `server-status-backup-stalled` for both a missed night and an out-of-date report. Once the page
 settles, each Server health capture scrolls just enough to show the backup status if needed.
-The Library landing and My files use the seeded personal and shared spaces. Real agent streaming,
+The Files & Docs landing and My files use the seeded personal and shared spaces. Real agent streaming,
 permission approvals, browser hand-over, actual updates, backup and restore still need their own
 live walkthroughs. The captures do not exercise those operations.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { api, owner, scenario, setUp } from '../support.mjs'
 
-scenario('legal holds: an admin holds a shared space, the space says so, and releasing it ends the note', async (s) => {
+scenario('legal holds: an admin holds a team space, the space says so, and releasing it ends the note', async (s) => {
   const { page, context } = s
   await setUp(s)
   const made = await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Finance' })
@@ -12,7 +12,7 @@ scenario('legal holds: an admin holds a shared space, the space says so, and rel
 
   await page.getByRole('button', { name: 'Place a hold' }).click()
   const placing = page.getByRole('dialog', { name: 'Place a legal hold' })
-  await placing.getByLabel(/^Shared space/).selectOption({ label: 'Finance' })
+  await placing.getByLabel(/^Team space/).selectOption({ label: 'Finance' })
   await placing.getByLabel('Label').fill('Case 12')
   await placing.getByLabel('Your password').fill(owner.password)
   await placing.getByRole('button', { name: 'Place hold' }).click()

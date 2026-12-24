@@ -462,7 +462,7 @@ describe('synthetic fixtures', () => {
     for (const name of ['empty-conversations', 'member-empty-conversations']) {
       expect(asked(name)).toContainEqual(composer)
     }
-    expect(asked('conversation').some((w) => w.text === 'List Library files')).toBe(true)
+    expect(asked('conversation').some((w) => w.text === 'List files in Files & Docs')).toBe(true)
   })
 
   it('answers the update status the way the server can: version tags, a fresh check', () => {

@@ -78,7 +78,7 @@ test('a request in a personal space says so without naming the space, and an emp
   fakeFetch({ ...waiting(approval({ space_kind: 'private', space_name: 'Alice' })) })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
   const row = within(await screen.findByRole('list', { name: 'Requests' })).getByRole('listitem')
-  expect(row.textContent).toContain('Mine')
+  expect(row.textContent).toContain('Personal')
   expect(row.textContent).not.toContain(', Alice,')
   cleanup()
   fakeFetch({ ...waiting() })

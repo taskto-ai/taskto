@@ -2,7 +2,7 @@ import type { Key } from '../i18n'
 import type { Section } from '../router'
 import type { IconName } from '../ui/Icon'
 
-export type NavSection = Exclude<Section, 'notifications' | 'settings' | 'admin' | 'server'>
+export type NavSection = Exclude<Section, 'files' | 'notifications' | 'settings' | 'admin' | 'server'>
 
 export const NAV: { section: NavSection; label: Key; icon: IconName }[] = [
   { section: 'home', label: 'shell.sections.home', icon: 'home' },
@@ -10,8 +10,9 @@ export const NAV: { section: NavSection; label: Key; icon: IconName }[] = [
   { section: 'boards', label: 'shell.sections.boards', icon: 'boards' },
   { section: 'apps', label: 'shell.sections.apps', icon: 'apps' },
   { section: 'knowledge', label: 'shell.sections.knowledge', icon: 'knowledge' },
-  { section: 'files', label: 'files.mine.title', icon: 'folder' },
 ]
+
+export const navSection = (section: Section): Section => (section === 'files' ? 'knowledge' : section)
 
 export const SECTION_LABEL: Record<Section, Key> = {
   home: 'shell.sections.home',
@@ -28,6 +29,7 @@ export const SECTION_LABEL: Record<Section, Key> = {
 
 export const SECTION_ICON: Record<Section, IconName> = {
   ...Object.fromEntries(NAV.map((n) => [n.section, n.icon])),
+  files: 'folder',
   settings: 'settings',
   admin: 'shield',
   server: 'server',

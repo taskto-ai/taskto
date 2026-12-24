@@ -962,7 +962,7 @@ test('Publish to a link is offered to a writer of a Markdown document, and opens
   await within(article).findByRole('button', { name: 'Edit' })
   fireEvent.click(within(article).getByRole('button', { name: 'Share' }))
   const share = screen.getByRole('dialog', { name: 'Share' })
-  expect(within(share).queryByRole('button', { name: 'Copy to shared space' })).toBeNull()
+  expect(within(share).queryByRole('button', { name: 'Copy to team space' })).toBeNull()
   fireEvent.click(within(share).getByRole('button', { name: 'Publish to a link' }))
   const dialog = await screen.findByRole('dialog', { name: 'Publish to a link' })
   expect(((await within(dialog).findByLabelText('Title of the page')) as HTMLInputElement).value).toBe('ideas')
@@ -979,7 +979,7 @@ test('sharing a private whiteboard offers the document link without a copy actio
   fireEvent.click(await within(article).findByRole('button', { name: 'Share' }))
   const share = screen.getByRole('dialog', { name: 'Share' })
   expect(within(share).getByRole('button', { name: 'Copy document link' })).toBeTruthy()
-  expect(within(share).queryByRole('button', { name: 'Copy to shared space' })).toBeNull()
+  expect(within(share).queryByRole('button', { name: 'Copy to team space' })).toBeNull()
 })
 
 test('a private document opens the copy dialog and the publish dialog from the rows of its Share dialog', async () => {
@@ -998,8 +998,8 @@ test('a private document opens the copy dialog and the publish dialog from the r
   const article = await screen.findByRole('article', { name: 'ideas.md' })
   fireEvent.click(await within(article).findByRole('button', { name: 'Share' }))
   const share = screen.getByRole('dialog', { name: 'Share' })
-  fireEvent.click(within(share).getByRole('button', { name: /Copy to shared space/ }))
-  expect(await screen.findByRole('dialog', { name: 'Copy to shared space' })).toBeTruthy()
+  fireEvent.click(within(share).getByRole('button', { name: /Copy to team space/ }))
+  expect(await screen.findByRole('dialog', { name: 'Copy to team space' })).toBeTruthy()
 })
 
 test('a private document opens the publish dialog from its row in the Share dialog', async () => {
