@@ -1018,7 +1018,9 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   sends its last change to that workspace and nothing to the new one.
 - **Room.** A pane is never narrower than its strip needs (one tab with its close button, 44 px each
   on a touch screen, and the strip's padding: the cell's `min-inline-size`), by the strip wrapping
-  its three buttons below the tabs and the panes' contents not widening their column. The panes sit
+  its three buttons below the tabs and the panes' contents not widening their column
+  (the page's panel and a terminal's screen, which xterm.js draws at a fixed pixel width, both have
+  `contain: inline-size`). The panes sit
   in one CSS grid (`gridOf`: its tracks are the edges of every split, the columns
   `minmax(min-content, <share>fr)`), which keeps a pane's room as nested splits did; six panes fit
   the narrowest wide screen.
