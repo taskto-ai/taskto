@@ -5,8 +5,9 @@ import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { IntegrationApproval, Me, Space, Workspace } from '../api'
+import { setPreferences } from '../i18n'
 import { type Call, fakeFetch } from '../test/fakes'
-import { approval, shop } from '../test/integrations'
+import { approval, mailbox, shop } from '../test/integrations'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -42,9 +43,10 @@ const waiting = (...items: ReturnType<typeof approval>[]) => ({
   [`GET ${queue}?status=requested`]: { body: { approvals: items, next_cursor: null } },
 })
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   vi.unstubAllGlobals()
+  await setPreferences({ user: null })
 })
 
 const sent = (calls: Call[], method: string, path: string) =>
@@ -151,6 +153,41 @@ test('approving names the integration, and its space is allowed with it when it 
     ).toBeGreaterThanOrEqual(2),
   )
 })
+
+test.each([
+  {
+    locale: 'en',
+    review: 'Review the request of Invoices',
+    field: 'Connect it to',
+    live: 'Shop (Live mode: real money)',
+  },
+  {
+    locale: 'pt-BR',
+    review: 'Revisar o pedido de Invoices',
+    field: 'Conectar a',
+    live: 'Shop (Modo real: dinheiro de verdade)',
+  },
+])(
+  'in $locale only a payment service is offered with its mode, never a mailbox',
+  async ({ locale, review, field, live }) => {
+    await setPreferences({ user: locale })
+    for (const [kind, name] of [
+      ['payments', live],
+      ['messages', 'Test mailbox'],
+    ]) {
+      fakeFetch({
+        ...waiting(approval({ kind })),
+        'GET /api/workspaces/1/integrations': { body: { integrations: [{ ...shop, mode: 'live' }, mailbox] } },
+      })
+      render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
+      fireEvent.click(await screen.findByRole('button', { name: review }))
+      const dialog = await screen.findByRole('dialog')
+      const select = (await within(dialog).findByLabelText(field, { exact: false })) as HTMLSelectElement
+      await waitFor(() => expect([...select.options].slice(1).map((o) => o.textContent)).toEqual([name]))
+      cleanup()
+    }
+  },
+)
 
 test('an integration already allowed in the space is approved without allowing it again', async () => {
   const calls = fakeFetch({
