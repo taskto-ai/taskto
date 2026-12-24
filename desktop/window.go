@@ -58,9 +58,10 @@ func (w *tasktoWindow) end() {
 type windowPolicy struct{ server string }
 
 func (p windowPolicy) stays(address string) bool {
-	if address == "about:blank" || address == "about:srcdoc" {
-		return true
-	}
+	return address == "about:blank" || address == "about:srcdoc" || p.replacesPage(address)
+}
+
+func (p windowPolicy) replacesPage(address string) bool {
 	return sameOrigin(p.server, strings.TrimPrefix(address, "blob:"))
 }
 

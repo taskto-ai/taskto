@@ -59,7 +59,7 @@ static void openOutside(NSURL *url) {
 
 - (WKWebView *)webView:(WKWebView *)view createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)action windowFeatures:(WKWindowFeatures *)features {
 	NSURL *url = action.request.URL;
-	if (stays(url)) [view loadRequest:[NSURLRequest requestWithURL:url]];
+	if (url && tasktoReplacesPage((char *)url.absoluteString.UTF8String)) [view loadRequest:[NSURLRequest requestWithURL:url]];
 	else openOutside(url);
 	return nil;
 }
@@ -121,7 +121,9 @@ void tasktoHost(const char *server, const char *title) {
 		host.window = [[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
 		host.window.releasedWhenClosed = NO;
 		host.window.title = [NSString stringWithUTF8String:title];
-		host.view = [[WKWebView alloc] initWithFrame:frame configuration:[WKWebViewConfiguration new]];
+		WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
+		configuration.preferences.javaScriptCanOpenWindowsAutomatically = NO;
+		host.view = [[WKWebView alloc] initWithFrame:frame configuration:configuration];
 		host.view.navigationDelegate = host;
 		host.view.UIDelegate = host;
 		host.window.contentView = host.view;

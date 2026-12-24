@@ -9,6 +9,7 @@ package main
 #include <webkit2/webkit2.h>
 
 extern int tasktoStays(char *uri);
+extern int tasktoReplacesPage(char *uri);
 extern int tasktoOutside(char *uri);
 
 static GtkWidget *taskto_window;
@@ -16,6 +17,17 @@ static GtkWidget *taskto_window;
 static void taskto_open_outside(WebKitNavigationAction *action, char *uri) {
 	if (webkit_navigation_action_is_user_gesture(action) && tasktoOutside(uri))
 		gtk_show_uri_on_window(GTK_WINDOW(taskto_window), uri, GDK_CURRENT_TIME, NULL);
+}
+
+static void taskto_open_new(WebKitWebView *view, WebKitNavigationAction *action) {
+	char *uri = (char *)webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
+	if (tasktoReplacesPage(uri)) webkit_web_view_load_uri(view, uri);
+	else taskto_open_outside(action, uri);
+}
+
+static GtkWidget *taskto_create(WebKitWebView *view, WebKitNavigationAction *action, gpointer data) {
+	taskto_open_new(view, action);
+	return NULL;
 }
 
 static gboolean taskto_decide(WebKitWebView *view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType type, gpointer data) {
@@ -28,12 +40,9 @@ static gboolean taskto_decide(WebKitWebView *view, WebKitPolicyDecision *decisio
 	}
 	WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
 	char *uri = (char *)webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
-	if (tasktoStays(uri)) {
-		if (type != WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) return FALSE;
-		webkit_web_view_load_uri(view, uri);
-	} else {
-		taskto_open_outside(action, uri);
-	}
+	if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) taskto_open_new(view, action);
+	else if (tasktoStays(uri)) return FALSE;
+	else taskto_open_outside(action, uri);
 	webkit_policy_decision_ignore(decision);
 	return TRUE;
 }
@@ -84,6 +93,7 @@ static int taskto_host(const char *server, const char *title, const char *data, 
 	WebKitWebView *view = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(context));
 	webkit_settings_set_enable_media_stream(webkit_web_view_get_settings(view), TRUE);
 	g_signal_connect(view, "decide-policy", G_CALLBACK(taskto_decide), NULL);
+	g_signal_connect(view, "create", G_CALLBACK(taskto_create), NULL);
 	g_signal_connect(view, "permission-request", G_CALLBACK(taskto_permission), NULL);
 	taskto_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_window_set_title(GTK_WINDOW(taskto_window), title);
@@ -108,6 +118,9 @@ var shown windowPolicy
 
 //export tasktoStays
 func tasktoStays(uri *C.char) C.int { return cBool(shown.stays(C.GoString(uri))) }
+
+//export tasktoReplacesPage
+func tasktoReplacesPage(uri *C.char) C.int { return cBool(shown.replacesPage(C.GoString(uri))) }
 
 //export tasktoOutside
 func tasktoOutside(uri *C.char) C.int { return cBool(opensOutside(C.GoString(uri))) }

@@ -160,7 +160,7 @@ func openHere(policy windowPolicy, load func(string)) func(*comArgs) {
 		if !ok {
 			return
 		}
-		if policy.stays(address) {
+		if policy.replacesPage(address) {
 			load(address)
 		} else if args.asked(newWindowAsked) {
 			openOutside(address)

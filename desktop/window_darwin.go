@@ -18,6 +18,9 @@ var shown windowPolicy
 //export tasktoStays
 func tasktoStays(uri *C.char) C.int { return cBool(shown.stays(C.GoString(uri))) }
 
+//export tasktoReplacesPage
+func tasktoReplacesPage(uri *C.char) C.int { return cBool(shown.replacesPage(C.GoString(uri))) }
+
 //export tasktoOutside
 func tasktoOutside(uri *C.char) C.int { return cBool(opensOutside(C.GoString(uri))) }
 

@@ -138,8 +138,10 @@ func (d *desktop) refresh() {
 	if d.state == nil {
 		return
 	}
-	state, _ := d.client.snapshot()
-	d.state.SetLabel("Client: " + string(state))
+	application.InvokeAsync(func() {
+		state, _ := d.client.snapshot()
+		d.state.SetLabel("Client: " + string(state))
+	})
 }
 
 func (d *desktop) launched(args []string) {

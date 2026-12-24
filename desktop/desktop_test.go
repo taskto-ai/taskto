@@ -137,6 +137,11 @@ func TestTheWindowStaysOnItsServer(t *testing.T) {
 			t.Errorf("%s: want %v", address, want)
 		}
 	}
+	for address, want := range map[string]bool{server + "/w/1": true, "blob:" + server + "/1": true, "about:blank": false, "about:srcdoc": false, "": false, "https://evil.example/": false} {
+		if page.replacesPage(address) != want {
+			t.Errorf("a new window for %q: want %v", address, want)
+		}
+	}
 	if sameOrigin("", "about:blank") || opensOutside("file:///etc/passwd") || opensOutside("taskto://pair") {
 		t.Error("an address with no server or another scheme was accepted")
 	}
@@ -213,6 +218,19 @@ func TestAClientThatIgnoresTheStopIsEnded(t *testing.T) {
 	if state, _ := client.snapshot(); state != clientStopped || !stuck.ended() {
 		t.Fatalf("%s, its process ended: %v", state, stuck.ended())
 	}
+}
+
+func TestAStopNeverWaitsForTheOneItTells(t *testing.T) {
+	client := fakeClient(t, "client")
+	if err := client.start(); err != nil {
+		t.Fatal(err)
+	}
+	stopping := client.child
+	release := make(chan struct{})
+	defer close(release)
+	client.changed = func() { <-release }
+	go client.stop()
+	eventually(t, "the client ended", stopping.ended)
 }
 
 func TestARefusalIsShown(t *testing.T) {

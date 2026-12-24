@@ -42,6 +42,8 @@ func newLocalClient(program string, changed func()) *localClient {
 	return &localClient{program: program, args: []string{"node", "serve", "--with-app"}, changed: changed, stopWait: clientStopWait, state: clientStopped}
 }
 
+func (c *localClient) tell() { go c.changed() }
+
 func (c *localClient) snapshot() (clientState, []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -64,7 +66,7 @@ func (c *localClient) Write(data []byte) (int, error) {
 }
 
 func (c *localClient) start() error {
-	defer c.changed()
+	defer c.tell()
 	c.mu.Lock()
 	for c.child != nil && c.state == clientStopping {
 		stopping := c.child
@@ -102,7 +104,7 @@ func (c *localClient) settle(ended *child) {
 		c.state = clientFailed
 	}
 	c.mu.Unlock()
-	c.changed()
+	c.tell()
 }
 
 func (c *localClient) stop() {
@@ -114,7 +116,7 @@ func (c *localClient) stop() {
 	}
 	c.state = clientStopping
 	c.mu.Unlock()
-	c.changed()
+	c.tell()
 	running.end(c.stopWait)
 	c.settle(running)
 }
