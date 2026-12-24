@@ -267,6 +267,22 @@ export function applyOps(board: Board, ops: readonly WhiteboardOp[]): Board {
   return { elements, view }
 }
 
+export function seenIn(ops: readonly WhiteboardOp[], board: Board): WhiteboardOp[] {
+  const kept = (set: Props | undefined, have: Props) =>
+    Object.fromEntries(Object.entries(set ?? {}).filter(([key, value]) => same(value, have[key])))
+  return ops.flatMap((op): WhiteboardOp[] => {
+    if (op.op === 'view') return [{ ...op, set: kept(op.set, board.view) }]
+    const have = board.elements.get(op.op === 'add' ? String(op.element.id) : op.id)
+    if (op.op === 'add') return have ? [op] : []
+    if (op.op === 'delete') return have ? [] : [op]
+    if (!have) return []
+    const ids = new Set(boundOf(have.boundElements).map((b) => b.id))
+    const add = op.bind?.add?.filter((b) => ids.has(b.id))
+    const remove = op.bind?.remove?.filter((id) => !ids.has(id))
+    return [{ ...op, set: kept(op.set, have), bind: { add, remove } }]
+  })
+}
+
 function incoming(before: Props, after: Props, local: Props): Props | null {
   const mine = withGroups(differing(before, local))
   const set: Props = {}

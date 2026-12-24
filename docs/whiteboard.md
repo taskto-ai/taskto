@@ -108,6 +108,10 @@ Changes made while the connection is down are sent when it returns. If the serve
 what is in it or for a limit, the web app sends it again in halves until it has found the
 operation, and only that one is undone, with a notice.
 
+A batch counts as part of the board from the moment it is sent, not from when its echo arrives on the
+stream. So what a person undoes or redoes while a save is being answered is a new change on top of it,
+and the late echo doesn't bring back or take away anything.
+
 A line drawn by hand has its points rounded to a thousandth, and one of more than 20,000 points
 becomes several strokes in one group, each starting where the one before ended. It is one step of undo, and if it was selected, all its pieces are.
 
@@ -251,7 +255,8 @@ migration and nothing for a person to do, so the release that brings version 2 u
 - An attached arrow follows a shape moved by the person who moves it; an arrow another person attached a
   moment ago may follow only from the next move.
 - Excalidraw doesn't record a move with the arrow keys as a step of undo. The web app makes one when
-  the key is released, so holding a key down is one step.
+  the key is released, so holding a key down is one step. Another key, a click or leaving the window
+  ends the move too, so undo with the key still down takes back the move and nothing before it.
 - On a touch screen the opacity slider's track is thinner than 44 px.
 
 ## When someone else changes the document

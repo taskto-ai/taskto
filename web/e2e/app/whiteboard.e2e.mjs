@@ -183,6 +183,99 @@ scenario(
   },
 )
 
+scenario('undo and redo hold while the save they follow is still being answered', async (s) => {
+  const { page, context } = s
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await context.addInitScript(() => {
+    const held = []
+    let holding = false
+    window.holdEchoes = () => {
+      holding = true
+    }
+    window.heldEchoes = () => held.length
+    window.releaseEchoes = () => {
+      holding = false
+      for (const deliver of held.splice(0)) deliver()
+    }
+    const { set } = Object.getOwnPropertyDescriptor(EventSource.prototype, 'onmessage')
+    Object.defineProperty(EventSource.prototype, 'onmessage', {
+      set(heard) {
+        set.call(this, (event) => {
+          if (holding && this.url.includes('/whiteboards/')) held.push(() => heard(event))
+          else heard(event)
+        })
+      },
+    })
+  })
+  await setUp(s)
+  const { stored, open } = await team(s, EMPTY)
+  const at = await open(page)
+  const { keyboard } = page
+  const hold = () => page.evaluate(() => window.holdEchoes())
+  const release = async () => {
+    await page.waitForFunction(() => window.heldEchoes() > 0)
+    await page.evaluate(() => window.releaseEchoes())
+  }
+  await page.mouse.click(...at(200, 420))
+  await draw(page, 'r', at(0, 0), at(120, 80))
+  await draw(page, 'o', at(300, 0), at(420, 80))
+  await eventually(stored, (els) => els.length === 2, 'two shapes are saved')
+  await page.waitForTimeout(500)
+  await keyboard.press('Control+a')
+  await keyboard.press('Control+c')
+  const copied = () => page.evaluate(() => navigator.clipboard.readText())
+  await eventually(copied, (text) => text.includes('ellipse'), 'the selection is on the clipboard')
+
+  await hold()
+  await keyboard.press('Control+v')
+  await eventually(stored, (els) => els.length === 4, 'the paste is saved')
+  await keyboard.press('Control+z')
+  await release()
+  await eventually(stored, (els) => els.length === 2, 'the paste is undone')
+
+  await page.waitForTimeout(500)
+  await keyboard.press('Control+Shift+z')
+  await eventually(stored, (els) => els.length === 4, 'and redone')
+  await page.waitForTimeout(500)
+  await hold()
+  await keyboard.press('Control+z')
+  await eventually(stored, (els) => els.length === 2, 'undone again')
+  await keyboard.press('Control+Shift+z')
+  await release()
+  await eventually(stored, (els) => els.length === 4, 'redo brings back what undo removed')
+})
+
+scenario('moves with the arrow keys are steps of undo of their own, however late the page is', async (s) => {
+  const { page, context } = s
+  await context.addInitScript(() => {
+    const later = window.setTimeout
+    window.setTimeout = (run, wait, ...rest) => later(run, wait || 400, ...rest)
+  })
+  await setUp(s)
+  const { stored, open } = await team(s, EMPTY)
+  const at = await open(page)
+  const { keyboard } = page
+  await page.mouse.click(...at(200, 420))
+  await draw(page, 'r', at(0, 0), at(120, 80))
+  const [{ x }] = await eventually(stored, (els) => els.length === 1, 'a shape is saved')
+  const movedBy = (by) => (els) => els.length === 1 && els[0].x === x + by
+  await keyboard.press('ArrowRight')
+  await keyboard.press('ArrowRight')
+  await eventually(stored, movedBy(2), 'two keys move it twice')
+  await keyboard.press('Control+z')
+  await eventually(stored, movedBy(1), 'the second move is undone')
+  await keyboard.press('Control+z')
+  await eventually(stored, movedBy(0), 'then the first, and the shape stays')
+
+  await keyboard.down('ArrowRight')
+  await eventually(stored, movedBy(1), 'a key held down moves it')
+  await keyboard.press('Control+z')
+  await eventually(stored, movedBy(0), 'undo with the key still down takes back the move, not the shape')
+  await keyboard.up('ArrowRight')
+  await keyboard.press('Control+Shift+z')
+  await eventually(stored, movedBy(1), 'and redo brings it back')
+})
+
 scenario('a reader sees an old whiteboard with everything on it, and can’t change it', async (s) => {
   const { page } = s
   await setUp(s)

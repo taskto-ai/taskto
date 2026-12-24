@@ -26,6 +26,7 @@ import {
   rebase,
   rebaseView,
   revert,
+  seenIn,
 } from './scene'
 import { RECONNECT_MAX_MS, RECONNECT_MS } from './usePresence'
 
@@ -263,11 +264,16 @@ export class BoardSync {
     return batchOf(this.pending(), BATCH_OPS, BATCH_BYTES)
   }
 
+  private withMine(): Board {
+    return this.inFlight ? applyOps(this.server, this.inFlight.ops) : this.server
+  }
+
   private pull(before: Board) {
     if (!this.editor) return
+    const after = this.withMine()
     const local = this.editor.read()
-    const changes = rebase(before, this.server, new Map(local.elements.map((e) => [e.id, e])))
-    const view = rebaseView(before.view, this.server.view, local.view)
+    const changes = rebase(before, after, new Map(local.elements.map((e) => [e.id, e])))
+    const view = rebaseView(before.view, after.view, local.view)
     if (changes.length || view) this.editor.write(changes, view)
   }
 
@@ -313,7 +319,9 @@ export class BoardSync {
 
   private settle() {
     clearTimeout(this.echo)
+    const before = this.withMine()
     this.inFlight = null
+    this.pull(before)
     this.schedule()
   }
 
@@ -410,12 +418,28 @@ export class BoardSync {
     )
   }
 
-  private landed(snapshot: WhiteboardSnapshot): boolean {
+  private landed(flight: InFlight): boolean {
+    if (flight.seq !== null) return this.seq >= flight.seq
+    return flight.ops.some((op) => op.op === 'add' && this.server.elements.has(String(op.element.id)))
+  }
+
+  private relay(server: Board) {
     const flight = this.inFlight
-    if (!flight) return false
-    if (flight.seq !== null) return snapshot.seq >= flight.seq
-    const ids = new Set(snapshot.elements.map((e) => (e as LocalElement).id))
-    return flight.ops.some((op) => op.op === 'add' && ids.has(String(op.element.id)))
+    const mine = this.withMine()
+    const old = this.server
+    this.server = server
+    if (!flight) {
+      this.pull(old)
+      return
+    }
+    const landed = this.landed(flight)
+    if (!landed && this.state.status === 'live') {
+      this.pull(mine)
+      return
+    }
+    clearTimeout(this.echo)
+    this.inFlight = null
+    this.pull(landed ? mine : applyOps(old, seenIn(flight.ops, server)))
   }
 
   private land(snapshot: WhiteboardSnapshot) {
@@ -427,13 +451,9 @@ export class BoardSync {
     this.latest = snapshot
     const first = this.state.opening === null
     if (this.editor) {
-      const flight = this.inFlight
-      const before = flight && this.landed(snapshot) ? applyOps(this.server, flight.ops) : this.server
-      this.server = applyOps(boardOf(this.editor.restore(snapshot.elements), snapshot.appState), ops)
-      this.inFlight = null
       this.settledOps = ''
       this.halves = []
-      this.pull(before)
+      this.relay(applyOps(boardOf(this.editor.restore(snapshot.elements), snapshot.appState), ops))
     } else {
       this.since = ops
     }
@@ -453,8 +473,8 @@ export class BoardSync {
       this.since.push(...batch.ops)
       return
     }
-    const before = this.server
-    this.server = applyOps(before, batch.ops)
+    const before = this.withMine()
+    this.server = applyOps(this.server, batch.ops)
     this.pull(before)
     if (this.inFlight?.seq != null && this.seq >= this.inFlight.seq) this.settle()
   }
