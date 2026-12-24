@@ -69,7 +69,7 @@
       "zoneLink": "Open notification settings",
       "modelHelp": "Coding agents cannot run routines.",
       "precheck": "Check before waking the agent (optional)",
-      "precheckHelp": "A short shell command run first, with no AI. Exit 10, or no output, means nothing new: the agent is not woken and no limit is spent. Any other output is given to the agent. {count} of {max} characters."
+      "precheckHelp": "A short shell command run first, with no AI. Exit 10, or no output, means nothing new: the agent is not woken and no limit is spent. Any other output is given to the agent. Run now skips this check. {count} of {max} characters."
     },
     "proposal": {
       "label": "Routine proposed by the agent: {name}",
