@@ -36,7 +36,8 @@ const refresh = async () => {
     : view.paired
       ? 'Client stopped'
       : 'Not paired'
-  $('client').textContent = `${view.paired ? 'Paired' : 'Not paired'}. The client is ${view.client}.`
+  $('client').textContent =
+    `${view.paired ? 'Paired' : 'Not paired'}. The client ${view.client === 'failed' ? 'stopped with an error' : `is ${view.client}`}.`
   $('problem').textContent = view.problem
   $('problem').hidden = !view.problem
   $('start').disabled = running || !view.paired

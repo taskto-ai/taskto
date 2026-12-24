@@ -12,7 +12,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/wailsapp/wails/v3/pkg/icons"
 )
 
 //go:embed panel
@@ -130,7 +129,8 @@ func (d *desktop) tray() {
 	menu.AddSeparator()
 	menu.Add("Quit").OnClick(func(*application.Context) { d.app.Quit() })
 	tray := d.app.SystemTray.New()
-	tray.SetIcon(icons.SystrayLight).SetDarkModeIcon(icons.SystrayDark).SetMenu(menu)
+	setTrayIcon(tray)
+	tray.SetMenu(menu)
 	tray.SetTooltip("taskto")
 }
 

@@ -310,16 +310,16 @@ to another address, follows a redirect there, and asks for the camera.
 
 Linux: Wayland and WebKitGTK 4.1, on a headless display. Windows: 11 Enterprise in a virtual machine, as
 a standard account in its desktop session, and as an administrator for the refusal. macOS: 27.3 on Apple
-silicon, with the screen locked, so clicks were events sent inside the app and nobody saw the windows. Its
-account has `sudo` without a password: the real client refused to start and the panel showed why, and a
+silicon, in its desktop session: the windows took the keyboard's focus, and typing, copying and pasting
+worked, with keys and clicks sent from inside the app. Its account has `sudo` without a password: the real client refused to start and the panel showed why, and a
 stand-in that waits as the client does took its place.
 
 An earlier build on Linux also paired with a real taskto server from a `taskto://` argument, handed a second
 launch's link to the running app and quit from the tray menu. It showed the server's pages in a toolkit window:
 without the gate, the attacking page changed the app's settings. That is why the window has its own process.
 
-**Not tested:** the real client under the app on macOS, the look of the windows and the menu bar item there,
-and outside links pressed with VoiceOver; pairing and a turn from the app on Windows and macOS; a real tray on GNOME or KDE; the
+**Not tested:** the real client under the app on macOS, the menu bar icon as macOS draws it, and
+outside links pressed with VoiceOver; pairing and a turn from the app on Windows and macOS; a real tray on GNOME or KDE; the
 system opening `taskto://` links, which needs a package; single sign-on, uploads, downloads, live updates,
 the microphone and notifications; Windows on ARM (it compiles).
 
