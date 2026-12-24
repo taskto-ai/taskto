@@ -184,14 +184,15 @@ func TestTheClientStartsOnceAndEndsWhenItsPipeCloses(t *testing.T) {
 }
 
 func TestStartingWhileStoppingStartsAgain(t *testing.T) {
-	client := fakeClient(t, "client")
+	client := fakeClient(t, "stuck")
+	client.stopWait = 500 * time.Millisecond
 	if err := client.start(); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the client started", func() bool { return logged(client) != "" })
 	stopped := make(chan struct{})
 	go func() { defer close(stopped); client.stop() }()
-	eventually(t, "the stop began", func() bool { state, _ := client.snapshot(); return state != clientRunning })
+	eventually(t, "the stop began", func() bool { state, _ := client.snapshot(); return state == clientStopping })
 	if err := client.start(); err != nil {
 		t.Fatal(err)
 	}
@@ -207,10 +208,10 @@ func TestAClientThatIgnoresTheStopIsEnded(t *testing.T) {
 	if err := client.start(); err != nil {
 		t.Fatal(err)
 	}
-	began := time.Now()
+	stuck := client.child
 	client.stop()
-	if state, _ := client.snapshot(); state != clientStopped || time.Since(began) > 10*time.Second {
-		t.Fatalf("%s after %s", state, time.Since(began))
+	if state, _ := client.snapshot(); state != clientStopped || !stuck.ended() {
+		t.Fatalf("%s, its process ended: %v", state, stuck.ended())
 	}
 }
 
