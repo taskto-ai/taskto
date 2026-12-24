@@ -28,7 +28,7 @@ import { Select } from '../ui/Select'
 import { ContractSummary } from './ContractSummary'
 import { DataSourceSummary } from './DataSourceSummary'
 import { approveSlot, ContractChanged, isContractChange } from './dataSourceApproval'
-import { requestName } from './requestNames'
+import { integrationName, requestName } from './requestNames'
 import './Integrations.css'
 
 export function useSlots(base: string, app: App) {
@@ -329,10 +329,7 @@ export function ApproveAndPublishDialog({
                 <option value="">{t('apps.integrations.approve.choose')}</option>
                 {candidates(s).map((i) => (
                   <option key={i.id} value={i.id}>
-                    {t('apps.integrations.approve.option', {
-                      name: i.display_name,
-                      mode: t(`settings.integrations.mode.${i.mode}` as Key),
-                    })}
+                    {integrationName(t, i)}
                   </option>
                 ))}
               </Select>

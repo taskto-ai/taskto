@@ -316,7 +316,9 @@ function IntegrationRow({
                 ? source
                 : i.kind === 'messages'
                   ? t('settings.integrations.modeConnected')
-                  : label(t, 'mode', i.mode),
+                  : i.kind === 'payments'
+                    ? label(t, 'mode', i.mode)
+                    : '',
             ]}
           />
           {drive && <span>{t('settings.integrations.drive.access')}</span>}

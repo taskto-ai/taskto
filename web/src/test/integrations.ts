@@ -109,3 +109,16 @@ export const shop: Integration = {
   updated_at: '2026-11-24T10:00:00.000Z',
   last_event_at: null,
 }
+
+export const mailbox: Integration = {
+  ...shop,
+  id: 8,
+  provider: 'email_imap',
+  kind: 'messages',
+  name: 'mailbox',
+  display_name: 'Test mailbox',
+  mode: 'live',
+  max_amount_minor: undefined,
+  currencies: undefined,
+  secrets: { password: 'set' },
+}
