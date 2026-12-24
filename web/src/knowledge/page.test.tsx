@@ -343,10 +343,10 @@ test('a search result opens beside nothing: the document takes the keyboard, and
   })
   render(<KnowledgePage workspace={1} />)
   await screen.findByRole('list', { name: 'Documents' })
-  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), {
+  fireEvent.change(screen.getByLabelText('Find files and folders, or search inside them'), {
     target: { value: 'ideas' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Search inside files for/ }))
   const results = await screen.findByRole('region', { name: 'Search results' })
   fireEvent.click(await within(results).findByRole('button', { name: 'Ideas' }))
   const article = await screen.findByRole('article', { name: 'ideas.md' })
@@ -487,10 +487,10 @@ const searchRoutes = {
   [`GET ${S}/search/records`]: { body: { results: [] } },
 }
 function searchFor(q: string) {
-  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), {
+  fireEvent.change(screen.getByLabelText('Find files and folders, or search inside them'), {
     target: { value: q },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Search inside files for/ }))
 }
 
 test('a search made while a document is open shows its results, and the document comes back', async () => {
@@ -1052,7 +1052,7 @@ test('the local filter matches all words across folders and names in any order, 
     },
   })
   render(<KnowledgePage workspace={1} />)
-  const filter = await screen.findByRole('searchbox', { name: 'Filter files and folders' })
+  const filter = await screen.findByRole('searchbox', { name: 'Find files and folders, or search inside them' })
   fireEvent.click(folder('notes'))
   fireEvent.change(filter, { target: { value: '  FINAL   resume  café ' } })
   expect(screen.getByText('Résumé final.pdf')).toBeTruthy()
@@ -1061,7 +1061,7 @@ test('the local filter matches all words across folders and names in any order, 
   fireEvent.click(folder('Café'))
   expect(screen.queryByText('Résumé final.pdf')).toBeNull()
   fireEvent.change(filter, { target: { value: 'missing' } })
-  expect(screen.getByText('No matching files or folders.')).toBeTruthy()
+  expect(screen.getByText('No file or folder has that name. Press Enter to search inside files.')).toBeTruthy()
   fireEvent.change(filter, { target: { value: '' } })
   expect(folder('Café').getAttribute('aria-expanded')).toBe('false')
   expect(folder('notes').getAttribute('aria-expanded')).toBe('true')

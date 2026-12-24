@@ -8,6 +8,9 @@ import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { type AgentPrivate, PrivateLock, PrivateMenuItem } from './agentPrivate'
 import { docIcon, docLabel, docName, isWhiteboard } from './docs'
+import { matchNames } from './matchNames'
+
+export const boardMatches = (doc: Doc, matches: (name: string) => boolean) => matches(docLabel(doc.path))
 
 export const whiteboardsOf = (docs: Doc[] | undefined) => docs?.filter((d) => isWhiteboard(d.path)) ?? []
 
@@ -16,6 +19,7 @@ const folderOf = (path: string) => docLabel(path).split('/').slice(0, -1).join('
 export function Whiteboards({
   boards,
   current,
+  filter = '',
   marks,
   onOpen,
   onNew,
@@ -24,6 +28,7 @@ export function Whiteboards({
 }: {
   boards: Doc[]
   current: string | undefined
+  filter?: string
   marks?: AgentPrivate
   onOpen: (path: string) => void
   onNew?: () => void
@@ -33,22 +38,23 @@ export function Whiteboards({
   const t = useT()
   const f = useFormat()
   const locale = useLocale()
-  const [open, setOpen] = useState(true)
+  const [expanded, setExpanded] = useState(true)
+  const [closed, setClosed] = useState({ filter, yes: false })
+  if (closed.filter !== filter) setClosed({ filter, yes: false })
+  const matches = useMemo(() => matchNames(filter), [filter])
+  const open = matches ? !closed.yes : expanded
+  const toggle = () => (matches ? setClosed({ filter, yes: open }) : setExpanded(!expanded))
   const sorted = useMemo(() => {
     const collator = new Intl.Collator(locale, { numeric: true })
-    return [...boards].sort((a, b) => collator.compare(docName(a.path), docName(b.path)) || (a.path < b.path ? -1 : 1))
-  }, [boards, locale])
+    return boards
+      .filter((d) => !matches || boardMatches(d, matches))
+      .sort((a, b) => collator.compare(docName(a.path), docName(b.path)) || (a.path < b.path ? -1 : 1))
+  }, [boards, locale, matches])
   if (sorted.length === 0) return null
   return (
     <section className="kb-boards" aria-label={t('knowledge.whiteboards.title')}>
       <div className="kb-tree-row">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="kb-tree-item"
-          aria-expanded={open}
-          onClick={() => setOpen((was) => !was)}
-        >
+        <Button variant="ghost" size="sm" className="kb-tree-item" aria-expanded={open} onClick={toggle}>
           <Icon name={open ? 'chevron-down' : 'chevron-end'} size={16} />
           <Icon name="sticky" size={16} />
           <span className="kb-tree-name">{t('knowledge.whiteboards.title')}</span>

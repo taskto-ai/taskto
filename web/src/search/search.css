@@ -2,11 +2,13 @@
   .search-box {
     position: relative;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
   }
 
   .search-scope {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
   }
 
@@ -42,20 +44,22 @@
 
   .search-input {
     inline-size: 100%;
-    padding-inline-end: calc(var(--control-sm) + var(--space-2));
+    padding-inline-end: var(--space-8);
   }
 
-  .search-field .ui-icon-button {
+  .search-field > .ui-icon {
     position: absolute;
     inset-block-start: 50%;
-    inset-inline-end: var(--space-1);
+    inset-inline-end: var(--space-3);
     translate: 0 -50%;
+    color: var(--color-text-muted);
+    pointer-events: none;
   }
 
-  @media (pointer: coarse) {
-    .search-input {
-      padding-inline-end: calc(var(--control-touch) + var(--space-2));
-    }
+  .search-inside.ui-button {
+    justify-content: flex-start;
+    padding-inline: var(--space-2);
+    font: var(--type-ui);
   }
 
   .search-results {

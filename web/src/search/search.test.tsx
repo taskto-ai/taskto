@@ -39,13 +39,13 @@ const result = (space: (typeof spaces)[number], path: string, title: string) => 
 })
 
 function search(q: string, scope?: 'Search all spaces') {
-  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), {
+  fireEvent.change(screen.getByLabelText('Find files and folders, or search inside them'), {
     target: { value: q },
   })
   if (scope) {
     fireEvent.click(screen.getByRole('checkbox', { name: scope }))
   }
-  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Search inside files for/ }))
 }
 
 test('the scope help and choice float over the list until there is a query, and the placeholder says what it searches', async () => {
@@ -55,17 +55,29 @@ test('the scope help and choice float over the list until there is a query, and 
   })
   render(<KnowledgePage workspace={1} />)
   await screen.findByText('Nothing in Files & Docs yet.')
-  const field = screen.getByLabelText('Search documents, cards, records and conversations')
-  expect(field.getAttribute('placeholder')).toBe('Search this space…')
+  const field = screen.getByLabelText('Find files and folders, or search inside them')
+  expect(field.getAttribute('placeholder')).toBe('Find or search…')
 
   expect(document.querySelector('.search-scope')?.hasAttribute('data-floating')).toBe(true)
 
+  expect(
+    screen.getByText(
+      'Type to find a file or folder by name. Press Enter to search inside documents, cards and app records in this space.',
+    ),
+  ).toBeTruthy()
+
   fireEvent.change(field, { target: { value: 'orchard' } })
+  expect(screen.getByRole('button', { name: 'Search inside files for “orchard”' })).toBeTruthy()
+  expect(screen.queryByText(/^Type to find/)).toBeNull()
   fireEvent.click(screen.getByRole('checkbox', { name: 'Search all spaces' }))
   expect(document.querySelector('.search-scope')?.hasAttribute('data-floating')).toBe(false)
   expect(field.getAttribute('placeholder')).toBe('Search all spaces…')
+  fireEvent.change(field, { target: { value: '' } })
+  expect(document.querySelector('.search-scope')?.hasAttribute('data-floating')).toBe(true)
   expect(
-    screen.getByText('Search documents, cards and app records in spaces you can read, and your own conversations.'),
+    screen.getByText(
+      'Type to find a file or folder by name. Press Enter to search inside documents, cards and app records in spaces you can read, and your own conversations.',
+    ),
   ).toBeTruthy()
 })
 

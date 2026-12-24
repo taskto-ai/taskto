@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, startTransition, useRef, useState } from 'react'
 import { api, errorText, type Space, ws } from '../api'
 import { appPath } from '../apps/route'
 import { type Key, type T, useFormat, useT } from '../i18n'
@@ -11,7 +11,6 @@ import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
-import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Notice as NoticeBox } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
@@ -97,9 +96,24 @@ export function noticeText(t: T, page: Pick<SearchPage, 'notice' | 'notices'>): 
   return notices.map((n) => t(NOTICES[n.code], { count: n.count ?? 0 })).join(' ')
 }
 
-export function SearchBox({ space, onSearch }: { space: Space | undefined; onSearch: (query: SearchQuery) => void }) {
+export function SearchBox({
+  space,
+  emptied,
+  onType,
+  onSearch,
+}: {
+  space: Space | undefined
+  emptied: number
+  onType: (text: string) => void
+  onSearch: (query: SearchQuery) => void
+}) {
   const [q, setQ] = useState('')
   const [scope, setScope] = useState<SearchQuery['scope']>('space')
+  const [lastEmptied, setLastEmptied] = useState(emptied)
+  if (lastEmptied !== emptied) {
+    setLastEmptied(emptied)
+    setQ('')
+  }
   const t = useT()
   const everywhere = scope === 'workspace' || !space
   const typed = q.trim() !== ''
@@ -118,12 +132,22 @@ export function SearchBox({ space, onSearch }: { space: Space | undefined; onSea
             placeholder={t(everywhere ? 'search.box.placeholderEverywhere' : 'search.box.placeholder')}
             value={q}
             maxLength={500}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              const text = e.target.value
+              setQ(text)
+              startTransition(() => onType(text))
+            }}
           />
-          <IconButton type="submit" icon="search" size="sm" label={t('search.box.submit')} disabled={!typed} />
+          <Icon name="search" size={16} />
         </span>
         <div className="search-scope" data-floating={!typed || undefined}>
-          <p className="search-scope-help">{t(everywhere ? 'search.box.workspaceHelp' : 'search.box.spaceHelp')}</p>
+          {typed ? (
+            <Button type="submit" variant="ghost" size="sm" icon="search" className="search-inside">
+              {t('search.box.inside', { q: q.trim() })}
+            </Button>
+          ) : (
+            <p className="search-scope-help">{t(everywhere ? 'search.box.workspaceHelp' : 'search.box.spaceHelp')}</p>
+          )}
           {space && (
             <Checkbox
               label={t('search.box.everywhere')}

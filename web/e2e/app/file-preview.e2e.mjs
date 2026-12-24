@@ -173,7 +173,7 @@ scenario('Files & Docs drops files into a folder, keeps the original and filters
   await folder.dispatchEvent('drop', { dataTransfer: transfer })
   await transfer.dispose()
   await page.getByText(/Skipped .env/).waitFor()
-  await page.getByRole('searchbox', { name: 'Filter files and folders' }).fill('plan cafe')
+  await page.getByRole('searchbox', { name: 'Find files and folders, or search inside them' }).fill('plan cafe')
   await page.getByRole('button', { name: /^plan \(2\)\.md/ }).click()
   await page.getByText('Replacement', { exact: true }).waitFor()
   const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
@@ -184,3 +184,48 @@ scenario('Files & Docs drops files into a folder, keeps the original and filters
     'Café/plan.md',
   ])
 })
+
+for (const [label, viewport, touch] of [
+  ['desktop', { width: 1440, height: 900 }, false],
+  ['phone', { width: 390, height: 844 }, true],
+]) {
+  scenario(
+    `the Files & Docs box narrows the list, keeps a long query inside it and searches on Enter (${label})`,
+    async (s) => {
+      const { page } = s
+      await seed(s, {
+        'planning/Launch map.whiteboard.json': Buffer.from('{"version":1,"shapes":[]}'),
+        'planning/launch.txt': Buffer.from('The orchard opens in spring.'),
+        'other.txt': Buffer.from('Nothing here.'),
+      })
+      const searches = []
+      page.on('request', (request) => request.url().includes('/search') && searches.push(request.url()))
+      await page.goto('/w/1/knowledge')
+      const box = page.getByRole('searchbox', { name: 'Find files and folders, or search inside them' })
+      await box.fill('launch')
+      await page.getByRole('button', { name: /^Launch map/ }).waitFor()
+      await page.getByRole('button', { name: /^launch\.txt/ }).waitFor()
+      await page.getByRole('button', { name: /^other\.txt/ }).waitFor({ state: 'detached' })
+
+      await box.fill('a very long query '.repeat(20))
+      const row = page.getByRole('button', { name: /^Search inside files for/ })
+      const [field, cut] = [await box.boundingBox(), await row.boundingBox()]
+      assert.ok(cut.x + cut.width <= field.x + field.width + 0.5, `the row is ${cut.width}px, the box ${field.width}px`)
+      assert.equal(await page.locator('.kb-side').evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+      assert.equal(
+        await row.locator('.ui-button-label').evaluate((el) => {
+          return el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'
+        }),
+        true,
+      )
+      if (touch) assert.ok(cut.height >= 44, `the row is ${cut.height}px high`)
+      assert.deepEqual(searches, [])
+
+      await box.fill('orchard')
+      await box.press('Enter')
+      await page.getByRole('heading', { name: /^Results for/ }).waitFor()
+      assert.ok(searches.length > 0)
+    },
+    { viewport, touch },
+  )
+}

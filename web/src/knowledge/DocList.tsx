@@ -11,11 +11,9 @@ import {
 } from 'react'
 import type { Doc } from '../api'
 import { useFormat, useLocale, useT } from '../i18n'
-import { fold } from '../palette/fold'
 import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { Icon } from '../ui/Icon'
-import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
@@ -24,6 +22,7 @@ import { type AgentPrivate, PrivateLock, PrivateMenuItem } from './agentPrivate'
 import { docIcon, docName, isWhiteboard } from './docs'
 import type { FolderDrop } from './dropUpload'
 import { useLoadingStatus } from './loading'
+import { matchNames } from './matchNames'
 
 export type Folder = { name: string; path: string; folders: Folder[]; files: Doc[]; count: number }
 
@@ -73,6 +72,14 @@ const withFoldersOf = (path: string) => (was: ReadonlySet<string>) => {
   return missing.length === 0 ? was : new Set([...was, ...missing])
 }
 
+const NONE: ReadonlySet<string> = new Set()
+
+const toggled = (was: ReadonlySet<string>, path: string) => {
+  const next = new Set(was)
+  if (!next.delete(path)) next.add(path)
+  return next
+}
+
 export type Reveal = { path: string }
 
 const MAX_INDENT = 6
@@ -90,6 +97,7 @@ export function DocList({
   loading,
   current,
   reveal = null,
+  filter = '',
   marks,
   hideWhiteboards = false,
   onOpen,
@@ -101,6 +109,7 @@ export function DocList({
   loading: boolean
   current: string | undefined
   reveal?: Reveal | null
+  filter?: string
   marks?: AgentPrivate
   hideWhiteboards?: boolean
   onOpen: (path: string) => void
@@ -111,37 +120,27 @@ export function DocList({
   const t = useT()
   const locale = useLocale()
   useLoadingStatus(loading)
-  const [filter, setFilter] = useState('')
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
-  const query = fold(filter).trim()
+  const [closed, setClosed] = useState<{ filter: string; folders: ReadonlySet<string> }>({ filter, folders: NONE })
+  if (closed.filter !== filter) setClosed({ filter, folders: NONE })
+  const matches = useMemo(() => matchNames(filter), [filter])
   const tree = useMemo(() => {
     if (!docs) return null
-    const terms = query.split(/\s+/)
-    const matches = query
-      ? docs.filter((doc) => {
-          if (hideWhiteboards && isWhiteboard(doc.path)) return false
-          const path = fold(doc.path)
-          return terms.every((term) => path.includes(term))
-        })
+    const found = matches
+      ? docs.filter((doc) => !(hideWhiteboards && isWhiteboard(doc.path)) && matches(doc.path))
       : docs
-    return buildTree(matches, new Intl.Collator(locale, { numeric: true }), hideWhiteboards)
-  }, [docs, locale, hideWhiteboards, query])
+    return buildTree(found, new Intl.Collator(locale, { numeric: true }), hideWhiteboards)
+  }, [docs, locale, hideWhiteboards, matches])
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(current ? foldersOf(current) : []))
   useEffect(() => {
     if (current) setOpen(withFoldersOf(current))
   }, [current])
   useEffect(() => {
-    if (reveal) {
-      setOpen(withFoldersOf(reveal.path))
-      setFilter('')
-    }
+    if (reveal) setOpen(withFoldersOf(reveal.path))
   }, [reveal])
-  const toggle = (path: string) =>
-    (query ? setCollapsed : setOpen)((was) => {
-      const next = new Set(was)
-      if (!next.delete(path)) next.add(path)
-      return next
-    })
+  const toggle = (path: string) => {
+    if (matches) setClosed((was) => ({ ...was, folders: toggled(was.folders, path) }))
+    else setOpen((was) => toggled(was, path))
+  }
 
   const list = useRef<HTMLUListElement>(null)
   const [cut, setCut] = useState<ReadonlySet<string>>(new Set())
@@ -173,40 +172,23 @@ export function DocList({
       </div>
     )
   }
-  if (!tree || (!query && !hasRows(tree))) return null
+  if (!tree || !hasRows(tree)) return null
   return (
-    <>
-      <Input
-        type="search"
-        size="sm"
-        aria-label={t('knowledge.tree.filter')}
-        placeholder={t('knowledge.tree.filter')}
-        value={filter}
-        onChange={(e) => {
-          setFilter(e.target.value)
-          setCollapsed(new Set())
-        }}
+    <ul className="kb-tree" aria-label={t('knowledge.documents')} ref={list}>
+      <Level
+        folder={tree}
+        depth={0}
+        actions={actions}
+        expanded={matches ? (path) => !closed.folders.has(path) : (path) => open.has(path)}
+        toggle={toggle}
+        current={current}
+        onOpen={onOpen}
+        cut={cut}
+        marks={marks}
+        onFolderAction={onFolderAction}
+        onDeleteFolder={onDeleteFolder}
       />
-      {!hasRows(tree) ? (
-        <p role="status">{t('knowledge.tree.noMatches')}</p>
-      ) : (
-        <ul className="kb-tree" aria-label={t('knowledge.documents')} ref={list}>
-          <Level
-            folder={tree}
-            depth={0}
-            actions={actions}
-            expanded={query ? (path) => !collapsed.has(path) : (path) => open.has(path)}
-            toggle={toggle}
-            current={current}
-            onOpen={onOpen}
-            cut={cut}
-            marks={marks}
-            onFolderAction={onFolderAction}
-            onDeleteFolder={onDeleteFolder}
-          />
-        </ul>
-      )}
-    </>
+    </ul>
   )
 }
 

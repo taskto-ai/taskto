@@ -40,9 +40,18 @@ in non-dated subfolders of `attachments/`, remain under their existing space per
 
 ## Finding files and dropping folders
 
-In Files & Docs, **Filter files and folders** matches every word you type against the path,
-in any order and without accents. Matching folders expand. Clear the filter to return to
-your previous view. Right-click a row or open its actions menu to copy a document path or
+In Files & Docs one box, above the lists, finds by name and searches inside. As you type, the
+whiteboards, folders and files below narrow to those whose path has every word, in any order
+and without accents, and the groups and folders that match expand. Nothing is sent to the server
+while you type. Clear the box to return to your previous view. The link to My files stays, since
+its files are not in this list.
+
+Press Enter, or choose **Search inside files for “…”** under the box, to search the text of
+documents, cards and app records. The results open in the main area and the full list comes back.
+**Search all spaces** widens that search to every space you can read and to your own
+conversations; the names below are always those of the space you are in.
+
+Right-click a row or open its actions menu to copy a document path or
 link, download a file, or create a document or upload a file in a specific folder.
 
 Drop files or folders onto a folder row in Files & Docs or My files to put them there.
