@@ -1,15 +1,16 @@
 {
   "search": {
     "box": {
-      "label": "Buscar documentos, cartões, registros e conversas",
-      "placeholder": "Buscar neste espaço…",
+      "label": "Encontrar arquivos e pastas, ou buscar dentro deles",
+      "placeholder": "Encontrar ou buscar…",
       "placeholderEverywhere": "Buscar em todos os espaços…",
       "where": "Onde buscar",
       "inSpace": "Buscar em {space}",
       "everywhere": "Buscar em todos os espaços",
       "submit": "Buscar",
-      "spaceHelp": "Busque documentos, cartões e registros de apps neste espaço.",
-      "workspaceHelp": "Busque documentos, cartões e registros de apps nos espaços que você pode ler, além das suas conversas."
+      "spaceHelp": "Digite para encontrar um arquivo ou uma pasta pelo nome. Pressione Enter para buscar dentro de documentos, cartões e registros de apps neste espaço.",
+      "workspaceHelp": "Digite para encontrar um arquivo ou uma pasta pelo nome. Pressione Enter para buscar dentro de documentos, cartões e registros de apps nos espaços que você pode ler, além das suas conversas.",
+      "inside": "Buscar “{q}” dentro dos arquivos"
     },
     "results": {
       "label": "Resultados da busca",

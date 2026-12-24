@@ -1,15 +1,16 @@
 {
   "search": {
     "box": {
-      "label": "Search documents, cards, records and conversations",
-      "placeholder": "Search this space…",
+      "label": "Find files and folders, or search inside them",
+      "placeholder": "Find or search…",
       "placeholderEverywhere": "Search all spaces…",
       "where": "Where to search",
       "inSpace": "Search in {space}",
       "everywhere": "Search all spaces",
       "submit": "Search",
-      "spaceHelp": "Search documents, cards and app records in this space.",
-      "workspaceHelp": "Search documents, cards and app records in spaces you can read, and your own conversations."
+      "spaceHelp": "Type to find a file or folder by name. Press Enter to search inside documents, cards and app records in this space.",
+      "workspaceHelp": "Type to find a file or folder by name. Press Enter to search inside documents, cards and app records in spaces you can read, and your own conversations.",
+      "inside": "Search inside files for “{q}”"
     },
     "results": {
       "label": "Search results",

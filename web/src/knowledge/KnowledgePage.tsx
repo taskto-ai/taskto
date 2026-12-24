@@ -22,7 +22,7 @@ import { ConfirmDelete, ConfirmFolderDelete, Deleted } from './Delete'
 import { DeletedDocuments } from './DeletedDocuments'
 import { DocList, type Reveal } from './DocList'
 import { DocView } from './DocView'
-import { type Change, encodePath, useDocs, useLatest } from './docs'
+import { type Change, encodePath, isWhiteboard, useDocs, useLatest } from './docs'
 import { useDropUpload } from './dropUpload'
 import { useFileChat } from './FileChat'
 import { FileLinks } from './FileLinks'
@@ -31,11 +31,12 @@ import { focusLost } from './focus'
 import { type Guard, GuardContext, useGuard } from './guard'
 import { LoadingStatus } from './loading'
 import { Move } from './Move'
+import { matchNames } from './matchNames'
 import { NewDoc } from './NewDoc'
 import { PersonalPlaces } from './PersonalPlaces'
 import { SpaceLanding } from './SpaceLanding'
 import { Upload } from './Upload'
-import { Whiteboards, whiteboardsOf } from './Whiteboards'
+import { boardMatches, Whiteboards, whiteboardsOf } from './Whiteboards'
 import './knowledge.css'
 
 type Deletion = { base: string; path: string; versioned: boolean; commit?: string }
@@ -92,6 +93,22 @@ export function KnowledgePage({
   }, [navigate, personal])
   const [query, setQuery] = useState<(SearchQuery & { n: number }) | null>(null)
   const [resultsInFront, setResultsInFront] = useState(false)
+  const [typed, setTyped] = useState({ base, text: '' })
+  const [emptied, setEmptied] = useState(0)
+  const filter = typed.text
+  const emptyBox = () => {
+    setTyped((was) => ({ ...was, text: '' }))
+    setEmptied((n) => n + 1)
+  }
+  if (typed.base !== base) {
+    setTyped({ base, text: '' })
+    if (typed.text) setEmptied((n) => n + 1)
+  }
+  const matches = useMemo(() => matchNames(filter), [filter])
+  const nothingMatches =
+    !!matches &&
+    !!docs.data?.length &&
+    !docs.data.some((doc) => (isWhiteboard(doc.path) ? boardMatches(doc, matches) : matches(doc.path)))
   const showResults = !!query && (!open || resultsInFront)
   const [adding, setAdding] = useState<{ kind: 'new' | 'whiteboard' | 'upload' | 'folder'; folder?: string } | null>(
     null,
@@ -124,7 +141,7 @@ export function KnowledgePage({
   const { ask } = guard
   const chat = useFileChat(workspace, marks.loading || marks.error ? undefined : space?.id, space?.kind !== 'shared')
   useBeforeLeave((go) => ask(go))
-  const now = useLatest({ base, path: open?.path })
+  const now = useLatest({ base, path: open?.path, filter })
   const asking = guard.asking !== null
   const pageGuard = useMemo<Guard>(
     () => ({
@@ -142,6 +159,8 @@ export function KnowledgePage({
     if (!folderLink?.path || !folderLink.space) return
     setBrowsing(true)
     setQuery(null)
+    setTyped((was) => ({ ...was, text: '' }))
+    setEmptied((n) => n + 1)
     setReveal({ path: `${folderLink.path}/` })
   }, [folderLink?.space, folderLink?.path])
   const previousLink = useRef(link)
@@ -162,7 +181,10 @@ export function KnowledgePage({
   }, [link, choose])
   const show = (path: string, editing = false, fromTree = false, spaceId = space?.id) => {
     setOpen({ path, editing, fromTree })
-    if (!fromTree) setReveal({ path })
+    if (!fromTree) {
+      setReveal({ path })
+      if (now.current.filter) emptyBox()
+    }
     setResultsInFront(false)
     setAdding(null)
     setDeleted(null)
@@ -203,6 +225,7 @@ export function KnowledgePage({
 
   const openFromList = (path: string) =>
     openDoc(path, () => {
+      if (query && !now.current.filter) emptyBox()
       setQuery(null)
       show(path, false, true)
     })
@@ -380,9 +403,12 @@ export function KnowledgePage({
               {spaces.data && spaces.data.length > 0 && (
                 <SearchBox
                   space={space}
+                  emptied={emptied}
+                  onType={(text) => setTyped({ base, text })}
                   onSearch={(q) => {
                     setQuery((last) => ({ ...q, n: (last?.n ?? 0) + 1 }))
                     setResultsInFront(true)
+                    setTyped({ base, text: '' })
                   }}
                 />
               )}
@@ -421,6 +447,7 @@ export function KnowledgePage({
                 <Whiteboards
                   boards={whiteboardsOf(docs.data)}
                   current={open?.path}
+                  filter={filter}
                   marks={marks}
                   onOpen={openFromList}
                   onNew={canWrite ? () => setAdding({ kind: 'whiteboard' }) : undefined}
@@ -435,6 +462,11 @@ export function KnowledgePage({
                       : undefined
                   }
                 />
+              )}
+              {nothingMatches && (
+                <p role="status" className="kb-no-matches">
+                  {t('knowledge.tree.noMatches')}
+                </p>
               )}
               <DocList
                 key={base ?? ''}
@@ -499,6 +531,7 @@ export function KnowledgePage({
                 loading={loadingList}
                 current={open?.path}
                 reveal={reveal}
+                filter={filter}
                 onDeleteFolder={
                   canWrite && base && !space?.archived_at ? (path) => ask(() => setDeletingFolder(path)) : undefined
                 }
@@ -526,6 +559,7 @@ export function KnowledgePage({
                       else ask(go)
                     }}
                     onClose={() => {
+                      if (!filter) emptyBox()
                       setQuery(null)
                       setResultsInFront(false)
                     }}

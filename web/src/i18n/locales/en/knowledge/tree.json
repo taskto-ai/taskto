@@ -3,8 +3,7 @@
     "tree": {
       "count_one": "{count} document",
       "count_other": "{count} documents",
-      "filter": "Filter files and folders",
-      "noMatches": "No matching files or folders.",
+      "noMatches": "No file or folder has that name. Press Enter to search inside files.",
       "copyPath": "Copy path",
       "copyFailed": "Couldn’t copy to the clipboard.",
       "rename": "Rename or move",

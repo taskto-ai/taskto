@@ -304,10 +304,10 @@ test('the space picker, a search result and a form that opens its document each 
   fireEvent.click(within(doc).getByRole('button', { name: 'Keep editing' }))
   expect(screen.getByRole('article', { name: 'notes/plan.md' })).toBeTruthy()
 
-  fireEvent.change(screen.getByLabelText('Search documents, cards, records and conversations'), {
+  fireEvent.change(screen.getByLabelText('Find files and folders, or search inside them'), {
     target: { value: 'other' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Search inside files for/ }))
   fireEvent.click(await screen.findByRole('button', { name: /Other note/ }))
   expect(asked()).toBeTruthy()
   expect(screen.getByRole('article', { name: 'notes/plan.md' })).toBeTruthy()
