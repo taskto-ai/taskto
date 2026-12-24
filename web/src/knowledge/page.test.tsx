@@ -1053,6 +1053,7 @@ test('the local filter matches all words across folders and names in any order, 
   })
   render(<KnowledgePage workspace={1} />)
   const filter = await screen.findByRole('searchbox', { name: 'Find files and folders, or search inside them' })
+  await screen.findByRole('list', { name: 'Documents' })
   fireEvent.click(folder('notes'))
   fireEvent.change(filter, { target: { value: '  FINAL   resume  café ' } })
   expect(screen.getByText('Résumé final.pdf')).toBeTruthy()
