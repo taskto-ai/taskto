@@ -127,7 +127,8 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
                   },
                   {
                     key: 'action',
-                    header: '',
+                    header: t('settings.actionsColumn'),
+                    hiddenHeader: true,
                     cell: (w) => (
                       <Button
                         variant="ghost"
@@ -156,7 +157,7 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
             />
           )}
           <Section title={t('settings.organization.adminsTitle')} help={t('settings.organization.adminsHelp')}>
-            <div className="settings-panel-body">
+            <Panel padded className="settings-panel-body">
               <form
                 className="settings-form"
                 onSubmit={(e) => {
@@ -177,49 +178,45 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
                   <Button type="submit" variant="primary" loading={action.busy}>
                     {t('settings.organization.grant')}
                   </Button>
+                  {!mineIsAdmin && (
+                    <Button disabled={action.busy} onClick={() => grant(email)}>
+                      {t('settings.organization.grantMe')}
+                    </Button>
+                  )}
                 </div>
               </form>
-              {!mineIsAdmin && (
-                <div className="settings-actions">
-                  <Button disabled={action.busy} onClick={() => grant(email)}>
-                    {t('settings.organization.grantMe')}
-                  </Button>
-                </div>
-              )}
               {data.admins.length === 0 && <p className="settings-muted">{t('settings.organization.noAdmins')}</p>}
               {data.admins.length > 0 && (
-                <Panel>
-                  <Rows label={t('settings.organization.adminsList')}>
-                    {data.admins.map((a) => (
-                      <Row
-                        key={a.user_id}
-                        leading={<Avatar name={a.name} size="sm" decorative />}
-                        title={a.name}
-                        detail={
-                          <Details
-                            items={[a.email, t('settings.organization.granted', { date: f.date(a.granted_at) })]}
-                          />
-                        }
-                        actions={
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={t('common.labelFor', {
-                              label: t('settings.organization.removeAdmin'),
-                              name: a.name,
-                            })}
-                            disabled={action.busy}
-                            onClick={() => withdraw(a)}
-                          >
-                            {t('settings.organization.removeAdmin')}
-                          </Button>
-                        }
-                      />
-                    ))}
-                  </Rows>
-                </Panel>
+                <Rows label={t('settings.organization.adminsList')}>
+                  {data.admins.map((a) => (
+                    <Row
+                      key={a.user_id}
+                      leading={<Avatar name={a.name} size="sm" decorative />}
+                      title={a.name}
+                      detail={
+                        <Details
+                          items={[a.email, t('settings.organization.granted', { date: f.date(a.granted_at) })]}
+                        />
+                      }
+                      actions={
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t('common.labelFor', {
+                            label: t('settings.organization.removeAdmin'),
+                            name: a.name,
+                          })}
+                          disabled={action.busy}
+                          onClick={() => withdraw(a)}
+                        >
+                          {t('settings.organization.removeAdmin')}
+                        </Button>
+                      }
+                    />
+                  ))}
+                </Rows>
               )}
-            </div>
+            </Panel>
           </Section>
         </>
       )}

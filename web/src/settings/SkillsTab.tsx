@@ -22,7 +22,7 @@ import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
 import { FolderSkills } from './FolderSkills'
-import { Alert, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
+import { Alert, FormActions, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
 import { SkillReviews, SubmitSkill } from './queuedSkills'
 import { followsRelease, RecommendedSkills } from './RecommendedSkills'
 import { SkillMentions } from './SkillMentions'
@@ -90,14 +90,14 @@ function Library({
     )
   return (
     <>
-      <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
+      <FormActions>
+        <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
+        {!admin && <FolderSkills key={workspace} workspace={workspace} spaces={spaces.data ?? []} />}
+      </FormActions>
       {!admin && (
-        <>
-          <FolderSkills key={workspace} workspace={workspace} spaces={spaces.data ?? []} />
-          <MoreAbout label={t('settings.skills.about')}>
-            <p>{t('settings.skills.intro')}</p>
-          </MoreAbout>
-        </>
+        <MoreAbout label={t('settings.skills.about')}>
+          <p>{t('settings.skills.intro')}</p>
+        </MoreAbout>
       )}
       <Field label={t('settings.skills.search')}>
         <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />

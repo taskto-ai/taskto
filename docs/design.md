@@ -540,14 +540,22 @@ and composer have their own scroll arrangements.
   be picked up, opened or moved as a unit: a board card, an app in the list, a widget on Home. The
   sections of a page are a heading and space, so a form, a value or a block of text sits on the
   page's own background under its `Heading` (`<Panel plain>`, which draws no edge). A list of rows
-  or a table keeps one `Panel` with an edge around it, its rows told apart by hairlines. Never put
+  or a table keeps one `Panel` with an edge around it, its rows told apart by hairlines. That edge
+  has no padding, so rows and tables reach it; an `EmptyState` directly in it is inset by itself, and
+  the few panels that hold text or a form are `<Panel padded>` (rows at the end of one reach its edges
+  under a hairline). Never put
   a surface with an edge inside another: a `Panel` inside a framed `Panel` draws no edge (and
   says so in development), an app on its page has no frame of its own, and the tiles an app asks for
   (a stat, a chart) are plain inside a card of the app and inside a Home widget. The exceptions are
   a dialog's content, a board card in a column and the app's own cards on the page. A control
   (a field, a button) is not a surface in this sense.
 - **Lists** are `Rows` of `Row` (a title, a line of detail, a status badge, the actions) in a
-  `Panel`; a table of many columns is `Table`.
+  `Panel`; a table of many columns is `Table`, whose column with a `hiddenHeader` is the row's actions
+  and sits at the end of the row.
+- **A settings form has one rhythm:** `--space-2` inside a field, `--space-4` between the parts of a
+  form or a padded panel, `--space-3` under a section's heading and between a field and the button
+  beside it, whose bottoms line up. A field takes no room for an error it doesn't have, and a button
+  keeps its own width.
   A conversation's row keeps no standing button: its owner's Rename is the item of the row's menu
   ("More actions for <title>", the item named "Rename <title>"), so the title takes the width a
   button would; a row of a conversation shared with you has no menu.

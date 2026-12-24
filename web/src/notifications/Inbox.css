@@ -69,6 +69,10 @@
     overflow-wrap: anywhere;
   }
 
+  .ui-assistant-request > p:first-child {
+    margin-block-start: 0;
+  }
+
   .ui-assistant-request blockquote {
     white-space: pre-wrap;
     margin-inline: 0;

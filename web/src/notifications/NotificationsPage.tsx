@@ -232,7 +232,7 @@ export function OpenNotification({ id, fallbackWorkspace }: { id: number; fallba
     <Page layout="collection">
       <PageHeader title={t('notifications.linkTitle')} />
       {request?.id === id ? (
-        <Panel className="settings-panel-body">
+        <Panel padded>
           <AssistantRequest
             item={request}
             done={() => go(routePath({ workspace: request.workspace_id, section: 'notifications' }), { replace: true })}

@@ -69,7 +69,7 @@ export function DirectoryPanel({ workspace }: { workspace: number }) {
       <Alert error={state.error ?? action.error} />
       {!status && !state.error && <Loading lines={1} />}
       {status && (
-        <Panel className="settings-panel-body">
+        <Panel padded className="settings-panel-body">
           <p className="settings-text">
             <Badge tone={connected ? 'success' : 'neutral'} dot>
               {t(connected ? 'settings.members.directory.statusSet' : 'settings.members.directory.statusNotSet')}
@@ -108,7 +108,7 @@ export function DirectoryPanel({ workspace }: { workspace: number }) {
                 label={t('settings.members.directory.redirectUri')}
                 name={t('settings.members.directory.redirectUri')}
               />
-              <form onSubmit={connect}>
+              <form className="settings-form" onSubmit={connect}>
                 <Field label={t('settings.members.directory.clientId')}>
                   <Input value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" required />
                 </Field>

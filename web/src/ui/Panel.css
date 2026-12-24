@@ -8,6 +8,24 @@
     min-inline-size: 0;
   }
 
+  .ui-panel[data-padded] {
+    padding: var(--space-4);
+  }
+
+  .ui-panel[data-padded] > .ui-rows {
+    margin-inline: calc(-1 * var(--space-4));
+    border-block: var(--line-thin) solid var(--color-border);
+  }
+
+  .ui-panel[data-padded] > .ui-rows:last-child {
+    margin-block-end: calc(-1 * var(--space-4));
+    border-block-end: 0;
+  }
+
+  .ui-panel:not([data-plain], [data-padded]) > .ui-empty {
+    padding-inline: var(--space-4);
+  }
+
   .ui-panel[data-plain] {
     border: 0;
     border-radius: 0;

@@ -270,11 +270,19 @@
     max-inline-size: var(--width-reading);
   }
 
+  :is(.settings-page > .ui-page-inner, .settings-section, .settings-panel-body, .settings-form) > .ui-button {
+    place-self: start;
+  }
+
   .settings-form-row {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
     gap: var(--space-3);
+  }
+
+  .settings-form-row:not(:has(> :not(.ui-field))) {
+    align-items: start;
   }
 
   .settings-form-row > .ui-field {
@@ -489,11 +497,6 @@
     gap: var(--space-2);
     font: var(--type-ui-strong);
     color: var(--color-text);
-  }
-
-  .settings-cell-end {
-    display: flex;
-    justify-content: flex-end;
   }
 
   .settings-invite {

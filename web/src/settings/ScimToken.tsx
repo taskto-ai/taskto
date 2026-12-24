@@ -67,7 +67,7 @@ export function ScimTokenPanel({ workspace }: { workspace: number }) {
       <Alert error={state.error ?? action.error} />
       {!state.data && !state.error && <Loading lines={1} />}
       {state.data && (
-        <Panel className="settings-panel-body">
+        <Panel padded className="settings-panel-body">
           <p className="settings-text">
             <Badge tone={isSet ? 'success' : 'neutral'} dot>
               {t(isSet ? 'settings.members.scim.statusSet' : 'settings.members.scim.statusNotSet')}

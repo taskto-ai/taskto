@@ -42,7 +42,7 @@
   }
 
   .ui-field-live:empty {
-    margin-block-start: calc(var(--space-2) * -1);
+    position: absolute;
   }
 
   .ui-field-error .ui-icon {

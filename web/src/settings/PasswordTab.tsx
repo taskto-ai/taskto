@@ -56,7 +56,7 @@ export function PasswordTab({ me, workspace }: { me: Me; workspace: number }) {
             </p>
           </Panel>
         ) : (
-          <Panel plain>
+          <Panel plain className="settings-panel-body">
             {!me.password_login && <p className="settings-text">{t('settings.password.signInOff')}</p>}
             <form className="settings-form" onSubmit={submit}>
               <Field label={t('settings.password.current')} required>

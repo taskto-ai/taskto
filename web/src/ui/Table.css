@@ -101,6 +101,11 @@
     border-block-end: 0;
   }
 
+  .ui-table [data-actions] {
+    inline-size: 1%;
+    text-align: end;
+  }
+
   .ui-table [data-numeric] {
     text-align: end;
     font-variant-numeric: tabular-nums;

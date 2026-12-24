@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 
 const css = readFileSync(resolve(__dirname, 'Settings.css'), 'utf8')
@@ -46,4 +46,26 @@ test('where the page has room the audit log keeps a date and time on one line', 
   expect(css).toMatch(
     /@container settings-content \(min-width: 36rem\) \{\s*\.settings-audit-when > time \{\s*white-space: nowrap;/,
   )
+})
+
+test('a panel with text or a form in it is plain or padded, so nothing touches its edge', () => {
+  const src = resolve(__dirname, '..')
+  const panels = readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx'))
+    .flatMap((file) =>
+      [...readFileSync(join(src, file), 'utf8').matchAll(/<Panel\s[^>]*settings-panel-body[^>]*>/g)].map((m) => ({
+        file,
+        tag: m[0],
+      })),
+    )
+  expect(panels.length).toBeGreaterThan(10)
+  expect(panels.filter(({ tag }) => !/\s(plain|padded)\s/.test(tag))).toEqual([])
+})
+
+test('a button placed straight in a page, a section, a panel or a form keeps its own width', () => {
+  const rule = rules.find((r) => /^:is\(.*\.settings-section.*\) > \.ui-button$/.test(r.selector))
+  expect(rule?.selector).toContain('.settings-page > .ui-page-inner')
+  expect(rule?.selector).toContain('.settings-panel-body')
+  expect(rule?.selector).toContain('.settings-form')
+  expect(rule?.body).toMatch(/place-self:\s*start/)
 })

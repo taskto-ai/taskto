@@ -50,6 +50,7 @@ export function Table<T>({ caption, showCaption = false, columns, rows, rowKey }
                 scope="col"
                 className="ui-table-head"
                 data-numeric={c.numeric || undefined}
+                data-actions={c.hiddenHeader || undefined}
                 aria-sort={c.sort && c.sort.direction !== 'none' ? c.sort.direction : undefined}
               >
                 {c.sort ? (
@@ -77,7 +78,12 @@ export function Table<T>({ caption, showCaption = false, columns, rows, rowKey }
                     {c.cell(row)}
                   </th>
                 ) : (
-                  <td key={c.key} className="ui-table-cell" data-numeric={c.numeric || undefined}>
+                  <td
+                    key={c.key}
+                    className="ui-table-cell"
+                    data-numeric={c.numeric || undefined}
+                    data-actions={c.hiddenHeader || undefined}
+                  >
                     {c.cell(row)}
                   </td>
                 ),
