@@ -72,9 +72,10 @@ function start(options: { canWrite?: boolean; answer?: (ops: WhiteboardOp[], n: 
   const streams = fakeStreams()
   const states: BoardState[] = []
   const scene = new Map<string, LocalElement & Props>()
+  const unfinished = new Set<string>()
   const editor: Editor = {
     restore: (elements) => elements as LocalElement[],
-    read: () => ({ elements: [...scene.values()], view: {}, unfinished: new Set() }),
+    read: () => ({ elements: [...scene.values()], view: {}, unfinished }),
     write: (changes) => {
       for (const change of changes) {
         const have = scene.get(change.id) as LocalElement & Props
@@ -113,6 +114,7 @@ function start(options: { canWrite?: boolean; answer?: (ops: WhiteboardOp[], n: 
     streams,
     states,
     scene,
+    unfinished,
     sync,
     hear,
     open,
@@ -296,6 +298,21 @@ test('closing the board sends what was not sent yet, and then ends', async () =>
   expect(board.streams.sources[0].closed).toBe(true)
   await vi.advanceTimersByTimeAsync(60_000)
   expect(board.sent).toHaveLength(1)
+})
+
+test('a shape still being drawn when the board closes is saved as it is', async () => {
+  const board = start()
+  await board.open()
+  board.unfinished.add('9')
+  board.edit('9', { x: 9 })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(board.sent).toEqual([])
+  const { left, goesOn } = closed(board)
+  expect(goesOn).toBe(true)
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(board.sent).toMatchObject([[{ op: 'add', element: { id: '9', x: 9 } }]])
+  board.hear('ops', { seq: 6, ops: board.sent[0] })
+  expect(left).toEqual([['saved', null]])
 })
 
 test('a board closed while the connection is lost sends its changes when it returns', async () => {

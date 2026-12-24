@@ -192,13 +192,24 @@ function splitLongStrokes(api: ExcalidrawImperativeAPI): boolean {
     )
     return true
   }
+  const { selectedElementIds, selectedGroupIds } = api.getAppState()
+  const selected: Record<string, true> = { ...selectedElementIds }
+  const groups: Record<string, boolean> = { ...selectedGroupIds }
   const elements = all.flatMap((element) => {
     const pieces = long.includes(element) ? piecesOf(element) : null
     if (!pieces) return [element]
     const made = [{ ...element, ...pieces.first }, ...pieces.rest] as SceneElement[]
+    if (selectedElementIds[element.id]) {
+      for (const { id } of made) selected[id] = true
+      groups[made[0].groupIds.at(-1) as string] = true
+    }
     return made.map((e) => ({ ...e, ...stamps(element.version) }))
   })
-  api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+  api.updateScene({
+    elements,
+    appState: { selectedElementIds: selected, selectedGroupIds: groups },
+    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+  })
   return true
 }
 

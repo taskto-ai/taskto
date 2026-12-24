@@ -110,10 +110,23 @@ func Parse(content []byte) (Scene, error) {
 	if err := s.setView(f.AppState); err != nil {
 		return Scene{}, err
 	}
-	if err := s.reindex(); err != nil {
-		return Scene{}, err
+	if s.ordered(func(a, b Element) bool { return a.index < b.index }) {
+		return s, s.check()
 	}
-	return s, s.check()
+	again, err := s.reindexed()
+	if err != nil && s.ordered(func(a, b Element) bool { return inOrder(a, b) < 0 }) {
+		return s, s.check()
+	}
+	return again, err
+}
+
+func (s Scene) ordered(before func(a, b Element) bool) bool {
+	for i, e := range s.Elements {
+		if e.index == "" || (i > 0 && !before(s.Elements[i-1], e)) {
+			return false
+		}
+	}
+	return true
 }
 
 func deleted(raw json.RawMessage) bool {
@@ -123,28 +136,19 @@ func deleted(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &e) == nil && e.IsDeleted
 }
 
-func (s *Scene) reindex() error {
-	ordered := true
-	for i, e := range s.Elements {
-		if e.index == "" || (i > 0 && s.Elements[i-1].index >= e.index) {
-			ordered = false
-			break
-		}
-	}
-	if ordered {
-		return nil
-	}
+func (s Scene) reindexed() (Scene, error) {
+	out := Scene{Elements: make([]Element, len(s.Elements)), View: s.View}
 	for i, e := range s.Elements {
 		d, err := e.edit()
 		if err != nil {
-			return err
+			return Scene{}, err
 		}
 		d.fields["index"] = json.RawMessage(`"` + indexAt(i) + `"`)
-		if s.Elements[i], err = d.finish(); err != nil {
-			return err
+		if out.Elements[i], err = d.finish(); err != nil {
+			return Scene{}, err
 		}
 	}
-	return nil
+	return out, out.check()
 }
 
 func (s Scene) check() error {

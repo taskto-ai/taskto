@@ -7,19 +7,29 @@ export const TELL_AFTER_MS = 3000
 
 type Closing = { sync: BoardSync; done: Promise<void> }
 
-const closing = new Map<string, Closing>()
+const closing = new Map<string, Set<Closing>>()
+
+const every = () => [...closing.values()].flatMap((saves) => [...saves])
 
 const stay = (event: BeforeUnloadEvent) => {
-  if ([...closing.values()].some(({ sync }) => sync.unsaved())) event.preventDefault()
+  if (every().some(({ sync }) => sync.unsaved())) event.preventDefault()
 }
 const leave = () => {
-  for (const { sync } of closing.values()) sync.leave()
+  for (const { sync } of every()) sync.leave()
 }
 
-export const beingSaved = (url: string): Promise<void> | null => closing.get(url)?.done ?? null
+export function beingSaved(url: string): Promise<void> | null {
+  const saves = closing.get(url)
+  if (!saves) return null
+  return Promise.all([...saves].map(({ done }) => done)).then(() => beingSaved(url) ?? undefined)
+}
 
 export function closeBoard(url: string, name: string, sync: BoardSync) {
   let finished = () => undefined as undefined
+  const done = new Promise<void>((resolve) => {
+    finished = () => void resolve()
+  })
+  const save: Closing = { sync, done }
   let waiting: number | null = null
   const slow = setTimeout(() => {
     waiting = toast({ message: t('whiteboard.closing.saving', { name }), lasting: true })
@@ -27,7 +37,9 @@ export function closeBoard(url: string, name: string, sync: BoardSync) {
   const goesOn = sync.finish((left, reason) => {
     clearTimeout(slow)
     if (waiting !== null) dismissToast(waiting)
-    closing.delete(url)
+    const saves = closing.get(url)
+    saves?.delete(save)
+    if (!saves?.size) closing.delete(url)
     if (!closing.size) {
       window.removeEventListener('beforeunload', stay)
       window.removeEventListener('pagehide', leave)
@@ -48,8 +60,5 @@ export function closeBoard(url: string, name: string, sync: BoardSync) {
     window.addEventListener('beforeunload', stay)
     window.addEventListener('pagehide', leave)
   }
-  const done = new Promise<void>((resolve) => {
-    finished = () => void resolve()
-  })
-  closing.set(url, { sync, done })
+  closing.set(url, (closing.get(url) ?? new Set()).add(save))
 }

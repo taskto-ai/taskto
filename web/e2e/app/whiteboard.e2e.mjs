@@ -552,6 +552,24 @@ scenario('what is not saved yet when a whiteboard is closed inside the app is sa
   await page.unrouteAll()
   await page.waitForTimeout(700)
   assert.equal(await x(), 5, 'opening it again brings the change along')
+
+  await page.mouse.click(...at(200, 420))
+  await page.keyboard.press('l')
+  for (const [px, py] of [
+    [200, 420],
+    [260, 470],
+    [320, 420],
+  ]) {
+    await page.mouse.move(...at(px, py))
+    await page.mouse.click(...at(px, py))
+    await page.waitForTimeout(350)
+  }
+  await page.mouse.move(...at(380, 470))
+  const drawn = async () => of(await stored(), 'line')
+  const before = (await drawn()).length
+  await leave()
+  const lines = await eventually(drawn, (els) => els.length === before + 1, 'a line not finished yet is saved')
+  assert.ok(lines.some((line) => line.points.length >= 3))
 })
 
 scenario('a very long stroke is saved whole, and a pattern that would freeze the page is drawn plain', async (s) => {
@@ -587,9 +605,19 @@ scenario('a very long stroke is saved whole, and a pattern that would freeze the
   const pieces = await eventually(stored, (els) => pointsOf(els) === 45_002, 'one of 45,000 is kept in three pieces')
   assert.equal(pieces.length, 3)
   assert.equal(new Set(pieces.map((e) => e.groupIds.at(-1))).size, 1, 'the pieces are one group')
+  const moved = (by) => (els) => pieces.every((p) => Math.abs(els.find((e) => e.id === p.id)?.x - p.x - by) < 0.01)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await eventually(
+    stored,
+    (els) => els[0]?.x !== pieces[0].x && moved(els[0].x - pieces[0].x)(els),
+    'every piece moves',
+  )
+  await page.waitForTimeout(300)
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z')
+  await eventually(stored, moved(0), 'undoing the moves puts every piece back')
   await page.keyboard.press('Control+z')
   await eventually(stored, (els) => !els.length, 'one undo takes the whole stroke away')
-  await page.keyboard.press('Control+Shift+z')
   await page.keyboard.press('Control+Shift+z')
   await eventually(stored, (els) => pointsOf(els) === 45_002, 'and redoing it brings all of it back')
   await page.keyboard.press('Control+z')

@@ -49,7 +49,9 @@ changed.
   and any entry in `files` are refused ([images](#images)).
 - `index` is the element's place from back to front: a text that sorts between its neighbours', so
   moving one element to the front changes that element alone. Elements without good ones get them in
-  the order of the file.
+  the order of the file. Two people can add an element at one place at the same moment, so a live board
+  may have an index twice, with the ids deciding the order; they are made different when the board is next opened, unless it is so
+  close to its limits that longer ones don't fit, and then it stays as it is.
 - `appState` keeps only `viewBackgroundColor`, `gridSize`, `gridStep` and `gridModeEnabled`. A
   selection, a zoom or a tool is each person's own and is never sent.
 - `version`, `versionNonce` and `updated` are kept because they belong to the format. The server
@@ -107,7 +109,7 @@ what is in it or for a limit, the web app sends it again in halves until it has 
 operation, and only that one is undone, with a notice.
 
 A line drawn by hand has its points rounded to a thousandth, and one of more than 20,000 points
-becomes several strokes in one group, each starting where the one before ended. It is one step of undo.
+becomes several strokes in one group, each starting where the one before ended. It is one step of undo, and if it was selected, all its pieces are.
 
 ### Closing a board before everything is saved
 
@@ -119,7 +121,9 @@ stream open until the server has everything, for at most ten minutes.
   can't be, that the last changes are lost and why.
 - The browser asks before the page is closed or reloaded meanwhile. If it is closed anyway, what is left
   goes in one last request when it is small enough for the browser to send.
-- Opening the same board again waits for that save, so it never shows an older board.
+- A line or a stroke still being drawn is saved as it is on the canvas.
+- Two panes of one board are each saved, and opening the board again waits for both, so it never shows an
+  older board.
 - Signing out ends it without a message and sends nothing more, so no change is ever sent by the
   next person to sign in. Unsaved changes are then lost.
 - A resend is safe: an element that was added keeps its id, so it is added once, and an update sets

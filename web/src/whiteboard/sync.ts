@@ -91,7 +91,7 @@ function frozen(editor: Editor): Editor {
   let view = last.view
   return {
     restore: editor.restore,
-    read: () => ({ elements: [...scene.values()], view, unfinished: last.unfinished }),
+    read: () => ({ elements: [...scene.values()], view, unfinished: new Set() }),
     write: (changes, shown) => {
       for (const change of changes) {
         const have = scene.get(change.id)

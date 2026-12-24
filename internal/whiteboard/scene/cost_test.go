@@ -260,3 +260,60 @@ func TestManySmallChangesToOneLargeElementReadItOnce(t *testing.T) {
 		t.Errorf("%d changes took %v, one took %v", MaxOps, many, one)
 	}
 }
+
+func padded(id string, size int) json.RawMessage {
+	head := fmt.Sprintf(`{"height":1,"id":%q,"index":"a1","type":"rectangle","width":1,"x":1.`, id)
+	return json.RawMessage(head + strings.Repeat("0", size-len(head)-len(`,"y":0}`)) + `,"y":0}`)
+}
+
+func TestABoardAtItsLimitsWithSharedIndexesIsSavedAndOpensAgain(t *testing.T) {
+	var small []Op
+	for i := range MaxOps {
+		small = append(small, add(padded(fmt.Sprintf("e%04d", i), 100)))
+	}
+	crowd := apply(t, Scene{}, small...)
+	full := crowd
+	for i := range MaxFileBytes/MaxElementBytes - 1 {
+		full = apply(t, full, add(padded(fmt.Sprintf("m%d", i), MaxElementBytes)))
+	}
+	_, size, err := full.measure()
+	if err != nil {
+		t.Fatal(err)
+	}
+	full = apply(t, full, add(padded("z", MaxFileBytes-size-2)))
+	if _, size, err = full.measure(); err != nil || size != MaxFileBytes {
+		t.Fatalf("%d bytes, %v", size, err)
+	}
+	for name, s := range map[string]Scene{
+		"one element": apply(t, crowd, add(padded("z", MaxElementBytes))),
+		"the file":    full,
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc, err := Encode(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			again, err := Parse(doc)
+			if err != nil {
+				t.Fatalf("it doesn't open again: %v", err)
+			}
+			if ids(again) != ids(s) {
+				t.Fatal("its elements changed places")
+			}
+			if edited := apply(t, again, set("e0000", `{"y":7}`)); fields(t, edited, "e0000")["y"] != float64(7) {
+				t.Fatal("it can't be edited")
+			}
+		})
+	}
+}
+
+func TestSharedIndexesAreMadeDifferentWhereThereIsRoom(t *testing.T) {
+	doc, err := Encode(apply(t, Scene{}, add(element("a", "")), add(element("b", ""))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Parse(doc)
+	if err != nil || ids(s) != "a,b" || s.Elements[0].index == s.Elements[1].index {
+		t.Fatalf("%v, %v", s.Elements, err)
+	}
+}

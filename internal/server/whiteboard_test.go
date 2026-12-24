@@ -1448,3 +1448,29 @@ func TestWhatIsNotCheckedNeverReachesTheLogOrTheOthers(t *testing.T) {
 		t.Fatalf("%d rows of the log hold what was not checked", n)
 	}
 }
+
+func TestALargeElementWithASharedIndexIsSaved(t *testing.T) {
+	w := newWBStack(t)
+	const path = "plan.whiteboard.json"
+	w.create(w.bob.cookie, w.team, path)
+	ops := make([]map[string]any, 70)
+	for i := range ops {
+		ops[i] = addOp(fmt.Sprintf("e%02d", i))
+		ops[i]["element"].(map[string]any)["index"] = "a1"
+	}
+	if code, body := w.ops(w.bob.cookie, w.team, path, ops...); code != http.StatusOK {
+		t.Fatalf("add = %d %v", code, body)
+	}
+	head := `{"height":1,"id":"z","index":"a1","type":"rectangle","width":1,"x":1.`
+	large := head + strings.Repeat("0", scene.MaxElementBytes-len(head)-len(`,"y":0}`)) + `,"y":0}`
+	if code, body := w.ops(w.bob.cookie, w.team, path, map[string]any{"op": "add", "element": json.RawMessage(large)}); code != http.StatusOK {
+		t.Fatalf("add the large element = %d %v", code, body)
+	}
+	w.save()
+	if n := w.count(`SELECT COUNT(*) FROM whiteboard_ops`); n != 0 {
+		t.Fatalf("%d batches are still in the log after the save", n)
+	}
+	if got := w.content(w.bob.cookie, w.team, path); len(got.Elements) != 71 {
+		t.Fatalf("%d elements were saved", len(got.Elements))
+	}
+}

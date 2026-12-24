@@ -12,6 +12,7 @@ import { useBoard } from './useBoard'
 
 const URL = '/api/workspaces/1/spaces/2/whiteboards/plan.whiteboard.json'
 let end: Drained = () => undefined
+const ends: Drained[] = []
 
 function closing({ unsaved = true } = {}) {
   const sync = {
@@ -19,6 +20,7 @@ function closing({ unsaved = true } = {}) {
     leave: vi.fn(),
     finish: (drained: Drained) => {
       end = drained
+      ends.push(drained)
       return unsaved
     },
   }
@@ -39,7 +41,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   act(() => {
-    end('ended', null)
+    for (const each of ends.splice(0)) each('ended', null)
     resetToasts()
   })
   cleanup()
@@ -106,4 +108,23 @@ test('a board opened again waits until its last changes are saved', async () => 
   await act(async () => end('saved', null))
   expect(streams.sources).toHaveLength(1)
   screen.getByText('connecting')
+})
+
+test('two panes of one board are each saved, warned about and waited for', async () => {
+  streams = fakeStreams()
+  fakeFetch({})
+  const [first, second] = [closing(), closing()]
+  const [endFirst, endSecond] = ends
+  render(<Opened />)
+  await act(async () => endSecond('saved', null))
+  expect(leaving()).toBe(true)
+  window.dispatchEvent(new Event('pagehide'))
+  expect(first.leave).toHaveBeenCalledOnce()
+  expect(second.leave).not.toHaveBeenCalled()
+  expect(streams.sources).toHaveLength(0)
+  screen.getByText('saving')
+  await act(async () => endFirst('saved', null))
+  expect(leaving()).toBe(false)
+  expect(beingSaved(`${URL}/ops`)).toBeNull()
+  expect(streams.sources).toHaveLength(1)
 })
