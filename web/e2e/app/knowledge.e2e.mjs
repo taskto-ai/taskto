@@ -44,7 +44,7 @@ scenario('a document is created, edited, shown in its history and restored', asy
   await setUp(s)
 
   await page.goto('/w/1/knowledge')
-  await page.getByText('Nothing in Library yet.').waitFor()
+  await page.getByText('Nothing in Files & Docs yet.').waitFor()
 
   await page.getByRole('button', { name: 'New document', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
@@ -504,7 +504,7 @@ async function createPlan(s) {
   const { page } = s
   await setUp(s)
   await page.goto('/w/1/knowledge')
-  await page.getByText('Nothing in Library yet.').waitFor()
+  await page.getByText('Nothing in Files & Docs yet.').waitFor()
   await page.getByRole('button', { name: 'New document', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
@@ -532,7 +532,7 @@ scenario(
     const gutter = 16
     const width = 390
     for (const control of [
-      page.getByRole('heading', { name: 'Library', exact: true }),
+      page.getByRole('heading', { name: 'Files & Docs', exact: true }),
       page.getByRole('button', { name: /^Create or upload in/ }),
       page.getByRole('searchbox').first(),
     ]) {
@@ -546,9 +546,9 @@ scenario(
     }
     const rowTops = []
     for (const control of [
-      page.getByRole('heading', { name: 'Library', exact: true }),
+      page.getByRole('heading', { name: 'Files & Docs', exact: true }),
       page.getByRole('button', { name: /^Create or upload in/ }),
-      page.getByRole('button', { name: 'More actions for Library' }),
+      page.getByRole('button', { name: 'More actions for Files & Docs' }),
     ]) {
       const box = await control.boundingBox()
       rowTops.push(box.y + box.height / 2)
@@ -558,7 +558,7 @@ scenario(
       `the title and the actions are not on one row: ${rowTops}`,
     )
     for (const start of [
-      page.getByRole('heading', { name: 'Library', exact: true }),
+      page.getByRole('heading', { name: 'Files & Docs', exact: true }),
       page.getByRole('searchbox').first(),
     ]) {
       const box = await start.boundingBox()
@@ -668,11 +668,11 @@ scenario('on a desktop the editor’s action row has no padding of its own', asy
   )
 })
 
-scenario('the Library header’s New menu opens each form by keyboard, and its title is never clipped', async (s) => {
+scenario('Files & Docs header’s New menu opens each form by keyboard, and its title is never clipped', async (s) => {
   const { page } = s
   await setUp(s)
   await page.goto('/w/1/knowledge')
-  await page.getByText('Nothing in Library yet.').waitFor()
+  await page.getByText('Nothing in Files & Docs yet.').waitFor()
   const menu = page.getByRole('button', { name: /^Create or upload in/ })
   for (const [steps, dialog] of [
     [0, 'New document'],
@@ -690,7 +690,7 @@ scenario('the Library header’s New menu opens each form by keyboard, and its t
   }
   for (const width of [1000, 820, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
-    const title = page.getByRole('heading', { name: 'Library', exact: true })
+    const title = page.getByRole('heading', { name: 'Files & Docs', exact: true })
     const clipped = await title.evaluate((el) => el.scrollWidth > el.clientWidth)
     assert.equal(clipped, false, `the title is clipped at ${width}px`)
   }

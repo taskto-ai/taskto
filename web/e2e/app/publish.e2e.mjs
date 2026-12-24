@@ -40,7 +40,7 @@ scenario(
       .click()
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     const share = page.getByRole('dialog', { name: 'Share' })
-    await share.getByRole('button', { name: 'Copy to shared space' }).waitFor()
+    await share.getByRole('button', { name: 'Copy to team space' }).waitFor()
     await share.getByRole('button', { name: 'Publish to a link' }).click()
     const dialog = page.getByRole('dialog', { name: 'Publish to a link' })
     await dialog.getByLabel('Title of the page').fill('Plan')
@@ -186,7 +186,7 @@ scenario(
       ['index.html', 'app.js'],
     )
     await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
-    await page.getByRole('button', { name: 'More actions for Library' }).click()
+    await page.getByRole('button', { name: 'More actions for Files & Docs' }).click()
     await page.getByRole('menuitem', { name: 'Published' }).click()
     const chats = '/api/workspaces/1/conversations'
     const chat = {

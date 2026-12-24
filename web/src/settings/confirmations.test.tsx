@@ -191,7 +191,7 @@ const CASES: Case[] = [
     body: undefined,
   },
   {
-    name: 'archiving a shared space',
+    name: 'archiving a team space',
     workspace: admin,
     tab: 'spaces',
     routes: spacesTab,
@@ -208,7 +208,7 @@ const CASES: Case[] = [
     body: { archived: true },
   },
   {
-    name: "removing a shared space's member",
+    name: "removing a team space's member",
     workspace: admin,
     tab: 'spaces',
     routes: spacesTab,

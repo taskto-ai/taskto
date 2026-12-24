@@ -62,7 +62,7 @@
       "spaces": {
         "title": "Space skills",
         "help": "Used by everyone who can read the space. People who can edit the space manage them.",
-        "none": "You are not in a shared space."
+        "none": "You are not in a team space."
       },
       "workspace": {
         "title": "Workspace skills",

@@ -55,7 +55,7 @@ function go(offline: boolean) {
 test.each([
   ['conversations', '/w/1/conversations'],
   ['the boards', '/w/1/boards'],
-  ['the Library', '/w/1/knowledge'],
+  ['Files & Docs', '/w/1/knowledge'],
   ['settings', '/w/1/settings/profile'],
 ])('on %s, being offline shows the one line and coming back removes it', async (_, path) => {
   window.history.replaceState(null, '', path)

@@ -1,8 +1,8 @@
 {
   "settings": {
     "spaces": {
-      "title": "Shared spaces",
-      "none": "No shared spaces yet.",
+      "title": "Team spaces",
+      "none": "No team spaces yet.",
       "archived": "Archived",
       "you": {
         "owner": "You: owner",
@@ -50,7 +50,7 @@
       "person": "{name} ({email})",
       "as": "As",
       "add": "Add",
-      "rolesHelp": "Editors can read and change content; viewers can read it. Owner is the role in a person’s own personal space, not a shared-space role.",
+      "rolesHelp": "Editors can read and change content; viewers can read it. Owner is the role in a person’s own personal space, not a team-space role.",
       "offlineDownloads": "Allow offline downloads",
       "offlineHelp": "Members can keep this space’s apps and records on their devices to use without a connection. Turn it off for sensitive data: new downloads are refused, and a device removes its copy the next time it connects.",
       "noneHelp": "Create a space for a team or project, then add its members.",
@@ -72,7 +72,7 @@
       "deletion": {
         "start": "Delete space…",
         "title": "Delete {name}?",
-        "warning": "Deleting a shared space removes its documents, boards, apps and history for good once the grace period has passed. This can’t be undone after that.",
+        "warning": "Deleting a team space removes its documents, boards, apps and history for good once the grace period has passed. This can’t be undone after that.",
         "archivedAtOnce": "The space is archived at once: read-only for everyone, agents included, and its reminders and schedules stop.",
         "afterGrace": "It is deleted only after the grace period your operator set and once a newer backup exists. Until then you can cancel and restore it.",
         "legalHold": "A legal hold that covers this space refuses the deletion.",

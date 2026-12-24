@@ -76,7 +76,7 @@ test('one change is said in the singular', () => {
   expect(screen.getByText('1 change saved to your files')).toBeTruthy()
 })
 
-test('a file links to its document in the private wiki or shared space', () => {
+test('a file links to its document in the private wiki or team space', () => {
   line({
     changes: [
       { space: 1, path: 'notes/a.md', outcome: 'saved' },
@@ -86,7 +86,7 @@ test('a file links to its document in the private wiki or shared space', () => {
   expect(href('a.md')).toBe(docHref(1, 'notes/a.md'))
   expect(href('plan.md')).toBe(docHref(4, 'Q3/plan.md'))
   const [mine, shared] = rows()
-  expect(mine.textContent).toContain('Library, notes')
+  expect(mine.textContent).toContain('Files & Docs, notes')
   expect(shared.textContent).toContain('Plans, Q3')
 })
 
@@ -144,7 +144,7 @@ test('a file saved again after it was deleted meanwhile links and says why', () 
 
 test.each([
   ['space_read_only', 'You can only read this space, so nothing was saved.'],
-  ['outside_space', 'This file is not inside your personal space or one of your shared spaces.'],
+  ['outside_space', 'This file is not inside your personal space or one of your team spaces.'],
   ['agent_private', 'This file is private, so agents can’t change it.'],
   ['save_failed', 'The change could not be saved. The agent’s copy is kept and may be tried again later.'],
   ['quota_workspace', 'This workspace has used its storage.'],
@@ -298,7 +298,7 @@ test('in the conversation, the line is under the turn’s answer, with the space
   )
   expect(screen.getByText('2 changes saved to your files')).toBeTruthy()
   await waitFor(() => expect(document.body.textContent).toContain('Plans'))
-  expect(document.body.textContent).toContain('Library, notes')
+  expect(document.body.textContent).toContain('Files & Docs, notes')
   expect(calls.filter((c) => c.path === '/api/workspaces/1/spaces')).toHaveLength(1)
   expect(href('plan.md')).toBe(docHref(4, 'plan.md'))
 })
@@ -323,7 +323,7 @@ test('in Portuguese the line and its reasons are translated, the plural too', as
     })
     expect(screen.getByText('1 alteração salva nos seus arquivos e 2 alterações não salvas')).toBeTruthy()
     const text = rows().map((r) => r.textContent)
-    expect(text[0]).toContain('Biblioteca')
+    expect(text[0]).toContain('Arquivos e documentos')
     expect(text[1]).toContain('Você só pode ler este espaço, então nada foi salvo.')
     expect(text[2]).toContain('Não foi possível salvar.')
   } finally {

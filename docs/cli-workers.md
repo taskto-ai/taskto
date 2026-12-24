@@ -1057,7 +1057,7 @@ The helper only removes the following data.
   `files.unowned-<random>` beside it and prepares a fresh one, and when the server does
   have rows the preparation is refused (`files_foreign`) and the folder is left as it
   is. Expiry discards any remaining unsaved changes in this copy. It never saves
-  back to Library. The surrounding working directory and its other files stay in place.
+  back to Files & Docs. The surrounding working directory and its other files stay in place.
 - A regular, singly linked Claude Code `projects/<project>/<uuid>.jsonl` or Codex
   `sessions/YYYY/MM/DD/rollout-<timestamp>-<uuid>.jsonl` file in the recorded slot.
   The session UUID and working directory must also match the Claude message or Codex

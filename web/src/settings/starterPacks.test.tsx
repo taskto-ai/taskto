@@ -26,7 +26,7 @@ const LIST = {
       id: 'team-basics',
       version: 1,
       name: 'Team basics',
-      description: 'A shared space and its first things.',
+      description: 'A team space and its first things.',
       counts: { spaces: 1, boards: 1, glossaries: 0, skills: 1, apps: 0 },
       items: [
         { key: 'team', kind: 'space', applied: false },
@@ -55,7 +55,7 @@ function plan(selected: string[], taken: string[] = []): StarterPackPlan {
     pack_version: 1,
     locale: 'en',
     name: 'Team basics',
-    description: 'A shared space and its first things.',
+    description: 'A team space and its first things.',
     digest: `digest-${selected.join('+') || 'none'}`,
     items: [
       item({ key: 'team', kind: 'space', name: 'Team', state: state('team'), selected: on('team') }),
@@ -132,7 +132,7 @@ test('the admin sees each pack with what it holds and how much of it is applied'
   render(<StarterPacksTab workspace={1} />)
   const list = await screen.findByRole('list', { name: 'Starter packs' })
   expect(within(list).getByRole('heading', { name: 'Team basics' })).toBeTruthy()
-  expect(within(list).getByText('1 shared space')).toBeTruthy()
+  expect(within(list).getByText('1 team space')).toBeTruthy()
   expect(within(list).getByText('1 board')).toBeTruthy()
   expect(within(list).queryByText(/glossar/)).toBeNull()
   expect(within(list).getByText('0 of 3 already applied')).toBeTruthy()
@@ -154,7 +154,7 @@ test('choosing a board chooses its space with a visible reason, and clearing the
   await within(dialog).findByText(SKILL_TEXT)
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Board: Team tasks' }))
   await waitFor(() => expect(previews(calls).at(-1)?.body).toEqual({ locale: 'en', selected: ['team', 'team-tasks'] }))
-  const space = within(dialog).getByRole('checkbox', { name: 'Shared space: Team' }) as HTMLInputElement
+  const space = within(dialog).getByRole('checkbox', { name: 'Team space: Team' }) as HTMLInputElement
   expect(space.checked).toBe(true)
   await within(dialog).findByText('Selected together because Team tasks needs it')
   fireEvent.click(space)

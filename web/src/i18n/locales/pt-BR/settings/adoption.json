@@ -49,7 +49,7 @@
         },
         "apps": {
           "label": "Apps criados",
-          "definition": "Apps criados em espaços compartilhados neste período e ainda existentes. Os apps do espaço Meu de uma pessoa nunca são contados."
+          "definition": "Apps criados em espaços de equipe neste período e ainda existentes. Os apps do espaço pessoal de uma pessoa nunca são contados."
         },
         "appsByAgent": {
           "label": "Apps criados pelo agente",
@@ -61,7 +61,7 @@
         },
         "cards": {
           "label": "Cartões criados",
-          "definition": "Cartões criados em quadros de equipe de espaços compartilhados neste período e ainda existentes. Quadros pessoais nunca são contados."
+          "definition": "Cartões criados em quadros de espaços de equipe neste período e ainda existentes. Quadros pessoais nunca são contados."
         },
         "cardsByAgent": {
           "label": "Cartões criados pelo agente",

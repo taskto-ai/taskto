@@ -57,9 +57,9 @@ scenario(
     const space = await privateSpace(context)
     await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'Studio' })
 
-    const mine = page.getByRole('region', { name: 'Mine' })
+    const mine = page.getByRole('region', { name: 'Personal' })
     const studio = page.getByRole('region', { name: 'Studio' })
-    const apps = mine.getByRole('list', { name: 'Mine' }).getByRole('listitem')
+    const apps = mine.getByRole('list', { name: 'Personal' }).getByRole('listitem')
     await page.goto('/w/1/apps')
     const intro = page.locator('.apps-index .ui-empty')
     await intro.getByText('No apps yet', { exact: true }).waitFor()

@@ -62,7 +62,7 @@
       "spaces": {
         "title": "Habilidades dos espaços",
         "help": "Usadas por todos que podem ler o espaço. Quem pode editar o espaço as gerencia.",
-        "none": "Você não está em nenhum espaço compartilhado."
+        "none": "Você não está em nenhum espaço de equipe."
       },
       "workspace": {
         "title": "Habilidades do espaço de trabalho",

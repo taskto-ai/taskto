@@ -351,9 +351,9 @@ test('a personal space matches its translated label', async () => {
     'GET /api/workspaces/1/search/palette': { body: emptyPage },
   })
   renderPalette()
-  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'mine' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), { target: { value: 'personal' } })
   const spaces = await screen.findByRole('group', { name: 'Spaces' })
-  expect(within(spaces).getByRole('option', { name: 'Mine' })).toBeTruthy()
+  expect(within(spaces).getByRole('option', { name: 'Personal' })).toBeTruthy()
 })
 
 test('two documents with the same title are told apart by their path', async () => {

@@ -368,7 +368,7 @@ const choices: AgentPolicySpaces = {
   ],
 }
 
-test('the shared spaces are listed with the denied ones ticked, and a save sends the ticked ones with their generations', async () => {
+test('the team spaces are listed with the denied ones ticked, and a save sends the ticked ones with their generations', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/agent-policy': { body: policy },
     [`GET ${spacesPath}`]: { body: choices },
@@ -377,7 +377,7 @@ test('the shared spaces are listed with the denied ones ticked, and a save sends
     }),
   })
   open()
-  const group = await screen.findByRole('group', { name: 'Shared spaces the agent may not use' })
+  const group = await screen.findByRole('group', { name: 'Team spaces the agent may not use' })
   const finance = await within(group).findByRole('checkbox', { name: 'Finance' })
   const team = within(group).getByRole('checkbox', { name: 'Team' })
   expect((finance as HTMLInputElement).checked).toBe(true)
@@ -390,7 +390,7 @@ test('the shared spaces are listed with the denied ones ticked, and a save sends
   await waitFor(() =>
     expect(
       (
-        within(screen.getByRole('group', { name: 'Shared spaces the agent may not use' })).getByRole('checkbox', {
+        within(screen.getByRole('group', { name: 'Team spaces the agent may not use' })).getByRole('checkbox', {
           name: 'Team',
         }) as HTMLInputElement
       ).checked,
@@ -408,14 +408,14 @@ test('a denied space is sent back with the generation it was saved with, so a re
     },
   })
   open()
-  const group = await screen.findByRole('group', { name: 'Shared spaces the agent may not use' })
+  const group = await screen.findByRole('group', { name: 'Team spaces the agent may not use' })
   await within(group).findByRole('checkbox', { name: 'Finance' })
   fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
   expect(await screen.findByText(/a listed space was replaced since you opened this page/)).toBeTruthy()
   expect(savedSpaces(calls)).toEqual([{ id: 9, generation: 2 }])
   expect(
     (
-      within(screen.getByRole('group', { name: 'Shared spaces the agent may not use' })).getByRole('checkbox', {
+      within(screen.getByRole('group', { name: 'Team spaces the agent may not use' })).getByRole('checkbox', {
         name: 'Finance',
       }) as HTMLInputElement
     ).checked,
@@ -460,14 +460,14 @@ test('when someone else saved first, the second admin sees their denied spaces a
   expect((screen.getByRole('checkbox', { name: 'Finance' }) as HTMLInputElement).checked).toBe(false)
 })
 
-test('with no shared space the list says so, and the stored ones are kept by a save', async () => {
+test('with no team space the list says so, and the stored ones are kept by a save', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/agent-policy': { body: policy },
     [`GET ${spacesPath}`]: { body: { spaces: [] } },
     'PUT /api/workspaces/1/agent-policy': { body: policy },
   })
   open()
-  expect(await screen.findByText('There are no shared spaces yet.')).toBeTruthy()
+  expect(await screen.findByText('There are no team spaces yet.')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   expect(savedSpaces(calls)).toEqual([{ id: 9, generation: 2 }])
@@ -480,7 +480,7 @@ test('the space names and the legend are in Portuguese for a Portuguese reader',
   })
   await act(() => setPreferences({ user: 'pt-BR' }))
   open()
-  expect(await screen.findByRole('group', { name: 'Espaços compartilhados que o agente não pode usar' })).toBeTruthy()
+  expect(await screen.findByRole('group', { name: 'Espaços de equipe que o agente não pode usar' })).toBeTruthy()
 })
 
 const sharedSpace = (id: number, name: string): Space => ({

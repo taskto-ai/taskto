@@ -48,7 +48,7 @@
         },
         "apps": {
           "label": "Apps made",
-          "definition": "Apps created in shared spaces in this period and still there. Apps in a person’s own Mine space are never counted."
+          "definition": "Apps created in team spaces in this period and still there. Apps in a person’s own personal space are never counted."
         },
         "appsByAgent": {
           "label": "Apps made by the agent",
@@ -60,7 +60,7 @@
         },
         "cards": {
           "label": "Cards made",
-          "definition": "Cards created on team boards of shared spaces in this period and still there. Personal boards are never counted."
+          "definition": "Cards created on boards of team spaces in this period and still there. Personal boards are never counted."
         },
         "cardsByAgent": {
           "label": "Cards made by the agent",

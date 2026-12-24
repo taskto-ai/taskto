@@ -111,13 +111,13 @@ afterEach(() => {
 
 test('the switcher names the open desk and lists every desk with the open one checked', async () => {
   await mount('/w/1/boards')
-  expect(switcher().textContent).toContain('Your main desk')
+  expect(switcher().textContent).toContain('Your main desktop')
   fireEvent.click(switcher())
   const items = screen.getAllByRole('menuitemradio')
-  expect(items.map((i) => i.textContent)).toEqual(['Your main desk', 'Acme', 'Launch'])
+  expect(items.map((i) => i.textContent)).toEqual(['Your main desktop', 'Acme', 'Launch'])
   expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
-  expect(screen.getByRole('menuitem', { name: 'Rename this desk' }).getAttribute('aria-disabled')).toBe('true')
-  expect(screen.getByRole('menuitem', { name: 'Delete this desk' }).getAttribute('aria-disabled')).toBe('true')
+  expect(screen.getByRole('menuitem', { name: 'Rename this desktop' }).getAttribute('aria-disabled')).toBe('true')
+  expect(screen.getByRole('menuitem', { name: 'Delete this desktop' }).getAttribute('aria-disabled')).toBe('true')
 })
 
 test('the switcher has its row, named and not yet openable, before the layout arrives, and the same row opens after', async () => {
@@ -140,7 +140,7 @@ test('the switcher has its row, named and not yet openable, before the layout ar
     return found
   })
   expect(screen.queryByTestId('page')).toBeNull()
-  expect(row.textContent).toContain('Your main desk')
+  expect(row.textContent).toContain('Your main desktop')
   expect(row.disabled).toBe(true)
   await act(async () => release())
   await screen.findAllByTestId('page')
@@ -159,7 +159,7 @@ test('a remembered desk that is still loading shows a placeholder where its name
   await waitFor(() => expect(switcher()).toBeTruthy())
   expect(switcher().disabled).toBe(true)
   expect(switcher().querySelector('.ui-skeleton')).not.toBeNull()
-  expect(switcher().textContent).not.toContain('Your main desk')
+  expect(switcher().textContent).not.toContain('Your main desktop')
 })
 
 test('a desk that last showed its tab bar gets no placeholder in the sidebar while it loads', async () => {
@@ -199,8 +199,8 @@ test('switching after the guards agree opens the other desk at its focused tab a
 test('the main desk is the one opened when nothing is remembered, and picking it clears the choice', async () => {
   await mount('/w/1/apps', {}, '7')
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Your main desk', 'menuitemradio')
-  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
+  pick('Your main desktop', 'menuitemradio')
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desktop'))
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/boards'))
 })
@@ -211,7 +211,7 @@ test('a remembered desk that no longer exists falls back to the main desk and fo
     { 'GET /api/workspaces/1/desks/7': { status: 404, body: { code: 'not_found' } } },
     '7',
   )
-  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desktop'))
   expect(named(calls, 'GET', '/api/workspaces/1/desks/main')).toHaveLength(1)
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
   expect(pages()).toEqual(['boards'])
@@ -239,14 +239,14 @@ test('a desk link to a desk that is not the person’s opens the main desk', asy
   const calls = await mount('/w/1/boards?desk=99', {
     'GET /api/workspaces/1/desks/99': { status: 404, body: { code: 'not_found' } },
   })
-  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
-  expect(await screen.findByText('That desk isn’t available, so the main desk is open.')).toBeTruthy()
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desktop'))
+  expect(await screen.findByText('That desktop isn’t available, so the main desktop is open.')).toBeTruthy()
   expect(named(calls, 'GET', '/api/workspaces/1/desks/99')).toHaveLength(1)
   expect(window.location.search).toBe('')
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
 })
 
-test('save as a new desk sends a copy of the open layout, then opens the new desk', async () => {
+test('save as a new desktop sends a copy of the open layout, then opens the new desk', async () => {
   const calls = await mount('/w/1/boards', {
     'POST /api/workspaces/1/desks': (call: Call) => ({
       status: 201,
@@ -254,7 +254,7 @@ test('save as a new desk sends a copy of the open layout, then opens the new des
     }),
     'GET /api/workspaces/1/desks/9': { body: deskOf(9, 'Copy', main) },
   })
-  pick('Save this layout as a new desk')
+  pick('Save this layout as a new desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '  Copy ' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
@@ -273,7 +273,7 @@ test('a new empty desk sends no layout and opens as one pane at the current page
     },
     'GET /api/workspaces/1/desks/9': { body: deskOf(9, 'Fresh', { v: 1, focus: '', root: null }) },
   })
-  pick('New empty desk')
+  pick('New empty desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Fresh' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
@@ -286,19 +286,19 @@ test('a refused name is said in the dialog and the dialog stays for another try'
   const calls = await mount('/w/1/boards', {
     'POST /api/workspaces/1/desks': { status: 409, body: { error: 'taken', code: 'desk_name_taken' } },
   })
-  pick('New empty desk')
+  pick('New empty desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'acme' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
-  expect(await within(dialog).findByText('You already have a desk with that name.')).toBeTruthy()
+  expect(await within(dialog).findByText('You already have a desktop with that name.')).toBeTruthy()
   expect(screen.getByRole('dialog')).toBeTruthy()
-  expect(switcher().textContent).toContain('Your main desk')
+  expect(switcher().textContent).toContain('Your main desktop')
   expect(named(calls, 'POST', '/api/workspaces/1/desks')).toHaveLength(1)
 })
 
 test('cancelling a name dialog sends nothing', async () => {
   const calls = await mount('/w/1/boards')
-  pick('New empty desk')
+  pick('New empty desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Draft' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
@@ -323,7 +323,7 @@ test('renaming the open desk sends its version and shows the new name', async ()
     '7',
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog')
   const field = within(dialog).getByRole('textbox') as HTMLInputElement
   expect(field.value).toBe('Acme')
@@ -354,7 +354,7 @@ test('a rename that finds a newer version asks once more with that version', asy
     '7',
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme Inc' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -367,12 +367,12 @@ test('a rename that finds a newer version asks once more with that version', asy
 test('deleting the open desk asks first, deletes it and falls back to the main desk', async () => {
   const calls = await mount('/w/1/apps', { 'DELETE /api/workspaces/1/desks/7': { status: 204 } }, '7')
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Delete this desk')
+  pick('Delete this desktop')
   const dialog = await screen.findByRole('alertdialog')
-  expect(within(dialog).getByText('Delete the desk “Acme”?')).toBeTruthy()
+  expect(within(dialog).getByText('Delete the desktop “Acme”?')).toBeTruthy()
   expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(0)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this desk' }))
-  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete this desktop' }))
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desktop'))
   expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(1)
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/boards'))
@@ -381,7 +381,7 @@ test('deleting the open desk asks first, deletes it and falls back to the main d
 test('cancelling the delete question deletes nothing', async () => {
   const calls = await mount('/w/1/apps', { 'DELETE /api/workspaces/1/desks/7': { status: 204 } }, '7')
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Delete this desk')
+  pick('Delete this desktop')
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
   expect(switcher().textContent).toContain('Acme')
@@ -391,8 +391,8 @@ test('a delete the guards refuse keeps the desk', async () => {
   guards.ask = vi.fn()
   const calls = await mount('/w/1/apps', { 'DELETE /api/workspaces/1/desks/7': { status: 204 } }, '7')
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Delete this desk')
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desk' }))
+  pick('Delete this desktop')
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desktop' }))
   await waitFor(() => expect(guards.ask).toHaveBeenCalled())
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
   expect(switcher().textContent).toContain('Acme')
@@ -401,8 +401,8 @@ test('a delete the guards refuse keeps the desk', async () => {
 test('a failed delete says so and stays on the desk', async () => {
   await mount('/w/1/apps', { 'DELETE /api/workspaces/1/desks/7': { status: 500, body: { code: 'internal' } } }, '7')
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Delete this desk')
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desk' }))
+  pick('Delete this desktop')
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desktop' }))
   expect(await screen.findByText(/Something went wrong on the server/)).toBeTruthy()
   expect(switcher().textContent).toContain('Acme')
 })
@@ -411,7 +411,7 @@ test('reordering sends the named desks in the new order', async () => {
   const calls = await mount('/w/1/boards', {
     'PUT /api/workspaces/1/desks/order': { body: { desks: [summaries[0], summaries[2], summaries[1]] } },
   })
-  pick('Reorder desks')
+  pick('Reorder desktops')
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).getByRole('button', { name: 'Move Acme up' }).hasAttribute('disabled')).toBe(true)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Move Acme down' }))
@@ -432,7 +432,7 @@ test('a person who signs in as someone else while a desk is being made is not mo
     },
     'GET /api/workspaces/1/desks/9': { body: deskOf(9, 'Late', main) },
   })
-  pick('New empty desk')
+  pick('New empty desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Late' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
@@ -462,8 +462,8 @@ test('a person who signs in as someone else while a desk is being deleted is not
     '7',
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Delete this desk')
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desk' }))
+  pick('Delete this desktop')
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desktop' }))
   await waitFor(() => expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(1))
   beginSession(2)
   release()
@@ -476,8 +476,8 @@ test('a delete held by a leave guard is not sent once the person signed in as so
   guards.ask = vi.fn()
   const calls = await mount('/w/1/apps', { 'DELETE /api/workspaces/1/desks/7': { status: 204 } }, '7')
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Delete this desk')
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desk' }))
+  pick('Delete this desktop')
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desktop' }))
   await waitFor(() => expect(guards.ask).toHaveBeenCalledTimes(1))
   const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[0][0] as () => void
   beginSession(2)
@@ -502,7 +502,7 @@ test('a rename that finds a newer version does not ask again once the person sig
     '7',
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme Inc' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -537,7 +537,7 @@ test('an open desk that another browser deleted asks the pages before the main d
   const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[1][0] as () => void
   vi.useRealTimers()
   await act(async () => go())
-  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desktop'))
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
 })
 
@@ -584,7 +584,7 @@ test('a rename that finds a newer version does not ask again once another login 
     '7',
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme Inc' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -616,8 +616,8 @@ test('a delete whose reply lands after the page got a draft asks the pages again
     '7',
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Delete this desk')
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desk' }))
+  pick('Delete this desktop')
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desktop' }))
   await waitFor(() => expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(1))
   expect(guards.ask).toHaveBeenCalledTimes(1)
   agree = false
@@ -628,13 +628,13 @@ test('a delete whose reply lands after the page got a draft asks the pages again
   expect(localStorage.getItem('taskto:desk:1:1')).toBe('7')
   const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[1][0] as () => void
   await act(async () => go())
-  await waitFor(() => expect(switcher().textContent).toContain('Your main desk'))
+  await waitFor(() => expect(switcher().textContent).toContain('Your main desktop'))
   expect(localStorage.getItem('taskto:desk:1:1')).toBeNull()
 })
 
 test.each([
-  ['New empty desk', { name: 'Fresh' }],
-  ['Save this layout as a new desk', { name: 'Fresh', layout: main }],
+  ['New empty desktop', { name: 'Fresh' }],
+  ['Save this layout as a new desktop', { name: 'Fresh', layout: main }],
 ])('%s asks the pages first, creates nothing when they refuse and creates it once they agree', async (item, sent) => {
   guards.ask = vi.fn()
   const calls = await mount('/w/1/boards', {
@@ -648,7 +648,7 @@ test.each([
   await waitFor(() => expect(guards.ask).toHaveBeenCalledTimes(1))
   await act(async () => {})
   expect(named(calls, 'POST', '/api/workspaces/1/desks')).toHaveLength(0)
-  expect(switcher().textContent).toContain('Your main desk')
+  expect(switcher().textContent).toContain('Your main desktop')
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(within(dialog).getByRole('button', { name: 'Create' }).hasAttribute('disabled')).toBe(false)
   const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[0][0] as () => void
@@ -667,12 +667,12 @@ test('after another browser renamed the open desk, the switcher and the Rename d
   fireEvent.pointerDown(switcher())
   await waitFor(() => expect(switcher().textContent).toContain('Acme Inc'))
   expect(pages()).toEqual(['apps'])
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog', { name: 'Rename Acme Inc' })
   expect((within(dialog).getByRole('textbox') as HTMLInputElement).value).toBe('Acme Inc')
 })
 
-test.each(['New empty desk', 'Save this layout as a new desk'])(
+test.each(['New empty desktop', 'Save this layout as a new desktop'])(
   'cancelling %s while the pages are still deciding creates nothing when they agree later',
   async (item) => {
     guards.ask = vi.fn()
@@ -689,7 +689,7 @@ test.each(['New empty desk', 'Save this layout as a new desk'])(
     const go = (guards.ask as ReturnType<typeof vi.fn>).mock.calls[0][0] as () => void
     await act(async () => go())
     expect(named(calls, 'POST', '/api/workspaces/1/desks')).toHaveLength(0)
-    expect(switcher().textContent).toContain('Your main desk')
+    expect(switcher().textContent).toContain('Your main desktop')
   },
 )
 
@@ -711,8 +711,8 @@ test('a delete whose reply came from another login of the same account asks the 
     '7',
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Delete this desk')
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desk' }))
+  pick('Delete this desktop')
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete this desktop' }))
   await waitFor(() => expect(named(calls, 'DELETE', '/api/workspaces/1/desks/7')).toHaveLength(1))
   expect(guards.ask).toHaveBeenCalledTimes(1)
   rememberLogin(1, 'second', 2000)
@@ -771,7 +771,7 @@ test('a rename that succeeded for another login of the same account does not ren
     '7',
   )
   await waitFor(() => expect(switcher().textContent).toContain('Acme'))
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Old login rename reply' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -986,7 +986,7 @@ test('a desk renamed here back to the name it was loaded with shows that name be
   fireEvent.pointerDown(switcher())
   await waitFor(() => expect(switcher().textContent).toContain('Remote desk'))
   hold = true
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -1014,7 +1014,7 @@ test('a desk renamed here and renamed back to its earlier listed name by another
     '7',
   )
   await waitFor(() => expect(switcher().textContent).toContain('Remote desk'))
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Temporary local name' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -1059,7 +1059,7 @@ test('a desk list asked for before this browser renamed the desk does not undo t
   gate()
   fireEvent.pointerDown(switcher())
   await act(async () => {})
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme Inc' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -1073,7 +1073,7 @@ test('a desk list asked for before this browser renamed the desk does not undo t
   await act(async () => {})
   fireEvent.click(switcher())
   expect(screen.getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual([
-    'Your main desk',
+    'Your main desktop',
     'Acme Inc',
     'Launch',
   ])
@@ -1118,7 +1118,7 @@ test('a layout save whose reply arrives after another session began is dropped: 
   expect(guards.ask).toHaveBeenCalledTimes(asked)
   expect(screen.queryByText('Your changes could not be saved. Try again.')).toBeNull()
   vi.useRealTimers()
-  pick('Rename this desk')
+  pick('Rename this desktop')
   const dialog = await screen.findByRole('dialog')
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Acme Inc' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -1140,8 +1140,8 @@ test('a named desk keeps opened conversations and apps and reopens a saved folde
   )
   const edits = () => named(calls, 'POST', path).map((c) => c.body)
   await waitFor(() => expect(edits()).toContainEqual({ add: { conversation: 21 } }))
-  pick('Desk contents and color')
-  const color = await screen.findByRole('combobox', { name: 'Desk color' })
+  pick('Desktop contents and color')
+  const color = await screen.findByRole('combobox', { name: 'Desktop color' })
   expect((color as HTMLSelectElement).value).toBe('blue')
   fireEvent.change(color, { target: { value: 'green' } })
   await waitFor(() => expect(edits()).toContainEqual({ color: 'green' }))

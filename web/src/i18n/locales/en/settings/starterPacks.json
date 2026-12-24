@@ -12,8 +12,8 @@
       "choose": "Choose items",
       "chooseNamed": "Choose items from {pack}",
       "count": {
-        "spaces_one": "{count} shared space",
-        "spaces_other": "{count} shared spaces",
+        "spaces_one": "{count} team space",
+        "spaces_other": "{count} team spaces",
         "boards_one": "{count} board",
         "boards_other": "{count} boards",
         "glossaries_one": "{count} glossary",
@@ -38,7 +38,7 @@
       "close": "Close",
       "itemLabel": "{kind}: {name}",
       "kind": {
-        "space": "Shared space",
+        "space": "Team space",
         "board": "Board",
         "glossary": "Glossary",
         "skill": "Skill",

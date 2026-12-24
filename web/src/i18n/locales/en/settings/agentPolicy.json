@@ -64,9 +64,9 @@
         "cleared": "The list for {name} was removed."
       },
       "spaces": {
-        "legend": "Shared spaces the agent may not use",
-        "hint": "Tick a shared space to stop every agent in this workspace from reading or changing it. People keep their own access to it.",
-        "none": "There are no shared spaces yet."
+        "legend": "Team spaces the agent may not use",
+        "hint": "Tick a team space to stop every agent in this workspace from reading or changing it. People keep their own access to it.",
+        "none": "There are no team spaces yet."
       }
     }
   }

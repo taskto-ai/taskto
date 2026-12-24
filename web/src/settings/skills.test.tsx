@@ -79,7 +79,7 @@ async function loaded() {
     await screen.findByText(`Title of ${title}`)
 }
 
-test('the tab lists a person’s own skills, each shared space’s they can read, and the workspace’s', async () => {
+test('the tab lists a person’s own skills, each team space’s they can read, and the workspace’s', async () => {
   const calls = world()
   render(<SettingsPage me={me} workspace={member} tab="skills" />)
   expect(await screen.findByText('Title of closing')).toBeTruthy()
@@ -354,12 +354,12 @@ test('removing a skill asks first, and only then deletes it', async () => {
   expect(await screen.findByText(/No skills yet/)).toBeTruthy()
 })
 
-test('a person who is in no shared space is told so', async () => {
+test('a person who is in no team space is told so', async () => {
   world({
     'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space(10, 'Private', 'write'), kind: 'private' }] } },
   })
   render(<SettingsPage me={me} workspace={member} tab="skills" />)
-  expect(await screen.findByText('You are not in a shared space.')).toBeTruthy()
+  expect(await screen.findByText('You are not in a team space.')).toBeTruthy()
 })
 
 test('while the list could not be read again after a change, New and Edit stay blocked too', async () => {

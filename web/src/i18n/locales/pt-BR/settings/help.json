@@ -3,7 +3,7 @@
     "help": {
       "general": "O idioma padrão e os links públicos deste espaço de trabalho.",
       "members": "Quem está neste espaço de trabalho e o que pode fazer.",
-      "spaces": "Espaços compartilhados reúnem documentos, quadros e apps para os seus membros.",
+      "spaces": "Espaços de equipe reúnem documentos, quadros e apps para os seus membros.",
       "audit": "Quem fez o quê neste espaço de trabalho, e quando.",
       "data": "Baixe o que você guarda neste espaço de trabalho.",
       "tokens": "Tokens para seus agentes e scripts, válidos apenas em {workspace}.",

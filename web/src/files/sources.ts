@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Space, type SpaceIntegration, ws } from '../api'
 
-export function useFileSources(workspace: number) {
+export function useFileSources(workspace: number, known?: Space[]) {
   const [sources, setSources] = useState<SpaceIntegration[] | null>(null)
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -9,7 +9,10 @@ export function useFileSources(workspace: number) {
     setSources(null)
     setError(false)
     const base = ws(workspace)
-    void api<{ spaces: Space[] }>(`${base}/spaces`, { signal: controller.signal })
+    const listed = known
+      ? Promise.resolve({ spaces: known })
+      : api<{ spaces: Space[] }>(`${base}/spaces`, { signal: controller.signal })
+    void listed
       .then(({ spaces }) =>
         Promise.all(
           spaces.map((space) =>
@@ -32,6 +35,6 @@ export function useFileSources(workspace: number) {
         if (!controller.signal.aborted) setError(true)
       })
     return () => controller.abort()
-  }, [workspace])
+  }, [workspace, known])
   return { sources, error }
 }

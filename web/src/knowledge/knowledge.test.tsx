@@ -1711,7 +1711,7 @@ test('Restore this version at the bottom of a change’s diff asks, and restores
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ commit: 'c2', base_version: V1 })
 })
 
-test('shared space landing opens recent documents and returns to browsing', async () => {
+test('team space landing opens recent documents and returns to browsing', async () => {
   kb('read', { [`GET ${S}/recent-documents`]: { body: { docs: [{ ...plan, time: '2026-01-02T12:00:00Z' }] } } })
   render(<KnowledgePage workspace={1} />)
   const recent = await screen.findByRole('button', { name: /notes\/plan\.md/ })
@@ -1765,7 +1765,7 @@ const PRIVATE_NOTE = 'Agents can use files you can access. Hiding one keeps it f
 const SHARED_NOTE =
   'Agents can use files you can access. Hiding one keeps it from every member’s agents; people who read this space can still open it. Hidden items have a lock.'
 
-test('Library in a private space says nothing about hiding in the pane and explains it in the menu item', async () => {
+test('Files & Docs in a private space says nothing about hiding in the pane and explains it in the menu item', async () => {
   kb('write', {
     'GET /api/workspaces/1/spaces': { body: { spaces: [{ ...space('write'), kind: 'private' }] } },
   })
@@ -1778,7 +1778,7 @@ test('Library in a private space says nothing about hiding in the pane and expla
   expect(screen.queryByText(PRIVATE_NOTE, { selector: 'p' })).toBeNull()
 })
 
-test('a reader of a shared space can hide a file or folder from agents', async () => {
+test('a reader of a team space can hide a file or folder from agents', async () => {
   const calls = kb('read', { [`POST ${S}/agent-private`]: { status: 201, body: treeMark('notes', true) } })
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes' }))
@@ -1817,7 +1817,7 @@ test('the list marks a hidden folder and its contents, and Show to agents again 
   )
 })
 
-test('a refused mark in a shared space shows the translated error', async () => {
+test('a refused mark in a team space shows the translated error', async () => {
   kb('read', {
     [`POST ${S}/agent-private`]: {
       status: 409,

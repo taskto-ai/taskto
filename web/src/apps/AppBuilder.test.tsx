@@ -192,7 +192,7 @@ test('Apps offers to build an app, and to edit one with AI only to those who may
   render(<Routed />)
   const build = await screen.findByRole('link', { name: 'Build an app' })
   expect(build.getAttribute('href')).toBe('/w/1/apps/build')
-  const mine = await screen.findByRole('region', { name: 'Mine' })
+  const mine = await screen.findByRole('region', { name: 'Personal' })
   await within(mine).findByText('Expenses')
   const menu = (name: string) => within(mine).getByRole('button', { name: `More actions for ${name}` })
   fireEvent.click(menu('Expenses'))
@@ -218,7 +218,7 @@ test('a new app starts in the personal space unless a shared one is chosen, and 
   const what = await screen.findByLabelText('What should the app do?')
   const where = screen.getByRole('combobox', { name: 'Where should it live?' }) as HTMLSelectElement
   expect(where.value).toBe('private')
-  expect([...where.options].map((o) => o.textContent)).toEqual(['In my personal space', 'In a shared space'])
+  expect([...where.options].map((o) => o.textContent)).toEqual(['In my personal space', 'In a team space'])
   expect(screen.queryByRole('radio')).toBeNull()
   expect((screen.getByRole('button', { name: 'Start building' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.change(what, { target: { value: 'An expense tracker' } })
@@ -261,7 +261,7 @@ test('starting a build keeps the place’s title: the start screen hands it to t
   expect(titles.at(-1)).toBe('Build an app')
 })
 
-test('a shared space is chosen explicitly', async () => {
+test('a team space is chosen explicitly', async () => {
   window.history.replaceState(null, '', '/w/1/apps/build')
   const calls = fakeFetch({
     'GET /api/workspaces/1/spaces': { body: spaces },
@@ -272,11 +272,11 @@ test('a shared space is chosen explicitly', async () => {
   })
   render(<Routed />)
   fireEvent.change(await screen.findByLabelText('What should the app do?'), { target: { value: 'A team roster' } })
-  fireEvent.click(await screen.findByRole('radio', { name: 'In a shared space' }))
-  fireEvent.change(screen.getByLabelText('Shared space'), { target: { value: '3' } })
+  fireEvent.click(await screen.findByRole('radio', { name: 'In a team space' }))
+  fireEvent.change(screen.getByLabelText('Team space'), { target: { value: '3' } })
   await startBuilding()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
-  expect(sentToAgent(calls)).toContain('the shared space “Team” (space id 3)')
+  expect(sentToAgent(calls)).toContain('the team space “Team” (space id 3)')
   expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({
     space: 3,
     since: 0,
@@ -905,7 +905,7 @@ test('a publish refused after the acknowledgement keeps the schema dialog, with 
   await within(section).findByText(/Published as version 2/)
 })
 
-test('on a phone a shared space is chosen with the select, then the shared space', async () => {
+test('on a phone a team space is chosen with the select, then the team space', async () => {
   narrowScreen(true)
   window.history.replaceState(null, '', '/w/1/apps/build')
   const calls = fakeFetch({
@@ -918,10 +918,10 @@ test('on a phone a shared space is chosen with the select, then the shared space
   render(<Routed />)
   fireEvent.change(await screen.findByLabelText('What should the app do?'), { target: { value: 'A team roster' } })
   fireEvent.change(screen.getByRole('combobox', { name: 'Where should it live?' }), { target: { value: 'shared' } })
-  expect((screen.getByLabelText('Shared space') as HTMLSelectElement).value).toBe('3')
+  expect((screen.getByLabelText('Team space') as HTMLSelectElement).value).toBe('3')
   await startBuilding()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
-  expect(sentToAgent(calls)).toContain('the shared space “Team” (space id 3)')
+  expect(sentToAgent(calls)).toContain('the team space “Team” (space id 3)')
 })
 
 async function startBuilding() {
@@ -1062,7 +1062,7 @@ test.each([true, false])('a scoped builder submits only to a still-writable dest
   render(<Routed />)
   fireEvent.change(screen.getByLabelText('What should the app do?'), { target: { value: 'A team roster' } })
   await screen.findByText('Team')
-  expect(screen.queryByLabelText('Shared space')).toBeNull()
+  expect(screen.queryByLabelText('Team space')).toBeNull()
   expect(screen.getByRole('link', { name: 'Start from a template' }).getAttribute('href')).toBe(
     '/w/1/apps/templates-in-3',
   )
@@ -1070,7 +1070,7 @@ test.each([true, false])('a scoped builder submits only to a still-writable dest
   fireEvent.click(screen.getByRole('button', { name: 'Start building in this space' }))
   if (writable) {
     await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
-    expect(sentToAgent(calls)).toContain('the shared space “Team” (space id 3)')
+    expect(sentToAgent(calls)).toContain('the team space “Team” (space id 3)')
   } else {
     await screen.findByText(/no longer have write access/)
     expect(calls.some((c) => c.method === 'POST')).toBe(false)

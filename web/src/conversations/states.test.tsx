@@ -221,7 +221,7 @@ test.each([
   expect(screen.getByText(line)).toBeTruthy()
   rerender(<ConversationStart {...everything} {...{ [key]: false }} />)
   expect(screen.queryByText(line)).toBeNull()
-  expect(screen.getByText('Find something in your Library and summarise it')).toBeTruthy()
+  expect(screen.getByText('Find something in Files & Docs and summarise it')).toBeTruthy()
   expect(screen.getByText('Add a card to a board')).toBeTruthy()
 })
 

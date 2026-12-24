@@ -81,7 +81,7 @@ root, and no secret reaches an agent's environment ([docs/agent-safety.md](docs/
       <sub>Apps you build by asking the agent.</sub>
     </td>
     <td width="50%">
-      <img src="docs/images/library.png" alt="A whiteboard in the Library next to its document list">
+      <img src="docs/images/library.png" alt="A whiteboard in Files & Docs next to its document list">
       <br>
       <sub>Documents, files and whiteboards in spaces, each with its history.</sub>
     </td>

@@ -676,7 +676,7 @@ test('a failed skill load says so, and typing more tries again', async () => {
   expect(await screen.findByRole('option', { name: /quote/ })).toBeTruthy()
 })
 
-test('a bare @ reads my space and six shared spaces', async () => {
+test('a bare @ reads my space and six team spaces', async () => {
   const space = (id: number, kind: 'private' | 'shared') => ({
     id,
     workspace_id: 1,

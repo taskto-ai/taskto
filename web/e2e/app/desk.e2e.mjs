@@ -51,11 +51,11 @@ scenario(
 
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
     await newTab(page)
-    await nav.getByRole('link', { name: 'My files', exact: true }).click()
+    await nav.getByRole('link', { name: 'Files & Docs', exact: true }).click()
     await page.getByRole('button', { name: 'Split to the side' }).first().click()
     await nav.getByRole('link', { name: 'Settings', exact: true }).click()
     assert.equal(await page.locator('.desk-pane').count(), 2)
-    const built = await tabsAre(page, [['Boards', 'Personal'], 'My files', 'Profile'])
+    const built = await tabsAre(page, [['Boards', 'Personal'], 'Files & Docs', 'Profile'])
     await savedTabs(context, 3)
     const address = new URL(page.url()).pathname
     assert.equal(address, '/w/1/settings')
@@ -151,16 +151,16 @@ scenario(
     const nav = page.getByRole('navigation', { name: 'Sections' })
     await nav.getByRole('link', { name: 'Boards', exact: true }).click()
     await newTab(page)
-    await nav.getByRole('link', { name: 'My files', exact: true }).click()
+    await nav.getByRole('link', { name: 'Files & Docs', exact: true }).click()
     await savedTabs(context, 2)
     const built = await tabNames(page)
     assert.equal(built.length, 2)
 
     const switcher = (p) => p.locator(DESK_SWITCHER).first()
     await switcher(page).click()
-    await page.getByRole('menuitem', { name: 'Save this layout as a new desk' }).click()
-    await page.getByRole('textbox', { name: 'Desk name' }).fill('Acme')
-    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('menuitem', { name: 'Save this layout as a new desktop' }).click()
+    await page.getByRole('textbox', { name: 'Desktop name' }).fill('Acme')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.waitForFunction(() =>
       document.querySelector('.ui-shell-desk-slot button, .desk-bar button')?.textContent?.includes('Acme'),
     )
@@ -170,11 +170,13 @@ scenario(
     assert.deepEqual(copy.slice(1), built.slice(1))
 
     await switcher(page).click()
-    await page.getByRole('menuitemradio', { name: 'Your main desk' }).click()
+    await page.getByRole('menuitemradio', { name: 'Your main desktop' }).click()
     await page.waitForFunction(() =>
-      document.querySelector('.ui-shell-desk-slot button, .desk-bar button')?.textContent?.includes('Your main desk'),
+      document
+        .querySelector('.ui-shell-desk-slot button, .desk-bar button')
+        ?.textContent?.includes('Your main desktop'),
     )
-    await page.getByRole('button', { name: 'Close My files' }).click()
+    await page.getByRole('button', { name: 'Close Files & Docs' }).click()
     await savedTabs(context, 1)
     assert.deepEqual(await tabNames(page), [])
 
@@ -188,7 +190,9 @@ scenario(
     await second.getByLabel('Password', { exact: true }).fill(owner.password)
     await second.getByRole('button', { name: 'Sign in' }).click()
     await second.waitForFunction(() =>
-      document.querySelector('.ui-shell-desk-slot button, .desk-bar button')?.textContent?.includes('Your main desk'),
+      document
+        .querySelector('.ui-shell-desk-slot button, .desk-bar button')
+        ?.textContent?.includes('Your main desktop'),
     )
     assert.deepEqual(await tabNames(second), [])
     await switcher(second).click()
@@ -202,10 +206,12 @@ scenario(
     assert.deepEqual(seen.slice(1), built.slice(1))
 
     await switcher(second).click()
-    await second.getByRole('menuitem', { name: 'Delete this desk' }).click()
-    await second.getByRole('alertdialog').getByRole('button', { name: 'Delete this desk' }).click()
+    await second.getByRole('menuitem', { name: 'Delete this desktop' }).click()
+    await second.getByRole('alertdialog').getByRole('button', { name: 'Delete this desktop' }).click()
     await second.waitForFunction(() =>
-      document.querySelector('.ui-shell-desk-slot button, .desk-bar button')?.textContent?.includes('Your main desk'),
+      document
+        .querySelector('.ui-shell-desk-slot button, .desk-bar button')
+        ?.textContent?.includes('Your main desktop'),
     )
     const { desks } = await api(context, 'GET', '/api/workspaces/1/desks')
     assert.deepEqual(
@@ -427,15 +433,15 @@ scenario('a refused Back across panes leaves the address, the focus and the hist
     group('ga', 'ta', [['ta', 'home']]),
     group('gb', 'tb', [
       ['tb', 'knowledge'],
-      ['tc', 'files'],
+      ['tc', 'apps'],
     ]),
   )
   await api(context, 'PUT', `${desk}/layout`, { version, layout })
   await page.goto(at('home'))
   await place(page, 'tb').waitFor()
-  await nav(page, 'My files').click()
+  await nav(page, 'Apps').click()
   await place(page, 'tc').waitFor()
-  await nav(page, 'Library').click()
+  await nav(page, 'Files & Docs').click()
   await place(page, 'tb').waitFor()
   await draft(page)
   await place(page, 'ta').getByRole('heading', { name: 'Home', exact: true }).click()
@@ -461,7 +467,7 @@ scenario('a refused Back across panes leaves the address, the focus and the hist
     .getByRole('button', { name: /^Discard/ })
     .click()
   await place(page, 'tc').waitFor()
-  await page.waitForFunction(() => location.pathname === '/w/1/files')
+  await page.waitForFunction(() => location.pathname === '/w/1/apps')
 })
 
 scenario(
@@ -674,7 +680,7 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
   await page.getByRole('button', { name: 'Workspace' }).click()
   await page.getByText('Second workspace', { exact: true }).click()
   await page.waitForURL(`**/w/${other}/home`)
-  await nav(page, 'Library').click()
+  await nav(page, 'Files & Docs').click()
   await page.getByRole('button', { name: /^draft\.md/ }).click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await editor(page).fill('unsaved draft')
@@ -703,13 +709,13 @@ for (const [width, height] of [
       await page.locator('.desk-pane').waitFor()
       assert.equal(await page.getByRole('button', { name: /^Tabs, \d+ open$/ }).count(), 0)
       await openDesksList(page)
-      const list = page.getByRole('dialog', { name: 'Desks' })
-      const switcher = list.getByRole('button', { name: /^Desk: / })
-      assert.match(await switcher.textContent(), /Your main desk/)
+      const list = page.getByRole('dialog', { name: 'Desktops' })
+      const switcher = list.getByRole('button', { name: /^Desktop: / })
+      assert.match(await switcher.textContent(), /Your main desktop/)
       await page.waitForFunction(
         ([w]) => {
           const r = [...document.querySelectorAll('[role="dialog"] button')]
-            .find((b) => b.textContent?.includes('Your main desk'))
+            .find((b) => b.textContent?.includes('Your main desktop'))
             ?.getBoundingClientRect()
           return r !== undefined && r.left >= 0 && r.right <= w
         },
@@ -717,7 +723,7 @@ for (const [width, height] of [
       )
 
       await switcher.click()
-      const menu = page.getByRole('menu', { name: 'Your desks' })
+      const menu = page.getByRole('menu', { name: 'Your desktops' })
       await menu.waitFor()
       await page.keyboard.press('Escape')
       await menu.waitFor({ state: 'detached' })
@@ -725,10 +731,10 @@ for (const [width, height] of [
       assert.equal(await switcher.evaluate((el) => el === document.activeElement), true, 'the menu gave the focus back')
 
       await switcher.click()
-      await page.getByRole('menuitem', { name: 'New empty desk' }).click()
-      const dialog = page.getByRole('dialog', { name: 'New desk' })
+      await page.getByRole('menuitem', { name: 'New empty desktop' }).click()
+      const dialog = page.getByRole('dialog', { name: 'New desktop' })
       await dialog.waitFor()
-      await dialog.getByRole('textbox', { name: 'Desk name' }).fill('Launch')
+      await dialog.getByRole('textbox', { name: 'Desktop name' }).fill('Launch')
       await page.keyboard.press('Tab')
       assert.equal(await dialog.evaluate((el) => el.contains(document.activeElement)), true, 'Tab stays in the dialog')
       await dialog.getByRole('button', { name: 'Create' }).click()
@@ -741,7 +747,7 @@ for (const [width, height] of [
       )
 
       await openDesksList(page)
-      await list.getByRole('button', { name: /^Desk: Launch/ }).click()
+      await list.getByRole('button', { name: /^Desktop: Launch/ }).click()
       await page.getByRole('menuitemradio', { name: 'Acme' }).click()
       await list.waitFor({ state: 'detached' })
       await page.waitForURL(/\/w\/1\/boards/)
@@ -791,7 +797,7 @@ for (const [width, height] of [
       await list.waitFor({ state: 'detached' })
       assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'the button has the focus back')
       await openDesksList(page, 'Tabs')
-      assert.equal(await list.getByRole('button', { name: /^Desk: / }).count(), 1)
+      assert.equal(await list.getByRole('button', { name: /^Desktop: / }).count(), 1)
       assert.equal(await list.getByRole('button', { name: 'Boards', exact: true }).count(), 1)
     },
   )
@@ -818,7 +824,7 @@ for (const [width, height] of [
           document.documentElement.dir = dir
         }, direction)
         if (width < 1280) await openDesksList(page)
-        const trigger = page.getByRole('button', { name: new RegExp(`^Desk: ${longName}`) })
+        const trigger = page.getByRole('button', { name: new RegExp(`^Desktop: ${longName}`) })
         await trigger.waitFor()
         await page.waitForFunction(() => document.getAnimations().length === 0)
         const box = await trigger.evaluate((el) => {
@@ -904,17 +910,17 @@ scenario('a tab’s name is read only once its page has reported its title', asy
   })
   await page.goto(at('boards'))
   await place(page, 'ta').waitFor()
-  assert.deepEqual(await tabNames(page), ['Boards', 'Library'])
+  assert.deepEqual(await tabNames(page), ['Boards', 'Files & Docs'])
   let answered = false
-  const names = tabsAre(page, ['Personal', 'Library']).then((seen) => {
+  const names = tabsAre(page, ['Personal', 'Files & Docs']).then((seen) => {
     answered = true
     return seen
   })
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal(answered, false)
-  assert.deepEqual(await tabNames(page), ['Boards', 'Library'])
+  assert.deepEqual(await tabNames(page), ['Boards', 'Files & Docs'])
   held.release()
-  assert.deepEqual(await names, ['Personal', 'Library'])
+  assert.deepEqual(await names, ['Personal', 'Files & Docs'])
 })
 
 for (const [width, height, touch] of [
@@ -952,7 +958,7 @@ for (const [width, height, touch] of [
   )
 }
 
-scenario('another device can reopen a named desk’s saved Library folder and see its color', async (s) => {
+scenario('another device can reopen a named desk’s saved Files & Docs folder and see its color', async (s) => {
   const { page, context, browser, base } = s
   await setUp(s)
   const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
@@ -961,22 +967,22 @@ scenario('another device can reopen a named desk’s saved Library folder and se
   const switcher = (p) => p.locator(DESK_SWITCHER).first()
   const organize = async (p) => {
     await switcher(p).click()
-    await p.getByRole('menuitem', { name: 'Desk contents and color' }).click()
-    return p.getByRole('dialog', { name: 'Desk contents and color' })
+    await p.getByRole('menuitem', { name: 'Desktop contents and color' }).click()
+    return p.getByRole('dialog', { name: 'Desktop contents and color' })
   }
   await page.goto('/w/1/knowledge')
   await deskReady(page)
   await switcher(page).click()
-  await page.getByRole('menuitem', { name: 'Save this layout as a new desk' }).click()
-  await page.getByRole('textbox', { name: 'Desk name' }).fill('Launch')
+  await page.getByRole('menuitem', { name: 'Save this layout as a new desktop' }).click()
+  await page.getByRole('textbox', { name: 'Desktop name' }).fill('Launch')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await switcher(page).getByText('Launch').waitFor()
   await page.getByRole('button', { name: 'Actions for plans' }).click()
-  await page.getByRole('menuitem', { name: 'Save folder to this desk' }).click()
-  await page.getByRole('region', { name: 'Notifications' }).getByText('Folder saved to this desk').waitFor()
+  await page.getByRole('menuitem', { name: 'Save folder to this desktop' }).click()
+  await page.getByRole('region', { name: 'Notifications' }).getByText('Folder saved to this desktop').waitFor()
   const first = await organize(page)
   const saved = page.waitForResponse((r) => r.url().endsWith('/items') && r.request().method() === 'POST')
-  await first.getByRole('combobox', { name: 'Desk color' }).selectOption('green')
+  await first.getByRole('combobox', { name: 'Desktop color' }).selectOption('green')
   assert.equal((await saved).status(), 204)
   const next = await browser.newContext({
     baseURL: base,
@@ -989,7 +995,7 @@ scenario('another device can reopen a named desk’s saved Library folder and se
   await second.getByRole('menuitemradio', { name: /Launch/ }).click()
   await switcher(second).getByText('Launch').waitFor()
   const dialog = await organize(second)
-  assert.equal(await dialog.getByRole('combobox', { name: 'Desk color' }).inputValue(), 'green')
+  assert.equal(await dialog.getByRole('combobox', { name: 'Desktop color' }).inputValue(), 'green')
   await dialog.getByRole('button', { name: 'plans', exact: true }).click()
   await second.getByRole('button', { name: /^brief\.md/ }).click()
   await second.getByRole('heading', { name: 'Launch brief', exact: true }).waitFor()

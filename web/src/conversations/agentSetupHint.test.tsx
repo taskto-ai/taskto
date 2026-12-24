@@ -107,6 +107,6 @@ test('a new conversation with only a service that needs sign-in keeps its exampl
       />
     </WorkspaceAdmin>,
   )
-  expect(screen.getByText('Find something in your Library and summarise it')).toBeTruthy()
+  expect(screen.getByText('Find something in Files & Docs and summarise it')).toBeTruthy()
   expect(screen.queryByText(/No agent is available yet/)).toBeNull()
 })

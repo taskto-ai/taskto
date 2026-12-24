@@ -265,7 +265,7 @@ export const SETTINGS_HEADINGS = {
   'settings/about': 'About',
   'admin/general': 'General',
   'admin/members': 'Members',
-  'admin/spaces': 'Shared spaces',
+  'admin/spaces': 'Team spaces',
   'admin/audit': 'Audit log',
   'admin/legal-holds': 'Legal holds',
   'admin/routines': 'Routines',
@@ -423,7 +423,7 @@ export const SCREENS = [
     name: 'member-first-home',
     phase: 'member',
     show: (s) => s.go(s.path('home')),
-    ready: (s) => [heading(s, 'Home'), text(s, 'Start with your Library')],
+    ready: (s) => [heading(s, 'Home'), text(s, 'Start with Files & Docs')],
   },
   {
     name: 'member-empty-conversations',
@@ -435,7 +435,7 @@ export const SCREENS = [
     name: 'member-first-home-pt',
     phase: 'member-pt',
     show: (s) => s.go(s.path('home')),
-    ready: (s) => [heading(s, 'Início'), text(s, 'Comece pela Biblioteca')],
+    ready: (s) => [heading(s, 'Início'), text(s, 'Comece pela Arquivos e documentos')],
   },
   {
     name: 'empty-apps-pt',
@@ -453,7 +453,7 @@ export const SCREENS = [
     name: 'empty-knowledge',
     phase: 'empty',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'Library'), text(s, 'Nothing in Library yet.')],
+    ready: (s) => [heading(s, 'Files & Docs'), text(s, 'Nothing in Files & Docs yet.')],
   },
   {
     name: 'empty-boards',
@@ -500,7 +500,7 @@ export const SCREENS = [
     show: (s) => s.go(s.path('conversations', s.ids.conversation)),
     ready: (s) => [
       heading(s, 'Plan the launch week'),
-      text(s, 'List Library files').first(),
+      text(s, 'List files in Files & Docs').first(),
       text(s, 'The launch plan is ready for review.'),
     ],
   },
@@ -554,15 +554,15 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('files'))
-      await openDrawerFor(s, sectionsLink(s, 'Library'))
+      await openDrawerFor(s, sectionsLink(s, 'Files & Docs'))
     },
-    ready: (s) => [sectionsLink(s, 'Library')],
+    ready: (s) => [sectionsLink(s, 'Files & Docs')],
   },
   {
     name: 'library',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
+    ready: (s) => [heading(s, 'Files & Docs'), text(s, 'welcome.md', true)],
   },
   {
     name: 'library-drop-over',
@@ -578,7 +578,7 @@ export const SCREENS = [
           ?.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: files }))
       })
     },
-    ready: (s) => [heading(s, 'Library'), s.page.locator('.kb[data-dropping]')],
+    ready: (s) => [heading(s, 'Files & Docs'), s.page.locator('.kb[data-dropping]')],
   },
   {
     name: 'my-files',
@@ -615,7 +615,7 @@ export const SCREENS = [
     ],
   },
   {
-    name: 'shared-space',
+    name: 'team-space',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge', `${s.ids.team}`)),
     ready: (s) => [heading(s, 'Product team')],
@@ -806,7 +806,7 @@ export const SCREENS = [
     name: 'knowledge',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge')),
-    ready: (s) => [heading(s, 'Library'), text(s, 'welcome.md', true)],
+    ready: (s) => [heading(s, 'Files & Docs'), text(s, 'welcome.md', true)],
   },
   {
     name: 'knowledge-document',
@@ -1661,10 +1661,10 @@ export const SCREENS = [
     show: async (s) => {
       await s.go(s.path('home'))
       await s.page.waitForLoadState('networkidle')
-      await s.page.getByRole('button', { name: /^Desk: / }).click()
+      await s.page.getByRole('button', { name: /^Desktop: / }).click()
       await s.page.getByRole('menuitem', { name: 'New tab' }).click()
     },
-    ready: (s) => [s.page.getByRole('button', { name: 'Dismiss desk tip' })],
+    ready: (s) => [s.page.getByRole('button', { name: 'Dismiss desktop tip' })],
   },
   {
     name: 'desks-menu',
@@ -1673,16 +1673,16 @@ export const SCREENS = [
       await s.go(s.path('home'))
       await s.page.waitForLoadState('networkidle')
       if (s.page.viewportSize().width > 900) {
-        await s.page.getByRole('button', { name: /^Desk: / }).click()
+        await s.page.getByRole('button', { name: /^Desktop: / }).click()
         return
       }
       const account = s.page.getByRole('button', { name: `Account: ${owner.name}` })
       await openDrawerFor(s, account)
       await account.click()
-      await s.page.getByRole('menuitem', { name: 'Desks' }).click()
-      await s.page.getByRole('button', { name: /^Desk: / }).click()
+      await s.page.getByRole('menuitem', { name: 'Desktops' }).click()
+      await s.page.getByRole('button', { name: /^Desktop: / }).click()
     },
-    ready: (s) => [s.page.getByRole('menu', { name: 'Your desks' })],
+    ready: (s) => [s.page.getByRole('menu', { name: 'Your desktops' })],
   },
   {
     name: 'desk-two-tabs',

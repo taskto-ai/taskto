@@ -248,8 +248,7 @@ test('each person picks their language in the account menu; it is saved and foll
     'Conversas',
     'Quadros',
     'Apps',
-    'Biblioteca',
-    'Meus arquivos',
+    'Arquivos e documentos',
     'Notificações',
     'Configurações',
     'Admin do espaço de trabalho',
@@ -406,10 +405,14 @@ test('the sidebar and the workspace switcher change the page', async () => {
   const nav = await screen.findByRole('navigation', { name: 'Sections' })
   expect(within(nav).getByRole('link', { name: 'Conversations' }).getAttribute('aria-current')).toBe('page')
 
-  fireEvent.click(within(nav).getByRole('link', { name: 'My files' }))
-  expect(window.location.pathname).toBe('/w/1/files')
-  fireEvent.click(within(nav).getByRole('link', { name: 'Library' }))
+  expect(within(nav).queryByRole('link', { name: 'My files' })).toBeNull()
+  fireEvent.click(within(nav).getByRole('link', { name: 'Files & Docs' }))
   expect(window.location.pathname).toBe('/w/1/knowledge')
+  const places = await screen.findByRole('navigation', { name: 'My files and connected sources' })
+  fireEvent.click(within(places).getByRole('link', { name: 'My files' }))
+  expect(window.location.pathname).toBe('/w/1/files')
+  expect(within(nav).getByRole('link', { name: 'Files & Docs' }).getAttribute('aria-current')).toBe('page')
+  fireEvent.click(within(nav).getByRole('link', { name: 'Files & Docs' }))
   fireEvent.click(await screen.findByRole('button', { name: /^notes/ }))
   fireEvent.click(screen.getByRole('button', { name: /^plan\.md/ }))
   await screen.findByRole('heading', { name: 'Plan', level: 2 })
@@ -1865,7 +1868,7 @@ const runRoutes = {
   'GET /api/me': { body: me },
   ...pages,
   'GET /api/workspaces/1/spaces': {
-    body: { spaces: [{ id: 3, name: 'Mine', kind: 'private', access: 'write', archived_at: null }] },
+    body: { spaces: [{ id: 3, name: 'Personal', kind: 'private', access: 'write', archived_at: null }] },
   },
   [`GET ${appBase}`]: { body: runApp },
   [`GET ${appBase}/surface?release=1`]: { body: surface },
@@ -1956,7 +1959,7 @@ test('an open app is gone, with its name, its form and its title, when the serve
   const calls = fakeFetch({
     ...runRoutes,
     'GET /api/workspaces/1/spaces': () => ({
-      body: { spaces: kept ? [{ id: 3, name: 'Mine', kind: 'private', access: 'write', archived_at: null }] : [] },
+      body: { spaces: kept ? [{ id: 3, name: 'Personal', kind: 'private', access: 'write', archived_at: null }] : [] },
     }),
     [`POST ${appBase}/actions`]: () => ({ status: 404, body: { error: 'Space not found', code: 'space_not_found' } }),
   })
@@ -1986,7 +1989,7 @@ test('a denial that arrives while an earlier check for access is still out wins 
   const calls = fakeFetch({
     ...runRoutes,
     'GET /api/workspaces/1/spaces': async () => {
-      const authorized = { spaces: [{ id: 3, name: 'Mine', kind: 'private', access: 'write', archived_at: null }] }
+      const authorized = { spaces: [{ id: 3, name: 'Personal', kind: 'private', access: 'write', archived_at: null }] }
       if (holdNext) {
         holdNext = false
         await new Promise<void>((resolve) => {
@@ -2030,7 +2033,7 @@ test('an open app that is back in the foreground asks again, and is gone when th
   const calls = fakeFetch({
     ...runRoutes,
     'GET /api/workspaces/1/spaces': () => ({
-      body: { spaces: kept ? [{ id: 3, name: 'Mine', kind: 'private', access: 'write', archived_at: null }] : [] },
+      body: { spaces: kept ? [{ id: 3, name: 'Personal', kind: 'private', access: 'write', archived_at: null }] : [] },
     }),
   })
   render(<App />)
@@ -2060,7 +2063,7 @@ test('an open app stays when the check for access fails for a reason that is not
     'GET /api/workspaces/1/spaces': () =>
       down
         ? { status: 500, body: { error: 'broken' } }
-        : { body: { spaces: [{ id: 3, name: 'Mine', kind: 'private', access: 'write', archived_at: null }] } },
+        : { body: { spaces: [{ id: 3, name: 'Personal', kind: 'private', access: 'write', archived_at: null }] } },
   })
   render(<App />)
   await screen.findByRole('heading', { level: 1, name: 'Expenses' })
@@ -2081,7 +2084,7 @@ test('a denial for another space does not close an open app, even when the check
     'GET /api/workspaces/1/spaces': () =>
       down
         ? { status: 500, body: { error: 'broken' } }
-        : { body: { spaces: [{ id: 3, name: 'Mine', kind: 'private', access: 'write', archived_at: null }] } },
+        : { body: { spaces: [{ id: 3, name: 'Personal', kind: 'private', access: 'write', archived_at: null }] } },
     'GET /api/workspaces/1/spaces/9/apps/5': () => ({
       status: 404,
       body: { error: 'Space not found', code: 'space_not_found' },
@@ -2110,7 +2113,7 @@ test('an open app that was denied is gone even when the check that follows fails
     'GET /api/workspaces/1/spaces': () =>
       down
         ? { status: 500, body: { error: 'broken' } }
-        : { body: { spaces: [{ id: 3, name: 'Mine', kind: 'private', access: 'write', archived_at: null }] } },
+        : { body: { spaces: [{ id: 3, name: 'Personal', kind: 'private', access: 'write', archived_at: null }] } },
     [`POST ${appBase}/actions`]: () => ({ status: 404, body: { error: 'Space not found', code: 'space_not_found' } }),
   })
   render(<App />)
@@ -2140,7 +2143,7 @@ test('losing the whole workspace while an app is open ends in the not found page
     ...runRoutes,
     'GET /api/workspaces/1/spaces': () =>
       kept
-        ? { body: { spaces: [{ id: 3, name: 'Mine', kind: 'private', access: 'write', archived_at: null }] } }
+        ? { body: { spaces: [{ id: 3, name: 'Personal', kind: 'private', access: 'write', archived_at: null }] } }
         : { status: 404, body: { error: 'Workspace not found', code: 'workspace_not_found' } },
   })
   render(<App />)
@@ -2160,7 +2163,7 @@ test('an open app asks again when its tab becomes visible, and not while the tab
   const calls = fakeFetch({
     ...runRoutes,
     'GET /api/workspaces/1/spaces': {
-      body: { spaces: [{ id: 3, name: 'Mine', kind: 'private', access: 'write', archived_at: null }] },
+      body: { spaces: [{ id: 3, name: 'Personal', kind: 'private', access: 'write', archived_at: null }] },
     },
   })
   const visibility = vi.spyOn(document, 'visibilityState', 'get')
@@ -2205,7 +2208,7 @@ test('an app on its own in a space the person can only read says it is view only
   window.history.replaceState(null, '', '/w/1/run/3-7')
   const space = (access: string) => ({
     'GET /api/workspaces/1/spaces': {
-      body: { spaces: [{ id: 3, name: 'Mine', kind: 'shared', access, archived_at: null }] },
+      body: { spaces: [{ id: 3, name: 'Personal', kind: 'shared', access, archived_at: null }] },
     },
   })
   fakeFetch({ ...runRoutes, ...space('read') })
@@ -2375,7 +2378,7 @@ test('a suspended workspace has no search, no links into it and no palette, and 
   expect(screen.queryByRole('button', { name: /Search/ })).toBeNull()
   for (const name of [
     'Conversations',
-    'Library',
+    'Files & Docs',
     'Boards',
     'Apps',
     'Notifications',

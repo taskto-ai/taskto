@@ -11,15 +11,28 @@ const walk = (visit: (value: string, path: string) => void) => {
   go(en, '')
 }
 
-test('Library labels use the current names', () => {
-  const oldNames = /knowledge[ -]base|team spaces?|private spaces?/i
+test('Files & Docs labels use the current names', () => {
+  const oldNames = /knowledge[ -]base|\blibrary\b|shared[ -]spaces?|private spaces?|\bdesks?\b/i
   walk((value, path) => {
-    if (path !== 'palette.keywords.goKnowledge') expect(value, path).not.toMatch(oldNames)
+    if (
+      ![
+        'palette.keywords.goKnowledge',
+        'palette.keywords.settingsSpaces',
+        'apps.photos.choose',
+        'apps.photos.cameraBlocked',
+        'settings.integrations.setting.sharepoint_libraries',
+        'settings.integrations.microsoftHelp',
+      ].includes(path)
+    )
+      expect(value, path).not.toMatch(oldNames)
   })
 })
 
 const uploadsPage = new Set([
   'files.mine.title',
+  'files.places',
+  'palette.actions.goFiles',
+  'palette.keywords.goFiles',
   'files.mine.moveHere',
   'knowledge.emptyHelpPrivate',
   'knowledge.doc.backToFiles',
@@ -43,7 +56,7 @@ test('My files names the uploads page only', () => {
   expect([...uploadsPage].filter((path) => !found.includes(path))).toEqual([])
 })
 
-test('a person’s private space is labelled Mine', () => {
-  expect(en.knowledge.spaces.private).toBe('Mine')
-  expect(en.knowledge.destination.private).toBe('Mine')
+test('a person’s private space is labelled Personal', () => {
+  expect(en.knowledge.spaces.private).toBe('Personal')
+  expect(en.knowledge.destination.private).toBe('Personal')
 })

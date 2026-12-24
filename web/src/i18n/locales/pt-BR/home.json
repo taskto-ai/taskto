@@ -11,9 +11,9 @@
     },
     "startDismiss": "Entendi",
     "customizeIntro": "Escolha o que aparece no Início e quais apps ficam na barra lateral. As mudanças são salvas na hora.",
-    "startTitle": "Comece pela Biblioteca",
-    "startHelp": "Na Biblioteca ficam o seu espaço pessoal e os Espaços compartilhados aos quais você tem acesso. Quadros organizam tarefas e Apps ajudam no trabalho.",
-    "startAction": "Abrir Biblioteca",
+    "startTitle": "Comece por Arquivos e documentos",
+    "startHelp": "Em Arquivos e documentos ficam o seu espaço pessoal e os espaços de equipe aos quais você tem acesso. Quadros organizam tarefas e Apps ajudam no trabalho.",
+    "startAction": "Abrir Arquivos e documentos",
     "startChat": "O que vem agora?",
     "yourApps": "Seus apps",
     "allApps": "Todos os apps",
@@ -50,7 +50,7 @@
     "builtInHelp": {
       "resume": "Mostre suas conversas ativas e a última criação de app na página inicial.",
       "conversations": "Continue de onde parou.",
-      "knowledge": "Abra a Biblioteca do seu espaço de trabalho.",
+      "knowledge": "Abra os arquivos e documentos do seu espaço de trabalho.",
       "boards": "Vá direto aos seus quadros de tarefas."
     },
     "widgets": "Widgets",

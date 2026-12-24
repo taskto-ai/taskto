@@ -12,8 +12,8 @@
       "choose": "Escolher itens",
       "chooseNamed": "Escolher itens de {pack}",
       "count": {
-        "spaces_one": "{count} espaço compartilhado",
-        "spaces_other": "{count} espaços compartilhados",
+        "spaces_one": "{count} espaço de equipe",
+        "spaces_other": "{count} espaços de equipe",
         "boards_one": "{count} quadro",
         "boards_other": "{count} quadros",
         "glossaries_one": "{count} glossário",
@@ -22,7 +22,7 @@
         "skills_other": "{count} skills",
         "apps_one": "{count} app",
         "apps_other": "{count} apps",
-        "spaces_many": "{count} de espaços compartilhados",
+        "spaces_many": "{count} de espaços de equipe",
         "boards_many": "{count} de quadros",
         "glossaries_many": "{count} de glossários",
         "skills_many": "{count} de skills",
@@ -43,7 +43,7 @@
       "close": "Fechar",
       "itemLabel": "{kind}: {name}",
       "kind": {
-        "space": "Espaço compartilhado",
+        "space": "Espaço de equipe",
         "board": "Quadro",
         "glossary": "Glossário",
         "skill": "Skill",

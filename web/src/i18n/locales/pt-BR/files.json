@@ -1,11 +1,12 @@
 {
   "files": {
     "modified": "Modificado em {date}",
-    "library": "Biblioteca",
+    "library": "Arquivos e documentos",
+    "places": "Meus arquivos e fontes conectadas",
     "personal": "Pessoal",
-    "teamSpaces": "Espaços compartilhados",
+    "teamSpaces": "Espaços de equipe",
     "connectedSources": "Fontes conectadas",
-    "noTeamSpaces": "Nenhum espaço compartilhado disponível.",
+    "noTeamSpaces": "Nenhum espaço de equipe disponível.",
     "noSources": "Ainda não há fontes conectadas. Peça a uma pessoa administradora do espaço de trabalho para configurar uma fonte em um espaço que você possa acessar.",
     "sourceUnavailable": "Esta fonte não está mais disponível.",
     "mine": {

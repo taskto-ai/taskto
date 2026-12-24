@@ -62,7 +62,7 @@ test('a size is in one binary unit, and the raw text is in Details only', async 
       setting({ name: 'search_vector_cache', group: 'limits', value: '1536KiB' }),
       setting({ name: 'storage_quota_user', group: 'limits', value: '1500' }),
     ],
-    'Largest Library file',
+    'Largest file in Files & Docs',
   )
   expect(shown('kb_max_file_size')).toBe('2 GiB')
   expect(shown('kb_large_file_size')).toBe('50 MiB')
@@ -76,7 +76,10 @@ test('a size is in one binary unit, and the raw text is in Details only', async 
 })
 
 test('a size that is not a number is shown as it is and has no second copy in Details', async () => {
-  await renderSettings([setting({ name: 'kb_max_file_size', group: 'limits', value: 'a lot' })], 'Largest Library file')
+  await renderSettings(
+    [setting({ name: 'kb_max_file_size', group: 'limits', value: 'a lot' })],
+    'Largest file in Files & Docs',
+  )
   expect(shown('kb_max_file_size')).toBe('a lot')
   expect(savedAs('kb_max_file_size')).toEqual([])
 })
@@ -91,10 +94,13 @@ test('sizes are written in the reader language', async () => {
 })
 
 test('the editor hint reads a typed size in the same unit as the row', async () => {
-  await renderSettings([setting({ name: 'kb_max_file_size', group: 'limits', value: '2GiB' })], 'Largest Library file')
+  await renderSettings(
+    [setting({ name: 'kb_max_file_size', group: 'limits', value: '2GiB' })],
+    'Largest file in Files & Docs',
+  )
   const row = rowOf('kb_max_file_size')
   fireEvent.click(within(row).getByRole('button', { name: /^Edit / }))
-  const input = within(row).getByLabelText('Largest Library file')
+  const input = within(row).getByLabelText('Largest file in Files & Docs')
   fireEvent.change(input, { target: { value: '1536MiB' } })
   expect(row.textContent).toContain('1.5 GiB')
   fireEvent.change(input, { target: { value: '50MiB' } })

@@ -107,7 +107,7 @@ GIF, WebP or AVIF image is shown as a thumbnail instead, both in the chat box wh
 (from the file in memory, or from private-space storage for a restored draft) and on the sent message,
 read with `?raw=true`, which names an image's type for that. An SVG stays a chip.
 
-## Citing a file from the Library or My Files
+## Citing a file from Files & Docs or My Files
 
 **Cite in a conversation** and **Start a conversation about this file** on a file's menu never put
 the file's text in the message.

@@ -46,7 +46,7 @@ test('a tool that failed shows the mark and the word instead of the check, and t
   expect(line.querySelector('.ui-chat-tool-check')).toBeNull()
   expect(line.querySelector('svg.ui-chat-tool-failed')).not.toBeNull()
   expect(within(line).getByText('didn’t work')).toBeTruthy()
-  expect(line.querySelector('p')?.textContent).toContain('Search the Library')
+  expect(line.querySelector('p')?.textContent).toContain('Search Files & Docs')
   expect(line.querySelector('p')?.textContent).toContain('didn’t work')
 })
 

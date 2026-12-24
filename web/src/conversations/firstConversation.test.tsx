@@ -111,8 +111,8 @@ test('the examples fill the box when chosen, and the browser one is offered only
   fireEvent.click(examples.getByRole('button', { name: 'Add a card to a board' }))
   await waitFor(() => expect(box().value).toBe('Add a card to a board'))
   expect(document.activeElement).toBe(box())
-  fireEvent.click(examples.getByRole('button', { name: 'Find something in your Library and summarise it' }))
-  await waitFor(() => expect(box().value).toBe('Find something in your Library and summarise it'))
+  fireEvent.click(examples.getByRole('button', { name: 'Find something in Files & Docs and summarise it' }))
+  await waitFor(() => expect(box().value).toBe('Find something in Files & Docs and summarise it'))
 })
 
 test('the browser example is offered when the agent browser is on', async () => {

@@ -1,20 +1,20 @@
-# My files and the Library
+# Files & Docs and My files
 
-**Library** in the sidebar holds the wiki for your personal space and the shared spaces you
-can read. Its documents and supporting files are available to agents under the existing
+**Files & Docs** in the sidebar holds the documents, whiteboards and files of your personal space
+and the team spaces you can read. Its documents and supporting files are available to agents under the existing
 space permissions and [Private marks](api.md#private-paths).
 
-Your personal space is labelled **Mine** wherever it is listed beside other spaces: the
-Library's space selector and breadcrumbs, a personal board's place, the Apps page's group,
+Your personal space is labelled **Personal** wherever it is listed beside other spaces: the
+Files & Docs space selector and breadcrumbs, a personal board's place, the Apps page's group,
 and the settings, storage and approval views. In a sentence it is "your personal space".
 It is never called My files.
 
-**My files** in the sidebar holds your own uploads, and only those: the documents of your
-personal space are in the Library. An empty My files says so ("Files you upload appear
-here. Your documents are in the Library."). Upload or drop files into a folder,
+**My files** opens from Personal in Files & Docs, above its documents, with a link to each
+connected file source below it. It has no entry of its own in the sidebar; its address
+(`/w/<workspace>/files`) is unchanged. It holds your own uploads, and only those. Upload or drop files into a folder,
 open them in the file viewer, or download, rename or delete them. The same screen links
 to connected file sources, when available. A file you want the team to use can be copied
-to a shared space after you choose the destination.
+to a team space after you choose the destination.
 
 Use **Attach from My files** in an unshared conversation to select an existing file.
 The choice adds a draft chip without making another copy. Sending the message gives
@@ -40,13 +40,13 @@ in non-dated subfolders of `attachments/`, remain under their existing space per
 
 ## Finding files and dropping folders
 
-In the Library, **Filter files and folders** matches every word you type against the path,
+In Files & Docs, **Filter files and folders** matches every word you type against the path,
 in any order and without accents. Matching folders expand. Clear the filter to return to
 your previous view. Right-click a row or open its actions menu to copy a document path or
 link, download a file, or create a document or upload a file in a specific folder.
 
-Drop files or folders onto a folder row in the Library or My files to put them there.
-Elsewhere in the Library a drop goes to the open document’s folder, or to the top of the
+Drop files or folders onto a folder row in Files & Docs or My files to put them there.
+Elsewhere in Files & Docs a drop goes to the open document’s folder, or to the top of the
 space when no document is open. My files uses the open folder. The Chat uploads group
 itself has no upload destination, so a drop there uses the top of My files.
 

@@ -17,7 +17,7 @@ function setup(extra: Parameters<typeof fakeFetch>[0]) {
     [`GET ${root}`]: {
       body: {
         spaces: [
-          { id: 1, name: 'Mine', kind: 'private', access: 'write' },
+          { id: 1, name: 'Personal', kind: 'private', access: 'write' },
           { id: 2, name: 'Team', kind: 'shared', access: 'write' },
           { id: 3, name: 'Read only', kind: 'shared', access: 'read' },
         ],
@@ -32,7 +32,7 @@ async function chooseTeam() {
   expect(await screen.findByText(/Only you can access/)).toBeTruthy()
   expect(screen.queryByRole('option', { name: /Read only/ })).toBeNull()
   fireEvent.change(screen.getByLabelText('Destination space'), { target: { value: '2' } })
-  expect(await screen.findByText(/Members of this shared space/)).toBeTruthy()
+  expect(await screen.findByText(/Members of this team space/)).toBeTruthy()
   await screen.findByRole('option', { name: 'plans' })
   fireEvent.change(screen.getByLabelText('Folder'), { target: { value: 'plans' } })
 }

@@ -97,7 +97,7 @@
         "firstSent": "First sent {when}",
         "notSent": "Never sent",
         "space": "Space {id}",
-        "myFiles": "Mine"
+        "myFiles": "Personal"
       }
     }
   }

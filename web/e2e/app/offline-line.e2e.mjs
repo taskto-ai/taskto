@@ -16,7 +16,7 @@ scenario('a page group shows one offline line under the top of the page and drop
   for (const [path, heading] of [
     ['conversations', 'Conversations'],
     ['boards', null],
-    ['knowledge', 'Library'],
+    ['knowledge', 'Files & Docs'],
     ['settings/profile', null],
   ]) {
     await page.goto(`/w/1/${path}`)

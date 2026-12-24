@@ -1,8 +1,8 @@
 {
   "settings": {
     "spaces": {
-      "title": "Espaços compartilhados",
-      "none": "Nenhum espaço compartilhado ainda.",
+      "title": "Espaços de equipe",
+      "none": "Nenhum espaço de equipe ainda.",
       "archived": "Arquivado",
       "you": {
         "owner": "Você: proprietário",
@@ -50,7 +50,7 @@
       "person": "{name} ({email})",
       "as": "Como",
       "add": "Adicionar",
-      "rolesHelp": "Editores podem ler e alterar o conteúdo; leitores podem consultá-lo. Proprietário é a função no espaço pessoal de cada pessoa, não de um espaço compartilhado.",
+      "rolesHelp": "Editores podem ler e alterar o conteúdo; leitores podem consultá-lo. Proprietário é a função no espaço pessoal de cada pessoa, não de um espaço de equipe.",
       "offlineDownloads": "Permitir downloads offline",
       "offlineHelp": "Os membros podem manter os apps e registros deste espaço nos próprios dispositivos para usar sem conexão. Desative para dados sensíveis: novos downloads são recusados, e o dispositivo remove a cópia na próxima vez que se conectar.",
       "noneHelp": "Crie um espaço para uma equipe ou projeto e adicione seus membros.",
@@ -72,7 +72,7 @@
       "deletion": {
         "start": "Excluir espaço…",
         "title": "Excluir {name}?",
-        "warning": "Excluir um espaço compartilhado remove de vez seus documentos, quadros, apps e histórico depois do período de carência. Depois disso, não há como desfazer.",
+        "warning": "Excluir um espaço de equipe remove de vez seus documentos, quadros, apps e histórico depois do período de carência. Depois disso, não há como desfazer.",
         "archivedAtOnce": "O espaço é arquivado na hora: somente leitura para todos, inclusive os agentes, e seus lembretes e agendamentos são interrompidos.",
         "afterGrace": "Ele só é excluído depois do período de carência definido por quem opera o servidor e quando existir um backup mais recente. Até lá, você pode cancelar e restaurá-lo.",
         "legalHold": "Uma retenção legal que cubra este espaço impede a exclusão.",

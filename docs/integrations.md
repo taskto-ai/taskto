@@ -942,7 +942,7 @@ approving and publishing are the same person's three calls, which the web app of
   command palette.
 - **Workspace admin → Outside services → App requests** (admins only: the tab isn't listed for anyone else, and the server
   refuses its routes) is the queue: Waiting, Approved, Turned down and Revoked, each request with the
-  app and space (shown as **Mine** for a personal space), who asked and when, and, in
+  app and space (shown as **Personal** for a personal space), who asked and when, and, in
   a dialog, the contract in the same words. An admin can approve a waiting request with an integration
   or confirm turning it down. Revoking a live release's approval stops the release from using the
   integration at once. The confirmation says whether the release uses the approval and whether

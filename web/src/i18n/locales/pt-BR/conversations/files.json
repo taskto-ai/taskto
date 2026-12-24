@@ -44,7 +44,7 @@
       },
       "reason": {
         "space_read_only": "Você só pode ler este espaço, então nada foi salvo.",
-        "outside_space": "Este arquivo não está no seu espaço pessoal nem em um dos seus espaços compartilhados.",
+        "outside_space": "Este arquivo não está no seu espaço pessoal nem em um dos seus espaços de equipe.",
         "agent_private": "Este arquivo é privado, então os agentes não podem alterá-lo.",
         "save_failed": "Não foi possível salvar a alteração. A cópia do agente foi mantida e poderá ser salva em outra tentativa.",
         "not_saved": "Não foi possível salvar a alteração, e a cópia do agente foi removida.",
@@ -71,7 +71,7 @@
         "bad_name": "Este nome não pode ser usado.",
         "unknown": "Não foi possível salvar."
       },
-      "explanation": "Quando disponíveis, o agente de programação usa cópias dos arquivos permitidos no seu espaço pessoal e nos seus espaços compartilhados. Ao terminar, ele tenta salvar as alterações de volta."
+      "explanation": "Quando disponíveis, o agente de programação usa cópias dos arquivos permitidos no seu espaço pessoal e nos seus espaços de equipe. Ao terminar, ele tenta salvar as alterações de volta."
     }
   }
 }

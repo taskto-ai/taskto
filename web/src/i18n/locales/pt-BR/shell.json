@@ -9,12 +9,12 @@
     },
     "areaDescriptions": {
       "settings": "Sua conta e suas preferências neste espaço de trabalho.",
-      "admin": "Pessoas, espaços compartilhados e recursos deste espaço de trabalho.",
+      "admin": "Pessoas, espaços de equipe e recursos deste espaço de trabalho.",
       "server": "Acesso, e-mail, limites, atualizações e backups do servidor."
     },
     "sections": {
       "conversations": "Conversas",
-      "knowledge": "Biblioteca",
+      "knowledge": "Arquivos e documentos",
       "boards": "Quadros",
       "apps": "Apps",
       "settings": "Configurações",

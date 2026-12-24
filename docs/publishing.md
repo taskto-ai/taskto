@@ -161,7 +161,7 @@ way; setting the forms' daily cap is one too, with `public_form_daily_cap` in `f
 
 ## Published
 
-Choose **Library → More actions → Published** to see the documents, sites and app forms
+Choose **Files & Docs → More actions → Published** to see the documents, sites and app forms
 in spaces you can read. The list shows type, audience, publisher, views and status.
 The publisher and workspace admins also see the last successful opening, if recorded.
 **Manage** opens the existing publication by ID. A writer can withdraw it. Access changes

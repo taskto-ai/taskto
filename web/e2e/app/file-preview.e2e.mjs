@@ -84,7 +84,7 @@ scenario('a private attachment PNG opens in My files and only Download saves the
 })
 
 scenario(
-  'the Library renders PDF pages, UTF-8 text and media, with file details for unsupported content',
+  'Files & Docs renders PDF pages, UTF-8 text and media, with file details for unsupported content',
   async (s) => {
     const { page } = s
     const inert = '<img src="/file-preview-external" onerror="window.previewExecuted = true">'
@@ -158,7 +158,7 @@ scenario(
   { viewport: { width: 390, height: 844 }, touch: true },
 )
 
-scenario('the Library drops files into a folder, keeps the original and filters the numbered copy', async (s) => {
+scenario('Files & Docs drops files into a folder, keeps the original and filters the numbered copy', async (s) => {
   const { page, context } = s
   await seed(s, { 'Café/plan.md': Buffer.from('Original') })
   await page.goto('/w/1/knowledge')

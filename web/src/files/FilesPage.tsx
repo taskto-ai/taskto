@@ -26,7 +26,7 @@ type FolderPart = { id: string; name: string }
 const folderStorageKey = (workspace: number, source: number, id: string) =>
   `taskto:files:folders:${sessionUser()}:${workspace}:${source}:${id}`
 
-function sourcePath(workspace: number, id: number, folders: FolderPart[] = []) {
+export function sourcePath(workspace: number, id: number, folders: FolderPart[] = []) {
   const json = JSON.stringify(folders)
   const encoded = folders.length
     ? btoa(Array.from(new TextEncoder().encode(json), (byte) => String.fromCharCode(byte)).join(''))
@@ -85,12 +85,15 @@ export function FilesPage({ workspace, item, role }: { workspace: number; item?:
       {!file && (
         <PageHeader
           title={source?.display_name ?? title}
-          path={selected ? <Link href={routePath({ workspace, section: 'files' })}>{title}</Link> : undefined}
+          path={<Link href={routePath({ workspace, section: 'knowledge' })}>{t('files.library')}</Link>}
         />
       )}
       {error && <Notice tone="warning">{t('files.sourcesError')}</Notice>}
       {!!sources?.length && (
-        <nav className="files-breadcrumbs" aria-label={t('files.connectedSources')}>
+        <nav className="files-breadcrumbs" aria-label={t('files.places')}>
+          <Link href={routePath({ workspace, section: 'files' })} aria-current={selected ? undefined : 'page'}>
+            {title}
+          </Link>
           {sources.map((s) => (
             <Link
               key={s.id}
