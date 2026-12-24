@@ -52,6 +52,7 @@
   }
 
   .desk-terminal-host {
+    contain: inline-size;
     min-block-size: 0;
     flex: 1 1 0;
     overflow: hidden;
