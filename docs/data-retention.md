@@ -202,7 +202,7 @@ fragments in `internal/retention/held.go`, which every sweep below uses, never a
 
 - `retention.SpaceHeld` is true for a collection whose space id and `Generation` match a hold in force, so a
   space that later gets the same id back inherits nothing. The apps' and the record store's deleted-record sweep
-  (and the counts a receipt uses), the record history cap and the photo files of a held space's records skip it.
+  (and the counts a receipt uses), the record history cap, the photo files of a held space's records and the images of its whiteboards skip it.
 - `retention.AuditEventHeld` is true for an event inside the half-open range `[from, to)` (the start included,
   the end excluded, an open end meaning to the present) of a hold of the event's workspace, and for an event whose
   target is a hold in force of its own workspace (the hold's own record). The audit sweep and its counts skip it; an
@@ -395,6 +395,8 @@ What stays after the purge, on purpose, and why (a test walks every table with a
 | `space_retention` | a shared space's own window for deleted records, shorter than the server's (days, version, who and when) | `internal/spaceretention/retention.go` sets and clears it, never deletes it; cascade from the space and the workspace; the admin who changed it is cleared by the account purge. Schema: `internal/db/migrations/0355_space_retention.sql`. |
 | `space_retention_passes` | up to which version of a shared space's retention window a cleanup ran to its end, to bound the first cleanup under a new window; no personal data | `internal/retention/spaces.go` raises it once a cleanup of deleted records ran to its end, never deletes it (triggers refuse a replace, a delete and a step back); cascade from the space. Schema: `internal/db/migrations/0357_space_retention_passes.sql`. |
 | `spaces` | spaces: a person's private one and the shared ones | `DELETE FROM spaces WHERE owner_id` at the account purge in `internal/accountdeletion/accountdeletion.go`; `internal/spacedeletion/purge.go` deletes a shared space after an admin's request and its grace period (`space_deletions`); cascade from the workspace. Schema: `internal/db/migrations/0003_spaces.sql`. |
+| `whiteboard_image_links` | which whiteboards an image belongs to, by the document's path, and whether a version in the history has it; no personal data | cascade from the image. Schema: `internal/db/migrations/0377_whiteboard_images.sql`. |
+| `whiteboard_images` | the images of whiteboards: type, size, dimensions, hash and time, with the bytes in the space's directory | `internal/whiteboard/images.go`, hourly: an image no version in the history, no unsaved edit and no open board needs, a week after its upload, and an upload that broke off after a day, never in an archived space or one under a [legal hold](#legal-holds); cascade from the space. Schema: `internal/db/migrations/0377_whiteboard_images.sql`. |
 | `whiteboard_ops` | the unsaved edits of a live whiteboard | `internal/whiteboard/whiteboard.go` after each committed snapshot; cascade from the board. Schema: `internal/db/migrations/0077_whiteboards.sql`. |
 | `whiteboards` | the state of each whiteboard of a space (editor cleared) | cascade from the space. Schema: `internal/db/migrations/0077_whiteboards.sql`. |
 

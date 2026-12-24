@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { WhiteboardOp } from '../api'
+import type { ApiError, WhiteboardOp } from '../api'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch, fakeStreams } from '../test/fakes'
+import { fakeUploads } from '../test/fakeUploads'
 import type { LocalElement, Props } from './scene'
 import { type BoardState, BoardSync, BUSY_WAIT_MS, DRAIN_MS, type Editor, SEND_EVERY_MS } from './sync'
 import { RECONNECT_MS } from './usePresence'
@@ -110,6 +111,7 @@ function start(options: { canWrite?: boolean; answer?: (ops: WhiteboardOp[], n: 
   const reads = () => calls.filter((call) => call.method === 'GET').length
   return {
     server,
+    editor,
     sent,
     streams,
     states,
@@ -273,7 +275,7 @@ test('a document changed elsewhere is read again and told', async () => {
 const closed = (board: ReturnType<typeof start>) => {
   const left: unknown[] = []
   board.sync.detach()
-  const goesOn = board.sync.finish((how, reason) => left.push([how, reason?.code ?? null]))
+  const goesOn = board.sync.finish((how, reason) => left.push([how, (reason as ApiError | null)?.code ?? null]))
   return { left, goesOn }
 }
 const offline = () => Promise.reject(new TypeError('Failed to fetch')) as unknown as Answer
@@ -535,4 +537,88 @@ test('a login that ends stops the board', async () => {
   beginSession(2)
   await vi.advanceTimersByTimeAsync(5000)
   expect(board.sent).toEqual([])
+})
+
+const PIXELS = `data:image/png;base64,${btoa('\x89PNG\r\n\x1a\n1234')}`
+const image = (id: string, fileId: string) => box(id, { type: 'image', fileId, status: 'saved', scale: [1, 1] })
+
+async function withImage(options: Parameters<typeof start>[0] = {}) {
+  const uploads = fakeUploads()
+  const board = start(options)
+  await board.open()
+  board.sync.images.add('f1', new Blob(['x'], { type: 'image/png' }), 'cat.png')
+  board.scene.set('pic', image('pic', 'f1'))
+  board.edit('1', { x: 4 })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  return { ...board, uploads }
+}
+
+test('an image is sent only after its file is on the server, and the rest is not held up by it', async () => {
+  const board = await withImage()
+  expect(board.sent).toHaveLength(1)
+  expect(board.sent[0]).toMatchObject([{ op: 'update', id: '1' }])
+  board.hear('ops', { seq: 6, ops: board.sent[0] })
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(board.sent).toHaveLength(1)
+  expect(board.sync.unsaved()).toBe(true)
+  expect(board.state().adding).toMatchObject({ count: 1 })
+  board.uploads[0].answer(200)
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(board.sent[1]).toMatchObject([{ op: 'add', element: { id: 'pic', fileId: 'f1' } }])
+  expect(board.state().adding).toBeNull()
+})
+
+test('an image the server refuses is taken off the canvas with the reason, and never sent', async () => {
+  const board = await withImage()
+  board.uploads[0].answer(507, { error: 'full', code: 'quota_user' })
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(board.scene.get('pic')?.isDeleted).toBe(true)
+  expect(board.state().failed).toMatchObject([{ name: 'cat.png', error: { code: 'quota_user' } }])
+  expect(board.sent.flat().some((op) => op.op === 'add')).toBe(false)
+  board.sync.clearNotices()
+  expect(board.state().failed).toEqual([])
+})
+
+test('a board closed while an image is on its way waits for it, then saves the element', async () => {
+  const board = await withImage()
+  board.hear('ops', { seq: 6, ops: board.sent[0] })
+  const { left, goesOn } = closed(board)
+  expect(goesOn).toBe(true)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(left).toEqual([])
+  board.uploads[0].answer(200)
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(board.sent[1]).toMatchObject([{ op: 'add', element: { id: 'pic' } }])
+  board.hear('ops', { seq: 7, ops: board.sent[1] })
+  await settle()
+  expect(left).toEqual([['saved', null]])
+})
+
+test('an image refused after its board was closed is told as lost, with the reason', async () => {
+  const board = await withImage()
+  board.hear('ops', { seq: 6, ops: board.sent[0] })
+  const { left } = closed(board)
+  board.uploads[0].answer(413, { error: 'full', code: 'whiteboard_images_limit' })
+  await settle()
+  expect(left).toEqual([['lost', 'whiteboard_images_limit']])
+})
+
+test('an image the server no longer has is sent again from this page once, and then undone', async () => {
+  const gone = { status: 409, body: { error: 'no', code: 'whiteboard_image_missing' } }
+  const uploads = fakeUploads()
+  const board = start({ answer: () => gone })
+  await board.open()
+  board.editor.files = () => ({ f1: { dataURL: PIXELS } })
+  board.sync.images.note(['f1'])
+  board.scene.set('pic', image('pic', 'f1'))
+  board.sync.changed()
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(uploads).toHaveLength(1)
+  expect(board.scene.get('pic')?.isDeleted).toBeFalsy()
+  uploads[0].answer(200)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(board.sent).toHaveLength(2)
+  expect(uploads).toHaveLength(1)
+  expect(board.scene.get('pic')?.isDeleted).toBe(true)
+  expect(board.state().refused?.code).toBe('whiteboard_image_missing')
 })

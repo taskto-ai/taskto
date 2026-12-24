@@ -97,9 +97,9 @@ test('a board changed elsewhere and content that can’t be kept are told', asyn
   await hear(0, 'replaced', { seq: 4, discarded: 0 })
   screen.getByText(/has been reloaded from its document/)
   act(() => canvas.props?.onDropped('content'))
-  screen.getByText(/Images and embedded pages can’t be kept/)
-  act(() => canvas.props?.onDropped('image'))
-  screen.getByText(/An image you drop here is uploaded to the space’s files instead/)
+  screen.getByText(/Embedded pages can’t be kept/)
+  act(() => canvas.props?.onDropped('webImage'))
+  screen.getByText(/copy the image itself to add it/)
 })
 
 test('the people on the board and their pointers reach the canvas, and this pointer is sent', async () => {

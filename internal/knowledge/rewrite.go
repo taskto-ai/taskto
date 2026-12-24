@@ -180,6 +180,9 @@ func (r *repo) resumeRewrite(sp access.Space) (_ plumbing.Hash, err error) {
 	if err != nil {
 		return plumbing.ZeroHash, err
 	}
+	if err := r.forgetWhiteboards(p.paths); err != nil {
+		return plumbing.ZeroHash, err
+	}
 	r.dropRewrite()
 	slog.Info("knowledge: took old versions out of history", "space", sp.ID, "paths", p.paths,
 		"commits", stats.commits, "rewritten", stats.rewritten, "versions", stats.versions,

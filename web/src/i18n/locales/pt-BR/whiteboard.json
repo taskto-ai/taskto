@@ -23,10 +23,10 @@
       "reader": "Você pode ler este quadro branco, mas não alterar.",
       "refused": "O servidor não aceitou parte da sua alteração, então essa parte foi desfeita. {reason}",
       "dropped": {
-        "content": "Imagens e páginas incorporadas ainda não podem ficar em um quadro branco, então foram deixadas de fora.",
+        "content": "Páginas incorporadas não podem ficar em um quadro branco, por isso foram deixadas de fora.",
         "link": "Um link em um quadro branco precisa ser um endereço da web ou de e-mail, então esse foi removido.",
-        "image": "Ainda não é possível colocar imagens em um quadro branco. Uma imagem solta aqui é enviada para os arquivos do espaço.",
-        "fill": "Um padrão tão denso travaria o quadro branco, então a forma ficou com preenchimento liso ou sem preenchimento."
+        "fill": "Um padrão tão denso travaria o quadro branco, então a forma ficou com preenchimento liso ou sem preenchimento.",
+        "webImage": "O texto que você colou aponta para uma imagem de um site. Ela ficou de fora: copie a própria imagem para adicioná-la."
       }
     },
     "closing": {
@@ -74,7 +74,8 @@
         "arrow": "Seta",
         "line": "Linha",
         "drawing": "Desenho",
-        "frame": "Moldura"
+        "frame": "Moldura",
+        "image": "Imagem"
       },
       "said": {
         "added": "Forma adicionada: {kind}.",
@@ -82,7 +83,30 @@
         "deleted": "Forma apagada: {name}.",
         "front": "Agora na frente: {name}.",
         "back": "Agora atrás: {name}."
-      }
+      },
+      "undescribed": "Imagem sem descrição",
+      "describe": "Descrever a imagem",
+      "description": "Descrição",
+      "descriptionHint": "Lida por leitores de tela e encontrada pela busca."
+    },
+    "images": {
+      "add": "Adicionar imagens",
+      "take": "Tirar uma foto",
+      "adding_one": "Adicionando uma imagem. As outras pessoas a veem quando o envio termina.",
+      "adding_many": "Adicionando {count} imagens. As outras pessoas veem cada uma quando o envio dela termina.",
+      "adding_other": "Adicionando {count} imagens. As outras pessoas veem cada uma quando o envio dela termina.",
+      "waiting_one": "Uma imagem está esperando a conexão. Mantenha esta página aberta.",
+      "waiting_many": "{count} imagens estão esperando a conexão. Mantenha esta página aberta.",
+      "waiting_other": "{count} imagens estão esperando a conexão. Mantenha esta página aberta.",
+      "sent": "{sent} de {total}",
+      "failed": "Uma imagem não foi adicionada. {reason}",
+      "failedNamed": "“{name}” não foi adicionada. {reason}",
+      "more_one": "E mais uma.",
+      "more_many": "E mais {count}.",
+      "more_other": "E mais {count}.",
+      "missing": "O que você colou cita uma imagem, mas não a contém. Copie de novo quando a imagem aparecer no outro quadro branco, ou adicione a própria imagem.",
+      "unread": "Não foi possível carregar uma imagem deste quadro branco.",
+      "closed": "O quadro branco foi fechado, ou deixou de aceitar alterações, antes de a imagem ficar pronta."
     }
   }
 }

@@ -22,10 +22,10 @@
       "reader": "You can read this whiteboard, but not change it.",
       "refused": "The server didn’t accept part of your change, so that part was undone. {reason}",
       "dropped": {
-        "content": "Images and embedded pages can’t be kept on a whiteboard yet, so they were left out.",
+        "content": "Embedded pages can’t be kept on a whiteboard, so they were left out.",
         "link": "A link on a whiteboard must be a web or email address, so that one was removed.",
-        "image": "Images can’t be put on a whiteboard yet. An image you drop here is uploaded to the space’s files instead.",
-        "fill": "A pattern that dense would freeze the whiteboard, so the shape has a plain fill or none instead."
+        "fill": "A pattern that dense would freeze the whiteboard, so the shape has a plain fill or none instead.",
+        "webImage": "The text you pasted points to an image on a website. It was left out: copy the image itself to add it."
       }
     },
     "closing": {
@@ -73,7 +73,8 @@
         "arrow": "Arrow",
         "line": "Line",
         "drawing": "Drawing",
-        "frame": "Frame"
+        "frame": "Frame",
+        "image": "Image"
       },
       "said": {
         "added": "{kind} added.",
@@ -81,7 +82,27 @@
         "deleted": "{name} deleted.",
         "front": "{name} is now in front.",
         "back": "{name} is now at the back."
-      }
+      },
+      "undescribed": "Image without a description",
+      "describe": "Describe the image",
+      "description": "Description",
+      "descriptionHint": "Read by screen readers and found by search."
+    },
+    "images": {
+      "add": "Add images",
+      "take": "Take a photo",
+      "adding_one": "Adding an image. Others see it once it is uploaded.",
+      "adding_other": "Adding {count} images. Others see each one once it is uploaded.",
+      "waiting_one": "An image is waiting for the connection. Keep this page open.",
+      "waiting_other": "{count} images are waiting for the connection. Keep this page open.",
+      "sent": "{sent} of {total}",
+      "failed": "An image wasn’t added. {reason}",
+      "failedNamed": "“{name}” wasn’t added. {reason}",
+      "more_one": "And one more.",
+      "more_other": "And {count} more.",
+      "missing": "What you pasted names an image but doesn’t contain it. Copy it again once the image shows on the other whiteboard, or add the image itself.",
+      "unread": "An image of this whiteboard couldn’t be loaded.",
+      "closed": "The whiteboard was closed, or stopped accepting changes, before the image was ready."
     }
   }
 }

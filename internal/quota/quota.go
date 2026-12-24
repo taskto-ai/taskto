@@ -197,10 +197,12 @@ func (s *Service) spaces(ctx context.Context, q Queryer, workspaceID int64) ([]s
 
 func attachments(ctx context.Context, q Queryer, workspaceID int64) (map[int64]int64, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT a.space_id, sum(a.size + coalesce(a.thumb_size, 0))
-		FROM app_attachments a JOIN spaces s ON s.id = a.space_id
-		WHERE s.workspace_id = ?
-		GROUP BY a.space_id`, workspaceID)
+		SELECT space_id, sum(size) FROM (
+			SELECT a.space_id AS space_id, a.size + coalesce(a.thumb_size, 0) AS size
+			FROM app_attachments a JOIN spaces s ON s.id = a.space_id WHERE s.workspace_id = ?
+			UNION ALL
+			SELECT i.space_id, i.size FROM whiteboard_images i JOIN spaces s ON s.id = i.space_id WHERE s.workspace_id = ?
+		) GROUP BY space_id`, workspaceID, workspaceID)
 	if err != nil {
 		return nil, err
 	}

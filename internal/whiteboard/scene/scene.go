@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 
@@ -27,6 +28,7 @@ const (
 
 type Element struct {
 	id, index, words string
+	image            string
 	fill             float64
 	raw              json.RawMessage
 }
@@ -89,7 +91,7 @@ func Parse(content []byte) (Scene, error) {
 		return Scene{}, invalid("not a whiteboard: its type is not %q", Kind)
 	}
 	if len(f.Files) > 0 {
-		return Scene{}, invalid("a whiteboard can't hold images")
+		return Scene{}, apierr.New(400, apierr.CodeWhiteboardFiles, "a whiteboard's document can't carry the bytes of images")
 	}
 	s := Scene{Elements: make([]Element, 0, len(f.Elements)), View: map[string]json.RawMessage{}}
 	for _, raw := range f.Elements {
@@ -225,6 +227,16 @@ func (s Scene) Text() string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+func (s Scene) Images() []string {
+	seen := map[string]bool{}
+	for _, e := range s.Elements {
+		if e.image != "" {
+			seen[e.image] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 func (s Scene) Raw() []json.RawMessage {

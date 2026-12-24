@@ -772,6 +772,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			maintenance.run(func(ctx context.Context) {
 				recoverWhiteboards(ctx, svc.Recover, ready, readiness.Retry{})
 			})
+			maintenance.run(func(ctx context.Context) { svc.MaintainImages(ctx, time.Hour) })
 		},
 		AppsReady: func(svc *apps.Service) {
 			deletions.SetApps(svc)

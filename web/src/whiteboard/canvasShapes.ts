@@ -192,7 +192,8 @@ export function canvasShapes(api: ExcalidrawImperativeAPI, box: HTMLElement): Ca
       const element = find(id)
       const text = written.trim() ? written : ''
       if (!element) return
-      if (element.type === 'frame') put([newElementWith(element, { name: text || null })])
+      if (element.type === 'image') put([newElementWith(element, { customData: { alt: text } })])
+      else if (element.type === 'frame') put([newElementWith(element, { name: text || null })])
       else if (element.type !== 'text') writeInside(element, text)
       else if (!text) remove(id)
       else {

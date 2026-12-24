@@ -300,7 +300,7 @@ export function DocView({
                   icon="down"
                   onSelect={() => {
                     const a = document.createElement('a')
-                    a.href = `${url}?raw=true`
+                    a.href = isWhiteboard(path) ? `${base}/whiteboards/${encodePath(path)}/file` : `${url}?raw=true`
                     a.download = name
                     a.click()
                   }}

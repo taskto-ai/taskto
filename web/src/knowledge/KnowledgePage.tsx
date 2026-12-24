@@ -858,7 +858,9 @@ function FileActions({
         icon="down"
         onSelect={() => {
           const link = document.createElement('a')
-          link.href = `${base}/docs/${encodePath(doc.path)}?raw=true`
+          link.href = isWhiteboard(doc.path)
+            ? `${base}/whiteboards/${encodePath(doc.path)}/file`
+            : `${base}/docs/${encodePath(doc.path)}?raw=true`
           link.download = doc.path.slice(doc.path.lastIndexOf('/') + 1)
           link.click()
         }}

@@ -74,3 +74,14 @@ test('a very long text is cut where it is spoken and kept whole where it is edit
   expect(shape.label.endsWith('…')).toBe(true)
   expect(shape.text).toHaveLength(1000)
 })
+
+test('an image is listed with its description as its text', () => {
+  const [bare, told] = describe(
+    scene(
+      { id: 'a', type: 'image', fileId: 'f' },
+      { id: 'b', type: 'image', fileId: 'f', customData: { alt: 'A map' } },
+    ),
+  )
+  expect(bare).toMatchObject({ kind: 'image', text: '', canHoldText: true })
+  expect(told).toMatchObject({ kind: 'image', text: 'A map', label: 'A map' })
+})

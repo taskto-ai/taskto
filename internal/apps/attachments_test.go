@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/picture"
 )
 
 const photoDefinition = `{
@@ -954,7 +955,7 @@ func TestAttachmentValuesAreChecked(t *testing.T) {
 func TestPicturesAreInspectedAndThumbnailed(t *testing.T) {
 	big := testJPEG(t, 2000, 1000)
 	info, err := inspect(big)
-	if err != nil || info.format != "jpeg" || info.width != 2000 || info.height != 1000 {
+	if err != nil || info.Format != "jpeg" || info.Width != 2000 || info.Height != 1000 {
 		t.Fatalf("inspect = %+v %v", info, err)
 	}
 	thumb, err := thumbnail(big, "jpeg")
@@ -986,8 +987,8 @@ func TestPicturesAreInspectedAndThumbnailed(t *testing.T) {
 		if swapped {
 			wantW, wantH = 40, 60
 		}
-		if info.width != wantW || info.height != wantH || cfg.Width != wantW || cfg.Height != wantH {
-			t.Fatalf("orientation %d: shown %dx%d, thumbnail %dx%d, want %dx%d", o, info.width, info.height, cfg.Width, cfg.Height, wantW, wantH)
+		if info.Width != wantW || info.Height != wantH || cfg.Width != wantW || cfg.Height != wantH {
+			t.Fatalf("orientation %d: shown %dx%d, thumbnail %dx%d, want %dx%d", o, info.Width, info.Height, cfg.Width, cfg.Height, wantW, wantH)
 		}
 	}
 	clear := image.NewNRGBA(image.Rect(0, 0, 4, 4))
@@ -1002,7 +1003,7 @@ func TestPicturesAreInspectedAndThumbnailed(t *testing.T) {
 		t.Fatalf("transparent pixel = %d %d %d", r>>8, g>>8, b>>8)
 	}
 	broken := append([]byte{0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08, 'E', 'x', 'i', 'f', 0, 0}, testJPEG(t, 10, 10)[2:]...)
-	if o := orientationOf(broken); o != 1 {
+	if o := picture.Orientation(broken, "jpeg"); o != 1 {
 		t.Fatalf("orientation of garbage = %d", o)
 	}
 }

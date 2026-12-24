@@ -167,6 +167,7 @@ func Roots() []Root {
 		root[doccomments.ResolveRequest]("DocumentCommentResolve"),
 		root[whiteboard.Snapshot]("WhiteboardSnapshot"),
 		root[whiteboard.OpsReply]("WhiteboardOpsReply"),
+		root[whiteboard.Image]("WhiteboardImage"),
 
 		root[boards.Board]("Board"),
 		root[boards.Card]("Card"),

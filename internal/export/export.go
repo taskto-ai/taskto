@@ -29,6 +29,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
 const Format = 1
@@ -55,6 +56,7 @@ type Service struct {
 	profiles      *agentprofiles.Store
 	skills        *skills.Store
 	records       *recordstore.Service
+	whiteboards   Whiteboards
 	gate          *gate
 	tickets       *tickets
 	wsTickets     *tickets
@@ -63,6 +65,15 @@ type Service struct {
 	idle          time.Duration
 	auth          *auth.Service
 	now           func() time.Time
+}
+
+type Whiteboards interface {
+	WriteDocument(ctx context.Context, w io.Writer, sp access.Space, path string, content []byte) error
+}
+
+func (s *Service) WithWhiteboards(w Whiteboards) *Service {
+	s.whiteboards = w
+	return s
 }
 
 func New(sqlDB *sql.DB, spaces *access.Checker, kb *knowledge.Store, b *boards.Service, a *apps.Service, convs *conversations.Service, desks *desk.Service, opts Options) *Service {
@@ -616,11 +627,36 @@ func (ex *run) document(ctx context.Context, p place, e knowledge.Entry, at stri
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(w, &ctxReader{ctx: ctx, r: f, check: func() error { return ex.check(ctx, p) }}); err != nil {
+	src := &ctxReader{ctx: ctx, r: f, check: func() error { return ex.check(ctx, p) }}
+	if ex.svc.whiteboards != nil && shapes.IsPath(e.Path) {
+		content, err := io.ReadAll(src)
+		if err != nil {
+			return fmt.Errorf("copying whiteboard: %w", err)
+		}
+		if err := ex.svc.whiteboards.WriteDocument(ctx, &checkedWriter{w: w, check: src.check}, p.space, e.Path, content); err != nil {
+			return fmt.Errorf("copying whiteboard: %w", err)
+		}
+	} else if _, err := io.Copy(w, src); err != nil {
 		return fmt.Errorf("copying document: %w", err)
 	}
 	ex.mf.Counts["documents"]++
 	return nil
+}
+
+type checkedWriter struct {
+	w     io.Writer
+	check func() error
+	since int
+}
+
+func (c *checkedWriter) Write(p []byte) (int, error) {
+	if c.since += len(p); c.since >= 1<<20 {
+		c.since = 0
+		if err := c.check(); err != nil {
+			return 0, err
+		}
+	}
+	return c.w.Write(p)
 }
 
 type ctxReader struct {

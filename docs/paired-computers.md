@@ -415,8 +415,8 @@ The management routes are `/api/me/…`, for the signed-in person only, like `/a
 and `/api/me/browser`: another person's node is a `404`. The node's own routes are **outside
 `/api`**, like `/mcp` and `/hooks/{public_id}`. The CSRF guard checks every method but `GET` under
 `/api` and requires `Content-Type: application/json`, except that it also allows
-`application/octet-stream` on the routes named in `knowledge.RawBodyRoutes` and
-`apps.RawBodyRoutes` ([AGENTS.md](../AGENTS.md)); none of the node's routes is one of those.
+`application/octet-stream` on the routes named in `knowledge.RawBodyRoutes`,
+`apps.RawBodyRoutes` and `whiteboard.RawBodyRoutes` ([AGENTS.md](../AGENTS.md)); none of the node's routes is one of those.
 `pair`, `connect` and `mcp` are POSTs with no cookie, authenticated by a credential alone, so they
 live where a cookie guard does not apply. The working default of a path under `/api/nodes/` is
 changed for that reason.

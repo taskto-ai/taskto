@@ -1619,7 +1619,7 @@ statement and [the API](api.md#legal-holds) the routes; this is the short form.
   of old versions does, and a legal hold refuses it.
 - **A legal hold stops the server's own deletion of what it covers.** A workspace admin places it on a shared space or
   on a range of the workspace's audit log, after proving their password again, and releases it the same way. A held
-  space keeps its deleted records, their history, its records' photo files, the old versions of its files and the
+  space keeps its deleted records, their history, its records' photo files, the images of its whiteboards, the old versions of its files and the
   bytes of its unversioned files, and can't be deleted; a held audit range keeps its events. A release that would let
   anything be removed asks first for the receipt of a preview, and the first sweep after it removes at most what the
   preview counted.
@@ -1729,7 +1729,7 @@ the cancel records who did it. A legal hold in force on the space refuses the re
 period doesn't cancel the request: the purge, when it runs, refuses a held space.
 
 After the grace period a scheduled job purges the space: its files (git, LFS and uploads), search index, boards and cards,
-apps and their records and photos, record collections, skills, pins, publications and whiteboards, and the space itself.
+apps and their records and photos, record collections, skills, pins, publications and whiteboards with their images, and the space itself.
 It starts only once a backup that **started and finished after** the request has succeeded, read from the status of the
 [backup schedule](#backups) (`<data>/backup-schedule/status.json`), and never while a legal hold covers the space. Set up
 the backup schedule before an admin needs this: with none, or with no success of a backup that began after the request, the purge waits, and the
@@ -1807,7 +1807,8 @@ while everything still works: it says what to keep somewhere else.
   A copy is therefore the space as of a moment during the backup, and the databases are as of
   their own moment: the search index and the whiteboards' operation log live in the database, so
   they are as consistent with it as the snapshot is, and a whiteboard replays its log over the
-  document it finds;
+  document it finds. A whiteboard's images are files of the space: one the server removed meanwhile is
+  skipped, and one whose row the database's copy didn't have yet gets its row when its board is opened;
 - the copy says what it leaves out and what it can't mend. `.git/lfs/tmp` (uploads in progress)
   is left out, and so are the journal of a history rewrite that is under way (`taskto-rewrite`)
   and its temporary file: the journal only lets the server finish deleting objects that no

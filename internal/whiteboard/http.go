@@ -7,15 +7,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"mime"
 	"net/http"
+	"path"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
+	"taskto.ai/taskto/internal/picture"
 	"taskto.ai/taskto/internal/whiteboard/scene"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
@@ -24,7 +30,22 @@ const (
 	maxBody  = scene.MaxElementBytes + 32<<10
 	opsTail  = "/ops"
 	liveTail = "/live"
+	fileTail = "/file"
 )
+
+const route = "/api/workspaces/{workspace}/spaces/{space}/whiteboards/{path...}"
+
+var RawBodyRoutes = []string{"PUT " + route}
+
+var imagePath = regexp.MustCompile(`^(.*)/images/([0-9a-f]{32})$`)
+
+func splitImage(path string) (board, id string, ok bool) {
+	m := imagePath.FindStringSubmatch(path)
+	if m == nil || !shapes.IsPath(m[1]) {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
 
 type OpsRequest struct {
 	Format int             `json:"format"`
@@ -36,8 +57,8 @@ type OpsReply struct {
 }
 
 func (s *Service) Routes(mux *http.ServeMux, c *access.Checker) {
-	const route = "/api/workspaces/{workspace}/spaces/{space}/whiteboards/{path...}"
 	mux.Handle("GET "+route, c.RequireSpace(access.Read, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.handleGet(w, r, c) })))
+	mux.Handle("PUT "+route, c.RequireSpace(access.Write, http.HandlerFunc(s.handlePutImage)))
 	ops := c.RequireSpace(access.Write, http.HandlerFunc(s.handlePost))
 	cursor := c.RequireSpace(access.Read, http.HandlerFunc(s.handleCursor))
 	mux.HandleFunc("POST "+route, func(w http.ResponseWriter, r *http.Request) {
@@ -52,6 +73,14 @@ func (s *Service) Routes(mux *http.ServeMux, c *access.Checker) {
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request, c *access.Checker) {
 	sp, _ := access.SpaceFrom(r.Context())
 	u, _ := auth.UserFrom(r.Context())
+	if board, id, isImage := splitImage(r.PathValue("path")); isImage {
+		s.serveImage(w, r, sp, board, id)
+		return
+	}
+	if board, isFile := strings.CutSuffix(r.PathValue("path"), fileTail); isFile && shapes.IsPath(board) {
+		s.serveDocument(w, r, sp, board)
+		return
+	}
 	path, isLive := strings.CutSuffix(r.PathValue("path"), liveTail)
 	if !shapes.IsPath(path) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "not a whiteboard")
@@ -127,6 +156,78 @@ func (s *Service) handlePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, OpsReply{Seq: seq})
+}
+
+func (s *Service) handlePutImage(w http.ResponseWriter, r *http.Request) {
+	sp, _ := access.SpaceFrom(r.Context())
+	u, _ := auth.UserFrom(r.Context())
+	path, id, ok := splitImage(r.PathValue("path"))
+	if !ok {
+		apierr.Write(w, http.StatusNotFound, apierr.CodeDocNotFound, "not a whiteboard's image")
+		return
+	}
+	if r.ContentLength > MaxImageBytes {
+		fail(w, r, imageTooLarge())
+		return
+	}
+	done, err := s.admitUpload(u.ID)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	defer done()
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxImageBytes))
+	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
+		err = imageTooLarge()
+	} else if err != nil {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "the image didn't arrive whole")
+		return
+	}
+	var saved Image
+	if err == nil {
+		saved, err = s.SaveImage(r.Context(), u.ID, sp, path, id, data)
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, saved)
+}
+
+func (s *Service) serveDocument(w http.ResponseWriter, r *http.Request, sp access.Space, board string) {
+	doc, err := s.kb.Read(r.Context(), sp, board, "")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(board)}))
+	h.Set("Cache-Control", "private, no-store")
+	if err := s.WriteDocument(r.Context(), w, sp, board, doc.Content); err != nil && r.Context().Err() == nil {
+		slog.Warn("whiteboard: sending a whiteboard's file", "err", err)
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func (s *Service) serveImage(w http.ResponseWriter, r *http.Request, sp access.Space, path, id string) {
+	f, err := s.OpenImage(r.Context(), sp, path, id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	defer f.Close()
+	name := "image-" + id[:8] + "." + picture.Extension(f.ContentType)
+	h := w.Header()
+	h.Set("Content-Type", f.ContentType)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Disposition", `inline; filename="`+name+`"`)
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Cache-Control", "private, no-cache")
+	h.Set("ETag", `"`+f.Sum+`"`)
+	http.ServeContent(w, r, name, time.Time{}, f)
 }
 
 func decodeOne(r io.Reader, v any) error {

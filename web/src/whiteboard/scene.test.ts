@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import type { WhiteboardOp } from '../api'
 import {
+  altOf,
   applyOps,
   type Board,
   batchOf,
@@ -64,7 +65,7 @@ describe('what is sent', () => {
     expect(diff(board(element('1')), [drawing, speck, blank], {}, new Set(['2']))).toEqual([])
   })
 
-  test('never an image or an embedded page', () => {
+  test('never an image that names no file, nor an embedded page', () => {
     expect(diff(board(), [element('1', { type: 'image' }), element('2', { type: 'embeddable' })], {})).toEqual([])
   })
 
@@ -291,4 +292,20 @@ test('an event that is not a batch of operations is refused', () => {
   ]) {
     expect(parseOps(bad)).toBeNull()
   }
+})
+
+test('an image is sent with its description alone, and one named by no file is not sent', () => {
+  const picture = element('1', {
+    type: 'image',
+    fileId: 'f',
+    status: 'error',
+    scale: [1, 1],
+    crop: null,
+    customData: { alt: 'é'.repeat(1500), from: 'elsewhere' },
+  })
+  const [op] = diff(board(), [picture], {})
+  const sent = op.op === 'add' ? op.element : {}
+  expect(sent).toMatchObject({ fileId: 'f', status: 'saved', crop: null })
+  expect(Object.keys(sent.customData as object)).toEqual(['alt'])
+  expect(altOf(sent)).toBe('é'.repeat(1000))
 })

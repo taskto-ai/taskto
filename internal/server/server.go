@@ -242,9 +242,12 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		kb = knowledge.New(opts.DataDir, opts.Knowledge)
 		kb.Routes(mux, spaces)
 	}
+	var boardFiles export.Whiteboards
 	if kb != nil && opts.Live != nil {
+		opts.Whiteboard.DataDir, opts.Whiteboard.Quota = opts.DataDir, opts.Quota
 		whiteboards := whiteboard.New(sqlDB, kb, opts.Live, spaces, opts.Whiteboard)
 		whiteboards.Routes(mux, spaces)
+		boardFiles = whiteboards
 		if opts.WhiteboardsReady != nil {
 			opts.WhiteboardsReady(whiteboards)
 		}
@@ -330,7 +333,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		records = recordstore.New(sqlDB, spaces).WithQuota(opts.Quota)
 	}
 	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).
-		WithSkills(skillStore).WithAgentProfiles(profiles).WithRecords(records).Routes(mux, accounts)
+		WithSkills(skillStore).WithAgentProfiles(profiles).WithRecords(records).WithWhiteboards(boardFiles).Routes(mux, accounts)
 	records.Routes(mux)
 	if opts.Routines != nil {
 		opts.Routines.Routes(mux, accounts)
@@ -437,7 +440,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		pins.Routes(mux)
 	}
 
-	rawBody := slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)
+	rawBody := slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, whiteboard.RawBodyRoutes, auth.RawBodyRoutes)
 	guarded := loadstats.Layer(loadstats.CSRF, func(next http.Handler) http.Handler {
 		return auth.CSRF(next, rawBody...)
 	}, routes)

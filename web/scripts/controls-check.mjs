@@ -12,6 +12,14 @@ export const ELEMENTS = ['button', 'select', 'input', 'textarea']
 
 export const ALLOWED = new Map([
   [
+    'src/whiteboard/Whiteboard.tsx',
+    {
+      input: 2,
+      reason:
+        'images for a board: a hidden <input type="file"> that the Add images button and its shortcut open, and the camera\'s <input type="file" capture>, which iOS refuses to open from a script, so it sits unseen over a label drawn as a button',
+    },
+  ],
+  [
     'src/apps/PhotoInput.tsx',
     {
       input: 1,

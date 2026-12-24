@@ -42,6 +42,9 @@ type repo struct {
 	hidden   func(string) bool
 	releases []func()
 	hold     *holdCheck
+
+	whiteboards Whiteboards
+	space       access.Space
 }
 
 func openRepo(dataDir string, sp access.Space, state *spaceState, create bool) (*repo, error) {
@@ -304,11 +307,12 @@ type edit struct {
 	name    string
 	hash    plumbing.Hash
 	checked int
+	from    string
 }
 
 func (r *repo) moveEdits(sp access.Space, cur *object.TreeEntry, from, to string) ([]edit, error) {
 	if cur.Mode != filemode.Dir {
-		return []edit{{name: from}, {name: to, hash: cur.Hash}}, nil
+		return []edit{{name: from}, {name: to, hash: cur.Hash, from: from}}, nil
 	}
 	var removes, adds []edit
 	destDepth := strings.Count(to, "/") + 1
@@ -324,7 +328,7 @@ func (r *repo) moveEdits(sp access.Space, cur *object.TreeEntry, from, to string
 			return err
 		}
 		removes = append(removes, edit{name: name})
-		adds = append(adds, edit{name: dest, hash: e.Hash, checked: destDepth})
+		adds = append(adds, edit{name: dest, hash: e.Hash, checked: destDepth, from: name})
 		return nil
 	})
 	return append(removes, adds...), err
@@ -359,6 +363,9 @@ func (r *repo) change(head *object.Commit, edits []edit, by Author, message stri
 	}
 	if head != nil && root == head.TreeHash {
 		return head.Hash.String(), nil
+	}
+	if err := r.keepWhiteboards(edits); err != nil {
+		return "", err
 	}
 	commit, old, err := r.newCommit(head, root, by, message)
 	if err != nil {

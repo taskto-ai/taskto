@@ -32,21 +32,22 @@ So a downloaded whiteboard opens in any Excalidraw, a scene saved by one can be 
 whiteboard, and a version in the history differs from the next only in the lines of the elements that
 changed.
 
-- `type` of an element is `rectangle`, `diamond`, `ellipse`, `line`, `arrow`, `freedraw`, `text` or
-  `frame`. Each type has a closed list of properties, each with its own check: numbers in a range,
+- `type` of an element is `rectangle`, `diamond`, `ellipse`, `line`, `arrow`, `freedraw`, `text`,
+  `frame` or `image`. Each type has a closed list of properties, each with its own check: numbers in a range,
   a colour that is only a colour, an id of 1 to 64 letters, digits, `-` or `_`, points of exactly
   two numbers. Keys are matched exactly, and a `null` is no number.
 - **What isn't on the list is never kept.** Another version of Excalidraw may write a property, an
   `appState` key or a top-level key this server doesn't know. In a file it is ignored: the board opens
   without it, and no reply, stream or later save has it. In an operation an unknown property is refused, since
-  only this web app sends them. `customData` is dropped in both. An uploaded file itself stays in the
+  only this web app sends them. `customData` is dropped in both, but for the `alt` of an image, its description. An uploaded file itself stays in the
   repository as it was uploaded until the board's next save.
 - A `link` starts with `http://`, `https://` or `mailto:` and something after it, has no whitespace or
   control character and is at most 2048 bytes, so never `javascript:` or `data:`. A stray `%` is fine. The
   web app has the same rule (`internal/whiteboard/scene/testdata/links.json` is checked by both), and
   takes only the link off a pasted shape that breaks it.
-- **No images and no embedded pages.** An `image`, `embeddable`, `iframe` or `magicframe` element
-  and any entry in `files` are refused ([images](#images)).
+- **An image is named, never held.** An `image` element has a `fileId`, 32 hexadecimal digits that
+  name one of the board's own [images](#images), and no address or bytes. Any entry in `files` is
+  refused (`400 whiteboard_files`), and so is an `embeddable`, `iframe` or `magicframe` element.
 - `index` is the element's place from back to front: a text that sorts between its neighbours', so
   moving one element to the front changes that element alone. Elements without good ones get them in
   the order of the file. Two people can add an element at one place at the same moment, so a live board
@@ -176,13 +177,16 @@ Excalidraw by itself loads its fonts from a public CDN and offers features that 
   a font the copy doesn't have or a CDN. The development server (`make dev-web`) gets the same
   changes and the same fonts.
 - **Off:** the library and its site, embedded pages, diagrams from text (Mermaid) and AI, collaboration,
-  shareable links, and the links to Excalidraw's own pages. Pasted content loses its images and embeds
-  before Excalidraw sees them, since a pasted scene can name an image by an outside address.
+  shareable links, and the links to Excalidraw's own pages. Pasted content loses its embeds and every image
+  whose bytes didn't come with it before Excalidraw sees them, since a pasted scene can name an image by an
+  outside address. Excalidraw's own image tool stays off for the same reason: with it on, Excalidraw
+  fetches the pictures of a pasted web page. The buttons that add an image are taskto's.
 - A link a person puts on an element opens only when someone follows it.
 
-`web/e2e/app/whiteboard.e2e.mjs` types in every font, in Chinese too, pastes images, embeds and crafted scenes, opens the menus,
+`web/e2e/app/whiteboard.e2e.mjs` types in every font, in Chinese too, pastes embeds and crafted scenes, opens the menus,
 exports, and
-fails if the page asks anything of another host.
+fails if the page asks anything of another host. `web/e2e/app/whiteboard-images.e2e.mjs` does the same
+for images.
 
 - **Chinese, Japanese and Korean** text is drawn in the device's own font. Excalidraw's font for it (Xiaolai,
   over 200 files) is not shipped, and neither is Liberation Sans, which a document can name but no
@@ -207,7 +211,9 @@ on the canvas and scrolls to it. With one chosen:
   and redo. The same actions are buttons: edit the text, move, bring to the front, send to the back,
   delete;
 - a locked shape can only be unlocked;
-- **Add a shape** makes one of the chosen kind, with a text, in the middle of the view.
+- **Add a shape** makes one of the chosen kind, with a text, in the middle of the view;
+- an image is announced as one, with its description. **Describe the image** edits it: what a screen reader
+  says for the image, and what the search finds. It is kept with the element, at most 2000 bytes.
 
 Each action changes the canvas's own scene, so it is a step of undo and reaches the server as the
 same checked operations as a change made with the pointer. A reader has the list without the
@@ -215,13 +221,117 @@ actions.
 
 ## Images
 
-Images are off. The tool is hidden and the server refuses image elements and files. A pasted image, a
-pasted SVG, an image in a pasted scene and the tool's shortcut are refused with a message. A picture dropped on the
-board is uploaded to the space's own files, and a message says so. Excalidraw keeps an image's
-bytes inside the scene, which would put megabytes in every version of the document and in the live
-stream. To support them, each image would be a file of the space of its own, named by its hash and
-written by `internal/knowledge` within the file limits and the quota, with only its name in the
-element.
+A person pastes an image, drops it on the canvas or picks it with **Add images** (the 9 key too); on a phone
+the picker offers the photos, and **Take a photo** opens the camera. Several at once are laid out side by
+side. An image is a PNG, JPEG, WebP or GIF of at most 10 MB. SVG isn't taken: it is a document that can
+carry scripts and links, not only a picture.
+
+### Where an image is kept
+
+Each image is a file of its own on this server, `.taskto/whiteboard-images/<id>` in the board's space, beside
+the space's repository and never in it. The board's document, its log and the live stream carry only the
+id, so a version of the document stays small however large its pictures are. Two tables go with it:
+`whiteboard_images`, with what each file is, and `whiteboard_image_links`, with the boards it belongs to.
+
+The other choice was the knowledge base's own storage for large files, a pointer in git with the bytes
+beside it. It keeps only the bytes the current documents name, so restoring an older version of a board
+would bring back missing pictures, and each picture would be a file in everyone's tree, to rename or
+delete apart from its board. Pictures as versioned files would stay in history for good.
+
+### Adding one
+
+1. The page checks the type from the file's first bytes and its size, puts the image on the
+   person's own canvas and sends the file: `PUT …/whiteboards/{path}/images/{id}`, with an id the page
+   makes at random (128 bits). A line above the canvas shows the progress.
+2. The server decides everything again from the bytes: never from a name or a header. It checks the
+   dimensions before decoding, decodes a PNG, JPEG or GIF whole, reads a WebP's structure and frames, and
+   removes the metadata: location, camera, comments, thumbnails and anything after the picture's end. The
+   colour profile and the orientation stay. Only that file is kept.
+3. **Only then is the element sent** to the board, so the others never see a broken picture. The rest of
+   what the person draws isn't held up.
+
+A lost connection or a busy server is tried again until it works, also after the board is closed
+([above](#closing-a-board-before-everything-is-saved)). If the server refuses the image, it is taken off
+the canvas and a notice says which one and why. Signing out ends what is still being sent, like any
+unsaved change.
+
+**Animated GIF and WebP** are kept with all their frames, and the board shows the first one, still.
+
+### What a board can show
+
+- An element can name only an image that was uploaded to that very board. Any other id is refused with
+  `409 whiteboard_image_missing`, in an operation and in a document, and the answer is the same
+  whether the id is another board's or nobody's.
+- Reading an image asks for read access to the board's space at that moment, the space's generation
+  too, and that the image is that board's. Adding one asks for write access, again in the transaction that
+  publishes the file, so access lost during an upload leaves nothing behind. An archived space's images are read and not added.
+- It is served with the type its bytes have, `nosniff`, a content security policy that allows
+  nothing and a fixed file name; an address opened by itself shows a picture and runs nothing.
+- The web app draws only bytes that came from this route, or from the person's own clipboard or file.
+
+**Copying.** Shapes copied from another taskto board, another space or another Excalidraw carry their
+images' bytes in the clipboard. Pasting uploads them to this board as new files, checked as any other,
+so the copy needs read access to the first board and write access to the second, and is no longer tied to the first.
+An image whose bytes aren't in the clipboard is left out, with a message; the other shapes are pasted.
+
+### Limits of a board
+
+At most **100 images**, **100 MiB** of them together and **200 megapixels** (width times height, added up)
+on a board, checked by the server (`413 whiteboard_images_limit`). An image is at most 16,384 pixels on a side, and
+50 megapixels for a JPEG or WebP and 24 for a PNG or GIF, which cost more to decode.
+
+They come from opening boards in a desktop Chromium, on the same machine as the server, with the browser's
+whole memory (about 200 MiB with nothing open):
+
+| Board | Everything shown, 1440 px | Memory | Everything shown, 390 px | Memory |
+|---|---|---|---|---|
+| 1 image of 1.9 MP | 1.0 s | 296 MiB | – | 323 MiB |
+| 50 of 1.9 MP, 22 MiB | 2.7 s | 759 MiB | 2.3 s | 422 MiB |
+| 100 of 1.9 MP, 43 MiB | 4.4 s | 968 MiB | 3.3 s | 508 MiB |
+| 16 of 12.2 MP, 91 MiB (at the limit) | 6.1 s | 1035 MiB | 6.1 s | 1048 MiB |
+| 25 of 12.2 MP, 69 MiB | 6.1 s | 977 MiB | 9.0 s | 986 MiB |
+| 200 of 1.9 MP, 86 MiB | 14.3 s | 1084 MiB | 6.8 s | 622 MiB |
+
+The board itself could be used after 1 to 2 seconds in all of them, with the pictures filling in. Memory follows the
+pixels and time the number of images, so both have a limit. Loading 100 MiB takes about 16 seconds more on a line of 50 Mbit/s.
+The 390 px figures are a narrow window on the same computer, not a phone.
+
+### When an image is removed
+
+**An image stays while anything can still bring it back**, which is any of these:
+
+- a version of a document in the space's history has it, at the board's path now or at one it had
+  before a move. A version is marked as it is committed (`kept`), and the mark goes only when an admin takes
+  the old versions [out of history](api.md#taking-a-files-old-versions-out-of-history);
+- the log of changes not yet saved names it;
+- somebody has the board open, and could undo or redo;
+- it was uploaded less than 7 days ago;
+- the space is under a legal hold or archived.
+
+Otherwise an hourly pass removes the file and its rows. So restoring any version the history offers brings its
+images too. Deleting an image from a board that was saved with it frees no storage until the old versions
+are taken out of history, like deleting a document. An image that was never saved goes after
+the 7 days. If a page that was offline puts back an image that has gone, it sends the file again from its own memory.
+
+### What happens to images elsewhere
+
+| | |
+|---|---|
+| Rename, move, a folder's move | The new path gets the images, the old path keeps them for its history. What wasn't saved is saved before the move. |
+| Restore an older version | It has its images. |
+| Delete the board, and restore it | The images stay with the history. |
+| Take old versions out of history | Images only those versions had are removed by the next pass. |
+| Copy a document to another space | Whiteboards can't be copied that way ([api.md](api.md)); copy the shapes. |
+| Download, personal and workspace export | One `.whiteboard.json` with the images inside `files`, which opens in any Excalidraw. Uploading that file back as a document is refused with `400 whiteboard_files`; opened in an Excalidraw, its shapes can be copied into a board with their images. |
+| `taskto backup` and restore | The files are in the backup. A restore marks every image as kept, and a row the database's copy didn't have yet is made again from the file. |
+| Search | An image's description is part of the board's text. The picture isn't read. |
+| Agent tools and MCP | An agent reads and writes the document, so it sees an image's id, place and description, never its bytes. It can't add an image, and a document it writes with an id that isn't the board's is refused. |
+| Upload secret scan | Images aren't scanned, like the whiteboards themselves. |
+| Publishing | Only Markdown is published. |
+| Legal hold | Nothing is removed while it is in force. |
+| Retention windows | They are for deleted records, not for documents or images. |
+| Storage quota | Images count for their space and workspace, and an upload that doesn't fit is refused ([quotas.md](quotas.md)). |
+| Space, account and workspace deletion | The files and the rows go with the space. |
 
 ## Upgrading and going back
 
@@ -246,8 +356,23 @@ migration and nothing for a person to do, so the release that brings version 2 u
   board first. Restoring a version while such changes wait drops them, as for
   [any other change to the document](#when-someone-else-changes-the-document).
 
+**Images** came later and didn't change the format's number: a board without images is the same in both,
+and a new number would have locked every open tab out of every board.
+
+- **A tab left open from before images** takes them off its own canvas with the message that images can't be kept on a
+  whiteboard yet. It goes on drawing, and the images stay on the server and for everyone else. After a reload it shows them.
+- **Going back to a server from before images**: it doesn't start on this database, as with any new migration, and says which
+  one it doesn't know. Go back with the backup from before the upgrade. Nothing is changed by the attempt.
+
 ## Known limits
 
+- Until the page is reloaded, the person who added an image has the original in their own page, with its metadata.
+  A picture they export from Excalidraw's menu with the scene inside it has those bytes. Everyone else, and they
+  after a reload, get the cleaned file.
+- A WebP's structure is checked and its pixels are not decoded on the server, so a WebP with damaged pixels may be kept
+  and be shown as a broken picture.
+- In the dark theme Excalidraw changes the colours of an image slightly.
+- A change made in the last two minutes may be missing from an export or a download, as before.
 - An attached arrow follows a shape moved by the person who moves it; an arrow another person attached a
   moment ago may follow only from the next move.
 - Excalidraw doesn't record a move with the arrow keys as a step of undo. The web app makes one when

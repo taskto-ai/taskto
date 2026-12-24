@@ -5,6 +5,7 @@ import {
   MainMenu,
   mutateElement,
   restoreElements,
+  viewportCoordsToSceneCoords,
 } from '@excalidraw/excalidraw'
 import type { ClipboardData } from '@excalidraw/excalidraw/clipboard'
 import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
@@ -12,7 +13,9 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { WhiteboardSnapshot } from '../api'
 import { useLocale } from '../i18n'
 import { CursorLayer, type CursorLayerProps, type View } from './CursorLayer'
+import { type CanvasImages, canvasImages } from './canvasImages'
 import { type CanvasShapes, canvasShapes, makesUndoSteps } from './canvasShapes'
+import { IMAGE_TYPES } from './images'
 import { drawableFill, isLong, piecesOf, secondPiece } from './limits'
 import { ShapesPanel } from './ShapesPanel'
 import { type Change, canHold, type LocalElement, type Props, safeLink, viewOf } from './scene'
@@ -21,8 +24,12 @@ import type { BoardSync, Editor } from './sync'
 import { useMode } from './theme'
 import '@excalidraw/excalidraw/index.css'
 
-export type Dropped = 'content' | 'link' | 'image' | 'fill'
-export type ShapeList = { editor: ShapeEditor; Panel: typeof ShapesPanel }
+export type Dropped = 'content' | 'link' | 'webImage' | 'fill'
+export type ShapeList = {
+  editor: ShapeEditor
+  Panel: typeof ShapesPanel
+  addImages: (files: readonly File[]) => void
+}
 export type CanvasProps = {
   opening: WhiteboardSnapshot
   sync: BoardSync
@@ -31,6 +38,7 @@ export type CanvasProps = {
   people: Pick<CursorLayerProps, 'cursors' | 'members' | 'now'>
   onPointer: (x: number, y: number) => void
   onDropped: (what: Dropped) => void
+  onPickImages: () => void
   onShapes: (shapes: ShapeList | null) => void
 }
 
@@ -101,6 +109,7 @@ function heldIds(state: AppState): Set<string> {
 function editorOf(api: ExcalidrawImperativeAPI): Editor {
   return {
     restore: (elements) => restore(elements),
+    files: () => api.getFiles(),
     read: () => {
       const state = api.getAppState()
       const unfinished = [state.newElement, state.multiElement].map((e) => e?.id).filter((id) => id !== undefined)
@@ -213,7 +222,8 @@ function splitLongStrokes(api: ExcalidrawImperativeAPI): boolean {
   return true
 }
 
-function cleanPaste(data: ClipboardData): Dropped[] {
+function cleanPaste(data: ClipboardData, images: CanvasImages | null): Dropped[] {
+  const { files } = data
   data.files = undefined
   if (!data.elements) return []
   const dropped = new Set<Dropped>()
@@ -226,6 +236,7 @@ function cleanPaste(data: ClipboardData): Dropped[] {
     if (fill) dropped.add('fill')
     return [{ ...element, ...fill }]
   })
+  if (images) Object.assign(data, images.paste(data.elements, files))
   return [...dropped]
 }
 
@@ -234,12 +245,32 @@ const isImage = (file: File) => file.type.startsWith('image/')
 const editing = (target: EventTarget | null) =>
   target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"]')
 
-function pastedImage(data: DataTransfer | null): 'only' | 'some' | null {
+const unnamed = (file: File) => new File([file], '', { type: file.type })
+
+function pastedImages(data: DataTransfer | null): File[] {
   const text = data?.getData('text/plain').trim() ?? ''
-  const drawing = text.startsWith('<svg') && text.endsWith('</svg>')
-  const picture = [...(data?.files ?? [])].some(isImage) && !text.includes('\t')
-  if (drawing || picture) return 'only'
-  return /<img\b/i.test(data?.getData('text/html') ?? '') ? 'some' : null
+  if (text.startsWith('<svg') && text.endsWith('</svg>')) return [new File([text], '', { type: 'image/svg+xml' })]
+  return text.includes('\t') ? [] : [...(data?.files ?? [])].filter(isImage).map(unnamed)
+}
+
+const namesImage = (data: DataTransfer | null) => /<img\b/i.test(data?.getData('text/html') ?? '')
+
+async function clipboardImages(): Promise<File[]> {
+  const items = await navigator.clipboard.read()
+  const found = await Promise.all(
+    items.map(async (item) => {
+      const type = IMAGE_TYPES.find((each) => item.types.includes(each))
+      return type ? new File([await item.getType(type)], '', { type }) : null
+    }),
+  )
+  return found.filter((file) => file !== null)
+}
+
+function withoutImages(data: DataTransfer | null, others: readonly File[]): DataTransfer {
+  const rest = new DataTransfer()
+  for (const file of others) rest.items.add(file)
+  if (data) rest.dropEffect = data.dropEffect
+  return rest
 }
 
 function leavesTheServer(target: EventTarget | null): boolean {
@@ -250,12 +281,17 @@ function leavesTheServer(target: EventTarget | null): boolean {
 }
 
 export default function ExcalidrawCanvas(props: CanvasProps) {
-  const { opening, sync, canWrite, name, people, onPointer, onDropped, onShapes } = props
+  const { opening, sync, canWrite, name, people, onPointer, onDropped, onPickImages, onShapes } = props
   const locale = useLocale()
   const mode = useMode()
   const box = useRef<HTMLDivElement>(null)
   const api = useRef<ExcalidrawImperativeAPI | null>(null)
   const shapes = useRef<CanvasShapes | null>(null)
+  const images = useRef<CanvasImages | null>(null)
+  const mayWrite = useRef(canWrite)
+  mayWrite.current = canWrite
+  const pastedFromMenu = useRef(false)
+  const pointer = useRef<{ x: number; y: number } | null>(null)
   const noSteps = useRef<(() => void) | null>(null)
   const opened = useRef(false)
   const attached = useRef(false)
@@ -270,6 +306,8 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
     () => () => {
       if (attached.current) sync.detach()
       attached.current = false
+      images.current?.end()
+      images.current = null
       api.current = null
       noSteps.current?.()
       shapes.current?.end()
@@ -286,12 +324,22 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
       if (!api.current) return
       const known = measured(api.current, base)
       attached.current = true
+      const pictures = canvasImages(api.current, sync, () => mayWrite.current)
+      images.current = pictures
       sync.attach(editorOf(api.current), known)
+      pictures.follow(api.current.getSceneElements())
       if (!box.current) return
       noSteps.current = makesUndoSteps(api.current, box.current)
       shapes.current = canvasShapes(api.current, box.current)
       shapes.current.changed()
-      onShapes({ editor: shapes.current, Panel: ShapesPanel })
+      onShapes({
+        editor: shapes.current,
+        Panel: ShapesPanel,
+        addImages: (files) => {
+          box.current?.querySelector<HTMLElement>('.excalidraw-container')?.focus({ preventScroll: true })
+          void pictures.insert(files, null)
+        },
+      })
     },
     [sync, onShapes],
   )
@@ -305,19 +353,42 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
       event.preventDefault()
       event.stopPropagation()
       const { clientX, clientY, dataTransfer } = event
-      if (canWrite && [...(dataTransfer?.files ?? [])].some(isImage)) onDropped('image')
-      el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX, clientY, dataTransfer }))
+      const files = [...(dataTransfer?.files ?? [])]
+      const added = canWrite && images.current ? files.filter(isImage) : []
+      const state = api.current?.getAppState()
+      if (added.length && state) {
+        const at = viewportCoordsToSceneCoords({ clientX, clientY }, state)
+        void images.current?.insert(added, at)
+      }
+      if (added.length && added.length === files.length) {
+        window.dispatchEvent(new DragEvent('dragend'))
+        el.dispatchEvent(new DragEvent('dragleave', { bubbles: true }))
+        return
+      }
+      const others = added.length
+        ? withoutImages(
+            dataTransfer,
+            files.filter((file) => !isImage(file)),
+          )
+        : dataTransfer
+      el.dispatchEvent(
+        new DragEvent('drop', { bubbles: true, cancelable: true, clientX, clientY, dataTransfer: others }),
+      )
     }
     const click = (event: MouseEvent) => {
       if (leavesTheServer(event.target)) event.preventDefault()
+      const item = event.target instanceof Element ? event.target.closest('[data-testid="paste"]') : null
+      if (item && el.contains(item)) pastedFromMenu.current = true
     }
     const paste = (event: ClipboardEvent) => {
       const active = document.activeElement
       if (!canWrite || !active || !el.contains(active) || editing(active)) return
-      const image = pastedImage(event.clipboardData)
-      if (!image) return
-      onDropped('content')
-      if (image === 'some') return
+      const files = pastedImages(event.clipboardData)
+      if (!files.length) {
+        if (namesImage(event.clipboardData)) onDropped('webImage')
+        return
+      }
+      void images.current?.insert(files, pointer.current)
       event.preventDefault()
       event.stopImmediatePropagation()
     }
@@ -325,8 +396,9 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
       if (!(event.target instanceof Element) || !event.target.closest('.excalidraw')) return
       const command = event.ctrlKey || event.metaKey
       if (event.key === IMAGE_KEY && !command && !event.altKey && canWrite && !editing(event.target)) {
+        event.preventDefault()
         event.stopPropagation()
-        onDropped('content')
+        onPickImages()
         return
       }
       if (!command || event.key.toLowerCase() !== 's') return
@@ -346,7 +418,14 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
       document.removeEventListener('keydown', key, true)
       document.removeEventListener('paste', paste, true)
     }
-  }, [sync, canWrite, onDropped])
+  }, [sync, canWrite, onDropped, onPickImages])
+
+  const pasteAgain = useCallback(async () => {
+    const files = await clipboardImages().catch(() => [])
+    if (!files.length || !api.current) return
+    api.current.updateScene({ appState: { errorMessage: null } })
+    await images.current?.insert(files, pointer.current)
+  }, [])
 
   const onChange = useCallback(
     (elements: readonly LocalElement[], state: AppState) => {
@@ -358,7 +437,13 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
       }
       if (!attached.current) return
       shapes.current?.changed()
+      if (pastedFromMenu.current && state.errorMessage) {
+        pastedFromMenu.current = false
+        void pasteAgain()
+      }
+      const strange = images.current?.follow(elements) ?? []
       const { changes, dropped } = canWrite ? fixes(elements) : { changes: [], dropped: [] }
+      changes.push(...strange)
       const long = canWrite && elements.some((e) => !e.isDeleted && isLong(e))
       if (long) {
         queueMicrotask(() => {
@@ -374,7 +459,7 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
       }
       sync.changed()
     },
-    [sync, canWrite, onDropped, open],
+    [sync, canWrite, onDropped, open, pasteAgain],
   )
 
   return (
@@ -386,10 +471,13 @@ export default function ExcalidrawCanvas(props: CanvasProps) {
         initialData={initialData}
         onChange={onChange}
         onPaste={(data) => {
-          for (const what of cleanPaste(data)) onDropped(what)
+          for (const what of cleanPaste(data, images.current)) onDropped(what)
           return true
         }}
-        onPointerUpdate={({ pointer }) => onPointer(pointer.x, pointer.y)}
+        onPointerUpdate={({ pointer: { x, y } }) => {
+          pointer.current = { x, y }
+          onPointer(x, y)
+        }}
         onScrollChange={(x, y, zoom) => setView({ x: -x, y: -y, scale: zoom.value })}
         langCode={locale}
         theme={mode}

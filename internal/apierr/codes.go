@@ -630,6 +630,15 @@ const (
 	CodeWhiteboardRateLimited Code = "whiteboard_rate_limited"
 	CodeWhiteboardOutdated    Code = "whiteboard_outdated"
 
+	CodeWhiteboardFiles          Code = "whiteboard_files"
+	CodeWhiteboardImageMissing   Code = "whiteboard_image_missing"
+	CodeWhiteboardImageTooLarge  Code = "whiteboard_image_too_large"
+	CodeWhiteboardImageType      Code = "whiteboard_image_type"
+	CodeWhiteboardImagePixels    Code = "whiteboard_image_pixels"
+	CodeWhiteboardImageConflict  Code = "whiteboard_image_conflict"
+	CodeWhiteboardImagesLimit    Code = "whiteboard_images_limit"
+	CodeWhiteboardImagesTooQuick Code = "whiteboard_images_too_quick"
+
 	CodeWhiteboardCursorRateLimited Code = "whiteboard_cursor_rate_limited"
 
 	CodeVaultProviderUnavailable Code = "vault_provider_unavailable"
