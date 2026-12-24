@@ -37,7 +37,7 @@ go_test() {
   go=true
   golint=true
   case "$1" in
-    internal/serversettings/defaults_test.go | internal/apps/testdata/* | internal/desk/testdata/* | internal/datasource/testdata/* | internal/conversations/testdata/* | internal/credscan/testdata/*) web=true ;;
+    internal/serversettings/defaults_test.go | internal/apps/testdata/* | internal/desk/testdata/* | internal/datasource/testdata/* | internal/conversations/testdata/* | internal/credscan/testdata/* | internal/whiteboard/scene/testdata/*) web=true ;;
   esac
   case "$1" in
     internal/cliaccounts/*) race=true; agent=true ;;

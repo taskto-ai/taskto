@@ -10,6 +10,7 @@ export const DEVICE_FONTS = ['Xiaolai', 'Liberation']
 const CDN = 'https://esm.sh/'
 const SERVICE =
   /https:\/\/(?:(?:json|libraries|oss-ai|oss-collab)\.excalidraw\.com|[\w-]+\.cloudfunctions\.net|[\w-]+\.firebaseio\.com)/g
+const PAGE_ORIGIN = '$' + '{window.location.origin}'
 const NOWHERE = 'https://off.invalid'
 const FOREIGN =
   /https?:\/\/(?:[\w-]+\.)*(?:esm\.sh|esm\.run|jsdelivr\.net|unpkg\.com|cloudfunctions\.net|firebaseio\.com|(?:json|libraries|oss-ai|oss-collab)\.excalidraw\.com)\b/
@@ -33,7 +34,7 @@ export const onlyForExcalidraw = (id: string) =>
   isExcalidraw(id) || id === NO_MERMAID || HELPERS.some((name) => id.includes(`/node_modules/${name}/`))
 
 export const withoutHosts = (code: string, base: string) =>
-  code.replaceAll(`\`${CDN}`, `\`\${window.location.origin}${base}`).replace(SERVICE, NOWHERE)
+  code.replaceAll(`\`${CDN}`, `\`${PAGE_ORIGIN}${base}`).replace(SERVICE, NOWHERE)
 
 export function withoutDeviceFonts(code: string): string {
   let kept = code

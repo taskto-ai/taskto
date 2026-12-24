@@ -26,6 +26,7 @@ var allowedServerPackages = map[string]bool{
 	"internal/quota":                     true,
 	"internal/db/dbguard":                true,
 	"internal/secretscan":                true,
+	"internal/whiteboard/scene":          true,
 	"internal/whiteboard/shapes":         true,
 	"internal/apierr":                    true,
 	"internal/audit":                     true,
