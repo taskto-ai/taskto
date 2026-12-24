@@ -61,14 +61,20 @@ func runNodeGate(args []string) error {
 func printLine(line string) { fmt.Fprintln(os.Stdout, line) }
 
 func runNodeServe(args []string) error {
+	args, withApp := servesTheApp(args)
 	if len(args) != 0 {
-		return errors.New("usage: taskto node serve")
+		return errors.New("usage: taskto node serve [--with-app]")
 	}
 	state, err := nodes.OpenNodeState()
 	if err != nil {
 		return err
 	}
-	err = nodes.ServeUser(nodes.NewNodeOptions(state), state)
+	opts := nodes.NewNodeOptions(state)
+	if withApp {
+		err = nodes.ServeUserWithApp(opts, state, os.Stdin)
+	} else {
+		err = nodes.ServeUser(opts, state)
+	}
 	_ = state.Close()
 	var permanent *nodes.PermanentError
 	if errors.As(err, &permanent) {

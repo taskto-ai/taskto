@@ -48,6 +48,7 @@ func runNodeGate(args []string) error {
 var openNodeState = nodes.OpenNodeState
 
 func runNodeServe(args []string) error {
+	args, withApp := servesTheApp(args)
 	opts, err := parseNodeFlags("serve", args)
 	if err != nil {
 		return err
@@ -66,6 +67,9 @@ func runNodeServe(args []string) error {
 	opts = withNodeTerminals(withNodeFolders(opts, state), state)
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
+	if withApp {
+		return nodes.ServeUserWithApp(opts, state, os.Stdin)
+	}
 	return nodes.ServeUser(opts, state)
 }
 

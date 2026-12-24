@@ -91,6 +91,10 @@ while IFS= read -r path; do
     deploy/*)
       go=true
       ;;
+    desktop/*)
+      go=true
+      golint=true
+      ;;
     .golangci.yml)
       golint=true
       ;;
