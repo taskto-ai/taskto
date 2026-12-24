@@ -3,6 +3,7 @@ package routines
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -44,6 +45,12 @@ func TestAManualRunSkipsTheCheckCommand(t *testing.T) {
 	w := newRunWorld(t)
 	check := &fakeChecker{result: CheckResult{Exit: NothingNewExit}}
 	r := w.checked(check, "Checked", "git log -1")
+	if _, err := w.svc.CheckNow(t.Context(), w.ws, w.ann, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	before := w.lastCheck(r)
+	check.calls = nil
+	w.now = w.now.Add(time.Minute)
 	if _, err := w.svc.RunNow(t.Context(), w.ws, w.ann, r.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -51,8 +58,8 @@ func TestAManualRunSkipsTheCheckCommand(t *testing.T) {
 	if len(check.calls) != 0 || len(w.st.starts) != 1 || w.st.starts[0].Prompt != r.Prompt {
 		t.Fatalf("checks %d, starts %+v", len(check.calls), w.st.starts)
 	}
-	if got, err := w.svc.Get(t.Context(), w.ws, w.ann, r.ID); err != nil || got.LastCheck != nil {
-		t.Fatalf("last check = %+v, %v", got.LastCheck, err)
+	if after := w.lastCheck(r); !reflect.DeepEqual(after, before) {
+		t.Fatalf("last check = %+v, want %+v", after, before)
 	}
 }
 
