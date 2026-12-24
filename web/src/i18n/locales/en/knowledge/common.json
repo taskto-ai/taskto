@@ -16,7 +16,6 @@
     "reload": "Reload",
     "emptyHelp": "Add a document, whiteboard, or file to this team space.",
     "emptyHelpPrivate": "Add a document, whiteboard, or file to your personal space. Chat uploads are in My files.",
-    "pick": "Choose a document to read it.",
     "numberedCopy": "A numbered name can mean a copy was saved because the name was taken or a file changed at the same time. Compare the files before choosing which to keep.",
     "noHistory": "no history"
   }

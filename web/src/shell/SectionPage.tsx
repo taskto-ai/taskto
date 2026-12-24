@@ -4,7 +4,6 @@ import { WorkspaceAdmin } from '../apps/admin'
 import { BoardsPage } from '../boards/BoardsPage'
 import { BrowserPage } from '../browser/BrowserPage'
 import { ConversationsPage, type DeskConversationNavigation } from '../conversations/ConversationsPage'
-import { FilesPage } from '../files/FilesPage'
 import { useT } from '../i18n'
 import { KnowledgePage } from '../knowledge/KnowledgePage'
 import { NotificationsPage } from '../notifications/NotificationsPage'
@@ -75,7 +74,14 @@ function Section({ route, me, workspace, conversationNavigation }: SectionProps)
         </WorkspaceAdmin>
       )
     case 'files':
-      return <FilesPage key={route.workspace} workspace={route.workspace} item={route.item} role={workspace.role} />
+      return (
+        <KnowledgePage
+          key={route.workspace}
+          workspace={route.workspace}
+          admin={workspace.role === 'admin'}
+          files={{ item: route.item }}
+        />
+      )
     case 'settings':
     case 'admin':
     case 'server':

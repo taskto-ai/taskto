@@ -16,7 +16,6 @@
     "reload": "Recarregar",
     "emptyHelp": "Adicione um documento, quadro branco ou arquivo a este espaço de equipe.",
     "emptyHelpPrivate": "Adicione um documento, quadro branco ou arquivo ao seu espaço pessoal. Os envios das conversas ficam em Meus arquivos.",
-    "pick": "Escolha um documento para lê-lo.",
     "numberedCopy": "Um nome numerado pode indicar uma cópia salva porque o nome já existia ou um arquivo mudou ao mesmo tempo. Compare os arquivos antes de escolher quais manter.",
     "noHistory": "sem histórico"
   }

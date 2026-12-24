@@ -162,7 +162,7 @@ scenario('Files & Docs drops files into a folder, keeps the original and filters
   const { page, context } = s
   await seed(s, { 'Café/plan.md': Buffer.from('Original') })
   await page.goto('/w/1/knowledge')
-  const folder = page.getByRole('button', { name: /^Café/ })
+  const folder = page.getByRole('list', { name: 'Documents' }).getByRole('button', { name: /^Café/ })
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer()
     data.items.add(new File(['Replacement'], 'plan.md'))
@@ -202,10 +202,14 @@ for (const [label, viewport, touch] of [
       page.on('request', (request) => request.url().includes('/search') && searches.push(request.url()))
       await page.goto('/w/1/knowledge')
       const box = page.getByRole('searchbox', { name: 'Find files and folders, or search inside them' })
+      const tree = page.getByRole('list', { name: 'Documents' })
       await box.fill('launch')
-      await page.getByRole('button', { name: /^Launch map/ }).waitFor()
-      await page.getByRole('button', { name: /^launch\.txt/ }).waitFor()
-      await page.getByRole('button', { name: /^other\.txt/ }).waitFor({ state: 'detached' })
+      await page
+        .locator('.kb-side')
+        .getByRole('button', { name: /^Launch map/ })
+        .waitFor()
+      await tree.getByRole('button', { name: /^launch\.txt/ }).waitFor()
+      await tree.getByRole('button', { name: /^other\.txt/ }).waitFor({ state: 'detached' })
 
       await box.fill('a very long query '.repeat(20))
       const row = page.getByRole('button', { name: /^Search inside files for/ })
