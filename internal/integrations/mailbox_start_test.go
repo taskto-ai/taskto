@@ -414,6 +414,22 @@ func TestAResetAfterThreeDaysReadsMailFromTwoDaysAgo(t *testing.T) {
 	m.holds(app, "while offline")
 }
 
+func TestAResetBeforeTheFirstFullPollAfterUpgradeUsesTheApprovedStart(t *testing.T) {
+	m := newMailRig(t)
+	clock := m.clock()
+	app := m.live("Inbox", clock.at.Add(-7*24*time.Hour))
+	m.poll()
+	m.arrive("INBOX", "before approval", clock.at.Add(-8*24*time.Hour))
+	m.arrive("INBOX", "waiting", clock.at.Add(-3*24*time.Hour))
+	if _, err := m.db.Exec(`UPDATE integration_cursors SET last_full_poll_at = NULL, rescan_since = ?, caught_up_approval = NULL WHERE integration_id = ?`,
+		clock.at.Add(-24*time.Hour).Format(time.DateOnly), m.in.ID); err != nil {
+		t.Fatal(err)
+	}
+	m.resetUIDs()
+	m.poll()
+	m.holds(app, "waiting")
+}
+
 func TestAResetReadsOnlyFromTheDayBeforeTheLastFullPoll(t *testing.T) {
 	for name, gap := range map[string]time.Duration{
 		"recent poll":    time.Minute,

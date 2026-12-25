@@ -18,10 +18,11 @@ import (
 )
 
 const (
-	imapUIDWindow    = 1024
-	imapDateBatch    = 256
-	maxIMAPHeaders   = 64 << 10
-	maxIMAPPollBytes = 32 << 20
+	imapUIDWindow     = 1024
+	imapDateUIDWindow = 64 * 1024
+	imapDateBatch     = 256
+	maxIMAPHeaders    = 64 << 10
+	maxIMAPPollBytes  = 32 << 20
 )
 
 var (
@@ -99,9 +100,11 @@ func (s *imapPollSession) discover(start uint32, since time.Time) (imapDiscovery
 		return imapDiscovery{Next: start}, nil
 	}
 	end := s.mailbox.UIDNext - 1
-	if since.IsZero() && end-start >= imapUIDWindow {
-		end = start + imapUIDWindow - 1
+	window := uint32(imapUIDWindow)
+	if !since.IsZero() {
+		window = imapDateUIDWindow
 	}
+	end = start + min(end-start, window-1)
 	var set imap.UIDSet
 	set.AddRange(imap.UID(start), imap.UID(end))
 	data, err := s.client.UIDSearch(&imap.SearchCriteria{UID: []imap.UIDSet{set}, Since: since}, nil).Wait()

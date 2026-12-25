@@ -73,7 +73,11 @@ func (r mailReading) replacedBy(now mailReading, messages int) bool {
 
 func (c *imapCursor) reset(validity uint32, opened time.Time) {
 	c.UIDValidity, c.NextUID, c.CaughtUp = validity, 1, 0
-	if c.RescanSince == "" && !c.LastFullPoll.IsZero() {
+	if c.LastFullPoll.IsZero() {
+		c.RescanSince = ""
+		return
+	}
+	if c.RescanSince == "" {
 		c.RescanSince = c.LastFullPoll.UTC().AddDate(0, 0, -1).Format(time.DateOnly)
 	}
 	c.RescanSince = min(c.RescanSince, opened.UTC().AddDate(0, 0, -1).Format(time.DateOnly))

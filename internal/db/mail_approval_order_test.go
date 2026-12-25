@@ -27,7 +27,7 @@ func TestMailApprovalsAreNumberedByWhatTheLastFullPollCovers(t *testing.T) {
 		exec(`INSERT INTO integrations (id, workspace_id, public_id, provider, name, display_name, mode, max_amount_minor, currencies)
 			VALUES (?1, 1, ?2, ?3, 'n' || ?1, 'N', 'live', 100, '["EUR"]')`, id, strings.Repeat(strconv.Itoa(id), 32), provider)
 	}
-	exec(`INSERT INTO integration_cursors (integration_id, uidvalidity, next_uid, version, caught_up_at, updated_at) VALUES (1, 7, 40, 3, ?1, ?1)`, polled)
+	exec(`INSERT INTO integration_cursors (integration_id, uidvalidity, next_uid, version, caught_up_at, updated_at) VALUES (1, 7, 40, 3, ?1, '2026-03-05T10:00:00.000Z')`, polled)
 	approve := func(app, integration int, status, decided string, covers any) {
 		t.Helper()
 		exec(`INSERT INTO apps (id, space_id, name, definition) VALUES (?1, 1, 'app ' || ?1, '{}')`, app)
@@ -43,9 +43,9 @@ func TestMailApprovalsAreNumberedByWhatTheLastFullPollCovers(t *testing.T) {
 	if _, err := Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
-	var lastFullPoll string
-	if err := sqlDB.QueryRowContext(ctx, `SELECT last_full_poll_at FROM integration_cursors WHERE integration_id = 1`).Scan(&lastFullPoll); err != nil || lastFullPoll != polled {
-		t.Errorf("last full poll %q, want %q, %v", lastFullPoll, polled, err)
+	var unknown bool
+	if err := sqlDB.QueryRowContext(ctx, `SELECT last_full_poll_at IS NULL FROM integration_cursors WHERE integration_id = 1`).Scan(&unknown); err != nil || !unknown {
+		t.Fatalf("a partial cursor update must not count as a full poll: %v", err)
 	}
 	for app, want := range map[int]int{1: 1, 2: 2, 3: 1, 4: 2, 5: 0} {
 		var got int

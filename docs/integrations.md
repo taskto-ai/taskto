@@ -2142,8 +2142,10 @@ approval withdrawn and given again just before the write counts from the new one
   resumes from the original start.
 
   The cursor saves the beginning of that poll (`integration_cursors.last_full_poll_at`)
-  only to choose the search date. An upgrade uses the last saved position's time as an
-  estimate until the next poll reaches the end.
+  only to choose the search date. Older versions saved the time of the last batch, which
+  may have stopped partway through the mailbox. If the numbers reset before the first
+  full poll after an upgrade, the poller searches from the original start so it can find
+  mail still waiting in that backlog.
 
 Two polls at once can't make a record twice: the cursor is saved with its version, and only
 one of them saves, together with the messages it read.
@@ -2182,9 +2184,14 @@ A poll that can't connect, sign in or search saves nothing and is only retried.
 
 After a UIDVALIDITY change, the poller reads again from the day before the last poll
 that reached the end, even after a long outage. It keeps that search date across batches.
-A message with a usable Message-ID makes only one record per app. Without one, the poller
-identifies mail by UIDVALIDITY and UID, so a message in that period can be imported again
-after a reset.
+Each date search covers at most 65,536 UIDs. Even when none match, the poller saves its
+place so the next poll can search the next range.
+
+A usable Message-ID prevents a second record while the app keeps the first record's receipt.
+If the retention sweep removes a deleted record and its receipt, and the message has also
+expired from the queue, a reset can import it again. Without a usable Message-ID, the
+poller identifies mail by UIDVALIDITY and UID, so a reset can import it again even while
+the receipt remains.
 
 ### Email replies (outgoing mail of a mailbox)
 
