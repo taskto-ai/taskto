@@ -159,7 +159,7 @@ func (o NodeOptions) turnMounts() []nodeMount {
 		return []nodeMount{graceMount(o.TunnelGrace)}
 	}
 	return []nodeMount{graceMount(o.TunnelGrace), func(mux *http.ServeMux) {
-		for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/", "/logins", "/logins/", "/status", "/status/", "/logout", "/files/"} {
+		for _, path := range []string{"/turns", "/turns/", "/jobs", "/jobs/", "/permissions", "/permissions/", "/logins", "/logins/", "/status", "/status/", "/logout", "/files/"} {
 			mux.Handle(path, o.Turns)
 		}
 	}}
