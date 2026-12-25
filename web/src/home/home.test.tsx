@@ -850,7 +850,8 @@ test('removing Resume while the list loads stops follow-up builder requests', as
 test('approved highlights open as inert text, dismiss by version and come back for a later release', async () => {
   const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
   const highlights = `A better Library. ${'More details. '.repeat(20)}<img src="https://example.invalid/tracking">`
-  let notes = [{ version: 'v1.0.0', highlights: { en: highlights } }]
+  const remote = '![A board](https://example.invalid/board.png)'
+  let notes = [{ version: 'v1.0.0', highlights: { en: `${highlights}\n\n${remote}` } }]
   const calls = fakeFetch({
     'GET /api/workspaces/1/home': { body: home() },
     'GET /api/workspaces/1/releases': () => ({ body: { notes } }),
@@ -865,7 +866,8 @@ test('approved highlights open as inert text, dismiss by version and come back f
   const read = screen.getByRole('button', { name: 'See what changed' })
   fireEvent.click(read)
   const dialog = await screen.findByRole('dialog', { name: 'What’s new in v1.0.0' })
-  expect(within(dialog).getByText(highlights)).toBeTruthy()
+  expect(dialog.querySelector('.ui-release-text')?.textContent).toContain(highlights)
+  expect(within(dialog).getByRole('link', { name: /A board/ })).toBeTruthy()
   expect(dialog.querySelector('img')).toBeNull()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
   const actions = read.closest('.ui-checklist-actions') as HTMLElement
@@ -891,6 +893,26 @@ test('the release card previews bold text and lists without Markdown marks, cut 
   render(<Shell me={member} onLogout={() => {}} />)
   const plain = `${filler} Hand over the busywork - Ask in your own words. Boards for everyone's tasks, and more besides.`
   expect((await screen.findByText(/Hand over the busywork/)).textContent).toBe(`${plain.slice(0, 240)}…`)
+})
+
+test('the release dialog formats bold text, lists and links, below its own title', async () => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  const en =
+    '# Highlights\n\n**Hand over the busywork**\n- Ask in your own words.\n- See [the guide](https://example.com/guide).'
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/releases': { body: { notes: [{ version: 'v1.0.0', highlights: { en } }] } },
+  })
+  render(<Shell me={member} onLogout={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'See what changed' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'What’s new in v1.0.0' }))
+  expect(dialog.getByRole('heading', { name: 'Highlights', level: 3 })).toBeTruthy()
+  expect(dialog.getByText('Hand over the busywork').tagName).toBe('STRONG')
+  expect(dialog.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    'Ask in your own words.',
+    'See the guide.',
+  ])
+  expect(dialog.getByRole('link', { name: 'the guide' }).getAttribute('href')).toBe('https://example.com/guide')
 })
 
 test('the release card shows no empty preview when the notes have no words', async () => {

@@ -188,8 +188,11 @@ has finished), a body with no readable markers, a changelog the script can't rea
 failure, and text edited in the release after it was approved. The Go binary embeds the file.
 The server records the approved texts on first startup of that tag. Members read them in
 Settings → About after dismissing the Home card, in their own language when there is a text
-in it and in English otherwise. The text is displayed as plain text, so keep Markdown legible
-without rendering. No requests to GitHub are needed to read these notes.
+in it and in English otherwise. The web app formats the text's Markdown with its own renderer: HTML
+in it is shown as text, and an image only as a link. Write links and images with their full
+`https://` address: a relative one has nothing to be relative to, so only its words are shown.
+The Home card's preview is its words alone.
+No requests to GitHub are needed to read these notes.
 
 A main commit, a development build, or a tag that differs from the packaged version shows no
 release card. The checked-in file is empty JSON. To retry a failed Images run for a release,

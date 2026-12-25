@@ -25,7 +25,10 @@ scenario('Home offers the running release once and About retains the approved te
   const dialog = page.getByRole('dialog', { name: `What’s new in ${note.version}` })
   assert.equal(await dialog.locator('.ui-release-text').textContent(), note.highlights.en)
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Got it', exact: true }).click()
+  await page
+    .locator('.ui-checklist-actions', { has: read })
+    .getByRole('button', { name: 'Got it', exact: true })
+    .click()
   await read.waitFor({ state: 'hidden' })
   await page.reload()
   await page.getByRole('heading', { name: 'Home', exact: true }).waitFor()

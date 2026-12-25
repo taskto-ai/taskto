@@ -10,9 +10,7 @@
     padding-right: env(safe-area-inset-right);
   }
 
-  .ui-release-text {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+  .ui-release-text > .ui-prose {
     font: var(--type-ui);
   }
 

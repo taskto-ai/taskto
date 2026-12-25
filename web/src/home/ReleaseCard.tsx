@@ -11,6 +11,7 @@ import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Notice } from '../ui/Notice'
 import { pickHighlights } from './highlights'
+import { ReleaseText } from './ReleaseText'
 
 export function ReleaseCard({
   workspace,
@@ -97,9 +98,7 @@ export function ReleaseCard({
             {error && <Notice tone="danger">{error}</Notice>}
           </Notice>
           <Dialog title={title} open={open} onClose={() => setOpen(false)}>
-            <div className="ui-release-text" dir="auto">
-              {highlights}
-            </div>
+            <ReleaseText note={note} locale={locale} />
           </Dialog>
         </>
       )}
