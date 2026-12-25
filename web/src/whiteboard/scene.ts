@@ -4,6 +4,7 @@ export type Props = Record<string, unknown>
 export type LocalElement = { readonly id: string; readonly type: string; readonly isDeleted?: boolean }
 export type Board = { elements: ReadonlyMap<string, Props>; view: Props }
 export type Change = { id: string; add: Props } | { id: string; set: Props } | { id: string; remove: true }
+type UpdateOp = Extract<WhiteboardOp, { op: 'update' }>
 export type Marks = Map<string, { version: unknown; nonce: unknown; server: Props }>
 
 const COMMON = [
@@ -267,6 +268,82 @@ export function applyOps(board: Board, ops: readonly WhiteboardOp[]): Board {
   return { elements, view }
 }
 
+export const targetOf = (op: WhiteboardOp): string =>
+  op.op === 'view' ? 'view' : `element ${op.op === 'add' ? op.element.id : op.id}`
+
+const nonceOf = (op: WhiteboardOp) =>
+  op.op === 'add' ? op.element.versionNonce : op.op === 'update' ? op.set?.versionNonce : undefined
+
+export function sameBatch(a: readonly WhiteboardOp[], b: readonly WhiteboardOp[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((op, i) => {
+      const other = b[i]
+      if (op.op !== other.op || targetOf(op) !== targetOf(other) || nonceOf(op) !== nonceOf(other)) return false
+      return op.op === 'add' || op.op === 'delete' || same(op.set, (other as typeof op).set)
+    })
+  )
+}
+
+function agreed(was: Props, now: Props, mine: Props, unsettled: Iterable<string>): Props {
+  const out = { ...now }
+  let kept = false
+  for (const key of unsettled) {
+    if (FIXED.includes(key) || same(mine[key], now[key])) continue
+    kept = true
+    if (was[key] === undefined) delete out[key]
+    else out[key] = was[key]
+  }
+  return kept ? out : now
+}
+
+function agreedOn(was: Props, now: Props, mine: Props, sent: Props, op: UpdateOp | undefined): Props {
+  const next = agreed(was, now, mine, [...Object.keys(op?.set ?? {}), ...withGroups(differing(sent, mine))])
+  const has = (of: Props, id: string) => boundOf(of.boundElements).some((b) => b.id === id)
+  const detached = boundOf(was.boundElements).filter(
+    ({ id }) => !has(now, id) && (op?.bind?.remove?.includes(id) || !has(mine, id)),
+  )
+  return detached.length ? { ...next, boundElements: bound(now.boundElements, { add: detached }) } : next
+}
+
+export function catchUp(
+  base: Board,
+  server: Board,
+  sending: readonly WhiteboardOp[],
+  local: ReadonlyMap<string, LocalElement>,
+  view: Props,
+): Board {
+  const sent = applyOps(base, sending)
+  const updates = new Map(sending.flatMap((op) => (op.op === 'update' ? [[op.id, op] as const] : [])))
+  const elements = new Map<string, Props>()
+  for (const [id, now] of server.elements) {
+    const was = base.elements.get(id)
+    const mine = local.get(id)
+    const mySent = sent.elements.get(id)
+    if (!was || was === now || !mine) elements.set(id, now)
+    else elements.set(id, mySent ? agreedOn(was, now, project(mine), mySent, updates.get(id)) : was)
+  }
+  const views = sending.flatMap((op) => (op.op === 'view' ? Object.keys(op.set) : []))
+  const changed = Object.keys(server.view).filter((key) => !same(sent.view[key], view[key]))
+  return { elements, view: agreed(base.view, server.view, { ...VIEW, ...view }, [...views, ...changed]) }
+}
+
+export function seenIn(ops: readonly WhiteboardOp[], board: Board): WhiteboardOp[] {
+  const kept = (set: Props | undefined, have: Props) =>
+    Object.fromEntries(Object.entries(set ?? {}).filter(([key, value]) => same(value, have[key])))
+  return ops.flatMap((op): WhiteboardOp[] => {
+    if (op.op === 'view') return [{ ...op, set: kept(op.set, board.view) }]
+    const have = board.elements.get(op.op === 'add' ? String(op.element.id) : op.id)
+    if (op.op === 'add') return have ? [op] : []
+    if (op.op === 'delete') return have ? [] : [op]
+    if (!have) return []
+    const ids = new Set(boundOf(have.boundElements).map((b) => b.id))
+    const add = op.bind?.add?.filter((b) => ids.has(b.id))
+    const remove = op.bind?.remove?.filter((id) => !ids.has(id))
+    return [{ ...op, set: kept(op.set, have), bind: { add, remove } }]
+  })
+}
+
 function incoming(before: Props, after: Props, local: Props): Props | null {
   const mine = withGroups(differing(before, local))
   const set: Props = {}
@@ -289,8 +366,8 @@ export function rebase(before: Board, after: Board, local: ReadonlyMap<string, L
       if (mine && !mine.isDeleted) changes.push({ id, remove: true })
     } else if (!mine) {
       changes.push({ id, add: now })
-    } else if (mine.isDeleted) {
-      if (!was) changes.push({ id, add: now })
+    } else if (mine.isDeleted && !was) {
+      changes.push({ id, add: now })
     } else if (was) {
       const set = incoming(was, now, project(mine))
       if (set) changes.push({ id, set })

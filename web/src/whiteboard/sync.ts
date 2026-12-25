@@ -15,6 +15,7 @@ import {
   batchOf,
   boardOf,
   type Change,
+  catchUp,
   diff,
   EMPTY_BOARD,
   type LocalElement,
@@ -26,12 +27,16 @@ import {
   rebase,
   rebaseView,
   revert,
+  sameBatch,
+  seenIn,
+  targetOf,
 } from './scene'
 import { RECONNECT_MAX_MS, RECONNECT_MS } from './usePresence'
 
 export const SEND_EVERY_MS = 150
 export const BUSY_WAIT_MS = 1000
 export const ECHO_WAIT_MS = 10_000
+const MAX_OPS = 500
 const BATCH_OPS = 400
 const BATCH_BYTES = 200 << 10
 const CHARGED_BYTES = 16 << 10
@@ -66,7 +71,14 @@ export type SyncOptions = {
 export type Left = 'saved' | 'lost' | 'ended'
 export type Drained = (left: Left, reason: ApiError | null) => void
 
-type InFlight = { ops: WhiteboardOp[]; seq: number | null }
+type InFlight = {
+  ops: WhiteboardOp[]
+  seq: number | null
+  heard: number | null
+  counted: boolean
+  over: boolean
+  until: number | null
+}
 
 export const EMPTY_STATE: BoardState = {
   status: 'connecting',
@@ -109,13 +121,14 @@ function frozen(editor: Editor): Editor {
 export class BoardSync {
   private state = EMPTY_STATE
   private server: Board = EMPTY_BOARD
+  private base: Board = EMPTY_BOARD
   private latest: WhiteboardSnapshot | null = null
   private since: WhiteboardOp[] = []
   private seq = 0
   private editor: Editor | null = null
   private marks: Marks = new Map()
   private inFlight: InFlight | null = null
-  private halves: WhiteboardOp[][] = []
+  private halves: Array<ReadonlySet<string>> = []
   private settledOps = ''
   private source: ReturnType<EventSourceFactory> | null = null
   private retry: ReturnType<typeof setTimeout> | undefined
@@ -153,7 +166,8 @@ export class BoardSync {
       this.latest === this.state.opening ? before : boardOf(editor.restore(this.latest.elements), this.latest.appState)
     this.server = applyOps(now, this.since)
     this.since = []
-    this.pull(before)
+    this.base = before
+    this.pull()
     this.schedule()
   }
 
@@ -186,10 +200,8 @@ export class BoardSync {
 
   leave() {
     if (!this.canSend()) return
-    const ops = this.pending()
-    if (ops.length && sizeOf(ops) < KEEPALIVE_BYTES) {
-      whiteboardOps(this.options.opsUrl, ops, { keepalive: true }).catch(() => undefined)
-    }
+    const ops = this.last()
+    if (ops) whiteboardOps(this.options.opsUrl, ops, { keepalive: true }).catch(() => undefined)
   }
 
   unsaved(): boolean {
@@ -253,22 +265,66 @@ export class BoardSync {
     return !this.stopped && this.editor !== null && this.mayWrite() && this.state.status === 'live'
   }
 
-  private pending(): WhiteboardOp[] {
+  private pending(server = this.server): WhiteboardOp[] {
     if (!this.editor) return []
     const { elements, view, unfinished } = this.editor.read()
-    return diff(this.server, elements, view, unfinished, this.marks)
+    return diff(server, elements, view, unfinished, server === this.server ? this.marks : undefined)
+  }
+
+  private last(): WhiteboardOp[] | undefined {
+    const sending = this.sending()
+    const flight = this.inFlight
+    this.base = applyOps(this.base, seenIn(sending, this.server))
+    this.inFlight = null
+    this.pull()
+    this.inFlight = flight
+    const unlanded = this.pending()
+    const landed = sending.length ? this.pending(applyOps(this.server, sending)) : []
+    const said = new Set(unlanded.map((op) => JSON.stringify(op)))
+    const both = [...unlanded, ...landed.filter((op) => !said.has(JSON.stringify(op)))]
+    const fits = (ops: WhiteboardOp[]) => ops.length > 0 && ops.length <= MAX_OPS && sizeOf(ops) < KEEPALIVE_BYTES
+    return [both, unlanded, landed].find(fits)
   }
 
   private next() {
     return batchOf(this.pending(), BATCH_OPS, BATCH_BYTES)
   }
 
-  private pull(before: Board) {
+  private half(): WhiteboardOp[] {
+    while (this.halves.length) {
+      const targets = this.halves.shift()
+      const ops = this.pending().filter((op) => targets?.has(targetOf(op)))
+      if (ops.length) return batchOf(ops, BATCH_OPS, BATCH_BYTES)
+    }
+    return []
+  }
+
+  private sending(): readonly WhiteboardOp[] {
+    const flight = this.inFlight
+    if (!flight || flight.counted) return []
+    if (!this.landed(flight)) return flight.ops
+    flight.counted = true
+    this.base = applyOps(this.base, flight.ops)
+    return []
+  }
+
+  private pull() {
     if (!this.editor) return
-    const local = this.editor.read()
-    const changes = rebase(before, this.server, new Map(local.elements.map((e) => [e.id, e])))
-    const view = rebaseView(before.view, this.server.view, local.view)
-    if (changes.length || view) this.editor.write(changes, view)
+    const sending = this.sending()
+    const { elements, view } = this.editor.read()
+    const local = new Map(elements.map((e) => [e.id, e]))
+    const before = applyOps(this.base, sending)
+    const after = applyOps(this.server, sending)
+    const changes = rebase(before, after, local)
+    const shown = rebaseView(before.view, after.view, view)
+    this.base = catchUp(this.base, this.server, sending, local, view)
+    if (changes.length || shown) this.editor.write(changes, shown)
+  }
+
+  private takeBack() {
+    clearTimeout(this.echo)
+    this.inFlight = null
+    this.pull()
   }
 
   private schedule(wait = SEND_EVERY_MS) {
@@ -285,13 +341,15 @@ export class BoardSync {
 
   private send() {
     if (!this.canSend() || this.inFlight) return
-    const ops = this.halves.shift() ?? this.next()
+    this.pull()
+    const half = this.half()
+    const ops = half.length ? half : this.next()
     const written = JSON.stringify(ops)
     if (!ops.length || written === this.settledOps) {
       this.rest()
       return
     }
-    const flight: InFlight = { ops, seq: null }
+    const flight: InFlight = { ops, seq: null, heard: null, counted: false, over: false, until: null }
     this.inFlight = flight
     this.notBefore = Date.now() + Math.max(SEND_EVERY_MS, (written.length / CHARGED_BYTES) * 100)
     whiteboardOps(this.options.opsUrl, ops).then(
@@ -308,11 +366,21 @@ export class BoardSync {
       this.settle()
       return
     }
-    this.echo = setTimeout(() => this.read(), ECHO_WAIT_MS)
+    this.waitFor(flight)
+  }
+
+  private waitFor(flight: InFlight) {
+    clearTimeout(this.echo)
+    flight.until ??= Date.now() + ECHO_WAIT_MS
+    this.echo = setTimeout(() => {
+      flight.over = true
+      if (this.state.status === 'live' && !this.reading) this.read()
+    }, flight.until - Date.now())
   }
 
   private settle() {
     clearTimeout(this.echo)
+    this.pull()
     this.inFlight = null
     this.schedule()
   }
@@ -321,33 +389,36 @@ export class BoardSync {
     if (this.stopped || this.inFlight !== flight) return
     const status = e instanceof ApiError ? e.status : 0
     if (status === 429) {
-      this.inFlight = null
-      if (this.halves.length) this.halves.unshift(flight.ops)
+      this.takeBack()
+      if (this.halves.length) this.halves.unshift(new Set(flight.ops.map(targetOf)))
       this.notBefore = Date.now() + BUSY_WAIT_MS
       this.schedule()
     } else if (otherFormat(e)) {
       this.close('outdated')
     } else if (status === 403 && e instanceof ApiError) {
-      this.inFlight = null
+      this.takeBack()
       this.set({ readOnly: true, refused: e })
       this.rest()
     } else if ((status === 400 || status === 413) && e instanceof ApiError) {
       this.refuse(flight, e)
     } else {
+      flight.over = true
       this.reconnect()
     }
   }
 
   private refuse(flight: InFlight, e: ApiError) {
-    this.inFlight = null
+    this.takeBack()
     if (flight.ops.length > 1) {
       const middle = Math.ceil(flight.ops.length / 2)
-      this.halves.unshift(flight.ops.slice(0, middle), flight.ops.slice(middle))
+      const targets = flight.ops.map(targetOf)
+      this.halves.unshift(new Set(targets.slice(0, middle)), new Set(targets.slice(middle)))
     } else {
       this.editor?.write(
         revert(flight.ops, this.server),
         flight.ops.some((op) => op.op === 'view') ? this.server.view : null,
       )
+      this.pull()
       this.set({ refused: e })
     }
     this.schedule()
@@ -370,7 +441,6 @@ export class BoardSync {
 
   private read() {
     if (this.stopped) return
-    clearTimeout(this.echo)
     const id = ++this.reads
     this.reading = id
     whiteboardSnapshot(this.options.snapshotUrl).then(
@@ -410,12 +480,34 @@ export class BoardSync {
     )
   }
 
-  private landed(snapshot: WhiteboardSnapshot): boolean {
+  private landed(flight: InFlight): boolean {
+    const seq = flight.seq ?? flight.heard
+    if (seq !== null) return this.seq >= seq
+    return flight.ops.some((op) => {
+      const have = op.op === 'add' && this.server.elements.get(String(op.element.id))
+      return have && have.versionNonce === op.element.versionNonce
+    })
+  }
+
+  private relay(server: Board, seq: number) {
     const flight = this.inFlight
-    if (!flight) return false
-    if (flight.seq !== null) return snapshot.seq >= flight.seq
-    const ids = new Set(snapshot.elements.map((e) => (e as LocalElement).id))
-    return flight.ops.some((op) => op.op === 'add' && ids.has(String(op.element.id)))
+    this.server = server
+    this.seq = seq
+    if (!flight) {
+      this.pull()
+      return
+    }
+    const landed = this.landed(flight)
+    if (!flight.over && !(landed && flight.seq !== null)) {
+      this.pull()
+      this.waitFor(flight)
+      return
+    }
+    clearTimeout(this.echo)
+    if (landed) this.pull()
+    else this.base = applyOps(this.base, seenIn(flight.ops, server))
+    this.inFlight = null
+    this.pull()
   }
 
   private land(snapshot: WhiteboardSnapshot) {
@@ -423,18 +515,15 @@ export class BoardSync {
     const later = this.buffered.filter((b) => b.seq > snapshot.seq)
     const ops = later.flatMap((b) => b.ops)
     this.buffered = []
-    this.seq = Math.max(snapshot.seq, ...later.map((b) => b.seq))
+    const seq = Math.max(snapshot.seq, ...later.map((b) => b.seq))
     this.latest = snapshot
     const first = this.state.opening === null
     if (this.editor) {
-      const flight = this.inFlight
-      const before = flight && this.landed(snapshot) ? applyOps(this.server, flight.ops) : this.server
-      this.server = applyOps(boardOf(this.editor.restore(snapshot.elements), snapshot.appState), ops)
-      this.inFlight = null
       this.settledOps = ''
       this.halves = []
-      this.pull(before)
+      this.relay(applyOps(boardOf(this.editor.restore(snapshot.elements), snapshot.appState), ops), seq)
     } else {
+      this.seq = seq
       this.since = ops
     }
     const note = !first && snapshot.discarded > 0 ? { seq: snapshot.seq, discarded: snapshot.discarded } : null
@@ -443,20 +532,22 @@ export class BoardSync {
   }
 
   private receive(batch: { seq: number; ops: WhiteboardOp[] }) {
+    const flight = this.inFlight
+    if (flight && batch.seq > this.seq && sameBatch(flight.ops, batch.ops)) flight.heard ??= batch.seq
     if (this.reading) {
       this.buffered.push(batch)
       return
     }
     if (batch.seq <= this.seq) return
-    this.seq = batch.seq
     if (!this.editor) {
+      this.seq = batch.seq
       this.since.push(...batch.ops)
       return
     }
-    const before = this.server
-    this.server = applyOps(before, batch.ops)
-    this.pull(before)
-    if (this.inFlight?.seq != null && this.seq >= this.inFlight.seq) this.settle()
+    this.seq = batch.seq
+    this.server = applyOps(this.server, batch.ops)
+    this.pull()
+    if (flight && flight.seq !== null && this.seq >= flight.seq) this.settle()
   }
 
   private connect() {
