@@ -1,10 +1,13 @@
 package winsec
 
 import (
+	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -139,7 +142,7 @@ func TestHeldPath(t *testing.T) {
 
 func TestAtomicWriteHoldsDestinationAgainstRename(t *testing.T) {
 	p, dir := state(t)
-	w := walk{shareWrites: true}
+	var w walk
 	defer w.close()
 	must(t, w.parent(dir, "record", p, true))
 	h, err := open(w.path, true, windows.FILE_WRITE_DATA|windows.FILE_READ_ATTRIBUTES, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, windows.OPEN_EXISTING, nil)
@@ -164,5 +167,65 @@ func TestHeldPrivateTreeAllowsAtomicUpdatesButNotRenames(t *testing.T) {
 		if err := os.Rename(folder, folder+"-moved"); err == nil {
 			t.Fatal("renamed a held folder")
 		}
+	}
+}
+
+func openedFor(t *testing.T, folder string, access uint32) func() {
+	t.Helper()
+	name, err := windows.UTF16PtrFromString(folder)
+	must(t, err)
+	h, err := windows.CreateFile(name, access, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	must(t, err)
+	return func() { _ = windows.CloseHandle(h) }
+}
+
+func TestAChangeInAFolderOfThePathIsNoConflict(t *testing.T) {
+	p, dir := state(t)
+	child := dir + `\sessions`
+	must(t, p.EnsureDir(child))
+	must(t, p.WriteNew(child, "record", []byte("kept")))
+	for _, folder := range []string{child, dir, filepath.Dir(dir)} {
+		release := openedFor(t, folder, windows.FILE_WRITE_DATA)
+		lock, err := p.Lock(child, "lock")
+		if err != nil {
+			t.Fatalf("a change in %s was taken for a held lock: %v", folder, err)
+		}
+		_, err = p.Lock(child, "lock")
+		want(t, err, windows.ERROR_SHARING_VIOLATION)
+		must(t, lock.Close())
+		must(t, p.EnsureDir(child))
+		must(t, p.CheckDir(child))
+		checkFile(t, p, child, "record", "kept")
+		must(t, p.Remove(child, "lock"))
+		release()
+	}
+}
+
+func TestAFolderBeingRemovedIsWaitedForAndNeverTakenForAHeldLock(t *testing.T) {
+	p, dir := state(t)
+	release := openedFor(t, dir, windows.DELETE)
+	_, err := p.Lock(dir, "lock")
+	want(t, err, ErrFolderBusy)
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		t.Fatal("a busy folder reads as a held lock")
+	}
+	time.AfterFunc(100*time.Millisecond, release)
+	lock, err := p.Lock(dir, "lock")
+	must(t, err)
+	must(t, lock.Close())
+}
+
+func TestHeldProgramsLeaveTheFoldersAboveOpenToOtherWriters(t *testing.T) {
+	p, dir := state(t)
+	programs := dir + `\node`
+	must(t, p.EnsureDir(programs))
+	held, err := OpenPrograms(programs, p.Owner)
+	must(t, err)
+	defer held.Close()
+	must(t, os.WriteFile(dir+`\staged`, nil, 0o600))
+	must(t, os.Rename(dir+`\staged`, dir+`\another`))
+	if err := os.Rename(programs, programs+"-moved"); err == nil {
+		t.Fatal("renamed the folder of the held programs")
 	}
 }

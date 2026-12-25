@@ -2,7 +2,6 @@ package winsec
 
 import (
 	"errors"
-	"os"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -12,15 +11,6 @@ const (
 	sharedWait  = 2 * time.Second
 	sharedPause = 5 * time.Millisecond
 )
-
-func (p Private) OpenShared(dir, name string) (*os.File, error) {
-	w := walk{shareWrites: true}
-	defer w.close()
-	if err := w.parent(dir, name, p, true); err != nil {
-		return nil, err
-	}
-	return p.openFile(w.path+`\`+name, true, windows.OPEN_EXISTING)
-}
 
 func WaitShared(use func() error) error {
 	start := time.Now()

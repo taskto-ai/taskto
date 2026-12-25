@@ -34,6 +34,7 @@ var (
 	errGateCredentialExists   = errors.New("a credential already exists")
 	errGateCredentialUnusable = errors.New("the credential entry is not a file")
 	errGatePairBusy           = errors.New("another pairing is in progress")
+	errGateFolderBusy         = errors.New("another program is using the folder of the pairing record")
 	pairHTTPSPolicy           = egress.MustParse("public," + pairLoopbackAddresses)
 	pairLoopbackPolicy        = egress.MustParse(pairLoopbackAddresses)
 	pairHTTPSClient           = pairHTTPSPolicy.Client(pairHTTPTimeout)
@@ -169,11 +170,15 @@ var pairLockWait = 5 * time.Second
 
 const pairLockRetry = 20 * time.Millisecond
 
+func lockBusy(err error) bool {
+	return errors.Is(err, errGatePairBusy) || errors.Is(err, errGateFolderBusy)
+}
+
 func lockWithin(ctx context.Context, state credentialStore, wait time.Duration) (func(), error) {
 	deadline := time.Now().Add(wait)
 	for {
 		unlock, err := state.lock()
-		if !errors.Is(err, errGatePairBusy) || !time.Now().Before(deadline) {
+		if !lockBusy(err) || !time.Now().Before(deadline) {
 			return unlock, err
 		}
 		select {
@@ -186,7 +191,7 @@ func lockWithin(ctx context.Context, state credentialStore, wait time.Duration) 
 
 func redeemAndKeep(ctx context.Context, state credentialStore, req pairRequest, redeem func(context.Context, pairRequest) (pairedNode, error)) (pairStatus, string) {
 	unlock, err := lockWithin(ctx, state, pairLockWait)
-	if errors.Is(err, errGatePairBusy) {
+	if lockBusy(err) {
 		return pairBusy, ""
 	}
 	if err != nil {

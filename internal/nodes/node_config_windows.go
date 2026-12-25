@@ -42,7 +42,7 @@ var (
 func readStateFile(state *NodeState, name, what string, maxBytes int) ([]byte, bool, error) {
 	var file *os.File
 	err := winsec.WaitShared(func() (err error) {
-		file, err = state.policy().OpenShared(state.Path, name)
+		file, err = state.policy().Open(state.Path, name)
 		return err
 	})
 	if notThere(err) {
@@ -84,10 +84,14 @@ func lockNodeConfig(state *NodeState) (func(), error) {
 		if err == nil {
 			return func() { _ = lock.Close() }, nil
 		}
-		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		held := errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+		if !held && !errors.Is(err, winsec.ErrFolderBusy) {
 			return nil, err
 		}
 		if time.Now().After(deadline) {
+			if !held {
+				return nil, err
+			}
 			return nil, errNodeConfigBusy
 		}
 		time.Sleep(20 * time.Millisecond)

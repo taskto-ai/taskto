@@ -84,7 +84,7 @@ func pairUserStore(ctx context.Context, store credentialStore, req pairRequest, 
 	case pairAlreadyPaired:
 		return errors.New("this computer is already paired for this account: if it was rejected, removed or expired in Settings, run taskto node unpair, then pair again")
 	case pairBusy:
-		return errors.New("another pairing is in progress")
+		return errors.New(pairBusyText)
 	}
 	return errors.New("pairing failed: the server could not be reached or its reply was not valid")
 }

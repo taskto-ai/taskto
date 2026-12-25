@@ -108,17 +108,7 @@ func runKeeper(parent context.Context, h keeperHost) error {
 		return err
 	}
 	policy := h.state.policy()
-	lock, err := policy.Lock(h.state.Path, keeperLockName)
-	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer func() { _ = lock.Close() }()
-	if h.stopRequested() {
-		return nil
-	}
+	logs := filepath.Join(h.state.Path, "logs")
 	ctx, cancel := context.WithCancel(parent)
 	var watching sync.WaitGroup
 	defer func() {
@@ -138,8 +128,27 @@ func runKeeper(parent context.Context, h keeperHost) error {
 			}
 		}
 	})
-	logs := filepath.Join(h.state.Path, "logs")
-	if err := policy.EnsureDir(logs); err != nil {
+	var lock *os.File
+	err := whileBusy(ctx, winsec.ErrFolderBusy, func() (err error) {
+		lock, err = policy.Lock(h.state.Path, keeperLockName)
+		return err
+	})
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		return nil
+	}
+	if err != nil {
+		h.note(logs, err)
+		return err
+	}
+	if lock == nil {
+		return nil
+	}
+	defer func() { _ = lock.Close() }()
+	if h.stopRequested() {
+		return nil
+	}
+	if err := whileBusy(ctx, windows.ERROR_SHARING_VIOLATION, func() error { return policy.EnsureDir(logs) }); err != nil {
+		h.note(logs, err)
 		return err
 	}
 	wait := h.first
@@ -178,6 +187,20 @@ func runKeeper(parent context.Context, h keeperHost) error {
 		wait = min(wait*2, h.limit)
 	}
 	return nil
+}
+
+func whileBusy(ctx context.Context, busy error, try func() error) error {
+	for {
+		err := try()
+		if !errors.Is(err, busy) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(keeperStopPoll):
+		}
+	}
 }
 
 func (h keeperHost) ownID() string {
@@ -396,11 +419,15 @@ func waitKeeperLock(policy winsec.Private, dir, name string, within time.Duratio
 		if err == nil {
 			return lock, nil
 		}
-		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		held := errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+		if !held && !errors.Is(err, winsec.ErrFolderBusy) {
 			return nil, err
 		}
 		if time.Now().After(deadline) {
-			return nil, errKeeperStillRunning
+			if held {
+				return nil, errKeeperStillRunning
+			}
+			return nil, err
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -435,13 +462,15 @@ func lockKeeper(h keeperHost) (func(), error) {
 	return func() { _ = lock.Close() }, nil
 }
 
-func keeperRunning(h keeperHost) bool {
+func keeperRunning(h keeperHost) (bool, error) {
 	lock, err := h.state.policy().Lock(h.state.Path, keeperLockName)
-	if err != nil {
-		return errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		return true, nil
 	}
-	_ = lock.Close()
-	return false
+	if err != nil {
+		return false, err
+	}
+	return false, lock.Close()
 }
 
 func watchKeeperParent(parent context.Context, getenv func(string) string) (context.Context, context.CancelFunc) {

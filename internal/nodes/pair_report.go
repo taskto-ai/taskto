@@ -8,6 +8,8 @@ import (
 
 const pairOutcomeUnknownText = "pairing failed or its outcome is unknown: if Settings shows this computer waiting, remove it there and make a new code; if this computer says it is already paired, run taskto node uninstall first"
 
+const pairBusyText = "another pairing is in progress, or another program is using the pairing record: try again in a moment"
+
 var ErrPairUnreachable = errors.New("the node supervisor could not be reached")
 
 func reportPair(status pairStatus, phrase string, out func(string)) error {
@@ -20,7 +22,7 @@ func reportPair(status pairStatus, phrase string, out func(string)) error {
 	case pairAlreadyPaired:
 		return errors.New("this computer is already paired: run taskto node uninstall first")
 	case pairBusy:
-		return errors.New("another pairing is in progress")
+		return errors.New(pairBusyText)
 	case pairNotRunning:
 		return errors.New("the node is not running")
 	}

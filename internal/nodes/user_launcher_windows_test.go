@@ -202,7 +202,7 @@ func TestWindowsUserInstallPublishesTheProgramsAndTheStartupEntryUnderTheSameLoc
 		if _, err := i.state.lockUpdate(); !errors.Is(err, errUpdateBusy) {
 			t.Errorf("at %s the update lock was free: %v", name, err)
 		}
-		if !keeperRunning(i.keeper) {
+		if !keeperRuns(t, i.keeper) {
 			t.Errorf("at %s the keeper lock was free", name)
 		}
 		if err := i.uninstall(false); err == nil {
