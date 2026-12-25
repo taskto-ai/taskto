@@ -255,17 +255,17 @@ func TestWindowsUserServiceRemovalSeesTheLiveWorkInTheDirectoriesTheNodeUses(t *
 	}
 	defer func() { _ = serving.Close() }()
 	h := sessionHarness(t, s)
-	client, conn := sessionClient(t, h, 1)
-	routes := identified{h2Client(t, h.tunnel(2))}
+	tunnel := h2Client(t, h.tunnel(1))
+	client, routes := cliworker.NewRemoteWith(&http.Client{Transport: tunnel}), identified{tunnel}
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
-	defer func() { _ = conn.Close() }()
 	want("nothing to run")
 
 	spec := cliworker.NodeTurnSpec{ID: "live", User: testAccount.User, Identity: testAccount.Identity, CLI: cliworker.Claude, Conversation: 17, Session: "session", Prompt: "synthetic prompt", ToolsToken: strings.Repeat("b", 64), TTLMillis: 60000}
 	if _, err := client.StartNodeTurn(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
+	awaitLineQuestion(t, ctx, client, spec)
 	want("the turn", nodeactivity.Turn)
 	if over, err := client.StopNodeTurn(ctx, testAccount, spec.ID); err != nil || !over {
 		t.Fatal(over, err)
