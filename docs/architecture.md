@@ -46,7 +46,11 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
 - **Go server:** one binary with the frontend embedded. SQLite (no cgo); there is no other database.
 - **Agent runtime:** [Pi Durable](https://earendil.com/posts/pi-durable/) in a Node sidecar
   that only the Go server talks to, over a Unix socket. The server starts it, restarts it
-  when it exits and stops it; it never outlives the server. Conversations survive crashes
+  when it exits and stops it; it never outlives the server. Each request opens its own
+  connection to the socket: a kept idle one could be closed by Node just as the server writes
+  to it, and that request would fail with nothing to say whether it ran, so it could not be
+  sent again. An idle limit on the server's side is not enough, because a busy Node closes
+  the connection late, before it reads what has arrived. Conversations survive crashes
   and restarts, can fork, and can move between accounts and agents. The agent's
   knowledge-base and board tools call back into the server on a second owner-only socket,
   naming their conversation with a capability the server issued for it; the server acts
