@@ -2134,7 +2134,18 @@ approval withdrawn and given again just before the write counts from the new one
   When this server's clock ran ahead at the change and is then corrected, the change lies in the
   future. The next approval or poll moves it to its own time, since the change came before it. Mail
   that came in before that may be missed.
-- **A new UIDVALIDITY** reads the last day again, never from before an app's start.
+- **A new UIDVALIDITY** means the mail server has reset its message numbers. The search
+  starts again on the UTC day before the last poll that reached the mailbox's end. For
+  example, if that poll began on Monday and the server comes back on Thursday, the search
+  starts on Sunday. If the clock was set back, the search still includes yesterday. Each
+  app gets mail only from its own start. If no poll has reached the end yet, reading
+  resumes from the original start.
+
+  The cursor saves the beginning of that poll (`integration_cursors.last_full_poll_at`)
+  only to choose the search date. Older versions saved the time of the last batch, which
+  may have stopped partway through the mailbox. If the numbers reset before the first
+  full poll after an upgrade, the poller searches from the original start so it can find
+  mail still waiting in that backlog.
 
 Two polls at once can't make a record twice: the cursor is saved with its version, and only
 one of them saves, together with the messages it read.
@@ -2171,9 +2182,16 @@ messages. When the time runs out, or the connection fails, part-way:
 
 A poll that can't connect, sign in or search saves nothing and is only retried.
 
-After a UIDVALIDITY change, the recent rescan deduplicates mail with a usable Message-ID.
-Mail without one is identified by UIDVALIDITY and UID and can be imported again after a
-reset.
+After a UIDVALIDITY change, the poller reads again from the day before the last poll
+that reached the end, even after a long outage. It keeps that search date across batches.
+Each date search covers at most 65,536 UIDs. Even when none match, the poller saves its
+place so the next poll can search the next range.
+
+A usable Message-ID prevents a second record while the app keeps the first record's receipt.
+If the retention sweep removes a deleted record and its receipt, and the message has also
+expired from the queue, a reset can import it again. Without a usable Message-ID, the
+poller identifies mail by UIDVALIDITY and UID, so a reset can import it again even while
+the receipt remains.
 
 ### Email replies (outgoing mail of a mailbox)
 

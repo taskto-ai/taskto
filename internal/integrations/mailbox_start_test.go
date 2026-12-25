@@ -395,15 +395,96 @@ func TestAChangedMailboxStartsAtTheChangeNotAtTheOldApproval(t *testing.T) {
 	m.holds(app, "after the change")
 }
 
+func (m *mailRig) resetUIDs() {
+	m.t.Helper()
+	if _, err := m.db.Exec(`UPDATE integration_cursors SET uidvalidity = 999999, next_uid = 50 WHERE integration_id = ?`, m.in.ID); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+func TestAResetAfterThreeDaysReadsMailFromTwoDaysAgo(t *testing.T) {
+	m := newMailRig(t)
+	clock := m.clock()
+	app := m.live("Inbox", clock.at.Add(-7*24*time.Hour))
+	m.poll()
+	m.arrive("INBOX", "while offline", clock.forward(24*time.Hour))
+	clock.forward(48 * time.Hour)
+	m.resetUIDs()
+	m.poll()
+	m.holds(app, "while offline")
+}
+
+func TestAResetBeforeTheFirstFullPollAfterUpgradeUsesTheApprovedStart(t *testing.T) {
+	m := newMailRig(t)
+	clock := m.clock()
+	app := m.live("Inbox", clock.at.Add(-7*24*time.Hour))
+	m.poll()
+	m.arrive("INBOX", "before approval", clock.at.Add(-8*24*time.Hour))
+	m.arrive("INBOX", "waiting", clock.at.Add(-3*24*time.Hour))
+	if _, err := m.db.Exec(`UPDATE integration_cursors SET last_full_poll_at = NULL, rescan_since = ?, caught_up_approval = NULL WHERE integration_id = ?`,
+		clock.at.Add(-24*time.Hour).Format(time.DateOnly), m.in.ID); err != nil {
+		t.Fatal(err)
+	}
+	m.resetUIDs()
+	m.poll()
+	m.holds(app, "waiting")
+}
+
+func TestAResetReadsOnlyFromTheDayBeforeTheLastFullPoll(t *testing.T) {
+	for name, gap := range map[string]time.Duration{
+		"recent poll":    time.Minute,
+		"clock set back": -72 * time.Hour,
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMailRig(t)
+			clock := m.clock()
+			app := m.live("Inbox", clock.at.Add(-10*24*time.Hour))
+			m.poll()
+			clock.forward(5 * 24 * time.Hour)
+			m.poll()
+			clock.forward(gap)
+			m.arrive("INBOX", "two days ago", clock.at.Add(-48*time.Hour))
+			m.arrive("INBOX", "yesterday", clock.at.Add(-24*time.Hour))
+			m.resetUIDs()
+			m.poll()
+			m.holds(app, "yesterday")
+		})
+	}
+}
+
+func TestAResetDuringCatchUpKeepsTheBacklogAndDeduplicatesMessageIDs(t *testing.T) {
+	m := newMailRig(t)
+	clock := m.clock()
+	app := m.live("Inbox", clock.at.Add(-7*24*time.Hour))
+	m.arrive("INBOX", "already read", clock.at.Add(-time.Hour))
+	m.poll()
+	m.holds(app, "already read")
+	clock.forward(24 * time.Hour)
+	want := []string{"already read"}
+	for i := range maxIMAPPollMessages + 1 {
+		subject := fmt.Sprintf("waiting %02d", i)
+		m.arrive("INBOX", subject, clock.at)
+		want = append(want, subject)
+	}
+	clock.forward(48 * time.Hour)
+	m.poll()
+	m.holds(app, want[:maxIMAPPollMessages+1]...)
+	for range 2 {
+		m.resetUIDs()
+		m.poll()
+		m.holds(app, want[:maxIMAPPollMessages+1]...)
+	}
+	m.poll()
+	m.holds(app, want...)
+}
+
 func TestAUIDValidityChangeNeverReachesBeforeTheApproval(t *testing.T) {
 	m := newMailRig(t)
 	m.arrive("INBOX", "before", ago(2*time.Hour))
 	app := m.live("Inbox", ago(time.Hour))
 	m.arrive("INBOX", "after", ago(30*time.Minute))
 	m.poll()
-	if _, err := m.db.Exec(`UPDATE integration_cursors SET uidvalidity = 999999, next_uid = 50 WHERE integration_id = ?`, m.in.ID); err != nil {
-		t.Fatal(err)
-	}
+	m.resetUIDs()
 	m.arrive("INBOX", "during", ago(time.Minute))
 	m.poll()
 	m.holds(app, "after", "during")

@@ -11,11 +11,12 @@ var errCursorStale = errors.New("mailbox cursor or integration changed")
 var errCursorInvalid = errors.New("invalid mailbox cursor")
 
 type imapCursor struct {
-	UIDValidity uint32
-	NextUID     uint32
-	RescanSince string
-	CaughtUp    int64
-	Version     int64
+	UIDValidity  uint32
+	NextUID      uint32
+	RescanSince  string
+	LastFullPoll time.Time
+	CaughtUp     int64
+	Version      int64
 }
 
 type imapSnapshot struct {
@@ -43,11 +44,17 @@ func (s *Store) imapSnapshot(ctx context.Context, workspace, integration int64) 
 			return err
 		}
 		var c imapCursor
-		err = tx.QueryRowContext(ctx, `SELECT uidvalidity, next_uid, coalesce(rescan_since, ''), coalesce(caught_up_approval, 0), version FROM integration_cursors WHERE integration_id = ?`, integration).Scan(&c.UIDValidity, &c.NextUID, &c.RescanSince, &c.CaughtUp, &c.Version)
+		var lastFullPoll string
+		err = tx.QueryRowContext(ctx, `SELECT uidvalidity, next_uid, coalesce(rescan_since, ''), coalesce(last_full_poll_at, ''),
+			coalesce(caught_up_approval, 0), version FROM integration_cursors WHERE integration_id = ?`, integration).
+			Scan(&c.UIDValidity, &c.NextUID, &c.RescanSince, &lastFullPoll, &c.CaughtUp, &c.Version)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		if c.LastFullPoll, err = optionalTime(lastFullPoll); err != nil {
 			return err
 		}
 		snapshot.Cursor = &c
@@ -96,7 +103,7 @@ func (s *Store) saveIMAPCursorTx(ctx context.Context, tx *sql.Tx, workspace, int
 		return errCursorInvalid
 	}
 	if next.RescanSince != "" {
-		if _, err := time.Parse("2006-01-02", next.RescanSince); err != nil {
+		if _, err := time.Parse(time.DateOnly, next.RescanSince); err != nil {
 			return errCursorInvalid
 		}
 	}
@@ -113,9 +120,13 @@ func (s *Store) saveIMAPCursorTx(ctx context.Context, tx *sql.Tx, workspace, int
 	}
 	var result sql.Result
 	if expected == nil {
-		result, err = tx.ExecContext(ctx, `INSERT INTO integration_cursors (integration_id, uidvalidity, next_uid, rescan_since, caught_up_approval, version, updated_at) VALUES (?, ?, ?, ?, nullif(?, 0), 1, ?) ON CONFLICT DO NOTHING`, integration, next.UIDValidity, next.NextUID, nullString(next.RescanSince), next.CaughtUp, s.stamp(s.now()))
+		result, err = tx.ExecContext(ctx, `INSERT INTO integration_cursors (integration_id, uidvalidity, next_uid, rescan_since, last_full_poll_at, caught_up_approval, version, updated_at)
+			VALUES (?, ?, ?, ?, ?, nullif(?, 0), 1, ?) ON CONFLICT DO NOTHING`,
+			integration, next.UIDValidity, next.NextUID, nullString(next.RescanSince), s.optionalStamp(next.LastFullPoll), next.CaughtUp, s.stamp(s.now()))
 	} else {
-		result, err = tx.ExecContext(ctx, `UPDATE integration_cursors SET uidvalidity = ?, next_uid = ?, rescan_since = ?, caught_up_approval = nullif(?, 0), version = version + 1, updated_at = ? WHERE integration_id = ? AND version = ?`, next.UIDValidity, next.NextUID, nullString(next.RescanSince), next.CaughtUp, s.stamp(s.now()), integration, expected.Version)
+		result, err = tx.ExecContext(ctx, `UPDATE integration_cursors SET uidvalidity = ?, next_uid = ?, rescan_since = ?, last_full_poll_at = ?,
+			caught_up_approval = nullif(?, 0), version = version + 1, updated_at = ? WHERE integration_id = ? AND version = ?`,
+			next.UIDValidity, next.NextUID, nullString(next.RescanSince), s.optionalStamp(next.LastFullPoll), next.CaughtUp, s.stamp(s.now()), integration, expected.Version)
 	}
 	if err != nil {
 		return err

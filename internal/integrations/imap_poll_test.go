@@ -54,12 +54,14 @@ func TestIMAPPollReadOnly(t *testing.T) {
 			case "LOGIN":
 				_, _ = fmt.Fprintf(conn, "%s OK done\r\n", tag)
 			case "EXAMINE":
-				_, _ = fmt.Fprintf(conn, "* 2 EXISTS\r\n* OK [UIDVALIDITY 42] valid\r\n* OK [UIDNEXT 5001] next\r\n%s OK [READ-ONLY] done\r\n", tag)
+				_, _ = fmt.Fprintf(conn, "* 2 EXISTS\r\n* OK [UIDVALIDITY 42] valid\r\n* OK [UIDNEXT 100001] next\r\n%s OK [READ-ONLY] done\r\n", tag)
 			case "UID":
 				switch strings.ToUpper(fields[2]) {
 				case "SEARCH":
 					if strings.Contains(line, "1:1024") {
 						_, _ = fmt.Fprintf(conn, "* SEARCH 3 1000\r\n%s OK done\r\n", tag)
+					} else if strings.Contains(line, "65537:100000") && strings.Contains(line, "SINCE") {
+						_, _ = fmt.Fprintf(conn, "* SEARCH 80000\r\n%s OK done\r\n", tag)
 					} else if strings.Contains(line, "2049:3072") {
 						_, _ = fmt.Fprintf(conn, "* SEARCH 5000\r\n%s OK done\r\n", tag)
 					} else {
@@ -106,7 +108,7 @@ func TestIMAPPollReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer session.cleanup()
-	if session.mailbox != (imapMailbox{UIDValidity: 42, UIDNext: 5001}) {
+	if session.mailbox != (imapMailbox{UIDValidity: 42, UIDNext: 100001}) {
 		t.Fatal(session.mailbox)
 	}
 	found, err := session.discover(1, time.Time{})
@@ -122,6 +124,15 @@ func TestIMAPPollReadOnly(t *testing.T) {
 	}
 	if _, err := session.discover(empty.Next, time.Time{}); err == nil {
 		t.Fatal("accepted a UID outside the requested window")
+	}
+	since := time.Now().AddDate(0, 0, -5)
+	window, err := session.discover(1, since)
+	if err != nil || len(window.UIDs) != 0 || window.Next != 65537 {
+		t.Fatalf("empty date search window: %+v %v", window, err)
+	}
+	window, err = session.discover(window.Next, since)
+	if err != nil || fmt.Sprint(window.UIDs) != "[80000]" || window.Next != session.mailbox.UIDNext {
+		t.Fatalf("next date search window: %+v %v", window, err)
 	}
 	message, err := session.fetch(3, time.Now())
 	if err != nil {
