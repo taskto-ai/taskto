@@ -76,6 +76,7 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		{"a web end to end test", []string{"web/e2e/app/home.e2e.mjs"}, webOnly},
 		{"the translations", []string{"web/src/i18n/locales/en/boards.json"}, shared},
 		{"a nested translation file", []string{"web/src/i18n/locales/pt-BR/settings/server.json"}, shared},
+		{"the desktop panel's translations, which a node test reads", []string{"web/src/desktopPanel/locales/en/panel.json"}, shared},
 		{"the generated api types", []string{"web/src/api.gen.ts"}, shared},
 		{"a Go file the server is built from", []string{"internal/boards/cards.go"}, goBuilt},
 		{"the server's embedded web app", []string{"internal/webui/webui.go"}, goBuilt},

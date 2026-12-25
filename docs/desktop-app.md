@@ -395,6 +395,9 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The client ends with the app | `TestTheNodeEndsWithTheAppThatStartedIt`, `TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce` |
 | The person accepts the pairing they were shown | `TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin` |
 | A link alone changes nothing | `web/src/desktopPanel/PanelApp.test.tsx`, "an offered link does nothing until it is answered…" |
+| A link that replaces the one being read can't be accepted by the press that was coming | `web/src/desktopPanel/PanelApp.test.tsx`, "an offer that changes to…" |
+| Nothing is paired, started or switched while the app can't tell whether a service runs here | `web/src/desktopPanel/PanelApp.test.tsx`, "until the app knows whether a service runs here…" |
+| Every check of the client has a name, and a fix where it gives one, in both languages | `TestTheDesktopPanelNamesEveryCheck` |
 | The panel keeps the strict policy, and has nothing inline | `TestThePanelHasTheStrictPolicyAndNothingInline`, `web/src/desktopPanel/build.test.ts` |
 | The panel makes no request, and the server doesn't ship it | `web/src/desktopPanel/build.test.ts` |
 | The app builds without the panel | `TestTheAppShowsThePlaceholderUntilThePanelIsBuilt` |

@@ -8,6 +8,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Textarea } from '../ui/Textarea'
 import type { Bridge, Check, CheckResult } from './bridge'
+import { en } from './catalog'
 import { usePanelT } from './i18n'
 import { ActionError, Section, useAct } from './parts'
 
@@ -15,24 +16,35 @@ const TONES = { ok: 'success', failed: 'danger', 'not-checked': 'neutral', 'need
 
 type Status = keyof typeof TONES
 
-const known = (status: string): Status | null => (Object.hasOwn(TONES, status) ? (status as Status) : null)
+const known = (status: string): Status | null => {
+  if (status === 'needs-root') return 'needs-admin'
+  return Object.hasOwn(TONES, status) ? (status as Status) : null
+}
+
+const { name: NAMES, repair: REPAIRS } = en.panel.checks
+const named = (id: string) => (Object.hasOwn(NAMES, id) ? (id as keyof typeof NAMES) : null)
+const repaired = (id: string) => (Object.hasOwn(REPAIRS, id) ? (id as keyof typeof REPAIRS) : null)
 const ORDER: Record<Status, number> = { failed: 0, 'needs-admin': 1, 'not-checked': 2, ok: 3 }
 const rank = (check: Check) => ORDER[known(check.status) ?? 'not-checked']
 
 function CheckRow({ check }: { check: Check }) {
   const t = usePanelT()
   const status = known(check.status)
+  const name = named(check.id)
+  const repair = repaired(check.id)
   const tone: BadgeTone = status ? TONES[status] : 'neutral'
   return (
     <Row
-      title={check.what}
+      title={name ? t(`panel.checks.name.${name}`) : check.what}
       detail={check.note}
       status={<Badge tone={tone}>{t(`panel.checks.status.${status ?? 'unknown'}`)}</Badge>}
     >
       {check.fix && status !== 'ok' && (
         <>
           <p className="desktop-panel-hint">{t('panel.checks.fix')}</p>
-          <p className="desktop-panel-text desktop-panel-said">{check.fix}</p>
+          <p className="desktop-panel-text desktop-panel-said">
+            {repair ? t(`panel.checks.repair.${repair}`) : check.fix}
+          </p>
         </>
       )}
     </Row>

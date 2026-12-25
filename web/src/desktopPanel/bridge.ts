@@ -51,6 +51,11 @@ export interface SignIn {
 
 export type Service = 'none' | 'user' | 'protected'
 
+export interface ServiceStatus {
+  state: Service
+  active: boolean
+}
+
 export interface Bridge {
   overview(): Promise<Overview>
   setServer(address: string): Promise<void>
@@ -70,7 +75,7 @@ export interface Bridge {
   settings(): Promise<Setting[]>
   setSetting(key: string, value: string): Promise<void>
   signIns(): Promise<SignIn[]>
-  service(): Promise<Service>
+  service(): Promise<ServiceStatus>
   moveFromService(): Promise<void>
   hasTray(): Promise<boolean>
   quit(): Promise<void>
@@ -146,6 +151,14 @@ const overview = (value: unknown): Overview => {
   }
 }
 
+const service = (value: unknown): ServiceStatus => {
+  const found = fields(value)
+  return {
+    state: oneOf(found.state, ['none', 'user', 'protected']),
+    active: found.active === undefined ? true : flag(found.active),
+  }
+}
+
 const phrase = (value: unknown) => {
   const found = text(fields(value).phrase)
   if (!found) throw new Error('phrase_missing')
@@ -213,11 +226,28 @@ export function bridgeOver(call: Call): Bridge {
     settings: async () => list(await call('Settings'), setting),
     setSetting: (key, value) => done('SetSetting', key, value),
     signIns: async () => list(await call('SignIns'), signIn),
-    service: async () => oneOf<Service>(fields(await call('Service')).state, ['none', 'user', 'protected']),
+    service: async () => service(await call('Service')),
     moveFromService: () => done('MoveFromService'),
     hasTray: async () => flag(await call('HasTray')),
     quit: () => done('Quit'),
   }
+}
+
+const aboutTheService = (error: unknown) => error instanceof Error && /^service_[a-z_]+$/.test(error.message.trim())
+
+export function watchingTheService(bridge: Bridge, refused: () => void): Bridge {
+  const watched = Object.entries(bridge).map(([name, method]) => [
+    name,
+    async (...args: unknown[]) => {
+      try {
+        return await (method as (...args: unknown[]) => Promise<unknown>)(...args)
+      } catch (error) {
+        if (name !== 'service' && aboutTheService(error)) refused()
+        throw error
+      }
+    },
+  ])
+  return Object.fromEntries(watched) as Bridge
 }
 
 const RUNTIME = '/wails/runtime.js'

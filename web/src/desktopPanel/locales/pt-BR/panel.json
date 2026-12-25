@@ -7,12 +7,17 @@
       "noTray": "Este ambiente não mostra o ícone na bandeja, então fechar esta janela encerra o app e os agentes não usam este computador."
     },
     "sections": "Partes desta página",
-    "tabs": { "status": "Estado", "access": "Acesso", "checks": "Verificações e registro" },
+    "tabs": {
+      "status": "Estado",
+      "access": "Acesso",
+      "checks": "Verificações e registro"
+    },
     "tryAgain": "Tentar de novo",
     "save": "Salvar",
     "unreachable": {
       "title": "Esta janela não consegue falar com o app",
-      "text": "O que você vê pode estar desatualizado. A janela tenta de novo sozinha; se isto continuar, feche o app e abra de novo."
+      "text": "O que você vê pode estar desatualizado. A janela tenta de novo sozinha; se isto continuar, feche o app e abra de novo.",
+      "never": "Feche o app e abra de novo. Se isto continuar, instale-o de novo."
     },
     "state": {
       "loading": "Carregando",
@@ -32,7 +37,7 @@
       "account_disabled": "Sua conta está desativada",
       "protocol": "As versões não combinam",
       "outside": "Fora do app",
-      "unknown": "Estado desconhecido"
+      "unknown": "Desconhecido"
     },
     "stateHelp": {
       "no_workspaces": "Abra Configurações → Seus computadores no servidor e aceite este computador.",
@@ -49,7 +54,13 @@
       "dismiss": "Agora não",
       "pairedTitle": "Este computador já está pareado",
       "paired": "Um link pediu para conectá-lo a {server}. Ele está pareado com {current}, e só pode ser pareado com um servidor por vez.",
-      "readOnly": "Um link pediu para conectá-lo a {server}. A conexão deste computador é gerenciada fora deste app, então não pode mudar aqui."
+      "readOnly": "Um link pediu para conectá-lo a {server}. A conexão deste computador é gerenciada fora deste app, então não pode mudar aqui.",
+      "connecting": "Conectando a {server}…",
+      "changedTitle": "O pedido mudou",
+      "changed": "Um link mais novo substituiu o pedido que você estava lendo. Ele pede para conectar este computador a {server}, não a {before}.",
+      "changedAgain": "Um link mais novo substituiu o pedido que você estava lendo. Ele também pede para conectar este computador a {server}.",
+      "review": "Fui eu quem abriu este link e confio em {server}",
+      "unsure": "Um link pediu para conectá-lo a {server}. Você poderá responder quando o app souber se o taskto.ai já roda aqui como serviço."
     },
     "phrase": {
       "title": "Aceite este computador no servidor",
@@ -65,7 +76,10 @@
       "moved": "Movido para este app. O pareamento, as pastas e os logins foram mantidos.",
       "protectedTitle": "Este computador tem a instalação protegida",
       "protectedText": "Ela foi feita com direitos de administração, então esta janela só mostra o estado. Para mudar algo, use o comando taskto em um terminal.",
-      "failedTitle": "Não foi possível saber se um serviço em segundo plano já roda aqui"
+      "failedTitle": "Não foi possível saber se um serviço em segundo plano já roda aqui",
+      "finish": "Concluir a mudança",
+      "unfinishedTitle": "A mudança para este app não foi concluída",
+      "unfinishedText": "O serviço em segundo plano ainda está instalado, mas não roda mais, então os agentes não usam este computador. Conclua a mudança para que ele rode aqui."
     },
     "connection": {
       "title": "Conexão",
@@ -87,7 +101,11 @@
       "stopText_other": "{count} itens estão em execução. Parar encerra todos.",
       "stoppedHelp": "Os agentes não alcançam este computador até você iniciar.",
       "failedTitle": "A conexão parou com um erro",
-      "failedText": "Execute as verificações para ver o que há de errado ou inicie de novo."
+      "failedText": "Execute as verificações para ver o que há de errado ou inicie de novo.",
+      "waiting": "Esperando a resposta do servidor.",
+      "loading": "Verificando se o taskto.ai já roda aqui…",
+      "unknown": "Você poderá parear ou iniciar este computador quando o app souber se o taskto.ai já roda aqui como serviço.",
+      "problem": "Algo precisa de atenção"
     },
     "work": {
       "title": "Em execução agora",
@@ -179,7 +197,7 @@
       "maxUpload": "Maior arquivo, em MB",
       "maxStaging": "Espaço para arquivos incompletos, em MB",
       "sizeHint": "Deixe vazio para usar o padrão.",
-      "notNumber": "Escreva um número maior que 0."
+      "notNumber": "Escreva um número acima de 0, sem separador de milhar."
     },
     "checks": {
       "title": "Verificações",
@@ -198,6 +216,69 @@
         "not-checked": "Não verificado",
         "needs-admin": "Precisa de administrador",
         "unknown": "Desconhecido"
+      },
+      "name": {
+        "kind": "Não há instalação protegida neste computador",
+        "install-kind": "Não há instalação protegida neste computador",
+        "privileges": "O nó roda sem direitos de administrador",
+        "not-privileged": "O nó roda sem direitos de administrador",
+        "program": "O programa instalado é o certo",
+        "service": "O serviço está em execução",
+        "linger": "O nó continua rodando quando você sai da conta",
+        "state": "A pasta privada do nó é sua e é privada",
+        "node-state": "A pasta privada do nó é sua e é privada",
+        "credential": "A chave do computador está guardada em privado",
+        "tunnel": "A conexão com o servidor funciona",
+        "clis": "Um agente de programação foi encontrado",
+        "chrome": "O Chrome foi encontrado",
+        "display": "Há uma tela disponível para o navegador",
+        "desktop": "Há uma tela disponível para o navegador",
+        "awake": "O computador pode ser mantido acordado enquanto o agente trabalha",
+        "keep-awake": "O computador pode ser mantido acordado enquanto o agente trabalha",
+        "git": "O Git para Windows foi encontrado",
+        "update": "Esta é a versão mais nova",
+        "terminal": "A opção de terminal pode ser lida",
+        "server": "O servidor responde",
+        "windows": "Este sistema é compatível",
+        "uac": "O Controle de Conta de Usuário está ativado",
+        "node-token": "O nó roda sem direitos de administrador",
+        "records": "Os registros da instalação estão completos",
+        "install": "A instalação está completa",
+        "installation": "A instalação está completa",
+        "gate-hidden": "A conta do portão fica oculta nas telas de entrada",
+        "gate-rights": "A conta do portão tem só os direitos de que precisa",
+        "gate-state": "O estado do portão é privado",
+        "supervisor": "O supervisor responde",
+        "gate-process": "O portão está em execução",
+        "node-session": "O nó roda na sua sessão",
+        "process-protection": "Outros programas seus não conseguem alcançar o nó"
+      },
+      "repair": {
+        "kind": "Remova a instalação protegida com sudo taskto node uninstall em um terminal.",
+        "install-kind": "Remova a instalação protegida com taskto node uninstall em um terminal aberto como administrador.",
+        "privileges": "Use uma conta que não seja root e que não possa usar sudo ou doas sem senha.",
+        "not-privileged": "Inicie o app sem direitos de administrador, com o Controle de Conta de Usuário ativado.",
+        "program": "Execute taskto node install em um terminal.",
+        "service": "Execute taskto node install em um terminal.",
+        "state": "Execute taskto node install em um terminal.",
+        "credential": "Execute taskto node unpair em um terminal e pareie este computador de novo.",
+        "tunnel": "Verifique a rede deste computador. Se estiver tudo certo, execute taskto node unpair em um terminal e pareie de novo.",
+        "terminal": "Conserte o arquivo node.json à mão. Até lá, nenhum terminal abre.",
+        "server": "Verifique o endereço e a rede deste computador.",
+        "windows": "Use o Windows 10 22H2, o Windows 11 ou o Windows Server 2022.",
+        "uac": "Ative o Controle de Conta de Usuário.",
+        "node-token": "Use uma conta comum, sem direitos de administrador.",
+        "records": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "install": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "installation": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "gate-hidden": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "gate-rights": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "gate-state": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "supervisor": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "gate-process": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "node-session": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "node-state": "Execute taskto node install --protected em um terminal aberto como administrador.",
+        "process-protection": "Execute taskto node install --protected em um terminal aberto como administrador."
       }
     },
     "log": {

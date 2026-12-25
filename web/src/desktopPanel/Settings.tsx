@@ -1,4 +1,5 @@
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useState } from 'react'
+import { useFormat } from '../i18n'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
@@ -108,18 +109,30 @@ const HIDDEN = ['updates']
 const KNOWN = new Set([...GROUPS.flatMap((group) => group.settings.map((setting) => setting.key)), ...HIDDEN])
 const MEGABYTE = 1024 * 1024
 
-function shown(kind: Kind, value: string): string {
+type Format = ReturnType<typeof useFormat>
+
+const PLAIN: Intl.NumberFormatOptions = { useGrouping: false, maximumFractionDigits: 6 }
+
+function shown(kind: Kind, value: string, f: Format): string {
   if (kind.control !== 'megabytes' || value === '') return value
   const bytes = Number(value)
-  return Number.isFinite(bytes) ? String(bytes / MEGABYTE) : value
+  return Number.isFinite(bytes) ? f.number(bytes / MEGABYTE, PLAIN) : value
 }
 
-function stored(kind: Kind, typed: string): string | null {
+function numberIn(typed: string, f: Format): number | null {
+  const decimal = f.number(1.5, PLAIN).charAt(1)
+  const couldBeThousands = /^\d{1,3}[.,]\d{3}$/.test(typed) && !typed.includes(decimal)
+  if (couldBeThousands || !/^\d+(?:[.,]\d+)?$/.test(typed)) return null
+  const number = Number(typed.replace(',', '.'))
+  return number > 0 ? number : null
+}
+
+function stored(kind: Kind, typed: string, f: Format): string | null {
   const value = typed.trim()
   if (value === '' || kind.control === 'text' || kind.control === 'switch') return value
-  const number = Number(value)
-  if (!Number.isFinite(number) || number <= 0) return null
-  return kind.control === 'megabytes' ? String(Math.max(1, Math.round(number * MEGABYTE))) : value
+  const number = numberIn(value, f)
+  if (number === null) return null
+  return String(kind.control === 'megabytes' ? Math.max(1, Math.round(number * MEGABYTE)) : number)
 }
 
 interface ControlProps {
@@ -164,14 +177,15 @@ function TextSetting({ known, value, readOnly, save }: ControlProps) {
   const act = useAct()
   const [typed, setTyped] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
-  const now = shown(known.kind, value)
+  const f = useFormat()
+  const now = shown(known.kind, value, f)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (typed === null) return
-    const next = stored(known.kind, typed)
+    const next = stored(known.kind, typed, f)
     setInvalid(next === null)
     if (next === null) return
-    if (await act.run(() => save(next))) setTyped(null)
+    if (await act.run(() => save(next))) setTyped((latest) => (latest === typed ? null : latest))
   }
   const error = invalid ? t('panel.settings.notNumber') : act.error !== null ? errorText(t, act.error) : undefined
   return (
@@ -225,9 +239,14 @@ export function Settings({
   const act = useAct()
   const [changed, setChanged] = useState(false)
   const { dialog, mayStop, stop } = useStop(bridge, view.activity?.running.length ?? 0)
+  const running = view.client === 'running'
+  useEffect(() => {
+    if (!running) setChanged(false)
+  }, [running])
   const save = async (key: string, value: string) => {
     await bridge.setSetting(key, value)
-    if (view.client === 'running') setChanged(true)
+    if (settings.data) settings.put(settings.data.map((item) => (item.key === key ? { key, value } : item)))
+    if (running) setChanged(true)
     await settings.reload()
   }
   const restart = async () => {
@@ -239,7 +258,7 @@ export function Settings({
     if (restarted) setChanged(false)
     await refresh()
   }
-  const notice = changed && view.client === 'running' && (
+  const notice = changed && running && !readOnly && (
     <Notice
       action={
         <Button size="sm" loading={act.busy} onClick={restart}>

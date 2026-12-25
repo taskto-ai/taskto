@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
@@ -7,6 +9,17 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 const web = resolve(__dirname, '../..')
 let out = ''
 let names: string[] = []
+
+function inline(html: string): string[] {
+  const page = new DOMParser().parseFromString(html, 'text/html')
+  return [...page.querySelectorAll('*')].flatMap((element) => {
+    const name = element.localName
+    const attributes = element.getAttributeNames().filter((attribute) => /^(?:style$|on)/i.test(attribute))
+    const content = name === 'style' || (name === 'script' && element.textContent !== '')
+    return [...(content ? [name] : []), ...attributes.map((attribute) => `${name} ${attribute}`)]
+  })
+}
+
 const read = (name: string) => readFileSync(join(out, name), 'utf8')
 
 beforeAll(async () => {
@@ -26,7 +39,17 @@ test('the built page keeps the strict policy and has nothing inline', () => {
   expect(page).toContain(
     `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />`,
   )
-  expect(page).not.toMatch(/<style|\sstyle=|\son[a-z]+=|<script(?:\s[^>]*)?>[^<]/)
+  expect(inline(page)).toEqual([])
+})
+
+test.each([
+  ['<SCRIPT>alert(1)</SCRIPT >', 'script'],
+  ['<script type="module">\n</script>', 'script'],
+  ['<STYLE></STYLE>', 'style'],
+  ['<div\nSTYLE = "color: red"></div>', 'div style'],
+  ['<img/ONERROR=alert(1)>', 'img onerror'],
+])('%s put in the built page is found', (html, found) => {
+  expect(inline(read('index.html').replace('</body>', `${html}</body>`))).toEqual([found])
 })
 
 test('the panel talks to the app only: no API route, request or service worker is in it', () => {

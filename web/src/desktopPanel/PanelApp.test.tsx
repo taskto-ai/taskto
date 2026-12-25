@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
 import { fakeBridge, overview } from '../test/desktopPanelBridge'
-import type { Bridge, Overview } from './bridge'
+import type { Bridge, Overview, Service } from './bridge'
 import { PanelApp } from './PanelApp'
 
 vi.mock('../i18n/source', () => import('./catalog'))
@@ -19,6 +19,9 @@ afterEach(async () => {
 const show = (change: Partial<Bridge> = {}) => render(<PanelApp bridge={fakeBridge(change)} />)
 const seeing = (view: Partial<Overview>, change: Partial<Bridge> = {}) =>
   show({ overview: async () => overview(view), ...change })
+const installed =
+  (state: Service, active = true) =>
+  async () => ({ state, active })
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
 const openTab = async (name: string) => fireEvent.click(await screen.findByRole('tab', { name }))
 const type = (label: string | RegExp, value: string) =>
@@ -185,11 +188,11 @@ test('stopping while work runs asks first, and at rest it does not', async () =>
 })
 
 test('a background service is moved only after consent, and hides what it holds', async () => {
-  let state: 'user' | 'none' = 'user'
+  let state: Service = 'user'
   const moveFromService = vi.fn(async () => {
     state = 'none'
   })
-  seeing({ client: 'stopped', activity: null }, { service: async () => state, moveFromService })
+  seeing({ client: 'stopped', activity: null }, { service: async () => ({ state, active: true }), moveFromService })
   fireEvent.click(await button('Move to this app'))
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
@@ -206,7 +209,7 @@ test('a move refused because an agent works says so, and can be tried again', as
   const moveFromService = vi.fn(async () => {
     throw new Error('work_running')
   })
-  seeing({ client: 'stopped', activity: null }, { service: async () => 'user', moveFromService })
+  seeing({ client: 'stopped', activity: null }, { service: installed('user'), moveFromService })
   fireEvent.click(await button('Move to this app'))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toContain('If an agent is working now, nothing is moved')
@@ -219,7 +222,7 @@ test('a protected install is read only', async () => {
   seeing(
     { client: 'stopped', activity: null },
     {
-      service: async () => 'protected',
+      service: installed('protected'),
       folders: async () => [{ id: '1', label: 'Reports', path: '/r', write: false }],
       settings: async () => [
         { key: 'browser.allow_lan', value: 'false' },
@@ -311,7 +314,7 @@ test('settings are saved as the node takes them, and ask for a restart while it 
   await waitFor(() => expect(setSetting).toHaveBeenCalledWith('browser.allow_lan', 'true'))
   type('Largest file, in MB', 'many')
   fireEvent.click(await button('Save Largest file, in MB'))
-  expect(await screen.findByText('Write a number above 0.')).toBeTruthy()
+  expect(await screen.findByText('Write a number above 0, with no separator for thousands.')).toBeTruthy()
   type('Largest file, in MB', '5')
   fireEvent.click(await button('Save Largest file, in MB'))
   await waitFor(() => expect(setSetting).toHaveBeenLastCalledWith('files.max_upload', String(5 * 1024 * 1024)))
@@ -331,7 +334,7 @@ test('checks put what needs attention first, each with how to fix it', async () 
       ok: false,
       checks: [
         { id: 'platform', status: 'ok', what: 'the system', note: '', fix: 'never shown' },
-        { id: 'privileges', status: 'failed', what: 'no administrator rights', note: 'sudo', fix: 'remove the rule' },
+        { id: 'some-new-check', status: 'failed', what: 'a new check', note: 'sudo', fix: 'remove the rule' },
       ],
     }),
   })
@@ -364,4 +367,321 @@ test('it speaks Brazilian Portuguese when the system does, shared words included
   expect(document.documentElement.lang).toBe('pt-BR')
   fireEvent.click(await button('Parar'))
   expect(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancelar' })).toBeTruthy()
+})
+
+const offered = (server: string, offer: number): Partial<Overview> => ({
+  paired: false,
+  client: 'stopped',
+  activity: null,
+  pending: server,
+  offer,
+})
+const poll = () => act(() => vi.advanceTimersByTimeAsync(1600))
+
+test.each([
+  ['https://evil.example', 'not to https://first.example'],
+  ['https://first.example', 'to https://first.example too'],
+])(
+  'an offer that changes to %s while it is shown can’t be accepted by the press that was coming',
+  async (next, says) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let view = offered('https://first.example', 1)
+    const acceptPairing = vi.fn(async () => 'amber river stone')
+    show({ overview: async () => overview(view), acceptPairing })
+    const connect = await button('Connect')
+    connect.focus()
+    view = offered(next, 2)
+    await poll()
+    expect(screen.getByText('The request changed')).toBeTruthy()
+    expect(document.body.textContent).toContain(says)
+    const now = screen.getByRole('button', { name: 'Connect' })
+    expect(now).not.toBe(connect)
+    expect(now).toHaveProperty('disabled', true)
+    expect(document.activeElement?.textContent).toContain('The request changed')
+    expect(document.activeElement?.tagName).toBe('DIV')
+    fireEvent.click(connect)
+    fireEvent.click(now)
+    expect(acceptPairing).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: `I opened this link myself and I trust ${next}` }))
+    view = offered('https://third.example', 3)
+    await poll()
+    expect(screen.getByRole('button', { name: 'Connect' })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('checkbox')).toHaveProperty('checked', false)
+    fireEvent.click(screen.getByRole('checkbox', { name: /trust https:\/\/third.example/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(acceptPairing).toHaveBeenCalledExactlyOnceWith(3)
+    await act(async () => {})
+  },
+)
+
+test('a link that comes while the person types elsewhere doesn’t take the focus', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let view = offered('https://first.example', 1)
+  show({ overview: async () => overview(view) })
+  await button('Connect')
+  const tab = screen.getByRole('tab', { name: 'Status' })
+  tab.focus()
+  view = offered('https://other.example', 2)
+  await poll()
+  expect(screen.getByText('The request changed')).toBeTruthy()
+  expect(document.activeElement).toBe(tab)
+})
+
+test('an accepted offer says it is connecting until the server answers, with no form', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let view = offered('https://first.example', 1)
+  let refuse: (error: Error) => void = () => {}
+  const acceptPairing = vi.fn(() => {
+    view = { ...view, pending: '' }
+    return new Promise<string>((_, reject) => (refuse = reject))
+  })
+  show({ overview: async () => overview(view), acceptPairing })
+  fireEvent.click(await button('Connect'))
+  await poll()
+  expect(document.body.textContent).toContain('Connecting to https://first.example…')
+  expect(screen.queryByRole('button', { name: 'Pair' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull()
+  view = offered('https://evil.example', 2)
+  await poll()
+  expect(document.body.textContent).not.toContain('evil.example')
+  await act(async () => refuse(new Error('the server refused the code')))
+  expect(document.body.textContent).toContain('the server refused the code')
+  expect(screen.getByRole('button', { name: 'Connect' })).toHaveProperty('disabled', true)
+})
+
+test('until the app knows whether a service runs here, nothing can be paired, started or switched', async () => {
+  const parts: Partial<Bridge> = {
+    folders: async () => [{ id: '1', label: 'Reports', path: '/r', write: false }],
+    terminal: async () => true,
+  }
+  for (const service of [() => new Promise<never>(() => {}), () => Promise.reject(new Error('service_unknown'))]) {
+    const shown = seeing({ paired: false, client: 'stopped', activity: null }, { ...parts, service })
+    await screen.findByText(/whether taskto.ai already runs here/)
+    expect(screen.queryByRole('button', { name: 'Pair' })).toBeNull()
+    await openTab('Access')
+    expect(await screen.findByText('Reports')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Share folder' })).toBeNull()
+    expect(await screen.findByRole('switch', { name: /open a terminal/ })).toHaveProperty('disabled', true)
+    shown.unmount()
+  }
+  seeing({ client: 'stopped', activity: null }, { service: () => Promise.reject(new Error('service_unknown')) })
+  await screen.findByText(/once the app knows/)
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
+  cleanup()
+  seeing(offered('https://a.example', 1), { service: () => Promise.reject(new Error('service_unknown')) })
+  await screen.findByText(/You can answer once the app knows/)
+  expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull()
+})
+
+test('an answer about the service makes the panel read it again', async () => {
+  let state: Service = 'none'
+  const start = vi.fn(async () => {
+    state = 'protected'
+    throw new Error('service_protected')
+  })
+  seeing({ client: 'stopped', activity: null }, { service: async () => ({ state, active: true }), start })
+  fireEvent.click(await button('Start'))
+  expect(await screen.findByText('This computer has the protected install')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
+})
+
+test('a move that was cut off is shown, and can be finished', async () => {
+  let state: Service = 'user'
+  const moveFromService = vi.fn(async () => {
+    state = 'none'
+  })
+  seeing({ client: 'stopped', activity: null }, { service: async () => ({ state, active: false }), moveFromService })
+  expect(await screen.findByText('The move to this app isn’t finished')).toBeTruthy()
+  fireEvent.click(await button('Finish the move'))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Finish the move' }))
+  expect(await screen.findByText(/Moved to this app/)).toBeTruthy()
+  expect(moveFromService).toHaveBeenCalledOnce()
+})
+
+test.each(['service', 'folders', 'terminal', 'settings', 'signIns'] as const)(
+  'when %s can’t be read, the other parts are still shown',
+  async (broken) => {
+    const parts: Partial<Bridge> = {
+      service: installed('none'),
+      folders: async () => [{ id: '1', label: 'Reports', path: '/r', write: false }],
+      terminal: async () => true,
+      settings: async () => [{ key: 'cli.workdir', value: '/w' }],
+      signIns: async () => [{ cli: 'codex', installed: true, state: 'signed_in' }],
+    }
+    show({ ...parts, [broken]: () => Promise.reject(new Error('it broke')) })
+    await openTab('Access')
+    await screen.findByRole('button', { name: 'Try again' })
+    const seen = {
+      folders: () => screen.queryByText('Reports'),
+      terminal: () => screen.queryByRole('switch', { name: /open a terminal/ }),
+      settings: () => screen.queryByLabelText('Working folder'),
+      signIns: () => screen.queryByText('Signed in'),
+    }
+    await waitFor(() => {
+      for (const [part, found] of Object.entries(seen)) expect(found() !== null, part).toBe(part !== broken)
+    })
+  },
+)
+
+function held() {
+  let done = () => {}
+  const saved = vi.fn(() => new Promise<void>((resolve) => (done = resolve)))
+  return { saved, finish: () => act(async () => done()) }
+}
+
+test('what is typed while a save runs is kept', async () => {
+  const setting = held()
+  const folder = held()
+  show({
+    settings: async () => [{ key: 'cli.workdir', value: '/old' }],
+    setSetting: setting.saved,
+    addFolder: folder.saved,
+  })
+  await openTab('Access')
+  await screen.findByLabelText('Working folder')
+  type('Working folder', '/one')
+  fireEvent.click(await button('Save Working folder'))
+  type('Working folder', '/one/two')
+  await setting.finish()
+  expect(screen.getByLabelText('Working folder')).toHaveProperty('value', '/one/two')
+  type('Folder to share', '/a')
+  fireEvent.click(await button('Share folder'))
+  type('Folder to share', '/b')
+  await folder.finish()
+  expect(screen.getByLabelText(/Folder to share/)).toHaveProperty('value', '/b')
+})
+
+test('a code typed while the one before is tried is kept', async () => {
+  let answer: (phrase: string) => void = () => {}
+  const pair = () => new Promise<string>((resolve) => (answer = resolve))
+  seeing({ paired: false, client: 'stopped', activity: null }, { pair })
+  await button('Pair')
+  type('Pairing code', 'FIRST')
+  fireEvent.submit((await button('Pair')).closest('form') as HTMLFormElement)
+  type('Pairing code', 'SECOND')
+  await act(async () => answer('amber river stone'))
+  expect(screen.getByLabelText(/Pairing code/)).toHaveProperty('value', 'SECOND')
+})
+
+test('a switch that was saved stays as saved when it can’t be read again', async () => {
+  const again = () => Promise.reject(new Error('it broke'))
+  show({
+    terminal: vi.fn<Bridge['terminal']>().mockResolvedValueOnce(false).mockImplementation(again),
+    settings: vi
+      .fn<Bridge['settings']>()
+      .mockResolvedValueOnce([{ key: 'browser.allow_lan', value: 'false' }])
+      .mockImplementation(again),
+  })
+  await openTab('Access')
+  for (const name of [/open a terminal/, /private network/]) {
+    fireEvent.click(await screen.findByRole('switch', { name }))
+    await screen.findAllByText('it broke')
+    await act(async () => {})
+    expect(screen.getByRole('switch', { name })).toHaveProperty('checked', true)
+  }
+})
+
+test.each([
+  ['en', '2.5', '1.5', String(1.5 * 1024 * 1024), '1,024'],
+  ['en', '2.5', '1,5', String(1.5 * 1024 * 1024), '1,024'],
+  ['pt-BR', '2,5', '1,5', String(1.5 * 1024 * 1024), '1.024'],
+  ['pt-BR', '2,5', '1.5', String(1.5 * 1024 * 1024), '1.024'],
+])('in %s a size reads %s, takes %s, and refuses thousands', async (user, shown, typed, bytes, thousands) => {
+  await act(() => setPreferences({ user }))
+  const setSetting = vi.fn(async () => {})
+  show({ settings: async () => [{ key: 'files.max_upload', value: String(2.5 * 1024 * 1024) }], setSetting })
+  fireEvent.click((await screen.findAllByRole('tab'))[1])
+  const field = await screen.findByLabelText(/em MB|in MB/, { selector: 'input' })
+  expect(field).toHaveProperty('value', shown)
+  const form = field.closest('form') as HTMLFormElement
+  fireEvent.change(field, { target: { value: thousands } })
+  fireEvent.submit(form)
+  expect(setSetting).not.toHaveBeenCalled()
+  fireEvent.change(field, { target: { value: typed } })
+  fireEvent.submit(form)
+  await waitFor(() => expect(setSetting).toHaveBeenCalledWith('files.max_upload', bytes))
+})
+
+test('the request to restart goes away when the person stops and starts it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let view: Partial<Overview> = {}
+  show({ overview: async () => overview(view), settings: async () => [{ key: 'browser.allow_lan', value: 'false' }] })
+  await openTab('Access')
+  fireEvent.click(await screen.findByRole('switch', { name: /private network/ }))
+  await button('Restart')
+  view = { client: 'stopped', activity: null }
+  await poll()
+  view = {}
+  await poll()
+  expect(screen.getByText('Connected')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Restart' })).toBeNull()
+})
+
+test('Quit is there whatever else fails, and the tray is asked about once at a time', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const broken = show({
+    overview: () => Promise.reject(new Error('gone')),
+    hasTray: () => Promise.reject(new Error('gone')),
+  })
+  expect(await button('Quit')).toBeTruthy()
+  broken.unmount()
+  let answer: (tray: boolean) => void = () => {}
+  const hasTray = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)))
+  show({ hasTray })
+  expect(await button('Quit')).toBeTruthy()
+  await poll()
+  await poll()
+  expect(hasTray).toHaveBeenCalledOnce()
+  await act(async () => answer(false))
+  expect(screen.getByText(/closing this window quits the app/)).toBeTruthy()
+  await poll()
+  expect(hasTray).toHaveBeenCalledTimes(2)
+})
+
+test('the phrase is shown even when the connection failed right after pairing', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let view: Partial<Overview> = { paired: false, client: 'stopped', activity: null }
+  const pair = async () => {
+    view = { client: 'failed', tunnel: '', activity: null, problem: 'no network' }
+    return 'amber river stone'
+  }
+  show({ overview: async () => overview(view), pair })
+  fireEvent.submit((await button('Pair')).closest('form') as HTMLFormElement)
+  expect(await screen.findByText('amber river stone')).toBeTruthy()
+  await poll()
+  expect(screen.getByText('no network')).toBeTruthy()
+  expect(screen.getByText('amber river stone')).toBeTruthy()
+})
+
+test.each([
+  ['running', 'client_failed', 'Look at the log'],
+  ['running', 'not_saved', 'couldn’t be saved'],
+  ['failed', 'client_failed', 'Look at the log'],
+  ['failed', 'no network', 'no network'],
+] as const)('with the client %s, the problem %s is explained', async (client, problem, says) => {
+  seeing({ client, problem })
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(says))
+  expect(screen.getByRole('alert').textContent).not.toContain('_')
+})
+
+test('a known check has its name and fix in Portuguese, and keeps the node’s own note', async () => {
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  show({
+    checks: async () => ({
+      ok: false,
+      checks: [
+        { id: 'privileges', status: 'failed', what: 'this account is not root', note: 'a note', fix: 'use another' },
+        { id: 'service', status: 'needs-root', what: 'the service', note: '', fix: '' },
+      ],
+    }),
+  })
+  fireEvent.click((await screen.findAllByRole('tab'))[2])
+  fireEvent.click(await button('Executar verificações'))
+  const list = (await screen.findByRole('list', { name: 'Verificações' })).textContent
+  expect(list).toContain('O nó roda sem direitos de administrador')
+  expect(list).toContain('Use uma conta que não seja root')
+  expect(list).toContain('a note')
+  expect(list).toContain('Precisa de')
+  expect(list).not.toMatch(/this account|use another|the service/)
 })

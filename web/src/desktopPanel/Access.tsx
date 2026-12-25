@@ -25,8 +25,8 @@ export function Folders({ bridge, readOnly }: { bridge: Bridge; readOnly: boolea
     e.preventDefault()
     const added = await act.run(() => bridge.addFolder(path.trim(), write))
     if (!added) return
-    setPath('')
-    setWrite(false)
+    setPath((now) => (now === path ? '' : now))
+    setWrite((now) => (now === write ? false : now))
     await folders.reload()
   }
   const remove = async (folder: Folder) => {
@@ -37,6 +37,7 @@ export function Folders({ bridge, readOnly }: { bridge: Bridge; readOnly: boolea
       tone: 'danger',
     })
     if (!yes || !(await act.run(() => bridge.removeFolder(folder.id)))) return
+    if (folders.data) folders.put(folders.data.filter((kept) => kept.id !== folder.id))
     await folders.reload()
     title.current?.focus()
   }
@@ -152,7 +153,7 @@ export function Terminal({ bridge, readOnly }: { bridge: Bridge; readOnly: boole
   const change = async (on: boolean) => {
     if (act.busy) return
     setWanted(on)
-    await act.run(() => bridge.setTerminal(on))
+    if (await act.run(() => bridge.setTerminal(on))) terminal.put(on)
     await terminal.reload()
     setWanted(null)
   }

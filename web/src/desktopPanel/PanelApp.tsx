@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMounted } from '../mounted'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Tabs, tabPanelProps } from '../ui/Tabs'
 import { Folders, SignIns, Terminal } from './Access'
-import type { Bridge, Overview, Service } from './bridge'
+import { type Bridge, type Overview, watchingTheService } from './bridge'
 import { Checks, Log } from './Checks'
-import { Connection, stateOf, Work } from './Connection'
+import { type Connecting, Connection, type ServiceView, stateOf, Work } from './Connection'
 import { usePanelT } from './i18n'
 import { ActionError, Loaded, useAct, useReply } from './parts'
 import { Settings } from './Settings'
@@ -54,25 +56,27 @@ function useOverview(bridge: Bridge) {
 
 function useTray(bridge: Bridge, view: Overview | null) {
   const [tray, setTray] = useState<boolean | null>(null)
+  const asking = useRef(false)
+  const mounted = useMounted()
   useEffect(() => {
-    if (!view) return
-    let current = true
-    const tell = (found: boolean | null) => current && setTray(found)
-    bridge.hasTray().then(tell, () => tell(null))
-    return () => {
-      current = false
+    if (!view || asking.current) return
+    asking.current = true
+    const tell = (found: boolean | null) => {
+      asking.current = false
+      if (mounted.current) setTray(found)
     }
-  }, [bridge, view])
+    bridge.hasTray().then(tell, () => tell(null))
+  }, [bridge, view, mounted])
   return tray
 }
 
-function Quit({ bridge, tray }: { bridge: Bridge; tray: boolean }) {
+function Quit({ bridge, tray }: { bridge: Bridge; tray: boolean | null }) {
   const t = usePanelT()
   const act = useAct()
   return (
     <footer className="desktop-panel-quit">
       <ActionError error={act.error} />
-      {!tray && <p className="desktop-panel-text">{t('panel.quit.noTray')}</p>}
+      {tray === false && <p className="desktop-panel-text">{t('panel.quit.noTray')}</p>}
       <Button loading={act.busy} onClick={() => act.run(bridge.quit)}>
         {t('panel.quit.quit')}
       </Button>
@@ -80,65 +84,115 @@ function Quit({ bridge, tray }: { bridge: Bridge; tray: boolean }) {
   )
 }
 
+function useHeldOffer(view: Overview, connecting: boolean) {
+  const [first, setFirst] = useState<{ offer: number; server: string } | null>(null)
+  const [reviewed, setReviewed] = useState<number | null>(null)
+  const pending = view.pending !== ''
+  if (pending && first === null) setFirst({ offer: view.offer, server: view.pending })
+  if (!pending && first !== null && !connecting) {
+    setFirst(null)
+    setReviewed(null)
+  }
+  const replaced = pending && first !== null && first.offer !== view.offer
+  return {
+    first,
+    replaced,
+    reviewed: !replaced || reviewed === view.offer,
+    review: (done: boolean) => setReviewed(done ? view.offer : null),
+  }
+}
+
 function Offer({
   bridge,
   view,
   service,
+  connecting,
+  onConnecting,
   onPaired,
   refresh,
 }: {
   bridge: Bridge
   view: Overview
-  service: Service
+  service: ServiceView
+  connecting: Connecting | null
+  onConnecting: (connecting: Connecting | null) => void
   onPaired: (phrase: string) => void
   refresh: () => Promise<void>
 }) {
   const t = usePanelT()
   const accepting = useAct()
   const dismissing = useAct()
-  const shown = view.pending !== ''
-  if (!shown && accepting.error === null) return null
-  const offer = view.offer
+  const { first, replaced, reviewed, review } = useHeldOffer(view, connecting !== null)
+  const box = useRef<HTMLDivElement>(null)
+  const { offer, pending } = view
+  useEffect(() => {
+    const at = document.activeElement
+    if (replaced && offer && (at === document.body || box.current?.contains(at))) box.current?.focus()
+  }, [replaced, offer])
+  if (connecting !== null)
+    return (
+      <Notice>{t.rich('panel.offer.connecting', { server: <strong key="server">{connecting.server}</strong> })}</Notice>
+    )
   const accept = async () => {
+    onConnecting({ server: pending, link: true })
     await accepting.run(async () => onPaired(await bridge.acceptPairing(offer)))
     await refresh()
+    onConnecting(null)
   }
   const dismiss = async () => {
     await dismissing.run(() => bridge.dismissPairing(offer))
     await refresh()
   }
-  const server = <strong key="server">{view.pending}</strong>
+  const server = <strong key="server">{pending}</strong>
   const open = !view.paired && service === 'none'
+  const changed = open && replaced
+  const about = () => {
+    if (view.paired)
+      return t.rich('panel.offer.paired', { server, current: <strong key="current">{view.server}</strong> })
+    if (!open)
+      return t.rich(service === 'user' || service === 'protected' ? 'panel.offer.readOnly' : 'panel.offer.unsure', {
+        server,
+      })
+    if (!changed) return t.rich('panel.offer.from', { server })
+    if (first?.server === pending) return t.rich('panel.offer.changedAgain', { server })
+    return t.rich('panel.offer.changed', { server, before: <strong key="before">{first?.server}</strong> })
+  }
+  const title = view.paired ? 'panel.offer.pairedTitle' : changed ? 'panel.offer.changedTitle' : 'panel.offer.title'
   return (
     <>
       <ActionError error={accepting.error} onClose={accepting.clear} />
       <ActionError error={dismissing.error} />
-      {shown && (
-        <Notice
-          tone="warning"
-          title={t(view.paired ? 'panel.offer.pairedTitle' : 'panel.offer.title')}
-          action={
-            <span className="desktop-panel-actions">
-              {open && (
-                <Button variant="primary" loading={accepting.busy} onClick={accept}>
-                  {t('panel.offer.accept')}
+      {pending !== '' && (
+        <div ref={box} tabIndex={-1} className="desktop-panel-focus">
+          <Notice
+            tone={changed ? 'danger' : 'warning'}
+            title={t(title)}
+            action={
+              <span className="desktop-panel-actions">
+                {open && (
+                  <Button key={`connect ${offer}`} variant="primary" disabled={!reviewed} onClick={accept}>
+                    {t('panel.offer.accept')}
+                  </Button>
+                )}
+                <Button key={`dismiss ${offer}`} loading={dismissing.busy} onClick={dismiss}>
+                  {t('panel.offer.dismiss')}
                 </Button>
-              )}
-              <Button loading={dismissing.busy} disabled={accepting.busy} onClick={dismiss}>
-                {t('panel.offer.dismiss')}
-              </Button>
-            </span>
-          }
-        >
-          <p className="desktop-panel-text">
-            {open
-              ? t.rich('panel.offer.from', { server })
-              : view.paired
-                ? t.rich('panel.offer.paired', { server, current: <strong key="current">{view.server}</strong> })
-                : t.rich('panel.offer.readOnly', { server })}
-          </p>
-          {open && <p className="desktop-panel-text">{t('panel.offer.warning')}</p>}
-        </Notice>
+              </span>
+            }
+          >
+            <p className="desktop-panel-text">{about()}</p>
+            {open && <p className="desktop-panel-text">{t('panel.offer.warning')}</p>}
+            {changed && (
+              <Checkbox
+                key={offer}
+                className="desktop-panel-review"
+                label={t('panel.offer.review', { server: pending })}
+                checked={reviewed}
+                onChange={(e) => review(e.target.checked)}
+              />
+            )}
+          </Notice>
+        </div>
       )}
     </>
   )
@@ -171,17 +225,20 @@ function Phrase({ phrase, onClose }: { phrase: string; onClose: () => void }) {
 function ServiceNotice({
   bridge,
   service,
+  unfinished,
   moved,
   onMoved,
 }: {
   bridge: Bridge
-  service: Service
+  service: ServiceView
+  unfinished: boolean
   moved: boolean
   onMoved: () => Promise<void>
 }) {
   const t = usePanelT()
   const act = useAct()
   const [dialog, confirm] = useConfirm()
+  const label = t(unfinished ? 'panel.service.finish' : 'panel.service.move')
   const move = async () => {
     const yes = await confirm({
       title: t('panel.service.confirmTitle'),
@@ -191,7 +248,7 @@ function ServiceNotice({
           <p className="desktop-panel-text">{t('panel.service.confirmRunning')}</p>
         </div>
       ),
-      confirmLabel: t('panel.service.move'),
+      confirmLabel: label,
     })
     if (yes && (await act.run(bridge.moveFromService))) await onMoved()
   }
@@ -201,14 +258,15 @@ function ServiceNotice({
       <ActionError error={act.error} />
       {service === 'user' && (
         <Notice
-          title={t('panel.service.title')}
+          tone={unfinished ? 'warning' : 'info'}
+          title={t(unfinished ? 'panel.service.unfinishedTitle' : 'panel.service.title')}
           action={
             <Button variant="primary" loading={act.busy} onClick={move}>
-              {t('panel.service.move')}
+              {label}
             </Button>
           }
         >
-          {t('panel.service.text')}
+          {t(unfinished ? 'panel.service.unfinishedText' : 'panel.service.text')}
         </Notice>
       )}
       {service === 'protected' && (
@@ -219,12 +277,15 @@ function ServiceNotice({
   )
 }
 
-export function PanelApp({ bridge }: { bridge: Bridge }) {
+export function PanelApp({ bridge: app }: { bridge: Bridge }) {
   const t = usePanelT()
+  const found = useReply(app.service)
+  const readService = found.reload
+  const bridge = useMemo(() => watchingTheService(app, readService), [app, readService])
   const { view, error, refresh } = useOverview(bridge)
   const tray = useTray(bridge, view)
-  const found = useReply(bridge.service)
-  const service = found.data ?? 'none'
+  const service: ServiceView = found.error !== null ? 'unknown' : (found.data?.state ?? 'loading')
+  const [connecting, setConnecting] = useState<Connecting | null>(null)
   const opening = useAct()
   const [tab, setTab] = useState<Tab>('status')
   const [visited, setVisited] = useState<ReadonlySet<Tab>>(new Set<Tab>(['status']))
@@ -246,7 +307,7 @@ export function PanelApp({ bridge }: { bridge: Bridge }) {
     setTab(next)
     setVisited((seen) => new Set([...seen, next]))
   }
-  const readOnly = service === 'protected'
+  const readOnly = service !== 'none' && service !== 'user'
   const state = view && stateOf(view, service)
   const settling = view !== null && (view.pending !== '' || !view.paired || service === 'user')
   const panel = (id: Tab) => ({ ...tabPanelProps('panel', id), className: 'desktop-panel-body', hidden: tab !== id })
@@ -297,10 +358,21 @@ export function PanelApp({ bridge }: { bridge: Bridge }) {
           </Notice>
         )}
         {phrase && <Phrase phrase={phrase} onClose={() => setPhrase('')} />}
-        {view && <Offer bridge={bridge} view={view} service={service} onPaired={setPhrase} refresh={refresh} />}
+        {view && (
+          <Offer
+            bridge={bridge}
+            view={view}
+            service={service}
+            connecting={connecting}
+            onConnecting={setConnecting}
+            onPaired={setPhrase}
+            refresh={refresh}
+          />
+        )}
         <ServiceNotice
           bridge={bridge}
           service={service}
+          unfinished={found.data?.active === false}
           moved={moved}
           onMoved={async () => {
             setMoved(true)
@@ -320,8 +392,18 @@ export function PanelApp({ bridge }: { bridge: Bridge }) {
               items={TABS.map((id) => ({ id, label: t(`panel.tabs.${id}`) }))}
             />
             <div {...panel('status')}>
-              <Connection bridge={bridge} view={now} service={service} onPaired={setPhrase} refresh={refresh} />
-              {service === 'none' && now.paired && <Work bridge={bridge} view={now} refresh={refresh} />}
+              <Connection
+                bridge={bridge}
+                view={now}
+                service={service}
+                connecting={connecting}
+                onConnecting={setConnecting}
+                onPaired={setPhrase}
+                refresh={refresh}
+              />
+              {service !== 'user' && service !== 'protected' && now.paired && (
+                <Work bridge={bridge} view={now} refresh={refresh} />
+              )}
             </div>
             <div {...panel('access')}>
               {visited.has('access') && (
@@ -340,7 +422,7 @@ export function PanelApp({ bridge }: { bridge: Bridge }) {
           </>
         )}
       </Loaded>
-      {tray !== null && <Quit bridge={bridge} tray={tray} />}
+      <Quit bridge={bridge} tray={tray} />
     </Page>
   )
 }

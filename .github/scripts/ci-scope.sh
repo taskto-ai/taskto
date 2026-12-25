@@ -59,7 +59,7 @@ while IFS= read -r path; do
       server
       web=true
       ;;
-    web/src/api.gen.ts | web/src/api.ts | web/src/settings/serverSettings.gen.ts | web/src/i18n/locales/*)
+    web/src/api.gen.ts | web/src/api.ts | web/src/settings/serverSettings.gen.ts | web/src/i18n/locales/* | web/src/desktopPanel/locales/*)
       go=true
       web=true
       e2e=true

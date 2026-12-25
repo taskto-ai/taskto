@@ -11,7 +11,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import type { Bridge, Overview, RunningItem, Service } from './bridge'
 import { usePanelT } from './i18n'
-import { ActionError, Section, useAct } from './parts'
+import { ActionError, errorText, Section, useAct } from './parts'
 
 const TUNNELS = {
   connected: 'success',
@@ -25,6 +25,11 @@ const TUNNELS = {
 } as const
 
 type Tunnel = keyof typeof TUNNELS
+export type ServiceView = Service | 'loading' | 'unknown'
+export interface Connecting {
+  server: string
+  link: boolean
+}
 export type StateWord =
   | Tunnel
   | 'outside'
@@ -34,14 +39,16 @@ export type StateWord =
   | 'failed'
   | 'starting'
   | 'unpaired'
+  | 'loading'
   | 'unknown'
 
 const HELP = ['no_workspaces', 'revoked', 'record_unusable', 'account_disabled', 'protocol'] as const
 const NEEDS_UNPAIR: readonly StateWord[] = ['revoked', 'record_unusable']
 const UNPAIR_COMMAND = 'taskto node unpair'
 
-export function stateOf(view: Overview, service: Service): { word: StateWord; tone: BadgeTone } {
-  if (service !== 'none') return { word: 'outside', tone: 'neutral' }
+export function stateOf(view: Overview, service: ServiceView): { word: StateWord; tone: BadgeTone } {
+  if (service === 'user' || service === 'protected') return { word: 'outside', tone: 'neutral' }
+  if (service !== 'none' && view.client === 'stopped') return { word: service, tone: 'neutral' }
   if (view.client === 'failed') return { word: 'failed', tone: 'danger' }
   if (view.client === 'stopping') return { word: 'stopping', tone: 'neutral' }
   if (view.client === 'stopped') return { word: view.paired ? 'stopped' : 'unpaired', tone: 'neutral' }
@@ -73,29 +80,36 @@ function PairForm({
   bridge,
   server,
   onPaired,
+  onConnecting,
   refresh,
 }: {
   act: ReturnType<typeof useAct>
   bridge: Bridge
   server: string
   onPaired: (phrase: string) => void
+  onConnecting: (connecting: Connecting | null) => void
   refresh: () => Promise<void>
 }) {
   const t = usePanelT()
   const saving = useAct()
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState<string | null>(null)
   const [address, setAddress] = useState<string | null>(null)
   const [code, setCode] = useState('')
+  const typed = (address ?? server).trim()
   const pair = async (e: FormEvent) => {
     e.preventDefault()
+    if (act.busy) return
+    onConnecting({ server: typed, link: false })
     await act.run(async () => {
-      onPaired(await bridge.pair((address ?? server).trim(), code.trim()))
-      setCode('')
+      onPaired(await bridge.pair(typed, code.trim()))
+      setCode((now) => (now === code ? '' : now))
     })
     await refresh()
+    onConnecting(null)
   }
   const save = async () => {
-    setSaved(await saving.run(() => bridge.setServer((address ?? server).trim())))
+    const done = await saving.run(() => bridge.setServer(typed))
+    setSaved(done ? typed : null)
     await refresh()
   }
   return (
@@ -104,10 +118,7 @@ function PairForm({
         <Input
           type="url"
           value={address ?? server}
-          onChange={(e) => {
-            setAddress(e.target.value)
-            setSaved(false)
-          }}
+          onChange={(e) => setAddress(e.target.value)}
           autoComplete="off"
           spellCheck={false}
         />
@@ -116,12 +127,12 @@ function PairForm({
         <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
       </Field>
       <ActionError error={saving.error} />
-      {saved && <Notice tone="success">{t('panel.connection.savedServer')}</Notice>}
+      {saved === typed && <Notice tone="success">{t('panel.connection.savedServer')}</Notice>}
       <div className="desktop-panel-actions">
         <Button type="submit" variant="primary" loading={act.busy}>
           {t('panel.connection.pair')}
         </Button>
-        <Button loading={saving.busy} disabled={(address ?? server).trim() === ''} onClick={save}>
+        <Button loading={saving.busy} disabled={typed === ''} onClick={save}>
           {t('panel.connection.saveServer')}
         </Button>
       </div>
@@ -133,12 +144,16 @@ export function Connection({
   bridge,
   view,
   service,
+  connecting,
+  onConnecting,
   onPaired,
   refresh,
 }: {
   bridge: Bridge
   view: Overview
-  service: Service
+  service: ServiceView
+  connecting: Connecting | null
+  onConnecting: (connecting: Connecting | null) => void
   onPaired: (phrase: string) => void
   refresh: () => Promise<void>
 }) {
@@ -147,6 +162,8 @@ export function Connection({
   const { word } = stateOf(view, service)
   const { dialog, mayStop, stop } = useStop(bridge, view.activity?.running.length ?? 0)
   const on = view.client === 'running' || view.client === 'stopping'
+  const unsure = service === 'loading' || service === 'unknown'
+  const idle = !view.paired && connecting === null
   const help = HELP.find((known) => known === word)
   const toggle = async () => {
     if (on && !(await mayStop(t('panel.connection.stopTitle'), t('panel.connection.stop')))) return
@@ -158,7 +175,8 @@ export function Connection({
       title={t('panel.connection.title')}
       actions={
         view.paired &&
-        service === 'none' && (
+        connecting === null &&
+        (service === 'none' || (unsure && on)) && (
           <Button icon={on ? 'stop' : 'play'} loading={act.busy || view.client === 'stopping'} onClick={toggle}>
             {t(on ? 'panel.connection.stop' : 'panel.connection.start')}
           </Button>
@@ -176,8 +194,15 @@ export function Connection({
       {view.paired && word === 'stopped' && <p className="desktop-panel-help">{t('panel.connection.stoppedHelp')}</p>}
       {word === 'failed' && (
         <Notice tone="danger" title={t('panel.connection.failedTitle')}>
-          {view.problem && <p className="desktop-panel-text desktop-panel-said">{view.problem}</p>}
+          {view.problem && (
+            <p className="desktop-panel-text desktop-panel-said">{errorText(t, new Error(view.problem))}</p>
+          )}
           <p className="desktop-panel-text">{t('panel.connection.failedText')}</p>
+        </Notice>
+      )}
+      {word !== 'failed' && view.problem && (
+        <Notice tone="danger" title={t('panel.connection.problem')}>
+          <span className="desktop-panel-said">{errorText(t, new Error(view.problem))}</span>
         </Notice>
       )}
       {help && (
@@ -187,11 +212,20 @@ export function Connection({
         </Notice>
       )}
       <ActionError error={act.error} />
-      {!view.paired && service === 'none' && view.pending !== '' && (
+      {connecting?.link && <p className="desktop-panel-text">{t('panel.connection.waiting')}</p>}
+      {unsure && !on && <p className="desktop-panel-text">{t(`panel.connection.${service}`)}</p>}
+      {idle && service === 'none' && view.pending !== '' && (
         <p className="desktop-panel-text">{t('panel.connection.answerFirst')}</p>
       )}
-      {!view.paired && service === 'none' && view.pending === '' && (
-        <PairForm act={act} bridge={bridge} server={view.server} onPaired={onPaired} refresh={refresh} />
+      {((idle && service === 'none' && view.pending === '') || connecting?.link === false) && (
+        <PairForm
+          act={act}
+          bridge={bridge}
+          server={view.server}
+          onPaired={onPaired}
+          onConnecting={onConnecting}
+          refresh={refresh}
+        />
       )}
     </Section>
   )

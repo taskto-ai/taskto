@@ -86,7 +86,12 @@ export function useReply<T>(ask: () => Promise<T>) {
       latest.current += 1
     }
   }, [reload])
-  return { data, error, loading, reload }
+  const put = useCallback((reply: T) => {
+    latest.current += 1
+    setData(reply)
+    setLoading(false)
+  }, [])
+  return { data, error, loading, reload, put }
 }
 
 export function ActionError({ error, onClose }: { error: unknown; onClose?: () => void }) {

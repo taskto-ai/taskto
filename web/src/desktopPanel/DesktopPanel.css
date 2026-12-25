@@ -93,6 +93,11 @@
     outline: none;
   }
 
+  .desktop-panel-review {
+    margin-block-start: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+
   .desktop-panel-notices:not(:has(> *)) {
     display: none;
   }

@@ -59,7 +59,11 @@ test('each method calls the one the app binds, with its arguments in order', asy
 test('replies are read in the shapes the app gives', async () => {
   await expect(answering({ on: true }).bridge.terminal()).resolves.toBe(true)
   await expect(answering(false).bridge.hasTray()).resolves.toBe(false)
-  await expect(answering({ state: 'user' }).bridge.service()).resolves.toBe('user')
+  await expect(answering({ state: 'user' }).bridge.service()).resolves.toEqual({ state: 'user', active: true })
+  await expect(answering({ state: 'user', active: false }).bridge.service()).resolves.toEqual({
+    state: 'user',
+    active: false,
+  })
   await expect(answering(null).bridge.folders()).resolves.toEqual([])
   await expect(
     answering([
