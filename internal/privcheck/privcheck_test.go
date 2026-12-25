@@ -2,9 +2,12 @@ package privcheck_test
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	osuser "os/user"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -116,6 +119,49 @@ func TestSetuidFiles(t *testing.T) {
 		if _, unreadable, _, err := privcheck.SetuidFiles(root, 0); err != nil || len(unreadable) != 1 || unreadable[0] != locked {
 			t.Errorf("unreadable = %q, %v", unreadable, err)
 		}
+	}
+}
+
+type fileWithoutInfo struct {
+	fs.DirEntry
+	err error
+}
+
+func (f fileWithoutInfo) Info() (fs.FileInfo, error) { return nil, f.err }
+
+func TestAFileWhoseInfoFailsIsAnErrorUnlessItIsGone(t *testing.T) {
+	gone := &fs.PathError{Op: "lstat", Path: "gone", Err: fs.ErrNotExist}
+	if setuid, err := privcheck.HasSetuidBit(fileWithoutInfo{err: gone}); setuid || err != nil {
+		t.Errorf("a file that is gone: %t, %v", setuid, err)
+	}
+	for _, want := range []error{fs.ErrPermission, errors.New("input/output error")} {
+		failed := &fs.PathError{Op: "lstat", Path: "file", Err: want}
+		if setuid, err := privcheck.HasSetuidBit(fileWithoutInfo{err: failed}); setuid || !errors.Is(err, want) {
+			t.Errorf("a file whose info fails with %v: %t, %v", want, setuid, err)
+		}
+	}
+}
+
+func TestSetuidFilesListsAFileItCannotStat(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory that can be listed and not searched")
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, "listed")
+	file := filepath.Join(dir, "file")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	found, unreadable, more, err := privcheck.SetuidFiles(root, 0)
+	if err != nil || len(found) != 0 || more || len(unreadable) != 1 || unreadable[0] != file {
+		t.Errorf("found %q, unreadable %q, more %t, %v; want only %s unreadable", found, unreadable, more, err, file)
 	}
 }
 
