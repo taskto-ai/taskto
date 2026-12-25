@@ -32,7 +32,7 @@ func windowsRemover(t *testing.T) (serviceRemover, *userInstaller, *installProbe
 	return serviceRemover{
 		protected: func() error { return nil },
 		entry:     i.entry,
-		open:      func() (*NodeState, error) { return openNodeStateAt(i.state.Path, i.state.owner) },
+		open:      func() (*NodeState, error) { return openNodeStateAt(i.state.root, i.state.owner) },
 		installer: func(state *NodeState) userInstaller {
 			with := i
 			with.state, with.keeper.state = state, state
