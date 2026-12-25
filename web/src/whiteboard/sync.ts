@@ -36,6 +36,7 @@ import { RECONNECT_MAX_MS, RECONNECT_MS } from './usePresence'
 export const SEND_EVERY_MS = 150
 export const BUSY_WAIT_MS = 1000
 export const ECHO_WAIT_MS = 10_000
+const MAX_OPS = 500
 const BATCH_OPS = 400
 const BATCH_BYTES = 200 << 10
 const CHARGED_BYTES = 16 << 10
@@ -76,6 +77,7 @@ type InFlight = {
   heard: number | null
   counted: boolean
   over: boolean
+  until: number | null
 }
 
 export const EMPTY_STATE: BoardState = {
@@ -198,11 +200,8 @@ export class BoardSync {
 
   leave() {
     if (!this.canSend()) return
-    this.pull()
-    const ops = this.pending()
-    if (ops.length && sizeOf(ops) < KEEPALIVE_BYTES) {
-      whiteboardOps(this.options.opsUrl, ops, { keepalive: true }).catch(() => undefined)
-    }
+    const ops = this.last()
+    if (ops) whiteboardOps(this.options.opsUrl, ops, { keepalive: true }).catch(() => undefined)
   }
 
   unsaved(): boolean {
@@ -266,10 +265,25 @@ export class BoardSync {
     return !this.stopped && this.editor !== null && this.mayWrite() && this.state.status === 'live'
   }
 
-  private pending(): WhiteboardOp[] {
+  private pending(server = this.server): WhiteboardOp[] {
     if (!this.editor) return []
     const { elements, view, unfinished } = this.editor.read()
-    return diff(this.server, elements, view, unfinished, this.marks)
+    return diff(server, elements, view, unfinished, server === this.server ? this.marks : undefined)
+  }
+
+  private last(): WhiteboardOp[] | undefined {
+    const sending = this.sending()
+    const flight = this.inFlight
+    this.base = applyOps(this.base, seenIn(sending, this.server))
+    this.inFlight = null
+    this.pull()
+    this.inFlight = flight
+    const unlanded = this.pending()
+    const landed = sending.length ? this.pending(applyOps(this.server, sending)) : []
+    const said = new Set(unlanded.map((op) => JSON.stringify(op)))
+    const both = [...unlanded, ...landed.filter((op) => !said.has(JSON.stringify(op)))]
+    const fits = (ops: WhiteboardOp[]) => ops.length > 0 && ops.length <= MAX_OPS && sizeOf(ops) < KEEPALIVE_BYTES
+    return [both, unlanded, landed].find(fits)
   }
 
   private next() {
@@ -335,7 +349,7 @@ export class BoardSync {
       this.rest()
       return
     }
-    const flight: InFlight = { ops, seq: null, heard: null, counted: false, over: false }
+    const flight: InFlight = { ops, seq: null, heard: null, counted: false, over: false, until: null }
     this.inFlight = flight
     this.notBefore = Date.now() + Math.max(SEND_EVERY_MS, (written.length / CHARGED_BYTES) * 100)
     whiteboardOps(this.options.opsUrl, ops).then(
@@ -357,10 +371,11 @@ export class BoardSync {
 
   private waitFor(flight: InFlight) {
     clearTimeout(this.echo)
+    flight.until ??= Date.now() + ECHO_WAIT_MS
     this.echo = setTimeout(() => {
       flight.over = true
-      if (this.state.status === 'live') this.read()
-    }, ECHO_WAIT_MS)
+      if (this.state.status === 'live' && !this.reading) this.read()
+    }, flight.until - Date.now())
   }
 
   private settle() {
@@ -426,7 +441,6 @@ export class BoardSync {
 
   private read() {
     if (this.stopped) return
-    clearTimeout(this.echo)
     const id = ++this.reads
     this.reading = id
     whiteboardSnapshot(this.options.snapshotUrl).then(
@@ -469,7 +483,10 @@ export class BoardSync {
   private landed(flight: InFlight): boolean {
     const seq = flight.seq ?? flight.heard
     if (seq !== null) return this.seq >= seq
-    return flight.ops.some((op) => op.op === 'add' && this.server.elements.has(String(op.element.id)))
+    return flight.ops.some((op) => {
+      const have = op.op === 'add' && this.server.elements.get(String(op.element.id))
+      return have && have.versionNonce === op.element.versionNonce
+    })
   }
 
   private relay(server: Board, seq: number) {
@@ -483,7 +500,7 @@ export class BoardSync {
     const landed = this.landed(flight)
     if (!flight.over && !(landed && flight.seq !== null)) {
       this.pull()
-      if (flight.seq !== null || this.state.status !== 'live') this.waitFor(flight)
+      this.waitFor(flight)
       return
     }
     clearTimeout(this.echo)

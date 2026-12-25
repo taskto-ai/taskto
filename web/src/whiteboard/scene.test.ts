@@ -254,6 +254,15 @@ describe('what the canvas last agreed on with the server', () => {
     expect(next.elements.get('2')).toBe(server.elements.get('2'))
   })
 
+  test('keeps where a line was while its points are changed here', () => {
+    const line = (more: Props) => element('1', { type: 'line', points: [[0, 0]], ...more })
+    const base = board(line({}))
+    const server = applyOps(base, [update('1', { x: 9 })])
+    const next = catchUp(base, server, [], local(line({ points: [[5, 5]] })), white)
+    expect(next.elements.get('1')).toMatchObject({ x: 0 })
+    expect(rebase(next, server, local(line({})))).toEqual([{ id: '1', set: { x: 9 } }])
+  })
+
   test('keeps an element whose removal is on its way as it was', () => {
     const base = board(element('1'))
     const server = applyOps(base, [update('1', { x: 9 })])

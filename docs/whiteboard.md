@@ -113,11 +113,13 @@ operation, and only that one is undone, with a notice.
 
 A batch counts as part of the board from the moment it is sent, not from when its echo arrives on the
 stream. So what a person undoes or redoes while a save is being answered is a new change on top of it,
-and the late echo doesn't bring back or take away anything. That holds when the stream has to be read
-again while the save is still on its way: the page waits up to ten seconds more for its answer or
-its echo. After that, or when the connection was lost before the answer came, the page reads the
-board again and takes as saved what it finds there; if the batch arrives later still, it is
-an ordinary change, and something undone meanwhile can come back.
+sent once that save is settled, and the late echo doesn't bring back or take away anything.
+
+That holds when the board has to be read again while the save is still unanswered, after the stream was
+lost or reconnected by itself. From the first such reading the page waits ten seconds at most for the answer or
+the echo; more readings don't make it longer. Then, or as soon as the request fails, it reads the board
+again, takes as saved what it finds there, and sends the rest again. If the first save arrives later still,
+it is an ordinary change: something undone meanwhile can come back.
 
 A line drawn by hand has its points rounded to a thousandth, and one of more than 20,000 points
 becomes several strokes in one group, each starting where the one before ended. It is one step of undo, and if it was selected, all its pieces are.
@@ -144,6 +146,22 @@ stream open until the server has everything, for at most ten minutes.
 What can still be lost, by the rule above: when two people type in one text at the same moment, the
 later text stays, whole; and an element someone deletes is gone even if another person was changing
 it.
+
+### Leaving the page
+
+When the page itself is left while the board is connected, it sends what isn't saved in one last request that outlives it. A save
+may still be on its way then, and nobody will hear whether it arrived, so the request holds what the person sees
+at the end, as compared with the board both with that save and without it. An operation that turns out
+to be a repeat does nothing: adding an element that is there, and changing or deleting one that isn't,
+have no effect. Three cases remain:
+
+- The two requests travel apart. If the save arrives after the last request, what was undone or changed
+  since it was sent goes back to what the save says.
+- If the save had arrived and another person has changed the same property since, and this page hadn't
+  heard of it, the last request puts this person's value back over theirs.
+- A browser takes about 60 kB in such a request. If the whole is larger, the page leaves out the undo of
+  what the save on its way holds; if that is still too large, it sends only what changed since that save.
+  If nothing fits, or the connection is down, nothing is sent.
 
 ## How a board is kept
 
@@ -266,7 +284,7 @@ migration and nothing for a person to do, so the release that brings version 2 u
   ends the move too, so undo with the key still down takes back the move and nothing before it.
 - If a person deletes an element and undoes that after the deletion was saved, the element comes back
   as that person last had it. A change someone else made to it that the person had not received is lost, and
-  if two people bring the same element back at once, the last one's stays whole.
+  if two people bring the same element back at once, it is as one of them last had it.
 - On a touch screen the opacity slider's track is thinner than 44 px.
 
 ## When someone else changes the document
