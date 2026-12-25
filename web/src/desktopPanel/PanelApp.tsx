@@ -9,7 +9,7 @@ import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Tabs, tabPanelProps } from '../ui/Tabs'
 import { Folders, SignIns, Terminal } from './Access'
-import { type Bridge, type Overview, watchingTheService } from './bridge'
+import { type Bridge, isServiceWord, type Overview, watchingTheService } from './bridge'
 import { Checks, Log } from './Checks'
 import { type Connecting, Connection, type ServiceView, stateOf, Work } from './Connection'
 import { usePanelT } from './i18n'
@@ -292,6 +292,10 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
   const [phrase, setPhrase] = useState('')
   const [moved, setMoved] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
+  const problem = view?.problem ?? ''
+  useEffect(() => {
+    if (isServiceWord(problem)) readService()
+  }, [problem, readService])
   const connected = view?.tunnel === 'connected'
   useEffect(() => {
     if (connected) setPhrase('')
@@ -372,7 +376,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
         <ServiceNotice
           bridge={bridge}
           service={service}
-          unfinished={found.data?.active === false}
+          unfinished={found.data?.state === 'user' && !found.data.active}
           moved={moved}
           onMoved={async () => {
             setMoved(true)

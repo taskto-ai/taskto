@@ -155,7 +155,7 @@ const service = (value: unknown): ServiceStatus => {
   const found = fields(value)
   return {
     state: oneOf(found.state, ['none', 'user', 'protected']),
-    active: found.active === undefined ? true : flag(found.active),
+    active: flag(found.active),
   }
 }
 
@@ -233,7 +233,7 @@ export function bridgeOver(call: Call): Bridge {
   }
 }
 
-const aboutTheService = (error: unknown) => error instanceof Error && /^service_[a-z_]+$/.test(error.message.trim())
+export const isServiceWord = (text: string) => /^service_[a-z_]+$/.test(text.trim())
 
 export function watchingTheService(bridge: Bridge, refused: () => void): Bridge {
   const watched = Object.entries(bridge).map(([name, method]) => [
@@ -242,7 +242,7 @@ export function watchingTheService(bridge: Bridge, refused: () => void): Bridge 
       try {
         return await (method as (...args: unknown[]) => Promise<unknown>)(...args)
       } catch (error) {
-        if (name !== 'service' && aboutTheService(error)) refused()
+        if (name !== 'service' && error instanceof Error && isServiceWord(error.message)) refused()
         throw error
       }
     },

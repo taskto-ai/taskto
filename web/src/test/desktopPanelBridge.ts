@@ -34,7 +34,7 @@ export function fakeBridge(change: Partial<Bridge> = {}): Bridge {
     settings: async () => [],
     setSetting: done,
     signIns: async () => [],
-    service: async () => ({ state: 'none', active: true }),
+    service: async () => ({ state: 'none', active: false }),
     moveFromService: done,
     hasTray: async () => true,
     quit: done,

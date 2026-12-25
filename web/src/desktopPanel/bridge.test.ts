@@ -59,7 +59,10 @@ test('each method calls the one the app binds, with its arguments in order', asy
 test('replies are read in the shapes the app gives', async () => {
   await expect(answering({ on: true }).bridge.terminal()).resolves.toBe(true)
   await expect(answering(false).bridge.hasTray()).resolves.toBe(false)
-  await expect(answering({ state: 'user' }).bridge.service()).resolves.toEqual({ state: 'user', active: true })
+  await expect(answering({ state: 'user', active: true }).bridge.service()).resolves.toEqual({
+    state: 'user',
+    active: true,
+  })
   await expect(answering({ state: 'user', active: false }).bridge.service()).resolves.toEqual({
     state: 'user',
     active: false,
@@ -85,7 +88,8 @@ test('a reply of another shape is refused, never shown as if it were good', asyn
   await expect(answering('on').bridge.terminal()).rejects.toThrow(UnexpectedReply)
   await expect(answering({ on: 'yes' }).bridge.terminal()).rejects.toThrow(UnexpectedReply)
   await expect(answering(['ok clis']).bridge.checks()).rejects.toThrow(UnexpectedReply)
-  await expect(answering({ state: 'other' }).bridge.service()).rejects.toThrow(UnexpectedReply)
+  await expect(answering({ state: 'user' }).bridge.service()).rejects.toThrow(UnexpectedReply)
+  await expect(answering({ state: 'other', active: false }).bridge.service()).rejects.toThrow(UnexpectedReply)
   await expect(answering(undefined).bridge.folders()).rejects.toThrow(UnexpectedReply)
   await expect(answering({ ...view, client: 'lost' }).bridge.overview()).rejects.toThrow(UnexpectedReply)
   await expect(answering([{ key: 'updates', value: 1 }]).bridge.settings()).rejects.toThrow(UnexpectedReply)

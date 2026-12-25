@@ -303,6 +303,7 @@
       "service_user": "O taskto.ai já roda aqui como serviço em segundo plano. Mova-o para este app primeiro.",
       "service_protected": "Este computador tem a instalação protegida. Para mudar algo, use o comando taskto em um terminal.",
       "service_unknown": "O app não conseguiu saber se o taskto.ai já roda aqui como serviço. Tente de novo.",
+      "service_stopped": "O serviço em segundo plano ainda está instalado aqui, mas não roda. Conclua primeiro a mudança para este app.",
       "work_running": "Um agente está trabalhando neste computador, então nada foi movido. Espere terminar e tente de novo.",
       "unexpected_reply": "O app respondeu de um jeito que esta janela não entende. Feche o app e abra de novo.",
       "unknown": "Algo deu errado. Tente de novo e veja o registro se continuar."

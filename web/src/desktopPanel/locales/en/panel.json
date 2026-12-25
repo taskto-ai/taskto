@@ -301,6 +301,7 @@
       "service_user": "taskto.ai already runs here as a background service. Move it to this app first.",
       "service_protected": "This computer has the protected install. Change it with the taskto command in a terminal.",
       "service_unknown": "The app couldn’t tell whether taskto.ai already runs here as a service. Try again.",
+      "service_stopped": "The background service is still installed here but doesn’t run. Finish the move to this app first.",
       "work_running": "An agent is working on this computer, so nothing was moved. Wait until it ends, then try again.",
       "unexpected_reply": "The app answered in a way this window doesn’t understand. Quit the app and open it again.",
       "unknown": "Something went wrong. Try again, and look at the log if it stays."

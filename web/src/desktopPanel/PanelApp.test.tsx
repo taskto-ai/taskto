@@ -486,6 +486,20 @@ test('an answer about the service makes the panel read it again', async () => {
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
 })
 
+test('a start that failed over a service, from the tray too, makes the panel read the service again', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let view: Partial<Overview> = { client: 'stopped', activity: null }
+  let service = { state: 'none' as Service, active: false }
+  show({ overview: async () => overview(view), service: async () => service })
+  await button('Start')
+  service = { state: 'user', active: false }
+  view = { ...view, problem: 'service_stopped' }
+  await poll()
+  expect(await button('Finish the move')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toContain('is still installed here but doesn’t run')
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
+})
+
 test('a move that was cut off is shown, and can be finished', async () => {
   let state: Service = 'user'
   const moveFromService = vi.fn(async () => {

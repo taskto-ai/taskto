@@ -22,6 +22,7 @@ const CODES = [
   'service_user',
   'service_protected',
   'service_unknown',
+  'service_stopped',
   'work_running',
   'unexpected_reply',
 ] as const
