@@ -176,6 +176,53 @@ func TestAnApprovalGivenWhileAPollReadsKeepsItsStart(t *testing.T) {
 	m.holds(second)
 }
 
+func TestAnAppApprovedAgainWhileAPollReadsKeepsItsNewStart(t *testing.T) {
+	m := newMailRig(t)
+	clock := m.clock()
+	first := m.live("First", clock.at.Add(-time.Hour))
+	second := m.live("Second", clock.at.Add(time.Hour))
+	if err := m.pollWhile(func() {
+		m.revoke(second)
+		m.arrive("INBOX", "while revoked", clock.forward(2*time.Second))
+		m.approve(second)
+		m.approvedAt(second, clock.forward(2*time.Second))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	clock.forward(time.Minute)
+	m.poll()
+	m.holds(first, "while revoked")
+	m.holds(second)
+}
+
+func TestAClockSetBackKeepsMailThatComesInWhileThePollReads(t *testing.T) {
+	m := newMailRig(t)
+	clock := m.clock()
+	app := m.live("Inbox", clock.at.Add(time.Hour))
+	if err := m.pollWhile(func() {
+		m.arrive("INBOX", "during the poll", clock.forward(2*time.Second))
+		clock.forward(2 * time.Second)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	clock.forward(time.Minute)
+	m.poll()
+	m.holds(app, "during the poll")
+}
+
+func TestAClockSetBackKeepsQueuedMailOfTheSameSecondFromALaterApproval(t *testing.T) {
+	m := newMailRig(t)
+	clock := m.clock()
+	first := m.live("First", clock.at.Add(-time.Hour))
+	m.poll()
+	m.arrive("INBOX", "before", clock.forward(time.Minute))
+	second := m.live("Second", clock.at.Add(time.Hour))
+	clock.forward(200 * time.Millisecond)
+	m.poll()
+	m.holds(first, "before")
+	m.holds(second)
+}
+
 func TestAClockSetBackKeepsUnreadMailFromALaterApproval(t *testing.T) {
 	m := newMailRig(t)
 	clock := m.clock()
