@@ -224,9 +224,11 @@ Folders, CLI sign-ins, the browser, jobs and terminals move into the panel with 
 [`--json`](paired-computers.md#answers-for-a-program), and an answer with a missing, unknown, repeated or
 malformed field is refused whole, as `reply_invalid`. What the client writes on its standard error is shown as it
 is; the app's own errors are one code word each, which the panel turns into a sentence: `paired`,
-`offer_changed`, `phrase_missing` (the computer is paired and the client runs, but its phrase could not be read),
+`offer_changed`, `phrase_missing` (the computer is paired, but its phrase could not be read),
 `link_invalid`, `server_invalid`, `code_invalid`, `reply_invalid`, `client_failed`, `not_saved` and
-`window_failed`.
+`window_failed`. Once the computer is paired, `Pair` answers with the phrase even when the server's address could
+not be saved or the client did not start. That problem is the `problem` of `Overview`, a code word too, until a
+later save or start succeeds; when both failed, the client's comes first.
 
 **Settings** (*built*) are what `taskto node settings show --json` lists, so the panel shows only those the node
 on that system reads. An empty value is a setting nobody set, and setting an empty value clears it. On Windows they
@@ -402,6 +404,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The person accepts the pairing they were shown | `TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin` |
 | The app reads only the answers it knows, and shows the client's own words as they are | `TestEveryReplyHoldsOnlyTheFieldsOfItsList`, `TestAnythingElseIsRefused`, `TestAnAnswerThePanelDoesNotKnowIsRefused`, `TestTheClientsOwnWordsAreShownAsTheyAre`, `TestTheAppsOwnErrorsAreCodeWords` |
 | The pairing code is never an argument of the app's client, and a pairing with no readable phrase still runs | `TestPairingAnswersAPersonInWordsAndAProgramInJSON`, `TestAPairingWithNoReadablePhraseStillStartsTheClient` |
+| The phrase is shown even when the save or the start after pairing fails, and the problem is too | `TestAPairedComputersPhraseIsShownWhateverFailsAfterIt` |
+| A computer whose node the app runs has no failed check for the service it doesn't need | `TestDoctorWithNoInstallSaysTheAppRunsTheNode`, `TestWindowsUserDoctorWithNoInstallSaysTheAppRunsTheNode`, `TestWindowsUserDoctorFailsForHalfAnInstall` |
 | A sign-in state the computer did not see is unknown | `TestASignInStateIsUnknownUnlessItWasSeen`, `TestAStatusThatCannotBeReadIsAnError`, `TestTheComputerSaysWhichAccountsAreSignedIn` |
 | The Windows node reads the settings it lists, and refuses the others | `TestWindowsUserSettingsAreReadWhenTheNodeStarts`, `TestWindowsUserSettingsRefuseWhatTheWindowsNodeDoesNotReadAndWhatIsNotValid` |
 | A link alone changes nothing | open `taskto://pair` and dismiss it; no request is sent |

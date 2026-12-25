@@ -128,7 +128,7 @@ A node can run with no root, as the person's own account. What is built of it:
   per check (`ok`, `failed` or `not-checked`) with no path, name or address: the install kind, the
   privilege check, the program (the person's, nobody else can write it), the service (the file equals the
   template and is a regular file of the person's opened without following a link, no drop-in as the user
-  manager reports it (`DropInPaths`, including type-wide ones), enabled and running; `no service` and `disabled by you` are not failures), linger
+  manager reports it (`DropInPaths`, including type-wide ones), enabled and running; `no service` and `disabled by you` are not failures, and with neither the program nor the service file both checks are `not-checked`, since the app runs the node), linger
   (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
   the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (the signed manifest is reachable and this is the newest release; `not checked` when the build pins no signing key, the release can't be reached or a newer one exists, and a failure only for a manifest whose signature or content is refused), whether terminals are on (a failure only when `node.json` can't be read)
   and the server. It exits with an error when a check fails.

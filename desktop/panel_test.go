@@ -122,6 +122,62 @@ func TestAPairingWithNoReadablePhraseStillStartsTheClient(t *testing.T) {
 	}
 }
 
+func TestAPairedComputersPhraseIsShownWhateverFailsAfterIt(t *testing.T) {
+	const server = "https://a.example"
+	for name, c := range map[string]struct {
+		unsaved, unstarted bool
+		problem            string
+		state              clientState
+	}{
+		"the save":  {unsaved: true, problem: "not_saved", state: clientRunning},
+		"the start": {unstarted: true, problem: "client_failed", state: clientFailed},
+		"both":      {unsaved: true, unstarted: true, problem: "client_failed", state: clientFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			panel, _ := says(t, `{"phrase":"one two three"}`)
+			serve, folder := panel.client.args, filepath.Dir(panel.settings.path)
+			if c.unsaved {
+				if err := os.WriteFile(folder, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.unstarted {
+				panel.client.args = []string{"\x00"}
+			}
+			if got, err := panel.Pair(server, testCode); err != nil || got.Phrase != "one two three" {
+				t.Fatalf("%+v %v", got, err)
+			}
+			view := panel.Overview()
+			if view.Problem != c.problem || view.Client != c.state || view.Server != server {
+				t.Fatalf("%+v", view)
+			}
+			if saved := panel.settings.load().Server; (saved == server) == c.unsaved {
+				t.Fatalf("the saved server is %q", saved)
+			}
+			panel.client.args = serve
+			if err := panel.Start(); err != nil {
+				t.Fatal(err)
+			}
+			left := ""
+			if c.unsaved {
+				left = "not_saved"
+			}
+			if view = panel.Overview(); view.Problem != left || view.Client != clientRunning {
+				t.Fatalf("once the client runs: %+v", view)
+			}
+			if c.unsaved {
+				if err := os.Remove(folder); err != nil {
+					t.Fatal(err)
+				}
+				if err := panel.SetServer(server); err != nil || panel.Overview().Problem != "" {
+					t.Fatalf("once the server is saved: %v %+v", err, panel.Overview())
+				}
+			}
+			panel.Stop()
+		})
+	}
+}
+
 func TestAPairingThatIsRefusedStartsNothing(t *testing.T) {
 	panel, seen := says(t, "")
 	t.Setenv(fakeFail, "the code is wrong")

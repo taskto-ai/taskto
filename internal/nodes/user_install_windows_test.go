@@ -361,8 +361,53 @@ func TestWindowsUserDoctorFailsForEachCause(t *testing.T) {
 	}
 }
 
+func TestWindowsUserDoctorWithNoInstallSaysTheAppRunsTheNode(t *testing.T) {
+	i, _ := testInstaller(t)
+	out, err := doctorOutput(t, i)
+	if err != nil || !strings.Contains(out, "not-checked program\n") || !strings.Contains(out, "not-checked service\n") {
+		t.Fatalf("doctor: %v\n%s", err, out)
+	}
+	var answer bytes.Buffer
+	if err := i.doctorJSON(&answer, clockBase); err != nil {
+		t.Fatal(err)
+	}
+	report, err := nodereport.Read[nodereport.Doctor](answer.String())
+	if err != nil || !report.OK || strings.Count(answer.String(), windowsAbsentNote) != 2 {
+		t.Fatalf("%s %v", answer.String(), err)
+	}
+}
+
+func TestWindowsUserDoctorFailsForHalfAnInstall(t *testing.T) {
+	entryOnly, _ := testInstaller(t)
+	if err := entryOnly.entry.set(entryOnly.value()); err != nil {
+		t.Fatal(err)
+	}
+	holdKeeper(t, entryOnly)
+	if out, err := doctorOutput(t, entryOnly); err == nil || !strings.Contains(out, "failed program\n") || !strings.Contains(out, "ok service\n") {
+		t.Fatalf("only the startup entry: %v\n%s", err, out)
+	}
+	programOnly, _ := testInstaller(t)
+	if err := programOnly.install(); err != nil {
+		t.Fatal(err)
+	}
+	if err := programOnly.entry.remove(); err != nil {
+		t.Fatal(err)
+	}
+	holdKeeper(t, programOnly)
+	if out, err := doctorOutput(t, programOnly); err == nil || !strings.Contains(out, "ok program\n") || !strings.Contains(out, "failed service\n") {
+		t.Fatalf("only the program: %v\n%s", err, out)
+	}
+	if err := programOnly.state.policy().Remove(programOnly.binDir(), pointerName); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := doctorOutput(t, programOnly); err == nil || !strings.Contains(out, "failed program\n") {
+		t.Fatalf("a launcher with no pointer: %v\n%s", err, out)
+	}
+}
+
 func TestWindowsUserDoctorAnswersInJSONWithEveryCheckOfItsText(t *testing.T) {
 	i, _ := testInstaller(t)
+	i.privileges = func() error { return errors.New("x") }
 	writeWindowsRecord(t, i.state, windowsUserRecord())
 	if err := i.state.store().writeStatus(GateStatus{Server: "https://taskto.example", Tunnel: TunnelConnected, Written: clockBase}); err != nil {
 		t.Fatal(err)

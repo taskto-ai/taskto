@@ -17,14 +17,15 @@ type windowsCheckText struct{ what, note, fix string }
 
 const (
 	windowsInstallFix   = "run taskto node install"
+	windowsAbsentNote   = "no service is installed: the taskto app runs the node, or " + windowsInstallFix
 	windowsProtectedFix = "run taskto node install --protected from an elevated console"
 )
 
 var windowsChecks = map[string]windowsCheckText{
 	"install-kind":   {"this is a user-mode install, with no protected install on this computer", "", "remove the protected install from an elevated console with taskto node uninstall"},
 	"not-privileged": {"this program is not elevated, and Windows asks before it gives administrator rights", "", "the node refuses to start here: start it without administrator rights, with User Account Control on"},
-	"program":        {"the installed program is yours and nobody else can write it", "", windowsInstallFix},
-	"service":        {"the node starts when you sign in, and is running", "", windowsInstallFix},
+	"program":        {"the installed program is yours and nobody else can write it", windowsAbsentNote, windowsInstallFix},
+	"service":        {"the node starts when you sign in, and is running", windowsAbsentNote, windowsInstallFix},
 	"state":          {"the state directory is yours and private", "", windowsInstallFix},
 	"credential":     {"the credential is a private file of yours", "not paired", "run taskto node unpair, then pair again"},
 	"tunnel":         {"the last tunnel state is connected", "the node has not written a state", "check this computer's network, or run taskto node unpair and pair again"},

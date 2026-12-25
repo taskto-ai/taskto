@@ -828,7 +828,7 @@ from a file, and exits with an error when a check fails. In user mode it checks:
 |---|---|---|---|
 | install kind | user mode, and no protected install | the same | the same |
 | not privileged | not root, no passwordless `sudo` or `doas` | the same | not elevated; UAC on and not silent |
-| program | the copy exists, is the person's, and nobody else writes it | the same | the same, by owner and list |
+| program | the copy exists, is the person's, and nobody else writes it; `not-checked` when neither it nor the service is there | the same | the same, by owner and list |
 | service | the unit equals the template, has no drop-in, and is enabled and active | the plist equals the template, is loaded and not disabled | the Run value equals the template, and the keeper runs |
 | linger | on, or `linger off` (a warning line, not a failure) | — | — |
 | state | private, the person's | the same | the same, `winsec` |
@@ -839,6 +839,12 @@ from a file, and exits with an error when a check fails. In user mode it checks:
 | update | signed manifest reachable; `behind` or `current` | the same | the same |
 | terminal | whether [terminals](terminal.md) are on; `failed` when `node.json` can't be read | the same | `ok` when on, `not-checked` when off, `failed` when `node.json` can't be read |
 | server | `/healthz` through the egress rules | the same | the same |
+
+A computer with neither the program nor the service file (on Windows the startup entry) has no service
+installed, because the taskto app runs the node or the person runs `taskto node serve`. Both checks are then
+`not-checked`, and with the state directory in place the doctor doesn't fail for them. A program that is missing while the service
+is there, or that is linked, unreadable or writable by others, is `failed`. The Chrome check looks for the one
+set as `browser.chrome`, when one is set.
 
 ## What is weaker than the protected install
 

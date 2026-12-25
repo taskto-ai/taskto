@@ -125,7 +125,7 @@ func (c *localClient) start() error {
 	c.problem = ""
 	started, err := startChild(&lines{take: c.hear}, &lines{take: c.fault}, c.program, c.args...)
 	if err != nil {
-		c.state = clientFailed
+		c.state, c.problem = clientFailed, errClient.Error()
 		return err
 	}
 	c.child, c.state = started, clientRunning
@@ -134,6 +134,14 @@ func (c *localClient) start() error {
 		c.settle(started)
 	}()
 	return nil
+}
+
+func (c *localClient) fail(reason error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.child == nil {
+		c.state, c.problem = clientFailed, reason.Error()
+	}
 }
 
 func (c *localClient) settle(ended *child) {

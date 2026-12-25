@@ -31,6 +31,7 @@ type Panel struct {
 	mu      sync.Mutex
 	pending *pairLink
 	offers  int
+	unsaved string
 }
 
 type Overview struct {
@@ -88,6 +89,14 @@ func (p *Panel) Overview() Overview {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.unsaved != "" {
+		if status.Server == "" {
+			view.Server = p.unsaved
+		}
+		if view.Problem == "" {
+			view.Problem = errNotSaved.Error()
+		}
+	}
 	if p.pending != nil {
 		view.Pending, view.Offer = p.pending.Server, p.offers
 	}
@@ -105,7 +114,14 @@ func (p *Panel) SetServer(address string) error {
 	if p.settings.save(settings{Server: server}) != nil {
 		return errNotSaved
 	}
+	p.setUnsaved("")
 	return nil
+}
+
+func (p *Panel) setUnsaved(server string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.unsaved = server
 }
 
 func (p *Panel) OpenTaskto() error {
@@ -176,14 +192,16 @@ func (p *Panel) Pair(address, code string) (Pairing, error) {
 	if err != nil {
 		return Pairing{}, err
 	}
+	reply, unread := nodereport.Read[nodereport.Pairing](out)
+	unsaved := ""
 	if p.settings.save(settings{Server: server}) != nil {
-		return Pairing{}, errNotSaved
+		unsaved = server
 	}
+	p.setUnsaved(unsaved)
 	if err := p.Start(); err != nil {
-		return Pairing{}, err
+		p.client.fail(err)
 	}
-	reply, err := nodereport.Read[nodereport.Pairing](out)
-	if err != nil {
+	if unread != nil {
 		return Pairing{}, errPhrase
 	}
 	return Pairing(reply), nil
