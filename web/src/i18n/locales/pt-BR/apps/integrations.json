@@ -116,6 +116,7 @@
           "cut_many": "O texto em {field} com mais de {count} caracteres é cortado.",
           "cut_other": "O texto em {field} com mais de {count} caracteres é cortado.",
           "readers": "As mensagens ficam visíveis para quem pode ler todos os registros deste app.",
+          "sharedMailbox": "Em uma caixa de e-mail que outro app já lê, os e-mails lidos antes da publicação deste app não são entregues a ele, mesmo que tenham chegado depois da aprovação. Publique logo após aprovar para evitar isso.",
           "receiveWhen": "Para o evento {event}, somente quando {rule}.",
           "replyIntro": "Respostas que o app pode enviar:",
           "replyLimits": "Por uma integração do WhatsApp, as respostas vão para o número de telefone do WhatsApp ou o ID de usuário do negócio de onde a mensagem veio, e o WhatsApp só as entrega até 24 horas depois da última mensagem do cliente. Em uma integração que também tem número do WhatsApp, o WhatsApp é o canal de qualquer app cujo campo de canal aceite texto; para responder também no Instagram, o campo de canal do app precisa ser uma escolha que liste os dois canais, e a integração precisa do próprio token de acesso do Instagram.",

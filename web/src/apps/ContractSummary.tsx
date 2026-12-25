@@ -72,6 +72,7 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
         <p>{t('apps.integrations.contract.messages.overview')}</p>
         {(contract.messages ?? []).length > 0 && <p>{t('apps.integrations.contract.messages.overviewReply')}</p>}
         <p>{t('apps.integrations.contract.messages.readers')}</p>
+        <p>{t('apps.integrations.contract.messages.sharedMailbox')}</p>
         <p>{t('apps.integrations.contract.messages.intro', { fields: f.list(fills) })}</p>
         {(contract.only_if ?? []).map((gate) => (
           <p key={gate.event}>

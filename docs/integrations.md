@@ -2082,6 +2082,7 @@ approval, not after an outage and not while the first one's older mail is still 
 - **The approval counts, not the publication.** An app approved a while before it is published
   gets the mail that waited in between once it is live. The exception is a mailbox that another
   app reads already: what was read before the publication isn't read again for the new app.
+  The connection form and the approval screen say so; publishing right after approving avoids it.
 - **The first poll** searches by date from the day before the start, reads the `INTERNALDATE`
   of what it finds (when the mail server got the message) and passes over what is older than
   the start. A mail server that gives no such time fails the poll, which saves nothing.

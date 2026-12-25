@@ -3,10 +3,36 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { IntegrationContract } from '../api'
+import { setPreferences } from '../i18n'
 import { contract } from '../test/integrations'
 import { ContractSummary } from './ContractSummary'
 
-afterEach(cleanup)
+afterEach(async () => {
+  cleanup()
+  await setPreferences({ user: null })
+})
+
+test.each([
+  {
+    locale: 'en',
+    text: /another app already reads, mail read before this app is published is not delivered to this app, even if it arrived after the approval/,
+  },
+  {
+    locale: 'pt-BR',
+    text: /outro app já lê, os e-mails lidos antes da publicação deste app não são entregues a ele, mesmo que tenham chegado depois da aprovação/,
+  },
+])(
+  'in $locale only a messages contract says what a late publication misses on a shared mailbox',
+  async ({ locale, text }) => {
+    await setPreferences({ user: locale })
+    const { rerender } = render(
+      <ContractSummary contract={{ ...contract, kind: 'messages', links: [], handlers: [] }} />,
+    )
+    expect(screen.getByText(text)).toBeTruthy()
+    rerender(<ContractSummary contract={contract} />)
+    expect(screen.queryByText(text)).toBeNull()
+  },
+)
 
 test('two links with the same action and fields are two lines, with no duplicate key', () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
