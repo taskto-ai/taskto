@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var ErrFolderBusy = errors.New("a folder of the lock is being renamed or removed")
+var ErrFolderBusy = errors.New("another program is using a folder of the lock")
 
 func finalPath(h windows.Handle) (string, error) {
 	for size := uint32(512); size <= 32768; {

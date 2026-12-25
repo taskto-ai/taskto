@@ -585,9 +585,12 @@ one name could coexist. A future caller handling a space's files still needs its
 `Gate` for gate state to exclude Administrators. `OpenOwned` checks the containing directory
 and the held file against the less restrictive rule below. The caller checks any additional
 trusted installation directories with `CheckOwnedDir`. Closing the file returned by `Lock`
-releases the lock. `ERROR_SHARING_VIOLATION` from `Lock` means that the lock itself is held: a
-folder that another program is renaming or removing is waited for up to two seconds, and then
-`Lock` fails with `ErrFolderBusy`, so it never reads as a node that is already running.
+releases the lock. `ERROR_SHARING_VIOLATION` from `Lock` means that the lock file itself is open
+elsewhere, normally by the lock's holder. A folder that another program keeps from being opened, such
+as while it renames or removes it, is waited for up to two seconds, and then `Lock` fails with
+`ErrFolderBusy`, so a busy folder never reads as a node that is already running. The keeper goes on
+waiting for such a folder instead of ending, and a node that can't read its pairing record because of
+one tries again.
 
 The Windows file protection job runs `go test -count=1 -v ./internal/winsec` on a hosted
 Windows runner. The native tests require NTFS and an elevated account able to create symbolic

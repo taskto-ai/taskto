@@ -86,6 +86,9 @@ func (g *windowsGate) lock() (func(), error) {
 	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
 		return nil, errGatePairBusy
 	}
+	if errors.Is(err, winsec.ErrFolderBusy) {
+		return nil, errGateFolderBusy
+	}
 	if err != nil {
 		return nil, errGateRecord
 	}
@@ -117,7 +120,7 @@ func (g *windowsGate) load() (gateRecord, recordState) {
 	g.reads.Lock()
 	defer g.reads.Unlock()
 	unlock, err := g.lock()
-	if errors.Is(err, errGatePairBusy) {
+	if lockBusy(err) {
 		return gateRecord{}, recordBusy
 	}
 	if err != nil {
@@ -127,6 +130,9 @@ func (g *windowsGate) load() (gateRecord, recordState) {
 	f, err := g.policy.Open(g.dir, "credential")
 	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
 		return gateRecord{}, recordUnpaired
+	}
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		return gateRecord{}, recordBusy
 	}
 	if err != nil {
 		return gateRecord{}, recordUnknown

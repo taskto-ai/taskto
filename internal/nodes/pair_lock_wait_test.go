@@ -82,3 +82,16 @@ func TestAPairingThatMeetsAShortReadOfTheRecordStillPairs(t *testing.T) {
 		t.Fatalf("status: %d", status)
 	}
 }
+
+func TestABusyFolderIsRetriedAndReportedAsBusy(t *testing.T) {
+	withoutPairLockWait(t)
+	store := &fakeCredentials{lockErr: errGateFolderBusy}
+	started := time.Now()
+	if _, err := lockWithin(t.Context(), store, 100*time.Millisecond); !errors.Is(err, errGateFolderBusy) || time.Since(started) < 100*time.Millisecond {
+		t.Fatalf("lock: %v after %v", err, time.Since(started))
+	}
+	status, _ := redeemAndKeep(t.Context(), store, testPairRequest(), nil)
+	if status != pairBusy {
+		t.Fatalf("status: %v", status)
+	}
+}

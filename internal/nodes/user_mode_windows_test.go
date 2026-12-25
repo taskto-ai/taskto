@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/privcheck"
+	"taskto.ai/taskto/internal/winsec"
 )
 
 type windowsReports struct {
@@ -639,7 +640,7 @@ func TestWindowsUserNodeIsNotRunningOnlyBecauseItsFolderChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = windows.CloseHandle(changing) }()
-	if keeperRunning(keeperHost{state: state}) {
+	if keeperRuns(t, keeperHost{state: state}) {
 		t.Fatal("no keeper runs")
 	}
 	for name, lock := range map[string]func() (func(), error){"serve": host.lockServe, "update": state.lockUpdate} {
@@ -651,5 +652,68 @@ func TestWindowsUserNodeIsNotRunningOnlyBecauseItsFolderChanges(t *testing.T) {
 			t.Fatalf("%s: a held lock was taken twice", name)
 		}
 		unlock()
+	}
+}
+
+func busyFolder(t *testing.T, path string) func() {
+	t.Helper()
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy, err := windows.CreateFile(name, windows.DELETE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func() { _ = windows.CloseHandle(busy) }
+}
+
+func TestWindowsUserNodeTriesAgainWhenAnotherProgramUsesItsFolder(t *testing.T) {
+	state := windowsUserState(t)
+	host, _ := windowsUserHost(state)
+	store := state.store()
+	writeWindowsRecord(t, state, windowsUserRecord())
+	free := busyFolder(t, state.Path)
+	if _, got := store.load(); got != recordBusy {
+		t.Fatalf("a busy folder parks the node: %v", got)
+	}
+	if _, err := store.lock(); !errors.Is(err, errGateFolderBusy) {
+		t.Fatalf("the pairing lock: %v", err)
+	}
+	if _, err := host.lockServe(); err == nil || errors.Is(err, errServeRunning) {
+		t.Fatalf("a busy folder reads as a running node: %v", err)
+	}
+	if running, err := keeperRunning(keeperHost{state: state}); running || !errors.Is(err, winsec.ErrFolderBusy) {
+		t.Fatalf("the keeper check: %v %v", running, err)
+	}
+	if _, err := waitKeeperLock(state.policy(), state.Path, serveLockName, 100*time.Millisecond); !errors.Is(err, winsec.ErrFolderBusy) {
+		t.Fatalf("the wait for the node: %v", err)
+	}
+	time.AfterFunc(3*time.Second, free)
+	unlock, err := lockWithin(t.Context(), store, pairLockWait)
+	if err != nil {
+		t.Fatalf("a pairing must wait out a busy folder: %v", err)
+	}
+	unlock()
+	if _, got := store.load(); got != recordPaired {
+		t.Fatalf("the record after the folder is free: %v", got)
+	}
+}
+
+func TestWindowsUserNodeTriesAgainWhenAnotherProgramHasItsRecordOpen(t *testing.T) {
+	state := windowsUserState(t)
+	writeWindowsRecord(t, state, windowsUserRecord())
+	record, err := os.OpenFile(filepath.Join(state.Path, windowsCredentialName), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, got := state.store().load()
+	if err := record.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got != recordBusy {
+		t.Fatalf("a record open elsewhere parks the node: %v", got)
 	}
 }

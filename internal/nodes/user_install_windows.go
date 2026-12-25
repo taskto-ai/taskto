@@ -318,8 +318,11 @@ func (i userInstaller) uninstall(forget bool) error {
 	}
 	policy := i.state.policy()
 	serve, err := waitKeeperLock(policy, i.state.Path, serveLockName, within)
-	if err != nil {
+	if errors.Is(err, errKeeperStillRunning) {
 		return errNodeStillRunning
+	}
+	if err != nil {
+		return err
 	}
 	defer func() { _ = serve.Close() }()
 	unlockUpdate, err := i.state.lockUpdate()
@@ -507,7 +510,11 @@ func (i userInstaller) checkService() (bool, error) {
 	if err != nil || value != i.value() {
 		return true, errInstallEntry
 	}
-	if !keeperRunning(i.keeper) {
+	running, err := keeperRunning(i.keeper)
+	if err != nil {
+		return true, err
+	}
+	if !running {
 		return true, errKeeperNotRunning
 	}
 	return true, nil

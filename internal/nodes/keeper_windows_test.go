@@ -167,6 +167,15 @@ func keeperLog(t *testing.T, state *NodeState) string {
 	return string(data)
 }
 
+func keeperRuns(t *testing.T, h keeperHost) bool {
+	t.Helper()
+	running, err := keeperRunning(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return running
+}
+
 func fastKeeper(state *NodeState, program string, args ...string) keeperHost {
 	return keeperHost{
 		state: state, privileges: func() error { return nil },
@@ -220,7 +229,7 @@ func TestWindowsKeeperRestartsAKilledNodeWithAMinimalEnvironmentAndTheMarkerStop
 	if err := waitExit(t, keeper); err != nil {
 		t.Fatalf("the stopped keeper: %v", err)
 	}
-	if !keeperRunning(keeperHost{state: state}) {
+	if !keeperRuns(t, keeperHost{state: state}) {
 		t.Fatal("the keeper lock is not held by the one who stopped the keeper")
 	}
 	third := startKeeperChild(t, state, stub)
@@ -231,7 +240,7 @@ func TestWindowsKeeperRestartsAKilledNodeWithAMinimalEnvironmentAndTheMarkerStop
 		t.Fatal("the stop marker was left behind")
 	}
 	release()
-	if keeperRunning(keeperHost{state: state}) {
+	if keeperRuns(t, keeperHost{state: state}) {
 		t.Fatal("the keeper lock is still held after release")
 	}
 }
@@ -266,6 +275,42 @@ func TestWindowsKeeperAMarkerLeftBeforeItStartedEndsItAtOnce(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(state.Path, "node.pid")); err == nil {
 		t.Fatal("a node was started although a stop was asked for")
+	}
+}
+
+func TestWindowsKeeperWaitsForABusyFolderInsteadOfEnding(t *testing.T) {
+	state := windowsUserState(t)
+	free := busyFolder(t, state.Path)
+	ended := make(chan error, 1)
+	go func() {
+		ended <- runKeeper(t.Context(), fastKeeper(state, filepath.Join(state.Path, "missing.exe"), "keeper-stub"))
+	}()
+	select {
+	case err := <-ended:
+		t.Fatalf("the keeper ended because a folder was busy: %v", err)
+	case <-time.After(3 * time.Second):
+	}
+	free()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, errKeeperProgram) {
+			t.Fatalf("the keeper did not go on to its program: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the keeper did not go on after the folder was free")
+	}
+	if !strings.Contains(keeperLog(t, state), errKeeperProgram.Error()) {
+		t.Fatal("the keeper ended without saying why")
+	}
+}
+
+func TestWindowsKeeperStopsWaitingForABusyFolderWhenItIsCanceled(t *testing.T) {
+	state := windowsUserState(t)
+	defer busyFolder(t, state.Path)()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := runKeeper(ctx, fastKeeper(state, "unused")); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -472,7 +517,7 @@ func TestWindowsKeeperKeepsRunningAfterAnInstallerDiedLeavingItsStopMarker(t *te
 		t.Fatal(err)
 	}
 	_ = cmd.Wait()
-	if keeperRunning(keeperHost{state: state}) {
+	if keeperRuns(t, keeperHost{state: state}) {
 		t.Fatal("the keeper did not stop for a live installer")
 	}
 	startKeeperChild(t, state, stub)
@@ -481,7 +526,7 @@ func TestWindowsKeeperKeepsRunningAfterAnInstallerDiedLeavingItsStopMarker(t *te
 		t.Fatal("the node did not start")
 	}
 	time.Sleep(500 * time.Millisecond)
-	if processGone(second) || !keeperRunning(keeperHost{state: state}) {
+	if processGone(second) || !keeperRuns(t, keeperHost{state: state}) {
 		t.Fatal("a keeper that starts beside the marker of a dead installer exited")
 	}
 }
