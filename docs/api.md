@@ -6551,8 +6551,9 @@ Settings → About uses `GET /api/workspaces/{workspace}/releases?history` for
 the server’s installed changelogs, including dismissed releases. The newest
 installations come first, ten per page. When the reply includes `before`,
 append `&before={before}` to read the next page. Only approved highlights
-are shown, as text. No operator notes, update state or generated PR list is
-part of this API. Both routes require a browser session.
+are shown, formatted from their Markdown: HTML in them stays text, and an image is
+only a link, so reading them asks no other host for anything. No operator notes,
+update state or generated PR list is part of this API. Both routes require a browser session.
 
 In admin workspaces, server operators also see a yellow dot by Server admin
 and a Home link to Updates and backups when the updater reports a different

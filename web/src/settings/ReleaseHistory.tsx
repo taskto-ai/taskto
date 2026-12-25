@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ApiError, api, ws } from '../api'
 import type { ReleaseNotes } from '../api.gen'
-import { pickHighlights } from '../home/highlights'
+import { ReleaseText } from '../home/ReleaseText'
 import { useLocale, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
@@ -28,9 +28,7 @@ export function ReleaseHistory({ workspace }: { workspace: number }) {
       {data?.notes?.map((note) => (
         <details className="settings-release" key={note.version}>
           <summary>{t('home.release.title', { version: note.version })}</summary>
-          <div className="ui-release-text" dir="auto">
-            {pickHighlights(note, locale)}
-          </div>
+          <ReleaseText note={note} locale={locale} />
         </details>
       ))}
       <div className="settings-actions">
