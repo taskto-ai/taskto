@@ -3,6 +3,7 @@ import { api, errorText, forAccount, ws } from '../api'
 import type { ReleaseNotes } from '../api.gen'
 import { useLocale, useT } from '../i18n'
 import { useLoad } from '../load'
+import { markdownText } from '../markdownText'
 import { routePath } from '../router'
 import { sameLogin } from '../session'
 import { UpdateAvailable } from '../shell/updateAvailable'
@@ -59,7 +60,8 @@ export function ReleaseCard({
     }
   }
   const highlights = note ? pickHighlights(note, locale) : ''
-  const preview = Array.from(highlights)
+  const summary = markdownText(highlights)
+  const preview = Array.from(summary)
   const title = note && t('home.release.title', { version: note.version })
   return (
     <>
@@ -91,7 +93,7 @@ export function ReleaseCard({
               </div>
             }
           >
-            <p dir="auto">{preview.length > 240 ? `${preview.slice(0, 240).join('')}…` : highlights}</p>
+            <p dir="auto">{preview.length > 240 ? `${preview.slice(0, 240).join('')}…` : summary}</p>
             {error && <Notice tone="danger">{error}</Notice>}
           </Notice>
           <Dialog title={title} open={open} onClose={() => setOpen(false)}>

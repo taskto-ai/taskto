@@ -880,6 +880,19 @@ test('approved highlights open as inert text, dismiss by version and come back f
   expect(calls.some((call) => call.path.endsWith('/updates'))).toBe(false)
 })
 
+test('the release card previews bold text and lists without Markdown marks, cut after they are gone', async () => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  const filler = 'word '.repeat(37).trim()
+  const highlights = `${filler}\n\n- **Hand over the busywork** - Ask in your own words.\n- **Boards** for everyone's tasks, and more besides.`
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/releases': { body: { notes: [{ version: 'v1.0.0', highlights: { en: highlights } }] } },
+  })
+  render(<Shell me={member} onLogout={() => {}} />)
+  const plain = `${filler} Hand over the busywork - Ask in your own words. Boards for everyone's tasks, and more besides.`
+  expect((await screen.findByText(/Hand over the busywork/)).textContent).toBe(`${plain.slice(0, 240)}…`)
+})
+
 test('only an operator gets the Home update link and Server admin dot for a fresh update, including main commits', async () => {
   let stale = false
   const calls = fakeFetch({
