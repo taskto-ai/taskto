@@ -2122,7 +2122,26 @@ and uses `BODY.PEEK` for message content. For messages above 1 MiB, it reads bou
 and MIME structure for the attachment count and records `(message too large)` as the body.
 The session has a time limit and a total response byte limit. Mail that exceeds the
 header limit or cannot be normalized is skipped, with its mailbox UID and UIDVALIDITY
-recorded in the server log. Transient fetch failures leave the cursor unchanged for retry.
+recorded in the server log.
+
+A poll has 20 seconds in all, from connecting to the last message, and reads at most 20
+messages. When the time runs out, or the connection fails, part-way:
+
+- **What was read is kept.** The messages read so far and the position of the first one that
+  wasn't are saved in one transaction, and the next poll, two minutes later, goes on from there.
+  A slow server with a backlog is caught up over several polls, and no message is recorded twice.
+  The arrival times of a first poll are asked for in small batches, so what is older than the
+  start is passed over bit by bit too.
+- **Nothing was read** when the first waiting message is the one that fails. The position stays
+  and the poll counts as failed, with the longer waits above. The message is never skipped, since
+  a server that is slow for a while would lose mail that way, so the mail after it waits.
+- **The admins are told** when the same message stops three polls in a row: one notification
+  (`mailbox_stalled`) to each current workspace admin, with the integration's name and nothing of
+  the message; its UID is in the server log. Moving the message out of the folder lets the mail
+  after it through at the next poll, which can be up to an hour away. A poll that saves its
+  position ends the count (`integration_mailbox_stalls`), so a later stop is told again.
+
+A poll that can't connect, sign in or search saves nothing and is only retried.
 
 After a UIDVALIDITY change, the recent rescan deduplicates mail with a usable Message-ID.
 Mail without one is identified by UIDVALIDITY and UID and can be imported again after a

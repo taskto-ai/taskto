@@ -29,6 +29,7 @@
       "app_reminder": "Lembrete: <object>{title}</object>",
       "app_schedule_failed": "<object>{app}</object> perdeu uma execução agendada",
       "mailbox_login_refused": "A caixa de e-mail <object>{integration}</object> recusou as credenciais",
+      "mailbox_stalled": "Há e-mails parados em <object>{integration}</object>: não foi possível ler a próxima mensagem",
       "routine_finished": "A rotina <object>{title}</object> foi concluída",
       "routine_failed": "A rotina <object>{title}</object> falhou",
       "routine_disabled": "A rotina <object>{title}</object> foi desativada após muitas chamadas ou falhas",
@@ -59,6 +60,7 @@
       "app_reminder": "Um lembrete de um dos seus apps",
       "app_schedule_failed": "Uma ação agendada de app precisa da sua atenção",
       "mailbox_login_refused": "Uma caixa de e-mail precisa de uma pessoa administradora",
+      "mailbox_stalled": "Há e-mails parados atrás de uma mensagem que não pode ser lida",
       "routine_finished": "Uma rotina foi concluída",
       "routine_failed": "Uma rotina falhou",
       "routine_disabled": "Uma rotina foi desativada",
@@ -166,6 +168,7 @@
       "app_effect_detail": "O registro foi salvo. Abra o app para ver a etapa seguinte.",
       "app_schedule_failed": "Abra o app para ver o motivo.",
       "mailbox_login_refused": "Atualize-as em Admin do espaço de trabalho → Serviços externos.",
+      "mailbox_stalled": "Mova essa mensagem para outra pasta ou verifique se o servidor de e-mail responde a tempo.",
       "integration_event": "Abra para ver o que aconteceu."
     },
     "requestFrom": "Pedido de {client} ({host})",

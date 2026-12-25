@@ -12,7 +12,10 @@ import (
 	"taskto.ai/taskto/internal/inbound"
 )
 
-const maxIMAPPollMessages = 20
+const (
+	maxIMAPPollMessages = 20
+	firstIMAPDateBatch  = 4
+)
 
 var errMessageTargetLost = errors.New("no approved message target")
 
@@ -145,6 +148,9 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 			if _, err := tx.ExecContext(ctx, `DELETE FROM integration_mailbox_refusals WHERE integration_id = ?`, integration); err != nil {
 				return err
 			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM integration_mailbox_stalls WHERE integration_id = ?`, integration); err != nil {
+				return err
+			}
 			if len(messages) == 0 {
 				return nil
 			}
@@ -163,48 +169,81 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	if err != nil {
 		return err
 	}
-	arrived := map[uint32]time.Time{}
-	if dated && len(found.UIDs) > 0 {
-		if arrived, err = box.arrivals(found.UIDs); err != nil {
-			return err
+	read := s.readFound(box, found, dated, start.Truncate(time.Second), caughtUpAt)
+	if read.err != nil && read.next <= cursor.NextUID {
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "imap poll can't get past a message", "integration", integration, "uidvalidity", info.UIDValidity, "uid", read.next)
+			if err := s.store.recordMailboxStall(ctx, workspace, integration, snapshot.Revision, info.UIDValidity, read.next); err != nil {
+				slog.WarnContext(ctx, "integrations: mailbox stall not recorded", "integration", integration)
+			}
 		}
-		first := start.Truncate(time.Second)
-		found.UIDs = slices.DeleteFunc(found.UIDs, func(uid uint32) bool {
-			at, ok := arrived[uid]
-			return !ok || later(at, caughtUpAt).Before(first)
-		})
+		return read.err
 	}
-	next := found.Next
-	if len(found.UIDs) > maxIMAPPollMessages {
-		found.UIDs = found.UIDs[:maxIMAPPollMessages]
-		next = found.UIDs[len(found.UIDs)-1] + 1
-	}
-	messages := make([]inbound.Message, 0, len(found.UIDs))
-	var rejected []uint32
-	for _, uid := range found.UIDs {
-		msg, err := box.fetch(uid, s.now())
-		if errors.Is(err, errIMAPMessageRejected) {
-			rejected = append(rejected, uid)
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if err := msg.Check(); err != nil {
-			return err
-		}
-		msg.ArrivedAt = later(arrived[uid], caughtUpAt)
-		messages = append(messages, msg)
-	}
-	cursor.NextUID = next
-	if next >= info.UIDNext {
+	cursor.NextUID = read.next
+	if read.next >= info.UIDNext {
 		cursor.RescanSince, cursor.CaughtUpAt = "", opened
 	}
-	if err := commit(snapshot.Cursor, cursor, messages); err != nil {
+	if err := commit(snapshot.Cursor, cursor, read.messages); err != nil {
 		return err
 	}
-	for _, uid := range rejected {
+	for _, uid := range read.rejected {
 		slog.WarnContext(ctx, "imap message rejected", "integration", integration, "uidvalidity", info.UIDValidity, "uid", uid)
 	}
+	if read.err != nil {
+		slog.WarnContext(ctx, "imap poll stopped part-way, the rest is read by the next one", "integration", integration, "uidvalidity", info.UIDValidity, "uid", read.next, "messages", len(read.messages))
+	}
 	return nil
+}
+
+type mailboxRead struct {
+	messages []inbound.Message
+	rejected []uint32
+	next     uint32
+	err      error
+}
+
+func (s *Service) readFound(box mailboxPoll, found imapDiscovery, dated bool, first, caughtUpAt time.Time) mailboxRead {
+	read := mailboxRead{next: found.Next}
+	stopped := func(uid uint32, err error) mailboxRead {
+		read.next, read.err = uid, err
+		return read
+	}
+	batch := firstIMAPDateBatch
+	for rest := found.UIDs; len(rest) > 0; {
+		part := rest
+		arrived := map[uint32]time.Time{}
+		if dated {
+			part = rest[:min(batch, len(rest))]
+			batch = min(2*batch, imapDateBatch)
+			var err error
+			if arrived, err = box.arrivals(part); err != nil {
+				return stopped(part[0], err)
+			}
+		}
+		rest = rest[len(part):]
+		for _, uid := range part {
+			at, ok := arrived[uid]
+			if dated && (!ok || later(at, caughtUpAt).Before(first)) {
+				continue
+			}
+			if len(read.messages)+len(read.rejected) == maxIMAPPollMessages {
+				read.next = uid
+				return read
+			}
+			msg, err := box.fetch(uid, s.now())
+			if errors.Is(err, errIMAPMessageRejected) {
+				read.rejected = append(read.rejected, uid)
+				continue
+			}
+			if err == nil {
+				err = msg.Check()
+			}
+			if err != nil {
+				return stopped(uid, err)
+			}
+			msg.ArrivedAt = later(at, caughtUpAt)
+			read.messages = append(read.messages, msg)
+		}
+	}
+	return read
 }

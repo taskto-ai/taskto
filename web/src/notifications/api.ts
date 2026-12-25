@@ -15,6 +15,7 @@ export type NotificationKind =
   | 'app_schedule_failed'
   | 'integration_event'
   | 'mailbox_login_refused'
+  | 'mailbox_stalled'
   | 'conversation_shared'
   | 'conversation_held_parts'
   | 'limit_wait_ended'

@@ -27,6 +27,7 @@
       "app_reminder": "Reminder: <object>{title}</object>",
       "app_schedule_failed": "<object>{app}</object> missed a scheduled run",
       "mailbox_login_refused": "The mailbox <object>{integration}</object> refused its credentials",
+      "mailbox_stalled": "Mail is waiting in <object>{integration}</object>: the next message can’t be read",
       "routine_finished": "Routine <object>{title}</object> finished",
       "routine_failed": "Routine <object>{title}</object> failed",
       "routine_disabled": "Routine <object>{title}</object> was turned off after too many calls or failures",
@@ -57,6 +58,7 @@
       "app_reminder": "A reminder from one of your apps",
       "app_schedule_failed": "A scheduled app action needs your attention",
       "mailbox_login_refused": "A mailbox needs an admin",
+      "mailbox_stalled": "Mail is waiting behind a message that can’t be read",
       "routine_finished": "A routine finished",
       "routine_failed": "A routine failed",
       "routine_disabled": "A routine was turned off",
@@ -164,6 +166,7 @@
       "app_effect_detail": "The record was saved. Open the app to see the follow-up.",
       "app_schedule_failed": "Open the app to see why.",
       "mailbox_login_refused": "Update them in Workspace admin → Outside services.",
+      "mailbox_stalled": "Move that message to another folder, or check that the mail server answers in time.",
       "integration_event": "Open it to see what happened."
     },
     "requestFrom": "Request from {client} ({host})",

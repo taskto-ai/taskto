@@ -355,7 +355,7 @@ var cascadeOnlyOnPurpose = []string{
 	"adoption_settings", "agent_policies", "agent_policy_group_models", "cli_accounts", "cli_expiry", "cli_member_modes", "cli_shared_accounts",
 	"cli_switch_queue", "cli_workspace_modes", "conversation_child_aborts", "desks", "dictation_settings", "directory_connections",
 	"dismissed_releases", "gallery_reviews", "gallery_votes", "home_built_ins", "integration_connection_tokens",
-	"integration_connections", "integration_cursors", "integration_mailbox_refusals", "integration_secrets", "integrations",
+	"integration_connections", "integration_cursors", "integration_mailbox_refusals", "integration_mailbox_stalls", "integration_secrets", "integrations",
 	"invites", "legal_hold_releases", "legal_holds", "memberships", "node_workspaces", "notification_email_prefs",
 	"notification_email_settings", "organization_workspaces", "personal_keys", "provider_accounts", "provider_listed_models",
 	"routines", "scim_group_members", "scim_group_roles", "scim_groups", "scim_role_grants", "scim_role_holds", "scim_tokens",

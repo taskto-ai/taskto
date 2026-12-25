@@ -148,7 +148,7 @@ func TestMailboxPollProgressAndGuards(t *testing.T) {
 	box.mailbox.UIDNext = 42
 	box.uids = append(box.uids, 41)
 	box.failures = map[uint32]error{40: errIMAPMessageRejected, 41: errIMAPFetch}
-	if err := poll(); !errors.Is(err, errIMAPFetch) || cursor().NextUID != 40 || count() != 31 {
+	if err := poll(); err != nil || cursor().NextUID != 41 || count() != 31 {
 		t.Fatalf("transient fetch failure: %v", err)
 	}
 	delete(box.failures, 41)
