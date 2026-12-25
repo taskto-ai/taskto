@@ -14,7 +14,26 @@ const TUNNEL = {
   protocol: 'This app and the server do not match. Update both',
 }
 
+const KIND = {
+  turn: 'Agent at work',
+  job: 'Background job',
+  sign_in: 'Sign-in',
+  terminal: 'Terminal',
+  browser: 'Agent browser',
+}
+const NAME = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  grok: 'Grok Build',
+  opencode: 'OpenCode',
+  personal: 'personal',
+  testing: 'testing',
+  sign_in: 'signing in',
+}
+
 let offer = 0
+let paused = false
+let shown = ''
 
 const act = (work) => async (event) => {
   event?.preventDefault()
@@ -28,11 +47,33 @@ const act = (work) => async (event) => {
   await refresh()
 }
 
+const what = (item) => {
+  const name = NAME[item.name]
+  const since = item.since
+    ? `since ${new Date(item.since).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
+    : ''
+  return [KIND[item.kind], name, since].filter(Boolean).join(' · ')
+}
+
+const activity = (doing) => {
+  $('activity').hidden = !doing
+  if (!doing) return
+  paused = doing.paused
+  $('pause').textContent = paused ? 'Resume' : 'Pause'
+  $('paused').textContent = paused ? 'Paused: what runs goes on, and nothing new starts until you resume.' : ''
+  const list = JSON.stringify(doing.running)
+  if (list === shown) return
+  shown = list
+  $('running').replaceChildren(
+    ...(doing.running.length ? doing.running.map(what) : ['Nothing']).map((text) => row(text)),
+  )
+}
+
 const refresh = async () => {
   const view = await call('Overview')
   const running = view.client === 'running'
   $('summary').textContent = running
-    ? (TUNNEL[view.tunnel] ?? (view.tunnel || 'Starting'))
+    ? (view.activity?.paused ? 'Paused · ' : '') + (TUNNEL[view.tunnel] ?? (view.tunnel || 'Starting'))
     : view.paired
       ? 'Client stopped'
       : 'Not paired'
@@ -50,6 +91,7 @@ const refresh = async () => {
   offer = view.offer
   $('offer').hidden = !view.pending
   $('offer-server').textContent = view.pending
+  activity(view.activity)
   $('log').textContent = view.log.join('\n')
 }
 
@@ -89,6 +131,7 @@ const showPhrase = (phrase) => {
 $('open').onclick = act(() => call('OpenTaskto'))
 $('start').onclick = act(() => call('Start'))
 $('stop').onclick = act(() => call('Stop'))
+$('pause').onclick = act(() => call('SetPaused', !paused))
 $('accept').onclick = act(async () => showPhrase(await call('AcceptPairing', offer)))
 $('dismiss').onclick = act(() => call('DismissPairing', offer))
 $('server-form').onsubmit = act(async () => {

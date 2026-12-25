@@ -424,6 +424,24 @@ func (u *Uploads) Start(root *os.Root, write bool, folder string, spec UploadSpe
 	return UploadState{ID: id, Offset: size}, nil
 }
 
+func (u *Uploads) began(root *os.Root, f Folder, spec UploadSpec) bool {
+	rel, err := spec.check(root)
+	if err != nil || !f.Write {
+		return false
+	}
+	id := uploadID(f.ID, spec)
+	defer u.lock(id)()
+	token, err := readArea(root)
+	if err != nil {
+		return false
+	}
+	if held, err := readHeld(root, metaName(id)); err == nil && held.UploadSpec == spec && held.Area == token {
+		return true
+	}
+	_, done := completed(root, id, token, spec, rel)
+	return done
+}
+
 func completed(root *os.Root, id, token string, spec UploadSpec, rel string) (UploadState, bool) {
 	done, err := readHeld(root, doneName(id))
 	if err != nil || done.UploadSpec != spec || done.Area != token {

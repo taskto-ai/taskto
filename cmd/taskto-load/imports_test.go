@@ -15,6 +15,7 @@ var allowedServerPackages = map[string]bool{
 	"internal/cliowner":                  true,
 	"internal/browser":                   true,
 	"internal/nodejobs":                  true,
+	"internal/nodeactivity":              true,
 	"internal/winsec":                    true,
 	"internal/homewire":                  true,
 	"internal/privcheck":                 true,

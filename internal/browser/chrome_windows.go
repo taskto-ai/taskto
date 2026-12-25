@@ -232,7 +232,7 @@ func NewWindowsNodeHandler(pin cliowner.Account, state, explicit string) (http.H
 	return NewWindowsNodeHandlerChecked(pin, state, explicit, func() error { return privcheck.CheckNode(windows.GetCurrentProcessToken()) })
 }
 
-func NewWindowsNodeHandlerChecked(pin cliowner.Account, state, explicit string, allowed func() error) (http.Handler, func(), error) {
+func NewWindowsNodeHandlerChecked(pin cliowner.Account, state, explicit string, allowed func() error, opts ...NodeOption) (http.Handler, func(), error) {
 	if !pin.Valid() {
 		return nil, nil, ErrUnavailable
 	}
@@ -273,7 +273,7 @@ func NewWindowsNodeHandlerChecked(pin cliowner.Account, state, explicit string, 
 			return "no_chrome"
 		}
 		return "no_display"
-	}, WithChromeDetail(func(context.Context, Kind) string { return detail }))
+	}, append(opts, WithChromeDetail(func(context.Context, Kind) string { return detail }))...)
 	stop := sync.OnceFunc(func() {
 		m.Close()
 		release()

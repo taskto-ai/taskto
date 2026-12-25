@@ -152,10 +152,8 @@ func ServeUser(opts NodeOptions, state *NodeState) error {
 	return serveUserProcess(context.Background(), opts, productionUserHost(state))
 }
 
-func ServeUserWithApp(opts NodeOptions, state *NodeState, app io.Reader) error {
-	return serveForApp(productionUserHost(state), app, func() { os.Exit(1) }, func(ctx context.Context, host userHost) error {
-		return serveUserProcess(ctx, opts, host)
-	})
+func ServeUserWithApp(opts NodeOptions, state *NodeState, app AppPipes) error {
+	return serveForApp(productionUserHost(state), opts, app, func() { os.Exit(1) }, serveUserProcess)
 }
 
 func serveUserProcess(ctx context.Context, opts NodeOptions, host userHost) error {

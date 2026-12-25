@@ -14,7 +14,7 @@ func NewWindowsBrowserAPI(pin cliowner.Account, state, chrome string, sites []st
 	return newWindowsBrowserAPI(pin, state, chrome, sites, next, func() error { return privcheck.CheckNode(windows.GetCurrentProcessToken()) })
 }
 
-func newWindowsBrowserAPI(pin cliowner.Account, state, chrome string, sites []string, next http.Handler, allowed func() error) (http.Handler, func(), error) {
+func newWindowsBrowserAPI(pin cliowner.Account, state, chrome string, sites []string, next http.Handler, allowed func() error, opts ...browser.NodeOption) (http.Handler, func(), error) {
 	if next == nil {
 		return nil, nil, errNodeLinkClosed
 	}
@@ -22,7 +22,7 @@ func newWindowsBrowserAPI(pin cliowner.Account, state, chrome string, sites []st
 	if err != nil {
 		return nil, nil, err
 	}
-	browsers, stop, err := browser.NewWindowsNodeHandlerChecked(pin, state, chrome, allowed)
+	browsers, stop, err := browser.NewWindowsNodeHandlerChecked(pin, state, chrome, allowed, opts...)
 	if err != nil {
 		return nil, nil, err
 	}

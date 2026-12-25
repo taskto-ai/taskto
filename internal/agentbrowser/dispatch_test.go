@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -268,6 +269,21 @@ func TestToolNotesForTheServerAreUnchanged(t *testing.T) {
 		"themselves in the browser."
 	if help != wantHelp || signIn != wantSignIn {
 		t.Errorf("help %q, sign-in %q", help, signIn)
+	}
+}
+
+func TestAPausedComputerIsNamedToTheAgentAndToThePerson(t *testing.T) {
+	d := newDispatchEnv(t)
+	d.comp.doErr = browser.ErrNodePaused
+	_, err := d.call("browser_open", `{"url":"https://example.com"}`)
+	var r *agenttools.Refusal
+	if !errors.As(err, &r) || r.Code != apierr.CodeNodePaused || strings.Contains(r.Message, "may or may not") {
+		t.Fatalf("%v", err)
+	}
+	rec := httptest.NewRecorder()
+	browserError(rec, httptest.NewRequest(http.MethodPost, "/", nil), browser.ErrNodePaused)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), string(apierr.CodeNodePaused)) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
 

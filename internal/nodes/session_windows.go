@@ -14,7 +14,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodeactivity"
 	"taskto.ai/taskto/internal/nodefolders"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winpipe"
@@ -27,6 +29,8 @@ type windowsSession struct {
 	allowed    func() error
 	idle       *IdleProbe
 	terminals  NodeTerminalsFactory
+	paused     func() bool
+	activity   *activityBoard
 	dir        string
 	policy     winsec.Private
 	lock       *os.File
@@ -158,6 +162,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		if s.idle != nil {
 			s.idle.Set(worker.Quiesce)
 		}
+		s.activity.set("turns", func() []nodeactivity.Item { return worker.Activity(account.User) })
 		mounts = append(mounts, func(mux *http.ServeMux) {
 			for _, path := range []string{"/turns", "/turns/", "/jobs", "/jobs/", "/permissions", "/permissions/answer", "/logins", "/logins/", "/status/", "/logout", "/files/"} {
 				mux.Handle(path, handler)
@@ -175,7 +180,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		}
 	}
 	if account.Valid() {
-		folders, err := nodefolders.NewNodeHandler(NewFolderSource(&NodeState{Path: filepath.Dir(s.dir), owner: s.policy.Owner}), account)
+		folders, err := nodefolders.NewNodeHandler(NewFolderSource(&NodeState{Path: filepath.Dir(s.dir), owner: s.policy.Owner}), account, nodefolders.WithPause(s.paused))
 		if err != nil {
 			return err
 		}
@@ -194,6 +199,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			}
 			terminals.Watch(link)
 		}
+		s.activity.set("terminals", terminals.Activity)
 		if s.idle != nil {
 			s.idle.Add(terminals.Quiesce)
 		}
@@ -224,7 +230,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			return err
 		}
 		var browserHandler http.Handler
-		browserHandler, closeBrowser, err = newWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api, checked)
+		browserHandler, closeBrowser, err = newWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api, checked, browser.WithPause(s.paused), browser.WithActivity(s.activity.watchBrowser))
 		if err != nil {
 			return err
 		}

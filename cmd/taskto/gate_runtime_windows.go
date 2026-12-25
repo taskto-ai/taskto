@@ -16,7 +16,7 @@ func runNodeGate(args []string) error {
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
 	if len(args) == 0 {
-		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | doctor | update | settings | terminal")
+		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | doctor | update | settings | terminal | pause | resume")
 	}
 	if handled, err := protectedWindows().route(args); handled {
 		return err
@@ -52,6 +52,8 @@ func runNodeGate(args []string) error {
 		return errors.New("taskto node login does not run on Windows yet: sign in from taskto, Settings, Coding agents")
 	case "terminal":
 		return runNodeTerminal(args[1:], nodeTerminalOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
+	case "pause", "resume":
+		return runNodePause(args, nodePauseOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
 	case "update":
 		return runUserNodeUpdate(args[1:], func(checkOnly bool) error { return nodes.UpdateUserNode(version, checkOnly, os.Stdin, os.Stdout) })
 	}
@@ -71,7 +73,7 @@ func runNodeServe(args []string) error {
 	}
 	opts := nodes.NewNodeOptions(state)
 	if withApp {
-		err = nodes.ServeUserWithApp(opts, state, os.Stdin)
+		err = nodes.ServeUserWithApp(opts, state, nodes.AppPipes{In: os.Stdin, Out: os.Stdout})
 	} else {
 		err = nodes.ServeUser(opts, state)
 	}

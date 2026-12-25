@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/nodeactivity"
 	"taskto.ai/taskto/internal/shellterm"
 )
 
@@ -18,6 +19,7 @@ type Config struct {
 	Engine  *shellterm.Engine
 	On      func() (bool, error)
 	Open    func(folder string) (*shellterm.Folder, error)
+	Paused  func() bool
 	Now     func() time.Time
 	Check   time.Duration
 	Wait    time.Duration
@@ -250,4 +252,12 @@ func (t *Terminals) Close() {
 	close(t.stop)
 	t.wg.Wait()
 	t.cfg.Engine.Close()
+}
+
+func (t *Terminals) Activity() []nodeactivity.Item {
+	var open []nodeactivity.Item
+	for _, s := range t.running() {
+		open = append(open, nodeactivity.At(nodeactivity.Terminal, s.kind, s.terminal.Opened()))
+	}
+	return open
 }

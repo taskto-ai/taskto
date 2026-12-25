@@ -96,6 +96,10 @@ func (s *nodeServer) jobStart(rw http.ResponseWriter, r *http.Request, _ string)
 		refuseNode(rw, err)
 		return
 	}
+	if _, err := engine.Owner(req.Job); err != nil && s.w.held() {
+		refuseNode(rw, ErrHeld)
+		return
+	}
 	dir, err := s.jobDir(r.Context(), a, req.Conversation)
 	if err != nil {
 		refuseNode(rw, err)

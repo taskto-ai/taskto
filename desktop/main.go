@@ -66,6 +66,7 @@ type desktop struct {
 	local  *application.WebviewWindow
 	taskto *tasktoWindow
 	state  *application.MenuItem
+	pause  *application.MenuItem
 }
 
 func run(program, data string, open bool, args []string) error {
@@ -129,6 +130,7 @@ func (d *desktop) tray() {
 	menu.Add("This computer").OnClick(func(*application.Context) { d.showPanel() })
 	menu.AddSeparator()
 	menu.Add("Start client").OnClick(func(*application.Context) { go func() { _ = d.client.start() }() })
+	d.pause = menu.Add(pauseLabel(nil)).SetEnabled(false).OnClick(func(*application.Context) { go d.togglePause() })
 	menu.Add("Stop client").OnClick(func(*application.Context) { go d.client.stop() })
 	menu.AddSeparator()
 	menu.Add("Quit").OnClick(func(*application.Context) { d.app.Quit() })
@@ -144,8 +146,18 @@ func (d *desktop) refresh() {
 	}
 	application.InvokeAsync(func() {
 		state, _ := d.client.snapshot()
-		d.state.SetLabel("Client: " + string(state))
+		doing := d.client.doing()
+		d.state.SetLabel(clientLabel(state, doing))
+		d.pause.SetLabel(pauseLabel(doing)).SetEnabled(doing != nil)
 	})
+}
+
+func (d *desktop) togglePause() {
+	if doing := d.client.doing(); doing != nil {
+		if d.panel.SetPaused(!doing.Paused) != nil {
+			d.showPanel()
+		}
+	}
 }
 
 func (d *desktop) launched(args []string) {

@@ -152,6 +152,7 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 		return nil, err
 	}
 	w.awaitFinishedLogin(request, loginKey{acct.id, cli, slot})
+	held := w.held()
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
@@ -173,6 +174,10 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 	if err := request.Err(); err != nil {
 		w.mu.Unlock()
 		return nil, err
+	}
+	if held {
+		w.mu.Unlock()
+		return nil, ErrHeld
 	}
 	if w.paused {
 		w.mu.Unlock()

@@ -21,12 +21,20 @@ var nodeErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "t
 
 type nodeOptions struct {
 	detail func(context.Context, Kind) string
+	paused func() bool
+	watch  func(open func() []Kind)
 }
 
 type NodeOption func(*nodeOptions)
 
 func WithChromeDetail(detail func(context.Context, Kind) string) NodeOption {
 	return func(o *nodeOptions) { o.detail = detail }
+}
+
+func WithPause(paused func() bool) NodeOption { return func(o *nodeOptions) { o.paused = paused } }
+
+func WithActivity(watch func(open func() []Kind)) NodeOption {
+	return func(o *nodeOptions) { o.watch = watch }
 }
 
 func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Context, Kind) string, opts ...NodeOption) (http.Handler, error) {
@@ -38,6 +46,19 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 		return nil, errors.New("a node's browser needs a browser and the paired account")
 	}
 	pin = cliowner.Account{User: pin.User, Identity: pin.Identity}
+	if m, ok := b.(*Manager); ok && options.watch != nil {
+		options.watch(m.Open)
+	}
+	held := func(w http.ResponseWriter, r *http.Request, kind Kind) bool {
+		if options.paused == nil || !options.paused() {
+			return false
+		}
+		if states, err := b.Status(r.Context(), pin); err == nil && states[kind].Running {
+			return false
+		}
+		nodeRefuse(w, http.StatusConflict, "paused", ErrNodePaused.Error())
+		return true
+	}
 	mux := http.NewServeMux()
 	paired := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +109,9 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 	}))
 	mux.HandleFunc("POST /browser/users/{user}/start", paired(func(w http.ResponseWriter, r *http.Request) {
 		if kind, ok := kindOf(w, r); ok {
+			if held(w, r, kind) {
+				return
+			}
 			if err := b.Start(r.Context(), pin, kind); err != nil {
 				nodeFail(w, err)
 				return
@@ -111,6 +135,9 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 		}
 		if err := a.Check(); err != nil {
 			nodeFail(w, err)
+			return
+		}
+		if a.Op != OpTabs && held(w, r, a.Browser) {
 			return
 		}
 		res, err := b.Do(r.Context(), pin, a)

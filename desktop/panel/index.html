@@ -25,6 +25,12 @@
     <p id="client"></p>
     <p id="problem" role="alert" hidden></p>
     <div class="row"><button type="button" id="start">Start</button><button type="button" id="stop">Stop</button></div>
+    <div id="activity" hidden>
+      <h3>Running now</h3>
+      <ul id="running"></ul>
+      <p id="paused" role="status"></p>
+      <button type="button" id="pause"></button>
+    </div>
     <form id="pair-form" class="row"><input id="code" aria-label="Pairing code" placeholder="Pairing code from Settings → Computers" autocomplete="off" required><button type="submit">Pair</button></form>
     <p id="phrase" role="status" hidden></p>
   </section>

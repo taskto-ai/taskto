@@ -82,7 +82,7 @@ const (
 	readWriteID = "00000000000000b2"
 )
 
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T, opts ...nodefolders.Option) *rig {
 	t.Helper()
 	base := t.TempDir()
 	base, err := filepath.EvalSymlinks(base)
@@ -108,7 +108,7 @@ func newRig(t *testing.T) *rig {
 		nodefolders.Folder{ID: readWriteID, Label: "Projects", Path: r.shared, Write: true},
 		nodefolders.Folder{ID: readOnlyID, Label: "Reference", Path: filepath.Join(base, "readonly")},
 	)
-	h, err := nodefolders.NewNodeHandler(r.src, cliowner.Account{User: user, Identity: identity})
+	h, err := nodefolders.NewNodeHandler(r.src, cliowner.Account{User: user, Identity: identity}, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1851,7 +1851,9 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   private file under `winsec.Private`, changed under an exclusive handle on `.node.lock`
   (`internal/nodes/node_config_windows.go`), and only `updates` is a key until the node reads
   more. The `folders` and `terminal` sections have commands of their own (`taskto node folder`,
-  `taskto node terminal`) and take effect at once. On Windows the `terminal` section can also name the
+  `taskto node terminal`) and take effect at once, as does `paused`, which `taskto node pause` and
+  `taskto node resume` write and remove: a paused computer finishes what runs and starts nothing new
+  ([desktop-app.md](desktop-app.md#pause-and-running-work)). On Windows the `terminal` section can also name the
   [shell](terminal.md#windows-as-built).
 - **A killed node leaves no Chrome.** The supervisor stops a node with `SIGKILL`, which runs no hook.
   Chrome ends because the node holds the only write end of its DevTools pipe (nothing else is

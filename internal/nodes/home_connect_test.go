@@ -886,3 +886,27 @@ func TestAQuietDownloadSideDoesNotEndAnActiveUpload(t *testing.T) {
 		}
 	}
 }
+
+func TestAPausedComputerOpensNoHomeConnectionAndKeepsTheOneThatIsOpen(t *testing.T) {
+	origin := startHomeOrigin(t)
+	h := newTestHome(t, homeConnectionSettings{}, origin)
+	var paused atomic.Bool
+	h.paused = paused.Load
+	link := startHomeLink(t, h.wrap(http.NotFoundHandler()))
+	open := link.connect(t, origin.target(), nil)
+	if open.status != http.StatusOK {
+		t.Fatalf("before the pause: %d", open.status)
+	}
+	site := origin.next(t)
+	paused.Store(true)
+	if refused := link.connect(t, origin.target(), nil); refused.status != http.StatusForbidden {
+		t.Fatalf("a connection was opened on a paused computer: %d", refused.status)
+	}
+	origin.seesNothing(t)
+	if _, err := site.Write([]byte("still")); err != nil {
+		t.Fatal(err)
+	}
+	if got := readN(t, open.body, 5); got != "still" {
+		t.Fatalf("%q", got)
+	}
+}

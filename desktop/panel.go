@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 var (
@@ -34,6 +36,8 @@ type Overview struct {
 	Log     []string    `json:"log"`
 	Pending string      `json:"pending"`
 	Offer   int         `json:"offer"`
+
+	Activity *nodeactivity.Report `json:"activity"`
 }
 
 type Folder struct {
@@ -45,7 +49,7 @@ type Folder struct {
 
 func (p *Panel) Overview() Overview {
 	state, log := p.client.snapshot()
-	view := Overview{Server: p.settings.load().Server, Paired: paired(p.stateDir), Client: state, Log: log}
+	view := Overview{Server: p.settings.load().Server, Paired: paired(p.stateDir), Client: state, Log: log, Activity: p.client.doing()}
 	status := readTunnel(p.stateDir, time.Now())
 	if view.Paired && status.Server != "" {
 		view.Server = status.Server
@@ -53,8 +57,8 @@ func (p *Panel) Overview() Overview {
 	if state == clientRunning {
 		view.Tunnel = status.Tunnel
 	}
-	if state == clientFailed && len(log) > 0 {
-		view.Problem = log[len(log)-1]
+	if state == clientFailed {
+		view.Problem = p.client.lastFault()
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -80,6 +84,15 @@ func (p *Panel) OpenTaskto() error { return p.openTaskto(p.Overview().Server) }
 func (p *Panel) Start() error { return p.client.start() }
 
 func (p *Panel) Stop() { p.client.stop() }
+
+func (p *Panel) SetPaused(paused bool) error {
+	word := "resume"
+	if paused {
+		word = "pause"
+	}
+	_, err := p.run("", word)
+	return err
+}
 
 func (p *Panel) offer(link pairLink) {
 	p.mu.Lock()

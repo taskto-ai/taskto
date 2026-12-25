@@ -61,6 +61,7 @@ type NodeMode struct {
 	MaxStaging      int64
 	UploadSweep     time.Duration
 	Jobs            *nodejobs.Engine
+	Paused          func() bool
 }
 
 type nodePair struct {
@@ -124,6 +125,7 @@ type nodeState struct {
 	timer    func(time.Duration) (<-chan time.Time, func())
 	hold     func() func()
 	jobs     *nodejobs.Engine
+	paused   func() bool
 	login    func(context.Context, *Login, string)
 	helper   func(context.Context, helperRequest, helperStreams) error
 }
@@ -146,7 +148,7 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 	if err != nil {
 		return nil, err
 	}
-	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot(), uploads: newUploadBook(m), hold: m.Hold, jobs: m.Jobs}
+	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot(), uploads: newUploadBook(m), hold: m.Hold, jobs: m.Jobs, paused: m.Paused}
 	if ns.now == nil {
 		ns.now = time.Now
 	}

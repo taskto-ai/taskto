@@ -47,7 +47,7 @@ func TestANodeTheAppStartedNeverUpdatesItself(t *testing.T) {
 	host := userHost{updater: func(func() (func(), bool)) *nodeUpdater { return nil }}
 	reader, writer := io.Pipe()
 	served := false
-	err := serveForApp(host, reader, func() {}, func(ctx context.Context, host userHost) error {
+	err := serveForApp(host, NodeOptions{}, AppPipes{In: reader, Out: io.Discard}, func() {}, func(ctx context.Context, _ NodeOptions, host userHost) error {
 		served = true
 		if host.updater != nil {
 			t.Error("the node has an updater of its own beside the app's")

@@ -6,7 +6,7 @@ name: Desktop app
 on:
   push:
     branches: [main]
-    paths: &paths ['desktop/**', 'internal/privcheck/**', 'internal/nodes/with_app*.go', 'internal/nodes/user_mode_*.go', 'cmd/taskto/node_with_app*.go', 'cmd/taskto/gate_runtime_*.go', 'go.mod', 'go.sum', '.golangci.yml', '.github/workflows/desktop.yml']
+    paths: &paths ['desktop/**', 'internal/privcheck/**', 'internal/nodeactivity/**', 'internal/nodes/activity*.go', 'internal/nodes/node_pause*.go', 'internal/nodes/with_app*.go', 'internal/nodes/user_mode_*.go', 'cmd/taskto/node_with_app*.go', 'cmd/taskto/node_pause*.go', 'cmd/taskto/gate_runtime_*.go', 'go.mod', 'go.sum', '.golangci.yml', '.github/workflows/desktop.yml']
   pull_request:
     branches: [main]
     paths: *paths
@@ -55,6 +55,6 @@ jobs:
       - name: Windows on ARM builds
         if: runner.os == 'Windows'
         run: GOARCH=arm64 go build -tags production -o "$RUNNER_TEMP/taskto-desktop-arm64.exe" .
-      - name: The node ends with the app that started it
+      - name: The node ends with the app that started it, and tells it what runs
         working-directory: .
-        run: go test -count=1 -run '^Test(TheNodeEndsWithTheAppThatStartedIt|AnAppThatIsAlreadyGoneEndsTheNodeAtOnce|ANodeTheAppStartedNeverUpdatesItself)$' ./internal/nodes
+        run: go test -count=1 -run '^Test(TheNodeEndsWithTheAppThatStartedIt|AnAppThatIsAlreadyGoneEndsTheNodeAtOnce|ANodeTheAppStartedNeverUpdatesItself|TheAppIsToldOnlyWhatChanged|ANewSessionReplacesWhatTheOneBeforeItReported|TheAppsNodeReportsItsPause)$' ./internal/nodes

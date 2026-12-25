@@ -6,13 +6,26 @@ import (
 	"context"
 	"io"
 	"time"
+
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 const AppEndLimit = 30 * time.Second
 
-func serveForApp(host userHost, app io.Reader, late func(), serve func(context.Context, userHost) error) error {
+type AppPipes struct {
+	In  io.Reader
+	Out io.Writer
+}
+
+func serveForApp(host userHost, opts NodeOptions, app AppPipes, late func(), serve func(context.Context, NodeOptions, userHost) error) error {
 	host.updater = nil
-	return serve(UntilAppEnds(context.Background(), app, AppEndLimit, late), host)
+	board := &activityBoard{}
+	opts.activity = board
+	ctx := UntilAppEnds(context.Background(), app.In, AppEndLimit, late)
+	go tellActivity(ctx, activityEvery, func() nodeactivity.Report {
+		return nodeactivity.New(opts.Paused != nil && opts.Paused(), board.running())
+	}, app.Out)
+	return serve(ctx, opts, host)
 }
 
 func UntilAppEnds(parent context.Context, app io.Reader, limit time.Duration, late func()) context.Context {

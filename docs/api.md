@@ -171,6 +171,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_doctor_unavailable` | 502 | The computer connected but gave no report the server accepts: an older program, or a reply outside the closed lists. |
 | `node_folder_not_found` | 404 | The folder isn't one the caller's own confirmed computer offers or shares, or doesn't exist: the same answer for each. |
 | `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
+| `node_paused` | 409 | The person paused this computer (`taskto node pause`, or the desktop app), so it starts no turn, job, sign-in, terminal, browser or folder work until they resume it there. What runs goes on. |
 | `node_terminal_server_off` | 403 | The server runs without `-computer-terminals`. |
 | `node_terminal_off` | 409 | The person hasn't turned the terminal on for this computer in Settings, or turned it off meanwhile. |
 | `node_terminal_computer_off` | 409 | Terminals aren't turned on at the computer itself (`taskto node terminal on`). |

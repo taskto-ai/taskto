@@ -28,7 +28,7 @@ func TestNodeCommandsUnsupported(t *testing.T) {
 		"node gate --person x":    "usage: taskto node gate (started by the protected install's service)",
 		"node run":                "usage: taskto node run (started by the protected install's service)",
 		"node run --pipe x":       "usage: taskto node run (started by the protected install's service)",
-		"node":                    "usage: taskto node install | pair | serve | unpair | uninstall | doctor | update | settings | terminal",
+		"node":                    "usage: taskto node install | pair | serve | unpair | uninstall | doctor | update | settings | terminal | pause | resume",
 		"node update extra":       "usage: taskto node update [--check]",
 		"node settings":           "usage: taskto node settings show | set <key> <value> | unset <key>; the keys are updates",
 		"node serve extra":        "usage: taskto node serve [--with-app]",

@@ -62,6 +62,7 @@ var codes = []struct {
 	{ErrUploadHash, "upload_hash", http.StatusUnprocessableEntity},
 	{ErrTooLarge, "too_large", http.StatusRequestEntityTooLarge},
 	{ErrBusy, "busy", http.StatusInsufficientStorage},
+	{ErrPaused, "paused", http.StatusConflict},
 	{ErrInvalid, "invalid", http.StatusBadRequest},
 	{ErrFailed, "failed", http.StatusInternalServerError},
 }
@@ -91,16 +92,25 @@ type handler struct {
 	source  Source
 	pin     cliowner.Account
 	uploads *Uploads
+	reads   *begunReads
+	paused  func() bool
 }
 
-func NewNodeHandler(source Source, pin cliowner.Account) (http.Handler, error) {
+type Option func(*handler)
+
+func WithPause(paused func() bool) Option { return func(h *handler) { h.paused = paused } }
+
+func NewNodeHandler(source Source, pin cliowner.Account, opts ...Option) (http.Handler, error) {
 	if source == nil || !pin.Valid() {
 		return nil, errors.New("shared folders need a source and the paired account")
 	}
-	h := &handler{source: source, pin: cliowner.Account{User: pin.User, Identity: pin.Identity}, uploads: NewUploads()}
+	h := &handler{source: source, pin: cliowner.Account{User: pin.User, Identity: pin.Identity}, uploads: NewUploads(), reads: newBegunReads()}
+	for _, opt := range opts {
+		opt(h)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /folders/users/{user}", h.paired(h.list))
-	mux.HandleFunc("POST /folders/users/{user}/{folder}/list", h.paired(h.in(h.entries)))
+	mux.HandleFunc("POST /folders/users/{user}/{folder}/list", h.paired(h.starting(h.in(h.entries))))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/read", h.paired(h.in(h.read)))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads", h.paired(h.in(h.uploadStart)))
 	mux.HandleFunc("PUT /folders/users/{user}/{folder}/uploads/{upload}", h.paired(h.in(h.uploadAppend)))
@@ -116,6 +126,18 @@ func (h *handler) paired(next http.HandlerFunc) http.HandlerFunc {
 		sent := r.Header.Values(IdentityHeader)
 		if err != nil || id != h.pin.User || len(sent) != 1 || subtle.ConstantTimeCompare([]byte(sent[0]), []byte(h.pin.Identity)) != 1 || r.URL.RawQuery != "" {
 			refuse(w, ErrInvalid)
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (h *handler) held() bool { return h.paused != nil && h.paused() }
+
+func (h *handler) starting(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h.held() {
+			refuse(w, ErrPaused)
 			return
 		}
 		next(w, r)
@@ -219,7 +241,7 @@ func (h *handler) entries(w http.ResponseWriter, r *http.Request, root *os.Root,
 	writeJSON(w, out)
 }
 
-func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, _ Folder) {
+func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, f Folder) {
 	var req ReadRequest
 	if !decode(w, r, &req) {
 		return
@@ -229,12 +251,17 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, _ 
 		refuse(w, err)
 		return
 	}
+	if h.held() && !h.reads.continues(f.ID, rel, req.Offset) {
+		refuse(w, ErrPaused)
+		return
+	}
 	chunk, err := OpenChunk(root, rel, req.Offset, req.Length)
 	if err != nil {
 		refuse(w, err)
 		return
 	}
 	defer func() { _ = chunk.Close() }()
+	h.reads.served(f.ID, rel)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set(SizeHeader, strconv.FormatInt(chunk.Size, 10))
@@ -246,6 +273,10 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, _ 
 func (h *handler) uploadStart(w http.ResponseWriter, r *http.Request, root *os.Root, f Folder) {
 	var spec UploadSpec
 	if !decode(w, r, &spec) {
+		return
+	}
+	if h.held() && !h.uploads.began(root, f, spec) {
+		refuse(w, ErrPaused)
 		return
 	}
 	state, err := h.uploads.Start(root, f.Write, f.ID, spec)

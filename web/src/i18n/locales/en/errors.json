@@ -802,6 +802,7 @@
     "node_not_found": "That computer isn’t one of yours, or it isn’t paired any more.",
     "node_workspace_removed": "This computer no longer serves this workspace.",
     "node_offline": "That computer isn’t connected right now.",
+    "node_paused": "That computer is paused. Resume it there, in the taskto.ai app, then try again.",
     "node_doctor_unavailable": "That computer didn’t send its checks. Update the program on it, or try again.",
     "node_folder_not_found": "That folder isn’t shared from one of your computers.",
     "node_folder_changed": "Your computer offers that folder differently now. Look at it again before sharing.",

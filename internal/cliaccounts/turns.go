@@ -339,7 +339,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		fail(cliworker.StatusFailed, err.Error())
 		return
 	}
-	if errors.Is(err, ErrNodeOffline) || errors.Is(err, errNodeGone) || errors.Is(err, errNodeRefused) {
+	if errors.Is(err, ErrNodeOffline) || errors.Is(err, errNodeGone) || errors.Is(err, errNodeRefused) || errors.Is(err, cliworker.ErrHeld) {
 		fail(cliworker.StatusFailed, err.Error())
 		if errors.Is(err, ErrNodeOffline) {
 			s.nodeOffline(r.Context(), p)
@@ -388,7 +388,7 @@ func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversation
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusStopped})
 	case errors.Is(err, errNoReplacement):
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: lostText})
-	case errors.Is(err, ErrNodeOffline), errors.Is(err, errNodeGone), errors.Is(err, errNodeRefused):
+	case errors.Is(err, ErrNodeOffline), errors.Is(err, errNodeGone), errors.Is(err, errNodeRefused), errors.Is(err, cliworker.ErrHeld):
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: err.Error()})
 	default:
 		slog.ErrorContext(ctx, "cli turn: a lost turn could not be replaced", "turn", lost.turnID, "err", err)
