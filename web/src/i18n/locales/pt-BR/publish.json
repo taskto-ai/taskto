@@ -108,8 +108,10 @@
       "host": "Subdomínio",
       "help": "Use um subdomínio que você controla. Peça ao operador do servidor para configurar HTTPS. Mudar o público desconecta o domínio.",
       "steps": "Ver instruções de DNS",
-      "cname": "Crie um CNAME para {host} apontando para {target}. Mantenha os dois registros.",
-      "txt": "Valor TXT de _taskto.{host}",
+      "cname": "Crie um registro CNAME com o nome {host} apontando para {target}.",
+      "txt": "Crie um registro TXT com o nome {name} e o valor abaixo. Mantenha os dois registros.",
+      "txtName": "Nome do registro TXT",
+      "txtValue": "Valor do registro TXT",
       "verify": "Verificar e conectar"
     },
     "list": {

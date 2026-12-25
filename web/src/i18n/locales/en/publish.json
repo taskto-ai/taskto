@@ -108,8 +108,10 @@
       "host": "Subdomain",
       "help": "Use a subdomain you control. Ask the server operator to configure HTTPS for it. Changing the audience disconnects it.",
       "steps": "Show DNS instructions",
-      "cname": "Create a CNAME for {host} pointing to {target}. Keep both records in place.",
-      "txt": "TXT value for _taskto.{host}",
+      "cname": "Create a CNAME record named {host} pointing to {target}.",
+      "txt": "Create a TXT record named {name} with the value below. Keep both records in place.",
+      "txtName": "TXT record name",
+      "txtValue": "TXT record value",
       "verify": "Verify and connect"
     },
     "list": {

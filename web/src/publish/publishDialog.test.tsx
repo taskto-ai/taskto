@@ -559,6 +559,12 @@ test('the custom domain flow previews the DNS proof before explicit verification
   fireEvent.change(field, { target: { value: host } })
   fireEvent.click(screen.getByRole('button', { name: 'Show DNS instructions' }))
   await screen.findByDisplayValue('proof')
+  expect(screen.getByText('TXT record name', { selector: 'label' })).toBeTruthy()
+  expect((screen.getByLabelText('TXT record name') as HTMLInputElement).value).toBe(`_taskto.${host}`)
+  expect((screen.getByLabelText('TXT record value') as HTMLInputElement).value).toBe('proof')
+  expect(
+    screen.getByText(`Create a TXT record named _taskto.${host} with the value below. Keep both records in place.`),
+  ).toBeTruthy()
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Verify and connect' }))
   await screen.findByDisplayValue(`https://${host}/`)

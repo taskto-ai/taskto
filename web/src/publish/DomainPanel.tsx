@@ -74,7 +74,13 @@ export function DomainPanel({ url, user }: { url: string; user: number }) {
           {preview && (
             <>
               <p>{t('publish.domain.cname', { host: preview.host, target: preview.target })}</p>
-              <CopyField label={t('publish.domain.txt', { host: preview.host })} value={preview.value} />
+              <p>{t('publish.domain.txt', { name: `_taskto.${preview.host}` })}</p>
+              <Field label={t('publish.domain.txtName')}>
+                <CopyField label={t('publish.domain.txtName')} value={`_taskto.${preview.host}`} />
+              </Field>
+              <Field label={t('publish.domain.txtValue')}>
+                <CopyField label={t('publish.domain.txtValue')} value={preview.value} />
+              </Field>
               <Button disabled={busy} onClick={() => change('POST')}>
                 {t('publish.domain.verify')}
               </Button>

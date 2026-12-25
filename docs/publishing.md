@@ -244,9 +244,11 @@ A person who may write a space and publish an app (the app's `publisher` role, o
 ## Custom domains
 
 For a public document, open **Custom domain**, enter a subdomain and select **Show DNS
-instructions**. Create the CNAME and the publication-specific TXT record shown there.
-Keep both in DNS. Ask the operator to route the exact host over HTTPS, then use **Verify
-and connect**. Only a publisher or workspace admin with current space write access can
+instructions**. Create the CNAME on the subdomain itself, pointing to the server's
+public host, and the publication-specific TXT record on `_taskto.<subdomain>`, for example
+`_taskto.proposal.example.com`, with the value shown there. The TXT record can't go on the
+subdomain itself, since a name with a CNAME can have no other record. Keep both in DNS.
+Ask the operator to route the exact host over HTTPS, then use **Verify and connect**. Only a publisher or workspace admin with current space write access can
 connect, replace or disconnect the domain. A domain can have one binding. Changing to
 a restricted audience or withdrawing the publication disconnects it.
 
