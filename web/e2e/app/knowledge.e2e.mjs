@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
-import { api, scenario, setUp, smallTargets } from '../support.mjs'
+import { api, holdReply, scenario, setUp, smallTargets } from '../support.mjs'
 
 scenario(
   'on a phone Files returns to the same nested folder from the document and browser Back',
@@ -98,6 +98,69 @@ scenario('a document is created, edited, shown in its history and restored', asy
     .nth(3)
     .waitFor()
 })
+
+async function newDocumentWithEditorHeld({ page, context }) {
+  await page.goto('/w/1/knowledge')
+  await page.getByText('Nothing in Files & Docs yet.').waitFor()
+  const doc = await holdReply(page, 'GET', (url) => url.pathname.endsWith('/docs/notes/plan.md'))
+  const visual = await holdReply(page, 'GET', (url) => /\/VisualEditor-[^/]+\.js$/.test(url.pathname))
+  await page.getByRole('button', { name: 'New document', exact: true }).click()
+  await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await doc.held
+  assert.equal(await page.getByLabel('Edit the document').count(), 0, 'no editor before the document has arrived')
+  doc.release()
+  await visual.held
+  const form = page.getByLabel('Edit the document')
+  const text = form.getByLabel('Text')
+  await text.waitFor()
+  assert.equal(await text.evaluate((el) => el === document.activeElement), true, 'a person can type at once')
+  const saved = async () => {
+    const done = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/docs/notes/plan.md'))
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
+    assert.equal((await done).status(), 200)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((s) => s.kind === 'private')
+    return (await api(context, 'GET', `/api/workspaces/1/spaces/${space.id}/docs/notes/plan.md`)).content
+  }
+  const visualArrived = async () => {
+    const arrived = page.waitForEvent('requestfinished', (r) => /\/VisualEditor-[^/]+\.js$/.test(r.url()))
+    visual.release()
+    await arrived
+  }
+  return { form, text, saved, visual, visualArrived }
+}
+
+scenario(
+  'the first words typed in a new document are kept when its reply and the visual editor come late',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    const { text, saved, visualArrived } = await newDocumentWithEditorHeld(s)
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.type('My first')
+    await visualArrived()
+    await page.keyboard.type(' words, typed at once.')
+    assert.equal(await text.inputValue(), 'My first words, typed at once.')
+    assert.equal(await saved(), 'My first words, typed at once.')
+  },
+  { contextOptions: { serviceWorkers: 'block' } },
+)
+
+scenario(
+  'a new document that nobody has typed in opens in the visual editor when it arrives, ready to type',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    const { form, saved, visual } = await newDocumentWithEditorHeld(s)
+    visual.release()
+    await form.locator('.ProseMirror:focus').waitFor()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' of the year')
+    assert.equal(await saved(), '# plan of the year\n')
+  },
+  { contextOptions: { serviceWorkers: 'block' } },
+)
 
 async function wordFile(heading, cell) {
   const zip = new JSZip()

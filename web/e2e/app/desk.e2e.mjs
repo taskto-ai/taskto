@@ -3,6 +3,7 @@ import {
   api,
   DESK_SWITCHER,
   deskReady,
+  holdReply,
   newTab,
   openDesksList,
   owner,
@@ -743,8 +744,13 @@ for (const [width, height] of [
       await dialog.getByRole('textbox', { name: 'Desktop name' }).fill('Launch')
       await page.keyboard.press('Tab')
       assert.equal(await dialog.evaluate((el) => el.contains(document.activeElement)), true, 'Tab stays in the dialog')
+      const reply = await holdReply(page, 'POST', (url) => url.pathname === '/api/workspaces/1/desks')
       await dialog.getByRole('button', { name: 'Create' }).click()
       await list.waitFor({ state: 'detached' })
+      await reply.held
+      assert.equal(await dialog.isVisible(), true, 'the dialog stays until the server has made the desktop')
+      reply.release()
+      await dialog.waitFor({ state: 'detached' })
       assert.equal(await page.getByRole('button', { name: /^Tabs, \d+ open$/ }).count(), 0)
       const { desks } = await api(context, 'GET', '/api/workspaces/1/desks')
       assert.deepEqual(

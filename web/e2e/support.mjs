@@ -177,6 +177,18 @@ export async function api(context, method, path, body) {
   return res.status() === 204 ? null : res.json()
 }
 
+export async function holdReply(page, method, matches) {
+  const held = Promise.withResolvers()
+  const released = Promise.withResolvers()
+  await page.route(matches, async (route) => {
+    if (route.request().method() !== method) return route.fallback()
+    held.resolve()
+    await released.promise
+    await route.continue()
+  })
+  return { held: held.promise, release: released.resolve }
+}
+
 export async function installExpenseTracker({ page, context }) {
   await page.getByRole('link', { name: 'Apps', exact: true }).click()
   await page.getByRole('link', { name: 'Templates', exact: true }).click()
