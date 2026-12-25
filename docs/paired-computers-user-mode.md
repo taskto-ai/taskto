@@ -216,6 +216,38 @@ removal doesn't erase the person's files). Uninstall doesn't tell the server: th
 removes the computer in Settings, and a credential left behind is useless once that is done.
 Both commands work step by step, and running one again finishes what an interrupted run left.
 
+### Removing only the service
+
+`taskto node service status` says what runs the node on this computer: `none`, `user` (the service
+above) or `protected`. With `--json` it prints `{"state": "user", "running": [...]}`, where `running`
+is what the service runs now, as kinds, names and times only. It changes nothing and makes no
+directory. A `--no-service` install is `none`.
+
+`taskto node service remove` is how a computer moves to the [desktop app](desktop-app.md#pairing). It
+stops and removes the service and what belongs to it, and keeps the credential, `node.json`, the shared
+folders, the CLIs' sign-ins, the browser profile and the working folders. It needs no terminal, since the
+app runs it. In order:
+
+1. It refuses root and a protected install, and a service file or Run value that isn't exactly the one
+   the install writes. With no service it says so and ends well.
+2. It refuses while work runs, names it ("2 agent turns, 1 terminal") and changes nothing. Work that is
+   ending is waited for, for five seconds. There is no flag that cuts work off. The person waits or stops
+   it in taskto, and `taskto node pause` keeps new work from starting. On Linux and macOS a
+   background job doesn't count: it has its own supervisor, outlives the node, and the next node takes
+   it up. On Windows it counts, because its supervisor runs from the program copy.
+3. It stops the service and waits up to 30 seconds for the node to leave `serve.lock`, which it then
+   holds until it is done. On Windows it takes `keeper.lock` and `serve.lock` as uninstall does.
+4. It removes a waiting update request and the program copy: the app carries its own. Only the names the
+   install and its updates write are removed, and any other file there stays with its directory.
+5. It removes the service file, or the Run value, **last**. So a run that was cut off still says `user`,
+   and running it again finishes it.
+
+Work that starts between the check and the stop is ended with the node, as with any stop of the service.
+Pausing first closes that gap. **Linger stays as it is** on Linux: other services of the person may need
+it, and nothing records who turned it on. When it is on, the command says how to turn it off
+(`loginctl disable-linger`). `taskto node install` brings the service back with the same pairing, once the
+app's client is stopped.
+
 ### Linux: `systemd --user`
 
 ```ini

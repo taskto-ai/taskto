@@ -93,3 +93,12 @@ func sweepRecord(_ *os.Root, id string) error {
 	slog.Warn("shellterm: ending a terminal an earlier run left")
 	return killJob(job)
 }
+
+func liveRecord(_ *os.Root, id string) bool {
+	job, err := openJob(id)
+	if err != nil {
+		return !errors.Is(err, windows.ERROR_FILE_NOT_FOUND)
+	}
+	_ = windows.CloseHandle(job)
+	return true
+}

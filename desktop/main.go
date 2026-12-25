@@ -105,7 +105,7 @@ func run(program, data string, open bool, args []string) error {
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) { d.launched([]string{e.Context().URL()}) })
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		if paired(stateDir) {
-			_ = d.client.start()
+			go func() { _ = d.panel.Start() }()
 		}
 		d.launched(args)
 		if open {
@@ -129,7 +129,7 @@ func (d *desktop) tray() {
 	menu.Add("Open taskto").OnClick(func(*application.Context) { go func() { _ = d.panel.OpenTaskto() }() })
 	menu.Add("This computer").OnClick(func(*application.Context) { d.showPanel() })
 	menu.AddSeparator()
-	menu.Add("Start client").OnClick(func(*application.Context) { go func() { _ = d.client.start() }() })
+	menu.Add("Start client").OnClick(func(*application.Context) { go func() { _ = d.panel.Start() }() })
 	d.pause = menu.Add(pauseLabel(nil)).SetEnabled(false).OnClick(func(*application.Context) { go d.togglePause() })
 	menu.Add("Stop client").OnClick(func(*application.Context) { go d.client.stop() })
 	menu.AddSeparator()

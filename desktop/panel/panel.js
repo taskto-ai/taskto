@@ -31,6 +31,18 @@ const NAME = {
   sign_in: 'signing in',
 }
 
+const SERVICE = {
+  user: 'taskto already runs on this computer as a service, so the app starts no client of its own. Moving removes the service and keeps the pairing, the shared folders and the sign-ins.',
+  protected:
+    'This computer has the protected install, which only an administrator changes. The app starts no client of its own.',
+}
+const PROBLEM = {
+  service_user: 'taskto already runs here as a service. Move it to this app first.',
+  service_protected: 'This computer has the protected install. The app does not change it.',
+  service_unknown: 'What the taskto program says of the service could not be read. Update the app.',
+  work_running: 'Work is running on this computer. Wait for it, or stop it in taskto, then move again.',
+}
+
 let offer = 0
 let paused = false
 let shown = ''
@@ -41,7 +53,8 @@ const act = (work) => async (event) => {
   try {
     await work()
   } catch (e) {
-    $('error').textContent = e.message ?? String(e)
+    const text = e.message ?? String(e)
+    $('error').textContent = PROBLEM[text] ?? text
     $('error').hidden = false
   }
   await refresh()
@@ -123,6 +136,13 @@ const terminal = async () => {
   $('terminal').checked = (await call('Terminal')).startsWith('on')
 }
 
+const service = async () => {
+  const { state } = await call('Service')
+  $('service').hidden = state === 'none'
+  $('service-text').textContent = SERVICE[state] ?? ''
+  $('move').hidden = state !== 'user'
+}
+
 const showPhrase = (phrase) => {
   $('phrase').textContent = `Confirm this computer in Settings → Computers when it shows: ${phrase}`
   $('phrase').hidden = false
@@ -133,6 +153,15 @@ $('start').onclick = act(() => call('Start'))
 $('stop').onclick = act(() => call('Stop'))
 $('pause').onclick = act(() => call('SetPaused', !paused))
 $('accept').onclick = act(async () => showPhrase(await call('AcceptPairing', offer)))
+$('move').onclick = act(async () => {
+  $('move').disabled = true
+  try {
+    await call('MoveFromService')
+  } finally {
+    $('move').disabled = false
+    await service()
+  }
+})
 $('dismiss').onclick = act(() => call('DismissPairing', offer))
 $('server-form').onsubmit = act(async () => {
   await call('SetServer', $('server').value)
@@ -159,6 +188,7 @@ $('check').onclick = act(async () => {
 })
 
 await act(async () => {
+  await service()
   await folders()
   await terminal()
 })()

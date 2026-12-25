@@ -16,7 +16,7 @@ func runNodeGate(args []string) error {
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
 	if len(args) == 0 {
-		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | doctor | update | settings | terminal | pause | resume")
+		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | service | doctor | update | settings | terminal | pause | resume")
 	}
 	if handled, err := protectedWindows().route(args); handled {
 		return err
@@ -39,6 +39,8 @@ func runNodeGate(args []string) error {
 		return nodes.InstallNode(printLine)
 	case "uninstall":
 		return runNodeUninstall(args[1:])
+	case "service":
+		return runInstalledService(args[1:])
 	case "doctor":
 		if len(args) != 1 {
 			return errors.New("usage: taskto node doctor")

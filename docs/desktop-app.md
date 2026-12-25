@@ -187,10 +187,15 @@ ever gain them: a command the person approves runs as the person, with everythin
 4. The app redeems the code and starts the node. The panel shows the check phrase.
 5. The person confirms the phrase and the workspaces on the server, as today.
 
-**A computer that already has the user-mode service** is moved over once, with the person's consent: the
-app removes the service and keeps the pairing, folders and sign-ins. `taskto node uninstall` removes
-the pairing too, so this needs a step of its own. Two nodes can't run at once: the second finds
-`serve.lock` taken. For a protected install the panel is read-only.
+**A computer that already has the user-mode service** is moved over once, with the person's consent
+(*built*): the panel says that a service runs taskto here, and its **Move to this app** button runs
+`taskto node service remove`, which removes the service and keeps the pairing, folders and sign-ins
+([what it does](paired-computers-user-mode.md#removing-only-the-service)), and then starts the app's own
+client. `taskto node uninstall` removes the pairing too, so this is a step of its own. Two nodes can't
+run at once, since the second finds `serve.lock` taken, so before each start the app asks
+`taskto node service status --json`, and beside a service it starts nothing and shows the state. The
+move is refused while work runs, whether the service or the app's own client runs it. For a protected
+install the panel is read-only: neither the app nor the command changes it.
 
 ## Signing in
 
@@ -306,7 +311,7 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 | # | Title | Depends on |
 |---|---|---|
 | 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
-| 2 | Node: pause and running work (*built*), checks before work, moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
+| 2 | Node: pause and running work (*built*), checks before work, moving from the service (*built*), machine-readable pairing and checks, the Windows settings | 1 |
 | 3 | App: tray and This computer (the pause button and the list of running work are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
@@ -398,6 +403,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The node that is served reads the pause for each kind of work | `TestTheServedNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused`, `TestTheNodeTheCommandBuildsFollowsThePause`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
 | Settings that can't be read are paused | `TestSettingsThatCannotBeReadPauseTheComputer` |
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
+| Moving keeps the pairing, and a cut-off move is finished by running it again | `TestRemovingTheServiceKeepsThePairingByteForByte`, `TestARemovalCutOffAfterAnyStepIsFinishedByRunningItAgain`, `TestWindowsUserServiceRemovalKeepsThePairingByteForByte`, `TestWindowsUserServiceRemovalCutOffAfterAnyStepIsFinishedByRunningItAgain` |
+| A protected install, another program's service and running work are left alone | `TestARefusedRemovalChangesNothing`, `TestWindowsUserServiceRemovalThatIsRefusedChangesNothing`, `TestTheMoveNeverCutsOffTheAppsOwnWork` |
+| The old node has ended before its files go | `TestTheRemovalWaitsForTheOldNodeToLeaveItsLock` |
+| The app starts no second client, and moves nothing unasked | `TestTheAppStartsNoClientBesideAService`, `TestPairingBesideAServiceShowsThePhraseAndStartsNoClient`, `TestAMoveThatIsRefusedStartsNoClient` |
 | Local services are exact | the next port, a rebinding name and the node's own ports are refused |
 | MCP secrets stay in the node | they are searched for in the CLI's environment, arguments and files |
 | A private server is one host | another private host and a bad certificate are refused |

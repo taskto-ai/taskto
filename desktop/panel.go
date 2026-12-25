@@ -22,6 +22,8 @@ type Panel struct {
 	settings   settingsFile
 	openTaskto func(server string) error
 
+	starting sync.Mutex
+
 	mu      sync.Mutex
 	pending *pairLink
 	offers  int
@@ -81,8 +83,6 @@ func (p *Panel) SetServer(address string) error {
 
 func (p *Panel) OpenTaskto() error { return p.openTaskto(p.Overview().Server) }
 
-func (p *Panel) Start() error { return p.client.start() }
-
 func (p *Panel) Stop() { p.client.stop() }
 
 func (p *Panel) SetPaused(paused bool) error {
@@ -137,7 +137,7 @@ func (p *Panel) Pair(address, code string) (string, error) {
 	if err := p.settings.save(settings{Server: server}); err != nil {
 		return "", err
 	}
-	if err := p.client.start(); err != nil {
+	if err := p.Start(); err != nil && !errors.Is(err, errServiceUser) {
 		return "", err
 	}
 	_, after, found := strings.Cut(out, "this phrase: ")

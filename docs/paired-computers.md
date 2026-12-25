@@ -124,6 +124,9 @@ A node can run with no root, as the person's own account. What is built of it:
   that lead to it when it is inside the state directory. The pairing lock file is kept and held while it
   works. The uninstall refuses where a protected install exists, since both use the same state directory,
   and calls no service command when the person has no service file (a `--no-service` install).
+- `taskto node service remove` removes only the service and its program copy and keeps the pairing, for a
+  computer that moves to the desktop app, and `taskto node service status [--json]` says `none`, `user` or
+  `protected` ([paired-computers-user-mode.md](paired-computers-user-mode.md#removing-only-the-service)).
 - `taskto node doctor [--server <url>] [--json]` as the person is read-only and prints one fixed line
   per check (`ok`, `failed` or `not-checked`) with no path, name or address: the install kind, the
   privilege check, the program (the person's, nobody else can write it), the service (the file equals the
