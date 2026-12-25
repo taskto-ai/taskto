@@ -75,6 +75,8 @@
     "token_expiry_over_limit": "This server limits how long an access token may last: choose an expiry within its {max_days}-day limit.",
     "too_many_tokens": "You can have at most {max} access tokens in a workspace: revoke one first.",
     "token_file_tools_off": "This access token can’t use your cloud files: turn them on for it in Settings → Access tokens.",
+    "token_app_control_off": "This access token can’t open screens or change settings: turn that on for it in Settings → Access tokens.",
+    "app_control_unattended": "An agent opens screens and changes settings only in a conversation you started and are in.",
     "agent_profile_name_invalid": "Start with a lowercase letter. Use 2 to 40 lowercase letters, digits or hyphens.",
     "agent_profile_name_taken": "An agent here already uses this short name.",
     "agent_profile_title_length": "Enter an agent title of 1 to 100 characters on one line.",

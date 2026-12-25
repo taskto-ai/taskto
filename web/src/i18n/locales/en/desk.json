@@ -1,5 +1,8 @@
 {
   "desk": {
+    "agentOpened": "Your agent opened a tab",
+    "agentRan": "Your agent ran “{command}”",
+    "agentFailed": "Your agent couldn’t run “{command}”",
     "terminal": "Terminal",
     "newTerminal": "New terminal",
     "resumeTerminal": "Resume {id}",

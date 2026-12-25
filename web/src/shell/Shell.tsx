@@ -1,6 +1,7 @@
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import type { Me, Workspace } from '../api'
 import { parseRunPath } from '../apps/route'
+import { AppWindows } from '../appWindows/useAppWindows'
 import { Desk } from '../desk/Desk'
 import { setPreferences, useT } from '../i18n'
 import { RAIL, useMediaQuery, WIDE } from '../media'
@@ -307,6 +308,7 @@ function Frame({
         onSearch={() => setPalette(true)}
       />
       {drawer && <div className="ui-shell-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
+      <AppWindows key={workspace.id} me={me} workspace={workspace} section={route.section} setTheme={setTheme} />
       {palette && !workspace.suspended && (
         <Palette
           key={workspace.id}

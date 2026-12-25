@@ -34,10 +34,11 @@ var (
 )
 
 type Topic struct {
-	Kind       string
-	SpaceID    int64
-	Generation int64
-	ResourceID int64
+	Kind        string
+	SpaceID     int64
+	Generation  int64
+	ResourceID  int64
+	WorkspaceID int64
 }
 
 type Event struct {
@@ -177,6 +178,16 @@ func (h *Hub) unsubscribe(s *subscriber) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.release(s)
+}
+
+func (h *Hub) Subscribers(topic Topic) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ts := h.topics[topic]
+	if ts == nil {
+		return 0
+	}
+	return len(ts.subs)
 }
 
 func (h *Hub) Publish(topic Topic, typ string, data json.RawMessage) (int64, error) {

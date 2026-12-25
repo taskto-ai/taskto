@@ -1,0 +1,36 @@
+title: Files & Docs, the knowledge base
+summary: Documents, uploads and whiteboards in spaces, their history, private marks, publishing a document to a link, and My files.
+screens: knowledge, files
+tools: list_spaces, list_docs, read_doc, write_doc, move_doc, delete_doc, doc_history, restore_doc, search_docs, open_in_app
+
+**Files & Docs** holds the documents, whiteboards and files of the Personal space and of the team spaces the person can read.
+
+## Documents
+
+A document is a Markdown file in a space. Choose the space, then open a document to read or edit it, or make a new one. Folders are part of a document's path. Every save is a version: the history lists who changed a document and when, and an older version can be brought back.
+
+Tools: `list_docs`, `read_doc`, `write_doc` (pass the version read when replacing), `move_doc`, `delete_doc`, `doc_history`, `restore_doc`.
+
+## Uploads
+
+Files can be uploaded into a space beside its documents. Text, Word, Excel, PowerPoint and PDF files can be read by the agent as text, and pictures as pictures.
+
+## Whiteboards
+
+A whiteboard is a document of a space that several people draw on at once. It is opened from Files & Docs like a document.
+
+## Private marks
+
+A file or folder marked **private** is hidden from agents: the tools answer it as not found.
+
+## Publishing
+
+A Markdown document can be published to a link for people outside the workspace, when a workspace admin has turned public links on (the topic `workspace-admin`). The link shows the text as it was when published, until it is updated or withdrawn.
+
+## My files
+
+**My files** opens from Personal in Files & Docs. It holds the person's own uploads, and the links to their connected file sources. A file the team should use can be copied to a team space.
+
+## Opening one for the person
+
+`open_in_app` with `document` opens a document in a new tab of their desk.

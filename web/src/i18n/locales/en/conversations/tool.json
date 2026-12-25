@@ -96,7 +96,14 @@
         "read_job": "Read a background job",
         "stop_job": "Stop a background job",
         "wait_for_job": "Wait for a background job",
-        "routine_notify": "Send a routine notification"
+        "routine_notify": "Send a routine notification",
+        "app_guide": "Read the app’s guide",
+        "list_app_screens": "List the app’s screens",
+        "show_settings": "Show settings",
+        "open_in_app": "Open a tab in the app",
+        "run_app_command": "Run a command in the app",
+        "update_my_settings": "Change your settings",
+        "update_workspace_settings": "Change workspace settings"
       },
       "unknown": "Agent activity",
       "details": "Details",

@@ -112,6 +112,28 @@ export function TokensTab({
     tokens.reload()
   }
 
+  const changeControl = async (token: Token, enabled: boolean) => {
+    if (enabled) {
+      const yes = await confirm({
+        title: t('settings.tokens.allowControlQuestion', { name: token.name }),
+        description: t('settings.tokens.appControlHint'),
+        confirmLabel: t('settings.tokens.allowControl'),
+      })
+      if (!yes) return
+    }
+    await action.run(() =>
+      api(`${base}/${token.id}`, {
+        method: 'PATCH',
+        body: {
+          read_conversations: token.read_conversations,
+          app_control: enabled,
+          scope_revision: token.scope_revision,
+        },
+      }),
+    )
+    tokens.reload()
+  }
+
   const held = made !== null
   const createButton = (
     <Button variant="primary" icon="plus" disabled={held} onClick={() => setCreating('general')}>
@@ -239,6 +261,18 @@ export function TokensTab({
                           onChange={(event) => changeFiles(token, event.target.checked)}
                         />
                       )}
+                      {!token.assistant && (
+                        <Switch
+                          label={t('settings.tokens.appControl')}
+                          aria-label={t('common.labelFor', {
+                            label: t('settings.tokens.appControl'),
+                            name: token.name,
+                          })}
+                          checked={token.app_control}
+                          disabled={expired || action.busy || tokens.loading}
+                          onChange={(event) => changeControl(token, event.target.checked)}
+                        />
+                      )}
                       <Button
                         size="sm"
                         disabled={expired || action.busy || tokens.loading}
@@ -314,6 +348,7 @@ function CreateToken({
   const [readConversations, setReadConversations] = useState(false)
   const [auditRead, setAuditRead] = useState(false)
   const [fileTools, setFileTools] = useState(true)
+  const [appControl, setAppControl] = useState(false)
   const plain = !scoped && !auditRead
   const action = useAction()
   const t = useT()
@@ -338,6 +373,7 @@ function CreateToken({
           read_conversations: readConversations || undefined,
           audit_read: auditRead || undefined,
           file_tools: plain && !fileTools ? false : undefined,
+          app_control: (plain && appControl) || undefined,
         },
       })
     })
@@ -408,6 +444,13 @@ function CreateToken({
               onChange={(event) => setFileTools(event.target.checked)}
             />
             <p className="settings-muted">{t('settings.tokens.fileToolsHint')}</p>
+            <Switch
+              label={t('settings.tokens.appControl')}
+              checked={plain && appControl}
+              disabled={!plain}
+              onChange={(event) => setAppControl(event.target.checked)}
+            />
+            <p className="settings-muted">{t('settings.tokens.appControlHint')}</p>
           </>
         )}
         {admin && !scoped && (

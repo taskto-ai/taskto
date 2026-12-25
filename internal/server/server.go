@@ -22,6 +22,7 @@ import (
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apitypes"
 	"taskto.ai/taskto/internal/apps"
+	"taskto.ai/taskto/internal/appwindows"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auditretention"
 	"taskto.ai/taskto/internal/auth"
@@ -407,6 +408,15 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			return uploadScan.Mode(ctx, sp.WorkspaceID)
 		})
 		uploadScan.Routes(mux, accounts)
+		if opts.Tools != nil {
+			control := agenttools.AppControl{Accounts: accounts, UploadScan: uploadScan, PublicURL: opts.Auth.PublicURL}
+			if opts.Live != nil {
+				windows := appwindows.New(opts.Live, accounts)
+				windows.Routes(mux)
+				control.Windows = windows
+			}
+			opts.Tools.SetAppControl(control)
+		}
 		private := agentprivate.New(sqlDB, spaces)
 		kb.SetPathMarks(private)
 		private.Routes(mux, spaces)

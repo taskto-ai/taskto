@@ -110,6 +110,74 @@ func parseDailyCap(raw json.RawMessage) (value int, set, ok bool) {
 
 var errNotAdmin = errors.New("auth: the caller is no longer an admin of the workspace")
 
+var errWorkspaceNameChanged = errors.New("auth: the workspace's name changed")
+
+type workspaceChange struct {
+	name        *string
+	currentName *string
+	locale      *string
+	publicLinks *string
+	nodes       *string
+	dailyCap    *int
+}
+
+func (c workspaceChange) empty() bool {
+	return c.name == nil && c.locale == nil && c.publicLinks == nil && c.nodes == nil && c.dailyCap == nil
+}
+
+func (s *Service) changeWorkspace(ctx context.Context, workspaceID, userID int64, c workspaceChange) (ended []int64, currentName string, err error) {
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		if err := EnsureActorEnabled(ctx, tx); err != nil {
+			return err
+		}
+		if role, member, err := MemberRole(ctx, tx, workspaceID, userID); err != nil {
+			return err
+		} else if !member || role != RoleAdmin {
+			return errNotAdmin
+		}
+		if c.name != nil && c.currentName != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT name FROM workspaces WHERE id = ?`, workspaceID).Scan(&currentName); err != nil {
+				return err
+			}
+			if currentName != *c.currentName {
+				return errWorkspaceNameChanged
+			}
+		}
+		if c.nodes != nil && *c.nodes == nodesOff {
+			var err error
+			if ended, err = dropNodes(ctx, tx, workspaceID, userID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET name = COALESCE(?, name), locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), nodes = COALESCE(?, nodes), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
+			c.name, c.locale, c.publicLinks, c.nodes, c.dailyCap, workspaceID); err != nil {
+			return err
+		}
+		details := audit.Details{"fields": []string{}}
+		if c.locale != nil {
+			details = localeDetails(*c.locale)
+		}
+		if c.name != nil {
+			details["fields"] = append(details["fields"].([]string), "name")
+		}
+		if c.publicLinks != nil {
+			details["fields"] = append(details["fields"].([]string), "public_links")
+			details["enabled"] = *c.publicLinks == "on"
+		}
+		if c.nodes != nil {
+			details["fields"] = append(details["fields"].([]string), "nodes")
+			details["allowed"] = *c.nodes == nodesAllowed
+		}
+		if c.dailyCap != nil {
+			details["fields"] = append(details["fields"].([]string), "public_form_daily_cap")
+			details["cap"] = *c.dailyCap
+		}
+		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.WorkspaceUpdated,
+			TargetType: audit.TargetWorkspace, Target: workspaceID, Details: details})
+	})
+	return ended, currentName, err
+}
+
 func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
 	m, _ := MembershipFrom(r.Context())
@@ -158,68 +226,16 @@ func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) 
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `nodes is "allowed" or "off"`)
 		return
 	}
-	var nameArg any
+	change := workspaceChange{locale: req.Locale, publicLinks: req.PublicLinks, nodes: nodes}
 	if req.Name != nil {
-		nameArg = name
+		change.name, change.currentName = &name, req.CurrentName
 	}
-	var capArg any
 	if capSet {
-		capArg = dailyCap
+		change.dailyCap = &dailyCap
 	}
-	if req.Name != nil || req.Locale != nil || req.PublicLinks != nil || nodes != nil || capSet {
-		var ended []int64
-		var currentName string
-		nameChanged := errors.New("workspace name changed")
-		err := s.write(r.Context(), func(tx *sql.Tx) error {
-			if err := EnsureActorEnabled(r.Context(), tx); err != nil {
-				return err
-			}
-			if role, member, err := MemberRole(r.Context(), tx, m.WorkspaceID, u.ID); err != nil {
-				return err
-			} else if !member || role != RoleAdmin {
-				return errNotAdmin
-			}
-			if req.Name != nil {
-				if err := tx.QueryRowContext(r.Context(), `SELECT name FROM workspaces WHERE id = ?`, m.WorkspaceID).Scan(&currentName); err != nil {
-					return err
-				}
-				if currentName != *req.CurrentName {
-					return nameChanged
-				}
-			}
-			if nodes != nil && *nodes == nodesOff {
-				var err error
-				if ended, err = dropNodes(r.Context(), tx, m.WorkspaceID, u.ID); err != nil {
-					return err
-				}
-			}
-			if _, err := tx.ExecContext(r.Context(), `UPDATE workspaces SET name = COALESCE(?, name), locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), nodes = COALESCE(?, nodes), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
-				nameArg, req.Locale, req.PublicLinks, nodes, capArg, m.WorkspaceID); err != nil {
-				return err
-			}
-			details := audit.Details{"fields": []string{}}
-			if req.Locale != nil {
-				details = localeDetails(*req.Locale)
-			}
-			if req.Name != nil {
-				details["fields"] = append(details["fields"].([]string), "name")
-			}
-			if req.PublicLinks != nil {
-				details["fields"] = append(details["fields"].([]string), "public_links")
-				details["enabled"] = *req.PublicLinks == "on"
-			}
-			if nodes != nil {
-				details["fields"] = append(details["fields"].([]string), "nodes")
-				details["allowed"] = *nodes == nodesAllowed
-			}
-			if capSet {
-				details["fields"] = append(details["fields"].([]string), "public_form_daily_cap")
-				details["cap"] = dailyCap
-			}
-			return audit.Record(r.Context(), tx, audit.Event{Workspace: m.WorkspaceID, Action: audit.WorkspaceUpdated,
-				TargetType: audit.TargetWorkspace, Target: m.WorkspaceID, Details: details})
-		})
-		if errors.Is(err, nameChanged) {
+	if !change.empty() {
+		ended, currentName, err := s.changeWorkspace(r.Context(), m.WorkspaceID, u.ID, change)
+		if errors.Is(err, errWorkspaceNameChanged) {
 			writeJSON(w, http.StatusConflict, WorkspaceNameChanged{Error: "workspace name changed", Code: string(apierr.CodeWorkspaceNameChanged), Current: currentName})
 			return
 		}

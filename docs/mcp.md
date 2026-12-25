@@ -86,6 +86,31 @@ Conversation access does not enable the REST conversation API or grant approval
 rights. Routine proposals and edits still require you to activate the routine.
 Only you can answer CLI permission requests in the web app.
 
+### The app itself
+
+Every token can ask how taskto.ai works: `app_guide` is the guide to the app (how it is laid out,
+how to do something, where a setting is), `list_app_screens` lists the screens you have, and
+`show_settings` reads your language and time zone and the workspace's name, language, public
+links and upload scan.
+
+**Settings → Access tokens → Open screens and change settings via MCP** is off by default. Turning
+it on adds four tools for that token:
+
+- `open_in_app` opens a screen, a document, a board, a card, an app or one of your conversations
+  as a **new tab of the desk** in the taskto.ai windows you have open and visible. It never opens
+  a browser tab, and your other tabs stay. A short notice in the window says your agent opened it.
+  With no window open nothing happens, and the tool returns the link instead.
+- `run_app_command` runs a command of the command palette there: a new conversation, the app
+  builder, the templates, or the light, dark or system theme.
+- `update_my_settings` changes your language or time zone.
+- `update_workspace_settings`, for a workspace admin, changes the workspace's name, language,
+  public links or upload scan, and nothing else. Each change is in the audit log as yours.
+
+Whatever the tab shows is read with your access when you look at it: opening a tab gives the
+agent nothing back but the link. Turn the switch off to withdraw the four tools; the change
+applies from the client's next request. An `audit:read` token and an assistant's token never
+have them.
+
 ## 2. Connect your agent
 
 The endpoint is `https://<your server>/mcp`: MCP over Streamable HTTP, authenticated with
@@ -201,7 +226,10 @@ Changes are yours, marked with the token:
   providers belong to other people.
 - **Not your account.** A token can't log in, accept invites, manage members, spaces,
   provider accounts or search settings, use the REST conversation API, or make or revoke tokens:
-  those routes answer `403` to a request carrying one ([api.md](api.md#access-tokens)).
+  those routes answer `403` to a request carrying one ([api.md](api.md#access-tokens)). The only
+  settings a token changes are the few of [the app itself](#the-app-itself), and only with its
+  switch on: never the agent policy, so an agent can't widen what agents may do, and never a
+  server setting.
 - **Your own cloud files only.** The cloud file tools use the token owner's own connection and
   nobody else's, and the owner can turn them off for the token ([cloud file tools](#cloud-file-tools)).
 - **Not the audit scope.** A token made with the `audit:read` scope ([api.md](api.md#post-apiworkspacesworkspacetokens)) is for the audit export alone: `/mcp` refuses it with `403`, and it holds no tool access.

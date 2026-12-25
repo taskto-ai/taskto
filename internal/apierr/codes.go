@@ -49,6 +49,8 @@ const (
 	CodeTokenExpiryOverLimit Code = "token_expiry_over_limit"
 	CodeTooManyTokens        Code = "too_many_tokens"
 	CodeTokenFileToolsOff    Code = "token_file_tools_off"
+	CodeTokenAppControlOff   Code = "token_app_control_off"
+	CodeAppControlUnattended Code = "app_control_unattended"
 
 	CodeCurrentPasswordRequired Code = "current_password_required"
 	CodeWrongPassword           Code = "wrong_password"
