@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { ApiError, api, type Doc, errorText } from '../api'
 import {
   CHECKLIST_PREFIX,
@@ -39,7 +40,12 @@ import { TextDiff } from './VersionDiff'
 import './prose.css'
 
 const CodeEditor = lazy(() => import('./CodeEditor').then((m) => ({ default: m.CodeEditor })))
-const VisualEditor = lazy(() => import('./VisualEditor').then((m) => ({ default: m.VisualEditor })))
+const LazyVisualEditor = lazy(() => import('./VisualEditor').then((m) => ({ default: m.VisualEditor })))
+
+let loadedVisualEditor: typeof import('./VisualEditor').VisualEditor | undefined
+const loadVisualEditor = async () => {
+  loadedVisualEditor = (await import('./VisualEditor')).VisualEditor
+}
 
 const Preview = memo(function Preview({
   text,
@@ -162,6 +168,9 @@ export function Editor({
   const visualSafe = !binary && canVisualEdit(text) && text !== refused
   const visualAllowed = !binary && text !== refused && (visualSafe || tab === 'visual')
   const view = tab === 'split' && !wide ? 'write' : tab === 'visual' && !visualAllowed ? 'write' : tab
+  const visualEditor = useRef<typeof loadedVisualEditor | typeof LazyVisualEditor>(undefined)
+  if (view === 'visual') visualEditor.current ??= loadedVisualEditor ?? LazyVisualEditor
+  const VisualEditor = visualEditor.current
   const preview = useDeferredValue(text)
   const [comparing, setComparing] = useState(false)
   const [imageError, setImageError] = useState<string | null>(null)
@@ -182,24 +191,42 @@ export function Editor({
   const textNow = useRef(text)
   textNow.current = text
   const measured = useRef(false)
+  const area = useRef<HTMLTextAreaElement>(null)
+  const typed = useRef(false)
+  const firstSelection = useRef<readonly [number, number] | null>(null)
+  const focusTextOnMount = useRef(!binary && view === 'write')
+  useLayoutEffect(() => {
+    if (focusTextOnMount.current) area.current?.focus()
+    if (area.current) firstSelection.current = [area.current.selectionStart, area.current.selectionEnd]
+  }, [])
   useLayoutEffect(() => {
     if (!form.current || typeof ResizeObserver === 'undefined') return
+    let live = true
+    const opened = textNow.current
+    const openVisual = () => {
+      const focus = document.activeElement
+      const elsewhere = focus !== area.current && form.current?.contains(focus)
+      const [from, to] = firstSelection.current ?? []
+      const selected = area.current && (area.current.selectionStart !== from || area.current.selectionEnd !== to)
+      if (!live || elsewhere || selected || typed.current || textNow.current !== opened) return
+      flushSync(() => setTab((now) => (now === 'write' ? 'visual' : now)))
+    }
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width
       setWide(width >= 1120)
       if (measured.current) return
       measured.current = true
-      if (!binary && width >= 720 && canVisualEdit(textNow.current)) setTab('visual')
+      if (!binary && width >= 720 && canVisualEdit(textNow.current)) {
+        if (loadedVisualEditor) openVisual()
+        else loadVisualEditor().then(openVisual, () => {})
+      }
     })
     observer.observe(form.current)
-    return () => observer.disconnect()
+    return () => {
+      live = false
+      observer.disconnect()
+    }
   }, [binary])
-
-  const area = useRef<HTMLTextAreaElement>(null)
-  const focusTextOnMount = useRef(!binary && view === 'write')
-  useLayoutEffect(() => {
-    if (focusTextOnMount.current) area.current?.focus()
-  }, [])
 
   const cursor = useRef<[number, number]>([0, 0])
   const backToText = useRef(false)
@@ -359,7 +386,10 @@ export function Editor({
                 aria-label={t('knowledge.editor.text')}
                 value={text}
                 rows={18}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  typed.current = true
+                  setText(e.target.value)
+                }}
                 onKeyDown={(e) => {
                   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
                   const tool = e.key.toLowerCase() === 'b' ? 'bold' : e.key.toLowerCase() === 'i' ? 'italic' : null
@@ -370,7 +400,7 @@ export function Editor({
               />
             </div>
           )}
-          {view === 'visual' && (
+          {view === 'visual' && VisualEditor && (
             <Suspense fallback={<EditorLoading />}>
               <VisualEditor
                 value={text}

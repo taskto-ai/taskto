@@ -177,6 +177,32 @@ export async function api(context, method, path, body) {
   return res.status() === 204 ? null : res.json()
 }
 
+export async function holdReply(page, method, matches) {
+  const held = Promise.withResolvers()
+  const released = Promise.withResolvers()
+  await page.route(matches, async (route) => {
+    if (route.request().method() !== method) return route.fallback()
+    held.resolve()
+    await released.promise
+    await route.continue()
+  })
+  const waitForHeld = async () => {
+    const giveUp = setTimeout(
+      () => held.reject(new Error(`no ${method} request matching ${matches} in 15 seconds`)),
+      15_000,
+    )
+    try {
+      await held.promise
+    } catch (err) {
+      released.resolve()
+      throw err
+    } finally {
+      clearTimeout(giveUp)
+    }
+  }
+  return { waitForHeld, release: released.resolve }
+}
+
 export async function installExpenseTracker({ page, context }) {
   await page.getByRole('link', { name: 'Apps', exact: true }).click()
   await page.getByRole('link', { name: 'Templates', exact: true }).click()
