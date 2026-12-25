@@ -76,7 +76,6 @@ func TestMailFromWhileTheLiveContractWasRevokedStaysOut(t *testing.T) {
 		m := newMailRig(t)
 		app := m.live("Inbox", ago(6*time.Hour))
 		m.poll()
-		m.polledAt(ago(3 * time.Hour))
 		live := *app
 		m.change(app, bodyField, bodySet)
 		m.approve(app)
@@ -99,7 +98,6 @@ func TestMailFromWhileTheLiveContractWasRevokedStaysOut(t *testing.T) {
 		m.approve(app)
 		m.publish(app)
 		m.approvedAt(app, ago(5*time.Hour))
-		m.polledAt(ago(3 * time.Hour))
 		m.revoke(app)
 		m.approvedAt(app, ago(3*time.Hour))
 		m.arrive("INBOX", "while revoked", ago(2*time.Hour))
@@ -143,7 +141,6 @@ func TestAnAppThatKeepsReadingKeepsItsStart(t *testing.T) {
 			m := newMailRig(t)
 			app := m.live("Inbox", ago(6*time.Hour))
 			m.poll()
-			m.polledAt(ago(5 * time.Hour))
 			m.arrive("INBOX", "between", ago(3*time.Hour))
 			next(m, app)
 			m.approvedAt(app, ago(time.Hour))
@@ -157,7 +154,6 @@ func TestAnAppThatStoppedReadingStartsAtItsNextApproval(t *testing.T) {
 	m := newMailRig(t)
 	app := m.live("Inbox", ago(6*time.Hour))
 	m.poll()
-	m.polledAt(ago(5 * time.Hour))
 	var def map[string]any
 	if err := json.Unmarshal(fmt.Appendf(nil, mailAppJSON, "", ""), &def); err != nil {
 		t.Fatal(err)
@@ -182,7 +178,6 @@ func TestASecondAppGetsNoMailFromBeforeItsApproval(t *testing.T) {
 		m := newMailRig(t)
 		first := m.live("First", ago(48*time.Hour))
 		m.poll()
-		m.polledAt(ago(24 * time.Hour))
 		m.arrive("INBOX", "ten hours ago", ago(10*time.Hour))
 		second := m.live("Second", ago(time.Hour))
 		m.arrive("INBOX", "just now", ago(time.Minute))
@@ -237,7 +232,6 @@ func TestANewAppDoesNotTurnOldDatedMailAwayFromTheOthers(t *testing.T) {
 	m := newMailRig(t)
 	first := m.live("First", ago(2*time.Hour))
 	m.poll()
-	m.polledAt(ago(time.Hour))
 	second := m.live("Second", ago(time.Minute))
 	m.arrive("INBOX", "moved in", ago(24*time.Hour))
 	m.poll()
@@ -265,7 +259,6 @@ func TestReplySettingsKeepTheUnreadMail(t *testing.T) {
 	m := newMailRig(t)
 	app := m.live("Inbox", ago(6*time.Hour))
 	m.poll()
-	m.polledAt(ago(2 * time.Hour))
 	m.arrive("INBOX", "unread", ago(time.Hour))
 	s := mailSettings("INBOX")
 	s["smtp_host"], s["smtp_port"], s["from_address"] = "smtp.example.com", "587", "user@example.com"
@@ -278,7 +271,6 @@ func TestMailWhileTheSpaceWasNotAllowedIsReadOnceItIsAgain(t *testing.T) {
 	m := newMailRig(t)
 	app := m.live("Inbox", ago(6*time.Hour))
 	m.poll()
-	m.polledAt(ago(3 * time.Hour))
 	m.allowSpace(false)
 	if err := m.svc.pollMailboxWith(t.Context(), m.ws, m.in.ID, m.open); !errors.Is(err, errMessageTargetLost) {
 		t.Fatal(err)
@@ -309,7 +301,6 @@ func TestAnAppPublishedLateGetsWhatTheMailboxHasNotReadYet(t *testing.T) {
 	m.approvedAt(second, ago(5*time.Hour))
 	m.arrive("INBOX", "read for the first app", ago(4*time.Hour))
 	m.poll()
-	m.polledAt(ago(3 * time.Hour))
 	m.arrive("INBOX", "not read yet", ago(2*time.Hour))
 	m.publish(second)
 	m.poll()
@@ -344,7 +335,6 @@ func TestAnAppApprovedWhileANormalPollReadsWaitsForTheDates(t *testing.T) {
 	m := newMailRig(t)
 	first := m.live("First", ago(6*time.Hour))
 	m.poll()
-	m.polledAt(ago(5 * time.Hour))
 	m.arrive("INBOX", "ten minutes ago", ago(10*time.Minute))
 	var second *mailApp
 	err := m.svc.pollMailboxWith(t.Context(), m.ws, m.in.ID, func(ctx context.Context, c Credentials) (mailboxPoll, error) {

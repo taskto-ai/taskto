@@ -2075,9 +2075,26 @@ poll, so mail that arrives between the two is read however late that poll is: af
 or once a mail server that didn't answer is back.
 
 A mailbox is read once for all of its apps, from the earliest start among them, and each message
-is then handed only to the apps approved by the time it arrived
-(`integration_messages.arrived_at`). So a second app never gets mail from before its own
-approval, not after an outage and not while the first one's older mail is still being read.
+is then handed only to the apps approved by the time it arrived. So a second app never gets mail
+from before its own approval, not after an outage and not while the first one's older mail is
+still being read.
+
+Whether a message came before an approval is told by order where the server knows it, and by time
+only where it doesn't, because this server's clock can be corrected. Each integration numbers its
+approvals as they are given (`integrations.mail_approvals`,
+`app_integration_approvals.mail_approval`):
+
+- A poll that reads to the mailbox's end notes the newest approval there was when it began
+  (`integration_cursors.caught_up_approval`). Mail read after it came in after those approvals, so
+  their apps get it whatever date it has.
+- A message keeps that number and the newest approval when it was stored
+  (`integration_messages.covered_approval`, `newest_approval`). An app approved later than that never
+  gets it, however long it waits to be handed on.
+- For an approval in between, the time the mail server got the message (`arrived_at`) is compared
+  with the time of the approval.
+
+The transaction that writes the app's record checks this again with the approval in force then. An
+approval withdrawn and given again just before the write counts from the new one.
 
 - **The approval counts, not the publication.** An app approved a while before it is published
   gets the mail that waited in between once it is live. The exception is a mailbox that another
@@ -2090,9 +2107,8 @@ approval, not after an outage and not while the first one's older mail is still 
   the second. If the clocks differ, an app's start is off by that much, until the first poll
   after its approval that reads to the mailbox's end: with a mail server that is behind, mail
   that arrived right after the approval can be passed over, and with one that is ahead, mail
-  from right before it can be read. Mail read after such a poll arrived after it, by this
-  server's own clock (`integration_cursors.caught_up_at`), so from then on every app approved
-  before it gets the mail whatever date it has, a message moved into the folder included.
+  from right before it can be read. From then on the app gets the mail whatever date it has, a
+  message moved into the folder included.
 - **A clock set back after an approval.** When this server's clock ran ahead at an approval and is
   then corrected, the approval lies in the future. The first poll after the publication that reads
   to the mailbox's end moves the app's start to that poll's beginning
@@ -2115,6 +2131,9 @@ approval, not after an outage and not while the first one's older mail is still 
 - **Another host, port, login or folder** drops the position, since it may be another mailbox:
   reading starts at the change (`integrations.mailbox_since`) or at the approval, whichever is
   later. Any other setting, such as those for replies, and a new app password keep the position.
+  When this server's clock ran ahead at the change and is then corrected, the change lies in the
+  future. The next approval or poll moves it to its own time, since the change came before it. Mail
+  that came in before that may be missed.
 - **A new UIDVALIDITY** reads the last day again, never from before an app's start.
 
 Two polls at once can't make a record twice: the cursor is saved with its version, and only

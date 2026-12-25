@@ -76,16 +76,19 @@ func (s *Store) recordMessagesTx(ctx context.Context, tx *sql.Tx, integration in
 	for _, m := range msgs {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO integration_messages
 			(integration_id, provider_message_id, source, channel, thread_key, from_address, from_name, subject, body, attachments,
-			 occurred_at, arrived_at, received_at, next_attempt_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 occurred_at, arrived_at, covered_approval, newest_approval, received_at, next_attempt_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (integration_id, provider_message_id) DO NOTHING`,
 			integration, m.ProviderID, source, m.Channel, m.ThreadKey, m.FromAddress, nullString(m.FromName), nullString(m.Subject),
-			nullString(m.Body), m.Attachments, s.stamp(m.OccurredAt), s.optionalStamp(m.ArrivedAt), s.stamp(at), s.stamp(at)); err != nil {
+			nullString(m.Body), m.Attachments, s.stamp(m.OccurredAt), s.optionalStamp(m.ArrivedAt),
+			nullNumber(m.CoveredApproval, m.NewestApproval), nullNumber(m.NewestApproval, m.NewestApproval), s.stamp(at), s.stamp(at)); err != nil {
 			return err
 		}
 	}
 	return s.touchEvent(ctx, tx, integration, at)
 }
+
+func nullNumber(n, newest int64) sql.NullInt64 { return sql.NullInt64{Int64: n, Valid: newest > 0} }
 
 func (s *Service) acceptMessages(w http.ResponseWriter, r *http.Request, integration int64, guard *hookGuard, p MessageReceiver, body []byte) {
 	ctx := r.Context()
@@ -217,10 +220,12 @@ func (s *Service) claimMessage(ctx context.Context) (m storedMessage, found bool
 			var occurred, arrived, received string
 			err = tx.QueryRowContext(ctx, `SELECT m.id, m.integration_id, i.workspace_id, m.attempts, m.lease, m.provider_message_id, m.channel,
 					m.thread_key, coalesce(m.from_address, ''), coalesce(m.from_name, ''), coalesce(m.subject, ''), coalesce(m.body, ''),
-					m.attachments, m.occurred_at, coalesce(m.arrived_at, ''), m.received_at
+					m.attachments, m.occurred_at, coalesce(m.arrived_at, ''),
+					coalesce(m.covered_approval, 0), coalesce(m.newest_approval, 0), m.received_at
 				FROM integration_messages m JOIN integrations i ON i.id = m.integration_id WHERE m.id = ?`, id).
 				Scan(&m.id, &m.integration, &m.workspace, &m.attempts, &m.lease, &m.msg.ProviderID, &m.msg.Channel, &m.msg.ThreadKey,
-					&m.msg.FromAddress, &m.msg.FromName, &m.msg.Subject, &m.msg.Body, &m.msg.Attachments, &occurred, &arrived, &received)
+					&m.msg.FromAddress, &m.msg.FromName, &m.msg.Subject, &m.msg.Body, &m.msg.Attachments, &occurred, &arrived,
+					&m.msg.CoveredApproval, &m.msg.NewestApproval, &received)
 			if err != nil {
 				return err
 			}
@@ -259,7 +264,7 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 	if err != nil {
 		return false, err
 	}
-	targets = slices.DeleteFunc(targets, func(t inbound.Target) bool { return approvedTooLate(t, m.msg) })
+	targets = slices.DeleteFunc(targets, func(t inbound.Target) bool { return !t.Gets(m.msg) })
 	wrote, refused := false, false
 	failed := ""
 	for i, target := range targets {
@@ -308,10 +313,6 @@ func (s *Service) deliverMessage(ctx context.Context, sink *messageSink, m store
 		return false, Ignore(apierr.CodeIntegrationMessageRefused)
 	}
 	return false, Ignore(apierr.CodeIntegrationMessageNoApp)
-}
-
-func approvedTooLate(t inbound.Target, m inbound.Message) bool {
-	return !m.ArrivedAt.IsZero() && m.ArrivedAt.Before(t.ApprovedSince.Truncate(time.Second))
 }
 
 func (s *Service) settleMessage(ctx context.Context, m storedMessage, settled bool, cause error) error {

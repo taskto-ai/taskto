@@ -14,7 +14,6 @@ func TestASecondAppPublishedAfterItsApprovalOnASharedMailbox(t *testing.T) {
 	m.approvedAt(second, ago(6*time.Hour))
 	m.arrive("INBOX", "read before the publication", ago(5*time.Hour))
 	m.poll()
-	m.polledAt(ago(4 * time.Hour))
 	m.holds(first, "before the second approval", "read before the publication")
 	m.holds(second)
 
@@ -32,7 +31,6 @@ func TestASecondAppPublishedRightAfterItsApprovalMissesNoMail(t *testing.T) {
 	m := newMailRig(t)
 	first := m.live("First", ago(10*time.Hour))
 	m.poll()
-	m.polledAt(ago(9 * time.Hour))
 	m.arrive("INBOX", "before the second approval", ago(8*time.Hour))
 	second := m.live("Second", ago(6*time.Hour))
 	m.arrive("INBOX", "after the approval", ago(5*time.Hour))
