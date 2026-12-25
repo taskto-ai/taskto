@@ -130,18 +130,23 @@ func TestAWriteLeavesTheFoldersAboveItOpenToOtherWriters(t *testing.T) {
 	flush := func(h windows.Handle) error {
 		must(t, p.Replace(dir, "record", []byte("saved")))
 		must(t, os.WriteFile(dir+`\plain`, nil, 0o600))
+		flushed = true
+		return windows.FlushFileBuffers(h)
+	}
+	moved := false
+	move := func(from, to *uint16, flags uint32) error {
 		if err := os.Rename(child, child+"-moved"); err == nil {
 			t.Fatal("renamed the folder of a file being written")
 		}
 		if err := os.Rename(dir, dir+"-moved"); err == nil {
 			t.Fatal("renamed a folder above a file being written")
 		}
-		flushed = true
-		return windows.FlushFileBuffers(h)
+		moved = true
+		return windows.MoveFileEx(from, to, flags)
 	}
-	must(t, p.write(child, "log", []byte("line"), true, flush, windows.MoveFileEx))
-	if !flushed {
-		t.Fatal("no flush")
+	must(t, p.write(child, "log", []byte("line"), true, flush, move))
+	if !flushed || !moved {
+		t.Fatalf("flushed %v, moved %v", flushed, moved)
 	}
 	checkFile(t, p, dir, "record", "saved")
 	checkFile(t, p, child, "log", "line")
