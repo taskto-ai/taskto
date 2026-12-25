@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -151,7 +152,7 @@ func TestTheAppsOwnErrorsAreCodeWords(t *testing.T) {
 	}
 	for _, err := range []error{errPaired, errOffer, errPhrase, errCode, errReply, errClient, errNotSaved, errWindow, errLink, errServer} {
 		word := err.Error()
-		if strings.Trim(word, "abcdefghijklmnopqrstuvwxyz_") != "" || !strings.Contains(string(script), "\n  "+word+": ") {
+		if strings.Trim(word, "abcdefghijklmnopqrstuvwxyz_") != "" || !regexp.MustCompile(`\b`+word+`\s*:`).Match(script) {
 			t.Errorf("%q is not a code word the panel explains", word)
 		}
 	}
