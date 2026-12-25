@@ -40,6 +40,11 @@ the enforcement, and the list is only what the model is told.
   fine; one with a cached password is not, so the server says to run `sudo -k`.
 - `no_new_privs` means a setuid program can't raise a CLI's privileges, so even a `sudo` that
   slipped into an image is useless to it.
+- The start-up scan of a worker's image can meet a path it can't check. The terminal worker then
+  refuses to start: its image is read-only, so nothing in it should be out of reach. The CLI
+  worker logs a warning that names the path and starts: its users can write to `/tmp`, and its
+  root can't look into their private directories, so a refusal would let one person keep the
+  worker down for everyone. A setuid or setgid program that the scan finds always stops both.
 - On macOS there is no `no_new_privs` (a setuid program such as `sudo` is not neutralised, so the
   refusal of root and of passwordless `sudo` is the whole guard) and no parent-death signal: the helper's
   watcher process ends the CLI's group when a kqueue says the node exited, which a `SIGKILL` of the helper before

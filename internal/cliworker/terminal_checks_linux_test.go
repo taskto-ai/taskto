@@ -6,10 +6,13 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/privcheck"
 )
 
 func goodTerminalHost() terminalHost {
@@ -120,6 +123,35 @@ func TestTerminalRefusalNamesTheFailedCheck(t *testing.T) {
 				t.Errorf("the log %q holds what was read from the system", log.String())
 			}
 		})
+	}
+}
+
+func TestTerminalHostRefusesAnImageWithAFileItCannotStat(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("needs a directory that can be listed and not searched")
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, "listed")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "file"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := goodTerminalHost()
+	h.setuid = func() ([]string, []string, error) {
+		found, unreadable, _, err := privcheck.SetuidFiles(root, 1)
+		return found, unreadable, err
+	}
+	if err := h.check(); err != nil {
+		t.Fatalf("an image whose files can all be checked: %v", err)
+	}
+	if err := os.Chmod(dir, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if err := h.check(); !errors.Is(err, ErrTerminalDisabled) || !strings.Contains(err.Error(), "some of its files can't be read") {
+		t.Fatalf("check() = %v, want a refusal", err)
 	}
 }
 

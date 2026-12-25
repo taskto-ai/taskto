@@ -164,7 +164,7 @@ func checkWorkerImage(root, homes string, override bool) error {
 		problems = append(problems, "the image has setuid or setgid programs ("+list+"); remove the bits, as the Dockerfile does with chmod a-s")
 	}
 	if len(unreadable) > 0 {
-		slog.Warn("cli worker: couldn't check these directories for setuid programs", "dirs", unreadable)
+		slog.Warn("cli worker: couldn't check these paths for setuid programs", "paths", unreadable)
 	}
 	return privcheck.Enforce("the CLI worker", problems, override)
 }

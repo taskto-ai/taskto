@@ -148,7 +148,9 @@ func SetuidFiles(root string, limit int, skip ...string) (found, unreadable []st
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		if info, ierr := d.Info(); ierr == nil && info.Mode()&(fs.ModeSetuid|fs.ModeSetgid) != 0 {
+		if escalates, err := hasSetuidBit(d); err != nil {
+			unreadable = append(unreadable, path)
+		} else if escalates {
 			if limit > 0 && len(found) >= limit {
 				more = true
 				return fs.SkipAll
@@ -158,6 +160,17 @@ func SetuidFiles(root string, limit int, skip ...string) (found, unreadable []st
 		return nil
 	})
 	return found, unreadable, more, err
+}
+
+func hasSetuidBit(d fs.DirEntry) (bool, error) {
+	info, err := d.Info()
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return info.Mode()&(fs.ModeSetuid|fs.ModeSetgid) != 0, nil
 }
 
 func Enforce(what string, problems []string, override bool) error {

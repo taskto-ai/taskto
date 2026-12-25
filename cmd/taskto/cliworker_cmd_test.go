@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,6 +45,47 @@ func TestCheckWorkerImage(t *testing.T) {
 	}
 	if err := checkWorkerImage(root, homes, true); err != nil {
 		t.Fatalf("with the override: %v", err)
+	}
+}
+
+func TestCheckWorkerImageWarnsOfAFileItCannotStatAndStillRefusesASetuidProgram(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("needs a directory that can be listed and not searched")
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, "tmp", "listed")
+	file := filepath.Join(dir, "file")
+	su := filepath.Join(root, "usr", "su")
+	for _, f := range []string{file, su} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("x"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(dir, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	if err := checkWorkerImage(root, filepath.Join(root, "homes"), false); err != nil {
+		t.Fatalf("a file that can't be checked stopped the worker: %v", err)
+	}
+	if !strings.Contains(log.String(), "level=WARN") || !strings.Contains(log.String(), file) {
+		t.Errorf("the log %q does not warn of %s", log.String(), file)
+	}
+	if err := os.Chmod(su, 0o700|os.ModeSetuid); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(su); err != nil || info.Mode()&os.ModeSetuid == 0 {
+		t.Skip("this file system doesn't keep the setuid bit")
+	}
+	if err := checkWorkerImage(root, filepath.Join(root, "homes"), false); err == nil || !strings.Contains(err.Error(), su) {
+		t.Fatalf("a setuid su beside a file that can't be checked: %v", err)
 	}
 }
 
