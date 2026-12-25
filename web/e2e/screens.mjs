@@ -316,6 +316,19 @@ const computerFixture = {
   last_address: '192.0.2.7',
 }
 
+const activityFixture = {
+  state: 'reported',
+  report: {
+    paused: true,
+    app: true,
+    version: '1.4.0',
+    running: [
+      { kind: 'turn', name: 'claude', since: '2026-12-09T00:18:00Z' },
+      { kind: 'browser', name: 'personal', since: null },
+    ],
+  },
+}
+
 async function showComputers(s, paired = false) {
   await s.page.route('**/api/me', async (route) => {
     const response = await route.fetch()
@@ -326,6 +339,7 @@ async function showComputers(s, paired = false) {
   await s.page.route('**/api/me/nodes', (route) =>
     route.fulfill({ json: { nodes: paired ? [computerFixture] : [], workspaces_off: [] } }),
   )
+  await s.page.route('**/api/me/nodes/*/activity', (route) => route.fulfill({ json: activityFixture }))
   await s.go(s.path('settings', 'computers'))
 }
 
@@ -1357,7 +1371,7 @@ export const SCREENS = [
     name: 'settings-computers-paired',
     phase: 'seeded',
     show: (s) => showComputers(s, true),
-    ready: (s) => [heading(s, 'Your computers'), text(s, 'Studio laptop')],
+    ready: (s) => [heading(s, 'Your computers'), text(s, 'Studio laptop'), text(s, 'Running now:')],
   },
   {
     name: 'settings-computers-pair',

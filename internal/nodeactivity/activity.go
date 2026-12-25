@@ -50,12 +50,12 @@ func At(kind Kind, name string, since time.Time) Item {
 	return item
 }
 
-func (i Item) valid() bool {
+func (i Item) Valid() bool {
 	return slices.Contains(kinds, i.Kind) && nameShape.MatchString(i.Name) && i.Since >= 0
 }
 
 func New(paused bool, running []Item) Report {
-	kept := slices.DeleteFunc(slices.Clone(running), func(i Item) bool { return !i.valid() })
+	kept := slices.DeleteFunc(slices.Clone(running), func(i Item) bool { return !i.Valid() })
 	slices.SortStableFunc(kept, func(a, b Item) int {
 		if order := slices.Index(kinds, a.Kind) - slices.Index(kinds, b.Kind); order != 0 {
 			return order
@@ -87,7 +87,7 @@ func Parse(line string) (Report, bool) {
 	dec := json.NewDecoder(bytes.NewReader([]byte(text)))
 	dec.DisallowUnknownFields()
 	var r Report
-	if dec.Decode(&r) != nil || len(r.Running) > MaxItems || slices.ContainsFunc(r.Running, func(i Item) bool { return !i.valid() }) {
+	if dec.Decode(&r) != nil || len(r.Running) > MaxItems || slices.ContainsFunc(r.Running, func(i Item) bool { return !i.Valid() }) {
 		return Report{}, false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {

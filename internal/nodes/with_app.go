@@ -19,11 +19,11 @@ type AppPipes struct {
 
 func serveForApp(host userHost, opts NodeOptions, app AppPipes, late func(), serve func(context.Context, NodeOptions, userHost) error) error {
 	host.updater = nil
-	board := &activityBoard{}
+	board := &activityBoard{app: true}
 	opts.activity = board
 	ctx := UntilAppEnds(context.Background(), app.In, AppEndLimit, late)
 	go tellActivity(ctx, activityEvery, func() nodeactivity.Report {
-		return nodeactivity.New(opts.Paused != nil && opts.Paused(), board.running())
+		return board.report(opts.Paused)
 	}, app.Out)
 	return serve(ctx, opts, host)
 }

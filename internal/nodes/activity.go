@@ -4,14 +4,18 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"maps"
+	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/nodeactivity"
 )
 
@@ -20,6 +24,7 @@ const activityEvery = 2 * time.Second
 type activitySource func() []nodeactivity.Item
 
 type activityBoard struct {
+	app     bool
 	mu      sync.Mutex
 	sources map[string]activitySource
 }
@@ -55,6 +60,27 @@ func (b *activityBoard) watchBrowser(open func() []browser.Kind) {
 		}
 		return items
 	})
+}
+
+func (b *activityBoard) report(paused func() bool) nodeactivity.Report {
+	return nodeactivity.New(paused != nil && paused(), b.running())
+}
+
+func (b *activityBoard) mount(account cliowner.Account, paused func() bool) nodeMount {
+	user := strconv.FormatInt(account.User, 10)
+	answer := func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("user") != user || r.URL.RawQuery != "" {
+			writeNodeNotFound(w, r)
+			return
+		}
+		now := b.report(paused)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(activityReply{Paused: &now.Paused, Running: &now.Running, App: &b.app, Version: NodeVersion})
+	}
+	return func(mux *http.ServeMux) {
+		mux.Handle("GET /activity/users/{user}", requireIdentity(account, http.HandlerFunc(answer)))
+	}
 }
 
 func tellActivity(ctx context.Context, every time.Duration, report func() nodeactivity.Report, app io.Writer) {

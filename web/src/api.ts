@@ -763,6 +763,15 @@ export type ComputerDoctor = Gen.ComputerDoctor
 export type NodeList = Gen.NodeList
 export type NodeFolders = Gen.NodeFolders
 export type NodeFolder = Gen.NodesNodeFolder
+export type NodeRunningItem = {
+  kind: 'turn' | 'job' | 'sign_in' | 'terminal' | 'browser'
+  name: string
+  since: string | null
+}
+export type NodeActivity = {
+  state: 'reported' | 'not_reported' | 'offline' | 'unanswered'
+  report: { paused: boolean; app: boolean; version: string; running: NodeRunningItem[] } | null
+}
 export type NodePairing = Gen.NodePairing
 export type NodeWait = Gen.NodeWait
 export type NodeWaitList = Gen.NodeWaitList

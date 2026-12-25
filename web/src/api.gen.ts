@@ -2347,6 +2347,11 @@ export type NewDesk = {
   layout?: unknown
 }
 
+export type NodeActivity = {
+  state: string
+  report: NodesNodeActivityReport | null
+}
+
 export type NodeFolders = {
   online: boolean
   folders: NodesNodeFolder[]
@@ -2419,11 +2424,24 @@ export type NodesDoctorLine = {
   state: string
 }
 
+export type NodesNodeActivityReport = {
+  paused: boolean
+  app: boolean
+  version: string
+  running: NodesNodeRunningItem[]
+}
+
 export type NodesNodeFolder = {
   id: string
   label: string
   write: boolean
   state: string
+}
+
+export type NodesNodeRunningItem = {
+  kind: string
+  name: string
+  since: string | null
 }
 
 export type NoteReply = {
