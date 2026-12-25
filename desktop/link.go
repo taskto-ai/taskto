@@ -20,6 +20,9 @@ var (
 	errLink   = errors.New("this is not a valid taskto link")
 	errServer = errors.New("the address must be https, or http on this computer")
 	codeShape = regexp.MustCompile(`^[A-Z2-7]{4}(-[A-Z2-7]{4}){7}$`)
+	nameShape = regexp.MustCompile(`^[a-z0-9._-]+$`)
+
+	browserNames = idna.New(idna.MapForLookup(), idna.BidiRule(), idna.StrictDomainName(false), idna.CheckHyphens(false))
 )
 
 func parsePairLink(raw string) (pairLink, error) {
@@ -61,8 +64,8 @@ func onThisComputer(host string) bool {
 func originOf(u *url.URL) string {
 	host := strings.ToLower(u.Host)
 	if name := u.Hostname(); !isASCII(name) {
-		ascii, err := idna.Lookup.ToASCII(name)
-		if err != nil {
+		ascii, err := browserNames.ToASCII(name)
+		if err != nil || !nameShape.MatchString(ascii) {
 			return ""
 		}
 		host = ascii + strings.TrimPrefix(u.Host, name)

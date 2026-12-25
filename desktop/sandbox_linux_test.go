@@ -39,3 +39,12 @@ func TestTheWindowNeedsAWorkingSandbox(t *testing.T) {
 		})
 	}
 }
+
+func TestTheEnvironmentCannotSwitchTheSandboxOff(t *testing.T) {
+	t.Setenv(sandboxOffSwitch, "1")
+	t.Setenv("PATH", t.TempDir())
+	_ = sandboxStarts()
+	if value, set := os.LookupEnv(sandboxOffSwitch); set {
+		t.Fatalf("WebKit would still read %q", value)
+	}
+}

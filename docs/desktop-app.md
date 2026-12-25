@@ -84,7 +84,7 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 - **On Linux the page runs in WebKit's sandbox**, which WebKit leaves off unless the app asks: the page's
   process then sees none of the person's files. It needs `bwrap` and `xdg-dbus-proxy`, and a system that lets
   `bwrap` use user namespaces. Where it doesn't start, the window says so and doesn't open, rather than
-  open without it. Ubuntu 24.04 and later restrict user namespaces, so the package (slice 6) depends on both
+  open without it. WebKit's environment variable that turns its sandbox off is removed first. Ubuntu 24.04 and later restrict user namespaces, so the package (slice 6) depends on both
   programs and brings the AppArmor profile that allows them.
 - **A window that can't open says why**, in a message of its own, and its process ends.
 - **A new window opens in place.** One for the server's own page replaces the page; a blank one is ignored,
@@ -353,7 +353,7 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The panel's process answers the panel only | `TestOnlyThePanelReachesTheApp` |
 | The window stays on its server, and a blank popup replaces nothing | `TestTheWindowStaysOnItsServer`, and the attacking page on each system |
 | A server with an international name is the one the webview reports | `TestAServerWithAnInternationalNameIsTheOneTheWebviewReports` |
-| On Linux the window needs a working sandbox | `TestTheWindowNeedsAWorkingSandbox`; that the page's process is in it is checked by hand |
+| On Linux the window needs a working sandbox | `TestTheWindowNeedsAWorkingSandbox`, `TestTheEnvironmentCannotSwitchTheSandboxOff`; that the page's process is in it is checked by hand |
 | A webview that fails is explained and ends the window | `TestAWebviewThatFailsIsExplainedAndEndsTheWindow` (Windows) |
 | A node the app started has no updater of its own | `TestANodeTheAppStartedNeverUpdatesItself`, `TestOnlyTheFirstWordSaysTheAppStartedTheNode` |
 | The window is its own process, one per server | `TestTheTasktoWindowIsAProcessOfItsOwn` |
