@@ -93,7 +93,7 @@ export function ReleaseCard({
               </div>
             }
           >
-            <p dir="auto">{preview.length > 240 ? `${preview.slice(0, 240).join('')}…` : summary}</p>
+            {summary && <p dir="auto">{preview.length > 240 ? `${preview.slice(0, 240).join('')}…` : summary}</p>}
             {error && <Notice tone="danger">{error}</Notice>}
           </Notice>
           <Dialog title={title} open={open} onClose={() => setOpen(false)}>

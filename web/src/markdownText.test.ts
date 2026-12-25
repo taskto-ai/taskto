@@ -26,6 +26,11 @@ test('tables, code blocks and line breaks keep their words', () => {
   expect(markdownText('one\\\ntwo  \nthree')).toBe('one two three')
 })
 
+test('a mention keeps its @ and a table row only the columns it shows', () => {
+  expect(markdownText('Thanks @[Ann](user:1).')).toBe('Thanks @Ann.')
+  expect(markdownText('| A |\n|---|\n| B | hidden |')).toBe('A B')
+})
+
 test('characters that are not marks stay as written', () => {
   expect(markdownText('2 * 3 = 6, snake_case and \\*stars\\*')).toBe('2 * 3 = 6, snake_case and *stars*')
   expect(markdownText('<img src="x">')).toBe('<img src="x">')

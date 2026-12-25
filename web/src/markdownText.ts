@@ -1,5 +1,5 @@
 import { isValidElement, type ReactNode } from 'react'
-import { type Block, inline, parseBlocks, taskItem } from './markdown'
+import { type Block, inline, Mention, parseBlocks, taskItem } from './markdown'
 
 function nodeText(node: ReactNode): string {
   if (Array.isArray(node)) return node.map(nodeText).join('')
@@ -7,6 +7,7 @@ function nodeText(node: ReactNode): string {
   if (!isValidElement<{ children?: ReactNode; label?: ReactNode; alt?: string }>(node)) return ''
   if (node.type === 'br') return ' '
   const { children, label, alt } = node.props
+  if (node.type === Mention) return `@${nodeText(label)}`
   return nodeText(children ?? label ?? alt)
 }
 
@@ -29,7 +30,7 @@ function blockText(block: Block): string {
     case 'list':
       return block.items.map(itemText).join(' ')
     case 'table':
-      return [block.head, ...block.rows].flat().map(inlineText).join(' ')
+      return [block.head, ...block.rows.map((row) => row.slice(0, block.head.length))].flat().map(inlineText).join(' ')
     case 'rule':
       return ''
   }

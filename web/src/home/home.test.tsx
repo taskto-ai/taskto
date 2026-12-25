@@ -893,6 +893,17 @@ test('the release card previews bold text and lists without Markdown marks, cut 
   expect((await screen.findByText(/Hand over the busywork/)).textContent).toBe(`${plain.slice(0, 240)}…`)
 })
 
+test('the release card shows no empty preview when the notes have no words', async () => {
+  const member: Me = { ...me, workspaces: [{ id: 1, name: 'Team', role: 'member' }] }
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/releases': { body: { notes: [{ version: 'v1.0.0', highlights: { en: '---' } }] } },
+  })
+  const { container } = render(<Shell me={member} onLogout={() => {}} />)
+  await screen.findByRole('button', { name: 'See what changed' })
+  expect(container.querySelector('p[dir="auto"]:empty')).toBeNull()
+})
+
 test('only an operator gets the Home update link and Server admin dot for a fresh update, including main commits', async () => {
   let stale = false
   const calls = fakeFetch({
