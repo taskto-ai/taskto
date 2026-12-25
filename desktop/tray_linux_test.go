@@ -41,7 +41,8 @@ func joinBus(t *testing.T, address string) *dbus.Conn {
 func TestATrayCountsOnlyWhereADesktopShowsIt(t *testing.T) {
 	address := testBus(t)
 	app, desktop := joinBus(t, address), joinBus(t, address)
-	if trayHostOn(app) {
+	item := trayItem + "-1-1"
+	if trayShownOn(app, item) {
 		t.Fatal("a desktop with no tray was taken for one that has it")
 	}
 	props, err := prop.Export(desktop, trayWatcherPath, prop.Map{trayWatcher: {"IsStatusNotifierHostRegistered": {Value: false, Emit: prop.EmitFalse}}})
@@ -51,17 +52,26 @@ func TestATrayCountsOnlyWhereADesktopShowsIt(t *testing.T) {
 	if _, err := desktop.RequestName(trayWatcher, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	if trayHostOn(app) {
+	if trayShownOn(app, item) {
 		t.Fatal("a watcher that shows no icons was taken for a tray")
 	}
 	props.SetMust(trayWatcher, "IsStatusNotifierHostRegistered", true)
-	if !trayHostOn(app) {
+	if trayShownOn(app, item) {
+		t.Fatal("a desktop that has no icon of this app was taken for its tray")
+	}
+	if _, err := prop.Export(app, trayItemPath, prop.Map{trayItem: {"Id": {Value: "taskto", Emit: prop.EmitFalse}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.RequestName(item, dbus.NameFlagDoNotQueue); err != nil {
+		t.Fatal(err)
+	}
+	if !trayShownOn(app, item) {
 		t.Fatal("the tray was not found")
 	}
 	if _, err := desktop.ReleaseName(trayWatcher); err != nil {
 		t.Fatal(err)
 	}
-	if trayHostOn(app) {
+	if trayShownOn(app, item) {
 		t.Fatal("a tray that is gone still counts")
 	}
 }

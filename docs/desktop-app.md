@@ -48,7 +48,7 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
   until the person resumes, also across restarts.
 - **On a Linux desktop with no tray**, the window holds everything the tray does, and closing it is the same as
   Quit. The toolkit doesn't say whether there is a tray, so the app asks the desktop's tray service whether it
-  shows icons. If the tray goes away while the window is hidden, the window comes back within about 10 seconds.
+  shows icons, and the bus whether this app's own icon is on it. If the tray goes away while the window is hidden, the window comes back within about 10 seconds.
 - With `-paired-computers` off on the server, or before pairing, the taskto window still works.
 
 ### The tray's states
@@ -382,8 +382,8 @@ the microphone and notifications; Windows on ARM (it compiles).
 
 **The tray and Quit** were tried on Linux on a headless display, with a stand-in client: each state in a real tray,
 the question answered both ways, a signal while it was open, a desktop with no tray, and a tray that went away. On
-Windows and macOS they only compile and pass their tests: the question, a logout while it is open and **Quit** in the
-Dock's menu are not tried there.
+Windows and macOS only the tests ran, which on Windows answer the real question: the tray, a logout while the
+question is open, and on macOS the question, its shortcut and **Quit** in the Dock's menu are not tried there.
 
 **Known gaps:** the panel is plain HTML in English and reads the client's printed text for the check phrase
 and the checks. A paired computer that gets another link is told only when pairing fails.
@@ -414,6 +414,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
 | The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |
 | Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestASecondQuitOpensNoSecondQuestion`, `TestTheQuestionNamesHowMuchRuns` |
+| The Mac's menu and its shortcut ask too | `TestTheAppMenusQuitIsNotTheSystemsOwn`, `TestTheMacMenusQuitIsNotTheSystemsOwn` (macOS) |
+| Enter never ends the work on Windows | `TestEnterKeepsTheWorkAndOnlyYesEndsIt` (Windows) |
 | The system's own quit never waits for the question | `TestAQuitFromTheSystemNeverWaitsForTheQuestion`; a signal with the question open is checked by hand |
 | With no tray, the app can still be reached and quit | `TestATrayCountsOnlyWhereADesktopShowsIt`, `TestClosingThisComputerNeverLeavesAnAppNobodyCanReach`, `TestAWindowIsShownAgainOnceTheTrayIsGone`, `TestThePanelCanQuitAndKnowsOfTheTray` |
 | The tray and the dialogs speak both languages | `TestBothLanguagesHaveEveryWord`, `TestTheSystemsLanguageIsChosen` |

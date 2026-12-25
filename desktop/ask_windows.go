@@ -1,12 +1,14 @@
 package main
 
-import "github.com/wailsapp/wails/v3/pkg/application"
+import "golang.org/x/sys/windows"
 
-func askPerson(title, text, yes, no string) bool {
-	agreed := false
-	dialog := application.Get().Dialog.Question().SetTitle(title).SetMessage(text)
-	dialog.AddButton(yes).OnClick(func() { agreed = true })
-	dialog.AddButton(no).SetAsDefault().SetAsCancel()
-	dialog.Show()
-	return agreed
+const answerYes = 6
+
+func askPerson(title, text, _, _ string) bool {
+	question, err := windows.UTF16PtrFromString(title + "\n\n" + text)
+	if err != nil {
+		return false
+	}
+	answer, err := windows.MessageBox(0, question, windows.StringToUTF16Ptr("taskto"), windows.MB_YESNO|windows.MB_DEFBUTTON2|windows.MB_ICONQUESTION|windows.MB_SETFOREGROUND)
+	return err == nil && answer == answerYes
 }

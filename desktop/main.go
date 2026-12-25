@@ -138,10 +138,14 @@ func (d *desktop) askFromAppMenu() {
 		return
 	}
 	menu := application.DefaultApplicationMenu()
-	if item := menu.FindByRole(application.Quit); item != nil {
-		item.OnClick(func(*application.Context) { go d.quit.request() })
-	}
+	askInMenu(menu, d.tray.words.say("quit_taskto"), d.quit.request)
 	d.app.Menu.Set(menu)
+}
+
+func askInMenu(menu *application.Menu, label string, quit func()) {
+	for item := menu.FindByRole(application.Quit); item != nil; item = menu.FindByRole(application.Quit) {
+		item.SetRole(application.NoRole).SetLabel(label).SetAccelerator("CmdOrCtrl+q").OnClick(func(*application.Context) { go quit() })
+	}
 }
 
 func (d *desktop) askToQuit(running int) bool {
