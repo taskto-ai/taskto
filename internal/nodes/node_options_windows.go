@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 type NodeOptions struct {
@@ -24,7 +25,7 @@ type NodeOptions struct {
 	Idle    *IdleProbe
 
 	Terminals NodeTerminalsFactory
-	Paused    func() bool
+	Hold      nodeactivity.Holding
 
 	activity *activityBoard
 	state    *NodeState
@@ -42,7 +43,7 @@ func NewNodeOptions(state *NodeState) NodeOptions {
 			return sweepTurnTemps(state)
 		},
 		Terminals: NewNodeTerminalsFactory(terminals),
-		Paused:    PauseSwitch(state),
+		Hold:      WorkSwitch(state),
 		state:     state,
 	}
 }
@@ -89,12 +90,12 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.
 		return err
 	}
 	defer func() { _ = s.lock.Close() }()
-	s.operations = &cliworker.WindowsNode{Program: o.Program, Codex: o.Codex, Grok: o.Grok, Paused: o.Paused}
+	s.operations = &cliworker.WindowsNode{Program: o.Program, Codex: o.Codex, Grok: o.Grok, Hold: o.Hold}
 	s.browser = true
 	s.allowed = o.allowed
 	s.idle = o.Idle
 	s.terminals = o.Terminals
-	s.paused, s.activity = o.Paused, o.activity
+	s.hold, s.activity = o.Hold, o.activity
 	return s.serve(ctx, &pinnedLink{Conn: link, head: bytes.NewReader(encodePinFrame(account, mark))}, "unknown")
 }
 

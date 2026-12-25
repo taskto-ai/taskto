@@ -6,8 +6,17 @@ import (
 	"taskto.ai/taskto/internal/nodeactivity"
 )
 
-func (w *Worker) held() bool {
-	return w.node != nil && w.node.paused != nil && w.node.paused()
+func (w *Worker) held() error {
+	if w.node == nil {
+		return nil
+	}
+	switch w.node.refuse.Now() {
+	case nodeactivity.Free:
+		return nil
+	case nodeactivity.Paused:
+		return ErrHeld
+	}
+	return ErrUnsafeAccount
 }
 
 func (w *Worker) Activity(user int64) []nodeactivity.Item {

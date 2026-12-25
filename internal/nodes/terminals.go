@@ -39,6 +39,7 @@ var (
 	errTerminalLimit       = apierr.New(http.StatusConflict, apierr.CodeNodeTerminalLimit, "too many terminals are open")
 	errTerminalBusy        = apierr.New(http.StatusConflict, apierr.CodeNodeTerminalBusy, "this computer is about to update taskto: try again in a moment")
 	errTerminalPaused      = apierr.New(http.StatusConflict, apierr.CodeNodePaused, "this computer is paused: resume it there, then try again")
+	errTerminalUnsafe      = apierr.New(http.StatusConflict, apierr.CodeNodeAccountUnsafe, "this computer's account can act as an administrator, or that could not be checked, so no terminal opens there")
 	errTerminalFailed      = apierr.New(http.StatusBadGateway, apierr.CodeNodeTerminalFailed, "the terminal didn't start")
 	errTerminalNotFound    = apierr.New(http.StatusNotFound, apierr.CodeNodeTerminalNotFound, "no such terminal")
 	errTerminalRequest     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "the kind, the folder, the account or the size of the terminal is not valid")
@@ -131,6 +132,8 @@ func terminalReply(err error) error {
 			return errTerminalLimit
 		case "paused":
 			return errTerminalPaused
+		case "unsafe_account":
+			return errTerminalUnsafe
 		case "busy", "closed":
 			return errTerminalBusy
 		}

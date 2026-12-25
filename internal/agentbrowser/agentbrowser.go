@@ -450,6 +450,8 @@ func browserError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusServiceUnavailable, apierr.CodeBrowserNodeOffline, err.Error())
 	case errors.Is(err, browser.ErrNodePaused):
 		writeError(w, http.StatusConflict, apierr.CodeNodePaused, err.Error())
+	case errors.Is(err, browser.ErrNodeUnsafe):
+		writeError(w, http.StatusConflict, apierr.CodeNodeAccountUnsafe, err.Error())
 	case errors.Is(err, browser.ErrNoDisplay):
 		writeError(w, http.StatusConflict, apierr.CodeBrowserNoDisplay, err.Error())
 	case errors.Is(err, browser.ErrNodeUnavailable):

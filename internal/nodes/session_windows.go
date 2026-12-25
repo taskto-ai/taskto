@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -29,7 +28,7 @@ type windowsSession struct {
 	allowed    func() error
 	idle       *IdleProbe
 	terminals  NodeTerminalsFactory
-	paused     func() bool
+	hold       nodeactivity.Holding
 	activity   *activityBoard
 	dir        string
 	policy     winsec.Private
@@ -180,7 +179,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		}
 	}
 	if account.Valid() {
-		folders, err := nodefolders.NewNodeHandler(NewFolderSource(&NodeState{Path: filepath.Dir(s.dir), owner: s.policy.Owner}), account, nodefolders.WithPause(s.paused))
+		folders, err := nodefolders.NewNodeHandler(NewFolderSource(&NodeState{Path: filepath.Dir(s.dir), owner: s.policy.Owner}), account, nodefolders.WithHold(s.hold))
 		if err != nil {
 			return err
 		}
@@ -220,29 +219,13 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		if allowed == nil {
 			allowed = func() error { return privcheck.CheckNode(windows.GetCurrentProcessToken()) }
 		}
-		var ended func()
-		checked := func() error {
-			err := allowed()
-			if err != nil && ended != nil {
-				cancel()
-				go ended()
-			}
-			return err
-		}
 		var browserHandler http.Handler
-		browserHandler, closeBrowser, err = newWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api, checked, browser.WithPause(s.paused), browser.WithActivity(s.activity.watchBrowser))
+		browserHandler, closeBrowser, err = newWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api, allowed, browser.WithHold(s.hold), browser.WithActivity(s.activity.watchBrowser))
 		if err != nil {
 			return err
 		}
-		ended = closeBrowser
 		defer closeBrowser()
-		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/browser/") && checked() != nil {
-				writeNodeNotFound(w, r)
-				return
-			}
-			browserHandler.ServeHTTP(w, r)
-		})
+		handler = browserHandler
 	}
 	watch := func(link *NodeLink) {
 		var seen uint64

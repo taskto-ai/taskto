@@ -109,7 +109,8 @@ across two**:
 
 1. refuse root and a passwordless `sudo` or `doas`, as `checkNodePrivileges` does today
    (`internal/privcheck`). On Windows, refuse an elevated token and an account where UAC is off
-   or elevates silently ([Windows](paired-computers-windows.md#accounts-and-dropping-privilege));
+   or elevates silently ([Windows](paired-computers-windows.md#accounts-and-dropping-privilege)). While
+   it serves, the node [checks again before work](desktop-app.md#checks-before-work);
 2. open the person's node state directory (`OpenNodeState`, unchanged) and refuse to start if a
    protected install exists on the computer ([One computer, one install](#one-computer-one-install));
 3. take the **instance lock**, an exclusive, non-blocking lock on `<state>/serve.lock`

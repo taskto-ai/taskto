@@ -91,6 +91,8 @@ func computerRefusal(err error) error {
 		return &Refusal{Status: http.StatusServiceUnavailable, Message: "the computer isn't connected: ask the owner to check that it is on and online"}
 	case errors.Is(err, nodefolders.ErrPaused):
 		return &Refusal{Status: http.StatusConflict, Code: apierr.CodeNodePaused, Message: "the computer is paused by its owner: don't retry, ask them to resume it there"}
+	case errors.Is(err, nodefolders.ErrUnsafeAccount):
+		return &Refusal{Status: http.StatusConflict, Code: apierr.CodeNodeAccountUnsafe, Message: "the account on the computer can act as an administrator, or that could not be checked, so nothing new starts there: don't retry, ask its owner to look at the taskto app there, or to run taskto node doctor"}
 	case errors.Is(err, nodefolders.ErrNotFound):
 		return &Refusal{Status: http.StatusNotFound, Message: "no such file or folder in the shared folder"}
 	case errors.Is(err, nodefolders.ErrOutside), errors.Is(err, nodefolders.ErrInvalid):

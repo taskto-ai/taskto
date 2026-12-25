@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodeactivity"
 	"taskto.ai/taskto/internal/nodefolders"
 	"taskto.ai/taskto/internal/ptyio"
 	"taskto.ai/taskto/internal/shellterm"
@@ -155,8 +156,12 @@ func (req OpenRequest) command() (shellterm.Command, error) {
 }
 
 func (t *Terminals) start(ctx context.Context, req OpenRequest, command shellterm.Command, size ptyio.Size) (*shellterm.Terminal, error) {
-	if t.cfg.Paused != nil && t.cfg.Paused() {
+	switch t.cfg.Hold.Now() {
+	case nodeactivity.Free:
+	case nodeactivity.Paused:
 		return nil, errPaused
+	default:
+		return nil, errUnsafe
 	}
 	round, err := t.begin()
 	if err != nil {

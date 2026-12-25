@@ -69,7 +69,7 @@ func (c NodeTerminalsConfig) build(account cliowner.Account, mark pairingMark) (
 		Account: account,
 		On:      func() (bool, error) { return NodeTerminalsOn(c.State.dir()) },
 		Open:    startingFolder(c.State.folders(), person),
-		Paused:  PauseSwitch(c.State),
+		Hold:    WorkSwitch(c.State),
 	}
 	if c.adjust != nil {
 		c.adjust(&routes, &shells)

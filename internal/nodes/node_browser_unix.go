@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodeactivity"
 	"taskto.ai/taskto/internal/nodefolders"
 )
 
@@ -51,7 +52,7 @@ type NodeOptions struct {
 	CLI       NodeCLIFactory
 	Sweep     func() error
 	Idle      *IdleProbe
-	Paused    func() bool
+	Hold      nodeactivity.Holding
 
 	HomeState *os.Root
 	StateRoot *os.Root
@@ -132,7 +133,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 	}
 	cleanup := sync.OnceFunc(func() { runStopHook(stop, time.After(limit)) })
 	defer cleanup()
-	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display), browser.WithChromeDetail(func(context.Context, browser.Kind) string { _, detail := found(); return detail }), browser.WithPause(o.Paused), browser.WithActivity(o.activity.watchBrowser))
+	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display), browser.WithChromeDetail(func(context.Context, browser.Kind) string { _, detail := found(); return detail }), browser.WithHold(o.Hold), browser.WithActivity(o.activity.watchBrowser))
 	if err != nil {
 		_ = link.Close()
 		return err
@@ -151,7 +152,7 @@ func (o NodeOptions) workerMounts() ([]nodeMount, error) {
 	if o.Folders == nil || !o.Account.Valid() {
 		return mounts, nil
 	}
-	handler, err := nodefolders.NewNodeHandler(o.Folders, o.Account, nodefolders.WithPause(o.Paused))
+	handler, err := nodefolders.NewNodeHandler(o.Folders, o.Account, nodefolders.WithHold(o.Hold))
 	if err != nil {
 		return nil, err
 	}

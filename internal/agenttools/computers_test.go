@@ -371,8 +371,10 @@ func TestAForeignUploadAreaIsToldToTheAgentAndNothingIsWritten(t *testing.T) {
 }
 
 func TestAPausedComputerIsNamedToTheAgent(t *testing.T) {
-	var r *Refusal
-	if err := computerRefusal(nodefolders.ErrPaused); !errors.As(err, &r) || r.Status != http.StatusConflict || r.Code != apierr.CodeNodePaused {
-		t.Fatalf("%v", err)
+	for refusal, code := range map[error]apierr.Code{nodefolders.ErrPaused: apierr.CodeNodePaused, nodefolders.ErrUnsafeAccount: apierr.CodeNodeAccountUnsafe} {
+		var r *Refusal
+		if err := computerRefusal(refusal); !errors.As(err, &r) || r.Status != http.StatusConflict || r.Code != code {
+			t.Fatalf("%v", err)
+		}
 	}
 }

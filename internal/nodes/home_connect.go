@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 const (
@@ -105,7 +106,7 @@ type homeConnection struct {
 	counters    homeCounters
 	portIndex   map[int]int
 	sites       map[string]bool
-	paused      func() bool
+	hold        nodeactivity.Holding
 }
 
 func homeConnectionPolicy(allowLAN bool) egress.Policy {
@@ -174,7 +175,7 @@ func (h *homeConnection) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	if h.paused != nil && h.paused() {
+	if h.hold.Now() != nodeactivity.Free {
 		h.counters.refusedPolicy.Add(1)
 		w.WriteHeader(http.StatusForbidden)
 		return

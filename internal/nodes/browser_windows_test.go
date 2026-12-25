@@ -79,7 +79,7 @@ func TestWindowsNodeBrowserEndsWithARevokedComputerWhileTheLocalConnectionStaysO
 	})
 }
 
-func TestWindowsNodeBrowserEndsTheSessionWhenThePrivilegeCheckFailsAfterSetup(t *testing.T) {
+func TestWindowsNodeBrowserDoesNotStartAndTheNodeServesOnWhenThePrivilegeCheckFailsAfterSetup(t *testing.T) {
 	if !runFilteredNode(t) {
 		return
 	}
@@ -91,32 +91,15 @@ func TestWindowsNodeBrowserEndsTheSessionWhenThePrivilegeCheckFailsAfterSetup(t 
 		return nil
 	})
 	paired := map[string]string{IdentityHeader: testAccount.Identity}
-	if status, _ := browserCall(t, cc, http.MethodGet, "/browser/users/7", "", paired); status != http.StatusOK {
-		t.Fatalf("before the policy changed: %d", status)
-	}
 	refuse.Store(true)
-	probe := func(path string) (int, bool) {
-		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-		defer cancel()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://node"+path, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set(IdentityHeader, testAccount.Identity)
-		resp, err := cc.RoundTrip(req)
-		if err != nil {
-			return 0, false
-		}
-		_ = resp.Body.Close()
-		return resp.StatusCode, true
+	if status, body := browserCall(t, cc, http.MethodPost, "/browser/users/7/start", `{"browser":"testing"}`, paired); status != http.StatusConflict {
+		t.Fatalf("a browser started: %d %s", status, body)
 	}
-	if status, answered := probe("/browser/users/7"); answered && status != http.StatusNotFound {
-		t.Fatalf("after the policy changed: %d", status)
+	for _, path := range []string{"/browser/users/7", "/health"} {
+		if status, body := browserCall(t, cc, http.MethodGet, path, "", paired); status != http.StatusOK {
+			t.Fatalf("%s after the policy changed: %d %s", path, status, body)
+		}
 	}
-	awaitGate(t, "the session to end", func() bool {
-		_, answered := probe("/health")
-		return !answered
-	})
 }
 
 func TestWindowsNodeBrowserRoutesAreMountedOnlyWhenTheSessionHasTheBrowser(t *testing.T) {

@@ -4,20 +4,10 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
-
-func stubOnPath(t *testing.T, name, body string) {
-	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-}
 
 func acceptThatProtects(protectErr *error) nodeAccept {
 	return func(_, _, _ int, protect func() error, _ func()) (*os.File, *os.File, error) {

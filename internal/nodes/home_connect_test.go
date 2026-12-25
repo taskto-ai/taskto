@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 const homeTestIdentity = "paired-identity"
@@ -891,7 +892,7 @@ func TestAPausedComputerOpensNoHomeConnectionAndKeepsTheOneThatIsOpen(t *testing
 	origin := startHomeOrigin(t)
 	h := newTestHome(t, homeConnectionSettings{}, origin)
 	var paused atomic.Bool
-	h.paused = paused.Load
+	h.hold = nodeactivity.Paused.While(paused.Load)
 	link := startHomeLink(t, h.wrap(http.NotFoundHandler()))
 	open := link.connect(t, origin.target(), nil)
 	if open.status != http.StatusOK {

@@ -122,6 +122,8 @@ var (
 	ErrRevoked     = errors.New("this computer was removed")
 	ErrPaused      = errors.New("this computer is installing an update: try again in a minute")
 	ErrHeld        = errors.New("this computer is paused: resume it in the taskto app there, or with taskto node resume, then try again")
+
+	ErrUnsafeAccount = errors.New("this computer starts nothing new: its account can act as an administrator, or that could not be checked. The taskto app there says why, or run taskto node doctor there")
 )
 
 func New(cfg Config) (*Worker, error) {
@@ -419,8 +421,8 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 		}
 		return old, true, nil
 	}
-	if held {
-		return nil, false, ErrHeld
+	if held != nil {
+		return nil, false, held
 	}
 	if w.node != nil {
 		for _, other := range w.turns {
@@ -642,6 +644,10 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 		return
 	}
 	defer w.release(t)
+	if err := w.held(); errors.Is(err, ErrUnsafeAccount) {
+		t.finish(Event{Type: EventDone, Status: StatusFailed, Text: err.Error()})
+		return
+	}
 	if w.node != nil && w.node.run != nil {
 		t.finish(w.node.run(ctx, t, bin))
 		return

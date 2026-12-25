@@ -802,6 +802,7 @@
     "node_not_found": "Esse computador não é um dos seus, ou não está mais pareado.",
     "node_offline": "Esse computador não está conectado agora.",
     "node_paused": "Esse computador está em pausa. Retome-o nele, no app do taskto.ai, e tente de novo.",
+    "node_account_unsafe": "A conta desse computador pode agir como administrador, ou o taskto.ai não conseguiu verificar isso, então nada novo começa nele. O app do taskto.ai nele diz o motivo.",
     "node_doctor_unavailable": "Esse computador não enviou as verificações. Atualize o programa nele, ou tente de novo.",
     "node_folder_not_found": "Essa pasta não é compartilhada por um dos seus computadores.",
     "node_folder_changed": "Seu computador oferece essa pasta de outro jeito agora. Veja de novo antes de compartilhar.",

@@ -93,7 +93,7 @@ func TestTheAppsNodeReportsItsPause(t *testing.T) {
 	out, in := io.Pipe()
 	defer out.Close()
 	lines := heard(t, out)
-	err := serveForApp(userHost{}, NodeOptions{Paused: func() bool { return true }}, AppPipes{In: reader, Out: in}, func() {}, func(ctx context.Context, opts NodeOptions, _ userHost) error {
+	err := serveForApp(userHost{}, NodeOptions{Hold: nodeactivity.Paused.While(func() bool { return true })}, AppPipes{In: reader, Out: in}, func() {}, func(ctx context.Context, opts NodeOptions, _ userHost) error {
 		if opts.activity == nil {
 			t.Error("the node has nowhere to say what it runs")
 		}

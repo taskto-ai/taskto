@@ -169,13 +169,45 @@ ever gain them: a command the person approves runs as the person, with everythin
 4. **The taskto window works anyway.** A refused node costs the local connections, not chat, boards or files.
 5. **No "run as administrator" approval.** An agent that needs it is refused, and the person runs the
    command themselves, in their own terminal.
-6. **Asked again before work** (slice 2): the node checks its own identity and token before each turn, job,
-   terminal, browser and sign-in, which is cheap. The `sudo` probe stays at start and at a slow interval:
-   it runs a program, writes to the system's log and can refresh a cached password.
+6. **Asked again before work**: the node checks its own identity and token before each turn, job,
+   terminal, browser and sign-in, which is cheap. The `sudo` probe stays at start and every 30 minutes:
+   it runs a program, writes to the system's log and can refresh a cached password
+   ([Checks before work](#checks-before-work)).
 7. **What stays possible.** On Linux a CLI has `no_new_privs`, so `sudo` fails inside a turn, but a program
    started through the person's own service manager doesn't inherit that. macOS has no such switch. On
    Windows an administrator's ordinary token is not a standard account: UAC is not a security boundary.
    The pairing page keeps its warning, and a standard account is the stronger choice.
+
+### Checks before work
+
+*Built*, for the user-mode node, which is the one the app starts.
+
+| | Right before each piece of work | At start and every 30 minutes |
+|---|---|---|
+| Linux, macOS | the process still has the one uid and gid it started with, and neither uid is root | also `sudo` and `doas` |
+| Windows | the token and the UAC policy, all that the start checks; it starts no program | nothing more |
+
+The check sits where [the pause](#pause-and-running-work) does, so it covers the same work, shared folders
+and the home connection included. A turn that waited for others to finish is checked again when its place is
+free. A paused computer says that it is paused, and is checked once it is resumed.
+
+**When a check fails, nothing new starts and what runs goes on**, as with a pause. A process keeps the
+identity it was started with, so ending it takes no right away, and an agent's work isn't lost because its
+person typed a password for `sudo` in another window. On Linux `no_new_privs` still keeps a running turn
+from using `sudo`. On macOS nothing does: a running turn could use a cached password until it ends, which
+was already so between two starts of the node. Its commands still ask the person unless they allowed
+everything, and the person can stop it. A start that is repeated finds what already runs.
+
+The server answers `node_account_unsafe`; a turn fails and says why, and a job is marked as failed. The
+node writes the exact reason in its log, on the computer only, which the app shows.
+
+**Why 30 minutes.** `sudo -n true` renews a cached password, so a probe more frequent than the cache's
+life, 5 to 15 minutes by default, would keep it alive and never pass again. At 30 minutes the password has
+expired by the next probe and work starts again without a restart. The price is that a passwordless rule
+added while the node runs is found up to 30 minutes later. A probe that doesn't finish in its 4 seconds
+counts as failed and is repeated after 5 minutes. Restarting the node asks at once.
+
+**A protected install is unchanged:** it checks at start.
 
 ## Pairing
 
@@ -306,7 +338,7 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 | # | Title | Depends on |
 |---|---|---|
 | 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
-| 2 | Node: pause and running work (*built*), checks before work, moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
+| 2 | Node: pause and running work (*built*), checks before work (*built*), moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
 | 3 | App: tray and This computer (the pause button and the list of running work are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
@@ -396,6 +428,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The app shows what runs now, and nothing once the client ended | `TestTheAppIsToldOnlyWhatChanged`, `TestANewSessionReplacesWhatTheOneBeforeItReported`, `TestWhatTheClientRunsIsShownWhileItRuns` |
 | Pause refuses new work and ends none | `TestAPausedComputerStartsNoTurnAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoJobAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoSignIn`, `TestAPausedComputerOpensNoTerminalAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoBrowserAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoFileWorkAndFinishesWhatBegan`, `TestAnUploadThatBeganBeforeThePauseOutlivesALostLink`, `TestAPausedComputerOpensNoHomeConnectionAndKeepsTheOneThatIsOpen` |
 | The node that is served reads the pause for each kind of work | `TestTheServedNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused`, `TestTheNodeTheCommandBuildsFollowsThePause`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
+| Each kind of work is refused once the account is not an ordinary one, and what runs goes on | the same tests, each run for the pause and for the account; `TestAComputerWithAnUnsafeAccountStartsNoFileWork`, `TestATurnThatWaitedForItsPlaceIsCheckedAgainBeforeItStarts`, `TestWindowsNodeBrowserDoesNotStartAndTheNodeServesOnWhenThePrivilegeCheckFailsAfterSetup` |
+| The identity check starts no program, and `sudo` is asked at the slow interval only | `TestTheIdentityCheckStartsNoProgram`, `TestTheServedUserNodeAsksItsIdentityBeforeWorkAndSudoAtTheSlowInterval`, `TestTheSlowCheckStopsNewWorkUntilItPassesAgain`, `TestTheSlowCheckOutlastsACachedSudoPassword`, `TestOnlyTheOrdinaryAccountTheNodeStartedAsIsAccepted` |
 | Settings that can't be read are paused | `TestSettingsThatCannotBeReadPauseTheComputer` |
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
 | Local services are exact | the next port, a rebinding name and the node's own ports are refused |

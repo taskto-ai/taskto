@@ -44,7 +44,7 @@ type NodeCLIConfig struct {
 	Awake       *Awake
 	JobsExe     string
 	JobsScope   string
-	Paused      func() bool
+	Hold        nodeactivity.Holding
 
 	grace time.Duration
 	timer func(time.Duration) (<-chan time.Time, func())
@@ -77,7 +77,7 @@ func (c NodeCLIConfig) workerConfig(dirs []string, relay cliworker.ToolRelay) cl
 		Bins:   findNodeCLIs(dirs),
 		Path:   strings.Join(dirs, ":"),
 		Helper: c.Helper,
-		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { real, _ := resolveTrustedNodeCLI(path); return real }, Grace: grace, Timer: c.timer, Hold: c.Awake.Hold, MaxUpload: c.MaxUpload, MaxStaging: c.MaxStaging, Paused: c.Paused},
+		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { real, _ := resolveTrustedNodeCLI(path); return real }, Grace: grace, Timer: c.timer, Hold: c.Awake.Hold, MaxUpload: c.MaxUpload, MaxStaging: c.MaxStaging, Refuse: c.Hold},
 	}
 }
 

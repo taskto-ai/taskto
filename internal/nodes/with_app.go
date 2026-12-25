@@ -23,7 +23,7 @@ func serveForApp(host userHost, opts NodeOptions, app AppPipes, late func(), ser
 	opts.activity = board
 	ctx := UntilAppEnds(context.Background(), app.In, AppEndLimit, late)
 	go tellActivity(ctx, activityEvery, func() nodeactivity.Report {
-		return nodeactivity.New(opts.Paused != nil && opts.Paused(), board.running())
+		return nodeactivity.New(opts.Hold.Now() == nodeactivity.Paused, board.running())
 	}, app.Out)
 	return serve(ctx, opts, host)
 }

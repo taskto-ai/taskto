@@ -45,7 +45,7 @@ func (e *terminalRefusal) Error() string { return "the computer refused: " + e.c
 var terminalRefusals = map[string]int{
 	"invalid": http.StatusBadRequest, "terminals_off": http.StatusForbidden, "root": http.StatusForbidden,
 	"not_found": http.StatusNotFound, "folder_gone": http.StatusNotFound, "sequence": http.StatusConflict,
-	"cursor": http.StatusConflict, "limit": http.StatusConflict, "closed": http.StatusConflict, "busy": http.StatusConflict, "paused": http.StatusConflict,
+	"cursor": http.StatusConflict, "limit": http.StatusConflict, "closed": http.StatusConflict, "busy": http.StatusConflict, "paused": http.StatusConflict, "unsafe_account": http.StatusConflict,
 	"ended": http.StatusGone, "not_started": http.StatusInternalServerError, "failed": http.StatusInternalServerError,
 	"kind_unsupported": http.StatusNotImplemented, "unsupported": http.StatusNotImplemented,
 }

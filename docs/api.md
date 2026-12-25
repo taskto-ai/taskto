@@ -172,6 +172,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_folder_not_found` | 404 | The folder isn't one the caller's own confirmed computer offers or shares, or doesn't exist: the same answer for each. |
 | `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
 | `node_paused` | 409 | The person paused this computer (`taskto node pause`, or the desktop app), so it starts no turn, job, sign-in, terminal, browser or folder work until they resume it there. What runs goes on. |
+| `node_account_unsafe` | 409 | The account this computer runs taskto with can act as an administrator, or that could not be checked, so it starts no turn, job, sign-in, terminal, browser or folder work until the check passes there again ([desktop-app.md](desktop-app.md#checks-before-work)). What runs goes on. |
 | `node_terminal_server_off` | 403 | The server runs without `-computer-terminals`. |
 | `node_terminal_off` | 409 | The person hasn't turned the terminal on for this computer in Settings, or turned it off meanwhile. |
 | `node_terminal_computer_off` | 409 | Terminals aren't turned on at the computer itself (`taskto node terminal on`). |

@@ -274,16 +274,18 @@ func TestToolNotesForTheServerAreUnchanged(t *testing.T) {
 
 func TestAPausedComputerIsNamedToTheAgentAndToThePerson(t *testing.T) {
 	d := newDispatchEnv(t)
-	d.comp.doErr = browser.ErrNodePaused
-	_, err := d.call("browser_open", `{"url":"https://example.com"}`)
-	var r *agenttools.Refusal
-	if !errors.As(err, &r) || r.Code != apierr.CodeNodePaused || strings.Contains(r.Message, "may or may not") {
-		t.Fatalf("%v", err)
-	}
-	rec := httptest.NewRecorder()
-	browserError(rec, httptest.NewRequest(http.MethodPost, "/", nil), browser.ErrNodePaused)
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), string(apierr.CodeNodePaused)) {
-		t.Fatalf("%d %s", rec.Code, rec.Body)
+	for refusal, code := range map[error]apierr.Code{browser.ErrNodePaused: apierr.CodeNodePaused, browser.ErrNodeUnsafe: apierr.CodeNodeAccountUnsafe} {
+		d.comp.doErr = refusal
+		_, err := d.call("browser_open", `{"url":"https://example.com"}`)
+		var r *agenttools.Refusal
+		if !errors.As(err, &r) || r.Code != code || strings.Contains(r.Message, "may or may not") {
+			t.Fatalf("%v", err)
+		}
+		rec := httptest.NewRecorder()
+		browserError(rec, httptest.NewRequest(http.MethodPost, "/", nil), refusal)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), string(code)) {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
 	}
 }
 
