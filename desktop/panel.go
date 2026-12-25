@@ -21,6 +21,8 @@ type Panel struct {
 	stateDir   string
 	settings   settingsFile
 	openTaskto func(server string) error
+	quit       func()
+	hasTray    func() bool
 
 	mu      sync.Mutex
 	pending *pairLink

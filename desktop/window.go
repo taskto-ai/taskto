@@ -73,7 +73,9 @@ func (p windowPolicy) title() string {
 	return "taskto · " + u.Host
 }
 
-func windowFailure(err error) string { return "taskto can't show its window: " + err.Error() }
+func windowFailure(err error) string {
+	return systemWords().say("window_failure", "{reason}", err.Error())
+}
 
 func runWindow(address, data string, orders io.Reader) error {
 	server, err := serverOrigin(address)

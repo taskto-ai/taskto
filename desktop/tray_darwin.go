@@ -1,12 +1,11 @@
 package main
 
-import (
-	_ "embed"
+import "github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-)
+func nameTray(*application.SystemTray) {}
 
-//go:embed tray/template.png
-var trayIcon []byte
+func trayShown() bool { return true }
 
-func setTrayIcon(tray *application.SystemTray) { tray.SetTemplateIcon(trayIcon) }
+func setTrayIcon(icon *application.SystemTray, state trayState) {
+	icon.SetTemplateIcon(trayPicture("template", state))
+}
