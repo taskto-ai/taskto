@@ -598,7 +598,7 @@ export function taskItem(item: Block[]): { checked: boolean; text: string; rest:
 export type MentionNames = { names: ReadonlyMap<string, string>; unknown: string }
 const Mentions = createContext<MentionNames | null>(null)
 
-function Mention({ id, label }: { id: string; label: string }) {
+export function Mention({ id, label }: { id: string; label: string }) {
   const known = useContext(Mentions)
   const name = known ? (known.names.get(id) ?? known.unknown) : label
   return <span className="tt-mention">{`@${name}`}</span>
