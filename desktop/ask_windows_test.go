@@ -4,32 +4,37 @@ import (
 	"syscall"
 	"testing"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
 func TestEnterKeepsTheWorkAndOnlyYesEndsIt(t *testing.T) {
 	const keyDown, command, enter = 0x0100, 0x0111, 0x0D
-	user32 := windows.NewLazySystemDLL("user32.dll")
-	find, post := user32.NewProc("FindWindowW"), user32.NewProc("PostMessageW")
-	caption, err := syscall.UTF16FromString("taskto")
-	if err != nil {
-		t.Fatal(err)
-	}
+	post := windows.NewLazySystemDLL("user32.dll").NewProc("PostMessageW")
+	var box windows.HWND
+	look := syscall.NewCallback(func(window windows.HWND, _ uintptr) uintptr {
+		var process uint32
+		_, _ = windows.GetWindowThreadProcessId(window, &process)
+		class := make([]uint16, 16)
+		_, _ = windows.GetClassName(window, &class[0], int32(len(class)))
+		if process == windows.GetCurrentProcessId() && windows.UTF16ToString(class) == "#32770" && windows.IsWindowVisible(window) {
+			box = window
+		}
+		return 1
+	})
 	for _, c := range []struct {
 		message, key uintptr
 		want         bool
 	}{{keyDown, enter, false}, {command, answerYes, true}} {
 		answered := make(chan bool, 1)
 		go func() { answered <- askPerson("Quit taskto?", "1 activity is running.", "", "") }()
-		var box uintptr
+		box = 0
 		eventually(t, "the question opened", func() bool {
-			box, _, _ = find.Call(0, uintptr(unsafe.Pointer(&caption[0])))
+			_ = windows.EnumWindows(look, nil)
 			return box != 0
 		})
 		time.Sleep(200 * time.Millisecond)
-		_, _, _ = post.Call(box, c.message, c.key, 0)
+		_, _, _ = post.Call(uintptr(box), c.message, c.key, 0)
 		select {
 		case agreed := <-answered:
 			if agreed != c.want {
@@ -38,6 +43,6 @@ func TestEnterKeepsTheWorkAndOnlyYesEndsIt(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("the question was not answered")
 		}
-		eventually(t, "the question closed", func() bool { open, _, _ := user32.NewProc("IsWindow").Call(box); return open == 0 })
+		eventually(t, "the question closed", func() bool { return !windows.IsWindow(box) })
 	}
 }
