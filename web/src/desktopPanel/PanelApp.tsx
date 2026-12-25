@@ -322,7 +322,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
         title={heading}
         titleRef={title}
         titleAction={
-          <span role="status" aria-live="polite">
+          <span className="desktop-panel-state" role="status" aria-live="polite">
             {state && (
               <Badge tone={state.tone} dot>
                 {t(`panel.state.${state.word}`)}
