@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ApiError, WhiteboardOp } from '../api'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { fakeUploads } from '../test/fakeUploads'
-import type { LocalElement, Props } from './scene'
-import { type BoardState, BoardSync, BUSY_WAIT_MS, DRAIN_MS, type Editor, SEND_EVERY_MS } from './sync'
+import { applyOps, boardOf, type LocalElement, type Props, targetOf } from './scene'
+import { type BoardState, BoardSync, BUSY_WAIT_MS, DRAIN_MS, ECHO_WAIT_MS, type Editor, SEND_EVERY_MS } from './sync'
 import { RECONNECT_MS } from './usePresence'
 
 const SNAP = '/api/workspaces/1/spaces/2/whiteboards/plan.whiteboard.json'
 const OPS = `${SNAP}/ops`
 type Answer = { status?: number; body?: unknown }
+const LOST: Answer = { status: 503, body: { error: 'x' } }
 
 const box = (id: string, more: Props = {}) =>
   ({
@@ -47,13 +48,15 @@ function start(options: { canWrite?: boolean; answer?: (ops: WhiteboardOp[], n: 
     seq: 5,
     discarded: 0,
     snapshot: 200,
+    slow: null as Promise<void> | null,
     version: 2,
     code: 'internal',
   }
   const sent: WhiteboardOp[][] = []
   const calls = fakeFetch({
-    [`GET ${SNAP}?format=2`]: () =>
-      server.snapshot === 200
+    [`GET ${SNAP}?format=2`]: async () => {
+      if (server.slow) await server.slow
+      return server.snapshot === 200
         ? {
             body: {
               version: server.version,
@@ -63,7 +66,8 @@ function start(options: { canWrite?: boolean; answer?: (ops: WhiteboardOp[], n: 
               discarded: server.discarded,
             },
           }
-        : { status: server.snapshot, body: { error: 'no', code: server.code } },
+        : { status: server.snapshot, body: { error: 'no', code: server.code } }
+    },
     [`POST ${OPS}`]: (call) => {
       const { ops } = call.body as { ops: WhiteboardOp[] }
       sent.push(ops)
@@ -80,7 +84,8 @@ function start(options: { canWrite?: boolean; answer?: (ops: WhiteboardOp[], n: 
     write: (changes) => {
       for (const change of changes) {
         const have = scene.get(change.id) as LocalElement & Props
-        const set = 'set' in change ? change.set : 'remove' in change ? { isDeleted: true } : change.add
+        const set =
+          'set' in change ? change.set : 'remove' in change ? { isDeleted: true } : { ...change.add, isDeleted: false }
         scene.set(change.id, { ...have, ...set })
       }
     },
@@ -200,6 +205,430 @@ test('another person’s later change to what was just sent is kept when the boa
   board.hear('reload', { seq: 7 })
   await vi.advanceTimersByTimeAsync(1000)
   expect(board.scene.get('1')?.x).toBe(40)
+  expect(board.sent).toHaveLength(1)
+})
+
+type Board = ReturnType<typeof start>
+const undoCases: Array<[string, (board: Board) => void, (board: Board) => void, (board: Board) => void]> = [
+  [
+    'a shape added and taken back',
+    (board) => board.edit('2', {}),
+    (board) => board.edit('2', { isDeleted: true }),
+    (board) => expect(board.scene.get('2')?.isDeleted).toBe(true),
+  ],
+  [
+    'a shape removed and brought back',
+    (board) => board.edit('1', { isDeleted: true }),
+    (board) => board.edit('1', { isDeleted: false }),
+    (board) => expect(board.scene.get('1')?.isDeleted).toBe(false),
+  ],
+  [
+    'a shape moved and moved back',
+    (board) => board.edit('1', { x: 1 }),
+    (board) => board.edit('1', { x: 0 }),
+    (board) => expect(board.scene.get('1')?.x).toBe(0),
+  ],
+]
+
+describe.each(undoCases)('%s while its save is being answered stays so', (_, change, back, stays) => {
+  const sendingBack = async () => {
+    let reply = (_: Answer) => {}
+    const board = start({ answer: () => new Promise((done) => (reply = done as typeof reply)) as unknown as Answer })
+    await board.open()
+    change(board)
+    await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+    expect(board.sent).toHaveLength(1)
+    return { board, answer: (seq: number) => reply({ body: { seq } }), fail: () => reply(LOST) }
+  }
+  const settled = async (board: Board) => {
+    stays(board)
+    await vi.advanceTimersByTimeAsync(SEND_EVERY_MS * 2)
+    stays(board)
+    expect(board.sent).toHaveLength(2)
+  }
+
+  test('when the reply comes before the echo', async () => {
+    const { board, answer } = await sendingBack()
+    answer(6)
+    await settle()
+    back(board)
+    board.hear('ops', { seq: 6, ops: board.sent[0] })
+    await settled(board)
+  })
+
+  test('when the echo comes before the reply', async () => {
+    const { board, answer } = await sendingBack()
+    back(board)
+    board.hear('ops', { seq: 6, ops: board.sent[0] })
+    stays(board)
+    answer(6)
+    await settle()
+    await settled(board)
+  })
+
+  test('when the board is read again instead of an echo', async () => {
+    const { board, answer } = await sendingBack()
+    back(board)
+    board.server.elements = [...applyOps(boardOf([box('1')], {}), board.sent[0]).elements.values()]
+    board.server.seq = 6
+    board.hear('reload', { seq: 6 })
+    await settle()
+    stays(board)
+    answer(6)
+    await settle()
+    await settled(board)
+  })
+
+  test('when another person’s batch is read again first', async () => {
+    const { board, answer } = await sendingBack()
+    back(board)
+    board.server.elements = [box('1'), box('7')]
+    board.server.seq = 6
+    board.hear('reload', { seq: 6 })
+    await settle()
+    expect(board.scene.has('7')).toBe(true)
+    answer(7)
+    await settle()
+    board.hear('ops', { seq: 7, ops: board.sent[0] })
+    await settled(board)
+  })
+
+  test('when the connection is lost after the server took it', async () => {
+    const { board, fail } = await sendingBack()
+    back(board)
+    board.server.elements = [...applyOps(boardOf([box('1')], {}), board.sent[0]).elements.values()]
+    board.server.seq = 6
+    fail()
+    await settle()
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS)
+    board.hear('ready')
+    await settle()
+    await settled(board)
+  })
+
+  test('when the stream is lost and the server takes it only after the board is read again', async () => {
+    const { board, answer } = await sendingBack()
+    back(board)
+    board.hear('resync')
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS)
+    board.hear('ready')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(board.sent).toHaveLength(1)
+    board.hear('ops', { seq: 6, ops: board.sent[0] })
+    answer(6)
+    await settle()
+    await settled(board)
+  })
+})
+
+async function sending(edit: (board: Board) => void) {
+  const replies: Array<(answer: Answer) => void> = []
+  const board = start({ answer: () => new Promise((done) => replies.push(done)) as unknown as Answer })
+  await board.open()
+  edit(board)
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(board.sent).toHaveLength(1)
+  return { board, reply: (answer: Answer) => replies.at(-1)?.(answer) }
+}
+
+const theirs = (board: Board, set: Props) => {
+  board.server.elements = [box('1', set)]
+  board.server.seq = 6
+  board.hear('ops', { seq: 6, ops: [{ op: 'update', id: '1', set }] })
+}
+const later = async (board: Board) => {
+  await vi.advanceTimersByTimeAsync(RECONNECT_MS)
+  if (board.state().status === 'retrying') board.hear('ready')
+  await vi.advanceTimersByTimeAsync(BUSY_WAIT_MS * 3)
+}
+
+describe.each<[string, Answer]>([
+  ['the server says to slow down', { status: 429, body: { error: 'slow', code: 'whiteboard_rate_limited' } }],
+  ['the person may no longer write', { status: 403, body: { error: 'no', code: 'space_read_only' } }],
+  ['the batch is refused', { status: 400, body: { error: 'no', code: 'whiteboard_invalid' } }],
+  ['the connection is lost', LOST],
+])('another person’s change that came while a batch was on its way is kept when %s', (_, answer) => {
+  test('and the move under it was undone', async () => {
+    const { board, reply } = await sending((b) => b.edit('1', { x: 1 }))
+    board.edit('1', { x: 0 })
+    theirs(board, { x: 9 })
+    reply(answer)
+    await later(board)
+    expect(board.scene.get('1')?.x).toBe(9)
+    expect(board.sent).toHaveLength(1)
+  })
+
+  test('and the removal of its shape was undone', async () => {
+    const { board, reply } = await sending((b) => b.edit('1', { isDeleted: true }))
+    board.edit('1', { isDeleted: false })
+    theirs(board, { strokeColor: '#ff0000' })
+    reply(answer)
+    await later(board)
+    expect(board.scene.get('1')).toMatchObject({ strokeColor: '#ff0000', isDeleted: false })
+    expect(board.sent).toHaveLength(1)
+  })
+})
+
+test('a batch that didn’t land leaves what was changed here meanwhile, back to an old value or not', async () => {
+  const { board, reply } = await sending((b) => b.edit('1', { x: 1 }))
+  theirs(board, { x: 9, y: 9 })
+  board.edit('1', { y: 0, width: 7 })
+  reply({ status: 429, body: { error: 'slow', code: 'whiteboard_rate_limited' } })
+  await later(board)
+  expect(board.scene.get('1')).toMatchObject({ x: 1, y: 0, width: 7 })
+  expect(board.sent[1]).toMatchObject([{ op: 'update', id: '1', set: { x: 1, y: 0, width: 7 } }])
+})
+
+test('a shape recoloured by another person while its removal is not sent yet comes back in their colour', async () => {
+  const board = start()
+  await board.open()
+  board.edit('1', { isDeleted: true })
+  theirs(board, { strokeColor: '#ff0000' })
+  board.edit('1', { isDeleted: false })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS * 2)
+  expect(board.scene.get('1')?.strokeColor).toBe('#ff0000')
+  expect(board.sent).toEqual([])
+})
+
+test('another person’s move that came before a move here was sent and undone is not sent over', async () => {
+  const board = start()
+  await board.open()
+  board.edit('1', { x: 1 })
+  theirs(board, { x: 9 })
+  expect(board.scene.get('1')?.x).toBe(1)
+  board.edit('1', { x: 0 })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS * 2)
+  expect(board.scene.get('1')?.x).toBe(9)
+  expect(board.sent).toEqual([])
+})
+
+test('leaving the page doesn’t send a move made and undone here over another person’s', async () => {
+  const board = start()
+  await board.open()
+  board.edit('1', { x: 1 })
+  theirs(board, { x: 9 })
+  board.edit('1', { x: 0 })
+  board.sync.leave()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(board.sent).toEqual([])
+  expect(board.scene.get('1')?.x).toBe(9)
+})
+
+describe('leaving the page while a save is on its way', () => {
+  const at = { x: 0, y: 0 }
+  const cases: Array<[string, (b: Board) => void, (b: Board) => void, Props | undefined]> = [
+    ['keeps a move', (b) => b.edit('1', { x: 7 }), () => undefined, { ...at, x: 7 }],
+    ['keeps the undo of a move', (b) => b.edit('1', { x: 7 }), (b) => b.edit('1', { x: 0 }), at],
+    ['keeps a later move', (b) => b.edit('1', { x: 7 }), (b) => b.edit('1', { y: 3 }), { x: 7, y: 3 }],
+    ['keeps a move of an added shape', (b) => b.edit('2', {}), (b) => b.edit('2', { x: 4 }), { ...at, x: 4 }],
+    ['keeps an added shape removed', (b) => b.edit('2', {}), (b) => b.edit('2', { isDeleted: true }), undefined],
+    ['keeps a removal', (b) => b.edit('1', { isDeleted: true }), () => undefined, undefined],
+    [
+      'brings a removed shape back',
+      (b) => b.edit('1', { isDeleted: true }),
+      (b) => b.edit('1', { isDeleted: false }),
+      at,
+    ],
+  ]
+  test.each(cases)('%s, whether the save lands or not', async (_, first, then, wanted) => {
+    const { board } = await sending(first)
+    then(board)
+    board.sync.leave()
+    await settle()
+    const [save, last] = board.sent
+    const stored = boardOf([box('1')], {})
+    const id = String(targetOf(save[0]).split(' ')[1])
+    for (const arrived of [[last], [save, last]]) {
+      const now = arrived.reduce((all, ops) => applyOps(all, ops), stored).elements.get(id)
+      expect(now && { x: now.x, y: now.y }).toEqual(wanted)
+    }
+  })
+
+  test('leaves another person’s value where a move was undone', async () => {
+    const { board } = await sending((b) => b.edit('1', { x: 7 }))
+    theirs(board, { x: 9 })
+    board.edit('1', { x: 0 })
+    board.sync.leave()
+    await settle()
+    const [save, last] = board.sent
+    const stored = boardOf([box('1', { x: 9 })], {})
+    expect(applyOps(applyOps(stored, save), last).elements.get('1')?.x).toBe(9)
+    expect(applyOps(stored, last).elements.get('1')?.x).toBe(9)
+  })
+
+  test('keeps the undo of a move the board was read with before the save was answered', async () => {
+    const { board } = await sending((b) => b.edit('1', { x: 7 }))
+    board.edit('1', { x: 0 })
+    board.server.elements = [box('1', { x: 7 })]
+    board.server.seq = 6
+    board.hear('reload', { seq: 6 })
+    await settle()
+    board.sync.leave()
+    await settle()
+    expect(board.sent[1]).toMatchObject([{ op: 'update', id: '1', set: { x: 0 } }])
+  })
+
+  test('sends what changed since when that and the save are too much for one request', async () => {
+    const { board } = await sending((b) => {
+      for (let i = 2; i < 390; i++) b.edit(String(i), {})
+    })
+    board.edit('1', { x: 3 })
+    board.sync.leave()
+    await settle()
+    expect(board.sent[1]).toMatchObject([{ op: 'update', id: '1', set: { x: 3 } }])
+  })
+})
+
+test('a value put back after a refusal is not sent over the next change to it', async () => {
+  const { board, reply } = await sending((b) => b.edit('1', { x: 1 }))
+  theirs(board, { x: 9 })
+  reply({ status: 400, body: { error: 'x', code: 'whiteboard_invalid' } })
+  await settle()
+  expect(board.scene.get('1')?.x).toBe(9)
+  board.hear('ops', { seq: 7, ops: [{ op: 'update', id: '1', set: { x: 12 } }] })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS * 2)
+  expect(board.scene.get('1')?.x).toBe(12)
+  expect(board.sent).toHaveLength(1)
+})
+
+test('what is undone after a refusal is not sent with the other half', async () => {
+  const { board, reply } = await sending((b) => {
+    b.edit('2', {})
+    b.edit('3', {})
+  })
+  board.edit('3', { isDeleted: true })
+  reply({ status: 400, body: { error: 'no', code: 'whiteboard_invalid' } })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  expect(board.sent[1]).toMatchObject([{ op: 'add', element: { id: '2' } }])
+  reply({ body: { seq: 6 } })
+  await settle()
+  board.hear('ops', { seq: 6, ops: board.sent[1] })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS * 3)
+  expect(board.sent).toHaveLength(2)
+  expect(board.sync.unsaved()).toBe(false)
+})
+
+test.each([
+  ['', () => undefined],
+  [
+    ' and the board was being read again',
+    (board: Board) => {
+      board.server.slow = new Promise(() => undefined)
+      board.hear('reload', { seq: 5 })
+      board.server.slow = null
+    },
+  ],
+])('a shape added here and removed by another person stays removed when the reply is lost%s', async (_, first) => {
+  const { board, reply } = await sending((b) => b.edit('2', {}))
+  first(board)
+  board.hear('ops', { seq: 6, ops: structuredClone(board.sent[0]) })
+  board.hear('ops', { seq: 7, ops: [{ op: 'delete', id: '2' }] })
+  board.server.seq = 7
+  reply(LOST)
+  await later(board)
+  expect(board.scene.get('2')?.isDeleted).toBe(true)
+  expect(board.sent).toHaveLength(1)
+})
+
+test('a batch whose reply never comes after the stream was lost is sent again after a while', async () => {
+  const { board } = await sending((b) => b.edit('1', { x: 1 }))
+  board.hear('resync')
+  await vi.advanceTimersByTimeAsync(RECONNECT_MS)
+  board.hear('ready')
+  await vi.advanceTimersByTimeAsync(ECHO_WAIT_MS - 1000)
+  expect(board.sent).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(board.sent).toHaveLength(2)
+})
+
+test.each(['ready', 'reload'])(
+  'a save never answered doesn’t stop the saving after a %s, however many come',
+  async (type) => {
+    const { board } = await sending((b) => b.edit('1', { x: 1 }))
+    board.edit('1', { y: 2 })
+    for (let waited = 0; waited < ECHO_WAIT_MS + 2000; waited += 1000) {
+      board.hear(type, { seq: 5 })
+      await vi.advanceTimersByTimeAsync(1000)
+      if (waited < ECHO_WAIT_MS - 2000) expect(board.sent).toHaveLength(1)
+    }
+    expect(board.sent).toHaveLength(2)
+    expect(board.sent[1]).toMatchObject([{ op: 'update', id: '1', set: { x: 1, y: 2 } }])
+  },
+)
+
+test('an answer that comes after the wait changes nothing', async () => {
+  const replies: Array<(answer: Answer) => void> = []
+  const board = start({ answer: () => new Promise((done) => replies.push(done)) as unknown as Answer })
+  await board.open()
+  board.edit('1', { x: 1 })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  board.hear('reload', { seq: 5 })
+  await vi.advanceTimersByTimeAsync(ECHO_WAIT_MS + 1000)
+  expect(board.sent).toHaveLength(2)
+  board.hear('ops', { seq: 6, ops: board.sent[0] })
+  replies[0]({ body: { seq: 6 } })
+  await settle()
+  board.edit('1', { x: 2 })
+  board.hear('ops', { seq: 7, ops: board.sent[1] })
+  replies[1]({ body: { seq: 7 } })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(board.scene.get('1')?.x).toBe(2)
+  expect(board.sent[2]).toMatchObject([{ op: 'update', id: '1', set: { x: 2 } }])
+})
+
+test('a shape another person restored first is no sign that the batch restoring it too was saved', async () => {
+  const { board, reply } = await sending((b) => {
+    b.edit('1', { x: 5 })
+    b.edit('2', { versionNonce: 21 })
+  })
+  board.hear('ops', { seq: 6, ops: [{ op: 'add', element: box('2', { versionNonce: 22 }) }] })
+  board.hear('ops', { seq: 7, ops: [{ op: 'update', id: '1', set: { y: 8 } }] })
+  reply({ status: 429, body: { error: 'x', code: 'whiteboard_rate_limited' } })
+  board.hear('ops', { seq: 8, ops: [{ op: 'update', id: '1', set: { strokeColor: '#ff0000' } }] })
+  await vi.advanceTimersByTimeAsync(BUSY_WAIT_MS + SEND_EVERY_MS)
+  expect(board.scene.get('1')).toMatchObject({ x: 5, y: 8 })
+  expect(board.sent[1]).toContainEqual(expect.objectContaining({ id: '1', set: expect.objectContaining({ x: 5 }) }))
+})
+
+test('a board numbered lower than the batch it accepted doesn’t stop the sending', async () => {
+  const { board, reply } = await sending((b) => b.edit('1', { x: 1 }))
+  reply({ body: { seq: 9 } })
+  await settle()
+  board.hear('reload', { seq: 5 })
+  await settle()
+  board.edit('1', { x: 5 })
+  await vi.advanceTimersByTimeAsync(ECHO_WAIT_MS + 1000)
+  expect(board.sent[1]).toMatchObject([{ op: 'update', id: '1', set: { x: 5 } }])
+})
+
+test('a batch found in a reading that its reply overtook is not waited for any more', async () => {
+  const { board, reply } = await sending((b) => b.edit('1', { x: 1 }))
+  let read = () => {}
+  board.server.slow = new Promise((done) => (read = done))
+  board.server.elements = [box('1', { x: 1 })]
+  board.server.seq = 6
+  board.hear('reload', { seq: 6 })
+  reply({ body: { seq: 6 } })
+  await settle()
+  read()
+  await settle()
+  const reads = board.reads()
+  await vi.advanceTimersByTimeAsync(ECHO_WAIT_MS * 2)
+  expect(board.reads()).toBe(reads)
+})
+
+test('another person’s change that comes between a save and its reply is shown once the reply is here', async () => {
+  let reply = (_: Answer) => {}
+  const board = start({ answer: () => new Promise((done) => (reply = done as typeof reply)) as unknown as Answer })
+  await board.open()
+  board.edit('1', { x: 1 })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS)
+  board.hear('ops', { seq: 6, ops: board.sent[0] })
+  board.hear('ops', { seq: 7, ops: [{ op: 'update', id: '1', set: { x: 9, y: 9 } }] })
+  expect(board.scene.get('1')?.y).toBe(9)
+  reply({ body: { seq: 6 } })
+  await vi.advanceTimersByTimeAsync(SEND_EVERY_MS * 2)
+  expect(board.scene.get('1')).toMatchObject({ x: 9, y: 9 })
   expect(board.sent).toHaveLength(1)
 })
 

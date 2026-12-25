@@ -35,6 +35,18 @@ func (m *inboxMailbox) discover(start uint32, _ time.Time) (imapDiscovery, error
 	}
 	return imapDiscovery{UIDs: uids, Next: m.next}, nil
 }
+func (*inboxMailbox) arrivals(uids []uint32) (map[uint32]time.Time, error) {
+	return arrivedNow(uids), nil
+}
+
+func arrivedNow(uids []uint32) map[uint32]time.Time {
+	arrived := map[uint32]time.Time{}
+	for _, uid := range uids {
+		arrived[uid] = time.Now()
+	}
+	return arrived
+}
+
 func (m *inboxMailbox) fetch(uid uint32, _ time.Time) (inbound.Message, error) {
 	return m.messages[uid], nil
 }

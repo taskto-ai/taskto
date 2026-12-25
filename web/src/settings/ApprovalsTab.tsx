@@ -12,6 +12,7 @@ import {
 } from '../api'
 import { ApprovalBadge } from '../apps/AppIntegrations'
 import { ContractSummary } from '../apps/ContractSummary'
+import { integrationName } from '../apps/requestNames'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath } from '../router'
@@ -428,10 +429,7 @@ function ReviewDialog({
                   <option value="">{t('apps.integrations.approve.choose')}</option>
                   {options.map((i) => (
                     <option key={i.id} value={i.id}>
-                      {t('apps.integrations.approve.option', {
-                        name: i.display_name,
-                        mode: t(`settings.integrations.mode.${i.mode}` as Key),
-                      })}
+                      {integrationName(t, i)}
                     </option>
                   ))}
                 </Select>

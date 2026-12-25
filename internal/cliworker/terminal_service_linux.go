@@ -12,38 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"golang.org/x/sys/unix"
-
-	"taskto.ai/taskto/internal/privcheck"
 )
 
-const terminalHomes = "/terminal-homes"
 const terminalServerUID = 65532
-
-func terminalContainer() error {
-	init, err := os.ReadFile("/proc/1/comm")
-	if err != nil || (strings.TrimSpace(string(init)) != "tini" && strings.TrimSpace(string(init)) != "docker-init") || os.Getppid() != 1 || os.Geteuid() != 0 {
-		return ErrTerminalDisabled
-	}
-	var root, homes unix.Statfs_t
-	if unix.Statfs("/", &root) != nil || root.Flags&unix.ST_RDONLY == 0 || unix.Statfs(terminalHomes, &homes) != nil || homes.Type != unix.TMPFS_MAGIC {
-		return ErrTerminalDisabled
-	}
-	entries, err := os.ReadDir(terminalHomes)
-	if err != nil || len(entries) != 0 {
-		return ErrTerminalDisabled
-	}
-	interfaces, err := net.Interfaces()
-	if err != nil || len(interfaces) != 1 || interfaces[0].Flags&net.FlagLoopback == 0 {
-		return ErrTerminalDisabled
-	}
-	found, unreadable, _, err := privcheck.SetuidFiles("/", 1, "/proc", "/sys", "/dev")
-	if err != nil || len(found) != 0 || len(unreadable) != 0 {
-		return ErrTerminalDisabled
-	}
-	return nil
-}
 
 func RunTerminalWorker(ctx context.Context, args []string) error {
 	if len(args) == 4 && args[0] == HelperArg && args[1] == "terminal" {
@@ -61,7 +32,7 @@ func RunTerminalWorker(ctx context.Context, args []string) error {
 	if len(args) != 0 {
 		return ErrTerminalDisabled
 	}
-	if err := terminalContainer(); err != nil {
+	if err := thisTerminalHost().check(); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)

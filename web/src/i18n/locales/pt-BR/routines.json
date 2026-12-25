@@ -69,7 +69,7 @@
       "zoneLink": "Abrir configurações de notificações",
       "modelHelp": "Agentes de programação não podem executar rotinas.",
       "precheck": "Verificar antes de acionar o agente (opcional)",
-      "precheckHelp": "Um comando de shell curto, executado antes, sem IA. Saída 10, ou nenhuma saída, significa nada de novo: o agente não é acionado e nenhum limite é gasto. Qualquer outra saída é entregue ao agente. {count} de {max} caracteres."
+      "precheckHelp": "Um comando de shell curto, executado antes, sem IA. Saída 10, ou nenhuma saída, significa nada de novo: o agente não é acionado e nenhum limite é gasto. Qualquer outra saída é entregue ao agente. “Executar agora” pula esta verificação. {count} de {max} caracteres."
     },
     "proposal": {
       "label": "Rotina proposta pelo agente: {name}",

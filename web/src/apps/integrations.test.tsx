@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { App, AppDraft, IntegrationStatus, Space } from '../api'
 import { setPreferences } from '../i18n'
 import { type Call, fakeFetch } from '../test/fakes'
-import { shop, slot } from '../test/integrations'
+import { mailbox, shop, slot } from '../test/integrations'
 import { EffectItems } from './AppEffects'
 import { PublishPanel } from './AppPublish'
 import { WorkspaceAdmin } from './admin'
@@ -291,6 +291,33 @@ test('an admin approves and publishes in one step: request, approval, then the p
   await waitFor(() => expect(changed).toHaveBeenCalled())
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Approve and publish' })).toBeNull())
 })
+
+test.each([
+  { locale: 'en', open: 'Approve and publish…', field: 'Connect it to', live: 'Shop (Live mode: real money)' },
+  {
+    locale: 'pt-BR',
+    open: 'Aprovar e publicar…',
+    field: 'Conectar a',
+    live: 'Shop (Modo real: dinheiro de verdade)',
+  },
+])(
+  'in $locale only a payment service is offered with its mode, never a mailbox',
+  async ({ locale, open, field, live }) => {
+    await setPreferences({ user: locale })
+    fakeFetch({
+      'GET /api/x/integrations': status(slot(), slot({ slot: 'inbox', kind: 'messages' })),
+      'GET /api/workspaces/1/integrations': { body: { integrations: [{ ...shop, mode: 'live' }, mailbox] } },
+    })
+    panel(appOf(), team, true)
+    fireEvent.click(await screen.findByRole('button', { name: open }))
+    const dialog = await screen.findByRole('dialog')
+    const offered = () =>
+      within(dialog)
+        .getAllByLabelText(field, { exact: false })
+        .map((select) => (select as HTMLSelectElement).options[1]?.textContent)
+    await waitFor(() => expect(offered()).toEqual([live, 'Test mailbox']))
+  },
+)
 
 test('a request that already waits is approved as it is, and an integration not yet allowed in the space is allowed with it', async () => {
   const calls = fakeFetch({

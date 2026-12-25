@@ -94,6 +94,9 @@ func (s *Service) messagePollPass(ctx context.Context, state map[int64]messagePo
 			slog.Warn("integrations: mailbox polling failed", "integration", target.id, "credentials_refused", next.credentialsRefused)
 		}
 		wait := min(messagePollInterval<<max(next.failures-1, 0), messagePollMaxWait)
+		if errors.Is(err, errMessageTargetLost) {
+			wait = 0
+		}
 		next.next = s.now().Add(wait)
 		state[target.id] = next
 	}

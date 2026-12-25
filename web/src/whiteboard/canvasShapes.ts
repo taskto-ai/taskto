@@ -39,12 +39,30 @@ export function makesUndoSteps(api: ExcalidrawImperativeAPI, box: HTMLElement): 
     perform: () => ({ captureUpdate: CaptureUpdateAction.IMMEDIATELY }),
     keyTest: (event) => event.key === STEP.key,
   })
-  const released = (event: KeyboardEvent) => {
-    if (!event.isTrusted || !ARROWS.has(event.key) || writing(event.target)) return
-    setTimeout(() => press(box, STEP))
+  let moving = false
+  const endMove = () => {
+    if (!moving) return
+    moving = false
+    flushSync(() => press(box, STEP))
   }
-  box.addEventListener('keyup', released)
-  return () => box.removeEventListener('keyup', released)
+  const pressed = (event: KeyboardEvent) => {
+    if (!event.isTrusted) return
+    if (!ARROWS.has(event.key)) endMove()
+    else if (event.target instanceof Node && box.contains(event.target) && !writing(event.target)) moving = true
+  }
+  const released = (event: KeyboardEvent) => {
+    if (event.isTrusted && ARROWS.has(event.key)) endMove()
+  }
+  window.addEventListener('keydown', pressed, true)
+  window.addEventListener('keyup', released)
+  window.addEventListener('pointerdown', endMove, true)
+  window.addEventListener('blur', endMove)
+  return () => {
+    window.removeEventListener('keydown', pressed, true)
+    window.removeEventListener('keyup', released)
+    window.removeEventListener('pointerdown', endMove, true)
+    window.removeEventListener('blur', endMove)
+  }
 }
 
 function press(box: HTMLElement, keys: Keys) {

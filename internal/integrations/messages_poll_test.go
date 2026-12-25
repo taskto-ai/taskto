@@ -17,7 +17,7 @@ type pollTargets struct{ allowed bool }
 
 func (p *pollTargets) MessageTargets(context.Context, int64, int64) ([]inbound.Target, error) {
 	if p.allowed {
-		return []inbound.Target{{AppID: 1}}, nil
+		return []inbound.Target{{AppID: 1, ApprovedSince: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}}, nil
 	}
 	return nil, nil
 }
@@ -45,6 +45,9 @@ func (f *fixtureMailbox) discover(start uint32, since time.Time) (imapDiscovery,
 		}
 	}
 	return imapDiscovery{UIDs: uids, Next: end}, nil
+}
+func (*fixtureMailbox) arrivals(uids []uint32) (map[uint32]time.Time, error) {
+	return arrivedNow(uids), nil
 }
 func (f *fixtureMailbox) fetch(uid uint32, now time.Time) (inbound.Message, error) {
 	if f.onFetch != nil {
