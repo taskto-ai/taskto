@@ -9,14 +9,14 @@ import (
 )
 
 func TestEnterKeepsTheWorkAndOnlyYesEndsIt(t *testing.T) {
-	const keyDown, command, enter = 0x0100, 0x0111, 0x0D
+	const keyDown, command, enter, classSize = 0x0100, 0x0111, 0x0D, 16
 	post := windows.NewLazySystemDLL("user32.dll").NewProc("PostMessageW")
 	var box windows.HWND
 	look := syscall.NewCallback(func(window windows.HWND, _ uintptr) uintptr {
 		var process uint32
 		_, _ = windows.GetWindowThreadProcessId(window, &process)
-		class := make([]uint16, 16)
-		_, _ = windows.GetClassName(window, &class[0], int32(len(class)))
+		class := make([]uint16, classSize)
+		_, _ = windows.GetClassName(window, &class[0], classSize)
 		if process == windows.GetCurrentProcessId() && windows.UTF16ToString(class) == "#32770" && windows.IsWindowVisible(window) {
 			box = window
 		}
