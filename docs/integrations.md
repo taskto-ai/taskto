@@ -2093,12 +2093,20 @@ approval, not after an outage and not while the first one's older mail is still 
   from right before it can be read. Mail read after such a poll arrived after it, by this
   server's own clock (`integration_cursors.caught_up_at`), so from then on every app approved
   before it gets the mail whatever date it has, a message moved into the folder included.
+- **A clock set back after an approval.** When this server's clock ran ahead at an approval and is
+  then corrected, the approval lies in the future. The first poll after the publication that reads
+  to the mailbox's end moves the app's start to that poll's beginning
+  (`app_integration_approvals.covers_since`): the app gets the mail that comes in after the poll,
+  and may miss what came in before it. While a message that the earlier start would bring the app
+  waits to be handed on, the start stays, and the next poll tries again.
 - **A new contract** of an app that reads the mailbox is not a new start: publishing it, or rolling
   back to it, keeps the start of the release it replaces (`app_integration_approvals.covers_since`),
   under another slot name too. An approved draft that was never live doesn't count, and neither
   does a release whose approval was revoked or was for another mailbox.
 - **Revoked and approved again.** The app starts at the new approval: mail from the time
-  between isn't handed to it, whatever other approvals it has.
+  between isn't handed to it, whatever other approvals it has. If the live version's approval is
+  withdrawn and another version that is still approved goes live, mail from in between arrives,
+  because that approval was in force, unless another app read the mailbox meanwhile.
 - **The app's space taken off the mailbox and given back** leaves the approval standing: mail
   from the time between is read when the space is allowed again. The same goes for an app that
   was archived. If another app read the mailbox meanwhile, that mail isn't read again.

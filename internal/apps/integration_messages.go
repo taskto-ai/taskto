@@ -89,6 +89,23 @@ func approvedSince(ctx context.Context, q queryer, t inbound.Target, live Bindin
 	return time.Parse(timeFormat, since)
 }
 
+func (s *Service) StartFutureApprovalsTx(ctx context.Context, tx *sql.Tx, integrationID int64, read []inbound.Target, at time.Time) error {
+	for _, t := range read {
+		if !t.ApprovedSince.After(at) {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE app_integration_approvals SET covers_since = ?
+			WHERE integration_id = ? AND app_id = ? AND kind = ? AND status = 'approved' AND `+approvalStart+` = ?
+				AND NOT EXISTS (SELECT 1 FROM integration_messages m
+					WHERE m.integration_id = app_integration_approvals.integration_id AND m.state IN ('pending', 'running')
+						AND coalesce(m.arrived_at >= ?, true))`,
+			s.stamp(at), integrationID, t.AppID, KindMessages, s.stamp(t.ApprovedSince), s.stamp(at.Truncate(time.Second))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func keepMessageStart(ctx context.Context, tx *sql.Tx, appID int64, replaced *Definition, live Definition) error {
 	if replaced == nil {
 		return nil

@@ -21,6 +21,7 @@ var errMessageTargetLost = errors.New("no approved message target")
 
 type transactionalMessageTargets interface {
 	MessageTargetsTx(context.Context, *sql.Tx, int64, int64) ([]inbound.Target, error)
+	StartFutureApprovalsTx(context.Context, *sql.Tx, int64, []inbound.Target, time.Time) error
 }
 
 type mailboxPoll interface {
@@ -151,10 +152,15 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 			if _, err := tx.ExecContext(ctx, `DELETE FROM integration_mailbox_stalls WHERE integration_id = ?`, integration); err != nil {
 				return err
 			}
-			if len(messages) == 0 {
+			if len(messages) > 0 {
+				if err := s.store.recordMessagesTx(ctx, tx, integration, messages, SourcePoll, s.store.now()); err != nil {
+					return err
+				}
+			}
+			if next.NextUID < info.UIDNext {
 				return nil
 			}
-			return s.store.recordMessagesTx(ctx, tx, integration, messages, SourcePoll, s.store.now())
+			return checked.StartFutureApprovalsTx(ctx, tx, integration, available, opened)
 		})
 		if err == nil && len(messages) > 0 {
 			s.pokeMessages()
