@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -21,8 +22,17 @@ func main() {
 	program := flag.String("taskto", besideThisProgram(), "the taskto program to run as this computer's client")
 	open := flag.Bool("open", false, "open the taskto window at start")
 	window := flag.String("window", "", "only show this server's window, until standard input closes (the app starts this itself)")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if startedElevated() {
+		os.Exit(1)
+	}
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
+	if problem := webviewProblem(); problem != "" {
+		tellPerson(problem)
 		os.Exit(1)
 	}
 	if err := start(*program, *window, *open, flag.Args()); err != nil {
@@ -164,6 +174,7 @@ func (d *desktop) launched(args []string) {
 	for _, arg := range args {
 		if link, err := parsePairLink(arg); err == nil {
 			d.panel.offer(link)
+			log.Print("a pairing link arrived")
 			break
 		}
 	}

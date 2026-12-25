@@ -152,6 +152,82 @@ Until a key is pinned, nodes work as the plan says: `taskto node update` reads `
 says the release is not signed and asks for a confirmation in a terminal, nothing updates by
 itself, and Settings → Computers still shows "behind".
 
+## Preview packages of the desktop app
+
+The [desktop app](desktop-app.md) has no release yet. **Actions → Desktop packages → Run workflow** builds
+preview packages of the branch it is started on, and the workflow also runs on a pull request that touches
+the packaging. Each package holds the app and the `taskto` node program beside it, both built from the run's
+commit with one version, `0.0.0-preview.<run>.g<commit>`. A run started by hand keeps them for 30 days as the artifact
+`taskto-desktop-preview`, with `SHA256SUMS`, and only after every package was installed or opened on its system.
+A pull request's run keeps no such artifact, only `unreviewed-pull-request-build-…` for a day, which its jobs hand to
+each other: it may hold anyone's code, so never install one.
+
+| File | System |
+|---|---|
+| `taskto-desktop_<version>_linux_x64.deb`, `…_arm64.deb` | Ubuntu 24.04 or later, Debian 13 or later |
+| `taskto-desktop_<version>_linux_x64.AppImage`, `…_arm64.AppImage` | a Linux with glibc 2.34 or later and WebKitGTK 4.1 |
+| `taskto-desktop_<version>_windows_x64_setup.exe`, `…_arm64_setup.exe` | Windows 10 or later |
+| `taskto-desktop_<version>_macos_arm64.dmg` | macOS 13 or later, Apple silicon |
+
+**It makes no release.** The workflow has no secret, its token only reads, and it makes no tag, release or
+pre-release. But the repository is public, so anyone signed in to GitHub can download the artifacts of its runs. The version is not `vMAJOR.MINOR.PATCH`, the only form a server's or a node's updater takes, and
+a node in the app has its updater off. Publishing a preview is a decision of the owner, made by hand; it must be a GitHub
+*pre-release* with a tag of another form, since both updaters follow the newest release.
+
+To build one yourself, on the system it is for, from the repository's root:
+
+```sh
+bash desktop/packaging/linux.sh "$(bash desktop/packaging/version.sh 1)" dist/desktop    # or windows.sh, in Git's bash, or macos.sh
+```
+
+The scripts download two tools, the AppImage runtime and the NSIS compiler, each at a pinned version and checksum.
+`desktop/packaging/panel.sh` is the one step that prepares the local panel.
+
+### Installing one
+
+Take it only from a run that a maintainer started from `main`: **Actions → Desktop packages**, with the event *manually
+run* and the branch `main`. Then check the file: `sha256sum -c --ignore-missing SHA256SUMS` (macOS: `shasum -a 256 -c --ignore-missing SHA256SUMS`;
+Windows: `Get-FileHash <file>`). No package is signed with a certificate, so Windows and macOS warn. The warning
+is right: the checksum shows that the download is complete, not who made the file. Only the run you took it from says that.
+
+- **Linux, `.deb`:** `sudo apt install ./taskto-desktop_….deb`. It brings WebKitGTK 4.1, `bwrap` and `xdg-dbus-proxy`, and two
+  AppArmor profiles. One lets the app, and the helpers it starts for its webview, use the user namespaces that WebKit's
+  sandbox needs (Ubuntu 24.04 and later restrict them). The other is the node's and refuses them to it, to the CLIs and to their
+  commands, unless a program has a profile of the system's own, as browsers do. Quit taskto from its icon before an upgrade,
+  or the old version goes on running until you do; `apt` doesn't ask. `apt` gives no warning about signatures. Remove it with `sudo apt remove taskto-desktop`.
+- **Linux, AppImage:** `chmod +x` the file and start it. The system must have WebKitGTK 4.1, `bwrap` and
+  `xdg-dbus-proxy`; it says so when the library is missing. **On Ubuntu 24.04 and later use the `.deb`:** an AppImage can't bring the
+  AppArmor profile, so the taskto window refuses to open there rather than open without its sandbox. `--install-launcher` adds the
+  menu entry **taskto (AppImage)** and opens `taskto://` links with the file where it is now; `--remove-launcher` takes both away. With
+  the `.deb` installed as well, links open the `.deb`'s app. To remove it,
+  do that and delete the file.
+- **Windows:** start the installer. It installs for your account only, in `%LOCALAPPDATA%\Programs\taskto-desktop`, and asks for no
+  administrator rights. SmartScreen says **Windows protected your PC**: choose **More info**, then **Run anyway**. A computer
+  with Smart App Control on refuses it, and there is no exception for one program. Without Microsoft's WebView2 Runtime
+  (Windows 11 has it) the installer and the app say so and name the download page. Quit taskto from its icon before an upgrade or removal, and
+  let its background jobs end or stop them: a job is the node program too and goes on after the app has quit. Remove it in **Settings → Apps → Installed apps**.
+- **macOS:** open the disk image and drag taskto to Applications. The first start is refused, because Apple has not checked
+  the app: open **System Settings → Privacy & Security**, and choose **Open Anyway** beside taskto. Each preview is a new program to
+  macOS, so it asks this, and for the microphone, again. Remove it by moving it to the Trash.
+
+A newer preview is installed over the older one; nothing updates itself. Upgrading or removing never deletes this computer's
+pairing, the settings or the web session. To remove the pairing too, quit the app and, before you remove the package, run:
+
+| Package | Command |
+|---|---|
+| `.deb` | `/usr/lib/taskto-desktop/taskto node unpair` |
+| AppImage | `./taskto-desktop_….AppImage --node unpair` |
+| Windows | `& "$env:LOCALAPPDATA\Programs\taskto-desktop\taskto.exe" node unpair` (PowerShell) |
+| macOS | `/Applications/taskto.app/Contents/MacOS/taskto node unpair` |
+
+What stays on the computer is in:
+
+| System | Pairing | App's settings and web session |
+|---|---|---|
+| Linux | `~/.local/state/taskto/node` | `~/.config/taskto-desktop` |
+| Windows | `%LOCALAPPDATA%\taskto\node` | `%APPDATA%\taskto-desktop` |
+| macOS | `~/Library/Application Support/taskto/node` | `~/Library/Application Support/taskto-desktop`, `~/Library/WebKit/ai.taskto.desktop` |
+
 ## The changelog
 
 Every release says what changed for the people who use taskto, in their words, not the pull

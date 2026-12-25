@@ -1,0 +1,19 @@
+# Lets the taskto desktop app use user namespaces where the system restricts them (Ubuntu 24.04 and
+# later). WebKit's sandbox, which the taskto window never opens without, is made of them.
+#
+# A program the app starts keeps the app's profile unless it has one of its own, so the node has one,
+# entered by its path: it, the CLIs and the commands they run are refused user namespaces. A program
+# with a profile of the system's own, such as a browser, still gets that one. Neither profile confines
+# anything else.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile taskto-desktop /usr/lib/taskto-desktop/taskto-desktop flags=(unconfined) {
+  userns,
+
+  include if exists <local/taskto-desktop>
+}
+
+profile taskto-desktop-node /usr/lib/taskto-desktop/taskto flags=(unconfined) {
+  include if exists <local/taskto-desktop-node>
+}

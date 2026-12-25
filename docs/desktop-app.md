@@ -86,7 +86,8 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
   process then sees none of the person's files. It needs `bwrap` and `xdg-dbus-proxy`, and a system that lets
   `bwrap` use user namespaces. Where it doesn't start, the window says so and doesn't open, rather than
   open without it. WebKit's environment variable that turns its sandbox off is removed first. Ubuntu 24.04 and later restrict user namespaces, so the package (slice 6) depends on both
-  programs and brings the AppArmor profile that allows them.
+  programs and brings the AppArmor profile that allows them, and one for the node that refuses them. The AppImage can't bring one: where the system
+  asks for it, its window refuses to open.
 - **A window that can't open says why**, in a message of its own, and its process ends.
 - **A new window opens in place.** One for the server's own page replaces the page; a blank one is ignored,
   since it would replace taskto with nothing. So an app's own small window (**Open in window**) doesn't open
@@ -303,6 +304,9 @@ at a private address is refused.
   the node to be idle, and restarts, never to an older version. The node's own updater is off when
   the app runs it.
 - Signing certificates are needed before the public release, not for the prototype.
+- **Preview packages** are *built*: the same five, unsigned (ad hoc on macOS), kept as artifacts of a workflow run and never
+  published by it ([releasing.md](releasing.md#preview-packages-of-the-desktop-app)). Signing, notarization and
+  the manifest are slice 6.
 
 ## Settings → Computers
 
@@ -414,6 +418,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The app shows what runs now, and nothing once the client ended | `TestTheAppIsToldOnlyWhatChanged`, `TestANewSessionReplacesWhatTheOneBeforeItReported`, `TestWhatTheClientRunsIsShownWhileItRuns` |
 | Pause refuses new work and ends none | `TestAPausedComputerStartsNoTurnAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoJobAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoSignIn`, `TestAPausedComputerOpensNoTerminalAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoBrowserAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoFileWorkAndFinishesWhatBegan`, `TestAnUploadThatBeganBeforeThePauseOutlivesALostLink`, `TestAPausedComputerOpensNoHomeConnectionAndKeepsTheOneThatIsOpen` |
 | The node that is served reads the pause for each kind of work | `TestTheServedNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused`, `TestTheNodeTheCommandBuildsFollowsThePause`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
+| An installed package opens `taskto://`, keeps the window in its sandbox, and removing it keeps the pairing, settings and web session | `desktop/packaging/check/`, on each system in CI; `TestDesktopPackagesNeverRemoveWhatThePersonHas` |
+| On Ubuntu the node and what it starts get no user namespace from the app's profile | `desktop/packaging/check/linux.sh`, `TestTheNodeOfTheDebGetsNoUserNamespaces` |
+| A pull request's build is never offered as the preview | `TestAPullRequestsDesktopBuildIsNeverOfferedAsThePreview` |
+| A computer with no WebView2 is told so | `TestAMissingWebView2IsExplained` |
 | Settings that can't be read are paused | `TestSettingsThatCannotBeReadPauseTheComputer` |
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
 | Local services are exact | the next port, a rebinding name and the node's own ports are refused |

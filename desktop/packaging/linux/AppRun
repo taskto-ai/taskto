@@ -1,0 +1,87 @@
+#!/bin/sh
+# Starts the app inside the AppImage. The webview, WebKitGTK 4.1, is the system's own: a copy carried
+# here could not run in its sandbox, and would miss the system's security updates.
+#
+#   --install-launcher   adds the menu entry and opens taskto:// links with this file, unless the
+#                        .deb is installed too: its entry is the default one
+#   --remove-launcher    takes both away again
+#   --node ARGUMENTS     runs the node program, as `taskto node ARGUMENTS` does
+set -eu
+
+here=$(dirname "$(readlink -f "$0")")
+app=$here/usr/lib/taskto-desktop/taskto-desktop
+id=ai.taskto.desktop
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+own=$id.appimage
+entry=$data/applications/$own.desktop
+icon=$data/icons/hicolor/512x512/apps/$own.png
+unset ARGV0
+
+tell() {
+	echo "taskto: $1" >&2
+	if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+		if command -v zenity >/dev/null; then
+			zenity --error --title=taskto --text="$1" --timeout=60 2>/dev/null || true
+		elif command -v kdialog >/dev/null; then
+			timeout 60 kdialog --title taskto --error "$1" 2>/dev/null || true
+		elif command -v notify-send >/dev/null; then
+			notify-send taskto "$1" || true
+		fi
+	fi
+}
+
+# Earlier previews wrote the entry under the .deb's ID, which hid the .deb's own.
+remove_old_entry() {
+	old=$data/applications/$id.desktop
+	if [ -f "$old" ] && grep -Eq '^Exec="/[^"]*" -- %u$' "$old"; then
+		rm -f "$old" "$data/icons/hicolor/512x512/apps/$id.png"
+	fi
+}
+
+refresh() {
+	if command -v update-desktop-database >/dev/null; then update-desktop-database "$data/applications" || true; fi
+}
+
+case ${1:-} in
+--install-launcher)
+	[ "$(id -u)" != 0 ] || { tell "run this from your own account, not as root"; exit 1; }
+	case ${APPIMAGE:-} in
+	/*) ;;
+	*) tell "this works only from the AppImage file"; exit 1 ;;
+	esac
+	if printf %s "$APPIMAGE" | LC_ALL=C grep -q '[^A-Za-z0-9 ._+@/~-]' || [ "$(printf %s "$APPIMAGE" | wc -l)" != 0 ]; then
+		tell "move the AppImage to a folder whose path has only plain letters, digits and spaces"
+		exit 1
+	fi
+	mkdir -p "$(dirname "$entry")" "$(dirname "$icon")" "${XDG_CONFIG_HOME:-$HOME/.config}"
+	cp "$here/$id.png" "$icon"
+	sed -e "s|^Exec=.*|Exec=\"$APPIMAGE\" -- %u|" -e "s|^Icon=.*|Icon=$own|" -e 's|^Name=.*|Name=taskto (AppImage)|' \
+		"$here/$id.desktop" >"$entry"
+	remove_old_entry
+	refresh
+	# The .deb's entry is made the default even when it isn't installed: a system then takes the next
+	# entry that opens these links, this one, and the .deb's as soon as it is there.
+	if command -v xdg-mime >/dev/null; then xdg-mime default "$id.desktop" x-scheme-handler/taskto; fi
+	echo "taskto is in the menu, and opens taskto:// links"
+	exit 0
+	;;
+--remove-launcher)
+	rm -f "$entry" "$icon"
+	remove_old_entry
+	refresh
+	echo "taskto is no longer in the menu; your pairing, settings and sign-in are kept"
+	exit 0
+	;;
+--node)
+	shift
+	exec "$here/usr/lib/taskto-desktop/taskto" node "$@"
+	;;
+esac
+
+missing=$(ldd "$app" 2>&1 | sed -n '/not found/p')
+if [ -n "$missing" ]; then
+	echo "$missing" >&2
+	tell "this system lacks a library taskto needs. Install WebKitGTK 4.1 (libwebkit2gtk-4.1-0 on Ubuntu and Debian, webkit2gtk4.1 on Fedora, webkit2gtk-4.1 on Arch). It needs glibc 2.34 or later."
+	exit 1
+fi
+exec "$app" "$@"
