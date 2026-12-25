@@ -137,14 +137,19 @@ func runKeeper(parent context.Context, h keeperHost) error {
 		return nil
 	}
 	if err != nil {
-		return h.gaveUp(ctx, logs, err)
+		h.note(logs, err)
+		return err
+	}
+	if lock == nil {
+		return nil
 	}
 	defer func() { _ = lock.Close() }()
 	if h.stopRequested() {
 		return nil
 	}
 	if err := whileBusy(ctx, windows.ERROR_SHARING_VIOLATION, func() error { return policy.EnsureDir(logs) }); err != nil {
-		return h.gaveUp(ctx, logs, err)
+		h.note(logs, err)
+		return err
 	}
 	wait := h.first
 	failures := 0
@@ -192,18 +197,10 @@ func whileBusy(ctx context.Context, busy error, try func() error) error {
 		}
 		select {
 		case <-ctx.Done():
-			return err
+			return nil
 		case <-time.After(keeperStopPoll):
 		}
 	}
-}
-
-func (h keeperHost) gaveUp(ctx context.Context, logs string, err error) error {
-	if ctx.Err() != nil {
-		return nil
-	}
-	h.note(logs, err)
-	return err
 }
 
 func (h keeperHost) ownID() string {
