@@ -6,7 +6,7 @@ import type { ComputerNode, Me, NodeActivity, Workspace } from '../api'
 import { setPreferences } from '../i18n'
 import { endSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
-import { ACTIVITY_POLL_MS } from './ComputerActivity'
+import { ACTIVITY_DEADLINE_MS, ACTIVITY_POLL_MS } from './ComputerActivity'
 import { SettingsPage } from './SettingsPage'
 
 const home: Workspace = { id: 1, name: 'Home', role: 'member' }
@@ -69,7 +69,12 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-function show(activity: () => { status?: number; body?: unknown }, nodes: () => ComputerNode[] = () => [node]) {
+type Reply = { status?: number; body?: unknown }
+const never = () => new Promise<Reply>(() => {})
+const busy = () => ({ body: reported({ running: [{ kind: 'turn', name: 'codex', since: null }] }) })
+const open = (calls: Call[]) => calls.filter((c) => c.path === path && !c.signal?.aborted).length
+
+function show(activity: () => Reply | Promise<Reply>, nodes: () => ComputerNode[] = () => [node]) {
   const calls = fakeFetch({
     'GET /api/me/nodes': () => ({ body: { nodes: nodes(), workspaces_off: [] } }),
     'GET /api/me/jobs': { body: { jobs: [] } },
@@ -182,6 +187,81 @@ test('the computer is asked again only while the tab is visible', async () => {
   expect(asked(calls)).toBe(2)
   look('visible')
   await waitFor(() => expect(asked(calls)).toBe(3))
+})
+
+test('a request that never answers is cancelled at its deadline and takes away what was running', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let reply: () => Reply | Promise<Reply> = busy
+  const calls = show(() => reply())
+  await screen.findByText('Codex')
+  reply = never
+  await act(() => vi.advanceTimersByTimeAsync(ACTIVITY_POLL_MS))
+  expect(asked(calls)).toBe(2)
+  expect(calls.at(-1)?.signal?.aborted).toBe(false)
+  await act(() => vi.advanceTimersByTimeAsync(ACTIVITY_DEADLINE_MS))
+  expect(screen.getByText('Couldn’t read what this computer is doing.')).toBeTruthy()
+  expect(screen.queryByText('Codex')).toBeNull()
+  expect(calls.at(-1)?.signal?.aborted).toBe(true)
+  reply = busy
+  await act(() => vi.advanceTimersByTimeAsync(ACTIVITY_POLL_MS))
+  expect(screen.getByText('Codex')).toBeTruthy()
+})
+
+test('answers slower than the interval never pile up, and a late one is not shown', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const slow = () =>
+    new Promise<Reply>((resolve) => {
+      setTimeout(() => resolve(busy()), ACTIVITY_POLL_MS + 2_000)
+    })
+  const calls = show(slow)
+  await waitFor(() => expect(asked(calls)).toBe(1))
+  await act(() => vi.advanceTimersByTimeAsync(ACTIVITY_DEADLINE_MS))
+  for (let second = 0; second < 60; second++) {
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(open(calls)).toBeLessThanOrEqual(1)
+    expect(screen.getByText('Couldn’t read what this computer is doing.')).toBeTruthy()
+    expect(screen.queryByText('Codex')).toBeNull()
+  }
+  expect(asked(calls)).toBeGreaterThan(5)
+})
+
+test('hiding the tab cancels the open request, clears the old report and shows no failure', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let reply: () => Reply | Promise<Reply> = busy
+  const calls = show(() => reply())
+  await screen.findByText('Codex')
+  reply = never
+  await act(() => vi.advanceTimersByTimeAsync(ACTIVITY_POLL_MS))
+  await act(async () => look('hidden'))
+  expect(calls.at(-1)?.signal?.aborted).toBe(true)
+  await act(() => vi.advanceTimersByTimeAsync(ACTIVITY_DEADLINE_MS))
+  await act(async () => look('visible'))
+  expect(asked(calls)).toBe(3)
+  expect(screen.queryByText('Codex')).toBeNull()
+  expect(screen.queryByText('Couldn’t read what this computer is doing.')).toBeNull()
+})
+
+test('a tab shown again just before the next tick still has one request open', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const calls = show(never)
+  await waitFor(() => expect(asked(calls)).toBe(1))
+  await act(async () => look('hidden'))
+  await act(() => vi.advanceTimersByTimeAsync(ACTIVITY_POLL_MS - 2_000))
+  await act(async () => look('visible'))
+  expect(asked(calls)).toBe(2)
+  await act(() => vi.advanceTimersByTimeAsync(4_000))
+  expect(asked(calls)).toBe(2)
+  expect(open(calls)).toBe(1)
+})
+
+test('leaving the page cancels the open request and asks no more', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const calls = show(never)
+  await waitFor(() => expect(asked(calls)).toBe(1))
+  cleanup()
+  expect(calls.find((c) => c.path === path)?.signal?.aborted).toBe(true)
+  await act(() => vi.advanceTimersByTimeAsync(3 * ACTIVITY_POLL_MS))
+  expect(asked(calls)).toBe(1)
 })
 
 test('a computer waiting to be accepted is not asked', async () => {

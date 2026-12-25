@@ -14,6 +14,7 @@ import { Badge } from '../ui/Badge'
 import { Details } from '../ui/Details'
 
 export const ACTIVITY_POLL_MS = 10_000
+export const ACTIVITY_DEADLINE_MS = 8_000
 
 const BROWSERS = ['personal', 'testing'] as const
 const TERMINALS = ['shell', 'sign_in'] as const
@@ -25,26 +26,46 @@ function useActivity(node: number, user: number, onOffline: () => void) {
   useEffect(() => {
     setShown(null)
     const mine = sameLogin()
-    let latest = 0
+    let open: AbortController | null = null
+    let deadline = 0
+    const drop = () => {
+      window.clearTimeout(deadline)
+      const dropped = open
+      open = null
+      dropped?.abort()
+    }
     const ask = () => {
-      if (document.visibilityState !== 'visible' || !mine()) return
-      const request = ++latest
+      if (open || document.visibilityState !== 'visible' || !mine()) return
+      const request = new AbortController()
+      open = request
       const settle = (next: NodeActivity | 'failed') => {
-        if (request !== latest || !mine()) return
+        if (open !== request) return
+        drop()
+        if (!mine()) return
         setShown(next)
         if (next !== 'failed' && next.state === 'offline') offline.current()
       }
-      api<NodeActivity>(`/api/me/nodes/${node}/activity`, { headers: forAccount(user) }).then(settle, () =>
-        settle('failed'),
+      deadline = window.setTimeout(() => settle('failed'), ACTIVITY_DEADLINE_MS)
+      api<NodeActivity>(`/api/me/nodes/${node}/activity`, { headers: forAccount(user), signal: request.signal }).then(
+        settle,
+        () => settle('failed'),
       )
+    }
+    const look = () => {
+      if (document.visibilityState === 'visible') {
+        ask()
+        return
+      }
+      drop()
+      setShown(null)
     }
     ask()
     const timer = window.setInterval(ask, ACTIVITY_POLL_MS)
-    document.addEventListener('visibilitychange', ask)
+    document.addEventListener('visibilitychange', look)
     return () => {
-      latest = -1
+      drop()
       window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', ask)
+      document.removeEventListener('visibilitychange', look)
     }
   }, [node, user])
   return shown

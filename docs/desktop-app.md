@@ -304,7 +304,8 @@ one would break older servers. The running items have the closed shape of
 The server asks when the page does (`GET /api/me/nodes/{node}/activity`,
 [api.md](api.md#get-apimenodesnodeactivity)), waits 5 seconds at most, and keeps nothing. An older node
 answers `404` and shows as not reporting, never as idle. The page asks again every 10 seconds while its tab
-is visible. It says that a pause is changed only at the computer, and has no button for it.
+is visible, with one request at a time that it gives up after 8 seconds. Hiding the tab cancels the request
+and clears the report, so old work never shows as current. It says that a pause is changed only at the computer, and has no button for it.
 
 ## Slices
 
