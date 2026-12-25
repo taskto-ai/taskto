@@ -213,7 +213,7 @@ test('installed changelogs are formatted in the person’s language, with no HTM
   const highlights = {
     en: '**Boards**\n- Tasks in one place.',
     'pt-BR':
-      '**Quadros**\n- Tarefas em um só lugar.\n- <img src="https://example.invalid/a.png">\n- ![Um quadro](https://example.invalid/b.png)',
+      '**Quadros**\n- Tarefas em um só lugar.\n- <img src="https://example.invalid/a.png">\n- ![Um quadro](https://example.invalid/b.png)\n- Veja [o guia](docs/install.md).',
   }
   fakeFetch({
     'GET /api/workspaces/1/releases?history&before=': { body: { notes: [{ version: 'v1.0.0', highlights }] } },
@@ -224,6 +224,8 @@ test('installed changelogs are formatted in the person’s language, with no HTM
   const items = [...text.querySelectorAll('li')].map((item) => item.textContent)
   expect(items.slice(0, 2)).toEqual(['Tarefas em um só lugar.', '<img src="https://example.invalid/a.png">'])
   expect(text.querySelector('img')).toBeNull()
+  expect(items[3]).toBe('Veja o guia.')
+  expect([...text.querySelectorAll('a')].every((a) => a.href.startsWith('https://'))).toBe(true)
   expect(text.textContent).not.toContain('**')
   await act(() => setPreferences({ user: null }))
 })
