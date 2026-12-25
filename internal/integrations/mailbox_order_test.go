@@ -269,9 +269,7 @@ func TestNewUIDsOnACorrectedClockBringNoMailFromBeforeAnApproval(t *testing.T) {
 	clock.forward(-59 * time.Minute)
 	m.arrive("INBOX", "before the approval", clock.at)
 	second := m.live("Second", clock.forward(time.Minute))
-	if _, err := m.db.Exec(`UPDATE integration_cursors SET uidvalidity = 999999, next_uid = 50 WHERE integration_id = ?`, m.in.ID); err != nil {
-		t.Fatal(err)
-	}
+	m.resetUIDs()
 	m.arrive("INBOX", "after the approval", clock.forward(time.Minute))
 	m.poll()
 	m.holds(first, "before the approval", "after the approval")

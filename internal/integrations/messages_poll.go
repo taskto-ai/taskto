@@ -71,6 +71,14 @@ func (r mailReading) replacedBy(now mailReading, messages int) bool {
 	return !now.start.Equal(r.start) || now.everything != r.everything || !r.dated && now.dated && messages > 0
 }
 
+func (c *imapCursor) reset(validity uint32, opened time.Time) {
+	c.UIDValidity, c.NextUID, c.CaughtUp = validity, 1, 0
+	if c.RescanSince == "" && !c.LastFullPoll.IsZero() {
+		c.RescanSince = c.LastFullPoll.UTC().AddDate(0, 0, -1).Format(time.DateOnly)
+	}
+	c.RescanSince = min(c.RescanSince, opened.UTC().AddDate(0, 0, -1).Format(time.DateOnly))
+}
+
 func (c imapCursor) searchSince(reading mailReading) (time.Time, error) {
 	var since time.Time
 	if !reading.everything {
@@ -79,7 +87,7 @@ func (c imapCursor) searchSince(reading mailReading) (time.Time, error) {
 	if c.RescanSince == "" {
 		return since, nil
 	}
-	rescan, err := time.Parse("2006-01-02", c.RescanSince)
+	rescan, err := time.Parse(time.DateOnly, c.RescanSince)
 	if err != nil {
 		return time.Time{}, errCursorInvalid
 	}
@@ -133,8 +141,7 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	if snapshot.Cursor != nil {
 		cursor = *snapshot.Cursor
 		if cursor.UIDValidity != info.UIDValidity {
-			cursor.UIDValidity, cursor.NextUID, cursor.CaughtUp = info.UIDValidity, 1, 0
-			cursor.RescanSince = s.now().UTC().Add(-24 * time.Hour).Format("2006-01-02")
+			cursor.reset(info.UIDValidity, opened)
 		}
 	}
 	caughtUp := cursor.CaughtUp
@@ -207,6 +214,7 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	cursor.NextUID = read.next
 	if read.next >= info.UIDNext {
 		cursor.RescanSince, cursor.CaughtUp = "", snapshot.Approvals
+		cursor.LastFullPoll = opened
 	}
 	if err := commit(snapshot.Cursor, cursor, read.messages); err != nil {
 		return err

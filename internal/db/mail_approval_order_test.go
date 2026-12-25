@@ -43,6 +43,10 @@ func TestMailApprovalsAreNumberedByWhatTheLastFullPollCovers(t *testing.T) {
 	if _, err := Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
+	var lastFullPoll string
+	if err := sqlDB.QueryRowContext(ctx, `SELECT last_full_poll_at FROM integration_cursors WHERE integration_id = 1`).Scan(&lastFullPoll); err != nil || lastFullPoll != polled {
+		t.Errorf("last full poll %q, want %q, %v", lastFullPoll, polled, err)
+	}
 	for app, want := range map[int]int{1: 1, 2: 2, 3: 1, 4: 2, 5: 0} {
 		var got int
 		if err := sqlDB.QueryRowContext(ctx, `SELECT coalesce(mail_approval, 0) FROM app_integration_approvals WHERE app_id = ?`, app).Scan(&got); err != nil || got != want {
