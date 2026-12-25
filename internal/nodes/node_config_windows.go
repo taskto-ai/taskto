@@ -42,7 +42,7 @@ var (
 func readStateFile(state *NodeState, name, what string, maxBytes int) ([]byte, bool, error) {
 	var file *os.File
 	err := winsec.WaitShared(func() (err error) {
-		file, err = state.policy().OpenShared(state.Path, name)
+		file, err = state.policy().Open(state.Path, name)
 		return err
 	})
 	if notThere(err) {

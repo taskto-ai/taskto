@@ -624,3 +624,32 @@ func TestUserModeStateIsFoundByItsCredential(t *testing.T) {
 		t.Fatal(found, err)
 	}
 }
+
+func TestWindowsUserNodeIsNotRunningOnlyBecauseItsFolderChanges(t *testing.T) {
+	state := windowsUserState(t)
+	host, _ := windowsUserHost(state)
+	folder, err := windows.UTF16PtrFromString(state.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changing, err := windows.CreateFile(folder, windows.FILE_WRITE_DATA,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CloseHandle(changing) }()
+	if keeperRunning(keeperHost{state: state}) {
+		t.Fatal("no keeper runs")
+	}
+	for name, lock := range map[string]func() (func(), error){"serve": host.lockServe, "update": state.lockUpdate} {
+		unlock, err := lock()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := lock(); err == nil {
+			t.Fatalf("%s: a held lock was taken twice", name)
+		}
+		unlock()
+	}
+}

@@ -573,10 +573,10 @@ rule is the same: a turn's own tree is what ends, a deliberate escape is the per
 The file helpers are implemented in [internal/winsec](../internal/winsec). The caller supplies a trusted absolute directory on a local drive, with the drive
 letter in upper case and the spelling stored on disk. A file name is one component. The package
 checks every directory component for reparse points and holds the directories open without
-delete sharing while it works, so none of them can be renamed or removed. During an atomic write
-they all allow write sharing: Windows can add the new name, and a write that waits for the disk doesn't
-keep anyone from saving a file in a folder above it, such as `node.json` while the session's log
-is written. The directory ACL still controls who can write, and a directory that has something in it,
+delete sharing while it works, so none of them can be renamed or removed. They all allow write
+sharing: Windows can add the new name of an atomic write, and nobody is kept from saving a file in one
+of them meanwhile, such as `node.json` while the session's log is written, or another installer's
+folder in `Program Files` during a machine update. The directory ACL still controls who can write, and a directory that has something in it,
 as each one above the file has, can't be made a junction. The walk rejects case-sensitive directories, where two spellings of
 one name could coexist. A future caller handling a space's files still needs its space root.
 
@@ -585,7 +585,9 @@ one name could coexist. A future caller handling a space's files still needs its
 `Gate` for gate state to exclude Administrators. `OpenOwned` checks the containing directory
 and the held file against the less restrictive rule below. The caller checks any additional
 trusted installation directories with `CheckOwnedDir`. Closing the file returned by `Lock`
-releases the lock.
+releases the lock. `ERROR_SHARING_VIOLATION` from `Lock` means that the lock itself is held: a
+folder that another program is renaming or removing is waited for up to two seconds, and then
+`Lock` fails with `ErrFolderBusy`, so it never reads as a node that is already running.
 
 The Windows file protection job runs `go test -count=1 -v ./internal/winsec` on a hosted
 Windows runner. The native tests require NTFS and an elevated account able to create symbolic

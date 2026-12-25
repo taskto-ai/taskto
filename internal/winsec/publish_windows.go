@@ -17,7 +17,7 @@ type Programs struct {
 }
 
 func OpenPrograms(dir string, owner *windows.SID) (*Programs, error) {
-	p := &Programs{owner: owner, held: walk{atomicWrite: true}}
+	p := &Programs{owner: owner}
 	if err := p.held.parent(dir, "taskto.exe", Private{Owner: owner}, false); err != nil {
 		p.Close()
 		return nil, err

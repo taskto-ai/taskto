@@ -4,9 +4,12 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
+
+var ErrFolderBusy = errors.New("a folder of the lock is being renamed or removed")
 
 func finalPath(h windows.Handle) (string, error) {
 	for size := uint32(512); size <= 32768; {
@@ -77,10 +80,8 @@ func openWithFlags(path string, dir bool, access, share, mode uint32, sa *window
 }
 
 type walk struct {
-	atomicWrite bool
-	shareWrites bool
-	path        string
-	held        []windows.Handle
+	path string
+	held []windows.Handle
 }
 
 func (w *walk) close() {
@@ -101,10 +102,6 @@ func (w *walk) directory(path string, create *windows.SecurityAttributes) (windo
 		}
 		w.path += `\` + part
 		access := uint32(windows.FILE_READ_ATTRIBUTES | windows.FILE_TRAVERSE)
-		share := uint32(windows.FILE_SHARE_READ)
-		if w.shareWrites || w.atomicWrite && i == len(parts)-1 {
-			share |= windows.FILE_SHARE_WRITE
-		}
 		if i == len(parts)-1 {
 			access |= windows.READ_CONTROL
 			if create != nil {
@@ -117,7 +114,7 @@ func (w *walk) directory(path string, create *windows.SecurityAttributes) (windo
 				}
 			}
 		}
-		h, err := open(w.path, true, access, share, windows.OPEN_EXISTING, nil)
+		h, err := open(w.path, true, access, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, windows.OPEN_EXISTING, nil)
 		if err != nil {
 			return 0, err
 		}
@@ -200,7 +197,28 @@ func (p Private) Create(dir, name string) (*os.File, error) {
 }
 
 func (p Private) Lock(dir, name string) (*os.File, error) {
-	return p.file(dir, name, true, windows.OPEN_ALWAYS)
+	w, err := p.lockedFolder(dir, name)
+	defer w.close()
+	if err != nil {
+		return nil, err
+	}
+	return p.openFile(w.path+`\`+name, true, windows.OPEN_ALWAYS)
+}
+
+func (p Private) lockedFolder(dir, name string) (*walk, error) {
+	start := time.Now()
+	for {
+		w := &walk{}
+		err := w.parent(dir, name, p, true)
+		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			return w, err
+		}
+		w.close()
+		if time.Since(start) > sharedWait {
+			return &walk{}, ErrFolderBusy
+		}
+		time.Sleep(sharedPause)
+	}
 }
 
 func (p Private) file(dir, name string, private bool, mode uint32) (*os.File, error) {
@@ -261,7 +279,7 @@ func (p Private) OpenWorkDir(path string) (*os.File, error) {
 }
 
 func (p Private) HoldDir(path string) (func(), error) {
-	w := walk{shareWrites: true}
+	var w walk
 	h, err := w.directory(path, nil)
 	if err == nil {
 		err = p.check(h, true)
