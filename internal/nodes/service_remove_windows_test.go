@@ -223,7 +223,7 @@ func TestWindowsUserServiceStatusSaysWhetherTheKeeperRuns(t *testing.T) {
 	}
 }
 
-func TestWindowsUserServiceRemovalSeesTheLiveWorkInTheDirectoriesTheNodeUses(t *testing.T) {
+func TestWindowsTerminalTurnAndJobAreSeenByTheServiceRemoval(t *testing.T) {
 	if !runFilteredNode(t) {
 		return
 	}
