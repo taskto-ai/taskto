@@ -12,8 +12,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/nodeterminals"
@@ -535,27 +538,51 @@ func TestWindowsTerminalSwitchIsReadWhileFilesAroundItAreReplaced(t *testing.T) 
 }
 
 func TestWindowsTerminalSwitchAndTheSessionsLogAreWrittenAtTheSameTime(t *testing.T) {
+	const enough = 40
 	s := testWindowsSession(t)
 	state := &NodeState{Path: filepath.Dir(s.dir), owner: s.policy.Owner}
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	saves, unsaved := 0, map[string]int{}
+	var saves, lines atomic.Int64
+	writing := func() bool { return ctx.Err() == nil && (saves.Load() < enough || lines.Load() < enough) }
+	unsaved := map[string]int{}
 	var saving sync.WaitGroup
 	saving.Go(func() {
-		for ; ctx.Err() == nil; saves++ {
-			if err := SetNodeTerminals(state, saves%2 == 0); err != nil {
+		for ; writing(); saves.Add(1) {
+			if err := SetNodeTerminals(state, saves.Load()%2 == 0); err != nil {
 				unsaved[err.Error()]++
 			}
 		}
 	})
-	lines, lost := 0, map[string]int{}
-	for ; ctx.Err() == nil; lines++ {
+	lost := map[string]int{}
+	for ; writing(); lines.Add(1) {
 		if err := s.record("online"); err != nil {
 			lost[err.Error()]++
 		}
 	}
 	saving.Wait()
-	if len(lost)+len(unsaved) != 0 || lines < 20 || saves < 20 {
-		t.Fatalf("%d lines, lost %v; %d saves, failed %v", lines, lost, saves, unsaved)
+	if len(lost)+len(unsaved) != 0 || ctx.Err() != nil {
+		t.Fatalf("%d lines, lost %v; %d saves, failed %v; %v", lines.Load(), lost, saves.Load(), unsaved, ctx.Err())
+	}
+}
+
+func TestWindowsTerminalSwitchBeingSavedDoesNotHoldUpTheSessionsLog(t *testing.T) {
+	s := testWindowsSession(t)
+	if err := s.record("started"); err != nil {
+		t.Fatal(err)
+	}
+	folder, err := windows.UTF16PtrFromString(filepath.Dir(s.dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saving, err := windows.CreateFile(folder, windows.FILE_WRITE_DATA,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CloseHandle(saving) }()
+	if err := s.record("online"); err != nil {
+		t.Fatalf("a line of the log was lost while the folder above was being written: %v", err)
 	}
 }

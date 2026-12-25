@@ -36,7 +36,7 @@ func (p Private) WriteStream(ctx context.Context, dir, name string, source io.Re
 }
 
 func (p Private) publish(dir, name string, source io.Reader, replace bool, flush func(windows.Handle) error, move func(*uint16, *uint16, uint32) error) (result error) {
-	w := walk{atomicWrite: true}
+	w := walk{shareWrites: true}
 	defer w.close()
 	if err := w.parent(dir, name, p, true); err != nil {
 		return err

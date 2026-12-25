@@ -289,7 +289,7 @@ func (s *windowsSession) record(event string) error {
 	var data []byte
 	var f *os.File
 	err := winsec.WaitShared(func() (err error) {
-		f, err = s.policy.Open(s.dir, file)
+		f, err = s.policy.OpenShared(s.dir, file)
 		return err
 	})
 	if err == nil {
