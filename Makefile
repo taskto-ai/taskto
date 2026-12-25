@@ -1,4 +1,4 @@
-.PHONY: check pre-push rebased lint-ci lint fmt bench build load load-recovery dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens
+.PHONY: check pre-push rebased lint-ci lint fmt bench build load load-recovery dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens desktop desktop-panel
 
 PNPM ?= pnpm
 BENCH_ARGS ?= -run '^$$' -bench . -benchmem
@@ -121,6 +121,24 @@ build:
 	find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
 	cp -R web/dist/. internal/webui/dist/
 	go build -o bin/taskto ./cmd/taskto
+
+# The desktop app (docs/desktop-app.md) with its panel, into bin/taskto-desktop (.exe on Windows). It
+# starts the taskto program beside it, which `make build` makes. GOOS and GOARCH are honoured; Linux
+# and macOS need cgo and the system's webview.
+DESKTOP_OS = $(shell go env GOOS)
+DESKTOP_TAGS = $(if $(filter linux,$(DESKTOP_OS)),gtk3$(comma))production
+DESKTOP_LDFLAGS = $(if $(filter windows,$(DESKTOP_OS)),-H=windowsgui)
+comma := ,
+
+desktop: desktop-panel
+	cd desktop && go build -tags '$(DESKTOP_TAGS)' -ldflags '$(DESKTOP_LDFLAGS)' -o ../bin/taskto-desktop$(shell go env GOEXE) .
+
+# Only the panel, a second Vite build of web/ (web/vite.panel.config.ts), into desktop/panel/dist for
+# go:embed. Without it the app builds with a placeholder page. Never part of `make build`: the server
+# doesn't have it.
+desktop-panel:
+	find desktop/panel/dist -mindepth 1 ! -name .gitkeep -delete
+	$(PNPM) --filter @taskto/web run build:panel
 
 # The load harness (docs/load-testing.md): builds the server without the web app and the tool into
 # bin/load/, starts that server on a temporary data directory and loopback, fills it with synthetic

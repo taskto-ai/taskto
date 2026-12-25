@@ -276,7 +276,10 @@ at a private address is refused.
 - **Advisories, checked on 2026-12-24:** none is open for Wails 3.2.0 or the WebView2 binding. Most of the
   published ones are holes in the bridge between a page and the app, which the taskto window doesn't have.
 - If the panel fails slice 1 on some system, Tauri is compared next, then Electron. The window's host stays.
-- The panel is React in `web/`, a second Vite entry with the same components and translations.
+- The panel is React in `web/src/desktopPanel/`, with the web app's components and its own messages
+  (*built*). It is a second Vite build (`web/vite.panel.config.ts`, `make desktop-panel`) into
+  `desktop/panel/dist`, which the app embeds. The server's build has none of it. It calls the app through
+  `bridge.ts` only, which refuses a reply of another shape, and makes no request to a server.
 
 ## Releases
 
@@ -307,7 +310,7 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 |---|---|---|
 | 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
 | 2 | Node: pause and running work (*built*), checks before work, moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
-| 3 | App: tray and This computer (the pause button and the list of running work are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
+| 3 | App: tray and This computer (the pause button, the list of running work and the React panel are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
 | 6 | Packages and signing | 4 |
@@ -360,11 +363,12 @@ outside links pressed with VoiceOver; pairing and a turn from the app on Windows
 system opening `taskto://` links, which needs a package; single sign-on, uploads, downloads, live updates,
 the microphone and notifications; Windows on ARM (it compiles).
 
-**Known gaps:** the panel is plain HTML in English and reads the client's printed text for the check phrase
-and the checks. A paired computer that gets another link is told only when pairing fails.
+**Known gaps:** a paired computer has no way to unpair in the panel, which shows the command instead.
 
-Build it beside `bin/taskto` from `make build`, in `desktop/`. The `production` tag leaves out the toolkit's
-developer tools and its development server, which an environment variable could otherwise point the panel at:
+`make desktop` builds the panel and the app into `bin/`, beside `bin/taskto` from `make build`. The app alone
+is built in `desktop/`, with a placeholder page when the panel isn't built. The `production` tag leaves out
+the toolkit's developer tools and its development server, which an environment variable could otherwise
+point the panel at:
 
 ```sh
 go build -tags gtk3,production -o ../bin/taskto-desktop .                        # Linux, with the headers of WebKitGTK 4.1
@@ -390,7 +394,11 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | Stopping the client never waits for the app's own menu | `TestAStopNeverWaitsForTheOneItTells` |
 | The client ends with the app | `TestTheNodeEndsWithTheAppThatStartedIt`, `TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce` |
 | The person accepts the pairing they were shown | `TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin` |
-| A link alone changes nothing | open `taskto://pair` and dismiss it; no request is sent |
+| A link alone changes nothing | `web/src/desktopPanel/PanelApp.test.tsx`, "an offered link does nothing until it is answered…" |
+| The panel keeps the strict policy, and has nothing inline | `TestThePanelHasTheStrictPolicyAndNothingInline`, `web/src/desktopPanel/build.test.ts` |
+| The panel makes no request, and the server doesn't ship it | `web/src/desktopPanel/build.test.ts` |
+| The app builds without the panel | `TestTheAppShowsThePlaceholderUntilThePanelIsBuilt` |
+| A service is moved only with consent, and a protected install is read-only | `web/src/desktopPanel/PanelApp.test.tsx` |
 | A sign-in code is single use and bound | replayed, expired and with another verifier: each refused |
 | The app is told no content | `TestAReportHoldsKindsNamesAndTimesOnly`, `TestOtherOutputIsNotAReport` |
 | The app shows what runs now, and nothing once the client ended | `TestTheAppIsToldOnlyWhatChanged`, `TestANewSessionReplacesWhatTheOneBeforeItReported`, `TestWhatTheClientRunsIsShownWhileItRuns` |

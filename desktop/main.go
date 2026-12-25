@@ -1,9 +1,7 @@
 package main
 
 import (
-	"embed"
 	"flag"
-	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -13,9 +11,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
-
-//go:embed panel
-var panelFiles embed.FS
 
 func main() {
 	program := flag.String("taskto", besideThisProgram(), "the taskto program to run as this computer's client")
@@ -78,7 +73,7 @@ func run(program, data string, open bool, args []string) error {
 	if err != nil {
 		return err
 	}
-	assets, err := fs.Sub(panelFiles, "panel")
+	assets, err := panelAssets()
 	if err != nil {
 		return err
 	}
