@@ -47,7 +47,7 @@ func TestWindowsUserDoctorLooksForTheChromeThatWasSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{program: "ok chrome\n", filepath.Join(i.state.Path, "missing.exe"): "not-checked chrome\n"} {
-		if err := changeNodeSettings(i.state, func(s *NodeSettings) error { return applyNodeSetting(s, "browser.chrome", path, false) }); err != nil {
+		if err := ChangeNodeSetting(i.state, "browser.chrome", path, false); err != nil {
 			t.Fatal(err)
 		}
 		if out, err := doctorOutput(t, i); err != nil || !strings.Contains(out, want) {
