@@ -194,6 +194,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       node_new_address: 'A computer of yours connected from a new address',
       integration_event: 'A payment needs an admin',
       mailbox_login_refused: 'A mailbox needs an admin',
+      mailbox_stalled: 'Mail is waiting behind a message that can’t be read',
       limit_wait_ended: 'Automatic retries stopped for a conversation',
       conversation_shared: 'A conversation was shared with you',
       conversation_held_parts: 'A shared conversation has hidden parts and needs your choice',

@@ -4158,7 +4158,11 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `integration_event`: for the admins of a workspace only: a payment event of an integration wasn't
   applied to a record (it failed, was a second payment, or left a record the app's rule refused;
   `params.integration` is its name; target: Settings). No notification holds the payment or the
-  record; one is shown as `changed` to someone who is no longer an admin. It can't be mailed.
+  record; one is shown as `changed` to someone who is no longer an admin. It can't be mailed;
+- `mailbox_stalled`: for the admins of a workspace only: the same message of a mailbox couldn't be
+  read in three polls in a row, so the mail after it waits
+  ([Refusals and limits](integrations.md#refusals-and-limits); `params.integration` is its name;
+  target: Outside services). It holds nothing of the message, and it can't be mailed.
 
 Leaving a workspace deletes the person's notifications of it. Old ones are removed after 90 days
 (read) or 180 days, and past 500 per person and workspace. These routes take a session only (`403`

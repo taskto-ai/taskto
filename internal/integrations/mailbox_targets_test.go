@@ -447,7 +447,7 @@ func (p *interruptedPoll) fetch(uid uint32, now time.Time) (inbound.Message, err
 	return p.mailboxPoll.fetch(uid, now)
 }
 
-func TestAFirstPollThatFailsHalfwayStartsAgain(t *testing.T) {
+func TestAFirstPollThatFailsHalfwayKeepsWhatItRead(t *testing.T) {
 	m := newMailRig(t)
 	app := m.live("Inbox", ago(time.Hour))
 	want := []string{"one", "two", "three", "four"}
@@ -458,11 +458,11 @@ func TestAFirstPollThatFailsHalfwayStartsAgain(t *testing.T) {
 		box, err := m.open(ctx, c)
 		return &interruptedPoll{mailboxPoll: box, left: 2}, err
 	})
-	if !errors.Is(err, errIMAPFetch) {
+	if err != nil {
 		t.Fatal(err)
 	}
 	m.svc.drainMessages(t.Context())
-	m.holds(app)
+	m.holds(app, "one", "two")
 	m.poll()
 	m.holds(app, slices.Clone(want)...)
 }

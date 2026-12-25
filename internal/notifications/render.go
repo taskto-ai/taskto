@@ -296,10 +296,11 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			params["due"] = due.String
 		}
 		return params, Target{Section: "boards", Item: item}, true, nil
-	case KindIntegrationEvent, KindMailboxLoginRefused:
+	case KindIntegrationEvent, KindMailboxLoginRefused, KindMailboxStalled:
+		mailbox := n.kind != KindIntegrationEvent
 		var name string
 		var err error
-		if n.ref.Message != 0 || n.kind == KindMailboxLoginRefused {
+		if n.ref.Message != 0 || mailbox {
 			err = r.db.QueryRowContext(ctx, `SELECT i.display_name FROM integrations i
 				JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = ? AND m.role = 'admin'
 				WHERE i.id = ? AND i.workspace_id = ?`, r.userID, n.ref.Integration, n.workspaceID).Scan(&name)
@@ -316,7 +317,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			return nil, Target{}, false, err
 		}
 		target := Target{Section: "admin", Item: "integration-events"}
-		if n.kind == KindMailboxLoginRefused {
+		if mailbox {
 			target.Item = "integrations"
 		}
 		return map[string]string{"integration": name}, target, true, nil
