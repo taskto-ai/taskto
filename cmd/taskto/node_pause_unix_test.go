@@ -60,23 +60,21 @@ func TestTheNodeTheCommandBuildsFollowsThePause(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cli.Close()
-	for _, paused := range []bool{true, false} {
+	for _, paused := range []bool{false, true} {
 		if err := nodes.SetNodePaused(state, paused); err != nil {
 			t.Fatal(err)
 		}
 		if opts.Paused() != paused {
 			t.Errorf("the node's switch is not %v", paused)
 		}
-		req := httptest.NewRequest(http.MethodPost, "/logins", strings.NewReader(`{"user":7,"cli":"claude","slot":"nope!"}`))
-		if paused {
-			req = httptest.NewRequest(http.MethodPost, "/logins", strings.NewReader(`{"user":7,"cli":"claude","slot":""}`))
-		}
-		req.Header.Set(nodes.IdentityHeader, account.Identity)
-		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		cli.Handler.ServeHTTP(rec, req)
-		if refused := strings.Contains(rec.Body.String(), `"code":"paused"`); refused != paused {
-			t.Errorf("a sign-in with paused %v: %d %s", paused, rec.Code, rec.Body)
-		}
+	}
+	job := `{"user":7,"job":"j` + strings.Repeat("0a1b2c3d", 4) + `","conversation":7,"command":"true","deadline":1}`
+	req := httptest.NewRequest(http.MethodPost, "/jobs", strings.NewReader(job))
+	req.Header.Set(nodes.IdentityHeader, account.Identity)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	cli.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"paused"`) {
+		t.Errorf("a job on a paused computer: %d %s", rec.Code, rec.Body)
 	}
 }
