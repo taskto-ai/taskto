@@ -279,7 +279,7 @@ func cliFileLimits(cfg config.Config) cliworker.FileLimits {
 
 func defaultCLIWorkers(problems []string) string {
 	if len(problems) > 0 {
-		slog.Warn("cli workers stay off: this server could act as root, so its coding agents can't run beside it; run the CLI worker container instead (docs/cli-workers.md)",
+		slog.Warn("cli workers stay off: this server could act as root, or that could not be ruled out, so its coding agents can't run beside it; run the CLI worker container instead (docs/cli-workers.md)",
 			"problems", strings.Join(problems, "; "))
 		return "off"
 	}

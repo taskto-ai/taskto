@@ -72,13 +72,22 @@ func TestTheServedUserNodeAsksItsIdentityBeforeWorkAndSudoAtTheSlowInterval(t *t
 		ended <- serveUserMode(t.Context(), NodeOptions{Sweep: func() error { close(swept); return nil }}, host)
 	}()
 	<-swept
-	hold := WorkSwitch(state)
+	hold := WorkSwitch(state).Now
 	if got := hold(); got != "" {
 		t.Fatalf("an ordinary account is held: %q", got)
 	}
 	identityLost.Store(true)
 	if got := hold(); got != "unsafe_account" {
 		t.Fatalf("a lost identity: %q", got)
+	}
+	if err := SetNodePaused(state, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := hold(); got != "paused" || !WorkSwitch(state).AccountUnsafe() {
+		t.Fatalf("paused on a lost identity: %q", got)
+	}
+	if err := SetNodePaused(state, false); err != nil {
+		t.Fatal(err)
 	}
 	identityLost.Store(false)
 	sudoFree.Store(true)

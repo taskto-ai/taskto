@@ -62,7 +62,7 @@ func TestTheNodeTakesAnUnfinishedPrivilegeCheckAsARefusal(t *testing.T) {
 	defer func() { nodePrivilegeBudget = old }()
 	began := time.Now()
 	err := checkNodePrivileges()
-	if err == nil || !strings.Contains(err.Error(), "did not finish in time") {
+	if err == nil || !strings.Contains(err.Error(), "did not finish") {
 		t.Fatalf("a check that ran out of time: %v", err)
 	}
 	if time.Since(began) > 3*time.Second {
@@ -77,7 +77,7 @@ func TestTheNodeTakesAProbeThatRunsOutItsTimeAsARefusal(t *testing.T) {
 	stubOnPath(t, "sudo", "exec sleep 20")
 	began := time.Now()
 	err := checkNodePrivileges()
-	if err == nil || !strings.Contains(err.Error(), "did not finish in time") {
+	if err == nil || !strings.Contains(err.Error(), "did not finish") {
 		t.Fatalf("two probes that each ran out their time: %v", err)
 	}
 	if time.Since(began) > 8*time.Second {

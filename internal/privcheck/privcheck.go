@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -24,7 +25,17 @@ type Process struct {
 
 var escalators = []string{"sudo", "doas"}
 
+var errUnfinished = errors.New("the check for a passwordless `sudo` or `doas` did not finish")
+
 func (p Process) Problems(ctx context.Context) []string {
+	problems, unfinished := p.Check(ctx)
+	if unfinished != nil {
+		problems = append(problems, unfinished.Error()+", so it can't be ruled out; try again")
+	}
+	return problems
+}
+
+func (p Process) Check(ctx context.Context) (problems []string, unfinished error) {
 	uid, euid := os.Getuid, os.Geteuid
 	if p.UID != nil {
 		uid = p.UID
@@ -41,17 +52,23 @@ func (p Process) Problems(ctx context.Context) []string {
 		timeout = 5 * time.Second
 	}
 	if uid() == 0 || euid() == 0 {
-		return []string{"it runs as root (run it as an unprivileged account)"}
+		return []string{"it runs as root (run it as an unprivileged account)"}, nil
 	}
-	var problems []string
+	ask := func(bin string, args ...string) (string, bool) {
+		out, ok, err := run(ctx, timeout, bin, args...)
+		if err != nil {
+			unfinished = fmt.Errorf("%w (%s: %w)", errUnfinished, bin, err)
+		}
+		return out, ok
+	}
 	for _, name := range escalators {
 		for _, bin := range candidates(name, path) {
-			if _, ok := run(ctx, timeout, bin, "-n", "true"); ok {
+			if _, ok := ask(bin, "-n", "true"); ok {
 				problems = append(problems, fmt.Sprintf("`%s -n true` runs as root without a password (%s); if that is a cached password, run `%s -k`", name, bin, name))
 				break
 			}
 			if name == "sudo" {
-				if listing, ok := run(ctx, timeout, bin, "-n", "-l"); ok && passwordlessSudoListing(listing) {
+				if listing, ok := ask(bin, "-n", "-l"); ok && passwordlessSudoListing(listing) {
 					problems = append(problems, fmt.Sprintf("`sudo -n -l` lists rules without a password (%s): some command runs as root without one; remove the NOPASSWD rules for this user", bin))
 					break
 				}
@@ -62,10 +79,10 @@ func (p Process) Problems(ctx context.Context) []string {
 			}
 		}
 	}
-	return problems
+	return problems, unfinished
 }
 
-func run(ctx context.Context, timeout time.Duration, bin string, args ...string) (string, bool) {
+func run(ctx context.Context, timeout time.Duration, bin string, args ...string) (output string, succeeded bool, unfinished error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
@@ -73,7 +90,14 @@ func run(ctx context.Context, timeout time.Duration, bin string, args ...string)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.WaitDelay = &out, 100*time.Millisecond
 	err := cmd.Run()
-	return out.String(), err == nil
+	var exit *exec.ExitError
+	switch {
+	case err == nil, errors.Is(err, exec.ErrWaitDelay):
+		return out.String(), true, nil
+	case errors.As(err, &exit) && exit.Exited(), errors.Is(err, syscall.EACCES):
+		return "", false, nil
+	}
+	return "", false, err
 }
 
 var standardDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/usr/local/sbin", "/opt/homebrew/bin"}

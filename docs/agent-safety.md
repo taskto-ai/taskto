@@ -37,7 +37,8 @@ the enforcement, and the list is only what the model is told.
 
 - "Passwordless sudo" is checked by running `sudo -n true` (and `doas -n true`) with an empty
   environment. It is what an agent could do on its own. A `sudo` that asks for a password is
-  fine; one with a cached password is not, so the server says to run `sudo -k`.
+  fine; one with a cached password is not, so the server says to run `sudo -k`. A check that could not
+  start, was killed or ran out of time proves nothing, so it is a refusal too, which says to try again.
 - A paired computer's user-mode node asks more than once: its own identity before each piece of work, and
   `sudo` and `doas` again every 30 minutes. When a check fails nothing new starts, and what runs goes on
   ([desktop-app.md](desktop-app.md#checks-before-work)).

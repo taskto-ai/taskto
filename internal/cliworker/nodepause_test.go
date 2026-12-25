@@ -30,9 +30,14 @@ func whileHeld(t *testing.T, test func(t *testing.T, n *nodeAPI, held *atomic.Bo
 
 func holdableNode(t *testing.T, hold nodeactivity.Hold) (*nodeAPI, *atomic.Bool) {
 	t.Helper()
+	return nodeHeldBy(t, hold.While)
+}
+
+func nodeHeldBy(t *testing.T, holding func(on func() bool) nodeactivity.Holding) (*nodeAPI, *atomic.Bool) {
+	t.Helper()
 	engine, held := inProcessEngine(t), &atomic.Bool{}
 	h := newNode(t, func(m *cliworker.NodeMode, _ *cliworker.Config) {
-		m.Jobs, m.Refuse = engine, hold.While(held.Load)
+		m.Jobs, m.Refuse = engine, holding(held.Load)
 	})
 	return newNodeAPI(t, h), held
 }
@@ -114,9 +119,17 @@ func startsNoSignIn(t *testing.T, n *nodeAPI, held *atomic.Bool, refusal error) 
 }
 
 func TestATurnThatWaitedForItsPlaceIsCheckedAgainBeforeItStarts(t *testing.T) {
-	for hold, want := range map[nodeactivity.Hold]cliworker.Status{nodeactivity.Paused: cliworker.StatusOK, nodeactivity.UnsafeAccount: cliworker.StatusFailed} {
-		t.Run(string(hold), func(t *testing.T) {
-			n, held := holdableNode(t, hold)
+	for name, tc := range map[string]struct {
+		holding func(on func() bool) nodeactivity.Holding
+		want    cliworker.Status
+	}{
+		"paused":                {nodeactivity.Paused.While, cliworker.StatusOK},
+		"an unsafe account":     {nodeactivity.UnsafeAccount.While, cliworker.StatusFailed},
+		"paused and unsafe too": {func(on func() bool) nodeactivity.Holding { return nodeactivity.NewHolding(on, on) }, cliworker.StatusFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := tc.want
+			n, held := nodeHeldBy(t, tc.holding)
 			dirs := n.h.dirs(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60000})
 			start := func(id string, conversation int64) {
 				t.Helper()

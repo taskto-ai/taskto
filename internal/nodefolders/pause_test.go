@@ -127,7 +127,7 @@ func TestAnUploadThatBeganBeforeThePauseOutlivesALostLink(t *testing.T) {
 }
 
 func TestAComputerWithAnUnsafeAccountStartsNoFileWork(t *testing.T) {
-	r := newRig(t, nodefolders.WithHold(func() nodeactivity.Hold { return nodeactivity.UnsafeAccount }))
+	r := newRig(t, nodefolders.WithHold(nodeactivity.UnsafeAccount.While(func() bool { return true })))
 	r.write(r.shared, "a.txt", "hello")
 	_, listed := r.client.List(context.Background(), readWriteID, "")
 	_, read := r.client.Read(context.Background(), readWriteID, "a.txt", 0, 3)

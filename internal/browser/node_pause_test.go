@@ -16,7 +16,7 @@ func TestAPausedComputerStartsNoBrowserAndKeepsTheOneThatIsOpen(t *testing.T) {
 
 func startsNoBrowser(t *testing.T, hold nodeactivity.Hold) {
 	f := &nodeFake{status: map[Kind]State{Testing: {Available: true, Running: true}, Personal: {Available: true}}}
-	srv := nodeServer(t, f, nil, WithHold(func() nodeactivity.Hold { return hold }))
+	srv := nodeServer(t, f, nil, WithHold(hold.While(func() bool { return true })))
 	call := func(path, body string) (int, string) {
 		return nodeCall(t, srv, "POST", "/browser/users/7/"+path, body, nil)
 	}

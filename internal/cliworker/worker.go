@@ -644,8 +644,8 @@ func (w *Worker) run(ctx context.Context, t *Turn, bin string) {
 		return
 	}
 	defer w.release(t)
-	if err := w.held(); errors.Is(err, ErrUnsafeAccount) {
-		t.finish(Event{Type: EventDone, Status: StatusFailed, Text: err.Error()})
+	if w.node != nil && w.node.refuse.AccountUnsafe() {
+		t.finish(Event{Type: EventDone, Status: StatusFailed, Text: ErrUnsafeAccount.Error()})
 		return
 	}
 	if w.node != nil && w.node.run != nil {

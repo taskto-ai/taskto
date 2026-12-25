@@ -5,8 +5,6 @@ package nodes
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -53,15 +51,7 @@ func checkNodePrivileges() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), nodePrivilegeBudget)
 	defer cancel()
-	problems := privcheck.Process{Timeout: nodePrivilegeBudget}.Problems(ctx)
-	const rule = "the paired computer's node must not be able to act as root"
-	switch {
-	case len(problems) > 0:
-		return fmt.Errorf("%s: %s", rule, strings.Join(problems, "; "))
-	case ctx.Err() != nil:
-		return fmt.Errorf("%s: %w", rule, errPrivilegesUnfinished)
-	}
-	return nil
+	return privilegesRefusal(privcheck.Process{Timeout: nodePrivilegeBudget}.Check(ctx))
 }
 
 func protectAfterPrivilegeCheck() error {

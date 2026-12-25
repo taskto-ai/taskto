@@ -265,3 +265,47 @@ func TestProblemsDoNotWaitForAChildThatHoldsAProbesOutput(t *testing.T) {
 		t.Fatalf("the check took %v of a 100ms budget per probe", took)
 	}
 }
+
+func fakeSudo(t *testing.T, script string, mode os.FileMode) string {
+	t.Helper()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "sudo")
+	if err := os.WriteFile(file, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, mode); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestOnlyAProbeThatRanAndSaidNoCountsAsNo(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs scripts, and an account that a file's mode stops")
+	}
+	privcheck.SetStandardDirsForTest(t, nil)
+	for name, tc := range map[string]struct {
+		path                string
+		problem, unfinished bool
+	}{
+		"not installed":              {t.TempDir(), false, false},
+		"it asks for a password":     {fakeSudo(t, "#!/bin/sh\nexit 1\n", 0o755), false, false},
+		"not for this account":       {fakeSudo(t, "#!/bin/sh\nexit 0\n", 0o011), false, false},
+		"it could not start":         {fakeSudo(t, "#!/nonexistent/interpreter\n", 0o755), false, true},
+		"it was killed":              {fakeSudo(t, "#!/bin/sh\nkill -9 $$\n", 0o755), false, true},
+		"it took too long":           {fakeSudo(t, "#!/bin/sh\nexec sleep 20\n", 0o755), false, true},
+		"only the first one ended":   {fakeSudo(t, "#!/bin/sh\n[ \"$2\" = true ] && exit 1\nkill -9 $$\n", 0o755), false, true},
+		"yes, its output still open": {fakeSudo(t, "#!/bin/sh\nsleep 1 &\nexit 0\n", 0o755), true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := privcheck.Process{UID: user(1000), EUID: user(1000), Path: tc.path, Timeout: 500 * time.Millisecond}
+			problems, unfinished := p.Check(context.Background())
+			if (len(problems) > 0) != tc.problem || (unfinished != nil) != tc.unfinished {
+				t.Fatalf("problems %q, unfinished %v", problems, unfinished)
+			}
+			if all := p.Problems(context.Background()); (len(all) > 0) != (tc.problem || tc.unfinished) {
+				t.Fatalf("a caller that asks once was told %q", all)
+			}
+		})
+	}
+}

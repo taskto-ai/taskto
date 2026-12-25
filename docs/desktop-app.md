@@ -189,13 +189,16 @@ ever gain them: a command the person approves runs as the person, with everythin
 
 The check sits where [the pause](#pause-and-running-work) does, so it covers the same work, shared folders
 and the home connection included. A turn that waited for others to finish is checked again when its place is
-free. A paused computer says that it is paused, and is checked once it is resumed.
+free, also on a paused computer: a pause lets that turn run, an account that isn't ordinary doesn't. A
+paused computer that is asked for new work says that it is paused, whatever its account.
 
-**When a check fails, nothing new starts and what runs goes on**, as with a pause. A process keeps the
-identity it was started with, so ending it takes no right away, and an agent's work isn't lost because its
-person typed a password for `sudo` in another window. On Linux `no_new_privs` still keeps a running turn
+**When a check fails, nothing new starts and what runs goes on**, as with a pause. On Linux and macOS a
+process keeps the identity it was started with, so ending it takes no right away, and an agent's work isn't
+lost because its person typed a password for `sudo` in another window. On Linux `no_new_privs` still keeps a running turn
 from using `sudo`. On macOS nothing does: a running turn could use a cached password until it ends, which
-was already so between two starts of the node. Its commands still ask the person unless they allowed
+was already so between two starts of the node. On Windows, once UAC is off or raises programs without
+asking, a program of an administrator's account can take the elevated token with no prompt, so a turn that
+runs when the policy changes may gain rights until it ends. Its commands still ask the person unless they allowed
 everything, and the person can stop it. A start that is repeated finds what already runs.
 
 The server answers `node_account_unsafe`; a turn fails and says why, and a job is marked as failed. The
@@ -204,8 +207,13 @@ node writes the exact reason in its log, on the computer only, which the app sho
 **Why 30 minutes.** `sudo -n true` renews a cached password, so a probe more frequent than the cache's
 life, 5 to 15 minutes by default, would keep it alive and never pass again. At 30 minutes the password has
 expired by the next probe and work starts again without a restart. The price is that a passwordless rule
-added while the node runs is found up to 30 minutes later. A probe that doesn't finish in its 4 seconds
-counts as failed and is repeated after 5 minutes. Restarting the node asks at once.
+added while the node runs is found up to 30 minutes later. Where sudo's `timestamp_timeout` is 30 minutes
+or more, the probe itself keeps a cached password alive, and work stays held until `sudo -k`.
+
+Only a `sudo` or `doas` that ran and exited with an error is a "no", or one that isn't installed or that
+this account may not execute. A probe that could not start, was killed or didn't finish in its 4 seconds
+counts as failed, never lifts an earlier refusal, and is repeated after 5 minutes. Restarting the node asks
+at once.
 
 **A protected install is unchanged:** it checks at start.
 

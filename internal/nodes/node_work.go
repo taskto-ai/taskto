@@ -5,6 +5,8 @@ package nodes
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,7 +19,18 @@ const (
 	probeUnfinishedAgain = 5 * time.Minute
 )
 
-var errPrivilegesUnfinished = errors.New("the check did not finish in time")
+var errPrivilegesUnfinished = errors.New("the check did not finish")
+
+func privilegesRefusal(problems []string, unfinished error) error {
+	const rule = "the paired computer's node must not be able to act as root"
+	switch {
+	case len(problems) > 0:
+		return fmt.Errorf("%s: %s", rule, strings.Join(problems, "; "))
+	case unfinished != nil:
+		return fmt.Errorf("%s: %w: %w", rule, errPrivilegesUnfinished, unfinished)
+	}
+	return nil
+}
 
 type workGuard struct{ check atomic.Pointer[workCheck] }
 
@@ -31,14 +44,7 @@ type workCheck struct {
 }
 
 func WorkSwitch(state *NodeState) nodeactivity.Holding {
-	paused := nodeactivity.Paused.While(PauseSwitch(state))
-	unsafe := nodeactivity.UnsafeAccount.While(state.work.refuses)
-	return func() nodeactivity.Hold {
-		if hold := paused(); hold != nodeactivity.Free {
-			return hold
-		}
-		return unsafe()
-	}
+	return nodeactivity.NewHolding(PauseSwitch(state), state.work.refuses)
 }
 
 func (g *workGuard) refuses() bool {

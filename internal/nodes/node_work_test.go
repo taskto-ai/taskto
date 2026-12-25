@@ -5,7 +5,6 @@ package nodes
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -18,7 +17,11 @@ func TestTheSlowCheckStopsNewWorkUntilItPassesAgain(t *testing.T) {
 		t.Fatal("a node that checks nothing refused work")
 	}
 	check := guard.use(func() error { return nil }, func(line string) { said = append(said, line) })
-	results := []error{errors.New("sudo needs no password"), fmt.Errorf("late: %w", errPrivilegesUnfinished), nil}
+	results := []error{
+		privilegesRefusal([]string{"sudo needs no password"}, nil),
+		privilegesRefusal(nil, errors.New("resource temporarily unavailable")),
+		privilegesRefusal(nil, nil),
+	}
 	var waits []time.Duration
 	var refused []bool
 	ctx, cancel := context.WithCancel(t.Context())

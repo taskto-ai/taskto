@@ -132,16 +132,15 @@ func (n *realNode) remote() *cliworker.Remote {
 	}})
 }
 
-func (n *realNode) holding() nodeactivity.Hold {
-	hold, _ := n.hold.Load().(nodeactivity.Hold)
-	return hold
+func (n *realNode) heldFor(reason nodeactivity.Hold) func() bool {
+	return func() bool { return n.hold.Load() == reason }
 }
 
 func (n *realNode) spawn() {
 	n.t.Helper()
 	cfg := cliworker.Config{Bins: n.bins, Path: "/usr/bin:/bin", StopGrace: time.Second}
 	n.state, n.work = n.t.TempDir(), n.t.TempDir()
-	cfg.Node = &cliworker.NodeMode{StateDir: n.state, WorkDir: n.work, Refuse: n.holding}
+	cfg.Node = &cliworker.NodeMode{StateDir: n.state, WorkDir: n.work, Refuse: nodeactivity.NewHolding(n.heldFor(nodeactivity.Paused), n.heldFor(nodeactivity.UnsafeAccount))}
 	w, err := cliworker.New(cfg)
 	if err != nil {
 		n.t.Fatal(err)
