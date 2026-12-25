@@ -2,7 +2,7 @@
   "settings": {
     "storage": {
       "title": "Storage",
-      "intro": "Storage used by files with and without history and app photos in this workspace, including archived spaces. The person who runs the server sets limits in Server admin → Storage and retention.",
+      "intro": "Storage used by files with and without history, app photos and whiteboard images in this workspace, including archived spaces. The person who runs the server sets limits in Server admin → Storage and retention.",
       "workspace": "The workspace",
       "usedOf": "{used} of {limit}",
       "total": "Total {used}",
@@ -13,7 +13,7 @@
       "spaces": "Spaces",
       "privateOf": "{name}’s personal space",
       "privateYours": "Your personal space",
-      "yoursIntro": "Storage used by your files with and without history and app photos. The person who runs the server sets limits in Server admin → Storage and retention.",
+      "yoursIntro": "Storage used by your files with and without history, app photos and whiteboard images. The person who runs the server sets limits in Server admin → Storage and retention.",
       "noPrivate": "You have no personal space in this workspace.",
       "noSpaces": "There are no spaces to report.",
       "workspaceQuota": "All the spaces of this workspace together may store up to {limit}.",
@@ -24,7 +24,7 @@
       "spacesHelp": "Workspace admins can see usage for each space, including members’ personal spaces.",
       "breakdownDocuments": "Files with history {size}",
       "breakdownFiles": "Files without history {size}",
-      "breakdownPhotos": "App photos {size}",
+      "breakdownPhotos": "App photos and whiteboard images {size}",
       "breakdownRecords": "Saved records {size}"
     }
   }

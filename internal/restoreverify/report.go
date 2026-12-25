@@ -19,13 +19,14 @@ const (
 	CodeRowCounts     Code = "row_counts"
 	CodeRepositories  Code = "repositories"
 	CodeLargeObjects  Code = "large_objects"
+	CodeBoardImages   Code = "whiteboard_images"
 	CodeSearchIndex   Code = "search_index"
 	CodeRemovalsLog   Code = "removals_log"
 )
 
 var Codes = []Code{
 	CodeExtract, CodeIntegrity, CodeForeignKeys, CodeSchemaVersion, CodeSealedValues,
-	CodeRowCounts, CodeRepositories, CodeLargeObjects, CodeSearchIndex, CodeRemovalsLog,
+	CodeRowCounts, CodeRepositories, CodeLargeObjects, CodeBoardImages, CodeSearchIndex, CodeRemovalsLog,
 }
 
 type Result string

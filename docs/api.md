@@ -75,7 +75,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | Code | Status | When |
 |---|---|---|
 | `internal` | 500 | Something failed on the server; the log has the details. |
-| `busy_retry` | 503 | A write could not take the database's write lock within its five second wait (its turn in the server's line of writers didn't come, or SQLite answered `SQLITE_BUSY` or `SQLITE_LOCKED`), so the request failed instead of waiting longer. The reply has `Retry-After: 2`. A transaction that had begun was rolled back, so nothing of the request was kept and it is safe to send again. It replaces `internal` for such a failure, decided once for every route by a wrapper around the response (`internal/server/busy.go`): a request whose own context ended answers as before, and a request that never met a busy return keeps `internal`. The mark is per request and is never cleared, so an `internal` failure after a busy return the handler had dealt with also answers `busy_retry`. |
+| `busy_retry` | 503 | A write could not take the database's write lock within its five second wait (its turn in the server's line of writers didn't come, or SQLite answered `SQLITE_BUSY` or `SQLITE_LOCKED`), so the request failed instead of waiting longer. The reply has `Retry-After: 2`. A transaction that had begun was rolled back, so nothing of the request was kept and it is safe to send again. It replaces `internal` for such a failure, decided once for every route by a wrapper around the response (`internal/server/busy.go`): a request whose own context ended answers as before, and a request that never met a busy return keeps `internal`. The mark is per request and is never cleared, so an `internal` failure after a busy return the handler had dealt with also answers `busy_retry`. An image for a whiteboard gets it too, without that header, when [its turn to be read](whiteboard.md#adding-one) didn't come within 20 seconds. |
 | `bad_request` | 400 | A request the web app never sends (a wrong enum, a missing field); `error` says what. |
 | `invalid_json` | 400 | The body isn't one JSON object of the route's fields (`null`, an array or a scalar is refused), or is over its size. |
 | `not_found` | 404 | What the path names doesn't exist, or isn't the caller's to see. |
@@ -428,7 +428,15 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `too_many_streams` | 429 | The caller has `max` event streams open (conversations and live resources count separately): close one first. |
 | `instance_streams_full` | 429 | The server's `max_open_streams` limit is reached: that many live streams (conversations and live resources together, every person's) are open, so a new one is refused until one closes; open streams are never closed by the limit. The per-person `too_many_streams` is checked first and stays. |
 | `instance_turns_busy` | 429 | The server's `max_concurrent_turns` limit is reached: that many agent turns (the built-in agent's and the coding agents', every person's) are running, so a new turn is refused before anything is sent and nothing is recorded; running turns are never stopped. Try again in a moment. |
-| `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown element type, an unknown property in an operation, a value of the wrong kind, an unsafe link, an image). |
+| `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown element type, an unknown property in an operation, a value of the wrong kind, an unsafe link). |
+| `whiteboard_files` | 400 | A document carries images' bytes in `files`. A whiteboard names its images, which are uploaded to it; open the file in an Excalidraw and copy its shapes into a board instead. |
+| `whiteboard_image_missing` | 404, 409 | The whiteboard has no such image: reading one (404), or an element or a document that names one that was not uploaded to this very board (409). |
+| `whiteboard_image_too_large` | 413 | An image is over 10 MiB (`max_mib`). |
+| `whiteboard_image_type` | 415 | The bytes aren't a whole PNG, JPEG, WebP or GIF. |
+| `whiteboard_image_pixels` | 413 | An image has too many pixels for its kind, or a side over 16,384 (`max_megapixels`, `max_side`). |
+| `whiteboard_image_conflict` | 409 | The id of an upload is already another image's in this space. |
+| `whiteboard_images_limit` | 413 | The board would go over 100 images, 100 MiB of images or 200 megapixels (`max`, `max_mib`, `max_megapixels`). |
+| `whiteboard_images_too_quick` | 429 | One person has more than 4 image uploads at once, or sent more than 120 in a minute. |
 | `whiteboard_outdated` | 400 | The request doesn't say `format` 2, the whiteboard format this server speaks: the page is older or newer than the server. Reload it. |
 | `whiteboard_limit` | 413 | A whiteboard would go over its limits: 5000 elements, 256 KiB of text in all, 20,000 points in one line, 1 MiB for one element, 8 MiB as a file, or [patterns](whiteboard.md#patterns) too costly to draw. |
 | `whiteboard_rate_limited` | 429 | One person sent more than 120 batches of operations in 10 seconds. |
@@ -806,8 +814,9 @@ Every `/api` request with a method other than `GET`, `HEAD` or `OPTIONS` must:
 - have `Content-Type: application/json` when they carry a body. Otherwise `415`. A
   request without a body (`DELETE`, `POST /api/logout`) needs no content type; the
   cross-origin rule above still applies to it. The routes that take bytes,
-  [`PUT /api/me/picture`](#profile-pictures), [`PUT …/docs/{path}`](#put-apiworkspacesworkspacespacesspacedocspath) and
-  [`PUT …/apps/{app}/uploads/{upload}`](#photo-attachments), accept `application/octet-stream`.
+  [`PUT /api/me/picture`](#profile-pictures), [`PUT …/docs/{path}`](#put-apiworkspacesworkspacespacesspacedocspath),
+  [`PUT …/apps/{app}/uploads/{upload}`](#photo-attachments) and
+  [`PUT …/whiteboards/{path}/images/{id}`](#put-apiworkspacesworkspacespacesspacewhiteboardspathimagesid), accept `application/octet-stream`.
 
 A cross-site form can't meet the second rule (it can't send either type), and a script on another site can't meet
 either without a CORS preflight, which the server never grants. Clients that aren't
@@ -3408,6 +3417,28 @@ a position outside the board), in at most 128 bytes. Replies `204`. The position
 event to the other people on the board's live stream and is stored nowhere. If the sender has no
 open live stream on the board, nothing is sent and the reply is still `204`. More than 20 a second
 from one person is `429 whiteboard_cursor_rate_limited`.
+
+### `PUT /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/images/{id}`
+
+Write access, and an existing board. The body is the image's bytes, at most 10 MiB, as
+`application/octet-stream`; the `id` is 32 lowercase hexadecimal digits the client makes at random. The server reads the type from the
+bytes, checks the size, the pixels, the board's limits and the quota (`507 quota_user` or `quota_workspace`),
+removes the metadata and keeps the file ([whiteboard.md](whiteboard.md#images)). Replies
+`{"id":"…","content_type":"image/png","size":N,"width":N,"height":N}`, as it was kept, with the
+orientation applied to the width and height. The same image with the same id again gets the same reply, so an upload can be
+retried, and puts the file back if it was lost. `503 busy_retry` after 20 seconds without a turn to be read: nothing was kept, send it again. Uploading doesn't put it on the board: an `add` of an `image` element with this `fileId` does.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/images/{id}`
+
+Read access, checked again on every request, and an image of this very board (`404 whiteboard_image_missing` for any
+other id, whosever it is). The bytes, with the image's own `Content-Type`, `X-Content-Type-Options: nosniff`,
+`Content-Security-Policy: default-src 'none'; sandbox`, an inline disposition with a fixed name, and an
+`ETag` with `Cache-Control: private, no-cache`, so a browser asks each time and gets `304` when it still may read it.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/whiteboards/{path}/file`
+
+Read access. The board's document as it was last saved, as a download, with the bytes of its images in `files`, so it opens
+in any Excalidraw. The [export](#export-my-data) has the same file.
 
 ## Search
 
@@ -6228,10 +6259,13 @@ file's name, and `svg`, `html` and the rest are refused), with a bound on the pi
 JPEG, 24 for the others), so a file can't take more memory to read than that. A photo is served to every
 reader of the record that holds it, so **the metadata inside it is removed when it is finalized**: a phone's
 location, the camera, the time and the rest (Exif and XMP, text and time chunks, comments), losslessly, without
-decoding or re-encoding, so the pixels are exactly the ones sent. A JPEG keeps its JFIF header, its colour
+decoding or re-encoding, so the pixels are exactly the ones sent. Only the parts known to be needed are kept. A JPEG
+keeps its picture data, its JFIF header without the thumbnail, its colour
 profile and Adobe's colour transform, and, if the photo isn't upright, a minimal Exif segment holding its
-orientation alone, so a browser still shows it right. A PNG keeps every chunk but `eXIf`, `tEXt`, `zTXt`,
-`iTXt` and `tIME`; a GIF every block but comments and application extensions other than its loop control.
+orientation alone, so a browser still shows it right. Every other segment goes, such as thumbnails and the previews some cameras add. A PNG keeps
+its picture, palette, transparency, animation, colour and resolution chunks, and its orientation; a GIF its frames, their timing and
+its loop control. What follows the picture's end goes too. A JPEG with more than 32 scans is refused, since each costs the time
+of the whole picture and common encoders write about 10.
 A file whose structure can't be walked with certainty is refused (`400 app_attachment_type`), not guessed at.
 What is kept is therefore a little smaller than what was sent, and its `size` is the stored one.
 
@@ -9610,7 +9644,7 @@ the files are set aside and in the transaction that deletes the space. A hold pl
 from starting; a hold placed while it runs stops it before the next batch and leaves the request in `purging`, which
 resumes by itself once the hold is released (a purging request can't be cancelled). The purge removes, in batches, the space's
 uploads of apps, search index rows, record collections' records and history, cards, whiteboard edits, document comments,
-publication snapshots, and the apps' operation keys and message receipts, then the working folders that conversations hold
+publication snapshots, the images of whiteboards, and the apps' operation keys and message receipts, then the working folders that conversations hold
 of the space's files (on the worker or the paired computer, through the same release a conversation's cleanup uses, retried
 until it succeeds; a computer that is gone is already released), then the space's directory (git, LFS and uploads), and
 last, in one transaction, the space itself, which removes every other row of it by cascade (members, boards, apps,

@@ -43,6 +43,7 @@ const OWN: Record<string, readonly string[]> = {
   line: LINEAR,
   arrow: [...LINEAR, 'elbowed', 'fixedSegments', 'startIsSpecial', 'endIsSpecial'],
   freedraw: ['points', 'pressures', 'simulatePressure'],
+  image: ['fileId', 'status', 'scale', 'crop', 'customData'],
   text: [
     'text',
     'originalText',
@@ -56,7 +57,7 @@ const OWN: Record<string, readonly string[]> = {
   ],
 }
 const STAMPS = ['version', 'versionNonce', 'updated']
-const FIXED = ['id', 'type', 'boundElements', ...STAMPS]
+const FIXED = ['id', 'type', 'fileId', 'boundElements', ...STAMPS]
 const PATH_GROUP = [
   'points',
   'pressures',
@@ -71,10 +72,12 @@ const PATH_GROUP = [
   'endIsSpecial',
 ]
 const TEXT_GROUP = ['originalText', 'text', 'width', 'height']
-const GROUPS: ReadonlyArray<readonly string[]> = [PATH_GROUP, TEXT_GROUP]
+const CROP_GROUP = ['crop', 'x', 'y', 'width', 'height']
+const GROUPS: ReadonlyArray<readonly string[]> = [PATH_GROUP, TEXT_GROUP, CROP_GROUP]
 const VIEW: Props = { viewBackgroundColor: '#ffffff', gridSize: 20, gridStep: 5, gridModeEnabled: false }
 const NAME_BYTES = 200
 const LINK_BYTES = 2048
+const ALT_BYTES = 2000
 const DECIMALS = 1000
 
 export const EMPTY_BOARD: Board = { elements: new Map(), view: VIEW }
@@ -91,10 +94,29 @@ export function safeLink(link: string): string | null {
 const wellFormed = (s: string) => s.replace(/\p{Surrogate}/gu, '\ufffd')
 const rounded = (n: number) => Math.round(n * DECIMALS) / DECIMALS
 
-function shortName(name: string): string {
-  let out = wellFormed(name.slice(0, NAME_BYTES))
-  while (new TextEncoder().encode(out).length > NAME_BYTES) out = [...out].slice(0, -1).join('')
+function shortened(text: string, bytes: number): string {
+  let out = wellFormed(text.slice(0, bytes))
+  while (new TextEncoder().encode(out).length > bytes) out = [...out].slice(0, -1).join('')
   return out
+}
+
+export function altOf(element: Props): string {
+  const { alt } = (element.customData ?? {}) as { alt?: unknown }
+  return typeof alt === 'string' ? shortened(alt, ALT_BYTES) : ''
+}
+
+export function imageOf(element: LocalElement | Props): string | null {
+  const { type, fileId } = element as Props
+  return type === 'image' && typeof fileId === 'string' ? fileId : null
+}
+
+export function imagesOf(elements: Iterable<LocalElement | Props>): Set<string> {
+  const ids = new Set<string>()
+  for (const element of elements) {
+    const id = (element as Props).isDeleted ? null : imageOf(element)
+    if (id) ids.add(id)
+  }
+  return ids
 }
 
 function clean(value: unknown): unknown {
@@ -121,12 +143,16 @@ function kept(key: string, value: unknown): unknown {
     case 'link':
       return typeof value === 'string' ? safeLink(value) : null
     case 'name':
-      return typeof value === 'string' ? shortName(value) : null
+      return typeof value === 'string' ? shortened(value, NAME_BYTES) : null
     case 'startBinding':
     case 'endBinding':
       return clean(pick(value, ['elementId', 'focus', 'gap', 'fixedPoint']))
     case 'boundElements':
       return boundOf(value)
+    case 'status':
+      return 'saved'
+    case 'customData':
+      return { alt: altOf({ customData: value }) }
     default:
       return clean(value)
   }
@@ -190,6 +216,7 @@ function bindOf(from: unknown, to: unknown) {
 }
 
 function nothingToSee(props: Props): boolean {
+  if (props.type === 'image' && imageOf(props) === null) return true
   if (props.type === 'text') return !String(props.originalText ?? props.text ?? '').trim()
   if (Array.isArray(props.points)) return props.points.length < 2
   return props.width === 0 && props.height === 0

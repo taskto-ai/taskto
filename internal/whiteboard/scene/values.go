@@ -46,8 +46,10 @@ var (
 	boundKeys   = []string{"id", "type"}
 	segmentKeys = []string{"start", "end", "index"}
 	roundKeys   = []string{"type", "value"}
+	cropKeys    = []string{"x", "y", "width", "height", "naturalWidth", "naturalHeight"}
+	altKeys     = []string{"alt"}
 
-	objectKeys = map[string][]string{"startBinding": bindingKeys, "endBinding": bindingKeys, "roundness": roundKeys}
+	objectKeys = map[string][]string{"startBinding": bindingKeys, "endBinding": bindingKeys, "roundness": roundKeys, "crop": cropKeys}
 	listKeys   = map[string][]string{"boundElements": boundKeys, "fixedSegments": segmentKeys}
 )
 

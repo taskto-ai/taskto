@@ -64,12 +64,14 @@ func inPinned(name string) bool {
 
 var inSpace = regexp.MustCompile(`^workspaces/[0-9]+/spaces/[0-9]+/`)
 
+var boardImage = regexp.MustCompile(`^workspaces/[0-9]+/spaces/[0-9]+/\.taskto/whiteboard-images/[0-9a-f]{32}$`)
+
 func volatile(name string) bool {
 	if !inSpace.MatchString(name) {
 		return false
 	}
 	base := name[strings.LastIndex(name, "/")+1:]
-	return strings.HasSuffix(base, ".lock") || strings.HasSuffix(base, ".tmp") || strings.HasPrefix(base, "tmp_") || (base == "taskto-pending" && inRepository(name))
+	return boardImage.MatchString(name) || strings.HasSuffix(base, ".lock") || strings.HasSuffix(base, ".tmp") || strings.HasPrefix(base, "tmp_") || (base == "taskto-pending" && inRepository(name))
 }
 
 type Staging struct {

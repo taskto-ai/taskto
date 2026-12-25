@@ -3767,6 +3767,14 @@ export type VaultSharedList = {
   keys: VaultSharedEntry[]
 }
 
+export type WhiteboardImage = {
+  id: string
+  content_type: string
+  size: number
+  width: number
+  height: number
+}
+
 export type WhiteboardOpsReply = {
   seq: number
 }

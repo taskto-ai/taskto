@@ -10,7 +10,6 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-2);
     min-block-size: var(--space-6);
   }
@@ -29,6 +28,43 @@
   .wb-notices > * {
     pointer-events: auto;
     background: linear-gradient(var(--ui-notice-ground), var(--ui-notice-ground)), var(--color-surface);
+  }
+
+  .wb-camera {
+    display: none;
+  }
+
+  @media (pointer: coarse) {
+    .wb-camera {
+      display: inline-flex;
+      position: relative;
+    }
+  }
+
+  .wb-camera:focus-within {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: var(--line-focus-offset);
+  }
+
+  .wb-camera input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .wb-adding {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: min(16rem, 60vw);
+  }
+
+  .wb-failed {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .wb-canvas-state {

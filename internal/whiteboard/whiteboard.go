@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/whiteboard/scene"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
@@ -44,6 +45,11 @@ type Options struct {
 	AfterRead   func(path string)
 
 	AfterSnapshotPut func(path string)
+	AfterImageWrite  func(id string)
+
+	DataDir   string
+	Quota     *quota.Service
+	ImageWait time.Duration
 }
 
 type Snapshot struct {
@@ -68,9 +74,15 @@ type Service struct {
 	cursors *ratelimit.Limiter
 	opts    Options
 
-	loadMu sync.Mutex
-	mu     sync.Mutex
-	open   map[key]*board
+	uploads    *ratelimit.Limiter
+	decoding   chan struct{}
+	imageLocks [64]sync.Mutex
+
+	loadMu    sync.Mutex
+	mu        sync.Mutex
+	open      map[key]*board
+	uploading map[int64]int
+	lines     map[int64]*line
 }
 
 type key struct {
@@ -93,6 +105,7 @@ type board struct {
 	committed int64
 	discarded int64
 	version   string
+	saved     string
 	editor    int64
 	stop      func()
 }
@@ -107,9 +120,14 @@ func New(db *sql.DB, kb *knowledge.Store, hub *live.Hub, checker *access.Checker
 			return func() { t.Stop() }
 		}
 	}
+	if opts.ImageWait == 0 {
+		opts.ImageWait = imageWait
+	}
 	s := &Service{db: db, kb: kb, hub: hub, checker: checker, opts: opts, open: map[key]*board{},
-		limit: ratelimit.New(rateBatches, rateWindow, opts.Now), cursors: ratelimit.New(cursorRate, cursorWindow, opts.Now)}
+		limit: ratelimit.New(rateBatches, rateWindow, opts.Now), cursors: ratelimit.New(cursorRate, cursorWindow, opts.Now),
+		uploads: ratelimit.New(imageRate, imageWindow, opts.Now), decoding: make(chan struct{}, 1), uploading: map[int64]int{}, lines: map[int64]*line{}}
 	kb.OnCommit(s.committed)
+	kb.SetWhiteboards(s)
 	return s
 }
 
@@ -154,6 +172,9 @@ func (s *Service) load(ctx context.Context, sp access.Space, k key) (*board, err
 	b := &board{svc: s, key: k, sp: sp, version: doc.Version}
 	if err := b.read(doc.Content); err != nil {
 		return nil, err
+	}
+	if err := s.settleImages(ctx, sp, k.path, b.state.Images()); err != nil {
+		slog.Warn("whiteboard: finding the images of a board", "path", k.path, "err", err)
 	}
 	if err := b.restore(ctx); err != nil {
 		return nil, err
@@ -449,6 +470,9 @@ func (b *board) apply(ctx context.Context, user int64, sent []scene.Op) (int64, 
 	case !now.Access.Allows(access.Write):
 		return 0, apierr.New(http.StatusForbidden, apierr.CodeSpaceReadOnly, knowledge.ErrReadOnly.Error())
 	}
+	if err := b.admitImages(ctx, tx, next); err != nil {
+		return 0, err
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE whiteboards SET seq = ?, editor_id = ?, discarded = 0 WHERE id = ? AND seq = ?`, seq, user, b.id, b.seq)
 	if err != nil {
 		return 0, err
@@ -521,6 +545,7 @@ func (b *board) save(ctx context.Context) error {
 	if b.svc.opts.AfterSnapshotPut != nil {
 		b.svc.opts.AfterSnapshotPut(b.key.path)
 	}
+	b.saved = res.Doc.Version
 	if err := b.finish(ctx, res.Doc.Version); err != nil {
 		return err
 	}

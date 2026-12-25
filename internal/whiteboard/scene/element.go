@@ -21,6 +21,7 @@ const (
 	maxBound    = 1000
 	maxInteger  = 1 << 53
 	maxSegments = 1000
+	maxAlt      = 2000
 )
 
 type check func(json.RawMessage) error
@@ -30,6 +31,8 @@ var (
 	colorForm = regexp.MustCompile(`^(?:[A-Za-z]{1,32}|#[0-9A-Fa-f]{3,8}|(?:rgb|hsl)a?\([0-9.,%\s/]{1,64}\))$`)
 
 	linkForm = regexp.MustCompile(`^(?:[hH][tT][tT][pP][sS]?://[^/?#\\]|[mM][aA][iI][lL][tT][oO]:[^/])`)
+
+	imageForm = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 	arrowheads = []string{"arrow", "bar", "dot", "circle", "circle_outline", "triangle", "triangle_outline",
 		"diamond", "diamond_outline", "crowfoot_one", "crowfoot_many", "crowfoot_one_or_many"}
@@ -97,6 +100,13 @@ var (
 			"autoResize":    isBool,
 			"lineHeight":    isNumber(0.1, 100),
 		},
+		"image": {
+			"fileId":     isMatch(imageForm, "the id of an image on this server"),
+			"status":     isOneOf("saved"),
+			"scale":      isScale,
+			"crop":       orNull(isCrop),
+			"customData": isDescription,
+		},
 	}
 	anyChecks = everyCheck()
 
@@ -106,6 +116,7 @@ var (
 		"arrow":    {"points"},
 		"freedraw": {"points"},
 		"text":     {"text"},
+		"image":    {"fileId"},
 	}
 	notKept = []string{"customData", "lastCommittedPoint"}
 
@@ -141,8 +152,17 @@ func fieldsOf(raw json.RawMessage) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
 		return nil, invalid("an element is an object")
 	}
+	described := stringOf(fields["type"]) == "image" && fields["customData"] != nil && !isNull(fields["customData"])
+	description := fields["customData"]
 	for _, key := range notKept {
 		delete(fields, key)
+	}
+	if described {
+		alt, err := pick(description, altKeys)
+		if err != nil {
+			return nil, err
+		}
+		fields["customData"] = alt
 	}
 	return fields, nil
 }
@@ -208,7 +228,11 @@ func elementOf(fields map[string]json.RawMessage) (Element, error) {
 	if words == "" {
 		words = stringOf(fields["name"])
 	}
-	return Element{id: stringOf(fields["id"]), index: stringOf(fields["index"]), words: words, fill: fill, raw: out}, nil
+	if kind == "image" {
+		words = altOf(fields["customData"])
+	}
+	return Element{id: stringOf(fields["id"]), index: stringOf(fields["index"]), words: words, fill: fill,
+		image: stringOf(fields["fileId"]), raw: out}, nil
 }
 
 type draftElement struct {
@@ -256,7 +280,7 @@ func (d *draftElement) finish() (Element, error) {
 func checkSet(set map[string]json.RawMessage) error {
 	for key, value := range set {
 		c, known := anyChecks[key]
-		if !known || key == "id" || key == "type" || key == "isDeleted" || key == "boundElements" {
+		if !known || key == "id" || key == "type" || key == "isDeleted" || key == "boundElements" || key == "fileId" {
 			return invalid("%.64q can't be changed", key)
 		}
 		if key == "index" && isNull(value) {
@@ -550,4 +574,50 @@ func isSegments(raw json.RawMessage) error {
 		}
 	}
 	return nil
+}
+
+func isScale(raw json.RawMessage) error {
+	s, err := numbers[[]float64](raw)
+	if err == nil && (len(s) != 2 || math.Abs(s[0]) != 1 || math.Abs(s[1]) != 1) {
+		err = errors.New("a scale is 1 or -1 each way")
+	}
+	return err
+}
+
+func isCrop(raw json.RawMessage) error {
+	c, err := object(raw, cropKeys...)
+	if err != nil {
+		return err
+	}
+	for _, key := range cropKeys {
+		least := 0.0
+		if key != "x" && key != "y" {
+			least = math.SmallestNonzeroFloat64
+		}
+		if err := isNumber(least, maxNumber)(c[key]); err != nil {
+			return errors.New("a crop out of range")
+		}
+	}
+	return nil
+}
+
+func isDescription(raw json.RawMessage) error {
+	d, err := object(raw, altKeys...)
+	if err != nil {
+		return err
+	}
+	if alt, given := d["alt"]; given {
+		return isText(maxAlt)(alt)
+	}
+	return nil
+}
+
+func altOf(raw json.RawMessage) string {
+	var d struct {
+		Alt string `json:"alt"`
+	}
+	if raw == nil || json.Unmarshal(raw, &d) != nil {
+		return ""
+	}
+	return d.Alt
 }

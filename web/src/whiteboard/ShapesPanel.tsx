@@ -26,11 +26,15 @@ const DIRECTIONS = [
   ['down', 'ArrowDown'],
 ] as const
 
+const DESCRIPTION_LENGTH = 500
+const EDIT = { frame: 'whiteboard.shapes.rename', image: 'whiteboard.shapes.describe' } as const
+
 const endName = (t: T, end: End) => end.text || t(`whiteboard.shapes.kind.${end.kind}`)
 
 export function shapeName(t: T, shape: Shape): string {
   const kind = t(`whiteboard.shapes.kind.${shape.kind}`)
-  const parts = [shape.label ? t('whiteboard.shapes.named', { kind, text: shape.label }) : kind]
+  const bare = shape.kind === 'image' ? t('whiteboard.shapes.undescribed') : kind
+  const parts = [shape.label ? t('whiteboard.shapes.named', { kind, text: shape.label }) : bare]
   if (shape.from) parts.push(t('whiteboard.shapes.from', { name: endName(t, shape.from) }))
   if (shape.to) parts.push(t('whiteboard.shapes.to', { name: endName(t, shape.to) }))
   if (shape.locked) parts.push(t('whiteboard.shapes.locked'))
@@ -170,6 +174,7 @@ export function ShapesPanel({ id, editor, canWrite, toggle }: ShapesPanelProps) 
               )}
               {canWrite && editing === shape.id && (
                 <EditText
+                  image={shape.kind === 'image'}
                   value={shape.text}
                   onCancel={() => done(shape)}
                   onSave={(text) => {
@@ -213,7 +218,7 @@ function Actions({ shape, onEdit, onMove, onArrange, onDelete, onUnlock }: Actio
     <fieldset className="wb-shape-actions" aria-label={label}>
       {shape.canHoldText && (
         <Button size="sm" icon="edit" onClick={onEdit}>
-          {t(shape.kind === 'frame' ? 'whiteboard.shapes.rename' : 'whiteboard.shapes.edit')}
+          {t(EDIT[shape.kind as keyof typeof EDIT] ?? 'whiteboard.shapes.edit')}
         </Button>
       )}
       {DIRECTIONS.map(([name, key]) => (
@@ -235,10 +240,12 @@ function Actions({ shape, onEdit, onMove, onArrange, onDelete, onUnlock }: Actio
 }
 
 function EditText({
+  image,
   value,
   onSave,
   onCancel,
 }: {
+  image: boolean
   value: string
   onSave: (text: string) => void
   onCancel: () => void
@@ -259,8 +266,16 @@ function EditText({
         onCancel()
       }}
     >
-      <Field label={t('whiteboard.shapes.text')}>
-        <Textarea autoFocus value={text} onChange={(event) => setText(event.target.value)} />
+      <Field
+        label={t(image ? 'whiteboard.shapes.description' : 'whiteboard.shapes.text')}
+        hint={image ? t('whiteboard.shapes.descriptionHint') : undefined}
+      >
+        <Textarea
+          autoFocus
+          value={text}
+          maxLength={image ? DESCRIPTION_LENGTH : undefined}
+          onChange={(event) => setText(event.target.value)}
+        />
       </Field>
       <div className="wb-shape-actions">
         <Button type="submit" size="sm" variant="primary">

@@ -1619,7 +1619,7 @@ statement and [the API](api.md#legal-holds) the routes; this is the short form.
   of old versions does, and a legal hold refuses it.
 - **A legal hold stops the server's own deletion of what it covers.** A workspace admin places it on a shared space or
   on a range of the workspace's audit log, after proving their password again, and releases it the same way. A held
-  space keeps its deleted records, their history, its records' photo files, the old versions of its files and the
+  space keeps its deleted records, their history, its records' photo files, the images of its whiteboards, the old versions of its files and the
   bytes of its unversioned files, and can't be deleted; a held audit range keeps its events. A release that would let
   anything be removed asks first for the receipt of a preview, and the first sweep after it removes at most what the
   preview counted.
@@ -1729,7 +1729,7 @@ the cancel records who did it. A legal hold in force on the space refuses the re
 period doesn't cancel the request: the purge, when it runs, refuses a held space.
 
 After the grace period a scheduled job purges the space: its files (git, LFS and uploads), search index, boards and cards,
-apps and their records and photos, record collections, skills, pins, publications and whiteboards, and the space itself.
+apps and their records and photos, record collections, skills, pins, publications and whiteboards with their images, and the space itself.
 It starts only once a backup that **started and finished after** the request has succeeded, read from the status of the
 [backup schedule](#backups) (`<data>/backup-schedule/status.json`), and never while a legal hold covers the space. Set up
 the backup schedule before an admin needs this: with none, or with no success of a backup that began after the request, the purge waits, and the
@@ -1807,7 +1807,9 @@ while everything still works: it says what to keep somewhere else.
   A copy is therefore the space as of a moment during the backup, and the databases are as of
   their own moment: the search index and the whiteboards' operation log live in the database, so
   they are as consistent with it as the snapshot is, and a whiteboard replays its log over the
-  document it finds;
+  document it finds. A whiteboard's images are files of the space: one the server removed meanwhile is
+  skipped, and one whose row the database's copy didn't have yet, or had while the image was being saved
+  or removed, gets its row again when its board is opened or by the hourly cleanup;
 - the copy says what it leaves out and what it can't mend. `.git/lfs/tmp` (uploads in progress)
   is left out, and so are the journal of a history rewrite that is under way (`taskto-rewrite`)
   and its temporary file: the journal only lets the server finish deleting objects that no
@@ -2278,6 +2280,7 @@ below change the database, and times each step. It is read-only on the restored 
 | `row_counts` | every table of every database has the row count the backup recorded; `skipped` for an archive made before the counts existed and for one whose counts leave out a database (`uncounted_databases`), never `pass` |
 | `repositories` | for a sample of spaces (20, or `-sample N`, spread over all of them): the repository opens, `HEAD` resolves, and every blob's content hashes to its object id; a space whose directory is missing fails when the search index holds documents of it, and is `absent` when nothing is indexed |
 | `large_objects` | for the same spaces: every Git LFS pointer in `HEAD` has its object in the space's storage, with the pointer's size and SHA-256 |
+| `whiteboard_images` | every image of a whiteboard the database has as saved has its file, with the recorded size, in all spaces and not only the sample. `images` counts them, `missing` and `wrong_size` fail the step, and `unneeded` counts lost files of images over a week old that no version or unsaved change needs: the server may have removed them while the backup ran. The bytes aren't hashed. `skipped` for a schema from before the images |
 | `search_index` | the full-text index opens and a term of an indexed document finds it; `skipped` when the index is empty or an older schema has no index |
 | `removals_log` | the [removals log](#the-removals-log) was read and the removals it holds after the backup were made again; its counts are `log` (1 when a log was read, 0 with `-without-removals-log`), `records`, `after_backup`, `applied`, `unchanged`, `skipped`, `reversed` (a disable or deletion request undone after it, so not made again), `left_without_admin` (the workspaces the replay left with no admin, also a warning) and `deletions_delayed` (the pending deletions put off to the restore time plus the grace period, also counted with `-without-removals-log`); `skipped` with `-without-removals-log` and when the log no longer reached the backup |
 

@@ -1,13 +1,17 @@
 import { lazy, Suspense, useCallback, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { errorText } from '../api'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { encodePath } from '../knowledge/docs'
 import { useLoadingStatus } from '../knowledge/loading'
-import { Button } from '../ui/Button'
+import { Button, buttonClass } from '../ui/Button'
+import { Icon } from '../ui/Icon'
+import { Meter } from '../ui/Meter'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
+import { VisuallyHidden } from '../ui/VisuallyHidden'
 import type { Dropped, ShapeList } from './ExcalidrawCanvas'
+import { type Adding, type FailedImage, IMAGE_TYPES } from './images'
 import { PresenceBar } from './PresenceBar'
 import { NOTHING, type ShapeEditor } from './shapeList'
 import type { BoardStatus } from './sync'
@@ -22,6 +26,7 @@ const Canvas = lazy(() => {
   return import('./ExcalidrawCanvas')
 })
 
+const FAILURES_SHOWN = 3
 const ENDED = ['gone', 'invalid', 'large', 'outdated'] as const
 
 export type WhiteboardProps = { base: string; path: string; canWrite: boolean; streams?: EventSourceFactory }
@@ -49,12 +54,18 @@ export function Whiteboard({ base, path, canWrite, streams }: WhiteboardProps) {
   const [listed, setListed] = useState(false)
   const listButton = useRef<HTMLButtonElement>(null)
   const listId = useId()
+  const picker = useRef<HTMLInputElement>(null)
   const [closed, setClosed] = useState<BoardStatus | null>(null)
   const ended = ENDED.find((status) => status === board.status) ?? null
   const editable = canWrite && !board.readOnly && !ended
   const waiting = !board.opening && !ended
   useLoadingStatus(waiting)
   const onDropped = useCallback((what: Dropped) => setDropped(what), [])
+  const pickImages = useCallback(() => picker.current?.click(), [])
+  const picked = (input: HTMLInputElement) => {
+    shapes?.addImages([...(input.files ?? [])])
+    input.value = ''
+  }
 
   const dismiss = (onClick: () => void) => (
     <Button size="sm" variant="ghost" onClick={onClick}>
@@ -86,6 +97,35 @@ export function Whiteboard({ base, path, canWrite, streams }: WhiteboardProps) {
         >
           <ShapesLabel editor={shapes?.editor ?? null} />
         </Button>
+        {editable && (
+          <>
+            <Button size="sm" icon="image" disabled={!shapes} onClick={pickImages}>
+              {t('whiteboard.images.add')}
+            </Button>
+            <input
+              ref={picker}
+              type="file"
+              hidden
+              multiple
+              accept={IMAGE_TYPES.join(',')}
+              aria-label={t('whiteboard.images.add')}
+              onChange={(event) => picked(event.currentTarget)}
+            />
+            <label className={buttonClass({ size: 'sm', className: 'wb-camera' })}>
+              <span className="ui-button-content">
+                <Icon name="camera" size={16} />
+                <span className="ui-button-label">{t('whiteboard.images.take')}</span>
+              </span>
+              <input
+                type="file"
+                accept="image/jpeg"
+                capture="environment"
+                disabled={!shapes}
+                onChange={(event) => picked(event.currentTarget)}
+              />
+            </label>
+          </>
+        )}
         <span className="wb-canvas-state" role="status">
           {board.status === 'retrying' && t('whiteboard.canvas.retry')}
           {board.status === 'saving' && t('whiteboard.canvas.saving')}
@@ -111,10 +151,17 @@ export function Whiteboard({ base, path, canWrite, streams }: WhiteboardProps) {
                 onPointer={sendCursor}
                 onDropped={onDropped}
                 onShapes={setShapes}
+                onPickImages={pickImages}
               />
             </Suspense>
           )}
           <div className="wb-notices">
+            {board.adding && !ended && <AddingImages adding={board.adding} />}
+            {board.failed.length > 0 && (
+              <Notice tone="danger" action={dismiss(board.clearNotices)}>
+                <FailedImages failed={board.failed} />
+              </Notice>
+            )}
             {board.replaced && (
               <Notice tone="warning" action={dismiss(board.clearNotices)}>
                 {t('whiteboard.canvas.replaced', { count: board.replaced.discarded })}
@@ -143,6 +190,44 @@ export function Whiteboard({ base, path, canWrite, streams }: WhiteboardProps) {
 }
 
 const NONE: Pick<ShapeEditor, 'subscribe' | 'read'> = { subscribe: () => () => undefined, read: () => NOTHING }
+
+function AddingImages({ adding }: { adding: Adding }) {
+  const t = useT()
+  const f = useFormat()
+  const said = t(adding.waiting ? 'whiteboard.images.waiting' : 'whiteboard.images.adding', { count: adding.count })
+  return (
+    <>
+      <VisuallyHidden status>{said}</VisuallyHidden>
+      <Notice live={false}>
+        <span className="wb-adding">
+          {said}
+          <Meter steady value={adding.sent} max={Math.max(adding.total, 1)} label={said} />
+          <span>{t('whiteboard.images.sent', { sent: f.bytes(adding.sent), total: f.bytes(adding.total) })}</span>
+        </span>
+      </Notice>
+    </>
+  )
+}
+
+function FailedImages({ failed }: { failed: readonly FailedImage[] }) {
+  const t = useT()
+  const told = failed.map(({ name, error }) => {
+    const reason = errorText(error)
+    return name ? t('whiteboard.images.failedNamed', { name, reason }) : t('whiteboard.images.failed', { reason })
+  })
+  const shown = [...new Set(told)].slice(0, FAILURES_SHOWN)
+  const more = new Set(told).size - shown.length
+  return (
+    <>
+      {shown.map((text) => (
+        <p key={text} className="wb-failed">
+          {text}
+        </p>
+      ))}
+      {more > 0 && <p className="wb-failed">{t('whiteboard.images.more', { count: more })}</p>}
+    </>
+  )
+}
 
 function ShapesLabel({ editor }: { editor: ShapeEditor | null }) {
   const t = useT()

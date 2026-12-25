@@ -103,3 +103,10 @@ func (h *Hub) Present(topic Topic, user int64) bool {
 	ts := h.topics[topic]
 	return ts != nil && h.isPresent(ts, user)
 }
+
+func (h *Hub) Watched(topic Topic) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ts := h.topics[topic]
+	return ts != nil && len(ts.subs) > 0
+}

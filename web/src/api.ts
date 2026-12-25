@@ -115,11 +115,51 @@ export type RequestInit = {
   signal?: AbortSignal
   keepalive?: boolean
   referrerPolicy?: ReferrerPolicy
+  onProgress?: (sent: number) => void
 }
 
 export const TIME_ZONE_HEADER = 'X-Time-Zone'
 
 const APP_DATA_ROUTE = /^\/api\/workspaces\/\d+\/spaces\/\d+\/apps\/\d+\/(?:surface|actions|offline|preview)(?:[/?]|$)/
+
+function sendWithProgress(
+  path: string,
+  { method = 'POST', headers, body, signal }: globalThis.RequestInit,
+  onProgress: (sent: number) => void,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const abort = () => xhr.abort()
+    const over = (finish: () => void) => () => {
+      signal?.removeEventListener('abort', abort)
+      finish()
+    }
+    xhr.open(method, path)
+    xhr.responseType = 'arraybuffer'
+    for (const [name, value] of Object.entries(headers ?? {})) xhr.setRequestHeader(name, String(value))
+    xhr.upload.onprogress = ({ loaded }) => onProgress(loaded)
+    xhr.onload = over(() => {
+      const told = xhr
+        .getAllResponseHeaders()
+        .trim()
+        .split(/[\r\n]+/)
+        .filter(Boolean)
+      const pairs = told.map((line): [string, string] => {
+        const colon = line.indexOf(':')
+        return [line.slice(0, colon), line.slice(colon + 1).trim()]
+      })
+      resolve(new Response(xhr.status === 204 ? null : xhr.response, { status: xhr.status, headers: pairs }))
+    })
+    xhr.onerror = over(() => reject(new TypeError('the request failed')))
+    xhr.onabort = over(() => reject(new DOMException('the request was aborted', 'AbortError')))
+    if (signal?.aborted) {
+      reject(new DOMException('the request was aborted', 'AbortError'))
+      return
+    }
+    signal?.addEventListener('abort', abort)
+    xhr.send(body as XMLHttpRequestBodyInit)
+  })
+}
 
 async function send(path: string, init: RequestInit) {
   const method = init.method ?? 'GET'
@@ -133,7 +173,7 @@ async function send(path: string, init: RequestInit) {
       : (init.headers ?? {})
   const zone = APP_DATA_ROUTE.test(path) ? browserTimeZone() : ''
   const extra = zone === '' ? identified : { ...identified, [TIME_ZONE_HEADER]: zone }
-  const res = await fetch(path, {
+  const request: globalThis.RequestInit = {
     method,
     ...(init.signal ? { signal: init.signal } : {}),
     ...(init.keepalive ? { keepalive: true } : {}),
@@ -145,7 +185,9 @@ async function send(path: string, init: RequestInit) {
         : Object.keys(extra).length > 0
           ? { headers: extra }
           : {}),
-  }).catch((e: unknown) => {
+  }
+  const answer = init.onProgress ? sendWithProgress(path, request, init.onProgress) : fetch(path, request)
+  const res = await answer.catch((e: unknown) => {
     throw e instanceof TypeError && !(e instanceof NetworkError) && !init.signal?.aborted ? new NetworkError(e) : e
   })
   noteServerVersion(res.headers.get(SERVER_VERSION_HEADER))
@@ -407,6 +449,7 @@ export type Doc = Gen.Doc
 
 export type WhiteboardSnapshot = Gen.WhiteboardSnapshot
 export type WhiteboardOpsReply = Gen.WhiteboardOpsReply
+export type WhiteboardImage = Gen.WhiteboardImage
 export const WHITEBOARD_FORMAT = 2
 export type WhiteboardBound = { id: string; type: string }
 export type WhiteboardOp =
@@ -422,6 +465,15 @@ export type WhiteboardOp =
 
 export async function whiteboardSnapshot(url: string, init: RequestInit = {}): Promise<WhiteboardSnapshot> {
   return api<WhiteboardSnapshot>(`${url}?format=${WHITEBOARD_FORMAT}`, init)
+}
+
+export async function whiteboardImage(
+  url: string,
+  bytes: Blob,
+  signal: AbortSignal,
+  onProgress: (sent: number) => void,
+): Promise<WhiteboardImage> {
+  return api<WhiteboardImage>(url, { method: 'PUT', bytes, signal, onProgress })
 }
 
 export async function whiteboardOps(

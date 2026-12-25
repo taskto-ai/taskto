@@ -83,7 +83,7 @@ func (s *Store) Apply(ctx context.Context, sp access.Space, ops []Op, by Author,
 		return ApplyResult{}, err
 	}
 	b := &batch{
-		ctx: ctx, s: s, sp: sp, by: by, message: message, ops: ops,
+		ctx: ctx, s: s, sp: sp, by: by, message: message, ops: slices.Clone(ops),
 		results: make([]FileResult, len(ops)),
 		staged:  make([]*staged, len(ops)),
 		lfs:     make([]bool, len(ops)),
@@ -217,6 +217,9 @@ func (b *batch) prepareRemoval(i int) error {
 	}
 	for _, name := range names {
 		b.claimed[name] = true
+	}
+	if op.Kind == OpMove {
+		b.ops[i].Base = b.s.settle(b.sp, op.From, op.Base)
 	}
 	return nil
 }
@@ -577,6 +580,10 @@ func (x *applying) do(st *step) error {
 	}
 	name, err := x.place(st, hash)
 	if err != nil {
+		return err
+	}
+	x.edits[len(x.edits)-1].from = st.remove
+	if err := x.r.keepWhiteboard(name, hash, st.remove); err != nil {
 		return err
 	}
 	if st.replace != nil && name == st.add {

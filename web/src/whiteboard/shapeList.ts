@@ -1,4 +1,4 @@
-import type { LocalElement, Props } from './scene'
+import { altOf, type LocalElement, type Props } from './scene'
 
 export const SHAPE_KINDS = [
   'note',
@@ -10,6 +10,7 @@ export const SHAPE_KINDS = [
   'line',
   'drawing',
   'frame',
+  'image',
 ] as const
 export type ShapeKind = (typeof SHAPE_KINDS)[number]
 export const NEW_KINDS = ['note', 'rectangle', 'ellipse', 'diamond', 'text', 'arrow'] as const
@@ -43,7 +44,7 @@ export type ShapeEditor = {
 
 export const NOTHING: Listing = { shapes: [], selected: new Set() }
 const SPOKEN = 300
-const HOLDS_TEXT = new Set<ShapeKind>(['note', 'rectangle', 'ellipse', 'diamond', 'text', 'arrow', 'frame'])
+const HOLDS_TEXT = new Set<ShapeKind>(['note', 'rectangle', 'ellipse', 'diamond', 'text', 'arrow', 'frame', 'image'])
 
 type Listed = LocalElement & Props
 
@@ -80,6 +81,7 @@ export function describe(elements: readonly LocalElement[]): Shape[] {
   const shown = new Set([...labels.values()].map((label) => label.id))
   const written = (element: Listed) => {
     if (element.type === 'text') return textOf(element)
+    if (element.type === 'image') return altOf(element)
     return element.type === 'frame' ? String(element.name ?? '') : textOf(labels.get(element.id))
   }
   const end = (binding: unknown): End | undefined => {

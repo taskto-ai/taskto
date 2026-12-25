@@ -2,7 +2,7 @@
   "settings": {
     "storage": {
       "title": "Armazenamento",
-      "intro": "Espaço ocupado por arquivos com e sem histórico e fotos de apps neste espaço de trabalho, incluindo espaços arquivados. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
+      "intro": "Espaço ocupado por arquivos com e sem histórico, fotos de apps e imagens de quadros brancos neste espaço de trabalho, incluindo espaços arquivados. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
       "workspace": "O espaço de trabalho",
       "usedOf": "{used} de {limit}",
       "total": "Total {used}",
@@ -13,7 +13,7 @@
       "spaces": "Espaços",
       "privateOf": "Espaço pessoal de {name}",
       "privateYours": "Seu espaço pessoal",
-      "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico e fotos de apps. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
+      "yoursIntro": "Espaço ocupado pelos seus arquivos com e sem histórico, fotos de apps e imagens de quadros brancos. Quem administra o servidor define os limites em Admin do servidor → Armazenamento e retenção.",
       "noPrivate": "Você não tem espaço pessoal neste espaço de trabalho.",
       "noSpaces": "Não há espaços para exibir neste relatório.",
       "workspaceQuota": "Todos os espaços deste espaço de trabalho juntos podem guardar até {limit}.",
@@ -24,7 +24,7 @@
       "spacesHelp": "Pessoas administradoras do espaço de trabalho podem ver o uso de cada espaço, inclusive dos espaços pessoais dos membros.",
       "breakdownDocuments": "Arquivos com histórico {size}",
       "breakdownFiles": "Arquivos sem histórico {size}",
-      "breakdownPhotos": "Fotos de apps {size}",
+      "breakdownPhotos": "Fotos de apps e imagens de quadros brancos {size}",
       "breakdownRecords": "Registros salvos {size}"
     }
   }

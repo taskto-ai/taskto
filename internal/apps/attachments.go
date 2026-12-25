@@ -24,6 +24,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/picture"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/retention"
@@ -47,7 +48,7 @@ const filesDir = access.ManagedDir + "/app-files"
 
 var attachmentIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-var errNotPicture = invalidAs(apierr.CodeAppAttachmentType, apierr.Params{"max_megapixels": maxPixels["jpeg"] / 1_000_000},
+var errNotPicture = invalidAs(apierr.CodeAppAttachmentType, apierr.Params{"max_megapixels": picture.MaxPixels["jpeg"] / 1_000_000},
 	"the file isn't a JPEG, PNG or GIF picture this server can read")
 
 var errNotPNG = invalidAs(apierr.CodeAppSignatureType, nil, "a signature is a PNG picture")
@@ -463,21 +464,21 @@ func (s *Service) finalizeUpload(ctx context.Context, sp access.Space, a Actor, 
 		return Attachment{}, err
 	}
 	pic, err := inspect(data)
-	if err == nil && signature && pic.format != "png" {
+	if err == nil && signature && pic.Format != "png" {
 		err = errNotPNG
 	}
 	var thumb, stored []byte
 	if err == nil {
-		thumb, err = s.makeThumbnail(ctx, data, pic.format)
+		stored, err = stripMetadata(data, pic.Format)
 	}
 	if err == nil {
-		stored, err = stripMetadata(data, pic.format)
-	}
-	if err == nil {
-		var again sniffed
+		var again picture.Info
 		if again, err = inspect(stored); err == nil && again != pic {
 			err = errNotPicture
 		}
+	}
+	if err == nil {
+		thumb, err = s.makeThumbnail(ctx, stored, pic.Format)
 	}
 	if errors.Is(err, errNotPicture) || errors.Is(err, errNotPNG) {
 		if derr := s.deleteAttachment(ctx, id, appID, root); derr != nil {
@@ -516,7 +517,7 @@ func (s *Service) finalizeUpload(ctx context.Context, sp access.Space, a Actor, 
 			UPDATE app_attachments SET status = 'ready', size = ?, received = ?, content_type = ?, width = ?, height = ?,
 				thumb_size = ?, updated_at = ?
 			WHERE id = ? AND app_id = ? AND owner = ? AND status = 'uploading'`,
-			len(stored), len(stored), pic.contentType, pic.width, pic.height, len(thumb), now(), id, appID, a.UserID)
+			len(stored), len(stored), pic.ContentType, pic.Width, pic.Height, len(thumb), now(), id, appID, a.UserID)
 		if err != nil {
 			return err
 		}
@@ -715,12 +716,7 @@ func (s *Service) openAttachment(ctx context.Context, sp access.Space, a Actor, 
 		return nil, err
 	}
 	defer done()
-	suffix, contentType, ext := "", u.ContentType, ""
-	for _, pt := range pictureTypes {
-		if pt.contentType == u.ContentType {
-			ext = pt.ext
-		}
-	}
+	suffix, contentType, ext := "", u.ContentType, picture.Extension(u.ContentType)
 	etag := `"` + id + `"`
 	if thumb {
 		suffix, contentType, ext, etag = ".thumb", "image/jpeg", "jpg", `"`+id+`-thumb"`

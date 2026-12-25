@@ -158,6 +158,8 @@ type Store struct {
 
 	marks PathMarks
 
+	whiteboards Whiteboards
+
 	audit audit.Execer
 
 	uploadScan func(ctx context.Context, sp access.Space) (secretscan.Mode, error)
@@ -168,6 +170,12 @@ type Store struct {
 type PathMarks interface {
 	CopyUnder(sp access.Space, from, to string) (intoPrivate bool, err error)
 	DropUnder(sp access.Space, from string, keep *Mark)
+}
+
+type Whiteboards interface {
+	KeepImages(sp access.Space, path, version string, content []byte, movedFrom string) error
+	ForgetImages(sp access.Space, path string, content []byte) error
+	SettleBoard(ctx context.Context, sp access.Space, path, base string) (settled string)
 }
 
 type Mark struct{ Folder bool }
@@ -250,6 +258,15 @@ func (s *Store) SetDocumentIdentity(identify func(context.Context, access.Space,
 }
 
 func (s *Store) SetPathMarks(m PathMarks) { s.marks = m }
+
+func (s *Store) SetWhiteboards(w Whiteboards) { s.whiteboards = w }
+
+func (s *Store) settle(sp access.Space, path, base string) string {
+	if s.whiteboards == nil {
+		return base
+	}
+	return s.whiteboards.SettleBoard(context.Background(), sp, path, base)
+}
 
 func CheckPath(name string) error { return checkPath(name) }
 
@@ -795,6 +812,7 @@ func (s *Store) move(ctx context.Context, sp access.Space, from, to, base string
 	if from == to || strings.HasPrefix(to, from+"/") {
 		return Result{}, errorf(apierr.CodeDocMoveIntoItself, pathParams(from), "%w: can't move %s into itself", ErrInvalid, from)
 	}
+	base = s.settle(sp, from, base)
 	var res Result
 	err := s.write(ctx, sp, 0, false, func(r *repo) error {
 		r.hide(ctx)
@@ -1117,6 +1135,8 @@ func (s *Store) writeLocked(ctx context.Context, sp access.Space, adding int64, 
 	}
 	defer r.close()
 	r.hold = s.holdCheck(sp)
+	r.whiteboards = s.whiteboards
+	r.space = sp
 	if err := r.repair(); err != nil {
 		return err
 	}

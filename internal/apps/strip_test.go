@@ -12,9 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/picture"
 )
 
 var secrets = []string{"SECRET-GPS-COORDS", "SECRET-XMP", "SECRET-COMMENT", "SECRET-IPTC", "SECRET-TEXT", "SECRET-TIME", "SECRET-APP"}
@@ -140,7 +143,7 @@ func TestJPEGMetadataIsStrippedAndOrientationKept(t *testing.T) {
 	if size := binary.BigEndian.Uint16(served[i+2:]); size != 34 {
 		t.Fatalf("the Exif segment is %d bytes, want 34: orientation only", size)
 	}
-	if got := orientationOf(served); got != 6 {
+	if got := picture.Orientation(served, "jpeg"); got != 6 {
 		t.Fatalf("orientation %d, want 6", got)
 	}
 	if !reflect.DeepEqual(decodeAll(t, served), decodeAll(t, original)) {
@@ -374,8 +377,8 @@ func TestFinalizeAfterACrashBeforeTheCommit(t *testing.T) {
 	}
 	served := w.fetch(w.alice, s, a, id, false).Body.Bytes()
 	noSecrets(t, "the photo", served)
-	if orientationOf(served) != 6 || ready.Size != int64(len(served)) || len(served) >= len(original) {
-		t.Fatalf("served %d bytes (orientation %d), original %d, size %d", len(served), orientationOf(served), len(original), ready.Size)
+	if picture.Orientation(served, "jpeg") != 6 || ready.Size != int64(len(served)) || len(served) >= len(original) {
+		t.Fatalf("served %d bytes (orientation %d), original %d, size %d", len(served), picture.Orientation(served, "jpeg"), len(original), ready.Size)
 	}
 	if !reflect.DeepEqual(decodeAll(t, served), decodeAll(t, original)) {
 		t.Fatal("the pixels changed")
@@ -416,7 +419,7 @@ func TestAReceivedFileLeftAfterReadyIsSwept(t *testing.T) {
 func TestJPEGTrailerAfterTheEndIsDropped(t *testing.T) {
 	original := photoWithMetadata(t, 1)
 	trailer := []byte("ftypmp42 GPS 48.8584N 2.2945E")
-	stripped, err := stripJPEG(append(append([]byte{}, original...), trailer...))
+	stripped, err := stripMetadata(append(append([]byte{}, original...), trailer...), "jpeg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +432,26 @@ func TestJPEGTrailerAfterTheEndIsDropped(t *testing.T) {
 	if !reflect.DeepEqual(decodeAll(t, stripped), decodeAll(t, original)) {
 		t.Fatal("the pixels changed")
 	}
-	if _, err := stripJPEG(original[:len(original)-2]); !errors.Is(err, errNotPicture) {
+	if _, err := stripMetadata(original[:len(original)-2], "jpeg"); !errors.Is(err, errNotPicture) {
 		t.Fatalf("a JPEG without its end: %v", err)
 	}
+}
+
+func TestAPhotoOfEndlessScansIsRefusedBeforeItIsDecoded(t *testing.T) {
+	w := newWorld(t)
+	s := w.alicePrivate
+	a := w.createPhotos(w.alice, s, "Photos")
+	plain := testJPEG(t, 64, 48)
+	at := bytes.Index(plain, []byte{0xff, 0xda})
+	scan := plain[at : len(plain)-2]
+	photo := slices.Concat(plain[:at], bytes.Repeat(scan, picture.MaxScans+1), plain[len(plain)-2:])
+	if _, err := thumbnail(photo, "jpeg"); err != nil {
+		t.Fatalf("the photo that is refused must be a readable one: %v", err)
+	}
+	id := w.start(w.alice, s, a, "photos", len(photo))
+	w.send(w.alice, s, a, id, photo, 5000)
+	for range cap(w.e.s.thumbs) {
+		w.e.s.thumbs <- struct{}{}
+	}
+	expectCode(t, w.alice.do(http.MethodPost, appPath(s, a.ID, "/uploads/"+id+"/finalize"), map[string]any{}), http.StatusBadRequest, "app_attachment_type")
 }

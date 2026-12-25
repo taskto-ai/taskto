@@ -67,6 +67,7 @@ Per space:
   ([api.md](api.md#unversioned-files)); deleting or replacing one frees them;
 - the apps' **photos**, with their thumbnails. An upload counts from the moment it starts,
   at the size it declared, so two uploads in flight can't both take the last bytes;
+- the **images of whiteboards**, each counted once as it was kept, for as long as [any version of a board needs it](whiteboard.md#when-an-image-is-removed);
 - the record store's **records**: the bytes of every record's `data` and of every row of its
   history, in the collections of the space ([record-store.md](record-store.md#limits)), the
   apps' records among them.
@@ -88,6 +89,7 @@ A write that adds content to a space and would take it, or its workspace, over a
 | Knowledge base: creating or replacing a document or an upload (the web app, the REST API, the agent's tools and the effects of apps on documents) | before the change, inside the space's write lock, and reserved at once, so two writers can't both fit, in one space or in different ones of a workspace; an unversioned file is checked at its own size, less the file it replaces, once that is known |
 | Record store: creating or updating a record, an app's too (its actions, effects, forms, payment links, payment events, messages, agent replies and scheduled actions) | in the write's own transaction, for twice the record's bytes (the row and its history row), reserved the same way; a delete is never refused, though its history row (the record's fields as deleted) is counted, so a delete at the limit can take usage over it until the tombstone is purged; a restore reserves only that history row, since the tombstone's bytes are still counted |
 | App photos | when the upload starts, at its declared size, and when it is finalized, for what is kept (the picture without its metadata, and its thumbnail) beyond what was declared, in the transaction that records it; reserved the same way |
+| Images of whiteboards | when the image has arrived and its metadata is removed, for what is kept, in the transaction that records it, before the file is written; reserved the same way |
 
 The answer is `507` with the code `quota_user` (the private space's quota) or
 `quota_workspace` and `max_mib`, the quota in MiB; the web app shows it translated, and an
@@ -130,7 +132,7 @@ after Lower and save; Cancel sends nothing, and a higher value is saved with no 
 Workspace admin → Storage: the workspace's total against its quota in force (and a note when the
 organization's default is stricter than the server's) and every space,
 the biggest first: the shared ones, and each member's private space under its owner's name,
-split into documents, files, photos and saved records, with a bar against the private quota. Settings → Storage
+split into documents, files, photos (the apps' and the images of whiteboards) and saved records, with a bar against the private quota. Settings → Storage
 shows everyone, admins too, their own private space only. The routes are in [api.md](api.md#storage-usage); a member
 never reads another's usage, and an admin reads only their own workspace's.
 
@@ -145,7 +147,7 @@ A request for usage, and each write's check, never walks git:
 - A space nobody has written since the server started has none published: the first reader
   measures its files once, without any lock, and keeps the result unless a write published
   meanwhile.
-- Photos are one indexed query per workspace (`app_attachments` by space).
+- Photos are one indexed query per workspace (`app_attachments` and `whiteboard_images` by space).
 - Records are one query per workspace over the collections, each of which keeps its bytes in
   `stored_bytes` (migration 0150), which triggers on `records` and `record_history` change in
   the same statement as the row, an erasure's included.

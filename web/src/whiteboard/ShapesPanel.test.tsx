@@ -181,3 +181,13 @@ test('the focus is not lost when someone else deletes the shape it is on', () =>
   set({ shapes: [] })
   expect(document.activeElement).toBe(row('toggle'))
 })
+
+test('an image is announced by its description, which can be written and changed', () => {
+  const { editor } = open([shape('i', 'image'), shape('j', 'image', 'A red door')])
+  screen.getByRole('button', { name: 'Image: A red door' })
+  fireEvent.click(screen.getByRole('button', { name: 'Image without a description' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Describe the image' }))
+  fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A map' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(editor.write).toHaveBeenCalledWith('i', 'A map')
+})

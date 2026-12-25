@@ -9,6 +9,7 @@ import {
 } from '../api'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
 import { onSessionChange, sameSession, sessionUser } from '../session'
+import { type Adding, embeddedPicture, type FailedImage, ImageUploads } from './images'
 import {
   applyOps,
   type Board,
@@ -18,6 +19,8 @@ import {
   catchUp,
   diff,
   EMPTY_BOARD,
+  imageOf,
+  imagesOf,
   type LocalElement,
   type Marks,
   type Props,
@@ -50,6 +53,8 @@ export type BoardState = {
   opening: WhiteboardSnapshot | null
   replaced: Replaced | null
   refused: ApiError | null
+  adding: Adding | null
+  failed: readonly FailedImage[]
   readOnly: boolean
 }
 
@@ -57,6 +62,7 @@ export type Editor = {
   restore: (elements: readonly unknown[]) => readonly LocalElement[]
   read: () => { elements: readonly LocalElement[]; view: Props; unfinished: ReadonlySet<string> }
   write: (changes: readonly Change[], view: Props | null) => void
+  files?: () => Readonly<Record<string, { dataURL: string }>>
 }
 
 export type SyncOptions = {
@@ -69,7 +75,7 @@ export type SyncOptions = {
 }
 
 export type Left = 'saved' | 'lost' | 'ended'
-export type Drained = (left: Left, reason: ApiError | null) => void
+export type Drained = (left: Left, reason: unknown) => void
 
 type InFlight = {
   ops: WhiteboardOp[]
@@ -85,6 +91,8 @@ export const EMPTY_STATE: BoardState = {
   opening: null,
   replaced: null,
   refused: null,
+  adding: null,
+  failed: [],
   readOnly: false,
 }
 
@@ -101,7 +109,9 @@ function frozen(editor: Editor): Editor {
   const last = editor.read()
   const scene = new Map(last.elements.map((e) => [e.id, { ...e } as LocalElement & Props]))
   let view = last.view
+  const files = editor.files?.() ?? {}
   return {
+    files: () => files,
     restore: editor.restore,
     read: () => ({ elements: [...scene.values()], view, unfinished: new Set() }),
     write: (changes, shown) => {
@@ -142,6 +152,9 @@ export class BoardSync {
   private stopped = false
   private drained: Drained | null = null
   private life: ReturnType<typeof setTimeout> | undefined
+  private readonly sentAgain = new Set<string>()
+  readonly images: ImageUploads
+  onCleaned: ((id: string) => void) | null = null
   private readonly me = sessionUser()
   private readonly same = sameSession()
   private readonly unwatch: () => void
@@ -150,8 +163,26 @@ export class BoardSync {
     this.unwatch = onSessionChange(() => {
       if (!this.same()) this.over('ended')
     })
+    this.images = new ImageUploads(this.imagesUrl, {
+      progress: (adding) => {
+        if (adding || this.state.adding) this.set({ adding })
+      },
+      saved: (id, cleaned) => {
+        this.changed()
+        if (cleaned) this.onCleaned?.(id)
+      },
+      failed: (id, failure) => this.notAdded(id, failure),
+    })
     window.addEventListener('online', this.online)
     this.connect()
+  }
+
+  get imagesUrl() {
+    return `${this.options.snapshotUrl}/images`
+  }
+
+  imageFailed(failure: FailedImage) {
+    this.set({ failed: [...this.state.failed, failure] })
   }
 
   attach(editor: Editor, opened: readonly LocalElement[]) {
@@ -182,7 +213,7 @@ export class BoardSync {
     }
     this.drained = drained
     this.life = setTimeout(() => this.over('lost'), DRAIN_MS)
-    this.set({ refused: null })
+    this.set({ refused: null, failed: [] })
     this.schedule(0)
     return true
   }
@@ -206,13 +237,13 @@ export class BoardSync {
 
   unsaved(): boolean {
     if (!this.editor || !this.mayWrite()) return false
-    if (this.inFlight || this.halves.length) return true
+    if (this.inFlight || this.halves.length || this.held().size) return true
     const ops = this.next()
     return ops.length > 0 && JSON.stringify(ops) !== this.settledOps
   }
 
   clearNotices() {
-    this.set({ replaced: null, refused: null })
+    this.set({ replaced: null, refused: null, failed: [] })
   }
 
   end() {
@@ -225,6 +256,7 @@ export class BoardSync {
     clearTimeout(this.life)
     this.source?.close()
     this.source = null
+    this.images.end()
     this.unwatch()
     window.removeEventListener('online', this.online)
   }
@@ -233,16 +265,16 @@ export class BoardSync {
     const { drained } = this
     this.drained = null
     this.end()
-    drained?.(left, this.state.refused)
+    drained?.(left, this.state.refused ?? this.state.failed[0]?.error)
   }
 
   private rest() {
-    if (this.drained && !this.unsaved()) this.over(this.state.refused ? 'lost' : 'saved')
+    if (this.drained && !this.unsaved()) this.over(this.state.refused || this.state.failed.length ? 'lost' : 'saved')
   }
 
   private close(status: Closed) {
     this.over('lost')
-    this.set({ status })
+    this.set({ status, adding: null })
   }
 
   private readonly online = () => {
@@ -265,10 +297,37 @@ export class BoardSync {
     return !this.stopped && this.editor !== null && this.mayWrite() && this.state.status === 'live'
   }
 
+  private held(): Set<string> {
+    const elements = this.editor?.read().elements ?? []
+    const waiting = elements.filter((element) => {
+      const image = element.isDeleted ? null : imageOf(element)
+      return image !== null && this.images.holds(image)
+    })
+    return new Set(waiting.map(({ id }) => id))
+  }
+
+  private notAdded(image: string, failure: FailedImage) {
+    const shown = this.editor?.read().elements.filter((element) => !element.isDeleted && imageOf(element) === image)
+    this.imageFailed(failure)
+    if (shown?.length) {
+      this.editor?.write(
+        shown.map(({ id }) => ({ id, remove: true })),
+        null,
+      )
+    }
+    this.schedule()
+  }
+
   private pending(server = this.server): WhiteboardOp[] {
     if (!this.editor) return []
     const { elements, view, unfinished } = this.editor.read()
-    return diff(server, elements, view, unfinished, server === this.server ? this.marks : undefined)
+    return diff(
+      server,
+      elements,
+      view,
+      new Set([...unfinished, ...this.held()]),
+      server === this.server ? this.marks : undefined,
+    )
   }
 
   private last(): WhiteboardOp[] | undefined {
@@ -399,12 +458,27 @@ export class BoardSync {
       this.takeBack()
       this.set({ readOnly: true, refused: e })
       this.rest()
+    } else if (e instanceof ApiError && e.code === 'whiteboard_image_missing') {
+      if (!this.sendAgain(flight)) this.refuse(flight, e)
     } else if ((status === 400 || status === 413) && e instanceof ApiError) {
       this.refuse(flight, e)
     } else {
       flight.over = true
       this.reconnect()
     }
+  }
+
+  private sendAgain(flight: InFlight): boolean {
+    const [op] = flight.ops
+    const image = flight.ops.length === 1 && op.op === 'add' ? imageOf(op.element) : null
+    if (image === null || this.sentAgain.has(image)) return false
+    const bytes = embeddedPicture(this.editor?.files?.()[image]?.dataURL)
+    if (!bytes) return false
+    this.sentAgain.add(image)
+    this.takeBack()
+    this.images.add(image, bytes, '')
+    this.changed()
+    return true
   }
 
   private refuse(flight: InFlight, e: ApiError) {
@@ -517,6 +591,8 @@ export class BoardSync {
     this.buffered = []
     const seq = Math.max(snapshot.seq, ...later.map((b) => b.seq))
     this.latest = snapshot
+    this.images.note(imagesOf(snapshot.elements as LocalElement[]))
+    this.images.note(imagesOf(ops.flatMap((op) => (op.op === 'add' ? [op.element] : []))))
     const first = this.state.opening === null
     if (this.editor) {
       this.settledOps = ''
@@ -539,6 +615,7 @@ export class BoardSync {
       return
     }
     if (batch.seq <= this.seq) return
+    this.images.note(imagesOf(batch.ops.flatMap((op) => (op.op === 'add' ? [op.element] : []))))
     if (!this.editor) {
       this.seq = batch.seq
       this.since.push(...batch.ops)

@@ -210,6 +210,12 @@ func (w *world) seed(space int64) {
 	for i := 1; i <= 3; i++ {
 		w.exec(`INSERT INTO whiteboard_ops (board_id, seq, ops) VALUES (?, ?, '[]')`, board2, i)
 	}
+	for i := 1; i <= 3; i++ {
+		id := fmt.Sprintf("%032x", i)
+		w.exec(`INSERT INTO whiteboard_images (space_id, generation, id, state, content_type, size, width, height, sha256, created_at)
+			VALUES (?, ?, ?, 'ready', 'image/png', 1, 1, 1, ?, '2026-01-01T00:00:00.000Z')`, space, gen, id, id+id)
+		w.exec(`INSERT INTO whiteboard_image_links (space_id, path, image_id) VALUES (?, 'w.whiteboard.json', ?)`, space, id)
+	}
 	w.exec(`INSERT INTO skills (workspace_id, scope, space_id, space_generation, name, title, description, body)
 		VALUES (?, 'space', ?, ?, 'skill', 'Skill', 'd', 'b')`, ws, space, gen)
 	root := access.SpaceDir(w.dir, ws, space)
@@ -310,6 +316,8 @@ func (w *world) others() {
 			`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE space_id = ?)`,
 			`SELECT count(*) FROM record_history WHERE collection_id IN (SELECT id FROM record_collections WHERE space_id = ?)`,
 			`SELECT count(*) FROM whiteboard_ops WHERE board_id IN (SELECT id FROM whiteboards WHERE space_id = ?)`,
+			`SELECT count(*) FROM whiteboard_images WHERE space_id = ?`,
+			`SELECT count(*) FROM whiteboard_image_links WHERE space_id = ?`,
 			`SELECT count(*) FROM app_attachments WHERE space_id = ?`,
 			`SELECT count(*) FROM skills WHERE space_id = ?`,
 			`SELECT count(*) FROM publications WHERE space_id = ?`,
@@ -690,7 +698,7 @@ func TestEveryTableKeyedBySpaceIsEitherPurgedOrKeptOnPurpose(t *testing.T) {
 		"agent_private_paths", "agent_profiles", "app_attachments", "apps", "boards", "collection_links", "desk_items", "document_pins",
 		"document_removals", "document_threads", "folder_skills", "skill_folders", "home_defaults", "integration_spaces", "publications", "record_collections",
 		"scheduled_jobs", "scim_group_spaces", "search_docs", "search_embedding_consent", "search_spaces", "skills", "space_access_requests",
-		"space_members", "space_retention", "space_retention_passes", "whiteboards",
+		"space_members", "space_retention", "space_retention_passes", "whiteboards", "whiteboard_images", "whiteboard_image_links",
 		"app_effect_cards", "assistant_batch_items", "purge_anonymized", "cli_file_copies", "conversation_agents",
 	} {
 		known[name] = true
