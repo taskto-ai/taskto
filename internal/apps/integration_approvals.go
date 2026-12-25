@@ -605,9 +605,15 @@ func (s *Service) approve(ctx context.Context, workspace, admin, id int64, d Dec
 			}
 			spaceAllowed = true
 		}
+		at := now()
 		if _, err := tx.ExecContext(ctx, `UPDATE app_integration_approvals
-			SET status = 'approved', integration_id = ?, decided_by = ?, decided_at = ? WHERE id = ?`, d.IntegrationID, admin, now(), id); err != nil {
+			SET status = 'approved', integration_id = ?, decided_by = ?, decided_at = ? WHERE id = ?`, d.IntegrationID, admin, at, id); err != nil {
 			return err
+		}
+		if r.kind == KindMessages {
+			if err := numberMailApproval(ctx, tx, d.IntegrationID, id, at); err != nil {
+				return err
+			}
 		}
 		if err := audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: admin, Action: audit.AppIntegrationApproved,
 			TargetType: audit.TargetAppIntegration, Target: id,

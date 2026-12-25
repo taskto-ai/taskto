@@ -239,13 +239,6 @@ func (m *mailRig) approvedAt(a *mailApp, at time.Time) {
 	}
 }
 
-func (m *mailRig) polledAt(at time.Time) {
-	m.t.Helper()
-	if _, err := m.db.Exec(`UPDATE integration_cursors SET caught_up_at = ? WHERE integration_id = ?`, m.store.stamp(at), m.in.ID); err != nil {
-		m.t.Fatal(err)
-	}
-}
-
 func (m *mailRig) set(change map[string]any) {
 	m.t.Helper()
 	expect(m.t, m.owner.do(http.MethodPatch, wsPath(m.ws, fmt.Sprintf("integrations/%d", m.in.ID)), change), http.StatusOK)
@@ -320,7 +313,6 @@ func TestASecondAppNeitherResetsNorSkipsMail(t *testing.T) {
 	first := m.live("First", ago(4*time.Hour))
 	m.arrive("INBOX", "one", ago(3*time.Hour))
 	m.poll()
-	m.polledAt(ago(2 * time.Hour))
 	m.arrive("INBOX", "two", ago(90*time.Minute))
 	second := m.live("Second", ago(time.Hour))
 	m.arrive("INBOX", "three", ago(30*time.Minute))
@@ -336,7 +328,6 @@ func TestARevokedApprovalGivenAgainStartsAtTheNewOne(t *testing.T) {
 	app := m.live("Inbox", ago(4*time.Hour))
 	m.arrive("INBOX", "first time", ago(3*time.Hour))
 	m.poll()
-	m.polledAt(ago(3 * time.Hour))
 	m.revoke(app)
 	m.arrive("INBOX", "while revoked", ago(2*time.Hour))
 	m.approve(app)
@@ -350,7 +341,6 @@ func TestANewContractKeepsTheMailOfTheOldOne(t *testing.T) {
 	m := newMailRig(t)
 	app := m.live("Inbox", ago(4*time.Hour))
 	m.poll()
-	m.polledAt(ago(3 * time.Hour))
 	m.arrive("INBOX", "between", ago(2*time.Hour))
 	m.change(app, `,{"name":"body","type":"string"}`, `,"body":{"from":"body"}`)
 	m.approve(app)
@@ -364,7 +354,6 @@ func TestARevokedNewContractEndsTheOldApprovalsStart(t *testing.T) {
 	m := newMailRig(t)
 	app := m.live("Inbox", ago(6*time.Hour))
 	m.poll()
-	m.polledAt(ago(5 * time.Hour))
 	m.change(app, `,{"name":"body","type":"string"}`, `,"body":{"from":"body"}`)
 	m.approve(app)
 	m.publish(app)
@@ -385,7 +374,6 @@ func TestMailThatCameWhileTheMailboxWasOffIsReadOnceItIsOn(t *testing.T) {
 		app := m.live("Inbox", ago(4*time.Hour))
 		if polled {
 			m.poll()
-			m.polledAt(ago(3 * time.Hour))
 		}
 		m.set(map[string]any{"disabled": true})
 		m.arrive("INBOX", "while off", ago(time.Hour))

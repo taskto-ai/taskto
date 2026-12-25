@@ -43,6 +43,9 @@ type Message struct {
 	Attachments int
 	OccurredAt  time.Time
 	ArrivedAt   time.Time
+
+	CoveredApproval int64
+	NewestApproval  int64
 }
 
 type Result struct {
@@ -79,6 +82,17 @@ type Target struct {
 	AppID         int64
 	Slot          string
 	ApprovedSince time.Time
+	Approval      int64
+}
+
+func (t Target) CoveredBy(approval int64) bool { return t.Approval <= approval }
+
+func (t Target) Gets(m Message) bool {
+	arrivedSince := !m.ArrivedAt.Before(t.ApprovedSince.Truncate(time.Second))
+	if m.NewestApproval == 0 {
+		return m.ArrivedAt.IsZero() || arrivedSince
+	}
+	return t.CoveredBy(m.CoveredApproval) || t.CoveredBy(m.NewestApproval) && arrivedSince
 }
 
 type Targets interface {

@@ -41,10 +41,9 @@ func TestMailboxStartMigrationBoundsMailboxesWithoutACursor(t *testing.T) {
 	if since(1) != changed || since(2) != "" || since(3) != "" {
 		t.Fatalf("since: never read %q, read %q, payments %q", since(1), since(2), since(3))
 	}
-	var next int
-	var caughtUp string
-	if err := sqlDB.QueryRowContext(ctx, `SELECT next_uid, caught_up_at FROM integration_cursors WHERE integration_id = 2`).Scan(&next, &caughtUp); err != nil || next != 40 || caughtUp != changed {
-		t.Fatalf("the cursor changed: %d %q %v", next, caughtUp, err)
+	var next, caughtUp, approvals int
+	if err := sqlDB.QueryRowContext(ctx, `SELECT c.next_uid, c.caught_up_approval, i.mail_approvals FROM integration_cursors c JOIN integrations i ON i.id = c.integration_id WHERE i.id = 2`).Scan(&next, &caughtUp, &approvals); err != nil || next != 40 || caughtUp != 1 || approvals != 2 {
+		t.Fatalf("the cursor changed: %d, %d of %d, %v", next, caughtUp, approvals, err)
 	}
 	const later = "2026-04-01T10:00:00.000Z"
 	mailbox := func() (cursor bool, revision int) {

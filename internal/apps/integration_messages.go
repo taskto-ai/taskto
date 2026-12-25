@@ -68,7 +68,7 @@ func messageTargets(ctx context.Context, q queryer, workspaceID, integrationID i
 		case b.IntegrationID != integrationID || b.Kind != KindMessages:
 			continue
 		}
-		if t.ApprovedSince, err = approvedSince(ctx, q, t, b); err != nil {
+		if t, err = messageTarget(ctx, q, t.AppID, t.Slot, b); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -78,15 +78,29 @@ func messageTargets(ctx context.Context, q queryer, workspaceID, integrationID i
 
 const approvalStart = `min(decided_at, coalesce(covers_since, decided_at))`
 
-func approvedSince(ctx context.Context, q queryer, t inbound.Target, live Binding) (time.Time, error) {
+func messageTarget(ctx context.Context, q queryer, appID int64, slot string, live Binding) (inbound.Target, error) {
+	t := inbound.Target{AppID: appID, Slot: slot}
 	var since string
-	err := q.QueryRowContext(ctx, `SELECT `+approvalStart+` FROM app_integration_approvals
+	err := q.QueryRowContext(ctx, `SELECT `+approvalStart+`, coalesce(mail_approval, i.mail_approvals)
+		FROM app_integration_approvals JOIN integrations i ON i.id = integration_id
 		WHERE app_id = ? AND slot = ? AND contract_hash = ? AND status = 'approved'`,
-		t.AppID, t.Slot, live.ContractHash).Scan(&since)
+		appID, slot, live.ContractHash).Scan(&since, &t.Approval)
 	if err != nil {
-		return time.Time{}, err
+		return inbound.Target{}, err
 	}
-	return time.Parse(timeFormat, since)
+	t.ApprovedSince, err = time.Parse(timeFormat, since)
+	return t, err
+}
+
+func numberMailApproval(ctx context.Context, tx *sql.Tx, integrationID, approval int64, at string) error {
+	var number int64
+	if err := tx.QueryRowContext(ctx, `UPDATE integrations SET mail_approvals = mail_approvals + 1,
+			mailbox_since = CASE WHEN mailbox_since > ?1 THEN ?1 ELSE mailbox_since END
+		WHERE id = ?2 RETURNING mail_approvals`, at, integrationID).Scan(&number); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE app_integration_approvals SET mail_approval = ? WHERE id = ?`, number, approval)
+	return err
 }
 
 func (s *Service) StartFutureApprovalsTx(ctx context.Context, tx *sql.Tx, integrationID int64, read []inbound.Target, at time.Time) error {
@@ -117,12 +131,13 @@ func keepMessageStart(ctx context.Context, tx *sql.Tx, appID int64, replaced *De
 		}
 		for _, slot := range sortedKeys(live.Integrations) {
 			if _, err := tx.ExecContext(ctx, `
-				UPDATE app_integration_approvals SET covers_since = earlier.since
-				FROM (SELECT integration_id AS integration, `+approvalStart+` AS since FROM app_integration_approvals
+				UPDATE app_integration_approvals SET covers_since = min(earlier.since, `+approvalStart+`),
+					mail_approval = min(earlier.number, mail_approval)
+				FROM (SELECT integration_id AS integration, `+approvalStart+` AS since, mail_approval AS number FROM app_integration_approvals
 					WHERE app_id = ?1 AND slot = ?2 AND contract_hash = ?3 AND status = 'approved') AS earlier
 				WHERE app_id = ?1 AND slot = ?4 AND contract_hash = ?5 AND kind = ?6 AND status = 'approved'
 					AND integration_id = earlier.integration
-					AND earlier.since < `+approvalStart,
+					AND (earlier.since < `+approvalStart+` OR earlier.number < mail_approval)`,
 				appID, before, was.Hash(), slot, live.contract(slot).Hash(), KindMessages); err != nil {
 				return err
 			}
@@ -167,6 +182,13 @@ func (s *Service) WriteMessage(ctx context.Context, w inbound.Write) (inbound.Re
 					return err
 				}
 				if b.IntegrationID != w.IntegrationID || b.Kind != KindMessages {
+					return ErrIntegrationUnapproved
+				}
+				target, err := messageTarget(ctx, tx, w.AppID, w.Slot, b)
+				if err != nil {
+					return err
+				}
+				if !target.Gets(w.Message) {
 					return ErrIntegrationUnapproved
 				}
 				binding = b

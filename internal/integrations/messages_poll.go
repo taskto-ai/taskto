@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"slices"
 	"time"
 
 	"taskto.ai/taskto/internal/egress"
@@ -34,40 +33,48 @@ type mailboxPoll interface {
 
 func (s *imapPollSession) info() imapMailbox { return s.mailbox }
 
-func readingStart(targets []inbound.Target, mailboxSince time.Time) (time.Time, error) {
+type mailReading struct {
+	start      time.Time
+	everything bool
+	dated      bool
+}
+
+func readingOf(targets []inbound.Target, mailboxSince time.Time, caughtUp int64) (mailReading, error) {
 	if len(targets) == 0 {
-		return time.Time{}, errMessageTargetLost
+		return mailReading{}, errMessageTargetLost
 	}
-	first := targets[0].ApprovedSince
-	for _, target := range targets[1:] {
-		if target.ApprovedSince.Before(first) {
-			first = target.ApprovedSince
+	r := mailReading{start: targets[0].ApprovedSince}
+	for _, target := range targets {
+		if target.ApprovedSince.Before(r.start) {
+			r.start = target.ApprovedSince
+		}
+		if target.CoveredBy(caughtUp) {
+			r.everything = true
+		} else {
+			r.dated = true
 		}
 	}
-	if first.IsZero() {
-		return time.Time{}, errCursorInvalid
+	if r.start.IsZero() {
+		return mailReading{}, errCursorInvalid
 	}
-	if mailboxSince.After(first) {
-		return mailboxSince, nil
+	if mailboxSince.After(r.start) {
+		r.start = mailboxSince
 	}
-	return first, nil
+	return r, nil
 }
 
-func later(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
-	}
-	return b
+func (r mailReading) wants(arrived time.Time) bool {
+	return r.everything || !arrived.Before(r.start.Truncate(time.Second))
 }
 
-func approvedAfter(targets []inbound.Target, at time.Time) bool {
-	return slices.ContainsFunc(targets, func(t inbound.Target) bool { return t.ApprovedSince.After(at) })
+func (r mailReading) replacedBy(now mailReading, messages int) bool {
+	return !now.start.Equal(r.start) || now.everything != r.everything || !r.dated && now.dated && messages > 0
 }
 
-func (c imapCursor) searchSince(start time.Time) (time.Time, error) {
+func (c imapCursor) searchSince(reading mailReading) (time.Time, error) {
 	var since time.Time
-	if start.After(c.CaughtUpAt) {
-		since = start.UTC().AddDate(0, 0, -1)
+	if !reading.everything {
+		since = reading.start.UTC().AddDate(0, 0, -1)
 	}
 	if c.RescanSince == "" {
 		return since, nil
@@ -106,11 +113,13 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	if err != nil {
 		return err
 	}
-	start, err := readingStart(available, snapshot.Since)
-	if err != nil {
-		return err
-	}
 	opened := s.now()
+	if snapshot.Since.After(opened) {
+		if err := s.store.correctMailboxSince(ctx, integration, snapshot.Since, opened); err != nil {
+			return err
+		}
+		snapshot.Since = opened
+	}
 	box, err := open(ctx, snapshot.Credentials)
 	if err != nil {
 		return err
@@ -124,23 +133,26 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	if snapshot.Cursor != nil {
 		cursor = *snapshot.Cursor
 		if cursor.UIDValidity != info.UIDValidity {
-			cursor.UIDValidity, cursor.NextUID, cursor.CaughtUpAt = info.UIDValidity, 1, time.Time{}
+			cursor.UIDValidity, cursor.NextUID, cursor.CaughtUp = info.UIDValidity, 1, 0
 			cursor.RescanSince = s.now().UTC().Add(-24 * time.Hour).Format("2006-01-02")
 		}
 	}
-	caughtUpAt := cursor.CaughtUpAt
-	dated := approvedAfter(available, caughtUpAt)
+	caughtUp := cursor.CaughtUp
+	reading, err := readingOf(available, snapshot.Since, caughtUp)
+	if err != nil {
+		return err
+	}
 	commit := func(expected *imapCursor, next imapCursor, messages []inbound.Message) error {
 		err := s.store.tx(ctx, func(tx *sql.Tx) error {
 			current, err := checked.MessageTargetsTx(ctx, tx, workspace, integration)
 			if err != nil {
 				return err
 			}
-			now, err := readingStart(current, snapshot.Since)
+			now, err := readingOf(current, snapshot.Since, caughtUp)
 			if err != nil {
 				return err
 			}
-			if !now.Equal(start) || !dated && len(messages) > 0 && approvedAfter(current, caughtUpAt) {
+			if reading.replacedBy(now, len(messages)) {
 				return errMessageTargetLost
 			}
 			if err := s.store.saveIMAPCursorTx(ctx, tx, workspace, integration, snapshot.Revision, expected, next); err != nil {
@@ -153,6 +165,13 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 				return err
 			}
 			if len(messages) > 0 {
+				var newest int64
+				if err := tx.QueryRowContext(ctx, `SELECT mail_approvals FROM integrations WHERE id = ?`, integration).Scan(&newest); err != nil {
+					return err
+				}
+				for i := range messages {
+					messages[i].CoveredApproval, messages[i].NewestApproval = caughtUp, newest
+				}
 				if err := s.store.recordMessagesTx(ctx, tx, integration, messages, SourcePoll, s.store.now()); err != nil {
 					return err
 				}
@@ -167,7 +186,7 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 		}
 		return err
 	}
-	since, err := cursor.searchSince(start)
+	since, err := cursor.searchSince(reading)
 	if err != nil {
 		return err
 	}
@@ -175,7 +194,7 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	if err != nil {
 		return err
 	}
-	read := s.readFound(box, found, dated, start.Truncate(time.Second), caughtUpAt)
+	read := s.readFound(box, found, reading)
 	if read.err != nil && read.next <= cursor.NextUID {
 		if ctx.Err() == nil {
 			slog.WarnContext(ctx, "imap poll can't get past a message", "integration", integration, "uidvalidity", info.UIDValidity, "uid", read.next)
@@ -187,7 +206,7 @@ func (s *Service) pollMailboxWith(ctx context.Context, workspace, integration in
 	}
 	cursor.NextUID = read.next
 	if read.next >= info.UIDNext {
-		cursor.RescanSince, cursor.CaughtUpAt = "", opened
+		cursor.RescanSince, cursor.CaughtUp = "", snapshot.Approvals
 	}
 	if err := commit(snapshot.Cursor, cursor, read.messages); err != nil {
 		return err
@@ -208,7 +227,7 @@ type mailboxRead struct {
 	err      error
 }
 
-func (s *Service) readFound(box mailboxPoll, found imapDiscovery, dated bool, first, caughtUpAt time.Time) mailboxRead {
+func (s *Service) readFound(box mailboxPoll, found imapDiscovery, reading mailReading) mailboxRead {
 	read := mailboxRead{next: found.Next}
 	stopped := func(uid uint32, err error) mailboxRead {
 		read.next, read.err = uid, err
@@ -218,7 +237,7 @@ func (s *Service) readFound(box mailboxPoll, found imapDiscovery, dated bool, fi
 	for rest := found.UIDs; len(rest) > 0; {
 		part := rest
 		arrived := map[uint32]time.Time{}
-		if dated {
+		if reading.dated {
 			part = rest[:min(batch, len(rest))]
 			batch = min(2*batch, imapDateBatch)
 			var err error
@@ -229,7 +248,7 @@ func (s *Service) readFound(box mailboxPoll, found imapDiscovery, dated bool, fi
 		rest = rest[len(part):]
 		for _, uid := range part {
 			at, ok := arrived[uid]
-			if dated && (!ok || later(at, caughtUpAt).Before(first)) {
+			if reading.dated && (!ok || !reading.wants(at)) {
 				continue
 			}
 			if len(read.messages)+len(read.rejected) == maxIMAPPollMessages {
@@ -247,7 +266,7 @@ func (s *Service) readFound(box mailboxPoll, found imapDiscovery, dated bool, fi
 			if err != nil {
 				return stopped(uid, err)
 			}
-			msg.ArrivedAt = later(at, caughtUpAt)
+			msg.ArrivedAt = at
 			read.messages = append(read.messages, msg)
 		}
 	}

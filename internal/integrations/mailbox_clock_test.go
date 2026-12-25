@@ -337,7 +337,6 @@ func TestMailWhileAnotherApprovedVersionIsLiveAgainArrives(t *testing.T) {
 	m := newMailRig(t)
 	app := m.live("Inbox", ago(6*time.Hour))
 	m.poll()
-	m.polledAt(ago(5 * time.Hour))
 	m.change(app, `,{"name":"body","type":"string"}`, `,"body":{"from":"body"}`)
 	m.approve(app)
 	m.publish(app)
