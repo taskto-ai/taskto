@@ -126,12 +126,17 @@ as paused. The server can't change it.
 |---|---|
 | A new turn, job, sign-in or terminal | refused |
 | The agent's browser | not started; one that is open goes on |
-| Shared folders | no listing, no new read or upload; one that began is finished |
+| Shared folders | no listing, no new read or upload; one that began is finished (a read, while its parts come less than 5 minutes apart) |
+| The home connection | no new connection; one that is open goes on |
 | What runs already | goes on, and can be watched, answered and stopped |
 
 A request to start something that already runs finds it, paused or not, so a lost reply never leaves work
 that nobody follows. The server answers a person or an agent with `node_paused`; a turn fails and says
 that the computer is paused, and a job is marked as failed.
+
+The server copies a turn's documents into the conversation's working folder before it asks for the turn, so
+a turn that is refused can still have updated that folder. The node doesn't refuse those copies, because the
+same request removes the documents of a space the person can no longer read, which a pause must not hold up.
 
 A command an agent runs has the person's uid, so it can edit `node.json`,
 as it can today ([what is weaker](paired-computers-user-mode.md#what-is-weaker-than-the-protected-install)).
@@ -389,7 +394,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A sign-in code is single use and bound | replayed, expired and with another verifier: each refused |
 | The app is told no content | `TestAReportHoldsKindsNamesAndTimesOnly`, `TestOtherOutputIsNotAReport` |
 | The app shows what runs now, and nothing once the client ended | `TestTheAppIsToldOnlyWhatChanged`, `TestANewSessionReplacesWhatTheOneBeforeItReported`, `TestWhatTheClientRunsIsShownWhileItRuns` |
-| Pause refuses new work and ends none | `TestAPausedComputerStartsNoTurnAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoJobAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoSignIn`, `TestAPausedComputerOpensNoTerminalAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoBrowserAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoFileWorkAndFinishesWhatBegan` |
+| Pause refuses new work and ends none | `TestAPausedComputerStartsNoTurnAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoJobAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoSignIn`, `TestAPausedComputerOpensNoTerminalAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoBrowserAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoFileWorkAndFinishesWhatBegan`, `TestAnUploadThatBeganBeforeThePauseOutlivesALostLink`, `TestAPausedComputerOpensNoHomeConnectionAndKeepsTheOneThatIsOpen` |
+| The node that is served reads the pause for each kind of work | `TestTheServedNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused`, `TestTheNodeTheCommandBuildsFollowsThePause`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
 | Settings that can't be read are paused | `TestSettingsThatCannotBeReadPauseTheComputer` |
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
 | Local services are exact | the next port, a rebinding name and the node's own ports are refused |

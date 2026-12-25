@@ -92,6 +92,7 @@ type handler struct {
 	source  Source
 	pin     cliowner.Account
 	uploads *Uploads
+	reads   *begunReads
 	paused  func() bool
 }
 
@@ -103,7 +104,7 @@ func NewNodeHandler(source Source, pin cliowner.Account, opts ...Option) (http.H
 	if source == nil || !pin.Valid() {
 		return nil, errors.New("shared folders need a source and the paired account")
 	}
-	h := &handler{source: source, pin: cliowner.Account{User: pin.User, Identity: pin.Identity}, uploads: NewUploads()}
+	h := &handler{source: source, pin: cliowner.Account{User: pin.User, Identity: pin.Identity}, uploads: NewUploads(), reads: newBegunReads()}
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -111,7 +112,7 @@ func NewNodeHandler(source Source, pin cliowner.Account, opts ...Option) (http.H
 	mux.HandleFunc("GET /folders/users/{user}", h.paired(h.list))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/list", h.paired(h.starting(h.in(h.entries))))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/read", h.paired(h.in(h.read)))
-	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads", h.paired(h.starting(h.in(h.uploadStart))))
+	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads", h.paired(h.in(h.uploadStart)))
 	mux.HandleFunc("PUT /folders/users/{user}/{folder}/uploads/{upload}", h.paired(h.in(h.uploadAppend)))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads/{upload}/finish", h.paired(h.in(h.uploadFinish)))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads/{upload}/commit", h.paired(h.in(h.uploadCommit)))
@@ -240,7 +241,7 @@ func (h *handler) entries(w http.ResponseWriter, r *http.Request, root *os.Root,
 	writeJSON(w, out)
 }
 
-func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, _ Folder) {
+func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, f Folder) {
 	var req ReadRequest
 	if !decode(w, r, &req) {
 		return
@@ -250,7 +251,7 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, _ 
 		refuse(w, err)
 		return
 	}
-	if req.Offset == 0 && h.held() {
+	if h.held() && !h.reads.continues(f.ID, rel, req.Offset) {
 		refuse(w, ErrPaused)
 		return
 	}
@@ -260,6 +261,7 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, _ 
 		return
 	}
 	defer func() { _ = chunk.Close() }()
+	h.reads.served(f.ID, rel)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set(SizeHeader, strconv.FormatInt(chunk.Size, 10))
@@ -271,6 +273,10 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, _ 
 func (h *handler) uploadStart(w http.ResponseWriter, r *http.Request, root *os.Root, f Folder) {
 	var spec UploadSpec
 	if !decode(w, r, &spec) {
+		return
+	}
+	if h.held() && !h.uploads.began(root, f, spec) {
+		refuse(w, ErrPaused)
 		return
 	}
 	state, err := h.uploads.Start(root, f.Write, f.ID, spec)

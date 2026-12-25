@@ -154,7 +154,9 @@ func (d *desktop) refresh() {
 
 func (d *desktop) togglePause() {
 	if doing := d.client.doing(); doing != nil {
-		_ = d.panel.SetPaused(!doing.Paused)
+		if d.panel.SetPaused(!doing.Paused) != nil {
+			d.showPanel()
+		}
 	}
 }
 

@@ -5,8 +5,12 @@ package main
 import (
 	"bytes"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/nodes"
 )
 
@@ -40,6 +44,39 @@ func TestThePauseCommandTakesNothingElse(t *testing.T) {
 	for _, args := range [][]string{nil, {"stop"}, {"pause", "now"}, {"resume", "--force"}} {
 		if runNodePause(args, &bytes.Buffer{}, open) == nil {
 			t.Errorf("%q was accepted", args)
+		}
+	}
+}
+
+func TestTheNodeTheCommandBuildsFollowsThePause(t *testing.T) {
+	state := heldState(t, cliStateFixture(t, ""))
+	opts, err := withNodeCLI(nodes.NodeOptions{WorkDir: t.TempDir()}, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := cliowner.Account{User: 7, Identity: strings.Repeat("0a1b2c3d", 4)}
+	cli, err := opts.CLI(account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cli.Close()
+	for _, paused := range []bool{true, false} {
+		if err := nodes.SetNodePaused(state, paused); err != nil {
+			t.Fatal(err)
+		}
+		if opts.Paused() != paused {
+			t.Errorf("the node's switch is not %v", paused)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/logins", strings.NewReader(`{"user":7,"cli":"claude","slot":"nope!"}`))
+		if paused {
+			req = httptest.NewRequest(http.MethodPost, "/logins", strings.NewReader(`{"user":7,"cli":"claude","slot":""}`))
+		}
+		req.Header.Set(nodes.IdentityHeader, account.Identity)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		cli.Handler.ServeHTTP(rec, req)
+		if refused := strings.Contains(rec.Body.String(), `"code":"paused"`); refused != paused {
+			t.Errorf("a sign-in with paused %v: %d %s", paused, rec.Code, rec.Body)
 		}
 	}
 }

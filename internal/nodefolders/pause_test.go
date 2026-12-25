@@ -4,6 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -25,8 +29,23 @@ func TestAPausedComputerStartsNoFileWorkAndFinishesWhatBegan(t *testing.T) {
 	if _, err := upload(r, readWriteID, "b.txt", []byte("new"), false); !errors.Is(err, nodefolders.ErrPaused) {
 		t.Errorf("an upload: %v", err)
 	}
+	if _, err := r.client.Read(ctx, readWriteID, "a.txt", 1, 3); !errors.Is(err, nodefolders.ErrPaused) {
+		t.Errorf("a read that skips the first byte: %v", err)
+	}
+	paused.Store(false)
+	if _, err := r.client.Read(ctx, readWriteID, "a.txt", 0, 3); err != nil {
+		t.Fatal(err)
+	}
+	r.write(r.shared, "other.txt", "hello")
+	paused.Store(true)
 	if part, err := r.client.Read(ctx, readWriteID, "a.txt", 3, 2); err != nil || string(part.Data) != "lo" {
 		t.Errorf("the rest of a read: %q %v", part.Data, err)
+	}
+	if _, err := r.client.Read(ctx, readWriteID, "a.txt", 0, 3); !errors.Is(err, nodefolders.ErrPaused) {
+		t.Errorf("the same file from its start: %v", err)
+	}
+	if _, err := r.client.Read(ctx, readWriteID, "other.txt", 3, 2); !errors.Is(err, nodefolders.ErrPaused) {
+		t.Errorf("another file: %v", err)
 	}
 	paused.Store(false)
 	pausing := &pausingReader{data: bytes.NewReader([]byte("new")), pause: func() { paused.Store(true) }}
@@ -51,4 +70,57 @@ func (p *pausingReader) ReadAt(b []byte, at int64) (int, error) {
 		p.pause()
 	}
 	return p.data.ReadAt(b, at)
+}
+
+type losing struct {
+	direct
+	step  string
+	after bool
+	lost  func()
+	once  atomic.Bool
+}
+
+func (l *losing) RoundTrip(req *http.Request) (*http.Response, error) {
+	drops := req.Method == http.MethodPut
+	if l.step != "" {
+		drops = strings.HasSuffix(req.URL.Path, l.step)
+	}
+	if !drops || !l.once.CompareAndSwap(false, true) {
+		return l.direct.RoundTrip(req)
+	}
+	if l.after {
+		if _, err := l.direct.RoundTrip(req); err != nil {
+			return nil, err
+		}
+	}
+	l.lost()
+	return nil, errors.New("the link dropped")
+}
+
+func TestAnUploadThatBeganBeforeThePauseOutlivesALostLink(t *testing.T) {
+	for name, tc := range map[string]struct {
+		step  string
+		after bool
+	}{
+		"a part that never arrived":       {},
+		"a part whose answer was lost":    {after: true},
+		"the last step, its answer lost":  {step: "/commit", after: true},
+		"the last step, it never arrived": {step: "/commit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var paused atomic.Bool
+			r := newRig(t, nodefolders.WithPause(paused.Load))
+			link := &losing{direct: direct{h: r.h, identity: identity}, step: tc.step, after: tc.after, lost: func() { paused.Store(true) }}
+			client := nodefolders.NewClient(&http.Client{Transport: link}, user)
+			if _, err := client.Upload(context.Background(), readWriteID, "b.txt", false, bytes.NewReader([]byte("new")), 3); err != nil || !paused.Load() {
+				t.Fatalf("paused %v: %v", paused.Load(), err)
+			}
+			if data, err := os.ReadFile(filepath.Join(r.shared, "b.txt")); err != nil || string(data) != "new" {
+				t.Fatalf("%q %v", data, err)
+			}
+			if _, err := upload(r, readWriteID, "c.txt", []byte("more"), false); !errors.Is(err, nodefolders.ErrPaused) {
+				t.Fatalf("another upload: %v", err)
+			}
+		})
+	}
 }
