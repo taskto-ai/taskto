@@ -21,6 +21,10 @@ func (p *pollTargets) MessageTargets(context.Context, int64, int64) ([]inbound.T
 	}
 	return nil, nil
 }
+func (p *pollTargets) StartFutureApprovalsTx(context.Context, *sql.Tx, int64, []inbound.Target, time.Time) error {
+	return nil
+}
+
 func (p *pollTargets) MessageTargetsTx(ctx context.Context, _ *sql.Tx, w, i int64) ([]inbound.Target, error) {
 	return p.MessageTargets(ctx, w, i)
 }
