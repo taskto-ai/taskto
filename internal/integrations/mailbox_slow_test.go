@@ -100,7 +100,7 @@ func TestABacklogOnASlowMailServerIsReadOverAFewPolls(t *testing.T) {
 type waitingMailbox struct {
 	mailboxPoll
 	stuck uint32
-	ended <-chan time.Time
+	ended <-chan struct{}
 }
 
 func (b waitingMailbox) fetch(uid uint32, now time.Time) (inbound.Message, error) {
@@ -117,8 +117,11 @@ func TestTheTimeLimitOfAPollLeavesTimeToSaveWhatWasRead(t *testing.T) {
 	m.arrive("INBOX", "too late", ago(time.Minute))
 	m.client.timeout = 3 * time.Second
 	err := m.svc.pollMailboxWith(t.Context(), m.ws, m.in.ID, func(ctx context.Context, c Credentials) (mailboxPoll, error) {
-		box, err := m.open(ctx, c)
-		return waitingMailbox{mailboxPoll: box, stuck: 2, ended: time.After(m.client.timeout)}, err
+		box, err := m.client.openPoll(ctx, m.host, m.port, c.Settings["username"], c.Extra["password"].Reveal(), c.Settings["folder"])
+		if err != nil {
+			return nil, err
+		}
+		return waitingMailbox{mailboxPoll: box, stuck: 2, ended: box.client.Closed()}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
