@@ -113,6 +113,7 @@
           "cut_one": "Text in {field} longer than {count} character is cut.",
           "cut_other": "Text in {field} longer than {count} characters is cut.",
           "readers": "Messages are visible to people who may read all records of this app.",
+          "sharedMailbox": "On an email mailbox that another app already reads, mail read before this app is published is not delivered to this app, even if it arrived after the approval. Publish right after approving to avoid that.",
           "receiveWhen": "For event {event}, only when {rule}.",
           "replyIntro": "Replies the app may send:",
           "replyLimits": "Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from, and WhatsApp delivers them only within 24 hours of the customer’s last message. On an integration that also has a WhatsApp number, WhatsApp is the channel for any app whose channel field accepts text; to reply on Instagram too, the app’s channel field must be a choice that lists both channels, and the integration needs its own Instagram access token.",

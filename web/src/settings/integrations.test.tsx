@@ -2,9 +2,10 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { Integration, IntegrationRegistry, Me, Space, Workspace } from '../api'
+import { setPreferences } from '../i18n'
 import { type Call, fakeFetch } from '../test/fakes'
 import { chooseFromMenu } from '../test/ui'
 import { SettingsPage } from './SettingsPage'
@@ -775,6 +776,15 @@ test('mailbox setup explains which mail an app gets and reports a remote check',
   expect(
     within(form).getByText(/published app gets the mail that arrives from its approval on.*older mail is not imported/),
   ).toBeTruthy()
+  const late = {
+    en: /another app already reads this mailbox, mail read before the new app is published is not delivered to the new app/,
+    'pt-BR':
+      /outro app já lê esta caixa de e-mail, os e-mails lidos antes da publicação do novo app não são entregues a ele/,
+  }
+  expect(within(form).getByText(late.en)).toBeTruthy()
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  expect(within(form).getByText(late['pt-BR'])).toBeTruthy()
+  await act(() => setPreferences({ user: null }))
   expect((within(form).getByLabelText('Port') as HTMLSelectElement).value).toBe('993')
   expect((within(form).getByLabelText('Folder') as HTMLInputElement).value).toBe('INBOX')
   expect((within(form).getByLabelText('Username') as HTMLInputElement).maxLength).toBe(320)
