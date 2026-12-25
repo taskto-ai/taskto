@@ -126,7 +126,8 @@ async function newDocumentWithEditorHeld({ page, context }) {
   const visualArrived = async () => {
     const arrived = page.waitForEvent('requestfinished', (r) => /\/VisualEditor-[^/]+\.js$/.test(r.url()))
     visual.release()
-    await arrived
+    const code = (await arrived).url()
+    await page.evaluate((url) => import(url).then(() => new Promise(requestAnimationFrame)), code)
   }
   return { form, text, saved, visual, visualArrived }
 }
@@ -143,6 +144,20 @@ scenario(
     await page.keyboard.type(' words, typed at once.')
     assert.equal(await text.inputValue(), 'My first words, typed at once.')
     assert.equal(await saved(), 'My first words, typed at once.')
+  },
+  { contextOptions: { serviceWorkers: 'block' } },
+)
+
+scenario(
+  'text selected in a new document before the visual editor arrives is what the next words replace',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    const { saved, visualArrived } = await newDocumentWithEditorHeld(s)
+    await page.keyboard.press('ControlOrMeta+A')
+    await visualArrived()
+    await page.keyboard.type('Written over')
+    assert.equal(await saved(), 'Written over')
   },
   { contextOptions: { serviceWorkers: 'block' } },
 )

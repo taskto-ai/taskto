@@ -192,6 +192,12 @@ export function Editor({
   textNow.current = text
   const measured = useRef(false)
   const area = useRef<HTMLTextAreaElement>(null)
+  const firstSelection = useRef<readonly [number, number] | null>(null)
+  const focusTextOnMount = useRef(!binary && view === 'write')
+  useLayoutEffect(() => {
+    if (focusTextOnMount.current) area.current?.focus()
+    if (area.current) firstSelection.current = [area.current.selectionStart, area.current.selectionEnd]
+  }, [])
   useLayoutEffect(() => {
     if (!form.current || typeof ResizeObserver === 'undefined') return
     let live = true
@@ -199,7 +205,9 @@ export function Editor({
     const openVisual = () => {
       const focus = document.activeElement
       const elsewhere = focus !== area.current && form.current?.contains(focus)
-      if (!live || elsewhere || textNow.current !== opened) return
+      const [from, to] = firstSelection.current ?? []
+      const selected = area.current && (area.current.selectionStart !== from || area.current.selectionEnd !== to)
+      if (!live || elsewhere || selected || textNow.current !== opened) return
       flushSync(() => setTab((now) => (now === 'write' ? 'visual' : now)))
     }
     const observer = new ResizeObserver(([entry]) => {
@@ -218,11 +226,6 @@ export function Editor({
       observer.disconnect()
     }
   }, [binary])
-
-  const focusTextOnMount = useRef(!binary && view === 'write')
-  useLayoutEffect(() => {
-    if (focusTextOnMount.current) area.current?.focus()
-  }, [])
 
   const cursor = useRef<[number, number]>([0, 0])
   const backToText = useRef(false)
