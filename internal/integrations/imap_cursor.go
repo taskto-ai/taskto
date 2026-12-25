@@ -71,8 +71,18 @@ func (s *Store) optionalStamp(t time.Time) sql.NullString {
 }
 
 func (s *Store) correctMailboxSince(ctx context.Context, integration int64, recorded, corrected time.Time) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE integrations SET mailbox_since = ? WHERE id = ? AND mailbox_since = ?`, s.stamp(corrected), integration, s.stamp(recorded))
-	return err
+	result, err := s.db.ExecContext(ctx, `UPDATE integrations SET mailbox_since = ? WHERE id = ? AND mailbox_since = ?`, s.stamp(corrected), integration, s.stamp(recorded))
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errCursorStale
+	}
+	return nil
 }
 
 func (s *Store) saveIMAPCursor(ctx context.Context, workspace, integration, revision int64, expected *imapCursor, next imapCursor) error {

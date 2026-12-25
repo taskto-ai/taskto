@@ -283,8 +283,8 @@ func TestACorrectionLeavesAMailboxChangedMeanwhile(t *testing.T) {
 	clock := m.clock()
 	m.folder("Support")
 	m.set(map[string]any{"settings": mailSettings("Support")})
-	if err := m.store.correctMailboxSince(t.Context(), m.in.ID, clock.at.Add(time.Hour), clock.at.Add(-time.Hour)); err != nil {
-		t.Fatal(err)
+	if err := m.store.correctMailboxSince(t.Context(), m.in.ID, clock.at.Add(time.Hour), clock.at.Add(-time.Hour)); !errors.Is(err, errCursorStale) {
+		t.Fatalf("a correction of another change: %v", err)
 	}
 	if since := m.mailboxSince(); !since.Equal(clock.at) {
 		t.Fatalf("the mailbox starts at %v, want %v", since, clock.at)
@@ -311,4 +311,27 @@ func TestAnAppBackWhileAPollReadsMissesNoOldDatedMail(t *testing.T) {
 	m.poll()
 	m.holds(first, "moved in")
 	m.holds(second)
+}
+
+func TestAMailboxCorrectedWhileAPollStartsLosesNoMail(t *testing.T) {
+	m := newMailRig(t)
+	clock := m.clock()
+	m.folder("Support")
+	app := m.live("Inbox", clock.at.Add(-time.Hour))
+	clock.forward(72 * time.Hour)
+	m.set(map[string]any{"settings": mailSettings("Support")})
+	corrected := clock.forward(-71 * time.Hour)
+	m.svc.now = func() time.Time {
+		m.svc.now = clock.now
+		if err := m.store.correctMailboxSince(t.Context(), m.in.ID, m.mailboxSince(), corrected); err != nil {
+			t.Fatal(err)
+		}
+		m.arrive("Support", "after the correction", clock.forward(time.Second))
+		return clock.forward(time.Second)
+	}
+	if err := m.svc.pollMailboxWith(t.Context(), m.ws, m.in.ID, m.open); !errors.Is(err, errCursorStale) {
+		t.Fatalf("poll across a correction: %v", err)
+	}
+	m.poll()
+	m.holds(app, "after the correction")
 }
