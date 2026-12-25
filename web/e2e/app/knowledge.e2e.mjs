@@ -107,10 +107,10 @@ async function newDocumentWithEditorHeld({ page, context }) {
   await page.getByRole('button', { name: 'New document', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('notes/plan.md')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await doc.held
+  await doc.waitForHeld()
   assert.equal(await page.getByLabel('Edit the document').count(), 0, 'no editor before the document has arrived')
   doc.release()
-  await visual.held
+  await visual.waitForHeld()
   const form = page.getByLabel('Edit the document')
   const text = form.getByLabel('Text')
   await text.waitFor()
@@ -158,6 +158,23 @@ scenario(
     await visualArrived()
     await page.keyboard.type('Written over')
     assert.equal(await saved(), 'Written over')
+  },
+  { contextOptions: { serviceWorkers: 'block' } },
+)
+
+scenario(
+  'words typed and undone before the visual editor arrives can still be redone',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    const { text, saved, visualArrived } = await newDocumentWithEditorHeld(s)
+    const before = await text.evaluate((el) => [el.value, el.selectionStart, el.selectionEnd])
+    await page.keyboard.type('x')
+    await page.keyboard.press('ControlOrMeta+Z')
+    assert.deepEqual(await text.evaluate((el) => [el.value, el.selectionStart, el.selectionEnd]), before)
+    await visualArrived()
+    await page.keyboard.press('ControlOrMeta+Shift+Z')
+    assert.equal(await saved(), 'x# plan\n')
   },
   { contextOptions: { serviceWorkers: 'block' } },
 )

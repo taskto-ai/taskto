@@ -186,7 +186,21 @@ export async function holdReply(page, method, matches) {
     await released.promise
     await route.continue()
   })
-  return { held: held.promise, release: released.resolve }
+  const waitForHeld = async () => {
+    const giveUp = setTimeout(
+      () => held.reject(new Error(`no ${method} request matching ${matches} in 15 seconds`)),
+      15_000,
+    )
+    try {
+      await held.promise
+    } catch (err) {
+      released.resolve()
+      throw err
+    } finally {
+      clearTimeout(giveUp)
+    }
+  }
+  return { waitForHeld, release: released.resolve }
 }
 
 export async function installExpenseTracker({ page, context }) {

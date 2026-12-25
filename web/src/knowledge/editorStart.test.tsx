@@ -71,9 +71,10 @@ test('text typed while the visual editor is still loading is kept, in the same f
 
 test('once loaded, the visual editor takes the place of the text field with nothing in between', async () => {
   gate.open()
-  await act(async () => {
-    await import('./VisualEditor')
-  })
+  open()
+  await screen.findByLabelText('Visual surface')
+  cleanup()
+
   open()
   expect(screen.getByLabelText('Visual surface').textContent).toBe('# plan\n')
   expect(screen.queryByLabelText('Text')).toBeNull()

@@ -192,6 +192,7 @@ export function Editor({
   textNow.current = text
   const measured = useRef(false)
   const area = useRef<HTMLTextAreaElement>(null)
+  const typed = useRef(false)
   const firstSelection = useRef<readonly [number, number] | null>(null)
   const focusTextOnMount = useRef(!binary && view === 'write')
   useLayoutEffect(() => {
@@ -207,7 +208,7 @@ export function Editor({
       const elsewhere = focus !== area.current && form.current?.contains(focus)
       const [from, to] = firstSelection.current ?? []
       const selected = area.current && (area.current.selectionStart !== from || area.current.selectionEnd !== to)
-      if (!live || elsewhere || selected || textNow.current !== opened) return
+      if (!live || elsewhere || selected || typed.current || textNow.current !== opened) return
       flushSync(() => setTab((now) => (now === 'write' ? 'visual' : now)))
     }
     const observer = new ResizeObserver(([entry]) => {
@@ -385,7 +386,10 @@ export function Editor({
                 aria-label={t('knowledge.editor.text')}
                 value={text}
                 rows={18}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  typed.current = true
+                  setText(e.target.value)
+                }}
                 onKeyDown={(e) => {
                   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
                   const tool = e.key.toLowerCase() === 'b' ? 'bold' : e.key.toLowerCase() === 'i' ? 'italic' : null

@@ -747,7 +747,7 @@ for (const [width, height] of [
       const reply = await holdReply(page, 'POST', (url) => url.pathname === '/api/workspaces/1/desks')
       await dialog.getByRole('button', { name: 'Create' }).click()
       await list.waitFor({ state: 'detached' })
-      await reply.held
+      await reply.waitForHeld()
       assert.equal(await dialog.isVisible(), true, 'the dialog stays until the server has made the desktop')
       reply.release()
       await dialog.waitFor({ state: 'detached' })
