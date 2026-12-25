@@ -219,8 +219,19 @@ are audited.
 ### What the node does today
 
 Folders, CLI sign-ins, the browser, jobs and terminals move into the panel with no change of rule.
-The Windows node reads only `updates` through `taskto node settings`; it must first read the other
-settings the panel shows.
+
+**The app reads no printed sentence** (*built*). It asks `taskto node` with
+[`--json`](paired-computers.md#answers-for-a-program), and an answer with a missing, unknown, repeated or
+malformed field is refused whole, as `reply_invalid`. What the client writes on its standard error is shown as it
+is; the app's own errors are one code word each, which the panel turns into a sentence: `paired`,
+`offer_changed`, `phrase_missing` (the computer is paired and the client runs, but its phrase could not be read),
+`link_invalid`, `server_invalid`, `code_invalid`, `reply_invalid`, `client_failed`, `not_saved` and
+`window_failed`.
+
+**Settings** (*built*) are what `taskto node settings show --json` lists, so the panel shows only those the node
+on that system reads. An empty value is a setting nobody set, and setting an empty value clears it. On Windows they
+are `browser.chrome`, `browser.allow_lan`, `cli.tunnel_grace`, `cli.keep_awake` and `updates`: that node has
+no working folder to choose, never allows everything, takes no uploads and has no home connection.
 
 ### Local MCP servers
 
@@ -306,7 +317,7 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 | # | Title | Depends on |
 |---|---|---|
 | 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
-| 2 | Node: pause and running work (*built*), checks before work, moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
+| 2 | Node: pause and running work (*built*), checks before work, moving from the service, machine-readable pairing and checks (*built*), the Windows settings (*built*) | 1 |
 | 3 | App: tray and This computer (the pause button and the list of running work are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
@@ -360,8 +371,7 @@ outside links pressed with VoiceOver; pairing and a turn from the app on Windows
 system opening `taskto://` links, which needs a package; single sign-on, uploads, downloads, live updates,
 the microphone and notifications; Windows on ARM (it compiles).
 
-**Known gaps:** the panel is plain HTML in English and reads the client's printed text for the check phrase
-and the checks. A paired computer that gets another link is told only when pairing fails.
+**Known gaps:** the panel is plain HTML in English. A paired computer that gets another link is told only when pairing fails.
 
 Build it beside `bin/taskto` from `make build`, in `desktop/`. The `production` tag leaves out the toolkit's
 developer tools and its development server, which an environment variable could otherwise point the panel at:
@@ -390,6 +400,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | Stopping the client never waits for the app's own menu | `TestAStopNeverWaitsForTheOneItTells` |
 | The client ends with the app | `TestTheNodeEndsWithTheAppThatStartedIt`, `TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce` |
 | The person accepts the pairing they were shown | `TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin` |
+| The app reads only the answers it knows, and shows the client's own words as they are | `TestEveryReplyHoldsOnlyTheFieldsOfItsList`, `TestAnythingElseIsRefused`, `TestAnAnswerThePanelDoesNotKnowIsRefused`, `TestTheClientsOwnWordsAreShownAsTheyAre`, `TestTheAppsOwnErrorsAreCodeWords` |
+| The pairing code is never an argument of the app's client, and a pairing with no readable phrase still runs | `TestPairingAnswersAPersonInWordsAndAProgramInJSON`, `TestAPairingWithNoReadablePhraseStillStartsTheClient` |
+| A sign-in state the computer did not see is unknown | `TestASignInStateIsUnknownUnlessItWasSeen`, `TestAStatusThatCannotBeReadIsAnError`, `TestTheComputerSaysWhichAccountsAreSignedIn` |
+| The Windows node reads the settings it lists, and refuses the others | `TestWindowsUserSettingsAreReadWhenTheNodeStarts`, `TestWindowsUserSettingsRefuseWhatTheWindowsNodeDoesNotReadAndWhatIsNotValid` |
 | A link alone changes nothing | open `taskto://pair` and dismiss it; no request is sent |
 | A sign-in code is single use and bound | replayed, expired and with another verifier: each refused |
 | The app is told no content | `TestAReportHoldsKindsNamesAndTimesOnly`, `TestOtherOutputIsNotAReport` |

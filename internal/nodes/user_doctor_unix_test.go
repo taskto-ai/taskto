@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/nodereport"
 )
 
 func newDoctor(t *testing.T, f *serviceFixture, kit serviceKit) userDoctorHost {
@@ -109,11 +111,11 @@ func TestDoctorJSONHasTheChecksAndTheTunnelStatus(t *testing.T) {
 		if err := userDoctorOn(h, "", true, &out); err != nil {
 			t.Fatal(err)
 		}
-		var report userDoctorReport
+		var report nodereport.Doctor
 		if err := json.Unmarshal(out.Bytes(), &report); err != nil || !report.OK || len(report.Checks) != 15 {
 			t.Fatalf("%v %+v", err, report)
 		}
-		if report.Status.State != StatusCurrent || report.Status.Tunnel != TunnelConnected || false {
+		if report.Status.State != string(StatusCurrent) || report.Status.Tunnel != string(TunnelConnected) {
 			t.Fatalf("status: %+v", report.Status)
 		}
 	})

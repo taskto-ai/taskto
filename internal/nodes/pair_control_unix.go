@@ -203,14 +203,14 @@ func exchangePairRequest(conn *net.UnixConn, body []byte) (pairStatus, string, e
 	return status, phrase, nil
 }
 
-func Pair(server, code, name string, out func(string)) error {
+func Pair(server, code, name string, paired func(phrase string)) error {
 	if os.Geteuid() != 0 {
 		return errors.New("pairing needs root: run it with sudo")
 	}
-	return pairAt(pairControlDir, 0, server, code, name, out)
+	return pairAt(pairControlDir, 0, server, code, name, paired)
 }
 
-func pairAt(dir string, owner uint32, server, code, name string, out func(string)) error {
+func pairAt(dir string, owner uint32, server, code, name string, paired func(phrase string)) error {
 	body, err := encodePairRequest(pairRequest{Server: server, Code: code, Name: name})
 	if err != nil {
 		return err
@@ -222,5 +222,5 @@ func pairAt(dir string, owner uint32, server, code, name string, out func(string
 	if err != nil {
 		return errors.New("the node supervisor did not answer")
 	}
-	return reportPair(status, phrase, out)
+	return reportPair(status, phrase, paired)
 }

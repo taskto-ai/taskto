@@ -5,7 +5,6 @@ package nodes
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/nodereport"
 	"taskto.ai/taskto/internal/nodes/update"
 )
 
@@ -54,18 +54,6 @@ type userDoctorResult struct {
 	check  userDoctorCheck
 	status string
 	note   string
-}
-
-type userDoctorStatus struct {
-	State   StatusState `json:"state"`
-	Tunnel  TunnelCode  `json:"tunnel,omitempty"`
-	Written string      `json:"written,omitempty"`
-}
-
-type userDoctorReport struct {
-	OK     bool                  `json:"ok"`
-	Checks []userDoctorCheckJSON `json:"checks"`
-	Status userDoctorStatus      `json:"status"`
 }
 
 const (
@@ -367,26 +355,24 @@ func (h userDoctorHost) results(server string) ([]userDoctorResult, bool) {
 	return results, failed
 }
 
-func (h userDoctorHost) status() userDoctorStatus {
-	found, state := h.tunnel()
-	if state != StatusCurrent && state != StatusStale {
-		return userDoctorStatus{State: state}
+func (h userDoctorHost) status() nodereport.Status { return tunnelReport(h.tunnel()) }
+
+func (r userDoctorResult) report() nodereport.Check {
+	check := nodereport.Check{Code: r.check.id, Result: r.status, What: r.check.what, Note: r.note}
+	if r.status == string(DoctorFailed) {
+		check.Note, check.Fix = "", r.note
 	}
-	return userDoctorStatus{State: state, Tunnel: found.Tunnel, Written: found.Written.UTC().Format(time.RFC3339)}
+	return check
 }
 
 func userDoctorOn(h userDoctorHost, server string, asJSON bool, out io.Writer) error {
 	results, failed := h.results(server)
 	if asJSON {
-		report := userDoctorReport{OK: !failed, Checks: make([]userDoctorCheckJSON, len(results)), Status: h.status()}
+		report := nodereport.Doctor{OK: !failed, Checks: make([]nodereport.Check, len(results)), Status: h.status()}
 		for i, result := range results {
-			report.Checks[i] = userDoctorCheckJSON{Code: result.check.id, Result: result.status}
+			report.Checks[i] = result.report()
 		}
-		data, err := json.Marshal(report)
-		if err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintf(out, "%s\n", data); err != nil {
+		if err := nodereport.Write(out, report); err != nil {
 			return err
 		}
 	} else {
@@ -457,9 +443,4 @@ func readConfigAt(statePath string) (NodeSettings, bool, error) {
 	}
 	defer func() { _ = root.Close() }()
 	return readNodeConfig(root)
-}
-
-type userDoctorCheckJSON struct {
-	Code   string `json:"code"`
-	Result string `json:"result"`
 }

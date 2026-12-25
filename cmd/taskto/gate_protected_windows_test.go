@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/nodereport"
+
 	"taskto.ai/taskto/internal/wininstall"
 )
 
@@ -106,11 +108,29 @@ func TestTheProtectedCommandsRunOnlyWhereAProtectedInstallExists(t *testing.T) {
 			t.Errorf("%s: handled %v, err %v, steps %v", name, handled, err, calls.steps)
 		}
 	}
-	for _, args := range [][]string{{"uninstall", "--forget"}, {"update", "--check"}, {"doctor", "--json"}} {
+	for _, args := range [][]string{{"uninstall", "--forget"}, {"update", "--check"}, {"doctor", "--other"}} {
 		var calls protectedCalls
 		if handled, err := calls.node(true, nil).route(args); !handled || err == nil || len(calls.steps) != 0 {
 			t.Errorf("%q: handled %v, err %v, steps %v", args, handled, err, calls.steps)
 		}
+	}
+}
+
+func TestTheProtectedDoctorAnswersInJSON(t *testing.T) {
+	var calls protectedCalls
+	node := calls.node(true, nil)
+	failure := errors.New("some checks failed")
+	node.doctor = func(out io.Writer) error {
+		_, _ = io.WriteString(out, "ok windows\nneeds-admin install-ready\nfailed program\n")
+		return failure
+	}
+	handled, err := node.route([]string{"doctor", "--json"})
+	if !handled || !errors.Is(err, failure) {
+		t.Fatalf("handled %v, err %v", handled, err)
+	}
+	report, err := nodereport.Read[nodereport.Doctor](node.out.(*bytes.Buffer).String())
+	if err != nil || report.OK || len(report.Checks) != 3 || report.Checks[1].Code != "install" || report.Checks[1].Note == "" || report.Checks[2].Fix == "" || report.Status.State != "not-checked" {
+		t.Fatalf("%+v %v", report, err)
 	}
 }
 

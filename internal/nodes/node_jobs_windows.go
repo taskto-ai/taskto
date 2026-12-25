@@ -10,7 +10,7 @@ import (
 	"taskto.ai/taskto/internal/winsec"
 )
 
-func newWindowsJobs(state string) (*nodejobs.Engine, error) {
+func newWindowsJobs(state string, keepAwake bool) (*nodejobs.Engine, error) {
 	owner, err := winsec.UserSID(windows.GetCurrentProcessToken())
 	if err != nil {
 		return nil, err
@@ -23,5 +23,5 @@ func newWindowsJobs(state string) (*nodejobs.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nodejobs.New(nodejobs.Config{Root: root, Exe: exe, Env: nodejobs.DefaultEnv(), KeepAwake: true})
+	return nodejobs.New(nodejobs.Config{Root: root, Exe: exe, Env: nodejobs.DefaultEnv(), KeepAwake: keepAwake})
 }

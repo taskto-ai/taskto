@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
+	"taskto.ai/taskto/internal/nodereport"
 	"taskto.ai/taskto/internal/winsec"
 )
 
@@ -357,6 +358,35 @@ func TestWindowsUserDoctorFailsForEachCause(t *testing.T) {
 				t.Fatalf("doctor: %v\n%s", err, out)
 			}
 		})
+	}
+}
+
+func TestWindowsUserDoctorAnswersInJSONWithEveryCheckOfItsText(t *testing.T) {
+	i, _ := testInstaller(t)
+	writeWindowsRecord(t, i.state, windowsUserRecord())
+	if err := i.state.store().writeStatus(GateStatus{Server: "https://taskto.example", Tunnel: TunnelConnected, Written: clockBase}); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := doctorOutput(t, i)
+	var out bytes.Buffer
+	if err := i.doctorJSON(&out, clockBase); !errors.Is(err, errDoctorFailed) {
+		t.Fatal(err)
+	}
+	report, err := nodereport.Read[nodereport.Doctor](out.String())
+	if err != nil || report.OK || report.Status.State != string(StatusCurrent) || report.Status.Tunnel != string(TunnelConnected) {
+		t.Fatalf("%+v %v", report, err)
+	}
+	var lines strings.Builder
+	for _, check := range report.Checks {
+		lines.WriteString(check.Result + " " + check.Code + "\n")
+	}
+	if lines.String() != strings.Replace(text, adminWarningLine+"\n", "", 1) {
+		t.Fatalf("the JSON says\n%s\nthe text says\n%s", lines.String(), text)
+	}
+	for _, private := range []string{"taskto.example", windowsUserRecord().credential, i.state.Path} {
+		if strings.Contains(out.String(), private) {
+			t.Fatalf("the JSON holds %q", private)
+		}
 	}
 }
 

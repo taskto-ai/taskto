@@ -1099,9 +1099,9 @@ handling and daily check, the `updates` setting), `.github/scripts/node-release.
 The Windows node uses the same release source and checks (`internal/nodes/user_update.go` is
 shared, `user_update_windows.go`, `versions_windows.go` and `keeper_windows.go` are its own): `taskto node update
 [--check]`, the node's request handling and daily check, the idle probe and the `updates`
-setting (`node_config_windows.go`: `node.json` as a private file under `winsec.Private`; it is
-the only setting the Windows node reads for now, so `taskto node settings` lists `updates` and
-refuses the keys of what the Windows node does not read yet). The key's
+setting (`node_config_windows.go`: `node.json` as a private file under `winsec.Private`; `taskto node settings`
+lists what the Windows node reads, `browser.chrome`, `browser.allow_lan`, `cli.tunnel_grace`, `cli.keep_awake`
+and `updates`, and refuses the other keys). The key's
 one-time setup is in [releasing.md](releasing.md#one-time-setup-of-the-signing-key).
 
 - `release.yml`: a job after the tag that builds five archives (Linux and Windows on x64 and

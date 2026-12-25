@@ -175,7 +175,7 @@ func (c *localClient) command(ctx context.Context, input string, args ...string)
 		if text := strings.TrimSpace(failure.String()); text != "" {
 			return out.String(), errors.New(text)
 		}
-		return out.String(), err
+		return out.String(), errClient
 	}
 	return out.String(), nil
 }

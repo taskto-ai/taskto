@@ -72,12 +72,11 @@ func redeemUserPairing(ctx context.Context, req pairRequest) (pairedNode, error)
 	return redeemPairingAs(ctx, req, pairHTTPSClient, pairLoopbackClient, userInstall)
 }
 
-func pairUserStore(ctx context.Context, store credentialStore, req pairRequest, out func(string), redeem func(context.Context, pairRequest) (pairedNode, error)) error {
+func pairUserStore(ctx context.Context, store credentialStore, req pairRequest, paired func(phrase string), redeem func(context.Context, pairRequest) (pairedNode, error)) error {
 	status, phrase := redeemAndKeep(ctx, store, req, redeem)
 	switch status {
 	case pairPaired:
-		out(fmt.Sprintf("Paired. Confirm the computer in Settings when it shows this phrase: %s", phrase))
-		out("Then run: taskto node serve")
+		paired(phrase)
 		return nil
 	case pairRefused:
 		return errors.New("the server refused the code: it may be used, expired or wrong")
