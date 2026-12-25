@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/nodefolders"
 )
 
@@ -88,6 +89,8 @@ func computerRefusal(err error) error {
 		return &Refusal{Status: http.StatusForbidden, Message: "this folder is shared read-only: the owner can share it for writing in Settings, Computers"}
 	case errors.Is(err, nodefolders.ErrOffline):
 		return &Refusal{Status: http.StatusServiceUnavailable, Message: "the computer isn't connected: ask the owner to check that it is on and online"}
+	case errors.Is(err, nodefolders.ErrPaused):
+		return &Refusal{Status: http.StatusConflict, Code: apierr.CodeNodePaused, Message: "the computer is paused by its owner: don't retry, ask them to resume it there"}
 	case errors.Is(err, nodefolders.ErrNotFound):
 		return &Refusal{Status: http.StatusNotFound, Message: "no such file or folder in the shared folder"}
 	case errors.Is(err, nodefolders.ErrOutside), errors.Is(err, nodefolders.ErrInvalid):

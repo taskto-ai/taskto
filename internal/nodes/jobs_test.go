@@ -435,9 +435,11 @@ func TestAComputerRunsAtMostFourJobsAndAPersonEight(t *testing.T) {
 
 func TestAJobTheComputerRefusesFailsAndOneItNoLongerKnowsIsLost(t *testing.T) {
 	w := newJobWorld(t)
-	w.node.refuse = "job_limit"
-	if job, err := w.s.StartJob(context.Background(), 1, JobRequest{Workspace: 1, Conversation: w.conv, Command: "ls", Wait: true}); err != nil || job.State != "failed" {
-		t.Fatalf("%+v, %v", job, err)
+	for _, code := range []string{"job_limit", "paused"} {
+		w.node.refuse = code
+		if job, err := w.s.StartJob(context.Background(), 1, JobRequest{Workspace: 1, Conversation: w.conv, Command: "ls", Wait: true}); err != nil || job.State != "failed" {
+			t.Fatalf("%s: %+v, %v", code, job, err)
+		}
 	}
 	w.node.refuse = ""
 	job := w.start("make build", false)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -161,10 +160,8 @@ func ServeUser(opts NodeOptions, state *NodeState) error {
 	return serveUserMode(ctx, opts, productionUserHost(state))
 }
 
-func ServeUserWithApp(opts NodeOptions, state *NodeState, app io.Reader) error {
-	return serveForApp(productionUserHost(state), app, func() { os.Exit(1) }, func(ctx context.Context, host userHost) error {
-		return serveUserMode(ctx, opts, host)
-	})
+func ServeUserWithApp(opts NodeOptions, state *NodeState, app AppPipes) error {
+	return serveForApp(productionUserHost(state), opts, app, func() { os.Exit(1) }, serveUserMode)
 }
 
 type PermanentError struct{ Err error }

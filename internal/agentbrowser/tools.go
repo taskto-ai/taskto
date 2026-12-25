@@ -192,6 +192,9 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 	case errors.Is(err, browser.ErrNodeOffline):
 		return &agenttools.Refusal{Status: http.StatusServiceUnavailable, Code: apierr.CodeBrowserNodeOffline,
 			Message: "The user's computer isn't answering. Don't retry in a loop: ask the user to check that it is on and online." + maybe}
+	case errors.Is(err, browser.ErrNodePaused):
+		return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeNodePaused,
+			Message: "The user paused their computer, so no browser starts there. Don't retry: ask them to resume it."}
 	case errors.Is(err, browser.ErrNoDisplay):
 		return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeBrowserNoDisplay,
 			Message: "Nobody is signed in to the desktop on the user's computer, so the personal browser has no screen. Ask them to sign in there, or use the testing browser."}

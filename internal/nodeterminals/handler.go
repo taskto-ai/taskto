@@ -155,6 +155,9 @@ func (req OpenRequest) command() (shellterm.Command, error) {
 }
 
 func (t *Terminals) start(ctx context.Context, req OpenRequest, command shellterm.Command, size ptyio.Size) (*shellterm.Terminal, error) {
+	if t.cfg.Paused != nil && t.cfg.Paused() {
+		return nil, errPaused
+	}
 	round, err := t.begin()
 	if err != nil {
 		return nil, err

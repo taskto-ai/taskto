@@ -15,6 +15,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 type NodeCLIWorker struct {
@@ -24,7 +25,8 @@ type NodeCLIWorker struct {
 	Close   func()
 	Quiesce func() (func(), bool)
 
-	worker *cliworker.Worker
+	activity activitySource
+	worker   *cliworker.Worker
 }
 
 type NodeCLIFactory func(cliowner.Account) (NodeCLIWorker, error)
@@ -42,6 +44,7 @@ type NodeCLIConfig struct {
 	Awake       *Awake
 	JobsExe     string
 	JobsScope   string
+	Paused      func() bool
 
 	grace time.Duration
 	timer func(time.Duration) (<-chan time.Time, func())
@@ -74,7 +77,7 @@ func (c NodeCLIConfig) workerConfig(dirs []string, relay cliworker.ToolRelay) cl
 		Bins:   findNodeCLIs(dirs),
 		Path:   strings.Join(dirs, ":"),
 		Helper: c.Helper,
-		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { real, _ := resolveTrustedNodeCLI(path); return real }, Grace: grace, Timer: c.timer, Hold: c.Awake.Hold, MaxUpload: c.MaxUpload, MaxStaging: c.MaxStaging},
+		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { real, _ := resolveTrustedNodeCLI(path); return real }, Grace: grace, Timer: c.timer, Hold: c.Awake.Hold, MaxUpload: c.MaxUpload, MaxStaging: c.MaxStaging, Paused: c.Paused},
 	}
 }
 
@@ -141,8 +144,9 @@ func buildNodeCLI(c NodeCLIConfig, account cliowner.Account) (NodeCLIWorker, err
 			w.Close()
 			_ = relay.Close()
 		},
-		Quiesce: w.Quiesce,
-		worker:  w,
+		Quiesce:  w.Quiesce,
+		activity: func() []nodeactivity.Item { return w.Activity(account.User) },
+		worker:   w,
 	}, nil
 }
 

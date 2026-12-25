@@ -34,7 +34,7 @@ func (w *tasktoWindow) open(server string) error {
 		}
 	}
 	w.end()
-	started, err := startChild(w.output, w.program, "-window", server)
+	started, err := startChild(w.output, w.output, w.program, "-window", server)
 	if err != nil {
 		return err
 	}

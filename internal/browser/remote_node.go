@@ -27,6 +27,7 @@ const (
 
 var (
 	ErrNodeOffline     = errors.New("the user's computer did not answer")
+	ErrNodePaused      = errors.New("the user's computer is paused: they resume it there")
 	ErrNodeFailed      = errors.New("the browser on the user's computer failed")
 	ErrNodeUnavailable = errors.New("this browser isn't available on the user's computer")
 )
@@ -116,6 +117,7 @@ var nodeErrors = map[string]struct {
 	"busy": {http.StatusConflict, ErrBusy}, "not_running": {http.StatusConflict, ErrNotRunning},
 	"too_many_live": {http.StatusConflict, ErrTooManyLive}, "no_tab": {http.StatusConflict, ErrNoTab},
 	"stale_ref": {http.StatusConflict, ErrStaleRef}, "not_agent_tab": {http.StatusConflict, ErrNotAgentTab},
+	"paused":  {http.StatusConflict, ErrNodePaused},
 	"invalid": {http.StatusBadRequest, &BadAction{"the computer refused the request"}}, "failed": {http.StatusInternalServerError, ErrNodeFailed},
 }
 

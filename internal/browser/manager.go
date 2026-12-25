@@ -444,6 +444,18 @@ func (m *Manager) Occupancy() (running, limit int) {
 	return len(m.sessions), m.cfg.Max
 }
 
+func (m *Manager) Open() []Kind {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var open []Kind
+	for k, s := range m.sessions {
+		if !s.ending && s.err == nil {
+			open = append(open, k.kind)
+		}
+	}
+	return open
+}
+
 func (m *Manager) Close() {
 	m.mu.Lock()
 	if m.closed {

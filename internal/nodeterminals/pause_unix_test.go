@@ -1,0 +1,28 @@
+//go:build linux || darwin
+
+package nodeterminals
+
+import (
+	"net/http"
+	"sync/atomic"
+	"testing"
+
+	"taskto.ai/taskto/internal/nodeactivity"
+)
+
+func TestAPausedComputerOpensNoTerminalAndKeepsTheOneThatIsOpen(t *testing.T) {
+	t.Parallel()
+	var paused atomic.Bool
+	r := newRig(t, func(c *Config) { c.Paused = paused.Load })
+	id := r.open()
+	paused.Store(true)
+	r.wants("a terminal", r.do("POST", "/terminals", openHome), http.StatusConflict, "paused")
+	r.typed(id, 1, "echo still-$((40+2))\n")
+	r.until(id, "still-42")
+	open := r.terminals.Activity()
+	if len(open) != 1 || open[0].Kind != nodeactivity.Terminal || open[0].Name != "shell" || open[0].Since == 0 {
+		t.Fatalf("%+v", open)
+	}
+	paused.Store(false)
+	r.open()
+}

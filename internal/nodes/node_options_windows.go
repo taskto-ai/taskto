@@ -24,9 +24,11 @@ type NodeOptions struct {
 	Idle    *IdleProbe
 
 	Terminals NodeTerminalsFactory
+	Paused    func() bool
 
-	state   *NodeState
-	allowed func() error
+	activity *activityBoard
+	state    *NodeState
+	allowed  func() error
 }
 
 func NewNodeOptions(state *NodeState) NodeOptions {
@@ -40,6 +42,7 @@ func NewNodeOptions(state *NodeState) NodeOptions {
 			return sweepTurnTemps(state)
 		},
 		Terminals: NewNodeTerminalsFactory(terminals),
+		Paused:    PauseSwitch(state),
 		state:     state,
 	}
 }
@@ -86,11 +89,12 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.
 		return err
 	}
 	defer func() { _ = s.lock.Close() }()
-	s.operations = &cliworker.WindowsNode{Program: o.Program, Codex: o.Codex, Grok: o.Grok}
+	s.operations = &cliworker.WindowsNode{Program: o.Program, Codex: o.Codex, Grok: o.Grok, Paused: o.Paused}
 	s.browser = true
 	s.allowed = o.allowed
 	s.idle = o.Idle
 	s.terminals = o.Terminals
+	s.paused, s.activity = o.Paused, o.activity
 	return s.serve(ctx, &pinnedLink{Conn: link, head: bytes.NewReader(encodePinFrame(account, mark))}, "unknown")
 }
 

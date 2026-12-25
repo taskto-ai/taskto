@@ -16,10 +16,10 @@ type child struct {
 	err   error
 }
 
-func startChild(output io.Writer, program string, args ...string) (*child, error) {
+func startChild(output, errors io.Writer, program string, args ...string) (*child, error) {
 	cmd := exec.CommandContext(context.Background(), program, args...)
 	hideConsole(cmd)
-	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = output, output, outputWait
+	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = output, errors, outputWait
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

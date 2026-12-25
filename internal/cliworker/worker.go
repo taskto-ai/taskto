@@ -121,6 +121,7 @@ var (
 	ErrClosed      = errors.New("the worker is shutting down")
 	ErrRevoked     = errors.New("this computer was removed")
 	ErrPaused      = errors.New("this computer is installing an update: try again in a minute")
+	ErrHeld        = errors.New("this computer is paused: resume it in the taskto app there, or with taskto node resume, then try again")
 )
 
 func New(cfg Config) (*Worker, error) {
@@ -391,6 +392,7 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	if err != nil {
 		return nil, false, err
 	}
+	held := w.held()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.closed {
@@ -416,6 +418,9 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 			return nil, false, ErrTurnClash
 		}
 		return old, true, nil
+	}
+	if held {
+		return nil, false, ErrHeld
 	}
 	if w.node != nil {
 		for _, other := range w.turns {
@@ -447,7 +452,7 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	if !opts.deadline.IsZero() {
 		ctx, cancel = context.WithDeadline(context.Background(), opts.deadline)
 	}
-	t = &Turn{toolsRelease: release, spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback, ttl: opts.ttl, timed: !opts.deadline.IsZero()}
+	t = &Turn{toolsRelease: release, spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback, ttl: opts.ttl, timed: !opts.deadline.IsZero(), began: time.Now()}
 	if opts.notice != "" {
 		t.push(Event{Type: EventNotice, Text: opts.notice})
 	}

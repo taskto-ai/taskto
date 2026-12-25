@@ -372,7 +372,7 @@ func (s *Service) syncJob(ctx context.Context, row jobRow, claim *schedule.Job) 
 		return jobSync{gone: true}, nil
 	case errors.Is(err, nodejobs.ErrStopped):
 		return jobSync{stopped: true}, nil
-	case errors.Is(err, nodejobs.ErrLimit), errors.Is(err, nodejobs.ErrStart), errors.Is(err, nodejobs.ErrInvalid):
+	case errors.Is(err, cliworker.ErrHeld), errors.Is(err, nodejobs.ErrLimit), errors.Is(err, nodejobs.ErrStart), errors.Is(err, nodejobs.ErrInvalid):
 		return jobSync{refused: true}, nil
 	}
 	return jobSync{}, nil

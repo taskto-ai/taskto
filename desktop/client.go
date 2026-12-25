@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 type clientState string
@@ -31,11 +33,12 @@ type localClient struct {
 	changed  func()
 	stopWait time.Duration
 
-	mu      sync.Mutex
-	state   clientState
-	log     []string
-	partial []byte
-	child   *child
+	mu       sync.Mutex
+	state    clientState
+	log      []string
+	problem  string
+	child    *child
+	activity *nodeactivity.Report
 }
 
 func newLocalClient(program string, changed func()) *localClient {
@@ -50,19 +53,59 @@ func (c *localClient) snapshot() (clientState, []string) {
 	return c.state, append([]string{}, c.log...)
 }
 
-func (c *localClient) Write(data []byte) (int, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.partial = append(c.partial, data...)
+type lines struct {
+	partial []byte
+	take    func(line string)
+}
+
+func (l *lines) Write(data []byte) (int, error) {
+	l.partial = append(l.partial, data...)
 	for {
-		line, rest, found := bytes.Cut(c.partial, []byte("\n"))
-		if !found && len(c.partial) < clientLineSize {
+		line, rest, found := bytes.Cut(l.partial, []byte("\n"))
+		if !found && len(l.partial) < clientLineSize {
 			return len(data), nil
 		}
-		c.log = append(c.log, strings.TrimRight(string(line), "\r"))
-		c.log = c.log[max(0, len(c.log)-clientLogLines):]
-		c.partial = rest
+		l.take(strings.TrimRight(string(line), "\r"))
+		l.partial = rest
 	}
+}
+
+func (c *localClient) note(line string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.log = append(c.log, line)
+	c.log = c.log[max(0, len(c.log)-clientLogLines):]
+}
+
+func (c *localClient) fault(line string) {
+	c.note(line)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.problem = line
+}
+
+func (c *localClient) lastFault() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.problem
+}
+
+func (c *localClient) hear(line string) {
+	report, found := nodeactivity.Parse(line)
+	if !found {
+		c.note(line)
+		return
+	}
+	c.mu.Lock()
+	c.activity = &report
+	c.mu.Unlock()
+	c.tell()
+}
+
+func (c *localClient) doing() *nodeactivity.Report {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.activity
 }
 
 func (c *localClient) start() error {
@@ -79,7 +122,8 @@ func (c *localClient) start() error {
 	if c.child != nil {
 		return nil
 	}
-	started, err := startChild(c, c.program, c.args...)
+	c.problem = ""
+	started, err := startChild(&lines{take: c.hear}, &lines{take: c.fault}, c.program, c.args...)
 	if err != nil {
 		c.state = clientFailed
 		return err
@@ -99,7 +143,7 @@ func (c *localClient) settle(ended *child) {
 		return
 	}
 	asked := c.state == clientStopping
-	c.child, c.state = nil, clientStopped
+	c.child, c.state, c.activity = nil, clientStopped, nil
 	if ended.err != nil && !asked {
 		c.state = clientFailed
 	}

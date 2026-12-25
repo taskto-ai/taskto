@@ -39,6 +39,7 @@ type Turn struct {
 	timed    bool
 	stopping bool
 	released bool
+	began    time.Time
 }
 
 type turnOpts struct {

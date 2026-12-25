@@ -38,6 +38,7 @@ var (
 	errTerminalFolderGone  = apierr.New(http.StatusConflict, apierr.CodeNodeTerminalFolderGone, "that folder isn't on this computer any more")
 	errTerminalLimit       = apierr.New(http.StatusConflict, apierr.CodeNodeTerminalLimit, "too many terminals are open")
 	errTerminalBusy        = apierr.New(http.StatusConflict, apierr.CodeNodeTerminalBusy, "this computer is about to update taskto: try again in a moment")
+	errTerminalPaused      = apierr.New(http.StatusConflict, apierr.CodeNodePaused, "this computer is paused: resume it there, then try again")
 	errTerminalFailed      = apierr.New(http.StatusBadGateway, apierr.CodeNodeTerminalFailed, "the terminal didn't start")
 	errTerminalNotFound    = apierr.New(http.StatusNotFound, apierr.CodeNodeTerminalNotFound, "no such terminal")
 	errTerminalRequest     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "the kind, the folder, the account or the size of the terminal is not valid")
@@ -128,6 +129,8 @@ func terminalReply(err error) error {
 			return errTerminalFolderGone
 		case "limit":
 			return errTerminalLimit
+		case "paused":
+			return errTerminalPaused
 		case "busy", "closed":
 			return errTerminalBusy
 		}

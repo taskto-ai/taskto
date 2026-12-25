@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/agentpolicy/policytest"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/nodefolders"
 )
@@ -366,5 +367,12 @@ func TestAForeignUploadAreaIsToldToTheAgentAndNothingIsWritten(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(filepath.Join(dir, nodefolders.ReservedDir, "mine.txt")); string(data) != "mine" {
 		t.Fatalf("the owner's file holds %q", data)
+	}
+}
+
+func TestAPausedComputerIsNamedToTheAgent(t *testing.T) {
+	var r *Refusal
+	if err := computerRefusal(nodefolders.ErrPaused); !errors.As(err, &r) || r.Status != http.StatusConflict || r.Code != apierr.CodeNodePaused {
+		t.Fatalf("%v", err)
 	}
 }

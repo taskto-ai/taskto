@@ -52,6 +52,7 @@ type realNode struct {
 	bins      map[cliworker.CLI]string
 	state     string
 	work      string
+	paused    atomic.Bool
 }
 
 func (n *realNode) serve(rw http.ResponseWriter, r *http.Request) {
@@ -134,7 +135,7 @@ func (n *realNode) spawn() {
 	n.t.Helper()
 	cfg := cliworker.Config{Bins: n.bins, Path: "/usr/bin:/bin", StopGrace: time.Second}
 	n.state, n.work = n.t.TempDir(), n.t.TempDir()
-	cfg.Node = &cliworker.NodeMode{StateDir: n.state, WorkDir: n.work}
+	cfg.Node = &cliworker.NodeMode{StateDir: n.state, WorkDir: n.work, Paused: n.paused.Load}
 	w, err := cliworker.New(cfg)
 	if err != nil {
 		n.t.Fatal(err)

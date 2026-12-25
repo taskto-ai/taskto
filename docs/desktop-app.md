@@ -38,12 +38,13 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 | taskto window | the web app of the server the person chose |
 | This computer | connection, running work, folders, CLI sign-ins, browser, terminal switch, MCP servers, local services, checks, logs, updates |
 
-- **Quit** ends the node and takes the computer offline. It asks first when a turn or job is running.
+- **Quit** ends the node and takes the computer offline. It asks first when a turn or job is running
+  (*not built yet*).
 - **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
   again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
   opening it again keeps the sign-in.
-- **Pause** refuses new work and lets running work finish. It lasts until the person resumes, also
-  across restarts.
+- **Pause** refuses new work and lets running work finish ([below](#pause-and-running-work)). It lasts
+  until the person resumes, also across restarts.
 - On a Linux desktop with no tray, the window holds everything the tray does.
 - With `-paired-computers` off on the server, or before pairing, the taskto window still works.
 
@@ -52,7 +53,7 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 | Process | Holds | May call |
 |---|---|---|
 | `taskto node serve --with-app`, the app's child | the node's credential, the tunnel, the turns | as today |
-| the app: tray and local panel | nothing secret | the node's settings and commands, the control channel, start and stop |
+| the app: tray and local panel | nothing secret | the node's settings and commands, start and stop; it reads what the node prints |
 | `taskto-desktop -window <server>`, the app's child | the web session's cookie, in a store of its own | the server only |
 
 **Why a child process** and not code inside the app: a fault in the webview can't corrupt the tunnel,
@@ -103,19 +104,41 @@ answer only the panel's window id, which the toolkit sets and a page can't.
 This is what keeps a hostile server, or an injection in the web app, from sharing a folder or
 turning on a terminal.
 
-### The control channel
+### Pause and running work
 
-`status.json` holds only the tunnel's state, so live activity needs a new channel: a Unix socket in
-the state directory (0700), or a named pipe with a private access list on Windows.
+*Built.* An earlier version of this note planned a socket in the state directory, or a named pipe on
+Windows. Neither is needed, and without them there is no address for an agent's command to call.
 
-It offers a closed set: the running turns and jobs (kind, CLI, start time), pause and resume, and
-the version. It gives no prompt, output, conversation title, token or credential, and it can't
-answer an approval.
+**Running work goes from the node to the app, on its standard output.** A node started with `--with-app`
+prints a line, `taskto-activity` and a JSON object, when something changed, looking every 2 seconds. It
+says whether the computer is paused and what runs: the kind (`turn`, `job`, `sign_in`, `terminal`,
+`browser`), a name (the CLI, or which browser) and when it started. It holds no prompt, output, title,
+command, path, token or credential, and at most 32 entries. The app checks every line against the same
+closed shape (`internal/nodeactivity`); any other line goes to the log it shows. When the client ends,
+the list is cleared.
 
-A command an agent runs has the person's uid, so it can reach this channel and edit `node.json`,
+**Pause is a setting of the computer**, `"paused": true` in `node.json`, changed there by
+`taskto node pause` and `taskto node resume`, which the app's button runs. The node reads it each time
+work would start, so it takes effect at once and outlives a restart. A file that can't be read counts
+as paused. The server can't change it.
+
+| | While paused |
+|---|---|
+| A new turn, job, sign-in or terminal | refused |
+| The agent's browser | not started; one that is open goes on |
+| Shared folders | no listing, no new read or upload; one that began is finished |
+| What runs already | goes on, and can be watched, answered and stopped |
+
+A request to start something that already runs finds it, paused or not, so a lost reply never leaves work
+that nobody follows. The server answers a person or an agent with `node_paused`; a turn fails and says
+that the computer is paused, and a job is marked as failed.
+
+A command an agent runs has the person's uid, so it can edit `node.json`,
 as it can today ([what is weaker](paired-computers-user-mode.md#what-is-weaker-than-the-protected-install)).
-The channel therefore offers nothing that raises access. It is not a boundary against such a command.
-It checks the other side's account, has a version, a size limit and a time limit for each message.
+Pause is a way to stop taking work, not a boundary against such a command.
+
+**Going back to an older program.** One from before this step refuses a `node.json` with `paused`, and
+stays offline. The key is there only while paused, so resume first.
 
 ## Administrator rights
 
@@ -268,7 +291,8 @@ at a private address is refused.
 The server shows what the node reports: running, paused, the app's version, and the names of MCP
 servers and local services. The node answers on a **new route**: replies are decoded strictly, so a
 new field in an old one would break older servers. An older node answers `404` and shows as today.
-A paused computer refuses a turn with a code of its own, and the web app says it is paused.
+A paused computer already refuses work with a code of its own (`node_paused`), which the web app explains;
+Settings → Computers does not show the pause yet.
 
 ## Slices
 
@@ -277,8 +301,8 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 | # | Title | Depends on |
 |---|---|---|
 | 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
-| 2 | Node: control channel, pause, checks before work, moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
-| 3 | App: tray and This computer, with the server's activity route, paused state and Settings → Computers | 2 |
+| 2 | Node: pause and running work (*built*), checks before work, moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
+| 3 | App: tray and This computer (the pause button and the list of running work are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
 | 6 | Packages and signing | 4 |
@@ -363,8 +387,11 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The person accepts the pairing they were shown | `TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin` |
 | A link alone changes nothing | open `taskto://pair` and dismiss it; no request is sent |
 | A sign-in code is single use and bound | replayed, expired and with another verifier: each refused |
-| The control channel gives no content | the reply's fields are compared with a closed list |
-| Pause refuses work and ends none | a turn goes on, a new one is refused, also after a restart |
+| The app is told no content | `TestAReportHoldsKindsNamesAndTimesOnly`, `TestOtherOutputIsNotAReport` |
+| The app shows what runs now, and nothing once the client ended | `TestTheAppIsToldOnlyWhatChanged`, `TestANewSessionReplacesWhatTheOneBeforeItReported`, `TestWhatTheClientRunsIsShownWhileItRuns` |
+| Pause refuses new work and ends none | `TestAPausedComputerStartsNoTurnAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoJobAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoSignIn`, `TestAPausedComputerOpensNoTerminalAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoBrowserAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoFileWorkAndFinishesWhatBegan` |
+| Settings that can't be read are paused | `TestSettingsThatCannotBeReadPauseTheComputer` |
+| A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
 | Local services are exact | the next port, a rebinding name and the node's own ports are refused |
 | MCP secrets stay in the node | they are searched for in the CLI's environment, arguments and files |
 | A private server is one host | another private host and a bad certificate are refused |

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 const (
@@ -46,7 +48,15 @@ func fake(mode string, args []string) int {
 		fmt.Println("Then run: x")
 		return 0
 	}
+	if mode == "client" && args[1] != "serve" {
+		note(strings.Join(args, " "))
+		return 0
+	}
 	switch mode {
+	case "working":
+		line, _ := nodeactivity.New(true, []nodeactivity.Item{nodeactivity.At(nodeactivity.Turn, "claude", time.Now())}).Line()
+		_, _ = os.Stdout.Write(line)
+		_, _ = io.Copy(io.Discard, os.Stdin)
 	case "client":
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		fmt.Println("bye")
@@ -269,6 +279,44 @@ func TestARefusalIsShown(t *testing.T) {
 	view := testPanel(t, client).Overview()
 	if view.Client != clientFailed || view.Problem != "it must not be able to act as root" {
 		t.Fatalf("%+v", view)
+	}
+}
+
+func TestWhatTheClientRunsIsShownWhileItRuns(t *testing.T) {
+	client := fakeClient(t, "working")
+	panel := testPanel(t, client)
+	if panel.Overview().Activity != nil || clientLabel(clientStopped, nil) != "Client: stopped" || pauseLabel(nil) != "Pause" {
+		t.Fatal("a stopped client is shown at work")
+	}
+	if err := client.start(); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the client told what it runs", func() bool { return client.doing() != nil })
+	doing := panel.Overview().Activity
+	if !doing.Paused || len(doing.Running) != 1 || doing.Running[0].Name != "claude" || strings.Contains(logged(client), "taskto-activity") {
+		t.Fatalf("%+v %q", doing, logged(client))
+	}
+	if label := clientLabel(clientRunning, doing); label != "Client: paused, 1 at work" || pauseLabel(doing) != "Resume" {
+		t.Fatal(label)
+	}
+	client.stop()
+	if panel.Overview().Activity != nil {
+		t.Fatal("a stopped client still shows work")
+	}
+}
+
+func TestPausingIsACommandOfTheClient(t *testing.T) {
+	seen := filepath.Join(t.TempDir(), "seen")
+	t.Setenv(fakeSeen, seen)
+	panel := testPanel(t, fakeClient(t, "client"))
+	for _, paused := range []bool{true, false} {
+		if err := panel.SetPaused(paused); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, _ := os.ReadFile(seen)
+	if string(data) != "node pause\nnode resume\n" {
+		t.Fatalf("%q", data)
 	}
 }
 

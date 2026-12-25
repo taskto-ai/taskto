@@ -51,6 +51,7 @@ type NodeOptions struct {
 	CLI       NodeCLIFactory
 	Sweep     func() error
 	Idle      *IdleProbe
+	Paused    func() bool
 
 	HomeState *os.Root
 	StateRoot *os.Root
@@ -61,6 +62,7 @@ type NodeOptions struct {
 	linkLimits   linkLimits
 	terminals    http.Handler
 	pairing      pairingMark
+	activity     *activityBoard
 }
 
 func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
@@ -82,6 +84,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		}
 		defer cli.Close()
 		o.Turns, o.Health, o.attach = cli.Handler, cli.Health, cli.Attach
+		o.activity.set("turns", cli.activity)
 		if o.Idle != nil && cli.Quiesce != nil {
 			o.Idle.Set(cli.Quiesce)
 		}
@@ -89,6 +92,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 	if terminals := o.startTerminals(); terminals != nil {
 		defer terminals.Close()
 		o.useTerminals(terminals)
+		o.activity.set("terminals", terminals.Activity)
 	}
 	mounts, err := o.workerMounts()
 	if err != nil {
@@ -128,7 +132,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 	}
 	cleanup := sync.OnceFunc(func() { runStopHook(stop, time.After(limit)) })
 	defer cleanup()
-	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display), browser.WithChromeDetail(func(context.Context, browser.Kind) string { _, detail := found(); return detail }))
+	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display), browser.WithChromeDetail(func(context.Context, browser.Kind) string { _, detail := found(); return detail }), browser.WithPause(o.Paused), browser.WithActivity(o.activity.watchBrowser))
 	if err != nil {
 		_ = link.Close()
 		return err
@@ -147,7 +151,7 @@ func (o NodeOptions) workerMounts() ([]nodeMount, error) {
 	if o.Folders == nil || !o.Account.Valid() {
 		return mounts, nil
 	}
-	handler, err := nodefolders.NewNodeHandler(o.Folders, o.Account)
+	handler, err := nodefolders.NewNodeHandler(o.Folders, o.Account, nodefolders.WithPause(o.Paused))
 	if err != nil {
 		return nil, err
 	}
