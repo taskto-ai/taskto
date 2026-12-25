@@ -139,7 +139,7 @@ func TestHeldPath(t *testing.T) {
 
 func TestAtomicWriteHoldsDestinationAgainstRename(t *testing.T) {
 	p, dir := state(t)
-	w := walk{atomicWrite: true}
+	w := walk{shareWrites: true}
 	defer w.close()
 	must(t, w.parent(dir, "record", p, true))
 	h, err := open(w.path, true, windows.FILE_WRITE_DATA|windows.FILE_READ_ATTRIBUTES, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, windows.OPEN_EXISTING, nil)

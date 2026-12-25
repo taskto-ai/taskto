@@ -570,13 +570,14 @@ rule is the same: a turn's own tree is what ends, a deliberate escape is the per
 
 ## Files: permissions, links and atomic writes
 
-The file helpers are implemented in [internal/winsec](../internal/winsec). They have no runtime
-caller yet. The caller supplies a trusted absolute directory on a local drive, with the drive
+The file helpers are implemented in [internal/winsec](../internal/winsec). The caller supplies a trusted absolute directory on a local drive, with the drive
 letter in upper case and the spelling stored on disk. A file name is one component. The package
 checks every directory component for reparse points and holds the directories open without
-delete sharing while it works. During an atomic write only the destination directory allows
-write sharing, so Windows can add the new name while the directory stays pinned. The directory
-ACL still controls who can write. The walk rejects case-sensitive directories, where two spellings of
+delete sharing while it works, so none of them can be renamed or removed. During an atomic write
+they all allow write sharing: Windows can add the new name, and a write that waits for the disk doesn't
+keep anyone from saving a file in a folder above it, such as `node.json` while the session's log
+is written. The directory ACL still controls who can write, and a directory that has something in it,
+as each one above the file has, can't be made a junction. The walk rejects case-sensitive directories, where two spellings of
 one name could coexist. A future caller handling a space's files still needs its space root.
 
 `Private.EnsureDir` makes or checks the last directory. `Private.Open`, `Create`, `Lock`,

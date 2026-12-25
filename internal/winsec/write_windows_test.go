@@ -121,3 +121,33 @@ func TestCancelledWorkDoesNotReplaceAFile(t *testing.T) {
 	}
 	checkFile(t, p, dir, "file", "old")
 }
+
+func TestAWriteLeavesTheFoldersAboveItOpenToOtherWriters(t *testing.T) {
+	p, dir := state(t)
+	child := dir + `\sessions`
+	must(t, p.EnsureDir(child))
+	flushed := false
+	flush := func(h windows.Handle) error {
+		must(t, p.Replace(dir, "record", []byte("saved")))
+		must(t, os.WriteFile(dir+`\plain`, nil, 0o600))
+		flushed = true
+		return windows.FlushFileBuffers(h)
+	}
+	moved := false
+	move := func(from, to *uint16, flags uint32) error {
+		if err := os.Rename(child, child+"-moved"); err == nil {
+			t.Fatal("renamed the folder of a file being written")
+		}
+		if err := os.Rename(dir, dir+"-moved"); err == nil {
+			t.Fatal("renamed a folder above a file being written")
+		}
+		moved = true
+		return windows.MoveFileEx(from, to, flags)
+	}
+	must(t, p.write(child, "log", []byte("line"), true, flush, move))
+	if !flushed || !moved {
+		t.Fatalf("flushed %v, moved %v", flushed, moved)
+	}
+	checkFile(t, p, dir, "record", "saved")
+	checkFile(t, p, child, "log", "line")
+}
