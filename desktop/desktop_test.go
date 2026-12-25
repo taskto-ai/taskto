@@ -116,6 +116,33 @@ func TestPairLinks(t *testing.T) {
 	}
 }
 
+func TestAServerWithAnInternationalNameIsTheOneTheWebviewReports(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://Bücher.example":           "https://xn--bcher-kva.example",
+		"https://b%C3%BCcher.example":      "https://xn--bcher-kva.example",
+		"https://bücher.example:443/":      "https://xn--bcher-kva.example",
+		"https://bücher.example:8443":      "https://xn--bcher-kva.example:8443",
+		"https://my_server.example":        "https://my_server.example",
+		"https://bücher.my_server.example": "https://xn--bcher-kva.my_server.example",
+	} {
+		server, err := serverOrigin(raw)
+		if err != nil || server != want {
+			t.Errorf("%s: %q %v", raw, server, err)
+		}
+		if !(windowPolicy{server}).stays(want + "/spaces/1") {
+			t.Errorf("%s: its own page was refused", raw)
+		}
+	}
+	for _, raw := range []string{"https://bü\u2028cher.example", "https://bücher.example\uff0fevil.example", "https://bücher\uff20evil.example", "https://bücher.example\uff1a8443", "https://bücher\uff05.example"} {
+		if server, err := serverOrigin(raw); err == nil {
+			t.Errorf("the impossible name %q became %q", raw, server)
+		}
+	}
+	if sameOrigin("https://xn--bcher-kva.example", "https://bucher.example/") {
+		t.Error("another name was taken for the server")
+	}
+}
+
 func TestTheWindowStaysOnItsServer(t *testing.T) {
 	server := "https://taskto.example.com"
 	for address, want := range map[string]bool{

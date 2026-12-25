@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
+
+	"golang.org/x/net/idna"
 )
 
 type pairLink struct {
@@ -17,6 +20,9 @@ var (
 	errLink   = errors.New("this is not a valid taskto link")
 	errServer = errors.New("the address must be https, or http on this computer")
 	codeShape = regexp.MustCompile(`^[A-Z2-7]{4}(-[A-Z2-7]{4}){7}$`)
+	nameShape = regexp.MustCompile(`^[a-z0-9._-]+$`)
+
+	browserNames = idna.New(idna.MapForLookup(), idna.BidiRule(), idna.StrictDomainName(false), idna.CheckHyphens(false))
 )
 
 func parsePairLink(raw string) (pairLink, error) {
@@ -43,7 +49,11 @@ func serverOrigin(raw string) (string, error) {
 	if u.Scheme != "https" && (u.Scheme != "http" || !onThisComputer(u.Hostname())) {
 		return "", errServer
 	}
-	return originOf(u), nil
+	origin := originOf(u)
+	if origin == "" {
+		return "", errServer
+	}
+	return origin, nil
 }
 
 func onThisComputer(host string) bool {
@@ -53,6 +63,13 @@ func onThisComputer(host string) bool {
 
 func originOf(u *url.URL) string {
 	host := strings.ToLower(u.Host)
+	if name := u.Hostname(); !isASCII(name) {
+		ascii, err := browserNames.ToASCII(name)
+		if err != nil || !nameShape.MatchString(ascii) {
+			return ""
+		}
+		host = ascii + strings.TrimPrefix(u.Host, name)
+	}
 	if u.Scheme == "https" {
 		host = strings.TrimSuffix(host, ":443")
 	}
@@ -60,6 +77,10 @@ func originOf(u *url.URL) string {
 		host = strings.TrimSuffix(host, ":80")
 	}
 	return u.Scheme + "://" + host
+}
+
+func isASCII(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII })
 }
 
 func sameOrigin(server, raw string) bool {

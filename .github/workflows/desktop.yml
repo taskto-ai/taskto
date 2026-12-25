@@ -6,7 +6,7 @@ name: Desktop app
 on:
   push:
     branches: [main]
-    paths: &paths ['desktop/**', 'internal/privcheck/**', 'internal/nodes/with_app*.go', 'cmd/taskto/node_with_app.go', 'go.mod', 'go.sum', '.golangci.yml', '.github/workflows/desktop.yml']
+    paths: &paths ['desktop/**', 'internal/privcheck/**', 'internal/nodes/with_app*.go', 'internal/nodes/user_mode_*.go', 'cmd/taskto/node_with_app*.go', 'cmd/taskto/gate_runtime_*.go', 'go.mod', 'go.sum', '.golangci.yml', '.github/workflows/desktop.yml']
   pull_request:
     branches: [main]
     paths: *paths
@@ -50,11 +50,11 @@ jobs:
           "$RUNNER_TEMP/golangci-lint" run --build-tags gtk3 ./...
           GOOS=windows "$RUNNER_TEMP/golangci-lint" run ./...
       - run: go vet -tags '${{ matrix.tags }}' .
-      - run: go build -tags '${{ matrix.tags }}' -o "$RUNNER_TEMP/taskto-desktop" .
+      - run: go build -tags 'production ${{ matrix.tags }}' -o "$RUNNER_TEMP/taskto-desktop" .
       - run: go test -count=1 -tags '${{ matrix.tags }}' .
       - name: Windows on ARM builds
         if: runner.os == 'Windows'
-        run: GOARCH=arm64 go build -o "$RUNNER_TEMP/taskto-desktop-arm64.exe" .
+        run: GOARCH=arm64 go build -tags production -o "$RUNNER_TEMP/taskto-desktop-arm64.exe" .
       - name: The node ends with the app that started it
         working-directory: .
-        run: go test -count=1 -run '^Test(TheNodeEndsWithTheAppThatStartedIt|AnAppThatIsAlreadyGoneEndsTheNodeAtOnce)$' ./internal/nodes
+        run: go test -count=1 -run '^Test(TheNodeEndsWithTheAppThatStartedIt|AnAppThatIsAlreadyGoneEndsTheNodeAtOnce|ANodeTheAppStartedNeverUpdatesItself)$' ./internal/nodes

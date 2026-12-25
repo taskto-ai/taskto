@@ -89,6 +89,7 @@ static int taskto_host(const char *server, const char *title, const char *data, 
 	if (!gtk_init_check(NULL, NULL)) return 0;
 	WebKitWebsiteDataManager *store = webkit_website_data_manager_new("base-data-directory", data, "base-cache-directory", cache, NULL);
 	WebKitWebContext *context = webkit_web_context_new_with_website_data_manager(store);
+	webkit_web_context_set_sandbox_enabled(context, TRUE);
 	webkit_cookie_manager_set_persistent_storage(webkit_web_context_get_cookie_manager(context), cookies, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
 	WebKitWebView *view = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(context));
 	webkit_settings_set_enable_media_stream(webkit_web_view_get_settings(view), TRUE);
@@ -137,6 +138,9 @@ func raiseWindow() { C.taskto_post(1) }
 func closeWindow() { C.taskto_post(0) }
 
 func hostWindow(policy windowPolicy, dir string) error {
+	if err := sandboxStarts(); err != nil {
+		return err
+	}
 	shown = policy
 	given := []string{policy.server, policy.title(), filepath.Join(dir, "data"), filepath.Join(dir, "cache"), filepath.Join(dir, "cookies.sqlite")}
 	text := make([]*C.char, len(given))
