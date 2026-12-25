@@ -65,9 +65,10 @@ func markPaired(t *testing.T, panel *Panel) {
 }
 
 const (
-	userService      = `{"state":"user","running":[]}`
+	userService      = `{"state":"user","active":true,"running":[]}`
+	stoppedService   = `{"state":"user","active":false,"running":[]}`
 	protectedService = `{"state":"protected","running":[]}`
-	busyService      = `{"state":"user","running":[{"kind":"turn","name":"claude"}]}`
+	busyService      = `{"state":"user","active":true,"running":[{"kind":"turn","name":"claude"}]}`
 )
 
 func TestTheServiceStateIsOneOfThree(t *testing.T) {
@@ -97,6 +98,51 @@ func TestTheAppStartsNoClientBesideAService(t *testing.T) {
 		if state, _ := panel.client.snapshot(); state != clientStopped || seen() != "" {
 			t.Fatalf("%s: the client is %s, and the app ran %q", status, state, seen())
 		}
+	}
+}
+
+func TestAServiceThatDoesNotRunIsToldApartAndTheMoveFinishesIt(t *testing.T) {
+	for status, want := range map[string]Service{
+		userService: {serviceUser, true}, stoppedService: {serviceUser, false}, `{"state":"user"}`: {serviceUser, false},
+		`{"state":"none","active":true}`: {serviceNone, false},
+	} {
+		panel, _ := servicePanel(t, "client", status)
+		if found, err := panel.Service(); err != nil || found != want {
+			t.Fatalf("%s: %+v %v", status, found, err)
+		}
+	}
+	panel, seen := servicePanel(t, "client", stoppedService)
+	markPaired(t, panel)
+	if err := panel.Start(); !errors.Is(err, errServiceStopped) || seen() != "" {
+		t.Fatalf("%v, and the app ran %q", err, seen())
+	}
+	if view := panel.Overview(); view.Problem != "service_stopped" || view.Client != clientStopped {
+		t.Fatalf("nothing runs and the panel says %+v", view)
+	}
+	if err := panel.MoveFromService(); err != nil {
+		t.Fatal(err)
+	}
+	if view := panel.Overview(); view.Problem != "" || view.Client != clientRunning || seen() != "remove\n" {
+		t.Fatalf("after the move the panel says %+v, and the app ran %q", view, seen())
+	}
+}
+
+func TestTheOverviewKeepsWhyTheClientDidNotStart(t *testing.T) {
+	for status, want := range map[string]string{userService: "service_user", protectedService: "service_protected", `nonsense`: "service_unknown"} {
+		panel, _ := servicePanel(t, "client", status)
+		if panel.Overview().Problem != "" {
+			t.Fatalf("%s: a problem before any start", status)
+		}
+		if panel.Start() == nil || panel.Overview().Problem != want {
+			t.Fatalf("%s: the panel says %q, want %q", status, panel.Overview().Problem, want)
+		}
+		if panel.Stop(); panel.Overview().Problem != "" {
+			t.Fatalf("%s: the problem outlived a stop", status)
+		}
+	}
+	panel := testPanel(t, newLocalClient(filepath.Join(t.TempDir(), "missing"), nil))
+	if panel.Start() == nil || panel.Overview().Problem == "" {
+		t.Fatal("a program that is missing is not told")
 	}
 }
 

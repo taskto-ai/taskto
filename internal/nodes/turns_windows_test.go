@@ -22,6 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodejobs"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winsec"
 	"taskto.ai/taskto/internal/wintest"
@@ -45,6 +46,9 @@ func TestMain(m *testing.M) {
 	}
 	if len(os.Args) > 1 && os.Args[1] == cliworker.ApproveArg {
 		os.Exit(cliworker.RunApprove(os.Args[2:]))
+	}
+	if len(os.Args) == 3 && os.Args[1] == nodejobs.SuperviseArg {
+		os.Exit(nodejobs.Supervise(os.Args[2], func() func() { return func() {} }))
 	}
 	switch filepath.Base(os.Args[0]) {
 	case "codex.exe":

@@ -129,7 +129,7 @@ func (d *desktop) tray() {
 	menu.Add("Open taskto").OnClick(func(*application.Context) { go func() { _ = d.panel.OpenTaskto() }() })
 	menu.Add("This computer").OnClick(func(*application.Context) { d.showPanel() })
 	menu.AddSeparator()
-	menu.Add("Start client").OnClick(func(*application.Context) { go func() { _ = d.panel.Start() }() })
+	menu.Add("Start client").OnClick(func(*application.Context) { go d.startClient() })
 	d.pause = menu.Add(pauseLabel(nil)).SetEnabled(false).OnClick(func(*application.Context) { go d.togglePause() })
 	menu.Add("Stop client").OnClick(func(*application.Context) { go d.client.stop() })
 	menu.AddSeparator()
@@ -150,6 +150,12 @@ func (d *desktop) refresh() {
 		d.state.SetLabel(clientLabel(state, doing))
 		d.pause.SetLabel(pauseLabel(doing)).SetEnabled(doing != nil)
 	})
+}
+
+func (d *desktop) startClient() {
+	if d.panel.Start() != nil {
+		d.showPanel()
+	}
 }
 
 func (d *desktop) togglePause() {

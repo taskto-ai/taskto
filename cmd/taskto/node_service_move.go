@@ -27,6 +27,15 @@ var serviceStateTexts = map[nodes.ServiceState]string{
 	nodes.ServiceProtected: "protected: this computer has the protected install, which only an administrator changes",
 }
 
+const serviceIdleText = "user: a service of this account is installed, but it does not seem to run. taskto node install starts it again, and taskto node service remove removes it"
+
+func serviceStateText(status nodes.ServiceStatus) string {
+	if status.State == nodes.ServiceUser && !status.Active {
+		return serviceIdleText
+	}
+	return serviceStateTexts[status.State]
+}
+
 func (c nodeServiceCommands) run(args []string, out io.Writer) error {
 	switch {
 	case len(args) == 1 && args[0] == "remove":
@@ -36,7 +45,7 @@ func (c nodeServiceCommands) run(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintln(out, serviceStateTexts[status.State])
+		_, err = fmt.Fprintln(out, serviceStateText(status))
 		return err
 	case len(args) == 2 && args[0] == "status" && args[1] == "--json":
 		status, err := c.status()

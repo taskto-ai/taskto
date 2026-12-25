@@ -33,11 +33,15 @@ const NAME = {
 
 const SERVICE = {
   user: 'taskto already runs on this computer as a service, so the app starts no client of its own. Moving removes the service and keeps the pairing, the shared folders and the sign-ins.',
+  stopped:
+    'taskto is installed on this computer as a service, but the service does not seem to run, so nothing may run here now. This is also how a move that was cut off looks. Finish the move: it removes the service and keeps the pairing, the shared folders and the sign-ins.',
   protected:
     'This computer has the protected install, which only an administrator changes. The app starts no client of its own.',
 }
 const PROBLEM = {
   service_user: 'taskto already runs here as a service. Move it to this app first.',
+  service_stopped:
+    'A service is installed here, but it does not seem to run, and the app started no client beside it. Finish the move to this app.',
   service_protected: 'This computer has the protected install. The app does not change it.',
   service_unknown: 'What the taskto program says of the service could not be read. Update the app.',
   work_running: 'Work is running on this computer. Wait for it, or stop it in taskto, then move again.',
@@ -92,7 +96,7 @@ const refresh = async () => {
       : 'Not paired'
   $('client').textContent =
     `${view.paired ? 'Paired' : 'Not paired'}. The client ${view.client === 'failed' ? 'stopped with an error' : `is ${view.client}`}.`
-  $('problem').textContent = view.problem
+  $('problem').textContent = PROBLEM[view.problem] ?? view.problem
   $('problem').hidden = !view.problem
   $('start').disabled = running || !view.paired
   $('stop').disabled = !running
@@ -137,10 +141,11 @@ const terminal = async () => {
 }
 
 const service = async () => {
-  const { state } = await call('Service')
+  const { state, active } = await call('Service')
   $('service').hidden = state === 'none'
-  $('service-text').textContent = SERVICE[state] ?? ''
+  $('service-text').textContent = SERVICE[state === 'user' && !active ? 'stopped' : state] ?? ''
   $('move').hidden = state !== 'user'
+  $('move').textContent = active ? 'Move to this app' : 'Finish moving to this app'
 }
 
 const showPhrase = (phrase) => {

@@ -4,14 +4,21 @@ package nodes
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/nodeactivity"
 )
 
@@ -86,10 +93,104 @@ func TestTheServiceStateIsNoneUserOrProtectedAndReadingItMakesNothing(t *testing
 		if _, err := r.status(); !errors.Is(err, errUserRoot) {
 			t.Fatalf("root: %v", err)
 		}
-		if len(kit.tool.calls) != 0 {
-			t.Fatalf("a status ran %v", kit.tool.calls)
+		for _, call := range kit.tool.calls {
+			if !readsTheService.MatchString(call) {
+				t.Fatalf("a status ran %q", call)
+			}
 		}
 	})
+}
+
+var readsTheService = regexp.MustCompile(`^(systemctl --user (is-enabled|is-active|show) |launchctl print(-disabled)? )`)
+
+func TestTheServiceStatusSaysWhetherTheServiceRunsAndNeverGuessesThatItDoes(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		r := removerOf(f)
+		kit.tool.reply = kit.healthy
+		if status, err := r.status(); err != nil || status.Active || len(kit.tool.calls) != 0 {
+			t.Fatalf("no service: %+v %v, and it ran %v", status, err, kit.tool.calls)
+		}
+		installedFixture(t, f, kit)
+		kit.tool.reply = kit.healthy
+		if status, err := r.status(); err != nil || status.State != ServiceUser || !status.Active {
+			t.Fatalf("a service that runs: %+v %v", status, err)
+		}
+		r.done = func(string) error { return errors.New("cut off") }
+		if r.remove() == nil {
+			t.Fatal("the removal was not cut off")
+		}
+		for name, reply := range map[string]func(string) (string, error){
+			"stopped":    func(string) (string, error) { return "inactive\n", errors.New("exit status 3") },
+			"unreadable": func(string) (string, error) { return "", errors.New("no session bus") },
+		} {
+			kit.tool.reply = reply
+			if status, err := r.status(); err != nil || status.State != ServiceUser || status.Active {
+				t.Fatalf("%s after a removal was cut off: %+v %v", name, status, err)
+			}
+		}
+	})
+}
+
+func TestTheRemovalSeesTheLiveWorkInTheDirectoriesTheNodeUses(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("the agent browser never runs as root")
+	}
+	a := newTerminalComputer(t, clitest.Scenario{SleepMS: 60000})
+	r, err := productionServiceRemover(io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := func(when string, kinds ...nodeactivity.Kind) {
+		t.Helper()
+		var seen []nodeactivity.Item
+		eventuallyWithin(t, 30*time.Second, when, func() bool {
+			seen, err = r.working(a.state)
+			if err != nil {
+				t.Fatalf("%s: %v", when, err)
+			}
+			return slices.EqualFunc(seen, kinds, func(item nodeactivity.Item, kind nodeactivity.Kind) bool { return item.Kind == kind })
+		})
+	}
+	want("nothing to run")
+
+	a.switchTerminals(true)
+	a.openShell("home")
+	want("the terminal", nodeactivity.Terminal)
+	a.switchTerminals(false)
+	want("the terminal to end")
+
+	if runtime.GOOS == "linux" {
+		seeTheLiveBrowser(t, a.state, want)
+	}
+	a.startTurn(t.Context(), a.conversation(), "t1", "hello")
+	want("the turn", nodeactivity.Turn)
+}
+
+func seeTheLiveBrowser(t *testing.T, state string, want func(when string, kinds ...nodeactivity.Kind)) {
+	t.Helper()
+	chrome := filepath.Join(realTempDir(t), "chrome")
+	if err := os.WriteFile(chrome, []byte("#!/bin/sh\nexec /bin/sleep 60\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	host := &browser.DesktopHost{State: state, Chrome: chrome}
+	cmd, err := host.Start(testAccount, browser.ProcSpec{Program: browser.Chromium, Kind: browser.Testing}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(ended)
+	}()
+	end := func() {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		<-ended
+	}
+	defer end()
+	want("the browser", nodeactivity.Browser)
+	runtime.KeepAlive(host)
+	end()
+	want("the browser to end")
 }
 
 func TestRemovingTheServiceKeepsThePairingByteForByte(t *testing.T) {

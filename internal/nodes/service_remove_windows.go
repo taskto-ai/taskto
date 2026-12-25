@@ -143,6 +143,9 @@ func (r serviceRemover) status() (ServiceStatus, error) {
 		return status, err
 	}
 	defer func() { _ = state.Close() }()
+	if running, err := keeperRunning(keeperHost{state: state}); err == nil {
+		status.Active = running
+	}
 	status.Running, err = r.working(state)
 	return status, err
 }

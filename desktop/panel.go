@@ -27,6 +27,8 @@ type Panel struct {
 	mu      sync.Mutex
 	pending *pairLink
 	offers  int
+
+	startProblem string
 }
 
 type Overview struct {
@@ -64,6 +66,9 @@ func (p *Panel) Overview() Overview {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if view.Problem == "" && state != clientRunning {
+		view.Problem = p.startProblem
+	}
 	if p.pending != nil {
 		view.Pending, view.Offer = p.pending.Server, p.offers
 	}
@@ -83,7 +88,10 @@ func (p *Panel) SetServer(address string) error {
 
 func (p *Panel) OpenTaskto() error { return p.openTaskto(p.Overview().Server) }
 
-func (p *Panel) Stop() { p.client.stop() }
+func (p *Panel) Stop() {
+	p.client.stop()
+	_ = p.noteStart(nil)
+}
 
 func (p *Panel) SetPaused(paused bool) error {
 	word := "resume"

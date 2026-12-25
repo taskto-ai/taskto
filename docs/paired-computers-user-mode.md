@@ -219,9 +219,10 @@ Both commands work step by step, and running one again finishes what an interrup
 ### Removing only the service
 
 `taskto node service status` says what runs the node on this computer: `none`, `user` (the service
-above) or `protected`. With `--json` it prints `{"state": "user", "running": [...]}`, where `running`
-is what the service runs now, as kinds, names and times only. It changes nothing and makes no
-directory. A `--no-service` install is `none`.
+above) or `protected`. With `--json` it prints `{"state": "user", "active": true, "running": [...]}`.
+`active` is whether the service manager says that the service runs, on Windows whether a keeper holds
+`keeper.lock`. When that can't be told it is `false`, as it is for `none` and `protected`. `running` is
+what the service runs now, as kinds, names and times only. It changes nothing and makes no directory. A `--no-service` install is `none`.
 
 `taskto node service remove` is how a computer moves to the [desktop app](desktop-app.md#pairing). It
 stops and removes the service and what belongs to it, and keeps the credential, `node.json`, the shared
@@ -240,7 +241,7 @@ app runs it. In order:
 4. It removes a waiting update request and the program copy: the app carries its own. Only the names the
    install and its updates write are removed, and any other file there stays with its directory.
 5. It removes the service file, or the Run value, **last**. So a run that was cut off still says `user`,
-   and running it again finishes it.
+   with `active` `false` once the service is stopped, and running it again finishes it.
 
 Work that starts between the check and the stop is ended with the node, as with any stop of the service.
 Pausing first closes that gap. **Linger stays as it is** on Linux: other services of the person may need

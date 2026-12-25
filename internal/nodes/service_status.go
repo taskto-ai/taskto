@@ -23,6 +23,7 @@ const (
 
 type ServiceStatus struct {
 	State   ServiceState        `json:"state"`
+	Active  bool                `json:"active"`
 	Running []nodeactivity.Item `json:"running"`
 }
 

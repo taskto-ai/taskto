@@ -194,6 +194,9 @@ ever gain them: a command the person approves runs as the person, with everythin
 client. `taskto node uninstall` removes the pairing too, so this is a step of its own. Two nodes can't
 run at once, since the second finds `serve.lock` taken, so before each start the app asks
 `taskto node service status --json`, and beside a service it starts nothing and shows the state. The
+state comes with `active`, whether the service really runs. A service that is installed and not known to
+run, as after a move that was cut off right after the stop, is shown as such, with a **Finish moving to
+this app** button. A start that fails, at launch and from the tray too, stays in the panel as its problem. The
 move is refused while work runs, whether the service or the app's own client runs it. For a protected
 install the panel is read-only: neither the app nor the command changes it.
 
@@ -405,6 +408,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
 | Moving keeps the pairing, and a cut-off move is finished by running it again | `TestRemovingTheServiceKeepsThePairingByteForByte`, `TestARemovalCutOffAfterAnyStepIsFinishedByRunningItAgain`, `TestWindowsUserServiceRemovalKeepsThePairingByteForByte`, `TestWindowsUserServiceRemovalCutOffAfterAnyStepIsFinishedByRunningItAgain` |
 | A protected install, another program's service and running work are left alone | `TestARefusedRemovalChangesNothing`, `TestWindowsUserServiceRemovalThatIsRefusedChangesNothing`, `TestTheMoveNeverCutsOffTheAppsOwnWork` |
+| Running work is read where the node keeps it | `TestTheRemovalSeesTheLiveWorkInTheDirectoriesTheNodeUses`, `TestWindowsUserServiceRemovalSeesTheLiveWorkInTheDirectoriesTheNodeUses`, `TestWindowsLineTurnRecordsOneEnd` |
+| A service that doesn't run is never said to run, and a client that didn't start is explained | `TestTheServiceStatusSaysWhetherTheServiceRunsAndNeverGuessesThatItDoes`, `TestWindowsUserServiceStatusSaysWhetherTheKeeperRuns`, `TestAServiceThatDoesNotRunIsToldApartAndTheMoveFinishesIt`, `TestTheOverviewKeepsWhyTheClientDidNotStart` |
 | The old node has ended before its files go | `TestTheRemovalWaitsForTheOldNodeToLeaveItsLock` |
 | The app starts no second client, and moves nothing unasked | `TestTheAppStartsNoClientBesideAService`, `TestPairingBesideAServiceShowsThePhraseAndStartsNoClient`, `TestAMoveThatIsRefusedStartsNoClient` |
 | Local services are exact | the next port, a rebinding name and the node's own ports are refused |

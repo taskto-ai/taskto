@@ -21,17 +21,20 @@ const (
 
 var (
 	errServiceUser      = errors.New("service_user")
+	errServiceStopped   = errors.New("service_stopped")
 	errServiceProtected = errors.New("service_protected")
 	errServiceUnknown   = errors.New("service_unknown")
 	errWorkRunning      = errors.New("work_running")
 )
 
 type Service struct {
-	State serviceState `json:"state"`
+	State  serviceState `json:"state"`
+	Active bool         `json:"active"`
 }
 
 type installedService struct {
 	State   serviceState        `json:"state"`
+	Active  bool                `json:"active"`
 	Running []nodeactivity.Item `json:"running"`
 }
 
@@ -53,7 +56,7 @@ func (p *Panel) installed() (installedService, error) {
 
 func (p *Panel) Service() (Service, error) {
 	found, err := p.installed()
-	return Service{State: found.State}, err
+	return Service{State: found.State, Active: found.State == serviceUser && found.Active}, err
 }
 
 func (p *Panel) startAlone() error {
@@ -63,6 +66,9 @@ func (p *Panel) startAlone() error {
 	}
 	switch found.State {
 	case serviceUser:
+		if !found.Active {
+			return errServiceStopped
+		}
 		return errServiceUser
 	case serviceProtected:
 		return errServiceProtected
@@ -73,7 +79,17 @@ func (p *Panel) startAlone() error {
 func (p *Panel) Start() error {
 	p.starting.Lock()
 	defer p.starting.Unlock()
-	return p.startAlone()
+	return p.noteStart(p.startAlone())
+}
+
+func (p *Panel) noteStart(err error) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.startProblem = ""
+	if err != nil {
+		p.startProblem = err.Error()
+	}
+	return err
 }
 
 func (p *Panel) MoveFromService() error {
@@ -92,9 +108,9 @@ func (p *Panel) MoveFromService() error {
 		}
 	}
 	if !paired(p.stateDir) {
-		return nil
+		return p.noteStart(nil)
 	}
-	return p.startAlone()
+	return p.noteStart(p.startAlone())
 }
 
 func (p *Panel) removeService() error {

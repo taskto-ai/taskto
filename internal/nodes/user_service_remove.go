@@ -72,6 +72,7 @@ func (r serviceRemover) status() (ServiceStatus, error) {
 	if err != nil || state != ServiceUser {
 		return status, err
 	}
+	status.Active = r.backend.inspect().active
 	status.Running, err = r.working(nodeStatePath(r.home))
 	return status, err
 }

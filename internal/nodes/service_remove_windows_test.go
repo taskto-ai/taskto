@@ -1,17 +1,25 @@
 package nodes
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows/registry"
 
+	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/nodeactivity"
+	"taskto.ai/taskto/internal/nodeterminals"
 )
 
 func windowsRemover(t *testing.T) (serviceRemover, *userInstaller, *installProbe) {
@@ -194,6 +202,109 @@ func TestWindowsUserServiceStatusSeesAProtectedInstallFirst(t *testing.T) {
 	if status, err := r.status(); err == nil {
 		t.Fatalf("an unreadable mark became %+v", status)
 	}
+}
+
+func TestWindowsUserServiceStatusSaysWhetherTheKeeperRuns(t *testing.T) {
+	r, i, _ := windowsRemover(t)
+	if status, err := r.status(); err != nil || status.State != ServiceUser || status.Active {
+		t.Fatalf("no keeper: %+v %v", status, err)
+	}
+	keeper, err := i.state.policy().Lock(i.state.Path, keeperLockName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = keeper.Close() }()
+	if status, err := r.status(); err != nil || status.State != ServiceUser || !status.Active {
+		t.Fatalf("a keeper runs: %+v %v", status, err)
+	}
+	r.protected = func() error { return errUserModeProtected }
+	if status, err := r.status(); err != nil || status.Active {
+		t.Fatalf("a protected install: %+v %v", status, err)
+	}
+}
+
+func TestWindowsUserServiceRemovalSeesTheLiveWorkInTheDirectoriesTheNodeUses(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	s := syntheticSession(t)
+	state := &NodeState{Path: filepath.Dir(s.dir), owner: s.policy.Owner}
+	if err := adoptPairing(state, testMark); err != nil {
+		t.Fatal(err)
+	}
+	s.terminals = quickWindowsTerminals(state)
+	switchWindows(t, state, "cmd")
+	working := productionServiceRemover(func(string) {}).working
+	want := func(when string, kinds ...nodeactivity.Kind) {
+		t.Helper()
+		var seen []nodeactivity.Item
+		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+			var err error
+			if seen, err = working(state); err != nil {
+				t.Fatalf("%s: %v", when, err)
+			}
+			if slices.EqualFunc(seen, kinds, func(item nodeactivity.Item, kind nodeactivity.Kind) bool { return item.Kind == kind }) {
+				return
+			}
+		}
+		t.Fatalf("%s: saw %+v, want %v", when, seen, kinds)
+	}
+	serving, err := state.policy().Lock(state.Path, serveLockName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = serving.Close() }()
+	h := sessionHarness(t, s)
+	client, conn := sessionClient(t, h, 1)
+	routes := identified{h2Client(t, h.tunnel(2))}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	defer func() { _ = conn.Close() }()
+	want("nothing to run")
+
+	spec := cliworker.NodeTurnSpec{ID: "live", User: testAccount.User, Identity: testAccount.Identity, CLI: cliworker.Claude, Conversation: 17, Session: "session", Prompt: "synthetic prompt", ToolsToken: strings.Repeat("b", 64), TTLMillis: 60000}
+	if _, err := client.StartNodeTurn(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	want("the turn", nodeactivity.Turn)
+	if over, err := client.StopNodeTurn(ctx, testAccount, spec.ID); err != nil || !over {
+		t.Fatal(over, err)
+	}
+	want("the turn to end")
+
+	status, body := windowsThrough(t, routes, "POST", "/terminals", fmt.Sprintf(`{"user":%d,"kind":"shell","folder":"home","cols":120,"rows":24}`, testAccount.User))
+	var opened nodeterminals.OpenReply
+	if status != http.StatusOK || json.Unmarshal([]byte(body), &opened) != nil {
+		t.Fatalf("open: %d %s", status, body)
+	}
+	want("the terminal", nodeactivity.Terminal)
+	windowsThrough(t, routes, "POST", "/terminals/"+opened.ID+"/close", fmt.Sprintf(`{"user":%d}`, testAccount.User))
+	want("the terminal to end")
+
+	job := "j" + strings.Repeat("ab", 16)
+	start := fmt.Sprintf(`{"user":%d,"job":%q,"conversation":3,"command":"ping -n 60 127.0.0.1","deadline":%d}`, testAccount.User, job, time.Now().Add(time.Hour).UnixMilli())
+	if status, body := windowsThrough(t, routes, "POST", "/jobs", start); status != http.StatusOK {
+		t.Fatalf("job: %d %s", status, body)
+	}
+	want("the job", nodeactivity.Job)
+	if status, body := windowsThrough(t, routes, "POST", fmt.Sprintf("/jobs/%s/stop?user=%d", job, testAccount.User), ""); status != http.StatusOK {
+		t.Fatalf("stop the job: %d %s", status, body)
+	}
+	want("the job to end")
+
+	browsers := browser.DesktopPaths(state.Path).Root
+	if err := state.policy().EnsureDir(browsers); err != nil {
+		t.Fatal(err)
+	}
+	held, err := state.policy().Lock(browsers, string(browser.Testing)+".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want("the browser", nodeactivity.Browser)
+	if err := held.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want("the browser to end")
 }
 
 func TestWindowsUserServiceReadsOpenWorkFromTheSessionLogWhileANodeServes(t *testing.T) {

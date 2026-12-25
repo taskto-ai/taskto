@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -19,12 +20,22 @@ func TestTheServiceStatusIsOneWordAProgramCanRead(t *testing.T) {
 	for _, state := range []nodes.ServiceState{nodes.ServiceNone, nodes.ServiceUser, nodes.ServiceProtected} {
 		status.State = state
 		var out bytes.Buffer
-		if err := c.run([]string{"status", "--json"}, &out); err != nil || out.String() != `{"state":"`+string(state)+`","running":[]}`+"\n" {
+		if err := c.run([]string{"status", "--json"}, &out); err != nil || out.String() != `{"state":"`+string(state)+`","active":false,"running":[]}`+"\n" {
 			t.Fatalf("%q %v", out.String(), err)
 		}
 		out.Reset()
 		if err := c.run([]string{"status"}, &out); err != nil || !strings.HasPrefix(out.String(), string(state)+": ") {
 			t.Fatalf("%q %v", out.String(), err)
+		}
+	}
+	for active, says := range map[bool]string{true: "runs the node", false: "does not seem to run"} {
+		status.State, status.Active = nodes.ServiceUser, active
+		var text, data bytes.Buffer
+		if err := errors.Join(c.run([]string{"status"}, &text), c.run([]string{"status", "--json"}, &data)); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(text.String(), says) || !strings.Contains(data.String(), fmt.Sprintf(`"active":%t`, active)) {
+			t.Fatalf("active %t: %q %q", active, text.String(), data.String())
 		}
 	}
 	c.status = func() (nodes.ServiceStatus, error) { return status, errors.New("unreadable") }
