@@ -2,6 +2,7 @@ package agenttools
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 type AppWindows interface {
 	Open(workspace, user int64, path string) (int, error)
 	Run(workspace, user int64, command string) (int, error)
+	Changed(workspace, user int64) (int, error)
 }
 
 type AppSettings interface {
@@ -30,12 +32,11 @@ type AppSettings interface {
 	OwnSettings(ctx context.Context, user int64) (auth.OwnSettings, error)
 	ChangeOwnSettings(ctx context.Context, user int64, change auth.OwnSettingsChange) (auth.OwnSettings, error)
 	WorkspaceSettings(ctx context.Context, workspace int64) (auth.WorkspaceSettings, error)
-	ChangeWorkspaceSettings(ctx context.Context, workspace, user int64, change auth.WorkspaceSettingsChange) (auth.WorkspaceSettings, error)
+	ChangeWorkspaceSettings(ctx context.Context, workspace, user int64, change auth.WorkspaceSettingsChange) error
 }
 
 type UploadScan interface {
 	Get(ctx context.Context, workspace int64) (uploadscan.Setting, error)
-	Set(ctx context.Context, workspace, actor int64, value string) (uploadscan.Setting, error)
 }
 
 type AppControl struct {
@@ -310,8 +311,8 @@ type windowsReply struct {
 }
 
 const (
-	noteOpened   = "opened as a new tab of the desk in the windows of the app the person has open"
-	noteRan      = "ran in the windows of the app the person has open"
+	noteOpened   = "sent to the windows of the app the person has open: each opens it as a new tab of its desk, or, where it has no room for one, asks the person with a button; windows counts the windows it was sent to, not the tabs that opened"
+	noteRan      = "sent to the windows of the app the person has open, which run it; windows counts the windows it was sent to, not the commands that finished, so don't send it again to make sure"
 	noteNoWindow = "the person has no window of the app open and visible, so nothing happened there: give them the link, or ask them to open the app"
 )
 
@@ -447,20 +448,31 @@ func (s *Service) updateMySettings(ctx context.Context, c *call, args json.RawMe
 	if err != nil {
 		return nil, err
 	}
+	s.tellWindows(c)
 	return struct {
 		Mine auth.OwnSettings `json:"mine"`
 	}{mine}, nil
 }
 
+func (s *Service) tellWindows(c *call) {
+	if windows := s.appControl().Windows; windows != nil {
+		_, _ = windows.Changed(c.Workspace, c.User)
+	}
+}
+
 func (s *Service) updateWorkspaceSettings(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct {
 		Name             *string `json:"name"`
+		CurrentName      *string `json:"current_name"`
 		Locale           *string `json:"locale"`
 		PublicLinks      *string `json:"public_links"`
 		UploadSecretScan *string `json:"upload_secret_scan"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
+	}
+	if (a.Name == nil) != (a.CurrentName == nil) {
+		return nil, invalidf("pass current_name, the name show_settings gave, together with name")
 	}
 	if a.Name == nil && a.Locale == nil && a.PublicLinks == nil && a.UploadSecretScan == nil {
 		return nil, invalidf("pass at least one of name, locale, public_links and upload_secret_scan")
@@ -483,20 +495,27 @@ func (s *Service) updateWorkspaceSettings(ctx context.Context, c *call, args jso
 			return nil, apierr.New(http.StatusBadRequest, apierr.CodeUploadScanInvalid, `upload_secret_scan is "off", "warn" or "block"`)
 		}
 	}
-	change := auth.WorkspaceSettingsChange{Name: a.Name, Locale: a.Locale, PublicLinks: a.PublicLinks}
-	if _, err := s.appControl().Accounts.ChangeWorkspaceSettings(ctx, c.Workspace, c.User, change); err != nil {
-		return nil, err
-	}
-	if a.UploadSecretScan != nil {
-		if _, err := s.appControl().UploadScan.Set(ctx, c.Workspace, c.User, *a.UploadSecretScan); err != nil {
-			return nil, err
+	var reply workspaceSettingsReply
+	change := auth.WorkspaceSettingsChange{Name: a.Name, CurrentName: a.CurrentName, Locale: a.Locale, PublicLinks: a.PublicLinks}
+	change.Also = func(ctx context.Context, tx *sql.Tx) error {
+		if a.UploadSecretScan != nil {
+			if _, err := uploadscan.SetTx(ctx, tx, c.Workspace, c.User, *a.UploadSecretScan); err != nil {
+				return err
+			}
 		}
+		settings, err := auth.WorkspaceSettingsIn(ctx, tx, c.Workspace)
+		if err != nil {
+			return err
+		}
+		mode, err := uploadscan.ModeIn(ctx, tx, c.Workspace)
+		reply = workspaceSettingsReply{WorkspaceSettings: settings, UploadSecretScan: string(mode)}
+		return err
 	}
-	workspace, err := s.workspaceSettings(ctx, c.Workspace)
-	if err != nil {
+	if err := s.appControl().Accounts.ChangeWorkspaceSettings(ctx, c.Workspace, c.User, change); err != nil {
 		return nil, err
 	}
+	s.tellWindows(c)
 	return struct {
 		Workspace workspaceSettingsReply `json:"workspace"`
-	}{workspace}, nil
+	}{reply}, nil
 }

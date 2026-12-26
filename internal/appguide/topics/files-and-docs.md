@@ -13,7 +13,7 @@ Tools: `list_docs`, `read_doc`, `write_doc` (pass the version read when replacin
 
 ## Uploads
 
-Files can be uploaded into a space beside its documents. Text, Word, Excel, PowerPoint and PDF files can be read by the agent as text, and pictures as pictures.
+Files can be uploaded into a space beside its documents. The agent reads plain-text files, Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) and PDF files as text, and PNG, JPEG, GIF and WebP pictures as pictures. The older `.doc`, `.xls` and `.ppt` formats are not read, and a scanned PDF has no text to read.
 
 ## Whiteboards
 

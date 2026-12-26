@@ -17,6 +17,7 @@ const (
 	Kind         = "app_windows"
 	EventOpen    = "open"
 	EventCommand = "command"
+	EventChanged = "settings"
 )
 
 var (
@@ -63,20 +64,16 @@ func (s *Service) Run(workspace, user int64, command string) (int, error) {
 	return s.send(workspace, user, EventCommand, CommandEvent{ID: command})
 }
 
+func (s *Service) Changed(workspace, user int64) (int, error) {
+	return s.hub.Deliver(topic(workspace, user), EventChanged, nil)
+}
+
 func (s *Service) send(workspace, user int64, kind string, event any) (int, error) {
 	data, err := json.Marshal(event)
 	if err != nil {
 		return 0, err
 	}
-	at := topic(workspace, user)
-	windows := s.hub.Subscribers(at)
-	if windows == 0 {
-		return 0, nil
-	}
-	if _, err := s.hub.Publish(at, kind, data); err != nil {
-		return 0, err
-	}
-	return windows, nil
+	return s.hub.Deliver(topic(workspace, user), kind, data)
 }
 
 func (s *Service) Routes(mux *http.ServeMux) {

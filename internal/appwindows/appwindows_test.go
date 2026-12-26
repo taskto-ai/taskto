@@ -111,3 +111,39 @@ func TestNothingWaitsForAWindowThatOpensLater(t *testing.T) {
 	}
 	quiet(t, window(t, hub, 1, 7))
 }
+
+func TestTheCountIsTheWindowsTheEventWasQueuedFor(t *testing.T) {
+	hub := live.New(live.Config{Buffer: live.MinBuffer})
+	s := New(hub, nil)
+	_, _, stop, err := hub.Subscribe(t.Context(), topic(1, 7), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	reading := window(t, hub, 1, 7)
+	for i, want := range []int{2, 1, 1} {
+		windows, err := s.Open(1, 7, "/w/1/boards")
+		if err != nil || windows != want {
+			t.Fatalf("Open %d = %d, %v, want %d", i+1, windows, err, want)
+		}
+		if ev := next(t, reading); ev.Type != EventOpen {
+			t.Fatalf("event = %+v", ev)
+		}
+	}
+}
+
+func TestChangedTellsThatPersonsWindowsToReadTheirSettingsAgain(t *testing.T) {
+	hub := live.New(live.Config{})
+	s := New(hub, nil)
+	mine, other := window(t, hub, 1, 7), window(t, hub, 1, 8)
+	if windows, err := s.Changed(1, 7); err != nil || windows != 1 {
+		t.Fatalf("Changed = %d, %v", windows, err)
+	}
+	if ev := next(t, mine); ev.Type != EventChanged || len(ev.Data) != 0 {
+		t.Fatalf("event = %+v", ev)
+	}
+	quiet(t, other)
+	if windows, err := s.Changed(1, 9); err != nil || windows != 0 {
+		t.Fatalf("Changed with no window = %d, %v", windows, err)
+	}
+}

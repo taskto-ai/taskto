@@ -85,39 +85,56 @@ type WorkspaceSettings struct {
 
 type WorkspaceSettingsChange struct {
 	Name        *string
+	CurrentName *string
 	Locale      *string
 	PublicLinks *string
+	Also        func(ctx context.Context, tx *sql.Tx) error
 }
 
-func (s *Service) WorkspaceSettings(ctx context.Context, workspaceID int64) (WorkspaceSettings, error) {
+type rowReader interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func WorkspaceSettingsIn(ctx context.Context, q rowReader, workspaceID int64) (WorkspaceSettings, error) {
 	var out WorkspaceSettings
-	err := s.db.QueryRowContext(ctx, `SELECT name, locale, public_links FROM workspaces WHERE id = ?`, workspaceID).
+	err := q.QueryRowContext(ctx, `SELECT name, locale, public_links FROM workspaces WHERE id = ?`, workspaceID).
 		Scan(&out.Name, &out.Locale, &out.PublicLinks)
 	return out, err
 }
 
-func (s *Service) ChangeWorkspaceSettings(ctx context.Context, workspaceID, userID int64, c WorkspaceSettingsChange) (WorkspaceSettings, error) {
-	change := workspaceChange{locale: c.Locale, publicLinks: c.PublicLinks}
+func (s *Service) WorkspaceSettings(ctx context.Context, workspaceID int64) (WorkspaceSettings, error) {
+	return WorkspaceSettingsIn(ctx, s.db, workspaceID)
+}
+
+func (s *Service) ChangeWorkspaceSettings(ctx context.Context, workspaceID, userID int64, c WorkspaceSettingsChange) error {
+	change := workspaceChange{locale: c.Locale, publicLinks: c.PublicLinks, also: c.Also}
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)
 		if !validName(name) {
-			return WorkspaceSettings{}, apierr.New(http.StatusBadRequest, apierr.CodeWorkspaceNameLength, "invalid workspace name", apierr.Params{"max": maxNameLen})
+			return apierr.New(http.StatusBadRequest, apierr.CodeWorkspaceNameLength, "invalid workspace name", apierr.Params{"max": maxNameLen})
 		}
-		change.name = &name
+		if c.CurrentName == nil {
+			return apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "current_name is required with name")
+		}
+		change.name, change.currentName = &name, c.CurrentName
+	} else if c.CurrentName != nil {
+		return apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "name is required with current_name")
 	}
 	if c.Locale != nil && !ValidLocale(*c.Locale) {
-		return WorkspaceSettings{}, apierr.New(http.StatusBadRequest, apierr.CodeLocaleInvalid, errBadLocale)
+		return apierr.New(http.StatusBadRequest, apierr.CodeLocaleInvalid, errBadLocale)
 	}
 	if c.PublicLinks != nil && *c.PublicLinks != "on" && *c.PublicLinks != "off" {
-		return WorkspaceSettings{}, apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, `public_links is "on" or "off"`)
+		return apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, `public_links is "on" or "off"`)
 	}
-	ctx = audit.WithActor(ctx, userID)
-	if !change.empty() {
-		if _, _, err := s.changeWorkspace(ctx, workspaceID, userID, change); err != nil {
-			return WorkspaceSettings{}, settingsRefusal(err)
-		}
+	if change.empty() && change.also == nil {
+		return nil
 	}
-	return s.WorkspaceSettings(ctx, workspaceID)
+	_, currentName, err := s.changeWorkspace(audit.WithActor(ctx, userID), workspaceID, userID, change)
+	if errors.Is(err, errWorkspaceNameChanged) {
+		return apierr.New(http.StatusConflict, apierr.CodeWorkspaceNameChanged,
+			"the workspace was renamed meanwhile and nothing was changed: tell the person its name now and ask again", apierr.Params{"current": currentName})
+	}
+	return settingsRefusal(err)
 }
 
 func settingsRefusal(err error) error {

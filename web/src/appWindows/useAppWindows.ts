@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
-import type { Me, Workspace } from '../api'
+import { api, forAccount, ME_STALE, type Me, type Workspace } from '../api'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
-import { useT } from '../i18n'
+import { openTabHandler } from '../desk/open'
+import { setPreferences, useT } from '../i18n'
 import { paletteActions } from '../palette/actions'
 import { isRoutePath } from '../routePath'
-import { type Section, useOpenInTab } from '../router'
+import { type Section, useNavigate } from '../router'
 import { onSessionChange, sameSession } from '../session'
 import type { Theme } from '../theme'
 import { toast } from '../ui/Toast'
@@ -35,9 +36,9 @@ export type AppWindowsOptions = {
 
 export function useAppWindows({ me, workspace, section, setTheme, factory = defaultFactory }: AppWindowsOptions) {
   const t = useT()
-  const openInTab = useOpenInTab()
-  const latest = useRef({ me, workspace, section, setTheme, factory, t, openInTab })
-  latest.current = { me, workspace, section, setTheme, factory, t, openInTab }
+  const go = useNavigate()
+  const latest = useRef({ me, workspace, section, setTheme, factory, t, go })
+  latest.current = { me, workspace, section, setTheme, factory, t, go }
   const id = workspace.id
   const off = workspace.suspended === true
 
@@ -49,10 +50,41 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
     let refusals = 0
     let stopped = false
 
+    const gone = () => stopped || !same()
+
+    const place = (path: string): boolean => {
+      if (gone()) return false
+      if (openTabHandler()?.(path, undefined)) return true
+      if (window.location.pathname === path) return false
+      const now = latest.current
+      toast({
+        message: now.t('desk.agentOffers'),
+        action: {
+          label: now.t('desk.agentOffersOpen'),
+          onClick: () => {
+            if (!gone()) latest.current.go(path)
+          },
+        },
+      })
+      return false
+    }
+
     const open = (path: unknown) => {
       if (typeof path !== 'string' || !isRoutePath(path, id)) return
-      latest.current.openInTab(path)
-      toast(latest.current.t('desk.agentOpened'))
+      if (place(path)) toast(latest.current.t('desk.agentOpened'))
+    }
+
+    const reread = async () => {
+      const held = latest.current.me
+      let next: Me
+      try {
+        next = await api<Me>('/api/me', { headers: forAccount(held.user.id) })
+      } catch {
+        return
+      }
+      if (gone() || next.user.id !== held.user.id || next.session !== held.session) return
+      await setPreferences({ user: next.user.locale ?? null })
+      if (!gone()) window.dispatchEvent(new Event(ME_STALE))
     }
 
     const run = (command: unknown) => {
@@ -66,14 +98,20 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
           action.run({
             workspace: id,
             section: now.section,
-            open: now.openInTab,
+            open: place,
             close: () => {},
-            setTheme: now.setTheme,
+            setTheme: (theme) => {
+              if (!gone()) now.setTheme(theme)
+            },
           }),
         )
         .then(
-          () => toast(latest.current.t('desk.agentRan', { command: name })),
-          () => toast({ tone: 'danger', message: latest.current.t('desk.agentFailed', { command: name }) }),
+          () => {
+            if (!gone()) toast(latest.current.t('desk.agentRan', { command: name }))
+          },
+          () => {
+            if (!gone()) toast({ tone: 'danger', message: latest.current.t('desk.agentFailed', { command: name }) })
+          },
         )
     }
 
@@ -98,6 +136,7 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
         refusals = 0
         if (event.type === 'open') open(event.data?.path)
         if (event.type === 'command') run(event.data?.id)
+        if (event.type === 'settings') void reread()
         if (event.type === 'resync') {
           close()
           retry = setTimeout(connect, RECONNECT_MS)

@@ -180,35 +180,36 @@ func (h *Hub) unsubscribe(s *subscriber) {
 	h.release(s)
 }
 
-func (h *Hub) Subscribers(topic Topic) int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ts := h.topics[topic]
-	if ts == nil {
-		return 0
-	}
-	return len(ts.subs)
-}
-
 func (h *Hub) Publish(topic Topic, typ string, data json.RawMessage) (int64, error) {
 	return h.PublishExcept(topic, typ, data, 0)
 }
 
 func (h *Hub) PublishExcept(topic Topic, typ string, data json.RawMessage, except int64) (int64, error) {
+	seq, _, err := h.publish(topic, typ, data, except)
+	return seq, err
+}
+
+func (h *Hub) Deliver(topic Topic, typ string, data json.RawMessage) (int, error) {
+	_, took, err := h.publish(topic, typ, data, 0)
+	return took, err
+}
+
+func (h *Hub) publish(topic Topic, typ string, data json.RawMessage, except int64) (seq int64, took int, err error) {
 	if typ == "" || len(typ) > MaxTypeLen || typ == TypeReady || typ == TypeResync ||
 		len(data) > MaxEventBytes || (len(data) > 0 && !json.Valid(data)) {
-		return 0, ErrBadEvent
+		return 0, 0, ErrBadEvent
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ts := h.topics[topic]
 	if ts == nil {
-		return 0, nil
+		return 0, 0, nil
 	}
-	return h.fanOut(ts, typ, bytes.Clone(data), except), nil
+	seq, took = h.fanOut(ts, typ, bytes.Clone(data), except)
+	return seq, took, nil
 }
 
-func (h *Hub) fanOut(ts *topicState, typ string, data json.RawMessage, except int64) int64 {
+func (h *Hub) fanOut(ts *topicState, typ string, data json.RawMessage, except int64) (seq int64, took int) {
 	ev := Event{Type: typ, Data: data}
 	if except == 0 {
 		ts.seq++
@@ -221,6 +222,7 @@ func (h *Hub) fanOut(ts *topicState, typ string, data json.RawMessage, except in
 		}
 		select {
 		case s.ch <- ev:
+			took++
 		default:
 			behind = append(behind, s)
 		}
@@ -230,7 +232,7 @@ func (h *Hub) fanOut(ts *topicState, typ string, data json.RawMessage, except in
 			h.overflow(s, ts.seq)
 		}
 	}
-	return ev.Seq
+	return ev.Seq, took
 }
 
 func (h *Hub) Revoke(match func(topic Topic, user int64) bool) {

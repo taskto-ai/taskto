@@ -181,7 +181,7 @@ var loadTopics = sync.OnceValue(func() []Topic {
 })
 
 func parseTopic(id, raw string) (Topic, error) {
-	head, body, found := strings.Cut(raw, "\n\n")
+	head, body, found := strings.Cut(strings.ReplaceAll(raw, "\r\n", "\n"), "\n\n")
 	if !found {
 		return Topic{}, fmt.Errorf("no blank line after the header")
 	}

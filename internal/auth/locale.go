@@ -119,6 +119,7 @@ type workspaceChange struct {
 	publicLinks *string
 	nodes       *string
 	dailyCap    *int
+	also        func(ctx context.Context, tx *sql.Tx) error
 }
 
 func (c workspaceChange) empty() bool {
@@ -149,33 +150,45 @@ func (s *Service) changeWorkspace(ctx context.Context, workspaceID, userID int64
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET name = COALESCE(?, name), locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), nodes = COALESCE(?, nodes), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
-			c.name, c.locale, c.publicLinks, c.nodes, c.dailyCap, workspaceID); err != nil {
-			return err
+		if !c.empty() {
+			if err := recordWorkspaceChange(ctx, tx, workspaceID, c); err != nil {
+				return err
+			}
 		}
-		details := audit.Details{"fields": []string{}}
-		if c.locale != nil {
-			details = localeDetails(*c.locale)
+		if c.also != nil {
+			return c.also(ctx, tx)
 		}
-		if c.name != nil {
-			details["fields"] = append(details["fields"].([]string), "name")
-		}
-		if c.publicLinks != nil {
-			details["fields"] = append(details["fields"].([]string), "public_links")
-			details["enabled"] = *c.publicLinks == "on"
-		}
-		if c.nodes != nil {
-			details["fields"] = append(details["fields"].([]string), "nodes")
-			details["allowed"] = *c.nodes == nodesAllowed
-		}
-		if c.dailyCap != nil {
-			details["fields"] = append(details["fields"].([]string), "public_form_daily_cap")
-			details["cap"] = *c.dailyCap
-		}
-		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.WorkspaceUpdated,
-			TargetType: audit.TargetWorkspace, Target: workspaceID, Details: details})
+		return nil
 	})
 	return ended, currentName, err
+}
+
+func recordWorkspaceChange(ctx context.Context, tx *sql.Tx, workspaceID int64, c workspaceChange) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET name = COALESCE(?, name), locale = COALESCE(?, locale), public_links = COALESCE(?, public_links), nodes = COALESCE(?, nodes), public_form_daily_cap = COALESCE(?, public_form_daily_cap) WHERE id = ?`,
+		c.name, c.locale, c.publicLinks, c.nodes, c.dailyCap, workspaceID); err != nil {
+		return err
+	}
+	details := audit.Details{"fields": []string{}}
+	if c.locale != nil {
+		details = localeDetails(*c.locale)
+	}
+	if c.name != nil {
+		details["fields"] = append(details["fields"].([]string), "name")
+	}
+	if c.publicLinks != nil {
+		details["fields"] = append(details["fields"].([]string), "public_links")
+		details["enabled"] = *c.publicLinks == "on"
+	}
+	if c.nodes != nil {
+		details["fields"] = append(details["fields"].([]string), "nodes")
+		details["allowed"] = *c.nodes == nodesAllowed
+	}
+	if c.dailyCap != nil {
+		details["fields"] = append(details["fields"].([]string), "public_form_daily_cap")
+		details["cap"] = *c.dailyCap
+	}
+	return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.WorkspaceUpdated,
+		TargetType: audit.TargetWorkspace, Target: workspaceID, Details: details})
 }
 
 func (s *Service) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {

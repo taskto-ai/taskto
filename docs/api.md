@@ -3387,13 +3387,19 @@ membership. A window receives only what was sent for its own person and workspac
 
 - `open` with `{"path": "/w/<workspace>/…"}`: a route of the app in that workspace, which the
   server checked with the rule of the [desks](#desks) before sending. The window opens it as a new
-  tab of its desk.
+  tab of its desk. Where the desk has no room for another tab, or has no tabs as on a phone, the
+  window shows a notice with a button that opens it, and replaces nothing until it is pressed.
 - `command` with `{"id": "…"}`: one of the command palette's actions (`newConversation`,
   `buildApp`, `browseTemplates`, `themeLight`, `themeDark`, `themeSystem`), never anything else.
+- `settings` with no data: the person's own settings or the workspace's were changed by a tool.
+  The window reads `GET /api/me` again and takes the language from it.
 
-Nothing is queued: an event reaches the windows open at that moment, and the tool that sent it is
-told how many there were. No route sends an event; only the tools `open_in_app` and
-`run_app_command` do, for the person whose agent called them.
+Nothing is kept for a window that opens later: an event reaches the windows open at that moment,
+and the tool that sent it is told how many of them it was queued for, counted in the step that
+sends it (a window that has fallen too far behind is told to connect again and isn't counted).
+That number is not a confirmation: a window may still decline a tab, and a command may fail
+there. No route sends an event; only the tools `open_in_app`, `run_app_command`,
+`update_my_settings` and `update_workspace_settings` do, for the person whose agent called them.
 
 ## Whiteboards
 

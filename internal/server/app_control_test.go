@@ -80,15 +80,20 @@ func TestATokensAppControlIsOffByDefaultAndOnlyAPlainTokenHoldsIt(t *testing.T) 
 	if s.scalar(`SELECT count(*) FROM access_tokens`) != before {
 		t.Fatal("a refused token was made")
 	}
-	if _, err := s.db.Exec(`UPDATE access_tokens SET app_control = 1 WHERE audit_read = 1 OR assistant IS NOT NULL`); err != nil {
-		t.Fatal(err)
-	}
-	code, chat := create(map[string]any{"name": "chat", "assistant": map[string]any{"open": "ask"}})
-	if code != http.StatusCreated {
-		t.Fatalf("an assistant's token = %d %v", code, chat)
-	}
-	if _, err := s.db.Exec(`UPDATE access_tokens SET app_control = 1 WHERE id = ?`, id(chat["id"])); err == nil {
-		t.Fatal("the database let an assistant's token hold the switch")
+	for name, req := range map[string]map[string]any{
+		"audit:read":   {"name": "siem", "audit_read": true},
+		"an assistant": {"name": "chat", "assistant": map[string]any{"open": "ask"}},
+	} {
+		code, made := create(req)
+		if code != http.StatusCreated {
+			t.Fatalf("%s token = %d %v", name, code, made)
+		}
+		if _, err := s.db.Exec(`UPDATE access_tokens SET app_control = 1 WHERE id = ?`, id(made["id"])); err == nil {
+			t.Fatalf("the database let the %s token hold the switch", name)
+		}
+		if s.scalar(`SELECT app_control FROM access_tokens WHERE id = ?`, id(made["id"])) != 0 {
+			t.Fatalf("the %s token holds the switch", name)
+		}
 	}
 }
 
@@ -122,7 +127,7 @@ func TestOnlyTheOwnerTurnsATokensAppControlOnAndItGatesTheToolsOverMCP(t *testin
 		"open_in_app":               {"screen": "boards"},
 		"run_app_command":           {"command": "theme_dark"},
 		"update_my_settings":        {"locale": "pt-BR"},
-		"update_workspace_settings": {"name": "Renamed"},
+		"update_workspace_settings": {"name": "Renamed", "current_name": "One"},
 	} {
 		if _, refused, text := s.tool(raw, name, args); !refused || !strings.Contains(text, "token_app_control_off") {
 			t.Fatalf("%s without the switch: refused %v, %s", name, refused, text)
@@ -165,7 +170,7 @@ func TestOnlyTheOwnerTurnsATokensAppControlOnAndItGatesTheToolsOverMCP(t *testin
 func TestOnlyAnAdminsTokenChangesTheWorkspaceAndTheChangeIsTheAdminsInTheAuditLog(t *testing.T) {
 	s := newStack(t)
 	member, admin := s.controlToken(s.bob, "bob's"), s.controlToken(s.alice, "alice's")
-	change := map[string]any{"name": "Acme", "public_links": "on", "upload_secret_scan": "warn"}
+	change := map[string]any{"name": "Acme", "current_name": "One", "public_links": "on", "upload_secret_scan": "warn"}
 	events := func() int64 {
 		return s.scalar(`SELECT count(*) FROM audit_events WHERE action IN (?, ?)`, audit.WorkspaceUpdated, "upload_scan_changed")
 	}
@@ -174,6 +179,13 @@ func TestOnlyAnAdminsTokenChangesTheWorkspaceAndTheChangeIsTheAdminsInTheAuditLo
 	}
 	if events() != 0 || s.scalar(`SELECT count(*) FROM workspaces WHERE id = ? AND name = 'One' AND public_links = 'off'`, s.one) != 1 {
 		t.Fatal("a member's refused change was applied or audited")
+	}
+	stale := map[string]any{"name": "Acme", "current_name": "Before", "public_links": "on", "upload_secret_scan": "warn"}
+	if _, refused, text := s.tool(admin, "update_workspace_settings", stale); !refused || !strings.Contains(text, "workspace_name_changed") {
+		t.Fatalf("a rename from a name the workspace no longer has: refused %v, %s", refused, text)
+	}
+	if events() != 0 || s.scalar(`SELECT count(*) FROM workspaces WHERE id = ? AND name = 'One' AND public_links = 'off' AND upload_secret_scan = 'off'`, s.one) != 1 {
+		t.Fatal("a rename from a stale name was applied in part or audited")
 	}
 	workspace := s.toolOK(admin, "update_workspace_settings", change)["workspace"].(map[string]any)
 	if workspace["name"] != "Acme" || workspace["public_links"] != "on" || workspace["upload_secret_scan"] != "warn" {

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { Me, Workspace } from '../api'
-import { setTabHandler } from '../desk/open'
+import { EXPECTED_USER_HEADER, ME_STALE, type Me, type Workspace } from '../api'
+import { setTabHandler, type TabHandler } from '../desk/open'
+import { setPreferences } from '../i18n'
 import { beginSession, resetSession } from '../session'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { clearToasts, Toaster } from '../ui/Toast'
@@ -26,15 +27,16 @@ function show(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-function mount(over: Partial<Workspace> = {}) {
+function mount(over: Partial<Workspace> = {}, desk: 'takes' | 'full' | 'none' = 'takes') {
   const streams = fakeStreams()
   const opened: string[] = []
   const themes: string[] = []
-  setTabHandler((path) => {
-    opened.push(path)
-    return true
-  })
-  render(
+  const handler: TabHandler = (path) => {
+    if (desk === 'takes') opened.push(path)
+    return desk === 'takes'
+  }
+  setTabHandler(desk === 'none' ? null : handler)
+  const { unmount } = render(
     <>
       <AppWindows
         me={me}
@@ -46,7 +48,15 @@ function mount(over: Partial<Workspace> = {}) {
       <Toaster />
     </>,
   )
-  return { ...streams, opened, themes }
+  return { ...streams, opened, themes, unmount }
+}
+
+function later<T>() {
+  let settle!: (value: T) => void
+  const promise = new Promise<T>((resolve) => {
+    settle = resolve
+  })
+  return { promise, settle }
 }
 
 beforeEach(() => {
@@ -55,7 +65,9 @@ beforeEach(() => {
   beginSession(1)
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await setPreferences({ user: null })
+  window.history.replaceState(null, '', '/')
   setTabHandler(null)
   clearToasts()
   resetSession()
@@ -143,4 +155,86 @@ test('nothing is opened after the login changed', () => {
   expect(sources[0].closed).toBe(true)
   act(() => sources[0].send({ seq: 1, type: 'open', data: { path: '/w/1/boards' } }))
   expect(opened).toEqual([])
+})
+
+test('a desk with no room for a tab, or with no tabs, offers a button and replaces nothing until it is pressed', async () => {
+  for (const desk of ['full', 'none'] as const) {
+    window.history.replaceState(null, '', '/w/1/home')
+    const { sources, opened, unmount } = mount({}, desk)
+    act(() => sources[0].send({ seq: 1, type: 'open', data: { path: '/w/1/boards' } }))
+    expect(await screen.findByText('Your agent wants to open a page here')).toBeTruthy()
+    expect(screen.queryByText('Your agent opened a tab')).toBeNull()
+    expect(window.location.pathname).toBe('/w/1/home')
+    expect(opened).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(window.location.pathname).toBe('/w/1/boards')
+    act(() => sources[0].send({ seq: 2, type: 'open', data: { path: '/w/1/boards' } }))
+    expect(screen.queryByText('Your agent wants to open a page here')).toBeNull()
+    unmount()
+    act(() => clearToasts())
+  }
+})
+
+test('a command that finishes after its window let go opens nothing and says nothing', async () => {
+  const made = later<{ status: number; body: { id: number } }>()
+  const calls = fakeFetch({ 'POST /api/workspaces/1/conversations': () => made.promise })
+  const { sources, opened, unmount } = mount()
+  act(() => sources[0].send({ seq: 1, type: 'command', data: { id: 'newConversation' } }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
+  unmount()
+  render(<Toaster />)
+  await act(async () => {
+    made.settle({ status: 201, body: { id: 9 } })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(opened).toEqual([])
+  expect(screen.queryByText('Your agent ran “New conversation”')).toBeNull()
+})
+
+test('a settings change is read again, takes the new language and tells the shell', async () => {
+  const calls = fakeFetch({ 'GET /api/me': { body: { ...me, user: { ...me.user, locale: 'pt-BR' } } } })
+  const stale = vi.fn()
+  window.addEventListener(ME_STALE, stale)
+  try {
+    const { sources, opened } = mount()
+    act(() => sources[0].send({ seq: 1, type: 'settings' }))
+    await waitFor(() => expect(stale).toHaveBeenCalledTimes(1))
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /api/me'])
+    expect(calls[0].headers[EXPECTED_USER_HEADER.toLowerCase()]).toBe('1')
+    act(() => sources[0].send({ seq: 2, type: 'open', data: { path: '/w/1/boards' } }))
+    expect(opened).toEqual(['/w/1/boards'])
+    expect(await screen.findByText('Seu agente abriu uma aba')).toBeTruthy()
+  } finally {
+    window.removeEventListener(ME_STALE, stale)
+  }
+})
+
+test('settings read for a login that is gone, or for another account, change nothing', async () => {
+  const stale = vi.fn()
+  window.addEventListener(ME_STALE, stale)
+  try {
+    const answer = later<{ body: Me }>()
+    fakeFetch({ 'GET /api/me': () => answer.promise })
+    const first = mount()
+    act(() => first.sources[0].send({ seq: 1, type: 'settings' }))
+    act(() => resetSession())
+    await act(async () => {
+      answer.settle({ body: { ...me, user: { ...me.user, locale: 'pt-BR' } } })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    first.unmount()
+    beginSession(1)
+    const calls = fakeFetch({ 'GET /api/me': { body: { ...me, user: { ...me.user, id: 2, locale: 'pt-BR' } } } })
+    const second = mount()
+    act(() => second.sources[0].send({ seq: 1, type: 'settings' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    act(() => second.sources[0].send({ seq: 2, type: 'open', data: { path: '/w/1/boards' } }))
+    expect(await screen.findByText('Your agent opened a tab')).toBeTruthy()
+    expect(stale).not.toHaveBeenCalled()
+  } finally {
+    window.removeEventListener(ME_STALE, stale)
+  }
 })

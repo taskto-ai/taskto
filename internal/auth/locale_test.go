@@ -1,11 +1,15 @@
 package auth
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 )
 
@@ -151,5 +155,63 @@ func TestWorkspaceRenameConcurrent(t *testing.T) {
 	a, b := <-results, <-results
 	if (a != http.StatusOK || b != http.StatusConflict) && (b != http.StatusOK || a != http.StatusConflict) {
 		t.Fatalf("simultaneous renames: %d, %d", a, b)
+	}
+}
+
+func TestWorkspaceSettingsChangeIsOneTransactionWithItsExtraStep(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, ws := e.setup()
+	ownerID := decode[me](t, owner.do(http.MethodGet, "/api/me", nil)).User.ID
+	member, _ := e.join(e.invite(owner, ws, "member@example.com", RoleMember), "Member")
+	memberID := decode[me](t, member.do(http.MethodGet, "/api/me", nil)).User.ID
+	ctx := context.Background()
+	audited := func() int {
+		var n int
+		if err := e.db.QueryRow(`SELECT count(*) FROM audit_events WHERE action = 'workspace_updated'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := audited()
+	name, home, stale, on := "Studio", "Home", "Before", "on"
+	failed := errors.New("the extra step failed")
+	ran := 0
+	change := WorkspaceSettingsChange{Name: &name, CurrentName: &home, PublicLinks: &on, Also: func(ctx context.Context, tx *sql.Tx) error {
+		ran++
+		var seen string
+		if err := tx.QueryRowContext(ctx, `SELECT name FROM workspaces WHERE id = ?`, ws).Scan(&seen); err != nil || seen != name {
+			t.Errorf("the extra step saw the name %q, %v", seen, err)
+		}
+		return failed
+	}}
+	if err := e.svc.ChangeWorkspaceSettings(ctx, ws, ownerID, change); !errors.Is(err, failed) {
+		t.Fatalf("a change whose extra step fails = %v", err)
+	}
+	change.CurrentName = &stale
+	var refused *apierr.Error
+	if err := e.svc.ChangeWorkspaceSettings(ctx, ws, ownerID, change); !errors.As(err, &refused) || refused.Code != apierr.CodeWorkspaceNameChanged || refused.Params["current"] != "Home" {
+		t.Fatalf("a rename from a name the workspace no longer has = %v", err)
+	}
+	change.CurrentName = &home
+	if err := e.svc.ChangeWorkspaceSettings(ctx, ws, memberID, change); !errors.As(err, &refused) || refused.Code != apierr.CodeAdminOnly {
+		t.Fatalf("a member's change = %v", err)
+	}
+	change.CurrentName = nil
+	if err := e.svc.ChangeWorkspaceSettings(ctx, ws, ownerID, change); !errors.As(err, &refused) || refused.Status != http.StatusBadRequest {
+		t.Fatalf("a rename with no current name = %v", err)
+	}
+	if got, err := e.svc.WorkspaceSettings(ctx, ws); err != nil || got.Name != "Home" || got.PublicLinks != "off" || audited() != before || ran != 1 {
+		t.Fatalf("after the refused changes: %+v, %v, %d events, the extra step ran %d times", got, err, audited()-before, ran)
+	}
+	change.CurrentName, change.Also = &home, func(context.Context, *sql.Tx) error { return nil }
+	if err := e.svc.ChangeWorkspaceSettings(ctx, ws, ownerID, change); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.svc.WorkspaceSettings(ctx, ws); err != nil || got.Name != name || got.PublicLinks != "on" || audited() != before+1 {
+		t.Fatalf("after the change: %+v, %v, %d events", got, err, audited()-before)
+	}
+	only := 0
+	if err := e.svc.ChangeWorkspaceSettings(ctx, ws, ownerID, WorkspaceSettingsChange{Also: func(context.Context, *sql.Tx) error { only++; return nil }}); err != nil || only != 1 || audited() != before+1 {
+		t.Fatalf("an extra step alone: %v, ran %d times, %d events", err, only, audited()-before)
 	}
 }

@@ -35,6 +35,11 @@ func (f *fakeWindows) Run(workspace, user int64, command string) (int, error) {
 	return f.open, nil
 }
 
+func (f *fakeWindows) Changed(workspace, user int64) (int, error) {
+	f.sent = append(f.sent, sentToWindows{workspace, user, "settings", ""})
+	return f.open, nil
+}
+
 func (w *world) control() *fakeWindows {
 	w.t.Helper()
 	windows := &fakeWindows{open: 1}
@@ -237,7 +242,7 @@ func TestControlToolsRunOnlyWhereTheOwnerIsOrWithTheTokensSwitch(t *testing.T) {
 		"open_in_app":               {"screen": "boards"},
 		"run_app_command":           {"command": "theme_dark"},
 		"update_my_settings":        {"locale": "pt-BR"},
-		"update_workspace_settings": {"name": "Renamed"},
+		"update_workspace_settings": {"name": "Renamed", "current_name": "One"},
 	}
 	if len(calls) != len(appControlTools) {
 		t.Fatalf("%d control tools, %d tried", len(appControlTools), len(calls))
@@ -274,14 +279,14 @@ func TestControlToolsRunOnlyWhereTheOwnerIsOrWithTheTokensSwitch(t *testing.T) {
 			t.Errorf("%s with the token's switch on: %v", name, err)
 		}
 	}
-	if len(windows.sent) != 2 {
+	if len(windows.sent) != len(calls) {
 		t.Fatalf("the token's calls sent %v", windows.sent)
 	}
 }
 
 func TestOwnSettingsAreReadAndChanged(t *testing.T) {
 	w := newWorld(t)
-	w.control()
+	windows := w.control()
 	shown := w.ok(w.bobConv, "show_settings", map[string]any{})
 	if mine := shown["mine"].(map[string]any); mine["locale"] != "" || mine["time_zone"] != "" {
 		t.Fatalf("mine = %v", mine)
@@ -299,6 +304,9 @@ func TestOwnSettingsAreReadAndChanged(t *testing.T) {
 	if w.insert(`SELECT count(*) FROM users WHERE id = ? AND locale = ''`, w.alice) != 1 {
 		t.Fatal("another person's language changed")
 	}
+	if len(windows.sent) != 1 || windows.sent[0] != (sentToWindows{w.one, w.bob, "settings", ""}) {
+		t.Fatalf("the person's open windows were told %v", windows.sent)
+	}
 	only := w.ok(w.bobConv, "update_my_settings", map[string]any{"locale": ""})["mine"].(map[string]any)
 	if only["locale"] != "" || only["time_zone"] != "America/Sao_Paulo" {
 		t.Fatalf("after clearing the language alone: %v", only)
@@ -310,35 +318,52 @@ func TestOwnSettingsAreReadAndChanged(t *testing.T) {
 		t.Fatalf("a bad time zone = %v", out)
 	}
 	w.status(http.StatusBadRequest, w.bobConv, "update_my_settings", map[string]any{})
+	if len(windows.sent) != 2 {
+		t.Fatalf("a refused change told the windows: %v", windows.sent)
+	}
 }
 
 func TestOnlyAnAdminChangesTheWorkspacesSettingsAndItIsAudited(t *testing.T) {
 	w := newWorld(t)
-	w.control()
-	all := map[string]any{"name": "Acme", "locale": "pt-BR", "public_links": "on", "upload_secret_scan": "block"}
+	windows := w.control()
+	all := map[string]any{"name": "Acme", "current_name": "One", "locale": "pt-BR", "public_links": "on", "upload_secret_scan": "block"}
 	audits := w.insert(`SELECT count(*) FROM audit_events`)
 	if out := w.status(http.StatusForbidden, w.bobConv, "update_workspace_settings", all); out["code"] != string(apierr.CodeAdminOnly) {
 		t.Fatalf("a member = %v", out)
 	}
-	if out := w.status(http.StatusBadRequest, w.aliceConv, "update_workspace_settings", map[string]any{"name": "Acme", "upload_secret_scan": "sometimes"}); out["code"] != string(apierr.CodeUploadScanInvalid) {
+	if out := w.status(http.StatusBadRequest, w.aliceConv, "update_workspace_settings", map[string]any{"name": "Acme", "current_name": "One", "upload_secret_scan": "sometimes"}); out["code"] != string(apierr.CodeUploadScanInvalid) {
 		t.Fatalf("a bad scan mode = %v", out)
 	}
 	w.status(http.StatusBadRequest, w.aliceConv, "update_workspace_settings", map[string]any{"public_links": "maybe"})
 	w.status(http.StatusBadRequest, w.aliceConv, "update_workspace_settings", map[string]any{})
-	if w.insert(`SELECT count(*) FROM audit_events`) != audits || w.insert(`SELECT count(*) FROM workspaces WHERE id = ? AND name = 'One' AND public_links = 'off'`, w.one) != 1 {
-		t.Fatal("a refused change was applied or audited")
+	w.status(http.StatusBadRequest, w.aliceConv, "update_workspace_settings", map[string]any{"name": "Acme"})
+	w.status(http.StatusBadRequest, w.aliceConv, "update_workspace_settings", map[string]any{"current_name": "One", "locale": "pt-BR"})
+	stale := map[string]any{"name": "Acme", "current_name": "Before", "locale": "pt-BR", "public_links": "on", "upload_secret_scan": "block"}
+	if out := w.status(http.StatusConflict, w.aliceConv, "update_workspace_settings", stale); out["code"] != string(apierr.CodeWorkspaceNameChanged) || out["params"].(map[string]any)["current"] != "One" {
+		t.Fatalf("a rename from a name the workspace no longer has = %v", out)
+	}
+	unchanged := `SELECT count(*) FROM workspaces WHERE id = ? AND name = 'One' AND locale = '' AND public_links = 'off' AND upload_secret_scan = 'off'`
+	if w.insert(`SELECT count(*) FROM audit_events`) != audits || w.insert(unchanged, w.one) != 1 || len(windows.sent) != 0 {
+		t.Fatalf("a refused change was applied, audited or told to the windows: %v", windows.sent)
 	}
 
 	workspace := w.ok(w.aliceConv, "update_workspace_settings", all)["workspace"].(map[string]any)
 	for key, want := range all {
-		if workspace[key] != want {
+		if key != "current_name" && workspace[key] != want {
 			t.Errorf("%s = %v, want %v", key, workspace[key], want)
 		}
 	}
-	if w.audited("workspace_updated") != 1 || w.audited("upload_scan_changed") != 1 {
-		t.Fatalf("audited: workspace_updated %d, upload_scan_changed %d", w.audited("workspace_updated"), w.audited("upload_scan_changed"))
+	if len(windows.sent) != 1 || windows.sent[0] != (sentToWindows{w.one, w.alice, "settings", ""}) {
+		t.Fatalf("the admin's open windows were told %v", windows.sent)
 	}
-	if w.insert(`SELECT count(*) FROM audit_events WHERE workspace_id = ? AND actor_id = ?`, w.one, w.alice) != 2 {
+	scan := w.ok(w.aliceConv, "update_workspace_settings", map[string]any{"upload_secret_scan": "warn"})["workspace"].(map[string]any)
+	if scan["upload_secret_scan"] != "warn" || scan["name"] != "Acme" || scan["public_links"] != "on" {
+		t.Fatalf("after the scan alone: %v", scan)
+	}
+	if w.audited("workspace_updated") != 1 || w.audited("upload_scan_changed") != 2 {
+		t.Fatalf("after the scan alone: workspace_updated %d, upload_scan_changed %d", w.audited("workspace_updated"), w.audited("upload_scan_changed"))
+	}
+	if w.insert(`SELECT count(*) FROM audit_events WHERE workspace_id = ? AND actor_id = ?`, w.one, w.alice) != 3 {
 		t.Fatal("the changes aren't recorded as the admin's, in the workspace")
 	}
 	if w.insert(`SELECT count(*) FROM workspaces WHERE id = ? AND name = 'Two' AND public_links = 'off'`, w.two) != 1 {

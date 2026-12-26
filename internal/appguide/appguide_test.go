@@ -269,4 +269,8 @@ func TestATopicFileIsReadStrictly(t *testing.T) {
 	if err != nil || topic.Title != "A" || len(topic.Screens) != 2 || topic.Tools[0] != "list_spaces" || topic.Body != "body" {
 		t.Fatalf("topic = %+v, %v", topic, err)
 	}
+	windows, err := parseTopic("x", "title: A\r\nsummary: B\r\nscreens: home, boards\r\n\r\nfirst\r\n\r\nsecond\r\n")
+	if err != nil || windows.Title != "A" || windows.Summary != "B" || len(windows.Screens) != 2 || windows.Body != "first\n\nsecond" {
+		t.Fatalf("a topic with Windows line ends = %+v, %v", windows, err)
+	}
 }

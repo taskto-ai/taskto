@@ -60,6 +60,15 @@ scenario(
     assert.equal(await tabs.getByRole('tab').count(), 2)
     assert.equal(context.pages().length, 1)
 
+    const language = (tag) => page.waitForFunction((want) => document.documentElement.lang === want, tag)
+    await language('en')
+    assert.match(await callTool(context, token, 'update_my_settings', { locale: 'pt-BR' }), /pt-BR/)
+    await language('pt-BR')
+    await page.getByRole('link', { name: 'Quadros' }).waitFor()
+    assert.match(await callTool(context, token, 'update_my_settings', { locale: 'en' }), /"en\\?"/)
+    await language('en')
+    await page.getByRole('link', { name: 'Boards' }).waitFor()
+
     await tabs.getByRole('tab', { name: 'Access tokens' }).click()
     await control.click()
     await page.locator(`${controlInput}:not(:checked)`).waitFor()

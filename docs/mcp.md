@@ -99,12 +99,17 @@ it on adds four tools for that token:
 - `open_in_app` opens a screen, a document, a board, a card, an app or one of your conversations
   as a **new tab of the desk** in the taskto.ai windows you have open and visible. It never opens
   a browser tab, and your other tabs stay. A short notice in the window says your agent opened it.
-  With no window open nothing happens, and the tool returns the link instead.
+  Where the desk has no room for another tab, or on a phone, the notice has a button that opens
+  it, and nothing you are looking at is replaced until you press it. With no window open nothing
+  happens, and the tool returns the link instead.
 - `run_app_command` runs a command of the command palette there: a new conversation, the app
   builder, the templates, or the light, dark or system theme.
-- `update_my_settings` changes your language or time zone.
+- `update_my_settings` changes your language or time zone, and the windows you have open take
+  the new language at once.
 - `update_workspace_settings`, for a workspace admin, changes the workspace's name, language,
-  public links or upload scan, and nothing else. Each change is in the audit log as yours.
+  public links or upload scan, and nothing else, all of what was asked or none of it. A rename
+  names the workspace's current name too and is refused when someone renamed it meanwhile. Each
+  change is in the audit log as yours.
 
 Whatever the tab shows is read with your access when you look at it: opening a tab gives the
 agent nothing back but the link. Turn the switch off to withdraw the four tools; the change
