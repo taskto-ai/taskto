@@ -37,19 +37,19 @@ func (w words) look(f trayFacts, shown bool) trayLook {
 	}
 }
 
-func (w words) quitQuestion(doing *nodeactivity.Report) string {
+func (w words) endQuestion(end string, doing *nodeactivity.Report) string {
 	jobs := jobsOf(doing)
 	ending := atWork(doing) - jobs
 	if ending == 0 {
-		return w.counted("quit_job", "quit_jobs", jobs, strconv.Itoa(jobs))
+		return w.counted(end+"_job", end+"_jobs", jobs, strconv.Itoa(jobs))
 	}
 	count := strconv.Itoa(ending)
 	if atWork(doing) >= nodeactivity.MaxItems {
 		count += "+"
 	}
-	question := w.counted("quit_one", "quit_many", ending, count)
+	question := w.counted(end+"_one", end+"_many", ending, count)
 	if jobs > 0 {
-		question += "\n\n" + w.counted("quit_also_job", "quit_also_jobs", jobs, strconv.Itoa(jobs))
+		question += "\n\n" + w.counted(end+"_also_job", end+"_also_jobs", jobs, strconv.Itoa(jobs))
 	}
 	return question
 }

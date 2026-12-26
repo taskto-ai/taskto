@@ -39,6 +39,7 @@ type localClient struct {
 	problem  string
 	child    *child
 	activity *nodeactivity.Report
+	refusal  nodeactivity.Refusal
 }
 
 func newLocalClient(program string, changed func()) *localClient {
@@ -91,6 +92,13 @@ func (c *localClient) lastFault() string {
 }
 
 func (c *localClient) hear(line string) {
+	if refusal, found := nodeactivity.ParseRefusal(line); found {
+		c.mu.Lock()
+		c.refusal = refusal
+		c.mu.Unlock()
+		c.tell()
+		return
+	}
 	report, found := nodeactivity.Parse(line)
 	if !found {
 		c.note(line)
@@ -106,6 +114,12 @@ func (c *localClient) doing() *nodeactivity.Report {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.activity
+}
+
+func (c *localClient) refuses() nodeactivity.Refusal {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.refusal
 }
 
 func (c *localClient) start() error {
@@ -143,7 +157,7 @@ func (c *localClient) settle(ended *child) {
 		return
 	}
 	asked := c.state == clientStopping
-	c.child, c.state, c.activity = nil, clientStopped, nil
+	c.child, c.state, c.activity, c.refusal = nil, clientStopped, nil, nodeactivity.RefusesNothing
 	if ended.err != nil && !asked {
 		c.state = clientFailed
 	}

@@ -146,6 +146,8 @@
       "activity": {
         "paused": "Em pausa",
         "pausedHelp": "Ele não aceita trabalho novo, e o que já está rodando continua. A pausa só começa e termina no próprio computador.",
+        "refuses": "Recusa trabalho novo",
+        "refusesHelp": "A conta dele pode agir como administrador, ou não foi possível verificar isso. O que já está rodando continua. O app do taskto.ai nele, ou o registro dele, diz o motivo.",
         "app": "Mantido pelo app para computador, versão {version}",
         "idle": "Nada está rodando.",
         "running": "Rodando agora:",

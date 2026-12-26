@@ -10,13 +10,6 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-var (
-	ErrToken           = errors.New("the Windows token is privileged or could not be verified")
-	ErrPolicy          = errors.New("cannot verify the Windows elevation policy")
-	ErrDisabledUAC     = errors.New("the Windows UAC policy is disabled")
-	ErrSilentElevation = errors.New("the Windows policy permits elevation without a prompt")
-)
-
 func tokenNumber(token windows.Token, class uint32) (uint32, error) {
 	var buf [4]byte
 	var n uint32

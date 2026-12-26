@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/nodeactivity"
+	"taskto.ai/taskto/internal/privcheck"
 )
 
 const (
@@ -19,17 +20,33 @@ const (
 	probeUnfinishedAgain = 5 * time.Minute
 )
 
-var errPrivilegesUnfinished = errors.New("the check did not finish")
+var (
+	errPrivilegesUnfinished = errors.New("the check did not finish")
+	errNodeActsAsRoot       = errors.New("the paired computer's node must not be able to act as root")
+)
 
 func privilegesRefusal(problems []string, unfinished error) error {
-	const rule = "the paired computer's node must not be able to act as root"
 	switch {
 	case len(problems) > 0:
-		return fmt.Errorf("%s: %s", rule, strings.Join(problems, "; "))
+		return fmt.Errorf("%w: %s", errNodeActsAsRoot, strings.Join(problems, "; "))
 	case unfinished != nil:
-		return fmt.Errorf("%s: %w: %w", rule, errPrivilegesUnfinished, unfinished)
+		return fmt.Errorf("%w: %w: %w", errNodeActsAsRoot, errPrivilegesUnfinished, unfinished)
 	}
 	return nil
+}
+
+func whyRefused(err error) nodeactivity.Refusal {
+	switch {
+	case err == nil:
+		return nodeactivity.RefusesNothing
+	case errors.Is(err, errPrivilegesUnfinished), errors.Is(err, privcheck.ErrPolicy):
+		return nodeactivity.RefusesUnchecked
+	case errors.Is(err, errNodeActsAsRoot):
+		return nodeactivity.RefusesPasswordless
+	case errors.Is(err, privcheck.ErrDisabledUAC), errors.Is(err, privcheck.ErrSilentElevation):
+		return nodeactivity.RefusesUAC
+	}
+	return nodeactivity.RefusesAccount
 }
 
 type workGuard struct{ check atomic.Pointer[workCheck] }
@@ -44,12 +61,20 @@ type workCheck struct {
 }
 
 func WorkSwitch(state *NodeState) nodeactivity.Holding {
-	return nodeactivity.NewHolding(PauseSwitch(state), state.work.refuses)
+	return nodeactivity.NewHolding(PauseSwitch(state), state.work.refuses).Because(state.work.why)
 }
 
 func (g *workGuard) refuses() bool {
 	check := g.check.Load()
 	return check != nil && check.refusal() != nil
+}
+
+func (g *workGuard) why() nodeactivity.Refusal {
+	check := g.check.Load()
+	if check == nil {
+		return nodeactivity.RefusesNothing
+	}
+	return whyRefused(check.refusal())
 }
 
 func (g *workGuard) use(identity func() error, report func(string)) *workCheck {

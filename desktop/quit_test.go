@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +23,7 @@ func runningNow(ending, jobs int) *nodeactivity.Report {
 }
 
 type fakeQuit struct {
-	*quitting
+	*ending
 	work    int
 	jobs    int
 	asked   chan *nodeactivity.Report
@@ -30,10 +33,11 @@ type fakeQuit struct {
 
 func newFakeQuit(work int) *fakeQuit {
 	f := &fakeQuit{work: work, asked: make(chan *nodeactivity.Report, 5), answers: make(chan bool), quits: make(chan struct{}, 5)}
-	f.quitting = &quitting{
-		running: func() *nodeactivity.Report { return runningNow(f.work, f.jobs) },
-		ask:     func(running *nodeactivity.Report) bool { f.asked <- running; return <-f.answers },
-		quit:    func() { f.quits <- struct{}{} },
+	f.ending = &ending{
+		question: &oneQuestion{},
+		running:  func() *nodeactivity.Report { return runningNow(f.work, f.jobs) },
+		ask:      func(running *nodeactivity.Report) bool { f.asked <- running; return <-f.answers },
+		end:      func() { f.quits <- struct{}{} },
 	}
 	return f
 }
@@ -123,8 +127,81 @@ func TestTheQuestionSaysWhatEndsAndWhatKeepsRunning(t *testing.T) {
 		{portuguese, 1, 1, "1 atividade está em execução neste computador. Sair encerra essa atividade e deixa este computador offline.\n\n1 tarefa em segundo plano continua em execução," + pareUma},
 		{portuguese, 3, 2, "3 atividades estão em execução neste computador. Sair encerra essas atividades e deixa este computador offline.\n\n2 tarefas em segundo plano continuam em execução," + pareVarias},
 	} {
-		if text := wordsIn(c.language).quitQuestion(runningNow(c.ending, c.jobs)); text != c.want {
+		if text := wordsIn(c.language).endQuestion("quit", runningNow(c.ending, c.jobs)); text != c.want {
 			t.Errorf("%s, %d that end and %d jobs:\n%q\nwant\n%q", c.language, c.ending, c.jobs, text, c.want)
+		}
+	}
+}
+
+func TestStopAsksWhatThePanelsStopAsks(t *testing.T) {
+	for _, language := range []string{english, portuguese} {
+		data, err := os.ReadFile("../web/src/desktopPanel/locales/" + language + "/panel.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var file struct {
+			Panel struct{ Connection map[string]string }
+		}
+		if err := json.Unmarshal(data, &file); err != nil {
+			t.Fatal(err)
+		}
+		says := func(key, count string) string {
+			return strings.NewReplacer("taskto.ai", "taskto", "’", "'", "{count}", count).Replace(file.Panel.Connection[key])
+		}
+		w := wordsIn(language)
+		if w.say("stop_title") != says("stopTitle", "") || w.say("stop") != says("stop", "") {
+			t.Errorf("%s: %q, %q", language, w.say("stop_title"), w.say("stop"))
+		}
+		for _, c := range []struct {
+			ending, jobs int
+			want         string
+		}{
+			{1, 0, says("stopText_one", "1")},
+			{3, 0, says("stopText_other", "3")},
+			{0, 1, says("stopJobs_one", "1")},
+			{0, 2, says("stopJobs_other", "2")},
+			{1, 1, says("stopText_one", "1") + "\n\n" + says("stopAlsoJobs_one", "1")},
+			{3, 2, says("stopText_other", "3") + "\n\n" + says("stopAlsoJobs_other", "2")},
+		} {
+			if got := w.endQuestion("stop", runningNow(c.ending, c.jobs)); got == "" || got != c.want {
+				t.Errorf("%s, %d that end and %d jobs:\n%q\nwant\n%q", language, c.ending, c.jobs, got, c.want)
+			}
+		}
+	}
+}
+
+func TestStopFromTheTrayAsksBeforeItEndsWork(t *testing.T) {
+	stopped := func(client *localClient) bool { state, _ := client.snapshot(); return state == clientStopped }
+	for mode, asks := range map[string]bool{"working": true, "client": false} {
+		client := fakeClient(t, mode)
+		d := &desktop{client: client, panel: testPanel(t, client)}
+		asked, agree := 0, false
+		d.endings(func(end string) func(*nodeactivity.Report) bool {
+			return func(*nodeactivity.Report) bool {
+				if end != "stop" {
+					t.Errorf("asked about %s", end)
+				}
+				asked++
+				return agree
+			}
+		})
+		if err := client.start(); err != nil {
+			t.Fatal(err)
+		}
+		if asks {
+			eventually(t, "the client told what it runs", func() bool { return client.doing() != nil })
+			d.stop.request()
+			if asked != 1 || stopped(client) {
+				t.Fatalf("asked %d times, stopped %v", asked, stopped(client))
+			}
+			agree = true
+		}
+		d.stop.request()
+		if !stopped(client) || (asked > 0) != asks {
+			t.Fatalf("%s: asked %d times, stopped %v", mode, asked, stopped(client))
+		}
+		if d.stop.question != d.quit.question {
+			t.Fatal("Quit and Stop can both have a question open, and one answer")
 		}
 	}
 }

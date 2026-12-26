@@ -23,6 +23,7 @@
     "state": {
       "loading": "Carregando",
       "paused": "Pausado",
+      "refusing": "Recusa trabalho novo",
       "unpaired": "Não pareado",
       "stopped": "Parado",
       "stopping": "Parando",
@@ -123,6 +124,15 @@
       "pause": "Pausar",
       "resume": "Retomar",
       "paused": "Pausado. O que está em execução continua, e nada novo começa até você retomar.",
+      "refusesTitle": "Este computador recusa trabalho novo",
+      "refusesText": "O que está em execução continua. Trabalho novo volta a começar sozinho em até 30 minutos depois que a causa for resolvida. O registro tem o motivo exato.",
+      "refuses": {
+        "passwordless": "O comando sudo ou doas funciona aqui sem senha, então um agente poderia agir como administrador. Se você digitou a senha há pouco, sudo -k faz ele pedir de novo.",
+        "uac": "O Controle de Conta de Usuário está desativado ou dá direitos de administrador sem perguntar. Ative-o.",
+        "account": "Esta conta tem, ou pode ter, direitos de administrador. Use uma conta comum.",
+        "unchecked": "O app não conseguiu verificar se esta conta pode agir como administrador. Ele tenta de novo sozinho.",
+        "other": "Esta conta talvez possa agir como administrador."
+      },
       "kind": {
         "turn": "Agente trabalhando",
         "job": "Tarefa em segundo plano",
