@@ -187,7 +187,7 @@ func (s Source) FetchFile(ctx context.Context, rel Release, root *os.Root, name 
 	if err != nil {
 		return err
 	}
-	_, err = s.fetchArchive(ctx, rel, file)
+	err = s.fetchSlowly(ctx, rel, file)
 	if err == nil {
 		err = file.Sync()
 	}
@@ -203,6 +203,32 @@ func (s Source) FetchFile(ctx context.Context, rel Release, root *os.Root, name 
 	if err != nil {
 		_ = root.Remove(temp)
 	}
+	return err
+}
+
+type progress struct {
+	dst   io.Writer
+	moved func()
+}
+
+func (p progress) Write(data []byte) (int, error) {
+	p.moved()
+	return p.dst.Write(data)
+}
+
+func (s Source) fetchSlowly(ctx context.Context, rel Release, dst io.Writer) error {
+	ctx, cancel := context.WithTimeout(ctx, fetchLimit)
+	defer cancel()
+	stall := s.stall
+	if stall == 0 {
+		stall = stallTimeout
+	}
+	watchdog := time.AfterFunc(stall, cancel)
+	defer watchdog.Stop()
+	patient := *s.Client
+	patient.Timeout = 0
+	s.Client = &patient
+	_, err := s.fetchArchive(ctx, rel, progress{dst, func() { watchdog.Reset(stall) }})
 	return err
 }
 

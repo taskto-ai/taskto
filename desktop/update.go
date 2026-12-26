@@ -20,6 +20,7 @@ const (
 	updateEvery      = 24 * time.Hour
 	updateAgain      = time.Hour
 	updateIdleEvery  = 30 * time.Second
+	badPackageTries  = 3
 	releasePage      = update.DefaultBase + "/tag/"
 	latestPage       = update.DefaultBase + "/latest"
 )
@@ -53,6 +54,7 @@ type updater struct {
 	auto    func() bool
 	facts   func() (clientRan, hidden, window bool)
 	quiet   func() (release func(), idle bool)
+	shut    func(evenOpen bool) (open func(), shut bool)
 	agrees  func() (bool, updateReason)
 	prepare func(ctx context.Context, j journal, folder updateFolder) error
 	handOff func(j journal) error
@@ -61,6 +63,9 @@ type updater struct {
 
 	asked  chan struct{}
 	wanted chan struct{}
+
+	misses int
+	behind setback
 
 	mu    sync.Mutex
 	view  Update
@@ -72,6 +77,7 @@ func (u *updater) supported() bool { return u.place.kind != "" && u.source != ni
 func (u *updater) begin(outcome refusedUpdate) {
 	u.asked, u.wanted = make(chan struct{}, 1), make(chan struct{}, 1)
 	u.view = Update{Version: u.version, State: updateUnchecked}
+	u.behind = u.folder.setback()
 	switch {
 	case !u.supported():
 		u.view.State = updateUnsupported
@@ -126,6 +132,14 @@ func jittered(d time.Duration) time.Duration {
 	return d + time.Duration(extra.Int64())
 }
 
+func (p pace) backOff(tries int) time.Duration {
+	wait := p.again
+	for ; tries > 1 && wait < p.every; tries-- {
+		wait *= 2
+	}
+	return min(wait, p.every)
+}
+
 func (u *updater) follow(ctx context.Context) {
 	if !u.supported() {
 		return
@@ -140,8 +154,8 @@ func (u *updater) follow(ctx context.Context) {
 			return
 		case <-check.C:
 			next := u.pace.every
-			if u.auto() && !u.check(ctx, false) {
-				next = u.pace.again
+			if u.auto() {
+				next = u.check(ctx, false)
 			}
 			check.Reset(jittered(next))
 			u.installWhenIdle()
@@ -149,6 +163,7 @@ func (u *updater) follow(ctx context.Context) {
 			u.installWhenIdle()
 		case <-u.asked:
 			u.folder.forget()
+			u.behind, u.misses = setback{}, 0
 			u.check(ctx, true)
 		case <-u.wanted:
 			u.installNow()
@@ -156,17 +171,19 @@ func (u *updater) follow(ctx context.Context) {
 	}
 }
 
-func (u *updater) check(ctx context.Context, asked bool) bool {
+func (u *updater) check(ctx context.Context, asked bool) time.Duration {
 	if u.changing() {
-		return true
+		return u.pace.every
 	}
 	before := u.look()
 	u.say(updateChecking, before.Available, "")
 	rel, err := u.source.LatestApp(ctx, u.place.kind)
+	missed := u.misses + 1
+	u.misses = 0
 	if update.CodeOf(err) == update.CodeNoPackages {
 		u.drop()
 		u.say(updateNone, "", "")
-		return true
+		return u.pace.every
 	}
 	verdict := update.Current
 	if err == nil {
@@ -176,51 +193,86 @@ func (u *updater) check(ctx context.Context, asked bool) bool {
 	case update.CodeOf(err) == update.CodeDowngrade || err == nil && verdict == update.Current:
 		u.drop()
 		u.say(updateCurrent, "", "")
-		return true
+		return u.pace.every
 	case err != nil && (reason == reasonMajor || reason == reasonProtocol):
 		u.drop()
 		u.say(updateManual, rel.Version, reason)
-		return true
+		return u.pace.every
 	case err != nil:
+		u.misses = missed
 		if reason == reasonUnreachable && u.kept() != nil {
 			u.say(updateReady, before.Available, "")
-			return false
+		} else {
+			u.drop()
+			u.say(updateFailed, "", reason)
 		}
-		u.drop()
-		u.say(updateFailed, "", reason)
-		return false
+		return u.pace.backOff(missed)
 	}
 	return u.take(ctx, rel, asked)
 }
 
-func (u *updater) take(ctx context.Context, rel update.Release, asked bool) bool {
+func (u *updater) take(ctx context.Context, rel update.Release, asked bool) time.Duration {
 	if u.place.kind == update.AppDeb {
 		u.keep(&rel)
 		u.say(updateManual, rel.Version, reasonDeb)
-		return true
+		return u.pace.every
 	}
 	if u.place.problem != "" {
 		u.say(updateFailed, rel.Version, u.place.problem)
-		return true
+		return u.pace.every
 	}
-	if refused := u.folder.refused(); !asked && refused.Version == rel.Version {
-		u.say(updateFailed, rel.Version, refused.Reason)
-		return true
+	if reason, wait, off := u.putOff(rel.Version); off && !asked {
+		u.say(updateFailed, rel.Version, reason)
+		return wait
 	}
 	if kept := u.kept(); kept != nil && *kept == rel {
 		u.say(updateReady, rel.Version, "")
-		return true
+		return u.pace.every
 	}
 	u.drop()
 	u.say(updateDownloading, rel.Version, "")
 	if err := u.download(ctx, rel); err != nil {
 		log.Printf("update: %v", err)
-		u.say(updateFailed, rel.Version, reasonOf(err, reasonDisk))
-		return false
+		reason := reasonOf(err, reasonDisk)
+		u.say(updateFailed, rel.Version, reason)
+		return u.failed(rel.Version, reason)
 	}
+	u.behind = setback{}
+	u.folder.recover()
 	u.keep(&rel)
 	u.say(updateReady, rel.Version, "")
-	return true
+	return u.pace.every
+}
+
+func (u *updater) putOff(version string) (reason updateReason, wait time.Duration, off bool) {
+	if refused := u.folder.refused(); refused.Version == version {
+		return refused.Reason, u.pace.every, true
+	}
+	if u.behind.Version != version {
+		return "", 0, false
+	}
+	if u.behind.Bad >= badPackageTries {
+		return u.behind.Reason, u.pace.every, true
+	}
+	wait = min(time.Until(u.behind.Again), u.pace.every)
+	return u.behind.Reason, wait, wait > 0
+}
+
+func (u *updater) failed(version string, reason updateReason) time.Duration {
+	if u.behind.Version != version {
+		u.behind = setback{Version: version}
+	}
+	u.behind.Reason = reason
+	u.behind.Tries++
+	if reason.badPackage() {
+		u.behind.Bad++
+	}
+	wait := u.pace.backOff(u.behind.Tries)
+	u.behind.Again = time.Now().Add(wait)
+	if err := u.folder.write("setback.json", u.behind); err != nil {
+		log.Printf("update: %v", err)
+	}
+	return wait
 }
 
 func (u *updater) download(ctx context.Context, rel update.Release) error {
@@ -303,7 +355,25 @@ func (u *updater) installWhenIdle() {
 		u.say(updateWaiting, rel.Version, reasonWork)
 		return
 	}
-	u.install(*rel, release)
+	open, shut := u.shut(false)
+	if !shut {
+		release()
+		u.say(updateWaiting, rel.Version, reasonWindow)
+		return
+	}
+	if !u.auto() {
+		open()
+		release()
+		return
+	}
+	u.install(*rel, both(open, release))
+}
+
+func both(first, second func()) func() {
+	return func() {
+		first()
+		second()
+	}
 }
 
 func (u *updater) installNow() {
@@ -322,7 +392,8 @@ func (u *updater) installNow() {
 		}
 		release = func() {}
 	}
-	u.install(*rel, release)
+	open, _ := u.shut(true)
+	u.install(*rel, both(open, release))
 }
 
 func (u *updater) install(rel update.Release, release func()) {

@@ -149,6 +149,44 @@ func TestAnInterruptedReplacementIsUndone(t *testing.T) {
 	}
 }
 
+func TestTheEarlierVersionStartsWhenTheJournalCantBeSaved(t *testing.T) {
+	for _, phase := range []updatePhase{phasePrepared, phaseReplacing, phaseReplaced} {
+		h, p, _ := helperTest(t, phase)
+		if err := os.Mkdir(h.folder.path("journal.json.new"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		plan := startNothing
+		p.launched = func(journal) launched {
+			plan, _, _ = planStart(h.folder, "v1.0.0")
+			return launched{ended: ended(), end: func() {}}
+		}
+		if h.run(strings.NewReader(""), func() {}) == nil {
+			t.Error("no error")
+		}
+		if plan != startNormally || !slices.Contains(p.did, "restore") {
+			t.Errorf("%s: the earlier version's start is plan %d, after %q", phase, plan, p.did)
+		}
+	}
+}
+
+func TestTheHelperLetsGoBeforeItStartsTheEarlierVersion(t *testing.T) {
+	h, p, _ := helperTest(t, phaseReplacing)
+	free := false
+	p.launched = func(journal) launched {
+		if lock, err := lockfile.Lock(h.folder.lock()); err == nil {
+			free = true
+			_ = lock.Close()
+		}
+		return launched{ended: ended(), end: func() {}}
+	}
+	if err := h.run(strings.NewReader(""), func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if !free {
+		t.Fatal("the earlier version starts while the helper holds the lock")
+	}
+}
+
 func TestARestoreThatFailsIsNotTriedForever(t *testing.T) {
 	h, p, _ := helperTest(t, phaseReplacing)
 	p.restoreErr = errors.New("no room")

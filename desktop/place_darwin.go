@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,32 +62,29 @@ func tool(ctx context.Context, program string, args ...string) (string, error) {
 	return string(out), nil
 }
 
-func prepareUpdate(ctx context.Context, j journal, folder updateFolder) (err error) {
+func prepareUpdate(ctx context.Context, j journal, folder updateFolder) error {
+	defer func() { _ = os.RemoveAll(stagingFor(j.Target)) }()
+	return unpack(ctx, j, folder)
+}
+
+func unpack(ctx context.Context, j journal, folder updateFolder) error {
 	staged := stagingFor(j.Target)
 	if err := os.RemoveAll(staged); err != nil {
 		return errors.Join(reasonNotWritable, err)
 	}
-	defer func() {
-		if err != nil {
-			_ = os.RemoveAll(staged)
+	if err := withImage(ctx, folder.pack(j.Kind), folder.path("mount"), func(mount string) error {
+		if _, err := tool(ctx, "/usr/bin/ditto", filepath.Join(mount, "taskto.app"), staged); err != nil {
+			return errors.Join(reasonDisk, err)
 		}
-	}()
-	mount := folder.path("mount")
-	if err := os.MkdirAll(mount, 0o700); err != nil {
+		return nil
+	}); err != nil {
 		return err
-	}
-	if _, err := tool(ctx, "/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", mount, folder.pack(j.Kind)); err != nil {
-		return err
-	}
-	_, err = tool(ctx, "/usr/bin/ditto", filepath.Join(mount, "taskto.app"), staged)
-	if _, busy := tool(ctx, "/usr/bin/hdiutil", "detach", "-quiet", mount); busy != nil {
-		_, _ = tool(ctx, "/usr/bin/hdiutil", "detach", "-force", mount)
-	}
-	if err != nil {
-		return errors.Join(reasonDisk, err)
 	}
 	if err := checkBundle(ctx, staged, j.Target); err != nil {
 		return err
+	}
+	if bundleVersion(staged) != j.To {
+		return reasonPackage
 	}
 	for _, program := range []string{bundleProgram, bundleNode} {
 		if err := saysVersion(ctx, filepath.Join(staged, program), j.To); err != nil {
@@ -94,6 +92,34 @@ func prepareUpdate(ctx context.Context, j journal, folder updateFolder) (err err
 		}
 	}
 	return nil
+}
+
+func withImage(ctx context.Context, image, mount string, use func(mount string) error) error {
+	if err := os.MkdirAll(mount, 0o700); err != nil {
+		return err
+	}
+	detachImage(mount)
+	defer detachImage(mount)
+	if _, err := tool(ctx, "/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", mount, image); err != nil {
+		return err
+	}
+	return use(mount)
+}
+
+func mounted(path string) bool {
+	var here, above unix.Stat_t
+	return unix.Lstat(path, &here) == nil && unix.Lstat(filepath.Dir(path), &above) == nil && here.Dev != above.Dev
+}
+
+func detachImage(mount string) {
+	for _, how := range []string{"-quiet", "-force"} {
+		if !mounted(mount) {
+			return
+		}
+		if _, err := tool(context.Background(), "/usr/bin/hdiutil", "detach", how, mount); err != nil {
+			log.Printf("update: %v", err)
+		}
+	}
 }
 
 var signedBy = regexp.MustCompile(`(?m)^(Identifier|TeamIdentifier)=(.*)$`)
@@ -148,13 +174,9 @@ func swapBundles(target string) error {
 	return unix.RenameatxNp(unix.AT_FDCWD, stagingFor(target), unix.AT_FDCWD, target, unix.RENAME_SWAP)
 }
 
-func (systemPlatform) replace(j journal, _ updateFolder) error {
-	staged := stagingFor(j.Target)
-	if err := checkBundle(context.Background(), staged, j.Target); err != nil {
+func (systemPlatform) replace(j journal, folder updateFolder) error {
+	if err := unpack(context.Background(), j, folder); err != nil {
 		return err
-	}
-	if bundleVersion(staged) != j.To {
-		return reasonPackage
 	}
 	return swapBundles(j.Target)
 }
@@ -170,8 +192,8 @@ func (systemPlatform) restore(j journal, _ updateFolder) error {
 }
 
 func (systemPlatform) launch(j journal, _ io.Writer) (launched, error) {
-	log := updateLog(j)
-	cmd := exec.CommandContext(context.Background(), "/usr/bin/open", append([]string{"-n", "-W"}, append(log, j.Target)...)...)
+	output := updateLog(j)
+	cmd := exec.CommandContext(context.Background(), "/usr/bin/open", append([]string{"-n", "-W"}, append(output, j.Target)...)...)
 	begun, err := launchDetached(cmd)
 	begun.end = func() { endBundle(filepath.Join(j.Target, bundleProgram), begun.ended) }
 	return begun, err
@@ -217,6 +239,7 @@ func runningAs(program string) []int {
 
 func (systemPlatform) settled(j journal, folder updateFolder) {
 	_ = os.RemoveAll(stagingFor(j.Target))
+	detachImage(folder.path("mount"))
 	_ = os.Remove(folder.path("mount"))
 }
 

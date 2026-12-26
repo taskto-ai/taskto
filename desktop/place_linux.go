@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -43,7 +44,10 @@ func prepareUpdate(ctx context.Context, j journal, folder updateFolder) error {
 	if err := saysVersion(ctx, folder.pack(j.Kind), j.To); err != nil {
 		return err
 	}
-	return copyFile(j.Target, folder.previous(), 0o700)
+	if err := copyFile(j.Target, folder.previous(), 0o700); err != nil {
+		return errors.Join(reasonDisk, err)
+	}
+	return nil
 }
 
 func (systemPlatform) replace(j journal, folder updateFolder) error {
@@ -69,10 +73,16 @@ func (systemPlatform) restore(j journal, folder updateFolder) error {
 }
 
 func cleanEnvironment(env []string) []string {
-	return slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
-		name, _, _ := strings.Cut(entry, "=")
+	extracted := false
+	clean := slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
+		name, value, _ := strings.Cut(entry, "=")
+		extracted = extracted || name == "APPDIR" && strings.HasPrefix(filepath.Base(value), "appimage_extracted_")
 		return slices.Contains(imageVariables, name)
 	})
+	if extracted {
+		clean = append(clean, "APPIMAGE_EXTRACT_AND_RUN=1")
+	}
+	return clean
 }
 
 func (systemPlatform) launch(j journal, output io.Writer) (launched, error) {

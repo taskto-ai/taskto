@@ -54,6 +54,11 @@ for file in "$lib/taskto-desktop" "$lib/taskto" "/usr/share/applications/$id.des
 done
 for program in bwrap xdg-dbus-proxy; do command -v "$program" >/dev/null || fail "$program did not come with the package"; done
 desktop-file-validate "/usr/share/applications/$id.desktop"
+comments=$(grep '^Comment' "/usr/share/applications/$id.desktop")
+case $version in
+v*) ! grep -q '[(@]' <<<"$comments" || fail "a release's menu entry says: $comments" ;;
+*) [ "$(grep -c '(pr.*)$' <<<"$comments")" = 2 ] || fail "a preview's menu entry says: $comments" ;;
+esac
 "$check" -app taskto-desktop -version "$version"
 [ "$("$lib/taskto" --version)" = "$version" ] || fail "the node has another version"
 [ "$(handler)" = "$id.desktop" ] || fail "taskto:// opens $(handler)"

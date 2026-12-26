@@ -148,27 +148,28 @@ func (t *trial) waits() bool {
 	return !t.passed
 }
 
-func startAfterUpdate(data string, at place) (*trial, refusedUpdate, bool, error) {
+func startAfterUpdate(data string, at place) (*trial, refusedUpdate, bool) {
 	folder := updatesIn(data)
 	if at.kind == "" {
-		return nil, refusedUpdate{}, true, nil
+		return nil, refusedUpdate{}, true
 	}
 	plan, j, alone := planStart(folder, version)
 	switch plan {
 	case startNothing:
 		log.Print("update: the app is being replaced, so this one ends")
-		return nil, refusedUpdate{}, false, nil
+		return nil, refusedUpdate{}, false
 	case startRestore:
 		over := &handOver{folder: folder}
 		if err := over.start(j); err != nil {
-			return nil, refusedUpdate{}, false, err
+			log.Printf("update: %v", err)
+			return nil, refusedUpdate{j.To, reasonRestore}, true
 		}
-		return nil, refusedUpdate{}, false, nil
+		return nil, refusedUpdate{}, false
 	case startOnTrial:
 		failOnPurpose()
-		return &trial{folder: folder, journal: j, alone: alone, platform: systemPlatform{}}, refusedUpdate{}, true, nil
+		return &trial{folder: folder, journal: j, alone: alone, platform: systemPlatform{}}, refusedUpdate{}, true
 	}
-	return nil, settleStart(folder, j, systemPlatform{}), true, nil
+	return nil, settleStart(folder, j, systemPlatform{}), true
 }
 
 func endLate(after time.Duration) { time.AfterFunc(after, func() { os.Exit(0) }) }

@@ -11,7 +11,7 @@ export const overview = (change: Partial<Overview> = {}): Overview => ({
   offer: 0,
   activity: { paused: false, running: [] },
   refuses: '',
-  update: { version: 'v1.2.0', available: '', state: 'current', reason: '', auto: true, command: '' },
+  update: { version: 'v1.2.0', available: '', state: 'current', reason: '', auto: true, unread: false, command: '' },
   ...change,
 })
 

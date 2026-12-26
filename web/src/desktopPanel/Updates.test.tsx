@@ -64,6 +64,15 @@ test('the switch turns automatic updates off', async () => {
   expect(setAutoUpdates).toHaveBeenCalledWith(false)
 })
 
+test('settings that can’t be read are said, with updates off', () => {
+  show({ auto: false, unread: true })
+  expect(screen.getByText(/settings couldn’t be read, so automatic updates are off/)).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>('Update by itself when nothing runs').checked).toBe(false)
+  cleanup()
+  show({ auto: false })
+  expect(screen.queryByText(/couldn’t be read/)).toBeNull()
+})
+
 test.each(['en', 'pt-BR'])('every state and reason has words in %s', async (language) => {
   await act(() => setPreferences({ user: language }))
   for (const state of UPDATE_STATES) {

@@ -22,6 +22,8 @@ const (
 	DefaultBase    = "https://github.com/taskto-ai/taskto/releases"
 	requestTimeout = 10 * time.Minute
 	maxRedirects   = 4
+	stallTimeout   = time.Minute
+	fetchLimit     = 6 * time.Hour
 )
 
 var DefaultRedirectHosts = []string{"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"}
@@ -50,6 +52,8 @@ type Source struct {
 	Hosts  []string
 	Target Target
 	Now    func() time.Time
+
+	stall time.Duration
 }
 
 func NewSource() (Source, error) {

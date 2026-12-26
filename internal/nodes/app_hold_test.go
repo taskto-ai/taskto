@@ -42,11 +42,10 @@ func TestTheAppsHoldIsRefusedWhileAnythingRuns(t *testing.T) {
 	for _, kind := range []nodeactivity.Kind{nodeactivity.Turn, nodeactivity.Job, nodeactivity.SignIn, nodeactivity.Terminal, nodeactivity.Browser} {
 		for _, late := range []bool{false, true} {
 			held := false
-			ask, answer := holdOver(t, &appHold{probe: &IdleProbe{}, held: func(on bool) { held = on }, running: func() []nodeactivity.Item {
-				if late && !held {
-					return nil
-				}
-				return []nodeactivity.Item{{Kind: kind}}
+			ask, answer := holdOver(t, &appHold{probe: &IdleProbe{}, held: func(on bool) { held = on }, busy: func() bool {
+				board := &activityBoard{}
+				board.set("one", func() []nodeactivity.Item { return []nodeactivity.Item{{Kind: kind}} })
+				return (held || !late) && board.busy()
 			}})
 			ask("hold 1")
 			if got := answer(); got != "taskto-held 1 no" || held {
@@ -59,7 +58,7 @@ func TestTheAppsHoldIsRefusedWhileAnythingRuns(t *testing.T) {
 func TestTheAppsHoldIsRefusedWhileTheWorkerIsBusy(t *testing.T) {
 	probe, held := &IdleProbe{}, false
 	probe.Set(func() (func(), bool) { return nil, false })
-	ask, answer := holdOver(t, &appHold{probe: probe, held: func(on bool) { held = on }, running: func() []nodeactivity.Item { return nil }})
+	ask, answer := holdOver(t, &appHold{probe: probe, held: func(on bool) { held = on }, busy: func() bool { return false }})
 	ask("hold 1")
 	if got := answer(); got != "taskto-held 1 no" || held {
 		t.Errorf("%q, held %v", got, held)
@@ -71,7 +70,7 @@ func TestAHeldNodeRefusesNewWorkUntilTheAppResumesIt(t *testing.T) {
 	probe, quiesced := &IdleProbe{}, 0
 	probe.Set(func() (func(), bool) { quiesced++; return func() { quiesced-- }, true })
 	hold := WorkSwitch(state)
-	ask, answer := holdOver(t, &appHold{probe: probe, held: state.work.held.Store, running: func() []nodeactivity.Item { return nil }})
+	ask, answer := holdOver(t, &appHold{probe: probe, held: state.work.held.Store, busy: func() bool { return false }})
 	if hold.Now() != nodeactivity.Free {
 		t.Fatalf("held before it was asked: %q", hold.Now())
 	}
