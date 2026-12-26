@@ -1,0 +1,112 @@
+name: Acceptance (temporary)
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.acceptance/**', '.github/workflows/acceptance-temp.yml']
+permissions:
+  contents: read
+concurrency:
+  group: acceptance-temp
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  parts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, ref: '${{ github.event.pull_request.head.sha }}' }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache-dependency-path: '**/go.sum' }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24 }
+      - run: |
+          npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")"
+          pnpm install --frozen-lockfile
+          make desktop-panel & (pnpm run build && cp -R web/dist/. internal/webui/dist/) & wait
+          pnpm --filter @taskto/agent deploy --prod --legacy "$RUNNER_TEMP/agent"
+          mkdir -p "$RUNNER_TEMP/out/app"; cp -R agent/dist "$RUNNER_TEMP/agent/"
+          cd "$RUNNER_TEMP" && tar czf out/agent.tgz agent && cd -
+          GOOS=windows bash .acceptance/overlay.sh "$RUNNER_TEMP" "$RUNNER_TEMP/out/claude.exe"
+          CGO_ENABLED=0 GOARCH=arm64 GOOS=darwin go build -o "$RUNNER_TEMP/out/taskto-darwin" ./cmd/taskto
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/out/app/taskto" ./cmd/taskto
+          cp -R "$RUNNER_TEMP/agent" "$RUNNER_TEMP/out/app/agent"
+          printf 'FROM node:24-trixie-slim\nRUN useradd -m server && mkdir /data /removals && chown server /data /removals\nCOPY app /app\n' >"$RUNNER_TEMP/out/Dockerfile"
+          docker build -q -t acc "$RUNNER_TEMP/out" && docker create --name acc acc && docker export acc | gzip -1 >"$RUNNER_TEMP/out/rootfs.tar.gz"
+          rm -r "$RUNNER_TEMP/out/app"; ls -la "$RUNNER_TEMP/out" desktop/panel/dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: acc-parts, path: '${{ runner.temp }}/out/*', retention-days: 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: acc-panel, path: desktop/panel/dist, retention-days: 1 }
+  windows:
+    needs: parts
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, ref: '${{ github.event.pull_request.head.sha }}' }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache-dependency-path: '**/go.sum' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: acc-panel, path: desktop/panel/dist }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: acc-parts, path: '${{ runner.temp }}/parts' }
+      - name: Build
+        run: |
+          temp=$(cygpath "$RUNNER_TEMP"); mkdir -p /c/Users/Public/acc/shots
+          bash desktop/packaging/windows.sh "$(bash desktop/packaging/version.sh 1)" "$temp/packages"
+          cp "$temp"/packages/*_x64_setup.exe /c/Users/Public/acc/setup.exe
+          cp "$temp/parts/claude.exe" /c/Users/Public/acc/
+          cp .acceptance/{drive.py,ui.ps1,win.ps1} /c/Users/Public/acc/
+          grep -rhoE 'GoodCode += "[^"]+"' internal/cliworker/clitest/ | cut -d'"' -f2 >/c/Users/Public/acc/code.txt
+          python -c 'import sys; print(sys.executable)' >/c/Users/Public/acc/python.txt
+      - name: Drive
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+          Set-ItemProperty $key -Name EnableLUA -Value 1 -Type DWord; Set-ItemProperty $key -Name ConsentPromptBehaviorAdmin -Value 5 -Type DWord
+          $env:WSL_UTF8 = '1'; wsl --version; wsl --status
+          foreach ($v in 2, 1) { wsl --import acc C:\acc "$env:RUNNER_TEMP\parts\rootfs.tar.gz" --version $v; if ($LASTEXITCODE -eq 0) { "WSL version $v"; break } }
+          $server = Start-Process wsl -PassThru -WindowStyle Hidden -RedirectStandardError "$env:RUNNER_TEMP\server.log" -RedirectStandardOutput "$env:RUNNER_TEMP\server.out" -ArgumentList '-d acc -u server --cd /home/server -- /app/taskto -addr 127.0.0.1:18080 -data-dir /data -removals-log-dir /removals -insecure-cookies -paired-computers -computer-terminals -cli-workers local -agent -agent-node /usr/local/bin/node -agent-entry /app/agent/dist/index.js'
+          for ($i = 0; $i -lt 60; $i++) { try { (Invoke-WebRequest http://127.0.0.1:18080/healthz -TimeoutSec 2).Content; break } catch { Start-Sleep 1 } }
+          $all = (Get-Content "$env:RUNNER_TEMP\server.log", "$env:RUNNER_TEMP\server.out" -Raw) -join "`n"
+          [regex]::Match($all, 'setup_token=([A-Za-z0-9_-]+)').Groups[1].Value | Set-Content C:\Users\Public\acc\token.txt
+          if (-not (Get-Item C:\Users\Public\acc\token.txt).Length -gt 5) { $all }
+          & .acceptance\win.ps1
+          Get-Content "$env:RUNNER_TEMP\server.log", "$env:RUNNER_TEMP\server.out" | Select-String 'resume=|ERROR' | Select-Object -Last 20
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: acc-shots-windows, path: 'C:\Users\Public\acc\shots', retention-days: 7 }
+  macos:
+    needs: parts
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, ref: '${{ github.event.pull_request.head.sha }}' }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache-dependency-path: '**/go.sum' }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: acc-panel, path: desktop/panel/dist }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: acc-parts, path: '${{ runner.temp }}/parts' }
+      - name: Build and install
+        run: |
+          work=$HOME/acc; mkdir -p "$work/shots"; tar -C "$work" -xzf "$RUNNER_TEMP/parts/agent.tgz"; install -m 755 "$RUNNER_TEMP/parts/taskto-darwin" "$work/taskto"
+          swiftc -O -o .acceptance/ax .acceptance/ax.swift & bash .acceptance/overlay.sh "$RUNNER_TEMP" "$work/claude" & wait
+          bash desktop/packaging/macos.sh "$(bash desktop/packaging/version.sh 1)" "$RUNNER_TEMP/packages"
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP"/packages/*.dmg && ditto "$RUNNER_TEMP/dmg/taskto.app" /Applications/taskto.app && hdiutil detach -quiet "$RUNNER_TEMP/dmg"
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/taskto.app
+      - name: Drive
+        run: |
+          code=$(grep -rhoE 'GoodCode += "[^"]+"' internal/cliworker/clitest/ | cut -d'"' -f2)
+          sudo bash .github/scripts/macos-without-sudo.sh "$(id -un)" sudo -u "$(id -un)" env PATH="$PATH" ACC_WORK="$HOME/acc" ACC_SHOTS="$HOME/acc/shots" ACC_FAKE="$HOME/acc/claude" ACC_CODE="$code" ACC_NODE="$(which node)" ACC_REPO="$PWD" bash .acceptance/mac.sh
+      - if: always()
+        run: sudo bash .github/scripts/macos-without-sudo.sh --restore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: acc-shots-macos, path: '~/acc/shots', retention-days: 7 }
