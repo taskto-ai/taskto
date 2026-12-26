@@ -4,7 +4,9 @@ import { expect, test } from 'vitest'
 import {
   assetPath,
   DEVICE_FONTS,
+  excalidraw,
   excalidrawPackage,
+  isExcalidraw,
   keptLocale,
   problems,
   withoutDeviceFonts,
@@ -18,6 +20,14 @@ const dist = join(root, 'dist/prod')
 const code = readdirSync(dist)
   .filter((name) => name.endsWith('.js'))
   .map((name) => readFileSync(join(dist, name), 'utf8'))
+
+test.each([
+  ['/taskto/node_modules/@excalidraw/excalidraw/dist/dev/index.js', true],
+  ['C:\\taskto\\node_modules\\@excalidraw\\excalidraw\\dist\\dev\\index.js', true],
+  ['C:\\taskto\\node_modules\\react\\index.js', false],
+])('%s is Excalidraw’s: %s', (id, expected) => {
+  expect(isExcalidraw(id)).toBe(expected)
+})
 
 test('the package still names its fonts and its fallback the way the build looks for them', () => {
   expect(code.some((source) => source.includes('./fonts/') && source.includes('.woff2'))).toBe(true)
@@ -69,6 +79,18 @@ test('only the languages of taskto are built, the others are English', () => {
   expect(keptLocale(source('en'), files)).toBeNull()
   expect(keptLocale(source('de-DE'), files)).toMatch(/^en-/)
   expect(keptLocale('./chunk-ABCDEFGH.js', files)).toBeNull()
+})
+
+test('the bundler resolves the locale that replaces another, so its module has one name on every system', () => {
+  const [{ resolveId }] = excalidraw(web)
+  if (typeof resolveId !== 'function') throw new Error('resolveId is not a function')
+  const german = readdirSync(join(dist, 'locales')).find((name) => name.startsWith('de-DE-'))
+  const importer = join(dist, 'index.js')
+  const resolve = (source: string, from: string) => ({ source, from })
+  expect(Reflect.apply(resolveId, { resolve }, [`./locales/${german}`, importer, {}])).toEqual({
+    source: expect.stringMatching(/^\.\/locales\/en-/),
+    from: importer,
+  })
 })
 
 test('the whiteboard and its fonts are not downloaded until a board is opened', () => {

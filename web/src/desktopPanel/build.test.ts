@@ -3,8 +3,9 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
-import { build } from 'vite'
+import { build, type Plugin } from 'vite'
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { panelCatalog } from '../../vite.panel.config'
 
 const web = resolve(__dirname, '../..')
 let out = ''
@@ -74,6 +75,39 @@ test('it holds its own messages and none of the web app’s areas', () => {
   const settings = JSON.parse(readFileSync(join(web, 'src/i18n/locales/en/settings/server.json'), 'utf8'))
   expect(text).not.toContain(settings.settings.server.title)
   expect(names.some((name) => name.endsWith('THIRD_PARTY_NOTICES.txt'))).toBe(true)
+})
+
+test.each(['C:/taskto/web/src', '/home/me/taskto/web/src'])(
+  'the panel’s messages replace the web app’s in %s',
+  (src) => {
+    const { resolveId } = panelCatalog()
+    if (typeof resolveId !== 'function') throw new Error('resolveId is not a function')
+    const resolved = (source: string, importer: string) => Reflect.apply(resolveId, {}, [source, importer, {}])
+    expect(resolved('./source', `${src}/i18n/index.tsx`)).toBe(`${src}/desktopPanel/catalog.ts`)
+    expect(resolved('./source', `${src}/other/index.tsx`)).toBeUndefined()
+    expect(resolved('./merge', `${src}/i18n/index.tsx`)).toBeUndefined()
+  },
+)
+
+test('a build without the panel’s messages fails', async () => {
+  const webAppMessages: Plugin = {
+    name: 'web-app-messages',
+    enforce: 'pre',
+    resolveId: {
+      order: 'pre',
+      handler: (source, importer) =>
+        source === './source' && importer?.endsWith('/i18n/index.tsx') ? join(web, 'src/i18n/source.ts') : null,
+    },
+  }
+  await expect(
+    build({
+      configFile: join(web, 'vite.panel.config.ts'),
+      logLevel: 'silent',
+      mode: 'production',
+      plugins: [webAppMessages],
+      build: { write: false },
+    }),
+  ).rejects.toThrow('own messages are not in the build')
 })
 
 test('no module of the web app imports the panel, so the server never ships it', () => {

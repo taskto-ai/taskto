@@ -3,14 +3,20 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { fontNotices } from './pwa/notices.ts'
 
-const src = join(import.meta.dirname, 'src')
+const WORDS = '/src/i18n/index.tsx'
+const CATALOG = '/src/desktopPanel/catalog.ts'
 
-function panelCatalog(): Plugin {
+export function panelCatalog(): Plugin {
   return {
     name: 'taskto-panel-catalog',
     enforce: 'pre',
     resolveId(source, importer) {
-      if (source === './source' && importer === join(src, 'i18n/index.tsx')) return join(src, 'desktopPanel/catalog.ts')
+      if (source === './source' && importer?.endsWith(WORDS)) return importer.slice(0, -WORDS.length) + CATALOG
+    },
+    generateBundle() {
+      const words = [...this.getModuleIds()].find((id) => id.endsWith(WORDS))
+      if (!words || !this.getModuleInfo(words)?.importedIds.some((id) => id.endsWith(CATALOG)))
+        this.error("the panel's own messages are not in the build, so it would show their keys")
     },
   }
 }
