@@ -139,6 +139,9 @@ func guardFake(dir string, out *os.File, pendingNav *int64, proxy string, id int
 		fakeSend(out, map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "refused"}})
 		return true
 	}
+	if silent, _ := os.ReadFile(filepath.Join(dir, "guard-silent")); string(silent) == method {
+		return true
+	}
 	switch method {
 	case "Target.createTarget":
 		fakeSend(out, map[string]any{"id": id, "result": map[string]any{"targetId": "T1"}})

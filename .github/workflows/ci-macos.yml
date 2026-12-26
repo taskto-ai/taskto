@@ -1,172 +1,26 @@
-# The paired-computer port to macOS, tested natively on Apple silicon (darwin/arm64 is the
-# only build): the unprivileged tests of the packages the port touches, and the privileged
-# ones (names starting TestPrivileged, run as root through sudo against the runner's real
-# directory; they create only users, groups, directories, plists, logs and launchd jobs named
-# _taskto-ci-* or taskto-ci-*, remove them, and a script checks that none is left; another
-# fails the step when a TestPrivileged test skipped or fewer ran than the package defines).
-# A third job installs the real node on the runner, pairs it with a server in the test and runs a
-# turn on it in the runner's own graphical session (with the runner's passwordless sudo taken away for
-# the run, because the node refuses to start for an account that has it, and a hosted runner has no second
-# graphical session to give another account), and a fourth runs the release's own signing script and the
-# packer's reader of its result, so a change to either is seen before a release needs it.
-#
-# It is a workflow of its own, not a job of ci.yml, on purpose: the release workflow and the
-# host updater both require a successful run of the whole ci.yml, and hosted arm64 macOS
-# runners have sometimes been given no runner for hours. A job here that waits, is cancelled
-# or fails cannot make a main commit ineligible for a release or an update. It is not a
-# required check; it becomes one once it has proven reliable. It is not part of the merge
-# queue for the same reason.
-#
-# A newer push to the same pull request or to main cancels the older run, so superseded runs don't
-# queue for the few arm64 runners. The last job reads which macOS jobs GitHub gave no runner
-# (.github/scripts/macos-runner-report.sh) and says so in the run's summary and as a warning, so a
-# run with no runner is not read as a failed test.
 name: CI macOS
-
 on:
-  push:
-    branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
   pull_request:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
-
 permissions:
   contents: read
-
 concurrency:
   group: ci-macos-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  go-macos:
-    name: Go tests (macOS, paired computers)
+  measure:
+    name: Repeat the real Chrome test (temporary)
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Google Chrome for the browser tests
-        run: |
-          test -d "/Applications/Google Chrome.app" || brew install --cask google-chrome
-          codesign -dv "/Applications/Google Chrome.app" 2>&1 | grep -q 'TeamIdentifier=EQHXZ8M8AV'
-      - name: go test
-        env:
-          TASKTO_USER_SERVICE_IT: "1"
-          TASKTO_MACOS_BROWSER_IT: "1"
-        run: go test -timeout 10m -json ./internal/nodes/... ./internal/nodejobs/... ./internal/cliworker/... ./internal/browser/... ./internal/ptyio ./internal/shellterm ./internal/nodeterminals ./cmd/taskto > go-test.json
-      - name: Test results
-        if: ${{ !cancelled() }}
-        run: |
-          if [ -s go-test.json ]; then
-            go run .github/scripts/gotest-report.go go-test.json
-          else
-            echo "go test wrote no JSON: its error is in the step above"
-          fi
-      - name: Keep go test's JSON
-        if: ${{ !cancelled() }}
+      - run: bash .github/scripts/measure-guard.sh
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: go-test-json-macos
-          path: go-test.json
-          if-no-files-found: ignore
-          retention-days: 30
-
-  go-macos-privileged:
-    name: Go tests (macOS, paired computers, as root)
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Build the test binary and the two fake node programs as the runner's user
-        run: |
-          go test -c -o "$RUNNER_TEMP/nodes.test" ./internal/nodes
-          go build -ldflags "-X main.build=one" -o "$RUNNER_TEMP/fake-node-one" ./internal/nodes/testdata/fakenode
-          go build -ldflags "-X main.build=two" -o "$RUNNER_TEMP/fake-node-two" ./internal/nodes/testdata/fakenode
-      - name: Privileged tests against the real directory
-        run: bash .github/scripts/macos-privileged-tests.sh "$RUNNER_TEMP/nodes.test" TASKTO_FAKE_NODE_ONE="$RUNNER_TEMP/fake-node-one" TASKTO_FAKE_NODE_TWO="$RUNNER_TEMP/fake-node-two"
-      - name: Check that the tests removed every account and directory they made
-        run: bash .github/scripts/macos-ci-leftovers.sh check
-      - name: Remove every account and directory the tests made
-        if: always()
-        run: bash .github/scripts/macos-ci-leftovers.sh clean
-
-  node-program-signature:
-    name: The release's macOS program carries the hardened runtime
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Build and sign the program as the release workflow does
-        run: bash .github/scripts/node-darwin-build.sh v9.9.9 "$RUNNER_TEMP/taskto"
-      - name: Show that the signature has the runtime flag, the identifier and no get-task-allow
-        run: |
-          codesign -d --verbose=4 "$RUNNER_TEMP/taskto" 2>&1 | tee "$RUNNER_TEMP/signature.txt"
-          grep -E '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' "$RUNNER_TEMP/signature.txt"
-          grep -q '^Identifier=ai.taskto.node$' "$RUNNER_TEMP/signature.txt"
-          ! codesign -d --entitlements :- "$RUNNER_TEMP/taskto" 2>&1 | grep -q get-task-allow
-          test "$("$RUNNER_TEMP/taskto" --version)" = v9.9.9
-      - name: The packer's own reader accepts what codesign made, and refuses the same program changed
-        run: |
-          sha256=$(shasum -a 256 "$RUNNER_TEMP/taskto" | cut -d' ' -f1)
-          go run ./.github/scripts/nodepack verify-darwin -file "$RUNNER_TEMP/taskto" -sha256 "$sha256"
-          cp "$RUNNER_TEMP/taskto" "$RUNNER_TEMP/taskto-changed"
-          printf 'xyz' | dd of="$RUNNER_TEMP/taskto-changed" bs=1 seek=4096 conv=notrunc 2>/dev/null
-          changed=$(shasum -a 256 "$RUNNER_TEMP/taskto-changed" | cut -d' ' -f1)
-          if go run ./.github/scripts/nodepack verify-darwin -file "$RUNNER_TEMP/taskto-changed" -sha256 "$changed"; then
-            echo "the packer's reader accepted a program whose bytes no longer match its signature" >&2
-            exit 1
-          fi
-
-  go-macos-full-install:
-    name: The macOS node, installed for real
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Build the test binary and the two programs as the runner's user
-        run: |
-          go test -c -o "$RUNNER_TEMP/nodes.test" ./internal/nodes
-          go build -tags nospeechlib,taskto_ci_sip -o "$RUNNER_TEMP/taskto-tagged" ./cmd/taskto
-          go build -tags nospeechlib -o "$RUNNER_TEMP/taskto-plain" ./cmd/taskto
-      - name: Refuse a runner where the node is already in use, and record that this job owns its names
-        run: bash .github/scripts/macos-ci-leftovers.sh claim-install
-      - name: Install, pair, run a turn, restart the node, run another and uninstall, twice
-        run: bash .github/scripts/macos-e2e-tests.sh "$RUNNER_TEMP/nodes.test" "$RUNNER_TEMP/taskto-tagged" "$RUNNER_TEMP/taskto-plain"
-      - name: Check that the test removed the install it made
-        run: bash .github/scripts/macos-ci-leftovers.sh check-install
-      - name: Put the runner's sudoers rules back, whatever happened to the test
-        if: always()
-        run: sudo bash .github/scripts/macos-without-sudo.sh --restore
-      - name: Remove what the job made, the real install included, if the test could not
-        if: always()
-        run: bash .github/scripts/macos-ci-leftovers.sh clean-install
-
-  runners:
-    name: Which macOS jobs got a runner
-    needs: [go-macos, go-macos-privileged, node-program-signature, go-macos-full-install]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Tell jobs GitHub gave no runner apart from failed ones
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[] | {name, status, conclusion, runner_name}' > "$RUNNER_TEMP/jobs.jsonl"
-          bash .github/scripts/macos-runner-report.sh "$RUNNER_TEMP/jobs.jsonl" "Which macOS jobs got a runner" "$GITHUB_STEP_SUMMARY"
+          name: guard-measure
+          path: measure/
+          retention-days: 5

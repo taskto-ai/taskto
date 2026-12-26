@@ -40,17 +40,19 @@ type FilterConfig struct {
 	ports    []int
 	maxConns int
 	idle     time.Duration
+	refused  func(target string)
 }
 
 type Filter struct {
-	secret string
-	want   []byte
-	ports  []int
-	idle   time.Duration
-	dialer *egress.Dialer
-	tr     *http.Transport
-	ln     net.Listener
-	srv    *http.Server
+	secret  string
+	want    []byte
+	ports   []int
+	idle    time.Duration
+	refused func(target string)
+	dialer  *egress.Dialer
+	tr      *http.Transport
+	ln      net.Listener
+	srv     *http.Server
 
 	mu     sync.Mutex
 	conns  map[net.Conn]struct{}
@@ -68,10 +70,11 @@ func StartFilter(cfg FilterConfig) (*Filter, error) {
 		policy = egress.Any
 	}
 	f := &Filter{
-		ports: cfg.ports,
-		idle:  cfg.idle,
-		conns: map[net.Conn]struct{}{},
-		done:  make(chan struct{}),
+		ports:   cfg.ports,
+		idle:    cfg.idle,
+		refused: cfg.refused,
+		conns:   map[net.Conn]struct{}{},
+		done:    make(chan struct{}),
 	}
 	if f.ports == nil {
 		f.ports = filterPorts
@@ -186,12 +189,15 @@ func (f *Filter) allowedPort(port string) bool {
 	return err == nil && slices.Contains(f.ports, n)
 }
 
-func filterFailure(w http.ResponseWriter, err error) {
-	status := http.StatusBadGateway
-	if errors.Is(err, egress.ErrRefused) {
-		status = http.StatusForbidden
+func (f *Filter) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if !errors.Is(err, egress.ErrRefused) {
+		w.WriteHeader(http.StatusBadGateway)
+		return
 	}
-	w.WriteHeader(status)
+	if f.refused != nil {
+		f.refused(r.URL.Host)
+	}
+	w.WriteHeader(http.StatusForbidden)
 }
 
 func (f *Filter) tunnel(w http.ResponseWriter, r *http.Request) {
@@ -206,7 +212,7 @@ func (f *Filter) tunnel(w http.ResponseWriter, r *http.Request) {
 	}
 	up, err := f.dialer.DialContext(r.Context(), "tcp", net.JoinHostPort(host, port))
 	if err != nil {
-		filterFailure(w, err)
+		f.fail(w, r, err)
 		return
 	}
 	hj, ok := w.(http.Hijacker)
@@ -320,7 +326,7 @@ func (f *Filter) forward(w http.ResponseWriter, r *http.Request) {
 	stripHopByHop(out.Header)
 	resp, err := f.tr.RoundTrip(out)
 	if err != nil {
-		filterFailure(w, err)
+		f.fail(w, r, err)
 		return
 	}
 	defer resp.Body.Close()
