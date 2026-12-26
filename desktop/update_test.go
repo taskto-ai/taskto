@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -377,6 +378,10 @@ func TestAProgramThatFailedIsToldFromABadPackage(t *testing.T) {
 		<-started.done
 		return started.err
 	}
+	garbage := filepath.Join(t.TempDir(), "garbage.exe")
+	if err := os.WriteFile(garbage, []byte("no program"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	over, cancel := context.WithCancel(t.Context())
 	cancel()
 	for name, c := range map[string]struct {
@@ -387,6 +392,8 @@ func TestAProgramThatFailedIsToldFromABadPackage(t *testing.T) {
 		"nothing failed":      {t.Context(), nil, ""},
 		"it ended with 1":     {t.Context(), ran(self), reasonPackage},
 		"it isn't there":      {t.Context(), ran(filepath.Join(t.TempDir(), "none")), reasonPackage},
+		"it is no program":    {t.Context(), ran(garbage), reasonPackage},
+		"exec finds nothing":  {t.Context(), exec.ErrNotFound, reasonPackage},
 		"it took too long":    {over, ran(self), reasonTool},
 		"it could not be run": {t.Context(), syscall.EAGAIN, reasonTool},
 	} {

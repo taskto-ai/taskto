@@ -71,12 +71,7 @@ func reasonOf(err error, other updateReason) updateReason {
 }
 
 func diskIsFull(err error) bool {
-	for _, full := range append(fullDisk, error(syscall.ENOSPC), io.ErrShortWrite) {
-		if errors.Is(err, full) {
-			return true
-		}
-	}
-	return false
+	return isAny(err, append(fullDisk, syscall.ENOSPC, io.ErrShortWrite))
 }
 
 func (r updateReason) badPackage() bool {

@@ -12,7 +12,10 @@ import (
 
 const groupLook = 50 * time.Millisecond
 
-var fullDisk = []error{syscall.EDQUOT}
+var (
+	fullDisk    = []error{syscall.EDQUOT}
+	notPrograms = []error{syscall.ENOEXEC}
+)
 
 func launchDetached(cmd *exec.Cmd) (launched, error) {
 	detach(cmd)

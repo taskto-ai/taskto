@@ -49,7 +49,10 @@ func findPlace(self string, env func(string) string) place {
 	return place{kind: update.AppSetup, target: dir}
 }
 
-var fullDisk = []error{windows.ERROR_DISK_FULL, windows.ERROR_HANDLE_DISK_FULL}
+var (
+	fullDisk    = []error{windows.ERROR_DISK_FULL, windows.ERROR_HANDLE_DISK_FULL}
+	notPrograms = []error{windows.ERROR_BAD_EXE_FORMAT, windows.ERROR_EXE_MACHINE_TYPE_MISMATCH}
+)
 
 type systemPlatform struct{}
 

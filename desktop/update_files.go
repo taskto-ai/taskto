@@ -9,8 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -42,12 +42,16 @@ func sameFile(one, other string) (bool, error) {
 	}
 }
 
+func isAny(err error, known []error) bool {
+	return slices.ContainsFunc(known, func(one error) bool { return errors.Is(err, one) })
+}
+
 func programFailure(ctx context.Context, err error) updateReason {
 	if err == nil {
 		return ""
 	}
 	_, ended := errors.AsType[*exec.ExitError](err)
-	if ctx.Err() == nil && (ended || errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOEXEC)) {
+	if ctx.Err() == nil && (ended || isAny(err, append(notPrograms, os.ErrNotExist, exec.ErrNotFound))) {
 		return reasonPackage
 	}
 	return reasonTool
