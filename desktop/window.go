@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"net/url"
 	"os"
@@ -73,7 +74,13 @@ func (p windowPolicy) title() string {
 	return "taskto · " + u.Host
 }
 
-func windowFailure(err error) string { return "taskto can't show its window: " + err.Error() }
+func windowFailure(err error) string {
+	w, reason := systemWords(), err.Error()
+	if errors.Is(err, errServer) {
+		reason = w.say("window_address")
+	}
+	return w.say("window_failure", "{reason}", reason)
+}
 
 func runWindow(address, data string, orders io.Reader) error {
 	server, err := serverOrigin(address)

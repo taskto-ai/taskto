@@ -8,9 +8,10 @@ import (
 	"os"
 
 	"taskto.ai/taskto/internal/nodefolders"
+	"taskto.ai/taskto/internal/nodereport"
 )
 
-var errFolderUsage = errors.New("usage: taskto node folder add <path> [--write] [--label <name>] | list | remove <id>")
+var errFolderUsage = errors.New("usage: taskto node folder add <path> [--write] [--label <name>] | list [--json] | remove <id>")
 
 type folderStore struct {
 	add    func(path, label string, write bool) (nodefolders.Folder, error)
@@ -41,17 +42,21 @@ func runFolderCommands(args []string, stdout io.Writer, open func() (folderStore
 			return err
 		})
 	case "list":
-		if len(args) != 1 {
+		asJSON := isJSONList(args)
+		if len(args) != 1 && !asJSON {
 			return errFolderUsage
 		}
 		return withFolderStore(open, func(store folderStore) error {
 			folders, err := store.list()
-			for _, f := range folders {
-				mode := "read-only"
-				if f.Write {
-					mode = "read-write"
+			shown := foldersReport(folders)
+			if asJSON {
+				if err != nil {
+					return err
 				}
-				if _, werr := fmt.Fprintf(stdout, "%s\t%s\t%s\t%s\n", f.ID, mode, f.Label, f.Path); werr != nil {
+				return nodereport.Write(stdout, shown)
+			}
+			for _, f := range shown.Folders {
+				if _, werr := fmt.Fprintf(stdout, "%s\t%s\t%s\t%s\n", f.ID, f.Mode, f.Label, f.Path); werr != nil {
 					return werr
 				}
 			}
@@ -64,6 +69,20 @@ func runFolderCommands(args []string, stdout io.Writer, open func() (folderStore
 		return withFolderStore(open, func(store folderStore) error { return store.remove(args[1]) })
 	}
 	return errFolderUsage
+}
+
+func isJSONList(args []string) bool { return len(args) == 2 && args[1] == nodereport.Flag }
+
+func foldersReport(folders []nodefolders.Folder) nodereport.Folders {
+	report := nodereport.Folders{Folders: make([]nodereport.Folder, len(folders))}
+	for i, f := range folders {
+		mode := nodereport.ReadOnly
+		if f.Write {
+			mode = nodereport.ReadWrite
+		}
+		report.Folders[i] = nodereport.Folder{ID: f.ID, Mode: mode, Label: f.Label, Path: f.Path}
+	}
+	return report
 }
 
 func parseFolderAdd(args []string) (path string, write bool, label string, err error) {

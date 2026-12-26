@@ -20,6 +20,8 @@ func (Config) checkSystem() error { return nil }
 
 func Sweep(string) error { return nil }
 
+func Live(string) (int, error) { return 0, nil }
+
 func ownedBySelf(_ *os.Root, _ fs.FileInfo) bool { return false }
 
 func LookupAccount(context.Context) (Account, error) { return Account{}, ptyio.ErrUnsupported }

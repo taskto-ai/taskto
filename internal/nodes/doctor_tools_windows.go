@@ -2,9 +2,11 @@ package nodes
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/winsec"
@@ -22,9 +24,26 @@ func WindowsDisplayFound() error {
 	return nil
 }
 
-func WindowsChromeFound() error {
-	_, err := browser.WindowsChrome("")
+func WindowsChromeFound() error { return chromeAt("") }
+
+func chromeAt(set string) error {
+	_, err := browser.WindowsChrome(set)
 	return err
+}
+
+func (i userInstaller) chromeFound() error {
+	settings, err := LoadNodeSettings(i.state)
+	if err != nil {
+		return chromeAt("")
+	}
+	return chromeAt(settings.Browser.Chrome)
+}
+
+func (i userInstaller) notInstalled() bool {
+	_, pointer := i.state.readPointer()
+	_, launcher := os.Lstat(i.launcherPath())
+	_, entry := i.entry.get()
+	return notThere(pointer) && notThere(launcher) && errors.Is(entry, registry.ErrNotExist)
 }
 
 func GitForWindows() error {

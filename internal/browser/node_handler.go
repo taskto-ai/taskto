@@ -24,6 +24,7 @@ type nodeOptions struct {
 	detail func(context.Context, Kind) string
 	hold   nodeactivity.Holding
 	watch  func(open func() []Kind)
+	filter FilterConfig
 }
 
 type NodeOption func(*nodeOptions)
@@ -35,6 +36,8 @@ func WithChromeDetail(detail func(context.Context, Kind) string) NodeOption {
 func WithHold(hold nodeactivity.Holding) NodeOption {
 	return func(o *nodeOptions) { o.hold = hold }
 }
+
+func WithFilter(filter FilterConfig) NodeOption { return func(o *nodeOptions) { o.filter = filter } }
 
 func WithActivity(watch func(open func() []Kind)) NodeOption {
 	return func(o *nodeOptions) { o.watch = watch }

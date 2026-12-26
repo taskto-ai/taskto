@@ -3,8 +3,6 @@ package cliworker
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -37,7 +35,8 @@ type WindowsNode struct {
 	Abort   func()
 	Grace   time.Duration
 	Jobs    *nodejobs.Engine
-	Hold    nodeactivity.Holding
+	Refuse  nodeactivity.Holding
+	Hold    func() func()
 }
 
 type windowsWork struct {
@@ -60,8 +59,7 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 	if d.policy.CheckDir(c.State) != nil {
 		return nil, nil, ErrNodeState
 	}
-	key := sha256.Sum256([]byte(strconv.FormatInt(a.User, 10) + "/" + a.Identity))
-	if d.State, err = d.directory("work", hex.EncodeToString(key[:])); err != nil {
+	if d.State, err = d.directory("work", windowsWorkName(a)); err != nil {
 		return nil, nil, err
 	}
 	if c.Grace <= 0 {
@@ -69,7 +67,7 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 	}
 	ns := &nodeState{
 		bound: &nodePair{User: a.User, Identity: a.Identity}, now: time.Now, timer: realTimer, grace: c.Grace,
-		relay: c.Relay, tombs: map[tombKey]time.Time{}, openWork: d.conversation, denied: c.State, jobs: c.Jobs, refuse: c.Hold, record: c.Record,
+		relay: c.Relay, tombs: map[tombKey]time.Time{}, openWork: d.conversation, denied: c.State, jobs: c.Jobs, refuse: c.Refuse, hold: c.Hold, record: c.Record,
 	}
 	w := &Worker{
 		cfg: Config{Bins: map[CLI]string{Claude: c.Program}, MaxTurns: nodeMaxTurns, MaxTurnsPerUser: nodeMaxTurns, Keep: 15 * time.Minute, AskTimeout: 20 * time.Minute,

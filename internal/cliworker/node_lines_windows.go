@@ -110,18 +110,31 @@ func (d *windowsWork) removeTemp(temp string) error {
 	return d.policy.RemoveWork(temp, true)
 }
 
+func endLineTurn(record func(string) error, end string, cleaned bool, done Event, missing bool) (Event, bool) {
+	if !cleaned {
+		done, missing = Event{Status: StatusFailed, Text: "the turn's private files could not be removed"}, false
+		if end != "" {
+			end = "turn-failed"
+		}
+	}
+	if end == "" {
+		return done, missing
+	}
+	if record(end) != nil && done.Status == StatusOK {
+		_ = record("turn-failed")
+		return Event{Status: StatusFailed, Text: "the CLI exchange failed"}, false
+	}
+	return done, missing
+}
+
 func (d *windowsWork) lineTurn(ctx context.Context, w *Worker, t *Turn, spec TurnSpec, bin string) (done Event, missing bool) {
 	failed := Event{Status: StatusFailed, Text: "the CLI exchange failed"}
 	c, err := d.command(t, spec, bin)
 	if err != nil {
 		return failed, false
 	}
-	defer func() {
-		if d.removeTemp(c.Temp) != nil {
-			_ = d.Record("turn-failed")
-			done, missing = Event{Status: StatusFailed, Text: "the turn's private files could not be removed"}, false
-		}
-	}()
+	end := ""
+	defer func() { done, missing = endLineTurn(d.Record, end, d.removeTemp(c.Temp) == nil, done, missing) }()
 	if ctx.Err() != nil || t.isStopping() || d.Record("turn-start") != nil {
 		return failed, false
 	}
@@ -162,25 +175,25 @@ func (d *windowsWork) lineTurn(ctx context.Context, w *Worker, t *Turn, spec Tur
 		w.Revoke()
 		return failed, false
 	}
+	end = "turn-failed"
 	code, exited := exitCodeOf(err)
 	stopping := t.isStopping()
 	switch {
 	case ctx.Err() != nil:
-		_ = d.Record("turn-stopped")
+		end = "turn-stopped"
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return Event{Status: StatusStopped, Text: "stopped"}, false
 		}
 		return failed, false
 	case p.login || errors.Is(err, errLoginRequired) || (p.failed != "" && authFailure.MatchString(p.failed)):
-		_ = d.Record("turn-failed")
 		return Event{Status: StatusLoginRequired, Text: spec.CLI.Name() + " needs you to sign in again"}, false
 	case err == nil || (exited && code == 0):
 		completed := p.failed == "" && (p.result || (spec.CLI == Codex && p.answer != "")) && !stopping
-		if completed && d.Record("turn-finished") == nil {
+		if completed {
+			end = "turn-finished"
 			return Event{Status: StatusOK, Text: p.answer}, false
 		}
 	}
-	_ = d.Record("turn-failed")
 	if p.failed != "" {
 		missing := spec.Resume && !p.activity && sessionMissing[spec.CLI].MatchString(p.failed)
 		return Event{Status: StatusFailed, Text: cut(p.failed, maxEventText)}, missing

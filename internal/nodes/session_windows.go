@@ -25,6 +25,9 @@ import (
 type windowsSession struct {
 	operations *cliworker.WindowsNode
 	browser    bool
+	chrome     string
+	allowLAN   bool
+	awake      *Awake
 	allowed    func() error
 	idle       *IdleProbe
 	terminals  NodeTerminalsFactory
@@ -147,7 +150,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			defer relay.Close()
 			cfg.Relay = relay
 		}
-		jobs, err := newWindowsJobs(cfg.State)
+		jobs, err := newWindowsJobs(cfg.State, s.awake == nil || s.awake.Enabled())
 		if err != nil {
 			return err
 		}
@@ -162,7 +165,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			s.idle.Set(worker.Quiesce)
 		}
 		s.activity.set("turns", func() []nodeactivity.Item { return worker.Activity(account.User) })
-		mounts = append(mounts, func(mux *http.ServeMux) {
+		mounts = append(mounts, graceMount(cfg.Grace), func(mux *http.ServeMux) {
 			for _, path := range []string{"/turns", "/turns/", "/jobs", "/jobs/", "/permissions", "/permissions/answer", "/logins", "/logins/", "/status/", "/logout", "/files/"} {
 				mux.Handle(path, handler)
 			}
@@ -220,7 +223,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			allowed = func() error { return privcheck.CheckNode(windows.GetCurrentProcessToken()) }
 		}
 		var browserHandler http.Handler
-		browserHandler, closeBrowser, err = newWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api, allowed, browser.WithHold(s.hold), browser.WithActivity(s.activity.watchBrowser))
+		browserHandler, closeBrowser, err = newWindowsBrowserAPI(account, filepath.Dir(s.dir), s.chrome, nil, api, allowed, browser.WithFilter(browser.FilterConfig{AllowLAN: s.allowLAN}), browser.WithHold(s.hold), browser.WithActivity(s.activity.watchBrowser))
 		if err != nil {
 			return err
 		}

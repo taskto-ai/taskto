@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/nodereport"
 )
 
 func newDoctor(t *testing.T, f *serviceFixture, kit serviceKit) userDoctorHost {
@@ -109,11 +111,11 @@ func TestDoctorJSONHasTheChecksAndTheTunnelStatus(t *testing.T) {
 		if err := userDoctorOn(h, "", true, &out); err != nil {
 			t.Fatal(err)
 		}
-		var report userDoctorReport
+		var report nodereport.Doctor
 		if err := json.Unmarshal(out.Bytes(), &report); err != nil || !report.OK || len(report.Checks) != 15 {
 			t.Fatalf("%v %+v", err, report)
 		}
-		if report.Status.State != StatusCurrent || report.Status.Tunnel != TunnelConnected || false {
+		if report.Status.State != string(StatusCurrent) || report.Status.Tunnel != string(TunnelConnected) {
 			t.Fatalf("status: %+v", report.Status)
 		}
 	})
@@ -384,6 +386,51 @@ func TestDoctorChangesNothingOnTheComputer(t *testing.T) {
 	})
 }
 
+func TestDoctorWithNoInstallSaysTheAppRunsTheNode(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		h := newDoctor(t, f, kit)
+		if err := errors.Join(os.Remove(h.programPath()), h.removeUnit()); err != nil {
+			t.Fatal(err)
+		}
+		var text, answer bytes.Buffer
+		if err := errors.Join(userDoctorOn(h, "", false, &text), userDoctorOn(h, "", true, &answer)); err != nil {
+			t.Fatalf("%v\n%s", err, text.String())
+		}
+		report, err := nodereport.Read[nodereport.Doctor](answer.String())
+		if err != nil || !report.OK {
+			t.Fatalf("%+v %v", report, err)
+		}
+		said := 0
+		for _, check := range report.Checks {
+			if check.Code == "program" || check.Code == "service" {
+				said++
+				if check.Result != "not-checked" || check.Note != userDoctorAbsent || !strings.Contains(text.String(), "not-checked "+check.Code+": "+check.What+"; "+userDoctorAbsent+"\n") {
+					t.Errorf("%+v\n%s", check, text.String())
+				}
+			}
+		}
+		if said != 2 {
+			t.Fatalf("%+v", report.Checks)
+		}
+	})
+}
+
+func TestDoctorFailsForAProgramItCannotSayIsAbsent(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		h := newDoctor(t, f, kit)
+		if err := errors.Join(os.Remove(h.programPath()), h.removeUnit()); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Dir(h.programPath())
+		if err := errors.Join(os.Remove(dir), os.Symlink(t.TempDir(), dir)); err != nil {
+			t.Fatal(err)
+		}
+		if lines, err := doctorLines(t, h, ""); err == nil || lines["program"] != "failed" {
+			t.Fatalf("a program directory that is a link: %v %v", lines, err)
+		}
+	})
+}
+
 func TestDoctorOnAnEmptyAccountFailsWithoutCreatingAnything(t *testing.T) {
 	other, err := os.MkdirTemp("/tmp", "ud")
 	if err != nil {
@@ -396,7 +443,7 @@ func TestDoctorOnAnEmptyAccountFailsWithoutCreatingAnything(t *testing.T) {
 		acl: func() error { return nil }, clis: func() int { return 0 }, chrome: func() error { return errors.New("x") }, display: func() error { return errors.New("x") }, awake: func() bool { return false },
 	}
 	lines, err := doctorLines(t, h, "")
-	if err == nil || lines["program"] != "failed" || lines["state"] != "failed" || lines["credential"] != "not-checked" {
+	if err == nil || lines["program"] != "not-checked" || lines["service"] != "not-checked" || lines["state"] != "failed" || lines["credential"] != "not-checked" {
 		t.Fatalf("%v %v", lines, err)
 	}
 	if entries, _ := os.ReadDir(other); len(entries) != 0 {

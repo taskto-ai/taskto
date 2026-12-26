@@ -68,6 +68,7 @@ const ALSO_INDEXED: Partial<Record<Tab, { key: Key; params?: Params }[]>> = {
     { key: 'settings.tokens.intro' },
     { key: 'settings.tokens.readConversations' },
     { key: 'settings.tokens.fileTools' },
+    { key: 'settings.tokens.appControl' },
   ],
   data: [{ key: 'settings.data.never' }, { key: 'settings.data.scope' }],
   export: [{ key: 'settings.data.workspace.contents' }],

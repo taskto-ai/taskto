@@ -96,7 +96,14 @@
         "read_job": "Ler uma tarefa em segundo plano",
         "stop_job": "Parar uma tarefa em segundo plano",
         "wait_for_job": "Esperar uma tarefa em segundo plano",
-        "routine_notify": "Enviar uma notificação da rotina"
+        "routine_notify": "Enviar uma notificação da rotina",
+        "app_guide": "Ler o guia do app",
+        "list_app_screens": "Listar as telas do app",
+        "show_settings": "Mostrar as configurações",
+        "open_in_app": "Abrir uma aba no app",
+        "run_app_command": "Executar um comando no app",
+        "update_my_settings": "Alterar suas configurações",
+        "update_workspace_settings": "Alterar as configurações do espaço de trabalho"
       },
       "unknown": "Atividade do agente",
       "details": "Detalhes",

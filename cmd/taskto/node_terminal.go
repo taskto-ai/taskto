@@ -8,7 +8,9 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 
+	"taskto.ai/taskto/internal/nodereport"
 	"taskto.ai/taskto/internal/nodes"
 )
 
@@ -37,7 +39,14 @@ func runNodeTerminal(args []string, stdout io.Writer, open func() (*nodes.NodeSt
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintln(stdout, status)
+		if shell == nodereport.Flag {
+			return nodereport.Write(stdout, status)
+		}
+		text := "off"
+		if status.On {
+			text = strings.TrimSpace("on " + status.Shell)
+		}
+		_, err = fmt.Fprintln(stdout, text)
 		return err
 	}
 	text := terminalOffText
@@ -56,6 +65,9 @@ func parseNodeTerminal(args []string) (word, shell string, known bool) {
 	case 1:
 		return args[0], "", slices.Contains([]string{"on", "off", "status"}, args[0])
 	case 2:
+		if args[0] == "status" {
+			return args[0], args[1], args[1] == nodereport.Flag
+		}
 		return args[0], args[1], args[0] == "on" && slices.Contains(nodeShells, args[1])
 	}
 	return "", "", false

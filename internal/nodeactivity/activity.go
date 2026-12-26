@@ -54,6 +54,10 @@ func (i Item) valid() bool {
 	return slices.Contains(kinds, i.Kind) && nameShape.MatchString(i.Name) && i.Since >= 0
 }
 
+func Valid(running []Item) bool {
+	return len(running) <= MaxItems && !slices.ContainsFunc(running, func(i Item) bool { return !i.valid() })
+}
+
 func New(paused bool, running []Item) Report {
 	kept := slices.DeleteFunc(slices.Clone(running), func(i Item) bool { return !i.valid() })
 	slices.SortStableFunc(kept, func(a, b Item) int {
@@ -87,7 +91,7 @@ func Parse(line string) (Report, bool) {
 	dec := json.NewDecoder(bytes.NewReader([]byte(text)))
 	dec.DisallowUnknownFields()
 	var r Report
-	if dec.Decode(&r) != nil || len(r.Running) > MaxItems || slices.ContainsFunc(r.Running, func(i Item) bool { return !i.valid() }) {
+	if dec.Decode(&r) != nil || !Valid(r.Running) {
 		return Report{}, false
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {

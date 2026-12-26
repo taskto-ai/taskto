@@ -231,7 +231,7 @@ func TestMCPListsNoConversationOnlyTools(t *testing.T) {
 	f := newFixture(t)
 	var want []string
 	for name, d := range f.definitions {
-		if !d.ConversationOnly && !d.NoToken && !d.NoMCP && !d.ComputerOnly {
+		if !d.ConversationOnly && !d.NoToken && !d.NoMCP && !d.ComputerOnly && !agenttools.IsAppControlTool(name) {
 			want = append(want, name)
 		}
 	}
@@ -258,7 +258,7 @@ func TestForTurnsListsBrowserToolsOnlyWhenOn(t *testing.T) {
 	f := newFixture(t)
 	mcpTools := names(listTools(t, f.endpoint, tokenA))
 
-	wantOff := slices.Concat(mcpTools, f.noTokenTools)
+	wantOff := slices.Concat(mcpTools, f.noTokenTools, []string{"open_in_app", "run_app_command", "update_my_settings", "update_workspace_settings"})
 	slices.Sort(wantOff)
 	off := names(listTools(t, f.forTurns(false, f.callerA), "any-turn-token"))
 	if !slices.Equal(off, wantOff) {

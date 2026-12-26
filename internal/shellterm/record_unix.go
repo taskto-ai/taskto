@@ -30,19 +30,28 @@ func parseRecord(data []byte) record {
 
 func sameBoot(recorded, now string) bool { return recorded != "" && recorded == now }
 
-func sweepRecord(dir *os.Root, id string) error {
+func readRecord(dir *os.Root, id string) (record, error) {
 	info, err := dir.Lstat(id + recordSuffix)
-	if err != nil {
-		return err
-	}
-	if info.Size() > recordLimit {
-		return nil
+	if err != nil || info.Size() > recordLimit {
+		return record{}, err
 	}
 	data, err := dir.ReadFile(id + recordSuffix)
 	if err != nil {
+		return record{}, err
+	}
+	return parseRecord(data), nil
+}
+
+func liveRecord(dir *os.Root, id string) bool {
+	r, err := readRecord(dir, id)
+	return err == nil && sameBoot(r.Boot, bootID()) && r.Shell > 1 && r.ShellStart != "" && startOf(r.Shell) == r.ShellStart
+}
+
+func sweepRecord(dir *os.Root, id string) error {
+	r, err := readRecord(dir, id)
+	if err != nil {
 		return err
 	}
-	r := parseRecord(data)
 	if !sameBoot(r.Boot, bootID()) {
 		return nil
 	}

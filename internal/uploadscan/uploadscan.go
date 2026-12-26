@@ -35,8 +35,16 @@ func kinds() []string {
 }
 
 func (s *Service) Mode(ctx context.Context, workspace int64) (secretscan.Mode, error) {
+	return ModeIn(ctx, s.db, workspace)
+}
+
+type rowReader interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func ModeIn(ctx context.Context, q rowReader, workspace int64) (secretscan.Mode, error) {
 	var raw string
-	if err := s.db.QueryRowContext(ctx, `SELECT upload_secret_scan FROM workspaces WHERE id = ?`, workspace).Scan(&raw); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT upload_secret_scan FROM workspaces WHERE id = ?`, workspace).Scan(&raw); err != nil {
 		return secretscan.Off, err
 	}
 	mode, ok := secretscan.ParseMode(raw)
@@ -55,15 +63,26 @@ func (s *Service) Get(ctx context.Context, workspace int64) (Setting, error) {
 }
 
 func (s *Service) Set(ctx context.Context, workspace, actor int64, value string) (Setting, error) {
-	to, ok := secretscan.ParseMode(value)
-	if !ok {
-		return Setting{}, apierr.New(http.StatusBadRequest, apierr.CodeUploadScanInvalid, `the mode is "off", "warn" or "block"`)
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Setting{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	set, err := SetTx(ctx, tx, workspace, actor, value)
+	if err != nil {
+		return Setting{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Setting{}, err
+	}
+	return set, nil
+}
+
+func SetTx(ctx context.Context, tx *sql.Tx, workspace, actor int64, value string) (Setting, error) {
+	to, ok := secretscan.ParseMode(value)
+	if !ok {
+		return Setting{}, apierr.New(http.StatusBadRequest, apierr.CodeUploadScanInvalid, `the mode is "off", "warn" or "block"`)
+	}
 	role, member, err := auth.MemberRole(ctx, tx, workspace, actor)
 	if err != nil {
 		return Setting{}, err
@@ -85,9 +104,6 @@ func (s *Service) Set(ctx context.Context, workspace, actor int64, value string)
 		}); err != nil {
 			return Setting{}, err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return Setting{}, err
 	}
 	return Setting{Mode: string(to), Kinds: kinds()}, nil
 }

@@ -8,6 +8,7 @@ import { beginSession } from '../session'
 import { DeskInSidebar as Desk } from '../test/deskSlot'
 import { fakeFetch } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
+import { openTabHandler } from './open'
 
 const guards = vi.hoisted(() => ({ by: {} as Record<string, BeforeLeave> }))
 
@@ -132,6 +133,25 @@ test('opening in a tab asks the page it hides and waits for it', async () => {
   expect(tabsOf(0)).toBe(1)
   act(() => (ask.mock.calls[0][0] as () => void)())
   await waitFor(() => expect(tabsOf(0)).toBe(2))
+})
+
+test('whoever asked for the tab is told only once the page it hides let it open', async () => {
+  const ask = vi.fn()
+  const opened = vi.fn()
+  guards.by['conversations:5'] = ask
+  await mount(chatAndBoards(['ta', '/w/1/conversations/5']), '/w/1/conversations/5')
+  let taken: boolean | undefined
+  act(() => {
+    taken = openTabHandler()?.('/w/1/conversations/7', undefined, opened)
+  })
+  await act(async () => {})
+  expect(taken).toBe(true)
+  expect(ask).toHaveBeenCalledTimes(1)
+  expect(opened).not.toHaveBeenCalled()
+  expect(tabsOf(0)).toBe(1)
+  act(() => (ask.mock.calls[0][0] as () => void)())
+  await waitFor(() => expect(tabsOf(0)).toBe(2))
+  expect(opened).toHaveBeenCalledTimes(1)
 })
 
 test('outside a desk opening in a tab navigates in place', async () => {

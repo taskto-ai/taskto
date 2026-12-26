@@ -306,30 +306,42 @@ func notThere(err error) bool {
 	return errors.Is(err, windows.ERROR_PATH_NOT_FOUND) || errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, os.ErrNotExist)
 }
 
-func (i userInstaller) uninstall(forget bool) error {
+func (i userInstaller) stopNode() (func(), error) {
 	releaseKeeper, err := lockKeeper(i.keeper)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer releaseKeeper()
 	within := i.keeper.wait
 	if within <= 0 {
 		within = keeperStopWait
 	}
-	policy := i.state.policy()
-	serve, err := waitKeeperLock(policy, i.state.Path, serveLockName, within)
-	if errors.Is(err, errKeeperStillRunning) {
-		return errNodeStillRunning
-	}
+	serve, err := waitKeeperLock(i.state.policy(), i.state.Path, serveLockName, within)
 	if err != nil {
-		return err
+		releaseKeeper()
+		if errors.Is(err, errKeeperStillRunning) {
+			return nil, errNodeStillRunning
+		}
+		return nil, err
 	}
-	defer func() { _ = serve.Close() }()
 	unlockUpdate, err := i.state.lockUpdate()
 	if err != nil {
+		_ = serve.Close()
+		releaseKeeper()
+		return nil, err
+	}
+	return func() {
+		unlockUpdate()
+		_ = serve.Close()
+		releaseKeeper()
+	}, nil
+}
+
+func (i userInstaller) uninstall(forget bool) error {
+	release, err := i.stopNode()
+	if err != nil {
 		return err
 	}
-	defer unlockUpdate()
+	defer release()
 	if err := i.entry.remove(); err != nil {
 		return err
 	}
@@ -339,7 +351,7 @@ func (i userInstaller) uninstall(forget bool) error {
 	if err := clearNodeTerminals(i.state); err != nil {
 		i.out("Terminals could not be switched off; the next pairing switches them off: " + err.Error())
 	}
-	if err := i.removePrograms(); err != nil {
+	if err := i.removePrograms(func(string) bool { return true }); err != nil {
 		return err
 	}
 	if forget {
@@ -358,7 +370,7 @@ func uninstallNote(forget bool) string {
 	return "The node is uninstalled and its credential is removed. The CLI sign-ins and working folders were left: run taskto node uninstall --forget to remove them. Remove the computer in Settings too if it is still listed."
 }
 
-func (i userInstaller) removePrograms() error {
+func (i userInstaller) removePrograms(ours func(name string) bool) error {
 	entries, err := os.ReadDir(i.binDir())
 	if notThere(err) {
 		return nil
@@ -367,6 +379,9 @@ func (i userInstaller) removePrograms() error {
 		return err
 	}
 	for _, entry := range entries {
+		if !ours(entry.Name()) {
+			continue
+		}
 		if err := i.state.removePair(entry.Name()); err != nil {
 			if i.isRunningFromBin() {
 				i.out("Remove " + filepath.Join(i.binDir(), entry.Name()) + " by hand: this command is running from it.")
@@ -453,7 +468,7 @@ func (i userInstaller) doctor(out io.Writer) error {
 		}},
 		{"tunnel", func() (bool, error) { return i.checkTunnel(store) }},
 		{"terminal", func() (bool, error) { return NodeTerminalsOn(i.state) }},
-		{"chrome", found(WindowsChromeFound)},
+		{"chrome", found(i.chromeFound)},
 		{"desktop", found(WindowsDisplayFound)},
 		{"git", found(GitForWindows)},
 		{"keep-awake", nil},
@@ -494,6 +509,9 @@ var (
 )
 
 func (i userInstaller) checkProgram() (bool, error) {
+	if i.notInstalled() {
+		return false, nil
+	}
 	id, err := i.state.readPointer()
 	if err != nil {
 		return true, err
@@ -506,6 +524,9 @@ func (i userInstaller) checkProgram() (bool, error) {
 }
 
 func (i userInstaller) checkService() (bool, error) {
+	if i.notInstalled() {
+		return false, nil
+	}
 	value, err := i.entry.get()
 	if err != nil || value != i.value() {
 		return true, errInstallEntry

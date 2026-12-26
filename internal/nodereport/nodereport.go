@@ -1,0 +1,189 @@
+package nodereport
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+
+	"taskto.ai/taskto/internal/nodeactivity"
+)
+
+const (
+	Flag     = "--json"
+	MaxReply = 1 << 20
+	maxItems = 256
+)
+
+var (
+	ErrReply = errors.New("the node's reply is not one this version reads")
+
+	codeShape   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+	keyShape    = regexp.MustCompile(`^[a-z][a-z_.]{0,63}$`)
+	phraseShape = regexp.MustCompile(`^[a-z]{1,32}([ -][a-z]{1,32}){1,11}$`)
+)
+
+type Pairing struct {
+	Phrase string `json:"phrase"`
+}
+
+type Doctor struct {
+	OK     bool    `json:"ok"`
+	Checks []Check `json:"checks"`
+	Status Status  `json:"status"`
+}
+
+type Check struct {
+	Code   string `json:"code"`
+	Result string `json:"result"`
+	What   string `json:"what"`
+	Note   string `json:"note"`
+	Fix    string `json:"fix"`
+}
+
+type Status struct {
+	State   string `json:"state"`
+	Tunnel  string `json:"tunnel,omitempty"`
+	Written string `json:"written,omitempty"`
+}
+
+type Folders struct {
+	Folders []Folder `json:"folders"`
+}
+
+type Folder struct {
+	ID    string `json:"id"`
+	Mode  string `json:"mode"`
+	Label string `json:"label"`
+	Path  string `json:"path"`
+}
+
+type Terminal struct {
+	On    bool   `json:"on"`
+	Shell string `json:"shell"`
+}
+
+type Settings struct {
+	Settings []Setting `json:"settings"`
+}
+
+type Setting struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+type SignIns struct {
+	CLIs []SignIn `json:"clis"`
+}
+
+type SignIn struct {
+	CLI       string `json:"cli"`
+	Installed bool   `json:"installed"`
+	State     string `json:"state"`
+}
+
+type Service struct {
+	State   string              `json:"state"`
+	Active  bool                `json:"active"`
+	Running []nodeactivity.Item `json:"running"`
+}
+
+const (
+	ReadOnly  = "read-only"
+	ReadWrite = "read-write"
+
+	SignedIn  = "signed_in"
+	SignedOut = "signed_out"
+	Unknown   = "unknown"
+
+	ServiceNone      = "none"
+	ServiceUser      = "user"
+	ServiceProtected = "protected"
+)
+
+var results = []string{"ok", "failed", "not-checked", "needs-admin", "needs-root"}
+
+type Reply interface{ valid() bool }
+
+func (p Pairing) valid() bool { return phraseShape.MatchString(p.Phrase) }
+
+func (d Doctor) valid() bool {
+	return some(d.Checks) && codeShape.MatchString(d.Status.State) && oneEach(d.Checks, func(c Check) (string, bool) {
+		return c.Code, codeShape.MatchString(c.Code) && slices.Contains(results, c.Result) && c.What != "" && oneLine(c.What, c.Note, c.Fix)
+	})
+}
+
+func (f Folders) valid() bool {
+	return oneEach(f.Folders, func(f Folder) (string, bool) {
+		return f.ID, f.ID != "" && f.Path != "" && (f.Mode == ReadOnly || f.Mode == ReadWrite)
+	})
+}
+
+func (t Terminal) valid() bool { return t.Shell == "" || t.On && codeShape.MatchString(t.Shell) }
+
+func (s Settings) valid() bool {
+	return some(s.Settings) && oneEach(s.Settings, func(s Setting) (string, bool) { return s.Key, keyShape.MatchString(s.Key) })
+}
+
+func (s SignIns) valid() bool {
+	return some(s.CLIs) && oneEach(s.CLIs, func(s SignIn) (string, bool) {
+		return s.CLI, codeShape.MatchString(s.CLI) && slices.Contains([]string{SignedIn, SignedOut, Unknown}, s.State)
+	})
+}
+
+func (s Service) valid() bool {
+	switch s.State {
+	case ServiceUser:
+		return s.Running != nil && nodeactivity.Valid(s.Running)
+	case ServiceNone, ServiceProtected:
+		return !s.Active && s.Running != nil && len(s.Running) == 0
+	}
+	return false
+}
+
+func some[T any](items []T) bool { return len(items) > 0 }
+
+func oneEach[T any](items []T, check func(T) (string, bool)) bool {
+	seen := map[string]bool{}
+	for _, item := range items {
+		name, ok := check(item)
+		if !ok || seen[name] {
+			return false
+		}
+		seen[name] = true
+	}
+	return items != nil && len(items) <= maxItems
+}
+
+func oneLine(texts ...string) bool {
+	return !slices.ContainsFunc(texts, func(text string) bool { return strings.ContainsFunc(text, unicode.IsControl) })
+}
+
+func Write(out io.Writer, reply Reply) error {
+	if !reply.valid() {
+		return ErrReply
+	}
+	data, err := json.Marshal(reply)
+	if err != nil {
+		return err
+	}
+	_, err = out.Write(append(data, '\n'))
+	return err
+}
+
+func Read[T Reply](text string) (T, error) {
+	var none, reply T
+	if len(text) > MaxReply {
+		return none, ErrReply
+	}
+	if json.Unmarshal([]byte(text), &reply) != nil || !reply.valid() {
+		return none, ErrReply
+	}
+	if again, err := json.Marshal(reply); err != nil || string(again) != strings.TrimRight(text, "\r\n") {
+		return none, ErrReply
+	}
+	return reply, nil
+}
