@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react'
 import type { Me, Workspace } from '../api'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
-import { openTabHandler } from '../desk/open'
 import { useT } from '../i18n'
 import { paletteActions } from '../palette/actions'
 import { isRoutePath } from '../routePath'
-import { navigate, type Section } from '../router'
+import { type Section, useOpenInTab } from '../router'
 import { onSessionChange, sameSession } from '../session'
 import type { Theme } from '../theme'
 import { toast } from '../ui/Toast'
@@ -34,14 +33,11 @@ export type AppWindowsOptions = {
   factory?: EventSourceFactory
 }
 
-function openTab(path: string) {
-  if (!openTabHandler()?.(path, undefined)) navigate(path)
-}
-
 export function useAppWindows({ me, workspace, section, setTheme, factory = defaultFactory }: AppWindowsOptions) {
   const t = useT()
-  const latest = useRef({ me, workspace, section, setTheme, factory, t })
-  latest.current = { me, workspace, section, setTheme, factory, t }
+  const openInTab = useOpenInTab()
+  const latest = useRef({ me, workspace, section, setTheme, factory, t, openInTab })
+  latest.current = { me, workspace, section, setTheme, factory, t, openInTab }
   const id = workspace.id
   const off = workspace.suspended === true
 
@@ -55,7 +51,7 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
 
     const open = (path: unknown) => {
       if (typeof path !== 'string' || !isRoutePath(path, id)) return
-      openTab(path)
+      latest.current.openInTab(path)
       toast(latest.current.t('desk.agentOpened'))
     }
 
@@ -67,7 +63,13 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
       const name = now.t(action.label, action.params)
       Promise.resolve()
         .then(() =>
-          action.run({ workspace: id, section: now.section, open: openTab, close: () => {}, setTheme: now.setTheme }),
+          action.run({
+            workspace: id,
+            section: now.section,
+            open: now.openInTab,
+            close: () => {},
+            setTheme: now.setTheme,
+          }),
         )
         .then(
           () => toast(latest.current.t('desk.agentRan', { command: name })),
