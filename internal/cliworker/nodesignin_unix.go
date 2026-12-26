@@ -57,12 +57,7 @@ func (s NodeSignIn) Check() error {
 	return nil
 }
 
-func (s NodeSignIn) slot() Slot {
-	if s.Number == 1 {
-		return ""
-	}
-	return Slot(fmt.Sprint(s.Number))
-}
+func (s NodeSignIn) slot() Slot { return numberedSlot(s.Number) }
 
 func (s NodeSignIn) Run() error {
 	if err := s.Check(); err != nil {

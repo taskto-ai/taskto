@@ -191,16 +191,16 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 	})
 }
 
-func PairUser(server, code, name string, out func(string)) error {
+func PairUser(server, code, name string, paired func(phrase string)) error {
 	state, err := OpenNodeState()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = state.Close() }()
-	return pairUserOn(context.Background(), productionUserHost(state), server, code, name, out, redeemUserPairing)
+	return pairUserOn(context.Background(), productionUserHost(state), server, code, name, paired, redeemUserPairing)
 }
 
-func pairUserOn(ctx context.Context, host userHost, server, code, name string, out func(string), redeem func(context.Context, pairRequest) (pairedNode, error)) error {
+func pairUserOn(ctx context.Context, host userHost, server, code, name string, paired func(phrase string), redeem func(context.Context, pairRequest) (pairedNode, error)) error {
 	req := pairRequest{Server: server, Code: code, Name: name}
 	if err := req.validate(); err != nil {
 		return errUserPairRequest
@@ -216,7 +216,7 @@ func pairUserOn(ctx context.Context, host userHost, server, code, name string, o
 		mark = pairingMarkOf(node.credential)
 		return node, err
 	}
-	if err := pairUserStore(ctx, gateCredentials{dir}, req, out, marked); err != nil {
+	if err := pairUserStore(ctx, gateCredentials{dir}, req, paired, marked); err != nil {
 		return err
 	}
 	host.adopt(mark)

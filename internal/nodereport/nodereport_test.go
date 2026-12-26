@@ -1,0 +1,109 @@
+package nodereport
+
+import (
+	"bytes"
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"taskto.ai/taskto/internal/nodeactivity"
+)
+
+func names(v any) []string {
+	var tags []string
+	for f := range reflect.TypeOf(v).Fields() {
+		tags = append(tags, f.Tag.Get("json"))
+	}
+	return tags
+}
+
+func TestEveryReplyHoldsOnlyTheFieldsOfItsList(t *testing.T) {
+	for _, c := range []struct {
+		shape any
+		want  string
+	}{
+		{Pairing{}, "phrase"},
+		{Doctor{}, "ok checks status"},
+		{Check{}, "code result what note fix"},
+		{Status{}, "state tunnel,omitempty written,omitempty"},
+		{Folders{}, "folders"},
+		{Folder{}, "id mode label path"},
+		{Terminal{}, "on shell"},
+		{Settings{}, "settings"},
+		{Setting{}, "key value"},
+		{SignIns{}, "clis"},
+		{SignIn{}, "cli installed state"},
+		{Service{}, "state active running"},
+	} {
+		if got := names(c.shape); !slices.Equal(got, strings.Fields(c.want)) {
+			t.Errorf("%T holds %q, want %q", c.shape, got, c.want)
+		}
+	}
+}
+
+func same[T Reply](t *testing.T, reply T, want string) {
+	t.Helper()
+	var out bytes.Buffer
+	if err := Write(&out, reply); err != nil || out.String() != want+"\n" {
+		t.Errorf("%T was written as %q: %v", reply, out.String(), err)
+	}
+	for _, end := range []string{"\n", "\r\n", ""} {
+		if back, err := Read[T](want + end); err != nil || !reflect.DeepEqual(back, reply) {
+			t.Errorf("%T was read back as %+v: %v", reply, back, err)
+		}
+	}
+}
+
+func TestWhatIsWrittenIsReadBack(t *testing.T) {
+	same(t, Pairing{"one two three"}, `{"phrase":"one two three"}`)
+	same(t, Doctor{true, []Check{{"program", "ok", "it is yours", "", ""}}, Status{State: "missing"}},
+		`{"ok":true,"checks":[{"code":"program","result":"ok","what":"it is yours","note":"","fix":""}],"status":{"state":"missing"}}`)
+	same(t, Folders{[]Folder{}}, `{"folders":[]}`)
+	same(t, Folders{[]Folder{{"f1", ReadWrite, "A\tB", "/home/x/<a>"}}}, `{"folders":[{"id":"f1","mode":"read-write","label":"A\tB","path":"/home/x/\u003ca\u003e"}]}`)
+	same(t, Terminal{true, "pwsh"}, `{"on":true,"shell":"pwsh"}`)
+	same(t, Settings{[]Setting{{"updates", ""}}}, `{"settings":[{"key":"updates","value":""}]}`)
+	same(t, SignIns{[]SignIn{{"claude", true, SignedIn}}}, `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`)
+}
+
+func TestTheServiceAnswerIsReadStrictly(t *testing.T) {
+	same(t, Service{ServiceNone, false, []nodeactivity.Item{}}, `{"state":"none","active":false,"running":[]}`)
+	same(t, Service{ServiceUser, true, []nodeactivity.Item{{Kind: nodeactivity.Turn, Name: "claude"}}}, `{"state":"user","active":true,"running":[{"kind":"turn","name":"claude"}]}`)
+	refused[Service](t, `{"state":"user"}`, `{"state":"other","active":false,"running":[]}`, `{"state":"user","active":true,"running":null}`,
+		`{"state":"none","active":true,"running":[]}`, `{"state":"protected","active":false,"running":[{"kind":"turn"}]}`,
+		`{"state":"user","active":true,"running":[{"kind":"other"}]}`, `{"state":"user","active":true,"running":[],"path":"/x"}`)
+}
+
+func refused[T Reply](t *testing.T, texts ...string) {
+	t.Helper()
+	for _, text := range texts {
+		if reply, err := Read[T](text); !errors.Is(err, ErrReply) {
+			t.Errorf("%.80q was read as %+v", text, reply)
+		}
+	}
+}
+
+func TestAnythingElseIsRefused(t *testing.T) {
+	refused[Pairing](t, "", "null", "{}", "one two three", `{"phrase":""}`, `{"phrase":"one"}`, `{"phrase":"one two three","code":"x"}`,
+		`{"phrase":"one two three"} {}`, `{"phrase":"one two three","phrase":"four five six"}`, `{"PHRASE":"one two three"}`,
+		`{"phrase":"<b>one</b> two"}`, "Paired.\n"+`{"phrase":"one two three"}`, `{"phrase":"one two three"}`+strings.Repeat("\n", MaxReply))
+	refused[Doctor](t, `{"ok":true}`, `{"ok":true,"checks":[],"status":{"state":"missing"}}`,
+		`{"ok":true,"checks":[{"code":"a","result":"fine","what":"x","note":"","fix":""}],"status":{"state":"missing"}}`,
+		`{"ok":true,"checks":[{"code":"a","result":"ok","what":"x","note":""}],"status":{"state":"missing"}}`,
+		`{"ok":true,"checks":[{"code":"a","result":"ok","what":"x\u001b[2J","note":"","fix":""}],"status":{"state":"missing"}}`,
+		`{"ok":true,"checks":[{"code":"a","result":"ok","what":"x","note":"","fix":""},{"code":"a","result":"ok","what":"x","note":"","fix":""}],"status":{"state":"missing"}}`)
+	refused[Folders](t, `{"folders":null}`, `{}`, `[]`, `{"folders":[{"id":"","mode":"read-only","label":"","path":"/a"}]}`,
+		`{"folders":[{"id":"a","mode":"write","label":"","path":"/a"}]}`, `{"folders":[{"id":"a","mode":"read-only","path":"/a"}]}`)
+	refused[Terminal](t, "on", `{"on":"true","shell":""}`, `{"on":true}`, `{"on":false,"shell":"cmd"}`, `{"on":true,"shell":"cmd /k"}`)
+	refused[Settings](t, `{"settings":[]}`, `{"settings":[{"key":"updates"}]}`, `{"settings":[{"key":"updates","value":true}]}`, `{"settings":[{"key":"UP DATES","value":""}]}`)
+	refused[SignIns](t, `{"clis":[]}`, `{"clis":[{"cli":"claude","installed":true,"state":"signed in"}]}`,
+		`{"clis":[{"cli":"claude","installed":true,"state":"signed_in","account":"x"}]}`, `{"clis":[{"cli":"claude","installed":null,"state":"unknown"}]}`)
+}
+
+func TestAReplyTheAppWouldRefuseIsNotWritten(t *testing.T) {
+	var out bytes.Buffer
+	if err := Write(&out, Pairing{}); !errors.Is(err, ErrReply) || out.Len() != 0 {
+		t.Fatalf("%v %q", err, out.String())
+	}
+}

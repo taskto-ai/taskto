@@ -1019,6 +1019,7 @@ const token = (over: Partial<Token>): Token => ({
   read_conversations: false,
   audit_read: false,
   file_tools: true,
+  app_control: false,
   scope_revision: 'initial',
   ...over,
 })
@@ -1278,6 +1279,52 @@ test('the cloud file tools are on for a new token, and on a token they go off at
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create token' }))
   await screen.findByLabelText('New token')
   expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toMatchObject([{ name: 'ci', file_tools: false }])
+})
+
+test('opening screens and changing settings is off for a new token, turns on after confirming and off at once', async () => {
+  let client = token({})
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': () => ({
+      body: { tokens: [client, token({ id: 5, name: 'siem', audit_read: true, file_tools: false })] },
+    }),
+    'PATCH /api/workspaces/1/tokens/3': () => {
+      client = token({ app_control: !client.app_control, scope_revision: 'changed' })
+      return { status: 204 }
+    },
+    'POST /api/workspaces/1/tokens': {
+      status: 201,
+      body: { ...token({ id: 6, name: 'ci', app_control: true }), token: 'ttp_fake-test-token' },
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  const list = await screen.findByRole('list', { name: 'Your tokens' })
+  expect(within(list).getAllByRole('switch', { name: /Open screens and change settings via MCP/ })).toHaveLength(1)
+  const toggle = screen.getByRole('switch', {
+    name: 'Open screens and change settings via MCP laptop: Claude Code',
+  }) as HTMLInputElement
+  expect(toggle.checked).toBe(false)
+  fireEvent.click(toggle)
+  await answer('Cancel')
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toHaveLength(0)
+  fireEvent.click(toggle)
+  await answer('Allow')
+  await waitFor(() => expect(toggle.checked).toBe(true))
+  fireEvent.click(toggle)
+  await waitFor(() => expect(toggle.checked).toBe(false))
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([
+    { read_conversations: false, app_control: true, scope_revision: 'initial' },
+    { read_conversations: false, app_control: false, scope_revision: 'changed' },
+  ])
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create token' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New access token' })
+  const control = within(dialog).getByLabelText('Open screens and change settings via MCP') as HTMLInputElement
+  expect(control.checked).toBe(false)
+  fireEvent.change(within(dialog).getByLabelText('Token name'), { target: { value: 'ci' } })
+  fireEvent.click(control)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create token' }))
+  await screen.findByLabelText('New token')
+  expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toMatchObject([{ name: 'ci', app_control: true }])
 })
 
 test('revoking a token asks first', async () => {

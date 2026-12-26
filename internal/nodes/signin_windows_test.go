@@ -135,6 +135,15 @@ func TestWindowsGateSignInRunsAsThePersonInThePrivateFolder(t *testing.T) {
 	if st, err := client.NodeStatus(ctx, a, cliworker.Claude, ""); err != nil || !st.LoggedIn || st.Method != "claude.ai" {
 		t.Fatal("status after sign-in", st, err)
 	}
+	node := cliworker.WindowsNode{State: filepath.Dir(s.dir), Program: s.operations.Program}
+	for number, want := range map[int]bool{1: true, 2: false} {
+		if in, err := node.SignedIn(ctx, a, cliworker.Claude, number); err != nil || in != want {
+			t.Fatal("the computer's own answer", number, in, err)
+		}
+	}
+	if !node.Installed(cliworker.Claude) || node.Installed(cliworker.Codex) {
+		t.Fatal("installed", node.Installed(cliworker.Claude), node.Installed(cliworker.Codex))
+	}
 	got := credentialFiles(t, s, "")
 	if len(got) != 1 {
 		t.Fatal("the CLI's files are not in the private state directory", got)

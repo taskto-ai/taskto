@@ -599,6 +599,44 @@ func (w *Worker) status(ctx context.Context, acct account, cli CLI, slot Slot) (
 	return w.statusWith(ctx, acct, cli, slot, false)
 }
 
+var errStatusOutput = errors.New("unexpected status output")
+
+func statusCommand(cli CLI) []string {
+	if cli == Claude {
+		return []string{"auth", "status", "--json"}
+	}
+	return []string{"login", "status"}
+}
+
+func readStatus(cli CLI, out, errOut []byte, err error) (AuthStatus, error) {
+	code, exited := exitCodeOf(err)
+	if err != nil && !exited {
+		return AuthStatus{}, err
+	}
+	if cli == Codex {
+		switch {
+		case err != nil && code == 1:
+			return AuthStatus{}, nil
+		case err != nil:
+			return AuthStatus{}, err
+		case strings.Contains(strings.ToLower(string(out)+" "+string(errOut)), "api key"):
+			return AuthStatus{LoggedIn: true, Method: "api_key"}, nil
+		}
+		return AuthStatus{LoggedIn: true, Method: "chatgpt"}, nil
+	}
+	var st struct {
+		LoggedIn   bool   `json:"loggedIn"`
+		AuthMethod string `json:"authMethod"`
+	}
+	if i, j := bytes.IndexByte(out, '{'), bytes.LastIndexByte(out, '}'); i >= 0 && j > i {
+		out = out[i : j+1]
+	}
+	if json.Unmarshal(out, &st) != nil {
+		return AuthStatus{}, fmt.Errorf("%w from %s", errStatusOutput, cli.Name())
+	}
+	return AuthStatus{LoggedIn: st.LoggedIn, Method: st.AuthMethod}, nil
+}
+
 func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slot, probe bool) (AuthStatus, error) {
 	bin := w.bin(cli)
 	if bin == "" {
@@ -608,36 +646,13 @@ func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slo
 		return AuthStatus{}, errors.New("invalid account")
 	}
 	switch cli {
-	case Claude:
-		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"auth", "status", "--json"}, Record: w.loginRecord("login", cli, slot), Probe: probe, KeepTools: true})
-		if _, exited := exitCodeOf(err); err != nil && !exited {
-			return AuthStatus{}, err
-		}
-		var st struct {
-			LoggedIn   bool   `json:"loggedIn"`
-			AuthMethod string `json:"authMethod"`
-		}
-		if i, j := bytes.IndexByte(out, '{'), bytes.LastIndexByte(out, '}'); i >= 0 && j > i {
-			out = out[i : j+1]
-		}
-		if err := json.Unmarshal(out, &st); err != nil {
+	case Claude, Codex:
+		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: statusCommand(cli), Record: w.loginRecord("login", cli, slot), Probe: probe, KeepTools: true})
+		st, err := readStatus(cli, out, errOut, err)
+		if errors.Is(err, errStatusOutput) {
 			slog.Warn("cliworker: unexpected status output", "cli", cli, "stderr", cut(strings.TrimSpace(string(errOut)), 512))
-			return AuthStatus{}, fmt.Errorf("unexpected status output from %s", cli.Name())
 		}
-		return AuthStatus{LoggedIn: st.LoggedIn, Method: st.AuthMethod}, nil
-	case Codex:
-		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "status"}, Record: w.loginRecord("login", cli, slot), Probe: probe, KeepTools: true})
-		if err == nil {
-			method := "chatgpt"
-			if strings.Contains(strings.ToLower(string(out)+" "+string(errOut)), "api key") {
-				method = "api_key"
-			}
-			return AuthStatus{LoggedIn: true, Method: method}, nil
-		}
-		if code, exited := exitCodeOf(err); exited && code == 1 {
-			return AuthStatus{}, nil
-		}
-		return AuthStatus{}, err
+		return st, err
 	case Antigravity:
 		_, _, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "--status"}, Record: w.loginRecord("login", cli, slot), Probe: probe, KeepTools: true})
 		code, exited := exitCodeOf(err)

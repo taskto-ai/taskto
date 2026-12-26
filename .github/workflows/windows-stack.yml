@@ -12,6 +12,8 @@ on:
       - "internal/nodeterminals/**"
       - "internal/ptyio/**"
       - "internal/nodes/node_terminals*.go"
+      - "internal/nodes/service_*.go"
+      - "internal/nodeactivity/**"
       - "internal/nodes/pairing_*.go"
       - "internal/privcheck/**"
       - "internal/cliworker/**"

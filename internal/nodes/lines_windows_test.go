@@ -489,3 +489,47 @@ func TestWindowsGateLineTurnsLeaveNoPrivateFilesAfterAnyEnd(t *testing.T) {
 		awaitGate(t, "no private files after a stopped turn", func() bool { return len(left()) == 0 })
 	}
 }
+
+func TestWindowsGateLineTurnThatLeavesPrivateFilesHasOneEndInTheLog(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	s := lineSession(t)
+	h := sessionHarness(t, s)
+	serveRelayGate(t, &nodeRig{t: t, harness: h}, func(relayCall) (int, []byte) { return http.StatusOK, []byte(`{"ok":true}`) })
+	client, _ := sessionClient(t, h, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	stuck := lineSpec(cliworker.Grok, "stuck", 60)
+	if _, err := client.StartNodeTurn(ctx, stuck); err != nil {
+		t.Fatal(err)
+	}
+	question := awaitLineQuestion(t, ctx, client, stuck)
+	private, err := filepath.Glob(filepath.Join(filepath.Dir(s.dir), "work", "*", "tmp", "*"))
+	if err != nil || len(private) != 1 {
+		t.Fatalf("the turn's private folder: %v %v", private, err)
+	}
+	held, err := s.policy.Lock(private[0], "held")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Close() }()
+	if err := client.NodeAnswer(ctx, testAccount, stuck.Conversation, question, false); err != nil {
+		t.Fatal(err)
+	}
+	if last := lineTurnFinal(t, ctx, client, stuck); last.Status != cliworker.StatusFailed || !strings.Contains(last.Text, "private files") {
+		t.Fatal(last)
+	}
+	live := lineSpec(cliworker.Grok, "live", 61)
+	if _, err := client.StartNodeTurn(ctx, live); err != nil {
+		t.Fatal(err)
+	}
+	awaitLineQuestion(t, ctx, client, live)
+	log := windowsLog(t, s, "session.log")
+	if strings.Count(log, " turn-start\n") != 2 || strings.Count(log, " turn-failed\n") != 1 || strings.Contains(log, " turn-finished\n") || len(openInSession(log)) != 1 {
+		t.Fatalf("one turn ended and one runs, but the log says:\n%s", log)
+	}
+	if over, err := client.StopNodeTurn(ctx, testAccount, live.ID); err != nil || !over {
+		t.Fatal(over, err)
+	}
+}

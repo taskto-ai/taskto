@@ -17,19 +17,6 @@ import (
 const (
 	gateStatusName  = "status.json"
 	gateStatusLimit = 1024
-	gateStatusStale = 15 * time.Minute
-	gateStatusSkew  = 5 * time.Minute
-)
-
-type StatusState string
-
-const (
-	StatusCurrent    StatusState = "current"
-	StatusStale      StatusState = "stale"
-	StatusMissing    StatusState = "missing"
-	StatusInvalid    StatusState = "invalid"
-	StatusNeedsRoot  StatusState = "needs-root"
-	StatusNotChecked StatusState = "not-checked"
 )
 
 var errGateStatus = errors.New("the gate's status file is not usable")

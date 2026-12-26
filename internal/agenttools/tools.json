@@ -4073,5 +4073,186 @@
       "required": ["job"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "app_guide",
+    "description": "The guide to taskto.ai itself: how the app is laid out, how a person does something in it, where a setting is, and which tool does the same. With no arguments it lists the topics (id, title, summary); query keeps the topics that have every word of it; topic returns one topic's text, the screens it is about (ids for open_in_app) and the tools that do its work. Read the topic before explaining how to use the app or how to set something up, instead of guessing.",
+    "read_only": true,
+    "class": "read",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "description": "a topic's id from the list"
+        },
+        "query": {
+          "type": "string",
+          "description": "words to look for in the topics; not with topic"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_app_screens",
+    "description": "List the screens of the app this person can open, each with its id, area (main, settings, admin for Workspace admin, server for Server admin), title, the group it is under in the app and its path, and the commands run_app_command takes. Only the areas the person's role has are listed: a member has no admin screen, and only the server's operator has the server ones. Open one with open_in_app.",
+    "read_only": true,
+    "class": "read",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "area": {
+          "type": "string",
+          "enum": ["main", "settings", "admin", "server"],
+          "description": "only the screens of this area"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "open_in_app",
+    "description": "Open something as a NEW TAB of the desk inside the app, in the windows of taskto.ai the person has open and is looking at; never a browser tab or window, and their other tabs stay as they are: a window whose desk has no room for another tab, or has no tabs at all as on a phone, shows the person a button that opens it instead of replacing what they are looking at. Pass exactly one of: screen (an id from list_app_screens), document, board (with card_id to open a card on it), app, or conversation_id (one of the person's own). The target is checked with the person's access: what they can't read is not found. Returns the path, the full link when the server has a public address, and windows, how many open windows it was sent to, which is not a confirmation that a tab opened: 0 means no window of the app is open, so give the person the link. Only in a conversation its owner started, or with an access token whose owner turned on opening screens and changing settings.",
+    "read_only": false,
+    "class": "write",
+    "no_computer": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "screen": {
+          "type": "string",
+          "description": "a screen's id from list_app_screens, such as boards or settings/tokens"
+        },
+        "document": {
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "integer"
+            },
+            "path": {
+              "type": "string",
+              "description": "the document's path in the space, from list_docs or search_docs"
+            }
+          },
+          "required": ["space_id", "path"],
+          "additionalProperties": false
+        },
+        "board": {
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "integer"
+            },
+            "board_id": {
+              "type": "integer"
+            },
+            "card_id": {
+              "type": "integer",
+              "description": "a card of the board, to open it"
+            }
+          },
+          "required": ["space_id", "board_id"],
+          "additionalProperties": false
+        },
+        "app": {
+          "type": "object",
+          "properties": {
+            "space_id": {
+              "type": "integer"
+            },
+            "app_id": {
+              "type": "integer"
+            }
+          },
+          "required": ["space_id", "app_id"],
+          "additionalProperties": false
+        },
+        "conversation_id": {
+          "type": "integer",
+          "description": "one of the person's own conversations"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_app_command",
+    "description": "Run one of the command palette's commands in the windows of taskto.ai the person has open and is looking at: new_conversation (starts a conversation and opens it in a new tab), build_app (the app builder), browse_templates (the starter templates), theme_light, theme_dark or theme_system (the theme, which each browser keeps for itself). Returns windows, how many open windows it was sent to, which is not a confirmation that the command finished: 0 means no window of the app is open and nothing happened. Call new_conversation once and never again to make sure, since each call starts another conversation. Same conditions as open_in_app.",
+    "read_only": false,
+    "class": "write",
+    "no_computer": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "enum": ["new_conversation", "build_app", "browse_templates", "theme_light", "theme_dark", "theme_system"]
+        }
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "show_settings",
+    "description": "Read the settings a tool can change: mine (the person's language, locale, and time_zone; an empty value follows the browser or the workspace) and workspace (its name, locale, public_links on or off, and upload_secret_scan off, warn or block), with may_change_workspace, whether the person is a workspace admin. Every other setting is changed by the person on its screen: app_guide's topics settings and workspace-admin say where each one is.",
+    "read_only": true,
+    "class": "read",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_my_settings",
+    "description": "Change the person's own preferences, only when they ask: locale (the language of the app and of the agent's replies: a tag such as en or pt-BR, or \"\" to follow the browser and the workspace) and time_zone (an IANA name such as America/Sao_Paulo, or \"\" to follow the browser). Only the fields given change, and the windows of the app the person has open take the new language without a reload. The theme is run_app_command's. Same conditions as open_in_app.",
+    "read_only": false,
+    "class": "write",
+    "no_computer": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "locale": {
+          "type": "string"
+        },
+        "time_zone": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_workspace_settings",
+    "description": "Change a setting of the whole workspace, only for a workspace admin and only when they ask for exactly this: name (with current_name, the name show_settings gave: when the workspace was renamed meanwhile the call is refused with its name now and changes nothing), locale (the workspace's language, the default for members who chose none), public_links (on or off: whether documents and forms may be published to a link) and upload_secret_scan (off, warn or block: what happens to an upload that holds a key or a token). Only the fields given change, all of them together or none, and each change is recorded in the workspace's audit log as the admin's. It affects every member: say what will change and confirm before calling. Nothing else of a workspace is changed by a tool: not members, spaces, providers, keys or the agent policy. Same conditions as open_in_app.",
+    "read_only": false,
+    "class": "write",
+    "no_computer": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "current_name": {
+          "type": "string",
+          "description": "the workspace's name as show_settings gave it, required with name"
+        },
+        "locale": {
+          "type": "string"
+        },
+        "public_links": {
+          "type": "string",
+          "enum": ["on", "off"]
+        },
+        "upload_secret_scan": {
+          "type": "string",
+          "enum": ["off", "warn", "block"]
+        }
+      },
+      "additionalProperties": false
+    }
   }
 ]

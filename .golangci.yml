@@ -274,6 +274,11 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(context\.Background\(\), s\.Bin, loginCommand\(s\.CLI\)\.\.\.\)'
+      # `taskto node clis` asks the same program for its sign-in status, under the same rules.
+      - path: '^internal/cliworker/nodesignedin_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, s\.Bin, statusCommand\(s\.CLI\)\.\.\.\)'
       # The CLI helper starts a node's program from the descriptor it opened and checked
       # (internal/cliworker/heldprog_linux.go): the path is the program's own, absolute and clean
       # and refused unless it is a trusted file in a trusted folder, or /proc/self/fd/N of the
@@ -356,7 +361,7 @@ linters:
       - path: '^internal/apierr/codes\.go$'
         linters: [gosec]
         text: 'G101'
-        source: 'CodeAppTokenRateLimited +Code = "app_token_rate_limited"|CodeBaseURLCredentials +Code = "base_url_credentials"|CodeTokenExpiryInvalid +Code = "token_expiry_invalid"|CodeTokenExpiryOverLimit +Code = "token_expiry_over_limit"|CodeTwoFactorNoPassword +Code = "two_factor_no_password"|CodeWrongCredentials +Code = "wrong_credentials"|CodeCredentialInMessage +Code = "credential_in_message"|CodeCredentialInQuery +Code = "credential_in_query"|CodeSCIMTokenRequired +Code = "scim_token_required"|CodeSCIMTokenChanged +Code = "scim_token_changed"'
+        source: 'CodeAppTokenRateLimited +Code = "app_token_rate_limited"|CodeBaseURLCredentials +Code = "base_url_credentials"|CodeTokenExpiryInvalid +Code = "token_expiry_invalid"|CodeTokenExpiryOverLimit +Code = "token_expiry_over_limit"|CodeTokenAppControlOff +Code = "token_app_control_off"|CodeTwoFactorNoPassword +Code = "two_factor_no_password"|CodeWrongCredentials +Code = "wrong_credentials"|CodeCredentialInMessage +Code = "credential_in_message"|CodeCredentialInQuery +Code = "credential_in_query"|CodeSCIMTokenRequired +Code = "scim_token_required"|CodeSCIMTokenChanged +Code = "scim_token_changed"'
       - path: '^internal/audit/actions\.go$'
         linters: [gosec]
         text: 'G101'

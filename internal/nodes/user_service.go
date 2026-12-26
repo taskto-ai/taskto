@@ -17,6 +17,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/nodes/update"
 )
 
 const (
@@ -265,6 +267,34 @@ func installUserOn(h userServiceHost, noService bool) error {
 	return err
 }
 
+func isProgramFile(name string) bool {
+	if name == userProgramName || name == update.PreviousName || name == updateStagedName {
+		return true
+	}
+	for _, prefix := range []string{".new-", ".staging-", ".archive-"} {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func removeProgramFiles(bin *os.Root) error {
+	entries, err := fs.ReadDir(bin.FS(), ".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !isProgramFile(entry.Name()) || entry.IsDir() {
+			continue
+		}
+		if err := bin.Remove(entry.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
 func (h userServiceHost) removeProgram() error {
 	bin, err := h.openSteps(h.backend.programSteps(), false)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -273,9 +303,9 @@ func (h userServiceHost) removeProgram() error {
 	if err != nil {
 		return err
 	}
-	err = bin.Remove(userProgramName)
+	err = removeProgramFiles(bin)
 	_ = bin.Close()
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil {
 		return err
 	}
 	steps := h.backend.programSteps()

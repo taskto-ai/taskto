@@ -210,13 +210,14 @@ function DeskView({
 
   useEffect(() => {
     if (narrow || !ready) return
-    setTabHandler((to, pane) => {
+    setTabHandler((to, pane, opened) => {
       const l = current.current
       const group = groupsOf(l).find((g) => g.group === (pane ?? l.focus))
       const tried = group ? openInTab(l, group.group, to) : null
       if (!group || !tried || tried.reason || tried.layout === l) return false
       askPlace(group.active, () => {
         if (change((x) => openInTab(x, group.group, to))) navigate(to)
+        else opened?.()
       })
       return true
     })

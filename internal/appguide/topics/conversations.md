@@ -1,0 +1,30 @@
+title: Conversations with the agent
+summary: Starting a conversation, attaching files, sharing it to read, answering the agent's questions, and which engine answers.
+screens: conversations, routines, settings/providers, settings/cli-accounts
+tools: open_in_app, run_app_command, search_conversations
+
+A conversation is a chat with the agent. It belongs to the person who started it.
+
+## Starting one
+
+Open **Conversations** and start a new one, or use the palette's **New conversation** command (`run_app_command` with `new_conversation`). Type the message, or dictate it where the workspace has dictation set up.
+
+## Which engine answers
+
+The message box has a model chooser. It offers the models of the provider accounts the person or the workspace has set up (**Settings**, AI and voice) and, where the server runs them, the person's coding agents (Claude Code, Codex, Grok Build) signed in under **Your coding agents**.
+
+## Files
+
+A message may carry up to 10 files of the person's own My files. While a conversation has such files, nobody else can read it.
+
+## What the agent may do
+
+The agent works with the person's access and nothing more: the spaces they read, the boards and apps they may change. A coding agent asks before it acts, and the person answers in the conversation. Only the owner can turn those questions off, for that one conversation. A workspace's agent policy may deny a kind of tool or make the agent ask first.
+
+## Sharing
+
+The owner can share a conversation with other members to read. A reader follows it live and changes nothing.
+
+## Finding an old one
+
+The list in Conversations, the palette, and `search_conversations` for the person's own earlier conversations.

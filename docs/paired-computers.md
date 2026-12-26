@@ -124,11 +124,14 @@ A node can run with no root, as the person's own account. What is built of it:
   that lead to it when it is inside the state directory. The pairing lock file is kept and held while it
   works. The uninstall refuses where a protected install exists, since both use the same state directory,
   and calls no service command when the person has no service file (a `--no-service` install).
+- `taskto node service remove` removes only the service and its program copy and keeps the pairing, for a
+  computer that moves to the desktop app, and `taskto node service status [--json]` says `none`, `user` or
+  `protected` ([paired-computers-user-mode.md](paired-computers-user-mode.md#removing-only-the-service)).
 - `taskto node doctor [--server <url>] [--json]` as the person is read-only and prints one fixed line
   per check (`ok`, `failed` or `not-checked`) with no path, name or address: the install kind, the
   privilege check, the program (the person's, nobody else can write it), the service (the file equals the
   template and is a regular file of the person's opened without following a link, no drop-in as the user
-  manager reports it (`DropInPaths`, including type-wide ones), enabled and running; `no service` and `disabled by you` are not failures), linger
+  manager reports it (`DropInPaths`, including type-wide ones), enabled and running; `no service` and `disabled by you` are not failures, and with neither the program nor the service file both checks are `not-checked`, since the app runs the node), linger
   (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
   the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (the signed manifest is reachable and this is the newest release; `not checked` when the build pins no signing key, the release can't be reached or a newer one exists, and a failure only for a manifest whose signature or content is refused), whether terminals are on (a failure only when `node.json` can't be read)
   and the server. It exits with an error when a check fails.
@@ -1374,7 +1377,7 @@ default, and the section is changed only on the computer:
 
 ```
 taskto node folder add <path> [--write] [--label <name>]
-taskto node folder list
+taskto node folder list [--json]
 taskto node folder remove <id>
 ```
 
@@ -1850,8 +1853,8 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   as `8080,8443`) and checks the value as the file does, and `unset <key>` clears one. It takes
   effect when the node next starts. On Windows `node.json` is the same strict file, kept as a
   private file under `winsec.Private`, changed under an exclusive handle on `.node.lock`
-  (`internal/nodes/node_config_windows.go`), and only `updates` is a key until the node reads
-  more. The `folders` and `terminal` sections have commands of their own (`taskto node folder`,
+  (`internal/nodes/node_config_windows.go`), and the keys are the ones that node reads:
+  `browser.chrome`, `browser.allow_lan`, `cli.tunnel_grace`, `cli.keep_awake` and `updates`. The `folders` and `terminal` sections have commands of their own (`taskto node folder`,
   `taskto node terminal`) and take effect at once, as does `paused`, which `taskto node pause` and
   `taskto node resume` write and remove: a paused computer finishes what runs and starts nothing new
   ([desktop-app.md](desktop-app.md#pause-and-running-work)). On Windows the `terminal` section can also name the
@@ -2904,6 +2907,28 @@ numeric gate user: before reassigning that number, stop the service and run `sud
 uninstall`, and remove the computer in Settings if the number was reassigned with the state in place.
 An installation made before this check has no `accounts.json` and is refused until it is reinstalled.
 
+### Answers for a program
+
+The desktop app asks the node with these commands, the same on Linux, macOS and Windows. Each prints one
+line of JSON in place of its text, which is unchanged without the flag. The shapes are in
+`internal/nodereport`, which writes and reads them: a reader refuses a missing, unknown, repeated or `null`
+field, and a word outside its list. No answer holds a credential, a pairing code or an account's name.
+
+| Command | Answer |
+|---|---|
+| `taskto node pair --server <url> --json` | `{"phrase":"…"}`; the pairing code comes on standard input only, and `--code` is refused beside `--json` |
+| `taskto node doctor --json` as the person | `{"ok":true,"checks":[{"code":"…","result":"ok","what":"…","note":"…","fix":"…"}],"status":{"state":"current","tunnel":"connected","written":"…"}}`; `fix` is empty unless the check failed, the codes differ by system, and a failed check also ends the command with an error |
+| `taskto node folder list --json` | `{"folders":[{"id":"…","mode":"read-only","label":"…","path":"…"}]}`, `mode` being `read-only` or `read-write` |
+| `taskto node terminal status --json` | `{"on":true,"shell":"pwsh"}`; `shell` is empty except on Windows |
+| `taskto node settings show --json` | `{"settings":[{"key":"updates","value":""}]}`, the keys this system's node reads; an empty value is one nobody set |
+| `taskto node clis --json` | `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`, `state` being `signed_in`, `signed_out` or `unknown` |
+| `taskto node service status --json` | `{"state":"user","active":true,"running":[{"kind":"turn","name":"claude"}]}`; `state` is `none`, `user` or `protected`, and the other two are `false` and empty except for `user` |
+
+`taskto node clis` asks each installed CLI for its own sign-in status, as the node does, or for Grok Build looks
+for its credential file, for every account the computer has a folder for. One signed-in account is `signed_in`.
+An answer that can't be read in 20 seconds, and a CLI that isn't installed, are `unknown`. It starts no worker,
+so it stops no turn, and changes nothing the node keeps.
+
 ### `taskto node doctor [--server <url>] [--json]`
 
 A read-only check of this computer, for the person to run when a paired computer does not
@@ -2966,7 +2991,7 @@ not more than five minutes ahead, and a server address that `pair` would accept.
 four states and never merges them: `current`, `stale` (written more than 15 minutes ago),
 `missing` (no file) and `invalid` (anything else refused).
 
-**`--json`.** `taskto node doctor --json` runs the same checks and prints one line of JSON with
+**`--json` of a protected install** on Linux and macOS. `taskto node doctor --json` runs the same checks and prints one line of JSON with
 the same exit status: an error when any check failed, and the text output without the flag is
 unchanged. The shape is closed:
 
