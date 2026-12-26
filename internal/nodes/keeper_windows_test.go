@@ -440,8 +440,14 @@ func startedLongLived(t *testing.T) (uint32, uint64, *exec.Cmd) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	own := windows.GetCurrentProcessId()
+	ownStamp, err := processStamp(windows.CurrentProcess(), own)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.Command(exe, "keeper-stub")
 	cmd.Dir = t.TempDir()
+	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", parentPIDVar, own), fmt.Sprintf("%s=%d", parentBornVar, ownStamp))
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -459,6 +465,10 @@ func startedLongLived(t *testing.T) (uint32, uint64, *exec.Cmd) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	eventuallyWithin(t, 20*time.Second, "the stand-in installer to be ready", func() bool {
+		_, err := os.Stat(filepath.Join(cmd.Dir, "node.pid"))
+		return err == nil
+	})
 	return pid, stamp, cmd
 }
 
@@ -511,7 +521,12 @@ func TestWindowsKeeperKeepsRunningAfterAnInstallerDiedLeavingItsStopMarker(t *te
 	keeper := startKeeperChild(t, state, stub)
 	node := waitKeeperPID(t, state, 0)
 	writeStopMarker(t, state, fmt.Sprintf("%d %d\n", pid, stamp))
-	eventuallyWithin(t, 20*time.Second, "the keeper to see the live installer", func() bool { return processGone(node) })
+	eventuallyWithin(t, 20*time.Second, "the keeper to see the live installer", func() bool {
+		if !processAlive(pid, stamp) {
+			t.Fatal("the stand-in installer ended by itself, so its marker no longer counts")
+		}
+		return processGone(node)
+	})
 	_ = waitExit(t, keeper)
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
