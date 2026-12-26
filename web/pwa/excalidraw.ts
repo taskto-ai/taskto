@@ -28,7 +28,7 @@ export function excalidrawPackage(web: string): Package {
 
 export const assetPath = (version: string) => `/assets/excalidraw-${version}/`
 
-export const isExcalidraw = (id: string) => id.includes('/@excalidraw/')
+export const isExcalidraw = (id: string) => /[\\/]@excalidraw[\\/]/.test(id)
 
 export const onlyForExcalidraw = (id: string) =>
   isExcalidraw(id) || id === NO_MERMAID || HELPERS.some((name) => id.includes(`/node_modules/${name}/`))
@@ -77,9 +77,8 @@ function patches(base: string): Plugin {
       if (!importer || !isExcalidraw(importer)) return null
       if (source === '@excalidraw/mermaid-to-excalidraw') return NO_MERMAID
       if (!LOCALE.test(source)) return null
-      const folder = join(dirname(importer), 'locales')
-      const locale = keptLocale(source, readdirSync(folder))
-      return locale ? join(folder, locale) : null
+      const locale = keptLocale(source, readdirSync(join(dirname(importer), 'locales')))
+      return locale ? this.resolve(`./locales/${locale}`, importer) : null
     },
     load(id) {
       if (id !== NO_MERMAID) return null

@@ -683,6 +683,7 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | Nothing is paired, started or switched while the app can't tell whether a service runs here | `web/src/desktopPanel/PanelApp.test.tsx`, "until the app knows whether a service runs here…" |
 | Every check of the client has a name, and a fix where it gives one, in both languages | `TestTheDesktopPanelNamesEveryCheck` |
 | The panel keeps the strict policy, and has nothing inline | `TestThePanelHasTheStrictPolicyAndNothingInline`, `web/src/desktopPanel/build.test.ts` |
+| The panel is built with its own words on every system, and a build without them fails | `web/src/desktopPanel/build.test.ts`, and the build itself (`web/vite.panel.config.ts`) |
 | The panel makes no request, and the server doesn't ship it | `web/src/desktopPanel/build.test.ts` |
 | The app builds without the panel | `TestTheAppShowsThePlaceholderUntilThePanelIsBuilt` |
 | A package never carries the placeholder page | `TestADesktopPackageNeverCarriesThePlaceholderPage`, `TestThePanelIsBuiltOnceForEveryDesktopPackage` |
