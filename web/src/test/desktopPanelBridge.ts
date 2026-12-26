@@ -10,6 +10,7 @@ export const overview = (change: Partial<Overview> = {}): Overview => ({
   pending: '',
   offer: 0,
   activity: { paused: false, running: [] },
+  refuses: '',
   ...change,
 })
 

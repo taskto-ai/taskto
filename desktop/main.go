@@ -74,7 +74,8 @@ type desktop struct {
 	local  *application.WebviewWindow
 	taskto *tasktoWindow
 	tray   *tray
-	quit   *quitting
+	quit   *ending
+	stop   *ending
 }
 
 func run(program, data string, open bool, args []string) error {
@@ -92,7 +93,7 @@ func run(program, data string, open bool, args []string) error {
 	}
 	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}, tray: newTray(systemWords())}
 	d.client = newLocalClient(program, d.tray.refresh)
-	d.quit = &quitting{running: d.client.doing, ask: d.askToQuit, quit: func() { d.app.Quit() }}
+	d.endings(d.askTo)
 	d.panel = &Panel{client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: saidOnce(panelShows, trayShown)}
 	following, stopFollowing := context.WithCancel(context.Background())
 	defer stopFollowing()
@@ -164,9 +165,17 @@ func askInMenu(menu *application.Menu, label string, quit func()) {
 	}
 }
 
-func (d *desktop) askToQuit(running *nodeactivity.Report) bool {
+func (d *desktop) endings(ask func(end string) func(*nodeactivity.Report) bool) {
+	asked := &oneQuestion{}
+	d.quit = &ending{question: asked, running: d.client.doing, ask: ask("quit"), end: func() { d.app.Quit() }}
+	d.stop = &ending{question: asked, running: d.client.doing, ask: ask("stop"), end: func() { d.panel.Stop() }}
+}
+
+func (d *desktop) askTo(end string) func(running *nodeactivity.Report) bool {
 	w := d.tray.words
-	return askPerson(w.say("quit_title"), w.quitQuestion(running), w.say("quit"), w.say("cancel"))
+	return func(running *nodeactivity.Report) bool {
+		return askPerson(w.say(end+"_title"), w.endQuestion(end, running), w.say(end), w.say("cancel"))
+	}
 }
 
 func orShow(work func() error, show func()) {

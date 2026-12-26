@@ -23,6 +23,7 @@
     "state": {
       "loading": "Loading",
       "paused": "Paused",
+      "refusing": "Refuses new work",
       "unpaired": "Not paired",
       "stopped": "Stopped",
       "stopping": "Stopping",
@@ -120,6 +121,15 @@
       "pause": "Pause",
       "resume": "Resume",
       "paused": "Paused. What runs goes on, and nothing new starts until you resume.",
+      "refusesTitle": "This computer refuses new work",
+      "refusesText": "What runs goes on. New work starts by itself within 30 minutes of the cause being gone. The log has the exact reason.",
+      "refuses": {
+        "passwordless": "The sudo or doas command works here without a password, so an agent could act as an administrator. If you typed the password a short while ago, sudo -k makes it ask again.",
+        "uac": "User Account Control is off or gives administrator rights without asking. Turn it on.",
+        "account": "This account has administrator rights, or may have. Use an ordinary account.",
+        "unchecked": "The app couldn’t check whether this account can act as an administrator. It tries again by itself.",
+        "other": "This account may be able to act as an administrator."
+      },
       "kind": {
         "turn": "Agent at work",
         "job": "Background job",
