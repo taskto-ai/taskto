@@ -96,6 +96,9 @@ not on its class.
 | Tool | Class | Defined in |
 |---|---|---|
 | `app_catalog` | read | `tools.json` |
+| `app_guide` | read | `tools.json` |
+| `list_app_screens` | read | `tools.json` |
+| `show_settings` | read | `tools.json` |
 | `doc_history` | read | `tools.json` |
 | `get_record` | read | `tools.json` |
 | `list_app_actions` | read | `tools.json` |
@@ -131,6 +134,10 @@ not on its class.
 | `wait_conversations` | read | `tools.json` |
 | `adopt_conversation` | write | `tools.json` |
 | `archive_card` | write | `tools.json` |
+| `open_in_app` | write | `tools.json` |
+| `run_app_command` | write | `tools.json` |
+| `update_my_settings` | write | `tools.json` |
+| `update_workspace_settings` | write | `tools.json` |
 | `ask_question` | write | `tools.json` |
 | `conclude_conversation` | write | `tools.json` |
 | `create_app` | write | `tools.json` |

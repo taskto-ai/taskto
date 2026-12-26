@@ -8,6 +8,7 @@ scenario(
     await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, 'serviceWorker'))
     let version = 'v1.0.0'
     await page.route('**/api/**', async (route) => {
+      if (route.request().resourceType() === 'eventsource') return route.continue()
       const response = await route.fetch()
       await route.fulfill({ response, headers: { ...response.headers(), 'x-taskto-version': version } })
     })

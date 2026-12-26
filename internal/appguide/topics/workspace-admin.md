@@ -1,0 +1,33 @@
+title: Workspace admin and Server admin
+summary: What a workspace admin manages, the few workspace settings a tool can change, and what the server's operator manages.
+screens: admin/general, admin/members, admin/spaces, admin/audit, admin/agent-policy, admin/starter-packs, admin/integrations, admin/storage, server/status
+tools: show_settings, update_workspace_settings, list_app_screens, open_in_app, list_members
+
+**Workspace admin** is for the admins of a workspace, and **Server admin** for the operator of the server. `list_app_screens` lists the screens of both that this person has.
+
+## Workspace admin
+
+- **General**: the workspace's name and language, public links, the secret scan of uploads.
+- **Members**: inviting people, their role, disabling and removing them.
+- **Team spaces**: making a team space, its members and their roles, archiving and deleting it.
+- **Audit log**: the security and admin actions of the workspace.
+- **AI and voice**: the workspace's model providers, coding agents, skills, agents, dictation, spoken replies, model prices and spending limits.
+- **Agent policy** and **Agent activity**: which kinds of tool agents may use or must ask for, the models allowed, and what members' agents did.
+- **Outside services**: integrations, the requests of apps to use them, and their activity.
+- **Starter packs**: ready-made spaces, boards, glossaries, skills and apps to preview and apply.
+- **Storage**, **Export** and **Routines** of the workspace.
+
+## What a tool can change
+
+`update_workspace_settings` works only for a workspace admin, and changes only:
+
+- `name`: the workspace's name, sent with `current_name`, the name `show_settings` gave. When someone renamed the workspace meanwhile the call is refused with its name now and changes nothing.
+- `locale`: the workspace's language, the default for members who chose none.
+- `public_links`: `on` or `off`, whether documents and forms may be published to a link.
+- `upload_secret_scan`: `off`, `warn` or `block`, what happens to an upload that holds a key or a token.
+
+The changes of one call happen together or not at all, and each is recorded in the audit log as the admin's. Everything else is changed by the admin on screen: members, team spaces, providers and keys, the agent policy, integrations, legal holds, retention. No tool changes the agent policy, so an agent can never widen what agents may do. Open the screen for the admin with `open_in_app`.
+
+## Server admin
+
+Status and capacity, updates and backups, the workspaces of the server, the organization, and the server's settings (email, sign-in, retention, network, agents, voice). No tool reads or changes a server setting.

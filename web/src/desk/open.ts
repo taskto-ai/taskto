@@ -28,7 +28,7 @@ export function useBesideAvailable(): boolean {
   )
 }
 
-export type TabHandler = (path: string, group: string | undefined) => boolean
+export type TabHandler = (path: string, group: string | undefined, opened?: () => void) => boolean
 
 let tabHandler: TabHandler | null = null
 

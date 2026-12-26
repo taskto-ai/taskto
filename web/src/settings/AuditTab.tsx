@@ -290,6 +290,7 @@ export const AUDIT_DETAILS = [
   'read_conversations',
   'audit_read',
   'file_tools',
+  'app_control',
   'events',
   'first_at',
   'last_at',
