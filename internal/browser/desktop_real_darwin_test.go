@@ -71,15 +71,22 @@ func TestRealChromeBehindTheFilterNeverReachesAPrivateAddress(t *testing.T) {
 	}))
 	t.Cleanup(site.Close)
 	h := &DesktopHost{State: shortState(t), Chrome: bin, Filtered: true}
-	m := NewManager(Config{Host: h, Filter: &FilterConfig{}, StartTimeout: 90 * time.Second, StopGrace: 2 * time.Second})
+	sitePort := site.Listener.Addr().(*net.TCPAddr).Port
+	var seen refusals
+	m := NewManager(Config{Host: h, Filter: &FilterConfig{ports: []int{80, sitePort}, refused: seen.add}, StartTimeout: 90 * time.Second, StopGrace: 2 * time.Second})
 	t.Cleanup(m.Close)
+	started, cancelStart := context.WithTimeout(context.Background(), m.startBudget()+10*time.Second)
+	defer cancelStart()
+	if err := m.Start(started, acct(1), Testing); err != nil {
+		t.Fatalf("Chrome did not start, so nothing was shown about the filter: %v", err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-	port := strconv.Itoa(site.Listener.Addr().(*net.TCPAddr).Port)
-	for _, url := range []string{"http://127.0.0.1:" + port + "/", "http://localhost:" + port + "/", "http://169.254.169.254/latest/meta-data/", "http://[::1]:" + port + "/"} {
-		res, err := m.Do(ctx, acct(1), Action{Op: OpOpen, Browser: Testing, URL: url})
-		if err == nil || res.Tab.Title == "private" {
-			t.Errorf("%s was not refused: %v %+v", url, err, res.Tab)
+	port := strconv.Itoa(sitePort)
+	for _, target := range []string{"127.0.0.1:" + port, "localhost:" + port, "169.254.169.254", "[::1]:" + port} {
+		res, err := m.Do(ctx, acct(1), Action{Op: OpOpen, Browser: Testing, URL: "http://" + target + "/"})
+		if problem := notRefusedByTheFilter(res.Tab, err, seen.of(target)); problem != "" {
+			t.Errorf("%s was not refused by the filter: %s", target, problem)
 		}
 	}
 	if hits.Load() != 0 {

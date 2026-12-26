@@ -148,6 +148,34 @@ func TestDesktopManagerFailsTheStartWhenTheGuardFailsAndLeavesNothing(t *testing
 	}
 }
 
+func TestDesktopManagerEndsAStartWhoseGuardIsNeverAnswered(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &DesktopHost{State: shortState(t), Chrome: exe, Display: fakeDisplay, Filtered: true}
+	m := NewManager(Config{Host: h, Filter: &FilterConfig{}, Tick: time.Hour, StopGrace: time.Second, StartTimeout: 2 * time.Second})
+	t.Cleanup(m.Close)
+	root := DesktopPaths(h.State).Root
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "guard-silent"), []byte("Fetch.enable"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), m.startBudget()+10*time.Second)
+	defer cancel()
+	if err := m.Start(ctx, acct(1), Personal); !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		t.Fatalf("a start nobody answered: %v", err)
+	}
+	r := readLaunch(t, h, Personal)
+	eventually(t, "the filter to close", func() bool { return !accepts(proxyOf(r.Argv)) })
+	eventually(t, "Chrome to end", func() bool { return processGone(r.Pid) })
+	if methods := methodsOf(t, h); slices.Contains(methods, "Page.navigate") {
+		t.Errorf("a page was opened in a browser that was never guarded: %v", methods)
+	}
+}
+
 func TestARetryRightAfterAFailedStartFindsTheEarlierFilterAndChromeGone(t *testing.T) {
 	for _, failing := range []string{"Target.setAutoAttach", "Browser.setDownloadBehavior"} {
 		t.Run(failing, func(t *testing.T) {
