@@ -49,9 +49,9 @@ func untilAppEnds(parent context.Context, app io.Reader, limit time.Duration, fi
 	ctx, cancel := context.WithCancel(parent)
 	go func() {
 		_, _ = io.Copy(io.Discard, app)
+		time.AfterFunc(limit, late)
 		first()
 		cancel()
-		time.AfterFunc(limit, late)
 	}()
 	return ctx
 }

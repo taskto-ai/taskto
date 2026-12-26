@@ -263,9 +263,10 @@ test('a restart asks about the work it ends, and not about jobs, which go on', a
     [1, true],
   ] as const) {
     const start = vi.fn(async () => {})
+    const stop = vi.fn(async () => {})
     const shown = seeing(
       { activity: doing(ending, 1) },
-      { settings: async () => [{ key: 'cli.keep_awake', value: '' }], start },
+      { settings: async () => [{ key: 'cli.keep_awake', value: '' }], start, stop },
     )
     await openTab('Access')
     fireEvent.click(await screen.findByRole('switch', { name: /Keep this computer awake/ }))
@@ -274,7 +275,10 @@ test('a restart asks about the work it ends, and not about jobs, which go on', a
       const dialog = await screen.findByRole('alertdialog')
       expect(dialog.textContent).toContain('1 thing is running. Stopping ends it.')
       expect(start).not.toHaveBeenCalled()
-    } else await waitFor(() => expect(start).toHaveBeenCalledOnce())
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Restart' }))
+    }
+    await waitFor(() => expect(start).toHaveBeenCalledOnce())
+    expect(stop.mock.calls).toEqual([[asked]])
     shown.unmount()
   }
 })

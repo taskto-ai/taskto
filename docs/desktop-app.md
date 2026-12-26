@@ -49,12 +49,13 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 - **A turn the person agreed to end is over**, as with the conversation's own Stop: it doesn't run again when the
   app next starts, and the conversation says that it was stopped on the computer it ran on. That holds also when
   the server couldn't be reached: it hears it when the computer is back
-  ([paired-computers.md](paired-computers.md#a-turn-ended-on-the-computer)). Only a yes to the question does this. A crash, a
+  ([paired-computers.md](paired-computers.md#a-turn-ended-on-the-computer)). Only a yes to the question does this, which
+  the panel's **Restart** after a changed setting asks too. A crash, a
   lost connection, a logout, a shutdown, a signal and an update by itself leave the turn as a restart does, and it
   is [resumed](cli-workers.md#stopping-and-resuming) where the server can tell that nothing of it still runs.
 - **Stop client**, and **Stop** in This computer, do the same to running work as Quit. Both ask
   first in the same words, with Cancel as the default, and don't ask when nothing runs. Only one question of the
-  tray, Quit's, Stop client's or that of [Restart to update](#updates), is open at a time. A restart from the panel asks only about work that ends.
+  tray, Quit's, Stop client's or that of [Restart to update](#updates), is open at a time. A restart from the panel, after a changed setting, asks only about work that ends, and a yes ends the turns for good too.
 - **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
   again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
   opening it again keeps the sign-in.
@@ -635,7 +636,8 @@ hosted Ubuntu 24.04 runner, with the same WebKitGTK, the panel was painted in 20
 **Faults found:**
 
 - On Windows the app starts the web window hidden, so **Open taskto.ai** shows nothing.
-- On Linux a turn that Quit ended runs again when the app next starts, though the question says that it ends.
+- On Linux a turn that Quit ended ran again when the app next started, though the question says that it ends. *Fixed since:*
+  the app tells the node that the person ended the work, and the turn is settled as stopped.
 - On macOS Return in the Quit question ends the work; on the other two it keeps it.
 - On all three a computer that waits to be accepted shows as **Offline**, not as needing attention.
 
@@ -677,7 +679,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | Stop client asks what the panel's Stop asks, only while something runs, and never beside Quit's question | `TestStopFromTheTrayAsksBeforeItEndsWork`, `TestStopAsksWhatThePanelsStopAsks` |
 | Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestQuitAsksWhenOnlyJobsRun`, `TestASecondQuitOpensNoSecondQuestion` |
 | Quit and Stop say what ends and which jobs go on, in both languages | `TestTheQuestionSaysWhatEndsAndWhatKeepsRunning`; `web/src/desktopPanel/PanelApp.test.tsx`, "Stop with…" and "a restart asks…" |
-| Only a person's yes ends the turns for good, by Quit, Stop client, Stop or Restart to update | `TestOnlyThePersonsYesTellsTheNodeThatTheWorkEndsForGood`, `TestAYesIsForgottenWhenTheClientStartsAgain`, `TestOnlyAnAppThatSaysSoEndsTheTurnsForGood` |
+| Only a person's yes ends the turns for good, by Quit, Stop client, Stop, the panel's Restart after a changed setting or Restart to update | `TestOnlyThePersonsYesTellsTheNodeThatTheWorkEndsForGood`, `TestAYesIsForgottenWhenTheClientStartsAgain`, `TestOnlyAnAppThatSaysSoEndsTheTurnsForGood`; `web/src/desktopPanel/PanelApp.test.tsx`, "stopping while work runs…" and "a restart asks…" |
+| A node whose turns don't end is still gone 30 seconds after its app | `TestTheLimitRunsEvenWhenTheTurnsNeverEnd` |
 | A turn ended that way never runs again, also when the server couldn't be reached; one that a crash or a logout cut off does | `TestATurnThePersonEndedOnTheComputerIsStoppedAndNeverRunsAgain`, `TestATurnAPersonEndedIsStoppedAlsoForTheNextNode`, `TestATurnThatACrashOrALogoutCutOffStillRunsAgain` |
 | A job outlives the node, and a stop asked while the computer is away is sent when it is back | `TestAJobOutlivesTheEngineThatStartedIt`, `TestAStopAskedWhileTheComputerIsOfflineIsSentWhenItReturns` |
 | A service problem is said once, and always when the service can't be read | `web/src/desktopPanel/PanelApp.test.tsx`, "is said once…", "is still shown when…" |

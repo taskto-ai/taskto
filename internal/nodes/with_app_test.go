@@ -33,6 +33,20 @@ func TestTheNodeEndsWithTheAppThatStartedIt(t *testing.T) {
 	}
 }
 
+func TestTheLimitRunsEvenWhenTheTurnsNeverEnd(t *testing.T) {
+	reader, writer := io.Pipe()
+	stuck := make(chan struct{})
+	t.Cleanup(func() { close(stuck) })
+	late := make(chan struct{})
+	untilAppEnds(t.Context(), reader, time.Millisecond, func() { <-stuck }, func() { close(late) })
+	_ = writer.Close()
+	select {
+	case <-late:
+	case <-time.After(5 * time.Second):
+		t.Fatal("ending the turns kept the node past its limit")
+	}
+}
+
 func TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce(t *testing.T) {
 	reader, writer := io.Pipe()
 	_ = writer.Close()
