@@ -109,7 +109,7 @@ func killedNodesBrowser(t *testing.T) (state string, pgid int) {
 
 func TestRealChromeEndsWhenTheMacNodeIsKilledWithSIGKILL(t *testing.T) {
 	_, pgid := killedNodesBrowser(t)
-	if !waitGroupGone(pgid, 15*time.Second) {
+	if !waitGroupEnded(pgid, 15*time.Second) {
 		t.Fatal("Chrome's group outlived its killed node")
 	}
 }

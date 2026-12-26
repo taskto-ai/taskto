@@ -143,6 +143,7 @@ type groupState int
 const (
 	groupGone groupState = iota
 	groupLive
+	groupEnding
 	groupUnknown
 )
 
@@ -153,19 +154,37 @@ func groupStateOf(pgid int) groupState {
 		return groupLive
 	case errors.Is(err, syscall.ESRCH):
 		return groupGone
+	case errors.Is(err, syscall.EPERM):
+		return unsignalledGroupState(pgid)
 	}
 	return groupUnknown
 }
 
-func waitGroupGone(pgid int, within time.Duration) bool {
+func unsignalledGroupState(pgid int) groupState {
+	members, err := groupMembers(pgid)
+	switch {
+	case err != nil:
+		return groupUnknown
+	case len(members) == 0 && errors.Is(sendSignal(pgid, 0), syscall.ESRCH):
+		return groupGone
+	case onlyEndingMembers(members, processUID()):
+		return groupEnding
+	}
+	return groupUnknown
+}
+
+func waitGroupEnded(pgid int, within time.Duration) bool {
 	deadline := time.Now().Add(within)
-	for groupStateOf(pgid) != groupGone {
+	for {
+		state := groupStateOf(pgid)
+		if state == groupGone {
+			return true
+		}
 		if time.Now().After(deadline) {
-			return false
+			return state == groupEnding
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	return true
 }
 
 type verdict int
@@ -174,6 +193,7 @@ const (
 	verdictStale verdict = iota
 	verdictOurs
 	verdictLeaderless
+	verdictEnding
 	verdictUnknown
 )
 
@@ -188,6 +208,8 @@ func (r procRecord) verdict() verdict {
 	switch groupStateOf(r.PGID) {
 	case groupGone:
 		return verdictStale
+	case groupEnding:
+		return verdictEnding
 	case groupUnknown:
 		return verdictUnknown
 	}
@@ -206,17 +228,17 @@ func (r procRecord) verdict() verdict {
 func (r procRecord) reap(grace time.Duration) error {
 	_ = sendSignal(r.PGID, sigTerm)
 	afterTerm()
-	if waitGroupGone(r.PGID, grace) {
+	if waitGroupEnded(r.PGID, grace) {
 		return nil
 	}
 	switch r.verdict() {
-	case verdictStale:
+	case verdictStale, verdictEnding:
 		return nil
 	case verdictLeaderless, verdictUnknown:
 		return fmt.Errorf("%w: its identity could not be shown again before KILL", ErrLeftoverUnverified)
 	}
 	_ = sendSignal(r.PGID, sigKill)
-	if !waitGroupGone(r.PGID, killWait) {
+	if !waitGroupEnded(r.PGID, killWait) {
 		return fmt.Errorf("%w: the process group %d survived", ErrLeftoverUnverified, r.PGID)
 	}
 	return nil
@@ -306,8 +328,8 @@ func (d *DesktopHost) sweep(l *launch, kind Kind) error {
 		return fmt.Errorf("%w: it names another profile", ErrRecordDamaged)
 	}
 	switch rec.verdict() {
-	case verdictLeaderless:
-		if !waitGroupGone(rec.PGID, d.grace()) {
+	case verdictLeaderless, verdictEnding:
+		if !waitGroupEnded(rec.PGID, d.grace()) {
 			return fmt.Errorf("%w: its leader is gone", ErrLeftoverUnverified)
 		}
 	case verdictUnknown:
@@ -346,7 +368,8 @@ func (d *DesktopHost) Stopped(kind Kind, pgid int) {
 		return
 	}
 	defer d.release(kind)
-	if groupStateOf(pgid) != groupGone {
+	state := groupStateOf(pgid)
+	if state != groupGone && (state != groupEnding || kind != Testing) {
 		return
 	}
 	if err := l.root.Remove(recordName(kind)); err != nil && !errors.Is(err, fs.ErrNotExist) {
