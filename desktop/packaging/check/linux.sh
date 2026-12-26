@@ -94,8 +94,19 @@ session "$check" -app taskto-desktop -refused >"$work/refused" 2>&1 || { cat "$w
 grep -q "sandbox for web pages doesn't start" "$work/refused" || { cat "$work/refused"; fail "the refusal is not explained"; }
 sudo apparmor_parser -r /etc/apparmor.d/taskto-desktop
 
-step "the app starts and stays up, and a taskto:// link starts it"
-session "$check" -app taskto-desktop -panel
+step "the app's panel is drawn, and the app stays up; a taskto:// link starts it"
+cat >"$work/drawn" <<IN
+#!/usr/bin/env bash
+set -euo pipefail
+sleep 2
+import -window root "$work/screen.png"
+colours=\$(identify -format %k "$work/screen.png")
+echo "the screen with the panel has \$colours colours"
+[ "\$colours" -ge 50 ] || { echo "the panel is blank" >&2; exit 1; }
+IN
+chmod 755 "$work/drawn"
+if session "$work/drawn"; then fail "this check calls an empty screen drawn"; fi
+session "$check" -app taskto-desktop -panel -during "$work/drawn"
 cat >"$work/link" <<IN
 #!/usr/bin/env bash
 set -euo pipefail
@@ -141,7 +152,7 @@ session "$check" -app "$image" -refused >"$work/refused" 2>&1 || { cat "$work/re
 grep -q "sandbox for web pages doesn't start" "$work/refused" || { cat "$work/refused"; fail "the AppImage's refusal is not explained"; }
 sudo sysctl -w "$userns=0"
 session "$check" -app "$image" -during "$work/in-sandbox"
-session "$check" -app "$image" -panel
+session "$check" -app "$image" -panel -during "$work/drawn"
 
 step "the AppImage's menu entry and link, added and taken away"
 "$image" --install-launcher

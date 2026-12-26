@@ -174,14 +174,21 @@ pre-release. But the repository is public, so anyone signed in to GitHub can dow
 a node in the app has its updater off. Publishing a preview is a decision of the owner, made by hand; it must be a GitHub
 *pre-release* with a tag of another form, since both updaters follow the newest release.
 
-To build one yourself, on the system it is for, from the repository's root:
+To build one yourself, on the system it is for, from the repository's root. The panel needs Node and pnpm:
 
 ```sh
+make desktop-panel
 bash desktop/packaging/linux.sh "$(bash desktop/packaging/version.sh 1)" dist/desktop    # or windows.sh, in Git's bash, or macos.sh
 ```
 
 The scripts download two tools, the AppImage runtime and the NSIS compiler, each at a pinned version and checksum.
-`desktop/packaging/panel.sh` is the one step that prepares the local panel.
+The app embeds the panel that `make desktop-panel` builds, and falls back to a placeholder page without a word when there is
+none. So `desktop/packaging/panel.sh` stops the build when the panel is missing or incomplete, and again when the finished program
+doesn't hold it. The workflow builds the panel once, in a job of its own, and hands the same files to every system.
+
+The install checks wait until the installed app's panel has read this computer's state from the app and shown it, which neither
+the placeholder nor a page whose script fails does. On Linux they also take a picture of the screen, and a blank one fails. On
+Windows and macOS nothing looks at the picture: a page that is there but isn't painted would pass.
 
 ### Installing one
 
@@ -193,8 +200,8 @@ is right: the checksum shows that the download is complete, not who made the fil
 - **Linux, `.deb`:** `sudo apt install ./taskto-desktop_….deb`. It brings WebKitGTK 4.1, `bwrap` and `xdg-dbus-proxy`, and two
   AppArmor profiles. One lets the app, and the helpers it starts for its webview, use the user namespaces that WebKit's
   sandbox needs (Ubuntu 24.04 and later restrict them). The other is the node's and refuses them to it, to the CLIs and to their
-  commands, unless a program has a profile of the system's own, as browsers do. Quit taskto from its icon before an upgrade,
-  or the old version goes on running until you do; `apt` doesn't ask. `apt` gives no warning about signatures. Remove it with `sudo apt remove taskto-desktop`.
+  commands, unless a program has a profile of the system's own, as browsers do. **Quit** taskto before an upgrade ([below](#quit-before-upgrading)):
+  `apt` doesn't ask, and the old version goes on running until you do. `apt` gives no warning about signatures. Remove it with `sudo apt remove taskto-desktop`.
 - **Linux, AppImage:** `chmod +x` the file and start it. The system must have WebKitGTK 4.1, `bwrap` and
   `xdg-dbus-proxy`; it says so when the library is missing. **On Ubuntu 24.04 and later use the `.deb`:** an AppImage can't bring the
   AppArmor profile, so the taskto window refuses to open there rather than open without its sandbox. `--install-launcher` adds the
@@ -204,11 +211,21 @@ is right: the checksum shows that the download is complete, not who made the fil
 - **Windows:** start the installer. It installs for your account only, in `%LOCALAPPDATA%\Programs\taskto-desktop`, and asks for no
   administrator rights. SmartScreen says **Windows protected your PC**: choose **More info**, then **Run anyway**. A computer
   with Smart App Control on refuses it, and there is no exception for one program. Without Microsoft's WebView2 Runtime
-  (Windows 11 has it) the installer and the app say so and name the download page. Quit taskto from its icon before an upgrade or removal, and
-  let its background jobs end or stop them: a job is the node program too and goes on after the app has quit. Remove it in **Settings → Apps → Installed apps**.
+  (Windows 11 has it) the installer and the app say so and name the download page. The installer and the uninstaller refuse while taskto or
+  one of its background jobs runs ([below](#quit-before-upgrading)). Remove it in **Settings → Apps → Installed apps**.
 - **macOS:** open the disk image and drag taskto to Applications. The first start is refused, because Apple has not checked
   the app: open **System Settings → Privacy & Security**, and choose **Open Anyway** beside taskto. Each preview is a new program to
   macOS, so it asks this, and for the microphone, again. Remove it by moving it to the Trash.
+
+#### Quit before upgrading
+
+Closing taskto's window only hides it: the app goes on beside the clock, and starting taskto again shows the same, old,
+program. Choose **Quit** in the menu of its icon, or at the foot of the window **This computer**. On a Linux desktop with no tray icons
+closing that window quits too. While something runs, taskto asks first: **Cancel** leaves everything as it is.
+
+A background job is the node program too, and goes on after the app has quit. Before you quit, let it end or stop it in taskto.
+
+#### Upgrading and removing
 
 A newer preview is installed over the older one; nothing updates itself. Upgrading or removing never deletes this computer's
 pairing, the settings or the web session. To remove the pairing too, quit the app and, before you remove the package, run:

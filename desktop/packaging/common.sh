@@ -21,6 +21,7 @@ bash "$packaging/panel.sh"
 
 build_app() {
 	(cd desktop && go build -trimpath -tags "production${3:+,$3}" -ldflags "-s -w -X main.version=$version ${2:-}" -o "$1" .)
+	bash "$packaging/panel.sh" "$1"
 }
 
 build_node() {

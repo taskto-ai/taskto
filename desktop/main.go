@@ -91,7 +91,7 @@ func run(program, data string, open bool, args []string) error {
 	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}, tray: newTray(systemWords())}
 	d.client = newLocalClient(program, d.tray.refresh)
 	d.quit = &quitting{running: func() int { return atWork(d.client.doing()) }, ask: d.askToQuit, quit: func() { d.app.Quit() }}
-	d.panel = &Panel{client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: trayShown}
+	d.panel = &Panel{client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: saidOnce(panelShows, trayShown)}
 	following, stopFollowing := context.WithCancel(context.Background())
 	defer stopFollowing()
 	d.app = application.New(application.Options{
@@ -127,6 +127,16 @@ func run(program, data string, open bool, args []string) error {
 		}
 	})
 	return d.app.Run()
+}
+
+const panelShows = "the panel shows this computer"
+
+func saidOnce(line string, ask func() bool) func() bool {
+	say := sync.OnceFunc(func() { log.Print(line) })
+	return func() bool {
+		say()
+		return ask()
+	}
 }
 
 func (d *desktop) onClose() {

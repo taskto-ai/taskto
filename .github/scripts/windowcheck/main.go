@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
@@ -17,7 +18,7 @@ const page = `<!doctype html><title>check</title><script>fetch("/ran",{method:"P
 func main() {
 	app := flag.String("app", "", "the taskto-desktop program")
 	version := flag.String("version", "", "check only that this program prints this version")
-	panel := flag.Bool("panel", false, "check only that the app starts and stays up")
+	panel := flag.Bool("panel", false, "check only that the app starts, that its built panel shows this computer, and that it stays up")
 	refused := flag.Bool("refused", false, "the window must not open")
 	during := flag.String("during", "", "a program to run while the window is open")
 	stays := flag.Duration("stays", 8*time.Second, "how long the program must stay up")
@@ -27,7 +28,7 @@ func main() {
 	case *version != "":
 		err = checkVersion(*app, *version)
 	case *panel:
-		err = checkPanel(*app, *stays)
+		err = checkPanel(*app, *during, *stays)
 	default:
 		err = checkWindow(*app, *refused, *during, *stays)
 	}
@@ -54,9 +55,9 @@ type program struct {
 	ended chan error
 }
 
-func start(app string, args ...string) (*program, error) {
+func start(output io.Writer, app string, args ...string) (*program, error) {
 	cmd := exec.Command(app, args...)
-	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = os.Stdout, os.Stderr, 2*time.Second
+	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = os.Stdout, output, 2*time.Second
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -71,19 +72,60 @@ func start(app string, args ...string) (*program, error) {
 
 func (p *program) kill() { _ = p.cmd.Process.Kill() }
 
-func checkPanel(app string, stays time.Duration) error {
-	p, err := start(app)
+const panelShows = "the panel shows this computer"
+
+type listener struct {
+	text  []byte
+	found chan struct{}
+}
+
+func (l *listener) Write(p []byte) (int, error) {
+	if l.found != nil {
+		l.text = append(l.text, p...)
+		if bytes.Contains(l.text, []byte(panelShows)) {
+			close(l.found)
+			l.found = nil
+		}
+	}
+	return os.Stderr.Write(p)
+}
+
+func checkPanel(app, during string, stays time.Duration) error {
+	shown := make(chan struct{})
+	p, err := start(&listener{found: shown}, app)
 	if err != nil {
 		return err
 	}
 	defer p.kill()
 	select {
+	case <-shown:
+	case err := <-p.ended:
+		return fmt.Errorf("the app ended by itself: %v", err)
+	case <-time.After(45 * time.Second):
+		return fmt.Errorf("the panel did not show this computer in 45 seconds: it is blank, broken or the placeholder")
+	}
+	if err := runDuring(during); err != nil {
+		return err
+	}
+	select {
 	case err := <-p.ended:
 		return fmt.Errorf("the app ended by itself: %v", err)
 	case <-time.After(stays):
-		fmt.Println("the app started and stayed up for", stays)
+		fmt.Println("the app's panel showed this computer, and the app stayed up for", stays)
 		return nil
 	}
+}
+
+func runDuring(during string) error {
+	if during == "" {
+		return nil
+	}
+	cmd := exec.Command(during)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s: %w", during, err)
+	}
+	return nil
 }
 
 func checkWindow(app string, refused bool, during string, stays time.Duration) error {
@@ -104,7 +146,7 @@ func checkWindow(app string, refused bool, during string, stays time.Duration) e
 	go func() { _ = server.Serve(listener) }()
 	defer server.Close()
 
-	p, err := start(app, "-window", "http://"+listener.Addr().String())
+	p, err := start(os.Stderr, app, "-window", "http://"+listener.Addr().String())
 	if err != nil {
 		return err
 	}
@@ -126,12 +168,8 @@ func checkWindow(app string, refused bool, during string, stays time.Duration) e
 	case <-time.After(45 * time.Second):
 		return fmt.Errorf("the window's page did not run in 45 seconds")
 	}
-	if during != "" {
-		cmd := exec.Command(during)
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("%s: %w", during, err)
-		}
+	if err := runDuring(during); err != nil {
+		return err
 	}
 	select {
 	case err := <-p.ended:

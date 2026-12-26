@@ -61,10 +61,11 @@ for _ in {1..20}; do sleep 1; pid=$(pgrep -f "^$programs/taskto-desktop") && bre
 sleep 8
 grep -q 'a pairing link arrived' "$mount.log" || { cat "$mount.log"; fail "the link did not reach the app"; }
 kill "$pid" || fail "the app did not stay up"
+for _ in {1..15}; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+! kill -0 "$pid" 2>/dev/null || fail "the app did not end when it was told to"
 kept "starting the app"
 
-step "replace the app, then remove it"
-sleep 2
+step "replace the app, whose panel shows this computer, then remove it"
 install_app
 "$check" -app "$programs/taskto-desktop" -panel
 kept "the upgrade"

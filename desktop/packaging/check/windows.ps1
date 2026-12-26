@@ -178,6 +178,10 @@ switch ($Phase) {
     Start-Process (Join-Path $app 'uninstall.exe') '/S' -Wait
     Start-Sleep 3
     Assert (Test-Path $program) 'the uninstaller removed a running app'
+    $asked = (Get-Process -Id $running[0].ProcessId).CloseMainWindow()
+    Start-Sleep 3
+    Write-Output "asked its window to close: $asked"
+    Assert ((Install) -ne 0) 'the installer replaced an app whose window was closed'
     Assert (Get-Process -Id $running[0].ProcessId) 'the app did not stay up'
     Stop-App
 

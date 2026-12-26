@@ -1,7 +1,12 @@
 package main
 
 import (
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -66,6 +71,108 @@ func TestAPullRequestsDesktopBuildIsNeverOfferedAsThePreview(t *testing.T) {
 	}
 	if checkouts := strings.Count(text, "uses: actions/checkout@"); checkouts == 0 || strings.Count(text, "ref: ${{ github.event.pull_request.head.sha || github.sha }}\n") != checkouts {
 		t.Error("a job checks out another commit than the one its version names")
+	}
+}
+
+func TestThePanelIsBuiltOnceForEveryDesktopPackage(t *testing.T) {
+	t.Parallel()
+	text := readRepoFile(t, desktopPackages)
+	jobs := map[string]string{}
+	parts := regexp.MustCompile(`(?m)^  ([a-z-]+):\n    name:`).FindAllStringSubmatchIndex(text, -1)
+	for i, at := range parts {
+		end := len(text)
+		if i+1 < len(parts) {
+			end = parts[i+1][0]
+		}
+		jobs[text[at[2]:at[3]]] = text[at[0]:end]
+	}
+	if strings.Count(text, "make desktop-panel\n") != 1 || !strings.Contains(jobs["panel"], "make desktop-panel\n") || !strings.Contains(jobs["panel"], "name: ${{ env.HANDED }}-panel\n          path: desktop/panel/dist\n") {
+		t.Error("the panel isn't built once, in the job panel, and handed over")
+	}
+	for name, script := range map[string]string{"linux": "linux.sh", "windows": "windows.sh", "macos": "macos.sh"} {
+		taken := strings.Index(jobs[name], "name: ${{ env.HANDED }}-panel\n          path: desktop/panel/dist\n")
+		built := strings.Index(jobs[name], "desktop/packaging/"+script)
+		if !strings.Contains(jobs[name], "\n    needs: panel\n") || taken < 0 || built < taken {
+			t.Errorf("%s doesn't take the one panel before it builds", name)
+		}
+	}
+	for _, path := range []string{"desktop/panel/**", "desktop/assets.go", "web/desktop-panel/**", "web/vite.panel.config.ts", "web/src/desktopPanel/**", "web/src/ui/**", "web/src/i18n/*", "web/package.json", "pnpm-lock.yaml", "Makefile"} {
+		if !strings.Contains(text, "'"+path+"'") {
+			t.Errorf("a change of %s doesn't build the packages", path)
+		}
+	}
+}
+
+func TestADesktopPackageNeverCarriesThePlaceholderPage(t *testing.T) {
+	t.Parallel()
+	common := readRepoFile(t, "desktop/packaging/common.sh")
+	if !strings.Contains(common, "\nbash \"$packaging/panel.sh\"\n") || !strings.Contains(common, "\n\tbash \"$packaging/panel.sh\" \"$1\"\n}") {
+		t.Error("the packages are built without panel.sh before and after the app")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the script runs in bash")
+	}
+	script, err := filepath.Abs("../../desktop/packaging/panel.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const page = "<!doctype html>\n<script type=\"module\" src=\"./assets/index-abc.js\"></script>\n"
+	const holds = "\x00panel/dist/index.html\x00panel/dist/assets/index-abc.js\x00" + page
+	built := map[string]string{"desktop/panel/dist/index.html": page, "desktop/panel/dist/assets/index-abc.js": "x"}
+	for name, c := range map[string]struct {
+		files   map[string]string
+		program string
+		want    bool
+	}{
+		"the built panel":              {built, "", true},
+		"no page":                      {map[string]string{"desktop/panel/dist/.gitkeep": ""}, "", false},
+		"an empty page":                {map[string]string{"desktop/panel/dist/index.html": ""}, "", false},
+		"a page without its script":    {map[string]string{"desktop/panel/dist/index.html": page}, "", false},
+		"a page that loads nothing":    {map[string]string{"desktop/panel/dist/index.html": "<p>built without its panel</p>"}, "", false},
+		"a program with the panel":     {built, holds, true},
+		"a program without the page":   {built, "\x00panel/dist/.gitkeep\x00panel/placeholder/index.html\x00", false},
+		"a program without the script": {built, "\x00panel/dist/index.html\x00" + page, false},
+		"a program with another page":  {built, strings.Replace(holds, page, "<script src=\"./assets/index-old.js\">", 1), false},
+	} {
+		dir := t.TempDir()
+		args := []string{script}
+		if c.program != "" {
+			c.files = mapWith(c.files, "program", c.program)
+			args = append(args, "program")
+		}
+		for file, content := range c.files {
+			if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(file)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command("bash", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); (err == nil) != c.want {
+			t.Errorf("%s: %v, want accepted %v\n%s", name, err, c.want, out)
+		}
+	}
+}
+
+func mapWith(files map[string]string, name, content string) map[string]string {
+	more := maps.Clone(files)
+	more[name] = content
+	return more
+}
+
+func TestTheInstallChecksWaitForThePanelsOwnWords(t *testing.T) {
+	t.Parallel()
+	declared := regexp.MustCompile(`(?m)^const panelShows = ".+"$`)
+	app, check := declared.FindString(readRepoFile(t, "desktop/main.go")), declared.FindString(readRepoFile(t, ".github/scripts/windowcheck/main.go"))
+	if app == "" || app != check {
+		t.Errorf("the app says %q and the check waits for %q", app, check)
+	}
+	for _, system := range []string{"linux.sh", "macos.sh", "windows.ps1"} {
+		if !regexp.MustCompile(`(?m)^.*[Cc]heck"?.* -panel\b`).MatchString(readRepoFile(t, "desktop/packaging/check/"+system)) {
+			t.Errorf("%s doesn't look at the panel", system)
+		}
 	}
 }
 

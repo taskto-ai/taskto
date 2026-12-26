@@ -490,6 +490,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The panel keeps the strict policy, and has nothing inline | `TestThePanelHasTheStrictPolicyAndNothingInline`, `web/src/desktopPanel/build.test.ts` |
 | The panel makes no request, and the server doesn't ship it | `web/src/desktopPanel/build.test.ts` |
 | The app builds without the panel | `TestTheAppShowsThePlaceholderUntilThePanelIsBuilt` |
+| A package never carries the placeholder page | `TestADesktopPackageNeverCarriesThePlaceholderPage`, `TestThePanelIsBuiltOnceForEveryDesktopPackage` |
+| An installed app's panel shows this computer | `desktop/packaging/check/`, on each system in CI, by the line the app logs when the panel first asks for the tray, which it does only after it has shown the state (`TestThePanelsFirstQuestionAfterItShowedTheComputerIsSaidOnce`, `TestTheInstallChecksWaitForThePanelsOwnWords`); on Linux also by a picture of the screen |
 | A service is moved only with consent, and a protected install is read-only | `web/src/desktopPanel/PanelApp.test.tsx` |
 | The panel shows the service as it is now: after a move that failed, once it is gone, and when the window is shown again | `web/src/desktopPanel/PanelApp.test.tsx`, "a move that stops half-way…", "once a service is gone…", "a window shown again…" |
 | Every code word of the app has a message in both languages | `TestTheAppsOwnErrorsAreCodeWords`, `web/src/desktopPanel/wording.test.ts` |
