@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -57,6 +58,8 @@ type updaterTest struct {
 	handed   []journal
 	failHand error
 	released int
+	opened   int
+	late     func()
 	quits    int
 }
 
@@ -71,7 +74,16 @@ func newUpdaterTest(t *testing.T, running, offered string) *updaterTest {
 			if f.busy {
 				return nil, false
 			}
+			if f.late != nil {
+				f.late()
+			}
 			return func() { f.released++ }, true
+		},
+		shut: func(evenOpen bool) (func(), bool) {
+			if f.window && !evenOpen {
+				return nil, false
+			}
+			return func() { f.opened++ }, true
 		},
 		agrees:  func() (bool, updateReason) { return f.agreed, f.why },
 		prepare: func(context.Context, journal, updateFolder) error { return f.prepared },
@@ -189,6 +201,157 @@ func TestAnUpdateWaitsForWorkAndForTheWindow(t *testing.T) {
 	j := f.handed[0]
 	if j.Phase != phasePrepared || j.From != "v1.0.0" || j.To != "v1.1.0" || !j.ClientRan || !j.Hidden || j.Window || j.SHA256 != f.from.rel.File.SHA256 {
 		t.Errorf("%+v", j)
+	}
+}
+
+func TestWhatChangedWhileTheNodeWasHeldStopsTheUpdate(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(f *updaterTest)
+		reason updateReason
+		opened int
+	}{
+		"the window was opened": {func(f *updaterTest) { f.window = true }, reasonWindow, 0},
+		"the switch was set":    {func(f *updaterTest) { f.auto = false }, "", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+			f.check(t.Context(), false)
+			f.late = func() { c.change(f) }
+			f.installWhenIdle()
+			if len(f.handed)+f.quits != 0 || f.released != 1 || f.opened != c.opened {
+				t.Fatalf("handed %d, quit %d, released %d, opened %d", len(f.handed), f.quits, f.released, f.opened)
+			}
+			if view := f.look(); view.Reason != c.reason || view.State == updateInstalling {
+				t.Errorf("%+v", view)
+			}
+			f.late = nil
+			if f.installNow(); len(f.handed) != 1 || f.quits != 1 {
+				t.Errorf("the person's restart was stopped: handed %d, quit %d", len(f.handed), f.quits)
+			}
+		})
+	}
+}
+
+func TestTheWindowStaysShutDuringAnUpdate(t *testing.T) {
+	t.Setenv(fakeMode, "window")
+	t.Setenv(fakeSeen, filepath.Join(t.TempDir(), "seen"))
+	window := &tasktoWindow{program: os.Args[0], output: io.Discard}
+	t.Cleanup(window.close)
+	open, shut := window.keepShut(false)
+	if !shut || !errors.Is(window.open("https://a.example"), errUpdating) || window.isOpen() {
+		t.Fatal("the window opened during an update")
+	}
+	open()
+	if err := window.open("https://a.example"); err != nil {
+		t.Fatal(err)
+	}
+	if _, shut := window.keepShut(false); shut {
+		t.Fatal("an open window doesn't stop the update")
+	}
+	if _, shut := window.keepShut(true); !shut {
+		t.Fatal("an open window stops the person's restart")
+	}
+}
+
+func TestAVersionThatKeepsFailingIsTakenLessOftenAndThenRefused(t *testing.T) {
+	for _, c := range []struct {
+		fetch, prepare error
+		refused        bool
+	}{
+		{codeError(t, update.CodeHashMismatch), nil, true},
+		{nil, errors.New("it says another version"), true},
+		{codeError(t, update.CodeUnreachable), nil, false},
+		{syscall.ENOSPC, nil, false},
+		{nil, &os.PathError{Op: "write", Err: syscall.ENOSPC}, false},
+	} {
+		f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+		f.pace = pace{every: 24 * time.Hour, again: time.Hour}
+		f.from.fetchErr, f.prepared = c.fetch, c.prepare
+		for i, want := range []time.Duration{time.Hour, 2 * time.Hour, 4 * time.Hour} {
+			if got := f.check(t.Context(), false); got != want {
+				t.Errorf("after failure %d the next look is in %s, want %s", i+1, got, want)
+			}
+			f.begin(refusedUpdate{})
+			if f.check(t.Context(), false); f.from.fetched != i+1 {
+				t.Fatalf("downloaded %d times after failure %d, before its time", f.from.fetched, i+1)
+			}
+			f.behind.Again = time.Now()
+		}
+		f.check(t.Context(), false)
+		if tried := f.from.fetched > 3; tried == c.refused {
+			t.Errorf("%v %v: downloaded %d times", c.fetch, c.prepare, f.from.fetched)
+		}
+		f.from.fetchErr, f.prepared = nil, nil
+		if f.check(t.Context(), true); f.look().State != updateReady {
+			t.Errorf("the person's check was refused: %+v", f.look())
+		}
+	}
+}
+
+func TestAFullDiskIsNotTheReleasesFault(t *testing.T) {
+	f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+	f.prepared = &os.PathError{Op: "write", Err: syscall.ENOSPC}
+	f.check(t.Context(), false)
+	f.wants(t, updateFailed, "v1.1.0", reasonDisk)
+}
+
+func TestAReleaseThatCantBeReadIsAskedForLessOften(t *testing.T) {
+	f := newUpdaterTest(t, "v1.0.0", "v1.0.0")
+	f.pace = pace{every: 24 * time.Hour, again: time.Hour}
+	f.from.err = codeError(t, update.CodeUnreachable)
+	for i, want := range []time.Duration{1, 2, 4, 8, 16, 24, 24} {
+		if got := f.check(t.Context(), false); got != want*time.Hour {
+			t.Errorf("look %d: %s", i, got)
+		}
+	}
+	f.from.err = nil
+	f.check(t.Context(), false)
+	f.from.err = codeError(t, update.CodeUnreachable)
+	if got := f.check(t.Context(), false); got != time.Hour {
+		t.Errorf("an answer doesn't end the wait: %s", got)
+	}
+}
+
+func TestSettingsThatCantBeReadTurnUpdatesOff(t *testing.T) {
+	panel := testPanel(t, newLocalClient("none", func() {}))
+	if s := panel.settings.load(); s.ManualUpdates || s.unread {
+		t.Fatalf("a new computer: %+v", s)
+	}
+	if err := panel.SetServer("https://a.example"); err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{"", `{"server":"https://a.exa`, "null x"} {
+		if err := os.WriteFile(panel.settings.path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if s := panel.settings.load(); !s.ManualUpdates {
+			t.Errorf("%q turned automatic updates on", content)
+		}
+		if !panel.Overview().Update.Unread {
+			t.Errorf("%q: the panel doesn't say it", content)
+		}
+	}
+	if err := panel.SetServer("https://a.example"); err != nil {
+		t.Fatal(err)
+	}
+	if s := panel.settings.load(); !s.ManualUpdates || s.unread {
+		t.Fatalf("saving the server turned automatic updates on: %+v", s)
+	}
+}
+
+func TestSettingsAreSavedWhole(t *testing.T) {
+	file := settingsFile{filepath.Join(t.TempDir(), "settings.json")}
+	if err := file.save(settings{Server: "https://a.example", ManualUpdates: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(file.path+".new", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if file.save(settings{}) == nil {
+		t.Fatal("the file was written in place")
+	}
+	if s := file.load(); s.Server != "https://a.example" || !s.ManualUpdates {
+		t.Fatalf("a failed save changed the file: %+v", s)
 	}
 }
 
@@ -321,7 +484,7 @@ func TestAHelperThatDoesNotStartLeavesTheAppRunning(t *testing.T) {
 	f.installWhenIdle()
 	f.wants(t, updateFailed, "v1.1.0", reasonInstall)
 	f.installWhenIdle()
-	if f.quits != 0 || f.released != 1 || len(f.handed) != 1 {
+	if f.quits != 0 || f.released != 1 || f.opened != 1 || len(f.handed) != 1 {
 		t.Fatalf("quit %d, released %d, handed %d", f.quits, f.released, len(f.handed))
 	}
 }

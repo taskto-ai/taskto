@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=taskto
-Comment=taskto on this computer (preview)
-Comment[pt_BR]=taskto neste computador (prévia)
+Comment=taskto on this computer@PREVIEW@
+Comment[pt_BR]=taskto neste computador@PREVIEW_PT@
 Exec=/usr/bin/taskto-desktop -- %u
 Icon=ai.taskto.desktop
 Terminal=false

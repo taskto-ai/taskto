@@ -88,7 +88,9 @@ type Check struct {
 
 func (p *Panel) Overview() Overview {
 	state, log := p.client.snapshot()
-	view := Overview{Server: p.settings.load().Server, Paired: paired(p.stateDir), Client: state, Log: log, Activity: p.client.doing(), Update: p.updates.look()}
+	saved := p.settings.load()
+	view := Overview{Server: saved.Server, Paired: paired(p.stateDir), Client: state, Log: log, Activity: p.client.doing(), Update: p.updates.look()}
+	view.Update.Unread = saved.unread
 	status := readTunnel(p.stateDir, time.Now())
 	if view.Paired && status.Server != "" {
 		view.Server = status.Server

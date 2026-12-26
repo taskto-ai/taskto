@@ -3,13 +3,16 @@
 package main
 
 import (
-	"os"
 	"os/exec"
 	"syscall"
 	"time"
 
 	"taskto.ai/taskto/internal/ptyio"
 )
+
+const groupLook = 50 * time.Millisecond
+
+var fullDisk = []error{syscall.EDQUOT}
 
 func launchDetached(cmd *exec.Cmd) (launched, error) {
 	detach(cmd)
@@ -21,16 +24,18 @@ func launchDetached(cmd *exec.Cmd) (launched, error) {
 		defer close(ended)
 		_ = cmd.Wait()
 	}()
-	return launched{ended: ended, end: func() { endProcess(cmd.Process, ended) }}, nil
+	return launched{ended: ended, end: func() { endGroup(cmd.Process.Pid) }}, nil
 }
 
-func endProcess(process *os.Process, ended <-chan struct{}) {
-	for _, sent := range []os.Signal{syscall.SIGTERM, syscall.SIGKILL} {
-		_ = process.Signal(sent)
-		select {
-		case <-ended:
+func endGroup(leader int) {
+	for _, sent := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
+		if syscall.Kill(-leader, sent) != nil {
 			return
-		case <-time.After(clientStopWait + windowStopWait):
+		}
+		for until := time.Now().Add(clientStopWait + windowStopWait); time.Now().Before(until); time.Sleep(groupLook) {
+			if syscall.Kill(-leader, 0) != nil {
+				return
+			}
 		}
 	}
 }

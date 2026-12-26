@@ -48,6 +48,8 @@ func findPlace(self string, env func(string) string) place {
 	return place{kind: update.AppSetup, target: dir}
 }
 
+var fullDisk = []error{windows.ERROR_DISK_FULL, windows.ERROR_HANDLE_DISK_FULL}
+
 type systemPlatform struct{}
 
 func prepareUpdate(_ context.Context, j journal, folder updateFolder) error {

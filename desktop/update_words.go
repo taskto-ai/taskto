@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"io"
+	"syscall"
 
 	"taskto.ai/taskto/internal/nodes/update"
 )
@@ -44,6 +46,9 @@ func reasonOf(err error, other updateReason) updateReason {
 	if reason, ok := errors.AsType[updateReason](err); ok {
 		return reason
 	}
+	if diskIsFull(err) {
+		return reasonDisk
+	}
 	switch update.CodeOf(err) {
 	case update.CodeUnreachable, update.CodeRedirect:
 		return reasonUnreachable
@@ -62,6 +67,17 @@ func reasonOf(err error, other updateReason) updateReason {
 	}
 	return other
 }
+
+func diskIsFull(err error) bool {
+	for _, full := range append(fullDisk, error(syscall.ENOSPC), io.ErrShortWrite) {
+		if errors.Is(err, full) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r updateReason) badPackage() bool { return r == reasonDownload || r == reasonPackage }
 
 type updateState string
 
@@ -86,4 +102,5 @@ type Update struct {
 	Reason    updateReason `json:"reason"`
 	Auto      bool         `json:"auto"`
 	Command   string       `json:"command"`
+	Unread    bool         `json:"unread"`
 }

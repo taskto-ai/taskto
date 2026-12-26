@@ -74,6 +74,7 @@ export function Updates({ bridge, update, refresh }: { bridge: Bridge; update: U
           onChange={(e) => run(() => bridge.setAutoUpdates(e.target.checked))}
         />
       )}
+      {update.unread && state !== 'unsupported' && <Notice tone="warning">{t('panel.updates.unread')}</Notice>}
       <ActionError error={act.error} />
     </Section>
   )

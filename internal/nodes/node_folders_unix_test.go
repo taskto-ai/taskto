@@ -314,3 +314,22 @@ func TestTheFolderSourceCarriesTheStateGuard(t *testing.T) {
 		t.Fatal("the source guards nothing")
 	}
 }
+
+func TestTheNodesFileRoutesHoldAnUpdateBack(t *testing.T) {
+	r := newFolderRig(t)
+	for _, path := range []string{"/files/1/2/put", "/folders/users/1/f/read"} {
+		board := &activityBoard{}
+		mounts, err := NodeOptions{Account: cliowner.Account{User: 1, Identity: "0123456789abcdef0123456789abcdef"}, Folders: NewFolderSource(r.state, r.statePath), Turns: http.NotFoundHandler(), activity: board}.workerMounts()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux := http.NewServeMux()
+		for _, mount := range mounts {
+			mount(mux)
+		}
+		mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, nil))
+		if !board.busy() {
+			t.Errorf("%s is a transfer no update waits for", path)
+		}
+	}
+}

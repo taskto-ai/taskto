@@ -19,10 +19,12 @@ id=ai.taskto.desktop
 build_app "$work/taskto-desktop" "" gtk3
 build_node "$work/taskto"
 
+sed -e "s/@PREVIEW@/$preview/" -e "s/@PREVIEW_PT@/${preview:+ (prévia)}/" "$packaging/linux/$id.desktop" >"$work/$id.desktop"
+
 install_files() {
 	install -D -m 755 "$work/taskto-desktop" "$1/usr/lib/taskto-desktop/taskto-desktop"
 	install -D -m 755 "$work/taskto" "$1/usr/lib/taskto-desktop/taskto"
-	install -D -m 644 "$packaging/linux/$id.desktop" "$1/usr/share/applications/$id.desktop"
+	install -D -m 644 "$work/$id.desktop" "$1/usr/share/applications/$id.desktop"
 	for size in 192 512; do
 		install -D -m 644 "web/public/icons/icon-$size.png" "$1/usr/share/icons/hicolor/${size}x$size/apps/$id.png"
 	done
@@ -48,7 +50,7 @@ dpkg-deb --root-owner-group --build "$root" "$out/$name.deb"
 app=$work/appimage
 install_files "$app"
 install -m 755 "$packaging/linux/AppRun" "$app/AppRun"
-cp "$packaging/linux/$id.desktop" "$app/$id.desktop"
+cp "$work/$id.desktop" "$app/$id.desktop"
 cp web/public/icons/icon-512.png "$app/$id.png"
 ln -s "$id.png" "$app/.DirIcon"
 download "https://github.com/AppImage/type2-runtime/releases/download/$runtime_version/runtime-$runtime" "$runtime_sha256" "$work/runtime"

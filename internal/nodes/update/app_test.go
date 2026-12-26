@@ -4,10 +4,15 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +58,40 @@ func (f *fixture) publishApp(mutate func(*AppManifest)) {
 		f.files[pkg.Name(appVersion)] = []byte("package " + pkg.Name(appVersion))
 	}
 	f.latest = appVersion
+}
+
+func TestASlowDownloadMayTakeLongerThanARequestButNotStandStill(t *testing.T) {
+	t.Parallel()
+	for _, stands := range []bool{false, true} {
+		body := []byte(strings.Repeat("x", 10))
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+			for i := range body {
+				_, _ = w.Write(body[i : i+1])
+				_ = http.NewResponseController(w).Flush()
+				if stands && i == 2 {
+					<-r.Context().Done()
+					return
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		}))
+		t.Cleanup(server.Close)
+		client := server.Client()
+		client.Timeout = 500 * time.Millisecond
+		sum := sha256.Sum256(body)
+		rel := Release{Version: appVersion, File: File{Name: "a", Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])}}
+		s := Source{Base: server.URL + "/releases", Client: client, Now: time.Now, stall: 2 * time.Second}
+		begun := time.Now()
+		err := s.FetchFile(t.Context(), rel, tempRoot(t), "package")
+		if stands {
+			if CodeOf(err) != CodeUnreachable || time.Since(begun) > 20*time.Second {
+				t.Errorf("a download that stood still: %v after %s", err, time.Since(begun))
+			}
+		} else if err != nil {
+			t.Errorf("a slow download failed: %v", err)
+		}
+	}
 }
 
 func TestTheAppsReleaseIsReadAndItsPackageFetched(t *testing.T) {

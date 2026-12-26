@@ -6,6 +6,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,6 +63,51 @@ func script(t *testing.T, path, version, does string) {
 	text := "#!/bin/sh\n[ \"${1:-}\" != --version ] || { echo " + version + "; exit 0; }\n" + does + "\n"
 	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestANewVersionThatHangsEndsWithAllItStarted(t *testing.T) {
+	dir := t.TempDir()
+	target, inner := filepath.Join(dir, "taskto.AppImage"), filepath.Join(dir, "inner")
+	script(t, target, "v1.1.0", "sh -c 'echo $$ >\""+inner+"\"; exec sleep 60' &\nwait")
+	app, err := systemPlatform{}.launch(journal{Target: target}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pid int
+	eventually(t, "the program inside the image runs", func() bool {
+		data, _ := os.ReadFile(inner)
+		pid, _ = strconv.Atoi(strings.TrimSpace(string(data)))
+		return pid > 0
+	})
+	app.end()
+	eventually(t, "the program inside the image ended", func() bool {
+		stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+		return err != nil || strings.Contains(string(stat), ") Z ")
+	})
+}
+
+func TestAnExtractedAppImageStaysOne(t *testing.T) {
+	const wanted = "APPIMAGE_EXTRACT_AND_RUN=1"
+	if env := cleanEnvironment([]string{"HOME=/h", "APPDIR=/tmp/appimage_extracted_0a", "APPIMAGE=/a"}); !slices.Equal(env, []string{"HOME=/h", wanted}) {
+		t.Errorf("%q", env)
+	}
+	if env := cleanEnvironment([]string{"HOME=/h", "APPDIR=/tmp/.mount_taskto"}); slices.Contains(env, wanted) {
+		t.Errorf("%q", env)
+	}
+}
+
+func TestAnUpdateThatCantBeUndoneStillStartsTheApp(t *testing.T) {
+	data := t.TempDir()
+	folder := updatesIn(data)
+	if err := os.MkdirAll(filepath.Join(folder.helper(), "in the way"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := folder.save(journal{ID: "one", Phase: phaseReplacing, To: "v1.1.0", From: "v1.0.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, outcome, goesOn := startAfterUpdate(data, place{kind: update.AppImage}); !goesOn || outcome != (refusedUpdate{"v1.1.0", reasonRestore}) {
+		t.Fatalf("goes on %v, %+v", goesOn, outcome)
 	}
 }
 

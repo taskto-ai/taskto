@@ -162,7 +162,7 @@ func (o NodeOptions) workerMounts() ([]nodeMount, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(mounts, func(mux *http.ServeMux) { mux.Handle("/folders/", handler) }), nil
+	return append(mounts, func(mux *http.ServeMux) { mux.Handle("/folders/", o.activity.watchFiles(handler)) }), nil
 }
 
 func (o NodeOptions) turnMounts() []nodeMount {
@@ -170,9 +170,10 @@ func (o NodeOptions) turnMounts() []nodeMount {
 		return []nodeMount{graceMount(o.TunnelGrace)}
 	}
 	return []nodeMount{graceMount(o.TunnelGrace), func(mux *http.ServeMux) {
-		for _, path := range []string{"/turns", "/turns/", "/jobs", "/jobs/", "/permissions", "/permissions/", "/logins", "/logins/", "/status", "/status/", "/logout", "/files/"} {
+		for _, path := range []string{"/turns", "/turns/", "/jobs", "/jobs/", "/permissions", "/permissions/", "/logins", "/logins/", "/status", "/status/", "/logout"} {
 			mux.Handle(path, o.Turns)
 		}
+		mux.Handle("/files/", o.activity.watchFiles(o.Turns))
 	}}
 }
 

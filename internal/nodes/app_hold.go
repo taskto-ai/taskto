@@ -53,7 +53,7 @@ func (l *orderLines) Write(data []byte) (int, error) {
 
 type appHold struct {
 	probe   *IdleProbe
-	running func() []nodeactivity.Item
+	busy    func() bool
 	held    func(bool)
 	settle  time.Duration
 	release func()
@@ -77,7 +77,7 @@ func (h *appHold) follow(ctx context.Context, orders <-chan string, out io.Write
 }
 
 func (h *appHold) hold(ctx context.Context) bool {
-	if len(h.running()) > 0 {
+	if h.busy() {
 		h.resume()
 		return false
 	}
@@ -96,7 +96,7 @@ func (h *appHold) hold(ctx context.Context) bool {
 	case <-ctx.Done():
 	case <-time.After(h.settle):
 	}
-	if ctx.Err() != nil || len(h.running()) > 0 {
+	if ctx.Err() != nil || h.busy() {
 		h.resume()
 		return false
 	}

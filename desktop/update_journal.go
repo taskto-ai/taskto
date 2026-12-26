@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"taskto.ai/taskto/internal/nodes/update"
 )
@@ -40,6 +41,14 @@ type journal struct {
 type refusedUpdate struct {
 	Version string       `json:"version"`
 	Reason  updateReason `json:"reason"`
+}
+
+type setback struct {
+	Version string       `json:"version"`
+	Reason  updateReason `json:"reason"`
+	Tries   int          `json:"tries"`
+	Bad     int          `json:"bad"`
+	Again   time.Time    `json:"again"`
 }
 
 type updateFolder string
@@ -123,19 +132,32 @@ func (f updateFolder) isHealthy(id string) bool {
 	return err == nil && string(data) == id
 }
 
-func (f updateFolder) refused() refusedUpdate {
-	var r refusedUpdate
-	if data, err := os.ReadFile(f.path("refused.json")); err == nil {
-		_ = json.Unmarshal(data, &r)
+func (f updateFolder) read(name string, value any) {
+	if data, err := os.ReadFile(f.path(name)); err == nil {
+		_ = json.Unmarshal(data, value)
 	}
+}
+
+func (f updateFolder) refused() (r refusedUpdate) {
+	f.read("refused.json", &r)
 	return r
+}
+
+func (f updateFolder) setback() (s setback) {
+	f.read("setback.json", &s)
+	return s
 }
 
 func (f updateFolder) refuse(version string, reason updateReason) error {
 	return f.write("refused.json", refusedUpdate{version, reason})
 }
 
-func (f updateFolder) forget() { _ = os.Remove(f.path("refused.json")) }
+func (f updateFolder) recover() { _ = os.Remove(f.path("setback.json")) }
+
+func (f updateFolder) forget() {
+	_ = os.Remove(f.path("refused.json"))
+	f.recover()
+}
 
 func (f updateFolder) end() { _ = os.Remove(f.path("journal.json")) }
 

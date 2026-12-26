@@ -23,7 +23,7 @@ func serveForApp(host userHost, opts NodeOptions, app AppPipes, late func(), ser
 	opts.activity = board
 	opts.Idle = &IdleProbe{}
 	out := &sharedWriter{out: app.Out}
-	quiet := &appHold{probe: opts.Idle, running: board.running, settle: holdSettle, held: func(bool) {}}
+	quiet := &appHold{probe: opts.Idle, busy: board.busy, settle: holdSettle, held: func(bool) {}}
 	if host.state != nil {
 		quiet.held = host.state.work.held.Store
 	}

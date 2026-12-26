@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -61,6 +62,8 @@ func paired(dir string) bool {
 type settings struct {
 	Server        string `json:"server"`
 	ManualUpdates bool   `json:"manual_updates,omitempty"`
+
+	unread bool
 }
 
 type settingsFile struct{ path string }
@@ -68,8 +71,11 @@ type settingsFile struct{ path string }
 func (f settingsFile) load() settings {
 	var s settings
 	data, err := os.ReadFile(f.path)
-	if err != nil || json.Unmarshal(data, &s) != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return settings{}
+	}
+	if err != nil || json.Unmarshal(data, &s) != nil {
+		return settings{ManualUpdates: true, unread: true}
 	}
 	if s.Server, err = serverOrigin(s.Server); err != nil {
 		s.Server = ""
@@ -85,5 +91,5 @@ func (f settingsFile) save(s settings) error {
 	if err := os.MkdirAll(filepath.Dir(f.path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(f.path, data, 0o600)
+	return replaceFile(f.path, data)
 }

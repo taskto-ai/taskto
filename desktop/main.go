@@ -95,9 +95,9 @@ func run(program, data string, open bool, args []string) error {
 		return err
 	}
 	at := findPlace(self, os.Getenv)
-	onTrial, outcome, goesOn, err := startAfterUpdate(data, at)
-	if err != nil || !goesOn {
-		return err
+	onTrial, outcome, goesOn := startAfterUpdate(data, at)
+	if !goesOn {
+		return nil
 	}
 	stateDir, err := clientStateDir()
 	if err != nil {

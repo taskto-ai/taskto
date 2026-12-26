@@ -113,7 +113,7 @@ jobs:
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/packages/windowcheck" ./.github/scripts/windowcheck
           chmod 755 "$RUNNER_TEMP/packages/windowcheck"
           tar -C "$RUNNER_TEMP/packages" -cf "$RUNNER_TEMP/check.tar" .
-          rm -r "$RUNNER_TEMP/packages/windowcheck" "$RUNNER_TEMP"/packages/update-test*
+          rm -rf "$RUNNER_TEMP/packages/windowcheck" "$RUNNER_TEMP/packages/update-test"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.HANDED }}-built-linux-${{ matrix.arch }}

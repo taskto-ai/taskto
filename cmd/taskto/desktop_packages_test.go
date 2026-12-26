@@ -318,3 +318,67 @@ func TestTheVersionsAPackageMayHave(t *testing.T) {
 		}
 	}
 }
+
+func TestAReleaseIsPackedWithoutTheUpdatersCheck(t *testing.T) {
+	t.Parallel()
+	_, step, found := strings.Cut(readRepoFile(t, desktopPackages), "\n      - name: Pack what the install job takes\n        run: |\n")
+	step, _, ends := strings.Cut(step, "\n      - ")
+	if !found || !ends {
+		t.Fatal("the step that packs the Linux packages is not there")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the step runs in bash on Linux")
+	}
+	for _, test := range []bool{false, true} {
+		temp, tools := t.TempDir(), t.TempDir()
+		files := map[string]string{filepath.Join(tools, "go"): "#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\necho built >\"$2\"\n", filepath.Join(temp, "packages", "a.deb"): "a"}
+		if test {
+			files[filepath.Join(temp, "packages", "update-test", "b.AppImage")] = "b"
+		}
+		for path, content := range files {
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.CommandContext(t.Context(), "bash", "-e", "-o", "pipefail", "-c", step)
+		cmd.Env = append(os.Environ(), "RUNNER_TEMP="+temp, "PATH="+tools+":"+os.Getenv("PATH"))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("with the updater's check %v: %v\n%s", test, err, out)
+		}
+		left, err := os.ReadDir(filepath.Join(temp, "packages"))
+		if err != nil || len(left) != 1 || left[0].Name() != "a.deb" {
+			t.Errorf("the packages handed on are %v, %v", left, err)
+		}
+	}
+}
+
+func TestAReleasesMenuEntryIsNoPreview(t *testing.T) {
+	t.Parallel()
+	entry := readRepoFile(t, "desktop/packaging/linux/ai.taskto.desktop.desktop")
+	if strings.Contains(entry, "(") || !strings.Contains(entry, "computer@PREVIEW@\n") || !strings.Contains(entry, "computador@PREVIEW_PT@\n") {
+		t.Errorf("the entry says by itself what kind of build it is:\n%s", entry)
+	}
+	script := readRepoFile(t, "desktop/packaging/linux.sh")
+	fill := regexp.MustCompile(`(?m)^sed .*@PREVIEW_PT@.*$`).FindString(script)
+	if fill == "" || strings.Count(script, `"$packaging/linux/$id.desktop"`) != 1 {
+		t.Fatal("a package takes the entry without filling it in")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the script runs in bash")
+	}
+	for preview, want := range map[string]string{"": "Comment=taskto on this computer\nComment[pt_BR]=taskto neste computador\n", " (preview)": "Comment=taskto on this computer (preview)\nComment[pt_BR]=taskto neste computador (prévia)\n"} {
+		work := t.TempDir()
+		cmd := exec.CommandContext(t.Context(), "bash", "-euo", "pipefail", "-c", fill)
+		cmd.Dir = filepath.Join("..", "..")
+		cmd.Env = append(os.Environ(), "preview="+preview, "work="+work, "packaging=desktop/packaging", "id=ai.taskto.desktop")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if made, err := os.ReadFile(filepath.Join(work, "ai.taskto.desktop.desktop")); err != nil || !strings.Contains(string(made), want) || strings.Contains(string(made), "@") {
+			t.Errorf("preview %q: %s %v", preview, made, err)
+		}
+	}
+}

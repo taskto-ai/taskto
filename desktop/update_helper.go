@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/lockfile"
@@ -40,6 +41,7 @@ type helper struct {
 	platform platform
 	within   time.Duration
 	output   io.Writer
+	unlock   func()
 }
 
 func applyUpdate(data string) error {
@@ -63,7 +65,8 @@ func (h helper) run(app io.Reader, ready func()) error {
 	if err != nil {
 		return err
 	}
-	defer lock.Close()
+	h.unlock = sync.OnceFunc(func() { _ = lock.Close() })
+	defer h.unlock()
 	ready()
 	_, _ = io.Copy(io.Discard, app)
 	j, found := h.folder.load()
@@ -153,7 +156,13 @@ func (h helper) goBack(j journal, reason updateReason) error {
 	} else {
 		h.platform.settled(j, h.folder)
 	}
-	failure = errors.Join(failure, h.enter(&j, phase))
+	if unsaved := h.enter(&j, phase); unsaved != nil {
+		failure = errors.Join(failure, unsaved)
+		h.folder.end()
+	}
+	if h.unlock != nil {
+		h.unlock()
+	}
 	_, err := h.platform.launch(j, h.output)
 	return errors.Join(failure, err)
 }

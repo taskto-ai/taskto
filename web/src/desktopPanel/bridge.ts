@@ -50,6 +50,7 @@ export interface Update {
   state: (typeof UPDATE_STATES)[number]
   reason: (typeof UPDATE_REASONS)[number] | ''
   auto: boolean
+  unread: boolean
   command: string
 }
 
@@ -195,6 +196,7 @@ const update = (value: unknown): Update => {
     state: oneOf(found.state, UPDATE_STATES),
     reason: found.reason === '' ? '' : oneOf(found.reason, UPDATE_REASONS),
     auto: flag(found.auto),
+    unread: flag(found.unread),
     command: text(found.command),
   }
 }

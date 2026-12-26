@@ -420,18 +420,29 @@ same key is never the app's, nor the reverse. The rules are the node's: never an
 major version or protocol by itself (the panel links to the release), nothing expired. A preview may move to any
 release, a development build never updates, and a release without packages of the app is not an error.
 
+**When it fails.** The app looks again after an hour, then after two, four and so on up to a day. A package that
+isn't the file the manifest names, or that isn't an app of that version, is refused after three tries, also across
+restarts, until the person chooses **Check now** or another version is out. No network and a full disk are never a
+reason to refuse a version. A download has no time limit for as long as bytes arrive (6 hours in all): it ends when
+nothing came for a minute.
+
 **When.** The package is downloaded and checked in the background. The app then installs it by itself only while
 the taskto window is closed and the node is quiet. It orders the node to **hold**: the node refuses new work
-of every kind, looks twice for turns, jobs, sign-ins, terminals, browsers and file work, and answers whether
-anything runs. What can't be read, and a node that doesn't answer, count as busy, and a busy node goes on as before.
-**Restart to update** doesn't wait for the window, and asks the question of Quit when something runs. On Windows a background
+of every kind, looks twice for turns, jobs, sign-ins, terminals, browsers and file transfers, and answers whether
+anything runs. A transfer, in a shared folder or a conversation's working folder, counts while a request is open
+and for 30 seconds after the last one, so an update doesn't fall between two chunks. One that pauses for longer can be
+cut: an upload resumes at the bytes the computer holds ([paired-computers.md](paired-computers.md#resumable-uploads)),
+and a read fails and is asked for again. What can't be read, and a node that doesn't answer, count as busy, and a
+busy node goes on as before. While the node is held, the app looks at the window and at the switch once more, and keeps
+the window from opening until it has ended. **Restart to update** doesn't wait for the window, and asks the question of Quit when something runs. On Windows a background
 job uses the node's program, so the update waits for it. A switch in the panel, on at first, turns the daily check
-and the installation by itself off. A hold is not a pause: the person's pause is neither changed nor lost.
+and the installation by itself off. If the settings file can't be read, updates are off and the panel says so. A hold is not a pause: the person's pause is neither changed nor lost.
 
 **How.** The app starts a copy of itself, which outlives it, waits until the app and its node have ended, checks the
 package's hash again and replaces the app. It keeps the earlier version, starts the new one, and waits until
 the panel has drawn itself and, if the node ran before, the node runs again. If that doesn't happen it puts the
 earlier version back and starts it, and that version is not tried again until the person asks.
+If the disk is so full that not even the journal can be written, the earlier version still starts.
 A journal in the app's settings folder (on Windows `%LOCALAPPDATA%\taskto-desktop\updates`) says how far an
 update got, so the next start finishes or undoes one that was cut off. The pairing, the settings and the web
 session are in other folders, which no step touches.
@@ -440,7 +451,7 @@ session are in other folders, which no step touches.
 |---|---|
 | AppImage | the file it was started from, by one rename |
 | Windows | the programs, by the installer without its windows; the next sign-in finishes an update that was cut off |
-| macOS | the whole `taskto.app`, swapped in one step for the one in the disk image, after `codesign` accepted it and found the same identifier, and the same team once there is one |
+| macOS | the whole `taskto.app`, swapped in one step for the one in the disk image. It is unpacked from the image whose hash was just checked, never from an earlier copy, after `codesign` accepted it and found the same identifier, and the same team once there is one |
 | `.deb` | nothing: only an administrator can. The panel shows the commands and links to the release |
 
 The app says so, and replaces nothing, where it can't: started from the disk image, from the temporary place macOS runs a
@@ -453,9 +464,11 @@ downloaded app from, or from a folder the person can't write.
   which then goes back. macOS asks for the microphone again after each update, since an ad hoc signature gives the
   app no lasting identity.
 - On Linux and macOS a power cut during the first start of a version that can't start at all leaves that version in
-  place, and the person installs the app again. The earlier version is in the updates folder.
+  place, and the person installs the app again. The earlier version is the file `previous`
+  in the updates folder on Linux, and on macOS the hidden folder `.taskto-desktop-update` beside the app.
 - CI updates real packages on Linux (AppImage), Windows (x64) and macOS, and back from a broken version. The Windows
   installer for arm64, the `.deb`'s message, a version that hangs and a node with work are covered by unit tests only.
+- An AppImage on a system without FUSE needs `APPIMAGE_EXTRACT_AND_RUN=1` or `--appimage-extract-and-run`; the update keeps that way of starting.
 
 ## Settings → Computers
 
@@ -623,7 +636,12 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A package with another hash or size is never kept or installed | `TestAPackageThatIsNotTheSignedOneIsNeverKept`, `TestADownloadThatDoesNotMatchIsNeverInstalled` |
 | The app never goes back to an older version, and a development build never updates | `TestTheAppNeverGoesBackAndAPreviewTakesTheFirstRelease`, `TestADevelopmentBuildNeverAsks` |
 | A release without the app's packages is quiet | `TestAReleaseWithoutPackagesOfTheAppIsToldApart`, `TestACheckEndsInTheStateItsAnswerMeans` |
-| An update waits for work, and unreadable work is work | `TestAnUpdateWaitsForWorkAndForTheWindow`, `TestUnreadableWorkCountsAsBusy`, `TestABusyOrSilentClientIsNotHeld`, `TestTheAppsHoldIsRefusedWhileAnythingRuns` |
+| An update waits for work, and unreadable work is work | `TestAnUpdateWaitsForWorkAndForTheWindow`, `TestUnreadableWorkCountsAsBusy`, `TestABusyOrSilentClientIsNotHeld`, `TestTheAppsHoldIsRefusedWhileAnythingRuns`, `TestTheAppsHoldWaitsForATransferBetweenItsChunks`, `TestTheNodesFileRoutesHoldAnUpdateBack` |
+| What changes while the node is held stops the update, and the window stays shut | `TestWhatChangedWhileTheNodeWasHeldStopsTheUpdate`, `TestTheWindowStaysShutDuringAnUpdate` |
+| A version that keeps failing is not downloaded for ever, and a full disk refuses none | `TestAVersionThatKeepsFailingIsTakenLessOftenAndThenRefused`, `TestAFullDiskIsNotTheReleasesFault` |
+| Settings that can't be read turn updates off, and are saved whole | `TestSettingsThatCantBeReadTurnUpdatesOff`, `TestSettingsAreSavedWhole` |
+| macOS installs the app of the checked image | `TestTheAppInstalledIsTheOneInTheCheckedImage`, `TestAnImageIsDetachedWhenThePreparationIsCutOff` |
+| With a full disk, or no FUSE, the earlier version still comes back | `TestTheEarlierVersionStartsWhenTheJournalCantBeSaved`, `TestAnUpdateThatCantBeUndoneStillStartsTheApp`, `TestANewVersionThatHangsEndsWithAllItStarted` |
 | A held node starts nothing new | `TestAHeldNodeRefusesNewWorkUntilTheAppResumesIt`, `TestTheServedNodeAnswersTheAppsHold` |
 | A failed or interrupted update returns to the earlier version | `TestAFailedUpdateReturnsToTheEarlierVersion`, `TestAnInterruptedReplacementIsUndone`, `TestWhatTheNextStartDoesWithAnUnfinishedUpdate`, `TestAnAppImageIsReplacedAndABrokenOneIsTakenBack` |
 | A real package updates itself and comes back from a broken version, keeping the pairing and settings | `desktop/packaging/check/update.sh` and `windows.ps1` with `.github/scripts/updatecheck`, on each system in CI |
