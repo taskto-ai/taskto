@@ -48,7 +48,7 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
   logout, a shutdown or a signal never waits for the question.
 - **Stop client**, and **Stop** in This computer, do the same to running work as Quit. Both ask
   first in the same words, with Cancel as the default, and don't ask when nothing runs. Only one question of the
-  tray, Quit's or Stop client's, is open at a time. A restart from the panel asks only about work that ends.
+  tray, Quit's, Stop client's or that of [Restart to update](#updates), is open at a time. A restart from the panel asks only about work that ends.
 - **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
   again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
   opening it again keeps the sign-in.
@@ -458,11 +458,13 @@ and a read fails and is asked for again. What can't be read, and a node that doe
 busy node goes on as before. While the node is held, the app looks at the window and at the switch once more, and keeps
 the window from opening until it has ended. **Restart to update** doesn't wait for the window, and asks the question of Quit when something runs. During a file transfer it says so and asks the person to try again. On Windows a background
 job uses the node's program, so the update waits for it. A switch in the panel, on at first, turns the daily check
-and the installation by itself off. If the settings file can't be read, updates are off and the panel says so. A hold is not a pause: the person's pause is neither changed nor lost.
+and the installation by itself off. If the settings file can't be read, updates are off and the panel says so. A hold is not a pause: the person's pause is neither changed nor lost, and the tray, the panel and the server are told of neither a pause nor a [refusal](#checks-before-work). New work asked for in that moment is answered like during a pause.
+
+A node that [refuses new work for its account](#checks-before-work) can still be held, but it runs only because it was started before: started again, the same check may stop it. So the app doesn't install by itself then, and says why; it does once the check passes again. **Restart to update** works at once, and the new version is not judged by whether that node starts.
 
 **How.** The app starts a copy of itself, which outlives it, waits until the app and its node have ended, checks the
 package's hash again and replaces the app. It keeps the earlier version, starts the new one, and waits until
-the panel has drawn itself and, if the node ran before, the node runs again. If that doesn't happen it puts the
+the panel has drawn itself and, if the node ran before and took new work, the node runs again. If that doesn't happen it puts the
 earlier version back and starts it, and that version is not tried again until the person asks.
 Quitting waits up to 5 seconds for a preparation to clean up, while the node ends. If the disk is so full that not even the journal can be written, the earlier version still starts.
 A journal in the app's settings folder (on Windows `%LOCALAPPDATA%\taskto-desktop\updates`) says how far an
@@ -670,6 +672,9 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | macOS installs the app of the checked image | `TestTheAppInstalledIsTheOneInTheCheckedImage`, `TestAnImageIsDetachedWhenThePreparationIsCutOff` |
 | With a full disk, or no FUSE, the earlier version still comes back | `TestTheEarlierVersionStartsWhenTheJournalCantBeSaved`, `TestAnUpdateThatCantBeUndoneStillStartsTheApp`, `TestANewVersionThatHangsEndsWithAllItStarted` |
 | A held node starts nothing new | `TestAHeldNodeRefusesNewWorkUntilTheAppResumesIt`, `TestTheServedNodeAnswersTheAppsHold` |
+| A hold is told neither as a pause nor as a refusal, and a node that refuses work can be held | `TestANodeThatRefusesWorkForItsAccountIsStillHeldAndSaysBothApart`, `TestAHeldNodeRefusesNewWorkUntilTheAppResumesIt`, `TestTheAppHearsAHoldAndARefusalApart` |
+| An update by itself never restarts a node that refuses work, and a person's restart blames no version for it | `TestAnUpdateByItselfNeverRestartsANodeThatMayNotStartAgain`, `TestAPersonsRestartUpdatesANodeThatRefusesWork`, `TestANewVersionIsHealthyOnceItsPanelAndClientAnswer` |
+| Restart to update, Quit and Stop client open one question between them | `TestRestartQuitAndStopHaveOneQuestionBetweenThem` |
 | A failed or interrupted update returns to the earlier version | `TestAFailedUpdateReturnsToTheEarlierVersion`, `TestAnInterruptedReplacementIsUndone`, `TestWhatTheNextStartDoesWithAnUnfinishedUpdate`, `TestAnAppImageIsReplacedAndABrokenOneIsTakenBack` |
 | A real package updates itself and comes back from a broken version, keeping the pairing and settings | `desktop/packaging/check/update.sh` and `windows.ps1` with `.github/scripts/updatecheck`, on each system in CI |
 | A `.deb` is never touched | `TestADebIsOnlyExplained` |

@@ -310,6 +310,12 @@ func TestANewVersionIsHealthyOnceItsPanelAndClientAnswer(t *testing.T) {
 	if !idle.folder.isHealthy("one") {
 		t.Fatal("a computer whose client did not run is never healthy")
 	}
+	unsafe := &trial{folder: updateFolder(t.TempDir()), journal: journal{ID: "one", ClientRan: true, Refused: true}, answers: func() bool { return false }}
+	unsafe.panelShown()
+	unsafe.beginDone(errClient)
+	if !unsafe.folder.isHealthy("one") {
+		t.Fatal("the version is blamed for an account that the node refused before the update")
+	}
 	var none *trial
 	none.panelShown()
 	none.beginDone(nil)

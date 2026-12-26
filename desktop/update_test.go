@@ -53,6 +53,7 @@ type updaterTest struct {
 	auto     bool
 	window   bool
 	busy     bool
+	unsafe   bool
 	agreed   bool
 	why      updateReason
 	prepared error
@@ -69,8 +70,9 @@ func newUpdaterTest(t *testing.T, running, offered string) *updaterTest {
 	f := &updaterTest{from: &fakeSource{rel: releaseOf(offered)}, auto: true}
 	f.updater = &updater{
 		version: running, place: place{kind: update.AppImage, target: "/a/taskto.AppImage"}, source: f.from, folder: updateFolder(filepath.Join(t.TempDir(), "updates")),
-		auto:  func() bool { return f.auto },
-		facts: func() (bool, bool, bool) { return true, true, f.window },
+		auto:    func() bool { return f.auto },
+		facts:   func() (bool, bool, bool) { return true, true, f.window },
+		refuses: func() bool { return f.unsafe },
 		quiet: func() (func(), bool) {
 			if f.busy {
 				return nil, false
@@ -203,6 +205,32 @@ func TestAnUpdateWaitsForWorkAndForTheWindow(t *testing.T) {
 	j := f.handed[0]
 	if j.Phase != phasePrepared || j.From != "v1.0.0" || j.To != "v1.1.0" || !j.ClientRan || !j.Hidden || j.Window || j.SHA256 != f.from.rel.File.SHA256 {
 		t.Errorf("%+v", j)
+	}
+}
+
+func TestAnUpdateByItselfNeverRestartsANodeThatMayNotStartAgain(t *testing.T) {
+	f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+	f.check(t.Context(), false)
+	f.late = func() { f.unsafe = true }
+	f.installWhenIdle()
+	f.wants(t, updateWaiting, "v1.1.0", reasonRefuses)
+	if len(f.handed)+f.quits != 0 || f.released != 1 {
+		t.Fatalf("handed %d, quit %d, released %d", len(f.handed), f.quits, f.released)
+	}
+	f.late, f.unsafe = nil, false
+	f.installWhenIdle()
+	if len(f.handed) != 1 || f.handed[0].Refused {
+		t.Fatalf("once the account is ordinary again: %+v", f.handed)
+	}
+}
+
+func TestAPersonsRestartUpdatesANodeThatRefusesWork(t *testing.T) {
+	f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+	f.unsafe = true
+	f.check(t.Context(), false)
+	f.installNow()
+	if len(f.handed) != 1 || f.quits != 1 || !f.handed[0].ClientRan || !f.handed[0].Refused {
+		t.Fatalf("handed %+v, quit %d", f.handed, f.quits)
 	}
 }
 

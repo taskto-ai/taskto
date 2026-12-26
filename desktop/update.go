@@ -53,6 +53,7 @@ type updater struct {
 
 	auto    func() bool
 	facts   func() (clientRan, hidden, window bool)
+	refuses func() bool
 	quiet   func() (release func(), idle bool)
 	shut    func(evenOpen bool) (open func(), shut bool)
 	agrees  func() (bool, updateReason)
@@ -343,6 +344,7 @@ func (u *updater) changing() bool {
 func (u *updater) journal(rel update.Release) journal {
 	j := journal{ID: newUpdateID(), Phase: phasePrepared, Kind: u.place.kind, Target: u.place.target, From: u.version, To: rel.Version, SHA256: rel.File.SHA256}
 	j.ClientRan, j.Hidden, j.Window = u.facts()
+	j.Refused = u.refuses()
 	return j
 }
 
@@ -366,6 +368,11 @@ func (u *updater) installWhenIdle() {
 	release, idle := u.quiet()
 	if !idle {
 		u.say(updateWaiting, rel.Version, reasonWork)
+		return
+	}
+	if u.refuses() {
+		release()
+		u.say(updateWaiting, rel.Version, reasonRefuses)
 		return
 	}
 	open, shut := u.shut(false)

@@ -347,6 +347,7 @@
         "transfer": "A nova versão está pronta, mas arquivos estão sendo copiados de ou para este computador, ou algo acabou de começar. Tente de novo em meio minuto.",
         "jobs": "A nova versão está pronta, mas uma tarefa em segundo plano está usando os arquivos do app. Espere ela terminar ou pare-a no taskto.ai.",
         "window": "A nova versão está pronta. Ela espera você fechar a janela do taskto.ai.",
+        "refuses_work": "A nova versão está pronta. Este computador recusa trabalho novo por causa da conta e, depois de reiniciar, a conexão pode não iniciar até que isso seja corrigido. A nova versão espera até que trabalho novo volte a ser aceito, ou até você reiniciar para atualizar.",
         "install_failed": "Não foi possível instalar a nova versão. A anterior continua aqui. Depois de três tentativas, o app só tenta esta versão de novo se você escolher Verificar agora.",
         "files_busy": "Os arquivos do app estavam em uso, então nada foi substituído. Encerre o que ainda roda de um início anterior e verifique de novo.",
         "not_healthy": "A nova versão não iniciou como deveria, então o app voltou para a anterior. Ela só é tentada de novo se você escolher Verificar agora.",

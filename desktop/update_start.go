@@ -103,7 +103,9 @@ type trial struct {
 
 func (t *trial) panelShown() { t.see(func() { t.panel = true }) }
 
-func (t *trial) beginDone(err error) { t.see(func() { t.begun = err == nil || !t.journal.ClientRan }) }
+func (t *trial) beginDone(err error) {
+	t.see(func() { t.begun = err == nil || !t.journal.needsClient() })
+}
 
 func (t *trial) see(note func()) {
 	if t == nil {
@@ -112,7 +114,7 @@ func (t *trial) see(note func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	note()
-	t.judge(!t.journal.ClientRan || t.answers())
+	t.judge(!t.journal.needsClient() || t.answers())
 }
 
 func (t *trial) judge(client bool) {

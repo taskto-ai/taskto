@@ -32,11 +32,14 @@ type journal struct {
 	To        string         `json:"to"`
 	SHA256    string         `json:"sha256"`
 	ClientRan bool           `json:"client_ran"`
+	Refused   bool           `json:"refused"`
 	Hidden    bool           `json:"hidden"`
 	Window    bool           `json:"window"`
 	Starts    int            `json:"starts"`
 	Reason    updateReason   `json:"reason"`
 }
+
+func (j journal) needsClient() bool { return j.ClientRan && !j.Refused }
 
 type refusedUpdate struct {
 	Version string       `json:"version"`

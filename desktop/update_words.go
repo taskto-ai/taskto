@@ -31,6 +31,7 @@ const (
 	reasonTransfer     updateReason = "transfer"
 	reasonJobs         updateReason = "jobs"
 	reasonWindow       updateReason = "window"
+	reasonRefuses      updateReason = "refuses_work"
 	reasonInstall      updateReason = "install_failed"
 	reasonFilesBusy    updateReason = "files_busy"
 	reasonNotHealthy   updateReason = "not_healthy"
@@ -40,7 +41,7 @@ const (
 
 var updateReasons = []updateReason{
 	reasonUnreachable, reasonSignature, reasonManifest, reasonExpired, reasonMajor, reasonProtocol, reasonDownload, reasonDisk, reasonPackage,
-	reasonTranslocated, reasonDiskImage, reasonNotWritable, reasonDeb, reasonTool, reasonWork, reasonTransfer, reasonJobs, reasonWindow, reasonInstall, reasonFilesBusy,
+	reasonTranslocated, reasonDiskImage, reasonNotWritable, reasonDeb, reasonTool, reasonWork, reasonTransfer, reasonJobs, reasonWindow, reasonRefuses, reasonInstall, reasonFilesBusy,
 	reasonNotHealthy, reasonInterrupted, reasonRestore,
 }
 

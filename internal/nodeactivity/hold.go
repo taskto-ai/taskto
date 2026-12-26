@@ -10,6 +10,7 @@ const (
 
 type Holding struct {
 	paused, unsafe func() bool
+	held           func() bool
 	why            func() Refusal
 }
 
@@ -22,12 +23,20 @@ func (h Holding) Now() Hold {
 	if h.AccountUnsafe() {
 		return UnsafeAccount
 	}
+	if h.held != nil && h.held() {
+		return Paused
+	}
 	return Free
 }
 
 func (h Holding) Paused() bool { return h.paused != nil && h.paused() }
 
 func (h Holding) AccountUnsafe() bool { return h.unsafe != nil && h.unsafe() }
+
+func (h Holding) OrWhile(held func() bool) Holding {
+	h.held = held
+	return h
+}
 
 func (h Holding) Because(why func() Refusal) Holding {
 	h.why = why

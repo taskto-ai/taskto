@@ -64,8 +64,7 @@ type workCheck struct {
 }
 
 func WorkSwitch(state *NodeState) nodeactivity.Holding {
-	paused := PauseSwitch(state)
-	return nodeactivity.NewHolding(func() bool { return state.work.held.Load() || paused() }, state.work.refuses).Because(state.work.why)
+	return nodeactivity.NewHolding(PauseSwitch(state), state.work.refuses).Because(state.work.why).OrWhile(state.work.held.Load)
 }
 
 func (g *workGuard) refuses() bool {

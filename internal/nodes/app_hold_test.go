@@ -83,6 +83,9 @@ func TestAHeldNodeRefusesNewWorkUntilTheAppResumesIt(t *testing.T) {
 	if hold.Now() != nodeactivity.Paused || quiesced != 1 {
 		t.Fatalf("new work is %q, quiesced %d times", hold.Now(), quiesced)
 	}
+	if hold.Paused() || hold.Refusal() != nodeactivity.RefusesNothing {
+		t.Fatalf("the hold is told as the person's pause (%v) or as a refusal (%q)", hold.Paused(), hold.Refusal())
+	}
 	if paused, err := NodePaused(state); paused || err != nil {
 		t.Fatalf("the hold was saved as the person's pause: %v, %v", paused, err)
 	}
@@ -138,6 +141,44 @@ func TestTheServedNodeAnswersTheAppsHold(t *testing.T) {
 				}
 				break
 			}
+		}
+		_ = writer.Close()
+		<-ctx.Done()
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestANodeThatRefusesWorkForItsAccountIsStillHeldAndSaysBothApart(t *testing.T) {
+	state := scratchNodeState(t)
+	state.work.use(func() error { return errNodeActsAsRoot }, func(string) {})
+	reader, writer := io.Pipe()
+	out, in := io.Pipe()
+	defer out.Close()
+	hold := WorkSwitch(state)
+	err := serveForApp(userHost{state: state}, NodeOptions{Hold: hold}, AppPipes{In: reader, Out: in}, func() {}, func(ctx context.Context, opts NodeOptions, _ userHost) error {
+		opts.Idle.Set(func() (func(), bool) { return func() {}, true })
+		lines := bufio.NewScanner(out)
+		for _, want := range []string{"taskto-refuses-work passwordless", `taskto-activity {"paused":false,"running":[]}`} {
+			if !lines.Scan() || lines.Text() != want {
+				t.Fatalf("the node said %q, want %q", lines.Text(), want)
+			}
+		}
+		go func() { _, _ = io.WriteString(writer, "hold 1\n") }()
+		if !lines.Scan() || lines.Text() != "taskto-held 1 yes" {
+			t.Fatalf("the hold is answered with %q", lines.Text())
+		}
+		if !state.work.held.Load() || hold.Now() != nodeactivity.UnsafeAccount || hold.Paused() {
+			t.Errorf("held %v, new work is %q, paused %v", state.work.held.Load(), hold.Now(), hold.Paused())
+		}
+		state.work.use(func() error { return nil }, func(string) {})
+		if !lines.Scan() || lines.Text() != "taskto-refuses-work nothing" {
+			t.Fatalf("an ordinary account while held is told as %q", lines.Text())
+		}
+		if hold.Now() != nodeactivity.Paused {
+			t.Errorf("the held node takes new work: %q", hold.Now())
 		}
 		_ = writer.Close()
 		<-ctx.Done()

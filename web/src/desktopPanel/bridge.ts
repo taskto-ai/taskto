@@ -39,6 +39,7 @@ export const UPDATE_REASONS = [
   'transfer',
   'jobs',
   'window',
+  'refuses_work',
   'install_failed',
   'files_busy',
   'not_healthy',

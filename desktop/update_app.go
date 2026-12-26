@@ -31,6 +31,7 @@ func (d *desktop) prepareUpdates(data string, at place, outcome refusedUpdate) (
 		state, _ := d.client.snapshot()
 		return state == clientRunning, !d.local.IsVisible(), d.taskto.isOpen()
 	}
+	u.refuses = func() bool { return d.client.refuses() != nodeactivity.RefusesNothing }
 	u.quiet, u.shut, u.prepare, u.handOff = d.panel.quiet, d.taskto.keepShut, prepareUpdate, over.start
 	u.agrees = func() (bool, updateReason) { return agreesToUpdate(d.client.doing(), d.quit.agreed) }
 	u.quit = func() {
