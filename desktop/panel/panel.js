@@ -31,6 +31,13 @@ const NAME = {
   sign_in: 'signing in',
 }
 
+const SERVICE = {
+  user: 'taskto already runs on this computer as a service, so the app starts no client of its own. Moving removes the service and keeps the pairing, the shared folders and the sign-ins.',
+  stopped:
+    'taskto is installed on this computer as a service, but the service does not seem to run, so nothing may run here now. This is also how a move that was cut off looks. Finish the move: it removes the service and keeps the pairing, the shared folders and the sign-ins.',
+  protected:
+    'This computer has the protected install, which only an administrator changes. The app starts no client of its own.',
+}
 const PROBLEM = {
   paired: 'This computer is paired. Unpair it before choosing another server',
   offer_changed: 'This offer has changed. Open the link again',
@@ -43,6 +50,12 @@ const PROBLEM = {
   client_failed: 'The client did not start or did not answer',
   not_saved: 'The server address could not be saved',
   window_failed: 'The taskto window did not open',
+  service_user: 'taskto already runs here as a service. Move it to this app first.',
+  service_stopped:
+    'A service is installed here, but it does not seem to run, and the app started no client beside it. Finish the move to this app.',
+  service_protected: 'This computer has the protected install. The app does not change it.',
+  service_unknown: 'What the taskto program says of the service could not be read. Update the app.',
+  work_running: 'Work is running on this computer. Wait for it, or stop it in taskto, then move again.',
 }
 
 let offer = 0
@@ -138,6 +151,14 @@ const terminal = async () => {
   $('terminal').checked = (await call('Terminal')).on
 }
 
+const service = async () => {
+  const { state, active } = await call('Service')
+  $('service').hidden = state === 'none'
+  $('service-text').textContent = SERVICE[state === 'user' && !active ? 'stopped' : state] ?? ''
+  $('move').hidden = state !== 'user'
+  $('move').textContent = active ? 'Move to this app' : 'Finish moving to this app'
+}
+
 const showPhrase = ({ phrase }) => {
   $('phrase').textContent = `Confirm this computer in Settings → Computers when it shows: ${phrase}`
   $('phrase').hidden = false
@@ -148,6 +169,15 @@ $('start').onclick = act(() => call('Start'))
 $('stop').onclick = act(() => call('Stop'))
 $('pause').onclick = act(() => call('SetPaused', !paused))
 $('accept').onclick = act(async () => showPhrase(await call('AcceptPairing', offer)))
+$('move').onclick = act(async () => {
+  $('move').disabled = true
+  try {
+    await call('MoveFromService')
+  } finally {
+    $('move').disabled = false
+    await service()
+  }
+})
 $('dismiss').onclick = act(() => call('DismissPairing', offer))
 $('server-form').onsubmit = act(async () => {
   await call('SetServer', $('server').value)
@@ -178,6 +208,7 @@ $('check').onclick = act(async () => {
 })
 
 await act(async () => {
+  await service()
   await folders()
   await terminal()
 })()

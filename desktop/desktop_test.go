@@ -41,6 +41,9 @@ func fake(mode string, args []string) int {
 		defer file.Close()
 		fmt.Fprintln(file, text)
 	}
+	if len(args) > 2 && args[1] == "service" {
+		return fakeServiceCommand(args[2], note)
+	}
 	if mode == "client" && args[1] != "serve" {
 		note(strings.Join(args, " "))
 		if args[1] == "pair" {

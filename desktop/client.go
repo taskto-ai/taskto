@@ -136,14 +136,6 @@ func (c *localClient) start() error {
 	return nil
 }
 
-func (c *localClient) fail(reason error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.child == nil {
-		c.state, c.problem = clientFailed, reason.Error()
-	}
-}
-
 func (c *localClient) settle(ended *child) {
 	c.mu.Lock()
 	if c.child != ended {

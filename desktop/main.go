@@ -113,10 +113,9 @@ func run(program, data string, open bool, args []string) error {
 	d.buildTray()
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) { d.launched([]string{e.Context().URL()}) })
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		if paired(stateDir) {
-			_ = d.client.start()
-		}
 		d.launched(args)
+		go orShow(d.panel.begin, d.showPanel)
+		go d.panel.followService(following, serviceEvery)
 		go d.followTray(following)
 		if open {
 			_ = d.panel.OpenTaskto()
@@ -151,6 +150,12 @@ func askInMenu(menu *application.Menu, label string, quit func()) {
 func (d *desktop) askToQuit(running int) bool {
 	w := d.tray.words
 	return askPerson(w.say("quit_title"), w.quitQuestion(running), w.say("quit"), w.say("cancel"))
+}
+
+func orShow(work func() error, show func()) {
+	if work() != nil {
+		show()
+	}
 }
 
 func (d *desktop) togglePause() {

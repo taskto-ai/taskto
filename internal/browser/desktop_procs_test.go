@@ -1597,3 +1597,24 @@ func TestCleanDoesNotNeedTheDownloadFolders(t *testing.T) {
 		t.Error("the testing profile was kept")
 	}
 }
+
+func TestABrowserIsLiveOnlyWhileItsRecordedProcessRuns(t *testing.T) {
+	h, _ := procHost(t)
+	want := func(what string, kinds ...Kind) {
+		t.Helper()
+		if live, err := Live(h.State); err != nil || !slices.Equal(live, kinds) {
+			t.Fatalf("%s: %v %v", what, live, err)
+		}
+	}
+	want("nothing ran")
+	run := spawnEarlierRun(t, false)
+	putRecord(t, h, Testing, recordOf(t, h, Testing, run.leader))
+	want("one runs", Testing)
+	if err := syscall.Kill(-run.leader, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	if !waitDead(t, run.leader) || !waitDead(t, run.helper) {
+		t.Fatal("the browser stayed")
+	}
+	want("it ended")
+}

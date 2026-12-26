@@ -78,15 +78,15 @@ func (t *tray) show(look trayLook) {
 
 func (d *desktop) buildTray() {
 	w, menu := d.tray.words, d.app.NewMenu()
-	look := w.look(d.facts(), true)
+	look := w.lookBeside(d.facts(), d.panel.beside(), true)
 	d.tray.line = menu.Add(look.line).SetEnabled(false)
 	menu.AddSeparator()
 	menu.Add(w.say("open_taskto")).OnClick(func(*application.Context) { go func() { _ = d.panel.OpenTaskto() }() })
 	menu.Add(w.say("this_computer")).OnClick(func(*application.Context) { d.showPanel() })
 	menu.AddSeparator()
-	d.tray.start = menu.Add(w.say("start_client")).SetEnabled(look.canStart).OnClick(func(*application.Context) { go func() { _ = d.client.start() }() })
+	d.tray.start = menu.Add(w.say("start_client")).SetEnabled(look.canStart).OnClick(func(*application.Context) { go orShow(d.panel.Start, d.showPanel) })
 	d.tray.pause = menu.Add(look.pause).SetEnabled(look.canPause).OnClick(func(*application.Context) { go d.togglePause() })
-	d.tray.stop = menu.Add(w.say("stop_client")).SetEnabled(look.canStop).OnClick(func(*application.Context) { go d.client.stop() })
+	d.tray.stop = menu.Add(w.say("stop_client")).SetEnabled(look.canStop).OnClick(func(*application.Context) { go d.panel.Stop() })
 	menu.AddSeparator()
 	menu.Add(w.say("quit")).OnClick(func(*application.Context) { go d.quit.request() })
 	d.tray.icon = d.app.SystemTray.New()
@@ -105,7 +105,7 @@ func (d *desktop) followTray(ctx context.Context) {
 	var lost trayLoss
 	d.tray.follow(ctx, trayEvery, func() {
 		shown := trayShown()
-		look := d.tray.words.look(d.facts(), shown)
+		look := d.tray.words.lookBeside(d.facts(), d.panel.beside(), shown)
 		application.InvokeAsync(func() {
 			if ctx.Err() == nil {
 				d.tray.show(look)

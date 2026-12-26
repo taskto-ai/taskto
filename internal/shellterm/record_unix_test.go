@@ -51,9 +51,18 @@ func TestATerminalIsOnRecordOnlyWhileItRuns(t *testing.T) {
 	if len(kept) != 1 || kept[0].Shell <= 1 || kept[0].ShellStart == "" || kept[0].Helper <= 1 || kept[0].HelperStart == "" {
 		t.Fatalf("the records are %+v", kept)
 	}
+	stale := kept[0]
+	stale.ShellStart = "another"
+	writeRecord(t, records, stale)
+	if live, err := Live(records); live != 1 || err != nil {
+		t.Fatalf("%d live terminals of one open and one whose number another program has: %v", live, err)
+	}
 	term.End(Closed)
-	if left, _ := os.ReadDir(records); len(left) != 0 {
-		t.Fatalf("an ended terminal left %d records", len(left))
+	if live, err := Live(records); live != 0 || err != nil {
+		t.Fatalf("%d live terminals after the end: %v", live, err)
+	}
+	if left := recordsIn(t, records); len(left) != 1 || left[0].ShellStart != stale.ShellStart {
+		t.Fatalf("an ended terminal left its record: %+v", left)
 	}
 }
 
