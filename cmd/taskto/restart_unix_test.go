@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -19,6 +21,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/config"
 )
 
 type lockedLog struct {
@@ -181,5 +185,46 @@ func TestARestartAskedOnTheScreenStartsTheSameProcessAgainWithTheSavedSettings(t
 		}
 	case <-time.After(loadWait):
 		t.Fatal("the restarted server doesn't stop on SIGTERM")
+	}
+}
+
+func TestAStopAskedDuringTheRestartIsKept(t *testing.T) {
+	_, release := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	asked := make(chan os.Signal, 1)
+	signal.Notify(asked, syscall.SIGTERM)
+	spare := make(chan os.Signal, 1)
+	signal.Notify(spare, syscall.SIGTERM)
+	defer signal.Stop(spare)
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	<-spare
+	if !askedToStop(release, asked) {
+		t.Fatal("the stop was forgotten")
+	}
+	if askedToStop(func() {}, make(chan os.Signal, 1)) {
+		t.Fatal("a stop nobody asked for")
+	}
+}
+
+func TestARestartChecksTheProvidersFileAsAStartDoes(t *testing.T) {
+	dir := t.TempDir()
+	entry, file := filepath.Join(dir, "index.js"), filepath.Join(dir, "providers.json")
+	if err := os.WriteFile(entry, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{AgentNode: os.Args[0], AgentEntry: entry, AgentProviders: file}
+	for text, ok := range map[string]bool{
+		`{}`:                               false,
+		`{"providers": [1]}`:               false,
+		`{"providers": [{"id": "cli-x"}]}`: false,
+		`{"providers": [{"id": "house", "kind": "script"}]}`: true,
+	} {
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := agentFiles(cfg); (err == nil) != ok {
+			t.Errorf("%s: %v", text, err)
+		}
 	}
 }

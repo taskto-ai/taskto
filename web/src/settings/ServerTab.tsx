@@ -98,13 +98,14 @@ export function ServerTab({
     setWatching(chosenNotReady(item))
     if (item?.pending_restart && waitsForRestart(answer.restart)) setAsking(true)
   }
-  const reread = async (ask: boolean) => {
+  const reread = async () => {
     const mine = sameLogin()
-    const answer = await loadSettings(workspace).catch(() => null)
-    if (!mine() || answer === null || answer === 'forbidden') return
     generation.current += 1
+    const asked = generation.current
+    const answer = await loadSettings(workspace).catch(() => null)
+    if (!mine() || asked !== generation.current || answer === null || answer === 'forbidden') return
     setSaved((was) => ({ workspace, list: answer, count: was?.count ?? 0 }))
-    if (ask && waitsForRestart(answer.restart)) setAsking(true)
+    if (waitsForRestart(answer.restart)) setAsking(true)
   }
   const only = groups.length === 1 ? groups[0] : undefined
   const publicURL = list?.find((s) => s.name === 'public_url')
@@ -130,7 +131,6 @@ export function ServerTab({
         locked={saving}
         onAsk={() => setAsking(true)}
         onClose={() => setAsking(false)}
-        onMoved={() => void reread(false)}
       />
       <Alert error={settings.error} />
       {settings.data === undefined && !settings.error && <Loading lines={6} />}
@@ -200,7 +200,7 @@ export function ServerTab({
                   saves={fresh?.count ?? 0}
                   locked={saving}
                   onBusy={setSaving}
-                  onChanged={() => void reread(true)}
+                  onChanged={() => void reread()}
                   publicURLPending={Boolean(publicURL?.value && publicURL.pending_restart)}
                 />
               )}

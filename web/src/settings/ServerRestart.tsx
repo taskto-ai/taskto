@@ -15,8 +15,11 @@ import { labelOf } from './ServerImpact'
 const POLL_MS = 1000
 const REPLY_MS = 5000
 const SLOW_MS = 120_000
+const UNSURE_ANSWERS = 5
 
 export type RestartStatus = NonNullable<ServerSettings['restart']>
+
+const PROVIDERS = 'sso_providers'
 
 type Phase = 'stopping' | 'starting' | 'back' | 'left'
 
@@ -24,6 +27,8 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 export const waitsForRestart = (status: RestartStatus | undefined): status is RestartStatus =>
   status !== undefined && (status.pending.length > 0 || status.providers_pending)
+
+const outcomeUnknown = (e: unknown) => !(e instanceof ApiError) || e.status >= 502 || e.params?.reason === 'already'
 
 const refusedForGood = (e: unknown) => e instanceof ApiError && (e.status === 401 || e.status === 403)
 
@@ -34,7 +39,6 @@ export function ServerRestart({
   locked,
   onAsk,
   onClose,
-  onMoved,
   reload = () => window.location.reload(),
 }: {
   workspace: number
@@ -43,31 +47,38 @@ export function ServerRestart({
   locked: boolean
   onAsk: () => void
   onClose: () => void
-  onMoved: () => void
   reload?: () => void
 }) {
   const t = useT()
   const format = useFormat()
   const mounted = useMounted()
   const sending = useRef(false)
+  const confirmed = useRef<string[]>([])
   const reloadPage = useRef(reload)
   reloadPage.current = reload
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [run, setRun] = useState<{ instance: string; phase: Phase; slow: boolean; left?: RestartStatus } | null>(null)
+  const [run, setRun] = useState<{
+    instance: string
+    phase: Phase
+    slow: boolean
+    unsure?: boolean
+    left?: string[]
+  } | null>(null)
 
-  const namesOf = (s: RestartStatus) => [
-    ...s.pending.map((name) => labelOf(t, name)),
-    ...(s.providers_pending ? [t('settings.server.providers.title')] : []),
-  ]
+  const label = (name: string) => (name === PROVIDERS ? t('settings.server.providers.title') : labelOf(t, name))
+  const namesOf = (s: RestartStatus) =>
+    [...s.pending, ...(s.providers_pending ? [PROVIDERS] : [])].map((name) => label(name))
 
   const instance = run?.instance
+  const unsure = run?.unsure === true
   const waiting = run?.phase === 'stopping' || run?.phase === 'starting'
   useEffect(() => {
     if (!instance || !waiting) return
     let live = true
     const mine = sameLogin()
     const began = Date.now()
+    let same = 0
     const watch = async () => {
       while (live && mine()) {
         await pause(POLL_MS)
@@ -84,8 +95,15 @@ export function ServerRestart({
         if (!live || !mine()) return
         if (answer && answer.restart?.instance !== instance) {
           const now = answer.restart
-          const left = waitsForRestart(now)
-          setRun((r) => r && { ...r, phase: left ? 'left' : 'back', left: left ? now : undefined })
+          const ignored = answer.settings.filter((s) => s.saved_ignored && confirmed.current.includes(s.name))
+          const left = [...new Set([...(now?.pending ?? []), ...ignored.map((s) => s.name)])]
+          const names = [...left, ...(now?.providers_pending ? [PROVIDERS] : [])]
+          setRun((r) => r && { ...r, phase: names.length > 0 ? 'left' : 'back', left: names })
+          return
+        }
+        if (answer) same += 1
+        if (unsure && same >= UNSURE_ANSWERS) {
+          setRun(null)
           return
         }
         const slow = Date.now() - began > SLOW_MS
@@ -96,11 +114,12 @@ export function ServerRestart({
     return () => {
       live = false
     }
-  }, [instance, waiting, workspace])
+  }, [instance, waiting, unsure, workspace])
 
   const restart = async () => {
     if (!status || sending.current) return
     sending.current = true
+    confirmed.current = status.pending
     setBusy(true)
     setError('')
     const mine = sameLogin()
@@ -115,7 +134,7 @@ export function ServerRestart({
     } catch (e) {
       if (!mine() || !mounted.current) return
       setError(refusalText(e))
-      if (e instanceof ApiError && e.params?.reason === 'already') onMoved()
+      if (outcomeUnknown(e)) setRun({ instance: status.instance, phase: 'stopping', slow: false, unsure: true })
     } finally {
       sending.current = false
       if (mounted.current) setBusy(false)
@@ -139,7 +158,7 @@ export function ServerRestart({
       )}
       {status && (
         <ConfirmDialog
-          open={asking}
+          open={asking && !run}
           title={t('settings.server.restarting.title')}
           confirmLabel={t('settings.server.restarting.button')}
           cancelLabel={t('settings.server.restarting.later')}
@@ -189,7 +208,9 @@ export function ServerRestart({
               </p>
             )}
             {run.phase === 'back' && <p>{t('settings.server.restarting.back')}</p>}
-            {run.left && <p>{t('settings.server.restarting.left', { names: format.list(namesOf(run.left)) })}</p>}
+            {run.phase === 'left' && (
+              <p>{t('settings.server.restarting.left', { names: format.list((run.left ?? []).map(label)) })}</p>
+            )}
           </div>
         </Dialog>
       )}

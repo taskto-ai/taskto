@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"os/signal"
 	"strings"
 	"sync/atomic"
 
@@ -139,6 +140,17 @@ func anyPort(addr string) bool {
 func (r *restarter) Restart() {
 	r.asked.Store(true)
 	r.stop()
+}
+
+func askedToStop(release context.CancelFunc, asked chan os.Signal) bool {
+	release()
+	signal.Stop(asked)
+	select {
+	case <-asked:
+		return true
+	default:
+		return false
+	}
 }
 
 func (r *restarter) startAgain() error {

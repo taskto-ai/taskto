@@ -53,13 +53,25 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		apierr.Internal(w)
 		return
 	}
-	s.writeList(w, r, list)
+	if list.Restart, err = s.restartStatus(r.Context(), list); err != nil {
+		slog.ErrorContext(r.Context(), "server settings: reading what waits for a restart", "err", err)
+		apierr.Internal(w)
+		return
+	}
+	sendList(w, list)
+}
+
+func sendList(w http.ResponseWriter, list List) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(list)
 }
 
 func (s *Service) writeList(w http.ResponseWriter, r *http.Request, list List) {
-	list.Restart = s.restartStatus(r.Context(), list)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(list)
+	var err error
+	if list.Restart, err = s.restartStatus(r.Context(), list); err != nil {
+		slog.ErrorContext(r.Context(), "server settings: reading what waits for a restart", "err", err)
+	}
+	sendList(w, list)
 }
 
 var errBadBody = errors.New("the request body isn't valid")

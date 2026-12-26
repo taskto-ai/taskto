@@ -25,7 +25,7 @@ scenario(
     await ask.getByRole('button', { name: 'Restart now' }).click()
     await page.getByRole('dialog', { name: 'Restarting the server' }).waitFor()
     const done = page.getByRole('dialog', { name: 'The server is back' })
-    await done.getByText('Your saved changes are in use.').waitFor({ timeout: 60_000 })
+    await done.getByText('It is using the settings saved on these pages.').waitFor({ timeout: 60_000 })
     await done.getByRole('button', { name: 'Continue' }).click()
 
     await page.getByRole('button', { name: 'Edit Paired computers' }).waitFor()

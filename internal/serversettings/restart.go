@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"maps"
 	"net/http"
 
@@ -56,9 +55,9 @@ func (s *Service) EnableRestart(r Restarter) { s.restart = r }
 
 func (s *Service) SetRunningTurns(count func() int) { s.runningTurns = count }
 
-func (s *Service) restartStatus(ctx context.Context, list List) *RestartStatus {
+func (s *Service) restartStatus(ctx context.Context, list List) (*RestartStatus, error) {
 	if s.restart == nil {
-		return nil
+		return nil, nil
 	}
 	out := &RestartStatus{Instance: s.instance, Pending: []string{}}
 	for _, item := range list.Settings {
@@ -68,13 +67,13 @@ func (s *Service) restartStatus(ctx context.Context, list List) *RestartStatus {
 	}
 	waiting, err := s.providersPending(ctx)
 	if err != nil {
-		slog.ErrorContext(ctx, "server settings: reading whether the sign-in providers wait for a restart", "err", err)
+		return nil, err
 	}
 	out.ProvidersPending = waiting
 	if s.runningTurns != nil {
 		out.RunningTurns = s.runningTurns()
 	}
-	return out
+	return out, nil
 }
 
 func (s *Service) providersPending(ctx context.Context) (bool, error) {

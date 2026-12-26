@@ -42,8 +42,13 @@ func agentPrograms(cfg config.Config) (node, entry string, err error) {
 }
 
 func agentFiles(cfg config.Config) error {
-	_, _, err := agentPrograms(cfg)
-	return err
+	if _, _, err := agentPrograms(cfg); err != nil {
+		return err
+	}
+	if cfg.AgentProviders == "" {
+		return nil
+	}
+	return providers.CheckOperatorFile(cfg.AgentProviders)
 }
 
 func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, tools http.Handler, cli []providers.CLIProvider, dropEnv []string) (agentRuntime, error) {

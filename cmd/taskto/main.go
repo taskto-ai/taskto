@@ -128,16 +128,17 @@ func main() {
 	defer stop()
 	ctx, cancel := context.WithCancel(signals)
 	defer cancel()
+	stopAsked := make(chan os.Signal, 1)
+	signal.Notify(stopAsked, os.Interrupt, syscall.SIGTERM)
 	var again *restarter
 	if canRestart {
 		again = newRestarter(os.Args, environ, cancel)
 	}
 	err = serve(ctx, cfg, nil, again)
-	if again != nil && again.asked.Load() && signals.Err() == nil {
+	if again != nil && again.asked.Load() && !askedToStop(stop, stopAsked) {
 		if err != nil {
 			slog.Error("taskto stopped uncleanly before it starts again", "err", err)
 		}
-		stop()
 		err = again.startAgain()
 	}
 	if err != nil {

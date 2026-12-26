@@ -37,7 +37,9 @@ After you save, the page tells you one of two things:
 - **taskto.ai is unavailable to everyone**, usually for less than a minute. It can take longer when a
   lot is running, because the server finishes what it can before it stops.
 - **Nobody is signed out**, and saved work is kept.
-- **Agents that are writing a reply pause** and continue after the restart. The page says how many there are.
+- **Agents that are writing a reply pause**, and normally continue after the restart. The page says how many
+  there are. Now and then a coding agent can't pick up where it was; the conversation then says so and
+  you send the message again.
 
 Keep the page open. It says "The server is back" only once the restarted server answers, and it names
 any change that still waits.
@@ -66,13 +68,16 @@ Some values are chosen where the server is started, usually in a file named `.en
 those as **Set on the host** and has no Edit button for them, because the host always wins. The
 setting's **Details** name the exact line.
 
-To manage such a setting from the page instead, with Docker Compose:
+Most of them can be managed from the page instead. If Details only says to change the setting where the
+server is started, it [stays on the host](#what-stays-on-the-host) and these steps don't apply to it.
+With Docker Compose:
 
 1. On the machine that runs taskto.ai, open the folder with `compose.yaml`.
 2. Open `.env` in a text editor and delete the line with that name, for example
    `TASKTO_PAIRED_COMPUTERS=true`.
 3. Run `docker compose up -d taskto`.
-4. Reload the page. The setting now has an **Edit** button. It is back at its default, so choose your value.
+4. Reload the page. The setting now has an **Edit** button. It has the value last saved on the
+   page, if there was one, or its default. Check that it is what you want.
 
 ## Turn on common features
 

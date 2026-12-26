@@ -59,7 +59,6 @@ const show = (reload: () => void, over = {}) =>
       locked={false}
       onAsk={() => {}}
       onClose={() => {}}
-      onMoved={() => {}}
       reload={reload}
     />,
   )
@@ -98,7 +97,9 @@ test('the server is back only when another process answers, whatever fails in be
   })
   const reload = vi.fn()
   show(reload, { running_turns: 2 })
-  screen.getByText('2 agent replies are being written. They pause and continue after the restart.')
+  screen.getByText(
+    '2 agent replies are being written. They pause and normally continue after the restart. A coding agent may ask for the message again.',
+  )
   fireEvent.click(restartButton())
   await tick(0)
   screen.getByText('Finishing what is running…')
@@ -110,7 +111,7 @@ test('the server is back only when another process answers, whatever fails in be
   await tick()
   screen.getByText('Starting again…')
   await tick()
-  screen.getByText('Your saved changes are in use.')
+  screen.getByText('It is using the settings saved on these pages.')
   expect(reload).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(reload).toHaveBeenCalledOnce()
@@ -127,7 +128,7 @@ test('a change that still waits after the restart is named, not called done', as
   await tick(0)
   await tick()
   screen.getByText(/these changes are still waiting: Saved records per page/)
-  expect(screen.queryByText('Your saved changes are in use.')).toBeNull()
+  expect(screen.queryByText('It is using the settings saved on these pages.')).toBeNull()
 })
 
 test('a restart that takes long says so and goes on checking', async () => {
@@ -147,7 +148,7 @@ test('a restart that takes long says so and goes on checking', async () => {
   screen.getByText(/taking longer than usual/)
   back = true
   await tick()
-  screen.getByText('Your saved changes are in use.')
+  screen.getByText('It is using the settings saved on these pages.')
 })
 
 test('a refused restart says why and shows no progress', async () => {
@@ -185,5 +186,48 @@ test('a login that ended during the restart loads the page again and claims noth
   await tick(0)
   await tick()
   expect(reload).toHaveBeenCalledOnce()
-  expect(screen.queryByText('Your saved changes are in use.')).toBeNull()
+  expect(screen.queryByText('It is using the settings saved on these pages.')).toBeNull()
+})
+
+test('a restart whose answer was lost is still followed until the server is back', async () => {
+  vi.useFakeTimers()
+  const answers = [
+    { status: 502, body: null },
+    { body: { settings: [], restart: status({ instance: 'two', pending: [] }) } },
+  ]
+  fakeFetch({ [post]: { status: 502, body: null }, [get]: () => answers.shift() ?? { status: 500 } })
+  show(() => {})
+  fireEvent.click(restartButton())
+  await tick(0)
+  screen.getByText('Restarting the server')
+  await tick()
+  await tick()
+  screen.getByText('It is using the settings saved on these pages.')
+})
+
+test('a restart that never reached the server gives the question back with the error', async () => {
+  vi.useFakeTimers()
+  fakeFetch({ [post]: { status: 502, body: null }, [get]: { body: waiting } })
+  show(() => {})
+  fireEvent.click(restartButton())
+  await tick(0)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  await tick(6000)
+  expect(screen.queryByText('Restarting the server')).toBeNull()
+  expect(within(screen.getByRole('alertdialog')).getByRole('alert').textContent).not.toBe('')
+})
+
+test('a confirmed change the restarted server does not use is named', async () => {
+  vi.useFakeTimers()
+  fakeFetch({
+    [post]: { status: 202, body: { instance: 'one' } },
+    [get]: {
+      body: { settings: [setting({ saved_ignored: true })], restart: status({ instance: 'two', pending: [] }) },
+    },
+  })
+  show(() => {})
+  fireEvent.click(restartButton())
+  await tick(0)
+  await tick()
+  screen.getByText(/these changes are still waiting: Saved records per page/)
 })

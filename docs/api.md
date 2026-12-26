@@ -8032,7 +8032,8 @@ leaves a setting as it is (the same value, clearing what isn't saved, the same s
 error and records nothing.
 
 **Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal`,
-`integration_egress`, `app_gallery_url`, `app_gallery_key`, `app_gallery_egress` and `disable_password_login`
+`integration_egress`, `app_gallery_url`, `app_gallery_key`, `app_gallery_egress`, `disable_password_login`,
+`paired_computers`, `computer_terminals` and `browser`
 (`editable: true` in the list unless the host pins them; the switch is also the host's whenever the host names
 the providers) are security boundaries, so
 a batch that holds one of them also carries, at the top level of the body:
