@@ -17,8 +17,8 @@ type pairLink struct {
 }
 
 var (
-	errLink   = errors.New("this is not a valid taskto link")
-	errServer = errors.New("the address must be https, or http on this computer")
+	errLink   = errors.New("link_invalid")
+	errServer = errors.New("server_invalid")
 	codeShape = regexp.MustCompile(`^[A-Z2-7]{4}(-[A-Z2-7]{4}){7}$`)
 	nameShape = regexp.MustCompile(`^[a-z0-9._-]+$`)
 

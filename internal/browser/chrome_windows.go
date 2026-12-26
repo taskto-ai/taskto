@@ -110,7 +110,7 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 	if kind != Testing {
 		return nil, ErrNoDisplay
 	}
-	b, err := launchWindowsChrome(ctx, state, explicit, kind, cliowner.Account{})
+	b, err := launchWindowsChrome(ctx, state, explicit, kind, cliowner.Account{}, FilterConfig{})
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func startWindowsChrome(ctx context.Context, state, explicit string, kind Kind) 
 	return b, nil
 }
 
-func launchWindowsChrome(ctx context.Context, state, explicit string, kind Kind, pin cliowner.Account) (*WindowsBrowser, error) {
+func launchWindowsChrome(ctx context.Context, state, explicit string, kind Kind, pin cliowner.Account, rules FilterConfig) (*WindowsBrowser, error) {
 	if kind == Personal && !windowsDisplay() {
 		return nil, ErrNoDisplay
 	}
@@ -148,7 +148,7 @@ func launchWindowsChrome(ctx context.Context, state, explicit string, kind Kind,
 		return nil, err
 	}
 	paths := profile.paths
-	filter, err := StartFilter(FilterConfig{})
+	filter, err := StartFilter(rules)
 	if err != nil {
 		return nil, err
 	}
@@ -247,6 +247,10 @@ func NewWindowsNodeHandlerChecked(pin cliowner.Account, state, explicit string, 
 	if err != nil {
 		return nil, nil, err
 	}
+	var options nodeOptions
+	for _, opt := range opts {
+		opt(&options)
+	}
 	program, err := WindowsChrome(explicit)
 	detail := ChromeDetail(err)
 	host := &managedDesktop{
@@ -257,7 +261,7 @@ func NewWindowsNodeHandlerChecked(pin cliowner.Account, state, explicit string, 
 			if allowed() != nil {
 				return nil, nil, ErrUnavailable
 			}
-			b, err := launchWindowsChrome(ctx, state, program, kind, account)
+			b, err := launchWindowsChrome(ctx, state, program, kind, account, options.filter)
 			if err != nil {
 				if errors.Is(err, ErrBrowserInUse) {
 					return nil, nil, ErrBusy

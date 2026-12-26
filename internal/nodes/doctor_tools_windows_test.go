@@ -3,6 +3,7 @@ package nodes
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -32,6 +33,26 @@ func TestGitForWindowsNeedsBothProgramsInOneTrustedRoot(t *testing.T) {
 	}
 	if gitIn(nil, trusting()) == nil || gitIn(roots, trusting()) == nil {
 		t.Fatal("nothing found was accepted")
+	}
+}
+
+func TestWindowsUserDoctorLooksForTheChromeThatWasSet(t *testing.T) {
+	i, _ := testInstaller(t)
+	if err := i.install(); err != nil {
+		t.Fatal(err)
+	}
+	holdKeeper(t, i)
+	program, err := i.state.activePath(userProgramName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{program: "ok chrome\n", filepath.Join(i.state.Path, "missing.exe"): "not-checked chrome\n"} {
+		if err := ChangeNodeSetting(i.state, "browser.chrome", path, false); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := doctorOutput(t, i); err != nil || !strings.Contains(out, want) {
+			t.Errorf("with %s, want %q: %v\n%s", path, want, err, out)
+		}
 	}
 }
 

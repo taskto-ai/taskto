@@ -96,7 +96,7 @@ func TestBothLanguagesHaveEveryWord(t *testing.T) {
 	}
 	used := append([]string{
 		"running", "open_taskto", "this_computer", "start_client", "stop_client", "pause", "resume", "quit", "quit_taskto", "cancel",
-		"quit_title", "quit_one", "quit_many", "elevated", "window_failure", reasonRefused, reasonOffered,
+		"quit_title", "quit_one", "quit_many", "elevated", "window_failure", "window_address", reasonRefused, reasonOffered,
 	}, tunnelReasons...)
 	for _, state := range trayStates {
 		used = append(used, string(state))

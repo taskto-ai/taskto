@@ -27,7 +27,8 @@
     "quit_one": "1 activity is running on this computer. Quitting ends it and takes this computer offline.",
     "quit_many": "{count} activities are running on this computer. Quitting ends them and takes this computer offline.",
     "elevated": "taskto doesn't run as an administrator, as root or with sudo: agents it starts would have the same rights. Close this and open taskto normally, from your own account.",
-    "window_failure": "taskto can't show its window: {reason}"
+    "window_failure": "taskto can't show its window: {reason}",
+    "window_address": "the address must be https, or http on this computer"
   },
   "pt-BR": {
     "connected": "Conectado",
@@ -57,6 +58,7 @@
     "quit_one": "1 atividade está em execução neste computador. Sair encerra essa atividade e deixa este computador offline.",
     "quit_many": "{count} atividades estão em execução neste computador. Sair encerra essas atividades e deixa este computador offline.",
     "elevated": "O taskto não roda como administrador, como root nem com sudo: os agentes que ele inicia teriam os mesmos direitos. Feche esta mensagem e abra o taskto normalmente, na sua própria conta.",
-    "window_failure": "O taskto não consegue mostrar a janela: {reason}"
+    "window_failure": "O taskto não consegue mostrar a janela: {reason}",
+    "window_address": "o endereço deve usar https, ou http neste computador"
   }
 }

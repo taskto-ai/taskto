@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"net/url"
 	"os"
@@ -74,7 +75,11 @@ func (p windowPolicy) title() string {
 }
 
 func windowFailure(err error) string {
-	return systemWords().say("window_failure", "{reason}", err.Error())
+	w, reason := systemWords(), err.Error()
+	if errors.Is(err, errServer) {
+		reason = w.say("window_address")
+	}
+	return w.say("window_failure", "{reason}", reason)
 }
 
 func runWindow(address, data string, orders io.Reader) error {

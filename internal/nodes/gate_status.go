@@ -3,9 +3,26 @@ package nodes
 import (
 	"sync"
 	"time"
+
+	"taskto.ai/taskto/internal/nodereport"
 )
 
-const gateStatusRefresh = 5 * time.Minute
+const (
+	gateStatusRefresh = 5 * time.Minute
+	gateStatusStale   = 15 * time.Minute
+	gateStatusSkew    = 5 * time.Minute
+)
+
+type StatusState string
+
+const (
+	StatusCurrent    StatusState = "current"
+	StatusStale      StatusState = "stale"
+	StatusMissing    StatusState = "missing"
+	StatusInvalid    StatusState = "invalid"
+	StatusNeedsRoot  StatusState = "needs-root"
+	StatusNotChecked StatusState = "not-checked"
+)
 
 type TunnelCode string
 
@@ -84,4 +101,11 @@ func (k *gateStatusKeeper) keep(stop <-chan struct{}) {
 			k.mu.Unlock()
 		}
 	}
+}
+
+func tunnelReport(found GateStatus, state StatusState) nodereport.Status {
+	if state != StatusCurrent && state != StatusStale {
+		return nodereport.Status{State: string(state)}
+	}
+	return nodereport.Status{State: string(state), Tunnel: string(found.Tunnel), Written: found.Written.UTC().Format(time.RFC3339)}
 }
