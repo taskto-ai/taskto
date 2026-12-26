@@ -30,13 +30,26 @@ function write(root: string, tag: string, name: string, value: unknown) {
   writeFileSync(at(root, tag, name), typeof value === 'string' ? value : JSON.stringify(value, null, 2))
 }
 
-function run(root?: string) {
-  const r = spawnSync(process.execPath, [script, ...(root ? ['--root', root] : [])], { encoding: 'utf8' })
+function run(root?: string, ...more: string[]) {
+  const r = spawnSync(process.execPath, [script, ...(root ? ['--root', root] : []), ...more], { encoding: 'utf8' })
   return { code: r.status, err: r.stderr, out: r.stdout }
 }
 
 test('the locale files as they are pass', () => {
   expect(run().code).toBe(0)
+})
+
+test('the desktop panel has its own messages, checked with --panel', () => {
+  const root = copyOfLocales()
+  cpSync(join(web, 'src/desktopPanel'), join(root, 'src/desktopPanel'), { recursive: true })
+  expect(run(root, '--panel').code).toBe(0)
+  const file = join(root, 'src/desktopPanel/locales/en/panel.json')
+  const messages = JSON.parse(readFileSync(file, 'utf8'))
+  delete messages.panel.quit.quit
+  writeFileSync(file, JSON.stringify(messages, null, 2))
+  const checked = run(root, '--panel')
+  expect(checked.code).toBe(1)
+  expect(checked.err).toContain("t('panel.quit.quit') is not a key")
 })
 
 test('a feature message moved into common.json fails, in English and in Portuguese', () => {

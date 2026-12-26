@@ -124,6 +124,9 @@ A node can run with no root, as the person's own account. What is built of it:
   that lead to it when it is inside the state directory. The pairing lock file is kept and held while it
   works. The uninstall refuses where a protected install exists, since both use the same state directory,
   and calls no service command when the person has no service file (a `--no-service` install).
+- `taskto node service remove` removes only the service and its program copy and keeps the pairing, for a
+  computer that moves to the desktop app, and `taskto node service status [--json]` says `none`, `user` or
+  `protected` ([paired-computers-user-mode.md](paired-computers-user-mode.md#removing-only-the-service)).
 - `taskto node doctor [--server <url>] [--json]` as the person is read-only and prints one fixed line
   per check (`ok`, `failed` or `not-checked`) with no path, name or address: the install kind, the
   privilege check, the program (the person's, nobody else can write it), the service (the file equals the
@@ -2918,6 +2921,7 @@ field, and a word outside its list. No answer holds a credential, a pairing code
 | `taskto node terminal status --json` | `{"on":true,"shell":"pwsh"}`; `shell` is empty except on Windows |
 | `taskto node settings show --json` | `{"settings":[{"key":"updates","value":""}]}`, the keys this system's node reads; an empty value is one nobody set |
 | `taskto node clis --json` | `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`, `state` being `signed_in`, `signed_out` or `unknown` |
+| `taskto node service status --json` | `{"state":"user","active":true,"running":[{"kind":"turn","name":"claude"}]}`; `state` is `none`, `user` or `protected`, and the other two are `false` and empty except for `user` |
 
 `taskto node clis` asks each installed CLI for its own sign-in status, as the node does, or for Grok Build looks
 for its credential file, for every account the computer has a folder for. One signed-in account is `signed_in`.

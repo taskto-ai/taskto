@@ -5,7 +5,7 @@
     "includes": [
       "web/**",
       "agent/**",
-      "desktop/panel/**",
+      "desktop/panel/placeholder/**",
       "!**/dist",
       "!**/node_modules",
       "!web/src/api.gen.ts",

@@ -27,11 +27,18 @@ type Panel struct {
 	stateDir   string
 	settings   settingsFile
 	openTaskto func(server string) error
+	quit       func()
+	hasTray    func() bool
+
+	starting sync.Mutex
 
 	mu      sync.Mutex
 	pending *pairLink
 	offers  int
 	unsaved string
+
+	startProblem string
+	service      Service
 }
 
 type Overview struct {
@@ -84,23 +91,28 @@ func (p *Panel) Overview() Overview {
 	if state == clientRunning {
 		view.Tunnel = status.Tunnel
 	}
-	if state == clientFailed {
-		view.Problem = p.client.lastFault()
-	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.unsaved != "" {
-		if status.Server == "" {
-			view.Server = p.unsaved
-		}
-		if view.Problem == "" {
-			view.Problem = errNotSaved.Error()
-		}
+	if p.unsaved != "" && status.Server == "" {
+		view.Server = p.unsaved
 	}
+	view.Problem = p.problem(state)
 	if p.pending != nil {
 		view.Pending, view.Offer = p.pending.Server, p.offers
 	}
 	return view
+}
+
+func (p *Panel) problem(state clientState) string {
+	switch {
+	case state != clientRunning && p.startProblem != "":
+		return p.startProblem
+	case state == clientFailed:
+		return p.client.lastFault()
+	case p.unsaved != "":
+		return errNotSaved.Error()
+	}
+	return ""
 }
 
 func (p *Panel) SetServer(address string) error {
@@ -124,21 +136,17 @@ func (p *Panel) setUnsaved(server string) {
 	p.unsaved = server
 }
 
+func (p *Panel) Stop() {
+	p.client.stop()
+	_ = p.noteStart(nil)
+}
+
 func (p *Panel) OpenTaskto() error {
 	if p.openTaskto(p.Overview().Server) != nil {
 		return errWindow
 	}
 	return nil
 }
-
-func (p *Panel) Start() error {
-	if p.client.start() != nil {
-		return errClient
-	}
-	return nil
-}
-
-func (p *Panel) Stop() { p.client.stop() }
 
 func (p *Panel) SetPaused(paused bool) error {
 	word := "resume"
@@ -198,9 +206,7 @@ func (p *Panel) Pair(address, code string) (Pairing, error) {
 		unsaved = server
 	}
 	p.setUnsaved(unsaved)
-	if err := p.Start(); err != nil {
-		p.client.fail(err)
-	}
+	_ = p.Start()
 	if unread != nil {
 		return Pairing{}, errPhrase
 	}

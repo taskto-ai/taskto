@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 const (
@@ -83,6 +85,12 @@ type SignIn struct {
 	State     string `json:"state"`
 }
 
+type Service struct {
+	State   string              `json:"state"`
+	Active  bool                `json:"active"`
+	Running []nodeactivity.Item `json:"running"`
+}
+
 const (
 	ReadOnly  = "read-only"
 	ReadWrite = "read-write"
@@ -90,6 +98,10 @@ const (
 	SignedIn  = "signed_in"
 	SignedOut = "signed_out"
 	Unknown   = "unknown"
+
+	ServiceNone      = "none"
+	ServiceUser      = "user"
+	ServiceProtected = "protected"
 )
 
 var results = []string{"ok", "failed", "not-checked", "needs-admin", "needs-root"}
@@ -120,6 +132,16 @@ func (s SignIns) valid() bool {
 	return some(s.CLIs) && oneEach(s.CLIs, func(s SignIn) (string, bool) {
 		return s.CLI, codeShape.MatchString(s.CLI) && slices.Contains([]string{SignedIn, SignedOut, Unknown}, s.State)
 	})
+}
+
+func (s Service) valid() bool {
+	switch s.State {
+	case ServiceUser:
+		return s.Running != nil && nodeactivity.Valid(s.Running)
+	case ServiceNone, ServiceProtected:
+		return !s.Active && s.Running != nil && len(s.Running) == 0
+	}
+	return false
 }
 
 func some[T any](items []T) bool { return len(items) > 0 }

@@ -317,6 +317,7 @@ export const OLD_STYLESHEETS = ['ui/base.css', 'legacy-shared.css', 'markdown.le
 const LIST = 'src/styles.css'
 export const LAYERS = ['tokens', 'themes', 'base', 'components', 'screens']
 const ENTRY = 'src/main.tsx'
+const PANEL_ENTRY = 'src/desktopPanel/main.tsx'
 const DESIGN_ENTRY = 'src/ui/index.css'
 const BASE = 'src/ui/base.css'
 
@@ -389,7 +390,7 @@ export function topLevel(css) {
 
 function reachable(web) {
   const seen = new Set()
-  const todo = [join(web, ENTRY)]
+  const todo = [ENTRY, PANEL_ENTRY].map((entry) => join(web, entry)).filter((entry) => existsSync(entry))
   const resolveModule = (from, spec) => {
     const base = join(dirname(from), spec)
     for (const p of [base, `${base}.tsx`, `${base}.ts`, join(base, 'index.tsx'), join(base, 'index.ts')]) {

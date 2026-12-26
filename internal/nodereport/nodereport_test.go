@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 func names(v any) []string {
@@ -33,6 +35,7 @@ func TestEveryReplyHoldsOnlyTheFieldsOfItsList(t *testing.T) {
 		{Setting{}, "key value"},
 		{SignIns{}, "clis"},
 		{SignIn{}, "cli installed state"},
+		{Service{}, "state active running"},
 	} {
 		if got := names(c.shape); !slices.Equal(got, strings.Fields(c.want)) {
 			t.Errorf("%T holds %q, want %q", c.shape, got, c.want)
@@ -62,6 +65,14 @@ func TestWhatIsWrittenIsReadBack(t *testing.T) {
 	same(t, Terminal{true, "pwsh"}, `{"on":true,"shell":"pwsh"}`)
 	same(t, Settings{[]Setting{{"updates", ""}}}, `{"settings":[{"key":"updates","value":""}]}`)
 	same(t, SignIns{[]SignIn{{"claude", true, SignedIn}}}, `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`)
+}
+
+func TestTheServiceAnswerIsReadStrictly(t *testing.T) {
+	same(t, Service{ServiceNone, false, []nodeactivity.Item{}}, `{"state":"none","active":false,"running":[]}`)
+	same(t, Service{ServiceUser, true, []nodeactivity.Item{{Kind: nodeactivity.Turn, Name: "claude"}}}, `{"state":"user","active":true,"running":[{"kind":"turn","name":"claude"}]}`)
+	refused[Service](t, `{"state":"user"}`, `{"state":"other","active":false,"running":[]}`, `{"state":"user","active":true,"running":null}`,
+		`{"state":"none","active":true,"running":[]}`, `{"state":"protected","active":false,"running":[{"kind":"turn"}]}`,
+		`{"state":"user","active":true,"running":[{"kind":"other"}]}`, `{"state":"user","active":true,"running":[],"path":"/x"}`)
 }
 
 func refused[T Reply](t *testing.T, texts ...string) {

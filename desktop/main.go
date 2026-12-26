@@ -1,10 +1,9 @@
 package main
 
 import (
-	"embed"
+	"context"
 	"flag"
 	"fmt"
-	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -14,9 +13,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
-
-//go:embed panel
-var panelFiles embed.FS
 
 func main() {
 	program := flag.String("taskto", besideThisProgram(), "the taskto program to run as this computer's client")
@@ -75,8 +71,8 @@ type desktop struct {
 	panel  *Panel
 	local  *application.WebviewWindow
 	taskto *tasktoWindow
-	state  *application.MenuItem
-	pause  *application.MenuItem
+	tray   *tray
+	quit   *quitting
 }
 
 func run(program, data string, open bool, args []string) error {
@@ -88,13 +84,16 @@ func run(program, data string, open bool, args []string) error {
 	if err != nil {
 		return err
 	}
-	assets, err := fs.Sub(panelFiles, "panel")
+	assets, err := panelAssets()
 	if err != nil {
 		return err
 	}
-	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}}
-	d.client = newLocalClient(program, func() { d.refresh() })
-	d.panel = &Panel{client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto}
+	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}, tray: newTray(systemWords())}
+	d.client = newLocalClient(program, d.tray.refresh)
+	d.quit = &quitting{running: func() int { return atWork(d.client.doing()) }, ask: d.askToQuit, quit: func() { d.app.Quit() }}
+	d.panel = &Panel{client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: trayShown}
+	following, stopFollowing := context.WithCancel(context.Background())
+	defer stopFollowing()
 	d.app = application.New(application.Options{
 		Name:        "taskto",
 		Description: "taskto on this computer",
@@ -106,18 +105,23 @@ func run(program, data string, open bool, args []string) error {
 			UniqueID:               "ai.taskto.desktop",
 			OnSecondInstanceLaunch: func(second application.SecondInstanceData) { d.launched(second.Args) },
 		},
-		OnShutdown: d.shutdown,
+		ShouldQuit: func() bool { return d.quit.allows(personQuits()) },
+		OnShutdown: func() {
+			stopFollowing()
+			d.shutdown()
+		},
 	})
-	d.local = d.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "panel", Title: "This computer", Width: 760, Height: 720, URL: "/"})
+	d.local = d.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "panel", Title: d.tray.words.say("this_computer"), Width: 760, Height: 720, URL: "/"})
 	d.gate.allow(d.local.ID())
-	hideOnClose(d.local)
-	d.tray()
+	d.onClose()
+	d.askFromAppMenu()
+	d.buildTray()
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) { d.launched([]string{e.Context().URL()}) })
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		if paired(stateDir) {
-			_ = d.client.start()
-		}
 		d.launched(args)
+		go orShow(d.panel.begin, d.showPanel)
+		go d.panel.followService(following, serviceEvery)
+		go d.followTray(following)
 		if open {
 			_ = d.panel.OpenTaskto()
 		}
@@ -125,41 +129,38 @@ func run(program, data string, open bool, args []string) error {
 	return d.app.Run()
 }
 
-func hideOnClose(window *application.WebviewWindow) {
-	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		window.Hide()
+func (d *desktop) onClose() {
+	closed := &closing{shown: trayShown, hide: func() { d.local.Hide() }, quit: d.quit.request}
+	d.local.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
+		go closed.request()
 	})
 }
 
-func (d *desktop) tray() {
-	menu := d.app.NewMenu()
-	d.state = menu.Add("Client: stopped").SetEnabled(false)
-	menu.AddSeparator()
-	menu.Add("Open taskto").OnClick(func(*application.Context) { go func() { _ = d.panel.OpenTaskto() }() })
-	menu.Add("This computer").OnClick(func(*application.Context) { d.showPanel() })
-	menu.AddSeparator()
-	menu.Add("Start client").OnClick(func(*application.Context) { go func() { _ = d.client.start() }() })
-	d.pause = menu.Add(pauseLabel(nil)).SetEnabled(false).OnClick(func(*application.Context) { go d.togglePause() })
-	menu.Add("Stop client").OnClick(func(*application.Context) { go d.client.stop() })
-	menu.AddSeparator()
-	menu.Add("Quit").OnClick(func(*application.Context) { d.app.Quit() })
-	tray := d.app.SystemTray.New()
-	setTrayIcon(tray)
-	tray.SetMenu(menu)
-	tray.SetTooltip("taskto")
-}
-
-func (d *desktop) refresh() {
-	if d.state == nil {
+func (d *desktop) askFromAppMenu() {
+	if runtime.GOOS != "darwin" {
 		return
 	}
-	application.InvokeAsync(func() {
-		state, _ := d.client.snapshot()
-		doing := d.client.doing()
-		d.state.SetLabel(clientLabel(state, doing))
-		d.pause.SetLabel(pauseLabel(doing)).SetEnabled(doing != nil)
-	})
+	menu := application.DefaultApplicationMenu()
+	askInMenu(menu, d.tray.words.say("quit_taskto"), d.quit.request)
+	d.app.Menu.Set(menu)
+}
+
+func askInMenu(menu *application.Menu, label string, quit func()) {
+	for item := menu.FindByRole(application.Quit); item != nil; item = menu.FindByRole(application.Quit) {
+		item.SetRole(application.NoRole).SetLabel(label).SetAccelerator("CmdOrCtrl+q").OnClick(func(*application.Context) { go quit() })
+	}
+}
+
+func (d *desktop) askToQuit(running int) bool {
+	w := d.tray.words
+	return askPerson(w.say("quit_title"), w.quitQuestion(running), w.say("quit"), w.say("cancel"))
+}
+
+func orShow(work func() error, show func()) {
+	if work() != nil {
+		show()
+	}
 }
 
 func (d *desktop) togglePause() {
@@ -175,6 +176,7 @@ func (d *desktop) launched(args []string) {
 		if link, err := parsePairLink(arg); err == nil {
 			d.panel.offer(link)
 			log.Print("a pairing link arrived")
+			d.tray.refresh()
 			break
 		}
 	}

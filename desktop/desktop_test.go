@@ -41,6 +41,9 @@ func fake(mode string, args []string) int {
 		defer file.Close()
 		fmt.Fprintln(file, text)
 	}
+	if len(args) > 2 && args[1] == "service" {
+		return fakeServiceCommand(args[2], note)
+	}
 	if mode == "client" && args[1] != "serve" {
 		note(strings.Join(args, " "))
 		if args[1] == "pair" {
@@ -288,7 +291,7 @@ func TestARefusalIsShown(t *testing.T) {
 func TestWhatTheClientRunsIsShownWhileItRuns(t *testing.T) {
 	client := fakeClient(t, "working")
 	panel := testPanel(t, client)
-	if panel.Overview().Activity != nil || clientLabel(clientStopped, nil) != "Client: stopped" || pauseLabel(nil) != "Pause" {
+	if panel.Overview().Activity != nil {
 		t.Fatal("a stopped client is shown at work")
 	}
 	if err := client.start(); err != nil {
@@ -298,9 +301,6 @@ func TestWhatTheClientRunsIsShownWhileItRuns(t *testing.T) {
 	doing := panel.Overview().Activity
 	if !doing.Paused || len(doing.Running) != 1 || doing.Running[0].Name != "claude" || strings.Contains(logged(client), "taskto-activity") {
 		t.Fatalf("%+v %q", doing, logged(client))
-	}
-	if label := clientLabel(clientRunning, doing); label != "Client: paused, 1 at work" || pauseLabel(doing) != "Resume" {
-		t.Fatal(label)
 	}
 	client.stop()
 	if panel.Overview().Activity != nil {
@@ -433,7 +433,7 @@ func TestAnElevatedStartIsRefusedAndExplained(t *testing.T) {
 	if refuseElevated(false, tell) || len(told) != 0 {
 		t.Fatal("an ordinary start was refused")
 	}
-	if !refuseElevated(true, tell) || len(told) != 1 || !strings.Contains(told[0], "administrator") {
+	if !refuseElevated(true, tell) || len(told) != 1 || !slices.Contains([]string{wordsIn(english)["elevated"], wordsIn(portuguese)["elevated"]}, told[0]) {
 		t.Fatalf("%q", told)
 	}
 }
