@@ -58,11 +58,14 @@ func publishRecord(req helperRequest) error {
 	if err != nil {
 		return fmt.Errorf("reading the process start time: %w", err)
 	}
-	boot := bootID()
+	return createExclusive(req.Record, []byte(nodeRecordLine(bootID(), pid, start)))
+}
+
+func nodeRecordLine(boot string, pid int, start string) string {
 	if boot == "" {
 		boot = "-"
 	}
-	return createExclusive(req.Record, []byte(boot+" "+strconv.Itoa(pid)+" "+start+"\n"))
+	return boot + " " + strconv.Itoa(pid) + " " + start + "\n"
 }
 
 func (w *Worker) waitGroupGone(pgid int, limit time.Duration) bool {

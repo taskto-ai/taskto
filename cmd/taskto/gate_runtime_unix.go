@@ -27,6 +27,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "unpair" {
 		return runNodeUnpair(args[1:])
 	}
+	if len(args) > 0 && args[0] == "service" {
+		return runInstalledService(args[1:])
+	}
 	if len(args) > 0 && args[0] == "settings" {
 		return runNodeSettings(args[1:], nodeSettingsOut, openNodeState)
 	}
@@ -36,6 +39,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "login" {
 		return runNodeSignIn(args[1:], os.Stdout, openNodeState)
 	}
+	if len(args) > 0 && args[0] == "clis" {
+		return runNodeCLIs(args[1:], os.Stdout, openNodeState, nodes.NodeSignIns)
+	}
 	if len(args) > 0 && args[0] == "terminal" {
 		return runNodeTerminal(args[1:], nodeTerminalOut, openNodeState)
 	}
@@ -43,7 +49,7 @@ func runNodeGate(args []string) error {
 		return runNodePause(args, nodePauseOut, openNodeState)
 	}
 	if len(args) > 0 && args[0] == "pair" && os.Geteuid() != 0 {
-		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser)
+		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser, nextAfterPairing)
 	}
 	return runProtectedNode(args)
 }

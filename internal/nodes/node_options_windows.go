@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -26,13 +27,23 @@ type NodeOptions struct {
 	Terminals NodeTerminalsFactory
 	Paused    func() bool
 
+	Chrome      string
+	AllowLAN    bool
+	TunnelGrace time.Duration
+	Awake       *Awake
+
 	activity *activityBoard
 	state    *NodeState
 	allowed  func() error
 }
 
 func NewNodeOptions(state *NodeState) NodeOptions {
-	terminals := NodeTerminalsConfig{State: state, Report: func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) }}
+	report := func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) }
+	terminals := NodeTerminalsConfig{State: state, Report: report}
+	settings, err := LoadNodeSettings(state)
+	if err != nil {
+		report("the settings can't be read, so this computer is paused; the ones that apply at start are read when it next starts")
+	}
 	return NodeOptions{
 		Program: findCLI("claude"),
 		Codex:   findCLI("codex"),
@@ -43,7 +54,13 @@ func NewNodeOptions(state *NodeState) NodeOptions {
 		},
 		Terminals: NewNodeTerminalsFactory(terminals),
 		Paused:    PauseSwitch(state),
-		state:     state,
+
+		Chrome:      settings.Browser.Chrome,
+		AllowLAN:    settings.Browser.AllowLAN,
+		TunnelGrace: time.Duration(settings.CLI.TunnelGrace) * time.Minute,
+		Awake:       NewAwake(!settings.CLI.KeepAwakeOff, report),
+
+		state: state,
 	}
 }
 
@@ -89,8 +106,8 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.
 		return err
 	}
 	defer func() { _ = s.lock.Close() }()
-	s.operations = &cliworker.WindowsNode{Program: o.Program, Codex: o.Codex, Grok: o.Grok, Paused: o.Paused}
-	s.browser = true
+	s.operations = &cliworker.WindowsNode{Program: o.Program, Codex: o.Codex, Grok: o.Grok, Paused: o.Paused, Grace: o.TunnelGrace, Hold: o.Awake.Hold}
+	s.browser, s.chrome, s.allowLAN, s.awake = true, o.Chrome, o.AllowLAN, o.Awake
 	s.allowed = o.allowed
 	s.idle = o.Idle
 	s.terminals = o.Terminals

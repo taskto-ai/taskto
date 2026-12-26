@@ -23,7 +23,7 @@ func TestPairThroughReportsEveryFixedStatus(t *testing.T) {
 		phrase string
 		want   string
 	}{
-		{pairPaired, "amber moon river", "Paired. Confirm the computer in Settings when it shows this phrase: amber moon river"},
+		{pairPaired, "amber moon river", "amber moon river"},
 		{pairRefused, "", "the server refused the code"},
 		{pairAlreadyPaired, "", "already paired"},
 		{pairBusy, "", "another pairing is in progress"},

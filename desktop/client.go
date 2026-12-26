@@ -125,7 +125,7 @@ func (c *localClient) start() error {
 	c.problem = ""
 	started, err := startChild(&lines{take: c.hear}, &lines{take: c.fault}, c.program, c.args...)
 	if err != nil {
-		c.state = clientFailed
+		c.state, c.problem = clientFailed, errClient.Error()
 		return err
 	}
 	c.child, c.state = started, clientRunning
@@ -175,7 +175,7 @@ func (c *localClient) command(ctx context.Context, input string, args ...string)
 		if text := strings.TrimSpace(failure.String()); text != "" {
 			return out.String(), errors.New(text)
 		}
-		return out.String(), err
+		return out.String(), errClient
 	}
 	return out.String(), nil
 }

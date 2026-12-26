@@ -23,6 +23,7 @@ type nodeOptions struct {
 	detail func(context.Context, Kind) string
 	paused func() bool
 	watch  func(open func() []Kind)
+	filter FilterConfig
 }
 
 type NodeOption func(*nodeOptions)
@@ -32,6 +33,8 @@ func WithChromeDetail(detail func(context.Context, Kind) string) NodeOption {
 }
 
 func WithPause(paused func() bool) NodeOption { return func(o *nodeOptions) { o.paused = paused } }
+
+func WithFilter(filter FilterConfig) NodeOption { return func(o *nodeOptions) { o.filter = filter } }
 
 func WithActivity(watch func(open func() []Kind)) NodeOption {
 	return func(o *nodeOptions) { o.watch = watch }

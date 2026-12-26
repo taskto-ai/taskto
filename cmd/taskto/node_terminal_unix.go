@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"os"
 
+	"taskto.ai/taskto/internal/nodereport"
 	"taskto.ai/taskto/internal/nodes"
 )
 
-const nodeTerminalUsage = "usage: taskto node terminal on | off | status"
+const nodeTerminalUsage = "usage: taskto node terminal on | off | status [--json]"
 
 var nodeShells []string
 
@@ -17,12 +18,9 @@ func setNodeTerminal(state *nodes.NodeState, on bool, _ string) error {
 	return nodes.SetNodeTerminals(state.Root, on)
 }
 
-func nodeTerminalStatus(state *nodes.NodeState) (string, error) {
+func nodeTerminalStatus(state *nodes.NodeState) (nodereport.Terminal, error) {
 	on, err := nodes.NodeTerminalsOn(state.Root)
-	if on {
-		return "on", err
-	}
-	return "off", err
+	return nodereport.Terminal{On: on}, err
 }
 
 func withNodeTerminals(opts nodes.NodeOptions, state *nodes.NodeState) nodes.NodeOptions {

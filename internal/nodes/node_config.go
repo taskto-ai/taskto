@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/nodefolders"
+	"taskto.ai/taskto/internal/nodereport"
 )
 
 const (
@@ -338,18 +339,21 @@ func (s NodeSettings) document() map[string]any {
 }
 
 type nodeSettingKey struct {
-	name  string
-	set   func(*NodeSettings, string) error
-	unset func(*NodeSettings)
-	show  func(NodeSettings) string
+	name     string
+	set      func(*NodeSettings, string) error
+	unset    func(*NodeSettings)
+	value    func(NodeSettings) string
+	fallback string
 }
 
-func textOrNotSet(value string) string {
-	if value == "" {
-		return "not set"
+func (k nodeSettingKey) show(s NodeSettings) string {
+	if value := k.value(s); value != "" {
+		return value
 	}
-	return value
+	return k.fallback
 }
+
+const settingNotSet = "not set"
 
 func boolSetting(value string) (bool, error) {
 	switch value {
@@ -369,17 +373,14 @@ func filesBytesSetting(value string) (int64, error) {
 	return n, nil
 }
 
-func bytesOrDefault(n, fallback int64) string {
+func numberText(n int64) string {
 	if n == 0 {
-		return strconv.FormatInt(fallback, 10) + " (the default)"
+		return ""
 	}
 	return strconv.FormatInt(n, 10)
 }
 
 func portsText(ports []int) string {
-	if len(ports) == 0 {
-		return "not set"
-	}
 	text := make([]string, len(ports))
 	for i, port := range ports {
 		text[i] = strconv.Itoa(port)
@@ -394,34 +395,29 @@ var nodeSettingKeys = []nodeSettingKey{
 		}
 		s.Browser.Chrome = v
 		return ValidNodeChrome(v)
-	}, func(s *NodeSettings) { s.Browser.Chrome = "" }, func(s NodeSettings) string { return textOrNotSet(s.Browser.Chrome) }},
+	}, func(s *NodeSettings) { s.Browser.Chrome = "" }, func(s NodeSettings) string { return s.Browser.Chrome }, settingNotSet},
 	{"browser.allow_lan", func(s *NodeSettings, v string) (err error) {
 		s.Browser.AllowLAN, err = boolSetting(v)
 		return err
-	}, func(s *NodeSettings) { s.Browser.AllowLAN = false }, func(s NodeSettings) string { return strconv.FormatBool(s.Browser.AllowLAN) }},
+	}, func(s *NodeSettings) { s.Browser.AllowLAN = false }, func(s NodeSettings) string { return strconv.FormatBool(s.Browser.AllowLAN) }, ""},
 	{"cli.workdir", func(s *NodeSettings, v string) error {
 		if v == "" {
 			return errors.New("the value is an absolute, clean path below the root")
 		}
 		s.CLI.WorkDir = v
 		return ValidNodeWorkDir(v)
-	}, func(s *NodeSettings) { s.CLI.WorkDir = "" }, func(s NodeSettings) string { return textOrNotSet(s.CLI.WorkDir) }},
+	}, func(s *NodeSettings) { s.CLI.WorkDir = "" }, func(s NodeSettings) string { return s.CLI.WorkDir }, settingNotSet},
 	{"cli.allow_unprompted", func(s *NodeSettings, v string) (err error) {
 		s.CLI.AllowUnprompted, err = boolSetting(v)
 		return err
-	}, func(s *NodeSettings) { s.CLI.AllowUnprompted = false }, func(s NodeSettings) string { return strconv.FormatBool(s.CLI.AllowUnprompted) }},
+	}, func(s *NodeSettings) { s.CLI.AllowUnprompted = false }, func(s NodeSettings) string { return strconv.FormatBool(s.CLI.AllowUnprompted) }, ""},
 	{"cli.tunnel_grace", func(s *NodeSettings, v string) (err error) {
 		s.CLI.TunnelGrace, err = strictMinutes([]byte(v))
 		if err != nil {
 			return errors.New("the value is a whole number of minutes from 1 to 30")
 		}
 		return nil
-	}, func(s *NodeSettings) { s.CLI.TunnelGrace = 0 }, func(s NodeSettings) string {
-		if s.CLI.TunnelGrace == 0 {
-			return "10 (default)"
-		}
-		return strconv.Itoa(s.CLI.TunnelGrace)
-	}},
+	}, func(s *NodeSettings) { s.CLI.TunnelGrace = 0 }, func(s NodeSettings) string { return numberText(int64(s.CLI.TunnelGrace)) }, "10 (default)"},
 	{"cli.keep_awake", func(s *NodeSettings, v string) error {
 		if v != "on" && v != "off" {
 			return errors.New("the value is on or off")
@@ -433,19 +429,19 @@ var nodeSettingKeys = []nodeSettingKey{
 			return "off"
 		}
 		return "on"
-	}},
+	}, ""},
 	{"files.max_upload", func(s *NodeSettings, v string) (err error) {
 		s.Files.MaxUpload, err = filesBytesSetting(v)
 		return err
-	}, func(s *NodeSettings) { s.Files.MaxUpload = 0 }, func(s NodeSettings) string { return bytesOrDefault(s.Files.MaxUpload, cliworker.DefaultMaxUpload) }},
+	}, func(s *NodeSettings) { s.Files.MaxUpload = 0 }, func(s NodeSettings) string { return numberText(s.Files.MaxUpload) }, strconv.FormatInt(cliworker.DefaultMaxUpload, 10) + " (the default)"},
 	{"files.max_staging", func(s *NodeSettings, v string) (err error) {
 		s.Files.MaxStaging, err = filesBytesSetting(v)
 		return err
-	}, func(s *NodeSettings) { s.Files.MaxStaging = 0 }, func(s NodeSettings) string { return bytesOrDefault(s.Files.MaxStaging, cliworker.DefaultMaxStaging) }},
+	}, func(s *NodeSettings) { s.Files.MaxStaging = 0 }, func(s NodeSettings) string { return numberText(s.Files.MaxStaging) }, strconv.FormatInt(cliworker.DefaultMaxStaging, 10) + " (the default)"},
 	{"home.allow_lan", func(s *NodeSettings, v string) (err error) {
 		s.Home.AllowLAN, err = boolSetting(v)
 		return err
-	}, func(s *NodeSettings) { s.Home.AllowLAN = false }, func(s NodeSettings) string { return strconv.FormatBool(s.Home.AllowLAN) }},
+	}, func(s *NodeSettings) { s.Home.AllowLAN = false }, func(s NodeSettings) string { return strconv.FormatBool(s.Home.AllowLAN) }, ""},
 	{"home.allow_ports", func(s *NodeSettings, v string) error {
 		var ports []int
 		for _, part := range strings.Split(v, ",") {
@@ -458,19 +454,14 @@ var nodeSettingKeys = []nodeSettingKey{
 		s.Home.AllowPorts = ports
 		_, err := s.Home.portSet()
 		return err
-	}, func(s *NodeSettings) { s.Home.AllowPorts = nil }, func(s NodeSettings) string { return portsText(s.Home.AllowPorts) }},
+	}, func(s *NodeSettings) { s.Home.AllowPorts = nil }, func(s NodeSettings) string { return portsText(s.Home.AllowPorts) }, settingNotSet},
 	{"updates", func(s *NodeSettings, v string) error {
 		if !validUpdates(v) {
 			return errNodeUpdates
 		}
 		s.Updates = v
 		return nil
-	}, func(s *NodeSettings) { s.Updates = "" }, func(s NodeSettings) string {
-		if s.Updates == "" {
-			return UpdateAuto + " (the default)"
-		}
-		return s.Updates
-	}},
+	}, func(s *NodeSettings) { s.Updates = "" }, func(s NodeSettings) string { return s.Updates }, UpdateAuto + " (the default)"},
 }
 
 func availableNodeSettingKeys() []nodeSettingKey {
@@ -493,6 +484,15 @@ func (s NodeSettings) Lines() []NodeSettingLine {
 		lines[i] = NodeSettingLine{Key: key.name, Value: key.show(s)}
 	}
 	return lines
+}
+
+func (s NodeSettings) Report() nodereport.Settings {
+	keys := availableNodeSettingKeys()
+	report := nodereport.Settings{Settings: make([]nodereport.Setting, len(keys))}
+	for i, key := range keys {
+		report.Settings[i] = nodereport.Setting{Key: key.name, Value: key.value(s)}
+	}
+	return report
 }
 
 func lookupNodeSetting(key string) (nodeSettingKey, error) {

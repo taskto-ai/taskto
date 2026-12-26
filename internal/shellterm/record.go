@@ -94,3 +94,26 @@ func Sweep(records string) error {
 	}
 	return failed
 }
+
+func Live(records string) (int, error) {
+	dir, err := openRecordsAt(records)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = dir.Close() }()
+	entries, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return 0, err
+	}
+	live := 0
+	for _, entry := range entries {
+		id, isRecord := strings.CutSuffix(entry.Name(), recordSuffix)
+		if isRecord && idPattern.MatchString(id) && entry.Type().IsRegular() && liveRecord(dir, id) {
+			live++
+		}
+	}
+	return live, nil
+}

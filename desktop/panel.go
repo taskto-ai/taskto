@@ -8,12 +8,18 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/nodeactivity"
+	"taskto.ai/taskto/internal/nodereport"
 )
 
 var (
-	errPaired = errors.New("this computer is paired: unpair it before choosing another server")
-	errOffer  = errors.New("this offer has changed: open the link again")
-	errPhrase = errors.New("this computer is paired, but its phrase can't be shown: compare the computer's name in Settings → Computers")
+	errPaired   = errors.New("paired")
+	errOffer    = errors.New("offer_changed")
+	errPhrase   = errors.New("phrase_missing")
+	errCode     = errors.New("code_invalid")
+	errReply    = errors.New("reply_invalid")
+	errClient   = errors.New("client_failed")
+	errNotSaved = errors.New("not_saved")
+	errWindow   = errors.New("window_failed")
 )
 
 type Panel struct {
@@ -21,10 +27,18 @@ type Panel struct {
 	stateDir   string
 	settings   settingsFile
 	openTaskto func(server string) error
+	quit       func()
+	hasTray    func() bool
+
+	starting sync.Mutex
 
 	mu      sync.Mutex
 	pending *pairLink
 	offers  int
+	unsaved string
+
+	startProblem string
+	service      Service
 }
 
 type Overview struct {
@@ -40,11 +54,31 @@ type Overview struct {
 	Activity *nodeactivity.Report `json:"activity"`
 }
 
-type Folder struct {
-	ID    string `json:"id"`
-	Mode  string `json:"mode"`
-	Label string `json:"label"`
-	Path  string `json:"path"`
+type Folder = nodereport.Folder
+
+type Setting = nodereport.Setting
+
+type SignIn = nodereport.SignIn
+
+type Pairing struct {
+	Phrase string `json:"phrase"`
+}
+
+type TerminalSwitch struct {
+	On bool `json:"on"`
+}
+
+type Checks struct {
+	OK     bool    `json:"ok"`
+	Checks []Check `json:"checks"`
+}
+
+type Check struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	What   string `json:"what"`
+	Note   string `json:"note"`
+	Fix    string `json:"fix"`
 }
 
 func (p *Panel) Overview() Overview {
@@ -57,15 +91,28 @@ func (p *Panel) Overview() Overview {
 	if state == clientRunning {
 		view.Tunnel = status.Tunnel
 	}
-	if state == clientFailed {
-		view.Problem = p.client.lastFault()
-	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.unsaved != "" && status.Server == "" {
+		view.Server = p.unsaved
+	}
+	view.Problem = p.problem(state)
 	if p.pending != nil {
 		view.Pending, view.Offer = p.pending.Server, p.offers
 	}
 	return view
+}
+
+func (p *Panel) problem(state clientState) string {
+	switch {
+	case state != clientRunning && p.startProblem != "":
+		return p.startProblem
+	case state == clientFailed:
+		return p.client.lastFault()
+	case p.unsaved != "":
+		return errNotSaved.Error()
+	}
+	return ""
 }
 
 func (p *Panel) SetServer(address string) error {
@@ -76,14 +123,30 @@ func (p *Panel) SetServer(address string) error {
 	if err != nil {
 		return err
 	}
-	return p.settings.save(settings{Server: server})
+	if p.settings.save(settings{Server: server}) != nil {
+		return errNotSaved
+	}
+	p.setUnsaved("")
+	return nil
 }
 
-func (p *Panel) OpenTaskto() error { return p.openTaskto(p.Overview().Server) }
+func (p *Panel) setUnsaved(server string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.unsaved = server
+}
 
-func (p *Panel) Start() error { return p.client.start() }
+func (p *Panel) Stop() {
+	p.client.stop()
+	_ = p.noteStart(nil)
+}
 
-func (p *Panel) Stop() { p.client.stop() }
+func (p *Panel) OpenTaskto() error {
+	if p.openTaskto(p.Overview().Server) != nil {
+		return errWindow
+	}
+	return nil
+}
 
 func (p *Panel) SetPaused(paused bool) error {
 	word := "resume"
@@ -114,49 +177,45 @@ func (p *Panel) takePending(offer int) *pairLink {
 
 func (p *Panel) DismissPairing(offer int) { p.takePending(offer) }
 
-func (p *Panel) AcceptPairing(offer int) (string, error) {
+func (p *Panel) AcceptPairing(offer int) (Pairing, error) {
 	link := p.takePending(offer)
 	if link == nil {
-		return "", errOffer
+		return Pairing{}, errOffer
 	}
 	return p.Pair(link.Server, link.Code)
 }
 
-func (p *Panel) Pair(address, code string) (string, error) {
+func (p *Panel) Pair(address, code string) (Pairing, error) {
+	if paired(p.stateDir) {
+		return Pairing{}, errPaired
+	}
 	server, err := serverOrigin(address)
 	if err != nil {
-		return "", err
+		return Pairing{}, err
 	}
 	if code = strings.TrimSpace(code); !codeShape.MatchString(code) {
-		return "", errLink
+		return Pairing{}, errCode
 	}
-	out, err := p.run(code+"\n", "pair", "--server", server)
+	out, err := p.run(code+"\n", "pair", "--server", server, nodereport.Flag)
 	if err != nil {
-		return "", err
+		return Pairing{}, err
 	}
-	if err := p.settings.save(settings{Server: server}); err != nil {
-		return "", err
+	reply, unread := nodereport.Read[nodereport.Pairing](out)
+	unsaved := ""
+	if p.settings.save(settings{Server: server}) != nil {
+		unsaved = server
 	}
-	if err := p.client.start(); err != nil {
-		return "", err
+	p.setUnsaved(unsaved)
+	_ = p.Start()
+	if unread != nil {
+		return Pairing{}, errPhrase
 	}
-	_, after, found := strings.Cut(out, "this phrase: ")
-	phrase, _, _ := strings.Cut(after, "\n")
-	if phrase = strings.TrimSpace(phrase); !found || phrase == "" {
-		return "", errPhrase
-	}
-	return phrase, nil
+	return Pairing(reply), nil
 }
 
 func (p *Panel) Folders() ([]Folder, error) {
-	out, err := p.run("", "folder", "list")
-	folders := []Folder{}
-	for line := range strings.Lines(out) {
-		if part := strings.SplitN(strings.TrimRight(line, "\n"), "\t", 4); len(part) == 4 {
-			folders = append(folders, Folder{ID: part[0], Mode: part[1], Label: part[2], Path: part[3]})
-		}
-	}
-	return folders, err
+	reply, err := ask[nodereport.Folders](p, "folder", "list")
+	return reply.Folders, err
 }
 
 func (p *Panel) AddFolder(path string, write bool) error {
@@ -173,9 +232,9 @@ func (p *Panel) RemoveFolder(id string) error {
 	return err
 }
 
-func (p *Panel) Terminal() (string, error) {
-	out, err := p.run("", "terminal", "status")
-	return strings.TrimSpace(out), err
+func (p *Panel) Terminal() (TerminalSwitch, error) {
+	reply, err := ask[nodereport.Terminal](p, "terminal", "status")
+	return TerminalSwitch{On: reply.On}, err
 }
 
 func (p *Panel) SetTerminal(on bool) error {
@@ -187,18 +246,52 @@ func (p *Panel) SetTerminal(on bool) error {
 	return err
 }
 
-func (p *Panel) Checks() ([]string, error) {
-	out, err := p.run("", "doctor")
-	lines := []string{}
-	for line := range strings.Lines(out) {
-		if line = strings.TrimSpace(line); line != "" {
-			lines = append(lines, line)
+func (p *Panel) Checks() (Checks, error) {
+	out, failure := p.run("", "doctor", nodereport.Flag)
+	reply, err := nodereport.Read[nodereport.Doctor](out)
+	if err != nil {
+		if failure != nil {
+			return Checks{}, failure
 		}
+		return Checks{}, errReply
 	}
-	if len(lines) > 0 {
-		return lines, nil
+	found := Checks{OK: reply.OK && failure == nil, Checks: make([]Check, len(reply.Checks))}
+	for i, check := range reply.Checks {
+		found.Checks[i] = Check{ID: check.Code, Status: check.Result, What: check.What, Note: check.Note, Fix: check.Fix}
 	}
-	return nil, err
+	return found, nil
+}
+
+func (p *Panel) Settings() ([]Setting, error) {
+	reply, err := ask[nodereport.Settings](p, "settings", "show")
+	return reply.Settings, err
+}
+
+func (p *Panel) SetSetting(key, value string) error {
+	args := []string{"settings", "set", key, value}
+	if value == "" {
+		args = []string{"settings", "unset", key}
+	}
+	_, err := p.run("", args...)
+	return err
+}
+
+func (p *Panel) SignIns() ([]SignIn, error) {
+	reply, err := ask[nodereport.SignIns](p, "clis")
+	return reply.CLIs, err
+}
+
+func ask[T nodereport.Reply](p *Panel, args ...string) (T, error) {
+	var none T
+	out, err := p.run("", append(args, nodereport.Flag)...)
+	if err != nil {
+		return none, err
+	}
+	reply, err := nodereport.Read[T](out)
+	if err != nil {
+		return none, errReply
+	}
+	return reply, nil
 }
 
 func (p *Panel) run(input string, args ...string) (string, error) {

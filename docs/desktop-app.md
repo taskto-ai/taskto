@@ -38,15 +38,47 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 | taskto window | the web app of the server the person chose |
 | This computer | connection, running work, folders, CLI sign-ins, browser, terminal switch, MCP servers, local services, checks, logs, updates |
 
-- **Quit** ends the node and takes the computer offline. It asks first when a turn or job is running
-  (*not built yet*).
+- **Quit** ends the node and takes the computer offline. While a turn, job, sign-in, terminal or browser runs
+  it asks first and says how many; Cancel changes nothing, and a second Quit opens no second question. A
+  logout, a shutdown or a signal never waits for the question.
 - **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
   again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
   opening it again keeps the sign-in.
 - **Pause** refuses new work and lets running work finish ([below](#pause-and-running-work)). It lasts
   until the person resumes, also across restarts.
-- On a Linux desktop with no tray, the window holds everything the tray does.
+- **On a Linux desktop with no tray**, the window holds everything the tray does, and closing it is the same as
+  Quit. The toolkit doesn't say whether there is a tray, so the app asks the desktop's tray service whether it
+  shows icons, and the bus whether this app's own icon is on it. If the tray goes away while the window is hidden, the window comes back within about 10 seconds.
 - With `-paired-computers` off on the server, or before pairing, the taskto window still works.
+
+### The tray's states
+
+*Built.* The first line of the menu and the tooltip say the state in words, with the reason and how much runs. Each
+icon has a shape of its own, so no state is told by colour alone; macOS gets template images. The first row
+that fits wins:
+
+| State | When |
+|---|---|
+| Needs attention | the client stopped with an error (a refused start too); a pairing link waits for an answer; not paired, or not confirmed yet; removed on the server; account disabled; pairing damaged; the app and the server don't match |
+| Offline | the client doesn't run, or has no connection, also while work goes on or it is paused |
+| Paused | paused, also while running work finishes |
+| Working | something runs |
+| Connected | none of these |
+
+Beside an installed service the app runs no client, and the tray tells of the service instead:
+
+| The service | State | What it says |
+|---|---|---|
+| runs, and its link is up | connected | through the installed service |
+| runs, and its link is down | offline | the installed service is not connected |
+| runs, and the server refuses it | needs attention | the same reasons as for the app's own client |
+| installed, and not known to run | needs attention | the installed service does not seem to run |
+| the protected install | offline, in shape only | this computer has the protected install, so the app runs nothing |
+
+Whether the service is paused, and what it runs, is not shown there. A start that failed for another reason needs attention too.
+
+The tray follows the client's own reports, and reads the tunnel's status file every 5 seconds. Its words and the
+app's own dialogs are in English and Brazilian Portuguese, by the system's language (`desktop/tray/words.json`).
 
 ## Processes and trust
 
@@ -187,10 +219,22 @@ ever gain them: a command the person approves runs as the person, with everythin
 4. The app redeems the code and starts the node. The panel shows the check phrase.
 5. The person confirms the phrase and the workspaces on the server, as today.
 
-**A computer that already has the user-mode service** is moved over once, with the person's consent: the
-app removes the service and keeps the pairing, folders and sign-ins. `taskto node uninstall` removes
-the pairing too, so this needs a step of its own. Two nodes can't run at once: the second finds
-`serve.lock` taken. For a protected install the panel is read-only.
+**A computer that already has the user-mode service** is moved over once, with the person's consent
+(*built*): the panel says that a service runs taskto here, and its **Move to this app** button runs
+`taskto node service remove`, which removes the service and keeps the pairing, folders and sign-ins
+([what it does](paired-computers-user-mode.md#removing-only-the-service)), and then starts the app's own
+client. `taskto node uninstall` removes the pairing too, so this is a step of its own. Two nodes can't
+run at once, since the second finds `serve.lock` taken, so before each start the app asks
+`taskto node service status --json`, and beside a service it starts nothing and shows the state. The
+state comes with `active`, whether the service really runs. A service that is installed and not known to
+run, as after a move that was cut off right after the stop, is shown as such, with a **Finish moving to
+this app** button. Every start asks first: at launch, from the tray, after pairing and after a move. One that is
+refused at launch or from the tray opens the panel. The panel shows one problem, the first of these: why the last
+start was refused or failed, while no client of the app runs; what the client said when it ended with an error;
+that the server's address could not be saved. While no client of its own runs, the app asks for the service's
+state again every minute, so what it shows follows the service. The
+move is refused while work runs, whether the service or the app's own client runs it. For a protected
+install the panel is read-only: neither the app nor the command changes it.
 
 ## Signing in
 
@@ -219,8 +263,21 @@ are audited.
 ### What the node does today
 
 Folders, CLI sign-ins, the browser, jobs and terminals move into the panel with no change of rule.
-The Windows node reads only `updates` through `taskto node settings`; it must first read the other
-settings the panel shows.
+
+**The app reads no printed sentence** (*built*). It asks `taskto node` with
+[`--json`](paired-computers.md#answers-for-a-program), and an answer with a missing, unknown, repeated or
+malformed field is refused whole, as `reply_invalid`. What the client writes on its standard error is shown as it
+is; the app's own errors are one code word each, which the panel turns into a sentence: `paired`,
+`offer_changed`, `phrase_missing` (the computer is paired, but its phrase could not be read),
+`link_invalid`, `server_invalid`, `code_invalid`, `reply_invalid`, `client_failed`, `not_saved` and
+`window_failed`. Once the computer is paired, `Pair` answers with the phrase even when the server's address could
+not be saved or the client did not start. That problem is the `problem` of `Overview`, a code word too, until a
+later save or start succeeds; when both failed, the client's comes first.
+
+**Settings** (*built*) are what `taskto node settings show --json` lists, so the panel shows only those the node
+on that system reads. An empty value is a setting nobody set, and setting an empty value clears it. On Windows they
+are `browser.chrome`, `browser.allow_lan`, `cli.tunnel_grace`, `cli.keep_awake` and `updates`: that node has
+no working folder to choose, never allows everything, takes no uploads and has no home connection.
 
 ### Local MCP servers
 
@@ -309,8 +366,8 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 | # | Title | Depends on |
 |---|---|---|
 | 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
-| 2 | Node: pause and running work (*built*), checks before work, moving from the service, machine-readable pairing and checks, the Windows settings | 1 |
-| 3 | App: tray and This computer (the pause button, the list of running work and the React panel are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
+| 2 | Node: pause and running work (*built*), checks before work, moving from the service (*built*), machine-readable pairing and checks (*built*), the Windows settings (*built*) | 1 |
+| 3 | App: tray and This computer (the tray, the pause button, the list of running work and the React panel are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
 | 6 | Packages and signing | 4 |
@@ -363,7 +420,19 @@ outside links pressed with VoiceOver; pairing and a turn from the app on Windows
 system opening `taskto://` links, which needs a package; single sign-on, uploads, downloads, live updates,
 the microphone and notifications; Windows on ARM (it compiles).
 
-**Known gaps:** a paired computer has no way to unpair in the panel, which shows the command instead.
+**The tray and Quit** were tried on Linux on a headless display, with a stand-in client: each state in a real tray,
+the question answered both ways, a signal while it was open, a desktop with no tray, and a tray that went away. On
+Windows and macOS only the tests ran, which on Windows answer the real question: the tray, a logout while the
+question is open, and on macOS the question, its shortcut and **Quit** in the Dock's menu are not tried there.
+
+**The panel** was tried in the app's own window on Linux, on a headless display, in English and Brazilian
+Portuguese, light and dark, with a stand-in for the client, the service and the pairing, and the real `taskto node`
+for the rest: a pairing link and a second one that replaces it, pausing, a shared folder, the checks, a start refused beside
+a service, a move refused, finished and cut off, the protected install, and the window closed to the tray and shown again.
+
+**Known gaps:** a paired computer has no way to unpair in the panel, which shows the command instead. On Linux the
+panel takes its language from the system's locale, which must be installed, and doesn't read `LANGUAGE`, as the tray does:
+the two can then differ.
 
 `make desktop` builds the panel and the app into `bin/`, beside `bin/taskto` from `make build`. The app alone
 is built in `desktop/`, with a placeholder page when the panel isn't built. The `production` tag leaves out
@@ -391,9 +460,25 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A node the app started has no updater of its own | `TestANodeTheAppStartedNeverUpdatesItself`, `TestOnlyTheFirstWordSaysTheAppStartedTheNode` |
 | The window is its own process, one per server | `TestTheTasktoWindowIsAProcessOfItsOwn` |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
+| The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |
+| The app starts no client beside a service, and a refused start opens the panel | `TestTheAppStartsNoClientBesideAService`, `TestLaunchAndTheTrayStartOnlyThroughThePanel`, `TestARefusedStartOpensThePanel` |
+| The panel shows one problem, and it follows the service | `TestARefusedStartIsShownBeforeAnOlderFault`, `TestTheProblemFollowsTheServiceItNames`, `TestPairingBesideAServiceShowsThePhraseAndStartsNoClient` |
+| The tray says nothing untrue beside a service | `TestTheTrayTellsTheTruthBesideAService`, `TestTheTrayReadsTheServicesOwnLink` |
+| Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestASecondQuitOpensNoSecondQuestion`, `TestTheQuestionNamesHowMuchRuns` |
+| The Mac's menu and its shortcut ask too | `TestTheAppMenusQuitIsNotTheSystemsOwn`, `TestTheMacMenusQuitIsNotTheSystemsOwn` (macOS) |
+| Enter never ends the work on Windows | `TestEnterKeepsTheWorkAndOnlyYesEndsIt` (Windows) |
+| The system's own quit never waits for the question | `TestAQuitFromTheSystemNeverWaitsForTheQuestion`; a signal with the question open is checked by hand |
+| With no tray, the app can still be reached and quit | `TestATrayCountsOnlyWhereADesktopShowsIt`, `TestClosingThisComputerNeverLeavesAnAppNobodyCanReach`, `TestAWindowIsShownAgainOnceTheTrayIsGone`, `TestThePanelCanQuitAndKnowsOfTheTray` |
+| The tray and the dialogs speak both languages | `TestBothLanguagesHaveEveryWord`, `TestTheSystemsLanguageIsChosen` |
 | Stopping the client never waits for the app's own menu | `TestAStopNeverWaitsForTheOneItTells` |
 | The client ends with the app | `TestTheNodeEndsWithTheAppThatStartedIt`, `TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce` |
 | The person accepts the pairing they were shown | `TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin` |
+| The app reads only the answers it knows, and shows the client's own words as they are | `TestEveryReplyHoldsOnlyTheFieldsOfItsList`, `TestAnythingElseIsRefused`, `TestAnAnswerThePanelDoesNotKnowIsRefused`, `TestTheClientsOwnWordsAreShownAsTheyAre`, `TestTheAppsOwnErrorsAreCodeWords` |
+| The pairing code is never an argument of the app's client, and a pairing with no readable phrase still runs | `TestPairingAnswersAPersonInWordsAndAProgramInJSON`, `TestAPairingWithNoReadablePhraseStillStartsTheClient` |
+| The phrase is shown even when the save or the start after pairing fails, and the problem is too | `TestAPairedComputersPhraseIsShownWhateverFailsAfterIt` |
+| A computer whose node the app runs has no failed check for the service it doesn't need | `TestDoctorWithNoInstallSaysTheAppRunsTheNode`, `TestWindowsUserDoctorWithNoInstallSaysTheAppRunsTheNode`, `TestWindowsUserDoctorFailsForHalfAnInstall` |
+| A sign-in state the computer did not see is unknown | `TestASignInStateIsUnknownUnlessItWasSeen`, `TestAStatusThatCannotBeReadIsAnError`, `TestTheComputerSaysWhichAccountsAreSignedIn` |
+| The Windows node reads the settings it lists, and refuses the others | `TestWindowsUserSettingsAreReadWhenTheNodeStarts`, `TestWindowsUserSettingsRefuseWhatTheWindowsNodeDoesNotReadAndWhatIsNotValid` |
 | A link alone changes nothing | `web/src/desktopPanel/PanelApp.test.tsx`, "an offered link does nothing until it is answered…" |
 | A link that replaces the one being read can't be accepted by the press that was coming | `web/src/desktopPanel/PanelApp.test.tsx`, "an offer that changes to…" |
 | Nothing is paired, started or switched while the app can't tell whether a service runs here | `web/src/desktopPanel/PanelApp.test.tsx`, "until the app knows whether a service runs here…" |
@@ -402,6 +487,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The panel makes no request, and the server doesn't ship it | `web/src/desktopPanel/build.test.ts` |
 | The app builds without the panel | `TestTheAppShowsThePlaceholderUntilThePanelIsBuilt` |
 | A service is moved only with consent, and a protected install is read-only | `web/src/desktopPanel/PanelApp.test.tsx` |
+| The panel shows the service as it is now: after a move that failed, once it is gone, and when the window is shown again | `web/src/desktopPanel/PanelApp.test.tsx`, "a move that stops half-way…", "once a service is gone…", "a window shown again…" |
+| Every code word of the app has a message in both languages | `TestTheAppsOwnErrorsAreCodeWords`, `web/src/desktopPanel/wording.test.ts` |
 | A sign-in code is single use and bound | replayed, expired and with another verifier: each refused |
 | The app is told no content | `TestAReportHoldsKindsNamesAndTimesOnly`, `TestOtherOutputIsNotAReport` |
 | The app shows what runs now, and nothing once the client ended | `TestTheAppIsToldOnlyWhatChanged`, `TestANewSessionReplacesWhatTheOneBeforeItReported`, `TestWhatTheClientRunsIsShownWhileItRuns` |
@@ -409,6 +496,12 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The node that is served reads the pause for each kind of work | `TestTheServedNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused`, `TestTheNodeTheCommandBuildsFollowsThePause`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
 | Settings that can't be read are paused | `TestSettingsThatCannotBeReadPauseTheComputer` |
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
+| Moving keeps the pairing, and a cut-off move is finished by running it again | `TestRemovingTheServiceKeepsThePairingByteForByte`, `TestARemovalCutOffAfterAnyStepIsFinishedByRunningItAgain`, `TestWindowsUserServiceRemovalKeepsThePairingByteForByte`, `TestWindowsUserServiceRemovalCutOffAfterAnyStepIsFinishedByRunningItAgain` |
+| A protected install, another program's service and running work are left alone | `TestARefusedRemovalChangesNothing`, `TestWindowsUserServiceRemovalThatIsRefusedChangesNothing`, `TestTheMoveNeverCutsOffTheAppsOwnWork` |
+| Running work is read where the node keeps it | `TestTheRemovalSeesTheLiveWorkInTheDirectoriesTheNodeUses`, `TestWindowsTerminalTurnAndJobAreSeenByTheServiceRemoval`, `TestWindowsLineTurnRecordsOneEnd` |
+| A service that doesn't run is never said to run, and a client that didn't start is explained | `TestTheServiceStatusSaysWhetherTheServiceRunsAndNeverGuessesThatItDoes`, `TestWindowsUserServiceStatusSaysWhetherTheKeeperRuns`, `TestAServiceThatDoesNotRunIsToldApartAndTheMoveFinishesIt`, `TestTheOverviewKeepsWhyTheClientDidNotStart` |
+| The old node has ended before its files go | `TestTheRemovalWaitsForTheOldNodeToLeaveItsLock` |
+| The app starts no second client, and moves nothing unasked | `TestTheAppStartsNoClientBesideAService`, `TestPairingBesideAServiceShowsThePhraseAndStartsNoClient`, `TestAMoveThatIsRefusedStartsNoClient` |
 | Local services are exact | the next port, a rebinding name and the node's own ports are refused |
 | MCP secrets stay in the node | they are searched for in the CLI's environment, arguments and files |
 | A private server is one host | another private host and a bad certificate are refused |

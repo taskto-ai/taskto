@@ -106,8 +106,11 @@ func (p protectedNode) route(args []string) (bool, error) {
 		}
 		return true, p.run(func(ctx context.Context) error { return p.update(ctx, p.version) })
 	case "doctor":
+		if isJSONList(args) {
+			return true, nodes.WriteWindowsDoctorJSON(p.out, p.doctor, nodes.ProtectedDoctorStatus())
+		}
 		if len(args) != 1 {
-			return true, errors.New("usage: taskto node doctor")
+			return true, errors.New("usage: taskto node doctor [--json]")
 		}
 		err := p.doctor(p.out)
 		fmt.Fprintln(p.out, protectedLimit)
