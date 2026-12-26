@@ -1,0 +1,12 @@
+# Temporary: runs the release's path of desktop-packages.yml once. Nothing is signed or published.
+name: Release path of the desktop packages
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  packages:
+    uses: ./.github/workflows/desktop-packages.yml
+    with:
+      version: v9.9.9

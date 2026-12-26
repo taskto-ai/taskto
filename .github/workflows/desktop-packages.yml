@@ -19,9 +19,6 @@ on:
       sums_sha256:
         description: "The SHA-256 of the SHA256SUMS in the artifact taskto-desktop-release"
         value: ${{ jobs.packages.outputs.sums_sha256 }}
-  pull_request:
-    branches: [main]
-    paths: ['desktop/packaging/**', 'desktop/go.mod', 'desktop/main.go', 'desktop/assets.go', 'desktop/update*.go', 'desktop/place_*.go', 'desktop/client*.go', 'desktop/panel/**', 'internal/nodes/update/**', '.github/scripts/updatecheck/**', 'web/desktop-panel/**', 'web/vite.panel.config.ts', 'web/src/desktopPanel/**', 'web/src/ui/**', 'web/src/i18n/*', 'web/package.json', 'pnpm-lock.yaml', 'Makefile', 'internal/darwinsign/**', '.github/scripts/windowcheck/**', '.github/scripts/node-darwin-build.sh', '.github/scripts/nodepack/**', '.github/workflows/desktop-packages.yml']
 
 permissions:
   contents: read
