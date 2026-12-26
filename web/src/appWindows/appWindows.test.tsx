@@ -188,6 +188,22 @@ test('a tab the page in front holds back is not said to have opened', async () =
   expect(screen.queryByText('Your agent wants to open a page here')).toBeNull()
 })
 
+test('a command says it ran once its page opened, and not while the page in front holds it back', async () => {
+  const taken = mount()
+  act(() => taken.sources[0].send({ seq: 1, type: 'command', data: { id: 'buildApp' } }))
+  expect(await screen.findByText('Your agent ran “Build an app”')).toBeTruthy()
+  expect(taken.opened).toHaveLength(1)
+  taken.unmount()
+  act(() => clearToasts())
+  const held = mount({}, 'held')
+  act(() => held.sources[0].send({ seq: 1, type: 'command', data: { id: 'buildApp' } }))
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(held.opened).toHaveLength(1)
+  expect(screen.queryByText('Your agent ran “Build an app”')).toBeNull()
+})
+
 test('a command whose page could only be offered says so and not that it ran', async () => {
   window.history.replaceState(null, '', '/w/1/home')
   const { sources } = mount({}, 'none')

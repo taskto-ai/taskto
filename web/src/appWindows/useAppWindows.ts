@@ -22,6 +22,8 @@ export const AGENT_COMMANDS: readonly string[] = [
   'themeSystem',
 ]
 
+type Placed = 'tab' | 'offered' | 'nowhere'
+
 const defaultFactory: EventSourceFactory = (url) => new EventSource(url)
 
 export const appWindowsUrl = (workspace: number) => `/api/workspaces/${workspace}/app-windows/live`
@@ -52,10 +54,10 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
 
     const gone = () => stopped || !same()
 
-    const place = (path: string, opened?: () => void): boolean => {
-      if (gone()) return false
-      if (openTabHandler()?.(path, undefined, opened)) return false
-      if (window.location.pathname === path) return false
+    const place = (path: string, opened: () => void): Placed => {
+      if (gone()) return 'nowhere'
+      if (openTabHandler()?.(path, undefined, opened)) return 'tab'
+      if (window.location.pathname === path) return 'nowhere'
       const now = latest.current
       toast({
         message: now.t('desk.agentOffers'),
@@ -66,7 +68,7 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
           },
         },
       })
-      return true
+      return 'offered'
     }
 
     const open = (path: unknown) => {
@@ -95,7 +97,10 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
       const action = paletteActions(now.me, now.workspace, now.section).find((a) => a.id === command)
       if (!action) return
       const name = now.t(action.label, action.params)
-      let offered = false
+      let placed: Placed = 'nowhere'
+      const ran = () => {
+        if (!gone()) toast(latest.current.t('desk.agentRan', { command: name }))
+      }
       Promise.resolve()
         .then(() => {
           if (gone()) return
@@ -103,7 +108,7 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
             workspace: id,
             section: now.section,
             open: (path) => {
-              if (place(path)) offered = true
+              placed = place(path, ran)
             },
             close: () => {},
             setTheme: (theme) => {
@@ -113,7 +118,7 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
         })
         .then(
           () => {
-            if (!gone() && !offered) toast(latest.current.t('desk.agentRan', { command: name }))
+            if (placed === 'nowhere') ran()
           },
           () => {
             if (!gone()) toast({ tone: 'danger', message: latest.current.t('desk.agentFailed', { command: name }) })
