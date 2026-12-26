@@ -15,6 +15,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 type NodeOptions struct {
@@ -25,7 +26,7 @@ type NodeOptions struct {
 	Idle    *IdleProbe
 
 	Terminals NodeTerminalsFactory
-	Paused    func() bool
+	Hold      nodeactivity.Holding
 
 	Chrome      string
 	AllowLAN    bool
@@ -53,7 +54,7 @@ func NewNodeOptions(state *NodeState) NodeOptions {
 			return sweepTurnTemps(state)
 		},
 		Terminals: NewNodeTerminalsFactory(terminals),
-		Paused:    PauseSwitch(state),
+		Hold:      WorkSwitch(state),
 
 		Chrome:      settings.Browser.Chrome,
 		AllowLAN:    settings.Browser.AllowLAN,
@@ -106,12 +107,12 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.
 		return err
 	}
 	defer func() { _ = s.lock.Close() }()
-	s.operations = &cliworker.WindowsNode{Program: o.Program, Codex: o.Codex, Grok: o.Grok, Paused: o.Paused, Grace: o.TunnelGrace, Hold: o.Awake.Hold}
+	s.operations = &cliworker.WindowsNode{Program: o.Program, Codex: o.Codex, Grok: o.Grok, Refuse: o.Hold, Grace: o.TunnelGrace, Hold: o.Awake.Hold}
 	s.browser, s.chrome, s.allowLAN, s.awake = true, o.Chrome, o.AllowLAN, o.Awake
 	s.allowed = o.allowed
 	s.idle = o.Idle
 	s.terminals = o.Terminals
-	s.paused, s.activity = o.Paused, o.activity
+	s.hold, s.activity = o.Hold, o.activity
 	return s.serve(ctx, &pinnedLink{Conn: link, head: bytes.NewReader(encodePinFrame(account, mark))}, "unknown")
 }
 

@@ -19,7 +19,7 @@ type Config struct {
 	Engine  *shellterm.Engine
 	On      func() (bool, error)
 	Open    func(folder string) (*shellterm.Folder, error)
-	Paused  func() bool
+	Hold    nodeactivity.Holding
 	Now     func() time.Time
 	Check   time.Duration
 	Wait    time.Duration

@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 func (l *fakeLink) drop(node int64) {
@@ -91,21 +92,27 @@ func TestASecondTurnResumesTheComputersSession(t *testing.T) {
 }
 
 func TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen(t *testing.T) {
+	for hold, refusal := range map[nodeactivity.Hold]error{nodeactivity.Paused: cliworker.ErrHeld, nodeactivity.UnsafeAccount: cliworker.ErrUnsafeAccount} {
+		t.Run(string(hold), func(t *testing.T) { failsTheTurnPlainly(t, hold, refusal) })
+	}
+}
+
+func failsTheTurnPlainly(t *testing.T, hold nodeactivity.Hold, refusal error) {
 	e := newTurnEnv(t)
 	n := e.realNode(e.owner.id, clitest.Scenario{})
 	e.accountOnNode(n, "claude", cliworker.Claude, 1)
 	server := e.counting()
-	n.paused.Store(true)
+	n.hold.Store(hold)
 	conv := e.conversation(e.owner)
 	d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"}))
-	if d.Status != cliworker.StatusFailed || d.Text != cliworker.ErrHeld.Error() {
+	if d.Status != cliworker.StatusFailed || d.Text != refusal.Error() {
 		t.Fatalf("done = %+v", d)
 	}
 	var open int
 	if err := e.db.QueryRow(`SELECT count(*) FROM node_turns WHERE ended_at IS NULL`).Scan(&open); err != nil || open != 0 || server.starts.Load() != 0 {
 		t.Fatalf("%d turns are open, %d ran on the server, %v", open, server.starts.Load(), err)
 	}
-	n.paused.Store(false)
+	n.hold.Store(nodeactivity.Free)
 	if d := done(e.turn(conv, turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "hello"})); d.Status != cliworker.StatusOK {
 		t.Fatalf("after the resume: %+v", d)
 	}

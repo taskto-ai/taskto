@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/nodeactivity"
 	"taskto.ai/taskto/internal/nodes"
 )
 
@@ -64,7 +65,7 @@ func TestTheNodeTheCommandBuildsFollowsThePause(t *testing.T) {
 		if err := nodes.SetNodePaused(state, paused); err != nil {
 			t.Fatal(err)
 		}
-		if opts.Paused() != paused {
+		if (opts.Hold.Now() == nodeactivity.Paused) != paused {
 			t.Errorf("the node's switch is not %v", paused)
 		}
 	}

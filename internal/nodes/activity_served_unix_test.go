@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"taskto.ai/taskto/internal/nodeactivity"
@@ -28,11 +29,18 @@ func TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly(t *testing.T) {
 	if err := SetNodeTerminals(state.Root, true); err != nil {
 		t.Fatal(err)
 	}
-	pause := PauseSwitch(state)
+	var unsafe atomic.Bool
+	state.work.use(func() error {
+		if unsafe.Load() {
+			return errNodeRoot
+		}
+		return nil
+	}, func(string) {})
+	hold := WorkSwitch(state)
 	opts := NodeOptions{
-		Account: testAccount, pairing: testMark, Paused: pause, State: state.Path, StateRoot: state.Root, HomeState: state.Root,
+		Account: testAccount, pairing: testMark, Hold: hold, State: state.Path, StateRoot: state.Root, HomeState: state.Root,
 		Terminals: testTerminals(t, state, home),
-		CLI:       NewNodeCLIFactory(NodeCLIConfig{State: state.Path, WorkDir: filepath.Join(state.Path, "work"), Dirs: []string{realTempDir(t)}, Paused: pause}),
+		CLI:       NewNodeCLIFactory(NodeCLIConfig{State: state.Path, WorkDir: filepath.Join(state.Path, "work"), Dirs: []string{realTempDir(t)}, Hold: hold}),
 	}
 	gate, node := tcpPair(t)
 	ended := make(chan error, 1)
@@ -65,12 +73,22 @@ func TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly(t *testing.T) {
 	if item := (*reply.Running)[0]; item.Kind != nodeactivity.Terminal || item.Name != "shell" || item.Since == 0 {
 		t.Fatalf("the shell is reported as %+v", item)
 	}
+	unsafe.Store(true)
+	for _, paused := range []bool{false, true} {
+		if err := SetNodePaused(state, paused); err != nil {
+			t.Fatal(err)
+		}
+		status, body := served.do(t, http.MethodGet, mine, "")
+		if reply := decodeActivity(t, body); status != http.StatusOK || *reply.Paused != paused || len(*reply.Running) != 1 {
+			t.Fatalf("on an unsafe account, paused %v: %d %s", paused, status, body)
+		}
+	}
 	for _, path := range []string{"/activity/users/8", "/activity/users/07", mine + "?all=1", "/activity", "/activity/users/"} {
 		if status, body := served.do(t, http.MethodGet, path, ""); status != http.StatusNotFound {
 			t.Errorf("%s: %d %s", path, status, body)
 		}
 	}
-	if status, body := served.do(t, http.MethodPost, mine, `{"paused":false}`); status == http.StatusOK || !pause() {
+	if status, body := served.do(t, http.MethodPost, mine, `{"paused":false}`); status == http.StatusOK || !hold.Paused() {
 		t.Errorf("a write to the route: %d %s", status, body)
 	}
 }

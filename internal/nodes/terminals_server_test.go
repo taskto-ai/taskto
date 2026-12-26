@@ -725,6 +725,7 @@ func TestARefusedOrLostOpeningIsRecordedAsNotRunning(t *testing.T) {
 		{409, `{"error":"x","code":"limit"}`, 409, "node_terminal_limit", "not_started"},
 		{409, `{"error":"x","code":"busy"}`, 409, "node_terminal_busy", "not_started"},
 		{409, `{"error":"x","code":"paused"}`, 409, "node_paused", "not_started"},
+		{409, `{"error":"x","code":"unsafe_account"}`, 409, "node_account_unsafe", "not_started"},
 		{403, `{"error":"x","code":"root"}`, 502, "node_terminal_failed", "not_started"},
 		{500, `{"error":"x","code":"not_started"}`, 502, "node_terminal_failed", "not_started"},
 		{200, `{"id":"../../etc"}`, 502, "node_terminal_failed", "unconfirmed"},
@@ -744,7 +745,7 @@ func TestARefusedOrLostOpeningIsRecordedAsNotRunning(t *testing.T) {
 		r.refused(laptopLogin, "", c.want, c.code)
 		r.endedAs(c.ended)
 	}
-	if len(r.events("node_terminal_opened")) != 12 || len(r.events("node_terminal_ended")) != 11 || len(r.listed(laptopLogin).Terminals) != 1 {
+	if len(r.events("node_terminal_opened")) != 13 || len(r.events("node_terminal_ended")) != 12 || len(r.listed(laptopLogin).Terminals) != 1 {
 		t.Fatal("openings, endings and the list disagree")
 	}
 }

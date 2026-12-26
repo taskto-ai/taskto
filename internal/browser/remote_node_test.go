@@ -154,7 +154,7 @@ func TestNodeErrorCodesAreClosedAndTheirTextIsDropped(t *testing.T) {
 		want   error
 	}{
 		{409, "busy", ErrBusy}, {409, "not_running", ErrNotRunning}, {409, "no_tab", ErrNoTab}, {409, "stale_ref", ErrStaleRef},
-		{409, "paused", ErrNodePaused}, {500, "paused", ErrNodeFailed}, {409, "not_agent_tab", ErrNotAgentTab}, {409, "too_many_live", ErrTooManyLive}, {409, "closed", ErrClosed},
+		{409, "paused", ErrNodePaused}, {409, "unsafe_account", ErrNodeUnsafe}, {500, "paused", ErrNodeFailed}, {409, "not_agent_tab", ErrNotAgentTab}, {409, "too_many_live", ErrTooManyLive}, {409, "closed", ErrClosed},
 		{409, "unavailable", ErrNodeUnavailable}, {500, "failed", ErrNodeFailed},
 		{400, "busy", ErrNodeFailed}, {500, "busy", ErrNodeFailed}, {200 + 199, "no_tab", ErrNodeFailed},
 		{409, "account_closing", ErrNodeFailed}, {409, "authority_lost", ErrNodeFailed}, {409, "route_changed", ErrNodeFailed},

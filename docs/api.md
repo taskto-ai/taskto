@@ -172,6 +172,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_folder_not_found` | 404 | The folder isn't one the caller's own confirmed computer offers or shares, or doesn't exist: the same answer for each. |
 | `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
 | `node_paused` | 409 | The person paused this computer (`taskto node pause`, or the desktop app), so it starts no turn, job, sign-in, terminal, browser or folder work until they resume it there. What runs goes on. |
+| `node_account_unsafe` | 409 | The account this computer runs taskto with can act as an administrator, or that could not be checked, so it starts no turn, job, sign-in, terminal, browser or folder work until the check passes there again ([desktop-app.md](desktop-app.md#checks-before-work)). What runs goes on. |
 | `node_terminal_server_off` | 403 | The server runs without `-computer-terminals`. |
 | `node_terminal_off` | 409 | The person hasn't turned the terminal on for this computer in Settings, or turned it off meanwhile. |
 | `node_terminal_computer_off` | 409 | Terminals aren't turned on at the computer itself (`taskto node terminal on`). |
@@ -10809,7 +10810,8 @@ stored nowhere. Settings → Computers reads it every 10 seconds while its tab i
 | `unanswered` | it is connected, but gave no valid answer within 5 seconds |
 
 `report` is `null` in every state but `reported`, so a computer that said nothing never reads as idle.
-`paused` can be changed only at the computer ([desktop-app.md](desktop-app.md#pause-and-running-work)).
+`paused` can be changed only at the computer ([desktop-app.md](desktop-app.md#pause-and-running-work)). It is
+`false` on a computer that refuses new work with `node_account_unsafe` and isn't paused too.
 `app` says whether the desktop app runs the node, and `version` is the node's. `running` has at most 32
 items and is never `null`: `kind` is `turn`, `job`, `sign_in`, `terminal` or `browser`, `name` is the CLI,
 the kind of terminal or the browser (empty for a job), and `since` is `null` when the start isn't known.

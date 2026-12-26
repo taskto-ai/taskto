@@ -14,6 +14,6 @@ func (o NodeOptions) homeConnection() (*homeConnection, error) {
 	if err != nil {
 		return nil, err
 	}
-	home.paused = o.Paused
+	home.hold = o.Hold
 	return home, nil
 }

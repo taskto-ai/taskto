@@ -1269,7 +1269,8 @@ Agents read text other people wrote, so the server keeps them from ever acting a
 
 - With the agent runtime or `local` CLI workers on, the server refuses to start as root, or
   as a user for whom `sudo -n true` (or `doas -n true`) works without a password. A sudo
-  password cached in your terminal counts: run `sudo -k` first. The image runs as `65532`,
+  password cached in your terminal counts: run `sudo -k` first. A check that doesn't finish refuses
+  too, and says to try again. The image runs as `65532`,
   which has no sudo.
 - The `cli-worker` refuses to start if its image has a setuid or setgid program, and every
   CLI runs with `no_new_privs`.

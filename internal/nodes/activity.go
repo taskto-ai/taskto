@@ -62,18 +62,18 @@ func (b *activityBoard) watchBrowser(open func() []browser.Kind) {
 	})
 }
 
-func (b *activityBoard) report(paused func() bool) nodeactivity.Report {
-	return nodeactivity.New(paused != nil && paused(), b.running())
+func (b *activityBoard) report(hold nodeactivity.Holding) nodeactivity.Report {
+	return nodeactivity.New(hold.Paused(), b.running())
 }
 
-func (b *activityBoard) mount(account cliowner.Account, paused func() bool) nodeMount {
+func (b *activityBoard) mount(account cliowner.Account, hold nodeactivity.Holding) nodeMount {
 	user := strconv.FormatInt(account.User, 10)
 	answer := func(w http.ResponseWriter, r *http.Request) {
 		if r.PathValue("user") != user || r.URL.RawQuery != "" {
 			writeNodeNotFound(w, r)
 			return
 		}
-		now := b.report(paused)
+		now := b.report(hold)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(activityReply{Paused: &now.Paused, Running: &now.Running, App: &b.app, Version: NodeVersion})

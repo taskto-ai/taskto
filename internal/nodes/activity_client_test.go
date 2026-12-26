@@ -66,7 +66,7 @@ func TestTheServerShowsWhatTheNodesOwnRouteReports(t *testing.T) {
 	board.set("browser", func() []nodeactivity.Item {
 		return []nodeactivity.Item{{Kind: nodeactivity.Browser, Name: "personal"}}
 	})
-	c.runs(requireIdentity(account, nodeWorkerAPI(nil, board.mount(account, func() bool { return true }))))
+	c.runs(requireIdentity(account, nodeWorkerAPI(nil, board.mount(account, nodeactivity.Paused.While(func() bool { return true })))))
 	c.shows(`{"state":"reported","report":{"paused":true,"app":true,"version":"` + NodeVersion + `","running":[{"kind":"turn","name":"claude","since":"2027-01-15T08:00:00Z"},{"kind":"browser","name":"personal","since":null}]}}`)
 }
 

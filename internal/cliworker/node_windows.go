@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/nodeactivity"
 	"taskto.ai/taskto/internal/nodejobs"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winproc"
@@ -34,7 +35,7 @@ type WindowsNode struct {
 	Abort   func()
 	Grace   time.Duration
 	Jobs    *nodejobs.Engine
-	Paused  func() bool
+	Refuse  nodeactivity.Holding
 	Hold    func() func()
 }
 
@@ -66,7 +67,7 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 	}
 	ns := &nodeState{
 		bound: &nodePair{User: a.User, Identity: a.Identity}, now: time.Now, timer: realTimer, grace: c.Grace,
-		relay: c.Relay, tombs: map[tombKey]time.Time{}, openWork: d.conversation, denied: c.State, jobs: c.Jobs, paused: c.Paused, hold: c.Hold, record: c.Record,
+		relay: c.Relay, tombs: map[tombKey]time.Time{}, openWork: d.conversation, denied: c.State, jobs: c.Jobs, refuse: c.Refuse, hold: c.Hold, record: c.Record,
 	}
 	w := &Worker{
 		cfg: Config{Bins: map[CLI]string{Claude: c.Program}, MaxTurns: nodeMaxTurns, MaxTurnsPerUser: nodeMaxTurns, Keep: 15 * time.Minute, AskTimeout: 20 * time.Minute,

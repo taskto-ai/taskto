@@ -612,11 +612,13 @@ func TestNodeOfflineIs503(t *testing.T) {
 }
 
 func TestASignInOnAPausedComputerSaysThatItIsPaused(t *testing.T) {
-	rec := httptest.NewRecorder()
-	workerError(rec, httptest.NewRequest(http.MethodGet, "/", nil), ref{cli: cliworker.Claude}, fmt.Errorf("start: %w", cliworker.ErrHeld))
-	expect(t, rec, http.StatusConflict)
-	if got := errorCode(t, rec); got != string(apierr.CodeNodePaused) {
-		t.Fatalf("code = %s", got)
+	for refusal, code := range map[error]apierr.Code{cliworker.ErrHeld: apierr.CodeNodePaused, cliworker.ErrUnsafeAccount: apierr.CodeNodeAccountUnsafe} {
+		rec := httptest.NewRecorder()
+		workerError(rec, httptest.NewRequest(http.MethodGet, "/", nil), ref{cli: cliworker.Claude}, fmt.Errorf("start: %w", refusal))
+		expect(t, rec, http.StatusConflict)
+		if got := errorCode(t, rec); got != string(code) {
+			t.Fatalf("code = %s", got)
+		}
 	}
 }
 

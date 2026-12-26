@@ -175,9 +175,9 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 		w.mu.Unlock()
 		return nil, err
 	}
-	if held {
+	if held != nil {
 		w.mu.Unlock()
-		return nil, ErrHeld
+		return nil, held
 	}
 	if w.paused {
 		w.mu.Unlock()

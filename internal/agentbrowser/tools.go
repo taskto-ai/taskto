@@ -195,6 +195,9 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 	case errors.Is(err, browser.ErrNodePaused):
 		return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeNodePaused,
 			Message: "The user paused their computer, so no browser starts there. Don't retry: ask them to resume it."}
+	case errors.Is(err, browser.ErrNodeUnsafe):
+		return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeNodeAccountUnsafe,
+			Message: "The account on the user's computer can act as an administrator, or that could not be checked, so no browser starts there. Don't retry: ask them to look at the taskto app there, or to run taskto node doctor."}
 	case errors.Is(err, browser.ErrNoDisplay):
 		return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeBrowserNoDisplay,
 			Message: "Nobody is signed in to the desktop on the user's computer, so the personal browser has no screen. Ask them to sign in there, or use the testing browser."}

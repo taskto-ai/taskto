@@ -805,6 +805,7 @@
     "node_workspace_removed": "This computer no longer serves this workspace.",
     "node_offline": "That computer isn’t connected right now.",
     "node_paused": "That computer is paused. Resume it there, in the taskto.ai app, then try again.",
+    "node_account_unsafe": "That computer’s account can act as an administrator, or taskto.ai couldn’t check it, so nothing new starts there. The taskto.ai app on it says why.",
     "node_doctor_unavailable": "That computer didn’t send its checks. Update the program on it, or try again.",
     "node_folder_not_found": "That folder isn’t shared from one of your computers.",
     "node_folder_changed": "Your computer offers that folder differently now. Look at it again before sharing.",

@@ -24,6 +24,7 @@ var (
 	ErrTooLarge       = errors.New("the file is larger than the limit")
 	ErrBusy           = errors.New("too many uploads are open on the computer")
 	ErrPaused         = errors.New("the computer is paused")
+	ErrUnsafeAccount  = errors.New("the computer's account can act as an administrator, or could not be checked")
 	ErrFailed         = errors.New("the computer could not do that")
 	ErrFolderGone     = errors.New("no such shared folder")
 	ErrChanged        = errors.New("the file changed while it was read")
@@ -45,7 +46,7 @@ func refusal(err error) error {
 	case err == nil:
 		return nil
 	case errors.As(err, &held), errors.Is(err, ErrInvalid), errors.Is(err, ErrNotFound), errors.Is(err, ErrOutside), errors.Is(err, ErrExists),
-		errors.Is(err, ErrNotFile), errors.Is(err, ErrNotDir), errors.Is(err, ErrDenied), errors.Is(err, ErrTooLarge), errors.Is(err, ErrBusy), errors.Is(err, ErrPaused),
+		errors.Is(err, ErrNotFile), errors.Is(err, ErrNotDir), errors.Is(err, ErrDenied), errors.Is(err, ErrTooLarge), errors.Is(err, ErrBusy), errors.Is(err, ErrPaused), errors.Is(err, ErrUnsafeAccount),
 		errors.Is(err, ErrReadOnly), errors.Is(err, ErrFolderGone), errors.Is(err, ErrFailed), errors.Is(err, ErrUploadHash), errors.Is(err, ErrUploadMissing), errors.Is(err, ErrChanged), errors.Is(err, ErrStagingForeign):
 		return err
 	case errors.Is(err, fs.ErrNotExist):

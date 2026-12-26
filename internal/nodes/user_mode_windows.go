@@ -20,6 +20,7 @@ type NodeState struct {
 	Path  string
 	root  string
 	owner *windows.SID
+	work  workGuard
 }
 
 func (s *NodeState) Close() error { return nil }
@@ -184,6 +185,7 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 		return &PermanentError{Err: err}
 	}
 	opts.allowed = host.privileges
+	host.state.work.use(host.privileges, host.report)
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	if host.updater != nil {

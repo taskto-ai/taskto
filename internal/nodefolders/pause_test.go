@@ -11,12 +11,13 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"taskto.ai/taskto/internal/nodeactivity"
 	"taskto.ai/taskto/internal/nodefolders"
 )
 
 func TestAPausedComputerStartsNoFileWorkAndFinishesWhatBegan(t *testing.T) {
 	var paused atomic.Bool
-	r := newRig(t, nodefolders.WithPause(paused.Load))
+	r := newRig(t, nodefolders.WithHold(nodeactivity.Paused.While(paused.Load)))
 	r.write(r.shared, "a.txt", "hello")
 	ctx := context.Background()
 	paused.Store(true)
@@ -109,7 +110,7 @@ func TestAnUploadThatBeganBeforeThePauseOutlivesALostLink(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var paused atomic.Bool
-			r := newRig(t, nodefolders.WithPause(paused.Load))
+			r := newRig(t, nodefolders.WithHold(nodeactivity.Paused.While(paused.Load)))
 			link := &losing{direct: direct{h: r.h, identity: identity}, step: tc.step, after: tc.after, lost: func() { paused.Store(true) }}
 			client := nodefolders.NewClient(&http.Client{Transport: link}, user)
 			if _, err := client.Upload(context.Background(), readWriteID, "b.txt", false, bytes.NewReader([]byte("new")), 3); err != nil || !paused.Load() {
@@ -122,5 +123,18 @@ func TestAnUploadThatBeganBeforeThePauseOutlivesALostLink(t *testing.T) {
 				t.Fatalf("another upload: %v", err)
 			}
 		})
+	}
+}
+
+func TestAComputerWithAnUnsafeAccountStartsNoFileWork(t *testing.T) {
+	r := newRig(t, nodefolders.WithHold(nodeactivity.UnsafeAccount.While(func() bool { return true })))
+	r.write(r.shared, "a.txt", "hello")
+	_, listed := r.client.List(context.Background(), readWriteID, "")
+	_, read := r.client.Read(context.Background(), readWriteID, "a.txt", 0, 3)
+	_, uploaded := upload(r, readWriteID, "b.txt", []byte("new"), false)
+	for name, err := range map[string]error{"a list": listed, "a read": read, "an upload": uploaded} {
+		if !errors.Is(err, nodefolders.ErrUnsafeAccount) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

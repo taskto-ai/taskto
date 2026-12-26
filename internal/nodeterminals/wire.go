@@ -87,6 +87,7 @@ var (
 	errMissing  = errors.New("no such terminal")
 	errOff      = errors.New("terminals are off on this computer: taskto node terminal on turns them on there")
 	errPaused   = errors.New("this computer is paused: resume it there")
+	errUnsafe   = errors.New("this computer's account can act as an administrator, or could not be checked")
 	errSequence = errors.New("that input is out of sequence")
 )
 
@@ -109,6 +110,7 @@ var refusals = []struct {
 	{shellterm.ErrClosed, "closed", http.StatusConflict},
 	{errBusy, "busy", http.StatusConflict},
 	{errPaused, "paused", http.StatusConflict},
+	{errUnsafe, "unsafe_account", http.StatusConflict},
 	{shellterm.ErrEnded, "ended", http.StatusGone},
 	{shellterm.ErrKind, "kind_unsupported", http.StatusNotImplemented},
 	{ptyio.ErrUnsupported, "unsupported", http.StatusNotImplemented},

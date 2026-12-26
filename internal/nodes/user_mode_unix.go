@@ -31,6 +31,8 @@ type userHost struct {
 	state      *NodeState
 	marker     string
 	privileges func() error
+	identity   func() error
+	probeAfter func(time.Duration) <-chan time.Time
 	endpoint   tunnelEndpoint
 	report     func(string)
 	updater    func(quiesce func() (func(), bool)) *nodeUpdater
@@ -41,6 +43,8 @@ func productionUserHost(state *NodeState) userHost {
 		state:      state,
 		marker:     filepath.Dir(supervisorMetadataPath),
 		privileges: checkNodePrivileges,
+		identity:   checkNodeIdentity,
+		probeAfter: time.After,
 		endpoint:   productionTunnelEndpoint(),
 		report:     func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) },
 		updater: func(quiesce func() (func(), bool)) *nodeUpdater {
@@ -50,6 +54,9 @@ func productionUserHost(state *NodeState) userHost {
 }
 
 func (h userHost) admit() (*os.File, error) {
+	if err := h.identity(); err != nil {
+		return nil, err
+	}
 	if err := h.privileges(); err != nil {
 		return nil, err
 	}
@@ -180,6 +187,7 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	go host.state.work.use(host.identity, host.report).keepProbing(ctx, host.privileges, host.probeAfter)
 	if host.updater != nil {
 		probe, stopUpdater := startUpdater(ctx, cancel, host.updater)
 		opts.Idle = probe

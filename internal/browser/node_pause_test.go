@@ -4,16 +4,24 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 func TestAPausedComputerStartsNoBrowserAndKeepsTheOneThatIsOpen(t *testing.T) {
+	for _, hold := range []nodeactivity.Hold{nodeactivity.Paused, nodeactivity.UnsafeAccount} {
+		t.Run(string(hold), func(t *testing.T) { startsNoBrowser(t, hold) })
+	}
+}
+
+func startsNoBrowser(t *testing.T, hold nodeactivity.Hold) {
 	f := &nodeFake{status: map[Kind]State{Testing: {Available: true, Running: true}, Personal: {Available: true}}}
-	srv := nodeServer(t, f, nil, WithPause(func() bool { return true }))
+	srv := nodeServer(t, f, nil, WithHold(hold.While(func() bool { return true })))
 	call := func(path, body string) (int, string) {
 		return nodeCall(t, srv, "POST", "/browser/users/7/"+path, body, nil)
 	}
 	for path, body := range map[string]string{"start": `{"browser":"personal"}`, "do": `{"browser":"personal","op":"open","url":"https://example.com"}`} {
-		if status, text := call(path, body); status != http.StatusConflict || !strings.Contains(text, `"paused"`) {
+		if status, text := call(path, body); status != http.StatusConflict || !strings.Contains(text, `"code":"`+string(hold)+`"`) {
 			t.Errorf("%s: %d %s", path, status, text)
 		}
 	}

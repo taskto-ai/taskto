@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 type seenRequest struct {
@@ -52,7 +53,7 @@ type realNode struct {
 	bins      map[cliworker.CLI]string
 	state     string
 	work      string
-	paused    atomic.Bool
+	hold      atomic.Value
 }
 
 func (n *realNode) serve(rw http.ResponseWriter, r *http.Request) {
@@ -131,11 +132,15 @@ func (n *realNode) remote() *cliworker.Remote {
 	}})
 }
 
+func (n *realNode) heldFor(reason nodeactivity.Hold) func() bool {
+	return func() bool { return n.hold.Load() == reason }
+}
+
 func (n *realNode) spawn() {
 	n.t.Helper()
 	cfg := cliworker.Config{Bins: n.bins, Path: "/usr/bin:/bin", StopGrace: time.Second}
 	n.state, n.work = n.t.TempDir(), n.t.TempDir()
-	cfg.Node = &cliworker.NodeMode{StateDir: n.state, WorkDir: n.work, Paused: n.paused.Load}
+	cfg.Node = &cliworker.NodeMode{StateDir: n.state, WorkDir: n.work, Refuse: nodeactivity.NewHolding(n.heldFor(nodeactivity.Paused), n.heldFor(nodeactivity.UnsafeAccount))}
 	w, err := cliworker.New(cfg)
 	if err != nil {
 		n.t.Fatal(err)

@@ -27,8 +27,8 @@ func withNodeCLI(opts nodes.NodeOptions, state *nodes.NodeState) (nodes.NodeOpti
 	}
 	opts.TunnelGrace = time.Duration(settings.TunnelGrace) * time.Minute
 	awake := nodes.NewAwake(!settings.KeepAwakeOff, func(message string) { fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) })
-	config := nodes.NodeCLIConfig{State: state.Path, WorkDir: opts.WorkDir, AllowUnprompted: opts.AllowUnprompted, TunnelGrace: opts.TunnelGrace, Awake: awake, MaxUpload: files.MaxUpload, MaxStaging: files.MaxStaging, Paused: nodes.PauseSwitch(state)}
+	config := nodes.NodeCLIConfig{State: state.Path, WorkDir: opts.WorkDir, AllowUnprompted: opts.AllowUnprompted, TunnelGrace: opts.TunnelGrace, Awake: awake, MaxUpload: files.MaxUpload, MaxStaging: files.MaxStaging, Hold: nodes.WorkSwitch(state)}
 	opts.CLI = nodes.NewNodeCLIFactory(config)
-	opts.Sweep, opts.Paused = config.Sweep, config.Paused
+	opts.Sweep, opts.Hold = config.Sweep, config.Hold
 	return opts, nil
 }

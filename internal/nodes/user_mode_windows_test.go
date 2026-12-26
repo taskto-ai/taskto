@@ -367,6 +367,12 @@ type windowsUserRun struct {
 func startWindowsUser(t *testing.T, e *tunnelEnv, state *NodeState, opts NodeOptions) *windowsUserRun {
 	t.Helper()
 	host, seen := windowsUserHost(state)
+	return startWindowsHost(t, e, host, seen, opts)
+}
+
+func startWindowsHost(t *testing.T, e *tunnelEnv, host userHost, seen *windowsReports, opts NodeOptions) *windowsUserRun {
+	t.Helper()
+	state := host.state
 	ctx, cancel := context.WithCancel(t.Context())
 	run := &windowsUserRun{e: e, state: state, ended: make(chan error, 1), cancel: cancel, seen: seen}
 	go func() { run.ended <- serveUserMode(ctx, opts, host) }()

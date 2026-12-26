@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 const (
@@ -63,6 +64,7 @@ var codes = []struct {
 	{ErrTooLarge, "too_large", http.StatusRequestEntityTooLarge},
 	{ErrBusy, "busy", http.StatusInsufficientStorage},
 	{ErrPaused, "paused", http.StatusConflict},
+	{ErrUnsafeAccount, "unsafe_account", http.StatusConflict},
 	{ErrInvalid, "invalid", http.StatusBadRequest},
 	{ErrFailed, "failed", http.StatusInternalServerError},
 }
@@ -93,12 +95,12 @@ type handler struct {
 	pin     cliowner.Account
 	uploads *Uploads
 	reads   *begunReads
-	paused  func() bool
+	hold    nodeactivity.Holding
 }
 
 type Option func(*handler)
 
-func WithPause(paused func() bool) Option { return func(h *handler) { h.paused = paused } }
+func WithHold(hold nodeactivity.Holding) Option { return func(h *handler) { h.hold = hold } }
 
 func NewNodeHandler(source Source, pin cliowner.Account, opts ...Option) (http.Handler, error) {
 	if source == nil || !pin.Valid() {
@@ -132,12 +134,20 @@ func (h *handler) paired(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (h *handler) held() bool { return h.paused != nil && h.paused() }
+func (h *handler) held() error {
+	switch h.hold.Now() {
+	case nodeactivity.Free:
+		return nil
+	case nodeactivity.Paused:
+		return ErrPaused
+	}
+	return ErrUnsafeAccount
+}
 
 func (h *handler) starting(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.held() {
-			refuse(w, ErrPaused)
+		if err := h.held(); err != nil {
+			refuse(w, err)
 			return
 		}
 		next(w, r)
@@ -251,8 +261,8 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, f 
 		refuse(w, err)
 		return
 	}
-	if h.held() && !h.reads.continues(f.ID, rel, req.Offset) {
-		refuse(w, ErrPaused)
+	if held := h.held(); held != nil && !h.reads.continues(f.ID, rel, req.Offset) {
+		refuse(w, held)
 		return
 	}
 	chunk, err := OpenChunk(root, rel, req.Offset, req.Length)
@@ -275,8 +285,8 @@ func (h *handler) uploadStart(w http.ResponseWriter, r *http.Request, root *os.R
 	if !decode(w, r, &spec) {
 		return
 	}
-	if h.held() && !h.uploads.began(root, f, spec) {
-		refuse(w, ErrPaused)
+	if held := h.held(); held != nil && !h.uploads.began(root, f, spec) {
+		refuse(w, held)
 		return
 	}
 	state, err := h.uploads.Start(root, f.Write, f.ID, spec)

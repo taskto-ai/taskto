@@ -27,6 +27,8 @@ var lookupHome = func(uid int) (string, error) {
 type NodeState struct {
 	Root *os.Root
 	Path string
+
+	work workGuard
 }
 
 func (s *NodeState) Close() error {

@@ -59,6 +59,8 @@ func testUserHost(t *testing.T, state *NodeState, home string) (userHost, *repor
 		state:      state,
 		marker:     filepath.Join(home, "no-protected-install"),
 		privileges: func() error { return nil },
+		identity:   func() error { return nil },
+		probeAfter: func(time.Duration) <-chan time.Time { return nil },
 		endpoint:   productionTunnelEndpoint(),
 		report:     seen.add,
 	}, seen
@@ -296,6 +298,9 @@ func TestTheProductionHostUsesTheRealPrivilegeCheckAndTheProtectedInstallsDirect
 	host := productionUserHost(state)
 	if reflect.ValueOf(host.privileges).Pointer() != reflect.ValueOf(checkNodePrivileges).Pointer() {
 		t.Fatal("the production host does not use checkNodePrivileges")
+	}
+	if reflect.ValueOf(host.identity).Pointer() != reflect.ValueOf(checkNodeIdentity).Pointer() || host.probeAfter == nil {
+		t.Fatal("the production host does not check its identity, or never asks sudo again")
 	}
 	if host.marker != filepath.Dir(supervisorMetadataPath) {
 		t.Fatalf("marker %q", host.marker)

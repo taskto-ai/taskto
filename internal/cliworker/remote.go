@@ -25,6 +25,7 @@ var remoteErrors = map[string]error{
 	"closed":                ErrClosed,
 	"revoked":               ErrRevoked,
 	"paused":                ErrHeld,
+	"unsafe_account":        ErrUnsafeAccount,
 	"stopped":               ErrStopped,
 	"node_state":            ErrNodeState,
 	"no_login":              ErrNoLogin,
@@ -414,7 +415,7 @@ func sentinelStatus(sentinel error) int {
 		return http.StatusGatewayTimeout
 	case errors.Is(sentinel, ErrForgotten):
 		return http.StatusGone
-	case errors.Is(sentinel, ErrHeld), errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrLoginInProgress), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrFilesForeign), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
+	case errors.Is(sentinel, ErrHeld), errors.Is(sentinel, ErrUnsafeAccount), errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrLoginInProgress), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrFilesForeign), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
 		return http.StatusConflict
 	}
 	return http.StatusBadRequest

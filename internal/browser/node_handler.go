@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 const nodeBodyLimit = 1 << 20
@@ -21,7 +22,7 @@ var nodeErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "t
 
 type nodeOptions struct {
 	detail func(context.Context, Kind) string
-	paused func() bool
+	hold   nodeactivity.Holding
 	watch  func(open func() []Kind)
 	filter FilterConfig
 }
@@ -32,7 +33,9 @@ func WithChromeDetail(detail func(context.Context, Kind) string) NodeOption {
 	return func(o *nodeOptions) { o.detail = detail }
 }
 
-func WithPause(paused func() bool) NodeOption { return func(o *nodeOptions) { o.paused = paused } }
+func WithHold(hold nodeactivity.Holding) NodeOption {
+	return func(o *nodeOptions) { o.hold = hold }
+}
 
 func WithFilter(filter FilterConfig) NodeOption { return func(o *nodeOptions) { o.filter = filter } }
 
@@ -53,13 +56,18 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 		options.watch(m.Open)
 	}
 	held := func(w http.ResponseWriter, r *http.Request, kind Kind) bool {
-		if options.paused == nil || !options.paused() {
+		hold := options.hold.Now()
+		if hold == nodeactivity.Free {
 			return false
 		}
 		if states, err := b.Status(r.Context(), pin); err == nil && states[kind].Running {
 			return false
 		}
-		nodeRefuse(w, http.StatusConflict, "paused", ErrNodePaused.Error())
+		code, refusal := "unsafe_account", ErrNodeUnsafe
+		if hold == nodeactivity.Paused {
+			code, refusal = "paused", ErrNodePaused
+		}
+		nodeRefuse(w, http.StatusConflict, code, refusal.Error())
 		return true
 	}
 	mux := http.NewServeMux()

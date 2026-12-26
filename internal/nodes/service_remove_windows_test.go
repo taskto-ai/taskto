@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/nodeactivity"
 	"taskto.ai/taskto/internal/nodeterminals"
+	"taskto.ai/taskto/internal/privcheck"
 )
 
 func windowsRemover(t *testing.T) (serviceRemover, *userInstaller, *installProbe) {
@@ -117,6 +118,7 @@ func TestWindowsUserServiceRemovalCutOffAfterAnyStepIsFinishedByRunningItAgain(t
 		t.Run(name, func(t *testing.T) {
 			r, i, _ := windowsRemover(t)
 			before := windowsKeptFiles(t, i)
+			i.privileges = func() error { return privcheck.ErrToken }
 			cut := false
 			i.step = func(step string) error {
 				if step == name && !cut {

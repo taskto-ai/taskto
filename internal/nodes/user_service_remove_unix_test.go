@@ -247,6 +247,7 @@ func TestARemovalCutOffAfterAnyStepIsFinishedByRunningItAgain(t *testing.T) {
 			kit.tool.reply = kit.healthy
 			before := keptFiles(t, f)
 			r := removerOf(f)
+			r.privileges = func() error { return errNodeRoot }
 			var done []string
 			r.done = func(step string) error {
 				if done = append(done, step); step == name {
