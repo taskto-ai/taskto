@@ -3,12 +3,12 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 
+	"taskto.ai/taskto/internal/nodereport"
 	"taskto.ai/taskto/internal/nodes"
 )
 
@@ -47,12 +47,12 @@ func (c nodeServiceCommands) run(args []string, out io.Writer) error {
 		}
 		_, err = fmt.Fprintln(out, serviceStateText(status))
 		return err
-	case len(args) == 2 && args[0] == "status" && args[1] == "--json":
+	case len(args) == 2 && args[0] == "status" && args[1] == nodereport.Flag:
 		status, err := c.status()
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(out).Encode(status)
+		return nodereport.Write(out, nodereport.Service{State: string(status.State), Active: status.Active, Running: status.Running})
 	}
 	return errors.New("usage: taskto node service status [--json] | remove")
 }

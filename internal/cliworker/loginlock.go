@@ -16,6 +16,13 @@ var ErrLoginInProgress = errors.New("a sign-in of this account is already in pro
 
 var errLoginLockName = errors.New("cli worker: a sign-in needs a known CLI and an account number from 1 to 9")
 
+func numberedSlot(number int) Slot {
+	if number == 1 {
+		return ""
+	}
+	return Slot(strconv.Itoa(number))
+}
+
 func loginLockName(cli CLI, slot Slot) (string, error) {
 	at := slices.Index(Binaries, cli)
 	if at < 0 || !cli.Valid() || !slot.Valid() || slot.Shared() {

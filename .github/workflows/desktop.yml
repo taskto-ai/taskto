@@ -6,7 +6,7 @@ name: Desktop app
 on:
   push:
     branches: [main]
-    paths: &paths ['desktop/**', 'internal/privcheck/**', 'internal/nodeactivity/**', 'internal/nodes/activity*.go', 'internal/nodes/node_pause*.go', 'internal/nodes/with_app*.go', 'internal/nodes/user_mode_*.go', 'internal/nodes/user_service*.go', 'internal/nodes/service_*.go', 'internal/nodes/user_install_windows*.go', 'cmd/taskto/node_with_app*.go', 'cmd/taskto/node_pause*.go', 'cmd/taskto/node_service_move*.go', 'cmd/taskto/gate_runtime_*.go', 'go.mod', 'go.sum', '.golangci.yml', '.github/workflows/desktop.yml']
+    paths: &paths ['desktop/**', 'internal/privcheck/**', 'internal/nodeactivity/**', 'internal/nodereport/**', 'internal/nodes/activity*.go', 'internal/nodes/node_pause*.go', 'internal/nodes/with_app*.go', 'internal/nodes/user_mode_*.go', 'internal/nodes/user_service*.go', 'internal/nodes/service_*.go', 'internal/nodes/user_install_windows*.go', 'cmd/taskto/node_with_app*.go', 'cmd/taskto/node_pause*.go', 'cmd/taskto/node_service_move*.go', 'cmd/taskto/gate_runtime_*.go', 'go.mod', 'go.sum', '.golangci.yml', '.github/workflows/desktop.yml']
   pull_request:
     branches: [main]
     paths: *paths

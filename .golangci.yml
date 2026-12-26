@@ -274,6 +274,11 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(context\.Background\(\), s\.Bin, loginCommand\(s\.CLI\)\.\.\.\)'
+      # `taskto node clis` asks the same program for its sign-in status, under the same rules.
+      - path: '^internal/cliworker/nodesignedin_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, s\.Bin, statusCommand\(s\.CLI\)\.\.\.\)'
       # The CLI helper starts a node's program from the descriptor it opened and checked
       # (internal/cliworker/heldprog_linux.go): the path is the program's own, absolute and clean
       # and refused unless it is a trusted file in a trusted folder, or /proc/self/fd/N of the

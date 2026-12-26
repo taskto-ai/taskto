@@ -468,7 +468,7 @@ func (i userInstaller) doctor(out io.Writer) error {
 		}},
 		{"tunnel", func() (bool, error) { return i.checkTunnel(store) }},
 		{"terminal", func() (bool, error) { return NodeTerminalsOn(i.state) }},
-		{"chrome", found(WindowsChromeFound)},
+		{"chrome", found(i.chromeFound)},
 		{"desktop", found(WindowsDisplayFound)},
 		{"git", found(GitForWindows)},
 		{"keep-awake", nil},
@@ -509,6 +509,9 @@ var (
 )
 
 func (i userInstaller) checkProgram() (bool, error) {
+	if i.notInstalled() {
+		return false, nil
+	}
 	id, err := i.state.readPointer()
 	if err != nil {
 		return true, err
@@ -521,6 +524,9 @@ func (i userInstaller) checkProgram() (bool, error) {
 }
 
 func (i userInstaller) checkService() (bool, error) {
+	if i.notInstalled() {
+		return false, nil
+	}
 	value, err := i.entry.get()
 	if err != nil || value != i.value() {
 		return true, errInstallEntry

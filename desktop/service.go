@@ -2,21 +2,21 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
-	"taskto.ai/taskto/internal/nodeactivity"
+	"taskto.ai/taskto/internal/nodereport"
 )
 
 type serviceState string
 
 const (
-	serviceNone      serviceState = "none"
-	serviceUser      serviceState = "user"
-	serviceProtected serviceState = "protected"
+	serviceNone      serviceState = nodereport.ServiceNone
+	serviceUser      serviceState = nodereport.ServiceUser
+	serviceProtected serviceState = nodereport.ServiceProtected
 
 	serviceMoveWait = 2 * time.Minute
+	serviceEvery    = time.Minute
 )
 
 var (
@@ -32,48 +32,83 @@ type Service struct {
 	Active bool         `json:"active"`
 }
 
-type installedService struct {
-	State   serviceState        `json:"state"`
-	Active  bool                `json:"active"`
-	Running []nodeactivity.Item `json:"running"`
-}
-
-func (p *Panel) installed() (installedService, error) {
-	out, err := p.run("", "service", "status", "--json")
-	if err != nil {
-		return installedService{}, err
-	}
-	var found installedService
-	if json.Unmarshal([]byte(out), &found) != nil {
-		return installedService{}, errServiceUnknown
-	}
-	switch found.State {
-	case serviceNone, serviceUser, serviceProtected:
-		return found, nil
-	}
-	return installedService{}, errServiceUnknown
-}
-
-func (p *Panel) Service() (Service, error) {
-	found, err := p.installed()
-	return Service{State: found.State, Active: found.State == serviceUser && found.Active}, err
-}
-
-func (p *Panel) startAlone() error {
-	found, err := p.installed()
-	if err != nil {
-		return err
-	}
-	switch found.State {
+func (s Service) refusal() error {
+	switch s.State {
 	case serviceUser:
-		if !found.Active {
+		if !s.Active {
 			return errServiceStopped
 		}
 		return errServiceUser
 	case serviceProtected:
 		return errServiceProtected
 	}
-	return p.client.start()
+	return nil
+}
+
+func (p *Panel) installed() (nodereport.Service, error) {
+	reply, err := ask[nodereport.Service](p, "service", "status")
+	if errors.Is(err, errReply) {
+		return reply, errServiceUnknown
+	}
+	if err == nil {
+		p.learn(Service{State: serviceState(reply.State), Active: reply.Active})
+	}
+	return reply, err
+}
+
+func (p *Panel) learn(found Service) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if found == p.service {
+		return
+	}
+	if before := p.service.refusal(); before != nil && p.startProblem == before.Error() {
+		p.startProblem = problemCode(found.refusal())
+	}
+	p.service = found
+	p.client.tell()
+}
+
+func (p *Panel) Service() (Service, error) {
+	found, err := p.installed()
+	return Service{State: serviceState(found.State), Active: found.Active}, err
+}
+
+func (p *Panel) begin() error {
+	if paired(p.stateDir) {
+		return p.Start()
+	}
+	_, _ = p.Service()
+	return nil
+}
+
+func (p *Panel) followService(ctx context.Context, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if state, _ := p.client.snapshot(); state != clientRunning && state != clientStopping {
+			_, _ = p.Service()
+		}
+	}
+}
+
+func (p *Panel) startAlone() error {
+	found, err := p.Service()
+	if err != nil {
+		return err
+	}
+	if err := found.refusal(); err != nil {
+		return err
+	}
+	if p.client.start() != nil {
+		return errClient
+	}
+	return nil
 }
 
 func (p *Panel) Start() error {
@@ -82,13 +117,18 @@ func (p *Panel) Start() error {
 	return p.noteStart(p.startAlone())
 }
 
+func problemCode(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
 func (p *Panel) noteStart(err error) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.startProblem = ""
-	if err != nil {
-		p.startProblem = err.Error()
-	}
+	p.startProblem = problemCode(err)
+	p.client.tell()
 	return err
 }
 
@@ -99,10 +139,10 @@ func (p *Panel) MoveFromService() error {
 	if err != nil {
 		return err
 	}
-	if found.State == serviceProtected {
+	if found.State == nodereport.ServiceProtected {
 		return errServiceProtected
 	}
-	if found.State == serviceUser {
+	if found.State == nodereport.ServiceUser {
 		if err := p.removeService(); err != nil {
 			return err
 		}
@@ -122,6 +162,7 @@ func (p *Panel) removeService() error {
 	defer cancel()
 	_, failure := p.client.command(ctx, "", "service", "remove")
 	if failure == nil {
+		p.learn(Service{State: serviceNone})
 		return nil
 	}
 	if found, err := p.installed(); err == nil && len(found.Running) > 0 {

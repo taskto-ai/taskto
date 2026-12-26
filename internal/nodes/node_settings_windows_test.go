@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestWindowsUserSettingsSetShowAndUnsetUpdatesInAPrivateFile(t *testing.T) {
@@ -32,16 +33,48 @@ func TestWindowsUserSettingsSetShowAndUnsetUpdatesInAPrivateFile(t *testing.T) {
 		t.Fatalf("after unset: %+v %v", settings, err)
 	}
 	lines := settings.Lines()
-	if len(lines) != 1 || lines[0].Key != "updates" || lines[0].Value != UpdateAuto+" (the default)" {
+	if last := lines[len(lines)-1]; last.Key != "updates" || last.Value != UpdateAuto+" (the default)" {
 		t.Fatalf("the lines are %+v", lines)
 	}
 }
 
-func TestWindowsUserSettingsRefuseWhatTheWindowsNodeDoesNotReadYetAndWhatIsNotValid(t *testing.T) {
+func TestWindowsUserSettingsAreReadWhenTheNodeStarts(t *testing.T) {
+	state := windowsUserState(t)
+	fresh := NewNodeOptions(state)
+	if fresh.Chrome != "" || fresh.AllowLAN || fresh.TunnelGrace != 0 || !fresh.Awake.Enabled() {
+		t.Fatalf("a fresh state: %+v", fresh)
+	}
+	want := map[string]string{"browser.chrome": `C:\Chrome\chrome.exe`, "browser.allow_lan": "true", "cli.tunnel_grace": "7", "cli.keep_awake": "off", "updates": UpdateNotify}
+	for key, value := range want {
+		if err := ChangeNodeSetting(state, key, value, false); err != nil {
+			t.Fatalf("%s: %v", key, err)
+		}
+	}
+	settings, err := LoadNodeSettings(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := settings.Report().Settings
+	if len(shown) != len(want) {
+		t.Fatalf("shown: %+v", shown)
+	}
+	for _, setting := range shown {
+		if want[setting.Key] != setting.Value {
+			t.Errorf("%s is shown as %q", setting.Key, setting.Value)
+		}
+	}
+	set := NewNodeOptions(state)
+	if set.Chrome != want["browser.chrome"] || !set.AllowLAN || set.TunnelGrace != 7*time.Minute || set.Awake.Enabled() {
+		t.Fatalf("the node starts with %+v", set)
+	}
+}
+
+func TestWindowsUserSettingsRefuseWhatTheWindowsNodeDoesNotReadAndWhatIsNotValid(t *testing.T) {
 	state := windowsUserState(t)
 	for key, value := range map[string]string{
-		"cli.workdir": "C:\\work", "browser.chrome": "C:\\chrome.exe", "files.max_upload": "1048576",
-		"home.allow_lan": "true", "nothing": "1", "updates": "sometimes",
+		"cli.workdir": "C:\\work", "cli.allow_unprompted": "true", "files.max_upload": "1048576", "files.max_staging": "1048576",
+		"home.allow_lan": "true", "home.allow_ports": "8080", "nothing": "1", "updates": "sometimes",
+		"browser.chrome": "chrome.exe", "browser.allow_lan": "yes", "cli.tunnel_grace": "31", "cli.keep_awake": "true",
 	} {
 		if err := ChangeNodeSetting(state, key, value, false); err == nil {
 			t.Errorf("%s = %s was accepted", key, value)
@@ -50,7 +83,7 @@ func TestWindowsUserSettingsRefuseWhatTheWindowsNodeDoesNotReadYetAndWhatIsNotVa
 	if err := ChangeNodeSetting(state, "cli.workdir", "", true); err == nil {
 		t.Error("an unset of a setting this node does not read was accepted")
 	}
-	if got := NodeSettingKeys(); len(got) != 1 || got[0] != "updates" {
+	if got := strings.Join(NodeSettingKeys(), " "); got != "browser.chrome browser.allow_lan cli.tunnel_grace cli.keep_awake updates" {
 		t.Errorf("the keys are %v", got)
 	}
 	if _, err := LoadNodeSettings(state); err != nil {

@@ -21,6 +21,8 @@ import (
 const (
 	fakeMode = "TASKTO_DESKTOP_FAKE"
 	fakeSeen = "TASKTO_DESKTOP_SEEN"
+	fakeSays = "TASKTO_DESKTOP_SAYS"
+	fakeFail = "TASKTO_DESKTOP_FAIL"
 )
 
 func TestMain(m *testing.M) {
@@ -42,19 +44,20 @@ func fake(mode string, args []string) int {
 	if len(args) > 2 && args[1] == "service" {
 		return fakeServiceCommand(args[2], note)
 	}
-	fmt.Println(strings.Join(args, " "))
-	if mode == "client" && args[1] == "pair" {
-		note(strings.Join(args, " "))
-		code, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-		note(strings.TrimSpace(code))
-		fmt.Println("Paired. Confirm the computer in Settings when it shows this phrase: one two three")
-		fmt.Println("Then run: x")
-		return 0
-	}
 	if mode == "client" && args[1] != "serve" {
 		note(strings.Join(args, " "))
+		if args[1] == "pair" {
+			code, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+			note(strings.TrimSpace(code))
+		}
+		fmt.Print(os.Getenv(fakeSays))
+		if why, fails := os.LookupEnv(fakeFail); fails {
+			fmt.Fprint(os.Stderr, why)
+			return 1
+		}
 		return 0
 	}
+	fmt.Println(strings.Join(args, " "))
 	switch mode {
 	case "working":
 		line, _ := nodeactivity.New(true, []nodeactivity.Item{nodeactivity.At(nodeactivity.Turn, "claude", time.Now())}).Line()
@@ -288,7 +291,7 @@ func TestARefusalIsShown(t *testing.T) {
 func TestWhatTheClientRunsIsShownWhileItRuns(t *testing.T) {
 	client := fakeClient(t, "working")
 	panel := testPanel(t, client)
-	if panel.Overview().Activity != nil || clientLabel(clientStopped, nil) != "Client: stopped" || pauseLabel(nil) != "Pause" {
+	if panel.Overview().Activity != nil {
 		t.Fatal("a stopped client is shown at work")
 	}
 	if err := client.start(); err != nil {
@@ -298,9 +301,6 @@ func TestWhatTheClientRunsIsShownWhileItRuns(t *testing.T) {
 	doing := panel.Overview().Activity
 	if !doing.Paused || len(doing.Running) != 1 || doing.Running[0].Name != "claude" || strings.Contains(logged(client), "taskto-activity") {
 		t.Fatalf("%+v %q", doing, logged(client))
-	}
-	if label := clientLabel(clientRunning, doing); label != "Client: paused, 1 at work" || pauseLabel(doing) != "Resume" {
-		t.Fatal(label)
 	}
 	client.stop()
 	if panel.Overview().Activity != nil {
@@ -339,6 +339,7 @@ func testPanel(t *testing.T, client *localClient) *Panel {
 func TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin(t *testing.T) {
 	seen := filepath.Join(t.TempDir(), "seen")
 	t.Setenv(fakeSeen, seen)
+	t.Setenv(fakeSays, `{"phrase":"one two three"}`+"\n")
 	panel := testPanel(t, fakeClient(t, "client"))
 	panel.offer(pairLink{Server: "https://first.example", Code: testCode})
 	shown := panel.Overview().Offer
@@ -353,12 +354,12 @@ func TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin(t *testing.T) {
 	if view.Pending != "https://a.example" {
 		t.Fatalf("%+v", view)
 	}
-	phrase, err := panel.AcceptPairing(view.Offer)
-	if err != nil || phrase != "one two three" {
-		t.Fatalf("%q %v", phrase, err)
+	pairing, err := panel.AcceptPairing(view.Offer)
+	if err != nil || pairing != (Pairing{Phrase: "one two three"}) {
+		t.Fatalf("%+v %v", pairing, err)
 	}
 	data, _ := os.ReadFile(seen)
-	if string(data) != "node pair --server https://a.example\n"+testCode+"\n" {
+	if string(data) != "node pair --server https://a.example --json\n"+testCode+"\n" {
 		t.Fatalf("%q", data)
 	}
 	if _, err := panel.AcceptPairing(view.Offer); err == nil {
@@ -432,7 +433,7 @@ func TestAnElevatedStartIsRefusedAndExplained(t *testing.T) {
 	if refuseElevated(false, tell) || len(told) != 0 {
 		t.Fatal("an ordinary start was refused")
 	}
-	if !refuseElevated(true, tell) || len(told) != 1 || !strings.Contains(told[0], "administrator") {
+	if !refuseElevated(true, tell) || len(told) != 1 || !slices.Contains([]string{wordsIn(english)["elevated"], wordsIn(portuguese)["elevated"]}, told[0]) {
 		t.Fatalf("%q", told)
 	}
 }

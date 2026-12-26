@@ -17,11 +17,11 @@ const pairReplyLimit = 4096
 
 var ErrPairNeedsAdmin = errors.New("pairing needs an elevated console: run it as an administrator")
 
-func Pair(server, code, name string, out func(string)) error {
+func Pair(server, code, name string, paired func(phrase string)) error {
 	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
 		return ErrPairNeedsAdmin
 	}
-	return nodes.PairThrough(sendToSupervisor, server, code, name, out)
+	return nodes.PairThrough(sendToSupervisor, server, code, name, paired)
 }
 
 func sendToSupervisor(request []byte) ([]byte, error) { return supervisorExchange(request) }

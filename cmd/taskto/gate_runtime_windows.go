@@ -16,7 +16,7 @@ func runNodeGate(args []string) error {
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
 	if len(args) == 0 {
-		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | service | doctor | update | settings | terminal | pause | resume")
+		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | service | doctor | update | settings | folder | clis | terminal | pause | resume")
 	}
 	if handled, err := protectedWindows().route(args); handled {
 		return err
@@ -29,7 +29,7 @@ func runNodeGate(args []string) error {
 	case "serve":
 		return runNodeServe(args[1:])
 	case "pair":
-		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser)
+		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser, nextAfterPairing)
 	case "unpair":
 		return runNodeUnpair(args[1:])
 	case "install":
@@ -42,8 +42,11 @@ func runNodeGate(args []string) error {
 	case "service":
 		return runInstalledService(args[1:])
 	case "doctor":
+		if isJSONList(args) {
+			return nodes.DoctorNodeJSON(os.Stdout)
+		}
 		if len(args) != 1 {
-			return errors.New("usage: taskto node doctor")
+			return errors.New("usage: taskto node doctor [--json]")
 		}
 		return nodes.DoctorNode(os.Stdout)
 	case "settings":
@@ -52,6 +55,8 @@ func runNodeGate(args []string) error {
 		return runNodeFolders(args[1:], nodeFoldersOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
 	case "login":
 		return errors.New("taskto node login does not run on Windows yet: sign in from taskto, Settings, Coding agents")
+	case "clis":
+		return runNodeCLIs(args[1:], os.Stdout, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState), nodes.NodeSignIns)
 	case "terminal":
 		return runNodeTerminal(args[1:], nodeTerminalOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
 	case "pause", "resume":

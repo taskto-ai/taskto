@@ -861,7 +861,7 @@ from a file, and exits with an error when a check fails. In user mode it checks:
 |---|---|---|---|
 | install kind | user mode, and no protected install | the same | the same |
 | not privileged | not root, no passwordless `sudo` or `doas` | the same | not elevated; UAC on and not silent |
-| program | the copy exists, is the person's, and nobody else writes it | the same | the same, by owner and list |
+| program | the copy exists, is the person's, and nobody else writes it; `not-checked` when neither it nor the service is there | the same | the same, by owner and list |
 | service | the unit equals the template, has no drop-in, and is enabled and active | the plist equals the template, is loaded and not disabled | the Run value equals the template, and the keeper runs |
 | linger | on, or `linger off` (a warning line, not a failure) | — | — |
 | state | private, the person's | the same | the same, `winsec` |
@@ -872,6 +872,12 @@ from a file, and exits with an error when a check fails. In user mode it checks:
 | update | signed manifest reachable; `behind` or `current` | the same | the same |
 | terminal | whether [terminals](terminal.md) are on; `failed` when `node.json` can't be read | the same | `ok` when on, `not-checked` when off, `failed` when `node.json` can't be read |
 | server | `/healthz` through the egress rules | the same | the same |
+
+A computer with neither the program nor the service file (on Windows the startup entry) has no service
+installed, because the taskto app runs the node or the person runs `taskto node serve`. Both checks are then
+`not-checked`, and with the state directory in place the doctor doesn't fail for them. A program that is missing while the service
+is there, or that is linked, unreadable or writable by others, is `failed`. The Chrome check looks for the one
+set as `browser.chrome`, when one is set.
 
 ## What is weaker than the protected install
 
@@ -1132,9 +1138,9 @@ handling and daily check, the `updates` setting), `.github/scripts/node-release.
 The Windows node uses the same release source and checks (`internal/nodes/user_update.go` is
 shared, `user_update_windows.go`, `versions_windows.go` and `keeper_windows.go` are its own): `taskto node update
 [--check]`, the node's request handling and daily check, the idle probe and the `updates`
-setting (`node_config_windows.go`: `node.json` as a private file under `winsec.Private`; it is
-the only setting the Windows node reads for now, so `taskto node settings` lists `updates` and
-refuses the keys of what the Windows node does not read yet). The key's
+setting (`node_config_windows.go`: `node.json` as a private file under `winsec.Private`; `taskto node settings`
+lists what the Windows node reads, `browser.chrome`, `browser.allow_lan`, `cli.tunnel_grace`, `cli.keep_awake`
+and `updates`, and refuses the other keys). The key's
 one-time setup is in [releasing.md](releasing.md#one-time-setup-of-the-signing-key).
 
 - `release.yml`: a job after the tag that builds five archives (Linux and Windows on x64 and
