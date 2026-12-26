@@ -539,7 +539,7 @@ once in its log and stays up without dialling, because exiting would only make t
 start it again to be refused again; `taskto node install` (a newer program) or `sudo taskto node
 uninstall` and a new pairing (a removed computer) is what the person does next. `nodes_disabled`
 (the account is disabled or has a deletion requested) and `node_no_workspaces` (the computer
-serves no workspace, which is how a newly confirmed computer starts) do **not** end the retries:
+waits to be accepted, or serves no workspace, which is how a newly confirmed computer starts) do **not** end the retries:
 the person fixes both from the web app, and the same gate has to connect by itself afterwards.
 The gate keeps its capped, jittered wait, says each of the two once (again only after a tunnel
 came up since), and connects within one wait of the change. After a tunnel that was up ends, the
@@ -2976,7 +2976,8 @@ is not paired), `tunnel` (one code of a closed list) and `written` (a UTC time, 
 no credential, token, path or account number, and no host beyond the configured address
 (`TestAConnectedGatePublishesTheServerAndTheStatusFileNeverHoldsTheCredential`). The codes are
 `unpaired`, `record_unusable`, `connecting`, `connected`, `retrying`, `revoked`,
-`account_disabled`, `no_workspaces` and `protocol`. The gate writes it on every change of state
+`account_disabled`, `no_workspaces` and `protocol`. After `no_workspaces` the gate writes no `connecting` while it tries again,
+and a plain `404`, as when a waiting computer's row expired, keeps the code. The gate writes it on every change of state
 (never twice in a row for the same state) and again every five minutes while it runs, so a
 file older than 15 minutes means a gate that is not running or one whose writes of the file fail
 (the gate's log says which). A write is a new exclusive `0600`

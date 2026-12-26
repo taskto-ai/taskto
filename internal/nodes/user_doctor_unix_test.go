@@ -213,6 +213,9 @@ func TestDoctorFailsForEachCauseAndNamesTheCheck(t *testing.T) {
 		"a tunnel that is retrying": {"tunnel", "not-checked", func(t *testing.T, h *userDoctorHost, f *serviceFixture, kit serviceKit) {
 			writeStatus(t, h, TunnelRetrying, time.Now())
 		}},
+		"a computer that waits to be accepted": {"tunnel", "not-checked", func(t *testing.T, h *userDoctorHost, f *serviceFixture, kit serviceKit) {
+			writeStatus(t, h, TunnelNoWorkspaces, time.Now())
+		}},
 		"no CLI": {"clis", "not-checked", func(t *testing.T, h *userDoctorHost, f *serviceFixture, kit serviceKit) {
 			h.clis = func() int { return 0 }
 		}},

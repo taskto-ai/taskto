@@ -20,6 +20,8 @@ var (
 	errClient   = errors.New("client_failed")
 	errNotSaved = errors.New("not_saved")
 	errWindow   = errors.New("window_failed")
+
+	errPairingOff = errors.New("pairing_off")
 )
 
 type Panel struct {
@@ -31,6 +33,7 @@ type Panel struct {
 	hasTray    func() bool
 	updates    *updater
 	openPage   func(address string) error
+	pairingOff func(server string) bool
 
 	starting sync.Mutex
 
@@ -150,6 +153,14 @@ func (p *Panel) changeSettings(change func(*settings)) error {
 	return p.settings.save(now)
 }
 
+func (p *Panel) PairingOff(address string) (bool, error) {
+	server, err := serverOrigin(address)
+	if err != nil {
+		return false, err
+	}
+	return p.pairingOff(server), nil
+}
+
 func (p *Panel) setUnsaved(server string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -215,6 +226,9 @@ func (p *Panel) Pair(address, code string) (Pairing, error) {
 	}
 	if code = strings.TrimSpace(code); !codeShape.MatchString(code) {
 		return Pairing{}, errCode
+	}
+	if p.pairingOff(server) {
+		return Pairing{}, errPairingOff
 	}
 	out, err := p.run(code+"\n", "pair", "--server", server, nodereport.Flag)
 	if err != nil {

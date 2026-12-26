@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/apierr"
 )
 
 var statusNow = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -297,6 +299,31 @@ func TestThePublishedStateFollowsEveryChangeOfTheTunnelAndRepeatsNothing(t *test
 				t.Errorf("%s: a state was written twice in a row: %v", name, log.codes())
 			}
 		}
+	}
+}
+
+func TestAComputerThatWaitsToBeAcceptedNeverReadsAsOffline(t *testing.T) {
+	f := newFakeServer(t, false)
+	f.connect = func(attempt int) (int, string) {
+		switch attempt {
+		case 1, 2:
+			return envelope(http.StatusForbidden, apierr.CodeNodeNoWorkspaces)
+		case 3:
+			return http.StatusNotFound, ""
+		case 4:
+			return http.StatusBadGateway, ""
+		}
+		return http.StatusCreated, ""
+	}
+	log := &statusLog{}
+	g := startGate(t, always(f.record0()), tunnelIdleLimit, productionTunnelEndpoint())
+	g.keepStatus(log)
+	g.serveNode()
+	g.start()
+	log.waitFor(t, TunnelConnected)
+	want := []TunnelCode{TunnelConnecting, TunnelNoWorkspaces, TunnelRetrying, TunnelConnected}
+	if got := log.codes(); !slices.Equal(got[:min(len(got), len(want))], want) {
+		t.Fatalf("%v, want %v", got, want)
 	}
 }
 

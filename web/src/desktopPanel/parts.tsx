@@ -15,6 +15,7 @@ export const CODES = [
   'link_invalid',
   'server_invalid',
   'code_invalid',
+  'pairing_off',
   'reply_invalid',
   'client_failed',
   'not_saved',

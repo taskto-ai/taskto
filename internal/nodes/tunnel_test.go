@@ -56,7 +56,7 @@ func TestConnectRefusesEveryoneButAConfirmedActiveNodeWithAWorkspace(t *testing.
 		{name: "unknown credential", credential: func(*tunnelEnv) string { return garbage }, status: 404},
 		{name: "access token shape", credential: func(*tunnelEnv) string { return "ttp_" + garbage[:credentialLength-4] }, status: 404},
 		{name: "session cookie alone", credential: func(*tunnelEnv) string { return "" }, headers: []string{"Cookie", "__Host-taskto_session=session1"}, status: 404},
-		{name: "pending node", credential: func(e *tunnelEnv) string { return e.pair(1, "192.0.2.9:1").Credential }, status: 404},
+		{name: "pending node", credential: func(e *tunnelEnv) string { return e.pair(1, "192.0.2.9:1").Credential }, status: 403, code: "node_no_workspaces"},
 		{name: "removed node", prepare: func(e *tunnelEnv) {
 			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
 				t.Fatal(err)
@@ -76,7 +76,7 @@ func TestConnectRefusesEveryoneButAConfirmedActiveNodeWithAWorkspace(t *testing.
 		{name: "not an object", body: `[1]`, status: 400, code: "invalid_json"},
 		{name: "another protocol", body: `{"protocol":2,"version":"1"}`, status: 426, code: "node_protocol"},
 		{name: "another protocol, unknown credential", credential: func(*tunnelEnv) string { return garbage }, body: `{"protocol":2,"version":"1"}`, status: 404},
-		{name: "another protocol, pending node", credential: func(e *tunnelEnv) string { return e.pair(1, "192.0.2.9:1").Credential }, body: `{"protocol":2,"version":"1"}`, status: 404},
+		{name: "another protocol, pending node", credential: func(e *tunnelEnv) string { return e.pair(1, "192.0.2.9:1").Credential }, body: `{"protocol":2,"version":"1"}`, status: 403, code: "node_no_workspaces"},
 		{name: "another protocol, removed node", prepare: func(e *tunnelEnv) {
 			if err := e.s.Revoke(t.Context(), 1, e.node.NodeID); err != nil {
 				t.Fatal(err)

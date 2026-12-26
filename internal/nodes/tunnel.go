@@ -127,11 +127,11 @@ func (s *Service) refusal(ctx context.Context, credential string) error {
 		return ErrRefused
 	case removed:
 		return errNodeRevoked
-	case !confirmed:
+	case !confirmed && accountOff:
 		return ErrRefused
 	case accountOff:
 		return errNodeAccountOff
-	case !granted:
+	case !confirmed, !granted:
 		return errNodeNoWorkspaces
 	}
 	return ErrRefused

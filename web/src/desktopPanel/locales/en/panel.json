@@ -42,7 +42,7 @@
       "unknown": "Unknown state"
     },
     "stateHelp": {
-      "no_workspaces": "Open Settings → Your computers on the server and accept this computer.",
+      "no_workspaces": "Open Settings → Your computers on the server, accept this computer and choose a workspace for it. If it isn’t listed there any more, run taskto node unpair in a terminal, then pair it again with a new code.",
       "revoked": "The server no longer accepts this computer. To pair it again, run the command below in a terminal, then come back here with a new code.",
       "record_unusable": "The key stored on this computer can’t be used. Run the command below in a terminal, then pair the computer again.",
       "account_disabled": "Ask the person who manages the server to enable your account.",
@@ -93,6 +93,8 @@
       "answerFirst": "Answer the request above first. To use a code instead, choose Not now.",
       "saveServer": "Only save the address",
       "savedServer": "Saved. You can open taskto.ai here; agents can’t use this computer until you pair it.",
+      "savedWindow": "Saved. You can open taskto.ai here.",
+      "pairingOffTitle": "This server doesn’t offer pairing",
       "pairedWith": "Paired with {server}",
       "pairedUnknown": "Paired",
       "start": "Start",
@@ -360,6 +362,7 @@
       "link_invalid": "This code or link isn’t valid. Make a new one in Settings → Your computers on the server.",
       "server_invalid": "The address must start with https, or be http on this computer.",
       "code_invalid": "This pairing code isn’t valid. Make a new one in Settings → Your computers on the server.",
+      "pairing_off": "Pairing computers is off on this server, so no code can be made there. The person who runs the server can turn it on. The taskto.ai window still works with this address.",
       "reply_invalid": "The taskto program answered in a way the app doesn’t understand. Reinstall the app, so both are of the same version.",
       "client_failed": "The taskto program couldn’t do this. Look at the log, then try again.",
       "not_saved": "The server’s address couldn’t be saved on this computer. Check that the disk has room, then try again.",

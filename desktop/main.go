@@ -114,7 +114,7 @@ func run(program, data string, open bool, args []string) error {
 	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}, tray: newTray(systemWords()), trial: onTrial}
 	d.client = newLocalClient(program, d.clientChanged)
 	d.endings(d.askTo)
-	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks)}
+	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks), pairingOff: pairingIsOff}
 	hidden := d.prepareUpdates(data, at, outcome)
 	following, stopFollowing := context.WithCancel(context.Background())
 	defer stopFollowing()
