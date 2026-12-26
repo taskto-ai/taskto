@@ -699,3 +699,61 @@ test('a known check has its name and fix in Portuguese, and keeps the node’s o
   expect(list).toContain('Precisa de')
   expect(list).not.toMatch(/this account|use another|the service/)
 })
+
+test('once a service is gone by other means, its notice goes too', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let view: Partial<Overview> = { client: 'stopped', activity: null, problem: 'service_user' }
+  let state: Service = 'user'
+  show({ overview: async () => overview(view), service: async () => ({ state, active: state === 'user' }) })
+  expect(await button('Move to this app')).toBeTruthy()
+  state = 'none'
+  view = { ...view, problem: '' }
+  await poll()
+  expect(screen.queryByRole('button', { name: 'Move to this app' })).toBeNull()
+  expect(await button('Start')).toBeTruthy()
+})
+
+test('a move that stops half-way shows the service as it was left', async () => {
+  let active = true
+  const moveFromService = vi.fn(async () => {
+    active = false
+    throw new Error('the program could not be removed')
+  })
+  seeing({ client: 'stopped', activity: null }, { service: async () => ({ state: 'user', active }), moveFromService })
+  fireEvent.click(await button('Move to this app'))
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Move to this app',
+    }),
+  )
+  expect(await screen.findByText('the program could not be removed')).toBeTruthy()
+  expect(await button('Finish the move')).toBeTruthy()
+})
+
+test('a window shown again reads the app at once, and a hidden one does not', async () => {
+  const ask = vi.fn(async () => overview())
+  const service = vi.fn(installed('none'))
+  show({ overview: ask, service })
+  await screen.findByText('Connected')
+  const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  const before = [ask.mock.calls.length, service.mock.calls.length]
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+  expect([ask.mock.calls.length, service.mock.calls.length]).toEqual(before)
+  seen.mockReturnValue('visible')
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+  expect([ask.mock.calls.length, service.mock.calls.length]).toEqual(before.map((count) => count + 1))
+  seen.mockRestore()
+})
+
+test('checks of a service nobody installed say so in the person’s language', async () => {
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  const note = 'no service is installed: the taskto app runs the node, or run taskto node install'
+  const checks = ['program', 'service', 'clis'].map((id) => ({ id, status: 'not-checked', what: id, note, fix: '' }))
+  show({ checks: async () => ({ ok: true, checks }) })
+  await openTab('Verificações e registro')
+  fireEvent.click(await button('Executar verificações'))
+  expect(
+    await screen.findAllByText('Não há serviço em segundo plano instalado: este app mantém a conexão.'),
+  ).toHaveLength(2)
+  expect(screen.getAllByText(note)).toHaveLength(1)
+})

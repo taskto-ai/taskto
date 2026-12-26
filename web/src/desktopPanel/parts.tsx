@@ -8,7 +8,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { type PanelT, usePanelT } from './i18n'
 
-const CODES = [
+export const CODES = [
   'paired',
   'offer_changed',
   'phrase_missing',

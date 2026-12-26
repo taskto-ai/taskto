@@ -31,13 +31,14 @@ func panelWords(t *testing.T, tag string) panelCheckWords {
 
 func TestTheDesktopPanelNamesEveryCheck(t *testing.T) {
 	english, portuguese := panelWords(t, "en"), panelWords(t, "pt-BR")
-	known, withFix := map[string]bool{}, regexp.MustCompile(`, fix: (?:[^"]|"[^"])`)
+	known, withFix := map[string]bool{}, regexp.MustCompile(`, fix: (?:[^"]|"[^"])|^"[^"]*", (?:"[^"]*"|\w+), (?:[^"]|"[^"])`)
 	for path, table := range map[string]struct {
 		check *regexp.Regexp
 		least int
 	}{
 		"user_doctor.go":                  {regexp.MustCompile(`\{id: "([a-z-]+)", (what: .*)`), 15},
 		"user_install_windows.go":         {regexp.MustCompile(`(?m)^\t\t\{"([a-z-]+)", (?:nil|found\(|i\.|func\()()`), 14},
+		"doctor_json_windows.go":          {regexp.MustCompile(`(?m)^\t"([a-z-]+)": +\{("[^"]*", (?:"[^"]*"|\w+), .*)\},$`), 26},
 		"../wininstall/doctor_windows.go": {regexp.MustCompile(`(?m)^\t\t\{"([a-z-]+)", (?:true|false), (?:true|false), ()`), 21},
 	} {
 		source, err := os.ReadFile(path)

@@ -3,6 +3,7 @@ import { type Catalog, mergeCatalogs } from '../i18n/merge'
 import { readLocale } from '../test/locales'
 import en from './locales/en'
 import ptBR from './locales/pt-BR'
+import { CODES } from './parts'
 
 function strings(value: Catalog | string, path = ''): [string, string][] {
   if (typeof value === 'string') return [[path, value]]
@@ -38,6 +39,11 @@ test('the panel’s Portuguese keeps the words the web app chose', () => {
   expect(offenders(ptBR, /aplicativ|(?<!-)\bemails?\b|\bpap(?:el|éis)\b|pesquis|visualiz|\bligad|\bdeslig/i)).toEqual(
     [],
   )
+})
+
+test.each([en, ptBR])('every error with a message is one the panel recognises', (catalog) => {
+  const errors = strings(catalog).flatMap(([key]) => key.match(/^panel\.errors\.(.+)$/)?.[1] ?? [])
+  expect(errors.sort()).toEqual([...CODES, 'unknown'].sort())
 })
 
 test('the panel’s messages are not in the web app’s catalog', () => {

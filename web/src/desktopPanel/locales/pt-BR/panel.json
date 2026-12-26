@@ -209,6 +209,7 @@
       "problems_many": "{count} de verificações precisam de atenção.",
       "problems_other": "{count} verificações precisam de atenção.",
       "failedNoList": "As verificações falharam sem dizer por quê. Veja o registro abaixo.",
+      "noService": "Não há serviço em segundo plano instalado: este app mantém a conexão.",
       "fix": "Como corrigir",
       "status": {
         "ok": "OK",

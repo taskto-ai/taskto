@@ -54,6 +54,18 @@ function useOverview(bridge: Bridge) {
   return { view, error, refresh }
 }
 
+function useShownAgain(...reads: (() => Promise<void>)[]) {
+  const latest = useRef(reads)
+  latest.current = reads
+  useEffect(() => {
+    const shown = () => {
+      if (document.visibilityState === 'visible') for (const read of latest.current) read()
+    }
+    document.addEventListener('visibilitychange', shown)
+    return () => document.removeEventListener('visibilitychange', shown)
+  }, [])
+}
+
 function useTray(bridge: Bridge, view: Overview | null) {
   const [tray, setTray] = useState<boolean | null>(null)
   const asking = useRef(false)
@@ -228,12 +240,14 @@ function ServiceNotice({
   unfinished,
   moved,
   onMoved,
+  onRefused,
 }: {
   bridge: Bridge
   service: ServiceView
   unfinished: boolean
   moved: boolean
   onMoved: () => Promise<void>
+  onRefused: () => Promise<unknown>
 }) {
   const t = usePanelT()
   const act = useAct()
@@ -250,7 +264,8 @@ function ServiceNotice({
       ),
       confirmLabel: label,
     })
-    if (yes && (await act.run(bridge.moveFromService))) await onMoved()
+    if (!yes) return
+    await ((await act.run(bridge.moveFromService)) ? onMoved() : onRefused())
   }
   return (
     <>
@@ -293,9 +308,14 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
   const [moved, setMoved] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
   const problem = view?.problem ?? ''
+  const about = isServiceWord(problem) ? problem : ''
+  const lastAbout = useRef('')
   useEffect(() => {
-    if (isServiceWord(problem)) readService()
-  }, [problem, readService])
+    if (about === lastAbout.current) return
+    lastAbout.current = about
+    readService()
+  }, [about, readService])
+  useShownAgain(refresh, readService)
   const connected = view?.tunnel === 'connected'
   useEffect(() => {
     if (connected) setPhrase('')
@@ -383,6 +403,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
             await Promise.all([found.reload(), refresh()])
             title.current?.focus()
           }}
+          onRefused={() => Promise.all([found.reload(), refresh()])}
         />
       </div>
       <Loaded reply={{ data: view, error: view ? null : error, loading: false, reload: refresh }} rows={4}>
@@ -420,7 +441,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
               )}
             </div>
             <div {...panel('checks')}>
-              <Checks bridge={bridge} />
+              <Checks bridge={bridge} service={service} />
               <Log lines={now.log} visible={tab === 'checks'} />
             </div>
           </>

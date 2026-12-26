@@ -207,6 +207,7 @@
       "problems_one": "{count} check needs attention.",
       "problems_other": "{count} checks need attention.",
       "failedNoList": "The checks failed without saying why. See the log below.",
+      "noService": "No background service is installed: this app runs the connection.",
       "fix": "How to fix it",
       "status": {
         "ok": "OK",
