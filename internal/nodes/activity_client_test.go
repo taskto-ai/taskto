@@ -1,7 +1,6 @@
 package nodes
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,15 +13,6 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/nodeactivity"
 )
-
-func decodeActivity(t *testing.T, body string) activityReply {
-	t.Helper()
-	var reply activityReply
-	if err := json.Unmarshal([]byte(body), &reply); err != nil || !reply.valid() {
-		t.Fatalf("%s is not a report: %v", body, err)
-	}
-	return reply
-}
 
 type watchedComputer struct {
 	*fixture

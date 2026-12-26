@@ -3,12 +3,22 @@
 package nodes
 
 import (
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"testing"
 
 	"taskto.ai/taskto/internal/nodeactivity"
 )
+
+func decodeActivity(t *testing.T, body string) activityReply {
+	t.Helper()
+	var reply activityReply
+	if err := json.Unmarshal([]byte(body), &reply); err != nil || !reply.valid() {
+		t.Fatalf("%s is not a report: %v", body, err)
+	}
+	return reply
+}
 
 func TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly(t *testing.T) {
 	state, home := newUserHome(t)
