@@ -22,6 +22,11 @@
 # release (docs/releasing.md#the-nodes-assets). It never creates or moves a tag, and the
 # signing key is the environment's secret NODE_RELEASE_SIGNING_KEY, never a file of the repository.
 #
+# The desktop-packages job builds the desktop app's packages with the Desktop packages workflow, which has
+# no secret and only reads, and the desktop-assets job checks them, signs the app's own manifest in the same
+# environment and uploads them (docs/releasing.md#the-desktop-apps-assets). Neither holds up the server's
+# release or the node's assets.
+#
 # Only the workflow's own GITHUB_TOKEN, on a GitHub-hosted runner. A tag made with that token
 # doesn't start other workflows, which is why the Images workflow is started here by name.
 name: Release
@@ -210,3 +215,53 @@ jobs:
       - name: Upload the assets to the release
         run: |
           gh release upload "$VERSION" "$RUNNER_TEMP"/node-assets/*
+
+  desktop-packages:
+    name: Build and check the desktop app's packages
+    needs: release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-packages.yml
+    with:
+      version: ${{ inputs.version }}
+
+  desktop-assets:
+    name: Sign and upload the desktop app's packages
+    needs: [release, desktop-packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: desktop-assets-${{ github.run_id }}
+    environment: node-release
+    permissions:
+      contents: write # uploads to the release the first job created
+    env:
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Take the packages this run built and checked
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: taskto-desktop-release
+          path: ${{ runner.temp }}/desktop-assets
+      - name: Check the packages and sign their manifest
+        env:
+          SUMS_SHA256: ${{ needs.desktop-packages.outputs.sums_sha256 }}
+          NODE_RELEASE_SIGNING_KEY: ${{ secrets.NODE_RELEASE_SIGNING_KEY }}
+        run: bash .github/scripts/desktop-release.sh "$VERSION" "$RUNNER_TEMP/desktop-assets" "$SUMS_SHA256"
+      - name: Upload the packages to the release, and the manifest last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/desktop-assets"
+          mv desktop-manifest.json "$RUNNER_TEMP/"
+          gh release upload "$VERSION" ./*
+          gh release upload "$VERSION" "$RUNNER_TEMP/desktop-manifest.json"

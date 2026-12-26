@@ -33,6 +33,8 @@ func runPack(args []string, stdout, stderr io.Writer, getenv func(string) string
 		return keygen(stdout)
 	case "build":
 		return build(args[1:], stdout, stderr, getenv, now, pinned)
+	case "app":
+		return buildApp(args[1:], stdout, getenv, now, pinned)
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }
@@ -177,6 +179,18 @@ func build(args []string, stdout, stderr io.Writer, getenv func(string) string, 
 	return nil
 }
 
+func pinnedKey(text string, pinned []ed25519.PublicKey) (ed25519.PrivateKey, error) {
+	key, err := privateKey(text)
+	if err != nil {
+		return nil, err
+	}
+	public, _ := key.Public().(ed25519.PublicKey)
+	if len(pinned) > 0 && !slices.ContainsFunc(pinned, func(k ed25519.PublicKey) bool { return k.Equal(public) }) {
+		return nil, errors.New("the signing key is none of the keys pinned in the program: nodes would refuse this release")
+	}
+	return key, nil
+}
+
 func writeManifest(out *os.Root, version string, files []File, targets []Target, keyEnv string, getenv func(string) string, stderr io.Writer, now func() time.Time, pinned []ed25519.PublicKey) (bool, error) {
 	keyText := ""
 	if keyEnv != "" {
@@ -189,13 +203,9 @@ func writeManifest(out *os.Root, version string, files []File, targets []Target,
 		_, err := fmt.Fprintln(stderr, "::warning::no signing key: the release has SHA256SUMS only, and nodes check it as unsigned")
 		return false, err
 	}
-	key, err := privateKey(keyText)
+	key, err := pinnedKey(keyText, pinned)
 	if err != nil {
 		return false, err
-	}
-	public, _ := key.Public().(ed25519.PublicKey)
-	if len(pinned) > 0 && !slices.ContainsFunc(pinned, func(k ed25519.PublicKey) bool { return k.Equal(public) }) {
-		return false, errors.New("the signing key is none of the keys pinned in the program: nodes would refuse this release")
 	}
 	at := now().UTC()
 	manifest := Manifest{

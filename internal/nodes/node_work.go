@@ -32,7 +32,10 @@ func privilegesRefusal(problems []string, unfinished error) error {
 	return nil
 }
 
-type workGuard struct{ check atomic.Pointer[workCheck] }
+type workGuard struct {
+	check atomic.Pointer[workCheck]
+	held  atomic.Bool
+}
 
 type workCheck struct {
 	identity func() error
@@ -44,7 +47,8 @@ type workCheck struct {
 }
 
 func WorkSwitch(state *NodeState) nodeactivity.Holding {
-	return nodeactivity.NewHolding(PauseSwitch(state), state.work.refuses)
+	paused := PauseSwitch(state)
+	return nodeactivity.NewHolding(func() bool { return state.work.held.Load() || paused() }, state.work.refuses)
 }
 
 func (g *workGuard) refuses() bool {

@@ -956,6 +956,25 @@ linters:
         linters: [gosec]
         text: 'G304'
         source: 'os\.ReadFile\(filepath\.Join\(dir, "status\.json"\)\)'
+      # An update starts the verified copy of the app, or the package whose signed hash it checked, from
+      # the app's own folder, and compares, writes and waits for files of that folder and of the app's
+      # own place. The check of the job object takes a pointer to its answer.
+      - path: '^desktop/(place_linux|place_darwin|place_windows|update_helper)\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'CommandContext\(context\.Background\(\), (j\.Target|filepath\.Join\(j\.Target, |program, "-apply-update"\))|CommandContext\(context\.Background\(\), "/usr/bin/open"|CommandContext\(ctx, program, args\.\.\.\)|CommandContext\(ctx, folder\.pack\(j\.Kind\), "/S"\)'
+      - path: '^desktop/(update_files|update_journal|place_windows)\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'os\.Open\((one|other|from)\)|os\.OpenFile\((temp, os\.O_CREATE|to, os\.O_CREATE\|os\.O_EXCL|filepath\.Join\(dir, name\), os\.O_RDWR)'
+      - path: '^desktop/place_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'windows\.QueryInformationJobObject\('
+      # The updater's check runs only in CI, on the packages and folders its command line names.
+      - path: '^\.github/scripts/updatecheck/main\.go$'
+        linters: [gosec]
+        text: 'G204|G304'
       # The window's host on Windows calls the system's window and WebView2 interfaces, which take
       # and give pointers.
       - path: '^desktop/window_windows\.go$'

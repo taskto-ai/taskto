@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Linux preview packages, a .deb and an AppImage, for the machine it runs on, from the
+# Builds the Linux packages, a .deb and an AppImage, for the machine it runs on, from the
 # repository's root. It needs the headers of GTK 3 and WebKitGTK 4.1, dpkg-dev and squashfs-tools.
 #
 #   linux.sh VERSION OUTDIR
@@ -29,6 +29,8 @@ install_files() {
 	install -D -m 644 LICENSE "$1/usr/share/doc/taskto-desktop/copyright"
 }
 
+deb_version=$numbers
+[ -z "$preview" ] || deb_version=0.0.0~${version#0.0.0-}
 root=$work/deb
 install_files "$root"
 mkdir -p "$root/usr/bin" "$root/DEBIAN" "$work/shlibs/debian"
@@ -39,7 +41,7 @@ install -m 755 "$packaging/linux/postinst" "$packaging/linux/prerm" "$root/DEBIA
 printf 'Source: taskto-desktop\n\nPackage: taskto-desktop\nArchitecture: any\n' >"$work/shlibs/debian/control"
 libraries=$(cd "$work/shlibs" && dpkg-shlibdeps -O "$work/taskto-desktop" | sed -n 's/^shlibs:Depends=//p')
 grep -q libwebkit2gtk-4.1-0 <<<"$libraries" || fail "the app doesn't link WebKitGTK 4.1: $libraries"
-sed -e "s/@VERSION@/0.0.0~${version#0.0.0-}/" -e "s/@ARCH@/$deb/" -e "s/@SIZE@/$(du -sk "$root/usr" | cut -f1)/" -e "s/@LIBRARIES@/$libraries/" \
+sed -e "s/@VERSION@/$deb_version/" -e "s/@PREVIEW@/$preview/" -e "s/@ARCH@/$deb/" -e "s/@SIZE@/$(du -sk "$root/usr" | cut -f1)/" -e "s/@LIBRARIES@/$libraries/" \
 	"$packaging/linux/control" >"$root/DEBIAN/control"
 dpkg-deb --root-owner-group --build "$root" "$out/$name.deb"
 

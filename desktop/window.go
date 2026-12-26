@@ -43,6 +43,12 @@ func (w *tasktoWindow) open(server string) error {
 	return nil
 }
 
+func (w *tasktoWindow) isOpen() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.child != nil && !w.child.ended()
+}
+
 func (w *tasktoWindow) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()

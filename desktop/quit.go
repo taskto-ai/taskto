@@ -31,14 +31,17 @@ func (q *quitting) finish() {
 	q.asking = false
 }
 
-func (q *quitting) request() {
+func (q *quitting) agreed() bool {
 	if !q.begin() {
-		return
+		return false
 	}
+	defer q.finish()
 	running := q.running()
-	agreed := atWork(running) == 0 || q.ask(running)
-	q.finish()
-	if agreed {
+	return atWork(running) == 0 || q.ask(running)
+}
+
+func (q *quitting) request() {
+	if q.agreed() {
 		q.quit()
 	}
 }

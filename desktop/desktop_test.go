@@ -66,6 +66,14 @@ func fake(mode string, args []string) int {
 	case "client":
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		fmt.Println("bye")
+	case "holds":
+		orders := bufio.NewScanner(os.Stdin)
+		for orders.Scan() {
+			note(orders.Text())
+			if strings.HasPrefix(orders.Text(), "hold ") {
+				fmt.Print(os.Getenv(fakeSays))
+			}
+		}
 	case "refuses":
 		fmt.Fprintln(os.Stderr, "it must not be able to act as root")
 		return 1

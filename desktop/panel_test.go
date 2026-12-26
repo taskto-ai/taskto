@@ -240,6 +240,38 @@ func appErrors(t *testing.T) map[string]string {
 	return found
 }
 
+func TestThePanelExplainsEveryUpdateReason(t *testing.T) {
+	bridge, err := os.ReadFile("../web/src/desktopPanel/bridge.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []string{english, portuguese} {
+		data, err := os.ReadFile("../web/src/desktopPanel/locales/" + tag + "/panel.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var file struct {
+			Panel struct {
+				Updates struct {
+					Reasons map[string]string `json:"reasons"`
+				} `json:"updates"`
+			} `json:"panel"`
+		}
+		if err := json.Unmarshal(data, &file); err != nil {
+			t.Fatal(err)
+		}
+		reasons := file.Panel.Updates.Reasons
+		if len(reasons) != len(updateReasons) {
+			t.Errorf("%s explains %d reasons, the app has %d", tag, len(reasons), len(updateReasons))
+		}
+		for _, reason := range updateReasons {
+			if reasons[string(reason)] == "" || !strings.Contains(string(bridge), "'"+string(reason)+"'") {
+				t.Errorf("the panel doesn't know %q in %s", reason, tag)
+			}
+		}
+	}
+}
+
 func TestTheAppsOwnErrorsAreCodeWords(t *testing.T) {
 	known := []error{
 		errPaired, errOffer, errPhrase, errCode, errReply, errClient, errNotSaved, errWindow, errLink, errServer,
