@@ -46,6 +46,12 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
   job that shouldn't go on is stopped before quitting. While any of these runs, Quit asks first and says how
   many end and how many jobs go on; Cancel changes nothing, and a second Quit opens no second question. A
   logout, a shutdown or a signal never waits for the question.
+- **A turn the person agreed to end is over**, as with the conversation's own Stop: it doesn't run again when the
+  app next starts, and the conversation says that it was stopped on the computer it ran on. That holds also when
+  the server couldn't be reached: it hears it when the computer is back
+  ([paired-computers.md](paired-computers.md#a-turn-ended-on-the-computer)). Only a yes to the question does this. A crash, a
+  lost connection, a logout, a shutdown, a signal and an update by itself leave the turn as a restart does, and it
+  is [resumed](cli-workers.md#stopping-and-resuming) where the server can tell that nothing of it still runs.
 - **Stop client**, and **Stop** in This computer, do the same to running work as Quit. Both ask
   first in the same words, with Cancel as the default, and don't ask when nothing runs. Only one question of the
   tray, Quit's, Stop client's or that of [Restart to update](#updates), is open at a time. A restart from the panel asks only about work that ends.
@@ -100,7 +106,10 @@ app's own dialogs are in English and Brazilian Portuguese, by the system's langu
 the node stays free of cgo, and it is the program that is already tested.
 
 **A child ends with the app through its standard input.** The app holds the only writing end of a pipe,
-and writes only the [two orders of an update](#updates) to it: hold new work, and resume. When the app quits it closes the pipe; when it crashes or is killed the
+and writes only three orders to it: the [two of an update](#updates), hold new work and resume, and *end*, which it
+writes right before it closes the pipe when the person agreed that running work ends. The node then settles its turns as
+stopped, which takes a few seconds at most, whether or not the server answers. An older node ignores the order, and an older app
+never writes it: the turn is then treated as after a crash. When the app quits it closes the pipe; when it crashes or is killed the
 system does. The child reads the end of the pipe, stops as it does for a signal, and exits by itself
 after 30 seconds (the window: 5) if stopping hangs. It is one mechanism for a normal quit and a crash, the
 same on every system, with no process number to check and nothing to miss when the app is gone before the
@@ -456,7 +465,7 @@ and for 30 seconds after the last one, so an update doesn't fall between two chu
 cut: an upload resumes at the bytes the computer holds ([paired-computers.md](paired-computers.md#resumable-uploads)),
 and a read fails and is asked for again. What can't be read, and a node that doesn't answer, count as busy, and a
 busy node goes on as before. While the node is held, the app looks at the window and at the switch once more, and keeps
-the window from opening until it has ended. **Restart to update** doesn't wait for the window, and asks the question of Quit when something runs. During a file transfer it says so and asks the person to try again. On Windows a background
+the window from opening until it has ended. **Restart to update** doesn't wait for the window, and asks the question of Quit when something runs; a yes ends the turns for good there too. An update by itself installs only while nothing runs, and never gives that order. During a file transfer it says so and asks the person to try again. On Windows a background
 job uses the node's program, so the update waits for it. A switch in the panel, on at first, turns the daily check
 and the installation by itself off. If the settings file can't be read, updates are off and the panel says so. A hold is not a pause: the person's pause is neither changed nor lost, and the tray, the panel and the server are told of neither a pause nor a [refusal](#checks-before-work). New work asked for in that moment is answered like during a pause.
 
@@ -577,6 +586,12 @@ have shown since is [below](#what-the-preview-packages-showed).
 the question answered both ways, a signal while it was open, a desktop with no tray, and a tray that went away.
 A logout while the question is open is not tried on Windows or macOS.
 
+**What Quit does to a turn** was tried on Linux, in a container with a virtual display, a real taskto server and a
+stand-in for the Claude Code CLI, by the app's own windows. Quit and Stop with a turn running, Quit with the server
+frozen, Quit with the server gone until later, and Quit with a background job beside the turn: each time the client ended within
+about 2 seconds, the turn was stopped and did not run again after the next start, and the job went on. After the
+app was killed, and after a `SIGTERM` as at a logout, the turn ran again. On Windows and macOS only the tests ran.
+
 **The panel** was tried in the app's own window on Linux, on a headless display, in English and Brazilian
 Portuguese, light and dark, with a stand-in for the client, the service and the pairing, and the real `taskto node`
 for the rest: a pairing link and a second one that replaces it, pausing, a shared folder, the checks, a start refused beside
@@ -662,6 +677,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | Stop client asks what the panel's Stop asks, only while something runs, and never beside Quit's question | `TestStopFromTheTrayAsksBeforeItEndsWork`, `TestStopAsksWhatThePanelsStopAsks` |
 | Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestQuitAsksWhenOnlyJobsRun`, `TestASecondQuitOpensNoSecondQuestion` |
 | Quit and Stop say what ends and which jobs go on, in both languages | `TestTheQuestionSaysWhatEndsAndWhatKeepsRunning`; `web/src/desktopPanel/PanelApp.test.tsx`, "Stop with…" and "a restart asks…" |
+| Only a person's yes ends the turns for good, by Quit, Stop client, Stop or Restart to update | `TestOnlyThePersonsYesTellsTheNodeThatTheWorkEndsForGood`, `TestAYesIsForgottenWhenTheClientStartsAgain`, `TestOnlyAnAppThatSaysSoEndsTheTurnsForGood` |
+| A turn ended that way never runs again, also when the server couldn't be reached; one that a crash or a logout cut off does | `TestATurnThePersonEndedOnTheComputerIsStoppedAndNeverRunsAgain`, `TestATurnAPersonEndedIsStoppedAlsoForTheNextNode`, `TestATurnThatACrashOrALogoutCutOffStillRunsAgain` |
 | A job outlives the node, and a stop asked while the computer is away is sent when it is back | `TestAJobOutlivesTheEngineThatStartedIt`, `TestAStopAskedWhileTheComputerIsOfflineIsSentWhenItReturns` |
 | A service problem is said once, and always when the service can't be read | `web/src/desktopPanel/PanelApp.test.tsx`, "is said once…", "is still shown when…" |
 | The Mac's menu and its shortcut ask too | `TestTheAppMenusQuitIsNotTheSystemsOwn`, `TestTheMacMenusQuitIsNotTheSystemsOwn` (macOS) |

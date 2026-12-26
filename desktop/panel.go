@@ -156,7 +156,10 @@ func (p *Panel) setUnsaved(server string) {
 	p.unsaved = server
 }
 
-func (p *Panel) Stop() {
+func (p *Panel) Stop(agreed bool) {
+	if agreed {
+		p.client.endsForGood()
+	}
 	p.client.stop()
 	_ = p.noteStart(nil)
 }

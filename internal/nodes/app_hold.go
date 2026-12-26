@@ -29,6 +29,7 @@ type orderLines struct {
 	partial []byte
 	skip    bool
 	orders  chan<- string
+	ended   bool
 }
 
 func (l *orderLines) Write(data []byte) (int, error) {
@@ -36,10 +37,7 @@ func (l *orderLines) Write(data []byte) (int, error) {
 		switch {
 		case b == '\n':
 			if !l.skip {
-				select {
-				case l.orders <- string(bytes.TrimRight(l.partial, "\r")):
-				default:
-				}
+				l.order(string(bytes.TrimRight(l.partial, "\r")))
 			}
 			l.partial, l.skip = nil, false
 		case len(l.partial) >= nodeactivity.MaxOrder:
@@ -49,6 +47,17 @@ func (l *orderLines) Write(data []byte) (int, error) {
 		}
 	}
 	return len(data), nil
+}
+
+func (l *orderLines) order(line string) {
+	if line == nodeactivity.EndOrder {
+		l.ended = true
+		return
+	}
+	select {
+	case l.orders <- line:
+	default:
+	}
 }
 
 type appHold struct {

@@ -200,10 +200,13 @@ test('stopping while work runs asks first, and at rest it does not', async () =>
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   await act(async () => {})
   expect(stop).not.toHaveBeenCalled()
+  fireEvent.click(await button('Stop'))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stop' }))
+  await waitFor(() => expect(stop).toHaveBeenLastCalledWith(true))
   first.unmount()
   seeing({}, { stop })
   fireEvent.click(await button('Stop'))
-  await waitFor(() => expect(stop).toHaveBeenCalledOnce())
+  await waitFor(() => expect(stop).toHaveBeenLastCalledWith(false))
 })
 
 test('beside a service, closing the window is not said to keep agents away', async () => {

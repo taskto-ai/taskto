@@ -192,8 +192,14 @@ func askInMenu(menu *application.Menu, label string, quit func()) {
 
 func (d *desktop) endings(ask func(end string) func(*nodeactivity.Report) bool) {
 	asked := &oneQuestion{}
-	d.quit = &ending{question: asked, running: d.client.doing, ask: ask("quit"), end: func() { d.app.Quit() }}
-	d.stop = &ending{question: asked, running: d.client.doing, ask: ask("stop"), end: func() { d.panel.Stop() }}
+	d.quit = &ending{question: asked, running: d.client.doing, ask: ask("quit"), end: func(agreed bool) { d.endsForGood(agreed); d.app.Quit() }}
+	d.stop = &ending{question: asked, running: d.client.doing, ask: ask("stop"), end: func(agreed bool) { d.panel.Stop(agreed) }}
+}
+
+func (d *desktop) endsForGood(agreed bool) {
+	if agreed {
+		d.client.endsForGood()
+	}
 }
 
 func (d *desktop) askTo(end string) func(running *nodeactivity.Report) bool {

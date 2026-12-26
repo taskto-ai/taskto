@@ -88,7 +88,7 @@ export function useStop(bridge: Bridge, view: Overview) {
     dialog,
     mayStop: () => ask(t('panel.connection.stopTitle'), t('panel.connection.stop'), [ends, goesOn]),
     mayRestart: () => ask(t('panel.settings.restartTitle'), t('panel.settings.restartNow'), [ends]),
-    stop: () => bridge.stop(),
+    stop: () => bridge.stop(ending > 0),
   }
 }
 

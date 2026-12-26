@@ -40,6 +40,10 @@ type Turn struct {
 	stopping bool
 	released bool
 	began    time.Time
+
+	endedHere bool
+	told      chan struct{}
+	toldOnce  sync.Once
 }
 
 type turnOpts struct {
@@ -256,6 +260,9 @@ func (t *Turn) finish(done Event) {
 		return
 	}
 	done.Type = EventDone
+	if t.endedHere && done.Status != StatusOK {
+		done.Status, done.Text = StatusStopped, StoppedOnComputer
+	}
 	t.push(done)
 	t.done = true
 	clear(t.pending)

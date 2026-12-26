@@ -755,6 +755,9 @@ func spent(total cliworker.Tokens) *cliworker.Tokens {
 func (s *Service) finish(out *eventWriter, res passed, total cliworker.Tokens, last *cliworker.Tokens, offset int) {
 	res.done.Tokens = spent(total)
 	res.done.Last = last
+	if res.done.Status == cliworker.StatusStopped && res.done.Text == cliworker.StoppedOnComputer {
+		res.done.Code = cliworker.StoppedOnComputerCode
+	}
 	if res.hop == nil {
 		res.done.Seq += offset
 		out.write(res.done)

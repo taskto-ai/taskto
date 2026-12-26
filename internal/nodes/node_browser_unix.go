@@ -89,6 +89,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		defer cli.Close()
 		o.Turns, o.Health, o.attach = cli.Handler, cli.Health, cli.Attach
 		o.activity.set("turns", cli.activity)
+		o.activity.endWith(cli.End)
 		if o.Idle != nil && cli.Quiesce != nil {
 			o.Idle.Set(cli.Quiesce)
 		}

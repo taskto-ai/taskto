@@ -69,6 +69,7 @@ type Worker struct {
 	freed                chan struct{}
 	named                chan struct{}
 	closed               bool
+	ending               bool
 	revoked              bool
 	wg                   sync.WaitGroup
 	gates                []*gate
@@ -397,7 +398,7 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	held := w.held()
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.closed {
+	if w.closed || w.ending {
 		return nil, false, ErrClosed
 	}
 	if w.revoked {
@@ -454,7 +455,7 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	if !opts.deadline.IsZero() {
 		ctx, cancel = context.WithDeadline(context.Background(), opts.deadline)
 	}
-	t = &Turn{toolsRelease: release, spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback, ttl: opts.ttl, timed: !opts.deadline.IsZero(), began: time.Now()}
+	t = &Turn{toolsRelease: release, spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), told: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback, ttl: opts.ttl, timed: !opts.deadline.IsZero(), began: time.Now()}
 	if opts.notice != "" {
 		t.push(Event{Type: EventNotice, Text: opts.notice})
 	}

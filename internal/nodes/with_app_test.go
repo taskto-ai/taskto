@@ -67,3 +67,34 @@ func TestANodeTheAppStartedNeverUpdatesItself(t *testing.T) {
 		t.Fatalf("served %v: %v", served, err)
 	}
 }
+
+func TestOnlyAnAppThatSaysSoEndsTheTurnsForGood(t *testing.T) {
+	for said, want := range map[string]bool{
+		"end\n": true, "hold 1\nresume\nend\r\n": true,
+		"": false, "resume\n": false, "end": false, "ending\n": false, " end\n": false,
+	} {
+		reader, writer := io.Pipe()
+		ended := false
+		err := serveForApp(userHost{}, NodeOptions{}, AppPipes{In: reader, Out: io.Discard}, func() {}, func(ctx context.Context, opts NodeOptions, _ userHost) error {
+			opts.activity.endWith(func() {
+				ended = true
+				if ctx.Err() != nil {
+					t.Errorf("%q: the node was closed before its turns were ended", said)
+				}
+			})
+			if _, err := io.WriteString(writer, said); err != nil {
+				t.Error(err)
+			}
+			_ = writer.Close()
+			select {
+			case <-ctx.Done():
+			case <-time.After(5 * time.Second):
+				t.Errorf("%q: the node outlived its app", said)
+			}
+			return nil
+		})
+		if err != nil || ended != want {
+			t.Errorf("%q: ended for good %v, want %v: %v", said, ended, want, err)
+		}
+	}
+}

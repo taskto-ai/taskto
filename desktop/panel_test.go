@@ -118,7 +118,7 @@ func TestAPairingWithNoReadablePhraseStillStartsTheClient(t *testing.T) {
 		if state, _ := panel.client.snapshot(); state != clientRunning || panel.Overview().Server != "https://a.example" {
 			t.Errorf("%q: the paired client is %s", reply, state)
 		}
-		panel.Stop()
+		panel.Stop(false)
 	}
 }
 
@@ -173,7 +173,7 @@ func TestAPairedComputersPhraseIsShownWhateverFailsAfterIt(t *testing.T) {
 					t.Fatalf("once the server is saved: %v %+v", err, panel.Overview())
 				}
 			}
-			panel.Stop()
+			panel.Stop(false)
 		})
 	}
 }

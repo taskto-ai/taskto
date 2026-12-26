@@ -41,6 +41,7 @@ type localClient struct {
 	activity *nodeactivity.Report
 	refusal  nodeactivity.Refusal
 	holds    int
+	agreed   bool
 	answer   chan nodeactivity.HoldReply
 }
 
@@ -142,7 +143,7 @@ func (c *localClient) start() error {
 	if c.child != nil {
 		return nil
 	}
-	c.problem = ""
+	c.problem, c.agreed = "", false
 	started, err := startChild(&lines{take: c.hear}, &lines{take: c.fault}, c.program, c.args...)
 	if err != nil {
 		c.state, c.problem = clientFailed, errClient.Error()
@@ -171,6 +172,12 @@ func (c *localClient) settle(ended *child) {
 	c.tell()
 }
 
+func (c *localClient) endsForGood() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.agreed = c.child != nil
+}
+
 func (c *localClient) stop() {
 	c.mu.Lock()
 	running := c.child
@@ -178,9 +185,13 @@ func (c *localClient) stop() {
 		c.mu.Unlock()
 		return
 	}
+	first, agreed := c.state != clientStopping, c.agreed
 	c.state = clientStopping
 	c.mu.Unlock()
 	c.tell()
+	if first && agreed {
+		running.order(nodeactivity.EndOrder)
+	}
 	running.end(c.stopWait)
 	c.settle(running)
 }

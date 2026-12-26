@@ -31,21 +31,25 @@ type ending struct {
 	question *oneQuestion
 	running  func() *nodeactivity.Report
 	ask      func(running *nodeactivity.Report) bool
-	end      func()
+	end      func(agreed bool)
 }
 
-func (q *ending) agreed() bool {
+func (q *ending) answer() (goesOn, agreed bool) {
 	if !q.question.begin() {
-		return false
+		return false, false
 	}
 	defer q.question.finish()
 	running := q.running()
-	return atWork(running) == 0 || q.ask(running)
+	if atWork(running) == 0 {
+		return true, false
+	}
+	yes := q.ask(running)
+	return yes, yes && atWork(running) > jobsOf(running)
 }
 
 func (q *ending) request() {
-	if q.agreed() {
-		q.end()
+	if goesOn, agreed := q.answer(); goesOn {
+		q.end(agreed)
 	}
 }
 

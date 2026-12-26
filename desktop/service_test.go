@@ -147,7 +147,7 @@ func TestTheOverviewKeepsWhyTheClientDidNotStart(t *testing.T) {
 		if panel.Start() == nil || panel.Overview().Problem != want {
 			t.Fatalf("%s: the panel says %q, want %q", status, panel.Overview().Problem, want)
 		}
-		if panel.Stop(); panel.Overview().Problem != "" {
+		if panel.Stop(false); panel.Overview().Problem != "" {
 			t.Fatalf("%s: the problem outlived a stop", status)
 		}
 	}
@@ -178,7 +178,7 @@ func TestPairingBesideAServiceShowsThePhraseAndStartsNoClient(t *testing.T) {
 			if unsaved {
 				left = "not_saved"
 			}
-			if panel.Stop(); panel.Overview().Problem != left {
+			if panel.Stop(false); panel.Overview().Problem != left {
 				t.Fatalf("%s: then the panel says %q, want %q", want, panel.Overview().Problem, left)
 			}
 		}

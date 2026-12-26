@@ -8,6 +8,7 @@ import (
 const (
 	holdOrder   = "hold "
 	ResumeOrder = "resume"
+	EndOrder    = "end"
 	MaxOrder    = 32
 )
 
