@@ -117,6 +117,8 @@ type nodeState struct {
 	bound    *nodePair
 	broken   bool
 	tombs    map[tombKey]time.Time
+	ended    map[tombKey]time.Time
+	store    endedStore
 	allow    bool
 	relay    ToolRelay
 	now      func() time.Time
@@ -159,6 +161,7 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 	if ns.timer == nil {
 		ns.timer = realTimer
 	}
+	ns.loadEnded(endedFile(m.StateDir))
 	if ns.pairing, err = ns.loadPairing(); err != nil {
 		_ = root.Close()
 		return nil, err

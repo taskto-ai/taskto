@@ -30,6 +30,13 @@ const NOTICES = new Map<string, Map<string, string>>([
     ]),
   ],
   [
+    'stopped_on_computer',
+    new Map([
+      ['en', 'this turn was stopped on the computer it ran on'],
+      ['pt', 'este turno foi parado no computador em que rodava'],
+    ]),
+  ],
+  [
     'node_reconnecting',
     new Map([
       ['en', 'waiting for your Windows computer to reconnect'],

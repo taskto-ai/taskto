@@ -114,7 +114,7 @@ export interface Bridge {
   setServer(address: string): Promise<void>
   openTaskto(): Promise<void>
   start(): Promise<void>
-  stop(): Promise<void>
+  stop(agreed: boolean): Promise<void>
   setPaused(paused: boolean): Promise<void>
   pair(server: string, code: string): Promise<string>
   acceptPairing(offer: number): Promise<string>
@@ -281,7 +281,7 @@ export function bridgeOver(call: Call): Bridge {
     setServer: (address) => done('SetServer', address),
     openTaskto: () => done('OpenTaskto'),
     start: () => done('Start'),
-    stop: () => done('Stop'),
+    stop: (agreed) => done('Stop', agreed),
     setPaused: (paused) => done('SetPaused', paused),
     pair: async (server, code) => phrase(await call('Pair', server, code)),
     acceptPairing: async (offer) => phrase(await call('AcceptPairing', offer)),

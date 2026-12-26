@@ -773,7 +773,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               done = {
                 status: e.status ?? 'failed',
                 limited: e.limited,
-                text: e.text ?? '',
+                text: noticeText(e.code, language, e.text ?? ''),
                 ...(e.continue && e.note ? { continueWith: e.note } : {}),
                 ...(usageOf(e.tokens, e.last) ? { usage: usageOf(e.tokens, e.last) } : {}),
               }

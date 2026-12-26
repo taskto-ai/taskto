@@ -1010,6 +1010,13 @@ run also wrote to. The rules:
   have run twice.
 - **Stop** (the conversation's stop button) aborts the tool, and the server asks the worker
   to stop that turn's process group (`TERM`, then `KILL` after 5 s).
+- **Quit or Stop in the desktop app is a stop, not a restart**, once the person agreed that
+  running work ends: the turn is settled as `stopped` and never resumed, also when the server
+  hears of it only later ([paired-computers.md](paired-computers.md#a-turn-ended-on-the-computer)).
+- **On a paired computer a restart resumes the turn only with proof** that nothing of it still
+  runs: on Linux, and on Windows where the node can say that the earlier one is gone. On
+  macOS, and with the desktop app on Windows, the turn ends as failed instead and the
+  conversation says that the computer may have restarted.
 
 ### Sessions
 

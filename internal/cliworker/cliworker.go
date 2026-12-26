@@ -95,6 +95,7 @@ const (
 	NoticeAgentAntigravityDenied NoticeCode = "agent_antigravity_denied"
 	NoticeAgentToolDenied        NoticeCode = "agent_tool_denied"
 	NoticeBudgetExceeded         NoticeCode = "budget_exceeded"
+	StoppedOnComputerCode        NoticeCode = "stopped_on_computer"
 )
 
 type Status string

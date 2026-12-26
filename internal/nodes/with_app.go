@@ -28,7 +28,12 @@ func serveForApp(host userHost, opts NodeOptions, app AppPipes, late func(), ser
 		quiet.held = host.state.work.held.Store
 	}
 	orders := make(chan string, 8)
-	ctx := UntilAppEnds(context.Background(), io.TeeReader(app.In, &orderLines{orders: orders}), AppEndLimit, late)
+	said := &orderLines{orders: orders}
+	ctx := untilAppEnds(context.Background(), io.TeeReader(app.In, said), AppEndLimit, func() {
+		if said.ended {
+			board.endTurns()
+		}
+	}, late)
 	go quiet.follow(ctx, orders, out)
 	go tellActivity(ctx, activityEvery, func() nodeactivity.Report {
 		return board.report(opts.Hold)
@@ -37,11 +42,16 @@ func serveForApp(host userHost, opts NodeOptions, app AppPipes, late func(), ser
 }
 
 func UntilAppEnds(parent context.Context, app io.Reader, limit time.Duration, late func()) context.Context {
+	return untilAppEnds(parent, app, limit, func() {}, late)
+}
+
+func untilAppEnds(parent context.Context, app io.Reader, limit time.Duration, first, late func()) context.Context {
 	ctx, cancel := context.WithCancel(parent)
 	go func() {
 		_, _ = io.Copy(io.Discard, app)
-		cancel()
 		time.AfterFunc(limit, late)
+		first()
+		cancel()
 	}()
 	return ctx
 }

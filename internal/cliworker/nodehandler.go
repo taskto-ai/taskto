@@ -305,6 +305,8 @@ func (s *nodeServer) events(rw http.ResponseWriter, r *http.Request, id string) 
 		case r.Context().Err() != nil:
 		case ctx.Err() != nil:
 			reply(rw, eventsPage(nil, false))
+		case errors.Is(err, errEndedByPerson):
+			reply(rw, endedPage(int(after)))
 		default:
 			refuseTurn(rw, err)
 		}
@@ -314,7 +316,11 @@ func (s *nodeServer) events(rw http.ResponseWriter, r *http.Request, id string) 
 	if r.Context().Err() != nil {
 		return
 	}
-	reply(rw, eventsPage(events, done))
+	page := eventsPage(events, done)
+	reply(rw, page)
+	if page.Done {
+		t.tell()
+	}
 }
 
 func showable(e Event) Event {

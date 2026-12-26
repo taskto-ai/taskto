@@ -45,6 +45,10 @@ func (c *child) ended() bool {
 	}
 }
 
+func (c *child) order(line string) {
+	_, _ = io.WriteString(c.stdin, line+"\n")
+}
+
 func (c *child) end(within time.Duration) {
 	_ = c.stdin.Close()
 	select {

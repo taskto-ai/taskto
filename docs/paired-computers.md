@@ -1045,6 +1045,27 @@ everyday login is not read ([open question](#open-questions-for-the-owner)). Cla
 keeps its login in the Keychain; whether a per-directory config gets a Keychain item of its own is
 the same unverified point as [cli-workers.md](cli-workers.md#open-questions) lists.
 
+### A turn ended on the computer
+
+When the person quits the desktop app, or stops its client, and agrees that running work ends, the app
+gives the node the order *end* ([desktop-app.md](desktop-app.md#processes-and-trust)). The node then:
+
+- starts nothing new, and writes the ids of its turns to `ended-turns.json` in its state directory before it stops
+  them: running ones, and finished ones whose end the server may not have read. The file holds the person's number, the turn's id
+  and a time, at most 256 turns, each for 24 hours, and nothing of the conversation;
+- stops them as a stop from the conversation does, and gives a server that is listening up to 2 seconds to read the end.
+  Quitting never waits longer for the server.
+
+The next node process answers the events of such a turn with its end, `stopped`, instead of the `404` that means a
+restart, so the row ends as stopped and no replacement is made. It is an ordinary page of events, which every server
+that pairs computers reads. It starts no turn of that id either. A file that is missing or can't be read ends nothing: the turn is
+then treated as after a restart. If the computer stays away longer than the server waits for it, the turn ends as failed and doesn't run again either.
+
+The conversation says "this turn was stopped on the computer it ran on" (`TestATurnThePersonEndedOnTheComputerIsStoppedAndNeverRunsAgain`,
+`TestATurnAPersonEndedIsStoppedAlsoForTheNextNode`, `TestEndingWaitsUntilAServerThatListensHasHeard`,
+`TestADamagedOrOldListOfEndedTurnsEndsNothing`). A node that ends without the order, by a crash, a signal, a logout or an
+update, writes nothing (`TestATurnThatACloseCutOffIsUnknownToTheNextNode`, `TestATurnThatACrashOrALogoutCutOffStillRunsAgain`).
+
 ### Signing in on the computer itself
 
 When a sign-in from the web app fails, the failed screen says why, from a closed list that the web

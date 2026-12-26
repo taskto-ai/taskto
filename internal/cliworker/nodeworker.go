@@ -106,7 +106,7 @@ func (w *Worker) startNodeAt(ctx context.Context, arrived time.Time, spec NodeTu
 	if ns.busy[spec.Conversation] {
 		return false, ErrBusy
 	}
-	if ns.stoppedBefore(tombKey{spec.User, spec.ID}) {
+	if key := (tombKey{spec.User, spec.ID}); ns.stoppedBefore(key) || ns.endedByPerson(key) {
 		return false, ErrStopped
 	}
 	ttl := time.Duration(spec.TTLMillis) * time.Millisecond
@@ -227,7 +227,7 @@ func (w *Worker) NodeTurnOfContext(ctx context.Context, a cliowner.Account, id s
 	}
 	t, ok := w.TurnOf(a, id)
 	if !ok {
-		return nil, errNoTurn
+		return nil, w.noTurn(ctx, a, id)
 	}
 	return t, nil
 }

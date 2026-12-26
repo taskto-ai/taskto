@@ -31,16 +31,16 @@ type fakeQuit struct {
 	jobs    int
 	asked   chan *nodeactivity.Report
 	answers chan bool
-	quits   chan struct{}
+	quits   chan bool
 }
 
 func newFakeQuit(work int) *fakeQuit {
-	f := &fakeQuit{work: work, asked: make(chan *nodeactivity.Report, 5), answers: make(chan bool), quits: make(chan struct{}, 5)}
+	f := &fakeQuit{work: work, asked: make(chan *nodeactivity.Report, 5), answers: make(chan bool), quits: make(chan bool, 5)}
 	f.ending = &ending{
 		question: &oneQuestion{},
 		running:  func() *nodeactivity.Report { return runningNow(f.work, f.jobs) },
 		ask:      func(running *nodeactivity.Report) bool { f.asked <- running; return <-f.answers },
-		end:      func() { f.quits <- struct{}{} },
+		end:      func(agreed bool) { f.quits <- agreed },
 	}
 	return f
 }
@@ -50,6 +50,9 @@ func TestQuitAsksOnlyWhileSomethingRuns(t *testing.T) {
 	idle.request()
 	if len(idle.asked) != 0 || len(idle.quits) != 1 {
 		t.Fatalf("asked %d times, quit %d times", len(idle.asked), len(idle.quits))
+	}
+	if <-idle.quits {
+		t.Fatal("a Quit with no question counts as the person's yes")
 	}
 	busy := newFakeQuit(2)
 	for i, agreed := range []bool{false, true} {
@@ -63,6 +66,9 @@ func TestQuitAsksOnlyWhileSomethingRuns(t *testing.T) {
 		if len(busy.quits) != i {
 			t.Fatalf("after the answer %v it quit %d times", agreed, len(busy.quits))
 		}
+	}
+	if !<-busy.quits {
+		t.Fatal("the person's yes was not passed on")
 	}
 }
 
@@ -227,11 +233,14 @@ func TestQuitAsksWhenOnlyJobsRun(t *testing.T) {
 		if jobsOf(running) != 1 {
 			t.Errorf("the question is about %+v", running)
 		}
-		busy.answers <- false
+		busy.answers <- true
 	case <-busy.quits:
 		t.Fatal("it quit without a question")
 	}
 	<-done
+	if <-busy.quits {
+		t.Fatal("a yes about jobs, which go on, ends turns nobody was asked about")
+	}
 }
 
 func TestThePanelCanQuitAndKnowsOfTheTray(t *testing.T) {
@@ -294,5 +303,52 @@ func TestTheAppHearsAHoldAndARefusalApart(t *testing.T) {
 	}
 	if client.refuses() != nodeactivity.RefusesUAC || len(answer) != 1 || logged(client) != "" {
 		t.Fatalf("refuses %q, %d answers, log %q", client.refuses(), len(answer), logged(client))
+	}
+}
+
+func TestOnlyThePersonsYesTellsTheNodeThatTheWorkEndsForGood(t *testing.T) {
+	for name, c := range map[string]struct {
+		end  func(d *desktop)
+		want string
+	}{
+		"Stop client":              {func(d *desktop) { d.stop.request() }, "end|closed"},
+		"the panel's Stop":         {func(d *desktop) { d.panel.Stop(true) }, "end|closed"},
+		"Quit":                     {func(d *desktop) { _, agreed := d.quit.answer(); d.endsForGood(agreed); d.shutdown() }, "end|closed"},
+		"a Stop with no question":  {func(d *desktop) { d.panel.Stop(false) }, "closed"},
+		"the system ends the app":  {func(d *desktop) { d.shutdown() }, "closed"},
+		"an update by itself":      {func(d *desktop) { d.endsForGood(false); d.shutdown() }, "closed"},
+		"a second Stop beside one": {func(d *desktop) { d.panel.Stop(true); d.panel.Stop(true) }, "end|closed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := fakeClient(t, "orders")
+			d := &desktop{client: client, panel: testPanel(t, client), tray: newTray(wordsIn(english)), taskto: &tasktoWindow{}}
+			d.endings(func(string) func(*nodeactivity.Report) bool { return func(*nodeactivity.Report) bool { return true } })
+			if err := client.start(); err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "the client told what it runs", func() bool { return client.doing() != nil })
+			c.end(d)
+			if got := logged(client); !strings.HasSuffix(got, "|"+c.want) || strings.Count(got, "end|") != strings.Count(c.want, "end|") {
+				t.Errorf("the node was told %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAYesIsForgottenWhenTheClientStartsAgain(t *testing.T) {
+	client := fakeClient(t, "orders")
+	client.endsForGood()
+	for _, agree := range []bool{true, false} {
+		if err := client.start(); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "the client told what it runs", func() bool { return client.doing() != nil })
+		if agree {
+			client.endsForGood()
+		}
+		client.stop()
+	}
+	if got := logged(client); strings.Count(got, "|end|") != 1 {
+		t.Errorf("one yes was told as %q", got)
 	}
 }

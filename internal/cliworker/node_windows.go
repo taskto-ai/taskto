@@ -69,6 +69,10 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 		bound: &nodePair{User: a.User, Identity: a.Identity}, now: time.Now, timer: realTimer, grace: c.Grace,
 		relay: c.Relay, tombs: map[tombKey]time.Time{}, openWork: d.conversation, denied: c.State, jobs: c.Jobs, refuse: c.Refuse, hold: c.Hold, record: c.Record,
 	}
+	ns.loadEnded(endedStore{
+		read:  func() ([]byte, error) { return d.readState(endedTurnsName, maxEndedBytes) },
+		write: func(data []byte) error { return d.policy.Replace(c.State, endedTurnsName, data) },
+	})
 	w := &Worker{
 		cfg: Config{Bins: map[CLI]string{Claude: c.Program}, MaxTurns: nodeMaxTurns, MaxTurnsPerUser: nodeMaxTurns, Keep: 15 * time.Minute, AskTimeout: 20 * time.Minute,
 			Node: &NodeMode{Trust: func(bin string) string {
@@ -94,6 +98,15 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 		w.Close()
 	}
 	return w, h, err
+}
+
+func (d *windowsWork) readState(name string, limit int64) ([]byte, error) {
+	f, err := d.policy.Open(d.root, name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, limit+1))
 }
 
 func (d *windowsWork) directory(parts ...string) (string, error) {

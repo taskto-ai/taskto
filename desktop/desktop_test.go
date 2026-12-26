@@ -64,6 +64,14 @@ func fake(mode string, args []string) int {
 		_, _ = os.Stdout.Write(line)
 		_, _ = os.Stdout.Write(nodeactivity.RefusesPasswordless.Line())
 		_, _ = io.Copy(io.Discard, os.Stdin)
+	case "orders":
+		line, _ := nodeactivity.New(false, []nodeactivity.Item{nodeactivity.At(nodeactivity.Turn, "claude", time.Now())}).Line()
+		_, _ = os.Stdout.Write(line)
+		orders := bufio.NewScanner(os.Stdin)
+		for orders.Scan() {
+			fmt.Println(orders.Text())
+		}
+		fmt.Println("closed")
 	case "client":
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		fmt.Println("bye")

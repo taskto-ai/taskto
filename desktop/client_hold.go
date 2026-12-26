@@ -34,7 +34,7 @@ func (c *localClient) hold(within time.Duration) (release func(), idle bool) {
 	c.answer = answer
 	order := nodeactivity.HoldOrder(c.holds)
 	c.mu.Unlock()
-	resume := func() { _, _ = io.WriteString(running.stdin, nodeactivity.ResumeOrder+"\n") }
+	resume := func() { running.order(nodeactivity.ResumeOrder) }
 	if _, err := io.WriteString(running.stdin, order+"\n"); err != nil {
 		return nil, false
 	}

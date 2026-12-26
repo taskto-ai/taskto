@@ -28,6 +28,7 @@ type activityBoard struct {
 	mu      sync.Mutex
 	sources map[string]activitySource
 	files   fileWork
+	end     func()
 }
 
 func (b *activityBoard) set(name string, source activitySource) {
@@ -40,6 +41,24 @@ func (b *activityBoard) set(name string, source activitySource) {
 		b.sources = map[string]activitySource{}
 	}
 	b.sources[name] = source
+}
+
+func (b *activityBoard) endWith(end func()) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.end = end
+}
+
+func (b *activityBoard) endTurns() {
+	b.mu.Lock()
+	end := b.end
+	b.mu.Unlock()
+	if end != nil {
+		end()
+	}
 }
 
 func (b *activityBoard) running() []nodeactivity.Item {

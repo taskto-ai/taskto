@@ -168,6 +168,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			s.idle.Set(worker.Quiesce)
 		}
 		s.activity.set("turns", func() []nodeactivity.Item { return worker.Activity(account.User) })
+		s.activity.endWith(worker.EndTurns)
 		mounts = append(mounts, graceMount(cfg.Grace), func(mux *http.ServeMux) {
 			for _, path := range []string{"/turns", "/turns/", "/jobs", "/jobs/", "/permissions", "/permissions/answer", "/logins", "/logins/", "/status/", "/logout"} {
 				mux.Handle(path, handler)
