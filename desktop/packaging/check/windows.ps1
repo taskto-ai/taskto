@@ -27,6 +27,7 @@ if (-not $Phase) {
   Copy-Item $WindowCheck (Join-Path $shared 'windowcheck.exe')
   Copy-Item $PSCommandPath (Join-Path $shared 'check.ps1')
   if ($UpdateTest) { Copy-Item -Recurse $UpdateTest (Join-Path $shared 'update-test') }
+  Copy-Item (Join-Path $PSScriptRoot 'windows-open.ps1') $shared
   icacls $shared /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
   $word = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 20)
   $secret = ConvertTo-SecureString $word -AsPlainText -Force
@@ -85,6 +86,7 @@ public static class Person {
   }
 
   Invoke-AsPerson install
+  Invoke-AsPerson open
   Write-Host "== nothing went to the runner's own profile"
   foreach ($stray in "$env:LOCALAPPDATA\Programs\taskto-desktop", "$env:LOCALAPPDATA\taskto", "$env:APPDATA\taskto-desktop",
     "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\taskto.lnk", 'HKCU:\Software\Classes\taskto',
@@ -197,6 +199,11 @@ switch ($Phase) {
     Check -panel
     Stop-App
     Assert-Kept 'the upgrade'
+  }
+  open {
+    Step 'Open taskto.ai, in the panel and in the tray, shows the painted window, and brings it to the front'
+    try { & (Join-Path $PSScriptRoot 'windows-open.ps1') -Program $program -WindowCheck $WindowCheck -OwnDesktop:($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') } finally { Stop-App }
+    Assert-Kept 'opening the window'
   }
   nowebview {
     Step 'without WebView2 the app says so'

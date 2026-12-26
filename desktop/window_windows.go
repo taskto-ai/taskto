@@ -24,6 +24,7 @@ const (
 	swHide      = 0
 	windowStyle = 0x00CF0000
 	useDefault  = 0x80000000
+	appIcon     = 3
 	noInterface = 0x80004002
 
 	failedBit     = 0x80000000
@@ -47,6 +48,7 @@ var (
 	isIconic         = user32.NewProc("IsIconic")
 	setForeground    = user32.NewProc("SetForegroundWindow")
 	loadCursor       = user32.NewProc("LoadCursorW")
+	loadIcon         = user32.NewProc("LoadIconW")
 )
 
 type windowClass struct {
@@ -189,6 +191,13 @@ func post(id uintptr) {
 	}
 }
 
+func paintAgain() {
+	if page := hosted.page; page != nil {
+		_ = errors.Join(page.Hide(), page.Show())
+		page.Resize()
+	}
+}
+
 func windowProc(window, id, wParam, lParam uintptr) uintptr {
 	switch id {
 	case wmDestroy:
@@ -199,8 +208,12 @@ func windowProc(window, id, wParam, lParam uintptr) uintptr {
 		_, _, _ = destroyWindow.Call(window)
 		return 0
 	case wmRaise:
+		how := uintptr(swShow)
 		if minimized, _, _ := isIconic.Call(window); minimized != 0 {
-			_, _, _ = showWindow.Call(window, swRestore)
+			how = swRestore
+		}
+		if wasVisible, _, _ := showWindow.Call(window, how); wasVisible == 0 {
+			paintAgain()
 		}
 		_, _, _ = setForeground.Call(window)
 		return 0
@@ -225,7 +238,8 @@ func newHostWindow(title string) (uintptr, error) {
 		return 0, err
 	}
 	arrow, _, _ := loadCursor.Call(0, 32512)
-	class := windowClass{proc: windows.NewCallback(windowProc), instance: module, cursor: windows.Handle(arrow), background: 6, className: windows.StringToUTF16Ptr("TasktoWindow")}
+	icon, _, _ := loadIcon.Call(uintptr(module), appIcon)
+	class := windowClass{proc: windows.NewCallback(windowProc), instance: module, icon: windows.Handle(icon), cursor: windows.Handle(arrow), background: 6, className: windows.StringToUTF16Ptr("TasktoWindow")}
 	class.size = uint32(unsafe.Sizeof(class))
 	if atom, _, err := registerClass.Call(uintptr(unsafe.Pointer(&class))); atom == 0 {
 		return 0, err
