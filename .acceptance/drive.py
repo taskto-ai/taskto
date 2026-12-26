@@ -38,6 +38,7 @@ def shot(name):
     say('shot', name, ui('shot', f) if WIN else subprocess.run(['screencapture', '-x', f], capture_output=True, text=True).stderr)
 
 def click(name, which='first'):
+    if WIN and which == 'dialog': name = {'Quit': 'Yes', 'Cancel': 'No'}[name]
     out = ui('click', name, which); say('click', repr(name), out[-200:]); return out.startswith('clicked')
 
 def dump(): return ui('dump')
@@ -134,8 +135,9 @@ def quit_with_a_turn():
 
 def start_again():
     before = credential(); launch(); painted(); until('online', online, 60); assert credential() == before
-    time.sleep(4); say('running after the restart:', kinds()); shot('started-again')
-    r = 'the ended turn runs again' if 'turn' in kinds() else 'no turn runs'
+    try: until('the ended turn runs again', lambda: 'turn' in kinds(), 30); r = 'the ended turn runs again by itself'
+    except AssertionError: r = 'no turn runs within 30 s'
+    shot('started-again')
     for c in call('GET', '/api/workspaces/1/conversations').get('conversations', []): stop(c['id'])
     until('idle', lambda: kinds() == [], 30); return 'credential unchanged; ' + r
 
@@ -173,8 +175,11 @@ def dock_menu():
 
 def quit_event_as_a_logout_sends():
     say(subprocess.run(['osascript', '-e', 'with timeout of 10 seconds', '-e', 'tell application id "ai.taskto.desktop" to quit', '-e', 'end timeout'], capture_output=True, text=True)); time.sleep(4); shot('quit-event'); say(dump()[-700:]); p = procs(); say(p)
-    if p['app']: click('Cancel', 'dialog')
-    return f'after the quit event with a turn running: {p}'
+    say('focused:', ui('focused')); asked = p['app'] and click('Cancel', 'dialog'); time.sleep(1); assert asked and procs()['app'] == 1; return 'asks first'
+
+def logout_event():
+    say(subprocess.run(['osascript', '-e', 'with timeout of 10 seconds', '-e', 'tell application id "ai.taskto.desktop" to «event aevtquit» given «class why?»:«class logo»', '-e', 'end timeout'], capture_output=True, text=True)); time.sleep(5); shot('logout-event'); p = procs(); say(dump()[-500:])
+    assert p['app'] == 0, p; return f'quits without a question, as a logout must: {p}'
 
 def where_cookies_are():
     for d in ('Library/HTTPStorages', 'Library/WebKit', 'Library/Cookies', 'Library/Application Support/taskto-desktop'):
@@ -182,7 +187,7 @@ def where_cookies_are():
             if 'taskto' in str(f) and f.is_file(): say(f.relative_to(HOME), f.stat().st_size, 'has the session cookie name' if b'taskto_' in f.read_bytes() else '')
 
 steps = [server_is_set_up, a_real_link_opens_the_app, pairing, a_turn, pause_and_resume, quit_with_a_turn, start_again, a_job_outlives_quit, closing_hides_and_a_second_start_shows, web_window_keeps_its_sign_in]
-steps += [where_cookies_are, tray, quit_from_the_tray, command_q, dock_menu, quit_event_as_a_logout_sends] if MAC else [tray, quit_from_the_tray]
+steps += [tray, quit_from_the_tray, command_q, quit_event_as_a_logout_sends, dock_menu, logout_event] if MAC else [tray, quit_from_the_tray]
 import urllib.parse
 for n, s in enumerate(steps):
     if not step(s) and n < 3: break

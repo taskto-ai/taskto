@@ -55,6 +55,6 @@ case "dock":
   let dock = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.dock" }!
   walk(AXUIElementCreateApplication(dock.processIdentifier)) { e, _ in if role(e) == "AXDockItem", names(e).contains(where: { $0.hasPrefix("taskto") }) {
     print("dock item", names(e)); AXUIElementPerformAction(e, "AXShowMenu" as CFString); usleep(1200000)
-    walk(e) { m, _ in if role(m) == "AXMenuItem" { print("  item", names(m)); if names(m).contains(where: { $0.hasPrefix(args[1]) }) { press(m) } } } } }
+    walk(e) { m, _ in if role(m) == "AXMenuItem" { print("  item", names(m)); if names(m).contains(where: { $0.hasPrefix(args[1]) }) { press(m); exit(0) } } } } }
 default: print("usage")
 }

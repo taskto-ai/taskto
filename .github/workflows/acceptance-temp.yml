@@ -29,6 +29,7 @@ jobs:
           pnpm --filter @taskto/agent deploy --prod --legacy "$RUNNER_TEMP/agent"
           mkdir -p "$RUNNER_TEMP/out/app"; cp -R agent/dist "$RUNNER_TEMP/agent/"
           cd "$RUNNER_TEMP" && tar czf out/agent.tgz agent && cd -
+          GOOS=windows bash .acceptance/overlay.sh "$RUNNER_TEMP" "$RUNNER_TEMP/out/claude.exe"
           CGO_ENABLED=0 GOARCH=arm64 GOOS=darwin go build -o "$RUNNER_TEMP/out/taskto-darwin" ./cmd/taskto
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/out/app/taskto" ./cmd/taskto
           cp -R "$RUNNER_TEMP/agent" "$RUNNER_TEMP/out/app/agent"
@@ -39,17 +40,6 @@ jobs:
         with: { name: acc-parts, path: '${{ runner.temp }}/out/*', retention-days: 1 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: acc-panel, path: desktop/panel/dist, retention-days: 1 }
-      - name: Blank windows on a real Ubuntu 24.04
-        continue-on-error: true
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev dpkg-dev squashfs-tools xvfb xauth dbus python3-gi gir1.2-webkit2-4.1 >/dev/null
-          bash desktop/packaging/linux.sh "$(bash desktop/packaging/version.sh 1)" "$RUNNER_TEMP/deb" >/dev/null
-          sudo apt-get install -y -qq "$RUNNER_TEMP"/deb/*.deb >/dev/null; dpkg-query -W 'libwebkit2gtk-4.1-0'
-          cat >"$RUNNER_TEMP/b.sh" <<'S'
-          ok=0; for i in $(seq 20); do timeout 7 taskto-desktop >/tmp/o 2>&1; grep -q 'panel shows' /tmp/o && ok=$((ok+1)); done; echo "the app: painted $ok of 20"
-          for i in $(seq 20); do timeout 9 /usr/bin/python3 .acceptance/ctl.py 2>/dev/null || echo hung; done | sort | uniq -c
-          S
-          dbus-run-session -- xvfb-run -a bash "$RUNNER_TEMP/b.sh"
   windows:
     needs: parts
     runs-on: windows-latest
@@ -68,7 +58,7 @@ jobs:
           temp=$(cygpath "$RUNNER_TEMP"); mkdir -p /c/Users/Public/acc/shots
           bash desktop/packaging/windows.sh "$(bash desktop/packaging/version.sh 1)" "$temp/packages"
           cp "$temp"/packages/*_x64_setup.exe /c/Users/Public/acc/setup.exe
-          bash .acceptance/overlay.sh "$(cygpath -m "$RUNNER_TEMP")" "$(cygpath -m /c/Users/Public/acc/claude.exe)"
+          cp "$temp/parts/claude.exe" /c/Users/Public/acc/
           cp .acceptance/{drive.py,ui.ps1,win.ps1} /c/Users/Public/acc/
           grep -rhoE 'GoodCode += "[^"]+"' internal/cliworker/clitest/ | cut -d'"' -f2 >/c/Users/Public/acc/code.txt
           python -c 'import sys; print(sys.executable)' >/c/Users/Public/acc/python.txt
