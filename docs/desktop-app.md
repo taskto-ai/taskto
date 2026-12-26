@@ -38,15 +38,35 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 | taskto window | the web app of the server the person chose |
 | This computer | connection, running work, folders, CLI sign-ins, browser, terminal switch, MCP servers, local services, checks, logs, updates |
 
-- **Quit** ends the node and takes the computer offline. It asks first when a turn or job is running
-  (*not built yet*).
+- **Quit** ends the node and takes the computer offline. While a turn, job, sign-in, terminal or browser runs
+  it asks first and says how many; Cancel changes nothing, and a second Quit opens no second question. A
+  logout, a shutdown or a signal never waits for the question.
 - **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
   again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
   opening it again keeps the sign-in.
 - **Pause** refuses new work and lets running work finish ([below](#pause-and-running-work)). It lasts
   until the person resumes, also across restarts.
-- On a Linux desktop with no tray, the window holds everything the tray does.
+- **On a Linux desktop with no tray**, the window holds everything the tray does, and closing it is the same as
+  Quit. The toolkit doesn't say whether there is a tray, so the app asks the desktop's tray service whether it
+  shows icons, and the bus whether this app's own icon is on it. If the tray goes away while the window is hidden, the window comes back within about 10 seconds.
 - With `-paired-computers` off on the server, or before pairing, the taskto window still works.
+
+### The tray's states
+
+*Built.* The first line of the menu and the tooltip say the state in words, with the reason and how much runs. Each
+icon has a shape of its own, so no state is told by colour alone; macOS gets template images. The first row
+that fits wins:
+
+| State | When |
+|---|---|
+| Needs attention | the client stopped with an error (a refused start too); a pairing link waits for an answer; not paired, or not confirmed yet; removed on the server; account disabled; pairing damaged; the app and the server don't match |
+| Offline | the client doesn't run, or has no connection, also while work goes on or it is paused |
+| Paused | paused, also while running work finishes |
+| Working | something runs |
+| Connected | none of these |
+
+The tray follows the client's own reports, and reads the tunnel's status file every 5 seconds. Its words and the
+app's own dialogs are in English and Brazilian Portuguese, by the system's language (`desktop/tray/words.json`).
 
 ## Processes and trust
 
@@ -320,7 +340,7 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 |---|---|---|
 | 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
 | 2 | Node: pause and running work (*built*), checks before work, moving from the service, machine-readable pairing and checks (*built*), the Windows settings (*built*) | 1 |
-| 3 | App: tray and This computer (the pause button and the list of running work are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
+| 3 | App: tray and This computer (the tray, the pause button and the list of running work are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
 | 6 | Packages and signing | 4 |
@@ -373,6 +393,11 @@ outside links pressed with VoiceOver; pairing and a turn from the app on Windows
 system opening `taskto://` links, which needs a package; single sign-on, uploads, downloads, live updates,
 the microphone and notifications; Windows on ARM (it compiles).
 
+**The tray and Quit** were tried on Linux on a headless display, with a stand-in client: each state in a real tray,
+the question answered both ways, a signal while it was open, a desktop with no tray, and a tray that went away. On
+Windows and macOS only the tests ran, which on Windows answer the real question: the tray, a logout while the
+question is open, and on macOS the question, its shortcut and **Quit** in the Dock's menu are not tried there.
+
 **Known gaps:** the panel is plain HTML in English. A paired computer that gets another link is told only when pairing fails.
 
 Build it beside `bin/taskto` from `make build`, in `desktop/`. The `production` tag leaves out the toolkit's
@@ -399,6 +424,13 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A node the app started has no updater of its own | `TestANodeTheAppStartedNeverUpdatesItself`, `TestOnlyTheFirstWordSaysTheAppStartedTheNode` |
 | The window is its own process, one per server | `TestTheTasktoWindowIsAProcessOfItsOwn` |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
+| The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |
+| Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestASecondQuitOpensNoSecondQuestion`, `TestTheQuestionNamesHowMuchRuns` |
+| The Mac's menu and its shortcut ask too | `TestTheAppMenusQuitIsNotTheSystemsOwn`, `TestTheMacMenusQuitIsNotTheSystemsOwn` (macOS) |
+| Enter never ends the work on Windows | `TestEnterKeepsTheWorkAndOnlyYesEndsIt` (Windows) |
+| The system's own quit never waits for the question | `TestAQuitFromTheSystemNeverWaitsForTheQuestion`; a signal with the question open is checked by hand |
+| With no tray, the app can still be reached and quit | `TestATrayCountsOnlyWhereADesktopShowsIt`, `TestClosingThisComputerNeverLeavesAnAppNobodyCanReach`, `TestAWindowIsShownAgainOnceTheTrayIsGone`, `TestThePanelCanQuitAndKnowsOfTheTray` |
+| The tray and the dialogs speak both languages | `TestBothLanguagesHaveEveryWord`, `TestTheSystemsLanguageIsChosen` |
 | Stopping the client never waits for the app's own menu | `TestAStopNeverWaitsForTheOneItTells` |
 | The client ends with the app | `TestTheNodeEndsWithTheAppThatStartedIt`, `TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce` |
 | The person accepts the pairing they were shown | `TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin` |

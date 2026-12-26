@@ -75,11 +75,11 @@ func (p windowPolicy) title() string {
 }
 
 func windowFailure(err error) string {
-	why := err.Error()
+	w, reason := systemWords(), err.Error()
 	if errors.Is(err, errServer) {
-		why = "the address must be https, or http on this computer"
+		reason = w.say("window_address")
 	}
-	return "taskto can't show its window: " + why
+	return w.say("window_failure", "{reason}", reason)
 }
 
 func runWindow(address, data string, orders io.Reader) error {
