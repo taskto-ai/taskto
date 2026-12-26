@@ -72,6 +72,9 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		ctx, stop = signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 		defer stop()
 	}
+	if o.activity == nil {
+		o.activity = &activityBoard{}
+	}
 	home, err := o.homeConnection()
 	if err != nil {
 		_ = link.Close()
@@ -148,6 +151,9 @@ func (o NodeOptions) workerMounts() ([]nodeMount, error) {
 			mux.Handle("/terminals", o.terminals)
 			mux.Handle("/terminals/", o.terminals)
 		})
+	}
+	if o.activity != nil {
+		mounts = append(mounts, o.activity.mount(o.Account, o.Hold))
 	}
 	if o.Folders == nil || !o.Account.Valid() {
 		return mounts, nil

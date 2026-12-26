@@ -292,6 +292,7 @@ func Roots() []Root {
 		root[nodes.NodePairing]("NodePairing"),
 		root[nodes.NodeList]("NodeList"),
 		root[nodes.NodeFolders]("NodeFolders"),
+		root[nodes.NodeActivity]("NodeActivity"),
 		root[nodes.ComputerTerminals]("ComputerTerminals"),
 		root[nodes.OpenedTerminal]("OpenedTerminal"),
 		root[deskterm.Event]("DeskTerminalEvent"),

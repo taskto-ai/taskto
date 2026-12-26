@@ -127,8 +127,11 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		return err
 	}
 	defer func() { _ = s.record("ended") }()
+	if s.activity == nil {
+		s.activity = &activityBoard{}
+	}
 	var attach func(*NodeLink)
-	var mounts []nodeMount
+	mounts := []nodeMount{s.activity.mount(account, s.hold)}
 	var worker *cliworker.Worker
 	if s.operations != nil {
 		cfg := *s.operations

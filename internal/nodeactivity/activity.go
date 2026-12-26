@@ -50,16 +50,16 @@ func At(kind Kind, name string, since time.Time) Item {
 	return item
 }
 
-func (i Item) valid() bool {
+func (i Item) Valid() bool {
 	return slices.Contains(kinds, i.Kind) && nameShape.MatchString(i.Name) && i.Since >= 0
 }
 
 func Valid(running []Item) bool {
-	return len(running) <= MaxItems && !slices.ContainsFunc(running, func(i Item) bool { return !i.valid() })
+	return len(running) <= MaxItems && !slices.ContainsFunc(running, func(i Item) bool { return !i.Valid() })
 }
 
 func New(paused bool, running []Item) Report {
-	kept := slices.DeleteFunc(slices.Clone(running), func(i Item) bool { return !i.valid() })
+	kept := slices.DeleteFunc(slices.Clone(running), func(i Item) bool { return !i.Valid() })
 	slices.SortStableFunc(kept, func(a, b Item) int {
 		if order := slices.Index(kinds, a.Kind) - slices.Index(kinds, b.Kind); order != 0 {
 			return order

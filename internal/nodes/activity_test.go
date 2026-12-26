@@ -88,6 +88,13 @@ func TestANewSessionReplacesWhatTheOneBeforeItReported(t *testing.T) {
 	none.set("turns", func() []nodeactivity.Item { return nil })
 }
 
+func TestAFailedAccountCheckIsNotReportedAsAPause(t *testing.T) {
+	unsafe := nodeactivity.UnsafeAccount.While(func() bool { return true })
+	if (&activityBoard{}).report(unsafe).Paused {
+		t.Fatal("a failed account check was reported as a pause")
+	}
+}
+
 func TestTheAppsNodeReportsItsPause(t *testing.T) {
 	reader, writer := io.Pipe()
 	out, in := io.Pipe()

@@ -115,3 +115,14 @@ export function notices(root: string): Plugin {
     },
   }
 }
+
+export function fontNotices(root: string): Plugin {
+  return {
+    name: 'taskto-font-notices',
+    apply: 'build',
+    generateBundle() {
+      const source = FONT_PACKAGES.map((name) => packageNotice(root, name)).join('\n')
+      this.emitFile({ type: 'asset', fileName: 'assets/THIRD_PARTY_NOTICES.txt', source })
+    },
+  }
+}

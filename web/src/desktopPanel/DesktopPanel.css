@@ -1,0 +1,153 @@
+@layer screens {
+  .desktop-panel-body,
+  .desktop-panel-section,
+  .desktop-panel-form,
+  .desktop-panel-notices {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .desktop-panel-body {
+    gap: var(--space-8);
+  }
+
+  .desktop-panel-body[hidden] {
+    display: none;
+  }
+
+  .desktop-panel-body:focus-visible {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: var(--space-1);
+    border-radius: var(--radius-sm);
+  }
+
+  .desktop-panel-form {
+    gap: var(--space-4);
+    justify-items: start;
+  }
+
+  .desktop-panel-form > :is(.ui-field, .ui-notice, .desktop-panel-switch, .desktop-panel-line) {
+    inline-size: 100%;
+  }
+
+  .desktop-panel-section-head,
+  .desktop-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .desktop-panel-state {
+    white-space: nowrap;
+  }
+
+  .desktop-panel-quit {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--line-thin) solid var(--color-border);
+  }
+
+  .desktop-panel-section-head {
+    justify-content: space-between;
+    min-block-size: var(--control-md);
+  }
+
+  .desktop-panel-help,
+  .desktop-panel-hint {
+    margin: 0;
+    font: var(--type-ui);
+    color: var(--color-text-muted);
+  }
+
+  .desktop-panel-hint {
+    font: var(--type-small);
+  }
+
+  .desktop-panel-text {
+    margin: 0;
+    font: var(--type-ui);
+    overflow-wrap: anywhere;
+  }
+
+  .desktop-panel-said {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .desktop-panel-command {
+    display: block;
+    font: var(--type-code);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .desktop-panel-phrase {
+    display: block;
+    margin-block-start: var(--space-1);
+    font: var(--type-title);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .desktop-panel-focus {
+    outline: none;
+  }
+
+  .desktop-panel-review {
+    margin-block-start: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+
+  .desktop-panel-notices:not(:has(> *)) {
+    display: none;
+  }
+
+  .desktop-panel-loading {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .desktop-panel-switch {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .desktop-panel-switch .ui-switch {
+    justify-content: space-between;
+  }
+
+  .desktop-panel-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  .desktop-panel-line:not(:has(> .ui-button)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .desktop-panel-line > .ui-button {
+    margin-block-start: calc(var(--space-5) + var(--space-2));
+  }
+
+  .desktop-panel-log {
+    font: var(--type-code);
+    white-space: pre-wrap;
+  }
+
+  @media (max-width: 30rem) {
+    .desktop-panel-line {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .desktop-panel-line > .ui-button {
+      margin-block-start: 0;
+      justify-self: start;
+    }
+  }
+}

@@ -60,6 +60,9 @@ func TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused(t *testin
 			t.Fatal(err)
 		}
 		unsafe.Store(hold == nodeactivity.UnsafeAccount)
+		if report, err := askActivity(t.Context(), client, run.node.UserID, activityWait); err != nil || report.Paused != (hold == nodeactivity.Paused) || report.App || report.Version != NodeVersion || len(report.Running) != 0 {
+			t.Errorf("an idle service with %s reported %+v: %v", hold, report, err)
+		}
 		for name, w := range map[string]struct{ path, body string }{
 			"a sign-in": {"/logins", `{"user":` + user + `,"cli":"claude","slot":""}`},
 			"a job":     {"/jobs", `{"user":` + user + `,"job":"j` + strings.Repeat("0a1b2c3d", 4) + `","conversation":7,"command":"true","deadline":1}`},
