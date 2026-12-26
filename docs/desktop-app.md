@@ -45,8 +45,9 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
   job that shouldn't go on is stopped before quitting. While any of these runs, Quit asks first and says how
   many end and how many jobs go on; Cancel changes nothing, and a second Quit opens no second question. A
   logout, a shutdown or a signal never waits for the question.
-- **Stop client**, and **Stop** in This computer, do the same to running work as Quit. The panel's Stop asks
-  first in the same way, and the tray's doesn't ask. A restart from the panel asks only about work that ends.
+- **Stop client**, and **Stop** in This computer, do the same to running work as Quit. Both ask
+  first in the same words, with Cancel as the default, and don't ask when nothing runs. Only one question of the
+  tray, Quit's or Stop client's, is open at a time. A restart from the panel asks only about work that ends.
 - **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
   again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
   opening it again keeps the sign-in.
@@ -65,7 +66,7 @@ that fits wins:
 
 | State | When |
 |---|---|
-| Needs attention | the client stopped with an error (a refused start too); a pairing link waits for an answer; not paired, or not confirmed yet; removed on the server; account disabled; pairing damaged; the app and the server don't match |
+| Needs attention | the client stopped with an error (a refused start too); a pairing link waits for an answer; not paired, or not confirmed yet; removed on the server; account disabled; pairing damaged; the app and the server don't match; connected, but [the account check](#checks-before-work) failed and new work is refused, paused or not |
 | Offline | the client doesn't run, or has no connection, also while work goes on or it is paused |
 | Paused | paused, also while running work finishes |
 | Working | something runs |
@@ -81,7 +82,7 @@ Beside an installed service the app runs no client, and the tray tells of the se
 | installed, and not known to run | needs attention | the installed service does not seem to run |
 | the protected install | offline, in shape only | this computer has the protected install, so the app runs nothing |
 
-Whether the service is paused, and what it runs, is not shown there. A start that failed for another reason needs attention too.
+Whether the service is paused or refuses new work, and what it runs, is not shown there. A start that failed for another reason needs attention too.
 
 The tray follows the client's own reports, and reads the tunnel's status file every 5 seconds. Its words and the
 app's own dialogs are in English and Brazilian Portuguese, by the system's language (`desktop/tray/words.json`).
@@ -241,9 +242,27 @@ runs when the policy changes may gain rights until it ends. Its commands still a
 everything, and the person can stop it. A start that is repeated finds what already runs.
 
 The server answers `node_account_unsafe`; a turn fails and says why, and a job is marked as failed. The
-node writes the exact reason in its log, on the computer only. The app's panel shows that log. Neither
-the tray nor [Settings → Computers](#settings--computers) tells of a failed check: what the node reports has
-no word for it, and `paused` there is only the person's pause, or settings that can't be read.
+node writes the exact reason in its log, on the computer only. The app's panel shows that log.
+
+**The tray and the panel say that this computer refuses new work, and why**, and never call it a pause;
+`paused` is only the person's pause, or settings that can't be read. The node started by the app asks the
+check every 2 seconds, with [what runs](#pause-and-running-work), and when the answer changes it prints
+a line of its own, `taskto-refuses-work` and one word:
+
+| Word | Why |
+|---|---|
+| `passwordless` | `sudo` or `doas` works without a password |
+| `uac` | User Account Control is off, or raises programs without asking |
+| `account` | the account has administrator rights, or may have, or is not the one the node started as |
+| `unchecked` | the check could not finish |
+| `nothing` | the check passes again |
+
+It is not a field of the `taskto-activity` line because an app reads that line strictly: an older one would
+drop the whole line, and with it the pause and what runs. An older app puts the new line in its log. An
+app that doesn't know a word still says that new work is refused, and an older node prints no such line.
+
+[Settings → Computers](#settings--computers) says that the computer refuses new work, and leaves the reason to
+the computer.
 
 Moving from the installed service starts no work, so reading the service's state, removing it and finishing
 a move that was cut off never ask this check. The client the app starts afterwards is checked as at any start.
@@ -414,7 +433,10 @@ at a private address is refused.
 The server shows what the node reports: whether it is paused, what it runs, whether the desktop app runs
 it, and its version. The node answers on a **route of its own**, `GET /activity/users/{user}`, behind the
 paired user and identity, however it was started: replies are decoded strictly, so a new field in an old
-one would break older servers. The running items have the closed shape of
+one would break older servers. Whether the computer [refuses new work](#checks-before-work) came later: the
+server asks for it with the header `X-Taskto-Activity: refuses`, and only then does the node add the field
+`refuses`. An older server doesn't ask and gets the old reply; an older node ignores the header, and its
+page says nothing of a refusal. The running items have the closed shape of
 [running work](#pause-and-running-work).
 
 The server asks when the page does (`GET /api/me/nodes/{node}/activity`,
@@ -528,6 +550,7 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The app starts no client beside a service, and a refused start opens the panel | `TestTheAppStartsNoClientBesideAService`, `TestLaunchAndTheTrayStartOnlyThroughThePanel`, `TestARefusedStartOpensThePanel` |
 | The panel shows one problem, and it follows the service | `TestARefusedStartIsShownBeforeAnOlderFault`, `TestTheProblemFollowsTheServiceItNames`, `TestPairingBesideAServiceShowsThePhraseAndStartsNoClient` |
 | The tray says nothing untrue beside a service | `TestTheTrayTellsTheTruthBesideAService`, `TestTheTrayReadsTheServicesOwnLink` |
+| Stop client asks what the panel's Stop asks, only while something runs, and never beside Quit's question | `TestStopFromTheTrayAsksBeforeItEndsWork`, `TestStopAsksWhatThePanelsStopAsks` |
 | Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestQuitAsksWhenOnlyJobsRun`, `TestASecondQuitOpensNoSecondQuestion` |
 | Quit and Stop say what ends and which jobs go on, in both languages | `TestTheQuestionSaysWhatEndsAndWhatKeepsRunning`; `web/src/desktopPanel/PanelApp.test.tsx`, "Stop with…" and "a restart asks…" |
 | A job outlives the node, and a stop asked while the computer is away is sent when it is back | `TestAJobOutlivesTheEngineThatStartedIt`, `TestAStopAskedWhileTheComputerIsOfflineIsSentWhenItReturns` |
@@ -574,7 +597,9 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
 | Each kind of work is refused once the account is not an ordinary one, and what runs goes on | the same tests, each run for the pause and for the account; `TestAComputerWithAnUnsafeAccountStartsNoFileWork`, `TestATurnThatWaitedForItsPlaceIsCheckedAgainBeforeItStarts`, `TestWindowsNodeBrowserDoesNotStartAndTheNodeServesOnWhenThePrivilegeCheckFailsAfterSetup` |
 | The identity check starts no program, and `sudo` is asked at the slow interval only | `TestTheIdentityCheckStartsNoProgram`, `TestTheServedUserNodeAsksItsIdentityBeforeWorkAndSudoAtTheSlowInterval`, `TestTheSlowCheckStopsNewWorkUntilItPassesAgain`, `TestTheSlowCheckOutlastsACachedSudoPassword`, `TestOnlyTheOrdinaryAccountTheNodeStartedAsIsAccepted` |
-| A failed account check is not reported as a pause | `TestAFailedAccountCheckIsNotReportedAsAPause`, `TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
+| The tray and the panel say that new work is refused, and why | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayNeverCallsARefusalAPause`, `TestAClientThatRefusesWorkReachesTheTray`, `TestEachFailedCheckHasAReasonTheAppKnows`, `TestTheOverviewSaysWhyNewWorkIsRefusedWhileTheClientRuns`; `web/src/desktopPanel/PanelApp.test.tsx`, "a refusal for…" |
+| An app or a server of another version still reads what the node says | `TestARefusalIsALineOfItsOwnThatAnOlderAppOnlyLogs`, `TestAReasonOfANewerNodeIsStillARefusal`, `TestTheAppIsToldWhyNewWorkIsRefusedOnALineOfItsOwn`, `TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly` |
+| A failed account check is not reported as a pause | `TestTheServerShowsARefusalAndNeverAsAPause`, `TestAFailedAccountCheckIsNotReportedAsAPause`, `TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
 | Moving keeps the pairing, and a cut-off move is finished by running it again | `TestRemovingTheServiceKeepsThePairingByteForByte`, `TestARemovalCutOffAfterAnyStepIsFinishedByRunningItAgain`, `TestWindowsUserServiceRemovalKeepsThePairingByteForByte`, `TestWindowsUserServiceRemovalCutOffAfterAnyStepIsFinishedByRunningItAgain` |
 | A protected install, another program's service and running work are left alone | `TestARefusedRemovalChangesNothing`, `TestWindowsUserServiceRemovalThatIsRefusedChangesNothing`, `TestTheMoveNeverCutsOffTheAppsOwnWork` |
 | Running work is read where the node keeps it | `TestTheRemovalSeesTheLiveWorkInTheDirectoriesTheNodeUses`, `TestWindowsTerminalTurnAndJobAreSeenByTheServiceRemoval`, `TestWindowsLineTurnRecordsOneEnd` |

@@ -21,6 +21,9 @@ const (
 
 	activityWait       = 5 * time.Second
 	activityReplyLimit = 4 << 10
+
+	activityHeader      = "X-Taskto-Activity"
+	activityWithRefusal = "refuses"
 )
 
 var (
@@ -35,6 +38,7 @@ type activityReply struct {
 	Running *[]nodeactivity.Item `json:"running"`
 	App     *bool                `json:"app"`
 	Version string               `json:"version"`
+	Refuses *bool                `json:"refuses,omitempty"`
 }
 
 func (r activityReply) valid() bool {
@@ -50,6 +54,7 @@ type NodeActivity struct {
 
 type NodeActivityReport struct {
 	Paused  bool              `json:"paused"`
+	Refuses bool              `json:"refuses"`
 	App     bool              `json:"app"`
 	Version string            `json:"version"`
 	Running []NodeRunningItem `json:"running" apitypes:"nonnull"`
@@ -68,6 +73,7 @@ func askActivity(ctx context.Context, to http.RoundTripper, user int64, wait tim
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set(activityHeader, activityWithRefusal)
 	res, err := to.RoundTrip(req)
 	if err != nil {
 		return nil, err
@@ -87,7 +93,7 @@ func askActivity(ctx context.Context, to http.RoundTripper, user int64, wait tim
 	if !reply.valid() {
 		return nil, errActivityBadReply
 	}
-	report := &NodeActivityReport{Paused: *reply.Paused, App: *reply.App, Version: reply.Version, Running: []NodeRunningItem{}}
+	report := &NodeActivityReport{Paused: *reply.Paused, Refuses: reply.Refuses != nil && *reply.Refuses, App: *reply.App, Version: reply.Version, Running: []NodeRunningItem{}}
 	for _, item := range *reply.Running {
 		running := NodeRunningItem{Kind: string(item.Kind), Name: item.Name}
 		if item.Since > 0 {

@@ -27,27 +27,31 @@ func TestTheTrayShowsOneOfFiveStates(t *testing.T) {
 		want   trayState
 		reason string
 	}{
-		"idle":                       {trayFacts{true, false, clientRunning, "connected", reportOf(false, 0)}, trayConnected, ""},
-		"no report yet":              {trayFacts{true, false, clientRunning, "connected", nil}, trayConnected, ""},
-		"a turn runs":                {trayFacts{true, false, clientRunning, "connected", reportOf(false, 1)}, trayWorking, ""},
-		"paused":                     {trayFacts{true, false, clientRunning, "connected", reportOf(true, 0)}, trayPaused, ""},
-		"paused, finishing":          {trayFacts{true, false, clientRunning, "connected", reportOf(true, 1)}, trayPaused, ""},
-		"starting":                   {trayFacts{true, false, clientRunning, "", nil}, trayOffline, ""},
-		"connecting":                 {trayFacts{true, false, clientRunning, "connecting", nil}, trayOffline, ""},
-		"link lost during a turn":    {trayFacts{true, false, clientRunning, "retrying", reportOf(false, 1)}, trayOffline, ""},
-		"link lost while paused":     {trayFacts{true, false, clientRunning, "retrying", reportOf(true, 0)}, trayOffline, ""},
-		"stopped":                    {trayFacts{true, false, clientStopped, "connected", nil}, trayOffline, ""},
-		"stopping":                   {trayFacts{true, false, clientStopping, "connected", reportOf(false, 1)}, trayOffline, ""},
-		"not paired":                 {trayFacts{false, false, clientStopped, "", nil}, trayAttention, "unpaired"},
-		"unpaired while running":     {trayFacts{true, false, clientRunning, "unpaired", nil}, trayAttention, "unpaired"},
-		"a link waits for an answer": {trayFacts{false, true, clientStopped, "", nil}, trayAttention, "offered"},
-		"waits for confirmation":     {trayFacts{true, false, clientRunning, "no_workspaces", nil}, trayAttention, "no_workspaces"},
-		"revoked":                    {trayFacts{true, false, clientRunning, "revoked", nil}, trayAttention, "revoked"},
-		"revoked while paused":       {trayFacts{true, false, clientRunning, "revoked", reportOf(true, 0)}, trayAttention, "revoked"},
-		"account disabled":           {trayFacts{true, false, clientRunning, "account_disabled", nil}, trayAttention, "account_disabled"},
-		"pairing damaged":            {trayFacts{true, false, clientRunning, "record_unusable", nil}, trayAttention, "record_unusable"},
-		"protocol mismatch":          {trayFacts{true, false, clientRunning, "protocol", nil}, trayAttention, "protocol"},
-		"refused start":              {trayFacts{true, false, clientFailed, "", nil}, trayAttention, "refused"},
+		"idle":                       {trayFacts{true, false, clientRunning, "connected", reportOf(false, 0), ""}, trayConnected, ""},
+		"no report yet":              {trayFacts{true, false, clientRunning, "connected", nil, ""}, trayConnected, ""},
+		"a turn runs":                {trayFacts{true, false, clientRunning, "connected", reportOf(false, 1), ""}, trayWorking, ""},
+		"paused":                     {trayFacts{true, false, clientRunning, "connected", reportOf(true, 0), ""}, trayPaused, ""},
+		"paused, finishing":          {trayFacts{true, false, clientRunning, "connected", reportOf(true, 1), ""}, trayPaused, ""},
+		"starting":                   {trayFacts{true, false, clientRunning, "", nil, ""}, trayOffline, ""},
+		"connecting":                 {trayFacts{true, false, clientRunning, "connecting", nil, ""}, trayOffline, ""},
+		"link lost during a turn":    {trayFacts{true, false, clientRunning, "retrying", reportOf(false, 1), ""}, trayOffline, ""},
+		"link lost while paused":     {trayFacts{true, false, clientRunning, "retrying", reportOf(true, 0), ""}, trayOffline, ""},
+		"stopped":                    {trayFacts{true, false, clientStopped, "connected", nil, ""}, trayOffline, ""},
+		"stopping":                   {trayFacts{true, false, clientStopping, "connected", reportOf(false, 1), ""}, trayOffline, ""},
+		"not paired":                 {trayFacts{false, false, clientStopped, "", nil, ""}, trayAttention, "unpaired"},
+		"unpaired while running":     {trayFacts{true, false, clientRunning, "unpaired", nil, ""}, trayAttention, "unpaired"},
+		"a link waits for an answer": {trayFacts{false, true, clientStopped, "", nil, ""}, trayAttention, "offered"},
+		"waits for confirmation":     {trayFacts{true, false, clientRunning, "no_workspaces", nil, ""}, trayAttention, "no_workspaces"},
+		"revoked":                    {trayFacts{true, false, clientRunning, "revoked", nil, ""}, trayAttention, "revoked"},
+		"revoked while paused":       {trayFacts{true, false, clientRunning, "revoked", reportOf(true, 0), ""}, trayAttention, "revoked"},
+		"account disabled":           {trayFacts{true, false, clientRunning, "account_disabled", nil, ""}, trayAttention, "account_disabled"},
+		"pairing damaged":            {trayFacts{true, false, clientRunning, "record_unusable", nil, ""}, trayAttention, "record_unusable"},
+		"protocol mismatch":          {trayFacts{true, false, clientRunning, "protocol", nil, ""}, trayAttention, "protocol"},
+		"refuses work":               {trayFacts{true, false, clientRunning, "connected", reportOf(false, 1), "passwordless"}, trayAttention, "refuses_passwordless"},
+		"refuses work, no report":    {trayFacts{true, false, clientRunning, "connected", nil, "uac"}, trayAttention, "refuses_uac"},
+		"refuses work and paused":    {trayFacts{true, false, clientRunning, "connected", reportOf(true, 0), "account"}, trayAttention, "refuses_account"},
+		"refuses work, link lost":    {trayFacts{true, false, clientRunning, "retrying", nil, "account"}, trayOffline, ""},
+		"refused start":              {trayFacts{true, false, clientFailed, "", nil, ""}, trayAttention, "refused"},
 	} {
 		if state, reason := c.facts.state(); state != c.want || reason != c.reason {
 			t.Errorf("%s: %s %q, want %s %q", name, state, reason, c.want, c.reason)
@@ -68,6 +72,36 @@ func TestTheTrayTextSaysTheStateAndHowMuchRuns(t *testing.T) {
 	facts.doing = reportOf(false, 2*nodeactivity.MaxItems)
 	if line := wordsIn(english).look(facts, true).line; line != "Working · 32+ running" {
 		t.Fatal(line)
+	}
+}
+
+func TestTheTrayNeverCallsARefusalAPause(t *testing.T) {
+	facts := trayFacts{paired: true, client: clientRunning, tunnel: "connected", doing: reportOf(false, 1), refuses: nodeactivity.RefusesPasswordless}
+	for language, want := range map[string][2]string{
+		english:    {"Needs attention: new work is refused, sudo or doas works without a password · 1 running", "Pause"},
+		portuguese: {"Precisa de atenção: trabalho novo é recusado, o sudo ou o doas funciona sem senha · 1 em execução", "Pausar"},
+	} {
+		if look := wordsIn(language).look(facts, true); look.line != want[0] || look.tooltip != "taskto · "+want[0] || look.pause != want[1] {
+			t.Errorf("%+v", look)
+		}
+	}
+}
+
+func TestAClientThatRefusesWorkReachesTheTray(t *testing.T) {
+	client := fakeClient(t, "working")
+	d := &desktop{client: client, panel: testPanel(t, client)}
+	markPaired(t, d.panel)
+	if err := client.start(); err != nil {
+		t.Fatal(err)
+	}
+	markConnected(t, d.panel)
+	eventually(t, "the tray says that new work is refused", func() bool {
+		state, reason := d.facts().state()
+		return state == trayAttention && reason == "refuses_passwordless"
+	})
+	client.hear(strings.TrimSpace(string(nodeactivity.RefusesNothing.Line())))
+	if state, reason := d.facts().state(); state != trayPaused || reason != "" {
+		t.Errorf("after the check passed: %s %q", state, reason)
 	}
 }
 
@@ -97,10 +131,14 @@ func TestBothLanguagesHaveEveryWord(t *testing.T) {
 	used := append([]string{
 		"running", "open_taskto", "this_computer", "start_client", "stop_client", "pause", "resume", "quit", "quit_taskto", "cancel",
 		"quit_title", "quit_one", "quit_many", "quit_job", "quit_jobs", "quit_also_job", "quit_also_jobs", "elevated", "window_failure", "window_address", reasonRefused, reasonOffered,
+		"stop", "stop_title", "stop_one", "stop_many", "stop_job", "stop_jobs", "stop_also_job", "stop_also_jobs",
 		reasonService, reasonServiceOffline, reasonServiceStopped, reasonProtected, reasonUnstarted,
 	}, tunnelReasons...)
 	for _, state := range trayStates {
 		used = append(used, string(state))
+	}
+	for _, refusal := range nodeactivity.Refusals {
+		used = append(used, reasonNoWork+string(refusal))
 	}
 	slices.Sort(used)
 	if have := slices.Sorted(maps.Keys(table[english])); !slices.Equal(have, used) {

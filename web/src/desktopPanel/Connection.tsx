@@ -34,6 +34,7 @@ export type StateWord =
   | Tunnel
   | 'outside'
   | 'paused'
+  | 'refusing'
   | 'stopped'
   | 'stopping'
   | 'failed'
@@ -56,6 +57,7 @@ export function stateOf(view: Overview, service: ServiceView): { word: StateWord
   if (view.tunnel === 'unpaired') return { word: 'unpaired', tone: 'neutral' }
   if (!Object.hasOwn(TUNNELS, view.tunnel)) return { word: 'unknown', tone: 'neutral' }
   const word = view.tunnel as Tunnel
+  if (word === 'connected' && view.refuses !== '') return { word: 'refusing', tone: 'danger' }
   if (word === 'connected' && view.activity?.paused) return { word: 'paused', tone: 'warning' }
   return { word, tone: TUNNELS[word] }
 }
@@ -248,6 +250,8 @@ export function Connection({
   )
 }
 
+const REFUSALS = ['passwordless', 'uac', 'account', 'unchecked'] as const
+
 const KINDS = ['turn', 'job', 'sign_in', 'terminal', 'browser'] as const
 const NAMES = ['claude', 'codex', 'grok', 'opencode', 'personal', 'testing', 'sign_in'] as const
 
@@ -283,6 +287,7 @@ export function Work({ bridge, view, refresh }: { bridge: Bridge; view: Overview
   const t = usePanelT()
   const act = useAct()
   const doing = view.activity
+  const why = REFUSALS.find((known) => known === view.refuses) ?? 'other'
   const pause = async () => {
     await act.run(() => bridge.setPaused(!doing?.paused))
     await refresh()
@@ -298,6 +303,12 @@ export function Work({ bridge, view, refresh }: { bridge: Bridge; view: Overview
         )
       }
     >
+      {view.refuses !== '' && (
+        <Notice tone="danger" title={t('panel.work.refusesTitle')}>
+          <p className="desktop-panel-text">{t(`panel.work.refuses.${why}`)}</p>
+          <p className="desktop-panel-text">{t('panel.work.refusesText')}</p>
+        </Notice>
+      )}
       {doing?.paused && <Notice tone="warning">{t('panel.work.paused')}</Notice>}
       <ActionError error={act.error} />
       {doing && doing.running.length > 0 ? (

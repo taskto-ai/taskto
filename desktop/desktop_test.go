@@ -62,6 +62,7 @@ func fake(mode string, args []string) int {
 	case "working":
 		line, _ := nodeactivity.New(true, []nodeactivity.Item{nodeactivity.At(nodeactivity.Turn, "claude", time.Now())}).Line()
 		_, _ = os.Stdout.Write(line)
+		_, _ = os.Stdout.Write(nodeactivity.RefusesPasswordless.Line())
 		_, _ = io.Copy(io.Discard, os.Stdin)
 	case "client":
 		_, _ = io.Copy(io.Discard, os.Stdin)
@@ -305,6 +306,27 @@ func TestWhatTheClientRunsIsShownWhileItRuns(t *testing.T) {
 	client.stop()
 	if panel.Overview().Activity != nil {
 		t.Fatal("a stopped client still shows work")
+	}
+}
+
+func TestTheOverviewSaysWhyNewWorkIsRefusedWhileTheClientRuns(t *testing.T) {
+	client := fakeClient(t, "working")
+	panel := testPanel(t, client)
+	if err := client.start(); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the client told that it refuses work", func() bool { return panel.Overview().Refuses == nodeactivity.RefusesPasswordless })
+	if strings.Contains(logged(client), "taskto-refuses-work") {
+		t.Errorf("%q", logged(client))
+	}
+	client.hear(strings.TrimSpace(string(nodeactivity.RefusesNothing.Line())))
+	if got := panel.Overview().Refuses; got != nodeactivity.RefusesNothing {
+		t.Errorf("after the check passed: %q", got)
+	}
+	client.hear(strings.TrimSpace(string(nodeactivity.RefusesUAC.Line())))
+	client.stop()
+	if got := panel.Overview().Refuses; got != nodeactivity.RefusesNothing {
+		t.Errorf("a stopped client refuses work: %q", got)
 	}
 }
 

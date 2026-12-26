@@ -52,6 +52,7 @@ type Overview struct {
 	Offer   int         `json:"offer"`
 
 	Activity *nodeactivity.Report `json:"activity"`
+	Refuses  nodeactivity.Refusal `json:"refuses"`
 }
 
 type Folder = nodereport.Folder
@@ -83,7 +84,7 @@ type Check struct {
 
 func (p *Panel) Overview() Overview {
 	state, log := p.client.snapshot()
-	view := Overview{Server: p.settings.load().Server, Paired: paired(p.stateDir), Client: state, Log: log, Activity: p.client.doing()}
+	view := Overview{Server: p.settings.load().Server, Paired: paired(p.stateDir), Client: state, Log: log, Activity: p.client.doing(), Refuses: p.client.refuses()}
 	status := readTunnel(p.stateDir, time.Now())
 	if view.Paired && status.Server != "" {
 		view.Server = status.Server

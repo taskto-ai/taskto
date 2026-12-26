@@ -43,7 +43,7 @@ type Report = NonNullable<NodeActivity['report']>
 const path = '/api/me/nodes/7/activity'
 const reported = (over: Partial<Report> = {}): NodeActivity => ({
   state: 'reported',
-  report: { paused: false, app: false, version: '1.2.3', running: [], ...over },
+  report: { paused: false, refuses: false, app: false, version: '1.2.3', running: [], ...over },
 })
 const asked = (calls: Call[], p = path) => calls.filter((c) => c.path === p).length
 
@@ -91,9 +91,17 @@ test('a paused computer says so, says the pause is changed only at the computer,
   expect(screen.queryByRole('button', { name: /pause|resume/i })).toBeNull()
 })
 
+test('a computer that refuses new work says so, and is not shown as paused', async () => {
+  show(() => ({ body: reported({ refuses: true }) }))
+  await screen.findByText('Refuses new work')
+  expect(screen.getByText(/can act as an administrator, or that couldn’t be checked/)).toBeTruthy()
+  expect(screen.queryByText('Paused')).toBeNull()
+})
+
 test('an idle computer says that nothing runs, and nothing about a pause or the app', async () => {
   show(() => ({ body: reported() }))
   await screen.findByText('Nothing is running.')
+  expect(screen.queryByText('Refuses new work')).toBeNull()
   expect(screen.queryByText('Paused')).toBeNull()
   expect(screen.queryByText(/desktop app/)).toBeNull()
 })

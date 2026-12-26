@@ -6,44 +6,47 @@ import (
 	"taskto.ai/taskto/internal/nodeactivity"
 )
 
-type quitting struct {
-	running func() *nodeactivity.Report
-	ask     func(running *nodeactivity.Report) bool
-	quit    func()
-
-	mu     sync.Mutex
-	asking bool
+type oneQuestion struct {
+	mu   sync.Mutex
+	open bool
 }
 
-func (q *quitting) begin() bool {
+func (q *oneQuestion) begin() bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.asking {
+	if q.open {
 		return false
 	}
-	q.asking = true
+	q.open = true
 	return true
 }
 
-func (q *quitting) finish() {
+func (q *oneQuestion) finish() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.asking = false
+	q.open = false
 }
 
-func (q *quitting) request() {
-	if !q.begin() {
+type ending struct {
+	question *oneQuestion
+	running  func() *nodeactivity.Report
+	ask      func(running *nodeactivity.Report) bool
+	end      func()
+}
+
+func (q *ending) request() {
+	if !q.question.begin() {
 		return
 	}
 	running := q.running()
 	agreed := atWork(running) == 0 || q.ask(running)
-	q.finish()
+	q.question.finish()
 	if agreed {
-		q.quit()
+		q.end()
 	}
 }
 
-func (q *quitting) allows(personAsked bool) bool {
+func (q *ending) allows(personAsked bool) bool {
 	if personAsked {
 		go q.request()
 	}

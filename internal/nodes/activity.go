@@ -74,20 +74,32 @@ func (b *activityBoard) mount(account cliowner.Account, hold nodeactivity.Holdin
 			return
 		}
 		now := b.report(hold)
+		reply := activityReply{Paused: &now.Paused, Running: &now.Running, App: &b.app, Version: NodeVersion}
+		if r.Header.Get(activityHeader) == activityWithRefusal {
+			refuses := hold.AccountUnsafe()
+			reply.Refuses = &refuses
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(activityReply{Paused: &now.Paused, Running: &now.Running, App: &b.app, Version: NodeVersion})
+		_ = json.NewEncoder(w).Encode(reply)
 	}
 	return func(mux *http.ServeMux) {
 		mux.Handle("GET /activity/users/{user}", requireIdentity(account, http.HandlerFunc(answer)))
 	}
 }
 
-func tellActivity(ctx context.Context, every time.Duration, report func() nodeactivity.Report, app io.Writer) {
+func tellActivity(ctx context.Context, every time.Duration, report func() nodeactivity.Report, refusal func() nodeactivity.Refusal, app io.Writer) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	var told *nodeactivity.Report
+	var refused nodeactivity.Refusal
 	for {
+		if now := refusal(); now != refused {
+			if _, err := app.Write(now.Line()); err != nil {
+				return
+			}
+			refused = now
+		}
 		if now := report(); told == nil || !reflect.DeepEqual(*told, now) {
 			line, err := now.Line()
 			if err != nil {

@@ -146,6 +146,8 @@
       "activity": {
         "paused": "Paused",
         "pausedHelp": "It takes no new work, and what already runs goes on. A pause starts and ends only at the computer itself.",
+        "refuses": "Refuses new work",
+        "refusesHelp": "Its account can act as an administrator, or that couldn’t be checked. What already runs goes on. The taskto.ai app on it, or its log, says why.",
         "app": "Run by the desktop app, version {version}",
         "idle": "Nothing is running.",
         "running": "Running now:",

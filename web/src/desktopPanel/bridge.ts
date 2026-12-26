@@ -16,6 +16,7 @@ export interface Overview {
   pending: string
   offer: number
   activity: { paused: boolean; running: RunningItem[] } | null
+  refuses: string
 }
 
 export interface Folder {
@@ -148,6 +149,7 @@ const overview = (value: unknown): Overview => {
     pending: text(view.pending),
     offer: count(view.offer),
     activity: activity && { paused: flag(activity.paused), running: list(activity.running, running) },
+    refuses: text(view.refuses),
   }
 }
 

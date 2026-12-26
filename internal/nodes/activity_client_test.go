@@ -67,7 +67,15 @@ func TestTheServerShowsWhatTheNodesOwnRouteReports(t *testing.T) {
 		return []nodeactivity.Item{{Kind: nodeactivity.Browser, Name: "personal"}}
 	})
 	c.runs(requireIdentity(account, nodeWorkerAPI(nil, board.mount(account, nodeactivity.Paused.While(func() bool { return true })))))
-	c.shows(`{"state":"reported","report":{"paused":true,"app":true,"version":"` + NodeVersion + `","running":[{"kind":"turn","name":"claude","since":"2027-01-15T08:00:00Z"},{"kind":"browser","name":"personal","since":null}]}}`)
+	c.shows(`{"state":"reported","report":{"paused":true,"refuses":false,"app":true,"version":"` + NodeVersion + `","running":[{"kind":"turn","name":"claude","since":"2027-01-15T08:00:00Z"},{"kind":"browser","name":"personal","since":null}]}}`)
+}
+
+func TestTheServerShowsARefusalAndNeverAsAPause(t *testing.T) {
+	c := newWatchedComputer(t)
+	account := cliowner.Account{User: 1, Identity: userIdentity(t, c.raw, 1)}
+	unsafe := nodeactivity.UnsafeAccount.While(func() bool { return true })
+	c.runs(requireIdentity(account, nodeWorkerAPI(nil, (&activityBoard{}).mount(account, unsafe))))
+	c.shows(`{"state":"reported","report":{"paused":false,"refuses":true,"app":false,"version":"` + NodeVersion + `","running":[]}}`)
 }
 
 func TestAnOlderNodeIsNotReportedAndNeverIdle(t *testing.T) {
@@ -139,7 +147,7 @@ func TestAnotherPersonNeverSeesWhatMyComputerRuns(t *testing.T) {
 	if asked := c.asked.Load(); asked != 0 {
 		t.Errorf("the computer was asked %d times for someone else", asked)
 	}
-	c.shows(`{"state":"reported","report":{"paused":false,"app":false,"version":"1.2.3","running":[]}}`)
+	c.shows(`{"state":"reported","report":{"paused":false,"refuses":false,"app":false,"version":"1.2.3","running":[]}}`)
 	if _, err := c.raw.Exec(`DELETE FROM node_workspaces WHERE node_id=?`, c.node); err != nil {
 		t.Fatal(err)
 	}

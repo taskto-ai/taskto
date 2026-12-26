@@ -2426,6 +2426,7 @@ export type NodesDoctorLine = {
 
 export type NodesNodeActivityReport = {
   paused: boolean
+  refuses: boolean
   app: boolean
   version: string
   running: NodesNodeRunningItem[]

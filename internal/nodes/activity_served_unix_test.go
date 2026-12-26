@@ -81,6 +81,8 @@ func TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly(t *testing.T) {
 		status, body := served.do(t, http.MethodGet, mine, "")
 		if reply := decodeActivity(t, body); status != http.StatusOK || *reply.Paused != paused || len(*reply.Running) != 1 {
 			t.Fatalf("on an unsafe account, paused %v: %d %s", paused, status, body)
+		} else if reply.Refuses != nil {
+			t.Fatalf("a server that did not ask for the refusal would not read %s", body)
 		}
 	}
 	for _, path := range []string{"/activity/users/8", "/activity/users/07", mine + "?all=1", "/activity", "/activity/users/"} {

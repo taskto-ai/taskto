@@ -115,6 +115,12 @@ export function ComputerActivity({
   })
   return (
     <div className="computers-activity">
+      {report.refuses && (
+        <p className="settings-text">
+          <Badge tone="danger">{t('settings.computers.activity.refuses')}</Badge>{' '}
+          {t('settings.computers.activity.refusesHelp')}
+        </p>
+      )}
       {report.paused && (
         <p className="settings-text">
           <Badge tone="warning">{t('settings.computers.activity.paused')}</Badge>{' '}

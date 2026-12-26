@@ -3,6 +3,7 @@
 package nodes
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"io"
@@ -57,7 +58,7 @@ func TestTheAppIsToldOnlyWhatChanged(t *testing.T) {
 	go tellActivity(ctx, time.Millisecond, func() nodeactivity.Report {
 		looked.Add(1)
 		return nodeactivity.New(paused.Load(), board.running())
-	}, in)
+	}, nodeactivity.Holding{}.Refusal, in)
 	if first := nextReport(t, lines); first.Paused || len(first.Running) != 0 {
 		t.Fatalf("%+v", first)
 	}
@@ -92,6 +93,35 @@ func TestAFailedAccountCheckIsNotReportedAsAPause(t *testing.T) {
 	unsafe := nodeactivity.UnsafeAccount.While(func() bool { return true })
 	if (&activityBoard{}).report(unsafe).Paused {
 		t.Fatal("a failed account check was reported as a pause")
+	}
+}
+
+func TestTheAppIsToldWhyNewWorkIsRefusedOnALineOfItsOwn(t *testing.T) {
+	out, in := io.Pipe()
+	defer out.Close()
+	var guard workGuard
+	var failed atomic.Pointer[error]
+	guard.use(func() error {
+		if err := failed.Load(); err != nil {
+			return *err
+		}
+		return nil
+	}, func(string) {})
+	hold := nodeactivity.NewHolding(func() bool { return false }, guard.refuses).Because(guard.why)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go tellActivity(ctx, time.Millisecond, func() nodeactivity.Report { return (&activityBoard{}).report(hold) }, hold.Refusal, in)
+	lines := bufio.NewScanner(out)
+	for i, want := range []string{`taskto-activity {"paused":false,"running":[]}`, "taskto-refuses-work passwordless", "taskto-refuses-work nothing"} {
+		if !lines.Scan() || lines.Text() != want {
+			t.Fatalf("line %d is %q, want %q", i, lines.Text(), want)
+		}
+		if i == 0 {
+			err := privilegesRefusal([]string{"sudo needs no password"}, nil)
+			failed.Store(&err)
+		} else {
+			failed.Store(nil)
+		}
 	}
 }
 

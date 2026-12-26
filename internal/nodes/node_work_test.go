@@ -8,6 +8,9 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/nodeactivity"
+	"taskto.ai/taskto/internal/privcheck"
 )
 
 func TestTheSlowCheckStopsNewWorkUntilItPassesAgain(t *testing.T) {
@@ -48,6 +51,22 @@ func TestTheSlowCheckStopsNewWorkUntilItPassesAgain(t *testing.T) {
 	}
 	if len(said) != 3 {
 		t.Errorf("said %q", said)
+	}
+}
+
+func TestEachFailedCheckHasAReasonTheAppKnows(t *testing.T) {
+	for want, errs := range map[nodeactivity.Refusal][]error{
+		nodeactivity.RefusesNothing:      {nil},
+		nodeactivity.RefusesPasswordless: {privilegesRefusal([]string{"sudo needs no password"}, nil)},
+		nodeactivity.RefusesUnchecked:    {privilegesRefusal(nil, errors.New("too slow")), privcheck.ErrPolicy},
+		nodeactivity.RefusesUAC:          {privcheck.ErrDisabledUAC, privcheck.ErrSilentElevation},
+		nodeactivity.RefusesAccount:      {privcheck.ErrToken, errors.New("another account")},
+	} {
+		for _, err := range errs {
+			if got := whyRefused(err); got != want {
+				t.Errorf("%v: %q, want %q", err, got, want)
+			}
+		}
 	}
 }
 

@@ -8,7 +8,10 @@ const (
 	UnsafeAccount Hold = "unsafe_account"
 )
 
-type Holding struct{ paused, unsafe func() bool }
+type Holding struct {
+	paused, unsafe func() bool
+	why            func() Refusal
+}
 
 func NewHolding(paused, unsafe func() bool) Holding { return Holding{paused: paused, unsafe: unsafe} }
 
@@ -25,6 +28,21 @@ func (h Holding) Now() Hold {
 func (h Holding) Paused() bool { return h.paused != nil && h.paused() }
 
 func (h Holding) AccountUnsafe() bool { return h.unsafe != nil && h.unsafe() }
+
+func (h Holding) Because(why func() Refusal) Holding {
+	h.why = why
+	return h
+}
+
+func (h Holding) Refusal() Refusal {
+	if h.why != nil {
+		return h.why()
+	}
+	if h.AccountUnsafe() {
+		return RefusesOther
+	}
+	return RefusesNothing
+}
 
 func (h Hold) While(on func() bool) Holding {
 	switch h {

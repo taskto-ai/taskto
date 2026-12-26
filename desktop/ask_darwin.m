@@ -5,11 +5,19 @@ int tasktoAsk(const char *title, const char *text, const char *yes, const char *
 		NSAlert *alert = [[NSAlert alloc] init];
 		alert.messageText = @(title);
 		alert.informativeText = @(text);
-		[alert addButtonWithTitle:@(yes)];
-		[alert addButtonWithTitle:@(no)].keyEquivalent = @"\033";
+		[alert addButtonWithTitle:@(yes)].keyEquivalent = @"";
+		NSButton *safe = [alert addButtonWithTitle:@(no)];
+		safe.keyEquivalent = @"\r";
 		alert.window.preventsApplicationTerminationWhenModal = NO;
 		[NSApp activateIgnoringOtherApps:YES];
-		return [alert runModal] == NSAlertFirstButtonReturn;
+		id keys = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+			if (![event.charactersIgnoringModifiers isEqualToString:@"\033"]) return event;
+			[safe performClick:nil];
+			return nil;
+		}];
+		NSModalResponse answer = [alert runModal];
+		[NSEvent removeMonitor:keys];
+		return answer == NSAlertFirstButtonReturn;
 	}
 }
 

@@ -20,6 +20,7 @@ const (
 	reasonRefused  = "refused"
 	reasonOffered  = "offered"
 	reasonUnpaired = "unpaired"
+	reasonNoWork   = "refuses_"
 )
 
 var tunnelReasons = []string{reasonUnpaired, "no_workspaces", "revoked", "account_disabled", "record_unusable", "protocol"}
@@ -30,6 +31,7 @@ type trayFacts struct {
 	client  clientState
 	tunnel  string
 	doing   *nodeactivity.Report
+	refuses nodeactivity.Refusal
 }
 
 func (f trayFacts) state() (trayState, string) {
@@ -51,6 +53,8 @@ func (f trayFacts) state() (trayState, string) {
 	switch {
 	case f.tunnel != "connected":
 		return trayOffline, ""
+	case f.refuses != nodeactivity.RefusesNothing:
+		return trayAttention, reasonNoWork + string(f.refuses)
 	case f.doing != nil && f.doing.Paused:
 		return trayPaused, ""
 	case atWork(f.doing) > 0:

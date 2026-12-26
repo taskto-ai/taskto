@@ -25,6 +25,13 @@ type Process struct {
 
 var escalators = []string{"sudo", "doas"}
 
+var (
+	ErrToken           = errors.New("the Windows token is privileged or could not be verified")
+	ErrPolicy          = errors.New("cannot verify the Windows elevation policy")
+	ErrDisabledUAC     = errors.New("the Windows UAC policy is disabled")
+	ErrSilentElevation = errors.New("the Windows policy permits elevation without a prompt")
+)
+
 var errUnfinished = errors.New("the check for a passwordless `sudo` or `doas` did not finish")
 
 func (p Process) Problems(ctx context.Context) []string {

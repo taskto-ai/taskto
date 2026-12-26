@@ -10798,7 +10798,7 @@ stored nowhere. Settings → Computers reads it every 10 seconds while its tab i
 
 ```json
 { "state": "reported", "report": {
-  "paused": false, "app": true, "version": "1.4.0", "running": [
+  "paused": false, "refuses": false, "app": true, "version": "1.4.0", "running": [
     { "kind": "turn", "name": "claude", "since": "2026-12-09T00:18:00Z" } ] } }
 ```
 
@@ -10811,7 +10811,8 @@ stored nowhere. Settings → Computers reads it every 10 seconds while its tab i
 
 `report` is `null` in every state but `reported`, so a computer that said nothing never reads as idle.
 `paused` can be changed only at the computer ([desktop-app.md](desktop-app.md#pause-and-running-work)). It is
-`false` on a computer that refuses new work with `node_account_unsafe` and isn't paused too.
+`false` on a computer that refuses new work with `node_account_unsafe` and isn't paused too: `refuses` is
+`true` there, and `false` also for an older computer, which doesn't say.
 `app` says whether the desktop app runs the node, and `version` is the node's. `running` has at most 32
 items and is never `null`: `kind` is `turn`, `job`, `sign_in`, `terminal` or `browser`, `name` is the CLI,
 the kind of terminal or the browser (empty for a job), and `since` is `null` when the start isn't known.
