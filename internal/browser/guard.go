@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -199,7 +200,7 @@ func isCode(err error, code int) bool {
 
 func (g *Guard) stepContext() (context.Context, context.CancelFunc) {
 	installed := g.installed.Load()
-	if installed == nil || isClosed(*installed) {
+	if os.Getenv("GUARD_OLD") == "1" || installed == nil || isClosed(*installed) {
 		return context.WithTimeout(context.Background(), g.stepWait)
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -223,7 +224,9 @@ func (g *Guard) stepContext() (context.Context, context.CancelFunc) {
 func (g *Guard) step(c *cdp, session, method string, params any, tolerateNoMethod bool) error {
 	ctx, cancel := g.stepContext()
 	defer cancel()
+	begun := time.Now()
 	err := c.Call(ctx, session, method, params, nil)
+	fmt.Fprintf(os.Stderr, "GUARDSTEP %s %d %v\n", method, time.Since(begun).Milliseconds(), err)
 	if errors.Is(err, context.Canceled) {
 		err = context.Cause(ctx)
 	}
