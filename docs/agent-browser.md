@@ -185,7 +185,8 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   but that still has members is not signalled, because nothing shows it is the recorded one: the
   start waits for the grace period for it to end (Chrome's helpers exit with the browser process,
   and a node killed with `SIGKILL` leaves them a moment), and if it is still there the record is
-  kept and the start is refused; an unreadable state (a permission error) keeps the record and refuses too. Only the
+  kept and the start is refused; an unreadable state (a permission error that the next paragraph
+  doesn't explain) keeps the record and refuses too. Only the
   recorded group number is ever signalled, never a name. When a browser stops, the Manager stops
   the whole group even after the leader has exited, and the record and the lock go only once the
   group is gone; a group that survives `KILL` keeps its record, and the lock is released all the
@@ -208,6 +209,20 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   the state directory replaced by the person's own processes between the claim and the launch
   (Chrome opens its profile by path, as on every host); a Chrome that someone else starts on this profile, or a
   process that leaves the session on purpose, is outside what the host can see.
+
+  **Processes that are ending, on macOS.** A signal to a group whose last processes are exiting or
+  dead is answered there with "not permitted" (`EPERM`), the same answer as for a live process of
+  another user, until the system has finished with them. In 257 measured stops of a real Chrome on a
+  loaded Intel Mac this happened 3 times: one renderer was left, already exiting, and was gone
+  0.6, 5.9 and 10.0 seconds after the stop had returned; no live process was left. So on `EPERM` the host reads the
+  group's processes (`kern.proc.pgrp`) and calls the group **ending** only when there is at least one
+  and each is dead, or marked as exiting and this user's. Both facts are needed: a process is marked
+  as exiting while its other threads may still run, and the system stops finding it for signals only
+  once its last thread has left the program, so together they show that no code of it runs any more.
+  Anything else, an unreadable list included, stays unknown. A stop gives an ending group its grace
+  to go and then counts it as ended: the testing browser's record and profile are removed. The personal
+  browser's record is kept, because the system may not have closed the process's files in the
+  profile yet: the next start gives the group the grace period to go, and then goes on.
 
 ## Routing through a paired computer
 

@@ -936,14 +936,14 @@ func reapWholeGroup(pgid int, grace time.Duration) {
 	switch groupStateOf(pgid) {
 	case groupGone:
 		return
-	case groupUnknown:
-		waitGroupGone(pgid, grace)
+	case groupEnding, groupUnknown:
+		waitGroupEnded(pgid, grace)
 		return
 	}
 	_ = sendSignal(pgid, sigTerm)
-	if !waitGroupGone(pgid, grace) {
+	if !waitGroupEnded(pgid, grace) {
 		_ = sendSignal(pgid, sigKill)
-		waitGroupGone(pgid, killWait)
+		waitGroupEnded(pgid, killWait)
 	}
 }
 

@@ -57,7 +57,7 @@ func TestRealChromeStartsFromItsSignedApplicationAndEndsWithItsPipe(t *testing.T
 		t.Fatal("Chrome kept running after its DevTools pipe closed")
 	}
 	h.LeaderGone(Testing, cmd.Process.Pid)
-	if !waitGroupGone(cmd.Process.Pid, 10*time.Second) {
+	if !waitGroupEnded(cmd.Process.Pid, 10*time.Second) {
 		t.Error("a process of Chrome's group is left")
 	}
 }
@@ -99,7 +99,7 @@ func TestRealChromeBehindTheFilterNeverReachesAPrivateAddress(t *testing.T) {
 	if err := m.Stop(ctx, acct(1), Testing); err != nil {
 		t.Fatal(err)
 	}
-	if !waitGroupGone(rec.PGID, 10*time.Second) {
+	if !waitGroupEnded(rec.PGID, 10*time.Second) {
 		t.Error("Chrome's group outlived its stop")
 	}
 }
