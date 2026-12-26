@@ -403,7 +403,7 @@ func TestComposePassesThePairedComputersSwitchOffByDefault(t *testing.T) {
 	if i < 0 || j < i {
 		t.Fatal("no taskto service before the cli-worker one")
 	}
-	const want = "      TASKTO_PAIRED_COMPUTERS: ${TASKTO_PAIRED_COMPUTERS:-false}\n"
+	const want = "      TASKTO_PAIRED_COMPUTERS: ${TASKTO_PAIRED_COMPUTERS:-}\n"
 	if !strings.Contains(compose[i:j], want) {
 		t.Errorf("the taskto service does not pass TASKTO_PAIRED_COMPUTERS from the .env file, off by default: %q", want)
 	}
@@ -413,7 +413,7 @@ func TestComposePassesThePairedComputersSwitchOffByDefault(t *testing.T) {
 }
 
 func TestComposePassesTheComputerTerminalsSwitchOffByDefault(t *testing.T) {
-	if compose := readRepoFile(t, "compose.yaml"); strings.Count(compose, "      TASKTO_COMPUTER_TERMINALS: ${TASKTO_COMPUTER_TERMINALS:-false}\n") != 1 {
+	if compose := readRepoFile(t, "compose.yaml"); strings.Count(compose, "      TASKTO_COMPUTER_TERMINALS: ${TASKTO_COMPUTER_TERMINALS:-}\n") != 1 {
 		t.Error("the taskto service does not pass TASKTO_COMPUTER_TERMINALS from the .env file, off by default")
 	}
 	if !strings.Contains(readRepoFile(t, "docs/install.md"), "TASKTO_COMPUTER_TERMINALS=true") {

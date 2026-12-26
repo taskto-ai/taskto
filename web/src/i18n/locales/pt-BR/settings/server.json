@@ -20,9 +20,9 @@
         "hostFile": "Definido no host, no arquivo de configuração, como {name}",
         "screen": "Salvo nesta tela"
       },
-      "explain": "“Definido no host” significa que o valor vem de onde o servidor é iniciado (seu arquivo de ambiente, flags ou arquivo de configuração), então não pode ser alterado nesta página. “Depois de reiniciar” significa que uma alteração salva só é usada quando o servidor iniciar de novo.",
-      "explainLink": "Como reiniciar o servidor",
-      "restart": "Vale depois de reiniciar",
+      "explain": "“Definido no host” significa que o valor foi escolhido onde o servidor é iniciado, então esta página não pode alterá-lo. Para gerenciá-lo aqui, remova-o de lá e inicie o servidor de novo. Algumas configurações exigem reiniciar: depois que você salva uma delas, esta página oferece reiniciar o servidor para você.",
+      "explainLink": "Um guia simples destas configurações",
+      "restart": "Vale depois que o servidor reiniciar. Você pode reiniciá-lo aqui depois de salvar.",
       "savedForRestart": "Salvo para a próxima reinicialização:",
       "ignoredReason": {
         "host": "Um valor salvo aqui não é usado: o host define esta configuração.",
@@ -39,7 +39,8 @@
         "source": "De onde vem o valor",
         "value": "Salvo como",
         "change": "Como alterar",
-        "changeOnHost": "Altere onde o servidor é iniciado: defina {names} e reinicie o servidor.",
+        "changeOnHost": "Altere onde o servidor é iniciado: defina {names} lá e inicie o servidor de novo.",
+        "changeOrHere": "Altere onde o servidor é iniciado: defina {names} lá e inicie o servidor de novo. Para alterar nesta página, remova de lá e inicie o servidor de novo.",
         "changeSwitchViaProviders": "O host define os provedores de acesso único ({pin}), o que fixa esta chave. Onde o servidor é iniciado, defina {own}, ou deixe de definir {pin} para que esta tela possa alterá-la, e reinicie o servidor.",
         "or": "ou"
       },
@@ -172,6 +173,27 @@
       "clearIgnoredHint": "Estas configurações de e-mail salvas são ignoradas em conjunto, então são removidas em conjunto: {names}.",
       "saved": "Salvo. Já está em uso.",
       "savedRestart": "Salvo. Vale depois que o servidor reiniciar.",
+      "restarting": {
+        "waitingTitle": "Reinicie o servidor para concluir",
+        "waiting": "Salvo, mas ainda não está em uso: {names}.",
+        "button": "Reiniciar agora",
+        "later": "Depois",
+        "title": "Reiniciar o servidor agora?",
+        "applies": "Isto coloca em uso as alterações salvas: {names}.",
+        "effect": "O servidor fica indisponível para todos enquanto reinicia, em geral por menos de um minuto. Ninguém precisa entrar de novo, e o trabalho salvo é mantido.",
+        "turns_one": "{count} resposta de agente está sendo escrita. Ela pausa e continua depois da reinicialização.",
+        "turns_many": "{count} de respostas de agentes estão sendo escritas. Elas pausam e continuam depois da reinicialização.",
+        "turns_other": "{count} respostas de agentes estão sendo escritas. Elas pausam e continuam depois da reinicialização.",
+        "progressTitle": "Reiniciando o servidor",
+        "stopping": "Concluindo o que está em andamento…",
+        "starting": "Iniciando de novo…",
+        "stay": "Deixe esta página aberta. Ela avisa quando o servidor voltar.",
+        "slow": "Está demorando mais que o normal. Esta página continua verificando. Se o servidor não voltar, veja o log dele onde ele roda.",
+        "doneTitle": "O servidor voltou",
+        "back": "As alterações salvas estão em uso.",
+        "left": "O servidor reiniciou, mas estas alterações ainda esperam: {names}. Abra cada uma para ver o motivo.",
+        "continue": "Continuar"
+      },
       "secretHint": "O valor salvo nunca é mostrado. Salvar o substitui.",
       "sizeHint": "Um tamanho como 512MiB ou 2GiB, ou um número de bytes.",
       "daysHint": "Um número de dias, ou off para guardar para sempre.",
@@ -431,11 +453,11 @@
         "cli_worker_socket": "O socket pelo qual o servidor acessa o processo CLI no contêiner.",
         "cli_proxy_listen": "O endereço privado em que o proxy das conversas CLI recebe conexões. O modo local o encontra automaticamente.",
         "cli_proxy_url": "O endereço que as ferramentas CLI usam para acessar seu proxy. O modo local o encontra automaticamente.",
-        "cli_files_max_files": "O número máximo de arquivos copiados para a pasta de uma conversa CLI (padrão: {files}). Arquivos adicionais são ignorados.",
+        "cli_files_max_files": "O número máximo de arquivos copiados para a pasta de uma conversa CLI (padrão: {files}). Arquivos adicionais são ignorados. De {min} a {max}.",
         "cli_files_max_bytes": "O máximo de dados copiados para a pasta de uma conversa CLI (padrão: {size}). Dados além do limite são ignorados.",
         "cli_files_max_file": "O maior arquivo individual gravado ou coletado de uma pasta CLI (padrão: {size}). Arquivos maiores são ignorados.",
-        "cli_files_per_person": "O número de pastas de conversas CLI mantidas por pessoa (padrão: {folders}). Quando outra é necessária, a mais antiga é removida. As alterações dela são salvas antes apenas nos arquivos que seu dono ainda pode editar; alterações em arquivos que ele não pode mais editar são perdidas.",
-        "cli_files_seconds": "O tempo permitido para copiar uma pasta CLI de entrada ou saída, em segundos (padrão: {seconds}). Uma cópia que ultrapassa o prazo é interrompida.",
+        "cli_files_per_person": "O número de pastas de conversas CLI mantidas por pessoa (padrão: {folders}). Quando outra é necessária, a mais antiga é removida. As alterações dela são salvas antes apenas nos arquivos que seu dono ainda pode editar; alterações em arquivos que ele não pode mais editar são perdidas. De {min} a {max}.",
+        "cli_files_seconds": "O tempo permitido para copiar uma pasta CLI de entrada ou saída, em segundos (padrão: {seconds}). Uma cópia que ultrapassa o prazo é interrompida. De {min} a {max}.",
         "browser": "Ativa um navegador para o agente, com visualização ao vivo e transferência de controle para acesso. Exige processos CLI.",
         "browser_chromium": "O executável Chromium usado pelo navegador local do agente. Por padrão ele é encontrado no caminho de busca.",
         "dictation_local": "O modelo local de voz para texto usado no ditado. Parakeet aceita 25 idiomas europeus, incluindo português; Whistle aceita sete, sem português. Os tamanhos de download aparecem nas opções.",
@@ -446,7 +468,7 @@
       },
       "scope": "Vale para este servidor e todos os seus espaços de trabalho. Só quem opera o servidor vê estas páginas.",
       "scopeShort": "Vale para todos os espaços de trabalho deste servidor.",
-      "explainTitle": "O que significam “Definido no host” e “Depois de reiniciar”"
+      "explainTitle": "O que significam “Definido no host” e “reiniciar”"
     }
   }
 }

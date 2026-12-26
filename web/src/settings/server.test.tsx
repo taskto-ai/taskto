@@ -558,13 +558,13 @@ test('a saved value that fails the checks says so when nothing pins it', async (
   expect(within(rowOf('smtp_port')).getByText(/no longer passes the server’s checks/)).toBeTruthy()
 })
 
-test('each tab explains once what set on the host and a restart mean, and links the install guide', async () => {
+test('each tab explains once what set on the host and a restart mean, and links the plain guide', async () => {
   fakeFetch({ [route]: { body: { settings: [setting({ name: 'smtp_host', editable: false })] } } })
   render(<ServerTab workspace={1} groups={['email']} />)
   await screen.findByText('SMTP server')
   expect(screen.getAllByText(/“Set on the host” means/)).toHaveLength(1)
-  const link = screen.getByRole('link', { name: 'How to restart the server' }) as HTMLAnchorElement
-  expect(link.href).toContain('docs/install.md#restarting-the-server')
+  const link = screen.getByRole('link', { name: 'A plain guide to these settings' }) as HTMLAnchorElement
+  expect(link.href).toContain('docs/server-settings.md')
 })
 
 test('the answer of the workspace that was left never shows under the one that was opened', async () => {

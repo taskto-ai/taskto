@@ -168,6 +168,7 @@ export const AUDIT_ACTIONS = [
   'gallery_skill_submitted',
   'app_gallery_refreshed',
   'server_setting_changed',
+  'server_restart_requested',
   'session_policy_changed',
   'sso_provider_saved',
   'sso_provider_removed',

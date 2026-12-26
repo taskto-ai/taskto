@@ -50,6 +50,10 @@ func sizeSetting(c config.Config, name string) int64 {
 		return c.StorageQuotaUser
 	case "search_vector_cache":
 		return c.SearchVectorCache
+	case "cli_files_max_bytes":
+		return c.CLIFilesBytes
+	case "cli_files_max_file":
+		return c.CLIFilesFile
 	}
 	return 0
 }

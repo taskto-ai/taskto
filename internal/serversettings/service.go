@@ -3,6 +3,7 @@ package serversettings
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"log/slog"
 	"maps"
@@ -45,7 +46,8 @@ type Setting struct {
 }
 
 type List struct {
-	Settings []Setting `json:"settings" apitypes:"nonnull"`
+	Settings []Setting      `json:"settings" apitypes:"nonnull"`
+	Restart  *RestartStatus `json:"restart,omitempty"`
 }
 
 type Options struct {
@@ -67,6 +69,11 @@ type Service struct {
 	subs     []func(config.Config, map[string]bool)
 
 	sso *auth.SSOStore
+
+	instance     string
+	restart      Restarter
+	restarting   bool
+	runningTurns func() int
 
 	mu             sync.RWMutex
 	usage          Usage
@@ -94,7 +101,7 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 		opts.Probe = gallery.Probe
 	}
 	host = host.Clone()
-	return &Service{apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now, probe: opts.Probe,
+	return &Service{instance: rand.Text(), apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now, probe: opts.Probe,
 		running: host.Clone(), runningSecrets: map[string][]byte{}, sso: auth.NewSSOStore(db, key)}, nil
 }
 

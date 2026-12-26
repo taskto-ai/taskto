@@ -56,6 +56,7 @@ export function SignInProviders({
   saves,
   locked,
   onBusy,
+  onChanged,
   publicURLPending,
 }: {
   scope: string
@@ -64,6 +65,7 @@ export function SignInProviders({
   saves: number
   locked: boolean
   onBusy: (busy: boolean) => void
+  onChanged: () => void
 }) {
   const t = useT()
   const order = useRef(0)
@@ -103,6 +105,7 @@ export function SignInProviders({
   const done = (id: string, answer: SSOProviderList) => {
     keep(answer)
     close(id)
+    onChanged()
   }
   const pinned = list?.pinned_by ?? ''
   const open = (mode: Editing) => !locked && setEditing(mode)

@@ -30,4 +30,4 @@ The changes of one call happen together or not at all, and each is recorded in t
 
 ## Server admin
 
-Status and capacity, updates and backups, the workspaces of the server, the organization, and the server's settings (email, sign-in, retention, network, agents, voice). No tool reads or changes a server setting.
+Status and capacity, updates and backups, the workspaces of the server, the organization, and the server's settings (email, sign-in, retention, network, agents, voice). The operator changes most server settings on these pages. One that needs a restart says so after it is saved and offers **Restart now**: the server is away for everyone, usually for less than a minute, nobody is signed out, and the page says when it is back. A setting marked "Set on the host" is changed where the server is started. No tool reads or changes a server setting or restarts the server.

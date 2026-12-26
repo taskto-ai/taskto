@@ -165,6 +165,7 @@ Technical references are listed below.
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | how it fits together |
 | [docs/install.md](docs/install.md) | install, HTTPS, backups, upgrades and the automatic updates |
+| [docs/server-settings.md](docs/server-settings.md) | changing the server's settings from the app, in plain words |
 | [docs/recovery.md](docs/recovery.md) | the server is lost: from there to people working again on a new machine |
 | [docs/configuration.md](docs/configuration.md) | every flag, environment variable and config-file key, the health check, the agent runtime and the backup commands |
 | [docs/agent-providers.md](docs/agent-providers.md) | model providers: the operator's file, accounts, the CLI workers' providers and OpenCode |

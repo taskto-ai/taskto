@@ -20,9 +20,9 @@
         "hostFile": "Set on the host in the config file as {name}",
         "screen": "Saved on this screen"
       },
-      "explain": "“Set on the host” means the value comes from where the server is started (its environment file, flags or config file), so it can’t be changed on this page. “After a restart” means a saved change is used only once the server starts again.",
-      "explainLink": "How to restart the server",
-      "restart": "Takes effect after a restart",
+      "explain": "“Set on the host” means the value was chosen where the server is started, so this page can’t change it. To manage it here instead, remove it there and start the server again. Some settings need a restart: after you save one, this page offers to restart the server for you.",
+      "explainLink": "A plain guide to these settings",
+      "restart": "Takes effect after the server restarts. You can restart it here once this is saved.",
       "savedForRestart": "Saved for next restart:",
       "pending": "A saved change waits for a restart",
       "ignored": "A saved value isn’t used",
@@ -41,7 +41,8 @@
         "source": "Where the value comes from",
         "value": "Saved as",
         "change": "How to change it",
-        "changeOnHost": "Change it where the server is started: set {names}, then restart the server.",
+        "changeOnHost": "Change it where the server is started: set {names} there, then start the server again.",
+        "changeOrHere": "Change it where the server is started: set {names} there, then start the server again. To change it on this page instead, remove it there and start the server again.",
         "changeSwitchViaProviders": "The host names the single sign-on providers ({pin}), which pins this switch. Where the server is started, set {own}, or stop setting {pin} so this screen can change it, then restart the server.",
         "or": "or"
       },
@@ -172,6 +173,26 @@
       "clearIgnoredHint": "These saved email settings are ignored together, so they are removed together: {names}.",
       "saved": "Saved. It is in use now.",
       "savedRestart": "Saved. It takes effect after the server restarts.",
+      "restarting": {
+        "waitingTitle": "Restart the server to finish",
+        "waiting": "Saved, but not in use yet: {names}.",
+        "button": "Restart now",
+        "later": "Later",
+        "title": "Restart the server now?",
+        "applies": "This puts your saved changes to use: {names}.",
+        "effect": "The server is unavailable to everyone while it restarts, usually for less than a minute. Nobody is signed out, and saved work is kept.",
+        "turns_one": "{count} agent reply is being written. It pauses and continues after the restart.",
+        "turns_other": "{count} agent replies are being written. They pause and continue after the restart.",
+        "progressTitle": "Restarting the server",
+        "stopping": "Finishing what is running…",
+        "starting": "Starting again…",
+        "stay": "Keep this page open. It tells you when the server is back.",
+        "slow": "This is taking longer than usual. This page keeps checking. If the server doesn’t come back, look at its log where it runs.",
+        "doneTitle": "The server is back",
+        "back": "Your saved changes are in use.",
+        "left": "The server restarted, but these changes are still waiting: {names}. Open each one to see why.",
+        "continue": "Continue"
+      },
       "secretHint": "The saved value is never shown. Saving replaces it.",
       "sizeHint": "A size such as 512MiB or 2GiB, or a number of bytes.",
       "daysHint": "A number of days, or off to keep them for ever.",
@@ -426,11 +447,11 @@
         "cli_worker_socket": "The socket through which the server reaches the container CLI worker.",
         "cli_proxy_listen": "The private address where the proxy for CLI conversations listens. Local mode finds it automatically.",
         "cli_proxy_url": "The address CLI tools use to reach their proxy. Local mode finds it automatically.",
-        "cli_files_max_files": "The maximum number of files copied into a CLI conversation folder (default {files}). Additional files are skipped.",
+        "cli_files_max_files": "The maximum number of files copied into a CLI conversation folder (default {files}). Additional files are skipped. From {min} to {max}.",
         "cli_files_max_bytes": "The maximum data copied into a CLI conversation folder (default {size}). Data beyond the limit is skipped.",
         "cli_files_max_file": "The largest individual file written to or collected from a CLI folder (default {size}). Larger files are skipped.",
-        "cli_files_per_person": "The number of CLI conversation folders kept per person (default {folders}). When another is needed, the oldest is removed. Its changes are saved back first only to files its owner can still edit; changes to files they can no longer edit are lost.",
-        "cli_files_seconds": "The time allowed to copy a CLI folder in or out, in seconds (default {seconds}). A copy exceeding it is stopped.",
+        "cli_files_per_person": "The number of CLI conversation folders kept per person (default {folders}). When another is needed, the oldest is removed. Its changes are saved back first only to files its owner can still edit; changes to files they can no longer edit are lost. From {min} to {max}.",
+        "cli_files_seconds": "The time allowed to copy a CLI folder in or out, in seconds (default {seconds}). A copy exceeding it is stopped. From {min} to {max}.",
         "browser": "Enables a browser for the agent, with a live view and handover for sign-in. It requires CLI workers.",
         "browser_chromium": "The Chromium executable used by the local agent browser. By default it is found on the path.",
         "dictation_local": "The local speech-to-text model for dictation. Parakeet supports 25 European languages including Portuguese; Whistle supports seven without Portuguese. Download sizes are shown with the choices.",
@@ -441,7 +462,7 @@
       },
       "scope": "Applies to this server and all its workspaces. Only the person who runs the server sees these pages.",
       "scopeShort": "Applies to all workspaces on this server.",
-      "explainTitle": "What “Set on the host” and “After a restart” mean"
+      "explainTitle": "What “Set on the host” and “restart” mean"
     }
   }
 }

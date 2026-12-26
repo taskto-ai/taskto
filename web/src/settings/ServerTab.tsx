@@ -13,11 +13,13 @@ import { Alert, CopyButton, Loading, MoreAbout, Section, SettingsTab } from './p
 import { SettingEditor } from './ServerEdit'
 import { ServerMailTest } from './ServerMailTest'
 import { chosenNotReady, infoOf, isDownloading, type Polled, useModelRefresh } from './ServerModels'
+import { ServerRestart, waitsForRestart } from './ServerRestart'
 import { useValueWords, Value } from './ServerValue'
 import { jumpTo, providersAnchor, providersFileAnchor, SignInProviders } from './SignInProviders'
 import { useServerHelp } from './serverHelp'
 import {
   COMPANIONS,
+  EDITABLE_SETTING_NAMES,
   groupOf,
   ignoredTogether,
   isSettingName,
@@ -29,7 +31,7 @@ import './Server.css'
 
 const PASSWORD_SWITCH_FLAG = 'disable-password-login'
 const PASSWORD_SWITCH_ENV = 'TASKTO_DISABLE_PASSWORD_LOGIN'
-const RESTART_GUIDE = 'https://github.com/taskto-ai/taskto/blob/main/docs/install.md#restarting-the-server'
+const RESTART_GUIDE = 'https://github.com/taskto-ai/taskto/blob/main/docs/server-settings.md'
 const EMAIL_ORDER = [
   'public_url',
   'push_contact',
@@ -72,9 +74,11 @@ export function ServerTab({
   const [note, setNote] = useState<Note | null>(null)
   const [polled, setPolled] = useState<Polled | null>(null)
   const [watching, setWatching] = useState(false)
+  const [asking, setAsking] = useState(false)
   const generation = useRef(0)
   const fresh = saved?.workspace === workspace ? saved : null
   const loaded = fresh ? fresh.list.settings : settings.data === 'forbidden' ? undefined : settings.data?.settings
+  const restart = fresh ? fresh.list.restart : settings.data === 'forbidden' ? undefined : settings.data?.restart
   const models = polled?.workspace === workspace ? polled.models : undefined
   const list = models ? loaded?.map((s) => (s.models && models[s.name] ? { ...s, models: models[s.name] } : s)) : loaded
   useModelRefresh({
@@ -92,6 +96,15 @@ export function ServerTab({
     setNote(item ? { name: item.name, restart: item.pending_restart } : null)
     setPolled(null)
     setWatching(chosenNotReady(item))
+    if (item?.pending_restart && waitsForRestart(answer.restart)) setAsking(true)
+  }
+  const reread = async (ask: boolean) => {
+    const mine = sameLogin()
+    const answer = await loadSettings(workspace).catch(() => null)
+    if (!mine() || answer === null || answer === 'forbidden') return
+    generation.current += 1
+    setSaved((was) => ({ workspace, list: answer, count: was?.count ?? 0 }))
+    if (ask && waitsForRestart(answer.restart)) setAsking(true)
   }
   const only = groups.length === 1 ? groups[0] : undefined
   const publicURL = list?.find((s) => s.name === 'public_url')
@@ -110,6 +123,15 @@ export function ServerTab({
           </a>
         </p>
       </MoreAbout>
+      <ServerRestart
+        workspace={workspace}
+        status={restart}
+        asking={asking}
+        locked={saving}
+        onAsk={() => setAsking(true)}
+        onClose={() => setAsking(false)}
+        onMoved={() => void reread(false)}
+      />
       <Alert error={settings.error} />
       {settings.data === undefined && !settings.error && <Loading lines={6} />}
       {settings.data === 'forbidden' && <Notice tone="neutral">{t('settings.server.forbidden')}</Notice>}
@@ -178,6 +200,7 @@ export function ServerTab({
                   saves={fresh?.count ?? 0}
                   locked={saving}
                   onBusy={setSaving}
+                  onChanged={() => void reread(true)}
                   publicURLPending={Boolean(publicURL?.value && publicURL.pending_restart)}
                 />
               )}
@@ -457,9 +480,14 @@ function SettingDetails({ setting: s }: { setting: ServerSetting }) {
           {
             key: 'change',
             term: t('settings.server.details.change'),
-            value: t('settings.server.details.changeOnHost', {
-              names: names.join(` ${t('settings.server.details.or')} `),
-            }),
+            value: t(
+              EDITABLE_SETTING_NAMES.includes(s.name)
+                ? 'settings.server.details.changeOrHere'
+                : 'settings.server.details.changeOnHost',
+              {
+                names: names.join(` ${t('settings.server.details.or')} `),
+              },
+            ),
           },
         ]
       : []),

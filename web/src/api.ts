@@ -1897,6 +1897,7 @@ export type ServerSetting = {
   models?: LocalmodelInfo[]
 }
 export type ServerSettings = Gen.ServerSettings
+export type ServerRestartStarted = Gen.ServerRestartStarted
 export type ServerSettingsSave = {
   changes: { name: string; value: string | null; expected?: string }[]
   password?: string

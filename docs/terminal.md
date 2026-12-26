@@ -45,7 +45,7 @@ isolation. It limits **who can open the shell, for how long, and how it ends**.
 | Switch | Who sets it | Default | Reuses |
 |---|---|---|---|
 | `-paired-computers` | the operator | off | exists |
-| `-computer-terminals` (new) | the operator, at start only | off | a setting in `internal/config`, like `-terminals` |
+| `-computer-terminals` (new) | the operator, in Server admin or on the host; used from the next start | off | a setting in `internal/config`, like `-terminals` |
 | The workspace's `nodes` setting | an admin | `allowed` | exists. `off` drops the workspace from every computer; a computer with no workspace left has no tunnel, so no terminal |
 | `terminal` in `node.json` (new), by `taskto node terminal on` or `off` | the person, **on the computer** | off | the strict sections of `internal/nodes/node_config.go`. The server can read it and never set it |
 | **Terminal** on the computer in Settings (new) | the person, with their password and second step | off | `auth.Service.Reauthenticate`, as for a shared folder (`internal/nodes/folders.go`) |

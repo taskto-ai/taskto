@@ -419,6 +419,12 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'syscall\.Syscall6\(syscall\.SYS_PROC_INFO'
+      # The restart an operator asks for in Server admin: the server's own program, by os.Executable,
+      # with the arguments and environment it was started with (docs/install.md#restarting-the-server).
+      - path: '^cmd/taskto/restart_unix\.go$'
+        linters: [gosec]
+        text: 'G204|G702'
+        source: 'return syscall\.Exec\(program, args, environ\)'
       # The child runs only the runtime path this server put in its own arguments.
       - path: '^internal/speech/child_unix\.go$'
         linters: [gosec]

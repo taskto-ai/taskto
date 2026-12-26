@@ -217,6 +217,10 @@ func TestEverySettingSwitchedOnIsPinnedByTheHostWhateverTheSource(t *testing.T) 
 		"search_max_documents": {"-search-max-documents", "30"},
 		"public_url":           {"-public-url", "https://taskto.example.org"}, "smtp_port": {"-smtp-port", "2525"},
 		"smtp_security": {"-smtp-security", "tls"}, "smtp_from": {"-smtp-from", "taskto@example.org"},
+		"record_max_kib": {"-record-max-kib", "128"}, "record_page_size": {"-record-page-size", "50"},
+		"space_deletion_days": {"-space-deletion-days", "10"}, "cli_files_max_files": {"-cli-files-max-files", "100"},
+		"cli_files_max_bytes": {"-cli-files-max-bytes", "64MiB"}, "cli_files_max_file": {"-cli-files-max-file", "8MiB"},
+		"cli_files_per_person": {"-cli-files-per-person", "2"}, "cli_files_seconds": {"-cli-files-seconds", "60"},
 		"smtp_egress": {"-smtp-egress", "public"}, "smtp_host": {"-smtp-host", "mail.example.org"}, "smtp_username": {"-smtp-username", "taskto"},
 	}
 	for name, flag := range flags {

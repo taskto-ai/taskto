@@ -486,10 +486,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_unknown` | 404 | The change names a setting the server doesn't have ([server settings](#patch-apiworkspacesworkspaceserver-settings)). |
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
+| `server_restart_refused` | 409 | The server can't [restart from the screen](#post-apiworkspacesworkspaceserver-settingsrestart) and keeps running: `params.reason` is `program`, `host_config`, `address`, `already` or `unavailable`. |
 | `server_setting_changed` | 409 | The setting, or the sign-in provider, is no longer what the request said it expected to replace: someone changed it since the screen read it. `params.setting` names it, and for a setting `params.current` is its value now, as the list shows it. Nothing was saved ([expected values](#patch-apiworkspacesworkspaceserver-settings)). |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
 | `server_setting_gallery_unverified` | 400 | The catalog of the app gallery a change names did not verify, so nothing was saved: `params.reason` is `fetch` (the gallery could not be read through the candidate egress policy), `signature`, `expired`, `parse` (not a valid catalog), `app` (an app or skill file is not the one the catalog pinned, or fails the checks of a bundled one), `rollback` (older than the catalog this server already trusts from the same gallery, or another one at the same sequence) or `changed` (a setting the check depended on changed while it ran; try again). |
-| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider` or `provider_sign_in` (the last four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)). `provider_sign_in` is not a configuration a start would refuse: the session making the change, a `PATCH` of `disable_password_login` or `public_url` as well as a provider edit, didn't prove a way back in ([sso.md](sso.md#turning-passwords-off-from-the-screen)). |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider`, `provider_sign_in` (these four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)), `needs_computers`, `terminals_on` or `needs_cli_workers` (a [switch](#patch-apiworkspacesworkspaceserver-settings) that depends on another). `provider_sign_in` is not a configuration a start would refuse: the session making the change, a `PATCH` of `disable_password_login` or `public_url` as well as a provider edit, didn't prove a way back in ([sso.md](sso.md#turning-passwords-off-from-the-screen)). |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -7911,7 +7912,7 @@ About shows the command with both).
 The server's settings and where each one's value comes from: [operators](#operators) only (an admin of
 a workspace someone made later gets `403` `operator_only`, a member `403` `admin_only`, an outsider
 `404`), with a browser session (an access token is `403` `token_refused`), and `Cache-Control:
-no-store`. It only reads. The reply is `{"settings": [...]}`, one entry for every row of the
+no-store`. It only reads. The reply is `{"settings": [...], "restart": {...}}`, `settings` with one entry for every row of the
 [configuration reference](configuration.md#settings)'s settings table, in the order of the server's flags, and the SMTP password, which has no flag:
 
 The web app's list of setting names and their groups (what its search and its tabs use) is not written by hand:
@@ -7929,12 +7930,21 @@ web app's translations, and the web app never fetches the registry to search.
 | `source` | `host` (a flag, environment variable or config-file line sets it: the host wins and the screen can't change it), `screen` (a value saved on the screen applies), or `default` |
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |
-| `editable` | the route can change it now: the setting is one the server settings may change, and the host doesn't pin it (the Server screen shows trusted proxies and the three retentions read-only until its preview step ships). Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker, terminal, CLI proxy and browser settings, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
+| `editable` | the route can change it now: the setting is one the server settings may change, and the host doesn't pin it (the Server screen shows trusted proxies and the three retentions read-only until its preview step ships). Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, the agent, CLI worker and CLI proxy settings, `terminals`, `local_terminals`, `browser_chromium`, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
 | `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, the two local speech models, the three retentions, and the email settings and the SMTP password): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions and the three retentions that pass on their own are used), or a secret's sealed value can't be opened |
 | `models` | only on `dictation_local` and `speech_local`: each model the setting can choose, as `{model, size_bytes, state, progress?, error_code?, error_params?}`. `size_bytes` is the pinned download for this platform (0 when there is no build), `state` is `not_downloaded`, `downloading` (with `progress` from 0 to 1), `ready`, `failed` or `unavailable` (no build for this platform: `error_code` `dictation_local_no_build` or `speech_local_no_build`, with the `platform` in `error_params`, and for a dictation model its `model` too). Reading it downloads nothing; saving a model that isn't downloaded starts its download once |
 | `guarded` | a change needs the operator's own password and, for a widening, a typed phrase ([guarded settings](#patch-apiworkspacesworkspaceserver-settings)): the screen asks for them before it saves |
+
+`restart` is absent when this server can't restart itself. Otherwise:
+
+| Field | |
+|---|---|
+| `instance` | a random name of the running process, another one after every start: send it with a [restart](#post-apiworkspacesworkspaceserver-settingsrestart), and know the server is back when it changes |
+| `pending` | the names of the settings whose `pending_restart` is `true` |
+| `providers_pending` | whether a sign-in provider that was saved or removed waits for a restart |
+| `running_turns` | how many agent replies are being written now |
 
 The web app's Server admin draws this list for operators, one page per group, one row per
 setting: its name, then on one muted line its key, where its value comes from and what a restart
@@ -7958,6 +7968,25 @@ model). The route checks the setting and failed state again while serializing ag
 then starts the existing downloader and returns the settings list. A different selection or state is
 `409 server_setting_changed`; it never changes the setting. It uses the same operator access and
 same-origin guard as the server settings routes.
+
+### `POST /api/workspaces/{workspace}/server-settings/restart`
+
+Restarts the server, so that saved settings that wait are used. Operators only, with a browser session
+(an access token is `token_refused`), and the operator role is read again in the write. The body is
+`{"instance": "…"}`, the `restart.instance` the `GET` gave, so a request sent twice, or from a page read
+before another restart, restarts nothing.
+
+The server first repeats a start's checks. Then it records `server_restart_requested` in the
+[audit log](audit.md), replies `202` with `{"instance": "…"}` (the process that is about to stop), ends its
+requests and work [as any stop does](install.md#stopping-the-server) and starts again in the same process with
+the flags and environment it had. Ask the `GET` until `restart.instance` is another one; until then it may
+answer as before, refuse connections or fail.
+
+| Status | `code` | |
+|---|---|---|
+| `400` | `invalid_json` | the body isn't `{"instance": "…"}` |
+| `403` | `operator_only` | not the operator, or not any more |
+| `409` | `server_restart_refused` | nothing was stopped or recorded. `params.reason` is `program` (its program can't be found or run), `host_config` (the host's settings would stop a start; the log says which), `address` (they name another address or data directory, or a port the system picks, so the page couldn't follow), `already` (`instance` is not the running one, or a restart is under way) or `unavailable` (this server can't restart itself) |
 
 ### `PATCH /api/workspaces/{workspace}/server-settings`
 
@@ -8131,7 +8160,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | Status | `code` | |
 |---|---|---|
 | `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
-| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB), `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do), or `provider_sign_in` (a change to `disable_password_login` or `public_url` that the operator's own session, by its provider sign-in, can't show will still open after a restart; see [passwords off](sso.md#turning-passwords-off-from-the-screen)) |
+| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB), `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do), `provider_sign_in` (a change to `disable_password_login` or `public_url` that the operator's own session, by its provider sign-in, can't show will still open after a restart; see [passwords off](sso.md#turning-passwords-off-from-the-screen)), `needs_computers` (`computer_terminals` without `paired_computers`), `terminals_on` (turning `paired_computers` off while `computer_terminals` is on) or `needs_cli_workers` (`browser` without CLI workers) |
 | `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
 | `400` | `server_setting_gallery_unverified` | a change of the app gallery whose catalog did not verify: `params.reason` is `fetch`, `signature`, `expired`, `parse`, `app`, `rollback` or `changed` (see above) |
 | `400` | `current_password_required` | a guarded change with no `password` |
