@@ -193,7 +193,7 @@ jobs:
       # tests are cmd/taskto/update_test.go, capacity_test.go and restore_drill_test.go, in the Go job.
       - name: shellcheck
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go != 'false' }}
-        run: shellcheck -S warning deploy/taskto-update.sh deploy/taskto-capacity.sh deploy/taskto-restore-drill.sh deploy/safety-check.sh cmd/taskto/testdata/fake-docker cmd/taskto/testdata/fake-docker-drill .github/scripts/ci-scope.sh .github/scripts/bench-env.sh
+        run: shellcheck -S warning deploy/taskto-update.sh deploy/taskto-capacity.sh deploy/taskto-restore-drill.sh deploy/safety-check.sh cmd/taskto/testdata/fake-docker cmd/taskto/testdata/fake-docker-drill .github/scripts/ci-scope.sh .github/scripts/bench-env.sh desktop/packaging/*.sh desktop/packaging/check/*.sh desktop/packaging/linux/AppRun desktop/packaging/linux/postinst desktop/packaging/linux/prerm
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web != 'false' }}
         with:

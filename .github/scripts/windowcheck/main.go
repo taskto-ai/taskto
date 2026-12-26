@@ -1,0 +1,190 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"time"
+)
+
+const page = `<!doctype html><title>check</title><script>fetch("/ran",{method:"POST"})</script>`
+
+func main() {
+	app := flag.String("app", "", "the taskto-desktop program")
+	version := flag.String("version", "", "check only that this program prints this version")
+	panel := flag.Bool("panel", false, "check only that the app starts, that its built panel shows this computer, and that it stays up")
+	refused := flag.Bool("refused", false, "the window must not open")
+	during := flag.String("during", "", "a program to run while the window is open")
+	stays := flag.Duration("stays", 8*time.Second, "how long the program must stay up")
+	flag.Parse()
+	var err error
+	switch {
+	case *version != "":
+		err = checkVersion(*app, *version)
+	case *panel:
+		err = checkPanel(*app, *during, *stays)
+	default:
+		err = checkWindow(*app, *refused, *during, *stays)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "windowcheck:", err)
+		os.Exit(1)
+	}
+}
+
+func checkVersion(app, want string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, app, "-version").CombinedOutput()
+	if err != nil || string(out) != want+"\n" {
+		return fmt.Errorf("%s says its version is %q (%v), want %q", app, out, err, want)
+	}
+	fmt.Println("version:", want)
+	return nil
+}
+
+type program struct {
+	cmd   *exec.Cmd
+	stdin io.WriteCloser
+	ended chan error
+}
+
+func start(output io.Writer, app string, args ...string) (*program, error) {
+	cmd := exec.Command(app, args...)
+	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = os.Stdout, output, 2*time.Second
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	p := &program{cmd: cmd, stdin: stdin, ended: make(chan error, 1)}
+	go func() { p.ended <- cmd.Wait() }()
+	return p, nil
+}
+
+func (p *program) kill() { _ = p.cmd.Process.Kill() }
+
+const panelShows = "the panel shows this computer"
+
+type listener struct {
+	text  []byte
+	found chan struct{}
+}
+
+func (l *listener) Write(p []byte) (int, error) {
+	if l.found != nil {
+		l.text = append(l.text, p...)
+		if bytes.Contains(l.text, []byte(panelShows)) {
+			close(l.found)
+			l.found = nil
+		}
+	}
+	return os.Stderr.Write(p)
+}
+
+func checkPanel(app, during string, stays time.Duration) error {
+	shown := make(chan struct{})
+	p, err := start(&listener{found: shown}, app)
+	if err != nil {
+		return err
+	}
+	defer p.kill()
+	select {
+	case <-shown:
+	case err := <-p.ended:
+		return fmt.Errorf("the app ended by itself: %v", err)
+	case <-time.After(45 * time.Second):
+		return fmt.Errorf("the panel did not show this computer in 45 seconds: it is blank, broken or the placeholder")
+	}
+	if err := runDuring(during); err != nil {
+		return err
+	}
+	select {
+	case err := <-p.ended:
+		return fmt.Errorf("the app ended by itself: %v", err)
+	case <-time.After(stays):
+		fmt.Println("the app's panel showed this computer, and the app stayed up for", stays)
+		return nil
+	}
+}
+
+func runDuring(during string) error {
+	if during == "" {
+		return nil
+	}
+	cmd := exec.Command(during)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s: %w", during, err)
+	}
+	return nil
+}
+
+func checkWindow(app string, refused bool, during string, stays time.Duration) error {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	asked, ran := make(chan struct{}, 100), make(chan struct{}, 100)
+	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/ran" {
+			ran <- struct{}{}
+			return
+		}
+		asked <- struct{}{}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, page)
+	})}
+	go func() { _ = server.Serve(listener) }()
+	defer server.Close()
+
+	p, err := start(os.Stderr, app, "-window", "http://"+listener.Addr().String())
+	if err != nil {
+		return err
+	}
+	defer p.kill()
+	if refused {
+		select {
+		case <-asked:
+			return fmt.Errorf("the window opened, and it had to refuse")
+		case <-time.After(stays):
+			fmt.Println("the window refused to open")
+			return nil
+		}
+	}
+	select {
+	case <-ran:
+		fmt.Println("the window opened and its page ran")
+	case err := <-p.ended:
+		return fmt.Errorf("the window ended by itself: %v", err)
+	case <-time.After(45 * time.Second):
+		return fmt.Errorf("the window's page did not run in 45 seconds")
+	}
+	if err := runDuring(during); err != nil {
+		return err
+	}
+	select {
+	case err := <-p.ended:
+		return fmt.Errorf("the window ended by itself: %v", err)
+	case <-time.After(stays):
+	}
+	_ = p.stdin.Close()
+	select {
+	case err := <-p.ended:
+		if err != nil {
+			return fmt.Errorf("the window ended with %v when the app went", err)
+		}
+		fmt.Println("the window ended when its pipe closed")
+		return nil
+	case <-time.After(15 * time.Second):
+		return fmt.Errorf("the window outlived the app")
+	}
+}

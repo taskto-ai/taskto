@@ -124,7 +124,8 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
   process then sees none of the person's files. It needs `bwrap` and `xdg-dbus-proxy`, and a system that lets
   `bwrap` use user namespaces. Where it doesn't start, the window says so and doesn't open, rather than
   open without it. WebKit's environment variable that turns its sandbox off is removed first. Ubuntu 24.04 and later restrict user namespaces, so the package (slice 6) depends on both
-  programs and brings the AppArmor profile that allows them.
+  programs and brings the AppArmor profile that allows them, and one for the node that refuses them. The AppImage can't bring one: where the system
+  asks for it, its window refuses to open.
 - **A window that can't open says why**, in a message of its own, and its process ends.
 - **A new window opens in place.** One for the server's own page replaces the page; a blank one is ignored,
   since it would replace taskto with nothing. So an app's own small window (**Open in window**) doesn't open
@@ -357,6 +358,9 @@ at a private address is refused.
   the node to be idle, and restarts, never to an older version. The node's own updater is off when
   the app runs it.
 - Signing certificates are needed before the public release, not for the prototype.
+- **Preview packages** are *built*: the same five, unsigned (ad hoc on macOS), kept as artifacts of a workflow run and never
+  published by it ([releasing.md](releasing.md#preview-packages-of-the-desktop-app)). Signing, notarization and
+  the manifest are slice 6.
 
 ## Settings → Computers
 
@@ -504,6 +508,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The panel keeps the strict policy, and has nothing inline | `TestThePanelHasTheStrictPolicyAndNothingInline`, `web/src/desktopPanel/build.test.ts` |
 | The panel makes no request, and the server doesn't ship it | `web/src/desktopPanel/build.test.ts` |
 | The app builds without the panel | `TestTheAppShowsThePlaceholderUntilThePanelIsBuilt` |
+| A package never carries the placeholder page | `TestADesktopPackageNeverCarriesThePlaceholderPage`, `TestThePanelIsBuiltOnceForEveryDesktopPackage` |
+| An installed app's panel shows this computer | `desktop/packaging/check/`, on each system in CI, by the line the app logs when the panel first asks for the tray, which it does only after it has shown the state (`TestThePanelsFirstQuestionAfterItShowedTheComputerIsSaidOnce`, `TestTheInstallChecksWaitForThePanelsOwnWords`); on Linux also by a picture of the screen |
 | A service is moved only with consent, and a protected install is read-only | `web/src/desktopPanel/PanelApp.test.tsx` |
 | The panel shows the service as it is now: after a move that failed, once it is gone, and when the window is shown again | `web/src/desktopPanel/PanelApp.test.tsx`, "a move that stops half-way…", "once a service is gone…", "a window shown again…" |
 | Every code word of the app has a message in both languages | `TestTheAppsOwnErrorsAreCodeWords`, `web/src/desktopPanel/wording.test.ts` |
@@ -515,6 +521,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The server takes only the closed shape from a node | `TestAReplyOutsideTheClosedShapeIsNeverShown` |
 | Pause refuses new work and ends none | `TestAPausedComputerStartsNoTurnAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoJobAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoSignIn`, `TestAPausedComputerOpensNoTerminalAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoBrowserAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoFileWorkAndFinishesWhatBegan`, `TestAnUploadThatBeganBeforeThePauseOutlivesALostLink`, `TestAPausedComputerOpensNoHomeConnectionAndKeepsTheOneThatIsOpen` |
 | The node that is served reads the pause for each kind of work | `TestTheServedNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused`, `TestTheNodeTheCommandBuildsFollowsThePause`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
+| An installed package opens `taskto://`, keeps the window in its sandbox, and removing it keeps the pairing, settings and web session | `desktop/packaging/check/`, on each system in CI; `TestDesktopPackagesNeverRemoveWhatThePersonHas` |
+| On Ubuntu the node and what it starts get no user namespace from the app's profile | `desktop/packaging/check/linux.sh`, `TestTheNodeOfTheDebGetsNoUserNamespaces` |
+| A pull request's build is never offered as the preview | `TestAPullRequestsDesktopBuildIsNeverOfferedAsThePreview` |
+| A computer with no WebView2 is told so | `TestAMissingWebView2IsExplained` |
 | Settings that can't be read are paused | `TestSettingsThatCannotBeReadPauseTheComputer` |
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
 | Moving keeps the pairing, and a cut-off move is finished by running it again | `TestRemovingTheServiceKeepsThePairingByteForByte`, `TestARemovalCutOffAfterAnyStepIsFinishedByRunningItAgain`, `TestWindowsUserServiceRemovalKeepsThePairingByteForByte`, `TestWindowsUserServiceRemovalCutOffAfterAnyStepIsFinishedByRunningItAgain` |

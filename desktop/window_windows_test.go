@@ -29,3 +29,15 @@ func TestAWebviewThatFailsIsExplainedAndEndsTheWindow(t *testing.T) {
 		t.Fatalf("%q", steps)
 	}
 }
+
+func TestAMissingWebView2IsExplained(t *testing.T) {
+	if got := explainWebview("", nil); got != webviewMissing {
+		t.Fatalf("a computer with no WebView2: %q", got)
+	}
+	if got := explainWebview("", errors.New("unreadable")); got != webviewMissing {
+		t.Fatalf("a WebView2 that can't be read: %q", got)
+	}
+	if got := explainWebview("130.0.2849.46", nil); got != "" {
+		t.Fatalf("a computer with WebView2: %q", got)
+	}
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=taskto
+Comment=taskto on this computer (preview)
+Comment[pt_BR]=taskto neste computador (prévia)
+Exec=/usr/bin/taskto-desktop -- %u
+Icon=ai.taskto.desktop
+Terminal=false
+Categories=Office;
+MimeType=x-scheme-handler/taskto;
+StartupWMClass=ai.taskto.desktop

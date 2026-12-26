@@ -1,0 +1,8 @@
+#!/bin/sh
+# Unloads the AppArmor profile when the package goes. Nothing of the person's is touched: the pairing,
+# the settings and the web session stay in their home.
+set -e
+profile=/etc/apparmor.d/taskto-desktop
+if [ "$1" = remove ] && [ -f "$profile" ] && command -v apparmor_parser >/dev/null && aa-enabled --quiet 2>/dev/null; then
+	apparmor_parser -R "$profile" || true
+fi

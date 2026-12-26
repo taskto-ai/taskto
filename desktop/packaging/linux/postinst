@@ -1,0 +1,8 @@
+#!/bin/sh
+# Loads the AppArmor profile. A system without AppArmor, or one that can't read the profile, needs
+# none or is told by the app itself, which opens no window without its sandbox.
+set -e
+profile=/etc/apparmor.d/taskto-desktop
+if [ "$1" = configure ] && [ -f "$profile" ] && command -v apparmor_parser >/dev/null && aa-enabled --quiet 2>/dev/null; then
+	apparmor_parser -r -T -W "$profile" || echo "taskto-desktop: the AppArmor profile was not loaded" >&2
+fi
