@@ -1,0 +1,3 @@
+package clitest
+
+func quickExit() {}

@@ -1,0 +1,5 @@
+package main
+
+import "taskto.ai/taskto/internal/cliworker/clitest"
+
+func main() { clitest.Main() }
