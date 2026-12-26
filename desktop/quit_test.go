@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -243,5 +244,55 @@ func TestThePanelCanQuitAndKnowsOfTheTray(t *testing.T) {
 	}
 	if shown = false; panel.HasTray() {
 		t.Error("a tray that is gone is still reported")
+	}
+}
+
+func TestRestartQuitAndStopHaveOneQuestionBetweenThem(t *testing.T) {
+	client := fakeClient(t, "working")
+	d := &desktop{client: client, panel: testPanel(t, client), tray: newTray(wordsIn(english)), taskto: &tasktoWindow{}}
+	asked, answers := make(chan string, 5), make(chan bool)
+	var open atomic.Bool
+	d.endings(func(end string) func(*nodeactivity.Report) bool {
+		return func(*nodeactivity.Report) bool {
+			asked <- end
+			if open.Swap(true) {
+				return false
+			}
+			defer open.Store(false)
+			return <-answers
+		}
+	})
+	d.prepareUpdates(t.TempDir(), place{}, refusedUpdate{})
+	if err := client.start(); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the client told what it runs", func() bool { return client.doing() != nil })
+	restart := func() { _, _ = d.panel.updates.agrees() }
+	for first, begin := range map[string]func(){"quit": restart, "stop": d.stop.request} {
+		done := make(chan struct{})
+		go func() { defer close(done); begin() }()
+		if about := <-asked; about != first {
+			t.Errorf("asked about %s, want %s", about, first)
+		}
+		for _, other := range []func(){restart, d.quit.request, d.stop.request} {
+			other()
+		}
+		if len(asked) != 0 || !inState(client, clientRunning)() {
+			t.Fatalf("beside the question of %s another one opened, or the work ended", first)
+		}
+		answers <- false
+		<-done
+	}
+}
+
+func TestTheAppHearsAHoldAndARefusalApart(t *testing.T) {
+	client := newLocalClient("", func() {})
+	answer := make(chan nodeactivity.HoldReply, 1)
+	client.holds, client.answer = 1, answer
+	for _, line := range []string{"taskto-refuses-work uac", "taskto-held 1 yes"} {
+		client.hear(line)
+	}
+	if client.refuses() != nodeactivity.RefusesUAC || len(answer) != 1 || logged(client) != "" {
+		t.Fatalf("refuses %q, %d answers, log %q", client.refuses(), len(answer), logged(client))
 	}
 }

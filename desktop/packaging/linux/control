@@ -8,7 +8,7 @@ Recommends: desktop-file-utils, xdg-utils
 Section: utils
 Priority: optional
 Homepage: https://github.com/taskto-ai/taskto
-Description: taskto on this computer (preview)
- A preview of the taskto desktop app: the taskto window, and the program that
- lets a paired taskto server work with this computer. It is not a release and
- does not update itself.
+Description: taskto on this computer@PREVIEW@
+ The taskto desktop app: the taskto window, and the program that lets a paired
+ taskto server work with this computer. It says when a new version is out, and
+ a person installs it.

@@ -17,6 +17,7 @@ const view = {
   offer: 2,
   activity: { paused: true, running: [{ kind: 'turn', name: 'claude', since: 5 }, { kind: 'terminal' }] },
   refuses: 'uac',
+  update: { version: 'v1.2.0', available: '', state: 'current', reason: '', auto: true, unread: false, command: '' },
 }
 
 test('the overview is read whole, with a name or a start time left out', async () => {

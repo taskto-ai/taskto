@@ -53,6 +53,8 @@ func userSessionLog(state *NodeState) string {
 	return string(data)
 }
 
+func scratchNodeState(t *testing.T) *NodeState { return windowsUserState(t) }
+
 func windowsUserState(t *testing.T) *NodeState {
 	t.Helper()
 	base := windowsState(t)

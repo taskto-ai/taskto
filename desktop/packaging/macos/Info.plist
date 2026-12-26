@@ -15,11 +15,11 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.0.0</string>
+	<string>@NUMBERS@</string>
 	<key>CFBundleVersion</key>
-	<string>@RUN@</string>
+	<string>@BUILD@</string>
 	<key>CFBundleGetInfoString</key>
-	<string>taskto preview @VERSION@</string>
+	<string>taskto@PREVIEW@ @VERSION@</string>
 	<key>TasktoVersion</key>
 	<string>@VERSION@</string>
 	<key>CFBundleDevelopmentRegion</key>

@@ -22,9 +22,13 @@ const (
 	DefaultBase    = "https://github.com/taskto-ai/taskto/releases"
 	requestTimeout = 10 * time.Minute
 	maxRedirects   = 4
+	stallTimeout   = time.Minute
+	fetchLimit     = 6 * time.Hour
 )
 
 var DefaultRedirectHosts = []string{"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"}
+
+var errNotThere = errors.New("not found")
 
 var pinned = []string{"Yue8IvXoN7LpmCXl9/NG7eDQpgmiZuRP1bIZ0cZJS9U=", "HcecZr9+UMveGOuhE5vDR/3IyoXf+a/y7RNb5TCtmJA="}
 
@@ -48,6 +52,8 @@ type Source struct {
 	Hosts  []string
 	Target Target
 	Now    func() time.Time
+
+	stall time.Duration
 }
 
 func NewSource() (Source, error) {
@@ -132,6 +138,9 @@ func (s Source) open(ctx context.Context, address string) (*http.Response, error
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, fail(CodeUnreachable, errNotThere, "the release answered %d", resp.StatusCode)
+		}
 		return nil, fail(CodeUnreachable, nil, "the release answered %d", resp.StatusCode)
 	}
 	return resp, nil

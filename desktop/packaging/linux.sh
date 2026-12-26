@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Linux preview packages, a .deb and an AppImage, for the machine it runs on, from the
+# Builds the Linux packages, a .deb and an AppImage, for the machine it runs on, from the
 # repository's root. It needs the headers of GTK 3 and WebKitGTK 4.1, dpkg-dev and squashfs-tools.
 #
 #   linux.sh VERSION OUTDIR
@@ -19,16 +19,20 @@ id=ai.taskto.desktop
 build_app "$work/taskto-desktop" "" gtk3
 build_node "$work/taskto"
 
+sed -e "s/@PREVIEW@/$preview/" -e "s/@PREVIEW_PT@/${preview:+ (prévia)}/" "$packaging/linux/$id.desktop" >"$work/$id.desktop"
+
 install_files() {
 	install -D -m 755 "$work/taskto-desktop" "$1/usr/lib/taskto-desktop/taskto-desktop"
 	install -D -m 755 "$work/taskto" "$1/usr/lib/taskto-desktop/taskto"
-	install -D -m 644 "$packaging/linux/$id.desktop" "$1/usr/share/applications/$id.desktop"
+	install -D -m 644 "$work/$id.desktop" "$1/usr/share/applications/$id.desktop"
 	for size in 192 512; do
 		install -D -m 644 "web/public/icons/icon-$size.png" "$1/usr/share/icons/hicolor/${size}x$size/apps/$id.png"
 	done
 	install -D -m 644 LICENSE "$1/usr/share/doc/taskto-desktop/copyright"
 }
 
+deb_version=$numbers
+[ -z "$preview" ] || deb_version=0.0.0~${version#0.0.0-}
 root=$work/deb
 install_files "$root"
 mkdir -p "$root/usr/bin" "$root/DEBIAN" "$work/shlibs/debian"
@@ -39,14 +43,14 @@ install -m 755 "$packaging/linux/postinst" "$packaging/linux/prerm" "$root/DEBIA
 printf 'Source: taskto-desktop\n\nPackage: taskto-desktop\nArchitecture: any\n' >"$work/shlibs/debian/control"
 libraries=$(cd "$work/shlibs" && dpkg-shlibdeps -O "$work/taskto-desktop" | sed -n 's/^shlibs:Depends=//p')
 grep -q libwebkit2gtk-4.1-0 <<<"$libraries" || fail "the app doesn't link WebKitGTK 4.1: $libraries"
-sed -e "s/@VERSION@/0.0.0~${version#0.0.0-}/" -e "s/@ARCH@/$deb/" -e "s/@SIZE@/$(du -sk "$root/usr" | cut -f1)/" -e "s/@LIBRARIES@/$libraries/" \
+sed -e "s/@VERSION@/$deb_version/" -e "s/@PREVIEW@/$preview/" -e "s/@ARCH@/$deb/" -e "s/@SIZE@/$(du -sk "$root/usr" | cut -f1)/" -e "s/@LIBRARIES@/$libraries/" \
 	"$packaging/linux/control" >"$root/DEBIAN/control"
 dpkg-deb --root-owner-group --build "$root" "$out/$name.deb"
 
 app=$work/appimage
 install_files "$app"
 install -m 755 "$packaging/linux/AppRun" "$app/AppRun"
-cp "$packaging/linux/$id.desktop" "$app/$id.desktop"
+cp "$work/$id.desktop" "$app/$id.desktop"
 cp web/public/icons/icon-512.png "$app/$id.png"
 ln -s "$id.png" "$app/.DirIcon"
 download "https://github.com/AppImage/type2-runtime/releases/download/$runtime_version/runtime-$runtime" "$runtime_sha256" "$work/runtime"

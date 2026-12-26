@@ -66,7 +66,7 @@ func TestReleaseWorkflowSignsTheMacProgramOnAMacRunnerAndHandsItToTheAssetsJob(t
 	}
 	pinned := regexp.MustCompile(`@[0-9a-f]{40} #`)
 	for _, line := range strings.Split(wf, "\n") {
-		if strings.Contains(line, "uses:") && !pinned.MatchString(line) {
+		if strings.Contains(line, "uses:") && strings.TrimSpace(line) != "uses: ./.github/workflows/desktop-packages.yml" && !pinned.MatchString(line) {
 			t.Errorf("an action is not pinned to a commit: %s", line)
 		}
 	}

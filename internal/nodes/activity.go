@@ -27,6 +27,7 @@ type activityBoard struct {
 	app     bool
 	mu      sync.Mutex
 	sources map[string]activitySource
+	files   fileWork
 }
 
 func (b *activityBoard) set(name string, source activitySource) {

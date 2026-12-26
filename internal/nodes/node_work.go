@@ -49,7 +49,10 @@ func whyRefused(err error) nodeactivity.Refusal {
 	return nodeactivity.RefusesAccount
 }
 
-type workGuard struct{ check atomic.Pointer[workCheck] }
+type workGuard struct {
+	check atomic.Pointer[workCheck]
+	held  atomic.Bool
+}
 
 type workCheck struct {
 	identity func() error
@@ -61,7 +64,7 @@ type workCheck struct {
 }
 
 func WorkSwitch(state *NodeState) nodeactivity.Holding {
-	return nodeactivity.NewHolding(PauseSwitch(state), state.work.refuses).Because(state.work.why)
+	return nodeactivity.NewHolding(PauseSwitch(state), state.work.refuses).Because(state.work.why).OrWhile(state.work.held.Load)
 }
 
 func (g *workGuard) refuses() bool {

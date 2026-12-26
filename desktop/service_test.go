@@ -239,7 +239,7 @@ func TestLaunchAndTheTrayStartOnlyThroughThePanel(t *testing.T) {
 		}
 		code.Write(data)
 	}
-	for _, start := range []string{"go orShow(d.panel.begin, d.showPanel)", "go orShow(d.panel.Start, d.showPanel)"} {
+	for _, start := range []string{"go orShow(d.beginClient, d.showPanel)", "go orShow(d.panel.Start, d.showPanel)"} {
 		if strings.Count(code.String(), start) != 1 {
 			t.Errorf("%q is gone, so a refused start is not shown", start)
 		}

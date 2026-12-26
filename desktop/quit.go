@@ -34,14 +34,17 @@ type ending struct {
 	end      func()
 }
 
-func (q *ending) request() {
+func (q *ending) agreed() bool {
 	if !q.question.begin() {
-		return
+		return false
 	}
+	defer q.question.finish()
 	running := q.running()
-	agreed := atWork(running) == 0 || q.ask(running)
-	q.question.finish()
-	if agreed {
+	return atWork(running) == 0 || q.ask(running)
+}
+
+func (q *ending) request() {
+	if q.agreed() {
 		q.end()
 	}
 }
