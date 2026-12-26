@@ -41,13 +41,18 @@ func TestTheTrayTellsTheTruthBesideAService(t *testing.T) {
 	}
 }
 
-func TestTheTrayReadsTheServicesOwnLink(t *testing.T) {
-	panel, _ := servicePanel(t, "client", userService)
-	markPaired(t, panel)
+func markConnected(t *testing.T, panel *Panel) {
+	t.Helper()
 	status := fmt.Sprintf(`{"tunnel":"connected","written":%q}`, time.Now().UTC().Format(time.RFC3339))
 	if err := os.WriteFile(filepath.Join(panel.stateDir, "status.json"), []byte(status), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestTheTrayReadsTheServicesOwnLink(t *testing.T) {
+	panel, _ := servicePanel(t, "client", userService)
+	markPaired(t, panel)
+	markConnected(t, panel)
 	if panel.begin() == nil {
 		t.Fatal("a client was started beside the service")
 	}

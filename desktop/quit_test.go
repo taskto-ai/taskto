@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"taskto.ai/taskto/internal/nodeactivity"
 )
 
@@ -174,7 +176,7 @@ func TestStopFromTheTrayAsksBeforeItEndsWork(t *testing.T) {
 	stopped := func(client *localClient) bool { state, _ := client.snapshot(); return state == clientStopped }
 	for mode, asks := range map[string]bool{"working": true, "client": false} {
 		client := fakeClient(t, mode)
-		d := &desktop{client: client, panel: testPanel(t, client)}
+		d := &desktop{client: client, panel: testPanel(t, client), tray: newTray(wordsIn(english))}
 		asked, agree := 0, false
 		d.endings(func(end string) func(*nodeactivity.Report) bool {
 			return func(*nodeactivity.Report) bool {
@@ -185,18 +187,26 @@ func TestStopFromTheTrayAsksBeforeItEndsWork(t *testing.T) {
 				return agree
 			}
 		})
+		var clickStop func()
+		d.addStop(func(label string, click func()) *application.MenuItem {
+			if label != "Stop client" {
+				t.Errorf("the item says %q", label)
+			}
+			clickStop = click
+			return nil
+		})
 		if err := client.start(); err != nil {
 			t.Fatal(err)
 		}
 		if asks {
 			eventually(t, "the client told what it runs", func() bool { return client.doing() != nil })
-			d.stop.request()
+			clickStop()
 			if asked != 1 || stopped(client) {
 				t.Fatalf("asked %d times, stopped %v", asked, stopped(client))
 			}
 			agree = true
 		}
-		d.stop.request()
+		clickStop()
 		if !stopped(client) || (asked > 0) != asks {
 			t.Fatalf("%s: asked %d times, stopped %v", mode, asked, stopped(client))
 		}

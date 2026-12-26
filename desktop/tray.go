@@ -86,7 +86,9 @@ func (d *desktop) buildTray() {
 	menu.AddSeparator()
 	d.tray.start = menu.Add(w.say("start_client")).SetEnabled(look.canStart).OnClick(func(*application.Context) { go orShow(d.panel.Start, d.showPanel) })
 	d.tray.pause = menu.Add(look.pause).SetEnabled(look.canPause).OnClick(func(*application.Context) { go d.togglePause() })
-	d.tray.stop = menu.Add(w.say("stop_client")).SetEnabled(look.canStop).OnClick(func(*application.Context) { go d.stop.request() })
+	d.tray.stop = d.addStop(func(label string, click func()) *application.MenuItem {
+		return menu.Add(label).SetEnabled(look.canStop).OnClick(func(*application.Context) { go click() })
+	})
 	menu.AddSeparator()
 	menu.Add(w.say("quit")).OnClick(func(*application.Context) { go d.quit.request() })
 	d.tray.icon = d.app.SystemTray.New()
@@ -94,6 +96,10 @@ func (d *desktop) buildTray() {
 	setTrayIcon(d.tray.icon, look.state)
 	d.tray.icon.SetMenu(menu)
 	d.tray.icon.SetTooltip(look.tooltip)
+}
+
+func (d *desktop) addStop(add func(label string, click func()) *application.MenuItem) *application.MenuItem {
+	return add(d.tray.words.say("stop_client"), d.stop.request)
 }
 
 func (d *desktop) facts() trayFacts {

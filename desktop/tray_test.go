@@ -87,6 +87,24 @@ func TestTheTrayNeverCallsARefusalAPause(t *testing.T) {
 	}
 }
 
+func TestAClientThatRefusesWorkReachesTheTray(t *testing.T) {
+	client := fakeClient(t, "working")
+	d := &desktop{client: client, panel: testPanel(t, client)}
+	markPaired(t, d.panel)
+	if err := client.start(); err != nil {
+		t.Fatal(err)
+	}
+	markConnected(t, d.panel)
+	eventually(t, "the tray says that new work is refused", func() bool {
+		state, reason := d.facts().state()
+		return state == trayAttention && reason == "refuses_passwordless"
+	})
+	client.hear(strings.TrimSpace(string(nodeactivity.RefusesNothing.Line())))
+	if state, reason := d.facts().state(); state != trayPaused || reason != "" {
+		t.Errorf("after the check passed: %s %q", state, reason)
+	}
+}
+
 func TestBothLanguagesHaveEveryWord(t *testing.T) {
 	table, err := wordTable()
 	if err != nil {
