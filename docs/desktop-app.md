@@ -501,15 +501,13 @@ An earlier build on Linux also paired with a real taskto server from a `taskto:/
 launch's link to the running app and quit from the tray menu. It showed the server's pages in a toolkit window:
 without the gate, the attacking page changed the app's settings. That is why the window has its own process.
 
-**Not tested:** the real client under the app on macOS, the menu bar icon as macOS draws it, and
-outside links pressed with VoiceOver; pairing and a turn from the app on Windows and macOS; a real tray on GNOME or KDE; the
-system opening `taskto://` links, which needs a package; single sign-on, uploads, downloads, live updates,
-the microphone and notifications; Windows on ARM (it compiles).
+**Not tested:** outside links pressed with VoiceOver; single sign-on, uploads, downloads, live updates,
+the microphone and notifications; Windows on ARM (it compiles). What the prototype left open and the packages
+have shown since is [below](#what-the-preview-packages-showed).
 
 **The tray and Quit** were tried on Linux on a headless display, with a stand-in client: each state in a real tray,
-the question answered both ways, a signal while it was open, a desktop with no tray, and a tray that went away. On
-Windows and macOS only the tests ran, which on Windows answer the real question: the tray, a logout while the
-question is open, and on macOS the question, its shortcut and **Quit** in the Dock's menu are not tried there.
+the question answered both ways, a signal while it was open, a desktop with no tray, and a tray that went away.
+A logout while the question is open is not tried on Windows or macOS.
 
 **The panel** was tried in the app's own window on Linux, on a headless display, in English and Brazilian
 Portuguese, light and dark, with a stand-in for the client, the service and the pairing, and the real `taskto node`
@@ -519,6 +517,49 @@ a service, Quit and Stop with a turn and background jobs running, a move refused
 **Known gaps:** a paired computer has no way to unpair in the panel, which shows the command instead. On Linux the
 panel takes its language from the system's locale, which must be installed, and doesn't read `LANGUAGE`, as the tray does:
 the two can then differ.
+
+#### What the preview packages showed
+
+The packages of one preview build (`0.0.0-preview.12.g187b425c732c`), installed as a person would and driven from
+outside through the window, the tray and `taskto://` links, against a real taskto server and with a stand-in for the
+Claude Code CLI. **None of this ran on a person's own computer.** Linux is containers with a virtual X11 display:
+Debian 13 with KDE Plasma 6 and Ubuntu 24.04 with GNOME Shell. Windows (x64, a standard account) and macOS (26, Apple
+silicon) are GitHub's hosted runners, with packages built there from the same source.
+
+| Check | Linux, in containers | Windows, hosted runner | macOS, hosted runner |
+|---|---|---|---|
+| The package installs and the panel is painted | yes: `.deb` on both, AppImage on Ubuntu | yes | yes |
+| The system opens a `taskto://` link in the app | yes | yes | yes |
+| Pairing, with the same phrase on both sides | yes | yes | yes |
+| A turn; **Pause** refuses a new one and **Resume** takes it | yes | yes | yes |
+| Quit with a turn: the question, Cancel keeps all, agreeing ends the app, the client and the CLI | yes | yes | yes |
+| The button that Return presses in that question | Cancel | No | **Quit** |
+| The ended turn after the next start | **runs again** | doesn't, within 30 s | doesn't, within 30 s |
+| A background job outlives Quit and is seen again | yes | not tried | yes |
+| After a restart of the app: same pairing, online by itself | yes | yes | yes |
+| The window closed, and shown by a second start | yes | yes | yes |
+| **Open taskto.ai** shows the window | yes | **no: it stays hidden** | yes |
+| The window is still signed in after a restart | yes | yes, with `-window` started by hand | yes |
+| The icon's states, its menu, Pause and Quit from it | yes, on KDE and GNOME | not tried | yes |
+| Cmd+Q, and **Quit** in the Dock's menu, ask with work running | – | – | yes |
+| A logout with work running | not tried | not tried | a simulated logout event only: ends with no question, the job stays |
+
+Also on Linux: the server's **Your computers** followed what ran, paused and stopped; a move from the installed
+service kept the pairing, and was refused while a turn ran; pairing and sign-in outlived a restart of the container. In the
+Ubuntu container about half of the starts showed a blank window, and so did a plain WebKitGTK window with none of taskto's code; on a
+hosted Ubuntu 24.04 runner, with the same WebKitGTK, the panel was painted in 20 of 20 starts.
+
+**Faults found:**
+
+- On Windows the app starts the web window hidden, so **Open taskto.ai** shows nothing.
+- On Linux a turn that Quit ended runs again when the app next starts, though the question says that it ends.
+- On macOS Return in the Quit question ends the work; on the other two it keeps it.
+- On all three a computer that waits to be accepted shows as **Offline**, not as needing attention.
+
+**Not tried:** any of it on a person's own computer; the first start of an unsigned package past SmartScreen and
+Gatekeeper; the icon in the Windows notification area (the runner showed no icon of a second account, a stand-in's
+included); a background job on Windows; a real sign-out or restart of Windows, macOS or a Linux desktop with work running; a real CLI's sign-in;
+Wayland with the packages; AppArmor, which the containers don't enforce.
 
 `make desktop` builds the panel and the app into `bin/`, beside `bin/taskto` from `make build`. The app alone
 is built in `desktop/`, with a placeholder page when the panel isn't built. The `production` tag leaves out

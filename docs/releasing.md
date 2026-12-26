@@ -243,7 +243,7 @@ What stays on the computer is in:
 |---|---|---|
 | Linux | `~/.local/state/taskto/node` | `~/.config/taskto-desktop` |
 | Windows | `%LOCALAPPDATA%\taskto\node` | `%APPDATA%\taskto-desktop` |
-| macOS | `~/Library/Application Support/taskto/node` | `~/Library/Application Support/taskto-desktop`, `~/Library/WebKit/ai.taskto.desktop` |
+| macOS | `~/Library/Application Support/taskto/node` | `~/Library/Application Support/taskto-desktop`, `~/Library/WebKit/ai.taskto.desktop`, `~/Library/HTTPStorages/ai.taskto.desktop.binarycookies` (the window's sign-in) |
 
 ## The changelog
 
