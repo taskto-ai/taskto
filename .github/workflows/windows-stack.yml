@@ -69,7 +69,8 @@ jobs:
           go test -count=1 -v ./internal/privcheck -run '^TestWindows'
           go test -count=1 -v ./internal/win*/
           go test -count=1 -v ./internal/cliworker -run '^TestWindowsStream'
-          go test -count=1 -v ./internal/nodes -run '^Test(Windows(Gate|User|Keeper|Pause|NodeRefusesEveryKind)|TheSlowCheck)'
+          go test -count=1 -v ./internal/nodes -run '^TestWindows(Gate|User|Keeper)'
+          go test -count=1 -v ./internal/nodes -run '^Test(Windows(Pause|NodeRefusesEveryKind)|TheSlowCheck)'
           go test -count=1 -v ./internal/cliworker -run '^Test(ApprovalHook|WindowsPolicy|WindowsWithin|WindowsSocket)'
           go test -count=1 -v ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers|WindowsDispatches|ProtectedInstall|TheProtected|AProtected|APlainInstall|UserInstallFlag|AnUnreadablePresence|SuperviseTakes|PairGoesThrough|AnUnelevatedPair|ControlHandler)'
   terminal:
