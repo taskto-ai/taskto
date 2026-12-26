@@ -10790,6 +10790,32 @@ used. An account that is disabled or being deleted has no session, so it gets `4
 before it reaches this route. Each workspace that was added or removed records
 `node_workspaces_changed` in the same transaction; setting the same set again records nothing. `204`.
 
+### `GET /api/me/nodes/{node}/activity`
+
+What one of the caller's confirmed computers is doing now, asked of the computer for this request and
+stored nowhere. Settings → Computers reads it every 10 seconds while its tab is visible.
+
+```json
+{ "state": "reported", "report": {
+  "paused": false, "app": true, "version": "1.4.0", "running": [
+    { "kind": "turn", "name": "claude", "since": "2026-12-09T00:18:00Z" } ] } }
+```
+
+| `state` | Meaning |
+|---|---|
+| `reported` | the computer answered, and `report` is what it said |
+| `not_reported` | its version of taskto has no such route (it answered `404`) |
+| `offline` | it isn't connected; this is not an error |
+| `unanswered` | it is connected, but gave no valid answer within 5 seconds |
+
+`report` is `null` in every state but `reported`, so a computer that said nothing never reads as idle.
+`paused` can be changed only at the computer ([desktop-app.md](desktop-app.md#pause-and-running-work)).
+`app` says whether the desktop app runs the node, and `version` is the node's. `running` has at most 32
+items and is never `null`: `kind` is `turn`, `job`, `sign_in`, `terminal` or `browser`, `name` is the CLI,
+the kind of terminal or the browser (empty for a job), and `since` is `null` when the start isn't known.
+No prompt, title, command or path is in it. Another person's computer is `404 not_found`; the caller's
+own that is pending or serves no workspace is `404 node_not_found`.
+
 ### `GET /api/me/nodes/{node}/folders`
 
 The folders of one of the caller's confirmed computers, for the person's own Settings. The list is

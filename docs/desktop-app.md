@@ -360,11 +360,19 @@ at a private address is refused.
 
 ## Settings → Computers
 
-The server shows what the node reports: running, paused, the app's version, and the names of MCP
-servers and local services. The node answers on a **new route**: replies are decoded strictly, so a
-new field in an old one would break older servers. An older node answers `404` and shows as today.
-A paused computer already refuses work with a code of its own (`node_paused`), which the web app explains;
-Settings → Computers does not show the pause yet.
+*Built, except the names of MCP servers and local services, which come with slices 8 and 9.*
+
+The server shows what the node reports: whether it is paused, what it runs, whether the desktop app runs
+it, and its version. The node answers on a **route of its own**, `GET /activity/users/{user}`, behind the
+paired user and identity, however it was started: replies are decoded strictly, so a new field in an old
+one would break older servers. The running items have the closed shape of
+[running work](#pause-and-running-work).
+
+The server asks when the page does (`GET /api/me/nodes/{node}/activity`,
+[api.md](api.md#get-apimenodesnodeactivity)), waits 5 seconds at most, and keeps nothing. An older node
+answers `404` and shows as not reporting, never as idle. The page asks again every 10 seconds while its tab
+is visible, with one request at a time that it gives up after 8 seconds. Hiding the tab cancels the request
+and clears the report, so old work never shows as current. It says that a pause is changed only at the computer, and has no button for it.
 
 ## Slices
 
@@ -374,7 +382,7 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 |---|---|---|
 | 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
 | 2 | Node: pause and running work (*built*), checks before work, moving from the service (*built*), machine-readable pairing and checks (*built*), the Windows settings (*built*) | 1 |
-| 3 | App: tray and This computer (the tray, the pause button, the list of running work and the React panel are *built*), with the server's activity route, paused state and Settings → Computers | 2 |
+| 3 | App: tray and This computer (the tray, the pause button, the list of running work and the React panel are *built*), with the server's activity route, paused state and Settings → Computers (*built*) | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
 | 6 | Packages and signing | 4 |
@@ -502,6 +510,9 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A sign-in code is single use and bound | replayed, expired and with another verifier: each refused |
 | The app is told no content | `TestAReportHoldsKindsNamesAndTimesOnly`, `TestOtherOutputIsNotAReport` |
 | The app shows what runs now, and nothing once the client ended | `TestTheAppIsToldOnlyWhatChanged`, `TestANewSessionReplacesWhatTheOneBeforeItReported`, `TestWhatTheClientRunsIsShownWhileItRuns` |
+| Every node reports what it runs, to its own person only | `TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly`, `TestAnotherPersonNeverSeesWhatMyComputerRuns` |
+| An older, offline or silent computer never reads as idle | `TestAnOlderNodeIsNotReportedAndNeverIdle`, `TestAComputerThatIsNotConnectedIsNoError`, `TestAComputerThatHangsIsNotWaitedFor`, `computerActivity.test.tsx` |
+| The server takes only the closed shape from a node | `TestAReplyOutsideTheClosedShapeIsNeverShown` |
 | Pause refuses new work and ends none | `TestAPausedComputerStartsNoTurnAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoJobAndFinishesTheOneItRuns`, `TestAPausedComputerStartsNoSignIn`, `TestAPausedComputerOpensNoTerminalAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoBrowserAndKeepsTheOneThatIsOpen`, `TestAPausedComputerStartsNoFileWorkAndFinishesWhatBegan`, `TestAnUploadThatBeganBeforeThePauseOutlivesALostLink`, `TestAPausedComputerOpensNoHomeConnectionAndKeepsTheOneThatIsOpen` |
 | The node that is served reads the pause for each kind of work | `TestTheServedNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused`, `TestTheNodeTheCommandBuildsFollowsThePause`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
 | Settings that can't be read are paused | `TestSettingsThatCannotBeReadPauseTheComputer` |

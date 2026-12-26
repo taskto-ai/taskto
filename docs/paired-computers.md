@@ -411,6 +411,7 @@ route under `/api` reads it.
 | `POST /api/me/nodes/pairing` | the person's session | make a code |
 | `GET /api/me/nodes` | the person's session | their nodes (name, OS, version, online, last connection, workspaces, options, the versions of the CLIs found) |
 | `POST /api/me/nodes/{node}/confirm`, `PUT /api/me/nodes/{node}/workspaces`, `PATCH /api/me/nodes/{node}` | the person's session | confirm, choose workspaces (each must be one they are a member of; adding one asks for the password again), rename, options |
+| `GET /api/me/nodes/{node}/activity` | the person's session | whether the computer is paused, what it runs and whether the desktop app runs it ([api.md](api.md#get-apimenodesnodeactivity)) |
 | `DELETE /api/me/nodes/{node}` | the person's session | reject a pending node or remove one: ends the tunnel |
 | `POST /node/pair`, `POST /node/connect`, `GET /node/tunnel`, `POST /node/mcp`, `POST /node/mcp/approvals/{id}` | the node's credential, sent by the gate | pair; register a tunnel and reserve its connection (the one state change); join the connection that registration reserved (the upgrade, a `GET` that changes nothing the server keeps); the CLIs' tool calls; ask the state of an approval |
 

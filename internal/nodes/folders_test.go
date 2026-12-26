@@ -76,8 +76,14 @@ func joinFolderTunnel(t *testing.T, s *Service, d *sql.DB, user, node int64, sou
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/folders/", h)
+	return joinTunnel(t, s, d, user, node, mux)
+}
+
+func joinTunnel(t *testing.T, s *Service, d *sql.DB, user, node int64, handler http.Handler) *Reservation {
+	t.Helper()
+	identity := userIdentity(t, d, user)
 	gate, nodeSide := tcpPair(t)
-	go func() { _ = serveNodeLink(nodeSide, mux) }()
+	go func() { _ = serveNodeLink(nodeSide, handler) }()
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
 	transport := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) { return gate, nil }}

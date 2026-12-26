@@ -24,6 +24,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
+import { ComputerActivity } from './ComputerActivity'
 import { ComputerChecks } from './ComputerChecks'
 import { ComputerFolders } from './ComputerFolders'
 import { ComputerJobs } from './ComputerJobs'
@@ -256,7 +257,11 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
                       />
                     </>
                   }
-                />
+                >
+                  {node.confirmed && node.online && (
+                    <ComputerActivity node={node} user={user} onOffline={nodes.reload} />
+                  )}
+                </Row>
               )
             })}
           </Rows>

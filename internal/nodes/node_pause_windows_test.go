@@ -42,6 +42,9 @@ func TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused(t *testin
 	}
 	user := strconv.FormatInt(run.node.UserID, 10)
 	client := e.s.Client(run.node.UserID, run.node.NodeID)
+	if report, err := askActivity(t.Context(), client, run.node.UserID, activityWait); err != nil || !report.Paused || report.App || report.Version != NodeVersion || len(report.Running) != 0 {
+		t.Errorf("a paused, idle service reported %+v: %v", report, err)
+	}
 	for name, w := range map[string]struct{ path, body string }{
 		"a sign-in": {"/logins", `{"user":` + user + `,"cli":"claude","slot":""}`},
 		"a shell":   {"/terminals", `{"user":` + user + `,"kind":"shell","folder":"home","cols":80,"rows":24}`},
