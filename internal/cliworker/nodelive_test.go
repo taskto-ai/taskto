@@ -3,7 +3,6 @@
 package cliworker
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,13 +42,16 @@ func TestTheLiveTurnsAndSignInsAreReadFromTheRecordsTheWorkerKeeps(t *testing.T)
 		t.Fatal(err)
 	}
 	boot := bootID()
-	for path, line := range map[string]string{
-		w.nodeRecord("turn", "one"):            fmt.Sprintf("%s %d %s\n", boot, pid, start),
-		w.nodeRecord("login", "claude-main"):   fmt.Sprintf("%s %d %s\n", boot, pid, start),
-		w.nodeRecord("turn", "reused"):         fmt.Sprintf("%s %d %s0\n", boot, pid, start),
-		w.nodeRecord("turn", "beforeboot"):     fmt.Sprintf("another %d %s\n", pid, start),
-		filepath.Join(w.stateDir(), "x-1.pid"): fmt.Sprintf("%s %d %s\n", boot, pid, start),
-	} {
+	records := map[string]string{
+		w.nodeRecord("turn", "one"):            nodeRecordLine(boot, pid, start),
+		w.nodeRecord("login", "claude-main"):   nodeRecordLine(boot, pid, start),
+		w.nodeRecord("turn", "reused"):         nodeRecordLine(boot, pid, start+"0"),
+		filepath.Join(w.stateDir(), "x-1.pid"): nodeRecordLine(boot, pid, start),
+	}
+	if boot != "" {
+		records[w.nodeRecord("turn", "beforeboot")] = nodeRecordLine("another", pid, start)
+	}
+	for path, line := range records {
 		if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
 			t.Fatal(err)
 		}
