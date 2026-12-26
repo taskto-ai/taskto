@@ -5,7 +5,6 @@ package nodes
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/nodereport"
 	"taskto.ai/taskto/internal/nodes/update"
 )
 
@@ -56,20 +56,9 @@ type userDoctorResult struct {
 	note   string
 }
 
-type userDoctorStatus struct {
-	State   StatusState `json:"state"`
-	Tunnel  TunnelCode  `json:"tunnel,omitempty"`
-	Written string      `json:"written,omitempty"`
-}
-
-type userDoctorReport struct {
-	OK     bool                  `json:"ok"`
-	Checks []userDoctorCheckJSON `json:"checks"`
-	Status userDoctorStatus      `json:"status"`
-}
-
 const (
 	userDoctorInstall = "run taskto node install"
+	userDoctorAbsent  = "no service is installed: the taskto app runs the node, or " + userDoctorInstall
 	userDoctorPair    = "pair this computer with taskto node pair --server <url>"
 )
 
@@ -123,7 +112,24 @@ func (h userDoctorHost) checkCredential() error {
 
 var errUserDoctorNotPaired = fmt.Errorf("%w: not paired", errDoctorNotChecked)
 
+func (h userServiceHost) absent(steps []nodeStateStep, name string) bool {
+	dir, err := h.openSteps(steps, false)
+	if err != nil {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	defer func() { _ = dir.Close() }()
+	_, err = dir.Lstat(name)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+func (h userServiceHost) notInstalled() bool {
+	return h.absent(h.backend.programSteps(), userProgramName) && h.absent(h.backend.unitSteps(), h.backend.unitName())
+}
+
 func (h userDoctorHost) checkProgram() error {
+	if h.notInstalled() {
+		return errDoctorNotChecked
+	}
 	bin, err := h.openSteps(h.backend.programSteps(), false)
 	if err != nil {
 		return errUserDoctorProgram
@@ -264,11 +270,15 @@ func readUserStatus(dir *os.File, uid uint32, now time.Time) (GateStatus, Status
 }
 
 func (h userDoctorHost) checks(server string) []userDoctorCheck {
+	noService := "no service: run taskto node serve yourself, or " + userDoctorInstall
+	if h.notInstalled() {
+		noService = userDoctorAbsent
+	}
 	return []userDoctorCheck{
 		{id: "kind", what: "this is a user-mode install, with no protected install on this computer", fix: "remove the protected install with sudo taskto node uninstall, or use sudo taskto node doctor", run: func() error { return refuseProtectedInstall(h.marker) }},
 		{id: "privileges", what: "this account is not root and has no passwordless sudo or doas", fix: "the node refuses to start here: use an account without them", run: h.privileges},
-		{id: "program", what: "the installed program is yours and nobody else can write it", fix: userDoctorInstall, run: h.checkProgram},
-		{id: "service", what: "the service file is the one this version writes, with no drop-in, and the service is enabled and running", fix: userDoctorInstall + ", or see the service's log", hint: "no service: run taskto node serve yourself, or run taskto node install", run: h.checkService},
+		{id: "program", what: "the installed program is yours and nobody else can write it", fix: userDoctorInstall, hint: userDoctorAbsent, run: h.checkProgram},
+		{id: "service", what: "the service file is the one this version writes, with no drop-in, and the service is enabled and running", fix: userDoctorInstall + ", or see the service's log", hint: noService, run: h.checkService},
 		{id: "linger", what: "the node keeps running when you are signed out", fix: "", hint: "linger off: to keep it running when you are signed out, run sudo loginctl enable-linger", run: h.checkLinger},
 		{id: "state", what: "the state directory is yours and private", fix: userDoctorInstall, run: h.checkState},
 		{id: "credential", what: "the credential is a private file of yours", fix: userDoctorPair, hint: "not paired: " + userDoctorPair, run: h.checkCredential},
@@ -367,26 +377,24 @@ func (h userDoctorHost) results(server string) ([]userDoctorResult, bool) {
 	return results, failed
 }
 
-func (h userDoctorHost) status() userDoctorStatus {
-	found, state := h.tunnel()
-	if state != StatusCurrent && state != StatusStale {
-		return userDoctorStatus{State: state}
+func (h userDoctorHost) status() nodereport.Status { return tunnelReport(h.tunnel()) }
+
+func (r userDoctorResult) report() nodereport.Check {
+	check := nodereport.Check{Code: r.check.id, Result: r.status, What: r.check.what, Note: r.note}
+	if r.status == string(DoctorFailed) {
+		check.Note, check.Fix = "", r.note
 	}
-	return userDoctorStatus{State: state, Tunnel: found.Tunnel, Written: found.Written.UTC().Format(time.RFC3339)}
+	return check
 }
 
 func userDoctorOn(h userDoctorHost, server string, asJSON bool, out io.Writer) error {
 	results, failed := h.results(server)
 	if asJSON {
-		report := userDoctorReport{OK: !failed, Checks: make([]userDoctorCheckJSON, len(results)), Status: h.status()}
+		report := nodereport.Doctor{OK: !failed, Checks: make([]nodereport.Check, len(results)), Status: h.status()}
 		for i, result := range results {
-			report.Checks[i] = userDoctorCheckJSON{Code: result.check.id, Result: result.status}
+			report.Checks[i] = result.report()
 		}
-		data, err := json.Marshal(report)
-		if err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintf(out, "%s\n", data); err != nil {
+		if err := nodereport.Write(out, report); err != nil {
 			return err
 		}
 	} else {
@@ -457,9 +465,4 @@ func readConfigAt(statePath string) (NodeSettings, bool, error) {
 	}
 	defer func() { _ = root.Close() }()
 	return readNodeConfig(root)
-}
-
-type userDoctorCheckJSON struct {
-	Code   string `json:"code"`
-	Result string `json:"result"`
 }

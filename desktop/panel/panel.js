@@ -31,6 +31,20 @@ const NAME = {
   sign_in: 'signing in',
 }
 
+const PROBLEM = {
+  paired: 'This computer is paired. Unpair it before choosing another server',
+  offer_changed: 'This offer has changed. Open the link again',
+  phrase_missing:
+    "This computer is paired, but its phrase can't be shown. Compare the computer's name in Settings → Computers",
+  link_invalid: 'This is not a valid taskto link',
+  server_invalid: 'The address must be https, or http on this computer',
+  code_invalid: 'This is not a pairing code',
+  reply_invalid: "The client's answer could not be read. Update taskto",
+  client_failed: 'The client did not start or did not answer',
+  not_saved: 'The server address could not be saved',
+  window_failed: 'The taskto window did not open',
+}
+
 let offer = 0
 let paused = false
 let shown = ''
@@ -41,7 +55,8 @@ const act = (work) => async (event) => {
   try {
     await work()
   } catch (e) {
-    $('error').textContent = e.message ?? String(e)
+    const text = e.message ?? String(e)
+    $('error').textContent = PROBLEM[text] ?? text
     $('error').hidden = false
   }
   await refresh()
@@ -79,7 +94,7 @@ const refresh = async () => {
       : 'Not paired'
   $('client').textContent =
     `${view.paired ? 'Paired' : 'Not paired'}. The client ${view.client === 'failed' ? 'stopped with an error' : `is ${view.client}`}.`
-  $('problem').textContent = view.problem
+  $('problem').textContent = PROBLEM[view.problem] ?? view.problem
   $('problem').hidden = !view.problem
   $('start').disabled = running || !view.paired
   $('stop').disabled = !running
@@ -120,10 +135,10 @@ const folders = async () => {
 }
 
 const terminal = async () => {
-  $('terminal').checked = (await call('Terminal')).startsWith('on')
+  $('terminal').checked = (await call('Terminal')).on
 }
 
-const showPhrase = (phrase) => {
+const showPhrase = ({ phrase }) => {
   $('phrase').textContent = `Confirm this computer in Settings → Computers when it shows: ${phrase}`
   $('phrase').hidden = false
 }
@@ -155,7 +170,11 @@ $('terminal').onchange = act(async () => {
   }
 })
 $('check').onclick = act(async () => {
-  $('checks').replaceChildren(...(await call('Checks')).map((line) => row(line)))
+  $('checks').replaceChildren(
+    ...(await call('Checks')).checks.map((check) =>
+      row([check.status, check.what, check.note, check.fix].filter(Boolean).join(' · ')),
+    ),
+  )
 })
 
 await act(async () => {

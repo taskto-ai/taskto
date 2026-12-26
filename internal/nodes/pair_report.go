@@ -3,7 +3,6 @@ package nodes
 import (
 	"bytes"
 	"errors"
-	"fmt"
 )
 
 const pairOutcomeUnknownText = "pairing failed or its outcome is unknown: if Settings shows this computer waiting, remove it there and make a new code; if this computer says it is already paired, run taskto node uninstall first"
@@ -12,10 +11,10 @@ const pairBusyText = "another pairing is in progress, or another program is usin
 
 var ErrPairUnreachable = errors.New("the node supervisor could not be reached")
 
-func reportPair(status pairStatus, phrase string, out func(string)) error {
+func reportPair(status pairStatus, phrase string, paired func(phrase string)) error {
 	switch status {
 	case pairPaired:
-		out(fmt.Sprintf("Paired. Confirm the computer in Settings when it shows this phrase: %s", phrase))
+		paired(phrase)
 		return nil
 	case pairRefused:
 		return errors.New("the server refused the code: it may be used, expired or wrong")
@@ -29,7 +28,7 @@ func reportPair(status pairStatus, phrase string, out func(string)) error {
 	return errors.New(pairOutcomeUnknownText)
 }
 
-func PairThrough(send func(request []byte) ([]byte, error), server, code, name string, out func(string)) error {
+func PairThrough(send func(request []byte) ([]byte, error), server, code, name string, paired func(phrase string)) error {
 	body, err := encodePairRequest(pairRequest{Server: server, Code: code, Name: name})
 	if err != nil {
 		return err
@@ -50,5 +49,5 @@ func PairThrough(send func(request []byte) ([]byte, error), server, code, name s
 	if err != nil || reader.Len() != 0 {
 		return errors.New(pairOutcomeUnknownText)
 	}
-	return reportPair(status, phrase, out)
+	return reportPair(status, phrase, paired)
 }

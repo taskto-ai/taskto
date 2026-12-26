@@ -18,7 +18,13 @@ const nodeConfigLockWait = 5 * time.Second
 
 type nodeStateDir = *NodeState
 
-func nodeSettingAvailable(name string) bool { return name == "updates" }
+func nodeSettingAvailable(name string) bool {
+	switch name {
+	case "browser.chrome", "browser.allow_lan", "cli.tunnel_grace", "cli.keep_awake", "updates":
+		return true
+	}
+	return false
+}
 
 func nodeShellAvailable(name string) bool { return slices.Contains(shellterm.Shells, name) }
 
