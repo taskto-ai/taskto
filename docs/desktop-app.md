@@ -624,6 +624,9 @@ hosted Ubuntu 24.04 runner, with the same WebKitGTK, the panel was painted in 20
 - On macOS Return in the Quit question ends the work; on the other two it keeps it.
 - On all three a computer that waits to be accepted shows as **Offline**, not as needing attention.
 
+The hidden web window is *fixed since:* the app gives its children no console instead of asking Windows to hide their
+windows, and lets the window come to the front. The package's check opens the window from the panel and the tray.
+
 **Not tried:** any of it on a person's own computer; the first start of an unsigned package past SmartScreen and
 Gatekeeper; the icon in the Windows notification area (the runner showed no icon of a second account, a stand-in's
 included); a background job on Windows; a real sign-out or restart of Windows, macOS or a Linux desktop with work running; a real CLI's sign-in;
@@ -654,6 +657,7 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A webview that fails is explained and ends the window | `TestAWebviewThatFailsIsExplainedAndEndsTheWindow` (Windows) |
 | A node the app started has no updater of its own | `TestANodeTheAppStartedNeverUpdatesItself`, `TestOnlyTheFirstWordSaysTheAppStartedTheNode` |
 | The window is its own process, one per server | `TestTheTasktoWindowIsAProcessOfItsOwn` |
+| On Windows **Open taskto.ai** shows a painted window, a second press brings it to the front, and the node has no console | `desktop/packaging/check/windows-open.ps1`, on the installed package; `TestAChildHasNoConsoleAndItsWindowIsNotHidden` (Windows) |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
 | The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |
 | The app starts no client beside a service, and a refused start opens the panel | `TestTheAppStartsNoClientBesideAService`, `TestLaunchAndTheTrayStartOnlyThroughThePanel`, `TestARefusedStartOpensThePanel` |

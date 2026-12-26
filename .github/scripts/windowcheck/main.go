@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const page = `<!doctype html><title>check</title><script>fetch("/ran",{method:"POST"})</script>`
+const page = `<!doctype html><title>check</title><style>html{background:#00a040}</style><script>fetch("/ran",{method:"POST"})</script>`
 
 func main() {
 	app := flag.String("app", "", "the taskto-desktop program")
@@ -21,10 +21,13 @@ func main() {
 	panel := flag.Bool("panel", false, "check only that the app starts, that its built panel shows this computer, and that it stays up")
 	refused := flag.Bool("refused", false, "the window must not open")
 	during := flag.String("during", "", "a program to run while the window is open")
+	serve := flag.Bool("serve", false, "only serve the page, and print its address")
 	stays := flag.Duration("stays", 8*time.Second, "how long the program must stay up")
 	flag.Parse()
 	var err error
 	switch {
+	case *serve:
+		err = servePage()
 	case *version != "":
 		err = checkVersion(*app, *version)
 	case *panel:
@@ -36,6 +39,19 @@ func main() {
 		fmt.Fprintln(os.Stderr, "windowcheck:", err)
 		os.Exit(1)
 	}
+}
+
+func servePage() error {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	fmt.Println("http://" + listener.Addr().String())
+	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, page)
+	})}
+	return server.Serve(listener)
 }
 
 func checkVersion(app, want string) error {

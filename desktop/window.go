@@ -36,6 +36,7 @@ func (w *tasktoWindow) open(server string) error {
 		return errUpdating
 	}
 	if w.child != nil && !w.child.ended() && w.server == server {
+		letComeForward(w.child.cmd.Process.Pid)
 		if _, err := io.WriteString(w.child.stdin, windowShow+"\n"); err == nil {
 			return nil
 		}
