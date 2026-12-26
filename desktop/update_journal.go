@@ -1,0 +1,176 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	"taskto.ai/taskto/internal/nodes/update"
+)
+
+type updatePhase string
+
+const (
+	phasePrepared   updatePhase = "prepared"
+	phaseReplacing  updatePhase = "replacing"
+	phaseReplaced   updatePhase = "replaced"
+	phaseRolledBack updatePhase = "rolled_back"
+	phaseStuck      updatePhase = "stuck"
+)
+
+type journal struct {
+	ID        string         `json:"id"`
+	Phase     updatePhase    `json:"phase"`
+	Kind      update.AppKind `json:"kind"`
+	Target    string         `json:"target"`
+	From      string         `json:"from"`
+	To        string         `json:"to"`
+	SHA256    string         `json:"sha256"`
+	ClientRan bool           `json:"client_ran"`
+	Hidden    bool           `json:"hidden"`
+	Window    bool           `json:"window"`
+	Starts    int            `json:"starts"`
+	Reason    updateReason   `json:"reason"`
+}
+
+type refusedUpdate struct {
+	Version string       `json:"version"`
+	Reason  updateReason `json:"reason"`
+}
+
+type updateFolder string
+
+func updatesIn(data string) updateFolder {
+	if runtime.GOOS == "windows" {
+		if local, err := os.UserCacheDir(); err == nil {
+			return updateFolder(filepath.Join(local, "taskto-desktop", "updates"))
+		}
+	}
+	return updateFolder(filepath.Join(data, "updates"))
+}
+
+func (f updateFolder) path(name string) string { return filepath.Join(string(f), name) }
+
+func (f updateFolder) lock() string     { return f.path("lock") }
+func (f updateFolder) healthy() string  { return f.path("healthy") }
+func (f updateFolder) previous() string { return f.path("previous") }
+
+func (f updateFolder) helper() string {
+	if runtime.GOOS == "windows" {
+		return f.path("helper.exe")
+	}
+	return f.path("helper")
+}
+
+func packageName(kind update.AppKind) string {
+	switch kind {
+	case update.AppSetup:
+		return "package.exe"
+	case update.AppDmg:
+		return "package.dmg"
+	}
+	return "package.AppImage"
+}
+
+func (f updateFolder) pack(kind update.AppKind) string { return f.path(packageName(kind)) }
+
+func newUpdateID() string { return rand.Text() }
+
+func (f updateFolder) load() (journal, bool) {
+	var j journal
+	data, err := os.ReadFile(f.path("journal.json"))
+	if err != nil || json.Unmarshal(data, &j) != nil || j.ID == "" {
+		return journal{}, false
+	}
+	return j, true
+}
+
+func (f updateFolder) save(j journal) error { return f.write("journal.json", j) }
+
+func (f updateFolder) write(name string, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return replaceFile(f.path(name), data)
+}
+
+func replaceFile(path string, data []byte) error {
+	temp := path + ".new"
+	file, err := os.OpenFile(temp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	err = errors.Join(err, file.Sync(), file.Close())
+	if err == nil {
+		err = os.Rename(temp, path)
+	}
+	if err != nil {
+		_ = os.Remove(temp)
+	}
+	return err
+}
+
+func (f updateFolder) markHealthy(id string) error { return replaceFile(f.healthy(), []byte(id)) }
+
+func (f updateFolder) isHealthy(id string) bool {
+	data, err := os.ReadFile(f.healthy())
+	return err == nil && string(data) == id
+}
+
+func (f updateFolder) refused() refusedUpdate {
+	var r refusedUpdate
+	if data, err := os.ReadFile(f.path("refused.json")); err == nil {
+		_ = json.Unmarshal(data, &r)
+	}
+	return r
+}
+
+func (f updateFolder) refuse(version string, reason updateReason) error {
+	return f.write("refused.json", refusedUpdate{version, reason})
+}
+
+func (f updateFolder) forget() { _ = os.Remove(f.path("refused.json")) }
+
+func (f updateFolder) end() { _ = os.Remove(f.path("journal.json")) }
+
+func (f updateFolder) clear() {
+	f.end()
+	for _, name := range []string{"healthy", "previous", filepath.Base(f.helper()), packageName(update.AppImage), packageName(update.AppSetup), packageName(update.AppDmg)} {
+		_ = os.RemoveAll(f.path(name))
+	}
+}
+
+func copyFile(from, to string, mode os.FileMode) error {
+	source, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+	if err := os.Remove(to); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	target, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(target, source)
+	return errors.Join(err, target.Chmod(mode), target.Sync(), target.Close())
+}
+
+func putInPlace(from, target string, mode os.FileMode) error {
+	temp := filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".taskto-new")
+	err := copyFile(from, temp, mode)
+	if err == nil {
+		err = os.Rename(temp, target)
+	}
+	if err != nil {
+		_ = os.Remove(temp)
+	}
+	return err
+}

@@ -29,8 +29,12 @@ type Panel struct {
 	openTaskto func(server string) error
 	quit       func()
 	hasTray    func() bool
+	updates    *updater
+	openPage   func(address string) error
 
 	starting sync.Mutex
+
+	saving sync.Mutex
 
 	mu      sync.Mutex
 	pending *pairLink
@@ -53,6 +57,7 @@ type Overview struct {
 
 	Activity *nodeactivity.Report `json:"activity"`
 	Refuses  nodeactivity.Refusal `json:"refuses"`
+	Update   Update               `json:"update"`
 }
 
 type Folder = nodereport.Folder
@@ -84,7 +89,7 @@ type Check struct {
 
 func (p *Panel) Overview() Overview {
 	state, log := p.client.snapshot()
-	view := Overview{Server: p.settings.load().Server, Paired: paired(p.stateDir), Client: state, Log: log, Activity: p.client.doing(), Refuses: p.client.refuses()}
+	view := Overview{Server: p.settings.load().Server, Paired: paired(p.stateDir), Client: state, Log: log, Activity: p.client.doing(), Refuses: p.client.refuses(), Update: p.updates.look()}
 	status := readTunnel(p.stateDir, time.Now())
 	if view.Paired && status.Server != "" {
 		view.Server = status.Server
@@ -124,11 +129,23 @@ func (p *Panel) SetServer(address string) error {
 	if err != nil {
 		return err
 	}
-	if p.settings.save(settings{Server: server}) != nil {
+	if p.keepServer(server) != nil {
 		return errNotSaved
 	}
 	p.setUnsaved("")
 	return nil
+}
+
+func (p *Panel) keepServer(server string) error {
+	return p.changeSettings(func(s *settings) { s.Server = server })
+}
+
+func (p *Panel) changeSettings(change func(*settings)) error {
+	p.saving.Lock()
+	defer p.saving.Unlock()
+	now := p.settings.load()
+	change(&now)
+	return p.settings.save(now)
 }
 
 func (p *Panel) setUnsaved(server string) {
@@ -203,7 +220,7 @@ func (p *Panel) Pair(address, code string) (Pairing, error) {
 	}
 	reply, unread := nodereport.Read[nodereport.Pairing](out)
 	unsaved := ""
-	if p.settings.save(settings{Server: server}) != nil {
+	if p.keepServer(server) != nil {
 		unsaved = server
 	}
 	p.setUnsaved(unsaved)

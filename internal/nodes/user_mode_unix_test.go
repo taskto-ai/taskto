@@ -52,6 +52,12 @@ func newUserHome(t *testing.T) (*NodeState, string) {
 	return state, home
 }
 
+func scratchNodeState(t *testing.T) *NodeState {
+	t.Helper()
+	state, _ := newUserHome(t)
+	return state
+}
+
 func testUserHost(t *testing.T, state *NodeState, home string) (userHost, *reports) {
 	t.Helper()
 	seen := &reports{}

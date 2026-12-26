@@ -19,14 +19,14 @@ ManifestDPIAware true
 !define WEBVIEW "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define WEBVIEW_PAGE "https://developer.microsoft.com/microsoft-edge/webview2/"
 
-Name "taskto (preview)"
+Name "taskto${PREVIEW}"
 OutFile "${OUTPUT}"
 BrandingText "taskto ${VERSION}"
-VIProductVersion "0.0.0.${RUN}"
-VIAddVersionKey ProductName "taskto (preview)"
+VIProductVersion "${NUMBERS}"
+VIAddVersionKey ProductName "taskto${PREVIEW}"
 VIAddVersionKey ProductVersion "${VERSION}"
-VIAddVersionKey FileVersion "0.0.0.${RUN}"
-VIAddVersionKey FileDescription "taskto (preview) installer"
+VIAddVersionKey FileVersion "${NUMBERS}"
+VIAddVersionKey FileDescription "taskto${PREVIEW} installer"
 VIAddVersionKey CompanyName "taskto"
 VIAddVersionKey LegalCopyright "MIT"
 
@@ -43,8 +43,8 @@ VIAddVersionKey LegalCopyright "MIT"
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "PortugueseBR"
 
-LangString Welcome ${LANG_ENGLISH} "This installs a preview of taskto for your account only. It needs no administrator rights.$\r$\n$\r$\nVersion ${VERSION}"
-LangString Welcome ${LANG_PORTUGUESEBR} "Isto instala uma prévia do taskto somente para a sua conta. Não precisa de direitos de administrador.$\r$\n$\r$\nVersão ${VERSION}"
+LangString Welcome ${LANG_ENGLISH} "This installs taskto${PREVIEW} for your account only. It needs no administrator rights.$\r$\n$\r$\nVersion ${VERSION}"
+LangString Welcome ${LANG_PORTUGUESEBR} "Isto instala o taskto${PREVIEW} somente para a sua conta. Não precisa de direitos de administrador.$\r$\n$\r$\nVersão ${VERSION}"
 LangString Kept ${LANG_ENGLISH} "This removes taskto from your account. This computer's pairing, its settings and your sign-in are kept."
 LangString Kept ${LANG_PORTUGUESEBR} "Isto remove o taskto da sua conta. O pareamento deste computador, as configurações e o seu login são mantidos."
 LangString Busy ${LANG_ENGLISH} "taskto is running, or a background job it started is. Closing its window only hides it: choose Quit in the menu of its icon beside the clock. Wait for its background jobs to end, or stop them in taskto before you quit. Then try again."
@@ -131,7 +131,7 @@ Section
 	WriteRegStr HKCU "${SCHEME}\DefaultIcon" "" '"$INSTDIR\taskto-desktop.exe",0'
 	WriteRegStr HKCU "${SCHEME}\shell\open\command" "" '"$INSTDIR\taskto-desktop.exe" -- "%1"'
 
-	WriteRegStr HKCU "${UNINSTALL}" DisplayName "taskto (preview)"
+	WriteRegStr HKCU "${UNINSTALL}" DisplayName "taskto${PREVIEW}"
 	WriteRegStr HKCU "${UNINSTALL}" DisplayVersion "${VERSION}"
 	WriteRegStr HKCU "${UNINSTALL}" DisplayIcon '"$INSTDIR\taskto-desktop.exe",0'
 	WriteRegStr HKCU "${UNINSTALL}" Publisher "taskto"

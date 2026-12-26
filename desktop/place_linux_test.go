@@ -1,0 +1,106 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/nodes/update"
+)
+
+func variables(set map[string]string) func(string) string {
+	return func(name string) string { return set[name] }
+}
+
+func TestWhichLinuxPackageRuns(t *testing.T) {
+	dir := t.TempDir()
+	image := filepath.Join(dir, "taskto.AppImage")
+	if err := os.WriteFile(image, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(image, link); err != nil {
+		t.Fatal(err)
+	}
+	mounted := map[string]string{"APPIMAGE": link, "APPDIR": "/tmp/.mount_x"}
+	inside := "/tmp/.mount_x/usr/lib/taskto-desktop/taskto-desktop"
+	if at := findPlace(inside, variables(mounted)); at != (place{kind: update.AppImage, target: image}) {
+		t.Errorf("%+v", at)
+	}
+	if at := findPlace("/home/a/go/bin/taskto-desktop", variables(mounted)); at.kind != "" {
+		t.Errorf("a program outside the image would replace it: %+v", at)
+	}
+	if at := findPlace(inside, variables(nil)); at.kind != "" {
+		t.Errorf("%+v", at)
+	}
+	if at := findPlace(debPrograms+"/taskto-desktop", variables(mounted)); at.kind != update.AppDeb {
+		t.Errorf("%+v", at)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(dir, 0o700) }()
+	if at := findPlace(inside, variables(mounted)); at.problem != reasonNotWritable {
+		t.Errorf("%+v", at)
+	}
+}
+
+func hashOf(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), err
+}
+
+func script(t *testing.T, path, version, does string) {
+	t.Helper()
+	text := "#!/bin/sh\n[ \"${1:-}\" != --version ] || { echo " + version + "; exit 0; }\n" + does + "\n"
+	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnAppImageIsReplacedAndABrokenOneIsTakenBack(t *testing.T) {
+	for name, c := range map[string]struct {
+		does string
+		left string
+	}{
+		"healthy": {"[ -z \"${APPIMAGE:-}\" ] && printf one >\"$TASKTO_TEST_HEALTHY\"; exec sleep 5", "v1.1.0"},
+		"broken":  {"exit 3", "v1.0.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("APPIMAGE", "/old")
+			folder := updateFolder(t.TempDir())
+			t.Setenv("TASKTO_TEST_HEALTHY", folder.healthy())
+			target := filepath.Join(t.TempDir(), "taskto.AppImage")
+			script(t, target, "v1.0.0", "exit 0")
+			script(t, folder.pack(update.AppImage), "v1.1.0", c.does)
+			sum, err := hashOf(folder.pack(update.AppImage))
+			if err != nil {
+				t.Fatal(err)
+			}
+			j := journal{ID: "one", Phase: phasePrepared, Kind: update.AppImage, Target: target, From: "v1.0.0", To: "v1.1.0", SHA256: sum}
+			if err := prepareUpdate(t.Context(), j, folder); err != nil {
+				t.Fatal(err)
+			}
+			wrong := j
+			wrong.To = "v9.9.9"
+			if prepareUpdate(t.Context(), wrong, folder) == nil {
+				t.Fatal("a package of another version was accepted")
+			}
+			if err := folder.save(j); err != nil {
+				t.Fatal(err)
+			}
+			h := helper{folder: folder, platform: systemPlatform{}, within: 10 * time.Second, output: io.Discard}
+			if err := h.install(j); err != nil {
+				t.Fatal(err)
+			}
+			if err := saysVersion(t.Context(), target, c.left); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

@@ -41,33 +41,40 @@ func TestDesktopPreviewWorkflowOnlyReadsAndPublishesNothing(t *testing.T) {
 func TestAPullRequestsDesktopBuildIsNeverOfferedAsThePreview(t *testing.T) {
 	t.Parallel()
 	text := readRepoFile(t, desktopPackages)
-	const (
-		upload  = "uses: actions/upload-artifact@"
-		preview = "name: taskto-desktop-preview\n"
-	)
+	const upload = "uses: actions/upload-artifact@"
+	only := map[string]string{
+		"name: taskto-desktop-preview\n": "github.event_name == 'workflow_dispatch' && inputs.version == ''",
+		"name: taskto-desktop-release\n": "github.event_name == 'workflow_dispatch' && inputs.version != ''",
+	}
 	if !strings.Contains(text, "HANDED: ${{ github.event_name == 'workflow_dispatch' && 'handed' || 'unreviewed-pull-request-build' }}\n") {
 		t.Error("a pull request's artifacts aren't named as unreviewed")
 	}
 	steps := strings.Split(text, "\n      - ")
-	previews := 0
+	offered := map[string]int{}
 	for _, step := range steps {
 		step += "\n"
 		if !strings.Contains(step, upload) {
 			continue
 		}
-		if strings.Contains(step, preview) {
-			previews++
-			if !strings.Contains(step, "\n        if: github.event_name == 'workflow_dispatch'\n") {
-				t.Errorf("the preview is uploaded for a pull request too:\n%s", step)
+		kept := false
+		for name, when := range only {
+			if strings.Contains(step, name) {
+				kept = true
+				offered[name]++
+				if !strings.Contains(step, "\n        if: "+when+"\n") {
+					t.Errorf("packages are kept for a pull request, or for the wrong run:\n%s", step)
+				}
 			}
+		}
+		if kept {
 			continue
 		}
 		if !strings.Contains(step, "name: ${{ env.HANDED }}-") || !strings.Contains(step, "retention-days: 1\n") {
 			t.Errorf("an artifact between jobs lacks its name or its one day:\n%s", step)
 		}
 	}
-	if previews != 1 {
-		t.Errorf("%d steps upload the preview, want 1", previews)
+	if len(offered) != 2 || offered["name: taskto-desktop-preview\n"] != 1 || offered["name: taskto-desktop-release\n"] != 1 {
+		t.Errorf("the packages are kept by %v", offered)
 	}
 	if checkouts := strings.Count(text, "uses: actions/checkout@"); checkouts == 0 || strings.Count(text, "ref: ${{ github.event.pull_request.head.sha || github.sha }}\n") != checkouts {
 		t.Error("a job checks out another commit than the one its version names")
@@ -250,6 +257,64 @@ func TestDesktopPackagesNeverRemoveWhatThePersonHas(t *testing.T) {
 	for _, script := range []string{"postinst", "prerm"} {
 		if regexp.MustCompile(`\brm\b|/home|\$HOME`).MatchString(readRepoFile(t, "desktop/packaging/linux/"+script)) {
 			t.Errorf("the .deb's %s removes files", script)
+		}
+	}
+}
+
+func TestAPackageNeverTakesUpdatesFromTheTestSource(t *testing.T) {
+	t.Parallel()
+	mark := regexp.MustCompile(`(?m)^const updateTestMark = "(.+)"$`).FindStringSubmatch(readRepoFile(t, "desktop/update_source_check.go"))
+	common := readRepoFile(t, "desktop/packaging/common.sh")
+	if mark == nil || !strings.Contains(common, `update_mark="`+mark[1]+`"`) || !strings.Contains(common, `if grep -qaF "$update_mark" "$1"; then`) {
+		t.Error("common.sh doesn't look for the test source's mark in what it built")
+	}
+	if !strings.HasPrefix(readRepoFile(t, "desktop/update_source_check.go"), "//go:build updatetest\n") {
+		t.Error("the test source is in every build")
+	}
+	shipped := readRepoFile(t, "desktop/update_source.go")
+	if !strings.HasPrefix(shipped, "//go:build !updatetest\n") || !strings.Contains(shipped, "func updateSource(string) (update.Source, error) { return update.NewSource() }\n") {
+		t.Error("a shipped app takes its updates from somewhere else than the pinned release source")
+	}
+	files, err := filepath.Glob("../../desktop/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	for _, file := range files {
+		if name := filepath.Base(file); name != "update_source_check.go" && !strings.HasSuffix(name, "_test.go") {
+			if text := readRepoFile(t, "desktop/"+name); strings.Contains(text, "update.Source{") || strings.Contains(text, "update-test.json") {
+				t.Errorf("%s makes a release source of its own", name)
+			}
+		}
+	}
+	workflow := readRepoFile(t, desktopPackages)
+	for _, step := range strings.Split(workflow, "\n      - ") {
+		if strings.Contains(step, "UPDATE_TEST=") && !strings.Contains(step, "\n        if: inputs.version == ''\n") {
+			t.Errorf("a release builds the updater's test versions:\n%s", step)
+		}
+	}
+	if strings.Count(workflow, "UPDATE_TEST=") != 3 {
+		t.Error("the update isn't checked on each system")
+	}
+}
+
+func TestTheVersionsAPackageMayHave(t *testing.T) {
+	needTools(t, "bash", "git")
+	run := func(release, number string) (string, error) {
+		cmd := exec.Command("bash", "desktop/packaging/version.sh", number)
+		cmd.Dir = "../.."
+		cmd.Env = append(os.Environ(), "RELEASE_VERSION="+release)
+		out, err := cmd.Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	if version, err := run("v1.2.3", "7"); err != nil || version != "v1.2.3" {
+		t.Errorf("a release: %q %v", version, err)
+	}
+	if version, err := run("", "7"); err != nil || !regexp.MustCompile(`^0\.0\.0-preview\.7\.g[0-9a-f]{12}$`).MatchString(version) {
+		t.Errorf("a preview: %q %v", version, err)
+	}
+	for _, bad := range []string{"1.2.3", "v1.2", "v01.2.3", "v1.2.3-rc1", "v1.2.70000000", "v1.2.3; true"} {
+		if version, err := run(bad, "7"); err == nil {
+			t.Errorf("%q became %q", bad, version)
 		}
 	}
 }

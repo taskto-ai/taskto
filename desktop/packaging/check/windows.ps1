@@ -9,6 +9,7 @@ param(
   [Parameter(Mandatory)][string]$Version,
   [Parameter(Mandatory)][string]$Installer,
   [Parameter(Mandatory)][string]$WindowCheck,
+  [string]$UpdateTest = '',
   [string]$Phase = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -25,6 +26,7 @@ if (-not $Phase) {
   Copy-Item $Installer (Join-Path $shared 'setup.exe')
   Copy-Item $WindowCheck (Join-Path $shared 'windowcheck.exe')
   Copy-Item $PSCommandPath (Join-Path $shared 'check.ps1')
+  if ($UpdateTest) { Copy-Item -Recurse $UpdateTest (Join-Path $shared 'update-test') }
   icacls $shared /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
   $word = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 20)
   $secret = ConvertTo-SecureString $word -AsPlainText -Force
@@ -72,11 +74,11 @@ public static class Person {
 }
 '@
 
-  function Invoke-AsPerson([string]$name) {
+  function Invoke-AsPerson([string]$name, [int]$milliseconds = 240000) {
     $log = Join-Path $shared "$name.log"
     $run = "& '$shared\check.ps1' -Version '$Version' -Installer '$shared\setup.exe' -WindowCheck '$shared\windowcheck.exe' -Phase $name *> '$log'; exit `$LASTEXITCODE"
     $p = [Person]::Start($account, $word, (Get-Process -Id $PID).Path, "-NoProfile -ExecutionPolicy Bypass -Command `"$run`"", $shared)
-    $ended = $p.WaitForExit(240000)
+    $ended = $p.WaitForExit($milliseconds)
     if (Test-Path $log) { Get-Content $log | Write-Host }
     if (-not $ended) { taskkill /T /F /PID $p.Id; throw "$name did not end" }
     if ($p.ExitCode -ne 0) { throw "$name failed with $($p.ExitCode)" }
@@ -97,6 +99,7 @@ public static class Person {
   try { Invoke-AsPerson nowebview } finally {
     foreach ($root in $kept) { Rename-Item "$clients\$root\$webview-away" $webview }
   }
+  if ($UpdateTest) { Invoke-AsPerson update 600000 }
   Invoke-AsPerson uninstall
   Write-Host '== all checks passed'
   exit 0
@@ -204,6 +207,20 @@ switch ($Phase) {
     Start-Sleep 1
     Assert ((Get-Content $said -Raw) -like '*WebView2 Runtime*Install it from https://developer.microsoft.com/*') "the app said: $(Get-Content $said -Raw)"
     Assert ((Install) -eq 0) 'the installer needs WebView2'
+  }
+  update {
+    Step 'a real install updates itself, and goes back from a broken version'
+    $test = Join-Path (Split-Path $Installer) 'update-test'
+    $Installer = Join-Path $test 'taskto-desktop_v0.0.1_windows_x64_setup.exe'
+    Assert ((Install) -eq 0) 'the version to update from does not install'
+    & (Join-Path $test 'updatecheck.exe') -kind setup -packages $test -app $program -target $app -node-program (Join-Path $app 'taskto.exe') `
+      -data (Join-Path $env:APPDATA 'taskto-desktop') -updates (Join-Path $env:LOCALAPPDATA 'taskto-desktop\updates') -node (Join-Path $env:LOCALAPPDATA 'taskto\node')
+    Assert ($LASTEXITCODE -eq 0) 'the update failed'
+    Assert ((Get-ItemProperty $entry).DisplayVersion -eq 'v0.0.2') "Installed apps shows $((Get-ItemProperty $entry).DisplayVersion)"
+    $once = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -ErrorAction SilentlyContinue
+    Assert (-not $once.'taskto-desktop-update') 'the update still waits for the next sign-in'
+    Stop-App
+    Assert-Kept 'the update'
   }
   uninstall {
     Step 'uninstall'

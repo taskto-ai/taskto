@@ -40,6 +40,8 @@ type localClient struct {
 	child    *child
 	activity *nodeactivity.Report
 	refusal  nodeactivity.Refusal
+	holds    int
+	answer   chan nodeactivity.HoldReply
 }
 
 func newLocalClient(program string, changed func()) *localClient {
@@ -92,6 +94,10 @@ func (c *localClient) lastFault() string {
 }
 
 func (c *localClient) hear(line string) {
+	if reply, found := nodeactivity.ParseHoldReply(line); found {
+		c.answered(reply)
+		return
+	}
 	if refusal, found := nodeactivity.ParseRefusal(line); found {
 		c.mu.Lock()
 		c.refusal = refusal

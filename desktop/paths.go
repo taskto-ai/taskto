@@ -59,7 +59,8 @@ func paired(dir string) bool {
 }
 
 type settings struct {
-	Server string `json:"server"`
+	Server        string `json:"server"`
+	ManualUpdates bool   `json:"manual_updates,omitempty"`
 }
 
 type settingsFile struct{ path string }
@@ -71,7 +72,7 @@ func (f settingsFile) load() settings {
 		return settings{}
 	}
 	if s.Server, err = serverOrigin(s.Server); err != nil {
-		return settings{}
+		s.Server = ""
 	}
 	return s
 }

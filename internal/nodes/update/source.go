@@ -26,6 +26,8 @@ const (
 
 var DefaultRedirectHosts = []string{"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 
+var errNotThere = errors.New("not found")
+
 var pinned = []string{"Yue8IvXoN7LpmCXl9/NG7eDQpgmiZuRP1bIZ0cZJS9U=", "HcecZr9+UMveGOuhE5vDR/3IyoXf+a/y7RNb5TCtmJA="}
 
 func PinnedKeys() []ed25519.PublicKey {
@@ -132,6 +134,9 @@ func (s Source) open(ctx context.Context, address string) (*http.Response, error
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, fail(CodeUnreachable, errNotThere, "the release answered %d", resp.StatusCode)
+		}
 		return nil, fail(CodeUnreachable, nil, "the release answered %d", resp.StatusCode)
 	}
 	return resp, nil

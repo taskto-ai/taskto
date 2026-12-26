@@ -36,6 +36,8 @@ const (
 	CodeRedirect         Code = "update_redirect"
 	CodeArchiveInvalid   Code = "update_archive_invalid"
 	CodeNotStaged        Code = "update_not_staged"
+	CodeNoPackages       Code = "update_no_packages"
+	CodeProduct          Code = "update_other_product"
 )
 
 const (
@@ -198,6 +200,21 @@ func decodeStrict(raw []byte, into any) error {
 	return nil
 }
 
+func checkTimes(publishedAt, expiresAt string, now time.Time) error {
+	published, err := time.Parse(timeLayout, publishedAt)
+	if err != nil {
+		return fail(CodeManifestInvalid, nil, "published_at is not a time")
+	}
+	expires, err := time.Parse(timeLayout, expiresAt)
+	if err != nil || !expires.After(published) {
+		return fail(CodeManifestInvalid, nil, "expires_at is not a time after published_at")
+	}
+	if !now.Before(expires) {
+		return fail(CodeExpired, nil, "the manifest expired")
+	}
+	return nil
+}
+
 func ParseManifest(raw []byte, now time.Time) (Manifest, error) {
 	var m Manifest
 	if err := decodeStrict(raw, &m); err != nil {
@@ -212,16 +229,8 @@ func ParseManifest(raw []byte, now time.Time) (Manifest, error) {
 	if m.Protocol != Protocol {
 		return Manifest{}, fail(CodeProtocol, nil, "the release speaks protocol %d, this program protocol %d", m.Protocol, Protocol)
 	}
-	published, err := time.Parse(timeLayout, m.PublishedAt)
-	if err != nil {
-		return invalid("published_at is not a time")
-	}
-	expires, err := time.Parse(timeLayout, m.ExpiresAt)
-	if err != nil || !expires.After(published) {
-		return invalid("expires_at is not a time after published_at")
-	}
-	if !now.Before(expires) {
-		return Manifest{}, fail(CodeExpired, nil, "the manifest expired")
+	if err := checkTimes(m.PublishedAt, m.ExpiresAt, now); err != nil {
+		return Manifest{}, err
 	}
 	if len(m.Files) == 0 || len(m.Files) > maxFiles {
 		return invalid("the file list has no entry or too many")
