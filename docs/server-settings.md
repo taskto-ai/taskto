@@ -70,14 +70,18 @@ setting's **Details** name the exact line.
 
 Most of them can be managed from the page instead. If Details only says to change the setting where the
 server is started, it [stays on the host](#what-stays-on-the-host) and these steps don't apply to it.
+
+Before you start: if someone saved a value for this setting on the page earlier, that value takes effect
+as soon as the server starts in step 3. For example, Paired computers may turn on. If nobody did, the
+setting goes back to its default.
+
 With Docker Compose:
 
 1. On the machine that runs taskto.ai, open the folder with `compose.yaml`.
 2. Open `.env` in a text editor and delete the line with that name, for example
    `TASKTO_PAIRED_COMPUTERS=true`.
 3. Run `docker compose up -d taskto`.
-4. Reload the page. The setting now has an **Edit** button. It has the value last saved on the
-   page, if there was one, or its default. Check that it is what you want.
+4. Reload the page. The setting now has an **Edit** button. Check that its value is what you want.
 
 ## Turn on common features
 
