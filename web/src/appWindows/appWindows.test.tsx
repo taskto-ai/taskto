@@ -27,13 +27,15 @@ function show(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-function mount(over: Partial<Workspace> = {}, desk: 'takes' | 'full' | 'none' = 'takes') {
+function mount(over: Partial<Workspace> = {}, desk: 'takes' | 'held' | 'full' | 'none' = 'takes') {
   const streams = fakeStreams()
   const opened: string[] = []
   const themes: string[] = []
-  const handler: TabHandler = (path) => {
-    if (desk === 'takes') opened.push(path)
-    return desk === 'takes'
+  const handler: TabHandler = (path, _group, done) => {
+    if (desk === 'full') return false
+    opened.push(path)
+    if (desk === 'takes') done?.()
+    return true
   }
   setTabHandler(desk === 'none' ? null : handler)
   const { unmount } = render(
@@ -173,6 +175,43 @@ test('a desk with no room for a tab, or with no tabs, offers a button and replac
     unmount()
     act(() => clearToasts())
   }
+})
+
+test('a tab the page in front holds back is not said to have opened', async () => {
+  const { sources, opened } = mount({}, 'held')
+  act(() => sources[0].send({ seq: 1, type: 'open', data: { path: '/w/1/boards' } }))
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(opened).toEqual(['/w/1/boards'])
+  expect(screen.queryByText('Your agent opened a tab')).toBeNull()
+  expect(screen.queryByText('Your agent wants to open a page here')).toBeNull()
+})
+
+test('a command whose page could only be offered says so and not that it ran', async () => {
+  window.history.replaceState(null, '', '/w/1/home')
+  const { sources } = mount({}, 'none')
+  act(() => sources[0].send({ seq: 1, type: 'command', data: { id: 'buildApp' } }))
+  expect(await screen.findByText('Your agent wants to open a page here')).toBeTruthy()
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(screen.queryByText('Your agent ran “Build an app”')).toBeNull()
+  expect(window.location.pathname).toBe('/w/1/home')
+})
+
+test('a command that arrives as its window lets go is not started', async () => {
+  const calls = fakeFetch({ 'POST /api/workspaces/1/conversations': { status: 201, body: { id: 9 } } })
+  const { sources, opened, unmount } = mount()
+  act(() => {
+    sources[0].send({ seq: 1, type: 'command', data: { id: 'newConversation' } })
+    unmount()
+  })
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(calls).toEqual([])
+  expect(opened).toEqual([])
 })
 
 test('a command that finishes after its window let go opens nothing and says nothing', async () => {

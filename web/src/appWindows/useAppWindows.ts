@@ -52,9 +52,9 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
 
     const gone = () => stopped || !same()
 
-    const place = (path: string): boolean => {
+    const place = (path: string, opened?: () => void): boolean => {
       if (gone()) return false
-      if (openTabHandler()?.(path, undefined)) return true
+      if (openTabHandler()?.(path, undefined, opened)) return false
       if (window.location.pathname === path) return false
       const now = latest.current
       toast({
@@ -66,12 +66,14 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
           },
         },
       })
-      return false
+      return true
     }
 
     const open = (path: unknown) => {
       if (typeof path !== 'string' || !isRoutePath(path, id)) return
-      if (place(path)) toast(latest.current.t('desk.agentOpened'))
+      place(path, () => {
+        if (!gone()) toast(latest.current.t('desk.agentOpened'))
+      })
     }
 
     const reread = async () => {
@@ -93,21 +95,25 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
       const action = paletteActions(now.me, now.workspace, now.section).find((a) => a.id === command)
       if (!action) return
       const name = now.t(action.label, action.params)
+      let offered = false
       Promise.resolve()
-        .then(() =>
-          action.run({
+        .then(() => {
+          if (gone()) return
+          return action.run({
             workspace: id,
             section: now.section,
-            open: place,
+            open: (path) => {
+              if (place(path)) offered = true
+            },
             close: () => {},
             setTheme: (theme) => {
               if (!gone()) now.setTheme(theme)
             },
-          }),
-        )
+          })
+        })
         .then(
           () => {
-            if (!gone()) toast(latest.current.t('desk.agentRan', { command: name }))
+            if (!gone() && !offered) toast(latest.current.t('desk.agentRan', { command: name }))
           },
           () => {
             if (!gone()) toast({ tone: 'danger', message: latest.current.t('desk.agentFailed', { command: name }) })
