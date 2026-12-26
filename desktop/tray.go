@@ -33,6 +33,8 @@ type tray struct {
 	stop  *application.MenuItem
 	kick  chan struct{}
 	last  trayLook
+
+	update updateItem
 }
 
 func newTray(w words) *tray { return &tray{words: w, kick: make(chan struct{}, 1)} }
@@ -88,6 +90,7 @@ func (d *desktop) buildTray() {
 	d.tray.pause = menu.Add(look.pause).SetEnabled(look.canPause).OnClick(func(*application.Context) { go d.togglePause() })
 	d.tray.stop = menu.Add(w.say("stop_client")).SetEnabled(look.canStop).OnClick(func(*application.Context) { go d.panel.Stop() })
 	menu.AddSeparator()
+	d.addUpdateItem(menu)
 	menu.Add(w.say("quit")).OnClick(func(*application.Context) { go d.quit.request() })
 	d.tray.icon = d.app.SystemTray.New()
 	nameTray(d.tray.icon)
@@ -106,9 +109,11 @@ func (d *desktop) followTray(ctx context.Context) {
 	d.tray.follow(ctx, trayEvery, func() {
 		shown := trayShown()
 		look := d.tray.words.lookBeside(d.facts(), d.panel.beside(), shown)
+		label, _ := d.tray.words.updateLabel(d.panel.updates.look())
 		application.InvokeAsync(func() {
 			if ctx.Err() == nil {
 				d.tray.show(look)
+				d.tray.update.show(label)
 			}
 		})
 		if lost.see(shown, time.Now()) && !d.local.IsVisible() {

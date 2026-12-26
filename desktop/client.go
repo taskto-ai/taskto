@@ -39,6 +39,8 @@ type localClient struct {
 	problem  string
 	child    *child
 	activity *nodeactivity.Report
+	holds    int
+	answer   chan nodeactivity.HoldReply
 }
 
 func newLocalClient(program string, changed func()) *localClient {
@@ -91,6 +93,10 @@ func (c *localClient) lastFault() string {
 }
 
 func (c *localClient) hear(line string) {
+	if reply, found := nodeactivity.ParseHoldReply(line); found {
+		c.answered(reply)
+		return
+	}
 	report, found := nodeactivity.Parse(line)
 	if !found {
 		c.note(line)

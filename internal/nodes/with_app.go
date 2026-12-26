@@ -21,10 +21,18 @@ func serveForApp(host userHost, opts NodeOptions, app AppPipes, late func(), ser
 	host.updater = nil
 	board := &activityBoard{app: true}
 	opts.activity = board
-	ctx := UntilAppEnds(context.Background(), app.In, AppEndLimit, late)
+	opts.Idle = &IdleProbe{}
+	out := &sharedWriter{out: app.Out}
+	quiet := &appHold{probe: opts.Idle, busy: board.busy, settle: holdSettle, held: func(bool) {}}
+	if host.state != nil {
+		quiet.held = host.state.work.held.Store
+	}
+	orders := make(chan string, 8)
+	ctx := UntilAppEnds(context.Background(), io.TeeReader(app.In, &orderLines{orders: orders}), AppEndLimit, late)
+	go quiet.follow(ctx, orders, out)
 	go tellActivity(ctx, activityEvery, func() nodeactivity.Report {
 		return board.report(opts.Hold)
-	}, app.Out)
+	}, out)
 	return serve(ctx, opts, host)
 }
 

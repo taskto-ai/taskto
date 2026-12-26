@@ -18,14 +18,113 @@ import (
 	"taskto.ai/taskto/internal/nodes/update"
 )
 
+func releaseJobs(t *testing.T) map[string]string {
+	t.Helper()
+	_, text, found := strings.Cut(readRepoFile(t, ".github/workflows/release.yml"), "\njobs:")
+	if !found {
+		t.Fatal("release.yml has no jobs")
+	}
+	jobs := map[string]string{}
+	starts := regexp.MustCompile(`(?m)^  ([a-z-]+):$`).FindAllStringSubmatchIndex(text, -1)
+	for i, at := range starts {
+		end := len(text)
+		if i+1 < len(starts) {
+			end = starts[i+1][0]
+		}
+		jobs[text[at[2]:at[3]]] = text[at[0]:end]
+	}
+	if len(jobs) != 5 {
+		t.Fatalf("release.yml has %d jobs: check what each may do", len(jobs))
+	}
+	return jobs
+}
+
+func TestTheDesktopAppIsSignedOnlyAfterItWasBuiltAndCheckedApart(t *testing.T) {
+	t.Parallel()
+	jobs := releaseJobs(t)
+	if build := jobs["desktop-packages"]; !strings.Contains(build, "\n    needs: release\n") || !strings.Contains(build, "\n    permissions:\n      contents: read\n    uses: ./.github/workflows/desktop-packages.yml\n    with:\n      version: ${{ inputs.version }}\n") {
+		t.Errorf("the packages are built with more than they need:\n%s", build)
+	}
+	job := jobs["desktop-assets"]
+	for _, want := range []string{
+		"needs: [release, desktop-packages]", "environment: node-release", "contents: write", "group: desktop-assets-",
+		"SUMS_SHA256: ${{ needs.desktop-packages.outputs.sums_sha256 }}", "bash .github/scripts/desktop-release.sh",
+	} {
+		if !strings.Contains(job, want) {
+			t.Errorf("the desktop-assets job lacks %q", want)
+		}
+	}
+	for _, never := range []string{"git push", "gh release create", "gh release delete", "--clobber", "actions: write", "workflow run", "group: release\n", "desktop/packaging/"} {
+		if strings.Contains(job, never) {
+			t.Errorf("the desktop-assets job has %q", never)
+		}
+	}
+	for _, step := range strings.Split(job, "\n      - ") {
+		if strings.Contains(step, "secrets.") && (strings.Contains(step, "gh ") || !strings.Contains(step, "desktop-release.sh")) {
+			t.Errorf("a step that doesn't sign has the key:\n%s", step)
+		}
+		if strings.Contains(step, "uses:") && !regexp.MustCompile(`uses: \S+@[0-9a-f]{40} #`).MatchString(step) {
+			t.Errorf("an action is not pinned to a commit:\n%s", step)
+		}
+	}
+	packages, manifest := strings.Index(job, `gh release upload "$VERSION" ./*`), strings.Index(job, `gh release upload "$VERSION" "$RUNNER_TEMP/desktop-manifest.json"`)
+	if packages < 0 || manifest < packages {
+		t.Error("the manifest isn't the last file uploaded")
+	}
+}
+
+func TestOnlyTheCheckedDesktopPackagesAreSigned(t *testing.T) {
+	needTools(t, "bash", "go", "sha256sum")
+	pack := func(t *testing.T) (dir, digest string) {
+		t.Helper()
+		dir = t.TempDir()
+		var sums strings.Builder
+		for _, pkg := range update.AppPackages {
+			data := []byte("package " + pkg.Name("v9.9.9"))
+			sum := sha256.Sum256(data)
+			sums.WriteString(hex.EncodeToString(sum[:]) + "  " + pkg.Name("v9.9.9") + "\n")
+			if err := os.WriteFile(filepath.Join(dir, pkg.Name("v9.9.9")), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(sums.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256([]byte(sums.String()))
+		return dir, hex.EncodeToString(sum[:])
+	}
+	sign := func(dir, digest string) string {
+		cmd := exec.Command("bash", ".github/scripts/desktop-release.sh", "v9.9.9", dir, digest)
+		cmd.Dir = "../.."
+		cmd.Env = append(os.Environ(), "NODE_RELEASE_SIGNING_KEY=")
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			t.Errorf("packages were released without a key: %s", out)
+		}
+		return string(out)
+	}
+	dir, digest := pack(t)
+	if out := sign(dir, digest); !strings.Contains(out, "never released unsigned") {
+		t.Errorf("the checked packages did not reach the signing: %s", out)
+	}
+	dir, _ = pack(t)
+	if out := sign(dir, strings.Repeat("0", 64)); !strings.Contains(out, "not the one the packages job wrote") {
+		t.Errorf("another list of packages: %s", out)
+	}
+	dir, digest = pack(t)
+	if err := os.WriteFile(filepath.Join(dir, update.AppPackages[0].Name("v9.9.9")), []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := sign(dir, digest); !strings.Contains(out, "not the one that was built") {
+		t.Errorf("a changed package: %s", out)
+	}
+}
+
 func TestReleaseWorkflowBuildsTheNodeAssetsInAProtectedEnvironmentAfterTheRelease(t *testing.T) {
 	t.Parallel()
 	wf := readRepoFile(t, ".github/workflows/release.yml")
-	i := strings.Index(wf, "\n  node-assets:\n")
-	if i < 0 {
-		t.Fatal("release.yml has no node-assets job")
-	}
-	job := wf[i:]
+	jobs := releaseJobs(t)
+	job := jobs["node-assets"]
 	for _, want := range []string{
 		"needs: [release, node-darwin]",
 		"environment: node-release",
@@ -43,11 +142,13 @@ func TestReleaseWorkflowBuildsTheNodeAssetsInAProtectedEnvironmentAfterTheReleas
 			t.Errorf("the node-assets job has %q", never)
 		}
 	}
-	if strings.Count(wf, "secrets.NODE_RELEASE_SIGNING_KEY") != 1 {
-		t.Error("the signing key is read in more than one place")
+	if strings.Count(wf, "secrets.NODE_RELEASE_SIGNING_KEY") != 2 {
+		t.Error("the signing key is read by more than the two signing jobs")
 	}
-	if strings.Contains(wf[:i], "${{ secrets.") {
-		t.Error("the release job can read the signing key")
+	for name, text := range jobs {
+		if signs := name == "node-assets" || name == "desktop-assets"; !signs && (strings.Contains(text, "secrets") || strings.Contains(text, "environment:")) {
+			t.Errorf("the job %s can read the signing key", name)
+		}
 	}
 	for _, line := range strings.Split(job, "\n") {
 		if strings.Contains(line, "${{ inputs.") && !regexp.MustCompile(`^\s+[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$`).MatchString(line) {
@@ -331,14 +432,18 @@ func TestReleaseWorkflowKeepsTheServerReleaseLockAwayFromTheNodeJob(t *testing.T
 	if strings.Contains(strings.SplitN(wf, "\njobs:\n", 2)[0], "concurrency:") {
 		t.Error("the whole workflow holds the release lock, so a node approval left waiting blocks later releases")
 	}
-	release, node, _ := strings.Cut(wf, "\n  node-assets:\n")
+	jobs := releaseJobs(t)
+	release, node := jobs["release"], jobs["node-assets"]
 	if !strings.Contains(release, "concurrency:\n      group: release\n") {
 		t.Error("the release job lost its lock")
 	}
 	if strings.Contains(node, "group: release\n") || !strings.Contains(node, "group: node-assets-") {
 		t.Error("the node job is in the release group")
 	}
-	if strings.Contains(release, "needs: node-assets") {
-		t.Error("the release job depends on the node job")
+	if strings.Contains(release, "needs:") {
+		t.Error("the server's release waits for another job")
+	}
+	if strings.Contains(jobs["node-darwin"]+node, "desktop") {
+		t.Error("the node's assets wait for the desktop app")
 	}
 }

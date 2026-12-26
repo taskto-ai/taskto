@@ -152,9 +152,43 @@ Until a key is pinned, nodes work as the plan says: `taskto node update` reads `
 says the release is not signed and asks for a confirmation in a terminal, nothing updates by
 itself, and Settings → Computers still shows "behind".
 
+## The desktop app's assets
+
+Two more jobs of the Release workflow add the [desktop app](desktop-app.md) to the release. Neither the server's release nor
+the node's assets wait for them, and a failure holds nothing up.
+
+1. `desktop-packages` runs the workflow **Desktop packages** with the release's version: it builds the
+   packages, installs or opens each on its system, and hands them back as the artifact `taskto-desktop-release`, kept for 30 days. It
+   has no secret and only reads.
+2. `desktop-assets` runs in the environment `node-release`, so it waits for the same reviewer. It builds nothing: it checks
+   every package against the hashes the first job gave it, signs the manifest with `NODE_RELEASE_SIGNING_KEY` and uploads,
+   the manifest last. An asset that is there already is never overwritten.
+
+| Asset | What it is |
+|---|---|
+| the seven packages, `taskto-desktop_<version>_…` | the names of the table [below](#preview-packages-of-the-desktop-app) |
+| `desktop-manifest.json`, `desktop-manifest.json.sig` | what the app's [updater](desktop-app.md#updates) reads, valid for 400 days |
+| `desktop-SHA256SUMS` | the packages' checksums, for a person |
+
+The names are apart from the node's `manifest.json` and `SHA256SUMS`, which servers' and nodes' updaters go on reading unchanged. The
+signature covers the label `taskto-desktop manifest` in front of the manifest, so neither manifest passes for the other.
+
+**What you do for updates to flow:**
+
+1. Cut a release as usual. Merging publishes nothing.
+2. Approve the environment `node-release` for both jobs that wait for it, the node's and, later, the desktop app's. There is no new secret or variable.
+   Within 30 days: after that the packages are gone. A job that failed before it uploaded anything can be run again; one that
+   stopped in the middle of its uploads needs the app's assets of that release removed first, by hand.
+3. Install that release's app once, by hand, where a preview from before the updater runs: it can't update itself.
+
+**No package is signed with a certificate yet.** Windows and macOS warn at the first installation, as for a [preview](#installing-one).
+An update the app installs by itself rests on the manifest's signature and isn't expected to warn again, though Smart App Control may
+refuse it, and macOS asks for the microphone again. Once a certificate is there, the app on macOS takes only an update of the same team, and the
+first signed release is taken by the unsigned app before it.
+
 ## Preview packages of the desktop app
 
-The [desktop app](desktop-app.md) has no release yet. **Actions → Desktop packages → Run workflow** builds
+**Actions → Desktop packages → Run workflow** builds
 preview packages of the branch it is started on, and the workflow also runs on a pull request that touches
 the packaging. Each package holds the app and the `taskto` node program beside it, both built from the run's
 commit with one version, `0.0.0-preview.<run>.g<commit>`. A run started by hand keeps them for 30 days as the artifact
@@ -171,7 +205,8 @@ each other: it may hold anyone's code, so never install one.
 
 **It makes no release.** The workflow has no secret, its token only reads, and it makes no tag, release or
 pre-release. But the repository is public, so anyone signed in to GitHub can download the artifacts of its runs. The version is not `vMAJOR.MINOR.PATCH`, the only form a server's or a node's updater takes, and
-a node in the app has its updater off. Publishing a preview is a decision of the owner, made by hand; it must be a GitHub
+a node in the app has its updater off. A preview looks for releases of the app like any other, and moves to the first one that
+carries packages of it. Publishing a preview is a decision of the owner, made by hand; it must be a GitHub
 *pre-release* with a tag of another form, since both updaters follow the newest release.
 
 To build one yourself, on the system it is for, from the repository's root. The panel needs Node and pnpm:
@@ -227,7 +262,7 @@ A background job is the node program too, and goes on after the app has quit. Be
 
 #### Upgrading and removing
 
-A newer preview is installed over the older one; nothing updates itself. Upgrading or removing never deletes this computer's
+A newer preview is installed over the older one, by hand: the app [updates itself](desktop-app.md#updates) to releases only. Upgrading or removing never deletes this computer's
 pairing, the settings or the web session. To remove the pairing too, quit the app and, before you remove the package, run:
 
 | Package | Command |

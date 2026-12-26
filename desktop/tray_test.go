@@ -96,7 +96,7 @@ func TestBothLanguagesHaveEveryWord(t *testing.T) {
 	}
 	used := append([]string{
 		"running", "open_taskto", "this_computer", "start_client", "stop_client", "pause", "resume", "quit", "quit_taskto", "cancel",
-		"quit_title", "quit_one", "quit_many", "quit_job", "quit_jobs", "quit_also_job", "quit_also_jobs", "elevated", "window_failure", "window_address", reasonRefused, reasonOffered,
+		"updates", "update_restart", "update_there", "quit_title", "quit_one", "quit_many", "quit_job", "quit_jobs", "quit_also_job", "quit_also_jobs", "elevated", "window_failure", "window_address", reasonRefused, reasonOffered,
 		reasonService, reasonServiceOffline, reasonServiceStopped, reasonProtected, reasonUnstarted,
 	}, tunnelReasons...)
 	for _, state := range trayStates {
@@ -105,6 +105,19 @@ func TestBothLanguagesHaveEveryWord(t *testing.T) {
 	slices.Sort(used)
 	if have := slices.Sorted(maps.Keys(table[english])); !slices.Equal(have, used) {
 		t.Errorf("the table has %q, the app uses %q", have, used)
+	}
+}
+
+func TestTheTrayOffersARestartOnlyForAReadyUpdate(t *testing.T) {
+	w := wordsIn(english)
+	for state, want := range map[updateState]string{
+		updateReady: "Restart to update to v1.1.0", updateWaiting: "Restart to update to v1.1.0",
+		updateManual: "Version v1.1.0 is out", updateFailed: "Version v1.1.0 is out", updateDownloading: "Updates", updateCurrent: "Updates",
+	} {
+		label, ready := w.updateLabel(Update{State: state, Available: "v1.1.0"})
+		if label != want || ready != (state == updateReady || state == updateWaiting) {
+			t.Errorf("%s: %q %v", state, label, ready)
+		}
 	}
 }
 

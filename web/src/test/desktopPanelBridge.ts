@@ -10,6 +10,7 @@ export const overview = (change: Partial<Overview> = {}): Overview => ({
   pending: '',
   offer: 0,
   activity: { paused: false, running: [] },
+  update: { version: 'v1.2.0', available: '', state: 'current', reason: '', auto: true, unread: false, command: '' },
   ...change,
 })
 
@@ -37,6 +38,10 @@ export function fakeBridge(change: Partial<Bridge> = {}): Bridge {
     service: async () => ({ state: 'none', active: false }),
     moveFromService: done,
     hasTray: async () => true,
+    checkForUpdates: done,
+    restartToUpdate: done,
+    setAutoUpdates: done,
+    openRelease: done,
     quit: done,
     ...change,
   }

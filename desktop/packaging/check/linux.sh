@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the Linux preview packages on a clean, throwaway Ubuntu 24.04 runner and checks them. It
+# Installs the Linux packages on a clean, throwaway Ubuntu 24.04 runner and checks them. It
 # changes the system (packages, a sysctl, the account's own files): never run it on a real computer.
 #
 #   linux.sh VERSION DIR WINDOWCHECK
@@ -12,6 +12,8 @@ check=$(readlink -f "${3:?the windowcheck program}")
 
 deb=$(echo "$dir"/*.deb)
 image=$(echo "$dir"/*.AppImage)
+packaged=${version#v}
+[[ $version = v* ]] || packaged=0.0.0~${version#0.0.0-}
 lib=/usr/lib/taskto-desktop
 id=ai.taskto.desktop
 menu=$HOME/.local/share/applications
@@ -46,12 +48,17 @@ fi
 
 step "install the .deb"
 install_deb "$deb" || fail "the .deb doesn't install"
-[ "$(dpkg-query -W -f '${Version}' taskto-desktop)" = "0.0.0~${version#0.0.0-}" ] || fail "the package has another version"
+[ "$(dpkg-query -W -f '${Version}' taskto-desktop)" = "$packaged" ] || fail "the package has another version"
 for file in "$lib/taskto-desktop" "$lib/taskto" "/usr/share/applications/$id.desktop" "/usr/share/icons/hicolor/512x512/apps/$id.png" /etc/apparmor.d/taskto-desktop; do
 	[ -f "$file" ] || fail "$file is not installed"
 done
 for program in bwrap xdg-dbus-proxy; do command -v "$program" >/dev/null || fail "$program did not come with the package"; done
 desktop-file-validate "/usr/share/applications/$id.desktop"
+comments=$(grep '^Comment' "/usr/share/applications/$id.desktop")
+case $version in
+v*) ! grep -q '[(@]' <<<"$comments" || fail "a release's menu entry says: $comments" ;;
+*) [ "$(grep -c '(pr.*)$' <<<"$comments")" = 2 ] || fail "a preview's menu entry says: $comments" ;;
+esac
 "$check" -app taskto-desktop -version "$version"
 [ "$("$lib/taskto" --version)" = "$version" ] || fail "the node has another version"
 [ "$(handler)" = "$id.desktop" ] || fail "taskto:// opens $(handler)"

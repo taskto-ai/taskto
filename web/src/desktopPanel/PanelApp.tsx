@@ -15,6 +15,7 @@ import { type Connecting, Connection, type ServiceView, stateOf, Work } from './
 import { usePanelT } from './i18n'
 import { ActionError, Loaded, useAct, useReply } from './parts'
 import { Settings } from './Settings'
+import { Updates } from './Updates'
 import './DesktopPanel.css'
 
 const POLL = 1500
@@ -438,6 +439,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
               {service !== 'user' && service !== 'protected' && now.paired && (
                 <Work bridge={bridge} view={now} refresh={refresh} />
               )}
+              <Updates bridge={bridge} update={now.update} refresh={refresh} />
             </div>
             <div {...panel('access')}>
               {visited.has('access') && (

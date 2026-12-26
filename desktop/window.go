@@ -24,11 +24,17 @@ type tasktoWindow struct {
 	mu     sync.Mutex
 	server string
 	child  *child
+	shut   bool
 }
+
+var errUpdating = errors.New("the app is being updated")
 
 func (w *tasktoWindow) open(server string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.shut {
+		return errUpdating
+	}
 	if w.child != nil && !w.child.ended() && w.server == server {
 		if _, err := io.WriteString(w.child.stdin, windowShow+"\n"); err == nil {
 			return nil
@@ -41,6 +47,26 @@ func (w *tasktoWindow) open(server string) error {
 	}
 	w.child, w.server = started, server
 	return nil
+}
+
+func (w *tasktoWindow) isOpen() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.child != nil && !w.child.ended()
+}
+
+func (w *tasktoWindow) keepShut(evenOpen bool) (open func(), shut bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !evenOpen && w.child != nil && !w.child.ended() {
+		return nil, false
+	}
+	w.shut = true
+	return func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.shut = false
+	}, true
 }
 
 func (w *tasktoWindow) close() {

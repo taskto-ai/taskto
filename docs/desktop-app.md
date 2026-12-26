@@ -3,7 +3,8 @@
 > **Status: design, with a prototype in `desktop/`.** The [owner's decisions](#decided-by-the-owner)
 > are of 2026-12-24. An independent review of the design the same day asked for changes, which are in
 > it. The [prototype's results](#what-the-prototype-showed) say what was tried on which system. The
-> toolkit is a recommendation until the whole list of slice 1 passes on all three.
+> toolkit is a recommendation until the whole list of slice 1 passes on all three. The app
+> [updates itself](#updates) from releases; its packages are not signed with a certificate yet.
 
 A person can pair their computer today, but what runs there is a background program with no window:
 it is installed with copied commands and seen only in Settings → Computers. This note designs one
@@ -97,8 +98,8 @@ app's own dialogs are in English and Brazilian Portuguese, by the system's langu
 **Why a child process** and not code inside the app: a fault in the webview can't corrupt the tunnel,
 the node stays free of cgo, and it is the program that is already tested.
 
-**A child ends with the app through its standard input.** The app holds the only writing end of a pipe
-and never writes to the node. When the app quits it closes the pipe; when it crashes or is killed the
+**A child ends with the app through its standard input.** The app holds the only writing end of a pipe,
+and writes only the [two orders of an update](#updates) to it: hold new work, and resume. When the app quits it closes the pipe; when it crashes or is killed the
 system does. The child reads the end of the pipe, stops as it does for a signal, and exits by itself
 after 30 seconds (the window: 5) if stopping hangs. It is one mechanism for a normal quit and a crash, the
 same on every system, with no process number to check and nothing to miss when the app is gone before the
@@ -106,7 +107,8 @@ child looks. The turns' own processes end with the node, as today; a background 
 On Windows the node gets no job object from the app, because its CLI jobs carry limits that don't nest.
 
 `--with-app` also turns the node's own updater off: the app and the node are one package. An update
-asked for from the server is not carried out by such a node; slice 7 decides what the server shows.
+asked for from the server is not carried out by such a node. The server shows it as behind, and says that
+the app that runs it is what to update.
 
 The app never reads the node's credential and never uses it to show the web app: it is for the
 routes under `/node/` only. The web session is an ordinary session, listed and ended in Settings.
@@ -393,19 +395,80 @@ at a private address is refused.
 
 ## Releases
 
-- The manifest names the product, system, architecture, version, expiry and each file's hash. An
-  update is replaced in one step, and one that was interrupted starts the version before it.
 - **Packages:** a signed and notarized `.dmg` (Apple silicon), a signed per-user installer for
   Windows (x64, arm64), AppImage and `.deb` for Linux (x64, arm64).
 - The app comes from the same release as the node but has **a manifest of its own**, signed with the
   same keys, so nodes already installed read theirs unchanged.
-- The app and the node it carries are one package with one version. It downloads an update, waits for
-  the node to be idle, and restarts, never to an older version. The node's own updater is off when
+- The app and the node it carries are one package with one version. The node's own updater is off when
   the app runs it.
-- Signing certificates are needed before the public release, not for the prototype.
+- The Release workflow builds the packages, checks each on its system, signs the manifest and uploads both
+  ([releasing.md](releasing.md#the-desktop-apps-assets)). Signing certificates are needed before the public release.
 - **Preview packages** are *built*: the same five, unsigned (ad hoc on macOS), kept as artifacts of a workflow run and never
-  published by it ([releasing.md](releasing.md#preview-packages-of-the-desktop-app)). Signing, notarization and
-  the manifest are slice 6.
+  published by it ([releasing.md](releasing.md#preview-packages-of-the-desktop-app)). Certificates and
+  notarization are what is left of slice 6.
+
+### Updates
+
+*Built.* The app looks for a release half a minute after it starts, once a day after that with some jitter, and when the person
+chooses **Check now**. The address and the two keys it trusts are in the program: no flag, variable or
+file changes them.
+
+**What it takes.** `desktop-manifest.json` names the product, the version, the node's protocol, when it was published and expires,
+and each package's kind, system, architecture, name, size and SHA-256. Its signature is checked before the
+file is read, and covers a label of the app's own in front of the bytes, so a node's manifest signed with the
+same key is never the app's, nor the reverse. The rules are the node's: never an older version, never another
+major version or protocol by itself (the panel links to the release), nothing expired. A preview may move to any
+release, a development build never updates, and a release without packages of the app is not an error.
+
+**When it fails.** The app looks again after an hour, then after two, four and so on up to a day. A package that
+isn't the file the manifest names, or that isn't an app of that version, is refused after three tries, also across
+restarts, until the person chooses **Check now** or another version is out. No network and a full disk are never a
+reason to refuse a version. A download has no time limit for as long as bytes arrive (6 hours in all): it ends when
+nothing came for a minute.
+
+**When.** The package is downloaded and checked in the background. The app then installs it by itself only while
+the taskto window is closed and the node is quiet. It orders the node to **hold**: the node refuses new work
+of every kind, looks twice for turns, jobs, sign-ins, terminals, browsers and file transfers, and answers whether
+anything runs. A transfer, in a shared folder or a conversation's working folder, counts while a request is open
+and for 30 seconds after the last one, so an update doesn't fall between two chunks. One that pauses for longer can be
+cut: an upload resumes at the bytes the computer holds ([paired-computers.md](paired-computers.md#resumable-uploads)),
+and a read fails and is asked for again. What can't be read, and a node that doesn't answer, count as busy, and a
+busy node goes on as before. While the node is held, the app looks at the window and at the switch once more, and keeps
+the window from opening until it has ended. **Restart to update** doesn't wait for the window, and asks the question of Quit when something runs. On Windows a background
+job uses the node's program, so the update waits for it. A switch in the panel, on at first, turns the daily check
+and the installation by itself off. If the settings file can't be read, updates are off and the panel says so. A hold is not a pause: the person's pause is neither changed nor lost.
+
+**How.** The app starts a copy of itself, which outlives it, waits until the app and its node have ended, checks the
+package's hash again and replaces the app. It keeps the earlier version, starts the new one, and waits until
+the panel has drawn itself and, if the node ran before, the node runs again. If that doesn't happen it puts the
+earlier version back and starts it, and that version is not tried again until the person asks.
+If the disk is so full that not even the journal can be written, the earlier version still starts.
+A journal in the app's settings folder (on Windows `%LOCALAPPDATA%\taskto-desktop\updates`) says how far an
+update got, so the next start finishes or undoes one that was cut off. The pairing, the settings and the web
+session are in other folders, which no step touches.
+
+| Package | What is replaced |
+|---|---|
+| AppImage | the file it was started from, by one rename |
+| Windows | the programs, by the installer without its windows; the next sign-in finishes an update that was cut off |
+| macOS | the whole `taskto.app`, swapped in one step for the one in the disk image. It is unpacked from the image whose hash was just checked, never from an earlier copy, after `codesign` accepted it and found the same identifier, and the same team once there is one |
+| `.deb` | nothing: only an administrator can. The panel shows the commands and links to the release |
+
+The app says so, and replaces nothing, where it can't: started from the disk image, from the temporary place macOS runs a
+downloaded app from, or from a folder the person can't write.
+
+**Limits.**
+
+- Without a certificate, the trust in an update is the release key alone. A file the app downloads itself carries no mark of
+  the web, so SmartScreen and Gatekeeper are not expected to ask again; Smart App Control may refuse the new version,
+  which then goes back. macOS asks for the microphone again after each update, since an ad hoc signature gives the
+  app no lasting identity.
+- On Linux and macOS a power cut during the first start of a version that can't start at all leaves that version in
+  place, and the person installs the app again. The earlier version is the file `previous`
+  in the updates folder on Linux, and on macOS the hidden folder `.taskto-desktop-update` beside the app.
+- CI updates real packages on Linux (AppImage), Windows (x64) and macOS, and back from a broken version. The Windows
+  installer for arm64, the `.deb`'s message, a version that hangs and a node with work are covered by unit tests only.
+- An AppImage on a system without FUSE needs `APPIMAGE_EXTRACT_AND_RUN=1` or `--appimage-extract-and-run`; the update keeps that way of starting.
 
 ## Settings → Computers
 
@@ -434,8 +497,8 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 | 3 | App: tray and This computer (the tray, the pause button, the list of running work and the React panel are *built*), with the server's activity route, paused state and Settings → Computers (*built*) | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
-| 6 | Packages and signing | 4 |
-| 7 | Updates | 6 |
+| 6 | Packages and signing (packages and the signed manifest are *built*; certificates and notarization are not) | 4 |
+| 7 | Updates (*built*) | 6 |
 | 8 | Local MCP servers | 3 |
 | 9 | Local services in the browser's filter | 3 |
 | 10 | A server at a private address | 4 |
@@ -569,6 +632,22 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | An installed package opens `taskto://`, keeps the window in its sandbox, and removing it keeps the pairing, settings and web session | `desktop/packaging/check/`, on each system in CI; `TestDesktopPackagesNeverRemoveWhatThePersonHas` |
 | On Ubuntu the node and what it starts get no user namespace from the app's profile | `desktop/packaging/check/linux.sh`, `TestTheNodeOfTheDebGetsNoUserNamespaces` |
 | A pull request's build is never offered as the preview | `TestAPullRequestsDesktopBuildIsNeverOfferedAsThePreview` |
+| An app's manifest is taken only with a pinned key's signature, for the right product, unexpired | `TestOnlyAPinnedKeysSignatureOfTheseBytesIsTaken`, `TestANodesManifestIsNeverTheAppsNorTheReverse`, `TestAManifestTheAppMustNotTakeIsRefused` |
+| A package with another hash or size is never kept or installed | `TestAPackageThatIsNotTheSignedOneIsNeverKept`, `TestADownloadThatDoesNotMatchIsNeverInstalled` |
+| The app never goes back to an older version, and a development build never updates | `TestTheAppNeverGoesBackAndAPreviewTakesTheFirstRelease`, `TestADevelopmentBuildNeverAsks` |
+| A release without the app's packages is quiet | `TestAReleaseWithoutPackagesOfTheAppIsToldApart`, `TestACheckEndsInTheStateItsAnswerMeans` |
+| An update waits for work, and unreadable work is work | `TestAnUpdateWaitsForWorkAndForTheWindow`, `TestUnreadableWorkCountsAsBusy`, `TestABusyOrSilentClientIsNotHeld`, `TestTheAppsHoldIsRefusedWhileAnythingRuns`, `TestTheAppsHoldWaitsForATransferBetweenItsChunks`, `TestTheNodesFileRoutesHoldAnUpdateBack` |
+| What changes while the node is held stops the update, and the window stays shut | `TestWhatChangedWhileTheNodeWasHeldStopsTheUpdate`, `TestTheWindowStaysShutDuringAnUpdate` |
+| A version that keeps failing is not downloaded for ever, and a full disk refuses none | `TestAVersionThatKeepsFailingIsTakenLessOftenAndThenRefused`, `TestAFullDiskIsNotTheReleasesFault` |
+| Settings that can't be read turn updates off, and are saved whole | `TestSettingsThatCantBeReadTurnUpdatesOff`, `TestSettingsAreSavedWhole` |
+| macOS installs the app of the checked image | `TestTheAppInstalledIsTheOneInTheCheckedImage`, `TestAnImageIsDetachedWhenThePreparationIsCutOff` |
+| With a full disk, or no FUSE, the earlier version still comes back | `TestTheEarlierVersionStartsWhenTheJournalCantBeSaved`, `TestAnUpdateThatCantBeUndoneStillStartsTheApp`, `TestANewVersionThatHangsEndsWithAllItStarted` |
+| A held node starts nothing new | `TestAHeldNodeRefusesNewWorkUntilTheAppResumesIt`, `TestTheServedNodeAnswersTheAppsHold` |
+| A failed or interrupted update returns to the earlier version | `TestAFailedUpdateReturnsToTheEarlierVersion`, `TestAnInterruptedReplacementIsUndone`, `TestWhatTheNextStartDoesWithAnUnfinishedUpdate`, `TestAnAppImageIsReplacedAndABrokenOneIsTakenBack` |
+| A real package updates itself and comes back from a broken version, keeping the pairing and settings | `desktop/packaging/check/update.sh` and `windows.ps1` with `.github/scripts/updatecheck`, on each system in CI |
+| A `.deb` is never touched | `TestADebIsOnlyExplained` |
+| A shipped app has one source and the pinned keys only | `TestAPackageNeverTakesUpdatesFromTheTestSource` |
+| Only checked packages are signed, in the signing environment, with the manifest last | `TestTheDesktopAppIsSignedOnlyAfterItWasBuiltAndCheckedApart`, `TestOnlyTheCheckedDesktopPackagesAreSigned`, `TestTheReleaseSignsExactlyTheSevenPackages` |
 | A computer with no WebView2 is told so | `TestAMissingWebView2IsExplained` |
 | Settings that can't be read are paused | `TestSettingsThatCannotBeReadPauseTheComputer` |
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |

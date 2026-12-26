@@ -20,6 +20,7 @@ func main() {
 	program := flag.String("taskto", besideThisProgram(), "the taskto program to run as this computer's client")
 	open := flag.Bool("open", false, "open the taskto window at start")
 	window := flag.String("window", "", "only show this server's window, until standard input closes (the app starts this itself)")
+	apply := flag.Bool("apply-update", false, "finish the update the app has prepared (the app starts this itself)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if startedElevated() {
@@ -27,6 +28,12 @@ func main() {
 	}
 	if *showVersion {
 		fmt.Println(version)
+		return
+	}
+	if *apply {
+		if data, err := dataFolder(); err != nil || applyUpdate(data) != nil {
+			os.Exit(1)
+		}
 		return
 	}
 	if problem := webviewProblem(); problem != "" {
@@ -43,15 +50,19 @@ func main() {
 }
 
 func start(program, window string, open bool, args []string) error {
-	config, err := os.UserConfigDir()
+	data, err := dataFolder()
 	if err != nil {
 		return err
 	}
-	data := filepath.Join(config, "taskto-desktop")
 	if window != "" {
 		return runWindow(window, data, os.Stdin)
 	}
 	return run(program, data, open, args)
+}
+
+func dataFolder() (string, error) {
+	config, err := os.UserConfigDir()
+	return filepath.Join(config, "taskto-desktop"), err
 }
 
 func besideThisProgram() string {
@@ -75,12 +86,18 @@ type desktop struct {
 	taskto *tasktoWindow
 	tray   *tray
 	quit   *quitting
+	trial  *trial
 }
 
 func run(program, data string, open bool, args []string) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
+	}
+	at := findPlace(self, os.Getenv)
+	onTrial, outcome, goesOn := startAfterUpdate(data, at)
+	if !goesOn {
+		return nil
 	}
 	stateDir, err := clientStateDir()
 	if err != nil {
@@ -90,10 +107,11 @@ func run(program, data string, open bool, args []string) error {
 	if err != nil {
 		return err
 	}
-	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}, tray: newTray(systemWords())}
-	d.client = newLocalClient(program, d.tray.refresh)
+	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}, tray: newTray(systemWords()), trial: onTrial}
+	d.client = newLocalClient(program, d.clientChanged)
 	d.quit = &quitting{running: d.client.doing, ask: d.askToQuit, quit: func() { d.app.Quit() }}
-	d.panel = &Panel{client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: saidOnce(panelShows, trayShown)}
+	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks)}
+	hidden := d.prepareUpdates(data, at, outcome)
 	following, stopFollowing := context.WithCancel(context.Background())
 	defer stopFollowing()
 	d.app = application.New(application.Options{
@@ -109,22 +127,26 @@ func run(program, data string, open bool, args []string) error {
 		},
 		ShouldQuit: func() bool { return d.quit.allows(personQuits()) },
 		OnShutdown: func() {
+			d.trial.quits()
 			stopFollowing()
 			d.shutdown()
 		},
 	})
-	d.local = d.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "panel", Title: d.tray.words.say("this_computer"), Width: 760, Height: 720, URL: "/"})
+	d.local = d.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "panel", Title: d.tray.words.say("this_computer"), Width: 760, Height: 720, URL: "/", Hidden: hidden})
 	d.gate.allow(d.local.ID())
 	d.onClose()
 	d.askFromAppMenu()
 	d.buildTray()
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) { d.launched([]string{e.Context().URL()}) })
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		d.launched(args)
-		go orShow(d.panel.begin, d.showPanel)
+		if !hidden {
+			d.launched(args)
+		}
+		go orShow(d.beginClient, d.showPanel)
+		go d.followUpdates(following)
 		go d.panel.followService(following, serviceEvery)
 		go d.followTray(following)
-		if open {
+		if open || d.trial != nil && d.trial.journal.Window {
 			_ = d.panel.OpenTaskto()
 		}
 	})

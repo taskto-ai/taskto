@@ -6,6 +6,54 @@ export interface RunningItem {
   since: number
 }
 
+export const UPDATE_STATES = [
+  'unsupported',
+  'unchecked',
+  'none',
+  'current',
+  'checking',
+  'downloading',
+  'waiting',
+  'ready',
+  'installing',
+  'manual',
+  'failed',
+] as const
+
+export const UPDATE_REASONS = [
+  'unreachable',
+  'signature',
+  'manifest',
+  'expired',
+  'major_version',
+  'protocol',
+  'download',
+  'disk',
+  'package_invalid',
+  'translocated',
+  'disk_image',
+  'not_writable',
+  'deb',
+  'work',
+  'jobs',
+  'window',
+  'install_failed',
+  'files_busy',
+  'not_healthy',
+  'interrupted',
+  'restore_failed',
+] as const
+
+export interface Update {
+  version: string
+  available: string
+  state: (typeof UPDATE_STATES)[number]
+  reason: (typeof UPDATE_REASONS)[number] | ''
+  auto: boolean
+  unread: boolean
+  command: string
+}
+
 export interface Overview {
   server: string
   paired: boolean
@@ -16,6 +64,7 @@ export interface Overview {
   pending: string
   offer: number
   activity: { paused: boolean; running: RunningItem[] } | null
+  update: Update
 }
 
 export interface Folder {
@@ -78,6 +127,10 @@ export interface Bridge {
   service(): Promise<ServiceStatus>
   moveFromService(): Promise<void>
   hasTray(): Promise<boolean>
+  checkForUpdates(): Promise<void>
+  restartToUpdate(): Promise<void>
+  setAutoUpdates(on: boolean): Promise<void>
+  openRelease(): Promise<void>
   quit(): Promise<void>
 }
 
@@ -135,6 +188,19 @@ const running = (value: unknown): RunningItem => {
   }
 }
 
+const update = (value: unknown): Update => {
+  const found = fields(value)
+  return {
+    version: text(found.version),
+    available: text(found.available),
+    state: oneOf(found.state, UPDATE_STATES),
+    reason: found.reason === '' ? '' : oneOf(found.reason, UPDATE_REASONS),
+    auto: flag(found.auto),
+    unread: flag(found.unread),
+    command: text(found.command),
+  }
+}
+
 const overview = (value: unknown): Overview => {
   const view = fields(value)
   const activity = view.activity ? fields(view.activity) : null
@@ -148,6 +214,7 @@ const overview = (value: unknown): Overview => {
     pending: text(view.pending),
     offer: count(view.offer),
     activity: activity && { paused: flag(activity.paused), running: list(activity.running, running) },
+    update: update(view.update),
   }
 }
 
@@ -229,6 +296,10 @@ export function bridgeOver(call: Call): Bridge {
     service: async () => service(await call('Service')),
     moveFromService: () => done('MoveFromService'),
     hasTray: async () => flag(await call('HasTray')),
+    checkForUpdates: () => done('CheckForUpdates'),
+    restartToUpdate: () => done('RestartToUpdate'),
+    setAutoUpdates: (on) => done('SetAutoUpdates', on),
+    openRelease: () => done('OpenRelease'),
     quit: () => done('Quit'),
   }
 }

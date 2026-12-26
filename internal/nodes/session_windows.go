@@ -169,9 +169,10 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		}
 		s.activity.set("turns", func() []nodeactivity.Item { return worker.Activity(account.User) })
 		mounts = append(mounts, graceMount(cfg.Grace), func(mux *http.ServeMux) {
-			for _, path := range []string{"/turns", "/turns/", "/jobs", "/jobs/", "/permissions", "/permissions/answer", "/logins", "/logins/", "/status/", "/logout", "/files/"} {
+			for _, path := range []string{"/turns", "/turns/", "/jobs", "/jobs/", "/permissions", "/permissions/answer", "/logins", "/logins/", "/status/", "/logout"} {
 				mux.Handle(path, handler)
 			}
+			mux.Handle("/files/", s.activity.watchFiles(handler))
 		})
 		var watching sync.WaitGroup
 		defer watching.Wait()
@@ -189,7 +190,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, func(mux *http.ServeMux) { mux.Handle("/folders/", folders) })
+		mounts = append(mounts, func(mux *http.ServeMux) { mux.Handle("/folders/", s.activity.watchFiles(folders)) })
 	}
 	if terminals := s.terminals.start(account, mark); terminals != nil {
 		defer terminals.Close()

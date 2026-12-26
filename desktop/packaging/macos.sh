@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the macOS preview package, a .dmg with taskto.app, from the repository's root, on macOS on
+# Builds the macOS package, a .dmg with taskto.app, from the repository's root, on macOS on
 # Apple silicon. Both programs are signed ad hoc with the hardened runtime: the node by the script a
 # release uses, with its own identifier, and the app around it without signing the node again. The
 # node is signed outside the bundle: in one with no Info.plist yet, codesign takes it for the app itself.
@@ -19,7 +19,7 @@ build_app "$contents/MacOS/taskto-desktop"
 bash .github/scripts/node-darwin-build.sh "$version" "$work/taskto"
 cp "$work/taskto" "$contents/MacOS/taskto"
 
-sed -e "s/@VERSION@/$version/g" -e "s/@RUN@/$run/" "$packaging/macos/Info.plist" >"$contents/Info.plist"
+sed -e "s/@VERSION@/$version/g" -e "s/@NUMBERS@/$numbers/" -e "s/@BUILD@/$build/" -e "s/@PREVIEW@/$preview/" "$packaging/macos/Info.plist" >"$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
 cp -R "$packaging"/macos/*.lproj "$contents/Resources/"
 cp LICENSE "$contents/Resources/LICENSE.txt"
@@ -37,7 +37,7 @@ bash "$packaging/check/macos-signature.sh" "$bundle"
 
 ln -s /Applications "$work/dmg/Applications"
 for attempt in 1 2 3; do
-	if hdiutil create -quiet -ov -volname "taskto preview" -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$out/taskto-desktop_${version}_macos_arm64.dmg"; then
+	if hdiutil create -quiet -ov -volname "taskto$preview" -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$out/taskto-desktop_${version}_macos_arm64.dmg"; then
 		exit 0
 	fi
 	echo "hdiutil failed, attempt $attempt" >&2
