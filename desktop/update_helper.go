@@ -42,6 +42,7 @@ type helper struct {
 	within   time.Duration
 	output   io.Writer
 	unlock   func()
+	full     func() bool
 }
 
 func applyUpdate(data string) error {
@@ -52,7 +53,7 @@ func applyUpdate(data string) error {
 	}
 	defer output.Close()
 	log.SetOutput(output)
-	h := helper{folder: folder, platform: systemPlatform{}, within: healthyWithin, output: output}
+	h := helper{folder: folder, platform: systemPlatform{}, within: healthyWithin, output: output, full: func() bool { return diskIsFull(folder.write("room.json", helperReady)) }}
 	err = h.run(os.Stdin, func() { fmt.Println(helperReady) })
 	if err != nil {
 		log.Printf("update: %v", err)
@@ -104,6 +105,9 @@ func (h helper) install(j journal) error {
 	}
 	if !h.healthy(app, j.ID) {
 		app.end()
+		if h.full != nil && h.full() {
+			return h.goBack(j, reasonDisk)
+		}
 		return h.goBack(j, reasonNotHealthy)
 	}
 	log.Printf("update: %s runs in place of %s", j.To, j.From)
@@ -156,7 +160,12 @@ func (h helper) goBack(j journal, reason updateReason) error {
 	} else {
 		h.platform.settled(j, h.folder)
 	}
-	if unsaved := h.enter(&j, phase); unsaved != nil {
+	unsaved := h.enter(&j, phase)
+	if unsaved != nil {
+		_ = os.Remove(h.folder.pack(j.Kind))
+		unsaved = h.enter(&j, phase)
+	}
+	if unsaved != nil {
 		failure = errors.Join(failure, unsaved)
 		h.folder.end()
 	}
@@ -191,17 +200,17 @@ func (o *handOver) start(j journal) error {
 	if err := startDetached(cmd); err != nil {
 		return err
 	}
-	if err := o.wait(stdout); err == nil {
+	if err = o.wait(stdout); err == nil {
 		err = o.folder.save(j)
-		if err == nil {
-			o.held = stdin
-			return nil
-		}
+	}
+	if err == nil {
+		o.held = stdin
+		return nil
 	}
 	_ = stdin.Close()
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
-	return errors.New("the update's helper did not start")
+	return fmt.Errorf("the update's helper did not start: %w", err)
 }
 
 func (o *handOver) wait(stdout io.Reader) error {

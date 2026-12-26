@@ -123,6 +123,29 @@ func TestTheAppInstalledIsTheOneInTheCheckedImage(t *testing.T) {
 	}
 }
 
+func TestAToolThatFailedIsToldFromABadApp(t *testing.T) {
+	folder, target := updateFolder(t.TempDir()), filepath.Join(t.TempDir(), "taskto.app")
+	smallApp(t, target, "v1.0.0")
+	if err := os.WriteFile(folder.pack(update.AppDmg), []byte("no image"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	j := journal{Kind: update.AppDmg, Target: target, From: "v1.0.0", To: "v1.1.0"}
+	if err := prepareUpdate(t.Context(), j, folder); reasonOf(err, "") != reasonTool {
+		t.Errorf("hdiutil failed: %v", err)
+	}
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := checkBundle(over, target, target); reasonOf(err, "") != reasonTool {
+		t.Errorf("codesign was cut off: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(target, bundleNode), []byte("changed"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkBundle(t.Context(), target, target); reasonOf(err, "") != reasonPackage {
+		t.Errorf("a changed app: %v", err)
+	}
+}
+
 func TestAnImageIsDetachedWhenThePreparationIsCutOff(t *testing.T) {
 	folder := updateFolder(t.TempDir())
 	smallImage(t, folder, "v1.1.0")

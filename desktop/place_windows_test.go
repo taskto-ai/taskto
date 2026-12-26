@@ -72,3 +72,9 @@ func TestAProgramInUseIsNotReplaced(t *testing.T) {
 		t.Fatalf("a running program counts as free: %v", err)
 	}
 }
+
+func TestADiskWithNoRoomForTheInstallerIsNoticed(t *testing.T) {
+	if dir := t.TempDir(); lacksRoom(dir, 1) || !lacksRoom(dir, 1<<62) {
+		t.Error("the free room isn't read")
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -88,6 +89,8 @@ type desktop struct {
 	quit   *ending
 	stop   *ending
 	trial  *trial
+
+	updating sync.WaitGroup
 }
 
 func run(program, data string, open bool, args []string) error {
@@ -144,7 +147,7 @@ func run(program, data string, open bool, args []string) error {
 			d.launched(args)
 		}
 		go orShow(d.beginClient, d.showPanel)
-		go d.followUpdates(following)
+		d.updating.Go(func() { d.followUpdates(following) })
 		go d.panel.followService(following, serviceEvery)
 		go d.followTray(following)
 		if open || d.trial != nil && d.trial.journal.Window {
@@ -243,5 +246,20 @@ func (d *desktop) shutdown() {
 	var ending sync.WaitGroup
 	ending.Go(d.taskto.close)
 	ending.Go(d.client.stop)
+	ending.Go(func() { waitAtMost(&d.updating, updateStopWait) })
 	ending.Wait()
+}
+
+const updateStopWait = 5 * time.Second
+
+func waitAtMost(work *sync.WaitGroup, limit time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		work.Wait()
+	}()
+	select {
+	case <-done:
+	case <-time.After(limit):
+	}
 }

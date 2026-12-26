@@ -169,6 +169,18 @@ func TestTheEarlierVersionStartsWhenTheJournalCantBeSaved(t *testing.T) {
 	}
 }
 
+func TestADiskThatIsFullIsNotTheNewVersionsFault(t *testing.T) {
+	h, p, _ := helperTest(t, phasePrepared)
+	h.full = func() bool { return true }
+	p.launched = func(journal) launched { return launched{ended: ended(), end: func() {}} }
+	if err := h.run(strings.NewReader(""), func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if j, _ := h.folder.load(); j.Reason != reasonDisk {
+		t.Fatalf("%+v", j)
+	}
+}
+
 func TestTheHelperLetsGoBeforeItStartsTheEarlierVersion(t *testing.T) {
 	h, p, _ := helperTest(t, phaseReplacing)
 	free := false

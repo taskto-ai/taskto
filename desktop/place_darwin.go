@@ -57,7 +57,7 @@ func tool(ctx context.Context, program string, args ...string) (string, error) {
 	cmd.WaitDelay = outputWait
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("%s: %w: %s", filepath.Base(program), err, strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("%s: %w: %s", filepath.Base(program), errors.Join(err, ctx.Err()), strings.TrimSpace(string(out)))
 	}
 	return string(out), nil
 }
@@ -83,7 +83,9 @@ func unpack(ctx context.Context, j journal, folder updateFolder) error {
 	if err := checkBundle(ctx, staged, j.Target); err != nil {
 		return err
 	}
-	if bundleVersion(staged) != j.To {
+	if found, err := readVersion(staged); err != nil {
+		return errors.Join(reasonTool, err)
+	} else if found != j.To {
 		return reasonPackage
 	}
 	for _, program := range []string{bundleProgram, bundleNode} {
@@ -101,7 +103,7 @@ func withImage(ctx context.Context, image, mount string, use func(mount string) 
 	detachImage(mount)
 	defer detachImage(mount)
 	if _, err := tool(ctx, "/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", mount, image); err != nil {
-		return err
+		return errors.Join(reasonTool, err)
 	}
 	return use(mount)
 }
@@ -144,30 +146,37 @@ func readSignature(details string) (identifier, team string) {
 	return identifier, team
 }
 
+const codesignRefuses = 1
+
 func checkBundle(ctx context.Context, staged, running string) error {
 	if _, err := tool(ctx, "/usr/bin/codesign", "--verify", "--strict", "--deep", staged); err != nil {
-		return err
+		if failure, ok := errors.AsType[*exec.ExitError](err); ok && failure.ExitCode() == codesignRefuses {
+			return errors.Join(reasonPackage, err)
+		}
+		return errors.Join(reasonTool, err)
 	}
 	identifier, team, err := signature(ctx, staged)
 	if err != nil {
-		return err
+		return errors.Join(reasonTool, err)
 	}
 	_, mine, err := signature(ctx, running)
 	if err != nil {
-		return err
+		return errors.Join(reasonTool, err)
 	}
 	if identifier != bundleID || mine != "" && team != mine {
-		return errors.New("the new app is signed by someone else")
+		return errors.Join(reasonPackage, errors.New("the new app is signed by someone else"))
 	}
 	return nil
 }
 
-func bundleVersion(bundle string) string {
+func readVersion(bundle string) (string, error) {
 	out, err := tool(context.Background(), "/usr/bin/plutil", "-extract", "TasktoVersion", "raw", filepath.Join(bundle, "Contents", "Info.plist"))
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(out)
+	return strings.TrimSpace(out), err
+}
+
+func bundleVersion(bundle string) string {
+	found, _ := readVersion(bundle)
+	return found
 }
 
 func swapBundles(target string) error {

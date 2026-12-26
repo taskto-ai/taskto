@@ -441,8 +441,11 @@ release, a development build never updates, and a release without packages of th
 
 **When it fails.** The app looks again after an hour, then after two, four and so on up to a day. A package that
 isn't the file the manifest names, or that isn't an app of that version, is refused after three tries, also across
-restarts, until the person chooses **Check now** or another version is out. No network and a full disk are never a
-reason to refuse a version. A download has no time limit for as long as bytes arrive (6 hours in all): it ends when
+restarts, until the person chooses **Check now** or another version is out, and so is one whose installation fails three
+times for no known reason. What may pass is never a reason to refuse a version, before the installation or during it: no
+network, a full disk, files in use, or a tool of the system that failed. On Windows a failed installer counts as a full
+disk when less than 256 MiB are free. A version that started and wasn't healthy is refused at once, unless the disk
+is full. A download has no time limit for as long as bytes arrive (6 hours in all): it ends when
 nothing came for a minute.
 
 **When.** The package is downloaded and checked in the background. The app then installs it by itself only while
@@ -453,7 +456,7 @@ and for 30 seconds after the last one, so an update doesn't fall between two chu
 cut: an upload resumes at the bytes the computer holds ([paired-computers.md](paired-computers.md#resumable-uploads)),
 and a read fails and is asked for again. What can't be read, and a node that doesn't answer, count as busy, and a
 busy node goes on as before. While the node is held, the app looks at the window and at the switch once more, and keeps
-the window from opening until it has ended. **Restart to update** doesn't wait for the window, and asks the question of Quit when something runs. On Windows a background
+the window from opening until it has ended. **Restart to update** doesn't wait for the window, and asks the question of Quit when something runs. During a file transfer it says so and asks the person to try again. On Windows a background
 job uses the node's program, so the update waits for it. A switch in the panel, on at first, turns the daily check
 and the installation by itself off. If the settings file can't be read, updates are off and the panel says so. A hold is not a pause: the person's pause is neither changed nor lost.
 
@@ -461,7 +464,7 @@ and the installation by itself off. If the settings file can't be read, updates 
 package's hash again and replaces the app. It keeps the earlier version, starts the new one, and waits until
 the panel has drawn itself and, if the node ran before, the node runs again. If that doesn't happen it puts the
 earlier version back and starts it, and that version is not tried again until the person asks.
-If the disk is so full that not even the journal can be written, the earlier version still starts.
+Quitting waits up to 5 seconds for a preparation to clean up, while the node ends. If the disk is so full that not even the journal can be written, the earlier version still starts.
 A journal in the app's settings folder (on Windows `%LOCALAPPDATA%\taskto-desktop\updates`) says how far an
 update got, so the next start finishes or undoes one that was cut off. The pairing, the settings and the web
 session are in other folders, which no step touches.
@@ -661,7 +664,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A release without the app's packages is quiet | `TestAReleaseWithoutPackagesOfTheAppIsToldApart`, `TestACheckEndsInTheStateItsAnswerMeans` |
 | An update waits for work, and unreadable work is work | `TestAnUpdateWaitsForWorkAndForTheWindow`, `TestUnreadableWorkCountsAsBusy`, `TestABusyOrSilentClientIsNotHeld`, `TestTheAppsHoldIsRefusedWhileAnythingRuns`, `TestTheAppsHoldWaitsForATransferBetweenItsChunks`, `TestTheNodesFileRoutesHoldAnUpdateBack` |
 | What changes while the node is held stops the update, and the window stays shut | `TestWhatChangedWhileTheNodeWasHeldStopsTheUpdate`, `TestTheWindowStaysShutDuringAnUpdate` |
-| A version that keeps failing is not downloaded for ever, and a full disk refuses none | `TestAVersionThatKeepsFailingIsTakenLessOftenAndThenRefused`, `TestAFullDiskIsNotTheReleasesFault` |
+| A version that keeps failing is not downloaded for ever, and a full disk refuses none | `TestAVersionThatKeepsFailingIsTakenLessOftenAndThenRefused`, `TestAFullDiskIsNotTheReleasesFault`, `TestAnInstallationThatFailedForNowIsTriedAgainLater`, `TestADiskThatIsFullIsNotTheNewVersionsFault`, `TestAProgramThatFailedIsToldFromABadPackage` |
+| Quitting lets a preparation clean up, but not for long | `TestQuittingWaitsForThePreparationButNotForLong` |
 | Settings that can't be read turn updates off, and are saved whole | `TestSettingsThatCantBeReadTurnUpdatesOff`, `TestSettingsAreSavedWhole` |
 | macOS installs the app of the checked image | `TestTheAppInstalledIsTheOneInTheCheckedImage`, `TestAnImageIsDetachedWhenThePreparationIsCutOff` |
 | With a full disk, or no FUSE, the earlier version still comes back | `TestTheEarlierVersionStartsWhenTheJournalCantBeSaved`, `TestAnUpdateThatCantBeUndoneStillStartsTheApp`, `TestANewVersionThatHangsEndsWithAllItStarted` |

@@ -35,7 +35,7 @@ func (d *desktop) prepareUpdates(data string, at place, outcome refusedUpdate) (
 	u.agrees = func() (bool, updateReason) { return agreesToUpdate(d.client.doing(), d.quit.agreed) }
 	u.quit = func() {
 		endLate(lateToQuit)
-		d.app.Quit()
+		go d.app.Quit()
 	}
 	u.changed = d.tray.refresh
 	u.begin(outcome)
@@ -49,8 +49,10 @@ func (d *desktop) prepareUpdates(data string, at place, outcome refusedUpdate) (
 
 func agreesToUpdate(running *nodeactivity.Report, ask func() bool) (bool, updateReason) {
 	switch {
-	case atWork(running) == 0:
+	case running == nil:
 		return false, reasonWork
+	case atWork(running) == 0:
+		return false, reasonTransfer
 	case runtime.GOOS == "windows" && jobsOf(running) > 0:
 		return false, reasonJobs
 	}

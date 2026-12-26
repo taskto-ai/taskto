@@ -66,6 +66,7 @@ type updater struct {
 
 	misses int
 	behind setback
+	retry  time.Duration
 
 	mu    sync.Mutex
 	view  Update
@@ -83,6 +84,9 @@ func (u *updater) begin(outcome refusedUpdate) {
 		u.view.State = updateUnsupported
 	case outcome.Version != "":
 		u.view.State, u.view.Available, u.view.Reason = updateFailed, outcome.Version, outcome.Reason
+		if !outcome.Reason.endsVersion() {
+			u.failed(outcome.Version, outcome.Reason)
+		}
 	}
 }
 
@@ -168,6 +172,10 @@ func (u *updater) follow(ctx context.Context) {
 		case <-u.wanted:
 			u.installNow()
 		}
+		if u.retry > 0 {
+			check.Reset(jittered(u.retry))
+			u.retry = 0
+		}
 	}
 }
 
@@ -240,8 +248,6 @@ func (u *updater) take(ctx context.Context, rel update.Release, asked bool) time
 		u.say(updateFailed, rel.Version, reason)
 		return u.failed(rel.Version, reason)
 	}
-	u.behind = setback{}
-	u.folder.recover()
 	u.keep(&rel)
 	u.say(updateReady, rel.Version, "")
 	return u.pace.every
@@ -257,8 +263,8 @@ func (u *updater) putOff(version string) (reason updateReason, wait time.Duratio
 	if u.behind.Bad >= badPackageTries {
 		return u.behind.Reason, u.pace.every, true
 	}
-	wait = min(time.Until(u.behind.Again), u.pace.every)
-	return u.behind.Reason, wait, wait > 0
+	wait = time.Until(u.behind.Again)
+	return u.behind.Reason, wait, wait > 0 && wait <= u.pace.every
 }
 
 func (u *updater) failed(version string, reason updateReason) time.Duration {
@@ -275,6 +281,7 @@ func (u *updater) failed(version string, reason updateReason) time.Duration {
 	if err := u.folder.write("setback.json", u.behind); err != nil {
 		log.Printf("update: %v", err)
 	}
+	u.retry = wait
 	return wait
 }
 
@@ -294,9 +301,12 @@ func (u *updater) download(ctx context.Context, rel update.Release) error {
 		}
 	}
 	if err := u.prepare(ctx, u.journal(rel), u.folder); err != nil {
-		_ = root.Remove(name)
 		log.Printf("update: %v", err)
-		return reasonOf(err, reasonPackage)
+		reason := reasonOf(err, reasonTool)
+		if reason != reasonTool {
+			_ = root.Remove(name)
+		}
+		return reason
 	}
 	return nil
 }
@@ -405,8 +415,9 @@ func (u *updater) install(rel update.Release, release func()) {
 		log.Printf("update: %v", err)
 		release()
 		u.drop()
-		_ = u.folder.refuse(rel.Version, reasonInstall)
-		u.say(updateFailed, rel.Version, reasonInstall)
+		reason := reasonOf(err, reasonTool)
+		u.say(updateFailed, rel.Version, reason)
+		u.failed(rel.Version, reason)
 		return
 	}
 	u.quit()

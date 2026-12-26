@@ -26,7 +26,9 @@ const (
 	reasonDiskImage    updateReason = "disk_image"
 	reasonNotWritable  updateReason = "not_writable"
 	reasonDeb          updateReason = "deb"
+	reasonTool         updateReason = "tool_failed"
 	reasonWork         updateReason = "work"
+	reasonTransfer     updateReason = "transfer"
 	reasonJobs         updateReason = "jobs"
 	reasonWindow       updateReason = "window"
 	reasonInstall      updateReason = "install_failed"
@@ -38,7 +40,7 @@ const (
 
 var updateReasons = []updateReason{
 	reasonUnreachable, reasonSignature, reasonManifest, reasonExpired, reasonMajor, reasonProtocol, reasonDownload, reasonDisk, reasonPackage,
-	reasonTranslocated, reasonDiskImage, reasonNotWritable, reasonDeb, reasonWork, reasonJobs, reasonWindow, reasonInstall, reasonFilesBusy,
+	reasonTranslocated, reasonDiskImage, reasonNotWritable, reasonDeb, reasonTool, reasonWork, reasonTransfer, reasonJobs, reasonWindow, reasonInstall, reasonFilesBusy,
 	reasonNotHealthy, reasonInterrupted, reasonRestore,
 }
 
@@ -77,7 +79,13 @@ func diskIsFull(err error) bool {
 	return false
 }
 
-func (r updateReason) badPackage() bool { return r == reasonDownload || r == reasonPackage }
+func (r updateReason) badPackage() bool {
+	return r == reasonDownload || r == reasonPackage || r == reasonInstall
+}
+
+func (r updateReason) endsVersion() bool {
+	return r == reasonNotHealthy || r == reasonInterrupted || r == reasonRestore
+}
 
 type updateState string
 

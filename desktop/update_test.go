@@ -152,7 +152,8 @@ func TestADownloadThatDoesNotMatchIsNeverInstalled(t *testing.T) {
 		{codeError(t, update.CodeSizeMismatch), nil, reasonDownload},
 		{codeError(t, update.CodeUnreachable), nil, reasonUnreachable},
 		{io.ErrShortWrite, nil, reasonDisk},
-		{nil, errors.New("it says another version"), reasonPackage},
+		{nil, reasonPackage, reasonPackage},
+		{nil, errors.New("something nobody foresaw"), reasonTool},
 	} {
 		f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
 		f.from.fetchErr, f.prepared = c.fetch, c.prepare
@@ -259,7 +260,8 @@ func TestAVersionThatKeepsFailingIsTakenLessOftenAndThenRefused(t *testing.T) {
 		refused        bool
 	}{
 		{codeError(t, update.CodeHashMismatch), nil, true},
-		{nil, errors.New("it says another version"), true},
+		{nil, reasonPackage, true},
+		{nil, reasonTool, false},
 		{codeError(t, update.CodeUnreachable), nil, false},
 		{syscall.ENOSPC, nil, false},
 		{nil, &os.PathError{Op: "write", Err: syscall.ENOSPC}, false},
@@ -272,13 +274,14 @@ func TestAVersionThatKeepsFailingIsTakenLessOftenAndThenRefused(t *testing.T) {
 				t.Errorf("after failure %d the next look is in %s, want %s", i+1, got, want)
 			}
 			f.begin(refusedUpdate{})
-			if f.check(t.Context(), false); f.from.fetched != i+1 {
-				t.Fatalf("downloaded %d times after failure %d, before its time", f.from.fetched, i+1)
+			before := f.from.fetched
+			if f.check(t.Context(), false); f.from.fetched != before || f.behind.Tries != i+1 {
+				t.Fatalf("tried again after failure %d, before its time", i+1)
 			}
 			f.behind.Again = time.Now()
 		}
 		f.check(t.Context(), false)
-		if tried := f.from.fetched > 3; tried == c.refused {
+		if tried := f.behind.Tries > 3; tried == c.refused {
 			t.Errorf("%v %v: downloaded %d times", c.fetch, c.prepare, f.from.fetched)
 		}
 		f.from.fetchErr, f.prepared = nil, nil
@@ -298,6 +301,117 @@ func TestQuittingDuringADownloadIsNoFailure(t *testing.T) {
 	f.check(ctx, false)
 	if found := f.folder.setback(); f.behind.Tries != 0 || found.Tries != 0 {
 		t.Fatalf("counted against the version: %+v", found)
+	}
+}
+
+func TestAnInstallationThatFailedForNowIsTriedAgainLater(t *testing.T) {
+	for reason, c := range map[updateReason]struct{ tries, refusedAfter int }{
+		reasonDisk: {5, 0}, reasonTool: {5, 0}, reasonFilesBusy: {5, 0}, reasonInstall: {4, 3}, reasonNotHealthy: {1, 1}, reasonInterrupted: {1, 1},
+	} {
+		f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+		f.pace = pace{every: 24 * time.Hour, again: time.Hour}
+		if err := os.MkdirAll(string(f.folder), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for i := 1; i <= c.tries; i++ {
+			j := journal{ID: "one", Phase: phaseRolledBack, To: "v1.1.0", Reason: reason}
+			f.begin(settleStart(f.folder, j, &fakePlatform{}))
+			f.wants(t, updateFailed, "v1.1.0", reason)
+			if f.check(t.Context(), false); f.look().State != updateFailed {
+				t.Fatalf("%s: taken again at once after failure %d", reason, i)
+			}
+			f.behind.Again = time.Now()
+			f.check(t.Context(), false)
+			if refused := f.look().State != updateReady; refused != (c.refusedAfter > 0 && i >= c.refusedAfter) {
+				t.Fatalf("%s: refused %v after failure %d", reason, refused, i)
+			}
+		}
+	}
+}
+
+func TestAHandOverThatFailsIsTriedAgainLater(t *testing.T) {
+	f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+	f.pace = pace{first: time.Hour, every: time.Hour, again: 20 * time.Millisecond, idle: time.Millisecond}
+	f.failHand = &os.PathError{Op: "write", Err: syscall.ENOSPC}
+	f.check(t.Context(), false)
+	f.installWhenIdle()
+	f.wants(t, updateFailed, "v1.1.0", reasonDisk)
+	if f.folder.refused().Version != "" {
+		t.Fatal("a full disk refused the version")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	if f.follow(ctx); len(f.handed) < 2 {
+		t.Fatal("it was not tried again after its wait")
+	}
+}
+
+func TestAClockSetBackDoesNotStopTheRetries(t *testing.T) {
+	f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+	f.pace = pace{every: 24 * time.Hour, again: time.Hour}
+	f.behind = setback{Version: "v1.1.0", Reason: reasonDisk, Tries: 1, Again: time.Now().Add(25 * time.Hour)}
+	f.check(t.Context(), false)
+	f.wants(t, updateReady, "v1.1.0", "")
+}
+
+func TestAPackageThatWasNotAtFaultIsNotDownloadedAgain(t *testing.T) {
+	f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+	f.prepared = reasonTool
+	f.check(t.Context(), false)
+	f.prepared, f.behind.Again = nil, time.Now()
+	if f.check(t.Context(), false); f.from.fetched != 1 || f.look().State != updateReady {
+		t.Fatalf("downloaded %d times, %+v", f.from.fetched, f.look())
+	}
+}
+
+func TestAProgramThatFailedIsToldFromABadPackage(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := func(path string) error {
+		started, err := startChild(io.Discard, io.Discard, path, "-no-such-flag")
+		if err != nil {
+			return err
+		}
+		<-started.done
+		return started.err
+	}
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	for name, c := range map[string]struct {
+		ctx  context.Context
+		err  error
+		want updateReason
+	}{
+		"nothing failed":      {t.Context(), nil, ""},
+		"it ended with 1":     {t.Context(), ran(self), reasonPackage},
+		"it isn't there":      {t.Context(), ran(filepath.Join(t.TempDir(), "none")), reasonPackage},
+		"it took too long":    {over, ran(self), reasonTool},
+		"it could not be run": {t.Context(), syscall.EAGAIN, reasonTool},
+	} {
+		if got := programFailure(c.ctx, c.err); got != c.want {
+			t.Errorf("%s: %q for %v", name, got, c.err)
+		}
+	}
+}
+
+func TestQuittingWaitsForThePreparationButNotForLong(t *testing.T) {
+	d := &desktop{taskto: &tasktoWindow{}, client: newLocalClient("none", func() {})}
+	cleaned := false
+	d.updating.Go(func() {
+		time.Sleep(100 * time.Millisecond)
+		cleaned = true
+	})
+	if d.shutdown(); !cleaned {
+		t.Fatal("the app ended before the image was detached")
+	}
+	stuck := make(chan struct{})
+	defer close(stuck)
+	d.updating.Go(func() { <-stuck })
+	begun := time.Now()
+	if waitAtMost(&d.updating, 50*time.Millisecond); time.Since(begun) > 2*time.Second {
+		t.Fatal("a preparation that hangs holds up the end")
 	}
 }
 
@@ -389,9 +503,9 @@ func TestThePersonMayUpdateWhileWorkRuns(t *testing.T) {
 
 func TestUnreadableWorkCountsAsBusy(t *testing.T) {
 	ask := func() bool { t.Error("the question names no work"); return true }
-	for _, running := range []*nodeactivity.Report{nil, {}} {
-		if agreed, reason := agreesToUpdate(running, ask); agreed || reason != reasonWork {
-			t.Errorf("%+v: %v %q", running, agreed, reason)
+	for reason, running := range map[updateReason]*nodeactivity.Report{reasonWork: nil, reasonTransfer: {}} {
+		if agreed, why := agreesToUpdate(running, ask); agreed || why != reason {
+			t.Errorf("%+v: %v %q", running, agreed, why)
 		}
 	}
 	if agreed, _ := agreesToUpdate(runningNow(1, 0), func() bool { return true }); !agreed {
@@ -495,7 +609,7 @@ func TestAHelperThatDoesNotStartLeavesTheAppRunning(t *testing.T) {
 	f.failHand = errors.New("no helper")
 	f.check(t.Context(), false)
 	f.installWhenIdle()
-	f.wants(t, updateFailed, "v1.1.0", reasonInstall)
+	f.wants(t, updateFailed, "v1.1.0", reasonTool)
 	f.installWhenIdle()
 	if f.quits != 0 || f.released != 1 || f.opened != 1 || len(f.handed) != 1 {
 		t.Fatalf("quit %d, released %d, handed %d", f.quits, f.released, len(f.handed))

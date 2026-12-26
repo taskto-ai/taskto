@@ -59,20 +59,24 @@ func planAlone(folder updateFolder, j *journal, version string) startPlan {
 		return startRestore
 	default:
 		j.Starts++
-		if folder.save(*j) == nil {
-			return startOnTrial
+		if err := folder.save(*j); err != nil {
+			log.Printf("update: %v", err)
 		}
+		return startOnTrial
 	}
 	return startNormally
 }
 
-func settleStart(folder updateFolder, j journal, at platform) refusedUpdate {
+func settleStart(folder updateFolder, j journal, at platform) (outcome refusedUpdate) {
 	if j.ID == "" {
 		return folder.refused()
 	}
 	if j.Phase == "" {
 		folder.forget()
 	} else {
+		outcome = refusedUpdate{j.To, j.Reason}
+	}
+	if outcome.Reason.endsVersion() {
 		_ = folder.refuse(j.To, j.Reason)
 	}
 	if j.Phase == phaseStuck {
@@ -81,7 +85,7 @@ func settleStart(folder updateFolder, j journal, at platform) refusedUpdate {
 		at.settled(j, folder)
 		folder.clear()
 	}
-	return folder.refused()
+	return outcome
 }
 
 type trial struct {

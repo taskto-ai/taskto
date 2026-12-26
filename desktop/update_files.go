@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -41,6 +42,17 @@ func sameFile(one, other string) (bool, error) {
 	}
 }
 
+func programFailure(ctx context.Context, err error) updateReason {
+	if err == nil {
+		return ""
+	}
+	_, ended := errors.AsType[*exec.ExitError](err)
+	if ctx.Err() == nil && (ended || errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOEXEC)) {
+		return reasonPackage
+	}
+	return reasonTool
+}
+
 func saysVersion(ctx context.Context, program, want string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -48,6 +60,9 @@ func saysVersion(ctx context.Context, program, want string) error {
 	hideConsole(cmd)
 	cmd.Env, cmd.WaitDelay = cleanEnvironment(os.Environ()), outputWait
 	out, err := cmd.Output()
+	if failure := programFailure(ctx, err); failure == reasonTool {
+		return fmt.Errorf("%s: %w", filepath.Base(program), errors.Join(err, failure))
+	}
 	if err != nil || strings.TrimSpace(string(out)) != want {
 		return fmt.Errorf("%s says it is %q (%w), and %s was expected", filepath.Base(program), out, errors.Join(err, reasonPackage), want)
 	}

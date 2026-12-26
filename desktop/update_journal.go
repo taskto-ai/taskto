@@ -152,18 +152,17 @@ func (f updateFolder) refuse(version string, reason updateReason) error {
 	return f.write("refused.json", refusedUpdate{version, reason})
 }
 
-func (f updateFolder) recover() { _ = os.Remove(f.path("setback.json")) }
-
 func (f updateFolder) forget() {
-	_ = os.Remove(f.path("refused.json"))
-	f.recover()
+	for _, name := range []string{"refused.json", "setback.json"} {
+		_ = os.Remove(f.path(name))
+	}
 }
 
 func (f updateFolder) end() { _ = os.Remove(f.path("journal.json")) }
 
 func (f updateFolder) clear() {
 	f.end()
-	for _, name := range []string{"healthy", "previous", filepath.Base(f.helper()), packageName(update.AppImage), packageName(update.AppSetup), packageName(update.AppDmg)} {
+	for _, name := range []string{"healthy", "previous", "room.json", filepath.Base(f.helper()), packageName(update.AppImage), packageName(update.AppSetup), packageName(update.AppDmg)} {
 		_ = os.RemoveAll(f.path(name))
 	}
 }

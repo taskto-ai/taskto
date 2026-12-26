@@ -26,6 +26,7 @@ const (
 	runOnceName   = "taskto-desktop-update"
 	uninstaller   = "uninstall.exe"
 	setupBusy     = 3
+	setupRoom     = 256 << 20
 	filesFreeWait = 40 * time.Second
 	setupWait     = 3 * time.Minute
 	fileFreeAgain = 250 * time.Millisecond
@@ -101,6 +102,9 @@ func (systemPlatform) replace(j journal, folder updateFolder) error {
 	if failure, ok := errors.AsType[*exec.ExitError](err); ok && failure.ExitCode() == setupBusy {
 		return reasonFilesBusy
 	}
+	if err != nil && lacksRoom(j.Target, setupRoom) {
+		return errors.Join(reasonDisk, err)
+	}
 	if err != nil {
 		return err
 	}
@@ -132,6 +136,15 @@ func (systemPlatform) restore(j journal, folder updateFolder) error {
 		}
 	}
 	return setValue(uninstallKey, "DisplayVersion", j.From)
+}
+
+func lacksRoom(dir string, needed uint64) bool {
+	path, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return false
+	}
+	var free uint64
+	return windows.GetDiskFreeSpaceEx(path, &free, nil, nil) == nil && free < needed
 }
 
 func setValue(path, name, value string) error {
