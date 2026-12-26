@@ -1756,7 +1756,11 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   for an instant and continued: the guard continues each one, off the DevTools read loop through a
   bounded queue, and a queue that overflows, a step that fails (a continuation included) or a
   warm-up that is not accepted closes the DevTools pipe (Chrome ends with it) and the filter's open
-  tunnels; a challenge that does not come from the filter is only cancelled and the guard goes on. At start the guard
+  tunnels; a challenge that does not come from the filter is only cancelled and the guard goes on. A step
+  has 20 seconds, except while the browser is still starting: Chrome can be slow to come up, so until the
+  warm-up is over a step may take as long as the start has left, and the end of the start closes everything
+  in the same way. A step still unanswered when the warm-up is over has 20 seconds more. A target whose
+  steps have not all been answered is never resumed. At start the guard
   opens a background tab on the filter's own address, which answers `200` once the secret is given;
   Chrome then keeps the credentials and sends them with every request of every context, which is
   what covers a service worker's own requests, a tab made with a URL and a window handed to the

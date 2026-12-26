@@ -656,3 +656,166 @@ func TestGuardDoesNotAnswerForASessionThatWentAway(t *testing.T) {
 		t.Fatal("a live session was refused")
 	}
 }
+
+type slowStart struct {
+	guard  *Guard
+	chrome *fakeChrome
+}
+
+func newSlowStart(t *testing.T, stepWait time.Duration, before func(fakeCommand)) slowStart {
+	t.Helper()
+	f := startTestFilter(t, FilterConfig{})
+	g := NewGuard(f)
+	g.stepWait = stepWait
+	continued := make(chan struct{})
+	var fc *fakeChrome
+	var w io.WriteCloser
+	var r io.Reader
+	fc, w, r = newFakeChrome(t, func(c fakeCommand) (any, *cdpError) {
+		before(c)
+		switch c.Method {
+		case "Target.createTarget":
+			go fc.attach("warm", "WARM", "page", true)
+			return map[string]any{"targetId": "WARM"}, nil
+		case "Page.navigate":
+			challengeEvent(fc, "warm", "warm-1", "Proxy", g.origin, "basic")
+			select {
+			case <-continued:
+			case <-time.After(5 * time.Second):
+			}
+		case "Fetch.continueWithAuth":
+			close(continued)
+		}
+		return nil, nil
+	})
+	g.Connect(w, r)
+	return slowStart{guard: g, chrome: fc}
+}
+
+func (s slowStart) closed(t *testing.T) {
+	t.Helper()
+	select {
+	case <-s.chrome.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the pipe to the browser stayed open")
+	}
+	if accepting(s.guard.filter.Addr()) {
+		t.Fatal("the filter still listens")
+	}
+}
+
+func accepting(addr string) bool {
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
+func TestGuardWaitsForABrowserThatAnswersLateWhileItStarts(t *testing.T) {
+	const stepWait, late = 50 * time.Millisecond, 400 * time.Millisecond
+	for _, method := range []string{"Fetch.enable", "Target.setAutoAttach", "Runtime.runIfWaitingForDebugger", "Fetch.continueWithAuth"} {
+		t.Run(method, func(t *testing.T) {
+			s := newSlowStart(t, stepWait, func(c fakeCommand) {
+				if c.Session == "warm" && c.Method == method {
+					time.Sleep(late)
+				}
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := s.guard.Install(ctx); err != nil {
+				t.Fatalf("a start with time left was given up on: %v", err)
+			}
+			want := []string{"Fetch.enable", "Target.setAutoAttach", "Runtime.runIfWaitingForDebugger", "Page.navigate"}
+			if got := s.chrome.order("warm"); len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+				t.Fatalf("order: %v", got)
+			}
+		})
+	}
+}
+
+func TestGuardEndsAStartThatIsNeverAnsweredWithTheStart(t *testing.T) {
+	const stepWait, budget = 50 * time.Millisecond, 600 * time.Millisecond
+	steps := []string{"Fetch.enable", "Target.setAutoAttach", "Runtime.runIfWaitingForDebugger"}
+	for i, method := range steps {
+		t.Run(method, func(t *testing.T) {
+			never := make(chan struct{})
+			t.Cleanup(func() { close(never) })
+			s := newSlowStart(t, stepWait, func(c fakeCommand) {
+				if c.Session == "warm" && c.Method == method {
+					<-never
+				}
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), budget)
+			defer cancel()
+			begun := time.Now()
+			err := s.guard.Install(ctx)
+			took := time.Since(begun)
+			if !errors.Is(err, context.DeadlineExceeded) || s.guard.Err() == nil {
+				t.Fatalf("a start nobody answered: %v", err)
+			}
+			if took < budget || took > budget+5*time.Second {
+				t.Fatalf("it ended after %s, not with the start's %s", took, budget)
+			}
+			s.closed(t)
+			if got := s.chrome.order("warm"); !slices.Equal(got, steps[:i+1]) {
+				t.Fatalf("after %s got no answer: %v", method, got)
+			}
+		})
+	}
+}
+
+func TestGuardGivesATabLeftFromTheStartOnlyOneMoreStep(t *testing.T) {
+	const stepWait, late = 500 * time.Millisecond, time.Second
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	var s slowStart
+	s = newSlowStart(t, stepWait, func(c fakeCommand) {
+		switch {
+		case c.Session == "restored" && c.Method == "Fetch.enable":
+			<-never
+		case c.Method == "Target.createTarget":
+			s.chrome.attach("restored", "RESTORED", "page", true)
+		case c.Session == "warm" && c.Method == "Runtime.runIfWaitingForDebugger":
+			time.Sleep(late)
+		}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := s.guard.Install(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	time.Sleep(stepWait / 5)
+	if err := s.guard.Err(); err != nil {
+		t.Fatalf("the end of a start that went well failed the guard: %v", err)
+	}
+	eventually(t, "the guard to give up on the tab", func() bool { return s.guard.Err() != nil })
+	if err := s.guard.Err(); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("the guard's error: %v", err)
+	}
+	s.closed(t)
+	if got := s.chrome.order("restored"); !slices.Equal(got, []string{"Fetch.enable"}) {
+		t.Fatalf("a tab that was never guarded: %v", got)
+	}
+}
+
+func TestGuardBoundsAStepAfterTheStart(t *testing.T) {
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	s := newSlowStart(t, 300*time.Millisecond, func(c fakeCommand) {
+		if c.Session == "later" {
+			<-never
+		}
+	})
+	if err := s.guard.Install(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.chrome.attach("later", "LATER", "page", true)
+	eventually(t, "the guard to give up on the tab", func() bool { return s.guard.Err() != nil })
+	s.closed(t)
+	if got := s.chrome.order("later"); !slices.Equal(got, []string{"Fetch.enable"}) {
+		t.Fatalf("a tab that was never guarded: %v", got)
+	}
+}

@@ -36,10 +36,12 @@ type guardStep struct {
 }
 
 type Guard struct {
-	filter *Filter
-	origin string
-	secret string
-	c      atomic.Pointer[cdp]
+	filter    *Filter
+	origin    string
+	secret    string
+	stepWait  time.Duration
+	c         atomic.Pointer[cdp]
+	installed atomic.Pointer[chan struct{}]
 
 	paused  atomic.Int64
 	pending atomic.Int64
@@ -55,7 +57,7 @@ type Guard struct {
 }
 
 func NewGuard(f *Filter) *Guard {
-	return &Guard{filter: f, origin: "http://" + f.Addr(), secret: f.secret, answered: map[string]map[string]struct{}{}, gone: map[string]struct{}{}, sessions: map[string]string{}}
+	return &Guard{filter: f, origin: "http://" + f.Addr(), secret: f.secret, stepWait: guardStepWait, answered: map[string]map[string]struct{}{}, gone: map[string]struct{}{}, sessions: map[string]string{}}
 }
 
 func (g *Guard) Connect(w io.WriteCloser, r io.Reader) *cdp {
@@ -79,6 +81,9 @@ func (g *Guard) Err() error {
 }
 
 func (g *Guard) Install(ctx context.Context) error {
+	installed := make(chan struct{})
+	g.installed.Store(&installed)
+	defer close(installed)
 	c := g.c.Load()
 	if err := c.Call(ctx, "", "Target.setAutoAttach", autoAttachParams, nil); err != nil {
 		return g.fail(err)
@@ -98,7 +103,7 @@ func (g *Guard) warmUp(ctx context.Context, c *cdp) error {
 	}
 	session, err := g.waitSession(ctx, created.TargetID)
 	if err != nil {
-		return err
+		return fmt.Errorf("the warm-up tab was not guarded: %w", err)
 	}
 	var nav struct {
 		ErrorText string `json:"errorText"`
@@ -192,10 +197,36 @@ func isCode(err error, code int) bool {
 	return errors.As(err, &ce) && ce.Code == code
 }
 
+func (g *Guard) stepContext() (context.Context, context.CancelFunc) {
+	installed := g.installed.Load()
+	if installed == nil || isClosed(*installed) {
+		return context.WithTimeout(context.Background(), g.stepWait)
+	}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	go func() {
+		select {
+		case <-*installed:
+		case <-ctx.Done():
+			return
+		}
+		t := time.NewTimer(g.stepWait)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			cancel(context.DeadlineExceeded)
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() { cancel(nil) }
+}
+
 func (g *Guard) step(c *cdp, session, method string, params any, tolerateNoMethod bool) error {
-	ctx, cancel := context.WithTimeout(context.Background(), guardStepWait)
+	ctx, cancel := g.stepContext()
 	defer cancel()
 	err := c.Call(ctx, session, method, params, nil)
+	if errors.Is(err, context.Canceled) {
+		err = context.Cause(ctx)
+	}
 	if err == nil || isCode(err, codeNoSession) || (tolerateNoMethod && isCode(err, codeNoMethod)) {
 		return nil
 	}
