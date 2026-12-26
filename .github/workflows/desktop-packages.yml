@@ -2,9 +2,9 @@
 # and opened on each system. A run a maintainer starts keeps previews as its artifact; the Release
 # workflow calls this one with its version, and signs and uploads what it hands back in a job of its
 # own. Outside a release, each system also updates a real package to a newer one and back from a
-# broken one (desktop/packaging/check/update.sh), in builds that are thrown away. A pull request's run may hold anyone's code: it keeps only
-# what its jobs hand to each other, for a day, under names that say so. No run makes a release or a
-# tag, has a secret, or a token that can write.
+# broken one (desktop/packaging/check/update.sh), in builds that are thrown away. A pull request's run
+# may hold anyone's code: it keeps only what its jobs hand to each other, for a day, under names that
+# say so. No run makes a release or a tag, has a secret, or a token that can write.
 name: Desktop packages
 
 on:

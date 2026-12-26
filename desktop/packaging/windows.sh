@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Windows installers for x64 and arm64, or those of ARCHES,, from the repository's root, on Windows
+# Builds the Windows installers for x64 and arm64 (or those ARCHES names) from the repository's root, on Windows
 # (in Git's bash) with nothing but Go: the installer's compiler is downloaded and checked.
 #
 #   windows.sh VERSION OUTDIR
