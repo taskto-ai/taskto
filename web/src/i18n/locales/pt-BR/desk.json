@@ -1,5 +1,10 @@
 {
   "desk": {
+    "agentOpened": "Seu agente abriu uma aba",
+    "agentOffers": "Seu agente quer abrir uma página aqui",
+    "agentOffersOpen": "Abrir",
+    "agentRan": "Seu agente executou “{command}”",
+    "agentFailed": "Seu agente não conseguiu executar “{command}”",
     "terminal": "Terminal",
     "newTerminal": "Novo terminal",
     "resumeTerminal": "Retomar {id}",

@@ -1,0 +1,29 @@
+title: Settings: your own preferences
+summary: Where each personal setting is, which ones an agent can change with a tool, and which ones only the person changes on screen.
+screens: settings/profile, settings/password, settings/sessions, settings/tokens, settings/notifications, settings/providers, settings/cli-accounts, settings/skills, settings/search, settings/dictation, settings/storage, settings/data, settings/about
+tools: show_settings, update_my_settings, run_app_command, list_app_screens, open_in_app
+
+**Settings** is the person's own. `list_app_screens` with `area: "settings"` lists every screen of it this person has, and `open_in_app` opens one.
+
+## What a tool can change
+
+`show_settings` reads the person's language and time zone, and the workspace's settings. `update_my_settings` changes:
+
+- `locale`: the language of the app and of the agent's replies, a tag such as `en` or `pt-BR`, or an empty text to follow the browser and the workspace.
+- `time_zone`: an IANA name such as `America/Sao_Paulo`, or an empty text to follow the browser.
+
+`run_app_command` with `theme_light`, `theme_dark` or `theme_system` changes the theme in the windows of the app the person has open. The theme is kept by each browser.
+
+## What only the person changes, on screen
+
+Open the screen for them with `open_in_app` and say what to do there.
+
+- **Profile**: name and picture.
+- **Password**, two-factor sign-in and **Sessions**: signing other devices out.
+- **Access tokens**: tokens for their own agents and connected assistants, and what each may do.
+- **Notification settings**: email and push.
+- **Your AI services** and **Your coding agents**: their own model provider accounts and CLI sign-ins. A key is typed by the person and never shown again.
+- **Your skills**, **Your search**, **Your dictation**, **Your storage**.
+- **Your data**: exporting their own data, and deleting their account.
+
+An agent never asks for a password or a key in the chat, and no tool reads one back.

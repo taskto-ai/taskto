@@ -110,6 +110,7 @@ type Service struct {
 	waitingCalls  *ratelimit.Limiter
 	loadCalls     *ratelimit.Limiter
 	load          atomic.Pointer[loadstats.Stats]
+	control       atomic.Pointer[AppControl]
 }
 
 func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
@@ -132,6 +133,7 @@ type Definition struct {
 	NoToken          bool            `json:"no_token,omitempty"`
 	NoApproval       bool            `json:"no_approval,omitempty"`
 	ComputerOnly     bool            `json:"computer_only,omitempty"`
+	NoComputer       bool            `json:"no_computer,omitempty"`
 }
 
 type approvalKey struct{}
@@ -150,7 +152,7 @@ func (d Definition) Offered(withBrowser, tokens bool) bool {
 }
 
 func (d Definition) OnComputers() bool {
-	return !d.NoMCP && !d.ConversationOnly && !d.NoToken
+	return !d.NoMCP && !d.ConversationOnly && !d.NoToken && !d.NoComputer
 }
 
 func ComputerTool(name string) (Definition, bool) {
@@ -264,6 +266,14 @@ func New(o Options) *Service {
 		"create_record":             s.createRecord,
 		"update_record":             s.updateRecord,
 		"delete_record":             s.deleteRecord,
+
+		"app_guide":                 s.appGuide,
+		"list_app_screens":          s.listAppScreens,
+		"open_in_app":               s.openInApp,
+		"run_app_command":           s.runAppCommand,
+		"show_settings":             s.showSettings,
+		"update_my_settings":        s.updateMySettings,
+		"update_workspace_settings": s.updateWorkspaceSettings,
 	}
 	for _, name := range browserTools {
 		s.tools[name] = s.browserTool(name)
@@ -324,6 +334,7 @@ type Caller struct {
 	Computer         int64
 	CLI              bool
 	FileToolsOff     bool
+	AppControl       bool
 	Chat             bool
 	CLITurn          bool
 	Approved         bool

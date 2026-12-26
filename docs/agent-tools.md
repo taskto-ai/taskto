@@ -209,6 +209,30 @@ results, `error: <message>`.
 | `update_routine` | `routine_id`, `title`?, `prompt`?, `calendar`?, `notify`? | Changes one of the user's routines and **pauses it again**, in the same write, so the user confirms the new version; nothing to change is `400`, and the model can't be changed. Returns `{routine, needs_confirmation: true}`, where `routine` is its `id`, `title`, `paused` and `version`, and only the fields this call set (never the stored prompt of a call that didn't set it: the reply is part of the conversation, which may be shared). |
 | `pause_routine` | `routine_id` | Pauses one of the user's routines, and repeating it changes nothing, its version included. A routine whose saved model can't be used any more (`routine_model_unknown`, `routine_model_cli`) is refused even for a pause, as every change to it is, until the person fixes the model. Returns `{routine}` with `id`, `title`, `paused` and `version`. |
 
+### The app itself
+
+Seven tools are about taskto.ai itself, so that an agent can explain the app, take the person to a
+screen and change a setting they ask for ([mcp.md](mcp.md#the-app-itself)).
+
+| Tool | Arguments | Does |
+|---|---|---|
+| `app_guide` | `topic`?, `query`? | The guide to the app, embedded in the server (`internal/appguide/topics/`, English, which the model answers from in the person's language). With no argument the topics (`id`, `title`, `summary`); `query` keeps the topics that have every word; `topic` returns one, with its `body`, the `screens` it is about and the `tools` that do its work. |
+| `list_app_screens` | `area`? (`main`, `settings`, `admin`, `server`) | The screens this person has, each with `id`, `area`, `title`, `group` and `path`, and the `commands` of `run_app_command`. A member has no `admin` screen, only the server's operator the `server` ones, and a screen that needs paired computers or the org admin role is listed only then. The list is the web app's own (`internal/appguide/screens.json`, which a test compares with `web/src/settings/areas.ts` and the English words). |
+| `open_in_app` | exactly one of `screen`, `document` (`space_id`, `path`), `board` (`space_id`, `board_id`, `card_id`?), `app` (`space_id`, `app_id`), `conversation_id` | Sends it to the person's visible windows of the web app, each of which opens it as a new tab of its desk; a window whose desk has no room for another tab, or has no tabs as on a phone, shows the person a button that opens it and replaces nothing until they press it. The target is read first with the person's access, as the reading tools do (a space they can't read, a private path, another person's conversation: not found). Returns `path`, `url` when the server has a public address, and `windows`, how many windows the event was queued for, counted as it is sent: it says nothing of whether a tab opened, and with 0 nothing was sent. |
+| `run_app_command` | `command` (`new_conversation`, `build_app`, `browse_templates`, `theme_light`, `theme_dark`, `theme_system`) | Sends that action of the command palette to those windows, which run it. Returns `windows`, the windows it was sent to and not the commands that finished, so a caller doesn't repeat `new_conversation` to make sure. |
+| `show_settings` | | `mine` (`locale`, `time_zone`), `workspace` (`name`, `locale`, `public_links`, `upload_secret_scan`) and `may_change_workspace`. |
+| `update_my_settings` | `locale`?, `time_zone`? | Changes the person's own language or time zone, with the checks of `PATCH /api/me`. The person's visible windows are then told to read their settings again (the `settings` event), so the language changes there without a reload. |
+| `update_workspace_settings` | `name`? with `current_name`, `locale`?, `public_links`?, `upload_secret_scan`? | For a workspace admin only (`403 admin_only`, the role read again in the change's transaction). One transaction makes every change asked for, with the checks and the audit events of `PATCH /api/workspaces/{workspace}` and of the upload scan's `PUT` (`workspace_updated`, `upload_scan_changed`, as the admin's), and reads the reply in it, so either all of it happened and is in the reply or none of it did. A `name` needs `current_name`, the name `show_settings` gave: when the workspace has another name by then the call is `409 workspace_name_changed` with `current` and changes nothing, as the route does. The admin's visible windows get the `settings` event. |
+
+`open_in_app`, `run_app_command`, `update_my_settings` and `update_workspace_settings` change
+what the person sees or how the workspace behaves, so they run only where
+the person is there to have asked: in a conversation its owner started (never a routine's run, an
+app's turn, a delegated conversation or a connected assistant's: `403 app_control_unattended`),
+or with an access token whose owner turned on **Open screens and change settings via MCP**
+(`403 token_app_control_off` otherwise, and the four aren't listed). They are not offered on a
+paired computer's turn (`no_computer` in `tools.json`). No tool changes the agent policy, members,
+spaces, provider accounts or a server setting, and a test fails if one names the server settings.
+
 Only Markdown documents (`.md`) are written; `read_doc` also reads plain-text files and images. Other files
 are uploads, which only `list_docs` shows (a `.docx`, `.xlsx` or `.pptx` is also read by `read_doc`), with `versioned: false` for the unversioned ones (large files, audio
 and video, archives and other heavy binaries: [api.md](api.md#unversioned-files)). The four document tools

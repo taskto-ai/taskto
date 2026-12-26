@@ -189,6 +189,8 @@ func (c *layoutCheck) addID(id string) bool {
 	return true
 }
 
+func ValidRoute(workspaceID int64, path string) bool { return validRoute(workspaceID, path) }
+
 func validRoute(workspaceID int64, path string) bool {
 	prefix := "/w/" + strconv.FormatInt(workspaceID, 10) + "/"
 	if len(path) > 512 || len(path) <= len(prefix) || path[:len(prefix)] != prefix {
