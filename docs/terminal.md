@@ -256,7 +256,9 @@ starts a request on the tunnel.
 **Ending means everything it started**, by the means of [background
 jobs](paired-computers-user-mode.md#background-jobs-on-the-node), and a little more. A helper process
 stays the shell's parent. It sends a hangup, waits up to a second, then kills the shell's session and
-every descendant. On Linux the helper also adopts programs that left their session and lost their
+every descendant. Each program gets the hangup before the ones it started, whatever order the system
+lists them in (macOS lists the newest first): a script that saves its work at a hangup would otherwise
+see the program it waits for end first, and could finish before it was told. On Linux the helper also adopts programs that left their session and lost their
 parent, and the control group is killed too where there is a user service manager; without one the
 terminal still opens. On Windows it is a [kill-on-close job](#windows-as-built), with no helper. If the node dies, the helper sees its
 socket close and does the same; on Windows, the job closes with the node. The container's `kill(-1)` can't be used: it would end everything the
