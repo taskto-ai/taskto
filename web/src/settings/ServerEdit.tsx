@@ -43,7 +43,12 @@ import {
   valueKind,
 } from './serverSettings'
 
-const REASONED = ['server_setting_invalid', 'server_setting_confirmation', 'server_setting_gallery_unverified']
+const REASONED = [
+  'server_setting_invalid',
+  'server_setting_confirmation',
+  'server_setting_gallery_unverified',
+  'server_restart_refused',
+]
 
 export function refusalText(e: unknown): string {
   if (e instanceof ApiError && e.code !== undefined && REASONED.includes(e.code)) {
@@ -138,6 +143,7 @@ function Control({
             {help}
           </p>
         )}
+        {m.restart_required && <p className="ui-field-hint">{t('settings.server.restart')}</p>}
         <Alert error={error} />
       </>
     )

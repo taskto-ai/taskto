@@ -642,7 +642,7 @@ test('the search vector cache says it takes effect after a restart before it is 
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('Search vector cache')
   const row = edit('search_vector_cache')
-  expect(row.querySelector('.ui-field-hint')?.textContent).toContain('Takes effect after a restart')
+  expect(row.querySelector('.ui-field-hint')?.textContent).toContain('Takes effect after the server restarts')
   typeInto(row, 'Search vector cache', '512MiB')
   save(row)
   await screen.findByText('Saved. It takes effect after the server restarts.')

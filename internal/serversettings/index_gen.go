@@ -48,5 +48,12 @@ func Render() ([]byte, error) {
 		}
 	}
 	b.WriteString("]\n")
+	b.WriteString("\nexport const EDITABLE_SETTING_NAMES: readonly string[] = [\n")
+	for _, e := range index {
+		if e.Edits {
+			fmt.Fprintf(&b, "  '%s',\n", e.Name)
+		}
+	}
+	b.WriteString("]\n")
 	return []byte(b.String()), nil
 }

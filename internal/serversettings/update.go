@@ -62,6 +62,9 @@ const (
 	ReasonPublicURL       Reason = "public_url"
 	ReasonLastProvider    Reason = "last_provider"
 	ReasonProviderSignIn  Reason = "provider_sign_in"
+	ReasonNeedsComputers  Reason = "needs_computers"
+	ReasonTerminalsOn     Reason = "terminals_on"
+	ReasonNeedsCLIWorkers Reason = "needs_cli_workers"
 )
 
 type Error struct {
@@ -199,6 +202,9 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 			p.next[c.Name] = row{value: &v}
 		}
 		p.writes = append(p.writes, w)
+	}
+	if err := s.checkNeeds(p.next, p.writes); err != nil {
+		return plan{}, err
 	}
 	p.after = s.build(p.next)
 	if p.after.invalid != nil {

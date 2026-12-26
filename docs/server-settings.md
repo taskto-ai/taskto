@@ -1,0 +1,138 @@
+# Changing the server's settings
+
+This is the plain guide to **Server admin**, the pages where you turn features on and off for the
+whole server. You don't need to edit a file for most of it. The full list of settings, with their
+technical names, is in the [configuration reference](configuration.md).
+
+## Who can change them
+
+Only the server's **operator**: an admin of the workspace that was made when the server was first set
+up. Nobody else sees these pages. An admin of another workspace doesn't, and neither does an agent.
+
+## Change a setting
+
+1. Open **Server admin** and pick a page: *Address and email*, *Accounts and sign-in*, *Storage and
+   retention*, *Network access* or *AI and voice*, which has the tabs *Agents and tools* and *Voice*.
+   **Find a setting** searches all of them by name.
+2. Press **Edit** beside the setting.
+3. Choose the new value and press **Save**.
+
+Settings that affect safety also ask for your password. If a change would remove something or lock
+people out, the page says so first and waits for your answer. A value the server can't use is refused
+and nothing changes.
+
+**Use the default** in the same place undoes your choice.
+
+After you save, the page tells you one of two things:
+
+- **"Saved. It is in use now."** You are done.
+- **"Restart the server to finish."** The change is saved, but the server only starts using it after a
+  restart. Press **Restart now**, or **Later** to finish at a quieter time. You can change several
+  settings first and restart once.
+
+## Restart from the page
+
+**Restart now** lists the changes that will be put to use and asks you to confirm. Then:
+
+- **taskto.ai is unavailable to everyone**, usually for less than a minute. It can take longer when a
+  lot is running, because the server finishes what it can before it stops.
+- **Nobody is signed out**, and saved work is kept.
+- **Agents that are writing a reply pause**, and normally continue after the restart. The page says how many
+  there are. Now and then a coding agent can't pick up where it was; the conversation then says so and
+  you send the message again.
+
+Keep the page open. It says "The server is back" only once the restarted server answers, and it names
+any change that still waits.
+
+Before it stops, the server checks that it can start again. If it can't, it **keeps running** and the
+page gives the reason:
+
+| The page says | What to do |
+|---|---|
+| The settings on the host have a mistake | Someone edited the server's own files. The server's log names the line to fix. Fix it, then try again. |
+| The host's settings now name another address or data folder | The page couldn't follow the server there. Restart it [where it runs](install.md#restarting-the-server). |
+| The program file can't be found or started | Restart it [where it runs](install.md#restarting-the-server). |
+| The server already restarted, or is restarting now | Nothing. Another operator was faster. |
+
+If the page says it is taking longer than usual, it keeps checking. After a few more minutes, look at
+the server's log. With Docker Compose, run this in the folder with `compose.yaml`:
+
+```sh
+docker compose ps
+docker compose logs --tail 50 taskto
+```
+
+## "Set on the host"
+
+Some values are chosen where the server is started, usually in a file named `.env`. The page shows
+those as **Set on the host** and has no Edit button for them, because the host always wins. The
+setting's **Details** name the exact line.
+
+Most of them can be managed from the page instead. If Details only says to change the setting where the
+server is started, it [stays on the host](#what-stays-on-the-host) and these steps don't apply to it.
+
+Before you start: if someone saved a value for this setting on the page earlier, that value takes effect
+as soon as the server starts in step 3. For example, Paired computers may turn on. If nobody did, the
+setting goes back to its default.
+
+With Docker Compose:
+
+1. On the machine that runs taskto.ai, open the folder with `compose.yaml`.
+2. Open `.env` in a text editor and delete the line with that name, for example
+   `TASKTO_PAIRED_COMPUTERS=true`.
+3. Run `docker compose up -d taskto`.
+4. Reload the page. The setting now has an **Edit** button. Check that its value is what you want.
+
+## Turn on common features
+
+| You want | Where |
+|---|---|
+| Emails for invitations and forgotten passwords | *Address and email*: the public address, then the SMTP server and its password from your email provider. **Send a test email** checks it. |
+| Sign in with Google or another provider | *Accounts and sign-in*: **Sign-in providers** ([what to enter](sso.md)). |
+| Members connect their own computers | *AI and voice → Agents and tools*: **Paired computers**. |
+| Members open a terminal on their own computer | *AI and voice → Agents and tools*: **Terminals on computers**. Turn on Paired computers first. |
+| Speak instead of type | *AI and voice → Voice*: pick a speech model. The page shows how large the download is. |
+| Limit how much people can store | *Storage and retention*: the storage quotas. |
+| Coding agents such as Claude Code or Codex on the server | A step on the host, below. |
+| A browser for the agent | *AI and voice → Agents and tools*: **Agent browser**. It needs the CLI workers below. |
+
+### Coding agents on the server
+
+These run in a second container, the **CLI worker**. The page can't start it, because taskto.ai has no
+control over Docker on your machine, and that keeps your machine safe. It takes one visit to the host:
+
+1. In the folder with `compose.yaml`, add this line to `.env`:
+
+   ```sh
+   TASKTO_CLI_WORKERS=container
+   ```
+
+2. Add the firewall rules that keep the worker away from your home or office network:
+
+   ```sh
+   sudo deploy/worker-firewall.sh add
+   ```
+
+3. Start it:
+
+   ```sh
+   docker compose --profile cli up -d
+   ```
+
+   If you built taskto.ai from its source code, add `--build` at the end.
+
+The firewall rules are needed again after each reboot of the machine; the
+[install guide](install.md#cli-workers) shows how to make that automatic, and how much memory the
+worker needs.
+
+## What stays on the host
+
+A few settings can't be changed from the page:
+
+- the address the server listens on and the folder with its data: a mistake would leave you with no page
+  to fix it on;
+- the coding agents' worker and terminals on the server itself: they let people run programs on the
+  machine, so the decision belongs to whoever controls the machine;
+- files the server reads from the machine, such as a sign-in providers file.
+
+Each one's **Details** say what to change and where.

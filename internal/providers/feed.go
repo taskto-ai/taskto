@@ -54,45 +54,10 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 	if f.log == nil {
 		f.log = slog.Default()
 	}
-	var raws []json.RawMessage
 	if cfg.OperatorFile != "" {
-		if raws, err = readOperatorFile(cfg.OperatorFile); err != nil {
+		if f.instance, err = operatorProviders(cfg.OperatorFile); err != nil {
 			return nil, err
 		}
-	}
-	for i, raw := range raws {
-		var p struct {
-			ID     string `json:"id"`
-			Kind   string `json:"kind"`
-			Name   string `json:"name"`
-			Models []struct {
-				ID        string `json:"id"`
-				Name      string `json:"name"`
-				Reasoning bool   `json:"reasoning"`
-				Images    bool   `json:"images"`
-			} `json:"models"`
-			Compat json.RawMessage `json:"compat"`
-		}
-		if err := json.Unmarshal(raw, &p); err != nil {
-			return nil, fmt.Errorf("providers file %s: providers[%d] is not an object", cfg.OperatorFile, i)
-		}
-		if reserved(p.ID) || strings.HasPrefix(p.ID, CLIProviderPrefix) {
-			return nil, fmt.Errorf("providers file %s: providers[%d].id looks like a provider account's (ws<N>-… or u<N>-…), or a CLI worker's (cli-…), which the server assigns", cfg.OperatorFile, i)
-		}
-		c := Choice{Provider: p.ID, Name: p.Name, Scope: ScopeInstance, Models: []ModelChoice{}}
-		if c.Name == "" {
-			c.Name = p.ID
-		}
-		if p.Kind == "script" {
-			c.Models = append(c.Models, ModelChoice{ID: "script-1", Name: "Scripted"})
-		}
-		for _, m := range p.Models {
-			if m.Name == "" {
-				m.Name = m.ID
-			}
-			c.Models = append(c.Models, ModelChoice{ID: m.ID, Name: m.Name, Reasoning: m.Reasoning, Effort: m.Reasoning && allowsEffort(p.Compat), Images: m.Images})
-		}
-		f.instance = append(f.instance, instanceProvider{raw: raw, choice: c})
 	}
 	for _, p := range cfg.CLI {
 		type model struct {
@@ -117,6 +82,54 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 		f.instance = append(f.instance, instanceProvider{raw: raw, choice: c})
 	}
 	return f, nil
+}
+
+func CheckOperatorFile(path string) error {
+	_, err := operatorProviders(path)
+	return err
+}
+
+func operatorProviders(path string) ([]instanceProvider, error) {
+	raws, err := readOperatorFile(path)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]instanceProvider, 0, len(raws))
+	for i, raw := range raws {
+		var p struct {
+			ID     string `json:"id"`
+			Kind   string `json:"kind"`
+			Name   string `json:"name"`
+			Models []struct {
+				ID        string `json:"id"`
+				Name      string `json:"name"`
+				Reasoning bool   `json:"reasoning"`
+				Images    bool   `json:"images"`
+			} `json:"models"`
+			Compat json.RawMessage `json:"compat"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, fmt.Errorf("providers file %s: providers[%d] is not an object", path, i)
+		}
+		if reserved(p.ID) || strings.HasPrefix(p.ID, CLIProviderPrefix) {
+			return nil, fmt.Errorf("providers file %s: providers[%d].id looks like a provider account's (ws<N>-… or u<N>-…), or a CLI worker's (cli-…), which the server assigns", path, i)
+		}
+		c := Choice{Provider: p.ID, Name: p.Name, Scope: ScopeInstance, Models: []ModelChoice{}}
+		if c.Name == "" {
+			c.Name = p.ID
+		}
+		if p.Kind == "script" {
+			c.Models = append(c.Models, ModelChoice{ID: "script-1", Name: "Scripted"})
+		}
+		for _, m := range p.Models {
+			if m.Name == "" {
+				m.Name = m.ID
+			}
+			c.Models = append(c.Models, ModelChoice{ID: m.ID, Name: m.Name, Reasoning: m.Reasoning, Effort: m.Reasoning && allowsEffort(p.Compat), Images: m.Images})
+		}
+		out = append(out, instanceProvider{raw: raw, choice: c})
+	}
+	return out, nil
 }
 
 func readOperatorFile(path string) ([]json.RawMessage, error) {

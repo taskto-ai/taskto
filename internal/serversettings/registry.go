@@ -28,12 +28,13 @@ var liveSettings = strings.Fields(`workspace_creation push_contact kb_max_file_s
 	smtp_from smtp_username smtp_egress smtp_password account_deletion_days audit_retention app_deleted_retention
 	session_lifetime session_idle_timeout access_token_max_days max_concurrent_turns max_open_streams search_max_documents`)
 
-var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache", "public_url")
+var screenSettings = append(slices.Clone(liveSettings), strings.Fields(`search_vector_cache public_url record_max_kib record_page_size
+	space_deletion_days cli_files_max_files cli_files_max_bytes cli_files_max_file cli_files_per_person cli_files_seconds`)...)
 
 var knowledgeSizeSettings = strings.Fields(`kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size`)
 
 var sizeSettings = append(slices.Clone(knowledgeSizeSettings), strings.Fields(`storage_quota_workspace storage_quota_user
-	search_vector_cache`)...)
+	search_vector_cache cli_files_max_bytes cli_files_max_file`)...)
 
 type Descriptor struct {
 	Name            string
@@ -70,19 +71,21 @@ var layout = []struct {
 
 var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation disable_password_login kb_max_file_size kb_large_file_size
 	kb_max_repo_size kb_max_unversioned_size storage_quota_workspace storage_quota_user account_deletion_days search_vector_cache
-	audit_retention app_deleted_retention paired_computers dictation_local speech_local session_lifetime session_idle_timeout access_token_max_days max_concurrent_turns max_open_streams search_max_documents`)
+	audit_retention app_deleted_retention paired_computers dictation_local speech_local session_lifetime session_idle_timeout access_token_max_days max_concurrent_turns max_open_streams search_max_documents
+	browser computer_terminals record_max_kib record_page_size space_deletion_days cli_files_max_files cli_files_max_bytes cli_files_max_file
+	cli_files_per_person cli_files_seconds`)
 
 var standaloneValues = strings.Fields(`audit_retention app_deleted_retention account_deletion_days session_lifetime session_idle_timeout access_token_max_days`)
 
 var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress disable_password_login
-	app_gallery_url app_gallery_key app_gallery_egress`)
+	app_gallery_url app_gallery_key app_gallery_egress paired_computers computer_terminals browser`)
 
 func isBootstrap(flag string) bool {
 	switch flag {
-	case "terminals", "computer-terminals", "local-terminals", "local-terminal-folders", "addr", "data-dir", "insecure-cookies", "audit-log-stdout", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache", "capacity-report-dir", "restore-drill-dir", "removals-log-dir":
+	case "terminals", "local-terminals", "local-terminal-folders", "addr", "data-dir", "insecure-cookies", "audit-log-stdout", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache", "capacity-report-dir", "restore-drill-dir", "removals-log-dir", "browser-chromium":
 		return true
 	}
-	for _, prefix := range []string{"agent", "cli-worker", "cli-proxy-", "browser"} {
+	for _, prefix := range []string{"agent", "cli-worker", "cli-proxy-"} {
 		if strings.HasPrefix(flag, prefix) {
 			return true
 		}

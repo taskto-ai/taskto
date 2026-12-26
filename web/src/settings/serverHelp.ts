@@ -17,11 +17,11 @@ const PARAMS: Record<string, (f: Format) => Record<string, string>> = {
   record_max_kib: (f) => ({ min: f.number(1), max: f.number(1024), kib: f.number(64) }),
   space_deletion_days: (f) => ({ min: f.number(1), max: f.number(365), days: f.number(30) }),
   record_page_size: (f) => ({ min: f.number(1), max: f.number(1000), records: f.number(100) }),
-  cli_files_max_files: (f) => ({ files: f.number(5000) }),
+  cli_files_max_files: (f) => ({ min: f.number(1), max: f.number(7000), files: f.number(5000) }),
   cli_files_max_bytes: (f) => ({ size: mib(f, 512) }),
   cli_files_max_file: (f) => ({ size: mib(f, 100) }),
-  cli_files_per_person: (f) => ({ folders: f.number(3) }),
-  cli_files_seconds: (f) => ({ seconds: f.number(120) }),
+  cli_files_per_person: (f) => ({ min: f.number(1), max: f.number(50), folders: f.number(3) }),
+  cli_files_seconds: (f) => ({ min: f.number(1), max: f.number(900), seconds: f.number(120) }),
 }
 
 export function useServerHelp(): (name: string) => string | undefined {

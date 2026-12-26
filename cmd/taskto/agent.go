@@ -26,19 +26,35 @@ func agentPaths(dataDir string) (dir, socketDir, db string) {
 	return dir, filepath.Join(dir, "run"), filepath.Join(dir, "agent.db")
 }
 
-func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, tools http.Handler, cli []providers.CLIProvider, dropEnv []string) (agentRuntime, error) {
-	node, err := exec.LookPath(cfg.AgentNode)
-	if err != nil {
-		return agentRuntime{}, fmt.Errorf("agent runtime: Node.js executable %q not found (set -agent-node, or turn the agent runtime off): %w", cfg.AgentNode, err)
+func agentPrograms(cfg config.Config) (node, entry string, err error) {
+	if node, err = exec.LookPath(cfg.AgentNode); err != nil {
+		return "", "", fmt.Errorf("agent runtime: Node.js executable %q not found (set -agent-node, or turn the agent runtime off): %w", cfg.AgentNode, err)
 	}
-	entry, err := agentEntry(cfg.AgentEntry)
-	if err != nil {
-		return agentRuntime{}, err
+	if entry, err = agentEntry(cfg.AgentEntry); err != nil {
+		return "", "", err
 	}
 	if cfg.AgentProviders != "" {
 		if err := regularFile(cfg.AgentProviders); err != nil {
-			return agentRuntime{}, fmt.Errorf("agent runtime: providers file: %w", err)
+			return "", "", fmt.Errorf("agent runtime: providers file: %w", err)
 		}
+	}
+	return node, entry, nil
+}
+
+func agentFiles(cfg config.Config) error {
+	if _, _, err := agentPrograms(cfg); err != nil {
+		return err
+	}
+	if cfg.AgentProviders == "" {
+		return nil
+	}
+	return providers.CheckOperatorFile(cfg.AgentProviders)
+}
+
+func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, tools http.Handler, cli []providers.CLIProvider, dropEnv []string) (agentRuntime, error) {
+	node, entry, err := agentPrograms(cfg)
+	if err != nil {
+		return agentRuntime{}, err
 	}
 
 	dir, socketDir, db := agentPaths(cfg.DataDir)

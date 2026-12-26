@@ -372,11 +372,20 @@ for (const [width, dir] of [
       const noOverflow = async () =>
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), true)
 
+      const later = async () => {
+        const ask = page.getByRole('alertdialog', { name: 'Restart the server now?' })
+        await ask.waitFor()
+        await noOverflow()
+        await ask.getByRole('button', { name: 'Later' }).click()
+        await ask.waitFor({ state: 'detached' })
+      }
+
       const egress = row('provider_egress_workspace')
       await egress.getByRole('button', { name: /^Edit / }).click()
       await egress.getByLabel('Where workspace AI services may connect').fill('public')
       await egress.getByLabel('Your password').fill(owner.password)
       await egress.getByRole('button', { name: 'Save' }).click()
+      await later()
       await egress.getByText('Saved. It takes effect after the server restarts.').waitFor()
       assert.equal(
         await egress.locator('.server-setting-value').textContent(),
@@ -393,6 +402,7 @@ for (const [width, dir] of [
       await proxies.getByLabel('Your password').fill(owner.password)
       await noOverflow()
       await proxies.getByRole('button', { name: 'Save' }).click()
+      await later()
       await proxies.getByText('Saved. It takes effect after the server restarts.').waitFor()
       assert.equal(await proxies.locator('.server-setting-value').textContent(), 'Saved for next restart: 10.0.0.0/8')
 
@@ -408,6 +418,7 @@ for (const [width, dir] of [
       await panel.getByLabel('Your password').fill(owner.password)
       await noOverflow()
       await panel.getByRole('button', { name: 'Save' }).click()
+      await later()
       await panel.getByText('Okta', { exact: true }).waitFor()
       assert.equal(await panel.getByText('Secret set').isVisible(), true)
       assert.equal(

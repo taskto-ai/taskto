@@ -10,6 +10,7 @@ type IndexEntry struct {
 	Name   string
 	Group  Group
 	Screen bool
+	Edits  bool
 }
 
 func Groups() []Group {
@@ -39,7 +40,7 @@ func Index() []IndexEntry {
 			if !ok {
 				continue
 			}
-			out = append(out, IndexEntry{Name: name, Group: l.group, Screen: !pinned[d.Flag]})
+			out = append(out, IndexEntry{Name: name, Group: l.group, Screen: !pinned[d.Flag], Edits: d.Editable})
 		}
 	}
 	return out

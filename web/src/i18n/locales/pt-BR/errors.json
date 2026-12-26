@@ -456,6 +456,7 @@
     "server_setting_confirmation": "Esta alteração precisa da confirmação que a tela pede: a frase a digitar ou o endereço que o servidor leria. Nada foi salvo.",
     "server_setting_gallery_unverified": "O catálogo da galeria não passou na verificação (não foi possível buscá-lo, a assinatura, a validade, o formato ou um app ou uma skill falhou, ou ele é mais antigo que o que este servidor já aceita dessa galeria), ou as configurações mudaram durante a verificação. Nada foi salvo.",
     "server_setting_changed": "Isto foi alterado em outro lugar depois que você abriu. Nada foi salvo. Cancele, abra de novo e faça a sua alteração sobre o que é agora.",
+    "server_restart_refused": "O servidor não pode ser reiniciado por aqui agora. Ele continua funcionando como estava.",
     "server_setting_confirmation_required": "Esta alteração encurta por quanto tempo os registros são mantidos, então precisa da prévia que a tela mostra antes. O que seria removido mudou ou a prévia está desatualizada: veja de novo. Nada foi salvo.",
     "integration_connection_not_found": "Esta conexão não existe.",
     "files_not_connected": "Conecte sua conta do Google Drive primeiro.",
@@ -831,7 +832,17 @@
       "secret_required": "Um provedor novo ou alterado precisa do segredo do cliente digitado de novo. Nada foi salvo.",
       "public_url": "Defina antes o endereço público: os links para entrar voltam para ele. Nada foi salvo.",
       "last_provider": "Isso deixaria o acesso por senha desativado sem nenhum provedor para entrar. Nada foi salvo.",
-      "provider_sign_in": "Entre antes por um dos seus provedores nesta sessão, para continuar entrando depois que as senhas forem desativadas. Nada foi salvo."
+      "provider_sign_in": "Entre antes por um dos seus provedores nesta sessão, para continuar entrando depois que as senhas forem desativadas. Nada foi salvo.",
+      "needs_computers": "Ative antes Computadores pareados: os terminais abrem nesses computadores. Nada foi salvo.",
+      "terminals_on": "Desative antes Terminais em computadores: ele depende dos computadores pareados. Nada foi salvo.",
+      "needs_cli_workers": "O navegador do agente precisa dos workers de CLI, que estão desativados neste servidor e são ativados onde o servidor é iniciado. Nada foi salvo."
+    },
+    "server_restart_refused_reason": {
+      "program": "O arquivo do programa do servidor não foi encontrado ou não pode ser iniciado, então ele não foi parado. Reinicie onde ele roda.",
+      "host_config": "As configurações do host têm um erro que impediria o servidor de iniciar, então ele não foi parado. O log do servidor diz o que corrigir.",
+      "address": "As configurações do host agora indicam outro endereço ou outra pasta de dados, então esta página não conseguiria acompanhar o servidor. Ele não foi parado. Reinicie onde ele roda.",
+      "already": "O servidor já reiniciou ou está reiniciando agora. A página foi atualizada: veja se algo ainda espera.",
+      "unavailable": "Este servidor não consegue reiniciar sozinho. Reinicie onde ele roda."
     },
     "server_setting_confirmation_reason": {
       "phrase": "Digite a frase de confirmação exatamente como aparece.",

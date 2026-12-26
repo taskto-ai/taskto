@@ -1,6 +1,6 @@
 import { SETTING_GROUP_OF, SETTING_GROUPS, SETTING_NAMES } from './serverSettings.gen'
 
-export { SCREEN_SETTING_NAMES, SETTING_GROUPS, SETTING_NAMES } from './serverSettings.gen'
+export { EDITABLE_SETTING_NAMES, SCREEN_SETTING_NAMES, SETTING_GROUPS, SETTING_NAMES } from './serverSettings.gen'
 
 export type SettingGroup = (typeof SETTING_GROUPS)[number]
 export type SettingName = (typeof SETTING_NAMES)[number]
@@ -63,7 +63,15 @@ const SWITCHES: readonly string[] = [
   'computer_terminals',
 ]
 
-const NUMBERS: readonly string[] = ['smtp_port']
+const NUMBERS: readonly string[] = [
+  'smtp_port',
+  'record_max_kib',
+  'record_page_size',
+  'space_deletion_days',
+  'cli_files_max_files',
+  'cli_files_per_person',
+  'cli_files_seconds',
+]
 const COUNTS: readonly string[] = ['max_concurrent_turns', 'max_open_streams', 'search_max_documents']
 
 export const CHOICES: Readonly<Record<string, readonly string[]>> = {
@@ -210,7 +218,12 @@ export const INVALID_REASONS = [
   'public_url',
   'last_provider',
   'provider_sign_in',
+  'needs_computers',
+  'terminals_on',
+  'needs_cli_workers',
 ] as const
+
+export const RESTART_REASONS = ['program', 'host_config', 'address', 'already', 'unavailable'] as const
 
 export const GALLERY_REASONS = ['fetch', 'signature', 'expired', 'parse', 'app', 'rollback', 'changed'] as const
 

@@ -52,7 +52,6 @@ import (
 	"taskto.ai/taskto/internal/nodejobs"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
-	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
@@ -111,6 +110,7 @@ func main() {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
+	environ := os.Environ()
 	cfg, err := config.Load(os.Args[1:], os.Getenv, os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return
@@ -124,9 +124,24 @@ func main() {
 		return
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	signals, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, cfg, nil); err != nil {
+	ctx, cancel := context.WithCancel(signals)
+	defer cancel()
+	stopAsked := make(chan os.Signal, 1)
+	signal.Notify(stopAsked, os.Interrupt, syscall.SIGTERM)
+	var again *restarter
+	if canRestart {
+		again = newRestarter(os.Args, environ, cancel)
+	}
+	err = serve(ctx, cfg, nil, again)
+	if again != nil && again.asked.Load() && !askedToStop(stop, stopAsked) {
+		if err != nil {
+			slog.Error("taskto stopped uncleanly before it starts again", "err", err)
+		}
+		err = again.startAgain()
+	}
+	if err != nil {
 		stop()
 		slog.Error("taskto stopped", "err", err)
 		os.Exit(1)
@@ -215,7 +230,11 @@ type agentRuntime struct {
 	stop  func() error
 }
 
-func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (result error) {
+func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) error {
+	return serve(ctx, cfg, listening, nil)
+}
+
+func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), again *restarter) (result error) {
 	ready := readiness.New(nil, readiness.StartTasks()...)
 	ready.OnReady(func(after time.Duration) { slog.Info("taskto ready", "after_ms", after.Milliseconds()) })
 	stuck := &shutdownReport{}
@@ -223,24 +242,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return fmt.Errorf("data directory: %w", err)
 	}
-	if err := cfg.ResolveCLIWorkers(func() string { return defaultCLIWorkers(privcheck.Process{}.Problems(ctx)) }); err != nil {
-		return err
-	}
-	if cfg.Agent || cfg.CLIWorkers == "local" || cfg.CLIWorkers == "local-unsafe" {
-		what := "this server, whose user the agent sidecar and local CLI workers run as,"
-		if err := privcheck.Enforce(what, privcheck.Process{}.Problems(ctx), cfg.UnsafePrivilegedAgents); err != nil {
-			return err
-		}
-	}
-	ssoProviders, ssoSecretEnv, err := loadSSOProviders(cfg.SSOProviders, os.Getenv, os.Unsetenv)
+	start, err := prepareHost(ctx, &cfg, os.Getenv, os.Unsetenv)
 	if err != nil {
 		return err
 	}
-	scrubSMTPEnv(os.Unsetenv)
-	hostMailPassword, err := readSMTPPasswordFile(cfg)
-	if err != nil {
-		return err
-	}
+	ssoProviders, ssoSecretEnv, hostMailPassword := start.ssoProviders, start.ssoSecretEnv, start.mailPassword
 	lock, err := lockfile.DataDir(cfg.DataDir)
 	if err != nil {
 		return err
@@ -291,6 +297,10 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	settings, err := serversettings.New(sqlDB, key, cfg, serversettings.Options{})
 	if err != nil {
 		return err
+	}
+	if again != nil {
+		again.bind(cfg, sqlDB, key)
+		settings.EnableRestart(again)
 	}
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
@@ -390,6 +400,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	turnLimit := instancelimits.NewCounter(instancelimits.Turns)
 	turnLimit.SetLimit(cfg.MaxConcurrentTurns)
+	settings.SetRunningTurns(turnLimit.Held)
 	streamLimit := instancelimits.NewCounter(instancelimits.Streams)
 	streamLimit.SetLimit(cfg.MaxOpenStreams)
 	index := search.New(sqlDB, kb, store, search.Options{

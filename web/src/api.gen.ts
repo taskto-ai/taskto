@@ -3104,8 +3104,13 @@ export type ServerDiagnostics = {
   backup: string
 }
 
+export type ServerRestartStarted = {
+  instance: string
+}
+
 export type ServerSettings = {
   settings: ServersettingsSetting[]
+  restart?: ServersettingsRestartStatus
 }
 
 export type ServerSettingsImpact = {
@@ -3160,6 +3165,13 @@ export type ServersettingsRemoval = {
 export type ServersettingsResolvedSetting = {
   name: string
   value: string
+}
+
+export type ServersettingsRestartStatus = {
+  instance: string
+  pending: string[]
+  providers_pending: boolean
+  running_turns: number
 }
 
 export type ServersettingsSetting = {

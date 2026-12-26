@@ -154,11 +154,7 @@ func (s *Service) providersIn(ctx context.Context, q providerReader) (ProviderLi
 		}
 		out.Providers = append(out.Providers, info)
 	}
-	wanted := map[string]string{}
-	if publicURL != "" {
-		wanted = revisions(rows)
-	}
-	out.PendingRestart = out.PinnedBy == "" && (!maps.Equal(wanted, running) || (len(running) > 0 && publicURL != runningURL))
+	out.PendingRestart = out.PinnedBy == "" && providersWait(rows, publicURL, running, runningURL)
 	if s.beforeCount != nil {
 		s.beforeCount()
 	}
@@ -167,6 +163,14 @@ func (s *Service) providersIn(ctx context.Context, q providerReader) (ProviderLi
 		return ProviderList{}, err
 	}
 	return out, nil
+}
+
+func providersWait(rows []auth.SSORow, publicURL string, running map[string]string, runningURL string) bool {
+	wanted := map[string]string{}
+	if publicURL != "" {
+		wanted = revisions(rows)
+	}
+	return !maps.Equal(wanted, running) || (len(running) > 0 && publicURL != runningURL)
 }
 
 func (s *Service) bootIssuers(rows []auth.SSORow, publicURL string) []string {

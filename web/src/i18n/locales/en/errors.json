@@ -456,6 +456,7 @@
     "server_setting_confirmation": "This change needs the confirmation the screen asks for: the phrase to type, or the address the server would read. Nothing was saved.",
     "server_setting_gallery_unverified": "The gallery’s catalog didn’t check out (it could not be fetched, its signature, expiry, format or an app or skill in it failed, or it is older than the one this server already trusts from that gallery), or the settings changed while it was checked. Nothing was saved.",
     "server_setting_changed": "This was changed somewhere else since you opened it. Nothing was saved. Cancel, open it again and make your change on what it is now.",
+    "server_restart_refused": "The server can’t restart from here right now. It keeps running as it was.",
     "server_setting_confirmation_required": "This change shortens how long records are kept, so it needs the preview the screen shows first. What would be removed has changed or the preview is out of date: look at it again. Nothing was saved.",
     "integration_connection_not_found": "This connection doesn’t exist.",
     "files_not_connected": "Connect your Google Drive account first.",
@@ -831,7 +832,17 @@
       "secret_required": "A new or changed provider needs its client secret typed again. Nothing was saved.",
       "public_url": "Set the public address first: the sign-in links point back to it. Nothing was saved.",
       "last_provider": "That would leave password sign-in off with no provider to sign in with. Nothing was saved.",
-      "provider_sign_in": "Sign in with one of your providers in this session first, so you can still get in once passwords are off. Nothing was saved."
+      "provider_sign_in": "Sign in with one of your providers in this session first, so you can still get in once passwords are off. Nothing was saved.",
+      "needs_computers": "Turn on Paired computers first: terminals open on those computers. Nothing was saved.",
+      "terminals_on": "Turn off Terminals on computers first: it needs paired computers. Nothing was saved.",
+      "needs_cli_workers": "The agent browser needs CLI workers, which are off on this server and are turned on where the server is started. Nothing was saved."
+    },
+    "server_restart_refused_reason": {
+      "program": "The server’s program file can’t be found or started, so it wasn’t stopped. Restart it where it runs.",
+      "host_config": "The settings on the host have a mistake that would keep the server from starting, so it wasn’t stopped. The server’s log says what to fix.",
+      "address": "The host’s settings now name another address or data folder, so this page couldn’t follow the server. It wasn’t stopped. Restart it where it runs.",
+      "already": "The server already restarted, or is restarting now. The page has been refreshed: check whether anything still waits.",
+      "unavailable": "This server can’t restart itself. Restart it where it runs."
     },
     "server_setting_confirmation_reason": {
       "phrase": "Type the confirmation phrase exactly as shown.",

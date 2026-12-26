@@ -838,7 +838,9 @@ makes on first run. What to know as the operator:
 ### Paired computers
 
 A member can pair their own computer with their account, so the agent can work there
-([paired-computers.md](paired-computers.md)). The server does not offer it unless you turn it on:
+([paired-computers.md](paired-computers.md)). The server does not offer it unless you turn it on, in
+**Server admin → AI and voice → Agents and tools** ([restart](#restarting-the-server) when it asks) or on the host, which then
+decides for the screen:
 
 ```sh
 # .env
@@ -865,7 +867,8 @@ What to know as the operator:
   on and says so when it is off.
 - Turning it off again stops serving the routes; the paired computers stay in the database, and
   turning it on again picks them up.
-- **Terminals on computers** are a switch of their own, off by default and changed only at start:
+- **Terminals on computers** are a switch of their own beside it, off by default and used from the next
+  start:
 
   ```sh
   # .env
@@ -880,6 +883,9 @@ What to know as the operator:
   shutdown wait is reported as the other background work is, and keeps the data directory locked.
 
 ### Server settings screen
+
+**New to this?** [Changing the server's settings](server-settings.md) is the short guide, in plain words.
+This section is the reference: exactly what the screen does and refuses.
 
 Every setting in the [configuration reference](configuration.md#settings)'s table is a flag, an environment variable or a config-file
 line. The server settings screen is where an operator sees them and, setting by setting
@@ -1002,11 +1008,12 @@ next batch and a raise to another finite value moves its cutoff back (what is ol
 
 **A change waits for a restart** unless the setting says otherwise. The screen marks a setting
 whose saved value is not the one the running server uses until the server starts again, and a
-secret that was saved, replaced or cleared since the start in the same way. The SMTP password is the exception: it is used as soon as it is saved and never waits for a restart.
+secret that was saved, replaced or cleared since the start in the same way, and offers to
+[restart the server](#restarting-the-server). The SMTP password is the exception: it is used as soon as it is saved and never waits for a restart.
 
 **Never changed from the screen**, whatever a later release does: `addr`, `data_dir`,
-`insecure_cookies`, the agent runtime's, CLI workers', CLI proxy's and browser's settings,
-`unsafe_privileged_agents`, the updater's two directories, the local models' caches, `addons_dir`
+`insecure_cookies`, the agent runtime's, CLI workers' and CLI proxy's settings, `browser_chromium`, the
+terminals on the server itself, `unsafe_privileged_agents`, the updater's two directories, the local models' caches, `addons_dir`
 and `config`. The screen can't change how the process starts, and nothing read before the database
 opens can come from it.
 
@@ -1066,6 +1073,11 @@ checked. A gallery that the host sets with a flag, a variable or the config file
 and a saved change the host's pins no longer allow at a start is dropped without effect. To turn the gallery
 off, clear the address, the keys and the policy together.
 
+**Three switches ask for the password too**, since they widen what people and agents reach: `paired_computers`,
+`computer_terminals` and `browser`. They apply after a restart. A combination that would do nothing is
+refused with the reason: terminals on computers need paired computers, paired computers can't be turned
+off while those terminals are on, and the browser needs CLI workers, which only the host turns on.
+
 **Single sign-on providers can be saved by the operator too**, on the screen's **Sign-in providers** list or through the API, as sealed rows of their own, by the same guarded
 gate ([sso.md](sso.md#providers-saved-by-the-operator)). A host that names a providers file (`sso_providers`, even
 with an empty flag or config line) keeps them: its file is used and the rows are left alone. They apply after a restart.
@@ -1085,17 +1097,32 @@ Without either, the agent has no model, and the chat asks for one to be set up.
 
 ### Restarting the server
 
-A saved server setting that "waits for a restart", and a value set on the host (in `.env`, in the
-flags or in the config file), is used only once the server starts again. How to restart depends on
-how the server runs:
+A saved server setting that waits for a restart, and a value set on the host (in `.env`, in the
+flags or in the config file), is used only once the server starts again.
+
+**From the screen.** After you save such a setting, Server admin says which changes wait and offers
+**Restart now** ([the plain guide](server-settings.md#restart-from-the-page)). The server first repeats
+the checks of a start: its program, the host's flags, environment and config file with the saved
+values over them, and the agent runtime's programs. If one fails the server
+keeps running, the page says which kind of problem it is and the log has the detail. Otherwise it
+[stops as it always does](#stopping-the-server) and its process becomes the new server: the same process
+number, flags and environment. So it works the same in a container, under a service manager and for a
+binary you started yourself, and taskto.ai needs no access to Docker or to the service manager for it.
+A stop asked for meanwhile (`docker compose stop`, SIGTERM) still stops it. It can't:
+
+- **read a changed `.env` or flag:** the process keeps the environment it was started with. It does read
+  the config file again.
+- **move to another address or data directory:** that is refused, since the page couldn't follow. So is a
+  server that listens on a port the system picks (port 0).
+- **update taskto.ai:** use [Update now](#update-now) or the [upgrade steps](#upgrade-and-rollback).
+
+**On the host.** How to restart depends on how the server runs:
 
 - **Compose install:** after editing `.env` or the override, run `docker compose up -d taskto`. It
   recreates the container with the new environment; `docker compose restart taskto` keeps the old
   environment, so it suits a change to a mounted file but not to `.env`.
 - **A service manager** (such as systemd) or **a binary you start yourself:** restart that service
   or process the way you stop and start it for an update.
-- **Someone else runs the host:** ask them; this screen has no restart control on purpose, since the
-  server never controls its own host.
 
 The screen shows a saved value that waits as "Saved for next restart" and keeps showing it until
 the server runs with it. A setting the host sets cannot be saved from the screen; its row's Details say
@@ -1199,7 +1226,7 @@ docker compose --profile cli up -d --build
   each boot (before Docker starts: [deploy/INSTALL.md](../deploy/INSTALL.md), step 8, has a
   systemd unit for it); `check` says whether the rules are in. It asks public DNS resolvers,
   since yours may be on your LAN.
-- With `-browser` (`TASKTO_BROWSER=true`) the agent gets a browser per user, with a live view
+- With `-browser` (`TASKTO_BROWSER=true`, or Server admin → AI and voice → Agents and tools) the agent gets a browser per user, with a live view
   and hand-over for logins ([agent-browser.md](agent-browser.md)). It is off by default, and
   needs CLI workers. The worker image has its programs: Debian's Chromium, Xvfb and x11vnc.
   In local mode they are found on the `PATH`; `-browser-chromium` names another Chromium. Each user's browser runs as their Unix user, with
@@ -1724,7 +1751,7 @@ and the knowledge base: the window is what bounds them.
 A workspace admin can ask to delete a shared space ([API](api.md#deleting-a-shared-space)), after typing the space's
 name and proving their password again. The request archives the space at once (read-only for everyone, agents included; the request and the cancel are audited as their own events, not as an archive) and
 keeps it for a **grace period**, 30 days unless you set `-space-deletion-days` (`TASKTO_SPACE_DELETION_DAYS`,
-`space_deletion_days`, 1 to 365; read at start, so a change needs a restart, and one pending request keeps the date it was
+`space_deletion_days`, 1 to 365, also in Server admin; read at start, so a change needs a restart, and one pending request keeps the date it was
 given). Any admin of the workspace can cancel until the purge starts, which restores the space as it was before the request;
 the cancel records who did it. A legal hold in force on the space refuses the request. A hold placed during the grace
 period doesn't cancel the request: the purge, when it runs, refuses a held space.
@@ -1749,7 +1776,7 @@ and conversation streams end, nobody can join it by an invite, its agents (a run
 jobs and the apps' effects are held (they wait, and run again if the request is cancelled, as a disabled account's do),
 and its notifications are no longer rendered, pushed or mailed, and nothing but the operator's cancel and a workspace admin's [legal hold](api.md#legal-holds)
 works in it. The grace period is the same as for a shared space: 30 days unless you set `-space-deletion-days`
-(`TASKTO_SPACE_DELETION_DAYS`, `space_deletion_days`, 1 to 365; read at start, so a change needs a restart, and one pending
+(`TASKTO_SPACE_DELETION_DAYS`, `space_deletion_days`, 1 to 365, also in Server admin; read at start, so a change needs a restart, and one pending
 request keeps the date it was given). The operator can cancel until the purge starts, which restores the workspace as it
 was. A legal hold in force anywhere in the workspace refuses the request.
 
