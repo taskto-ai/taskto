@@ -66,6 +66,19 @@ func atWork(doing *nodeactivity.Report) int {
 	return len(doing.Running)
 }
 
+func jobsOf(doing *nodeactivity.Report) int {
+	if doing == nil {
+		return 0
+	}
+	jobs := 0
+	for _, item := range doing.Running {
+		if item.Kind == nodeactivity.Job {
+			jobs++
+		}
+	}
+	return jobs
+}
+
 func countText(running int) string {
 	if running >= nodeactivity.MaxItems {
 		return strconv.Itoa(nodeactivity.MaxItems) + "+"

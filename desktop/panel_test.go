@@ -201,15 +201,62 @@ func TestAPairingThatIsRefusedStartsNothing(t *testing.T) {
 	}
 }
 
-func TestTheAppsOwnErrorsAreCodeWords(t *testing.T) {
-	script, err := os.ReadFile("panel/panel.js")
+func panelErrors(t *testing.T, tag string) map[string]string {
+	t.Helper()
+	data, err := os.ReadFile("../web/src/desktopPanel/locales/" + tag + "/panel.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, err := range []error{errPaired, errOffer, errPhrase, errCode, errReply, errClient, errNotSaved, errWindow, errLink, errServer} {
-		word := err.Error()
-		if strings.Trim(word, "abcdefghijklmnopqrstuvwxyz_") != "" || !regexp.MustCompile(`\b`+word+`\s*:`).Match(script) {
-			t.Errorf("%q is not a code word the panel explains", word)
+	var file struct {
+		Panel struct {
+			Errors map[string]string `json:"errors"`
+		} `json:"panel"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	return file.Panel.Errors
+}
+
+func appErrors(t *testing.T) map[string]string {
+	t.Helper()
+	sources, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared, found := regexp.MustCompile(`errors\.New\("([a-z]+(?:_[a-z]+)*)"\)`), map[string]string{}
+	for _, path := range sources {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range declared.FindAllStringSubmatch(string(source), -1) {
+			found[match[1]] = path
+		}
+	}
+	return found
+}
+
+func TestTheAppsOwnErrorsAreCodeWords(t *testing.T) {
+	known := []error{
+		errPaired, errOffer, errPhrase, errCode, errReply, errClient, errNotSaved, errWindow, errLink, errServer,
+		errServiceUser, errServiceStopped, errServiceProtected, errServiceUnknown, errWorkRunning,
+	}
+	words := appErrors(t)
+	for _, err := range known {
+		if words[err.Error()] == "" {
+			t.Errorf("%q is not a code word", err)
+		}
+	}
+	for _, tag := range []string{english, portuguese} {
+		messages := panelErrors(t, tag)
+		for word, path := range words {
+			if messages[word] == "" {
+				t.Errorf("%s: the panel has no %s message for %q", path, tag, word)
+			}
 		}
 	}
 	if text := windowFailure(errServer); strings.Contains(text, "server_invalid") {

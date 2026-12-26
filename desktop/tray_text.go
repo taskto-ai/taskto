@@ -1,5 +1,11 @@
 package main
 
+import (
+	"strconv"
+
+	"taskto.ai/taskto/internal/nodeactivity"
+)
+
 type trayLook struct {
 	state    trayState
 	line     string
@@ -31,9 +37,26 @@ func (w words) look(f trayFacts, shown bool) trayLook {
 	}
 }
 
-func (w words) quitQuestion(running int) string {
-	if running == 1 {
-		return w.say("quit_one")
+func (w words) quitQuestion(doing *nodeactivity.Report) string {
+	jobs := jobsOf(doing)
+	ending := atWork(doing) - jobs
+	if ending == 0 {
+		return w.counted("quit_job", "quit_jobs", jobs, strconv.Itoa(jobs))
 	}
-	return w.say("quit_many", "{count}", countText(running))
+	count := strconv.Itoa(ending)
+	if atWork(doing) >= nodeactivity.MaxItems {
+		count += "+"
+	}
+	question := w.counted("quit_one", "quit_many", ending, count)
+	if jobs > 0 {
+		question += "\n\n" + w.counted("quit_also_job", "quit_also_jobs", jobs, strconv.Itoa(jobs))
+	}
+	return question
+}
+
+func (w words) counted(one, many string, number int, count string) string {
+	if number == 1 {
+		return w.say(one)
+	}
+	return w.say(many, "{count}", count)
 }

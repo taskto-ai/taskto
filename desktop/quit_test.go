@@ -3,21 +3,36 @@ package main
 import (
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/nodeactivity"
 )
+
+func runningNow(ending, jobs int) *nodeactivity.Report {
+	ends := []nodeactivity.Kind{nodeactivity.Turn, nodeactivity.SignIn, nodeactivity.Terminal, nodeactivity.Browser}
+	items := []nodeactivity.Item{}
+	for i := range ending {
+		items = append(items, nodeactivity.Item{Kind: ends[i%len(ends)]})
+	}
+	for range jobs {
+		items = append(items, nodeactivity.Item{Kind: nodeactivity.Job})
+	}
+	return &nodeactivity.Report{Running: items}
+}
 
 type fakeQuit struct {
 	*quitting
 	work    int
-	asked   chan int
+	jobs    int
+	asked   chan *nodeactivity.Report
 	answers chan bool
 	quits   chan struct{}
 }
 
 func newFakeQuit(work int) *fakeQuit {
-	f := &fakeQuit{work: work, asked: make(chan int, 5), answers: make(chan bool), quits: make(chan struct{}, 5)}
+	f := &fakeQuit{work: work, asked: make(chan *nodeactivity.Report, 5), answers: make(chan bool), quits: make(chan struct{}, 5)}
 	f.quitting = &quitting{
-		running: func() int { return f.work },
-		ask:     func(running int) bool { f.asked <- running; return <-f.answers },
+		running: func() *nodeactivity.Report { return runningNow(f.work, f.jobs) },
+		ask:     func(running *nodeactivity.Report) bool { f.asked <- running; return <-f.answers },
 		quit:    func() { f.quits <- struct{}{} },
 	}
 	return f
@@ -33,8 +48,8 @@ func TestQuitAsksOnlyWhileSomethingRuns(t *testing.T) {
 	for i, agreed := range []bool{false, true} {
 		done := make(chan struct{})
 		go func() { defer close(done); busy.request() }()
-		if running := <-busy.asked; running != 2 {
-			t.Fatalf("the question names %d", running)
+		if running := <-busy.asked; atWork(running) != 2 {
+			t.Fatalf("the question is about %+v", running)
 		}
 		busy.answers <- agreed
 		<-done
@@ -82,17 +97,53 @@ func TestAQuitFromTheSystemNeverWaitsForTheQuestion(t *testing.T) {
 	busy.answers <- false
 }
 
-func TestTheQuestionNamesHowMuchRuns(t *testing.T) {
-	for language, want := range map[string][2]string{
-		english:    {"1 activity is", "3 activities are"},
-		portuguese: {"1 atividade está", "3 atividades estão"},
+func TestTheQuestionSaysWhatEndsAndWhatKeepsRunning(t *testing.T) {
+	const (
+		stopIt     = " and taskto can't stop it while this computer is offline. If it shouldn't go on, stop it first."
+		stopThem   = " and taskto can't stop them while this computer is offline. If they shouldn't go on, stop them first."
+		pareUma    = " e o taskto não consegue pará-la enquanto este computador estiver offline. Se ela não deve continuar, pare-a antes."
+		pareVarias = " e o taskto não consegue pará-las enquanto este computador estiver offline. Se elas não devem continuar, pare-as antes."
+	)
+	for _, c := range []struct {
+		language     string
+		ending, jobs int
+		want         string
+	}{
+		{english, 1, 0, "1 activity is running on this computer. Quitting ends it and takes this computer offline."},
+		{english, 3, 0, "3 activities are running on this computer. Quitting ends them and takes this computer offline."},
+		{english, 0, 1, "1 background job is running on this computer. It keeps running after you quit," + stopIt},
+		{english, 0, 2, "2 background jobs are running on this computer. They keep running after you quit," + stopThem},
+		{english, 1, 1, "1 activity is running on this computer. Quitting ends it and takes this computer offline.\n\n1 background job keeps running," + stopIt},
+		{english, 3, 2, "3 activities are running on this computer. Quitting ends them and takes this computer offline.\n\n2 background jobs keep running," + stopThem},
+		{english, nodeactivity.MaxItems - 1, 1, "31+ activities are running on this computer. Quitting ends them and takes this computer offline.\n\n1 background job keeps running," + stopIt},
+		{portuguese, 1, 0, "1 atividade está em execução neste computador. Sair encerra essa atividade e deixa este computador offline."},
+		{portuguese, 3, 0, "3 atividades estão em execução neste computador. Sair encerra essas atividades e deixa este computador offline."},
+		{portuguese, 0, 1, "1 tarefa em segundo plano está em execução neste computador. Ela continua depois que você sair," + pareUma},
+		{portuguese, 0, 2, "2 tarefas em segundo plano estão em execução neste computador. Elas continuam depois que você sair," + pareVarias},
+		{portuguese, 1, 1, "1 atividade está em execução neste computador. Sair encerra essa atividade e deixa este computador offline.\n\n1 tarefa em segundo plano continua em execução," + pareUma},
+		{portuguese, 3, 2, "3 atividades estão em execução neste computador. Sair encerra essas atividades e deixa este computador offline.\n\n2 tarefas em segundo plano continuam em execução," + pareVarias},
 	} {
-		for i, running := range []int{1, 3} {
-			if text := wordsIn(language).quitQuestion(running); len(text) < len(want[i]) || text[:len(want[i])] != want[i] {
-				t.Errorf("%s: %q", language, text)
-			}
+		if text := wordsIn(c.language).quitQuestion(runningNow(c.ending, c.jobs)); text != c.want {
+			t.Errorf("%s, %d that end and %d jobs:\n%q\nwant\n%q", c.language, c.ending, c.jobs, text, c.want)
 		}
 	}
+}
+
+func TestQuitAsksWhenOnlyJobsRun(t *testing.T) {
+	busy := newFakeQuit(0)
+	busy.jobs = 1
+	done := make(chan struct{})
+	go func() { defer close(done); busy.request() }()
+	select {
+	case running := <-busy.asked:
+		if jobsOf(running) != 1 {
+			t.Errorf("the question is about %+v", running)
+		}
+		busy.answers <- false
+	case <-busy.quits:
+		t.Fatal("it quit without a question")
+	}
+	<-done
 }
 
 func TestThePanelCanQuitAndKnowsOfTheTray(t *testing.T) {
