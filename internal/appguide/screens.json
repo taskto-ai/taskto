@@ -1,0 +1,565 @@
+[
+ {
+  "id": "home",
+  "area": "main",
+  "section": "home",
+  "title": "Home",
+  "label": "shell.sections.home"
+ },
+ {
+  "id": "conversations",
+  "area": "main",
+  "section": "conversations",
+  "title": "Conversations",
+  "label": "shell.sections.conversations"
+ },
+ {
+  "id": "routines",
+  "area": "main",
+  "section": "conversations",
+  "item": "routines",
+  "title": "Routines",
+  "label": "routines.title"
+ },
+ {
+  "id": "boards",
+  "area": "main",
+  "section": "boards",
+  "title": "Boards",
+  "label": "shell.sections.boards"
+ },
+ {
+  "id": "apps",
+  "area": "main",
+  "section": "apps",
+  "title": "Apps",
+  "label": "shell.sections.apps"
+ },
+ {
+  "id": "knowledge",
+  "area": "main",
+  "section": "knowledge",
+  "title": "Files & Docs",
+  "label": "shell.sections.knowledge"
+ },
+ {
+  "id": "files",
+  "area": "main",
+  "section": "files",
+  "title": "My files",
+  "label": "files.mine.title"
+ },
+ {
+  "id": "notifications",
+  "area": "main",
+  "section": "notifications",
+  "title": "Notifications",
+  "label": "notifications.title"
+ },
+ {
+  "id": "settings/profile",
+  "area": "settings",
+  "section": "settings",
+  "item": "profile",
+  "title": "Profile",
+  "label": "settings.tabs.profile",
+  "group": "Account"
+ },
+ {
+  "id": "settings/password",
+  "area": "settings",
+  "section": "settings",
+  "item": "password",
+  "title": "Password and two-factor sign-in",
+  "label": "settings.tabs.password",
+  "group": "Account"
+ },
+ {
+  "id": "settings/sessions",
+  "area": "settings",
+  "section": "settings",
+  "item": "sessions",
+  "title": "Sessions",
+  "label": "settings.tabs.sessions",
+  "group": "Account"
+ },
+ {
+  "id": "settings/tokens",
+  "area": "settings",
+  "section": "settings",
+  "item": "tokens",
+  "title": "Access tokens",
+  "label": "settings.tabs.tokens",
+  "group": "Account"
+ },
+ {
+  "id": "settings/computers",
+  "area": "settings",
+  "section": "settings",
+  "item": "computers",
+  "title": "Your computers",
+  "label": "settings.tabs.computers",
+  "group": "Account",
+  "needs": "computers"
+ },
+ {
+  "id": "settings/data",
+  "area": "settings",
+  "section": "settings",
+  "item": "data",
+  "title": "Your data and account",
+  "label": "settings.tabs.data",
+  "group": "Account"
+ },
+ {
+  "id": "settings/notifications",
+  "area": "settings",
+  "section": "settings",
+  "item": "notifications",
+  "title": "Notification settings",
+  "label": "settings.tabs.notifications",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/providers",
+  "area": "settings",
+  "section": "settings",
+  "item": "providers",
+  "title": "Your AI services",
+  "label": "settings.scope.yourProviders",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/cli-accounts",
+  "area": "settings",
+  "section": "settings",
+  "item": "cli-accounts",
+  "title": "Your coding agents",
+  "label": "settings.scope.yourCliAccounts",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/keys",
+  "area": "settings",
+  "section": "settings",
+  "item": "keys",
+  "title": "Personal keys",
+  "label": "settings.keys.title",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/connections",
+  "area": "settings",
+  "section": "settings",
+  "item": "connections",
+  "title": "Cloud files",
+  "label": "settings.tabs.connections",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/skills",
+  "area": "settings",
+  "section": "settings",
+  "item": "skills",
+  "title": "Your skills",
+  "label": "settings.scope.yourSkills",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/agent-profiles",
+  "area": "settings",
+  "section": "settings",
+  "item": "agent-profiles",
+  "title": "Agents",
+  "label": "settings.agents.title",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/search",
+  "area": "settings",
+  "section": "settings",
+  "item": "search",
+  "title": "Your search",
+  "label": "settings.scope.yourSearch",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/dictation",
+  "area": "settings",
+  "section": "settings",
+  "item": "dictation",
+  "title": "Your dictation",
+  "label": "settings.scope.yourDictation",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/budgets",
+  "area": "settings",
+  "section": "settings",
+  "item": "budgets",
+  "title": "Your spending limit",
+  "label": "settings.scope.yourBudgets",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/agent-activity",
+  "area": "settings",
+  "section": "settings",
+  "item": "agent-activity",
+  "title": "Your agent activity",
+  "label": "settings.agentActivity.mine.title",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/storage",
+  "area": "settings",
+  "section": "settings",
+  "item": "storage",
+  "title": "Your storage",
+  "label": "settings.scope.yourStorage",
+  "group": "Agent, files and notifications"
+ },
+ {
+  "id": "settings/organization-members",
+  "area": "settings",
+  "section": "settings",
+  "item": "organization-members",
+  "title": "Organization",
+  "label": "settings.tabs.organization",
+  "group": "Agent, files and notifications",
+  "needs": "org_admin"
+ },
+ {
+  "id": "settings/install",
+  "area": "settings",
+  "section": "settings",
+  "item": "install",
+  "title": "Install the app",
+  "label": "settings.tabs.install",
+  "group": "Help"
+ },
+ {
+  "id": "settings/about",
+  "area": "settings",
+  "section": "settings",
+  "item": "about",
+  "title": "About",
+  "label": "settings.tabs.about",
+  "group": "Help"
+ },
+ {
+  "id": "admin/general",
+  "area": "admin",
+  "section": "admin",
+  "item": "general",
+  "title": "General",
+  "label": "settings.tabs.general",
+  "group": "Workspace and people"
+ },
+ {
+  "id": "admin/members",
+  "area": "admin",
+  "section": "admin",
+  "item": "members",
+  "title": "Members",
+  "label": "settings.tabs.members",
+  "group": "Workspace and people"
+ },
+ {
+  "id": "admin/spaces",
+  "area": "admin",
+  "section": "admin",
+  "item": "spaces",
+  "title": "Team spaces",
+  "label": "settings.tabs.spaces",
+  "group": "Workspace and people"
+ },
+ {
+  "id": "admin/audit",
+  "area": "admin",
+  "section": "admin",
+  "item": "audit",
+  "title": "Audit log",
+  "label": "settings.tabs.audit",
+  "group": "Workspace and people"
+ },
+ {
+  "id": "admin/legal-holds",
+  "area": "admin",
+  "section": "admin",
+  "item": "legal-holds",
+  "title": "Legal holds",
+  "label": "settings.tabs.legalHolds",
+  "group": "Workspace and people"
+ },
+ {
+  "id": "admin/routines",
+  "area": "admin",
+  "section": "admin",
+  "item": "routines",
+  "title": "Routines",
+  "label": "settings.tabs.routines",
+  "group": "Workspace and people"
+ },
+ {
+  "id": "admin/export",
+  "area": "admin",
+  "section": "admin",
+  "item": "export",
+  "title": "Workspace export",
+  "label": "settings.tabs.export",
+  "group": "Workspace and people"
+ },
+ {
+  "id": "admin/starter-packs",
+  "area": "admin",
+  "section": "admin",
+  "item": "starter-packs",
+  "title": "Starter packs",
+  "label": "settings.tabs.starterPacks",
+  "group": "Workspace and people"
+ },
+ {
+  "id": "admin/providers",
+  "area": "admin",
+  "section": "admin",
+  "item": "providers",
+  "title": "This workspace’s AI services",
+  "label": "settings.scope.workspaceProviders",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/cli-accounts",
+  "area": "admin",
+  "section": "admin",
+  "item": "cli-accounts",
+  "title": "This workspace’s coding agents",
+  "label": "settings.scope.workspaceCliAccounts",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/skills",
+  "area": "admin",
+  "section": "admin",
+  "item": "skills",
+  "title": "This workspace’s skills",
+  "label": "settings.scope.workspaceSkills",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/agent-profiles",
+  "area": "admin",
+  "section": "admin",
+  "item": "agent-profiles",
+  "title": "Agents",
+  "label": "settings.agents.title",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/search",
+  "area": "admin",
+  "section": "admin",
+  "item": "search",
+  "title": "This workspace’s search",
+  "label": "settings.scope.workspaceSearch",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/dictation",
+  "area": "admin",
+  "section": "admin",
+  "item": "dictation",
+  "title": "This workspace’s dictation",
+  "label": "settings.scope.workspaceDictation",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/voice",
+  "area": "admin",
+  "section": "admin",
+  "item": "voice",
+  "title": "Spoken replies",
+  "label": "settings.tabs.voice",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/prices",
+  "area": "admin",
+  "section": "admin",
+  "item": "prices",
+  "title": "Model prices",
+  "label": "settings.tabs.prices",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/budgets",
+  "area": "admin",
+  "section": "admin",
+  "item": "budgets",
+  "title": "This workspace’s spending limits",
+  "label": "settings.scope.workspaceBudgets",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/storage",
+  "area": "admin",
+  "section": "admin",
+  "item": "storage",
+  "title": "This workspace’s storage",
+  "label": "settings.scope.workspaceStorage",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/agent-policy",
+  "area": "admin",
+  "section": "admin",
+  "item": "agent-policy",
+  "title": "Agent policy",
+  "label": "settings.tabs.agentPolicy",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/agent-activity",
+  "area": "admin",
+  "section": "admin",
+  "item": "agent-activity",
+  "title": "Agent activity",
+  "label": "settings.tabs.agentActivity",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/adoption",
+  "area": "admin",
+  "section": "admin",
+  "item": "adoption",
+  "title": "Adoption",
+  "label": "settings.tabs.adoption",
+  "group": "AI, search and files"
+ },
+ {
+  "id": "admin/integrations",
+  "area": "admin",
+  "section": "admin",
+  "item": "integrations",
+  "title": "Outside services",
+  "label": "settings.tabs.integrations",
+  "group": "Outside services"
+ },
+ {
+  "id": "admin/integration-approvals",
+  "area": "admin",
+  "section": "admin",
+  "item": "integration-approvals",
+  "title": "App requests",
+  "label": "settings.tabs.integrationApprovals",
+  "group": "Outside services"
+ },
+ {
+  "id": "admin/integration-events",
+  "area": "admin",
+  "section": "admin",
+  "item": "integration-events",
+  "title": "Service activity",
+  "label": "settings.tabs.integrationEvents",
+  "group": "Outside services"
+ },
+ {
+  "id": "server/status",
+  "area": "server",
+  "section": "server",
+  "item": "status",
+  "title": "Updates and backups",
+  "label": "settings.tabs.status",
+  "group": "Status"
+ },
+ {
+  "id": "server/capacity",
+  "area": "server",
+  "section": "server",
+  "item": "capacity",
+  "title": "Capacity",
+  "label": "settings.tabs.capacity",
+  "group": "Status"
+ },
+ {
+  "id": "server/workspaces",
+  "area": "server",
+  "section": "server",
+  "item": "workspaces",
+  "title": "Workspaces",
+  "label": "settings.tabs.workspaceDirectory",
+  "group": "Status"
+ },
+ {
+  "id": "server/organization",
+  "area": "server",
+  "section": "server",
+  "item": "organization",
+  "title": "Organization",
+  "label": "settings.tabs.organization",
+  "group": "Status"
+ },
+ {
+  "id": "server/email",
+  "area": "server",
+  "section": "server",
+  "item": "email",
+  "title": "Address and email",
+  "label": "settings.server.groups.email",
+  "group": "Server settings"
+ },
+ {
+  "id": "server/signin",
+  "area": "server",
+  "section": "server",
+  "item": "signin",
+  "title": "Accounts and sign-in",
+  "label": "settings.server.groups.signin",
+  "group": "Server settings"
+ },
+ {
+  "id": "server/retention",
+  "area": "server",
+  "section": "server",
+  "item": "retention",
+  "title": "Storage and retention",
+  "label": "settings.server.groups.retention",
+  "group": "Server settings"
+ },
+ {
+  "id": "server/network",
+  "area": "server",
+  "section": "server",
+  "item": "network",
+  "title": "Network access",
+  "label": "settings.server.groups.network",
+  "group": "Server settings"
+ },
+ {
+  "id": "server/agents",
+  "area": "server",
+  "section": "server",
+  "item": "agents",
+  "title": "Agents and tools",
+  "label": "settings.server.groups.agents",
+  "group": "Server settings"
+ },
+ {
+  "id": "server/speech",
+  "area": "server",
+  "section": "server",
+  "item": "speech",
+  "title": "Voice",
+  "label": "settings.server.groups.speech",
+  "group": "Server settings"
+ },
+ {
+  "id": "server/setup",
+  "area": "server",
+  "section": "server",
+  "item": "setup",
+  "title": "Server setup",
+  "label": "settings.server.groups.setup",
+  "group": "Server settings"
+ }
+]

@@ -17,7 +17,8 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 
 - **The app is the local client.** It carries the node of today and runs `taskto node serve` as its own
   child process: the node works in the background while the app runs, and ends when the app quits or
-  crashes. There is no separate service to install.
+  crashes. Only a [background job](paired-computers-user-mode.md#background-jobs-on-the-node) goes on
+  without it. There is no separate service to install.
 - **The service stays for computers with no desktop**, such as a home server.
 - **Two kinds of page, never mixed.** The **local panel** is bundled with the app and may call the
   app's Go code. The **taskto window** shows the server's web app in a process of its own, a plain
@@ -38,9 +39,14 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 | taskto window | the web app of the server the person chose |
 | This computer | connection, running work, folders, CLI sign-ins, browser, terminal switch, MCP servers, local services, checks, logs, updates |
 
-- **Quit** ends the node and takes the computer offline. While a turn, job, sign-in, terminal or browser runs
-  it asks first and says how many; Cancel changes nothing, and a second Quit opens no second question. A
+- **Quit** ends the node and takes the computer offline. Turns, sign-ins, terminals and the agent's browsers
+  end with it. A background job doesn't: it has a supervisor of its own and runs until it ends, reaches its
+  time limit or is stopped. A stop asked in taskto while the computer is offline waits until it is back, so a
+  job that shouldn't go on is stopped before quitting. While any of these runs, Quit asks first and says how
+  many end and how many jobs go on; Cancel changes nothing, and a second Quit opens no second question. A
   logout, a shutdown or a signal never waits for the question.
+- **Stop client**, and **Stop** in This computer, do the same to running work as Quit. The panel's Stop asks
+  first in the same way, and the tray's doesn't ask. A restart from the panel asks only about work that ends.
 - **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
   again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
   opening it again keeps the sign-in.
@@ -96,8 +102,8 @@ and never writes to the node. When the app quits it closes the pipe; when it cra
 system does. The child reads the end of the pipe, stops as it does for a signal, and exits by itself
 after 30 seconds (the window: 5) if stopping hangs. It is one mechanism for a normal quit and a crash, the
 same on every system, with no process number to check and nothing to miss when the app is gone before the
-child looks. The turns' own processes end with the node, as today. On Windows the node gets no job
-object from the app, because its CLI jobs carry limits that don't nest.
+child looks. The turns' own processes end with the node, as today; a background job's don't.
+On Windows the node gets no job object from the app, because its CLI jobs carry limits that don't nest.
 
 `--with-app` also turns the node's own updater off: the app and the node are one package. An update
 asked for from the server is not carried out by such a node; slice 7 decides what the server shows.
@@ -232,8 +238,9 @@ run, as after a move that was cut off right after the stop, is shown as such, wi
 this app** button. Every start asks first: at launch, from the tray, after pairing and after a move. One that is
 refused at launch or from the tray opens the panel. The panel shows one problem, the first of these: why the last
 start was refused or failed, while no client of the app runs; what the client said when it ended with an error;
-that the server's address could not be saved. While no client of its own runs, the app asks for the service's
-state again every minute, so what it shows follows the service. The
+that the server's address could not be saved. A problem that the notice about the service already explains is not
+shown a second time; it is when the service's state can't be read. While no client of its own runs, the app
+asks for the service's state again every minute, so what it shows follows the service. The
 move is refused while work runs, whether the service or the app's own client runs it. For a protected
 install the panel is read-only: neither the app nor the command changes it.
 
@@ -432,7 +439,7 @@ question is open, and on macOS the question, its shortcut and **Quit** in the Do
 **The panel** was tried in the app's own window on Linux, on a headless display, in English and Brazilian
 Portuguese, light and dark, with a stand-in for the client, the service and the pairing, and the real `taskto node`
 for the rest: a pairing link and a second one that replaces it, pausing, a shared folder, the checks, a start refused beside
-a service, a move refused, finished and cut off, the protected install, and the window closed to the tray and shown again.
+a service, Quit and Stop with a turn and background jobs running, a move refused, finished and cut off, the protected install, and the window closed to the tray and shown again.
 
 **Known gaps:** a paired computer has no way to unpair in the panel, which shows the command instead. On Linux the
 panel takes its language from the system's locale, which must be installed, and doesn't read `LANGUAGE`, as the tray does:
@@ -468,7 +475,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The app starts no client beside a service, and a refused start opens the panel | `TestTheAppStartsNoClientBesideAService`, `TestLaunchAndTheTrayStartOnlyThroughThePanel`, `TestARefusedStartOpensThePanel` |
 | The panel shows one problem, and it follows the service | `TestARefusedStartIsShownBeforeAnOlderFault`, `TestTheProblemFollowsTheServiceItNames`, `TestPairingBesideAServiceShowsThePhraseAndStartsNoClient` |
 | The tray says nothing untrue beside a service | `TestTheTrayTellsTheTruthBesideAService`, `TestTheTrayReadsTheServicesOwnLink` |
-| Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestASecondQuitOpensNoSecondQuestion`, `TestTheQuestionNamesHowMuchRuns` |
+| Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestQuitAsksWhenOnlyJobsRun`, `TestASecondQuitOpensNoSecondQuestion` |
+| Quit and Stop say what ends and which jobs go on, in both languages | `TestTheQuestionSaysWhatEndsAndWhatKeepsRunning`; `web/src/desktopPanel/PanelApp.test.tsx`, "Stop with…" and "a restart asks…" |
+| A job outlives the node, and a stop asked while the computer is away is sent when it is back | `TestAJobOutlivesTheEngineThatStartedIt`, `TestAStopAskedWhileTheComputerIsOfflineIsSentWhenItReturns` |
+| A service problem is said once, and always when the service can't be read | `web/src/desktopPanel/PanelApp.test.tsx`, "is said once…", "is still shown when…" |
 | The Mac's menu and its shortcut ask too | `TestTheAppMenusQuitIsNotTheSystemsOwn`, `TestTheMacMenusQuitIsNotTheSystemsOwn` (macOS) |
 | Enter never ends the work on Windows | `TestEnterKeepsTheWorkAndOnlyYesEndsIt` (Windows) |
 | The system's own quit never waits for the question | `TestAQuitFromTheSystemNeverWaitsForTheQuestion`; a signal with the question open is checked by hand |

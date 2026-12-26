@@ -95,7 +95,7 @@ func TestGateExchangeEndsOnlyAfterTheNodesAcknowledgement(t *testing.T) {
 				t.Fatal(err)
 			}
 			var b [1]byte
-			if n, err := unix.Read(node, b[:]); err != nil || n != 1 || b[0] != gateAuthByte {
+			if n, err := io.ReadFull(&fdReader{node}, b[:]); err != nil || n != 1 || b[0] != gateAuthByte {
 				fail("gate reply: %d bytes, %v, %v", n, b[0], err)
 			}
 			if err := sendBytes(node, nodeCompatibility, time.Now().Add(5*time.Second)); err != nil {

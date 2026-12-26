@@ -59,7 +59,7 @@ while IFS= read -r path; do
       server
       web=true
       ;;
-    web/src/api.gen.ts | web/src/api.ts | web/src/settings/serverSettings.gen.ts | web/src/i18n/locales/* | web/src/desktopPanel/locales/*)
+    web/src/api.gen.ts | web/src/api.ts | web/src/settings/serverSettings.gen.ts | web/src/i18n/locales/* | web/src/desktopPanel/locales/* | web/src/settings/areas.ts | web/src/palette/actions.ts | web/src/routePath.ts | web/src/routines/RoutinesPage.tsx)
       go=true
       web=true
       e2e=true
@@ -113,7 +113,7 @@ while IFS= read -r path; do
       server
       web=true
       ;;
-    internal/webui/placeholder/* | internal/webui/dist/*)
+    internal/webui/placeholder/* | internal/webui/dist/* | internal/appguide/topics/*)
       server
       ;;
     internal/*/testdata/* | cmd/*/testdata/*)

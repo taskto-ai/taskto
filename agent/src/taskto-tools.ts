@@ -198,6 +198,7 @@ export type ToolSpec = {
   no_token?: boolean
   no_mcp?: boolean
   computer_only?: boolean
+  no_computer?: boolean
   input_schema: Schema<object>
 }
 

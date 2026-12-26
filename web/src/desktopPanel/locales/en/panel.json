@@ -4,7 +4,8 @@
     "open": "Open taskto.ai",
     "quit": {
       "quit": "Quit",
-      "noTray": "This desktop shows no tray icon, so closing this window quits the app and agents can’t use this computer."
+      "noTray": "This desktop shows no tray icon, so closing this window quits the app and agents can’t use this computer.",
+      "noTrayService": "This desktop shows no tray icon, so closing this window quits the app."
     },
     "sections": "Parts of this page",
     "tabs": {
@@ -72,7 +73,7 @@
       "move": "Move to this app",
       "confirmTitle": "Move this computer to the app?",
       "confirmText": "The background service is removed. The pairing, the shared folders and the sign-ins stay. After that, agents reach this computer only while the app runs.",
-      "confirmRunning": "If an agent is working now, nothing is moved: wait until it ends.",
+      "confirmRunning": "If something is running now, such as an agent or a background job, nothing is moved: wait until it ends.",
       "moved": "Moved to this app. The pairing, folders and sign-ins were kept.",
       "protectedTitle": "This computer has the protected install",
       "protectedText": "An administrator set it up, so this window only shows it. Change it with the taskto command in a terminal.",
@@ -98,6 +99,10 @@
       "stopTitle": "Stop the connection?",
       "stopText_one": "{count} thing is running. Stopping ends it.",
       "stopText_other": "{count} things are running. Stopping ends them.",
+      "stopJobs_one": "{count} background job is running. It keeps running after you stop the connection, and taskto.ai can’t stop it while this computer is offline. If it shouldn’t go on, stop it first.",
+      "stopJobs_other": "{count} background jobs are running. They keep running after you stop the connection, and taskto.ai can’t stop them while this computer is offline. If they shouldn’t go on, stop them first.",
+      "stopAlsoJobs_one": "{count} background job keeps running, and taskto.ai can’t stop it while this computer is offline. If it shouldn’t go on, stop it first.",
+      "stopAlsoJobs_other": "{count} background jobs keep running, and taskto.ai can’t stop them while this computer is offline. If they shouldn’t go on, stop them first.",
       "stoppedHelp": "Agents can’t reach this computer until you start it.",
       "failedTitle": "The connection stopped with an error",
       "failedText": "Run the checks to see what is wrong, or start it again.",
@@ -303,7 +308,7 @@
       "service_protected": "This computer has the protected install. Change it with the taskto command in a terminal.",
       "service_unknown": "The app couldn’t tell whether taskto.ai already runs here as a service. Try again.",
       "service_stopped": "The background service is still installed here but doesn’t run. Finish the move to this app first.",
-      "work_running": "An agent is working on this computer, so nothing was moved. Wait until it ends, then try again.",
+      "work_running": "Something is running on this computer, such as an agent or a background job, so nothing was moved. Wait until it ends, then try again.",
       "unexpected_reply": "The app answered in a way this window doesn’t understand. Quit the app and open it again.",
       "unknown": "Something went wrong. Try again, and look at the log if it stays."
     }

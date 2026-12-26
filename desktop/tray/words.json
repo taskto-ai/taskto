@@ -31,6 +31,10 @@
     "quit_title": "Quit taskto?",
     "quit_one": "1 activity is running on this computer. Quitting ends it and takes this computer offline.",
     "quit_many": "{count} activities are running on this computer. Quitting ends them and takes this computer offline.",
+    "quit_job": "1 background job is running on this computer. It keeps running after you quit, and taskto can't stop it while this computer is offline. If it shouldn't go on, stop it first.",
+    "quit_jobs": "{count} background jobs are running on this computer. They keep running after you quit, and taskto can't stop them while this computer is offline. If they shouldn't go on, stop them first.",
+    "quit_also_job": "1 background job keeps running, and taskto can't stop it while this computer is offline. If it shouldn't go on, stop it first.",
+    "quit_also_jobs": "{count} background jobs keep running, and taskto can't stop them while this computer is offline. If they shouldn't go on, stop them first.",
     "elevated": "taskto doesn't run as an administrator, as root or with sudo: agents it starts would have the same rights. Close this and open taskto normally, from your own account.",
     "window_failure": "taskto can't show its window: {reason}",
     "window_address": "the address must be https, or http on this computer"
@@ -67,6 +71,10 @@
     "quit_title": "Sair do taskto?",
     "quit_one": "1 atividade está em execução neste computador. Sair encerra essa atividade e deixa este computador offline.",
     "quit_many": "{count} atividades estão em execução neste computador. Sair encerra essas atividades e deixa este computador offline.",
+    "quit_job": "1 tarefa em segundo plano está em execução neste computador. Ela continua depois que você sair, e o taskto não consegue pará-la enquanto este computador estiver offline. Se ela não deve continuar, pare-a antes.",
+    "quit_jobs": "{count} tarefas em segundo plano estão em execução neste computador. Elas continuam depois que você sair, e o taskto não consegue pará-las enquanto este computador estiver offline. Se elas não devem continuar, pare-as antes.",
+    "quit_also_job": "1 tarefa em segundo plano continua em execução, e o taskto não consegue pará-la enquanto este computador estiver offline. Se ela não deve continuar, pare-a antes.",
+    "quit_also_jobs": "{count} tarefas em segundo plano continuam em execução, e o taskto não consegue pará-las enquanto este computador estiver offline. Se elas não devem continuar, pare-as antes.",
     "elevated": "O taskto não roda como administrador, como root nem com sudo: os agentes que ele inicia teriam os mesmos direitos. Feche esta mensagem e abra o taskto normalmente, na sua própria conta.",
     "window_failure": "O taskto não consegue mostrar a janela: {reason}",
     "window_address": "o endereço deve usar https, ou http neste computador"

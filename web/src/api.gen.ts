@@ -3501,6 +3501,7 @@ export type Token = {
   read_conversations: boolean
   audit_read: boolean
   file_tools: boolean
+  app_control: boolean
   scope_revision: string
 }
 
@@ -3515,6 +3516,7 @@ export type TokenCreated = {
   read_conversations: boolean
   audit_read: boolean
   file_tools: boolean
+  app_control: boolean
   scope_revision: string
   token: string
 }

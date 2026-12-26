@@ -1860,6 +1860,15 @@ still use only the token owner's own connection. Only a plain token has them: an
 or an `assistant` one is made with `false`, and `"file_tools": true` with either is `400 bad_request`.
 The creation's `access_token_created` event records `file_tools`.
 
+The optional boolean `app_control` defaults to false. With it true the token may
+[open screens and change settings over MCP](mcp.md#the-app-itself) (`open_in_app`,
+`run_app_command`, `update_my_settings` and, for a workspace admin, `update_workspace_settings`).
+With it false those four aren't listed and a call is refused with `token_app_control_off`. Only a
+plain token holds it: `"app_control": true` with `audit_read` or `assistant` is `400 bad_request`.
+The same tools called from a conversation need its owner to be in it: from a routine's run, an
+app's turn, a delegated conversation or a connected assistant's they are refused with
+`app_control_unattended`. The creation's event records `app_control`.
+
 For a restricted MCP client include an `assistant` object on creation or scope change.
 For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false,"attach":false,"cli":"off","cli_accounts":false,"waiting":false,"load":false}`.
 The optional host is a DNS name supplied for display, with an optional `:port`; an OAuth approval stores the callback's host and any non-default port exactly as the consent screen shows them. A restricted token's `last_used_at` and `access_token_used` event are written only when a `POST` to `/mcp` is accepted, never for a `GET` or a refused call. Open mode must be `blocked`, `ask` or
@@ -1895,7 +1904,13 @@ or off; left out, it stays as it is. An assistant's token always has it false: `
 together with `assistant`, or for a token that is already an assistant's, is `400 bad_request`
 and changes and records nothing, and making a general token an assistant's turns it off. The
 database refuses any update that would leave the scope on an assistant's or `audit:read` token. Each accepted change records `access_token_scope_changed` in the same transaction, with
-`read_conversations` and `file_tools` as they are after it; a refused change records nothing.
+`read_conversations`, `file_tools` and `app_control` as they are after it; a refused change records nothing.
+
+The optional boolean `app_control` turns
+[opening screens and changing settings over MCP](mcp.md#the-app-itself) on or off for the token;
+left out, it stays as it is. As with `file_tools`, an assistant's token never has it: `true`
+together with `assistant`, or for a token that is already an assistant's, is `400 bad_request`,
+and making a general token an assistant's turns it off.
 
 ### `DELETE /api/workspaces/{workspace}/tokens/{token}`
 
@@ -3358,6 +3373,33 @@ of nothing records nothing); a mark in a private space records nothing.
 A move or rename of a file or folder through the knowledge base carries the marks at and under it to the
 new path, and deleting a file removes its mark. The agent tools answer a private path as not found, the same
 as a path that isn't there ([agent-tools.md](agent-tools.md#private-paths)).
+
+## The app's windows
+
+### `GET /api/workspaces/{workspace}/app-windows/live`
+
+The stream a window of the web app keeps open while it is visible, on the
+[live hub](architecture.md#live-updates), so that the person's own agent can open a tab in it
+or run a command there ([mcp.md](mcp.md#the-app-itself)). Server-Sent Events, for a member of the
+workspace with a browser session only (an access token is `403 token_refused`); it counts as one
+of the person's open event streams (`429 too_many_streams`) and ends with the login or the
+membership. A window receives only what was sent for its own person and workspace:
+
+- `open` with `{"path": "/w/<workspace>/…"}`: a route of the app in that workspace, which the
+  server checked with the rule of the [desks](#desks) before sending. The window opens it as a new
+  tab of its desk. Where the desk has no room for another tab, or has no tabs as on a phone, the
+  window shows a notice with a button that opens it, and replaces nothing until it is pressed.
+- `command` with `{"id": "…"}`: one of the command palette's actions (`newConversation`,
+  `buildApp`, `browseTemplates`, `themeLight`, `themeDark`, `themeSystem`), never anything else.
+- `settings` with no data: the person's own settings or the workspace's were changed by a tool.
+  The window reads `GET /api/me` again and takes the language from it.
+
+Nothing is kept for a window that opens later: an event reaches the windows open at that moment,
+and the tool that sent it is told how many of them it was queued for, counted in the step that
+sends it (a window that has fallen too far behind is told to connect again and isn't counted).
+That number is not a confirmation: a window may still decline a tab, and a command may fail
+there. No route sends an event; only the tools `open_in_app`, `run_app_command`,
+`update_my_settings` and `update_workspace_settings` do, for the person whose agent called them.
 
 ## Whiteboards
 
