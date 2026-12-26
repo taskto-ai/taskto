@@ -232,6 +232,9 @@ func (u *updater) take(ctx context.Context, rel update.Release, asked bool) time
 	u.drop()
 	u.say(updateDownloading, rel.Version, "")
 	if err := u.download(ctx, rel); err != nil {
+		if ctx.Err() != nil {
+			return u.pace.every
+		}
 		log.Printf("update: %v", err)
 		reason := reasonOf(err, reasonDisk)
 		u.say(updateFailed, rel.Version, reason)

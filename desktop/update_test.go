@@ -288,6 +288,19 @@ func TestAVersionThatKeepsFailingIsTakenLessOftenAndThenRefused(t *testing.T) {
 	}
 }
 
+func TestQuittingDuringADownloadIsNoFailure(t *testing.T) {
+	f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
+	ctx, quit := context.WithCancel(t.Context())
+	f.prepare = func(context.Context, journal, updateFolder) error {
+		quit()
+		return errors.New("the check was cut off")
+	}
+	f.check(ctx, false)
+	if found := f.folder.setback(); f.behind.Tries != 0 || found.Tries != 0 {
+		t.Fatalf("counted against the version: %+v", found)
+	}
+}
+
 func TestAFullDiskIsNotTheReleasesFault(t *testing.T) {
 	f := newUpdaterTest(t, "v1.0.0", "v1.1.0")
 	f.prepared = &os.PathError{Op: "write", Err: syscall.ENOSPC}
