@@ -11,6 +11,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"taskto.ai/taskto/internal/nodeactivity"
 )
 
 func main() {
@@ -80,7 +82,7 @@ func run(program, data string, open bool, args []string) error {
 	}
 	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}, tray: newTray(systemWords())}
 	d.client = newLocalClient(program, d.tray.refresh)
-	d.quit = &quitting{running: func() int { return atWork(d.client.doing()) }, ask: d.askToQuit, quit: func() { d.app.Quit() }}
+	d.quit = &quitting{running: d.client.doing, ask: d.askToQuit, quit: func() { d.app.Quit() }}
 	d.panel = &Panel{client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: trayShown}
 	following, stopFollowing := context.WithCancel(context.Background())
 	defer stopFollowing()
@@ -142,7 +144,7 @@ func askInMenu(menu *application.Menu, label string, quit func()) {
 	}
 }
 
-func (d *desktop) askToQuit(running int) bool {
+func (d *desktop) askToQuit(running *nodeactivity.Report) bool {
 	w := d.tray.words
 	return askPerson(w.say("quit_title"), w.quitQuestion(running), w.say("quit"), w.say("cancel"))
 }

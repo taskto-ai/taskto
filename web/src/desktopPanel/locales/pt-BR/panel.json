@@ -4,7 +4,8 @@
     "open": "Abrir o taskto.ai",
     "quit": {
       "quit": "Sair",
-      "noTray": "Este ambiente não mostra o ícone na bandeja, então fechar esta janela encerra o app e os agentes não usam este computador."
+      "noTray": "Este ambiente não mostra o ícone na bandeja, então fechar esta janela encerra o app e os agentes não usam este computador.",
+      "noTrayService": "Este ambiente não mostra o ícone na bandeja, então fechar esta janela encerra o app."
     },
     "sections": "Partes desta página",
     "tabs": {
@@ -72,7 +73,7 @@
       "move": "Mover para este app",
       "confirmTitle": "Mover este computador para o app?",
       "confirmText": "O serviço em segundo plano é removido. O pareamento, as pastas compartilhadas e os acessos ficam. Depois disso, os agentes só alcançam este computador enquanto o app estiver aberto.",
-      "confirmRunning": "Se um agente estiver trabalhando agora, nada é movido: espere ele terminar.",
+      "confirmRunning": "Se algo estiver em execução agora, como um agente ou uma tarefa em segundo plano, nada é movido: espere terminar.",
       "moved": "Movido para este app. O pareamento, as pastas e os logins foram mantidos.",
       "protectedTitle": "Este computador tem a instalação protegida",
       "protectedText": "Ela foi feita com direitos de administração, então esta janela só mostra o estado. Para mudar algo, use o comando taskto em um terminal.",
@@ -99,6 +100,12 @@
       "stopText_one": "{count} item está em execução. Parar encerra esse trabalho.",
       "stopText_many": "{count} de itens estão em execução. Parar encerra todos.",
       "stopText_other": "{count} itens estão em execução. Parar encerra todos.",
+      "stopJobs_one": "{count} tarefa em segundo plano está em execução. Ela continua depois que você parar a conexão, e o taskto.ai não consegue pará-la enquanto este computador estiver offline. Se ela não deve continuar, pare-a antes.",
+      "stopJobs_many": "{count} de tarefas em segundo plano estão em execução. Elas continuam depois que você parar a conexão, e o taskto.ai não consegue pará-las enquanto este computador estiver offline. Se elas não devem continuar, pare-as antes.",
+      "stopJobs_other": "{count} tarefas em segundo plano estão em execução. Elas continuam depois que você parar a conexão, e o taskto.ai não consegue pará-las enquanto este computador estiver offline. Se elas não devem continuar, pare-as antes.",
+      "stopAlsoJobs_one": "{count} tarefa em segundo plano continua em execução, e o taskto.ai não consegue pará-la enquanto este computador estiver offline. Se ela não deve continuar, pare-a antes.",
+      "stopAlsoJobs_many": "{count} de tarefas em segundo plano continuam em execução, e o taskto.ai não consegue pará-las enquanto este computador estiver offline. Se elas não devem continuar, pare-as antes.",
+      "stopAlsoJobs_other": "{count} tarefas em segundo plano continuam em execução, e o taskto.ai não consegue pará-las enquanto este computador estiver offline. Se elas não devem continuar, pare-as antes.",
       "stoppedHelp": "Os agentes não alcançam este computador até você iniciar.",
       "failedTitle": "A conexão parou com um erro",
       "failedText": "Execute as verificações para ver o que há de errado ou inicie de novo.",
@@ -305,7 +312,7 @@
       "service_protected": "Este computador tem a instalação protegida. Para mudar algo, use o comando taskto em um terminal.",
       "service_unknown": "O app não conseguiu saber se o taskto.ai já roda aqui como serviço. Tente de novo.",
       "service_stopped": "O serviço em segundo plano ainda está instalado aqui, mas não roda. Conclua primeiro a mudança para este app.",
-      "work_running": "Um agente está trabalhando neste computador, então nada foi movido. Espere terminar e tente de novo.",
+      "work_running": "Algo está em execução neste computador, como um agente ou uma tarefa em segundo plano, então nada foi movido. Espere terminar e tente de novo.",
       "unexpected_reply": "O app respondeu de um jeito que esta janela não entende. Feche o app e abra de novo.",
       "unknown": "Algo deu errado. Tente de novo e veja o registro se continuar."
     }

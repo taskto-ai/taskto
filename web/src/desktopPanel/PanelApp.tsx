@@ -82,13 +82,15 @@ function useTray(bridge: Bridge, view: Overview | null) {
   return tray
 }
 
-function Quit({ bridge, tray }: { bridge: Bridge; tray: boolean | null }) {
+function Quit({ bridge, tray, service }: { bridge: Bridge; tray: boolean | null; service: ServiceView }) {
   const t = usePanelT()
   const act = useAct()
   return (
     <footer className="desktop-panel-quit">
       <ActionError error={act.error} />
-      {tray === false && <p className="desktop-panel-text">{t('panel.quit.noTray')}</p>}
+      {tray === false && (
+        <p className="desktop-panel-text">{t(service === 'none' ? 'panel.quit.noTray' : 'panel.quit.noTrayService')}</p>
+      )}
       <Button loading={act.busy} onClick={() => act.run(bridge.quit)}>
         {t('panel.quit.quit')}
       </Button>
@@ -292,6 +294,11 @@ function ServiceNotice({
   )
 }
 
+function explainedBy(service: ServiceView, unfinished: boolean) {
+  if (service === 'user') return unfinished ? 'service_stopped' : 'service_user'
+  return service === 'protected' ? 'service_protected' : ''
+}
+
 export function PanelApp({ bridge: app }: { bridge: Bridge }) {
   const t = usePanelT()
   const found = useReply(app.service)
@@ -300,6 +307,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
   const { view, error, refresh } = useOverview(bridge)
   const tray = useTray(bridge, view)
   const service: ServiceView = found.error !== null ? 'unknown' : (found.data?.state ?? 'loading')
+  const unfinished = service === 'user' && found.data?.active === false
   const [connecting, setConnecting] = useState<Connecting | null>(null)
   const opening = useAct()
   const [tab, setTab] = useState<Tab>('status')
@@ -396,7 +404,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
         <ServiceNotice
           bridge={bridge}
           service={service}
-          unfinished={found.data?.state === 'user' && !found.data.active}
+          unfinished={unfinished}
           moved={moved}
           onMoved={async () => {
             setMoved(true)
@@ -421,6 +429,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
                 bridge={bridge}
                 view={now}
                 service={service}
+                explained={explainedBy(service, unfinished)}
                 connecting={connecting}
                 onConnecting={setConnecting}
                 onPaired={setPhrase}
@@ -447,7 +456,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
           </>
         )}
       </Loaded>
-      <Quit bridge={bridge} tray={tray} />
+      <Quit bridge={bridge} tray={tray} service={service} />
     </Page>
   )
 }

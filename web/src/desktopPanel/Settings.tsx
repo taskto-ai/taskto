@@ -238,7 +238,7 @@ export function Settings({
   const settings = useReply(bridge.settings)
   const act = useAct()
   const [changed, setChanged] = useState(false)
-  const { dialog, mayStop, stop } = useStop(bridge, view.activity?.running.length ?? 0)
+  const { dialog, mayRestart, stop } = useStop(bridge, view)
   const running = view.client === 'running'
   useEffect(() => {
     if (!running) setChanged(false)
@@ -250,7 +250,7 @@ export function Settings({
     await settings.reload()
   }
   const restart = async () => {
-    if (!(await mayStop(t('panel.settings.restartTitle'), t('panel.settings.restartNow')))) return
+    if (!(await mayRestart())) return
     const restarted = await act.run(async () => {
       await stop()
       await bridge.start()

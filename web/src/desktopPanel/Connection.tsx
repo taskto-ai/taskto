@@ -60,19 +60,34 @@ export function stateOf(view: Overview, service: ServiceView): { word: StateWord
   return { word, tone: TUNNELS[word] }
 }
 
-export function useStop(bridge: Bridge, running: number) {
+export function useStop(bridge: Bridge, view: Overview) {
   const t = usePanelT()
   const [dialog, confirm] = useConfirm()
-  const mayStop = (title: string, confirmLabel: string) =>
-    running === 0
-      ? Promise.resolve(true)
-      : confirm({
-          title,
-          body: t('panel.connection.stopText', { count: running }),
-          confirmLabel,
-          tone: 'danger',
-        })
-  return { dialog, mayStop, stop: () => bridge.stop() }
+  const running = view.activity?.running ?? []
+  const jobs = running.filter((item) => item.kind === 'job').length
+  const ending = running.length - jobs
+  const ends = ending > 0 && t('panel.connection.stopText', { count: ending })
+  const goesOn = jobs > 0 && t(`panel.connection.${ends ? 'stopAlsoJobs' : 'stopJobs'}`, { count: jobs })
+  const ask = (title: string, confirmLabel: string, said: (string | false)[]) => {
+    const texts = said.filter((text) => text !== false)
+    if (texts.length === 0) return Promise.resolve(true)
+    const body = (
+      <div className="desktop-panel-notices">
+        {texts.map((text) => (
+          <p key={text} className="desktop-panel-text">
+            {text}
+          </p>
+        ))}
+      </div>
+    )
+    return confirm({ title, body, confirmLabel, tone: 'danger' })
+  }
+  return {
+    dialog,
+    mayStop: () => ask(t('panel.connection.stopTitle'), t('panel.connection.stop'), [ends, goesOn]),
+    mayRestart: () => ask(t('panel.settings.restartTitle'), t('panel.settings.restartNow'), [ends]),
+    stop: () => bridge.stop(),
+  }
 }
 
 function PairForm({
@@ -144,6 +159,7 @@ export function Connection({
   bridge,
   view,
   service,
+  explained,
   connecting,
   onConnecting,
   onPaired,
@@ -152,6 +168,7 @@ export function Connection({
   bridge: Bridge
   view: Overview
   service: ServiceView
+  explained: string
   connecting: Connecting | null
   onConnecting: (connecting: Connecting | null) => void
   onPaired: (phrase: string) => void
@@ -160,13 +177,13 @@ export function Connection({
   const t = usePanelT()
   const act = useAct()
   const { word } = stateOf(view, service)
-  const { dialog, mayStop, stop } = useStop(bridge, view.activity?.running.length ?? 0)
+  const { dialog, mayStop, stop } = useStop(bridge, view)
   const on = view.client === 'running' || view.client === 'stopping'
   const unsure = service === 'loading' || service === 'unknown'
   const idle = !view.paired && connecting === null
   const help = HELP.find((known) => known === word)
   const toggle = async () => {
-    if (on && !(await mayStop(t('panel.connection.stopTitle'), t('panel.connection.stop')))) return
+    if (on && !(await mayStop())) return
     await act.run(() => (on ? stop() : bridge.start()))
     await refresh()
   }
@@ -200,7 +217,7 @@ export function Connection({
           <p className="desktop-panel-text">{t('panel.connection.failedText')}</p>
         </Notice>
       )}
-      {word !== 'failed' && view.problem && (
+      {word !== 'failed' && view.problem && view.problem !== explained && (
         <Notice tone="danger" title={t('panel.connection.problem')}>
           <span className="desktop-panel-said">{errorText(t, new Error(view.problem))}</span>
         </Notice>

@@ -1,10 +1,14 @@
 package main
 
-import "sync"
+import (
+	"sync"
+
+	"taskto.ai/taskto/internal/nodeactivity"
+)
 
 type quitting struct {
-	running func() int
-	ask     func(running int) bool
+	running func() *nodeactivity.Report
+	ask     func(running *nodeactivity.Report) bool
 	quit    func()
 
 	mu     sync.Mutex
@@ -32,7 +36,7 @@ func (q *quitting) request() {
 		return
 	}
 	running := q.running()
-	agreed := running == 0 || q.ask(running)
+	agreed := atWork(running) == 0 || q.ask(running)
 	q.finish()
 	if agreed {
 		q.quit()

@@ -187,6 +187,103 @@ test('stopping while work runs asks first, and at rest it does not', async () =>
   await waitFor(() => expect(stop).toHaveBeenCalledOnce())
 })
 
+test('beside a service, closing the window is not said to keep agents away', async () => {
+  for (const [state, away] of [
+    ['none', true],
+    ['user', false],
+    ['protected', false],
+  ] as const) {
+    const shown = seeing(
+      { client: 'stopped', activity: null },
+      { service: installed(state), hasTray: async () => false },
+    )
+    await screen.findByText(/closing this window quits the app/)
+    await waitFor(() => expect(screen.queryByText(/agents can’t use this computer/) !== null).toBe(away))
+    shown.unmount()
+  }
+})
+
+const doing = (ending: number, jobs: number): Overview['activity'] => ({
+  paused: false,
+  running: [
+    ...Array.from({ length: ending }, () => ({ kind: 'terminal', name: '', since: 0 })),
+    ...Array.from({ length: jobs }, () => ({ kind: 'job', name: '', since: 0 })),
+  ],
+})
+
+test.each([
+  ['en', 1, 0, ['1 thing is running. Stopping ends it.']],
+  ['en', 0, 1, ['1 background job is running. It keeps running', 'can’t stop it while this computer is offline']],
+  ['en', 0, 2, ['2 background jobs are running. They keep running', 'stop them first']],
+  ['en', 2, 1, ['2 things are running. Stopping ends them.', '1 background job keeps running']],
+  ['pt-BR', 1, 0, ['1 item está em execução. Parar encerra esse trabalho.']],
+  ['pt-BR', 0, 1, ['1 tarefa em segundo plano está em execução. Ela continua', 'pare-a antes']],
+  ['pt-BR', 0, 2, ['2 tarefas em segundo plano estão em execução. Elas continuam', 'pare-as antes']],
+  ['pt-BR', 2, 1, ['2 itens estão em execução. Parar encerra todos.', '1 tarefa em segundo plano continua']],
+] as const)(
+  'in %s, Stop with %i things that end and %i jobs says what happens to each',
+  async (language, ending, jobs, said) => {
+    await act(() => setPreferences({ user: language }))
+    const stop = vi.fn(async () => {})
+    seeing({ activity: doing(ending, jobs) }, { stop })
+    fireEvent.click(await button(/^(Stop|Parar)$/))
+    const dialog = await screen.findByRole('alertdialog')
+    for (const words of said) expect(dialog.textContent).toContain(words)
+    if (ending === 0) expect(dialog.textContent).not.toMatch(/Stopping ends|Parar encerra/)
+    if (jobs === 0) expect(dialog.textContent).not.toMatch(/background job|segundo plano/)
+    expect(stop).not.toHaveBeenCalled()
+  },
+)
+
+test('a restart asks about the work it ends, and not about jobs, which go on', async () => {
+  for (const [ending, asked] of [
+    [0, false],
+    [1, true],
+  ] as const) {
+    const start = vi.fn(async () => {})
+    const shown = seeing(
+      { activity: doing(ending, 1) },
+      { settings: async () => [{ key: 'cli.keep_awake', value: '' }], start },
+    )
+    await openTab('Access')
+    fireEvent.click(await screen.findByRole('switch', { name: /Keep this computer awake/ }))
+    fireEvent.click(await button('Restart'))
+    if (asked) {
+      const dialog = await screen.findByRole('alertdialog')
+      expect(dialog.textContent).toContain('1 thing is running. Stopping ends it.')
+      expect(start).not.toHaveBeenCalled()
+    } else await waitFor(() => expect(start).toHaveBeenCalledOnce())
+    shown.unmount()
+  }
+})
+
+test.each([
+  ['service_user', 'user', true, 'taskto.ai already runs here as a background service'],
+  ['service_stopped', 'user', false, 'The move to this app isn’t finished'],
+  ['service_protected', 'protected', true, 'This computer has the protected install'],
+] as const)('%s is said once, by the notice about the service', async (problem, state, active, title) => {
+  seeing({ client: 'stopped', activity: null, problem }, { service: installed(state, active) })
+  await screen.findByText(title)
+  await screen.findByRole('tab', { name: 'Status' })
+  await act(async () => {})
+  expect(screen.queryAllByText('Something needs attention').length).toBe(0)
+  cleanup()
+  seeing({ client: 'stopped', activity: null, problem: 'server_not_saved' }, { service: installed(state, active) })
+  expect(await screen.findByText('Something needs attention')).toBeTruthy()
+})
+
+test.each(['service_user', 'service_stopped', 'service_protected', 'service_unknown'])(
+  '%s is still shown when the service can’t be read',
+  async (problem) => {
+    seeing(
+      { client: 'stopped', activity: null, problem },
+      { service: () => Promise.reject(new Error('service_unknown')) },
+    )
+    expect(await screen.findByText('Couldn’t tell if a background service already runs here')).toBeTruthy()
+    expect(screen.getByText('Something needs attention')).toBeTruthy()
+  },
+)
+
 test('a background service is moved only after consent, and hides what it holds', async () => {
   let state: Service = 'user'
   const moveFromService = vi.fn(async () => {
@@ -212,9 +309,13 @@ test('a move refused because an agent works says so, and can be tried again', as
   seeing({ client: 'stopped', activity: null }, { service: installed('user'), moveFromService })
   fireEvent.click(await button('Move to this app'))
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toContain('If an agent is working now, nothing is moved')
+  expect(dialog.textContent).toContain('such as an agent or a background job, nothing is moved')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Move to this app' }))
-  expect(await screen.findByText(/An agent is working on this computer, so nothing was moved/)).toBeTruthy()
+  expect(
+    await screen.findByText(
+      /Something is running on this computer, such as an agent or a background job, so nothing was moved/,
+    ),
+  ).toBeTruthy()
   expect(await button('Move to this app')).toHaveProperty('disabled', false)
 })
 
@@ -496,7 +597,7 @@ test('a start that failed over a service, from the tray too, makes the panel rea
   view = { ...view, problem: 'service_stopped' }
   await poll()
   expect(await button('Finish the move')).toBeTruthy()
-  expect(screen.getByRole('alert').textContent).toContain('is still installed here but doesn’t run')
+  expect(screen.queryAllByText('Something needs attention').length).toBe(0)
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
 })
 
