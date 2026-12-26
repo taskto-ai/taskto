@@ -1,0 +1,262 @@
+export type ClientState = 'stopped' | 'running' | 'stopping' | 'failed'
+
+export interface RunningItem {
+  kind: string
+  name: string
+  since: number
+}
+
+export interface Overview {
+  server: string
+  paired: boolean
+  client: ClientState
+  tunnel: string
+  problem: string
+  log: string[]
+  pending: string
+  offer: number
+  activity: { paused: boolean; running: RunningItem[] } | null
+}
+
+export interface Folder {
+  id: string
+  label: string
+  path: string
+  write: boolean
+}
+
+export interface Check {
+  id: string
+  status: string
+  what: string
+  note: string
+  fix: string
+}
+
+export interface CheckResult {
+  ok: boolean
+  checks: Check[]
+}
+
+export interface Setting {
+  key: string
+  value: string
+}
+
+export interface SignIn {
+  cli: string
+  installed: boolean
+  state: 'signed_in' | 'signed_out' | 'unknown'
+}
+
+export type Service = 'none' | 'user' | 'protected'
+
+export interface ServiceStatus {
+  state: Service
+  active: boolean
+}
+
+export interface Bridge {
+  overview(): Promise<Overview>
+  setServer(address: string): Promise<void>
+  openTaskto(): Promise<void>
+  start(): Promise<void>
+  stop(): Promise<void>
+  setPaused(paused: boolean): Promise<void>
+  pair(server: string, code: string): Promise<string>
+  acceptPairing(offer: number): Promise<string>
+  dismissPairing(offer: number): Promise<void>
+  folders(): Promise<Folder[]>
+  addFolder(path: string, write: boolean): Promise<void>
+  removeFolder(id: string): Promise<void>
+  terminal(): Promise<boolean>
+  setTerminal(on: boolean): Promise<void>
+  checks(): Promise<CheckResult>
+  settings(): Promise<Setting[]>
+  setSetting(key: string, value: string): Promise<void>
+  signIns(): Promise<SignIn[]>
+  service(): Promise<ServiceStatus>
+  moveFromService(): Promise<void>
+  hasTray(): Promise<boolean>
+  quit(): Promise<void>
+}
+
+export type Call = (method: string, ...args: unknown[]) => Promise<unknown>
+
+export class UnexpectedReply extends Error {
+  constructor() {
+    super('unexpected_reply')
+    this.name = 'UnexpectedReply'
+  }
+}
+
+type Fields = Record<string, unknown>
+
+function fields(value: unknown): Fields {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new UnexpectedReply()
+  return value as Fields
+}
+
+function list<T>(value: unknown, read: (item: unknown) => T): T[] {
+  if (value === null) return []
+  if (!Array.isArray(value)) throw new UnexpectedReply()
+  return value.map(read)
+}
+
+function text(value: unknown): string {
+  if (typeof value !== 'string') throw new UnexpectedReply()
+  return value
+}
+
+const optionalText = (value: unknown) => (value === undefined || value === null ? '' : text(value))
+
+function flag(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new UnexpectedReply()
+  return value
+}
+
+function count(value: unknown): number {
+  if (typeof value !== 'number') throw new UnexpectedReply()
+  return value
+}
+
+function oneOf<T extends string>(value: unknown, words: readonly T[]): T {
+  const found = words.find((word) => word === value)
+  if (found === undefined) throw new UnexpectedReply()
+  return found
+}
+
+const running = (value: unknown): RunningItem => {
+  const item = fields(value)
+  return {
+    kind: text(item.kind),
+    name: optionalText(item.name),
+    since: item.since === undefined ? 0 : count(item.since),
+  }
+}
+
+const overview = (value: unknown): Overview => {
+  const view = fields(value)
+  const activity = view.activity ? fields(view.activity) : null
+  return {
+    server: text(view.server),
+    paired: flag(view.paired),
+    client: oneOf(view.client, ['stopped', 'running', 'stopping', 'failed']),
+    tunnel: text(view.tunnel),
+    problem: text(view.problem),
+    log: list(view.log, text),
+    pending: text(view.pending),
+    offer: count(view.offer),
+    activity: activity && { paused: flag(activity.paused), running: list(activity.running, running) },
+  }
+}
+
+const service = (value: unknown): ServiceStatus => {
+  const found = fields(value)
+  return {
+    state: oneOf(found.state, ['none', 'user', 'protected']),
+    active: flag(found.active),
+  }
+}
+
+const phrase = (value: unknown) => {
+  const found = text(fields(value).phrase)
+  if (!found) throw new Error('phrase_missing')
+  return found
+}
+
+const folder = (value: unknown): Folder => {
+  const item = fields(value)
+  return {
+    id: text(item.id),
+    label: text(item.label),
+    path: text(item.path),
+    write: text(item.mode) !== 'read-only',
+  }
+}
+
+const check = (value: unknown): Check => {
+  const item = fields(value)
+  return {
+    id: text(item.id),
+    status: text(item.status),
+    what: text(item.what),
+    note: optionalText(item.note),
+    fix: optionalText(item.fix),
+  }
+}
+
+const setting = (value: unknown): Setting => {
+  const item = fields(value)
+  return { key: text(item.key), value: text(item.value) }
+}
+
+const signIn = (value: unknown): SignIn => {
+  const item = fields(value)
+  return {
+    cli: text(item.cli),
+    installed: flag(item.installed),
+    state: oneOf(item.state, ['signed_in', 'signed_out', 'unknown']),
+  }
+}
+
+export function bridgeOver(call: Call): Bridge {
+  const done = async (method: string, ...args: unknown[]) => {
+    await call(method, ...args)
+  }
+  return {
+    overview: async () => overview(await call('Overview')),
+    setServer: (address) => done('SetServer', address),
+    openTaskto: () => done('OpenTaskto'),
+    start: () => done('Start'),
+    stop: () => done('Stop'),
+    setPaused: (paused) => done('SetPaused', paused),
+    pair: async (server, code) => phrase(await call('Pair', server, code)),
+    acceptPairing: async (offer) => phrase(await call('AcceptPairing', offer)),
+    dismissPairing: (offer) => done('DismissPairing', offer),
+    folders: async () => list(await call('Folders'), folder),
+    addFolder: (path, write) => done('AddFolder', path, write),
+    removeFolder: (id) => done('RemoveFolder', id),
+    terminal: async () => flag(fields(await call('Terminal')).on),
+    setTerminal: (on) => done('SetTerminal', on),
+    checks: async () => {
+      const result = fields(await call('Checks'))
+      return { ok: flag(result.ok), checks: list(result.checks, check) }
+    },
+    settings: async () => list(await call('Settings'), setting),
+    setSetting: (key, value) => done('SetSetting', key, value),
+    signIns: async () => list(await call('SignIns'), signIn),
+    service: async () => service(await call('Service')),
+    moveFromService: () => done('MoveFromService'),
+    hasTray: async () => flag(await call('HasTray')),
+    quit: () => done('Quit'),
+  }
+}
+
+export const isServiceWord = (text: string) => /^service_[a-z_]+$/.test(text.trim())
+
+export function watchingTheService(bridge: Bridge, refused: () => void): Bridge {
+  const watched = Object.entries(bridge).map(([name, method]) => [
+    name,
+    async (...args: unknown[]) => {
+      try {
+        return await (method as (...args: unknown[]) => Promise<unknown>)(...args)
+      } catch (error) {
+        if (name !== 'service' && error instanceof Error && isServiceWord(error.message)) refused()
+        throw error
+      }
+    },
+  ])
+  return Object.fromEntries(watched) as Bridge
+}
+
+const RUNTIME = '/wails/runtime.js'
+
+interface Runtime {
+  Call: { ByName: (name: string, ...args: unknown[]) => Promise<unknown> }
+}
+
+export async function appBridge(): Promise<Bridge> {
+  const runtime = (await import(/* @vite-ignore */ RUNTIME)) as Runtime
+  return bridgeOver((method, ...args) => runtime.Call.ByName(`main.Panel.${method}`, ...args))
+}

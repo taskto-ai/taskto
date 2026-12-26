@@ -17,7 +17,8 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 
 - **The app is the local client.** It carries the node of today and runs `taskto node serve` as its own
   child process: the node works in the background while the app runs, and ends when the app quits or
-  crashes. There is no separate service to install.
+  crashes. Only a [background job](paired-computers-user-mode.md#background-jobs-on-the-node) goes on
+  without it. There is no separate service to install.
 - **The service stays for computers with no desktop**, such as a home server.
 - **Two kinds of page, never mixed.** The **local panel** is bundled with the app and may call the
   app's Go code. The **taskto window** shows the server's web app in a process of its own, a plain
@@ -38,9 +39,14 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 | taskto window | the web app of the server the person chose |
 | This computer | connection, running work, folders, CLI sign-ins, browser, terminal switch, MCP servers, local services, checks, logs, updates |
 
-- **Quit** ends the node and takes the computer offline. While a turn, job, sign-in, terminal or browser runs
-  it asks first and says how many; Cancel changes nothing, and a second Quit opens no second question. A
+- **Quit** ends the node and takes the computer offline. Turns, sign-ins, terminals and the agent's browsers
+  end with it. A background job doesn't: it has a supervisor of its own and runs until it ends, reaches its
+  time limit or is stopped. A stop asked in taskto while the computer is offline waits until it is back, so a
+  job that shouldn't go on is stopped before quitting. While any of these runs, Quit asks first and says how
+  many end and how many jobs go on; Cancel changes nothing, and a second Quit opens no second question. A
   logout, a shutdown or a signal never waits for the question.
+- **Stop client**, and **Stop** in This computer, do the same to running work as Quit. The panel's Stop asks
+  first in the same way, and the tray's doesn't ask. A restart from the panel asks only about work that ends.
 - **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
   again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
   opening it again keeps the sign-in.
@@ -96,8 +102,8 @@ and never writes to the node. When the app quits it closes the pipe; when it cra
 system does. The child reads the end of the pipe, stops as it does for a signal, and exits by itself
 after 30 seconds (the window: 5) if stopping hangs. It is one mechanism for a normal quit and a crash, the
 same on every system, with no process number to check and nothing to miss when the app is gone before the
-child looks. The turns' own processes end with the node, as today. On Windows the node gets no job
-object from the app, because its CLI jobs carry limits that don't nest.
+child looks. The turns' own processes end with the node, as today; a background job's don't.
+On Windows the node gets no job object from the app, because its CLI jobs carry limits that don't nest.
 
 `--with-app` also turns the node's own updater off: the app and the node are one package. An update
 asked for from the server is not carried out by such a node; slice 7 decides what the server shows.
@@ -231,8 +237,9 @@ run, as after a move that was cut off right after the stop, is shown as such, wi
 this app** button. Every start asks first: at launch, from the tray, after pairing and after a move. One that is
 refused at launch or from the tray opens the panel. The panel shows one problem, the first of these: why the last
 start was refused or failed, while no client of the app runs; what the client said when it ended with an error;
-that the server's address could not be saved. While no client of its own runs, the app asks for the service's
-state again every minute, so what it shows follows the service. The
+that the server's address could not be saved. A problem that the notice about the service already explains is not
+shown a second time; it is when the service's state can't be read. While no client of its own runs, the app
+asks for the service's state again every minute, so what it shows follows the service. The
 move is refused while work runs, whether the service or the app's own client runs it. For a protected
 install the panel is read-only: neither the app nor the command changes it.
 
@@ -333,7 +340,10 @@ at a private address is refused.
 - **Advisories, checked on 2026-12-24:** none is open for Wails 3.2.0 or the WebView2 binding. Most of the
   published ones are holes in the bridge between a page and the app, which the taskto window doesn't have.
 - If the panel fails slice 1 on some system, Tauri is compared next, then Electron. The window's host stays.
-- The panel is React in `web/`, a second Vite entry with the same components and translations.
+- The panel is React in `web/src/desktopPanel/`, with the web app's components and its own messages
+  (*built*). It is a second Vite build (`web/vite.panel.config.ts`, `make desktop-panel`) into
+  `desktop/panel/dist`, which the app embeds. The server's build has none of it. It calls the app through
+  `bridge.ts` only, which refuses a reply of another shape, and makes no request to a server.
 
 ## Releases
 
@@ -372,7 +382,7 @@ The first release is slices 1 to 7. Slices 8 to 10 don't depend on each other.
 |---|---|---|
 | 1 | Design, prototype, refusal of administrator rights, the window's own process, ending with the app, CI | — |
 | 2 | Node: pause and running work (*built*), checks before work, moving from the service (*built*), machine-readable pairing and checks (*built*), the Windows settings (*built*) | 1 |
-| 3 | App: tray and This computer (the tray, the pause button and the list of running work are *built*), with the server's activity route, paused state and Settings → Computers (*built*) | 2 |
+| 3 | App: tray and This computer (the tray, the pause button, the list of running work and the React panel are *built*), with the server's activity route, paused state and Settings → Computers (*built*) | 2 |
 | 4 | Pairing from a link and the sign-in hand-off, with a package that registers the link | 3 |
 | 5 | The whole web app in the window: popups, uploads, downloads, notifications, microphone | 1, 4 |
 | 6 | Packages and signing | 4 |
@@ -430,10 +440,19 @@ the question answered both ways, a signal while it was open, a desktop with no t
 Windows and macOS only the tests ran, which on Windows answer the real question: the tray, a logout while the
 question is open, and on macOS the question, its shortcut and **Quit** in the Dock's menu are not tried there.
 
-**Known gaps:** the panel is plain HTML in English. A paired computer that gets another link is told only when pairing fails.
+**The panel** was tried in the app's own window on Linux, on a headless display, in English and Brazilian
+Portuguese, light and dark, with a stand-in for the client, the service and the pairing, and the real `taskto node`
+for the rest: a pairing link and a second one that replaces it, pausing, a shared folder, the checks, a start refused beside
+a service, Quit and Stop with a turn and background jobs running, a move refused, finished and cut off, the protected install, and the window closed to the tray and shown again.
 
-Build it beside `bin/taskto` from `make build`, in `desktop/`. The `production` tag leaves out the toolkit's
-developer tools and its development server, which an environment variable could otherwise point the panel at:
+**Known gaps:** a paired computer has no way to unpair in the panel, which shows the command instead. On Linux the
+panel takes its language from the system's locale, which must be installed, and doesn't read `LANGUAGE`, as the tray does:
+the two can then differ.
+
+`make desktop` builds the panel and the app into `bin/`, beside `bin/taskto` from `make build`. The app alone
+is built in `desktop/`, with a placeholder page when the panel isn't built. The `production` tag leaves out
+the toolkit's developer tools and its development server, which an environment variable could otherwise
+point the panel at:
 
 ```sh
 go build -tags gtk3,production -o ../bin/taskto-desktop .                        # Linux, with the headers of WebKitGTK 4.1
@@ -460,7 +479,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The app starts no client beside a service, and a refused start opens the panel | `TestTheAppStartsNoClientBesideAService`, `TestLaunchAndTheTrayStartOnlyThroughThePanel`, `TestARefusedStartOpensThePanel` |
 | The panel shows one problem, and it follows the service | `TestARefusedStartIsShownBeforeAnOlderFault`, `TestTheProblemFollowsTheServiceItNames`, `TestPairingBesideAServiceShowsThePhraseAndStartsNoClient` |
 | The tray says nothing untrue beside a service | `TestTheTrayTellsTheTruthBesideAService`, `TestTheTrayReadsTheServicesOwnLink` |
-| Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestASecondQuitOpensNoSecondQuestion`, `TestTheQuestionNamesHowMuchRuns` |
+| Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestQuitAsksWhenOnlyJobsRun`, `TestASecondQuitOpensNoSecondQuestion` |
+| Quit and Stop say what ends and which jobs go on, in both languages | `TestTheQuestionSaysWhatEndsAndWhatKeepsRunning`; `web/src/desktopPanel/PanelApp.test.tsx`, "Stop with…" and "a restart asks…" |
+| A job outlives the node, and a stop asked while the computer is away is sent when it is back | `TestAJobOutlivesTheEngineThatStartedIt`, `TestAStopAskedWhileTheComputerIsOfflineIsSentWhenItReturns` |
+| A service problem is said once, and always when the service can't be read | `web/src/desktopPanel/PanelApp.test.tsx`, "is said once…", "is still shown when…" |
 | The Mac's menu and its shortcut ask too | `TestTheAppMenusQuitIsNotTheSystemsOwn`, `TestTheMacMenusQuitIsNotTheSystemsOwn` (macOS) |
 | Enter never ends the work on Windows | `TestEnterKeepsTheWorkAndOnlyYesEndsIt` (Windows) |
 | The system's own quit never waits for the question | `TestAQuitFromTheSystemNeverWaitsForTheQuestion`; a signal with the question open is checked by hand |
@@ -475,7 +497,16 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A computer whose node the app runs has no failed check for the service it doesn't need | `TestDoctorWithNoInstallSaysTheAppRunsTheNode`, `TestWindowsUserDoctorWithNoInstallSaysTheAppRunsTheNode`, `TestWindowsUserDoctorFailsForHalfAnInstall` |
 | A sign-in state the computer did not see is unknown | `TestASignInStateIsUnknownUnlessItWasSeen`, `TestAStatusThatCannotBeReadIsAnError`, `TestTheComputerSaysWhichAccountsAreSignedIn` |
 | The Windows node reads the settings it lists, and refuses the others | `TestWindowsUserSettingsAreReadWhenTheNodeStarts`, `TestWindowsUserSettingsRefuseWhatTheWindowsNodeDoesNotReadAndWhatIsNotValid` |
-| A link alone changes nothing | open `taskto://pair` and dismiss it; no request is sent |
+| A link alone changes nothing | `web/src/desktopPanel/PanelApp.test.tsx`, "an offered link does nothing until it is answered…" |
+| A link that replaces the one being read can't be accepted by the press that was coming | `web/src/desktopPanel/PanelApp.test.tsx`, "an offer that changes to…" |
+| Nothing is paired, started or switched while the app can't tell whether a service runs here | `web/src/desktopPanel/PanelApp.test.tsx`, "until the app knows whether a service runs here…" |
+| Every check of the client has a name, and a fix where it gives one, in both languages | `TestTheDesktopPanelNamesEveryCheck` |
+| The panel keeps the strict policy, and has nothing inline | `TestThePanelHasTheStrictPolicyAndNothingInline`, `web/src/desktopPanel/build.test.ts` |
+| The panel makes no request, and the server doesn't ship it | `web/src/desktopPanel/build.test.ts` |
+| The app builds without the panel | `TestTheAppShowsThePlaceholderUntilThePanelIsBuilt` |
+| A service is moved only with consent, and a protected install is read-only | `web/src/desktopPanel/PanelApp.test.tsx` |
+| The panel shows the service as it is now: after a move that failed, once it is gone, and when the window is shown again | `web/src/desktopPanel/PanelApp.test.tsx`, "a move that stops half-way…", "once a service is gone…", "a window shown again…" |
+| Every code word of the app has a message in both languages | `TestTheAppsOwnErrorsAreCodeWords`, `web/src/desktopPanel/wording.test.ts` |
 | A sign-in code is single use and bound | replayed, expired and with another verifier: each refused |
 | The app is told no content | `TestAReportHoldsKindsNamesAndTimesOnly`, `TestOtherOutputIsNotAReport` |
 | The app shows what runs now, and nothing once the client ended | `TestTheAppIsToldOnlyWhatChanged`, `TestANewSessionReplacesWhatTheOneBeforeItReported`, `TestWhatTheClientRunsIsShownWhileItRuns` |

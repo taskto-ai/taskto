@@ -1,0 +1,43 @@
+import type { Bridge, Overview } from '../desktopPanel/bridge'
+
+export const overview = (change: Partial<Overview> = {}): Overview => ({
+  server: 'https://taskto.example.com',
+  paired: true,
+  client: 'running',
+  tunnel: 'connected',
+  problem: '',
+  log: ['connected'],
+  pending: '',
+  offer: 0,
+  activity: { paused: false, running: [] },
+  ...change,
+})
+
+export function fakeBridge(change: Partial<Bridge> = {}): Bridge {
+  const done = async () => {}
+  return {
+    overview: async () => overview(),
+    setServer: done,
+    openTaskto: done,
+    start: done,
+    stop: done,
+    setPaused: done,
+    pair: async () => 'amber river stone',
+    acceptPairing: async () => 'amber river stone',
+    dismissPairing: done,
+    folders: async () => [],
+    addFolder: done,
+    removeFolder: done,
+    terminal: async () => false,
+    setTerminal: done,
+    checks: async () => ({ ok: true, checks: [] }),
+    settings: async () => [],
+    setSetting: done,
+    signIns: async () => [],
+    service: async () => ({ state: 'none', active: false }),
+    moveFromService: done,
+    hasTray: async () => true,
+    quit: done,
+    ...change,
+  }
+}

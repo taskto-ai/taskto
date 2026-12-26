@@ -8,11 +8,17 @@ import { mergeCatalogs } from '../src/i18n/merge.ts'
 
 const rootAt = process.argv.indexOf('--root')
 const web = rootAt > 0 ? process.argv[rootAt + 1] : join(dirname(fileURLToPath(import.meta.url)), '..')
-const localesDir = join(web, 'src/i18n/locales')
+const panel = process.argv.includes('--panel')
+const PANEL_DIR = 'src/desktopPanel'
+const WEB_LOCALES = 'src/i18n/locales'
+const SHARED_WITH_PANEL = ['common.json', 'ui.json']
+const localesPath = panel ? `${PANEL_DIR}/locales` : WEB_LOCALES
+const localesDir = join(web, localesPath)
 const REFERENCE = 'en'
 const COMMON = 'common'
-const LANGUAGE_INDEX = `import type { Catalog } from '../../merge'
-import { mergeModules } from '../../merge'
+const MERGE = panel ? '../../../i18n/merge' : '../../merge'
+const LANGUAGE_INDEX = `import type { Catalog } from '${MERGE}'
+import { mergeModules } from '${MERGE}'
 
 export default mergeModules(import.meta.glob<Catalog>('./**/*.json', { eager: true, import: 'default' }))
 `
@@ -112,7 +118,7 @@ function ownKeys(file, tag, value) {
   if (inner.length !== 1 || inner[0] !== area) fail(`${localeFile(tag, file)}: must hold only "${group}.${area}"`)
 }
 
-const localeFile = (tag, file) => relative(web, file) || `src/i18n/locales/${tag}`
+const localeFile = (tag, file) => relative(web, file) || `${localesPath}/${tag}`
 
 const ownersByTag = new Map()
 
@@ -193,12 +199,12 @@ const base = (key) => key.replace(PLURAL, '')
 const tagsFound = readdirSync(localesDir).filter((f) => statSync(join(localesDir, f)).isDirectory())
 for (const name of readdirSync(localesDir)) {
   if (!tagsFound.includes(name))
-    fail(`src/i18n/locales/${name}: a language is a folder of files named by its tag, such as pt-BR/`)
+    fail(`${localesPath}/${name}: a language is a folder of files named by its tag, such as pt-BR/`)
 }
 for (const tag of tagsFound) {
-  if (!TAG.test(tag)) fail(`src/i18n/locales/${tag}: the name must be a BCP 47 tag such as pt-BR`)
+  if (!TAG.test(tag)) fail(`${localesPath}/${tag}: the name must be a BCP 47 tag such as pt-BR`)
 }
-if (!tagsFound.includes(REFERENCE)) fail(`src/i18n/locales/${REFERENCE}/ is missing`)
+if (!tagsFound.includes(REFERENCE)) fail(`${localesPath}/${REFERENCE}/ is missing`)
 else checkImports(join(localesDir, REFERENCE))
 
 const reference = load(REFERENCE)
@@ -218,7 +224,13 @@ function expected(key) {
   }
 }
 
-const known = new Set([...reference.keys()].map(base))
+const shared = new Map()
+if (panel) {
+  for (const name of SHARED_WITH_PANEL) {
+    flatten(JSON.parse(readFileSync(join(web, WEB_LOCALES, REFERENCE, name), 'utf8')), name, '', shared)
+  }
+}
+const known = new Set([...reference.keys(), ...shared.keys()].map(base))
 function sources(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
@@ -227,7 +239,9 @@ function sources(dir, out = []) {
   }
   return out
 }
-for (const file of sources(join(web, 'src'))) {
+const inPanel = (file) => relative(web, file).split(sep).join('/').startsWith(`${PANEL_DIR}/`)
+for (const file of sources(join(web, panel ? PANEL_DIR : 'src'))) {
+  if (inPanel(file) !== panel) continue
   const text = readFileSync(file, 'utf8')
   for (const m of text.matchAll(/\bt(?:\.rich)?\(\s*'([A-Za-z0-9_.]+)'/g)) {
     if (!known.has(m[1])) fail(`${relative(web, file)}: t('${m[1]}') is not a key in the English files`)
@@ -240,7 +254,7 @@ try {
   codesText = readFileSync(codesFile, 'utf8')
 } catch {}
 const codes = []
-if (codesText !== null) {
+if (codesText !== null && !panel) {
   for (const m of codesText.matchAll(/^\s*(Code\w+)\s+Code\b(.*)$/gm)) {
     const value = /^\s*=\s*"([a-z0-9_]+)"/.exec(m[2])
     if (value) codes.push(value[1])
@@ -313,10 +327,10 @@ for (const tag of tagsFound.filter((t) => t !== REFERENCE).sort()) {
     return !categories.some((c) => messages.has(`${base(key)}_${c}`))
   })
   const unique = [...new Set(untranslated.map((k) => (PLURAL.test(k) ? base(k) : k)))]
-  report.push({ tag, total: known.size, missing: unique })
+  report.push({ tag, total: new Set([...reference.keys()].map(base)).size, missing: unique })
 }
 
-console.log('Translations (English is the reference):')
+console.log(`Translations${panel ? ' of the desktop panel' : ''} (English is the reference):`)
 for (const { tag, total, missing } of report) {
   const done = total - missing.length
   console.log(

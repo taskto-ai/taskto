@@ -1,6 +1,6 @@
 import { Children, type ReactNode, useMemo, useSyncExternalStore } from 'react'
-import en from './locales/en'
 import type { Catalog } from './merge'
+import { en, languages } from './source'
 
 type Messages = typeof en
 type Plural = 'zero' | 'one' | 'two' | 'few' | 'many' | 'other'
@@ -12,7 +12,8 @@ type Base<K extends string> = K extends `${infer B}_other`
   : K extends `${string}_${Exclude<Plural, 'other'>}`
     ? never
     : K
-export type Key = Base<Leaves<Messages>>
+export type KeyOf<M> = Base<Leaves<M>>
+export type Key = KeyOf<Messages>
 
 export type Param = string | number
 export type Params = Record<string, Param>
@@ -20,9 +21,8 @@ export type RichParams = Record<string, Param | ReactNode | ((text: ReactNode) =
 
 export const DEFAULT_LOCALE = 'en'
 
-const files = import.meta.glob<Catalog>(['./locales/*/index.ts', '!./locales/en/index.ts'], { import: 'default' })
 const loaders = new Map<string, () => Promise<Catalog>>(
-  Object.entries(files).map(([path, load]) => [path.split('/')[2], load]),
+  Object.entries(languages).map(([path, load]) => [path.split('/')[2], load]),
 )
 
 export const LOCALES: readonly string[] = [DEFAULT_LOCALE, ...[...loaders.keys()].sort()]
@@ -254,10 +254,11 @@ function translateRich(s: State, key: Key, params: RichParams): ReactNode {
   return Children.toArray(out)
 }
 
-export type T = ((key: Key, params?: Params) => string) & {
-  rich: (key: Key, params: RichParams) => ReactNode
+export type TranslatorOf<K extends string> = ((key: K, params?: Params) => string) & {
+  rich: (key: K, params: RichParams) => ReactNode
   locale: string
 }
+export type T = TranslatorOf<Key>
 
 function translator(s: State): T {
   const t = ((key: Key, params?: Params) => translate(s, key, params)) as T

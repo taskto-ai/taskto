@@ -76,6 +76,7 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		{"a web end to end test", []string{"web/e2e/app/home.e2e.mjs"}, webOnly},
 		{"the translations", []string{"web/src/i18n/locales/en/boards.json"}, shared},
 		{"a nested translation file", []string{"web/src/i18n/locales/pt-BR/settings/server.json"}, shared},
+		{"the desktop panel's translations, which a node test reads", []string{"web/src/desktopPanel/locales/en/panel.json"}, shared},
 		{"the generated api types", []string{"web/src/api.gen.ts"}, shared},
 		{"the settings tabs, which the app guide's test reads", []string{"web/src/settings/areas.ts"}, shared},
 		{"the palette's actions, which the app guide's test reads", []string{"web/src/palette/actions.ts"}, shared},

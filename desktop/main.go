@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"embed"
 	"flag"
-	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -13,10 +11,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-)
 
-//go:embed panel
-var panelFiles embed.FS
+	"taskto.ai/taskto/internal/nodeactivity"
+)
 
 func main() {
 	program := flag.String("taskto", besideThisProgram(), "the taskto program to run as this computer's client")
@@ -79,13 +76,13 @@ func run(program, data string, open bool, args []string) error {
 	if err != nil {
 		return err
 	}
-	assets, err := fs.Sub(panelFiles, "panel")
+	assets, err := panelAssets()
 	if err != nil {
 		return err
 	}
 	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}, tray: newTray(systemWords())}
 	d.client = newLocalClient(program, d.tray.refresh)
-	d.quit = &quitting{running: func() int { return atWork(d.client.doing()) }, ask: d.askToQuit, quit: func() { d.app.Quit() }}
+	d.quit = &quitting{running: d.client.doing, ask: d.askToQuit, quit: func() { d.app.Quit() }}
 	d.panel = &Panel{client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: trayShown}
 	following, stopFollowing := context.WithCancel(context.Background())
 	defer stopFollowing()
@@ -147,7 +144,7 @@ func askInMenu(menu *application.Menu, label string, quit func()) {
 	}
 }
 
-func (d *desktop) askToQuit(running int) bool {
+func (d *desktop) askToQuit(running *nodeactivity.Report) bool {
 	w := d.tray.words
 	return askPerson(w.say("quit_title"), w.quitQuestion(running), w.say("quit"), w.say("cancel"))
 }
