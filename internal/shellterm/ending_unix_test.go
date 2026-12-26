@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -185,6 +186,23 @@ func TestTheTreeNeverHoldsItsOwnProcessOrTheFirstOne(t *testing.T) {
 	now := []entry{{pid: 1, sid: 1, start: "1"}, {pid: self, ppid: 1, sid: 50, start: "2"}, {pid: 50, ppid: self, sid: 50, start: "3"}, {pid: 51, ppid: 50, sid: 51, start: "4"}, {pid: 52, ppid: 1, sid: 50, start: "5", zombie: true}, {pid: 60, ppid: 1, sid: 60, start: "6"}}
 	got := newTree(50, "3", 0).members(now)
 	if len(got) != 2 || got[0] != 50 || got[1] != 51 {
+		t.Fatalf("members %v", got)
+	}
+}
+
+func TestAProgramIsToldBeforeTheProgramsItStarted(t *testing.T) {
+	t.Parallel()
+	newestFirst := []entry{{pid: 40, ppid: 60, sid: 50, start: "5"}, {pid: 70, ppid: 60, sid: 70, start: "4"}, {pid: 60, ppid: 50, sid: 50, start: "3"}, {pid: 50, ppid: 9, sid: 50, start: "2"}, {pid: 9, ppid: 1, sid: 9, start: "1"}}
+	got := newTree(50, "2", 9).members(newestFirst)
+	if !slices.Equal(got, []int{50, 60, 40, 70}) {
+		t.Fatalf("the order is %v, not each program before the ones it started", got)
+	}
+}
+
+func TestAListingWithALoopOfParentsStillEnds(t *testing.T) {
+	t.Parallel()
+	got := newTree(50, "1", 0).members([]entry{{pid: 50, ppid: 51, sid: 50, start: "1"}, {pid: 51, ppid: 50, sid: 50, start: "2"}})
+	if len(got) != 2 {
 		t.Fatalf("members %v", got)
 	}
 }

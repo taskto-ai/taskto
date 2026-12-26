@@ -3,8 +3,10 @@
 package shellterm
 
 import (
+	"cmp"
 	"errors"
 	"os"
+	"slices"
 	"syscall"
 	"time"
 )
@@ -38,9 +40,11 @@ func newTree(shell int, start string, root int) *tree {
 func (t *tree) members(now []entry) []int {
 	children := map[int][]int{}
 	starts := map[int]string{}
+	parents := map[int]int{}
 	for _, e := range now {
 		children[e.ppid] = append(children[e.ppid], e.pid)
 		starts[e.pid] = e.start
+		parents[e.pid] = e.ppid
 	}
 	leader, taken := starts[t.shell]
 	ours := t.shell > 1 && (!taken || leader == t.start)
@@ -77,7 +81,18 @@ func (t *tree) members(now []entry) []int {
 			members = append(members, e.pid)
 		}
 	}
+	slices.SortStableFunc(members, func(a, b int) int {
+		return cmp.Compare(ancestors(a, parents, found), ancestors(b, parents, found))
+	})
 	return members
+}
+
+func ancestors(pid int, parents map[int]int, found map[int]bool) int {
+	n := 0
+	for up := parents[pid]; found[up] && n < len(found); up = parents[up] {
+		n++
+	}
+	return n
 }
 
 func (t *tree) signal(signals ...syscall.Signal) (int, error) {
