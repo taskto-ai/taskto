@@ -164,7 +164,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_tunnel_busy` | 409 | The computer already has a live tunnel, or one that is being set up. |
 | `node_revoked` | 403 | `POST /node/connect` with the credential of a computer that was removed (or a pending one that was rejected): the computer stops connecting for good. |
 | `nodes_disabled` | 403 | `POST /node/connect` with the credential of a confirmed computer whose account is disabled or has a deletion requested: the computer keeps trying and connects again once the account is back. |
-| `node_no_workspaces` | 403 | `POST /node/connect` with the credential of a confirmed computer that serves no workspace: the computer keeps trying and connects once the person chooses one. |
+| `node_no_workspaces` | 403 | `POST /node/connect` with the credential of a computer that waits to be accepted, or of a confirmed one that serves no workspace: the computer keeps trying and connects once the person accepts it and chooses one. |
 | `node_not_found` | 404 | The computer chosen for the agent browser isn't the caller's own confirmed, paired computer with a workspace, or doesn't exist: the same answer for each. |
 | `node_workspace_removed` | 409 | The caller's computer no longer serves the workspace of the conversation that used it. |
 | `node_offline` | 409 | A shared folder can't be read or changed now: its computer is not connected, or didn't answer in time. |
@@ -11012,12 +11012,12 @@ tunnel and answers `201` with `{"ticket": "…"}`, which only the `GET /node/tun
 share one count per client address (per `/64` for IPv6), 120 a minute, apart from `/node/pair`'s own;
 past that, `429 bad_request` (a body that is not sent within 10 seconds ends the request). A connect that read the database before a loss of its person or of that computer, even one given back since, is the plain `404`, said before any `409` for a tunnel that answers (see [the loss counts](paired-computers.md#authentication-and-revocation)). Every refusal of the credential
 that does not come from a node row the credential names is the same `404 not_found` (a credential
-that matches no row, a malformed or repeated `Authorization`, a pending computer, a computer whose
+that matches no row, a malformed or repeated `Authorization`, a pending computer of an account that is disabled or being deleted, a computer whose
 account identity is not its owner's, a request with an `Origin`), **before** the protocol or a busy
 tunnel is said. A credential that does name a row, of a computer that is not live, is told apart
 by a `403` with the usual error envelope, in this order: a removed computer (or a pending one that
 was rejected) is `node_revoked`, a confirmed one whose owner is disabled or has asked to be deleted
-is `nodes_disabled`, and one that serves no workspace is `node_no_workspaces`. Only this route says
+is `nodes_disabled`, and one that is pending or serves no workspace is `node_no_workspaces`. Only this route says
 so (`GET /node/tunnel` and the rest keep the one `404`), the answer is read once from the row as it is
 at that moment (a computer that became live in between gets the `404` and connects on its next
 try), and it ends with the row (a purged account's or a pruned pending row is the `404`). Nothing

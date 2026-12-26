@@ -289,7 +289,7 @@ func (h userDoctorHost) checks(server string) []userDoctorCheck {
 				switch status.Tunnel {
 				case TunnelConnected:
 					return nil
-				case TunnelConnecting, TunnelRetrying, TunnelUnpaired:
+				case TunnelConnecting, TunnelRetrying, TunnelUnpaired, TunnelNoWorkspaces:
 					return errDoctorNotChecked
 				}
 				return errUserDoctorTunnel

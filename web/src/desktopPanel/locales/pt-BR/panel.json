@@ -42,7 +42,7 @@
       "unknown": "Desconhecido"
     },
     "stateHelp": {
-      "no_workspaces": "Abra Configurações → Seus computadores no servidor e aceite este computador.",
+      "no_workspaces": "Abra Configurações → Seus computadores no servidor, aceite este computador e escolha um espaço de trabalho para ele. Se ele não aparece mais lá, execute taskto node unpair em um terminal e pareie de novo com um código novo.",
       "revoked": "O servidor não aceita mais este computador. Para parear de novo, execute o comando abaixo em um terminal e volte aqui com um código novo.",
       "record_unusable": "A chave guardada neste computador não pode ser usada. Execute o comando abaixo em um terminal e pareie o computador de novo.",
       "account_disabled": "Peça a quem cuida do servidor para ativar sua conta.",
@@ -93,6 +93,8 @@
       "answerFirst": "Responda primeiro ao pedido acima. Para usar um código, escolha Agora não.",
       "saveServer": "Só salvar o endereço",
       "savedServer": "Salvo. Você já pode abrir o taskto.ai aqui; os agentes não usam este computador até você parear.",
+      "savedWindow": "Salvo. Você já pode abrir o taskto.ai aqui.",
+      "pairingOffTitle": "Este servidor não oferece pareamento",
       "pairedWith": "Pareado com {server}",
       "pairedUnknown": "Pareado",
       "start": "Iniciar",
@@ -364,6 +366,7 @@
       "link_invalid": "Este código ou link não é válido. Crie um novo em Configurações → Seus computadores no servidor.",
       "server_invalid": "O endereço precisa começar com https, ou ser http neste computador.",
       "code_invalid": "Este código de pareamento não é válido. Crie outro em Configurações → Seus computadores no servidor.",
+      "pairing_off": "O pareamento de computadores está desativado neste servidor, então não dá para criar um código nele. Quem cuida do servidor pode ativar. A janela do taskto.ai continua funcionando com este endereço.",
       "reply_invalid": "O programa taskto respondeu de um jeito que o app não entende. Reinstale o app para que os dois tenham a mesma versão.",
       "client_failed": "O programa taskto não conseguiu fazer isso. Veja o registro e tente de novo.",
       "not_saved": "Não foi possível salvar o endereço do servidor neste computador. Veja se há espaço no disco e tente de novo.",

@@ -61,6 +61,9 @@ test('each method calls the one the app binds, with its arguments in order', asy
 test('replies are read in the shapes the app gives', async () => {
   await expect(answering({ on: true }).bridge.terminal()).resolves.toBe(true)
   await expect(answering(false).bridge.hasTray()).resolves.toBe(false)
+  const asked = answering(true)
+  await expect(asked.bridge.pairingOff('https://a.example')).resolves.toBe(true)
+  expect(asked.call.mock.calls).toEqual([['PairingOff', 'https://a.example']])
   await expect(answering({ state: 'user', active: true }).bridge.service()).resolves.toEqual({
     state: 'user',
     active: true,

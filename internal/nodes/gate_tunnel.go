@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"mime"
@@ -47,7 +48,8 @@ var (
 
 	errTunnelRevoked      = errors.New("the server says this computer was removed")
 	errTunnelAccountOff   = errors.New("the server says this computer's account is disabled")
-	errTunnelNoWorkspaces = errors.New("the server says this computer serves no workspace")
+	errTunnelNoWorkspaces = errors.New("the server says this computer is not accepted yet, or serves no workspace")
+	errTunnelUnknown      = fmt.Errorf("%w: it does not know this computer", errTunnelRefused)
 )
 
 type tunnelEndpoint struct {
@@ -104,6 +106,9 @@ func registerTunnel(ctx context.Context, client *http.Client, record gateRecord)
 	}
 	if resp.StatusCode == http.StatusForbidden {
 		return "", typedRefusal(resp)
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return "", errTunnelUnknown
 	}
 	if resp.StatusCode != http.StatusCreated {
 		return "", errTunnelRefused
@@ -332,6 +337,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 	delay := tunnelBackoffMin
 	var pinned *gatePin
 	told := map[error]bool{}
+	waiting := false
 	for {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -353,10 +359,17 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 		if pinned != nil && *pinned != pinOf(record) {
 			return errGateAccountChanged
 		}
-		g.status.note(record.server, TunnelConnecting)
+		if !waiting {
+			g.status.note(record.server, TunnelConnecting)
+		}
 		tunnel, err := g.dial(ctx, record)
 		if err != nil {
-			g.status.note(record.server, dialFailureCode(err))
+			code := dialFailureCode(err)
+			waiting = waiting || code == TunnelNoWorkspaces
+			if waiting && errors.Is(err, errTunnelUnknown) {
+				code = TunnelNoWorkspaces
+			}
+			g.status.note(record.server, code)
 			if errors.Is(err, errTunnelProtocol) {
 				g.report("the server needs another version of taskto: update taskto on this computer, then run taskto node install")
 				<-ctx.Done()
@@ -396,6 +409,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 			continue
 		}
 		clear(told)
+		waiting = false
 		g.status.note(record.server, TunnelConnected)
 		if pinned == nil {
 			pin := pinOf(record)

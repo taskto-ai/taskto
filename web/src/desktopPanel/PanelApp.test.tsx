@@ -132,6 +132,46 @@ test('the address can be saved without pairing', async () => {
   expect(setServer).toHaveBeenCalledWith('https://taskto.example.com')
 })
 
+test('a computer that waits to be accepted says what to do', async () => {
+  seeing({ tunnel: 'no_workspaces' })
+  expect((await screen.findAllByText('Waiting for you to accept it')).length).toBeGreaterThan(0)
+  expect(screen.getByText(/accept this computer and choose a workspace/)).toBeTruthy()
+  expect(screen.queryByText('Offline, trying again')).toBeNull()
+})
+
+test.each([
+  ['en', 'This server doesn’t offer pairing', /can turn it on.*window still works/],
+  ['pt-BR', 'Este servidor não oferece pareamento', /pode ativar.*continua funcionando/],
+])(
+  'a server without pairing says so in %s once its address is entered, and still saves',
+  async (language, title, text) => {
+    await act(() => setPreferences({ user: language }))
+    const pairingOff = vi.fn(async (address: string) => address === 'https://off.example')
+    const { container } = seeing({ paired: false, client: 'stopped', activity: null, server: '' }, { pairingOff })
+    await waitFor(() => expect(container.querySelector('input[type=url]')).toBeTruthy())
+    const address = container.querySelector('input[type=url]') as HTMLInputElement
+    expect(pairingOff).not.toHaveBeenCalled()
+    fireEvent.change(address, { target: { value: 'https://off.example' } })
+    fireEvent.blur(address)
+    expect(await screen.findByText(title)).toBeTruthy()
+    expect(screen.getByText(text)).toBeTruthy()
+    fireEvent.change(address, { target: { value: 'https://on.example' } })
+    expect(screen.queryByText(title)).toBeNull()
+    fireEvent.blur(address)
+    await waitFor(() => expect(pairingOff).toHaveBeenLastCalledWith('https://on.example'))
+    expect(screen.queryByText(title)).toBeNull()
+  },
+)
+
+test('pairing with a server that offers none says it once', async () => {
+  const pair = vi.fn<Bridge['pair']>().mockRejectedValue(new Error('pairing_off'))
+  seeing({ paired: false, client: 'stopped', activity: null }, { pair, pairingOff: async () => true })
+  expect(await screen.findByText('This server doesn’t offer pairing')).toBeTruthy()
+  fireEvent.submit((await button('Pair')).closest('form') as HTMLFormElement)
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('can turn it on'))
+  expect(screen.getAllByText(/can turn it on/)).toHaveLength(1)
+})
+
 test('an offered link does nothing until it is answered, and the answer names the offer shown', async () => {
   const acceptPairing = vi.fn(async () => 'amber river stone')
   const dismissPairing = vi.fn(async () => {})

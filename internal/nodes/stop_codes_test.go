@@ -95,12 +95,22 @@ func TestOnlyTheConnectRouteGivesATypedRefusal(t *testing.T) {
 	}
 }
 
-func TestAnUnknownAndAPendingCredentialGetTheSameAnswerAndNothingIsSaid(t *testing.T) {
+func TestAPendingComputerIsToldItWaitsAndAnUnknownCredentialNothing(t *testing.T) {
 	e := newTunnelEnv(t)
 	unknown := e.post(strings.Repeat("a", credentialLength), connectBody)
-	pending := e.post(e.pair(1, "192.0.2.9:1").Credential, connectBody)
-	if unknown != pending || unknown.status != http.StatusNotFound {
-		t.Fatalf("unknown %+v, pending %+v", unknown, pending)
+	if unknown.status != http.StatusNotFound || strings.Contains(unknown.body, "node_") {
+		t.Fatalf("unknown %+v", unknown)
+	}
+	pending := e.pair(1, "192.0.2.9:1")
+	if got := e.post(pending.Credential, connectBody); got.status != http.StatusForbidden || !strings.Contains(got.body, `"code":"node_no_workspaces"`) {
+		t.Fatalf("pending %+v", got)
+	}
+	if !e.gone(pending.NodeID) {
+		t.Fatal("a pending computer got a tunnel")
+	}
+	mustExec(t, e.s.db, `DELETE FROM nodes WHERE id=?`, pending.NodeID)
+	if got := e.post(pending.Credential, connectBody); got != unknown {
+		t.Fatalf("a pending computer that expired: %+v", got)
 	}
 }
 

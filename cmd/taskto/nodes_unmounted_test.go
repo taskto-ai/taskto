@@ -35,6 +35,9 @@ func TestTheServerBinaryDoesNotMountThePairingRoutes(t *testing.T) {
 		if res.StatusCode != c.want {
 			t.Errorf("%s %s answered %d, not %d", c.method, c.path, res.StatusCode, c.want)
 		}
+		if kind := res.Header.Get("Content-Type"); c.path == "/node/tunnel" && !strings.HasPrefix(kind, "text/html") {
+			t.Errorf("the desktop app knows this server by its web page, not %q", kind)
+		}
 	}
 	cancel()
 	if err := <-done; err != nil {

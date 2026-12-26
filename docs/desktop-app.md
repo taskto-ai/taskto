@@ -64,7 +64,8 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 - **On a Linux desktop with no tray**, the window holds everything the tray does, and closing it is the same as
   Quit. The toolkit doesn't say whether there is a tray, so the app asks the desktop's tray service whether it
   shows icons, and the bus whether this app's own icon is on it. If the tray goes away while the window is hidden, the window comes back within about 10 seconds.
-- With `-paired-computers` off on the server, or before pairing, the taskto window still works.
+- With `-paired-computers` off on the server, or before pairing, the taskto window still works. The panel says that
+  such a server offers no pairing ([how it knows](#pairing)).
 
 ### The tray's states
 
@@ -74,7 +75,7 @@ that fits wins:
 
 | State | When |
 |---|---|
-| Needs attention | the client stopped with an error (a refused start too); a pairing link waits for an answer; not paired, or not confirmed yet; removed on the server; account disabled; pairing damaged; the app and the server don't match; connected, but [the account check](#checks-before-work) failed and new work is refused, paused or not |
+| Needs attention | the client stopped with an error (a refused start too); a pairing link waits for an answer; not paired; not accepted on the server yet, or with no workspace there; removed on the server; account disabled; pairing damaged; the app and the server don't match; connected, but [the account check](#checks-before-work) failed and new work is refused, paused or not |
 | Offline | the client doesn't run, or has no connection, also while work goes on or it is paused |
 | Paused | paused, also while running work finishes |
 | Working | something runs |
@@ -91,6 +92,11 @@ Beside an installed service the app runs no client, and the tray tells of the se
 | the protected install | offline, in shape only | this computer has the protected install, so the app runs nothing |
 
 Whether the service is paused or refuses new work, and what it runs, is not shown there. A start that failed for another reason needs attention too.
+
+A computer that waits to be accepted and one that serves no workspace share the reason `no_workspaces`, since the
+person fixes both in the same place, and an older app or node already knows the word. Once a client heard it, it keeps
+saying so between tries, and also when the server no longer knows the computer, as after the 10 minutes a waiting one is kept;
+a client started after that says only that it is offline. A server from before this answer leaves a waiting computer offline too.
 
 The tray follows the client's own reports, and reads the tunnel's status file every 5 seconds. Its words and the
 app's own dialogs are in English and Brazilian Portuguese, by the system's language (`desktop/tray/words.json`).
@@ -301,6 +307,13 @@ at once.
    such a link, so nothing happens before that answer.
 4. The app redeems the code and starts the node. The panel shows the check phrase.
 5. The person confirms the phrase and the workspaces on the server, as today.
+
+**A server that offers no pairing** (`-paired-computers` is off, the default) is told apart before a code is asked
+of it: when the person has entered the address, and again before a code or a link is used, so the code isn't sent there. The app
+asks for `GET /node/tunnel` and, only if that is a web page, `GET /healthz`, with no code, credential or cookie, and follows
+no redirect. A web page and taskto's own health answer together mean that pairing is off; the panel then
+says so, and that the server's operator can turn it on. Anything else (another site, no connection, a wrong code) says nothing here and
+gets the client's own message on pairing. The address can be saved either way, for the taskto window.
 
 **A computer that already has the user-mode service** is moved over once, with the person's consent
 (*built*): the panel says that a service runs taskto here, and its **Move to this app** button runs
@@ -639,7 +652,7 @@ hosted Ubuntu 24.04 runner, with the same WebKitGTK, the panel was painted in 20
 - On Linux a turn that Quit ended ran again when the app next started, though the question says that it ends. *Fixed since:*
   the app tells the node that the person ended the work, and the turn is settled as stopped.
 - On macOS Return in the Quit question ends the work; on the other two it keeps it.
-- On all three a computer that waits to be accepted shows as **Offline**, not as needing attention.
+- On all three a computer that waits to be accepted showed as **Offline**, not as needing attention. Fixed since, with a server that has the fix too.
 
 The hidden web window is *fixed since:* the app gives its children no console instead of asking Windows to hide their
 windows, and lets the window come to the front. The package's check opens the window from the panel and the tray.
@@ -679,6 +692,9 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |
 | The app starts no client beside a service, and a refused start opens the panel | `TestTheAppStartsNoClientBesideAService`, `TestLaunchAndTheTrayStartOnlyThroughThePanel`, `TestARefusedStartOpensThePanel` |
 | The panel shows one problem, and it follows the service | `TestARefusedStartIsShownBeforeAnOlderFault`, `TestTheProblemFollowsTheServiceItNames`, `TestPairingBesideAServiceShowsThePhraseAndStartsNoClient` |
+| A computer that waits to be accepted needs attention, and never reads as offline between tries | `TestAPendingComputerIsToldItWaitsAndAnUnknownCredentialNothing`, `TestAComputerThatWaitsToBeAcceptedNeverReadsAsOffline`, `TestTheTrayShowsOneOfFiveStates`, `web/src/desktopPanel/PanelApp.test.tsx`, "a computer that waits to be accepted…" |
+| A server without pairing is said to be one, and nothing else is | `TestOnlyATasktoServerWithoutPairingIsSaidToOfferNone`, `TestTheServerBinaryDoesNotMountThePairingRoutes`, `web/src/desktopPanel/PanelApp.test.tsx`, "a server without pairing…" |
+| Asking about pairing sends nothing private, and the code never goes to a server without it | `TestAskingWhetherAServerPairsSendsNothingPrivate`, `TestAServerThatOffersNoPairingNeverGetsTheCodeAndStillOpens` |
 | The tray says nothing untrue beside a service | `TestTheTrayTellsTheTruthBesideAService`, `TestTheTrayReadsTheServicesOwnLink` |
 | Stop client asks what the panel's Stop asks, only while something runs, and never beside Quit's question | `TestStopFromTheTrayAsksBeforeItEndsWork`, `TestStopAsksWhatThePanelsStopAsks` |
 | Quit asks only while something runs, once | `TestQuitAsksOnlyWhileSomethingRuns`, `TestQuitAsksWhenOnlyJobsRun`, `TestASecondQuitOpensNoSecondQuestion` |

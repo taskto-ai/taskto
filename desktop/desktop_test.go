@@ -371,7 +371,7 @@ func TestAMissingProgramIsAnError(t *testing.T) {
 
 func testPanel(t *testing.T, client *localClient) *Panel {
 	t.Helper()
-	return &Panel{client: client, stateDir: t.TempDir(), settings: settingsFile{filepath.Join(t.TempDir(), "s", "settings.json")}}
+	return &Panel{client: client, stateDir: t.TempDir(), settings: settingsFile{filepath.Join(t.TempDir(), "s", "settings.json")}, pairingOff: func(string) bool { return false }}
 }
 
 func TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin(t *testing.T) {

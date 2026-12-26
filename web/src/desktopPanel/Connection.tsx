@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { useFormat } from '../i18n'
 import type { BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -92,6 +92,23 @@ export function useStop(bridge: Bridge, view: Overview) {
   }
 }
 
+function usePairingOff(bridge: Bridge, server: string) {
+  const [asked, setAsked] = useState(server)
+  const [off, setOff] = useState('')
+  useEffect(() => {
+    if (asked === '') return
+    let current = true
+    const tell = (found: boolean) => {
+      if (current) setOff(found ? asked : '')
+    }
+    bridge.pairingOff(asked).then(tell, () => tell(false))
+    return () => {
+      current = false
+    }
+  }, [bridge, asked])
+  return { off, ask: setAsked }
+}
+
 function PairForm({
   act,
   bridge,
@@ -113,6 +130,8 @@ function PairForm({
   const [address, setAddress] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const typed = (address ?? server).trim()
+  const { off, ask } = usePairingOff(bridge, server)
+  const refused = act.error instanceof Error && act.error.message === 'pairing_off'
   const pair = async (e: FormEvent) => {
     e.preventDefault()
     if (act.busy) return
@@ -127,6 +146,7 @@ function PairForm({
   const save = async () => {
     const done = await saving.run(() => bridge.setServer(typed))
     setSaved(done ? typed : null)
+    ask(typed)
     await refresh()
   }
   return (
@@ -136,6 +156,7 @@ function PairForm({
           type="url"
           value={address ?? server}
           onChange={(e) => setAddress(e.target.value)}
+          onBlur={() => ask(typed)}
           autoComplete="off"
           spellCheck={false}
         />
@@ -143,8 +164,17 @@ function PairForm({
       <Field label={t('panel.connection.code')} hint={t('panel.connection.codeHint')} required>
         <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
       </Field>
+      {off !== '' && off === typed && !refused && (
+        <Notice tone="warning" title={t('panel.connection.pairingOffTitle')}>
+          {t('panel.errors.pairing_off')}
+        </Notice>
+      )}
       <ActionError error={saving.error} />
-      {saved === typed && <Notice tone="success">{t('panel.connection.savedServer')}</Notice>}
+      {saved === typed && (
+        <Notice tone="success">
+          {t(off === typed ? 'panel.connection.savedWindow' : 'panel.connection.savedServer')}
+        </Notice>
+      )}
       <div className="desktop-panel-actions">
         <Button type="submit" variant="primary" loading={act.busy}>
           {t('panel.connection.pair')}
