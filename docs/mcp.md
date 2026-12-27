@@ -266,6 +266,33 @@ and ends at restart. If the client never exchanges it, the unused token is still
 listed and can be revoked. For clients without this flow, use **Connect assistant**
 in Access tokens and paste its restricted token into the client.
 
+### From the desktop app
+
+**This computer → Access → Use taskto.ai from your own agents** in the
+[desktop app](desktop-app.md#your-own-agents) does this for the Claude Code and Codex installed on that
+computer, with no pairing. By hand it is:
+
+```sh
+claude mcp add --transport http --scope user taskto https://taskto.example.com/mcp
+claude mcp login taskto
+
+codex mcp add taskto --url https://taskto.example.com/mcp   # signs in by itself
+codex mcp login taskto                                      # to sign in again
+```
+
+What each needs from the server, tried with Claude Code 2.1.358 and Codex 0.180.0:
+
+| | Claude Code | Codex |
+|---|---|---|
+| Registration | dynamic, public client, callback on `localhost` | dynamic, public client, callback on `127.0.0.1` |
+| Code exchange | S256 PKCE, `resource` on both requests | S256 PKCE, `resource` on both requests |
+| No refresh token | accepted; sign in again after 30 days | accepted; sign in again after 30 days |
+| Needs a terminal | yes, `mcp login` refuses to run without one | no |
+| `mcp add` over an existing entry | refused | replaces it without asking |
+| `mcp remove` | clears its stored sign-in | keeps it: run `codex mcp logout taskto` first |
+
+Neither ends the approval on the server: revoke it in **Settings → Access tokens**.
+
 ## Restricted assistants
 
 Use a separate [assistant grant](api.md#access-tokens) for each destination. The host is

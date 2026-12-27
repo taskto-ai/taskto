@@ -25,6 +25,15 @@ export const CODES = [
   'service_unknown',
   'service_stopped',
   'work_running',
+  'agent_changed',
+  'agent_busy',
+  'agent_missing',
+  'agent_unread',
+  'agent_failed',
+  'agent_sign_in',
+  'agent_cancelled',
+  'agent_offers_none',
+  'agent_unreachable',
   'unexpected_reply',
 ] as const
 

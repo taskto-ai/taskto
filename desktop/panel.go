@@ -47,6 +47,8 @@ type Panel struct {
 
 	startProblem string
 	service      Service
+
+	agents agentTools
 }
 
 type Overview struct {

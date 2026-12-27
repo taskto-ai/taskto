@@ -154,6 +154,54 @@
         "sign_in": "Signing in"
       }
     },
+    "agents": {
+      "title": "Use taskto.ai from your own agents",
+      "intro": "Add taskto.ai to the Claude Code and Codex installed here, so they can read and write your documents and boards when you use them yourself. This works without pairing this computer.",
+      "connect": "Connect",
+      "replace": "Replace",
+      "signIn": "Sign in",
+      "signInAgain": "Sign in again",
+      "remove": "Remove",
+      "connectTitle": "Connect {name} to taskto.ai?",
+      "replaceTitle": "Replace the taskto entry of {name}?",
+      "replaceText": "An entry named taskto is already there and points to {found}. It is removed and a new one is added.",
+      "runs": "The app runs this, which changes {file}:",
+      "browser": "Your browser then opens {server}. You choose there what the agent may use. The approval lasts 30 days, then you sign in again.",
+      "model": "What the agent reads in taskto.ai goes to the model that {name} uses. No token is typed or shown here: {name} keeps the sign-in itself.",
+      "removeTitle": "Remove taskto.ai from {name}?",
+      "removeText": "The approval stays on the server until it expires. To end it now, revoke it in Settings → Access tokens on the server.",
+      "elsewhereAt": "An entry named taskto points to {found}, or was set up by hand.",
+      "waitingTitle": "Approve it in your browser",
+      "waitingText": "{name} is waiting for your answer on the page that opened. If no page opened, cancel and try again.",
+      "state": {
+        "missing": "Not installed",
+        "script": "Can’t be used from here",
+        "unread": "Not known",
+        "absent": "Not connected",
+        "elsewhere": "Another entry",
+        "added": "Added, sign-in not known",
+        "signed_out": "Added, not signed in",
+        "signed_in": "Connected"
+      },
+      "help": {
+        "script": "Only a script of it was found, which the app doesn’t run. Install the version that is a program of its own.",
+        "unread": "It didn’t say plainly how it is set up, so the app changes nothing. Update it, then check again."
+      },
+      "offer": {
+        "no_server": {
+          "title": "Choose your server first",
+          "text": "Save its address under Status. No pairing is needed."
+        },
+        "none": {
+          "title": "This server can’t sign agents in",
+          "text": "That needs a server with a public https address, and this address has to be that one. The person who runs the server can set it up."
+        },
+        "unreachable": {
+          "title": "The app couldn’t ask your server",
+          "text": "Check the address and this computer’s network. Until then nothing can be connected."
+        }
+      }
+    },
     "folders": {
       "title": "Shared folders",
       "help": "Agents reach these folders once you also share them in Settings → Your computers on the server.",
@@ -376,6 +424,15 @@
       "service_unknown": "The app couldn’t tell whether taskto.ai already runs here as a service. Try again.",
       "service_stopped": "The background service is still installed here but doesn’t run. Finish the move to this app first.",
       "work_running": "Something is running on this computer, such as an agent or a background job, so nothing was moved. Wait until it ends, then try again.",
+      "agent_changed": "The entry or the server changed since it was shown. Nothing was changed. Look again, then repeat it.",
+      "agent_busy": "Another agent is being connected or removed. Finish that first.",
+      "agent_missing": "The agent isn’t installed here any more.",
+      "agent_unread": "The agent didn’t say plainly how it is set up, so the app stopped there. Update the agent, then try again.",
+      "agent_failed": "The agent couldn’t make this change. Check its state in the list, then try again.",
+      "agent_sign_in": "taskto.ai was added, but the sign-in wasn’t finished. Try Sign in. In Claude Code you can also type /mcp and choose taskto.",
+      "agent_cancelled": "Cancelled. The list shows what is set up now.",
+      "agent_offers_none": "This server can’t sign agents in: it needs a public https address, and the address here has to be that one. Nothing was changed.",
+      "agent_unreachable": "Your server couldn’t be asked, so nothing was changed. Check the address and the network, then try again.",
       "unexpected_reply": "The app answered in a way this window doesn’t understand. Quit the app and open it again.",
       "unknown": "Something went wrong. Try again, and look at the log if it stays."
     }

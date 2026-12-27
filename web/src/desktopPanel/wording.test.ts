@@ -29,7 +29,7 @@ test.each([
   for (const [, section, page] of pages) {
     expect(section).toBe(shell.sections.settings)
     expect(
-      [settings.tabs.computers, settings.tabs.cliAccounts].some((name) => page.startsWith(name)),
+      [settings.tabs.computers, settings.tabs.cliAccounts, settings.tabs.tokens].some((name) => page.startsWith(name)),
       page,
     ).toBe(true)
   }

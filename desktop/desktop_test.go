@@ -44,6 +44,9 @@ func fake(mode string, args []string) int {
 	if mode == "speaks" {
 		return fakeSpeaker(args)
 	}
+	if mode == fakeAgents {
+		return fakeAgentCommand(filepath.Base(os.Args[0]), args, note)
+	}
 	if len(args) > 2 && args[1] == "service" {
 		return fakeServiceCommand(args[2], note)
 	}
