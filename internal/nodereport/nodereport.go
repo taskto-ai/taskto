@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/nodeactivity"
 )
@@ -16,6 +17,8 @@ const (
 	Flag     = "--json"
 	MaxReply = 1 << 20
 	maxItems = 256
+
+	maxAccount = 320
 )
 
 var (
@@ -28,6 +31,11 @@ var (
 
 type Pairing struct {
 	Phrase string `json:"phrase"`
+}
+
+type PairingAccount struct {
+	State   string `json:"state"`
+	Account string `json:"account"`
 }
 
 type Doctor struct {
@@ -95,6 +103,10 @@ const (
 	ReadOnly  = "read-only"
 	ReadWrite = "read-write"
 
+	CodeValid       = "valid"
+	CodeRefused     = "refused"
+	CodeUnsupported = "unsupported"
+
 	SignedIn  = "signed_in"
 	SignedOut = "signed_out"
 	Unknown   = "unknown"
@@ -109,6 +121,20 @@ var results = []string{"ok", "failed", "not-checked", "needs-admin", "needs-root
 type Reply interface{ valid() bool }
 
 func (p Pairing) valid() bool { return phraseShape.MatchString(p.Phrase) }
+
+func (p PairingAccount) valid() bool {
+	switch p.State {
+	case CodeValid:
+		return ValidAccount(p.Account)
+	case CodeRefused, CodeUnsupported:
+		return p.Account == ""
+	}
+	return false
+}
+
+func ValidAccount(account string) bool {
+	return account != "" && len(account) <= maxAccount && utf8.ValidString(account) && !strings.ContainsFunc(account, func(r rune) bool { return r == utf8.RuneError || r == ' ' || !unicode.IsPrint(r) })
+}
 
 func (d Doctor) valid() bool {
 	return some(d.Checks) && codeShape.MatchString(d.Status.State) && oneEach(d.Checks, func(c Check) (string, bool) {

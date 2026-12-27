@@ -16,7 +16,7 @@ func runNodeGate(args []string) error {
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
 	if len(args) == 0 {
-		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | service | doctor | update | settings | folder | clis | terminal | pause | resume")
+		return errors.New("usage: taskto node install | pair | pair-account | serve | unpair | uninstall | service | doctor | update | settings | folder | clis | terminal | pause | resume")
 	}
 	if handled, err := protectedWindows().route(args); handled {
 		return err
@@ -30,6 +30,8 @@ func runNodeGate(args []string) error {
 		return runNodeServe(args[1:])
 	case "pair":
 		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser, nextAfterPairing)
+	case "pair-account":
+		return runNodePairAccount(args[1:], os.Stdin, os.Stdout, nodes.PairingCodeAccount)
 	case "unpair":
 		return runNodeUnpair(args[1:])
 	case "install":

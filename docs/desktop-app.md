@@ -364,11 +364,14 @@ at once.
 
 The typed code is for a server or a computer where the link doesn't work. The panel keeps it aside, under **Pair with a code**.
 
-1. In the taskto window or a browser, the person presses **Connect this computer** and gives their
-   password, as today.
-2. The page opens `taskto://pair` with the server's address and the one-time code.
-3. The local panel shows the server's address and what pairing allows, and asks. Any page can open
-   such a link, so nothing happens before that answer.
+1. In the taskto window, the person presses **Connect this computer** in Settings → Computers and gives their
+   password, as today (*built*, for [an app that says it is one](#how-the-page-knows-the-app)).
+2. The page shows a link to `taskto://pair` with the server's address and the one-time code, and the person clicks
+   it (*built*). It is a link of its own, never opened by a script: the password's answer comes later than the click
+   that sent it, and the window is to pass on only what a person clicked.
+3. The local panel shows the server's address, the account that gets the computer and what pairing allows, and
+   asks. Any page can open such a link, so nothing happens before that answer. The server and the node can say
+   [whose code it is](#whose-code-it-is) (*built*); the panel doesn't show it yet.
 4. The app redeems the code and starts the node. The panel shows the check phrase.
 5. The person confirms the phrase and the workspaces on the server, as today.
 
@@ -396,6 +399,28 @@ shown a second time; it is when the service's state can't be read. While no clie
 asks for the service's state again every minute, so what it shows follows the service. The
 move is refused while work runs, whether the service or the app's own client runs it. For a protected
 install the panel is read-only: neither the app nor the command changes it.
+
+### How the page knows the app
+
+The window adds `taskto-desktop/<version>` to the end of its webview's own User-Agent, after a space. The page
+takes that as a hint only: it decides which button is shown, and the server never reads it. An app sends it only
+once its window passes a clicked `taskto://pair` link to the panel and the panel names the account, since the page
+then offers that link and tells the person to check both. No app does yet, so today every page shows the code and the commands.
+
+In an ordinary browser the page has no such link: a browser with no program for `taskto://` may replace the page
+with an error, and a page can't ask first. It shows the code and the commands, and says that the code can be entered
+in the app, in This computer under **Pair with a code**. In the taskto window, **Pair another computer** gives the same code and commands.
+
+An account with no password can't pair, so the page says that and asks for none.
+
+### Whose code it is
+
+A hostile page could offer a code of someone else's account on the right server, and the computer would then serve
+that person. `taskto node pair-account --server <url> --json`, with the code on standard input, asks
+`POST /node/pair/account` ([api.md](api.md#post-nodepairaccount)), which doesn't use the code up. The answer has a
+`state` ([its shape](paired-computers.md#answers-for-a-program)): `valid` with the account's address, `refused`
+or `unsupported`. The panel is to show the whole address, and to say so where the account isn't known, never to
+leave it out silently.
 
 ## Signing in
 
@@ -886,6 +911,12 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A computer whose node the app runs has no failed check for the service it doesn't need | `TestDoctorWithNoInstallSaysTheAppRunsTheNode`, `TestWindowsUserDoctorWithNoInstallSaysTheAppRunsTheNode`, `TestWindowsUserDoctorFailsForHalfAnInstall` |
 | A sign-in state the computer did not see is unknown | `TestASignInStateIsUnknownUnlessItWasSeen`, `TestAStatusThatCannotBeReadIsAnError`, `TestTheComputerSaysWhichAccountsAreSignedIn` |
 | The Windows node reads the settings it lists, and refuses the others | `TestWindowsUserSettingsAreReadWhenTheNodeStarts`, `TestWindowsUserSettingsRefuseWhatTheWindowsNodeDoesNotReadAndWhatIsNotValid` |
+| The page offers the link only in the app, after the password, and waits for a click on it | `web/src/settings/connectComputer.test.tsx`, "in the app the password comes first…", "an ordinary browser gets…", "only the app's own mark…" |
+| The link that Settings makes is one the app reads | `web/src/settings/connectComputer.test.tsx`, "the link holds…", `TestPairLinks` |
+| A code says its own account to whoever holds it, and is not used up | `TestACodeSaysItsOwnAccountWhoeverAsksAndIsNotUsed` |
+| Every bad code gets one answer, and a browser can't ask | `TestEveryBadCodeGetsTheSameAnswer`, `TestAskingForAnAccountIsLimitedApartFromPairing` |
+| The app hears only the closed answer about a code, which is never an argument | `TestTheComputerTakesOnlyTheClosedAnswerAboutACode`, `TestTheAccountOfACodeIsAskedWithTheCodeOnStdinOnly` |
+| An account with no password is told that it can't pair | `web/src/settings/connectComputer.test.tsx`, "an account with no password…" |
 | A link alone changes nothing | `web/src/desktopPanel/PanelApp.test.tsx`, "an offered link does nothing until it is answered…" |
 | A link that replaces the one being read can't be accepted by the press that was coming | `web/src/desktopPanel/PanelApp.test.tsx`, "an offer that changes to…" |
 | Nothing is paired, started or switched while the app can't tell whether a service runs here | `web/src/desktopPanel/PanelApp.test.tsx`, "until the app knows whether a service runs here…" |

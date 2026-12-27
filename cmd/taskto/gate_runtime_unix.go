@@ -51,6 +51,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "pair" && os.Geteuid() != 0 {
 		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser, nextAfterPairing)
 	}
+	if len(args) > 0 && args[0] == "pair-account" {
+		return runNodePairAccount(args[1:], os.Stdin, os.Stdout, nodes.PairingCodeAccount)
+	}
 	return runProtectedNode(args)
 }
 

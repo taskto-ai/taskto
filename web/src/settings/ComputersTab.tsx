@@ -13,7 +13,7 @@ import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { onSessionChange, sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
-import { Button } from '../ui/Button'
+import { Button, ButtonLink } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
@@ -29,6 +29,7 @@ import { ComputerChecks } from './ComputerChecks'
 import { ComputerFolders } from './ComputerFolders'
 import { ComputerJobs } from './ComputerJobs'
 import { ComputerTerminal } from './ComputerTerminal'
+import { inDesktopApp, pairLink } from './desktopApp'
 import { Alert, CopyButton, FormError, Loading, SettingsTab, useAction } from './parts'
 import { useReauth } from './useReauth'
 import './Computers.css'
@@ -36,7 +37,7 @@ import './Computers.css'
 export { useReauth }
 
 type Open =
-  | { kind: 'pair' }
+  | { kind: 'pair'; here: boolean }
   | { kind: 'review' | 'rename' | 'workspaces' | 'folders' | 'terminal' | 'checks'; node: ComputerNode }
 
 function newer(a: ComputerDoctor | undefined, b: ComputerDoctor | null): ComputerDoctor | null {
@@ -93,7 +94,15 @@ function useSubmit(refresh?: () => void) {
   return { busy: action.busy, error: action.error, submit }
 }
 
-export function ComputersTab({ user, workspaces }: { user: number; workspaces: Workspace[] }) {
+export function ComputersTab({
+  user,
+  workspaces,
+  hasPassword,
+}: {
+  user: number
+  workspaces: Workspace[]
+  hasPassword: boolean
+}) {
   const t = useT()
   const f = useFormat()
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }), [])
@@ -172,10 +181,18 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
     if (removed && mine()) nodes.reload()
   }
 
+  const inApp = inDesktopApp()
   const pairButton = (
-    <Button variant="primary" icon="plus" onClick={() => show({ kind: 'pair' })}>
-      {t('settings.computers.pair')}
-    </Button>
+    <>
+      {inApp && (
+        <Button variant="primary" onClick={() => show({ kind: 'pair', here: true })}>
+          {t('settings.computers.connect.action')}
+        </Button>
+      )}
+      <Button variant={inApp ? 'secondary' : 'primary'} icon="plus" onClick={() => show({ kind: 'pair', here: false })}>
+        {t(inApp ? 'settings.computers.connect.another' : 'settings.computers.pair')}
+      </Button>
+    </>
   )
   return (
     <SettingsTab
@@ -194,7 +211,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
       {!nodes.data && !nodes.error && <Loading />}
       {rows?.length === 0 && (
         <EmptyState title={t('settings.computers.none')} actions={pairButton}>
-          {t('settings.computers.noneHelp')}
+          {t(inApp ? 'settings.computers.connect.noneHelp' : 'settings.computers.noneHelp')}
         </EmptyState>
       )}
       {rows && rows.length > 0 && (
@@ -268,7 +285,12 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
         </Panel>
       )}
       {rows?.some((node) => node.confirmed) && <ComputerJobs user={user} />}
-      {open?.kind === 'pair' && <PairDialog onClose={close} onMade={setPairingUntil} />}
+      {open?.kind === 'pair' &&
+        (hasPassword ? (
+          <PairDialog here={open.here} onClose={close} onMade={setPairingUntil} />
+        ) : (
+          <NoPasswordDialog onClose={close} />
+        ))}
       {open?.kind === 'review' && (
         <ReviewDialog node={open.node} all={workspaces} off={off} refresh={nodes.reload} onClose={close} />
       )}
@@ -399,7 +421,68 @@ function SetupGuide() {
   )
 }
 
-function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: number) => void }) {
+function NoPasswordDialog({ onClose }: { onClose: () => void }) {
+  const t = useT()
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={t('settings.computers.noPasswordTitle')}
+      actions={<Button onClick={onClose}>{t('common.close')}</Button>}
+    >
+      <p className="settings-text">{t('settings.computers.noPassword')}</p>
+    </Dialog>
+  )
+}
+
+function ConnectHere({ made, onClose }: { made: NodePairing; onClose: () => void }) {
+  const t = useT()
+  const f = useFormat()
+  const [asked, setAsked] = useState(false)
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={t('settings.computers.connect.action')}
+      actions={<Button onClick={onClose}>{t('settings.computers.done')}</Button>}
+    >
+      <div className="settings-form">
+        <p className="settings-text">{t('settings.computers.connect.ready', { time: f.time(made.expires_at) })}</p>
+        <div>
+          <ButtonLink
+            plain
+            variant="primary"
+            href={pairLink(window.location.origin, made.code)}
+            onClick={() => setAsked(true)}
+          >
+            {t('settings.computers.connect.open')}
+          </ButtonLink>
+        </div>
+        <p className="settings-text" role="status">
+          {asked && t('settings.computers.connect.asked')}
+        </p>
+        <details>
+          <summary>{t('settings.computers.connect.trouble')}</summary>
+          <p className="settings-muted">{t('settings.computers.connect.byHand', { server: window.location.origin })}</p>
+          <div className="computers-code">
+            <code>{made.code}</code>
+            <CopyButton text={made.code} name={t('settings.computers.codeName')} />
+          </div>
+        </details>
+      </div>
+    </Dialog>
+  )
+}
+
+function PairDialog({
+  here,
+  onClose,
+  onMade,
+}: {
+  here: boolean
+  onClose: () => void
+  onMade: (until: number) => void
+}) {
   const t = useT()
   const f = useFormat()
   const reauth = useReauth()
@@ -418,6 +501,7 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
     return () => clearTimeout(timer)
   }, [made])
 
+  if (made && here) return <ConnectHere made={made} onClose={onClose} />
   if (made) {
     const server = `--server ${window.location.origin} --code ${made.code}`
     const pair = `sudo taskto node pair ${server}`
@@ -443,6 +527,7 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
             <code>{made.code}</code>
             <CopyButton text={made.code} name={t('settings.computers.codeName')} />
           </div>
+          <p className="settings-muted">{t('settings.computers.connect.byHand', { server: window.location.origin })}</p>
           <SetupGuide />
           <p className="settings-muted">{t('settings.computers.installerCommands')}</p>
           <pre className="computers-commands">
@@ -466,8 +551,8 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
   }
   return (
     <FormDialog
-      title={t('settings.computers.pair')}
-      submitLabel={t('settings.computers.makeCode')}
+      title={t(here ? 'settings.computers.connect.action' : 'settings.computers.pair')}
+      submitLabel={t(here ? 'settings.computers.connect.next' : 'settings.computers.makeCode')}
       ready={reauth.ready}
       busy={action.busy}
       error={action.error}
@@ -493,8 +578,8 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
         </details>
       </Notice>
       {expired && <Notice tone="warning">{t('settings.computers.expired')}</Notice>}
-      <SetupGuide />
-      <p className="settings-text">{t('settings.computers.askAgain')}</p>
+      {!here && <SetupGuide />}
+      <p className="settings-text">{t(here ? 'settings.computers.connect.askAgain' : 'settings.computers.askAgain')}</p>
       {reauth.fields}
     </FormDialog>
   )

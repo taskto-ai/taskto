@@ -25,6 +25,7 @@ func TestEveryReplyHoldsOnlyTheFieldsOfItsList(t *testing.T) {
 		want  string
 	}{
 		{Pairing{}, "phrase"},
+		{PairingAccount{}, "state account"},
 		{Doctor{}, "ok checks status"},
 		{Check{}, "code result what note fix"},
 		{Status{}, "state tunnel,omitempty written,omitempty"},
@@ -58,6 +59,9 @@ func same[T Reply](t *testing.T, reply T, want string) {
 
 func TestWhatIsWrittenIsReadBack(t *testing.T) {
 	same(t, Pairing{"one two three"}, `{"phrase":"one two three"}`)
+	same(t, PairingAccount{CodeValid, "a+b@example.com"}, `{"state":"valid","account":"a+b@example.com"}`)
+	same(t, PairingAccount{State: CodeRefused}, `{"state":"refused","account":""}`)
+	same(t, PairingAccount{State: CodeUnsupported}, `{"state":"unsupported","account":""}`)
 	same(t, Doctor{true, []Check{{"program", "ok", "it is yours", "", ""}}, Status{State: "missing"}},
 		`{"ok":true,"checks":[{"code":"program","result":"ok","what":"it is yours","note":"","fix":""}],"status":{"state":"missing"}}`)
 	same(t, Folders{[]Folder{}}, `{"folders":[]}`)
@@ -88,6 +92,9 @@ func TestAnythingElseIsRefused(t *testing.T) {
 	refused[Pairing](t, "", "null", "{}", "one two three", `{"phrase":""}`, `{"phrase":"one"}`, `{"phrase":"one two three","code":"x"}`,
 		`{"phrase":"one two three"} {}`, `{"phrase":"one two three","phrase":"four five six"}`, `{"PHRASE":"one two three"}`,
 		`{"phrase":"<b>one</b> two"}`, "Paired.\n"+`{"phrase":"one two three"}`, `{"phrase":"one two three"}`+strings.Repeat("\n", MaxReply))
+	refused[PairingAccount](t, "{}", `{"account":"a@example.com"}`, `{"state":"valid","account":""}`, `{"state":"refused","account":"a@example.com"}`,
+		`{"state":"used","account":""}`, `{"state":"valid","account":"a@example.com","name":"A"}`, "{\"state\":\"valid\",\"account\":\"a\u202e@example.com\"}",
+		`{"state":"valid","account":"a@example.com (yours)"}`, `{"state":"valid","account":"`+strings.Repeat("a", 321)+`"}`)
 	refused[Doctor](t, `{"ok":true}`, `{"ok":true,"checks":[],"status":{"state":"missing"}}`,
 		`{"ok":true,"checks":[{"code":"a","result":"fine","what":"x","note":"","fix":""}],"status":{"state":"missing"}}`,
 		`{"ok":true,"checks":[{"code":"a","result":"ok","what":"x","note":""}],"status":{"state":"missing"}}`,

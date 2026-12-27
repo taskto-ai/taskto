@@ -28,7 +28,7 @@ func TestNodeRoutesAreAbsentWithoutTheService(t *testing.T) {
 	s := newStack(t)
 	for _, c := range []struct{ method, path string }{
 		{"POST", "/api/me/nodes/pairing"}, {"GET", "/api/me/nodes"}, {"POST", "/api/me/nodes/1/confirm"},
-		{"PUT", "/api/me/nodes/1/workspaces"}, {"DELETE", "/api/me/nodes/1"}, {"POST", "/node/pair"},
+		{"PUT", "/api/me/nodes/1/workspaces"}, {"DELETE", "/api/me/nodes/1"}, {"POST", "/node/pair"}, {"POST", "/node/pair/account"},
 	} {
 		rec := s.request(c.method, c.path, map[string]any{"code": "x"}, sameOrigin(s.alice.cookie))
 		if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed || strings.Contains(rec.Body.String(), "code") {

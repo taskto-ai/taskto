@@ -10751,7 +10751,7 @@ A person's own computers, paired with their account ([paired-computers.md](paire
 **A running server serves these routes only when its operator turns paired computers on**
 (`-paired-computers`, `TASKTO_PAIRED_COMPUTERS`, `paired_computers` in the config file; off by
 default, [install.md](install.md#paired-computers)). With it off none of them exists: the `/api/me/nodes` routes
-answer `404`, `POST /node/pair` and `POST /node/connect` answer `405` and `GET /node/tunnel` answers
+answer `404`, `POST /node/pair`, `POST /node/pair/account` and `POST /node/connect` answer `405` and `GET /node/tunnel` answers
 `200` with the web app's page, all of them from the server's catch-all for what it does not serve
 (no pairing, connection or tunnel happens), and `GET /api/me` says `"computers": false`. With it on, any signed-in member may pair their own computer, if their account
 has a password (an account that signs in only through a provider is refused with `reauth_unavailable`).
@@ -11053,6 +11053,27 @@ before it is counted, even when the header is empty. Every other request is coun
 (per `/64` for IPv6), 10 every 10 minutes; past that, `429`, whatever the body. Every refusal (unknown,
 used or expired code, a disabled or being-deleted owner, a name, OS or version that holds a pairing code (any, in its eight-group shape), a
 name, OS or version past its limit) is the same `404 not_found`.
+
+### `POST /node/pair/account`
+
+Outside `/api`, with no session and no cookie. The computer sends `{"code": "…"}` (no other field, at most
+4 KiB: anything else is `400 invalid_json`) and learns whose code it is, **without using the code up**, so the
+desktop app can name the account before the person accepts a link that any page could have opened:
+
+```json
+{ "account": "ana@example.com" }
+```
+
+`account` is the sign-in address of the account the code was made for, whoever asks: a cookie is not read. It is
+the address and not the name, because a person chooses their own name. Nothing else is said: no name, user
+number, workspace or expiry. Only someone who holds the code gets it, and that person could pair with it.
+
+The reply is `no-store`, and nothing is written or audited. A request with an `Origin` header, even an empty one,
+is refused before it is counted, as in `POST /node/pair`. Every other request is counted per client address (per
+`/64` for IPv6), 10 every 10 minutes, apart from the count of `/node/pair`, so asking never keeps a person from
+pairing; past that, `429`. A code that is unknown, malformed, used or expired, or whose account is disabled or
+being deleted, is the same `404 not_found`. A server from before this route answers `405`. It is a route of its own
+because an older computer refuses a pairing reply with a field it doesn't know.
 
 ### `POST /node/connect`
 
