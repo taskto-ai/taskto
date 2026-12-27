@@ -1480,7 +1480,8 @@ run step 16 again with the new version, which installs its updater.
 **An updater from before the agent could be turned off in Server admin** (`grep -q
 TASKTO_UPDATE_AGENT_OFF /usr/local/sbin/taskto-update` finds nothing) refuses every update while the
 built-in agent is off, or will be after the next restart, and changes nothing: it would take the agent
-for broken. It also puts the old version back when the machine has a terminal worker. Run step 16 again
+for broken. Don't turn the agent off while such an updater is installing an update: it checks before it
+starts, and one turned off after that stops the server. It also puts the old version back when the machine has a terminal worker. Run step 16 again
 with the version the VM runs, which installs its updater.
 
 **The version the VM runs is the updater's, not your inputs file's.** After an automatic

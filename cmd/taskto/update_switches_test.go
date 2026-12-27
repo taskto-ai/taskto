@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,6 +95,31 @@ func TestAnOlderUpdaterChangesNothingWhileTheAgentIsOffOrAboutToBe(t *testing.T)
 	e.release(updNew, "", false, false)
 	if code, _ := e.run(); code != 0 {
 		t.Fatalf("with the agent on: exit %d: %v", code, e.status())
+	}
+}
+
+func TestTheStaticCheckFindsTheServerOnAQuotedPortAndRefusesOneItCannotRead(t *testing.T) {
+	t.Parallel()
+	e := newUpdEnv(t)
+	port := e.server.URL[strings.LastIndex(e.server.URL, ":")+1:]
+	check := func(port string) string {
+		t.Helper()
+		e.write("srv/.env", e.read("srv/.env")+"TASKTO_PORT="+port+"\n")
+		cmd := exec.Command("bash", filepath.Join("..", "..", "deploy", "safety-check.sh"), "--static", e.srv)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "FAKE_DIR=" + e.fake, "DOCKER=" + filepath.Join(e.dir, "bin/docker"),
+			"TASKTO_ROOT=" + e.srv, "TASKTO_UPDATE_STATE=" + e.state}
+		out, _ := cmd.CombinedOutput()
+		return string(out)
+	}
+	if out := check("'" + port + "'"); !strings.Contains(out, "OK") {
+		t.Fatalf("a server with its agent on: %s", out)
+	}
+	e.write("fake/agent-"+updOld, "off")
+	if out := check("'" + port + "'"); !strings.Contains(out, "agent is turned off") {
+		t.Fatalf("a server with its agent off: %s", out)
+	}
+	if out := check("1"); !strings.Contains(out, "can't read from the server") {
+		t.Fatalf("no server there: %s", out)
 	}
 }
 

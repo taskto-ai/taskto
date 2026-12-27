@@ -443,11 +443,7 @@ function ignoredReason(t: Translate, s: ServerSetting, pinnedBy: string[], unenc
 
 function SettingFacts({ setting: s }: { setting: ServerSetting }) {
   const t = useT()
-  const timing = !s.editable
-    ? 'settings.server.facts.host'
-    : s.restart_required
-      ? 'settings.server.facts.restart'
-      : 'settings.server.facts.now'
+  const waits = !s.editable || s.restart_required
   return (
     <>
       {s.default !== undefined && (
@@ -455,7 +451,10 @@ function SettingFacts({ setting: s }: { setting: ServerSetting }) {
           {t('settings.server.facts.default')} <DefaultValue setting={s} />
         </span>
       )}
-      <span className="server-setting-fact">{t(timing)}</span>
+      {!s.editable && <span className="server-setting-fact">{t('settings.server.facts.host')}</span>}
+      <span className="server-setting-fact">
+        {t(waits ? 'settings.server.facts.restart' : 'settings.server.facts.now')}
+      </span>
     </>
   )
 }

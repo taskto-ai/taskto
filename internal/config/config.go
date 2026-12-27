@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -1264,10 +1265,30 @@ func (cfg *Config) ResolveCLIWorkers(defaultMode func() string) error {
 func sameListener(a, b string) bool {
 	hostA, portA, errA := net.SplitHostPort(a)
 	hostB, portB, errB := net.SplitHostPort(b)
-	if errA != nil || errB != nil || portA != portB || portA == "" || portA == "0" {
+	if errA != nil || errB != nil {
 		return false
 	}
-	return hostA == hostB || anyHost(hostA) || anyHost(hostB)
+	numberA, errA := net.DefaultResolver.LookupPort(context.Background(), "tcp", portA)
+	numberB, errB := net.DefaultResolver.LookupPort(context.Background(), "tcp", portB)
+	if errA != nil || errB != nil || numberA != numberB || numberA == 0 {
+		return false
+	}
+	return sameHost(hostA, hostB) || anyHost(hostA) || anyHost(hostB)
+}
+
+func sameHost(a, b string) bool {
+	if strings.EqualFold(a, b) {
+		return true
+	}
+	ipA, ipB := hostIP(a), hostIP(b)
+	return ipA != nil && ipA.Equal(ipB)
+}
+
+func hostIP(host string) net.IP {
+	if strings.EqualFold(host, "localhost") {
+		return net.IPv4(127, 0, 0, 1)
+	}
+	return net.ParseIP(host)
 }
 
 func anyHost(host string) bool {

@@ -62,7 +62,10 @@ func (s *Service) changeable(d Descriptor) bool {
 func (s *Service) usableOnScreen(name, value string) bool {
 	switch name {
 	case "cli_workers":
-		return value == "off" || value == "container"
+		return value == "off" || value == "container" && s.host.CLIWorkerSocket != ""
+	case "terminals":
+		on, err := strconv.ParseBool(value)
+		return err == nil && (!on || s.host.CLIWorkerSocket != "")
 	case "agent":
 		on, err := strconv.ParseBool(value)
 		return err == nil && (!on || s.agentUsable())

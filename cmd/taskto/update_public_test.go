@@ -467,7 +467,7 @@ func TestSafetyCheckReadsThePublicDirectoryFromInstallEnv(t *testing.T) {
 	check := func() string {
 		cmd := exec.Command("bash", filepath.Join("..", "..", "deploy", "safety-check.sh"), "--static", e.srv)
 		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "FAKE_DIR=" + e.fake, "DOCKER=" + filepath.Join(e.dir, "bin/docker"),
-			"TASKTO_ROOT=" + e.srv, "TASKTO_UPDATE_STATE=" + e.state, "TASKTO_UPDATE_INSTALL_ENV=" + e.install}
+			"TASKTO_ROOT=" + e.srv, "TASKTO_UPDATE_STATE=" + e.state, "TASKTO_UPDATE_INSTALL_ENV=" + e.install, "TASKTO_UPDATE_HEALTH=" + e.server.URL + "/healthz"}
 		out, _ := cmd.CombinedOutput()
 		return string(out)
 	}

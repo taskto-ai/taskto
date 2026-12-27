@@ -72,7 +72,8 @@ test('a row says the value, the default and when a change takes effect, and keep
   expect(waits.textContent).toContain('A change needs a restart')
   const fixed = rowOf('Deleted app records retention')
   expect(fixed.textContent).toContain('Fixed where the server is started')
-  expect(fixed.textContent).not.toContain('A change')
+  expect(fixed.textContent).toContain('A change needs a restart')
+  expect(fixed.textContent).not.toContain('applies at once')
   expect(live.querySelector('details')?.open).toBe(false)
   expect(within(live).getByText('Technical details').tagName).toBe('SUMMARY')
 })
@@ -161,5 +162,7 @@ test('the Installation page is a short read-only list, with the explanation unde
       .getByText(/The folder holding the server database/)
       .closest('details'),
   ).not.toBeNull()
-  expect(row.querySelector('.server-setting-meta')?.textContent).toContain('Fixed where the server is started')
+  const facts = row.querySelector('.server-setting-meta')?.textContent
+  expect(facts).toContain('Fixed where the server is started')
+  expect(facts).toContain('A change needs a restart')
 })

@@ -200,3 +200,21 @@ func TestTurningTheWorkersOnIsRefusedWhenTheirProxyWouldTakeTheServersAddress(t 
 		t.Fatalf("saved a choice the server can't start with: %v, %d rows", err, w.rows())
 	}
 }
+
+func TestSavedWorkerSwitchesOfAHostThatLostItsWorkerSocketLeaveTheOtherSettingsAlone(t *testing.T) {
+	w := newWorld(t)
+	cfg := host(t, nil, nil)
+	if err := cfg.ResolveCLIWorkers(func() string { return "off" }); err != nil {
+		t.Fatal(err)
+	}
+	s := w.installed(cfg, nil)
+	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('cli_workers', 'container', '2026-12-05T10:00:00Z'),
+		('terminals', 'true', '2026-12-05T10:00:00Z'), ('record_page_size', '51', '2026-12-05T10:00:00Z')`)
+	next, err := s.Overlay(context.Background())
+	if err != nil || next.CLIWorkers != "off" || next.Terminals || next.RecordPageSize != 51 {
+		t.Fatalf("workers %q, terminals %v, page size %d, %v", next.CLIWorkers, next.Terminals, next.RecordPageSize, err)
+	}
+	if err := s.Update(context.Background(), w.op, []Change{Set("record_page_size", "52")}); err != nil {
+		t.Fatalf("another setting can't be saved: %v", err)
+	}
+}

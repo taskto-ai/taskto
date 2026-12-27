@@ -458,7 +458,7 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 	if err := probe.Set(d.Flag, v); err != nil {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
 	}
-	if !s.usableOnScreen(d.Name, v) && d.Name != "agent" {
+	if !s.usableOnScreen(d.Name, v) && d.Name != "agent" && d.Name != "terminals" {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
 	}
 	if d.Flag == "public-url" {

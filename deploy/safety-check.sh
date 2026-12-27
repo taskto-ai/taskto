@@ -260,8 +260,10 @@ removals_readers_ok() {
 # An updater that doesn't say TASKTO_UPDATE_AGENT_OFF=1 takes an agent that is off for a failed update,
 # after the new version has started, and stops the server. Refused here, where nothing has changed.
 if [ "$mode" = static ] && [ -n "${TASKTO_UPDATE_STATE:-}" ] && [ "${TASKTO_UPDATE_AGENT_OFF:-}" != 1 ]; then
-	port=$({ sed -n 's/^TASKTO_PORT=//p' "$base/.env" 2>/dev/null || true; } | tail -n 1)
+	port=$({ sed -n 's/^TASKTO_PORT=//p' "$base/.env" 2>/dev/null || true; } | tail -n 1 | sed "s/^'//; s/'\$//")
 	health=$(curl -q -fsS --max-time 10 "${TASKTO_UPDATE_HEALTH:-http://127.0.0.1:${port:-8080}/healthz}" 2>/dev/null) || health='{}'
+	jq -e '(.agent | type) == "string"' <<<"$health" >/dev/null 2>&1 ||
+		fail "can't read from the server whether its built-in agent is on, which this host's updater needs: install the new updater first (deploy/INSTALL.md, step 16)"
 	! jq -e '.agent == "off" or .agent_after_restart == "off"' <<<"$health" >/dev/null 2>&1 ||
 		fail "the built-in agent is turned off, which this host's updater would take for a failed update: install the new updater first (deploy/INSTALL.md, step 16)"
 fi
