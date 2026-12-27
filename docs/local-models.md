@@ -57,11 +57,12 @@ real gate and node code, with the server's side reading 512 KiB/s:
 | 8 replies of 1 MiB at once, 64 KiB window per request only | the tunnel ended |
 | 8 replies of 1 MiB at once, 192 KiB window for the connection | all complete |
 
-**The fix** is `MaxReceiveBufferPerConnection` of 192 KiB on the server's side of the tunnel, below
-the queue. It needs no change on the node, so it protects older computers too. Its price is
-throughput: 192 KiB per round trip, about 1.9 MiB/s at 100 ms, for everything on the tunnel. It is a
-change of its own, with this test, before the rest. In the other direction a 16 MiB request to a
-slowly reading handler passed.
+**The fix** is on the server's side and built: at most 192 KiB of replies on the way at once for the
+whole tunnel, below the queue, given back as the bytes arrive
+([paired-computers.md](paired-computers.md#the-link-between-the-gate-and-the-node)). It needs no
+change on the node, so it protects older computers too. Its price is throughput: about 1.9 MiB/s at
+100 ms, for everything on the tunnel. The other direction has the same queue and no such limit; there
+the tunnel ended only in tests that sent at 2.5 Gbit/s or more.
 
 ### Streaming, cancel and backpressure
 
