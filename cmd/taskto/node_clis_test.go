@@ -64,3 +64,43 @@ func TestPairingAnswersAPersonInWordsAndAProgramInJSON(t *testing.T) {
 		t.Fatalf("a code in the arguments: %q %d %v", out, calls, err)
 	}
 }
+
+func TestTheAccountOfACodeIsAskedWithTheCodeOnStdinOnly(t *testing.T) {
+	const server, code = "https://a.example", "SECRETCODE"
+	found := nodereport.PairingAccount{State: nodereport.CodeValid, Account: "a@example.com"}
+	run := func(stdin string, args ...string) (string, int, error) {
+		var out bytes.Buffer
+		calls := 0
+		err := runNodePairAccount(args, strings.NewReader(stdin), &out, func(to, got string) (nodereport.PairingAccount, error) {
+			calls++
+			if to != server || got != code {
+				t.Errorf("asked %q about %q", to, got)
+			}
+			return found, nil
+		})
+		return out.String(), calls, err
+	}
+	if out, _, err := run(code+"\n", "--server", server, "--json"); err != nil || out != `{"state":"valid","account":"a@example.com"}`+"\n" {
+		t.Fatalf("%q %v", out, err)
+	}
+	if out, _, err := run(code, "--server", server); err != nil || out != "Pairing code: This code connects the computer to the account a@example.com. It was not used.\n" {
+		t.Fatalf("%q %v", out, err)
+	}
+	for _, args := range [][]string{nil, {"--server", server, "--code", code}, {"--server", server, code}} {
+		if out, calls, err := run(code, args...); err == nil || calls != 0 || out != "" || strings.Contains(err.Error(), code) {
+			t.Errorf("%q: %q %d %v", args, out, calls, err)
+		}
+	}
+	if _, calls, err := run("\n", "--server", server, "--json"); err == nil || calls != 0 {
+		t.Fatalf("no code: %d %v", calls, err)
+	}
+	for _, state := range []string{nodereport.CodeRefused, nodereport.CodeUnsupported} {
+		found = nodereport.PairingAccount{State: state}
+		if out, _, err := run(code, "--server", server, "--json"); err != nil || out != `{"state":"`+state+`","account":""}`+"\n" {
+			t.Errorf("%s: %q %v", state, out, err)
+		}
+		if _, _, err := run(code, "--server", server); err == nil {
+			t.Errorf("%s was no error for a person", state)
+		}
+	}
+}

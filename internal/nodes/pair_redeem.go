@@ -65,31 +65,13 @@ func redeemPairingAs(ctx context.Context, req pairRequest, secure, loopback *htt
 	if err := req.validate(); err != nil {
 		return pairedNode{}, err
 	}
-	target, err := url.Parse(req.Server)
-	if err != nil {
-		return pairedNode{}, errPairRequest
-	}
-	client := secure
-	if target.Scheme == "http" {
-		client = loopback
-	}
 	fields := map[string]any{"code": req.Code, "name": req.Name, "os": runtime.GOOS, "arch": runtime.GOARCH, "version": GateVersion, "protocol": pairProtocol}
 	if install != "" {
 		fields["install"] = install
 	}
-	body, err := json.Marshal(fields)
+	resp, err := postPairing(ctx, req.Server, "/node/pair", fields, secure, loopback)
 	if err != nil {
 		return pairedNode{}, err
-	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(req.Server, "/")+"/node/pair", bytes.NewReader(body))
-	if err != nil {
-		return pairedNode{}, err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "application/json")
-	resp, err := client.Do(httpReq)
-	if err != nil {
-		return pairedNode{}, errors.New("the server could not be reached")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
@@ -101,12 +83,38 @@ func redeemPairingAs(ctx context.Context, req pairRequest, secure, loopback *htt
 	return decodePairReply(resp.Body)
 }
 
+func postPairing(ctx context.Context, server, path string, fields map[string]any, secure, loopback *http.Client) (*http.Response, error) {
+	target, err := url.Parse(server)
+	if err != nil {
+		return nil, errPairRequest
+	}
+	client := secure
+	if target.Scheme == "http" {
+		client = loopback
+	}
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(server, "/")+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, errors.New("the server could not be reached")
+	}
+	return resp, nil
+}
+
 func decodePairReply(r io.Reader) (pairedNode, error) {
 	data, err := io.ReadAll(io.LimitReader(r, pairReplyLimit+1))
 	if err != nil || len(data) > pairReplyLimit {
 		return pairedNode{}, errPairReply
 	}
-	fields, ok := readPairReplyFields(data)
+	fields, ok := readPairReplyFields(data, 5)
 	if !ok {
 		return pairedNode{}, errPairReply
 	}
@@ -122,7 +130,7 @@ func decodePairReply(r io.Reader) (pairedNode, error) {
 	return pairedNode{credential: credential, phrase: phrase, account: account}, nil
 }
 
-func readPairReplyFields(data []byte) (map[string]json.RawMessage, bool) {
+func readPairReplyFields(data []byte, count int) (map[string]json.RawMessage, bool) {
 	d := json.NewDecoder(bytes.NewReader(data))
 	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
 		return nil, false
@@ -149,7 +157,7 @@ func readPairReplyFields(data []byte) (map[string]json.RawMessage, bool) {
 	if _, err := d.Token(); err != io.EOF {
 		return nil, false
 	}
-	return fields, len(fields) == 5
+	return fields, len(fields) == count
 }
 
 func validPairCredential(credential string) bool {

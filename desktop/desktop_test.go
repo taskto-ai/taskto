@@ -136,6 +136,10 @@ func TestPairLinks(t *testing.T) {
 	if err != nil || link.Server != "https://taskto.example.com" || link.Code != testCode {
 		t.Fatalf("%+v %v", link, err)
 	}
+	link, err = parsePairLink("taskto://pair?server=http%3A%2F%2Flocalhost%3A3000&code=" + testCode)
+	if err != nil || link.Server != "http://localhost:3000" || link.Code != testCode {
+		t.Fatalf("the link Settings makes: %+v %v", link, err)
+	}
 	for _, bad := range []string{
 		"", "https://pair?server=https://a.example&code=" + testCode,
 		"taskto://other?server=https://a.example&code=" + testCode,

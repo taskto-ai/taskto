@@ -99,7 +99,6 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	accounts.OnAccountEnded(s.EndUser)
 	accounts.OnMembershipRemoved(s.Recheck)
 	accounts.OnNodesEnded(s.EndNodes)
-	limit := ratelimit.New(10, 10*time.Minute, time.Now)
 	manage := func(f http.HandlerFunc) http.Handler {
 		return auth.CSRF(refuseBearer(accounts.RequireUser(f)))
 	}
@@ -344,16 +343,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	mux.HandleFunc("POST /node/pair", func(w http.ResponseWriter, r *http.Request) {
-		if len(r.Header.Values("Origin")) > 0 {
-			nodeFail(w, ErrRefused)
-			return
-		}
-		addr, key := clientAddr(r)
-		if ok, _ := limit.Take(key); !ok {
-			apierr.Write(w, http.StatusTooManyRequests, apierr.CodeBadRequest, "pairing refused")
-			return
-		}
+	mux.HandleFunc("POST /node/pair", fromComputers(func(w http.ResponseWriter, r *http.Request, addr string) {
 		var req struct {
 			Code     string `json:"code"`
 			Name     string `json:"name"`
@@ -372,7 +362,8 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 			return
 		}
 		nodeJSON(w, http.StatusCreated, PairedNode{NodeID: n.ID, UserID: n.User, Identity: n.Identity, Credential: n.Credential, Phrase: n.Phrase})
-	})
+	}))
+	mux.HandleFunc("POST /node/pair/account", fromComputers(s.pairingAccount))
 	s.tunnelRoutes(mux)
 	s.toolsRoute(mux)
 }

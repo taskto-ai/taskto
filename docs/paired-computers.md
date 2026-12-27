@@ -413,6 +413,7 @@ route under `/api` reads it.
 | `POST /api/me/nodes/{node}/confirm`, `PUT /api/me/nodes/{node}/workspaces`, `PATCH /api/me/nodes/{node}` | the person's session | confirm, choose workspaces (each must be one they are a member of; adding one asks for the password again), rename, options |
 | `GET /api/me/nodes/{node}/activity` | the person's session | whether the computer is paused or refuses new work, what it runs and whether the desktop app runs it ([api.md](api.md#get-apimenodesnodeactivity)) |
 | `DELETE /api/me/nodes/{node}` | the person's session | reject a pending node or remove one: ends the tunnel |
+| `POST /node/pair/account` | who holds the code | say whose code it is, without using it ([api.md](api.md#post-nodepairaccount)) |
 | `POST /node/pair`, `POST /node/connect`, `GET /node/tunnel`, `POST /node/mcp`, `POST /node/mcp/approvals/{id}` | the node's credential, sent by the gate | pair; register a tunnel and reserve its connection (the one state change); join the connection that registration reserved (the upgrade, a `GET` that changes nothing the server keeps); the CLIs' tool calls; ask the state of an approval |
 
 The management routes are `/api/me/…`, for the signed-in person only, like `/api/me/cli-accounts`
@@ -2937,11 +2938,13 @@ An installation made before this check has no `accounts.json` and is refused unt
 The desktop app asks the node with these commands, the same on Linux, macOS and Windows. Each prints one
 line of JSON in place of its text, which is unchanged without the flag. The shapes are in
 `internal/nodereport`, which writes and reads them: a reader refuses a missing, unknown, repeated or `null`
-field, and a word outside its list. No answer holds a credential, a pairing code or an account's name.
+field, and a word outside its list. No answer holds a credential or a pairing code, and only `pair-account`'s
+holds the address of an account.
 
 | Command | Answer |
 |---|---|
 | `taskto node pair --server <url> --json` | `{"phrase":"…"}`; the pairing code comes on standard input only, and `--code` is refused beside `--json` |
+| `taskto node pair-account --server <url> --json` | `{"state":"valid","account":"ana@example.com"}`: whose pairing code it is. The code comes on standard input only (there is no `--code`), and is not used up. `state` is `valid`, `refused` (the server refuses the code) or `unsupported` (the server can't say: an older one, or one that offers no pairing), and `account` is empty for the last two. No connection, too many questions or an answer outside the shape is an error. It reads and writes nothing on the computer |
 | `taskto node doctor --json` as the person | `{"ok":true,"checks":[{"code":"…","result":"ok","what":"…","note":"…","fix":"…"}],"status":{"state":"current","tunnel":"connected","written":"…"}}`; `fix` is empty unless the check failed, the codes differ by system, and a failed check also ends the command with an error |
 | `taskto node folder list --json` | `{"folders":[{"id":"…","mode":"read-only","label":"…","path":"…"}]}`, `mode` being `read-only` or `read-write` |
 | `taskto node terminal status --json` | `{"on":true,"shell":"pwsh"}`; `shell` is empty except on Windows |

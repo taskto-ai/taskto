@@ -364,7 +364,9 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
         />
       )
     case 'computers':
-      return <ComputersTab key={me.user.id} user={me.user.id} workspaces={me.workspaces} />
+      return (
+        <ComputersTab key={me.user.id} user={me.user.id} workspaces={me.workspaces} hasPassword={me.has_password} />
+      )
     case 'install':
       return <InstallPanel />
     case 'about':
