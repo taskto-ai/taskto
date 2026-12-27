@@ -11,6 +11,7 @@ package main
 extern int tasktoStays(char *uri);
 extern int tasktoReplacesPage(char *uri);
 extern int tasktoOutside(char *uri);
+extern void tasktoControl(void);
 
 static GtkWidget *taskto_window;
 
@@ -85,7 +86,20 @@ static void taskto_gone(GtkWidget *window, gpointer data) {
 	gtk_main_quit();
 }
 
-static int taskto_host(const char *server, const char *title, const char *data, const char *cache, const char *cookies) {
+static void taskto_control(GtkButton *button, gpointer data) { tasktoControl(); }
+
+static void taskto_frame(const char *title, const char *control) {
+	GtkWidget *bar = gtk_header_bar_new();
+	GtkWidget *button = gtk_button_new_with_label(control);
+	gtk_header_bar_set_title(GTK_HEADER_BAR(bar), title);
+	gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(bar), TRUE);
+	gtk_widget_set_focus_on_click(button, FALSE);
+	g_signal_connect(button, "clicked", G_CALLBACK(taskto_control), NULL);
+	gtk_header_bar_pack_end(GTK_HEADER_BAR(bar), button);
+	gtk_window_set_titlebar(GTK_WINDOW(taskto_window), bar);
+}
+
+static int taskto_host(const char *server, const char *title, const char *data, const char *cache, const char *cookies, const char *control) {
 	if (!gtk_init_check(NULL, NULL)) return 0;
 	WebKitWebsiteDataManager *store = webkit_website_data_manager_new("base-data-directory", data, "base-cache-directory", cache, NULL);
 	WebKitWebContext *context = webkit_web_context_new_with_website_data_manager(store);
@@ -99,10 +113,12 @@ static int taskto_host(const char *server, const char *title, const char *data, 
 	taskto_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_window_set_title(GTK_WINDOW(taskto_window), title);
 	gtk_window_set_default_size(GTK_WINDOW(taskto_window), 1280, 860);
+	taskto_frame(title, control);
 	gtk_container_add(GTK_CONTAINER(taskto_window), GTK_WIDGET(view));
 	g_signal_connect(taskto_window, "destroy", G_CALLBACK(taskto_gone), NULL);
 	webkit_web_view_load_uri(view, server);
 	gtk_widget_show_all(taskto_window);
+	gtk_widget_grab_focus(GTK_WIDGET(view));
 	gtk_main();
 	return 1;
 }
@@ -115,7 +131,13 @@ import (
 	"unsafe"
 )
 
-var shown windowPolicy
+var (
+	shown windowPolicy
+	frame frameControl
+)
+
+//export tasktoControl
+func tasktoControl() { frame.press() }
 
 //export tasktoStays
 func tasktoStays(uri *C.char) C.int { return cBool(shown.stays(C.GoString(uri))) }
@@ -137,18 +159,18 @@ func raiseWindow() { C.taskto_post(1) }
 
 func closeWindow() { C.taskto_post(0) }
 
-func hostWindow(policy windowPolicy, dir string) error {
+func hostWindow(policy windowPolicy, dir string, control frameControl) error {
 	if err := sandboxStarts(); err != nil {
 		return err
 	}
-	shown = policy
-	given := []string{policy.server, policy.title(), filepath.Join(dir, "data"), filepath.Join(dir, "cache"), filepath.Join(dir, "cookies.sqlite")}
+	shown, frame = policy, control
+	given := []string{policy.server, policy.title(), filepath.Join(dir, "data"), filepath.Join(dir, "cache"), filepath.Join(dir, "cookies.sqlite"), control.label}
 	text := make([]*C.char, len(given))
 	for i, s := range given {
 		text[i] = C.CString(s)
 		defer C.free(unsafe.Pointer(text[i]))
 	}
-	if C.taskto_host(text[0], text[1], text[2], text[3], text[4]) == 0 {
+	if C.taskto_host(text[0], text[1], text[2], text[3], text[4], text[5]) == 0 {
 		return errors.New("there is no display to open the taskto window on")
 	}
 	return nil

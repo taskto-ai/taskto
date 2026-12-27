@@ -20,6 +20,8 @@ const (
 type tasktoWindow struct {
 	program string
 	output  io.Writer
+	words   windowWords
+	gone    func(failed bool)
 
 	mu     sync.Mutex
 	server string
@@ -42,12 +44,26 @@ func (w *tasktoWindow) open(server string) error {
 		}
 	}
 	w.end()
-	started, err := startChild(w.output, w.output, w.program, "-window", server)
+	started, err := startChild(&wordListener{words: w.words}, w.output, w.program, "-window", server)
 	if err != nil {
 		return err
 	}
 	w.child, w.server = started, server
+	go w.follow(started)
 	return nil
+}
+
+func (w *tasktoWindow) follow(started *child) {
+	<-started.done
+	w.mu.Lock()
+	byItself := w.child == started
+	if byItself {
+		w.child = nil
+	}
+	w.mu.Unlock()
+	if byItself && w.gone != nil {
+		w.gone(started.err != nil)
+	}
 }
 
 func (w *tasktoWindow) isOpen() bool {
@@ -114,6 +130,10 @@ func runWindow(address, data string, orders io.Reader) error {
 	if err != nil {
 		return err
 	}
+	app, err := takeOutput()
+	if err != nil {
+		return err
+	}
 	dir := filepath.Join(data, "window")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -122,7 +142,7 @@ func runWindow(address, data string, orders io.Reader) error {
 		time.AfterFunc(windowStopWait, func() { os.Exit(0) })
 		closeWindow()
 	})
-	return hostWindow(windowPolicy{server}, dir)
+	return hostWindow(windowPolicy{server}, dir, frameControl{systemWords().say("this_computer"), sayTo(app, wordThisComputer)})
 }
 
 func followOrders(orders io.Reader, show, end func()) {

@@ -16,6 +16,8 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 
 ## The design in short
 
+- **taskto comes first.** Starting the app, starting it again and pressing its tray icon show the server's web app: chat,
+  boards, files. This computer, the local panel, is one press away and never in front by itself, except for what needs an answer.
 - **The app is the local client.** It carries the node of today and runs `taskto node serve` as its own
   child process: the node works in the background while the app runs, and ends when the app quits or
   crashes. Only a [background job](paired-computers-user-mode.md#background-jobs-on-the-node) goes on
@@ -36,10 +38,25 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 
 | Part | What it holds |
 |---|---|
+| taskto window | the web app of the server the person chose; **This computer** is a button in its frame |
 | Tray icon | connected, working, paused, offline, needs attention; open taskto, open This computer, pause, quit |
-| taskto window | the web app of the server the person chose |
 | This computer | connection, running work, folders, CLI sign-ins, browser, terminal switch, MCP servers, local services, checks, logs, updates |
 
+- **What a start shows** (*built*):
+
+| Start | What opens |
+|---|---|
+| with a saved server, or a second start | the taskto window; This computer stays hidden |
+| with no server yet | one page that asks for the server's address, and then opens the taskto window, where the person signs in |
+| by a pairing link, also while the app runs | This computer, with the question |
+| after an update | what was open before it |
+| hidden | nothing; with `-open`, the taskto window |
+
+- The first page takes an address without `https://` too. It has **Quit** and a way to This computer, and nothing else.
+- **A client that is refused at launch** doesn't put This computer in front of taskto: the tray says why. With no taskto window it does open, as when the
+  person starts the client from the tray.
+- **The tray icon** opens taskto when it is pressed on Windows and Linux, and its menu with the other button. On macOS a press opens the
+  menu, as in other apps, and the app's icon in the Dock opens taskto.
 - **Quit** ends the node and takes the computer offline. Turns, sign-ins, terminals and the agent's browsers
   end with it. A background job doesn't: it has a supervisor of its own and runs until it ends, reaches its
   time limit or is stopped. A stop asked in taskto while the computer is offline waits until it is back, so a
@@ -56,14 +73,15 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 - **Stop client**, and **Stop** in This computer, do the same to running work as Quit. Both ask
   first in the same words, with Cancel as the default, and don't ask when nothing runs. Only one question of the
   tray, Quit's, Stop client's or that of [Restart to update](#updates), is open at a time. A restart from the panel, after a changed setting, asks only about work that ends, and a yes ends the turns for good too.
-- **Closing This computer** hides it: the tray icon says that the app still runs, and starting the app
-  again shows it. **Closing the taskto window** ends that window's process; the client goes on, and
-  opening it again keeps the sign-in.
+- **Closing This computer** hides it: the tray icon says that the app still runs. **Closing the taskto window** ends
+  that window's process; the client goes on, and opening it again keeps the sign-in. A taskto window that
+  ends with an error brings This computer up.
 - **Pause** refuses new work and lets running work finish ([below](#pause-and-running-work)). It lasts
   until the person resumes, also across restarts.
-- **On a Linux desktop with no tray**, the window holds everything the tray does, and closing it is the same as
-  Quit. The toolkit doesn't say whether there is a tray, so the app asks the desktop's tray service whether it
-  shows icons, and the bus whether this app's own icon is on it. If the tray goes away while the window is hidden, the window comes back within about 10 seconds.
+- **On a Linux desktop with no tray**, This computer holds everything the tray does. While the taskto window is open, the button in its
+  frame leads there, and closing This computer goes back to taskto. Closing the taskto window with This computer hidden brings This computer up, and closing the last
+  of the two is the same as Quit. The toolkit doesn't say whether there is a tray, so the app asks the desktop's tray service whether it
+  shows icons, and the bus whether this app's own icon is on it. If the tray goes away while both windows are closed, This computer comes back within about 10 seconds.
 - With `-paired-computers` off on the server, or before pairing, the taskto window still works. The panel says that
   such a server offers no pairing ([how it knows](#pairing)).
 
@@ -134,7 +152,9 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 
 - The process has **no toolkit, no bridge, no bundled page and no message handler**: it is the
   system's webview in a plain window (WebKitGTK, WKWebView, WebView2). There is nothing local to
-  reach, whatever the page does. It takes two orders from the app, *show* and *end*, and answers none.
+  reach, whatever the page does. It takes two orders from the app, *show* and *end*.
+- **What it may tell the app is a closed list of words**, one on a line of its standard output, compared whole
+  ([below](#the-windows-words)). A native control in the window's frame says them, never the page.
 - **One server for its whole life**, given when it starts. Another server is another process.
 - It shows that origin only: pages, frames, redirects and new windows elsewhere are refused, and a link
   the person clicks opens in the system browser. If the rule can't be set, the window doesn't open, and
@@ -155,6 +175,23 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
   sends the request of a refused page before it refuses it.
 - **Permissions:** the microphone is asked for, the camera and location are refused. Notifications are
   asked for on Linux and Windows. Downloads are saved where the person or the system's webview says.
+
+#### The window's words
+
+*Built.*
+
+| Word | Said by | What the app does |
+|---|---|---|
+| `this_computer` | the button in the window's frame: in the header bar on Linux, in the title bar and the app's menu on macOS, in the menu bar on Windows | shows This computer |
+
+- **The page can't say one.** It has no message handler, no script reaches the frame, and an address is never a word: `taskto://` is refused like any other
+  address elsewhere. The page's own processes don't get the channel either: before the webview starts, the window's process keeps
+  the pipe to itself, closed to what it starts, and points its standard output at the log.
+- **The app takes nothing else.** A line that isn't exactly a word of the list, with a space, an argument or too many bytes, is dropped.
+- **To add a word:** a constant in `desktop/window_words.go`, what the app does in the `windowWords` table where `desktop/main.go` makes the window, and a native
+  source that calls `sayTo`. A word that carries a value needs a check of its own in `wordListener`, as strict as `parsePairLink` is for a link.
+- **To add an order** in the other direction: a line that `tasktoWindow` writes and `followOrders` in `desktop/window.go` knows. The window checks
+  an address in it against its own server again.
 
 The local panel's process keeps a gate as a second guard: the bundled pages and the toolkit's runtime
 answer only the panel's window id, which the toolkit sets and a page can't.
@@ -300,6 +337,8 @@ at once.
 
 ## Pairing
 
+The typed code is for a server or a computer where the link doesn't work. The panel keeps it aside, under **Pair with a code**.
+
 1. In the taskto window or a browser, the person presses **Connect this computer** and gives their
    password, as today.
 2. The page opens `taskto://pair` with the server's address and the one-time code.
@@ -325,7 +364,7 @@ run at once, since the second finds `serve.lock` taken, so before each start the
 state comes with `active`, whether the service really runs. A service that is installed and not known to
 run, as after a move that was cut off right after the stop, is shown as such, with a **Finish moving to
 this app** button. Every start asks first: at launch, from the tray, after pairing and after a move. One that is
-refused at launch or from the tray opens the panel. The panel shows one problem, the first of these: why the last
+refused from the tray opens the panel, and so does one at launch when the taskto window isn't open. The panel shows one problem, the first of these: why the last
 start was refused or failed, while no client of the app runs; what the client said when it ended with an error;
 that the server's address could not be saved. A problem that the notice about the service already explains is not
 shown a second time; it is when the service's state can't be read. While no client of its own runs, the app
@@ -606,6 +645,10 @@ frozen, Quit with the server gone until later, and Quit with a background job be
 about 2 seconds, the turn was stopped and did not run again after the next start, and the job went on. After the
 app was killed, and after a `SIGTERM` as at a logout, the turn ran again. On Windows and macOS only the tests ran.
 
+**taskto first** was tried on Linux only, in containers with a virtual X11 display and a stand-in page as the server: the first page, a start with a saved server and its kept
+cookie, the button in the frame, a second start, a pairing link while the app ran and as its first start, a killed window, and each window closed, with a
+tray and without one. The page tried to say the word by every handler, the console, an address and made-up clicks. Pressing the button on macOS, and Wayland, were not tried.
+
 **The panel** was tried in the app's own window on Linux, on a headless display, in English and Brazilian
 Portuguese, light and dark, with a stand-in for the client, the service and the pairing, and the real `taskto node`
 for the rest: a pairing link and a second one that replaces it, pausing, a shared folder, the checks, a start refused beside
@@ -687,10 +730,14 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A webview that fails is explained and ends the window | `TestAWebviewThatFailsIsExplainedAndEndsTheWindow` (Windows) |
 | A node the app started has no updater of its own | `TestANodeTheAppStartedNeverUpdatesItself`, `TestOnlyTheFirstWordSaysTheAppStartedTheNode` |
 | The window is its own process, one per server | `TestTheTasktoWindowIsAProcessOfItsOwn` |
+| A start with a saved server shows taskto and keeps This computer hidden; with none it asks for the address only | `TestTheAppStartsWithTasktoAndKeepsThisComputerHidden`, `TestTheFirstAddressIsSavedThenOpenedAndThePageGoes`; `web/src/desktopPanel/PanelApp.test.tsx`, "with no server…"; on Windows `desktop/packaging/check/windows-open.ps1` |
+| The app takes only the closed words from the window | `TestOnlyTheClosedWordsReachTheApp` |
+| The page and its processes can't say a word | `TestOnlyTheFramesControlCanSpeakToTheApp`; a page that tries, in `.github/scripts/windowcheck`, on each system in CI |
+| A window that went by itself is noticed, one the app closed is not | `TestTheAppHearsOfAWindowThatWentByItselfOnly` |
 | On Windows **Open taskto.ai** shows a painted window, a second press brings it to the front, and the node has no console | `desktop/packaging/check/windows-open.ps1`, on the installed package; `TestAChildHasNoConsoleAndItsWindowIsNotHidden` (Windows) |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
 | The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |
-| The app starts no client beside a service, and a refused start opens the panel | `TestTheAppStartsNoClientBesideAService`, `TestLaunchAndTheTrayStartOnlyThroughThePanel`, `TestARefusedStartOpensThePanel` |
+| The app starts no client beside a service, and a refused start opens the panel | `TestTheAppStartsNoClientBesideAService`, `TestLaunchAndTheTrayStartOnlyThroughThePanel`, `TestARefusedStartOpensThePanel`, `TestARefusedLaunchStaysBehindTaskto` |
 | The panel shows one problem, and it follows the service | `TestARefusedStartIsShownBeforeAnOlderFault`, `TestTheProblemFollowsTheServiceItNames`, `TestPairingBesideAServiceShowsThePhraseAndStartsNoClient` |
 | A computer that waits to be accepted needs attention, and never reads as offline between tries | `TestAPendingComputerIsToldItWaitsAndAnUnknownCredentialNothing`, `TestAComputerThatWaitsToBeAcceptedNeverReadsAsOffline`, `TestTheTrayShowsOneOfFiveStates`, `web/src/desktopPanel/PanelApp.test.tsx`, "a computer that waits to be accepted…" |
 | A server without pairing is said to be one, and nothing else is | `TestOnlyATasktoServerWithoutPairingIsSaidToOfferNone`, `TestTheServerBinaryDoesNotMountThePairingRoutes`, `web/src/desktopPanel/PanelApp.test.tsx`, "a server without pairing…" |
@@ -707,7 +754,7 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The Mac's menu and its shortcut ask too | `TestTheAppMenusQuitIsNotTheSystemsOwn`, `TestTheMacMenusQuitIsNotTheSystemsOwn` (macOS) |
 | Enter never ends the work on Windows | `TestEnterKeepsTheWorkAndOnlyYesEndsIt` (Windows) |
 | The system's own quit never waits for the question | `TestAQuitFromTheSystemNeverWaitsForTheQuestion`; a signal with the question open is checked by hand |
-| With no tray, the app can still be reached and quit | `TestATrayCountsOnlyWhereADesktopShowsIt`, `TestClosingThisComputerNeverLeavesAnAppNobodyCanReach`, `TestAWindowIsShownAgainOnceTheTrayIsGone`, `TestThePanelCanQuitAndKnowsOfTheTray` |
+| With no tray, the app can still be reached and quit | `TestATrayCountsOnlyWhereADesktopShowsIt`, `TestClosingThisComputerNeverLeavesAnAppNobodyCanReach`, `TestAWindowIsShownAgainOnceTheTrayIsGone`, `TestWithNoTrayOneWindowIsAlwaysInReach`, `TestThePanelCanQuitAndKnowsOfTheTray` |
 | The tray and the dialogs speak both languages | `TestBothLanguagesHaveEveryWord`, `TestTheSystemsLanguageIsChosen` |
 | Stopping the client never waits for the app's own menu | `TestAStopNeverWaitsForTheOneItTells` |
 | The client ends with the app | `TestTheNodeEndsWithTheAppThatStartedIt`, `TestAnAppThatIsAlreadyGoneEndsTheNodeAtOnce` |

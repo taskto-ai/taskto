@@ -1,5 +1,6 @@
-# Opens the taskto window as a person does, with "Open taskto.ai" in the installed app's panel and in its
-# tray menu, and looks at the screen: the window must be visible, its page painted, and a second press must
+# Starts the installed app as a person does, which must show the taskto window and keep This computer hidden,
+# opens This computer from the window's frame, and then the taskto window with "Open taskto.ai" in the panel, in
+# the tray menu and by starting the app again. It looks at the screen: the window must be visible, its page painted, and a second press must
 # bring it back in front of the panel. The app starts its window itself here, so what it hands that process
 # is checked too, which "windowcheck", that starts the window's process on its own, can't see.
 #
@@ -118,6 +119,7 @@ public static class Desk {
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr menu);
+  [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr window);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)]
   public static extern int GetMenuStringW(IntPtr menu, uint item, StringBuilder text, int size, uint how);
   [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr window, IntPtr menu, uint item, out Rect rect);
@@ -216,6 +218,18 @@ function Find-MenuItem($name) {
     if ("$text" -eq $name -and [Desk]::GetMenuItemRect($none, $menu, $i, [ref]$box)) { return $box }
   }
 }
+function Open-FromFrame($window) {
+  $menu = [Desk]::GetMenu($window)
+  Assert ($menu -ne $none) 'the window has no control in its frame'
+  $box = [Desk+Rect]::new()
+  Assert ([Desk]::GetMenuItemRect($window, $menu, 0, [ref]$box)) 'the control in the frame has no place'
+  $x, $y = [int](($box.Left + $box.Right) / 2), [int](($box.Top + $box.Bottom) / 2)
+  for ($end = (Get-Date).AddSeconds(20); [Desk]::At($x, $y) -ne $window; Start-Sleep -Milliseconds 300) {
+    if ((Get-Date) -gt $end) { throw "$([Desk]::Name([Desk]::At($x, $y))) covers the control in the frame" }
+    [Desk]::Raise($window)
+  }
+  [Desk]::Click($x, $y)
+}
 function Test-Painted($x, $y) {
   $picture = [Drawing.Bitmap]::new(40, 40)
   $screen = [Drawing.Graphics]::FromImage($picture)
@@ -257,9 +271,16 @@ try {
   $app = Start-Process $Program -PassThru
   $null = $app.Handle
 
+  Assert-Opened 'the start'
+  Assert (-not (Find-Shown $app.Id 'Open taskto.ai')) 'the start showed This computer too'
+  Open-FromFrame (Get-TasktoWindow)
   $button = Wait-For 60 'the panel shows no Open taskto.ai' { Find-Shown $app.Id 'Open taskto.ai' }
+  $app.Refresh()
   $panel = $app.MainWindowHandle
   Assert ($panel -ne $none) 'the panel has no window'
+  Write-Output 'the control in the frame of the window: This computer is shown'
+  $null = [Desk]::PostMessageW((Get-TasktoWindow), $closeWindow, $none, $none)
+  $null = Wait-For 20 'the window did not close' { -not (Get-TasktoWindow) }
   $null = [Desk]::MoveWindow($panel, 0, 0, 760, 700, $true)
   Start-Sleep 1
   $pressPanel = { Click-On $button }
@@ -280,6 +301,12 @@ try {
   & $pressTray
   Assert-Opened 'the tray'
   Assert-Front 'the tray' (Get-TasktoWindow) $pressTray
+
+  $null = [Desk]::PostMessageW((Get-TasktoWindow), $closeWindow, $none, $none)
+  $null = Wait-For 20 'the window did not close' { -not (Get-TasktoWindow) }
+  $second = Start-Process $Program -PassThru
+  Assert-Opened 'a second start'
+  Assert ($second.WaitForExit(20000)) 'the second start did not hand over to the app that runs'
 } catch {
   if ($app) { Show-Seen $app.Id }
   throw

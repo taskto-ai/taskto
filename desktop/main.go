@@ -19,7 +19,7 @@ import (
 
 func main() {
 	program := flag.String("taskto", besideThisProgram(), "the taskto program to run as this computer's client")
-	open := flag.Bool("open", false, "open the taskto window at start")
+	open := flag.Bool("open", false, "open the taskto window also at a start that would stay hidden")
 	window := flag.String("window", "", "only show this server's window, until standard input closes (the app starts this itself)")
 	apply := flag.Bool("apply-update", false, "finish the update the app has prepared (the app starts this itself)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -111,11 +111,17 @@ func run(program, data string, open bool, args []string) error {
 	if err != nil {
 		return err
 	}
-	d := &desktop{gate: &panelGate{}, taskto: &tasktoWindow{program: self, output: os.Stderr}, tray: newTray(systemWords()), trial: onTrial}
+	d := &desktop{gate: &panelGate{}, tray: newTray(systemWords()), trial: onTrial}
 	d.client = newLocalClient(program, d.clientChanged)
+	d.taskto = &tasktoWindow{program: self, output: os.Stderr, words: windowWords{wordThisComputer: d.showPanel}, gone: d.tasktoGone}
 	d.endings(d.askTo)
-	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks), pairingOff: pairingIsOff}
-	hidden := d.prepareUpdates(data, at, outcome)
+	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, hide: d.hidePanel, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks), pairingOff: pairingIsOff}
+	hidden, server := d.prepareUpdates(data, at, outcome), d.panel.Overview().Server
+	first := atStart(hidden, d.trial, open, server, linkIn(args) != nil)
+	title := d.tray.words.say("this_computer")
+	if server == "" {
+		title = "taskto"
+	}
 	following, stopFollowing := context.WithCancel(context.Background())
 	defer stopFollowing()
 	d.app = application.New(application.Options{
@@ -136,23 +142,22 @@ func run(program, data string, open bool, args []string) error {
 			d.shutdown()
 		},
 	})
-	d.local = d.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "panel", Title: d.tray.words.say("this_computer"), Width: 760, Height: 720, URL: "/", Hidden: hidden})
+	d.local = d.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "panel", Title: title, Width: 760, Height: 720, URL: "/", Hidden: !first.panel})
 	d.gate.allow(d.local.ID())
 	d.onClose()
 	d.askFromAppMenu()
 	d.buildTray()
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) { d.launched([]string{e.Context().URL()}) })
+	d.app.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(e *application.ApplicationEvent) {
+		e.Cancel()
+		go d.showTaskto()
+	})
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		if !hidden {
-			d.launched(args)
-		}
-		go orShow(d.beginClient, d.showPanel)
+		d.begin(first, args)
+		go orShow(d.beginClient, d.showPanelUnlessTaskto)
 		d.updating.Go(func() { d.followUpdates(following) })
 		go d.panel.followService(following, serviceEvery)
 		go d.followTray(following)
-		if open || d.trial != nil && d.trial.journal.Window {
-			_ = d.panel.OpenTaskto()
-		}
 	})
 	return d.app.Run()
 }
@@ -168,7 +173,7 @@ func saidOnce(line string, ask func() bool) func() bool {
 }
 
 func (d *desktop) onClose() {
-	closed := &closing{shown: trayShown, hide: func() { d.local.Hide() }, quit: d.quit.request}
+	closed := &closing{shown: func() bool { return d.withoutPanel(trayShown()) }, hide: d.hidePanel, quit: d.quit.request}
 	d.local.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
 		go closed.request()
@@ -223,21 +228,70 @@ func (d *desktop) togglePause() {
 	}
 }
 
-func (d *desktop) launched(args []string) {
+func linkIn(args []string) *pairLink {
 	for _, arg := range args {
 		if link, err := parsePairLink(arg); err == nil {
-			d.panel.offer(link)
-			log.Print("a pairing link arrived")
-			d.tray.refresh()
-			break
+			return &link
 		}
 	}
+	return nil
+}
+
+func (d *desktop) launched(args []string) {
+	link := linkIn(args)
+	if link == nil {
+		d.showTaskto()
+		return
+	}
+	d.panel.offer(*link)
+	log.Print("a pairing link arrived")
+	d.tray.refresh()
 	d.showPanel()
+}
+
+func (d *desktop) begin(first opening, args []string) {
+	if linkIn(args) != nil {
+		d.launched(args)
+	}
+	if first.taskto && !d.panel.offered() {
+		d.showTaskto()
+	}
+}
+
+func (d *desktop) showTaskto() {
+	if d.panel.OpenTaskto() != nil {
+		d.showPanel()
+	}
+}
+
+func (d *desktop) tasktoGone(failed bool) {
+	if failed || !d.inReach(trayShown()) {
+		d.showPanel()
+	}
+}
+
+func (d *desktop) inReach(tray bool) bool {
+	return d.withoutPanel(tray) || d.local.IsVisible()
+}
+
+func (d *desktop) withoutPanel(tray bool) bool { return tray || d.taskto.isOpen() }
+
+func (d *desktop) showPanelUnlessTaskto() { unless(d.taskto.isOpen, d.showPanel) }
+
+func unless(holds func() bool, act func()) {
+	if !holds() {
+		act()
+	}
 }
 
 func (d *desktop) showPanel() {
 	d.local.Show()
 	d.local.Focus()
+}
+
+func (d *desktop) hidePanel() {
+	d.local.Hide()
+	d.local.SetTitle(d.tray.words.say("this_computer"))
 }
 
 func (d *desktop) openTaskto(server string) error {

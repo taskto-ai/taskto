@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMounted } from '../mounted'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -12,6 +12,7 @@ import { Folders, SignIns, Terminal } from './Access'
 import { type Bridge, isServiceWord, type Overview, watchingTheService } from './bridge'
 import { Checks, Log } from './Checks'
 import { type Connecting, Connection, type ServiceView, stateOf, Work } from './Connection'
+import { FirstPage } from './FirstPage'
 import { usePanelT } from './i18n'
 import { ActionError, Loaded, useAct, useReply } from './parts'
 import { Settings } from './Settings'
@@ -83,7 +84,17 @@ function useTray(bridge: Bridge, view: Overview | null) {
   return tray
 }
 
-function Quit({ bridge, tray, service }: { bridge: Bridge; tray: boolean | null; service: ServiceView }) {
+function Quit({
+  bridge,
+  tray,
+  service,
+  children,
+}: {
+  bridge: Bridge
+  tray: boolean | null
+  service: ServiceView
+  children?: ReactNode
+}) {
   const t = usePanelT()
   const act = useAct()
   return (
@@ -92,9 +103,12 @@ function Quit({ bridge, tray, service }: { bridge: Bridge; tray: boolean | null;
       {tray === false && (
         <p className="desktop-panel-text">{t(service === 'none' ? 'panel.quit.noTray' : 'panel.quit.noTrayService')}</p>
       )}
-      <Button loading={act.busy} onClick={() => act.run(bridge.quit)}>
-        {t('panel.quit.quit')}
-      </Button>
+      <span className="desktop-panel-actions">
+        <Button loading={act.busy} onClick={() => act.run(bridge.quit)}>
+          {t('panel.quit.quit')}
+        </Button>
+        {children}
+      </span>
     </footer>
   )
 }
@@ -315,6 +329,8 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
   const [visited, setVisited] = useState<ReadonlySet<Tab>>(new Set<Tab>(['status']))
   const [phrase, setPhrase] = useState('')
   const [moved, setMoved] = useState(false)
+  const [entering, setEntering] = useState(false)
+  const [skipped, setSkipped] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
   const problem = view?.problem ?? ''
   const about = isServiceWord(problem) ? problem : ''
@@ -343,6 +359,17 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
   const readOnly = service !== 'none' && service !== 'user'
   const state = view && stateOf(view, service)
   const settling = view !== null && (view.pending !== '' || !view.paired || service === 'user')
+  const askAddress = view !== null && !view.paired && view.pending === '' && !skipped
+  if (askAddress && (view.server === '' || entering))
+    return (
+      <FirstPage bridge={bridge} onEntering={setEntering} refresh={refresh}>
+        <Quit bridge={bridge} tray={tray} service={service}>
+          <Button variant="ghost" onClick={() => setSkipped(true)}>
+            {t('panel.title')}
+          </Button>
+        </Quit>
+      </FirstPage>
+    )
   const panel = (id: Tab) => ({ ...tabPanelProps('panel', id), className: 'desktop-panel-body', hidden: tab !== id })
 
   return (

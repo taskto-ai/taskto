@@ -17,6 +17,7 @@ const (
 	wmMove      = 0x0003
 	wmSize      = 0x0005
 	wmSetFocus  = 0x0007
+	wmCommand   = 0x0111
 	wmRaise     = 0x8001
 	wmFinish    = 0x8002
 	swRestore   = 9
@@ -25,6 +26,7 @@ const (
 	windowStyle = 0x00CF0000
 	useDefault  = 0x80000000
 	appIcon     = 3
+	controlItem = 1
 	noInterface = 0x80004002
 
 	failedBit     = 0x80000000
@@ -49,6 +51,8 @@ var (
 	setForeground    = user32.NewProc("SetForegroundWindow")
 	loadCursor       = user32.NewProc("LoadCursorW")
 	loadIcon         = user32.NewProc("LoadIconW")
+	createMenu       = user32.NewProc("CreateMenu")
+	appendMenu       = user32.NewProc("AppendMenuW")
 )
 
 type windowClass struct {
@@ -74,6 +78,7 @@ var hosted struct {
 	window atomic.Uintptr
 	page   *edge.Chromium
 	kept   []*comHandler
+	press  func()
 }
 
 const (
@@ -207,6 +212,11 @@ func windowProc(window, id, wParam, lParam uintptr) uintptr {
 	case wmFinish:
 		_, _, _ = destroyWindow.Call(window)
 		return 0
+	case wmCommand:
+		if isControl(wParam, lParam) {
+			hosted.press()
+		}
+		return 0
 	case wmRaise:
 		how := uintptr(swShow)
 		if minimized, _, _ := isIconic.Call(window); minimized != 0 {
@@ -232,7 +242,28 @@ func windowProc(window, id, wParam, lParam uintptr) uintptr {
 	return result
 }
 
-func newHostWindow(title string) (uintptr, error) {
+func isControl(wParam, lParam uintptr) bool { return wParam == controlItem && lParam == 0 }
+
+func newFrameMenu(label string) (uintptr, error) {
+	text, err := windows.UTF16PtrFromString(label)
+	if err != nil {
+		return 0, err
+	}
+	menu, _, err := createMenu.Call()
+	if menu == 0 {
+		return 0, err
+	}
+	if added, _, err := appendMenu.Call(menu, 0, controlItem, uintptr(unsafe.Pointer(text))); added == 0 {
+		return 0, err
+	}
+	return menu, nil
+}
+
+func newHostWindow(title, control string) (uintptr, error) {
+	menu, err := newFrameMenu(control)
+	if err != nil {
+		return 0, err
+	}
 	var module windows.Handle
 	if err := windows.GetModuleHandleEx(windows.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, nil, &module); err != nil {
 		return 0, err
@@ -248,7 +279,7 @@ func newHostWindow(title string) (uintptr, error) {
 	if err != nil {
 		return 0, err
 	}
-	window, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(class.className)), uintptr(unsafe.Pointer(name)), windowStyle, useDefault, useDefault, 1280, 860, 0, 0, uintptr(module), 0)
+	window, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(class.className)), uintptr(unsafe.Pointer(name)), windowStyle, useDefault, useDefault, 1280, 860, 0, menu, uintptr(module), 0)
 	if window == 0 {
 		return 0, err
 	}
@@ -263,11 +294,12 @@ func webviewFailed(hide func(), tell func(string), exit func(int)) func(error) {
 	}
 }
 
-func hostWindow(policy windowPolicy, dir string) (failure error) {
+func hostWindow(policy windowPolicy, dir string, control frameControl) (failure error) {
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && !errors.Is(err, comAlreadyStarted) {
 		return err
 	}
-	window, err := newHostWindow(policy.title())
+	hosted.press = control.press
+	window, err := newHostWindow(policy.title(), control.label)
 	if err != nil {
 		return err
 	}

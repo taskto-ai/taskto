@@ -71,7 +71,7 @@ test.each([
 
 test('pairing gives the server and the code, then shows the phrase with the focus on it', async () => {
   const pair = vi.fn(async () => 'amber river stone')
-  seeing({ paired: false, client: 'stopped', activity: null, server: '' }, { pair })
+  seeing({ paired: false, client: 'stopped', activity: null, server: 'https://old.example' }, { pair })
   await button('Pair')
   type('Server address', ' https://taskto.example.com ')
   type('Pairing code', 'ABCD-EFGH')
@@ -123,8 +123,9 @@ test('with a tray, closing the window is not said to quit', async () => {
 
 test('the address can be saved without pairing', async () => {
   const setServer = vi.fn(async () => {})
-  seeing({ paired: false, client: 'stopped', activity: null, server: '' }, { setServer })
-  const save = await button('Only save the address')
+  seeing({ paired: false, client: 'stopped', activity: null, server: 'https://old.example' }, { setServer })
+  const save = await button('Save the address')
+  type('Server address', ' ')
   expect(save).toHaveProperty('disabled', true)
   type('Server address', 'https://taskto.example.com')
   fireEvent.click(save)
@@ -147,10 +148,13 @@ test.each([
   async (language, title, text) => {
     await act(() => setPreferences({ user: language }))
     const pairingOff = vi.fn(async (address: string) => address === 'https://off.example')
-    const { container } = seeing({ paired: false, client: 'stopped', activity: null, server: '' }, { pairingOff })
+    const { container } = seeing(
+      { paired: false, client: 'stopped', activity: null, server: 'https://on.example' },
+      { pairingOff },
+    )
     await waitFor(() => expect(container.querySelector('input[type=url]')).toBeTruthy())
     const address = container.querySelector('input[type=url]') as HTMLInputElement
-    expect(pairingOff).not.toHaveBeenCalled()
+    expect(pairingOff).not.toHaveBeenCalledWith('https://off.example')
     fireEvent.change(address, { target: { value: 'https://off.example' } })
     fireEvent.blur(address)
     expect(await screen.findByText(title)).toBeTruthy()
@@ -170,6 +174,56 @@ test('pairing with a server that offers none says it once', async () => {
   fireEvent.submit((await button('Pair')).closest('form') as HTMLFormElement)
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('can turn it on'))
   expect(screen.getAllByText(/can turn it on/)).toHaveLength(1)
+})
+
+const unpaired = { paired: false, client: 'stopped', activity: null, server: '' } as const
+
+test('with no server, the first page asks for the address only, and opens taskto there', async () => {
+  let server = ''
+  const openServer = vi
+    .fn<Bridge['openServer']>()
+    .mockRejectedValueOnce(new Error('server_invalid'))
+    .mockImplementationOnce(async (address) => {
+      server = address
+      throw new Error('window_failed')
+    })
+    .mockResolvedValue()
+  show({ overview: async () => overview({ ...unpaired, server }), openServer })
+  expect(await screen.findByRole('heading', { name: 'Where is your taskto.ai?' })).toBeTruthy()
+  expect(screen.getAllByRole('textbox')).toEqual([document.activeElement])
+  expect(screen.queryByRole('tab')).toBeNull()
+  expect(await button('Open taskto.ai')).toHaveProperty('disabled', true)
+  type('Server address', ' taskto.example.com ')
+  for (const said of ['must start with https', 'couldn’t be opened']) {
+    fireEvent.click(await button('Open taskto.ai'))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(new RegExp(said, 'i')))
+    expect(screen.getByLabelText(/Server address/)).toHaveProperty('value', 'taskto.example.com')
+  }
+  fireEvent.click(await button('Open taskto.ai'))
+  expect(await screen.findByRole('heading', { name: 'This computer' })).toBeTruthy()
+  expect(openServer.mock.calls).toEqual(Array.from({ length: 3 }, () => ['https://taskto.example.com']))
+})
+
+test('from the first page, Quit and This computer stay in reach, and a link is answered', async () => {
+  const quit = vi.fn(async () => {})
+  const first = seeing(unpaired, { quit, hasTray: async () => false })
+  await screen.findByRole('heading', { name: 'Where is your taskto.ai?' })
+  fireEvent.click(await button('Quit'))
+  await waitFor(() => expect(quit).toHaveBeenCalledOnce())
+  expect(screen.getByText(/closing this window quits the app/)).toBeTruthy()
+  fireEvent.click(await button('This computer'))
+  expect(await screen.findByRole('tab', { name: 'Status' })).toBeTruthy()
+  first.unmount()
+  seeing({ ...unpaired, pending: 'https://other.example', offer: 1 })
+  expect(await button('Connect')).toBeTruthy()
+})
+
+test('the pairing code is kept aside until it is asked for', async () => {
+  seeing({ ...unpaired, server: 'https://taskto.example.com' })
+  const aside = (await screen.findByText('Pair with a code')).closest('details')
+  expect(aside).toHaveProperty('open', false)
+  expect(aside?.contains(screen.getByLabelText(/Pairing code/))).toBe(true)
+  expect(aside?.contains(screen.getByLabelText(/Server address/))).toBe(false)
 })
 
 test('an offered link does nothing until it is answered, and the answer names the offer shown', async () => {

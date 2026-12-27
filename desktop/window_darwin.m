@@ -17,6 +17,14 @@ static void openOutside(NSURL *url) {
 
 @implementation TasktoHost
 
+- (void)pressControl:(id)sender {
+	if (@available(macOS 14.0, *)) {
+		NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:getppid()];
+		if (app) [NSApplication.sharedApplication yieldActivationToApplication:app];
+	}
+	tasktoControl();
+}
+
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }
 
 - (void)webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
@@ -94,10 +102,11 @@ static void openOutside(NSURL *url) {
 
 @end
 
-static NSMenu *menuBar(void) {
+static NSMenu *menuBar(NSString *control) {
 	NSMenu *bar = [NSMenu new];
 	NSMenuItem *app = [bar addItemWithTitle:@"" action:nil keyEquivalent:@""];
 	app.submenu = [NSMenu new];
+	[app.submenu addItemWithTitle:control action:@selector(pressControl:) keyEquivalent:@""].target = host;
 	[app.submenu addItemWithTitle:@"Close taskto window" action:@selector(terminate:) keyEquivalent:@"q"];
 	NSMenuItem *edit = [bar addItemWithTitle:@"" action:nil keyEquivalent:@""];
 	edit.submenu = [[NSMenu alloc] initWithTitle:@"Edit"];
@@ -110,17 +119,33 @@ static NSMenu *menuBar(void) {
 	return bar;
 }
 
-void tasktoHost(const char *server, const char *title) {
+static NSTitlebarAccessoryViewController *frameControl(NSString *control) {
+	NSButton *button = [NSButton buttonWithTitle:control target:host action:@selector(pressControl:)];
+	button.controlSize = NSControlSizeSmall;
+	button.font = [NSFont systemFontOfSize:[NSFont systemFontSizeForControlSize:NSControlSizeSmall]];
+	button.refusesFirstResponder = YES;
+	[button sizeToFit];
+	NSView *place = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, NSWidth(button.frame) + 8, NSHeight(button.frame))];
+	[place addSubview:button];
+	NSTitlebarAccessoryViewController *accessory = [NSTitlebarAccessoryViewController new];
+	accessory.view = place;
+	accessory.layoutAttribute = NSLayoutAttributeTrailing;
+	return accessory;
+}
+
+void tasktoHost(const char *server, const char *title, const char *label) {
 	@autoreleasepool {
+		NSString *control = [NSString stringWithUTF8String:label];
 		NSApplication *app = NSApplication.sharedApplication;
 		[app setActivationPolicy:NSApplicationActivationPolicyRegular];
 		host = [TasktoHost new];
 		app.delegate = host;
-		app.mainMenu = menuBar();
+		app.mainMenu = menuBar(control);
 		NSRect frame = NSMakeRect(0, 0, 1280, 860);
 		host.window = [[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
 		host.window.releasedWhenClosed = NO;
 		host.window.title = [NSString stringWithUTF8String:title];
+		[host.window addTitlebarAccessoryViewController:frameControl(control)];
 		WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
 		configuration.preferences.javaScriptCanOpenWindowsAutomatically = NO;
 		host.view = [[WKWebView alloc] initWithFrame:frame configuration:configuration];

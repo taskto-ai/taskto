@@ -29,6 +29,7 @@ type Panel struct {
 	stateDir   string
 	settings   settingsFile
 	openTaskto func(server string) error
+	hide       func()
 	quit       func()
 	hasTray    func() bool
 	updates    *updater
@@ -182,6 +183,17 @@ func (p *Panel) OpenTaskto() error {
 	return nil
 }
 
+func (p *Panel) OpenServer(address string) error {
+	if err := p.SetServer(address); err != nil {
+		return err
+	}
+	if err := p.OpenTaskto(); err != nil {
+		return err
+	}
+	p.hide()
+	return nil
+}
+
 func (p *Panel) SetPaused(paused bool) error {
 	word := "resume"
 	if paused {
@@ -196,6 +208,12 @@ func (p *Panel) offer(link pairLink) {
 	defer p.mu.Unlock()
 	p.pending = &link
 	p.offers++
+}
+
+func (p *Panel) offered() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pending != nil
 }
 
 func (p *Panel) takePending(offer int) *pairLink {

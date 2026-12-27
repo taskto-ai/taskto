@@ -6,14 +6,20 @@ package main
 #cgo CFLAGS: -x objective-c -fobjc-arc -mmacosx-version-min=12.0
 #cgo LDFLAGS: -framework Cocoa -framework WebKit -mmacosx-version-min=12.0
 #include <stdlib.h>
-void tasktoHost(const char *server, const char *title);
+void tasktoHost(const char *server, const char *title, const char *control);
 void tasktoPost(int raise);
 */
 import "C"
 
 import "unsafe"
 
-var shown windowPolicy
+var (
+	shown windowPolicy
+	frame frameControl
+)
+
+//export tasktoControl
+func tasktoControl() { frame.press() }
 
 //export tasktoStays
 func tasktoStays(uri *C.char) C.int { return cBool(shown.stays(C.GoString(uri))) }
@@ -35,11 +41,12 @@ func raiseWindow() { C.tasktoPost(1) }
 
 func closeWindow() { C.tasktoPost(0) }
 
-func hostWindow(policy windowPolicy, _ string) error {
-	shown = policy
-	server, title := C.CString(policy.server), C.CString(policy.title())
+func hostWindow(policy windowPolicy, _ string, control frameControl) error {
+	shown, frame = policy, control
+	server, title, label := C.CString(policy.server), C.CString(policy.title()), C.CString(control.label)
 	defer C.free(unsafe.Pointer(server))
 	defer C.free(unsafe.Pointer(title))
-	C.tasktoHost(server, title)
+	defer C.free(unsafe.Pointer(label))
+	C.tasktoHost(server, title, label)
 	return nil
 }

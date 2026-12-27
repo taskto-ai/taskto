@@ -41,6 +41,9 @@ func fake(mode string, args []string) int {
 		defer file.Close()
 		fmt.Fprintln(file, text)
 	}
+	if mode == "speaks" {
+		return fakeSpeaker(args)
+	}
 	if len(args) > 2 && args[1] == "service" {
 		return fakeServiceCommand(args[2], note)
 	}
