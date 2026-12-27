@@ -457,7 +457,7 @@ test('a protected install is read only', async () => {
   for (const control of await screen.findAllByRole('switch')) expect(control).toHaveProperty('disabled', true)
   expect(screen.getByLabelText('Working folder')).toHaveProperty('readOnly', true)
   const names = screen.getAllByRole('button').map((control) => control.textContent)
-  expect(names).toEqual(['Open taskto.ai', 'Check again', 'Quit'])
+  expect(names).toEqual(['Open taskto.ai', 'Check again', 'Check again', 'Quit'])
 })
 
 test('folders: empty, shared read only unless asked, and removed after a question', async () => {

@@ -109,6 +109,35 @@ export interface ServiceStatus {
   active: boolean
 }
 
+export const AGENT_NAMES = { claude: 'Claude Code', codex: 'Codex' } as const
+
+export const AGENT_STATES = [
+  'missing',
+  'script',
+  'unread',
+  'absent',
+  'elsewhere',
+  'added',
+  'signed_out',
+  'signed_in',
+] as const
+
+export interface LocalAgent {
+  agent: keyof typeof AGENT_NAMES
+  state: (typeof AGENT_STATES)[number]
+  found: string
+  mark: string
+  file: string
+  connect: string[]
+  remove: string[]
+}
+
+export interface LocalAgents {
+  server: string
+  offer: 'ready' | 'none' | 'unreachable' | 'no_server'
+  agents: LocalAgent[]
+}
+
 export interface Bridge {
   overview(): Promise<Overview>
   setServer(address: string): Promise<void>
@@ -131,6 +160,10 @@ export interface Bridge {
   settings(): Promise<Setting[]>
   setSetting(key: string, value: string): Promise<void>
   signIns(): Promise<SignIn[]>
+  agents(): Promise<LocalAgents>
+  connectAgent(agent: string, server: string, mark: string): Promise<void>
+  removeAgent(agent: string, server: string, mark: string): Promise<void>
+  cancelAgent(): Promise<void>
   service(): Promise<ServiceStatus>
   moveFromService(): Promise<void>
   hasTray(): Promise<boolean>
@@ -275,6 +308,28 @@ const signIn = (value: unknown): SignIn => {
   }
 }
 
+const localAgent = (value: unknown): LocalAgent => {
+  const item = fields(value)
+  return {
+    agent: oneOf(item.agent, ['claude', 'codex']),
+    state: oneOf(item.state, AGENT_STATES),
+    found: text(item.found),
+    mark: text(item.mark),
+    file: text(item.file),
+    connect: list(item.connect, text),
+    remove: list(item.remove, text),
+  }
+}
+
+const localAgents = (value: unknown): LocalAgents => {
+  const found = fields(value)
+  return {
+    server: text(found.server),
+    offer: oneOf(found.offer, ['ready', 'none', 'unreachable', 'no_server']),
+    agents: list(found.agents, localAgent),
+  }
+}
+
 export function bridgeOver(call: Call): Bridge {
   const done = async (method: string, ...args: unknown[]) => {
     await call(method, ...args)
@@ -304,6 +359,10 @@ export function bridgeOver(call: Call): Bridge {
     settings: async () => list(await call('Settings'), setting),
     setSetting: (key, value) => done('SetSetting', key, value),
     signIns: async () => list(await call('SignIns'), signIn),
+    agents: async () => localAgents(await call('Agents')),
+    connectAgent: (agent, server, mark) => done('ConnectAgent', agent, server, mark),
+    removeAgent: (agent, server, mark) => done('RemoveAgent', agent, server, mark),
+    cancelAgent: () => done('CancelAgent'),
     service: async () => service(await call('Service')),
     moveFromService: () => done('MoveFromService'),
     hasTray: async () => flag(await call('HasTray')),

@@ -40,7 +40,7 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 |---|---|
 | taskto window | the web app of the server the person chose; **This computer** is a button in its frame |
 | Tray icon | connected, working, paused, offline, needs attention; open taskto, open This computer, pause, quit |
-| This computer | connection, running work, folders, CLI sign-ins, browser, terminal switch, MCP servers, local services, checks, logs, updates |
+| This computer | connection, running work, your own agents, folders, CLI sign-ins, browser, terminal switch, MCP servers, local services, checks, logs, updates |
 
 - **What a start shows** (*built*):
 
@@ -469,6 +469,40 @@ on that system reads. An empty value is a setting nobody set, and setting an emp
 are `browser.chrome`, `browser.allow_lan`, `cli.tunnel_grace`, `cli.keep_awake` and `updates`: that node has
 no working folder to choose, never allows everything, takes no uploads and has no home connection.
 
+### Your own agents
+
+*Built.* The panel's **Access** tab adds taskto's [`/mcp`](mcp.md#connect-with-oauth) to the Claude Code and Codex
+installed on this computer, for when the person uses them on their own, and removes it again. It is the other
+direction of everything else here: nothing runs for the server, so it needs no pairing and no node, and works
+beside a service, a protected install or a node that [refuses work](#administrator-rights).
+
+- **The agent signs in itself, with OAuth.** The app runs the agent's own `mcp` commands, and the person approves
+  in the browser. No token is in a command, a file the app writes or an environment variable, and the app never
+  sees one. There is no fallback to a pasted token.
+- **The question shows what will run**: each command as it is run, the file it changes, and that what the agent
+  reads goes to that agent's model.
+- **An entry named `taskto` is never replaced unasked.** One with another address, scope, program or a header or
+  token set by hand counts as another entry. It is shown, without its arguments, query or secrets, and can be
+  replaced but not removed here. Each change names the entry that was shown by a hash and the server; if either is
+  different by then, nothing is changed.
+- **What the server offers is asked first**: `GET /.well-known/oauth-protected-resource/mcp`, with no cookie or
+  credential, must name this very address. A server with no public `https` origin has no such page, and the panel
+  says so. A server at a private address is asked too, since only the agent on this computer talks to it.
+- **Programs are run by absolute path, with fixed arguments and no shell**, from `~/.local/bin`, the system's
+  folders and then `PATH`, in an empty folder of the app's, so that no project's settings are read. On Linux and macOS one
+  that another account could change is not run. On Windows only an `.exe` is; an npm install, which is a `.cmd`
+  script, is said to be one.
+- **Claude Code signs in only on a terminal**, so the app gives it one of its own that nobody sees (a
+  pseudo-console on Windows) and throws away what it prints. Codex needs none.
+- **One change runs at a time.** A sign-in waits up to 10 minutes and ends when the person cancels or the app
+  quits. One that was declined leaves the entry, with a **Sign in** button.
+- **What an agent may do is what the approval page offers**, a [restricted assistant](mcp.md#restricted-assistants): it can
+  read documents, but not write them or use boards and apps, which only a general access token allows.
+- **Removing ends nothing on the server**: the panel says to revoke the approval in Settings → Access tokens.
+
+Claude Code has no machine-readable `mcp get`, so its text is read strictly: an answer without the fields the app knows
+is "Not known", and nothing is changed. Entries that only one project has are not looked for.
+
 ### Local MCP servers
 
 - The person adds a server in the panel: a program with arguments, or an address on this computer.
@@ -802,6 +836,11 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 
 | Rule | Test |
 |---|---|
+| An agent is connected and removed with exactly the commands shown, and Claude Code on a terminal | `TestAnAgentIsConnectedAndRemovedWithTheCommandsShown`, `web/src/desktopPanel/LocalAgents.test.tsx` |
+| An entry that isn't taskto's is replaced only as shown, and its secrets are not | `TestAnEntryThatPointsElsewhereIsReplacedOnlyAsShown` |
+| No agent is changed for another server, or for one without sign-in for agents | `TestNothingIsChangedForAnotherServerThanTheOneShown`, `TestAServerWithoutSignInForAgentsChangesNothing`, `TestOnlyAServerThatNamesItsOwnAddressOffersSignIn` |
+| An agent's sign-in can be stopped and ends with the app | `TestAWaitingSignInIsStoppedAndRunsAlone` |
+| A program others can change, or a script, is not run | `TestAProgramOthersCanChangeIsNotRun`, `TestAnAgentThatIsOnlyAScriptIsSaidToBeOne` (Windows) |
 | The server's pages reach nothing local | a page calls every known bridge entry point; nothing runs |
 | The panel's process answers the panel only | `TestOnlyThePanelReachesTheApp` |
 | The window stays on its server, and a blank popup replaces nothing | `TestTheWindowStaysOnItsServer`, and the attacking page on each system |

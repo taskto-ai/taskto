@@ -962,6 +962,16 @@ linters:
         linters: [gosec]
         text: 'G304'
         source: 'os\.ReadFile\(filepath\.Join\(dir, "status\.json"\)\)'
+      # The person's own Claude Code or Codex, found by absolute path and checked, with the closed
+      # argument lists of agent_kinds.go. The console's handle is passed by address.
+      - path: '^desktop/agent_program\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, a\.path, args\.\.\.\)'
+      - path: '^desktop/agent_program_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'attrs\.Update\(windows\.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, '
       # An update starts the verified copy of the app, or the package whose signed hash it checked, from
       # the app's own folder, and compares, writes and waits for files of that folder and of the app's
       # own place. The check of the job object takes a pointer to its answer.

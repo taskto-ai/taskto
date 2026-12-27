@@ -14,6 +14,7 @@ import { Checks, Log } from './Checks'
 import { type Connecting, Connection, type ServiceView, stateOf, Work } from './Connection'
 import { FirstPage } from './FirstPage'
 import { usePanelT } from './i18n'
+import { LocalAgents } from './LocalAgents'
 import { ActionError, Loaded, useAct, useReply } from './parts'
 import { Settings } from './Settings'
 import { Updates } from './Updates'
@@ -471,6 +472,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
             <div {...panel('access')}>
               {visited.has('access') && (
                 <>
+                  <LocalAgents key={now.server} bridge={bridge} />
                   <Folders bridge={bridge} readOnly={readOnly} />
                   <SignIns bridge={bridge} />
                   <Terminal bridge={bridge} readOnly={readOnly} />

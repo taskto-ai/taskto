@@ -157,6 +157,54 @@
         "sign_in": "Entrando"
       }
     },
+    "agents": {
+      "title": "Usar o taskto.ai nos seus próprios agentes",
+      "intro": "Adicione o taskto.ai ao Claude Code e ao Codex instalados aqui, para que leiam seus documentos, e façam o que mais você permitir ao aprovar, quando você mesmo os usa. Funciona sem parear este computador.",
+      "connect": "Conectar",
+      "replace": "Substituir",
+      "signIn": "Entrar",
+      "signInAgain": "Entrar de novo",
+      "remove": "Remover",
+      "connectTitle": "Conectar o {name} ao taskto.ai?",
+      "replaceTitle": "Substituir a entrada taskto do {name}?",
+      "replaceText": "Já existe uma entrada chamada taskto, que aponta para {found}. Ela é removida e uma nova é adicionada.",
+      "runs": "O app executa isto, que altera {file}:",
+      "browser": "Depois, o navegador abre {server}. Lá você escolhe o que o agente pode usar. A aprovação vale por 30 dias; depois, entre de novo.",
+      "model": "O que o agente lê no taskto.ai vai para o modelo que o {name} usa. Nenhum token é digitado nem mostrado aqui: o próprio {name} guarda o acesso.",
+      "removeTitle": "Remover o taskto.ai do {name}?",
+      "removeText": "A aprovação continua no servidor até expirar. Para encerrá-la agora, revogue-a em Configurações → Tokens de acesso no servidor.",
+      "elsewhereAt": "Uma entrada chamada taskto aponta para {found} ou foi configurada à mão.",
+      "waitingTitle": "Aprove no navegador",
+      "waitingText": "O {name} está esperando sua resposta na página que abriu. Se nenhuma página abriu, cancele e tente de novo.",
+      "state": {
+        "missing": "Não instalado",
+        "script": "Não pode ser usado daqui",
+        "unread": "Não se sabe",
+        "absent": "Não conectado",
+        "elsewhere": "Outra entrada",
+        "added": "Adicionado, acesso não confirmado",
+        "signed_out": "Adicionado, falta entrar",
+        "signed_in": "Conectado"
+      },
+      "help": {
+        "script": "Só um script dele foi encontrado, e o app não executa scripts. Instale a versão que é um programa próprio.",
+        "unread": "Ele não disse com clareza como está configurado, então o app não altera nada. Atualize-o e verifique de novo."
+      },
+      "offer": {
+        "no_server": {
+          "title": "Escolha seu servidor primeiro",
+          "text": "Salve o endereço dele em Estado. Não é preciso parear."
+        },
+        "none": {
+          "title": "Este servidor não permite a entrada de agentes",
+          "text": "Isso exige um servidor com endereço https público, e o endereço usado aqui precisa ser esse. Quem cuida do servidor pode configurar."
+        },
+        "unreachable": {
+          "title": "O app não conseguiu consultar seu servidor",
+          "text": "Verifique o endereço e a rede deste computador. Até lá, nada pode ser conectado."
+        }
+      }
+    },
     "folders": {
       "title": "Pastas compartilhadas",
       "help": "Os agentes alcançam estas pastas depois que você também as compartilha em Configurações → Seus computadores no servidor.",
@@ -382,6 +430,15 @@
       "service_unknown": "O app não conseguiu saber se o taskto.ai já roda aqui como serviço. Tente de novo.",
       "service_stopped": "O serviço em segundo plano ainda está instalado aqui, mas não roda. Conclua primeiro a mudança para este app.",
       "work_running": "Algo está em execução neste computador, como um agente ou uma tarefa em segundo plano, então nada foi movido. Espere terminar e tente de novo.",
+      "agent_changed": "A entrada ou o servidor mudou depois de ser mostrado. Nada foi alterado. Confira e repita.",
+      "agent_busy": "Outro agente está sendo conectado ou removido. Termine isso primeiro.",
+      "agent_missing": "O agente não está mais instalado aqui.",
+      "agent_unread": "O agente não disse com clareza como está configurado, então o app parou aí. Atualize o agente e tente de novo.",
+      "agent_failed": "O agente não conseguiu fazer esta mudança. Confira o estado dele na lista e tente de novo.",
+      "agent_sign_in": "O taskto.ai foi adicionado, mas falta entrar. Escolha Entrar. No Claude Code, você também pode digitar /mcp e escolher taskto.",
+      "agent_cancelled": "Cancelado. A lista mostra o que está configurado agora.",
+      "agent_offers_none": "Este servidor não permite a entrada de agentes: ele precisa de um endereço https público, e o endereço usado aqui precisa ser esse. Nada foi alterado.",
+      "agent_unreachable": "Não foi possível consultar seu servidor, então nada foi alterado. Verifique o endereço e a rede e tente de novo.",
       "unexpected_reply": "O app respondeu de um jeito que esta janela não entende. Feche o app e abra de novo.",
       "unknown": "Algo deu errado. Tente de novo e veja o registro se continuar."
     }
