@@ -130,7 +130,7 @@ func (c *windowConn) Write(p []byte) (int, error) {
 }
 
 func (c *windowConn) rewrite(p []byte) []byte {
-	out := make([]byte, 0, len(p)+h2HeaderLen+4)
+	out := make([]byte, 0, len(p))
 	n := min(c.preface, len(p))
 	c.preface -= n
 	out, p = append(out, p[:n]...), p[n:]
