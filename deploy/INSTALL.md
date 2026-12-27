@@ -473,7 +473,8 @@ fail() { echo "FAIL: $*"; exit 1; }
 cfg=$(docker compose config --format json)
 [ "$(jq -r '.services.taskto.image' <<<"$cfg")" = "$TASKTO_REGISTRY/taskto:$TASKTO_VERSION" ] || fail "taskto image"
 [ "$(jq -r '.services["cli-worker"].image' <<<"$cfg")" = "$TASKTO_REGISTRY/taskto-cli-worker:$TASKTO_VERSION" ] || fail "cli-worker image"
-[ "$(jq -r '.services["terminal-worker"].image' <<<"$cfg")" = "$TASKTO_REGISTRY/taskto-terminal:$TASKTO_VERSION" ] || fail "terminal-worker image"
+# A version from before the terminals' published image has none to check.
+! grep -q 'taskto-terminal:' compose.yaml || [ "$(jq -r '.services["terminal-worker"].image' <<<"$cfg")" = "$TASKTO_REGISTRY/taskto-terminal:$TASKTO_VERSION" ] || fail "terminal-worker image"
 [ "$(jq -r '.services.taskto.environment.TASKTO_CLI_WORKERS' <<<"$cfg")" = container ] || fail "CLI workers aren't in container mode"
 [ "$(jq -r '.services.taskto.environment.TASKTO_PROVIDER_EGRESS_PERSONAL' <<<"$cfg")" = public ] || fail "egress"
 if [ "$TASKTO_MODE" = caddy ]; then
@@ -532,7 +533,10 @@ Note the digests in your report.
 vm <<'EOF'
 . /etc/taskto/install.env
 arch=$(dpkg --print-architecture)
-for name in taskto taskto-cli-worker taskto-terminal taskto-backup; do
+names="taskto taskto-cli-worker taskto-backup"
+# A version from before the terminals' published image has none to pull.
+! grep -q 'taskto-terminal:' /srv/taskto/compose.yaml || names="$names taskto-terminal"
+for name in $names; do
   ref="$TASKTO_REGISTRY/${name}:${TASKTO_VERSION}"
   docker image inspect "$ref" >/dev/null 2>&1 || { echo "FAIL: $ref isn't pulled"; exit 1; }
   [ "$(docker image inspect --format '{{.Architecture}}' "$ref")" = "$arch" ] || { echo "FAIL: $ref isn't $arch"; exit 1; }

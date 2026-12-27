@@ -480,7 +480,7 @@
         "stoppedBadge": "Parado",
         "missing": "Isto roda em um contêiner próprio, que ainda não está rodando neste servidor. Inicie-o uma vez na pasta do taskto.ai no servidor e depois ative aqui.",
         "stopped": "Isto está ativado, mas o contêiner não responde. Inicie-o de novo na pasta do taskto.ai no servidor.",
-        "terminals": "O contêiner já vem com o taskto.ai, mas não está rodando neste servidor. A próxima atualização do taskto.ai o inicia.",
+        "terminals": "O servidor não consegue acessar o contêiner dos terminais, que já vem com o taskto.ai. Se ele ainda não existe, a próxima atualização do taskto.ai o inicia. Se ele já está rodando, este servidor não consegue manter os terminais isolados, e o log do contêiner diz o motivo.",
         "updates": "Ir para Atualizações e backups",
         "unsupported": "Este servidor não foi instalado de um jeito que permita rodar isto. É preciso a instalação com Docker Compose.",
         "proxyBlocked": "O contêiner está rodando, mas o servidor não consegue usar o endereço definido para o proxy dos processos CLI. Outro programa pode estar usando esse endereço, ou ele pode estar errado. Corrija TASKTO_CLI_PROXY_LISTEN onde o servidor é iniciado.",

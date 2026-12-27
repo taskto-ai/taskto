@@ -179,6 +179,7 @@ func TestAnUpdatePutBackLeavesNoNewTerminalWorker(t *testing.T) {
 			e.write("fake/no-terminal", updOld+"\n")
 			if before != "" {
 				e.write("fake/terminal-worker", before)
+				e.write("fake/terminal-by-hand", before)
 			}
 			e.release(updNew, "", false, false)
 			e.failCalls(`^compose start .* @` + updNew)
@@ -189,11 +190,83 @@ func TestAnUpdatePutBackLeavesNoNewTerminalWorker(t *testing.T) {
 			if got := e.terminalImage(); got == newTerminalImage {
 				t.Error("the new version's terminal worker is still there")
 			}
+			if got := e.terminalImage(); got != before {
+				t.Errorf("the terminal worker is %q after the way back, want %q", got, before)
+			}
+			if started := e.count(`^compose start terminal-worker`); started != 0 != (before != "") {
+				t.Errorf("the terminal worker was started %d times", started)
+			}
 			if e.read("fake/running") != updOld+"\n" {
 				t.Errorf("running %q", e.read("fake/running"))
 			}
 		})
 	}
+}
+
+func TestAnUpdatePutBackStaysPutBackWhenTheHandStartedTerminalWorkerCannotReturn(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ byHand, fail string }{
+		"it can't be made":          {"sha256:built-here", `^compose create .* terminal-worker @`},
+		"its tag has another image": {"sha256:another", `^never$`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			e.write("fake/no-terminal", updOld+"\n")
+			e.write("fake/terminal-worker", "sha256:built-here")
+			e.write("fake/terminal-by-hand", tc.byHand)
+			e.release(updNew, "", false, false)
+			e.failCalls(`^compose start .* @`+updNew, tc.fail)
+			if code, _ := e.run(); code == 0 {
+				t.Fatal("the update succeeded")
+			}
+			e.wantStatus("rolled-back", "")
+			if got := e.terminalImage(); got != "" {
+				t.Errorf("a terminal worker from %q is there", got)
+			}
+			if e.count(`^compose start terminal-worker`) != 0 {
+				t.Error("a terminal worker was started")
+			}
+		})
+	}
+}
+
+func TestATerminalSocketVolumeThatBindsAHostDirectoryBreaksASafetyRule(t *testing.T) {
+	t.Parallel()
+	for name, set := range map[string]func(e *updEnv){
+		"in the settings": func(e *updEnv) {
+			e.write("fake/config-edit", `.volumes["terminal-run"].driver_opts = {type: "none", o: "bind", device: "/srv/private"}`)
+		},
+		"in Docker": func(e *updEnv) { e.write("fake/volume-options", "taskto_terminal-run /srv/private\n") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			e.release(updNew, "", false, false)
+			set(e)
+			if code, _ := e.run(); code != 1 {
+				t.Fatalf("exit %d: %v", code, e.status())
+			}
+			e.wantStatus("failed", "the volume of the terminal worker's socket")
+			if e.count(`^compose (create|start|stop)`) != 0 {
+				t.Error("something was changed")
+			}
+		})
+	}
+	t.Run("running", func(t *testing.T) {
+		t.Parallel()
+		for options, want := range map[string]string{"": "", "taskto_terminal-run /srv/private\n": "the volume of the terminal worker's socket"} {
+			e := newUpdEnv(t)
+			e.write("fake/volume-options", options)
+			cmd := e.command()
+			cmd.Args[1] = filepath.Join(filepath.Dir(e.script), "safety-check.sh")
+			cmd.Env = append(cmd.Env, "TASKTO_ROOT="+e.srv)
+			out, err := cmd.CombinedOutput()
+			if (err != nil) != (want != "") || !strings.Contains(string(out), want) {
+				t.Errorf("options %q: %v\n%s", options, err, out)
+			}
+		}
+	})
 }
 
 func TestATerminalWorkerThatIsLessIsolatedBreaksASafetyRule(t *testing.T) {

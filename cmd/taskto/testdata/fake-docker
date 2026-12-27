@@ -49,6 +49,8 @@
 #   terminal-worker     the terminal worker has a container made from the image id in this file,
 #                       whatever the version (one built by hand, or left by another version);
 #                       terminal-worker-after-create: the id it has once `compose create` ran
+#                       terminal-by-hand: the image id a terminal worker made with the terminals
+#                       profile gets; terminal-started: it was started that way
 #   stop-noop           `compose stop` stops nothing
 #   missing-images      lines: an image (a ref or an id) that `image inspect` doesn't find
 #   retagged            lines: a ref or id whose tag now has another id; retag-on-backup and
@@ -438,6 +440,10 @@ compose)
 			esac
 			shift
 		done
+		if [ "$targets" = " terminal-worker" ] && [[ " $profs " == *" terminals "* ]]; then
+			cp "$d/terminal-by-hand" "$d/terminal-worker"
+			exit 0
+		fi
 		rm -f "$d/removed"
 		# Settings that don't start the terminal worker leave a container of it as it is.
 		left=$(awk '$1 == "terminal-worker" {print $2}' "$d/created" 2>/dev/null)
@@ -464,6 +470,10 @@ compose)
 		if [ -z "$want" ] || [[ " $want " == *" taskto "* ]]; then rm -f "$d/running"; fi
 		;;
 	start)
+		if [ "$last" = terminal-worker ]; then
+			touch "$d/terminal-started"
+			exit 0
+		fi
 		while [ -e "$d/block-up" ]; do sleep 0.1; done
 		echo "$ver" >"$d/running"
 		made=$(awk '$1 == "terminal-worker" {print $2}' "$d/created" 2>/dev/null)

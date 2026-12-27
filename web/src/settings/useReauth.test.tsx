@@ -74,3 +74,31 @@ test('the state is read each time the fields open, and never before', async () =
   expect(await screen.findByLabelText(code)).toBeTruthy()
   expect(calls).toHaveLength(2)
 })
+
+test('while the state is slow to come the code can be typed, and goes once it is known to be off', async () => {
+  let answer = (_: Response) => {}
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+  )
+  render(<Form />)
+  expect(screen.queryByLabelText(code)).toBeNull()
+  const input = (await screen.findByLabelText(code, {}, { timeout: 3000 })) as HTMLInputElement
+  expect(input.required).toBe(false)
+  await act(async () => answer(Response.json({ enabled: false, recovery_codes_left: 0 })))
+  await waitFor(() => expect(screen.queryByLabelText(code)).toBeNull())
+})
+
+test('two-factor sign-in turned on while the form is open is asked for after the first try', async () => {
+  let enabled = false
+  const calls = fakeFetch({ [status]: () => ({ body: { enabled, recovery_codes_left: 0 } }) })
+  render(<Form onTake={() => {}} />)
+  await waitFor(() => expect(calls).toHaveLength(1))
+  await act(async () => {
+    await calls[0].read
+  })
+  expect(screen.queryByLabelText(code)).toBeNull()
+  enabled = true
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByLabelText(code)).toBeTruthy()
+})

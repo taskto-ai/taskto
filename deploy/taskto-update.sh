@@ -239,7 +239,7 @@ avail_version="" avail_published="" avail_manual=false
 # terminal outcome, so a run that is stopped half way is found, not mistaken for done. After a
 # failure that a person has to look at, it stays, in the phase `stopped`, `stop-failed` or
 # `rollback-failed`, until `taskto-update --clear-block`.
-phase="" volume="" subpath="" data_mount="" data_key="" old_server_image="" old_images='{}' old_service_images='{}' new_images='{}' new_ids='{}' terminal_image="" caddy_changed=0 from_sha="" cause=""
+phase="" volume="" subpath="" data_mount="" data_key="" old_server_image="" old_images='{}' old_service_images='{}' new_images='{}' new_ids='{}' terminal_image="" terminal_was="" caddy_changed=0 from_sha="" cause=""
 
 # --- the status: $STATE/status.json, and a line in the journal ---------------------------
 
@@ -993,7 +993,7 @@ resolve_running() {
 	done <<<"$cid"
 	# The terminal worker's container, running or not: a version before its image was published has
 	# none, or one built on this machine and started by hand.
-	terminal_image=""
+	terminal_image="" terminal_was=""
 	cid=$(compose ps -aq) || { reason="can't list the containers"; return 1; }
 	while IFS= read -r c; do
 		[ -n "$c" ] || continue
@@ -1001,6 +1001,7 @@ resolve_running() {
 		read -r svc id <<<"$info"
 		[ "$svc" != terminal-worker ] || terminal_image=$id
 	done <<<"$cid"
+	[ "$(jq -r '.["terminal-worker"] // empty' <<<"$old_service_images")" = "" ] || terminal_was=running
 }
 
 # data_mounts CONFIG: "service<TAB>what its /data is" for every service of TaskTO's own (the
@@ -1385,12 +1386,33 @@ remove_created() {
 # version may not have one, or not start it, and then nothing else would remove it. It keeps nothing.
 remove_new_terminal() {
 	local ids c img
-	ids=$("$DOCKER" ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter label=com.docker.compose.service=terminal-worker) || return 1
+	ids=$(terminal_containers) || return 1
 	while IFS= read -r c; do
 		[ -n "$c" ] || continue
 		img=$("$DOCKER" inspect --format '{{.Image}}' "$c") || return 1
 		[ "$img" = "$terminal_image" ] || "$DOCKER" rm -f "$c" >/dev/null || return 1
 	done <<<"$ids"
+}
+# terminal_containers: the ids of the terminal worker's containers, running or not.
+terminal_containers() {
+	"$DOCKER" ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter label=com.docker.compose.service=terminal-worker
+}
+# restore_terminal: after the way back, the terminal worker someone had started by hand, which the
+# old version's settings don't start (its profile is off): made again from the very image it had,
+# and running only if it was. The server doesn't need it, so a failure is only logged.
+restore_terminal() {
+	local ids c
+	[ -n "$terminal_image" ] || return 0
+	ids=$(terminal_containers) || return 1
+	[ -z "$ids" ] || return 0
+	compose --profile terminals create --no-build --pull never terminal-worker || return 1
+	ids=$(terminal_containers) && [ -n "$ids" ] || return 1
+	while IFS= read -r c; do
+		[ "$("$DOCKER" inspect --format '{{.Image}}' "$c")" = "$terminal_image" ] && continue
+		"$DOCKER" rm -f "$c" >/dev/null || true
+		return 1
+	done <<<"$ids"
+	[ "$terminal_was" != running ] || compose --profile terminals start terminal-worker
 }
 # bring_up EXPECTED: make the containers, check them, start them. The images are checked on the
 # containers, after they are made and before anything of them runs, since a tag can move between
@@ -1452,7 +1474,8 @@ revert() {
 	step "putting the old images back" retag_old_images || return 1
 	step "removing the new terminal worker" remove_new_terminal || return 1
 	step "docker compose create and start" bring_up "$old_service_images" || return 1
-	verify "$from" "$stage/safety-from.sh"
+	verify "$from" "$stage/safety-from.sh" || return 1
+	restore_terminal || log "can't put back the terminal worker that was started by hand: start it again (docs/cli-workers.md#isolated-terminal-worker)"
 }
 
 # record_failed VERSION: the release is on the list of those not tried again, durably: the list

@@ -122,7 +122,9 @@ test('terminals whose container isn’t there point to the update that brings it
   render(<ServerTab workspace={1} groups={['agents']} />)
   await screen.findByText('Not installed')
   const row = rowOf('Desktop terminals')
-  expect(row.textContent).toContain('The next update of taskto.ai starts it.')
+  expect(row.textContent).toContain(
+    'If it isn’t there yet, the next update of taskto.ai starts it. If it is already running',
+  )
   expect(row.textContent).not.toContain('docker')
   expect(within(row).getByRole('link', { name: 'Go to Updates and backups' }).getAttribute('href')).toBe(
     routePath({ workspace: 1, section: 'server', item: 'status' }),

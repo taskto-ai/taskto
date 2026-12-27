@@ -257,7 +257,7 @@ removals_readers_ok() {
 }
 # terminal_ok: the terminal worker on standard input, {privileged, drop, add, opt, net, ro, env: names,
 # mounts: [{t: type, d: destination, n: volume}]}, is as isolated as compose.yaml makes it. A tmpfs
-# holds nothing of anyone's. Its volume's options are checked with every other service's.
+# holds nothing of anyone's. terminal_volume_ok checks the volume itself.
 terminal_ok() {
 	local i
 	i=$(cat)
@@ -269,6 +269,13 @@ terminal_ok() {
 		fail "the terminal worker has something mounted besides its socket's volume"
 	jq -e '[.env[] | select(test("INSECURE|UNSAFE|TOKEN|SECRET|PASSWORD|API_KEY"; "i"))] | length == 0' <<<"$i" >/dev/null ||
 		fail "a development switch or a secret is in the terminal worker's environment"
+}
+# terminal_volume_ok NAME: the volume of the terminal worker's socket, as Docker has it, is a plain
+# local one. A volume keeps the options it was made with, and they can bind a host directory.
+terminal_volume_ok() {
+	local v
+	v=$(d volume inspect --format '{{json .Options}}' "$1") || fail "can't inspect the volume $1 of the terminal worker's socket"
+	jq -e '(. // {}) == {}' <<<"$v" >/dev/null || fail "the volume of the terminal worker's socket ($1) isn't a plain one: it has driver options"
 }
 
 # An updater that doesn't say TASKTO_UPDATE_AGENT_OFF=1 takes an agent that is off for a failed update,
@@ -409,6 +416,15 @@ if [ "$mode" = static ]; then
 	only_server_requests <<<"$others"
 	only_server_dir "capacity report" "$capacity" <<<"$others"
 	only_server_dir "restore drill report" "$drill" <<<"$others"
+	if t terminal-worker '.services[$s] != null'; then
+		t terminal-worker '. as $c | [.services[$s].volumes[]? | select(.type == "volume") | $c.volumes[.source // ""] // {}]
+			| all(.[]; (.driver // "local") == "local" and (.driver_opts // {}) == {})' ||
+			fail "the volume of the terminal worker's socket isn't a plain one: it has a driver or driver options"
+		while IFS= read -r vn; do
+			[ -n "$vn" ] || continue
+			! grep -qxF -- "$vn" <<<"$existing" || terminal_volume_ok "$vn"
+		done < <(jq -r '. as $c | .services["terminal-worker"].volumes[]? | select(.type == "volume") | ($c.volumes[.source // ""].name // .source)' <<<"$cfg")
+	fi
 
 	# The removals log: a volume of its own, the server's alone to write, never the data volume.
 	t taskto '.services.taskto.environment.TASKTO_REMOVALS_LOG_DIR == "/removals-log"' ||
@@ -540,6 +556,9 @@ while IFS= read -r id; do
 		terminal_ok < <(jq -c '.[0] | {privileged: .HostConfig.Privileged, drop: (.HostConfig.CapDrop // []), add: (.HostConfig.CapAdd // []),
 			opt: (.HostConfig.SecurityOpt // []), net: .HostConfig.NetworkMode, ro: .HostConfig.ReadonlyRootfs,
 			env: [.Config.Env[]? | split("=")[0]], mounts: [.Mounts[]? | {t: .Type, d: .Destination, n: (.Name // "")}]}' <<<"$i")
+		while IFS= read -r vn; do
+			[ -z "$vn" ] || terminal_volume_ok "$vn"
+		done < <(jq -r '.[0].Mounts[]? | select(.Type == "volume") | .Name' <<<"$i")
 	fi
 	readers=$(jq -c --arg v "$rv" '.[0] as $i | $i.Mounts[]? | select(.Type == "volume" and .Name == $v)
 		| {s: ($i.Config.Labels["com.docker.compose.service"] // ""), d: .Destination, ro: (.RW == false)}' <<<"$i") ||

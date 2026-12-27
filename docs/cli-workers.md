@@ -769,8 +769,10 @@ Turn on **Desktop terminals** in Server admin → AI and voice → Agents and to
 password, and restart from the page. The page finds the worker by its socket and refuses the switch
 while it doesn't answer. The feature defaults to off, and the same switch turns it off.
 
-If the page says **Not installed**, the container isn't running. An update of a server that updates itself
-starts it. On another one, start it in the folder with `compose.yaml` (add `--build` if you build taskto.ai
+If the page says **Not installed**, the worker's socket doesn't answer. Either the container isn't running,
+or it runs without a socket because this machine can't isolate a terminal: then an update changes nothing,
+and `docker compose --profile cli logs terminal-worker` says what to fix before you restart the container.
+If it isn't running, an update of a server that updates itself starts it. On another one, start it in the folder with `compose.yaml` (add `--build` if you build taskto.ai
 from its source):
 
 ```sh
