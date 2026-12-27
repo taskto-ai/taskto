@@ -369,6 +369,7 @@ test('asks the password before moving to a computer, sends it once, and forgets 
   const submit = screen.getByRole('button', { name: 'Use this computer' }) as HTMLButtonElement
   expect(submit.disabled).toBe(true)
   fireEvent.change(field('Your password'), { target: { value: 'correct horse' } })
+  await screen.findByLabelText('Second-step code')
   fireEvent.change(field('Second-step code'), { target: { value: ' 123456 ' } })
   fireEvent.click(submit)
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))

@@ -582,6 +582,7 @@ test('a provider is removed only with the password, and Cancel sends nothing', a
   const remove = within(panel).getByRole('button', { name: 'Remove' }) as HTMLButtonElement
   expect(remove.disabled).toBe(true)
   typeInto(panel, 'Your password', 'pass-one')
+  await within(panel).findByLabelText('Second-step code')
   typeInto(panel, 'Second-step code', ' 123456 ')
   fireEvent.click(remove)
   await within(panel).findByText('No provider is saved on this screen.')
