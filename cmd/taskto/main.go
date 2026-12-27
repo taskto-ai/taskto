@@ -289,7 +289,8 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	if err != nil {
 		return err
 	}
-	settings, err := serversettings.New(sqlDB, key, cfg, serversettings.Options{Installs: installsOf(ctx, cfg, cliworker.TerminalSocket)})
+	var workersOn atomic.Bool
+	settings, err := serversettings.New(sqlDB, key, cfg, serversettings.Options{Installs: installsOf(ctx, cfg, cliworker.TerminalSocket, workersOn.Load)})
 	if err != nil {
 		return err
 	}
@@ -300,6 +301,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	workersOn.Store(cfg.CLIWorkers != "off")
 	stopMirror, err := startAuditMirror(ctx, cfg, sqlDB, os.Stdout)
 	if err != nil {
 		return err

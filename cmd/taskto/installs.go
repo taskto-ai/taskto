@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"taskto.ai/taskto/internal/cliworker"
@@ -12,13 +15,32 @@ import (
 	"taskto.ai/taskto/internal/serversettings"
 )
 
-func installsOf(ctx context.Context, host config.Config, terminalSocket string) serversettings.Installs {
+func installsOf(ctx context.Context, host config.Config, terminalSocket string, workersOn func() bool) serversettings.Installs {
 	return serversettings.Installs{
 		Agent: sync.OnceValue(func() bool { return agentUsable(ctx, host) }),
 		Worker: func(ctx context.Context, setting string) serversettings.Install {
-			return workerInstall(ctx, host.CLIWorkerSocket, terminalSocket, setting)
+			state := workerInstall(ctx, host.CLIWorkerSocket, terminalSocket, setting)
+			if state != serversettings.InstallReady || setting != "cli_workers" || workersOn() {
+				return state
+			}
+			if err := proxyCanListen(ctx, host.CLIProxyListen); err != nil {
+				slog.Warn("the CLI workers can't be turned on: their proxy can't listen on its address (-cli-proxy-listen)", "err", err)
+				return serversettings.InstallUnsupported
+			}
+			return state
 		},
 	}
+}
+
+func proxyCanListen(ctx context.Context, listen string) error {
+	if listen == "" || strings.HasPrefix(listen, "unix:") {
+		return nil
+	}
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", listen)
+	if err != nil {
+		return err
+	}
+	return ln.Close()
 }
 
 func agentUsable(ctx context.Context, host config.Config) bool {

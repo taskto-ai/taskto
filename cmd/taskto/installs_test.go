@@ -60,6 +60,48 @@ func TestAWorkerIsReadyOnlyWhileItAnswersOnItsSocket(t *testing.T) {
 	}
 }
 
+func TestTheWorkersAreNotOfferedWhileTheirProxyCannotListen(t *testing.T) {
+	dir, err := os.MkdirTemp("", "tt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "w.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"running":0,"waiting":0,"max_turns":8,"max_per_user":3,"busiest_person":0}`))
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = taken.Close() })
+	_, port, _ := net.SplitHostPort(taken.Addr().String())
+	for _, tc := range []struct {
+		listen string
+		on     bool
+		want   serversettings.Install
+	}{
+		{taken.Addr().String(), false, serversettings.InstallUnsupported},
+		{"localhost.:" + port, false, serversettings.InstallUnsupported},
+		{"127.0.0.1:65536", false, serversettings.InstallUnsupported},
+		{taken.Addr().String(), true, serversettings.InstallReady},
+		{"127.0.0.1:0", false, serversettings.InstallReady},
+		{"unix:/run/taskto-cli/proxy/proxy.sock", false, serversettings.InstallReady},
+		{"", false, serversettings.InstallReady},
+	} {
+		installs := installsOf(t.Context(), config.Config{CLIWorkerSocket: socket, CLIProxyListen: tc.listen}, "", func() bool { return tc.on })
+		if got := installs.Worker(t.Context(), "cli_workers"); got != tc.want {
+			t.Errorf("%+v: %s", tc, got)
+		}
+	}
+}
+
 func TestTheTerminalWorkerNeedsItsVolumeAndARootPeer(t *testing.T) {
 	dir, err := os.MkdirTemp("", "tt")
 	if err != nil {

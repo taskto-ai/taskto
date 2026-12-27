@@ -111,7 +111,7 @@ func (r *restarter) Check(ctx context.Context) error {
 	if err := removalsLogOutside(next); err != nil {
 		return refusedByHost(err)
 	}
-	settings, err := serversettings.New(r.db, r.key, next, serversettings.Options{Installs: installsOf(ctx, next, cliworker.TerminalSocket)})
+	settings, err := serversettings.New(r.db, r.key, next, serversettings.Options{Installs: installsOf(ctx, next, cliworker.TerminalSocket, func() bool { return true })})
 	if err != nil {
 		return err
 	}

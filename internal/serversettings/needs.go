@@ -12,9 +12,13 @@ func (s *Service) checkNeeds(next map[string]row, writes []write, installs map[s
 	if !slices.ContainsFunc(writes, func(w write) bool { return slices.Contains(featureSwitches, w.d.Name) }) {
 		return nil
 	}
+	written := func(name string) bool {
+		return slices.ContainsFunc(writes, func(w write) bool { return w.d.Name == name })
+	}
 	want := s.host.Clone()
 	for _, d := range s.descs {
-		if r, ok := next[d.Name]; ok && r.value != nil && slices.Contains(featureSwitches, d.Name) && s.live(d) {
+		r, ok := next[d.Name]
+		if ok && r.value != nil && slices.Contains(featureSwitches, d.Name) && s.live(d) && (written(d.Name) || s.usableOnScreen(d.Name, *r.value)) {
 			if err := want.Set(d.Flag, *r.value); err != nil {
 				return &Error{Setting: d.Name, Kind: KindInvalid, Reason: ReasonRejected}
 			}

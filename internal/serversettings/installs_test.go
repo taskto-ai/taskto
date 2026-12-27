@@ -217,4 +217,7 @@ func TestSavedWorkerSwitchesOfAHostThatLostItsWorkerSocketLeaveTheOtherSettingsA
 	if err := s.Update(context.Background(), w.op, []Change{Set("record_page_size", "52")}); err != nil {
 		t.Fatalf("another setting can't be saved: %v", err)
 	}
+	wantNamedReason(t, saveInstalled(t, w, s, Set("browser", "true")), "browser", ReasonNeedsCLIWorkers)
+	w.exec(`DELETE FROM server_settings WHERE name = 'terminals'`)
+	wantNamedReason(t, saveInstalled(t, w, s, Set("terminals", "true")), "terminals", ReasonNeedsContainer)
 }
