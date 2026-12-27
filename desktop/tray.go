@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"runtime"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -83,7 +84,7 @@ func (d *desktop) buildTray() {
 	look := w.lookBeside(d.facts(), d.panel.beside(), true)
 	d.tray.line = menu.Add(look.line).SetEnabled(false)
 	menu.AddSeparator()
-	menu.Add(w.say("open_taskto")).OnClick(func(*application.Context) { go func() { _ = d.panel.OpenTaskto() }() })
+	menu.Add(w.say("open_taskto")).OnClick(func(*application.Context) { go d.showTaskto() })
 	menu.Add(w.say("this_computer")).OnClick(func(*application.Context) { d.showPanel() })
 	menu.AddSeparator()
 	d.tray.start = menu.Add(w.say("start_client")).SetEnabled(look.canStart).OnClick(func(*application.Context) { go orShow(d.panel.Start, d.showPanel) })
@@ -99,6 +100,9 @@ func (d *desktop) buildTray() {
 	setTrayIcon(d.tray.icon, look.state)
 	d.tray.icon.SetMenu(menu)
 	d.tray.icon.SetTooltip(look.tooltip)
+	if runtime.GOOS != "darwin" {
+		d.tray.icon.OnClick(func() { go d.showTaskto() })
+	}
 }
 
 func (d *desktop) addStop(add func(label string, click func()) *application.MenuItem) *application.MenuItem {
@@ -122,7 +126,7 @@ func (d *desktop) followTray(ctx context.Context) {
 				d.tray.update.show(label)
 			}
 		})
-		if lost.see(shown, time.Now()) && !d.local.IsVisible() {
+		if lost.see(d.inReach(shown), time.Now()) {
 			d.local.Show()
 		}
 	})

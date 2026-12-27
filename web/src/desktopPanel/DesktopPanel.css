@@ -31,6 +31,15 @@
     inline-size: 100%;
   }
 
+  .desktop-panel-code > summary {
+    font: var(--type-ui);
+    cursor: pointer;
+  }
+
+  .desktop-panel-code[open] > summary {
+    margin-block-end: var(--space-4);
+  }
+
   .desktop-panel-section-head,
   .desktop-panel-actions {
     display: flex;

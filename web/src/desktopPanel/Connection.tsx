@@ -143,27 +143,30 @@ function PairForm({
     await refresh()
     onConnecting(null)
   }
-  const save = async () => {
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
     const done = await saving.run(() => bridge.setServer(typed))
     setSaved(done ? typed : null)
     ask(typed)
     await refresh()
   }
   return (
-    <form className="desktop-panel-form" onSubmit={pair}>
-      <Field label={t('panel.connection.server')} hint={t('panel.connection.serverHint')} required>
-        <Input
-          type="url"
-          value={address ?? server}
-          onChange={(e) => setAddress(e.target.value)}
-          onBlur={() => ask(typed)}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </Field>
-      <Field label={t('panel.connection.code')} hint={t('panel.connection.codeHint')} required>
-        <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
-      </Field>
+    <>
+      <form className="desktop-panel-form" onSubmit={save}>
+        <Field label={t('panel.connection.server')} hint={t('panel.connection.serverHint')} required>
+          <Input
+            type="url"
+            value={address ?? server}
+            onChange={(e) => setAddress(e.target.value)}
+            onBlur={() => ask(typed)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </Field>
+        <Button type="submit" loading={saving.busy} disabled={typed === ''}>
+          {t('panel.connection.saveServer')}
+        </Button>
+      </form>
       {off !== '' && off === typed && !refused && (
         <Notice tone="warning" title={t('panel.connection.pairingOffTitle')}>
           {t('panel.errors.pairing_off')}
@@ -175,15 +178,18 @@ function PairForm({
           {t(off === typed ? 'panel.connection.savedWindow' : 'panel.connection.savedServer')}
         </Notice>
       )}
-      <div className="desktop-panel-actions">
-        <Button type="submit" variant="primary" loading={act.busy}>
-          {t('panel.connection.pair')}
-        </Button>
-        <Button loading={saving.busy} disabled={typed === ''} onClick={save}>
-          {t('panel.connection.saveServer')}
-        </Button>
-      </div>
-    </form>
+      <details className="desktop-panel-code">
+        <summary>{t('panel.connection.withCode')}</summary>
+        <form className="desktop-panel-form" onSubmit={pair}>
+          <Field label={t('panel.connection.code')} hint={t('panel.connection.codeHint')} required>
+            <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
+          </Field>
+          <Button type="submit" loading={act.busy}>
+            {t('panel.connection.pair')}
+          </Button>
+        </form>
+      </details>
+    </>
   )
 }
 

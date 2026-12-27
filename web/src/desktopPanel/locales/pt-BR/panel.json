@@ -2,10 +2,13 @@
   "panel": {
     "title": "Este computador",
     "open": "Abrir o taskto.ai",
+    "first": {
+      "title": "Onde está o seu taskto.ai?"
+    },
     "quit": {
       "quit": "Sair",
-      "noTray": "Este ambiente não mostra o ícone na bandeja, então fechar esta janela encerra o app e os agentes não usam este computador.",
-      "noTrayService": "Este ambiente não mostra o ícone na bandeja, então fechar esta janela encerra o app."
+      "noTray": "Este ambiente não mostra o ícone na bandeja, então, com a janela do taskto.ai fechada, fechar esta janela encerra o app e os agentes não usam este computador.",
+      "noTrayService": "Este ambiente não mostra o ícone na bandeja, então, com a janela do taskto.ai fechada, fechar esta janela encerra o app."
     },
     "sections": "Partes desta página",
     "tabs": {
@@ -90,8 +93,9 @@
       "code": "Código de pareamento",
       "codeHint": "Crie um em Configurações → Seus computadores no servidor. Ele vale por pouco tempo.",
       "pair": "Parear",
+      "withCode": "Parear com um código",
       "answerFirst": "Responda primeiro ao pedido acima. Para usar um código, escolha Agora não.",
-      "saveServer": "Só salvar o endereço",
+      "saveServer": "Salvar o endereço",
       "savedServer": "Salvo. Você já pode abrir o taskto.ai aqui; os agentes não usam este computador até você parear.",
       "savedWindow": "Salvo. Você já pode abrir o taskto.ai aqui.",
       "pairingOffTitle": "Este servidor não oferece pareamento",

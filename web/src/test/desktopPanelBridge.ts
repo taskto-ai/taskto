@@ -22,6 +22,7 @@ export function fakeBridge(change: Partial<Bridge> = {}): Bridge {
     setServer: done,
     pairingOff: async () => false,
     openTaskto: done,
+    openServer: done,
     start: done,
     stop: done,
     setPaused: done,

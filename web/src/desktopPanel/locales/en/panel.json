@@ -2,10 +2,13 @@
   "panel": {
     "title": "This computer",
     "open": "Open taskto.ai",
+    "first": {
+      "title": "Where is your taskto.ai?"
+    },
     "quit": {
       "quit": "Quit",
-      "noTray": "This desktop shows no tray icon, so closing this window quits the app and agents can’t use this computer.",
-      "noTrayService": "This desktop shows no tray icon, so closing this window quits the app."
+      "noTray": "This desktop shows no tray icon, so with the taskto.ai window closed, closing this window quits the app and agents can’t use this computer.",
+      "noTrayService": "This desktop shows no tray icon, so with the taskto.ai window closed, closing this window quits the app."
     },
     "sections": "Parts of this page",
     "tabs": {
@@ -90,8 +93,9 @@
       "code": "Pairing code",
       "codeHint": "Make one in Settings → Your computers on the server. It works for a short time.",
       "pair": "Pair",
+      "withCode": "Pair with a code",
       "answerFirst": "Answer the request above first. To use a code instead, choose Not now.",
-      "saveServer": "Only save the address",
+      "saveServer": "Save the address",
       "savedServer": "Saved. You can open taskto.ai here; agents can’t use this computer until you pair it.",
       "savedWindow": "Saved. You can open taskto.ai here.",
       "pairingOffTitle": "This server doesn’t offer pairing",

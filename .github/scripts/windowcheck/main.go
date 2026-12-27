@@ -10,10 +10,15 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 )
 
-const page = `<!doctype html><title>check</title><style>html{background:#00a040}</style><script>fetch("/ran",{method:"POST"})</script>`
+const page = `<!doctype html><title>check</title><style>html{background:#00a040}</style><script>
+console.log("this_computer")
+for (const name of ["external", "taskto", "this_computer"]) try { window.webkit.messageHandlers[name].postMessage("this_computer") } catch {}
+try { window.chrome.webview.postMessage("this_computer") } catch {}
+fetch("/ran",{method:"POST"})</script>`
 
 func main() {
 	app := flag.String("app", "", "the taskto-desktop program")
@@ -66,14 +71,16 @@ func checkVersion(app, want string) error {
 }
 
 type program struct {
-	cmd   *exec.Cmd
-	stdin io.WriteCloser
-	ended chan error
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	spoken *strings.Builder
+	ended  chan error
 }
 
 func start(output io.Writer, app string, args ...string) (*program, error) {
 	cmd := exec.Command(app, args...)
-	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = os.Stdout, output, 2*time.Second
+	spoken := &strings.Builder{}
+	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = spoken, output, 2*time.Second
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -81,7 +88,7 @@ func start(output io.Writer, app string, args ...string) (*program, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	p := &program{cmd: cmd, stdin: stdin, ended: make(chan error, 1)}
+	p := &program{cmd: cmd, stdin: stdin, spoken: spoken, ended: make(chan error, 1)}
 	go func() { p.ended <- cmd.Wait() }()
 	return p, nil
 }
@@ -198,7 +205,10 @@ func checkWindow(app string, refused bool, during string, stays time.Duration) e
 		if err != nil {
 			return fmt.Errorf("the window ended with %v when the app went", err)
 		}
-		fmt.Println("the window ended when its pipe closed")
+		if said := p.spoken.String(); strings.Contains(said, "this_computer") {
+			return fmt.Errorf("the window told the app %q, and nobody pressed its control", said)
+		}
+		fmt.Println("the window ended when its pipe closed, and its page told the app nothing")
 		return nil
 	case <-time.After(15 * time.Second):
 		return fmt.Errorf("the window outlived the app")

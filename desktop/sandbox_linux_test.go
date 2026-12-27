@@ -33,7 +33,7 @@ func TestTheWindowNeedsAWorkingSandbox(t *testing.T) {
 			if c.want == nil {
 				return
 			}
-			if err := hostWindow(windowPolicy{"https://a.example"}, dir); !errors.Is(err, errSandbox) {
+			if err := hostWindow(windowPolicy{"https://a.example"}, dir, frameControl{}); !errors.Is(err, errSandbox) {
 				t.Fatalf("the window went on without a sandbox: %v", err)
 			}
 		})

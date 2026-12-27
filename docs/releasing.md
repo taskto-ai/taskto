@@ -224,8 +224,9 @@ doesn't hold it. The workflow builds the panel once, in a job of its own, and ha
 The install checks wait until the installed app's panel has read this computer's state from the app and shown it, which neither
 the placeholder nor a page whose script fails does. On Linux they also take a picture of the screen, and a blank one fails. On
 Windows and macOS nothing looks at the panel's picture: a panel that is there but isn't painted would pass. On Windows the
-check also presses **Open taskto.ai** in the panel and its line in the tray's menu, with the mouse, and looks at the screen: the taskto window must be visible
-and its page painted, and a second press of each must bring it back in front of the panel.
+check also starts the app with a saved server and looks at the screen: the taskto window must be visible and its page painted, with
+This computer hidden. It opens This computer from the control in the window's frame, presses **Open taskto.ai** there and in the tray's
+menu, with the mouse, each of which must open the window and, a second time, bring it back in front of the panel, and starts the app again.
 
 ### Installing one
 
