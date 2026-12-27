@@ -481,6 +481,7 @@
         "missing": "Isto roda em um contêiner próprio, que ainda não está rodando neste servidor. Inicie-o uma vez na pasta do taskto.ai no servidor e depois ative aqui.",
         "stopped": "Isto está ativado, mas o contêiner não responde. Inicie-o de novo na pasta do taskto.ai no servidor.",
         "unsupported": "Este servidor não foi instalado de um jeito que permita rodar isto. É preciso a instalação com Docker Compose.",
+        "proxyBlocked": "O contêiner está rodando, mas o servidor não consegue usar o endereço definido para o proxy dos processos CLI. Outro programa pode estar usando esse endereço, ou ele pode estar errado. Corrija TASKTO_CLI_PROXY_LISTEN onde o servidor é iniciado.",
         "agent": "O agente integrado não pode rodar neste servidor: falta o Node.js ou o programa do agente, ou o servidor roda com privilégios demais.",
         "check": "Verificar de novo",
         "guide": "Como instalar",

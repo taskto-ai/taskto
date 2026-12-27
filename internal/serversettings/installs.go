@@ -13,6 +13,8 @@ const (
 	InstallReady       Install = "ready"
 	InstallMissing     Install = "missing"
 	InstallUnsupported Install = "unsupported"
+
+	InstallProxyBlocked Install = "proxy_blocked"
 )
 
 var installedSettings = strings.Fields(`agent cli_workers terminals`)

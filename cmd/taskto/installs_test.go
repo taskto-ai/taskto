@@ -87,9 +87,9 @@ func TestTheWorkersAreNotOfferedWhileTheirProxyCannotListen(t *testing.T) {
 		on     bool
 		want   serversettings.Install
 	}{
-		{taken.Addr().String(), false, serversettings.InstallUnsupported},
-		{"localhost.:" + port, false, serversettings.InstallUnsupported},
-		{"127.0.0.1:65536", false, serversettings.InstallUnsupported},
+		{taken.Addr().String(), false, serversettings.InstallProxyBlocked},
+		{"localhost.:" + port, false, serversettings.InstallProxyBlocked},
+		{"127.0.0.1:65536", false, serversettings.InstallProxyBlocked},
 		{taken.Addr().String(), true, serversettings.InstallReady},
 		{"127.0.0.1:0", false, serversettings.InstallReady},
 		{"unix:/run/taskto-cli/proxy/proxy.sock", false, serversettings.InstallReady},

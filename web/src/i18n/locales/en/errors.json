@@ -840,6 +840,7 @@
       "desk_terminals_on": "Turn off Desktop terminals first: they need the CLI workers. Nothing was saved.",
       "browser_on": "Turn off the Agent browser first: it needs the CLI workers. Nothing was saved.",
       "not_installed": "Its container isn’t running on this server. Start it there first, then try again. Nothing was saved.",
+      "proxy_blocked": "The server can’t use the address set for the coding agents’ proxy (TASKTO_CLI_PROXY_LISTEN). Fix it where the server is started, then try again. Nothing was saved.",
       "agent_unavailable": "The built-in agent can’t run on this server: Node.js or its program is missing, or the server runs with too much privilege. Nothing was saved."
     },
     "server_restart_refused_reason": {

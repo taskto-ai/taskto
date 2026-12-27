@@ -295,7 +295,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		return err
 	}
 	if again != nil {
-		again.bind(cfg, sqlDB, key)
+		again.bind(cfg, sqlDB, key, workersOn.Load)
 		settings.EnableRestart(again)
 	}
 	if cfg, err = settings.Overlay(ctx); err != nil {

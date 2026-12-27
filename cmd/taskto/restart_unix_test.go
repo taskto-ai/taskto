@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -23,6 +24,10 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/serversettings"
 )
 
 type lockedLog struct {
@@ -233,5 +238,51 @@ func TestARestartChecksTheProvidersFileAsAStartDoes(t *testing.T) {
 		if err := agentFiles(cfg); (err == nil) != ok {
 			t.Errorf("%s: %v", text, err)
 		}
+	}
+}
+
+func TestARestartIsRefusedWhenTheWorkersProxyLostItsAddressSinceTheSave(t *testing.T) {
+	dir := t.TempDir()
+	sqlDB, err := db.Open(t.Context(), filepath.Join(dir, db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if _, err := dbtest.Migrate(t.Context(), sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	key, err := serverkey.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('cli_workers', 'container', '2026-12-05T10:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	proxy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = proxy.Close() })
+	environ := []string{"TASKTO_ADDR=127.0.0.1:1", "TASKTO_DATA_DIR=" + dir, "TASKTO_CLI_WORKER_SOCKET=" + filepath.Join(dir, "w.sock"),
+		"TASKTO_CLI_PROXY_LISTEN=" + proxy.Addr().String(), "TASKTO_CLI_PROXY_URL=http://taskto:8081"}
+	r := newRestarter([]string{"taskto"}, environ, func() {})
+	host, err := config.Load(nil, r.getenv, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := false
+	r.bind(host, sqlDB, key, func() bool { return on })
+	var refused *serversettings.RestartRefusal
+	if err := r.Check(t.Context()); !errors.As(err, &refused) || refused.Reason != serversettings.RestartHostConfig || !strings.Contains(err.Error(), "-cli-proxy-listen") {
+		t.Fatalf("another program has the proxy's address: %v", err)
+	}
+	on = true
+	if err := r.Check(t.Context()); err != nil {
+		t.Fatalf("the running server's own proxy has it: %v", err)
+	}
+	on = false
+	_ = proxy.Close()
+	if err := r.Check(t.Context()); err != nil {
+		t.Fatalf("the address is free again: %v", err)
 	}
 }

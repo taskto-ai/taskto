@@ -232,6 +232,7 @@ export const INVALID_REASONS = [
   'desk_terminals_on',
   'browser_on',
   'not_installed',
+  'proxy_blocked',
   'agent_unavailable',
 ] as const
 

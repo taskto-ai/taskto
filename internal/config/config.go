@@ -1262,7 +1262,7 @@ func (cfg *Config) ResolveCLIWorkers(defaultMode func() string) error {
 	return Validate(cfg)
 }
 
-func sameListener(a, b string) bool {
+func SameListener(a, b string) bool {
 	hostA, portA, errA := net.SplitHostPort(a)
 	hostB, portB, errB := net.SplitHostPort(b)
 	if errA != nil || errB != nil {
@@ -1324,7 +1324,7 @@ func Validate(cfg *Config) error {
 			return errors.New("config: -cli-proxy-url must be an http or https address without a path, such as http://taskto:8081")
 		}
 	}
-	if cfg.CLIWorkers != "" && cfg.CLIWorkers != "off" && sameListener(cfg.Addr, cfg.CLIProxyListen) {
+	if cfg.CLIWorkers != "" && cfg.CLIWorkers != "off" && SameListener(cfg.Addr, cfg.CLIProxyListen) {
 		return errors.New("config: -cli-proxy-listen is the address the server itself listens on (-addr): give the proxy a port of its own")
 	}
 	if cfg.CLIProxyURL != "" && cfg.CLIProxyListen == "" {

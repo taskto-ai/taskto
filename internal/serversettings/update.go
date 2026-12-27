@@ -70,6 +70,7 @@ const (
 	ReasonDeskTerminalsOn  Reason = "desk_terminals_on"
 	ReasonBrowserOn        Reason = "browser_on"
 	ReasonNotInstalled     Reason = "not_installed"
+	ReasonProxyBlocked     Reason = "proxy_blocked"
 	ReasonAgentUnavailable Reason = "agent_unavailable"
 )
 

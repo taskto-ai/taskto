@@ -60,6 +60,8 @@ func TestAWorkerThatIsNotRunningCannotBeTurnedOnAndNothingIsSaved(t *testing.T) 
 		s := w.installed(containerHost(t), map[string]Install{"cli_workers": state, "terminals": state})
 		wantNamedReason(t, saveInstalled(t, w, s, Set("cli_workers", "container")), "cli_workers", ReasonNotInstalled)
 	}
+	blocked := w.installed(containerHost(t), map[string]Install{"cli_workers": InstallProxyBlocked})
+	wantNamedReason(t, saveInstalled(t, w, blocked, Set("cli_workers", "container")), "cli_workers", ReasonProxyBlocked)
 	s := w.installed(containerHost(t), map[string]Install{"cli_workers": InstallReady, "terminals": InstallMissing})
 	wantNamedReason(t, saveInstalled(t, w, s, Set("cli_workers", "container"), Set("terminals", "true")), "terminals", ReasonNotInstalled)
 	if w.rows() != 0 || w.events() != 0 {

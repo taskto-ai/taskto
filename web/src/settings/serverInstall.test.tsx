@@ -125,6 +125,14 @@ test('an install that can’t run a feature says why and gives no command', asyn
   expect(screen.queryByRole('button', { name: /^Edit / })).toBeNull()
 })
 
+test('a proxy address that can’t be used is named, and not taken for a missing install', async () => {
+  await show([setting({ install: 'proxy_blocked' })], 'CLI workers')
+  const row = rowOf('CLI workers')
+  expect(row.textContent).toContain('Fix TASKTO_CLI_PROXY_LISTEN where the server is started')
+  expect(row.textContent).not.toContain('It needs the Docker Compose install')
+  expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
+})
+
 test('a mode the host chose stays in the list, and the container can’t be picked before it is installed', async () => {
   await show([setting({ value: 'local', default: 'local', install: 'unsupported' })], 'CLI workers')
   const row = rowOf('CLI workers')

@@ -36,8 +36,9 @@ export function InstallNote({
     setChecking(false)
     setChecked(true)
   }
-  const words =
-    s.name === 'agent' ? 'agent' : s.install !== 'missing' ? 'unsupported' : isTurnedOn(s) ? 'stopped' : 'missing'
+  const missing = isTurnedOn(s) ? 'stopped' : 'missing'
+  const reasons = { missing, proxy_blocked: 'proxyBlocked' } as const
+  const words = s.name === 'agent' ? 'agent' : (reasons[s.install as keyof typeof reasons] ?? 'unsupported')
   return (
     <div className="server-setting-install">
       <p>{t(`settings.server.install.${words}`)}</p>

@@ -62,6 +62,8 @@ func missingInstall(name string, want config.Config, installs map[string]Install
 		return ""
 	case name == "agent":
 		return ReasonAgentUnavailable
+	case installs[name] == InstallProxyBlocked:
+		return ReasonProxyBlocked
 	}
 	return ReasonNotInstalled
 }

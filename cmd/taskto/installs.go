@@ -25,7 +25,7 @@ func installsOf(ctx context.Context, host config.Config, terminalSocket string, 
 			}
 			if err := proxyCanListen(ctx, host.CLIProxyListen); err != nil {
 				slog.Warn("the CLI workers can't be turned on: their proxy can't listen on its address (-cli-proxy-listen)", "err", err)
-				return serversettings.InstallUnsupported
+				return serversettings.InstallProxyBlocked
 			}
 			return state
 		},
