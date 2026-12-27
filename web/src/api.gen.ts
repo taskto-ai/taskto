@@ -1924,6 +1924,7 @@ export type Health = {
   version: string
   database: string
   agent: string
+  agent_after_restart?: string
   ready: boolean
   warming: string[]
   failed: string[]

@@ -8886,7 +8886,8 @@ being an org admin changes what they read in their own workspaces by nothing.
 
 No login, for the container's healthcheck, the updater and a proxy that only needs to know the process is alive:
 `200` while the database answers, `503` when it doesn't. The agent runtime doesn't change the status. Besides the
-version, the database and the agent runtime's state (`off`, `starting`, `ready` or `stopped`), it says whether the
+version, the database and the agent runtime's state (`off`, `starting`, `ready` or `stopped`; `agent_after_restart` is `off`, and otherwise left out, while an
+operator's saved choice to turn a running agent off waits for a restart), it says whether the
 server has finished its start-up work (`ready`, `warming`, `failed`; see [`GET /healthz/ready`](#get-healthzready)),
 which never changes the status code:
 

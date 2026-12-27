@@ -1084,8 +1084,8 @@ turned off while either is on.
 **What isn't installed can't be turned on.** `cli_workers` and `terminals` each need a container that only a
 person on the host starts. The server asks that container each time the page is read and again when the switch
 is saved. Until it answers, the page says *Not installed*, shows the command to copy, and has no Edit button.
-The screen can choose the worker container or off, never the `local` modes, and a saved value it wouldn't accept
-is ignored at the start. The agent can be turned on only where its program is found and the server isn't privileged
+The screen can choose the worker container or off, never the `local` modes: where the host names no worker
+socket, `cli_workers` is only shown. A saved value the screen wouldn't accept is ignored at the start. The agent can be turned on only where its program is found and the server isn't privileged
 ([agent-safety.md](agent-safety.md)).
 
 **Single sign-on providers can be saved by the operator too**, on the screen's **Sign-in providers** list or through the API, as sealed rows of their own, by the same guarded
@@ -3041,7 +3041,7 @@ never over an interrupted or stopped update.
    then `docker compose start`. When `deploy/Caddyfile` changed, with the HTTPS profile on,
    Caddy is recreated too, since it reads the file once. The way back is made and checked the
    same way, against the ids the old containers had.
-4. *Check the server*: `/healthz` is `ok` at the new version with its agent runtime ready (or still off, if an operator turned it off before the update)
+4. *Check the server*: `/healthz` is `ok` at the new version with its agent runtime ready (or off, if an operator turned it off)
    (and so is the proxy: `https://<domain>/healthz`, from this host), the services run, the
    firewall's rules are in, and `deploy/safety-check.sh`, the very script runbook step 12
    runs, holds in the running containers (what the static check can't see: a setuid program

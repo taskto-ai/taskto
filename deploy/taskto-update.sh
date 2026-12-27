@@ -239,7 +239,7 @@ avail_version="" avail_published="" avail_manual=false
 # terminal outcome, so a run that is stopped half way is found, not mistaken for done. After a
 # failure that a person has to look at, it stays, in the phase `stopped`, `stop-failed` or
 # `rollback-failed`, until `taskto-update --clear-block`.
-phase="" volume="" subpath="" data_mount="" data_key="" old_server_image="" old_images='{}' old_service_images='{}' new_images='{}' new_ids='{}' caddy_changed=0 from_sha="" cause=""
+phase="" volume="" subpath="" data_mount="" data_key="" old_server_image="" old_images='{}' old_service_images='{}' new_images='{}' new_ids='{}' terminal_image="" caddy_changed=0 from_sha="" cause=""
 
 # --- the status: $STATE/status.json, and a line in the journal ---------------------------
 
@@ -991,6 +991,16 @@ resolve_running() {
 		[ -n "$svc" ] && [ -n "$id" ] || { reason="can't tell a running container's service and image"; return 1; }
 		old_service_images=$(jq -c --arg k "$svc" --arg v "$id" '. + {($k): $v}' <<<"$old_service_images")
 	done <<<"$cid"
+	# The terminal worker is built on this machine and has no published image: an update leaves it
+	# as it is, running or not, whether or not its profile is on here.
+	terminal_image=""
+	cid=$(compose ps -aq) || { reason="can't list the containers"; return 1; }
+	while IFS= read -r c; do
+		[ -n "$c" ] || continue
+		info=$("$DOCKER" inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.Image}}' "$c") || { reason="can't inspect a container"; return 1; }
+		read -r svc id <<<"$info"
+		[ "$svc" != terminal-worker ] || terminal_image=$id
+	done <<<"$cid"
 }
 
 # data_mounts CONFIG: "service<TAB>what its /data is" for every service of TaskTO's own (the
@@ -1174,7 +1184,7 @@ preflight() {
 		new_images=$(jq -c --arg k "$ref" --arg v "$id" '. + {($k): $v}' <<<"$new_images")
 	done
 	# The safety rules, on the new settings, before anything of them starts.
-	if ! out=$(TASKTO_ROOT=$ROOT DOCKER=$DOCKER TASKTO_UPDATE_STATE=$STATE TASKTO_UPDATE_PUBLIC=$PUBLIC TASKTO_UPDATE_REQUEST=$REQUEST bash "$stage/deploy/safety-check.sh" --static "$stage" 2>&1); then
+	if ! out=$(TASKTO_ROOT=$ROOT DOCKER=$DOCKER TASKTO_UPDATE_STATE=$STATE TASKTO_UPDATE_PUBLIC=$PUBLIC TASKTO_UPDATE_REQUEST=$REQUEST TASKTO_UPDATE_AGENT_OFF=1 bash "$stage/deploy/safety-check.sh" --static "$stage" 2>&1); then
 		reason="$to's Compose settings break a safety rule: $(printf '%s' "$out" | tail -n 1)"
 		return 1
 	fi
@@ -1320,12 +1330,12 @@ images_unchanged() {
 	done < <(jq -r 'to_entries[] | [.key, .value] | @tsv' <<<"$new_images")
 }
 
-# VERSION: the server, and the proxy before it, are up as that version. An operator can turn the
-# built-in agent off in Server admin, so `off` is healthy, unless it was ready before the update.
+# VERSION: the server, and the proxy before it, are up as that version. `off` is healthy: it is an
+# operator's choice in Server admin, which a restart, such as this update's, puts into effect. An
+# agent that should run and doesn't says `starting` or `stopped`.
 answers() {
 	last=$("$CURL" -q -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null) || return 1
-	jq -e --arg v "$1" --arg a "${agent_state:-}" '.status == "ok" and .version == $v and
-		(.agent == "ready" or (.agent == "off" and $a != "ready"))' <<<"$last" >/dev/null 2>&1 || return 1
+	jq -e --arg v "$1" '.status == "ok" and .version == $v and (.agent == "ready" or .agent == "off")' <<<"$last" >/dev/null 2>&1 || return 1
 	proxy_answers "$1"
 }
 # verify VERSION SAFETY-SCRIPT: it answers as that version, with its agent runtime, the
@@ -1349,7 +1359,8 @@ verify() {
 
 # created_match EXPECTED: every container of the project was made from the image that was
 # verified for its service (EXPECTED is {service: image id}), not from what a tag points at now.
-# A container of a service that has no entry doesn't match.
+# A container of a service that has no entry doesn't match, and the terminal worker, built here,
+# must have the image it had before.
 created_match() {
 	local ids c info svc id want
 	ids=$(compose ps -aq) || { reason="can't list the containers just made"; return 1; }
@@ -1359,6 +1370,7 @@ created_match() {
 		info=$("$DOCKER" inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.Image}}' "$c") || { reason="can't inspect a container just made"; return 1; }
 		read -r svc id <<<"$info"
 		want=$(jq -r --arg s "$svc" '.[$s] // empty' <<<"$1")
+		[ "$svc" != terminal-worker ] || want=$terminal_image
 		[ -n "$want" ] && [ "$want" = "$id" ] ||
 			{ reason="the container of ${svc:-a service} was made from the image '${id:-?}', not the checked '${want:-none}': a tag moved"; return 1; }
 	done <<<"$ids"
@@ -1634,7 +1646,6 @@ fi
 # was changed outside the updater (or by one that didn't finish).
 health=$("$CURL" -q -fsS --max-time 10 "$HEALTH_URL" 2>/dev/null) || finish failed "the server doesn't answer at $HEALTH_URL: not updating a server that isn't up" 1
 running=$(jq -r '.version // empty' <<<"$health" 2>/dev/null) || running=""
-agent_state=$(jq -r '.agent // empty' <<<"$health" 2>/dev/null) || agent_state=""
 if [ "$running" != "$from" ]; then
 	reason="the server runs '${running:-no version}' but $ROOT/.env says $from: look at it, then run taskto-update --clear-block"
 	if [ "$DRY" = 0 ]; then

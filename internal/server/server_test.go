@@ -111,6 +111,20 @@ func TestHealthzReportsTheAgentRuntime(t *testing.T) {
 	}
 }
 
+func TestHealthzSaysWhenARunningAgentWillBeOffAfterTheNextStart(t *testing.T) {
+	sqlDB := openDB(t)
+	for _, tc := range []struct {
+		state string
+		off   bool
+		want  any
+	}{{"ready", true, "off"}, {"ready", false, nil}, {"off", true, nil}} {
+		h := newHandler(t, sqlDB, Options{AgentState: func() string { return tc.state }, AgentOffNext: func() bool { return tc.off }})
+		if got := healthBody(t, get(h, "/healthz"))["agent_after_restart"]; got != tc.want {
+			t.Errorf("%+v: %v", tc, got)
+		}
+	}
+}
+
 func TestUnknownAPIRouteIs404(t *testing.T) {
 	h := newHandler(t, openDB(t), Options{})
 	for _, p := range []string{"/api", "/api/", "/api/nope", "/api/apps/expenses/surface"} {

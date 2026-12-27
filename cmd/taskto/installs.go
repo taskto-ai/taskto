@@ -41,7 +41,9 @@ func workerInstall(ctx context.Context, cliSocket, terminalSocket, setting strin
 		}
 		return serversettings.InstallReady
 	}
-	if _, err := cliworker.NewRemote(cliSocket).Occupancy(ctx); err != nil {
+	remote := cliworker.NewRemote(cliSocket)
+	defer remote.CloseIdle()
+	if _, err := remote.Occupancy(ctx); err != nil {
 		return serversettings.InstallMissing
 	}
 	return serversettings.InstallReady

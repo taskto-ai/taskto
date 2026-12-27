@@ -85,6 +85,7 @@ type Options struct {
 	WebUI             fs.FS
 	Auth              auth.Options
 	AgentState        func() string
+	AgentOffNext      func() bool
 	Ready             *readiness.Tracker
 	DataDir           string
 	Knowledge         knowledge.Options
@@ -134,7 +135,7 @@ type Options struct {
 
 func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux := http.NewServeMux()
-	mux.Handle("GET /healthz", healthz(version, sqlDB, opts.AgentState, opts.Ready))
+	mux.Handle("GET /healthz", healthz(version, sqlDB, opts.AgentState, opts.AgentOffNext, opts.Ready))
 	mux.Handle("GET /healthz/ready", readyz(opts.Ready))
 	mux.Handle("GET /healthz/backup", backupHealth(opts.BackupDataDir))
 	opts.Auth.Mail = opts.Mail
@@ -479,7 +480,7 @@ func expectAccount(spaces *access.Checker, next http.Handler) http.Handler {
 	})
 }
 
-func healthz(version string, sqlDB *sql.DB, agentState func() string, tracker *readiness.Tracker) http.Handler {
+func healthz(version string, sqlDB *sql.DB, agentState func() string, agentOffNext func() bool, tracker *readiness.Tracker) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
@@ -493,13 +494,17 @@ func healthz(version string, sqlDB *sql.DB, agentState func() string, tracker *r
 		if agentState != nil {
 			agent = agentState()
 		}
+		afterRestart := ""
+		if agent != "off" && agentOffNext != nil && agentOffNext() {
+			afterRestart = "off"
+		}
 		ready := readinessReply(tracker)
 		ready.Ready = ready.Ready && code == http.StatusOK
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(apitypes.Health{
-			Status: status, Version: version, Database: database, Agent: agent,
+			Status: status, Version: version, Database: database, Agent: agent, AgentAfterRestart: afterRestart,
 			Ready: ready.Ready, Warming: ready.Warming, Failed: ready.Failed,
 		})
 	})

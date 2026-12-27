@@ -441,7 +441,7 @@
         "app_gallery_key": "A chave pública usada para verificar o catálogo da galeria, ou duas chaves durante uma troca. Catálogos que não passam na verificação são recusados.",
         "paired_computers": "Permite que membros pareiem seus computadores para o trabalho do agente. Fica desativado por padrão e exige suporte a WebSocket no proxy reverso.",
         "computer_terminals": "Permite que membros abram um terminal no próprio computador pareado, onde o ativaram no computador e nas Configurações. Fica desativado por padrão e exige computadores pareados.",
-        "agent": "Roda o agente integrado nas conversas. Quando desativado, as conversas com ele ficam sem resposta; os agentes de programação não são afetados.",
+        "agent": "Roda o serviço de agentes que todas as conversas usam. Quando desativado, nenhuma conversa recebe resposta, nem as com agentes de programação.",
         "agent_node": "O executável Node.js usado pelo serviço do agente, normalmente node no caminho de busca.",
         "agent_entry": "O arquivo do programa do agente. Normalmente ele é encontrado automaticamente ao lado do servidor.",
         "agent_providers": "Um arquivo no host com serviços de IA oferecidos ao servidor. Sem ele, as pessoas podem usar contas adicionadas por elas.",

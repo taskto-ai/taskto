@@ -124,6 +124,13 @@ func TestTheBuiltInAgentIsTurnedOnOnlyWhereItCanRunSafely(t *testing.T) {
 	if cfg, err := unable.Overlay(context.Background()); err != nil || cfg.Agent {
 		t.Fatalf("where it can't run any more: %v, %v", cfg.Agent, err)
 	}
+	for _, spelling := range []string{"1", "t", "TRUE", "True"} {
+		wantNamedReason(t, saveInstalled(t, w, unable, Set("agent", spelling)), "agent", ReasonAgentUnavailable)
+		w.exec(`INSERT OR REPLACE INTO server_settings (name, value, updated_at) VALUES ('agent', ?, '2026-12-05T10:00:00Z')`, spelling)
+		if cfg, err := unable.Overlay(context.Background()); err != nil || cfg.Agent {
+			t.Fatalf("a stored %q where it can't run: %v, %v", spelling, cfg.Agent, err)
+		}
+	}
 }
 
 func TestTheImagesAgentIsADefaultThatTheScreenCanTurnOff(t *testing.T) {
@@ -159,5 +166,37 @@ func TestTheListGivesTheDefaultWhateverTheValueIs(t *testing.T) {
 	}
 	if got := find(t, s, "smtp_password"); got.Default != nil {
 		t.Errorf("a secret has a default: %q", *got.Default)
+	}
+}
+
+func TestWithoutAWorkerSocketTheWorkersAreTheHostsChoice(t *testing.T) {
+	w := newWorld(t)
+	cfg := host(t, nil, nil)
+	if err := cfg.ResolveCLIWorkers(func() string { return "local" }); err != nil {
+		t.Fatal(err)
+	}
+	s := w.installed(cfg, nil)
+	w.exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('cli_workers', 'off', '2026-12-05T10:00:00Z')`)
+	for _, change := range []Change{Clear("cli_workers"), Set("cli_workers", "off"), Set("cli_workers", "local")} {
+		wantKind(t, saveInstalled(t, w, s, change), KindNotEditable)
+	}
+	if got := find(t, s, "cli_workers"); got.Editable || got.Value != "off" {
+		t.Fatalf("the row: %+v", got)
+	}
+	if next, err := s.Overlay(context.Background()); err != nil || next.CLIWorkers != "off" {
+		t.Fatalf("a stored off isn't kept: %q, %v", next.CLIWorkers, err)
+	}
+}
+
+func TestTurningTheWorkersOnIsRefusedWhenTheirProxyWouldTakeTheServersAddress(t *testing.T) {
+	w := newWorld(t)
+	cfg := host(t, []string{"-addr", "127.0.0.1:8080"}, map[string]string{"TASKTO_CLI_WORKER_SOCKET": "/run/taskto-cli/worker.sock",
+		"TASKTO_CLI_PROXY_LISTEN": "0.0.0.0:8080", "TASKTO_CLI_PROXY_URL": "http://taskto:8080"})
+	if err := cfg.ResolveCLIWorkers(func() string { return "local" }); err != nil {
+		t.Fatal(err)
+	}
+	s := w.installed(cfg, map[string]Install{"cli_workers": InstallReady})
+	if err := saveInstalled(t, w, s, Set("cli_workers", "container")); err == nil || w.rows() != 0 {
+		t.Fatalf("saved a choice the server can't start with: %v, %d rows", err, w.rows())
 	}
 }

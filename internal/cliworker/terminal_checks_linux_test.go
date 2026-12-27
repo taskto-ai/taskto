@@ -161,3 +161,47 @@ func TestTerminalWorkerSaysWhyItRefusesOutsideItsContainer(t *testing.T) {
 		t.Fatalf("RunTerminalWorker() = %v, want a refusal that names a check", err)
 	}
 }
+
+func TestATerminalWorkerIsKnownByItsRefusalOfAnEmptyOpen(t *testing.T) {
+	path := filepath.Join(shortDir(t), "t.sock")
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	dial := func() net.Conn {
+		t.Helper()
+		conn, err := net.Dial("unix", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		return conn
+	}
+	if refusesAnEmptyOpen(dial()) {
+		t.Fatal("a listener that never answers passed for a worker")
+	}
+	if c, err := ln.Accept(); err != nil {
+		t.Fatal(err)
+	} else {
+		c.Close()
+	}
+	go func() {
+		if c, err := ln.Accept(); err == nil {
+			(&Worker{}).serveTerminal(t.Context(), c, os.Getuid())
+		}
+	}()
+	if !refusesAnEmptyOpen(dial()) {
+		t.Fatal("a worker that answers wasn't found")
+	}
+}
+
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "tt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}

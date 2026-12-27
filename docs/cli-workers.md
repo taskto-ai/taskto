@@ -772,8 +772,12 @@ password, and restart from the page. The page finds the worker by its socket and
 while it doesn't answer. The feature defaults to off. To turn it off, use the same switch, then remove
 the container with `docker compose --profile terminals rm -sf terminal-worker`.
 
+On a server that updates itself, install this version's updater first ([step 16](../deploy/INSTALL.md)): an
+older one doesn't know a container built on the machine, and puts the old version back at every update.
+An update leaves the terminal worker as it is, so build it again after one with the command above.
+
 To choose it on the host instead, add `-f deploy/terminal.compose.yaml` to the Compose files: it sets
-`TASKTO_TERMINALS=true`, which the page can't change, and starts the worker with the `cli` profile. An
+`TASKTO_TERMINALS=true` and the `TASKTO_CLI_WORKERS=container` it needs, which the page can't change, and starts the worker with the `cli` profile. An
 older copy of that file must be replaced with this one, since the service is now in `compose.yaml`.
 
 Docker Desktop is not supported. Even with `network_mode: none`, its kernel can give

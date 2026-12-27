@@ -376,7 +376,7 @@ func (s *Service) render(rows map[string]row, st state) List {
 		flag, env := s.pinnedVia(d, pin)
 		item := Setting{
 			Name: d.Name, Flag: flag, Env: env, Group: d.Group, Secret: d.Secret,
-			Editable: s.live(d), RestartRequired: d.RestartRequired, SavedIgnored: st.ignored[d.Name],
+			Editable: s.live(d) && s.changeable(d), RestartRequired: d.RestartRequired, SavedIgnored: st.ignored[d.Name],
 			Guarded: d.Guarded, Source: SourceDefault, HostSource: pin,
 		}
 		switch {

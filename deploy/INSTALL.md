@@ -1477,6 +1477,12 @@ Naming it matters for a release marked `manual-upgrade: true`: **Update now** an
 with no `--to` skip it, volume or not. Follow the notes of every marked release up to it first. Then
 run step 16 again with the new version, which installs its updater.
 
+**An updater from before the agent could be turned off in Server admin** (`grep -q
+TASKTO_UPDATE_AGENT_OFF /usr/local/sbin/taskto-update` finds nothing) refuses every update while the
+built-in agent is off, or will be after the next restart, and changes nothing: it would take the agent
+for broken. It also puts the old version back when the machine has a terminal worker. Run step 16 again
+with the version the VM runs, which installs its updater.
+
 **The version the VM runs is the updater's, not your inputs file's.** After an automatic
 update `~/.config/taskto-install.env` is behind: before you run any step again, set its
 `TASKTO_VERSION` to what the VM runs (`ssh "$TASKTO_SSH" grep TASKTO_VERSION

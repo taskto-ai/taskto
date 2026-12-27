@@ -308,6 +308,45 @@ func TestCLIProxy(t *testing.T) {
 	}
 }
 
+func TestTheCLIProxyCannotListenWhereTheServerDoes(t *testing.T) {
+	for _, tc := range []struct {
+		addr, proxy, mode string
+		ok                bool
+	}{
+		{"127.0.0.1:8080", "127.0.0.1:8080", "container", false},
+		{"0.0.0.0:8080", "127.0.0.1:8080", "local", false},
+		{"127.0.0.1:8080", ":8080", "container", false},
+		{"127.0.0.1:8080", "[::]:8080", "container", false},
+		{"127.0.0.1:8080", "127.0.0.1:8080", "off", true},
+		{"127.0.0.1:8080", "127.0.0.1:8081", "container", true},
+		{"127.0.0.1:0", "127.0.0.1:0", "local", true},
+		{"127.0.0.1:8080", "127.0.0.2:8080", "container", true},
+	} {
+		_, err := Load([]string{"-addr", tc.addr, "-cli-proxy-listen", tc.proxy, "-cli-proxy-url", "http://taskto:8081",
+			"-cli-workers", tc.mode, "-cli-worker-socket", "/run/taskto-cli/worker.sock"}, env(nil), io.Discard)
+		if (err == nil) != tc.ok {
+			t.Errorf("%+v: %v", tc, err)
+		}
+	}
+}
+
+func TestTheTerminalsOverrideStartsOnItsOwn(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join("..", "..", "deploy", "terminal.compose.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars := map[string]string{"TASKTO_CLI_WORKER_SOCKET": "/run/taskto-cli/worker.sock"}
+	for line := range strings.Lines(string(text)) {
+		if name, value, ok := strings.Cut(strings.TrimSpace(line), ": "); ok && strings.HasPrefix(name, "TASKTO_") {
+			vars[name] = strings.Trim(value, `"`)
+		}
+	}
+	cfg, err := Load(nil, env(vars), io.Discard)
+	if err != nil || !cfg.Terminals {
+		t.Fatalf("a host whose CLI workers were chosen in Server admin: %v, %v", cfg.Terminals, err)
+	}
+}
+
 func TestTheHomeConnectionsSocketNameIsOnlyTakenFromTheProxyWhenPairedComputersAndTheBrowserAreOn(t *testing.T) {
 	proxy := []string{"-cli-proxy-listen", "unix:/run/taskto-cli/proxy/proxy.sock", "-cli-proxy-url", "http://127.0.0.1:8081"}
 	named := []string{"-cli-proxy-listen", "unix:/run/taskto-cli/proxy/home.sock", "-cli-proxy-url", "http://127.0.0.1:8081"}

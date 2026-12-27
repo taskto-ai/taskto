@@ -35,7 +35,12 @@ func TestAWorkerIsReadyOnlyWhileItAnswersOnItsSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	closed := make(chan struct{}, 1)
+	srv := &http.Server{ReadHeaderTimeout: time.Second, ConnState: func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			closed <- struct{}{}
+		}
+	}, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/occupancy" {
 			_, _ = w.Write([]byte(`{"running":0,"waiting":0,"max_turns":8,"max_per_user":3,"busiest_person":0}`))
 		}
@@ -43,6 +48,11 @@ func TestAWorkerIsReadyOnlyWhileItAnswersOnItsSocket(t *testing.T) {
 	go func() { _ = srv.Serve(ln) }()
 	if got := state(socket); got != serversettings.InstallReady {
 		t.Fatalf("a worker that answers: %s", got)
+	}
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the check left its connection open")
 	}
 	_ = srv.Close()
 	if got := state(socket); got != serversettings.InstallMissing {
@@ -71,12 +81,8 @@ func TestTheTerminalWorkerNeedsItsVolumeAndARootPeer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	want := serversettings.InstallMissing
-	if os.Getuid() == 0 {
-		want = serversettings.InstallReady
-	}
-	if got := state(socket); got != want {
-		t.Fatalf("a listener of uid %d: %s, want %s", os.Getuid(), got, want)
+	if got := state(socket); got != serversettings.InstallMissing {
+		t.Fatalf("a listener that never answers: %s", got)
 	}
 }
 

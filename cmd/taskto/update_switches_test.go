@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestAnUpdateAcceptsTheCLIWorkersChoiceLeftToServerAdmin(t *testing.T) {
 	t.Parallel()
@@ -25,14 +30,15 @@ func TestARunningServerWithNoModeAndNoWorkerSocketBreaksASafetyRule(t *testing.T
 	e.wantStatus("stopped", "CLI workers aren't in container mode")
 }
 
-func TestAnUpdateTakesAnAgentTurnedOffAsHealthyOnlyWhenItWasOffBefore(t *testing.T) {
+func TestAnUpdateTakesAnAgentTurnedOffAsHealthyButNotOneThatDoesNotStart(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		before, after string
 		code          int
 	}{
 		"off before and after":       {"off", "off", 0},
-		"ready before and off after": {"ready", "off", 2},
+		"ready before and off after": {"ready", "off", 0},
+		"ready before, stuck after":  {"ready", "starting", 2},
 		"off before, stuck after":    {"off", "starting", 2},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -45,5 +51,77 @@ func TestAnUpdateTakesAnAgentTurnedOffAsHealthyOnlyWhenItWasOffBefore(t *testing
 				t.Fatalf("exit %d, want %d: %v", code, tc.code, e.status())
 			}
 		})
+	}
+}
+
+func (e *updEnv) useAnUpdaterFromBeforeTheAgentSwitch() {
+	e.t.Helper()
+	script := readRepoFile(e.t, "deploy/taskto-update.sh")
+	for now, before := range map[string]string{
+		`(.agent == "ready" or .agent == "off")`: `.agent == "ready"`,
+		` TASKTO_UPDATE_AGENT_OFF=1`:             ``,
+	} {
+		if strings.Count(script, now) != 1 {
+			e.t.Fatalf("the updater has %q %d times", now, strings.Count(script, now))
+		}
+		script = strings.Replace(script, now, before, 1)
+	}
+	e.write("old-updater.sh", script)
+	e.script = filepath.Join(e.dir, "old-updater.sh")
+}
+
+func TestAnOlderUpdaterChangesNothingWhileTheAgentIsOffOrAboutToBe(t *testing.T) {
+	t.Parallel()
+	for name, file := range map[string]string{"off": "fake/agent-" + updOld, "off after the next start": "fake/agent-off-next-" + updOld} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			e.useAnUpdaterFromBeforeTheAgentSwitch()
+			e.release(updNew, "", false, false)
+			e.write(file, "off")
+			e.write("fake/agent-"+updNew, "off")
+			if code, _ := e.run(); code != 1 {
+				t.Fatalf("exit %d: %v", code, e.status())
+			}
+			e.wantStatus("failed", "install the new updater first")
+			if e.count(`^compose (create|start|stop)`) != 0 || e.count("^compose exec") != 0 {
+				t.Errorf("something was changed\n%s", strings.Join(e.calls(), "\n"))
+			}
+		})
+	}
+	e := newUpdEnv(t)
+	e.useAnUpdaterFromBeforeTheAgentSwitch()
+	e.release(updNew, "", false, false)
+	if code, _ := e.run(); code != 0 {
+		t.Fatalf("with the agent on: exit %d: %v", code, e.status())
+	}
+}
+
+func TestAnUpdateLeavesTheTerminalWorkerBuiltOnThisMachineAsItIs(t *testing.T) {
+	t.Parallel()
+	for name, edit := range map[string]string{"its profile off": "", "its profile on": `.services["terminal-worker"] = {build: {context: "."}}`} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			e.release(updNew, "", false, false)
+			e.write("fake/terminal-worker", "sha256:built-here")
+			if edit != "" {
+				e.write("fake/config-edit", edit)
+			}
+			if code, _ := e.run(); code != 0 {
+				t.Fatalf("exit %d: %v", code, e.status())
+			}
+			e.wantStatus("updated", "")
+		})
+	}
+	e := newUpdEnv(t)
+	e.release(updNew, "", false, false)
+	e.write("fake/terminal-worker", "sha256:built-here")
+	e.write("fake/terminal-worker-after-create", "sha256:another")
+	if code, _ := e.run(); code == 0 {
+		t.Fatal("a terminal worker from another image was started")
+	}
+	if _, err := os.Stat(filepath.Join(e.fake, "terminal-worker")); err != nil {
+		t.Fatal(err)
 	}
 }

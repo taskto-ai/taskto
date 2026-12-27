@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"math"
+	"net"
 	netmail "net/mail"
 	"net/netip"
 	"net/url"
@@ -1260,6 +1261,20 @@ func (cfg *Config) ResolveCLIWorkers(defaultMode func() string) error {
 	return Validate(cfg)
 }
 
+func sameListener(a, b string) bool {
+	hostA, portA, errA := net.SplitHostPort(a)
+	hostB, portB, errB := net.SplitHostPort(b)
+	if errA != nil || errB != nil || portA != portB || portA == "" || portA == "0" {
+		return false
+	}
+	return hostA == hostB || anyHost(hostA) || anyHost(hostB)
+}
+
+func anyHost(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "" || ip != nil && ip.IsUnspecified()
+}
+
 func Validate(cfg *Config) error {
 	if cfg.Addr == "" {
 		return errors.New("config: the listen address is empty")
@@ -1287,6 +1302,9 @@ func Validate(cfg *Config) error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 			return errors.New("config: -cli-proxy-url must be an http or https address without a path, such as http://taskto:8081")
 		}
+	}
+	if cfg.CLIWorkers != "" && cfg.CLIWorkers != "off" && sameListener(cfg.Addr, cfg.CLIProxyListen) {
+		return errors.New("config: -cli-proxy-listen is the address the server itself listens on (-addr): give the proxy a port of its own")
 	}
 	if cfg.CLIProxyURL != "" && cfg.CLIProxyListen == "" {
 		return errors.New("config: -cli-proxy-url needs -cli-proxy-listen, where the proxy listens")

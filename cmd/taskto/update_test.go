@@ -70,7 +70,11 @@ func (g *fakeGitHub) health(w http.ResponseWriter, file string) {
 	if state, serr := os.ReadFile(filepath.Join(g.fakeDir, "agent-"+version)); serr == nil {
 		agent = strings.TrimSpace(string(state))
 	}
-	fmt.Fprintf(w, `{"status":"ok","version":%q,"database":"ok","agent":%q}`, version, agent)
+	next := ""
+	if _, serr := os.Stat(filepath.Join(g.fakeDir, "agent-off-next-"+version)); serr == nil {
+		next = `,"agent_after_restart":"off"`
+	}
+	fmt.Fprintf(w, `{"status":"ok","version":%q,"database":"ok","agent":%q%s}`, version, agent, next)
 }
 
 func (g *fakeGitHub) locked(f func()) {

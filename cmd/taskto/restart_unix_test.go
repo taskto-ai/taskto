@@ -85,6 +85,8 @@ func TestARestartAskedOnTheScreenStartsTheSameProcessAgainWithTheSavedSettings(t
 	cmd := exec.Command(taskToBinary(t), "-config", file)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TASKTO_PUSH_CONTACT=mailto:kept@example.org"}
 	cmd.Stderr = logs
+	mirrored := &lockedLog{}
+	cmd.Stdout = mirrored
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -127,8 +129,8 @@ func TestARestartAskedOnTheScreenStartsTheSameProcessAgainWithTheSavedSettings(t
 		"name": "Owner", "email": "owner@example.com", "password": "correct horse battery staple", "workspace_name": "Home"}, nil)
 	const settings = "/api/workspaces/1/server-settings"
 	var before settingsReply
-	must(http.StatusOK, http.MethodPatch, settings, map[string]any{"changes": []any{map[string]any{"name": "record_page_size", "value": "50"}}}, &before)
-	if fmt.Sprint(before.Restart.Pending) != "[record_page_size]" {
+	must(http.StatusOK, http.MethodPatch, settings, map[string]any{"changes": []any{map[string]any{"name": "record_page_size", "value": "50"}, map[string]any{"name": "audit_log_stdout", "value": "true"}}, "password": "correct horse battery staple"}, &before)
+	if fmt.Sprint(before.Restart.Pending) != "[audit_log_stdout record_page_size]" {
 		t.Fatalf("waiting for the restart: %v", before.Restart.Pending)
 	}
 	ask := map[string]any{"instance": before.Restart.Instance}
@@ -175,6 +177,11 @@ func TestARestartAskedOnTheScreenStartsTheSameProcessAgainWithTheSavedSettings(t
 			t.Errorf("%s is %q after the restart", s.Name, s.Value)
 		}
 	}
+	if mirrored.String() != "" {
+		t.Errorf("events were written before the switch was on: %q", mirrored)
+	}
+	must(http.StatusOK, http.MethodPatch, settings, map[string]any{"changes": []any{map[string]any{"name": "record_page_size", "value": "60"}}}, nil)
+	waitUntil(t, "the audit event on standard output", func() bool { return strings.Contains(mirrored.String(), `"msg":"audit"`) })
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}

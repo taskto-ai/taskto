@@ -435,7 +435,7 @@
         "app_gallery_key": "The public key used to verify the gallery catalog, or two keys during a key change. Catalogs that do not verify are refused.",
         "paired_computers": "Allows members to pair their own computers for agent work. It is off by default and requires WebSocket support in the reverse proxy.",
         "computer_terminals": "Allows members to open a terminal on their own paired computer, where they turned it on at the computer and in Settings. It is off by default and requires paired computers.",
-        "agent": "Runs the built-in agent for conversations. When off, conversations with it don’t get a reply; coding agents are not affected.",
+        "agent": "Runs the agent service that every conversation uses. When off, no conversation gets a reply, with coding agents either.",
         "agent_node": "The Node.js executable used by the agent runtime, normally node on the path.",
         "agent_entry": "The agent runtime program file. It is normally found automatically beside the server.",
         "agent_providers": "A host file containing AI services offered to the server. Without it, people can use accounts they add themselves.",

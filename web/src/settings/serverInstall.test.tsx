@@ -161,5 +161,5 @@ test('the Installation page is a short read-only list, with the explanation unde
       .getByText(/The folder holding the server database/)
       .closest('details'),
   ).not.toBeNull()
-  expect(row.querySelector('.server-setting-meta')?.textContent).not.toContain('restart')
+  expect(row.querySelector('.server-setting-meta')?.textContent).toContain('Fixed where the server is started')
 })

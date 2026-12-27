@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -284,12 +285,6 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	for _, name := range applied {
 		slog.Info("applied migration", "name", name)
 	}
-	stopMirror, err := startAuditMirror(ctx, cfg, sqlDB, os.Stdout)
-	if err != nil {
-		return err
-	}
-	defer stopMirror()
-
 	key, err := serverkey.Load(cfg.DataDir)
 	if err != nil {
 		return err
@@ -305,9 +300,16 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	stopMirror, err := startAuditMirror(ctx, cfg, sqlDB, os.Stdout)
+	if err != nil {
+		return err
+	}
+	defer stopMirror()
 	if err := refuseSavedPublicURL(ctx, cfg, settings); err != nil {
 		return err
 	}
+	var agentOffNext atomic.Bool
+	settings.Subscribe(func(next config.Config) { agentOffNext.Store(!next.Agent) })
 	if err := startRemovals(ctx, cfg, sqlDB, recorder, settings.GraceReader()); err != nil {
 		return err
 	}
@@ -753,6 +755,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		Auth:              authOpts,
 		DataDir:           cfg.DataDir,
 		AgentState:        agent.state,
+		AgentOffNext:      agentOffNext.Load,
 		Ready:             ready,
 		Providers:         providerSvc,
 		Search:            index,

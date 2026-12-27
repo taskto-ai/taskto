@@ -1,9 +1,10 @@
-# Desktop terminals chosen on the host: they are on, and the terminal worker starts with the cli
-# profile. Without this file, start the terminals profile and turn them on in Server admin
+# Desktop terminals chosen on the host: they and the CLI workers they need are on, and the terminal
+# worker starts with the cli profile. Without this file, start the terminals profile and turn them on in Server admin
 # (docs/cli-workers.md#isolated-terminal-worker).
 services:
   taskto:
     environment:
+      TASKTO_CLI_WORKERS: container
       TASKTO_TERMINALS: "true"
   terminal-worker:
     profiles: [cli]

@@ -3,6 +3,7 @@ package serversettings
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -54,12 +55,17 @@ func (s *Service) addInstalls(ctx context.Context, list List) {
 	}
 }
 
+func (s *Service) changeable(d Descriptor) bool {
+	return s.editable(d) && (d.Name != "cli_workers" || s.host.CLIWorkerSocket != "")
+}
+
 func (s *Service) usableOnScreen(name, value string) bool {
 	switch name {
 	case "cli_workers":
 		return value == "off" || value == "container"
 	case "agent":
-		return value != "true" || s.agentUsable()
+		on, err := strconv.ParseBool(value)
+		return err == nil && (!on || s.agentUsable())
 	}
 	return true
 }

@@ -428,7 +428,7 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 		return d, &Error{Setting: c.Name, Kind: KindUnknown}
 	case seen[c.Name]:
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonDuplicate}
-	case !s.editable(d):
+	case !s.changeable(d):
 		return d, &Error{Setting: c.Name, Kind: KindNotEditable}
 	case s.pinnedBy(d) != "":
 		return d, &Error{Setting: c.Name, Kind: KindPinned}

@@ -443,13 +443,11 @@ function ignoredReason(t: Translate, s: ServerSetting, pinnedBy: string[], unenc
 
 function SettingFacts({ setting: s }: { setting: ServerSetting }) {
   const t = useT()
-  const timing = !EDITABLE_SETTING_NAMES.includes(s.name)
-    ? null
-    : !s.editable
-      ? 'settings.server.facts.host'
-      : s.restart_required
-        ? 'settings.server.facts.restart'
-        : 'settings.server.facts.now'
+  const timing = !s.editable
+    ? 'settings.server.facts.host'
+    : s.restart_required
+      ? 'settings.server.facts.restart'
+      : 'settings.server.facts.now'
   return (
     <>
       {s.default !== undefined && (
@@ -457,7 +455,7 @@ function SettingFacts({ setting: s }: { setting: ServerSetting }) {
           {t('settings.server.facts.default')} <DefaultValue setting={s} />
         </span>
       )}
-      {timing && <span className="server-setting-fact">{t(timing)}</span>}
+      <span className="server-setting-fact">{t(timing)}</span>
     </>
   )
 }
