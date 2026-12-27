@@ -640,6 +640,7 @@ type loginTable struct{ name, clear string }
 var loginTables = []loginTable{
 	{"push_deliveries", `DELETE FROM push_deliveries`},
 	{"push_subscriptions", `DELETE FROM push_subscriptions`},
+	{"desktop_sign_ins", `DELETE FROM desktop_sign_ins`},
 	{"sessions", `DELETE FROM sessions`},
 	{"access_tokens", `DELETE FROM access_tokens`},
 	{"password_resets", `DELETE FROM password_resets`},

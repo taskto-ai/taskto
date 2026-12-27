@@ -278,6 +278,7 @@
     "wrong_two_factor_code": "Esse código está errado ou já foi usado. Espere o próximo código do app ou use um código de recuperação.",
     "too_many_two_factor_codes": "Muitos códigos errados. Tente de novo mais tarde.",
     "two_factor_challenge_invalid": "Esta tentativa de entrar expirou ou já foi usada. Entre de novo com a sua senha.",
+    "desktop_sign_in_invalid": "Esta tentativa de entrar expirou ou já foi usada. Comece de novo no app.",
     "two_factor_already_on": "A autenticação em dois fatores já está ativada.",
     "two_factor_not_on": "A autenticação em dois fatores não está ativada.",
     "two_factor_not_started": "A autenticação em dois fatores não foi iniciada: ative-a de novo para receber um novo segredo.",

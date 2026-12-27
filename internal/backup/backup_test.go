@@ -623,6 +623,7 @@ func TestRestoreEndsEveryLogin(t *testing.T) {
 	f := newFixture(t)
 	for _, q := range []string{
 		`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('s1', 1, '2999-01-01T00:00:00Z')`,
+		`INSERT INTO desktop_sign_ins (session_id, code_mac, challenge, expires_at) VALUES (1, zeroblob(32), zeroblob(32), '2999-01-01T00:00:00Z')`,
 		`INSERT INTO push_subscriptions (user_id, session_id, endpoint, p256dh, auth_sealed) VALUES (1, 1, 'https://push.example/1', x'01', x'02')`,
 		`INSERT INTO workspaces (name) VALUES ('Home')`,
 		`INSERT INTO access_tokens (user_id, workspace_id, name, token_hash) VALUES (1, 1, 'laptop', 't1')`,

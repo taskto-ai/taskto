@@ -144,6 +144,8 @@ func Roots() []Root {
 		root[auth.Token]("Token"),
 		root[auth.TokenList]("TokenList"),
 		root[auth.AssistantConsent]("AssistantConsent"),
+		root[auth.DesktopReturn]("DesktopReturn"),
+		root[auth.DesktopAccount]("DesktopAccount"),
 		root[auth.InviteCreated]("InviteCreated"),
 		root[auth.TokenCreated]("TokenCreated"),
 		root[auth.DeletionStatus]("DeletionStatus"),

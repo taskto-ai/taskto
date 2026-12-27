@@ -1706,6 +1706,16 @@ export type DeskTerminalEvent = {
   reason?: string
 }
 
+export type DesktopAccount = {
+  name: string
+  email: string
+  current_email: string
+}
+
+export type DesktopReturn = {
+  redirect: string
+}
+
 export type DictationAPIReply = {
   base_url: string
   model: string

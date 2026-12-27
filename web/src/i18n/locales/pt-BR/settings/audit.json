@@ -45,6 +45,8 @@
         "sso_login_succeeded": "Entrou com acesso único",
         "sso_login_failed": "Acesso único recusado",
         "sso_identity_linked": "Identidade de acesso único vinculada",
+        "desktop_sign_in_approved": "Permitiu que o app para computador entrasse",
+        "desktop_sign_in_used": "Entrou no app para computador",
         "workspace_created": "Espaço de trabalho criado",
         "workspace_updated": "Configurações do espaço de trabalho alteradas",
         "invite_created": "Convite criado",

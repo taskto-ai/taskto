@@ -944,6 +944,8 @@ export type PendingDeletion = Gen.PendingDeletion
 export type Invite = { id: number; email: string; role: 'admin' | 'member'; created_at: string; expires_at: string }
 export type InviteCreated = Invite & { token: string; email_sent?: boolean }
 export type AssistantConsent = Gen.AssistantConsent
+export type DesktopReturn = Gen.DesktopReturn
+export type DesktopAccount = Gen.DesktopAccount
 export type TokenCreated = Token & { token: string }
 export type SpaceMember = { id: number; email: string; name: string; role: 'editor' | 'viewer'; added_at: string }
 

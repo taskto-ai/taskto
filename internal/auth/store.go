@@ -284,7 +284,18 @@ func (s *Service) insertSession(ctx context.Context, tx *sql.Tx, userID int64) (
 	return s.insertSessionVia(ctx, tx, userID, loginPassword, "")
 }
 
+type sessionOrigin struct {
+	method, binding  string
+	created, expires string
+}
+
 func (s *Service) insertSessionVia(ctx context.Context, tx *sql.Tx, userID int64, method, binding string) (string, error) {
+	now := s.now()
+	return s.insertSessionFrom(ctx, tx, userID, sessionOrigin{method: method, binding: binding,
+		created: stamp(now), expires: stamp(now.Add(s.sessionLifetime()))})
+}
+
+func (s *Service) insertSessionFrom(ctx context.Context, tx *sql.Tx, userID int64, from sessionOrigin) (string, error) {
 	now := s.now()
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, stamp(now)); err != nil {
 		return "", err
@@ -302,9 +313,9 @@ func (s *Service) insertSessionVia(ctx context.Context, tx *sql.Tx, userID int64
 	token, hash := newToken()
 	browser, os := deviceOf(ctx)
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO sessions (public_id, token_hash, user_id, created_at, expires_at, browser, os, login_method, sso_binding)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		newPublicID(), hash, userID, stamp(now), stamp(now.Add(s.sessionLifetime())), browser, os, method, binding)
+		INSERT INTO sessions (public_id, token_hash, user_id, created_at, expires_at, last_seen_at, browser, os, login_method, sso_binding)
+		VALUES (?, ?, ?, ?, ?, NULLIF(?, ?), ?, ?, ?, ?)`,
+		newPublicID(), hash, userID, from.created, from.expires, stamp(now), from.created, browser, os, from.method, from.binding)
 	return token, err
 }
 

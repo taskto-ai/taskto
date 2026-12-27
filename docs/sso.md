@@ -328,6 +328,8 @@ enrolment in that workspace.
   client address per 15 minutes. One browser keeps at most 8 attempts: a start that finds 8 live
   cookies of its own drops the oldest attempt (its state and its cookie), and clears the cookies
   of attempts the server no longer holds.
+- **The desktop app** never sees the provider: the person signs in in their own browser and hands that sign-in over with a
+  one-time code ([desktop-app.md](desktop-app.md#signing-in)). The app's session counts as a provider sign-in too.
 - **No open redirect.** Where the person returns to is a path on this server: it starts with
   one `/`, and is rejected if it starts with `//` or `/\`, or has a backslash or a control
   character, or is longer than 2048 bytes. Anything else goes to `/`.

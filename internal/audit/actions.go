@@ -27,6 +27,9 @@ const (
 	SSOLoginFailed    = "sso_login_failed"
 	SSOIdentityLinked = "sso_identity_linked"
 
+	DesktopSignInApproved = "desktop_sign_in_approved"
+	DesktopSignInUsed     = "desktop_sign_in_used"
+
 	WorkspaceCreated  = "workspace_created"
 	WorkspaceUpdated  = "workspace_updated"
 	InviteCreated     = "invite_created"
