@@ -1,0 +1,100 @@
+const key = Symbol.for('taskto.drop')
+document[key] ??= { over: null }
+const state = document[key]
+const here = document.elementFromPoint(x, y) ?? document.body
+
+const transfer = (files, items) => {
+  const data = new DataTransfer()
+  for (const file of files) data.items.add(file)
+  const fixed = { types: ['Files'], items, dropEffect: 'copy', effectAllowed: 'all' }
+  for (const [name, value] of Object.entries(fixed)) Object.defineProperty(data, name, { value, writable: true })
+  return data
+}
+
+const send = (type, target, data, relatedTarget = null) => {
+  const at = { clientX: x, clientY: y, screenX: x, screenY: y }
+  const event = new DragEvent(type, { bubbles: true, composed: true, cancelable: type !== 'dragleave', relatedTarget, ...at })
+  Object.defineProperty(event, 'dataTransfer', { value: data })
+  return !target.dispatchEvent(event)
+}
+
+const leave = (to) => {
+  if (state.over?.isConnected) send('dragleave', state.over, transfer([], []), to)
+  state.over = null
+}
+
+const over = () => {
+  if (state.over !== here) {
+    const from = state.over
+    send('dragenter', here, transfer([], []), from)
+    leave(here)
+    state.over = here
+  }
+  const data = transfer([], [])
+  return send('dragover', here, data) && data.dropEffect !== 'none'
+}
+
+const chosen = (count) =>
+  new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    input.onchange = () => resolve([...input.files])
+    input.oncancel = () => resolve([])
+    setTimeout(() => resolve([]), 10000)
+    if (count === 0) resolve([])
+    else input.click()
+  })
+
+const entry = (node, files, parent) => {
+  const known = { name: node.name, fullPath: `${parent}/${node.name}`, isDirectory: node.dir, isFile: !node.dir }
+  if (!node.dir) {
+    return {
+      ...known,
+      file: (found, failed) =>
+        files[node.file] ? found(files[node.file]) : failed?.(new DOMException('unreadable', 'NotReadableError')),
+    }
+  }
+  const createReader = () => {
+    let left = (node.items ?? []).map((item) => entry(item, files, known.fullPath))
+    return {
+      readEntries: (found) => {
+        const batch = left
+        left = []
+        queueMicrotask(() => found(batch))
+      },
+    }
+  }
+  return { ...known, createReader }
+}
+
+const names = (nodes) => nodes.flatMap((node) => (node.dir ? names(node.items ?? []) : node.file < 0 ? [] : [node.name]))
+
+const drop = async () => {
+  if (!over()) {
+    leave(null)
+    return false
+  }
+  const nodes = JSON.parse(tree)
+  const expected = names(nodes)
+  const files = await chosen(expected.length)
+  if (files.length !== expected.length || files.some((file, i) => file.name !== expected[i])) {
+    leave(null)
+    return false
+  }
+  const items = nodes.map((node) => ({
+    kind: 'file',
+    type: files[node.file]?.type ?? '',
+    getAsFile: () => files[node.file] ?? null,
+    webkitGetAsEntry: () => entry(node, files, ''),
+    getAsString: () => {},
+  }))
+  const target = state.over?.isConnected ? state.over : (document.elementFromPoint(x, y) ?? document.body)
+  state.over = null
+  send('drop', target, transfer(nodes.flatMap((node) => files[node.file] ?? []), items))
+  return true
+}
+
+if (step === 'over') return over()
+if (step === 'leave') return leave(null)
+return drop()

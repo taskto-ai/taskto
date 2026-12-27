@@ -10,6 +10,7 @@
       "shared": "Files can’t be attached to a conversation that other people can read.",
       "unavailable": "My files can’t be reached, so files can’t be attached. Reload and try again.",
       "tooMany": "A message takes at most {max} files.",
+      "moreProblems": "{count} more could not be attached.",
       "nameTaken": "{name} can’t be saved: too many files with that name today.",
       "listLabel": "Files to attach",
       "uploading": "Uploading {count}. Sending waits until it is done.",

@@ -39,6 +39,8 @@ test('each method calls the one the app binds, with its arguments in order', asy
   await expect(bridge.pair('https://a.example', 'CODE')).resolves.toBe('amber river')
   await expect(bridge.acceptPairing(3)).resolves.toBe('amber river')
   await bridge.setServer('https://a.example')
+  call.mockResolvedValueOnce('/a')
+  await expect(bridge.chooseFolder()).resolves.toBe('/a')
   await bridge.addFolder('/a', true)
   await bridge.setSetting('updates', '')
   await bridge.setPaused(true)
@@ -49,6 +51,7 @@ test('each method calls the one the app binds, with its arguments in order', asy
     ['Pair', 'https://a.example', 'CODE'],
     ['AcceptPairing', 3],
     ['SetServer', 'https://a.example'],
+    ['ChooseFolder'],
     ['AddFolder', '/a', true],
     ['SetSetting', 'updates', ''],
     ['SetPaused', true],

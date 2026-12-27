@@ -468,10 +468,20 @@ test('folders: empty, shared read only unless asked, and removed after a questio
   const removeFolder = vi.fn(async () => {
     list = []
   })
-  show({ folders: async () => list, addFolder, removeFolder })
+  const chooseFolder = vi
+    .fn(async () => '')
+    .mockResolvedValueOnce('')
+    .mockResolvedValue('/home/ana/reports')
+  show({ folders: async () => list, chooseFolder, addFolder, removeFolder })
   await openTab('Access')
   expect(await screen.findByText('No shared folders')).toBeTruthy()
-  type('Folder to share', '/home/ana/reports')
+  expect(screen.queryByRole('button', { name: 'Share folder' })).toBeNull()
+  fireEvent.click(await button('Choose a folder…'))
+  await waitFor(() => expect(chooseFolder).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('button', { name: 'Share folder' })).toBeNull()
+  fireEvent.click(await button('Choose a folder…'))
+  expect(await screen.findByText('Chosen: /home/ana/reports')).toBeTruthy()
+  expect(addFolder).not.toHaveBeenCalled()
   fireEvent.click(await button('Share folder'))
   expect(await screen.findByText('Read only')).toBeTruthy()
   expect(addFolder).toHaveBeenCalledWith('/home/ana/reports', false)
@@ -682,7 +692,7 @@ test('until the app knows whether a service runs here, nothing can be paired, st
     expect(screen.queryByRole('button', { name: 'Pair' })).toBeNull()
     await openTab('Access')
     expect(await screen.findByText('Reports')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Share folder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Choose a folder/ })).toBeNull()
     expect(await screen.findByRole('switch', { name: /open a terminal/ })).toHaveProperty('disabled', true)
     shown.unmount()
   }
@@ -771,6 +781,7 @@ test('what is typed while a save runs is kept', async () => {
   show({
     settings: async () => [{ key: 'cli.workdir', value: '/old' }],
     setSetting: setting.saved,
+    chooseFolder: vi.fn(async () => '/b').mockResolvedValueOnce('/a'),
     addFolder: folder.saved,
   })
   await openTab('Access')
@@ -780,11 +791,13 @@ test('what is typed while a save runs is kept', async () => {
   type('Working folder', '/one/two')
   await setting.finish()
   expect(screen.getByLabelText('Working folder')).toHaveProperty('value', '/one/two')
-  type('Folder to share', '/a')
+  fireEvent.click(await button('Choose a folder…'))
+  await screen.findByText('Chosen: /a')
   fireEvent.click(await button('Share folder'))
-  type('Folder to share', '/b')
+  fireEvent.click(await button('Choose another folder…'))
+  await screen.findByText('Chosen: /b')
   await folder.finish()
-  expect(screen.getByLabelText(/Folder to share/)).toHaveProperty('value', '/b')
+  expect(screen.getByText('Chosen: /b')).toBeTruthy()
 })
 
 test('a code typed while the one before is tried is kept', async () => {

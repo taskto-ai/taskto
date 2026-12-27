@@ -4,6 +4,10 @@ The paperclip in the chat toolbar opens **Attach from My Files**, where you can 
 existing upload without making another copy. Choose **Upload from device**, drop a file on
 the chat box, or paste a file or image to save it to My Files and attach it to the message.
 
+A dropped folder attaches the files in it and in its subfolders, each under its own name, up to the limit of 10; past it the first
+10 are attached and the box says so. Hidden files, dependencies and files that look like credentials are left out and named, as in
+a folder upload to Files & Docs.
+
 ## What the message box says
 
 Attaching adds the chips and nothing else, so the box keeps the height of its chip row. The first

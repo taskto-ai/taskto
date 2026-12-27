@@ -153,6 +153,8 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 - The process has **no toolkit, no bridge, no bundled page and no message handler**: it is the
   system's webview in a plain window (WebKitGTK, WKWebView, WebView2). There is nothing local to
   reach, whatever the page does. It takes two orders from the app, *show* and *end*.
+  On Linux the window also runs a script of its own in the page when files are dragged over it
+  ([below](#files-and-folders-from-this-computer)); the page gets no way to call back.
 - **What it may tell the app is a closed list of words**, one on a line of its standard output, compared whole
   ([below](#the-windows-words)). A native control in the window's frame says them, never the page.
 - **One server for its whole life**, given when it starts. Another server is another process.
@@ -198,6 +200,29 @@ answer only the panel's window id, which the toolkit sets and a page can't.
 
 This is what keeps a hostile server, or an injection in the web app, from sharing a folder or
 turning on a terminal.
+
+### Files and folders from this computer
+
+**One file or folder** goes to a conversation or to Files & Docs with the web app's own file picker and drops, and needs no
+pairing. The page gets what the person chose and nothing else.
+
+On Windows and macOS the system's webview does all of it. On Linux the picker works as it is, but WebKitGTK gives a page
+no dropped file at all: it turned that off, in the sandbox and out of it, until it can tell a person's drop from one a page made up
+(webkit.org/b/271957). So the window takes the drop itself (`desktop/drop_linux.*`):
+
+1. It takes a drag only when it comes from another program and holds only this computer's files. A drag that began in the page, or in another
+   WebKit page, and a dragged link go to WebKit as before, so a page can't name a file and have the person "drop" it.
+2. While the drag is over the window, a script tells the page's elements, as a browser would, and the pointer shows whether they take it.
+3. On the drop, the window lists what was dropped: at most 1000 files and folders, and never through a link inside a folder, into a
+   hidden folder or into `node_modules`, `vendor`, `venv` or `__pycache__`. What is left out is still named, so the web app can say so.
+4. The script opens a file input, and the window answers that one request with the listed files instead of a dialog. This is
+   the grant that WebKit's own picker makes, one file at a time. No folder is opened to the sandbox, the page's process
+   sees none of them on disk, and the grant is used once and ends with the drop. An element that takes no drop gets nothing.
+
+A folder dropped on a conversation attaches the files in it, up to the message's limit ([chat-attachments.md](chat-attachments.md)).
+
+**A standing shared folder** needs the pairing. In **This computer**, *Choose a folder…* opens the system's folder dialog; the choice is
+shown, and *Share folder* runs `taskto node folder add` with it. Choosing alone shares nothing, and the server can neither open the dialog nor add a folder.
 
 ### Pause and running work
 
@@ -688,6 +713,27 @@ Portuguese, light and dark, with a stand-in for the client, the service and the 
 for the rest: a pairing link and a second one that replaces it, pausing, a shared folder, the checks, a start refused beside
 a service, Quit and Stop with a turn and background jobs running, a move refused, finished and cut off, the protected install, and the window closed to the tray and shown again.
 
+**Files and folders** were tried on Linux only, in a container with Arch Linux, WebKitGTK 2.54.3 and a real taskto server, with a small
+GTK program as the place the files were dragged from, not a real file manager:
+
+| Check | Before | Now |
+|---|---|---|
+| The file picker (paperclip) | works | works |
+| A file dropped on a conversation and on My files | nothing happens | attached; uploaded (X11) |
+| A folder dropped on a conversation and on My files | nothing happens | its files attached; uploaded with its subfolders (X11) |
+| A file, a folder and a link dropped on a test page, on Wayland (sway) | not tried | files and folder arrive; the link goes to WebKit as before |
+| Names with spaces and accents, a 60 MB file, a folder with a link and `.git` in it | not tried | arrive; the link and `.git` are left out and named |
+| A page that starts a drag of a `file://` address, takes no drop, or asks for files again after one | not tried | gets no file |
+| The dropped folder on disk, seen from the page's process | not tried | not there |
+| **Choose a folder…** in the panel: closed, and chosen and shared | – | shares nothing; shared read only (X11) |
+
+On Windows and macOS none of this was tried. From the code, the picker and drops are the webview's own, WebView2 leaves drops from
+outside on unless told otherwise, and the macOS window answers the page's request for files with the system's panel; the panel's
+folder dialog is the toolkit's.
+A real file manager, an older WebKitGTK and the packages were not tried either.
+Pasting a file copied in a file manager still does nothing on Linux: WebKitGTK refuses it as it did drops. In My files the space below
+the list takes no drop, in a browser too.
+
 **Known gaps:** a paired computer has no way to unpair in the panel, which shows the command instead. On Linux the
 panel takes its language from the system's locale, which must be installed, and doesn't read `LANGUAGE`, as the tray does:
 the two can then differ.
@@ -769,6 +815,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The page and its processes can't say a word | `TestOnlyTheFramesControlCanSpeakToTheApp`; a page that tries, in `.github/scripts/windowcheck`, on each system in CI |
 | A window that went by itself is noticed, one the app closed is not | `TestTheAppHearsOfAWindowThatWentByItselfOnly` |
 | On Windows **Open taskto.ai** shows a painted window, a second press brings it to the front, and the node has no console | `desktop/packaging/check/windows-open.ps1`, on the installed package; `TestAChildHasNoConsoleAndItsWindowIsNotHidden` (Windows) |
+| A drop on Linux gives the page only what was dropped | `TestADropListsOnlyWhatWasDropped`, `TestADroppedFolderNeverLeadsOutOfItself`, `TestADropThatIsTooLargeStopsJustPastTheLimit`, `TestADroppedFileThatCannotBeReadIsNamedAndNotGiven`; that a page can't make a drop up is checked by hand |
+| Choosing a folder shares nothing by itself | `TestTheFolderPickerSharesNothingByItself`, `web/src/desktopPanel/PanelApp.test.tsx`, "folders: empty…" |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
 | The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |
 | The app starts no client beside a service, and a refused start opens the panel | `TestTheAppStartsNoClientBesideAService`, `TestLaunchAndTheTrayStartOnlyThroughThePanel`, `TestARefusedStartOpensThePanel`, `TestARefusedLaunchStaysBehindTaskto` |

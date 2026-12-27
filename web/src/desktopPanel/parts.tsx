@@ -20,6 +20,7 @@ export const CODES = [
   'client_failed',
   'not_saved',
   'window_failed',
+  'picker_failed',
   'service_user',
   'service_protected',
   'service_unknown',

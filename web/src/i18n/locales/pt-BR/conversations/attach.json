@@ -10,6 +10,7 @@
       "shared": "Não é possível anexar arquivos a uma conversa que outras pessoas podem ler.",
       "unavailable": "Não foi possível acessar Meus arquivos, então não dá para anexar arquivos. Recarregue e tente de novo.",
       "tooMany": "Uma mensagem aceita no máximo {max} arquivos.",
+      "moreProblems": "Outros {count} não puderam ser anexados.",
       "nameTaken": "Não foi possível salvar {name}: já existem arquivos demais com esse nome hoje.",
       "listLabel": "Arquivos para anexar",
       "uploading": "Enviando {count}. O envio da mensagem espera terminar.",
