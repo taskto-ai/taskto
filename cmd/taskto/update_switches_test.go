@@ -123,31 +123,135 @@ func TestTheStaticCheckFindsTheServerOnAQuotedPortAndRefusesOneItCannotRead(t *t
 	}
 }
 
-func TestAnUpdateLeavesTheTerminalWorkerBuiltOnThisMachineAsItIs(t *testing.T) {
+func (e *updEnv) terminalImage() string {
+	e.t.Helper()
+	raw, err := os.ReadFile(filepath.Join(e.fake, "terminal-worker"))
+	if err != nil && !os.IsNotExist(err) {
+		e.t.Fatal(err)
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+const newTerminalImage = "sha256:id-ghcr.io/taskto-ai/taskto-terminal:" + updNew
+
+func TestAnUpdateBringsTheTerminalWorkerInWithItsPublishedImage(t *testing.T) {
 	t.Parallel()
-	for name, edit := range map[string]string{"its profile off": "", "its profile on": `.services["terminal-worker"] = {build: {context: "."}}`} {
+	for name, before := range map[string]string{"none before": "", "one built on this machine before": "sha256:built-here"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			e := newUpdEnv(t)
-			e.release(updNew, "", false, false)
-			e.write("fake/terminal-worker", "sha256:built-here")
-			if edit != "" {
-				e.write("fake/config-edit", edit)
+			e.write("fake/no-terminal", updOld+"\n")
+			e.write("fake/missing-volumes", "taskto_terminal-run\n")
+			if before != "" {
+				e.write("fake/terminal-worker", before)
 			}
+			e.release(updNew, "", false, false)
 			if code, _ := e.run(); code != 0 {
 				t.Fatalf("exit %d: %v", code, e.status())
 			}
 			e.wantStatus("updated", "")
+			if got := e.terminalImage(); got != newTerminalImage {
+				t.Errorf("the terminal worker runs %q, want %q", got, newTerminalImage)
+			}
 		})
 	}
+}
+
+func TestAnUpdateStartsNoTerminalWorkerFromAnImageThatWasNotChecked(t *testing.T) {
+	t.Parallel()
 	e := newUpdEnv(t)
 	e.release(updNew, "", false, false)
-	e.write("fake/terminal-worker", "sha256:built-here")
 	e.write("fake/terminal-worker-after-create", "sha256:another")
 	if code, _ := e.run(); code == 0 {
 		t.Fatal("a terminal worker from another image was started")
 	}
-	if _, err := os.Stat(filepath.Join(e.fake, "terminal-worker")); err != nil {
-		t.Fatal(err)
+	if e.terminalImage() == "sha256:another" {
+		t.Error("the other image was started")
+	}
+}
+
+func TestAnUpdatePutBackLeavesNoNewTerminalWorker(t *testing.T) {
+	t.Parallel()
+	for name, before := range map[string]string{"none before": "", "one built on this machine before": "sha256:built-here"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			e.write("fake/no-terminal", updOld+"\n")
+			if before != "" {
+				e.write("fake/terminal-worker", before)
+			}
+			e.release(updNew, "", false, false)
+			e.failCalls(`^compose start .* @` + updNew)
+			if code, _ := e.run(); code == 0 {
+				t.Fatal("the update succeeded")
+			}
+			e.wantStatus("rolled-back", "")
+			if got := e.terminalImage(); got == newTerminalImage {
+				t.Error("the new version's terminal worker is still there")
+			}
+			if e.read("fake/running") != updOld+"\n" {
+				t.Errorf("running %q", e.read("fake/running"))
+			}
+		})
+	}
+}
+
+func TestATerminalWorkerThatIsLessIsolatedBreaksASafetyRule(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ edit, want string }{
+		"a network":       {`del(.services["terminal-worker"].network_mode)`, "the terminal worker has a network"},
+		"a writable root": {`.services["terminal-worker"].read_only = false`, "or a writable root"},
+		"privileged":      {`.services["terminal-worker"].privileged = true`, "the terminal worker has more privilege"},
+		"a capability":    {`.services["terminal-worker"].cap_add += ["SYS_ADMIN"]`, "the terminal worker has more privilege"},
+		"the data":        {`.services["terminal-worker"].volumes += [{type: "volume", source: "cli-homes", target: "/homes"}]`, "something mounted besides"},
+		"a host path":     {`.services["terminal-worker"].volumes = [{type: "bind", source: "/srv", target: "/run/taskto-terminal"}]`, "something mounted besides"},
+		"a secret":        {`.services["terminal-worker"].environment = {API_KEY: "x"}`, "terminal worker's environment"},
+		"a secret file":   {`.services["terminal-worker"].secrets = [{source: "x"}]`, "something mounted besides"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			e.release(updNew, "", false, false)
+			e.write("fake/config-edit", tc.edit)
+			if code, _ := e.run(); code != 1 {
+				t.Fatalf("exit %d: %v", code, e.status())
+			}
+			e.wantStatus("failed", tc.want)
+			if e.count(`^compose (create|start|stop)`) != 0 {
+				t.Error("something was changed")
+			}
+		})
+	}
+	for kind, want := range map[string]string{"terminalnet": "the terminal worker has a network", "terminaldata": "something mounted besides"} {
+		t.Run("running with "+kind, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			e.release(updNew, "", false, false)
+			e.mutate(updNew, kind)
+			if code, _ := e.run(); code != 2 {
+				t.Fatalf("exit %d: %v", code, e.status())
+			}
+			e.wantStatus("stopped", want)
+		})
+	}
+}
+
+func TestAnUpdaterThatTakesTheTerminalWorkerForALocalBuildChangesNothing(t *testing.T) {
+	t.Parallel()
+	e := newUpdEnv(t)
+	script := readRepoFile(t, "deploy/taskto-update.sh")
+	const says = " TASKTO_UPDATE_TERMINAL_IMAGE=1"
+	if strings.Count(script, says) != 1 {
+		t.Fatalf("the updater says %q %d times", says, strings.Count(script, says))
+	}
+	e.write("old-updater.sh", strings.Replace(script, says, "", 1))
+	e.script = filepath.Join(e.dir, "old-updater.sh")
+	e.release(updNew, "", false, false)
+	if code, _ := e.run(); code != 1 {
+		t.Fatalf("exit %d: %v", code, e.status())
+	}
+	e.wantStatus("failed", "install the new updater first")
+	if e.count(`^compose (create|start|stop)`) != 0 || e.count("^compose exec") != 0 {
+		t.Errorf("something was changed\n%s", strings.Join(e.calls(), "\n"))
 	}
 }

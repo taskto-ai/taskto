@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ServerSetting } from '../api'
 import { setPreferences } from '../i18n'
+import { routePath } from '../router'
 import { fakeFetch } from '../test/fakes'
 import { ServerTab } from './ServerTab'
 
@@ -107,8 +108,29 @@ test('a worker that stopped says so, and the switch can still be turned off', as
   )
   const row = rowOf('Desktop terminals')
   expect(within(row).getByText('Not running')).toBeTruthy()
-  expect(within(row).getByText('docker compose --profile terminals up -d --build terminal-worker')).toBeTruthy()
+  expect(within(row).getByRole('button', { name: 'Check again' })).toBeTruthy()
   expect(within(row).getByRole('button', { name: 'Edit Desktop terminals' })).toBeTruthy()
+})
+
+test('terminals whose container isn’t there point to the update that brings it, and give no command', async () => {
+  let install = 'missing'
+  fakeFetch({
+    [`GET ${route}`]: () => ({
+      body: { settings: [setting({ name: 'terminals', value: 'false', default: 'false', install })] },
+    }),
+  })
+  render(<ServerTab workspace={1} groups={['agents']} />)
+  await screen.findByText('Not installed')
+  const row = rowOf('Desktop terminals')
+  expect(row.textContent).toContain('The next update of taskto.ai starts it.')
+  expect(row.textContent).not.toContain('docker')
+  expect(within(row).getByRole('link', { name: 'Go to Updates and backups' }).getAttribute('href')).toBe(
+    routePath({ workspace: 1, section: 'server', item: 'status' }),
+  )
+  expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
+  install = 'ready'
+  fireEvent.click(within(row).getByRole('button', { name: 'Check again' }))
+  expect(await within(row).findByRole('button', { name: 'Edit Desktop terminals' })).toBeTruthy()
 })
 
 test('an install that can’t run a feature says why and gives no command', async () => {

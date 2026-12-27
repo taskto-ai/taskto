@@ -255,7 +255,21 @@ removals_readers_ok() {
 	jq -e 'all(.[]; .d == "/removals-log" and .ro == true) and (group_by(.s) | all(.[]; length == 1))' <<<"$m" >/dev/null ||
 		fail "the backup job has the removals log's volume mounted otherwise than once, read-only, at /removals-log"
 }
-
+# terminal_ok: the terminal worker on standard input, {privileged, drop, add, opt, net, ro, env: names,
+# mounts: [{t: type, d: destination, n: volume}]}, is as isolated as compose.yaml makes it. A tmpfs
+# holds nothing of anyone's. Its volume's options are checked with every other service's.
+terminal_ok() {
+	local i
+	i=$(cat)
+	jq -e '(.privileged == false) and (.drop == ["ALL"]) and (.opt == ["no-new-privileges:true"])
+		and ([.add[] | ltrimstr("CAP_")] | sort == ["CHOWN","KILL","SETGID","SETUID"])' <<<"$i" >/dev/null ||
+		fail "the terminal worker has more privilege than SETUID, SETGID, CHOWN and KILL with no-new-privileges"
+	jq -e '.net == "none" and .ro == true' <<<"$i" >/dev/null || fail "the terminal worker has a network or a writable root"
+	jq -e '[.mounts[] | select(.t != "tmpfs")] | length == 1 and .[0].t == "volume" and .[0].d == "/run/taskto-terminal" and (.[0].n | endswith("terminal-run"))' <<<"$i" >/dev/null ||
+		fail "the terminal worker has something mounted besides its socket's volume"
+	jq -e '[.env[] | select(test("INSECURE|UNSAFE|TOKEN|SECRET|PASSWORD|API_KEY"; "i"))] | length == 0' <<<"$i" >/dev/null ||
+		fail "a development switch or a secret is in the terminal worker's environment"
+}
 
 # An updater that doesn't say TASKTO_UPDATE_AGENT_OFF=1 takes an agent that is off for a failed update,
 # after the new version has started, and stops the server. Refused here, where nothing has changed.
@@ -283,6 +297,23 @@ if [ "$mode" = static ]; then
 		user=$(d image inspect --format '{{.Config.User}}' "$img") || fail "can't tell the server's user"
 	fi
 	[ "$user" = 65532:65532 ] || fail "the server wouldn't run as 65532:65532 (its user is '${user:-root}')"
+
+	# An updater that says it knows an agent that is off, but not TASKTO_UPDATE_TERMINAL_IMAGE=1, takes
+	# the terminal worker for one built on this machine and its published image for a tag that moved.
+	if [ -n "${TASKTO_UPDATE_STATE:-}" ] && [ "${TASKTO_UPDATE_AGENT_OFF:-}" = 1 ] && [ "${TASKTO_UPDATE_TERMINAL_IMAGE:-}" != 1 ]; then
+		t terminal-worker '(.services[$s].image // "") == ""' ||
+			fail "this host's updater doesn't know the terminal worker's published image: install the new updater first (deploy/INSTALL.md, step 16)"
+	fi
+
+	# The terminal worker, where the settings have one: the CLI worker's four capabilities, no
+	# network, a read-only root, and no mount but its socket's volume.
+	if t terminal-worker '.services[$s] != null'; then
+		terminal_ok < <(jq -c '. as $c | .services["terminal-worker"] | {
+			privileged: (.privileged // false), drop: (.cap_drop // []), add: (.cap_add // []), opt: (.security_opt // []),
+			net: (.network_mode // ""), ro: (.read_only // false), env: ((.environment // {}) | keys),
+			mounts: ([.volumes[]? | {t: .type, d: .target, n: ($c.volumes[.source // ""].name // .source // "")}]
+				+ [(.configs // [])[]?, (.secrets // [])[]? | {t: "file", d: "", n: ""}])}' <<<"$cfg")
+	fi
 
 	# No capabilities, no new privileges, not privileged, in both; and beyond that nothing added:
 	# none for the server, exactly SETUID, SETGID, CHOWN and KILL for the worker. (The worker's own
@@ -505,6 +536,11 @@ while IFS= read -r id; do
 	only_server_requests <<<"$others"
 	only_server_dir "capacity report" "$capacity" <<<"$others"
 	only_server_dir "restore drill report" "$drill" <<<"$others"
+	if jq -e '.[0].Config.Labels["com.docker.compose.service"] == "terminal-worker"' <<<"$i" >/dev/null; then
+		terminal_ok < <(jq -c '.[0] | {privileged: .HostConfig.Privileged, drop: (.HostConfig.CapDrop // []), add: (.HostConfig.CapAdd // []),
+			opt: (.HostConfig.SecurityOpt // []), net: .HostConfig.NetworkMode, ro: .HostConfig.ReadonlyRootfs,
+			env: [.Config.Env[]? | split("=")[0]], mounts: [.Mounts[]? | {t: .Type, d: .Destination, n: (.Name // "")}]}' <<<"$i")
+	fi
 	readers=$(jq -c --arg v "$rv" '.[0] as $i | $i.Mounts[]? | select(.Type == "volume" and .Name == $v)
 		| {s: ($i.Config.Labels["com.docker.compose.service"] // ""), d: .Destination, ro: (.RW == false)}' <<<"$i") ||
 		fail "can't read another service's mounts"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds taskto.ai's four images from the Dockerfile and pushes them to a container
+# Builds taskto.ai's five images from the Dockerfile and pushes them to a container
 # registry with immutable tags. Run by .github/workflows/images.yml (to ghcr.io); see it for
 # when, and docs/install.md#prebuilt-images for how the images are used.
 #
@@ -8,6 +8,7 @@
 #   <registry>/<owner>/taskto-backup      --target backup
 #   <registry>/<owner>/taskto-oauth-broker  --target oauth-broker (the managed sign-in broker's,
 #                                         docs/oauth-broker.md; not part of an instance)
+#   <registry>/<owner>/taskto-terminal    --target terminal (desktop terminals)
 #
 # The tag is the commit's full SHA on main, or the version tag (v*) on a tag. It is also the
 # version the image reports (/healthz). A tag that already exists in the registry is never
@@ -61,7 +62,7 @@ docker buildx version >/dev/null 2>&1 || {
 }
 echo "Building $tag for $platform on $(uname -m), images under $registry/$owner"
 
-images="taskto: taskto-cli-worker:cli-worker taskto-backup:backup taskto-oauth-broker:oauth-broker"
+images="taskto: taskto-cli-worker:cli-worker taskto-backup:backup taskto-oauth-broker:oauth-broker taskto-terminal:terminal"
 for entry in $images; do
 	name="${entry%%:*}" target="${entry#*:}"
 	ref="$registry/$owner/$name:$tag"

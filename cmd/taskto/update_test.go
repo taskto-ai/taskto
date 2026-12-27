@@ -531,7 +531,7 @@ func TestUpdateSucceeds(t *testing.T) {
 		t.Errorf("backups directory mode %v, want 700", fi.Mode().Perm())
 	}
 	digests, _ := st["digests"].(map[string]any)
-	for _, name := range []string{"taskto", "taskto-cli-worker", "taskto-backup"} {
+	for _, name := range []string{"taskto", "taskto-cli-worker", "taskto-backup", "taskto-terminal"} {
 		if d, _ := digests[name].(string); !strings.HasPrefix(d, "ghcr.io/taskto-ai/"+name+":"+updNew+"@sha256:") {
 			t.Errorf("digest of %s = %q", name, d)
 		}
@@ -629,7 +629,7 @@ func TestUpdateCleansOnlySuccessfulPulls(t *testing.T) {
 			t.Fatalf("update to %s: %d\n%s", v, code, out)
 		}
 	}
-	for _, n := range []string{"taskto", "taskto-cli-worker", "taskto-backup"} {
+	for _, n := range []string{"taskto", "taskto-cli-worker", "taskto-backup", "taskto-terminal"} {
 		for _, v := range []string{"v0.3.0", "v0.4.0", "v0.5.0"} {
 			ref := "ghcr.io/taskto-ai/" + n + ":" + v
 			got := strings.Contains(e.read("fake/pulled-images"), ref+"\n")
@@ -638,8 +638,8 @@ func TestUpdateCleansOnlySuccessfulPulls(t *testing.T) {
 			}
 		}
 	}
-	if got := e.count(`^image rm `); got != 3 {
-		t.Errorf("removed %d tags, want 3", got)
+	if got := e.count(`^image rm `); got != 4 {
+		t.Errorf("removed %d tags, want 4", got)
 	}
 }
 
@@ -1027,7 +1027,7 @@ func TestUpdateDryRunChangesNothing(t *testing.T) {
 	if fi, _ := os.Stat(e.backups); fi.Mode().Perm() != 0o755 {
 		t.Errorf("a dry run changed the backup directory's mode to %v", fi.Mode().Perm())
 	}
-	if e.count(`^pull`) != 4*3 || e.count(`^compose --project-directory \S+ config --quiet @`+updNew+`$`) != 3 {
+	if e.count(`^pull`) != 5*3 || e.count(`^compose --project-directory \S+ config --quiet @`+updNew+`$`) != 3 {
 		t.Errorf("a dry run checks the images and the Compose settings\n%s", strings.Join(e.calls(), "\n"))
 	}
 }

@@ -474,6 +474,8 @@
         "stoppedBadge": "Not running",
         "missing": "This runs in a container of its own that isn’t running on this server yet. Start it once in the folder of taskto.ai on the server, then turn it on here.",
         "stopped": "This is on, but its container isn’t answering. Start it again in the folder of taskto.ai on the server.",
+        "terminals": "Its container comes with taskto.ai, but it isn’t running on this server. The next update of taskto.ai starts it.",
+        "updates": "Go to Updates and backups",
         "unsupported": "This server wasn’t installed in a way that can run this. It needs the Docker Compose install.",
         "proxyBlocked": "The container is running, but the server can’t use the address set for the CLI workers’ proxy. Another program may be using it, or it may be wrong. Fix TASKTO_CLI_PROXY_LISTEN where the server is started.",
         "agent": "The built-in agent can’t run on this server: Node.js or the agent’s program is missing, or the server runs with too much privilege.",

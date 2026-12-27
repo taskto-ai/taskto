@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"runtime"
@@ -15,6 +16,16 @@ import (
 )
 
 const terminalServerUID = 65532
+
+func RunTerminalContainer(ctx context.Context, args []string) error {
+	err := RunTerminalWorker(ctx, args)
+	if len(args) != 0 || !errors.Is(err, ErrTerminalDisabled) {
+		return err
+	}
+	slog.Error("terminals are unavailable: this container can't isolate them, so it stays up and serves none", "err", err)
+	<-ctx.Done()
+	return nil
+}
 
 func RunTerminalWorker(ctx context.Context, args []string) error {
 	if len(args) == 4 && args[0] == HelperArg && args[1] == "terminal" {

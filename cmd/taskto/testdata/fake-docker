@@ -44,7 +44,10 @@
 #   `compose create` takes the options of `docker compose create` only (no --no-deps), and
 #   replaces the containers of the services it names and of their dependencies, or of all
 #   backup-schedule     the nightly backup service has a running container
-#   terminal-worker     the terminal worker has a container, made from the image id in this file;
+#   no-terminal         lines: versions from before the terminal worker's published image, whose
+#                       settings don't start one; every other version has it
+#   terminal-worker     the terminal worker has a container made from the image id in this file,
+#                       whatever the version (one built by hand, or left by another version);
 #                       terminal-worker-after-create: the id it has once `compose create` ran
 #   stop-noop           `compose stop` stops nothing
 #   missing-images      lines: an image (a ref or an id) that `image inspect` doesn't find
@@ -132,16 +135,23 @@ services() {
 	echo cli-worker
 	grep -q '^COMPOSE_PROFILES=.*https' "$proj/.env" 2>/dev/null && echo caddy
 	[ ! -e "$d/backup-schedule" ] || echo backup-schedule
-	[ ! -e "$d/terminal-worker" ] || echo terminal-worker
+	! has_terminal || echo terminal-worker
+}
+# terminal_in VERSION: its settings start the terminal worker.
+terminal_in() { ! grep -qxF -- "$1" "$d/no-terminal" 2>/dev/null; }
+# has_terminal: the terminal worker has a container now.
+has_terminal() {
+	[ -e "$d/terminal-worker" ] || grep -q '^terminal-worker ' "$d/created" 2>/dev/null || { [ -n "$running" ] && terminal_in "$running"; }
 }
 # cimage SERVICE: the image id the container of a service has now.
 cimage() {
 	local id
-	if [ "$1" = terminal-worker ]; then
-		if [ -e "$d/created" ] && [ -s "$d/terminal-worker-after-create" ]; then cat "$d/terminal-worker-after-create"; else cat "$d/terminal-worker"; fi
+	if [ "$1" = terminal-worker ] && [ -e "$d/created" ] && [ -s "$d/terminal-worker-after-create" ]; then
+		cat "$d/terminal-worker-after-create"
 		return
 	fi
 	id=$(awk -v s="$1" '$1 == s {print $2}' "$d/created" 2>/dev/null)
+	if [ -z "$id" ] && [ "$1" = terminal-worker ] && [ -s "$d/terminal-worker" ]; then id=$(cat "$d/terminal-worker"); fi
 	if [ -n "$id" ]; then
 		echo "$id"
 	elif [ "$1" = caddy ]; then
@@ -153,7 +163,7 @@ cimage() {
 
 # container ID: `docker inspect`'s JSON for the server, the nightly backup or the worker, as the running version is.
 container() {
-	local user=65532:65532 capadd=null env mounts nets hostmounts='[]' sub ro=true
+	local user=65532:65532 capadd=null env mounts nets hostmounts='[]' sub ro=true net=taskto_default
 	case $1 in
 	id-taskto)
 		mutated root && user=0
@@ -203,6 +213,16 @@ container() {
 		[ ! -s "$d/backup-mounts" ] || mounts=$(jq -c -f "$d/backup-mounts" <<<"$mounts")
 		nets='{"taskto_default":{}}'
 		;;
+	id-terminal-worker)
+		user=
+		capadd='["CHOWN","KILL","SETGID","SETUID"]'
+		net=none
+		mutated terminalnet && net=default
+		env='["PATH=/usr/bin"]'
+		mounts='[{"Type":"volume","Name":"taskto_terminal-run","Destination":"/run/taskto-terminal"}]'
+		mutated terminaldata && mounts=$(jq -c --arg v "$vol" '. + [{Type: "volume", Name: $v, Destination: "/data"}]' <<<"$mounts")
+		nets='{"none":{}}'
+		;;
 	*)
 		user=root
 		capadd='["CHOWN","KILL","SETGID","SETUID"]'
@@ -216,8 +236,8 @@ container() {
 	if [ "$1" = id-caddy ] && [ -s "$d/caddy-mounts" ]; then
 		mounts=$(jq -c --slurpfile extra "$d/caddy-mounts" '. + $extra[0]' <<<"$mounts")
 	fi
-	jq -cn --arg user "$user" --argjson capadd "$capadd" --argjson env "$env" --argjson mounts "$mounts" --argjson nets "$nets" --argjson hm "$hostmounts" --arg service "${1#id-}" \
-		'[{Config: {User: $user, Env: $env, Labels: {"com.docker.compose.service": $service}}, HostConfig: {CapDrop: ["ALL"], CapAdd: $capadd, SecurityOpt: ["no-new-privileges:true"], Privileged: false, Mounts: $hm},
+	jq -cn --arg user "$user" --argjson capadd "$capadd" --argjson env "$env" --argjson mounts "$mounts" --argjson nets "$nets" --argjson hm "$hostmounts" --arg net "$net" --arg service "${1#id-}" \
+		'[{Config: {User: $user, Env: $env, Labels: {"com.docker.compose.service": $service}}, HostConfig: {CapDrop: ["ALL"], CapAdd: $capadd, SecurityOpt: ["no-new-privileges:true"], Privileged: false, NetworkMode: $net, ReadonlyRootfs: ($net == "none"), Mounts: $hm},
 		   Mounts: $mounts, NetworkSettings: {Networks: $nets}}]'
 }
 
@@ -226,13 +246,14 @@ container() {
 # by their effective names), with Caddy when the https profile is on and the backup services
 # when their profiles are; the staged project's changed by config-edit.
 config_json() {
-	local https=0 cvol out backup=0 schedule=0
+	local https=0 cvol out backup=0 schedule=0 terminal=0
+	! terminal_in "$ver" || terminal=1
 	grep -q '^COMPOSE_PROFILES=.*https' "$proj/.env" 2>/dev/null && https=1
 	case " $profs " in *" https "*) https=1 ;; esac
 	case " $profs " in *" backup "*) backup=1 ;; esac
 	case " $profs " in *" backup-schedule "*) schedule=1 ;; esac
 	cvol=$(cat "$d/config-volname" 2>/dev/null || echo "$vol")
-	out=$(jq -cn --arg v "$ver" --arg vol "$cvol" --arg caddy "$CADDY_REF" --argjson https "$https" --argjson backup "$backup" --argjson schedule "$schedule" --arg state "${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}" --arg pub "${TASKTO_UPDATE_PUBLIC:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/public}" --arg req "${TASKTO_UPDATE_REQUEST:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/request}" --arg cap "${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}" --arg drill "${TASKTO_RESTORE_DRILL_REPORT:-/var/lib/taskto-restore-drill/report}" '
+	out=$(jq -cn --arg v "$ver" --arg vol "$cvol" --arg caddy "$CADDY_REF" --argjson https "$https" --argjson backup "$backup" --argjson schedule "$schedule" --argjson terminal "$terminal" --arg state "${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}" --arg pub "${TASKTO_UPDATE_PUBLIC:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/public}" --arg req "${TASKTO_UPDATE_REQUEST:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/request}" --arg cap "${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}" --arg drill "${TASKTO_RESTORE_DRILL_REPORT:-/var/lib/taskto-restore-drill/report}" '
 		"ghcr.io/taskto-ai/" as $p
 		| {type: "volume", source: "data", target: "/data", volume: {}} as $data
 		| {type: "bind", source: "/srv/taskto/backup", target: "/run/taskto-backup", read_only: true} as $keys
@@ -252,7 +273,10 @@ config_json() {
 		              security_opt: ["no-new-privileges:true"],
 		              volumes: [{type: "volume", source: "cli-homes", target: "/homes", volume: {}}, {type: "volume", source: "cli-run", target: "/run/taskto-cli", volume: {}}],
 		              networks: {worker: null}}
-		   } + (if $https == 1 then {caddy: {image: $caddy,
+		   } + (if $terminal == 1 then {"terminal-worker": {image: ($p + "taskto-terminal:" + $v), cap_drop: ["ALL"], cap_add: ["SETUID", "SETGID", "CHOWN", "KILL"],
+		              security_opt: ["no-new-privileges:true"], network_mode: "none", read_only: true,
+		              volumes: [{type: "volume", source: "terminal-run", target: "/run/taskto-terminal", volume: {}}]}} else {} end)
+		     + (if $https == 1 then {caddy: {image: $caddy,
 		              volumes: [{type: "bind", source: "/srv/taskto/deploy/Caddyfile", target: "/etc/caddy/Caddyfile", read_only: true},
 		                        {type: "volume", source: "caddy-data", target: "/data", volume: {}},
 		                        {type: "volume", source: "caddy-config", target: "/config", volume: {}}],
@@ -261,7 +285,7 @@ config_json() {
 		     + (if $schedule == 1 then {"backup-schedule": {image: ($p + "taskto-backup:" + $v), environment: {TASKTO_REMOVALS_LOG_DIR: "/removals-log"}, volumes: [$data, $keys, $removals]}} else {} end)),
 		   networks: {default: {name: "taskto_default"},
 		              worker: {name: "taskto_worker", driver_opts: {"com.docker.network.bridge.name": "taskto-worker"}}},
-		   volumes: {data: {name: $vol}, "removals-log": {name: "taskto_removals-log"}, "cli-homes": {name: "taskto_cli-homes"}, "cli-run": {name: "taskto_cli-run"},
+		   volumes: {data: {name: $vol}, "removals-log": {name: "taskto_removals-log"}, "cli-homes": {name: "taskto_cli-homes"}, "cli-run": {name: "taskto_cli-run"}, "terminal-run": {name: "taskto_terminal-run"},
 		             "caddy-data": {name: "taskto_caddy-data"}, "caddy-config": {name: "taskto_caddy-config"}}}')
 	if [ "$staged" = 1 ] && [ -s "$d/config-edit" ]; then out=$(jq -c -f "$d/config-edit" <<<"$out"); fi
 	if [ "$staged" = 1 ] && [ "$override" = 1 ] && [ -s "$d/config-edit-override" ]; then out=$(jq -c -f "$d/config-edit-override" <<<"$out"); fi
@@ -298,6 +322,7 @@ volume)
 			echo "$vol"
 			echo taskto_cli-run
 			echo taskto_cli-homes
+			echo taskto_terminal-run
 			echo taskto_removals-log
 			echo taskto_statevol
 			echo taskto_publicvol
@@ -338,6 +363,10 @@ ps)
 	all=0 made=0
 	for a in "$@"; do
 		case $a in
+		label=com.docker.compose.service=terminal-worker)
+			! has_terminal || echo id-terminal-worker
+			exit 0
+			;;
 		-aq) all=1 ;;
 		status=created) made=1 ;;
 		esac
@@ -352,6 +381,11 @@ ps)
 	;;
 update) ;;
 rm)
+	if [ "$2" = -f ] && [ "$last" = id-terminal-worker ]; then
+		rm -f "$d/terminal-worker"
+		[ ! -e "$d/created" ] || sed -i '/^terminal-worker /d' "$d/created"
+		exit 0
+	fi
 	rm -f "$d/created"
 	touch "$d/removed"
 	;;
@@ -362,7 +396,7 @@ inspect)
 	*"{{.Image}} {{.State.StartedAt}}"*)
 		if [ -e "$d/created" ]; then echo "$(cimage "$svc") 0001-01-01T00:00:00Z"; else echo "$(cimage "$svc") 2026-01-01T00:00:00Z"; fi
 		;;
-	*"{{.Image}}"*) echo "sha256:run-$svc-$running" ;;
+	*"{{.Image}}"*) if [ "$svc" = terminal-worker ]; then cimage "$svc"; else echo "sha256:run-$svc-$running"; fi ;;
 	*) container "$last" ;;
 	esac
 	;;
@@ -405,6 +439,9 @@ compose)
 			shift
 		done
 		rm -f "$d/removed"
+		# Settings that don't start the terminal worker leave a container of it as it is.
+		left=$(awk '$1 == "terminal-worker" {print $2}' "$d/created" 2>/dev/null)
+		[ -z "$left" ] || terminal_in "$ver" || echo "$left" >"$d/terminal-worker"
 		[ ! -s "$d/retag-on-create" ] || cp "$d/retag-on-create" "$d/retagged"
 		# The containers of the services named, and of those they depend on (Caddy on the
 		# server), or of all, are replaced: the old ones are gone, the new ones are made and not
@@ -429,6 +466,8 @@ compose)
 	start)
 		while [ -e "$d/block-up" ]; do sleep 0.1; done
 		echo "$ver" >"$d/running"
+		made=$(awk '$1 == "terminal-worker" {print $2}' "$d/created" 2>/dev/null)
+		[ -z "$made" ] || echo "$made" >"$d/terminal-worker"
 		rm -f "$d/created"
 		if [ "$(cat "$d/upfail-after-start" 2>/dev/null)" = "$ver" ]; then exit 1; fi
 		;;
@@ -442,6 +481,7 @@ compose)
 			case $last in
 			-q | -aq) services | sed 's/^/id-/' ;;
 			backup-schedule) [ ! -e "$d/backup-schedule" ] || echo "id-$last" ;;
+			terminal-worker) ! has_terminal || echo "id-$last" ;;
 			*) echo "id-$last" ;;
 			esac
 			;;

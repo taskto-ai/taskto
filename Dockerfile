@@ -124,6 +124,26 @@ COPY --from=go-broker /out/taskto /app/bin/taskto
 USER 65532:65532
 ENTRYPOINT ["/app/bin/taskto", "oauth-broker"]
 
+# The terminal worker (docs/cli-workers.md#isolated-terminal-worker), a fifth image: `docker build
+# --target terminal`. Compose runs it beside the CLI worker: offline shells for the desk, with
+# Bash, the base system's tools and a binary that has the terminals and nothing else of the
+# server's. No setuid or setgid program, as in the CLI worker.
+FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d AS go-terminal
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY internal/ internal/
+COPY cmd/terminal-worker/ cmd/terminal-worker/
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w" -o /out/taskto-terminal ./cmd/terminal-worker
+
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS terminal
+RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
+ && mkdir /terminal-homes /run/taskto-terminal && chmod 711 /run/taskto-terminal
+COPY --from=go-terminal /out/taskto-terminal /usr/local/bin/taskto-terminal
+ENTRYPOINT ["/usr/local/bin/taskto-terminal"]
+
 FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:6abfcb367ebc291572c774c1592a986be2ab26a2486f73093401327495a5962a
 COPY --from=go /out/taskto /app/bin/taskto
 COPY --from=js /out/agent/ /app/agent/

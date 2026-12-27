@@ -63,9 +63,10 @@ process, the agent runtime and, while someone dictates, the speech model (about 
 
 ## Images
 
-CI publishes three public images (`.github/workflows/images.yml`,
+CI publishes four public images (`.github/workflows/images.yml`,
 [docs/install.md](../docs/install.md#prebuilt-images)):
-`<registry>/taskto`, `<registry>/taskto-cli-worker` and `<registry>/taskto-backup`. A
+`<registry>/taskto`, `<registry>/taskto-cli-worker`, `<registry>/taskto-terminal` and
+`<registry>/taskto-backup`. A
 commit on `main` is tagged with its full SHA, a release with its version tag, and a tag is
 never pushed twice, so `TASKTO_VERSION` always means the same image. They are amd64 only.
 To see what is published, look at the organisation's **Packages** page on GitHub, or at the
@@ -472,6 +473,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 cfg=$(docker compose config --format json)
 [ "$(jq -r '.services.taskto.image' <<<"$cfg")" = "$TASKTO_REGISTRY/taskto:$TASKTO_VERSION" ] || fail "taskto image"
 [ "$(jq -r '.services["cli-worker"].image' <<<"$cfg")" = "$TASKTO_REGISTRY/taskto-cli-worker:$TASKTO_VERSION" ] || fail "cli-worker image"
+[ "$(jq -r '.services["terminal-worker"].image' <<<"$cfg")" = "$TASKTO_REGISTRY/taskto-terminal:$TASKTO_VERSION" ] || fail "terminal-worker image"
 [ "$(jq -r '.services.taskto.environment.TASKTO_CLI_WORKERS' <<<"$cfg")" = container ] || fail "CLI workers aren't in container mode"
 [ "$(jq -r '.services.taskto.environment.TASKTO_PROVIDER_EGRESS_PERSONAL' <<<"$cfg")" = public ] || fail "egress"
 if [ "$TASKTO_MODE" = caddy ]; then
@@ -530,7 +532,7 @@ Note the digests in your report.
 vm <<'EOF'
 . /etc/taskto/install.env
 arch=$(dpkg --print-architecture)
-for name in taskto taskto-cli-worker taskto-backup; do
+for name in taskto taskto-cli-worker taskto-terminal taskto-backup; do
   ref="$TASKTO_REGISTRY/${name}:${TASKTO_VERSION}"
   docker image inspect "$ref" >/dev/null 2>&1 || { echo "FAIL: $ref isn't pulled"; exit 1; }
   [ "$(docker image inspect --format '{{.Architecture}}' "$ref")" = "$arch" ] || { echo "FAIL: $ref isn't $arch"; exit 1; }
@@ -1481,8 +1483,13 @@ run step 16 again with the new version, which installs its updater.
 TASKTO_UPDATE_AGENT_OFF /usr/local/sbin/taskto-update` finds nothing) refuses every update while the
 built-in agent is off, or will be after the next restart, and changes nothing: it would take the agent
 for broken. Don't turn the agent off while such an updater is installing an update: it checks before it
-starts, and one turned off after that stops the server. It also puts the old version back when the machine has a terminal worker. Run step 16 again
+starts, and one turned off after that stops the server. Run step 16 again
 with the version the VM runs, which installs its updater.
+
+**An updater from before the terminal worker had a published image** (`grep -q
+TASKTO_UPDATE_TERMINAL_IMAGE /usr/local/sbin/taskto-update` finds nothing, and the check above finds
+its line) refuses the version that brings that image and changes nothing: it would take the image for a
+tag that moved. Run step 16 with that newer version, then update.
 
 **The version the VM runs is the updater's, not your inputs file's.** After an automatic
 update `~/.config/taskto-install.env` is behind: before you run any step again, set its

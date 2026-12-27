@@ -84,6 +84,7 @@ organisation:
 |---|---|
 | `ghcr.io/taskto-ai/taskto` | the server |
 | `ghcr.io/taskto-ai/taskto-cli-worker` | the [CLI worker](#cli-workers) |
+| `ghcr.io/taskto-ai/taskto-terminal` | the [terminal worker](cli-workers.md#isolated-terminal-worker), which runs beside the CLI worker |
 | `ghcr.io/taskto-ai/taskto-backup` | the [backup job](#backups) |
 | `ghcr.io/taskto-ai/taskto-oauth-broker` | the managed sign-in [broker](oauth-broker.md), for whoever offers that sign-in; no instance runs it, and the updater never pulls it |
 
@@ -1210,7 +1211,8 @@ docker compose --profile cli up -d --build
 Then turn on **CLI workers** in Server admin → AI and voice → Agents and tools and restart from the page. To
 choose it on the host instead, put `TASKTO_CLI_WORKERS=container` in `.env`; the page then can't change it. Put
 `COMPOSE_PROFILES=cli` in `.env` too (with the profiles already there, separated by commas), so that a later plain
-`docker compose up -d` keeps the worker.
+`docker compose up -d` keeps the worker. The profile also starts the small container of
+[desktop terminals](cli-workers.md#isolated-terminal-worker), which does nothing until they are turned on.
 
 - The `cli-worker` service is built from the same Dockerfile (`--target cli-worker`). It
   installs the Claude Code, Codex, Grok Build and OpenCode versions pinned in

@@ -73,7 +73,7 @@ func TestImageIsPinnedAndUnprivileged(t *testing.T) {
 	for _, name := range []string{"compose.yaml", "deploy/backup-host/compose.yaml"} {
 		for _, m := range regexp.MustCompile(`(?m)^\s+image:\s*(\S+)`).FindAllStringSubmatch(readRepoFile(t, name), -1) {
 			ours := strings.TrimPrefix(m[1], "${TASKTO_IMAGE_PREFIX:-}")
-			if built := strings.SplitN(ours, ":", 2)[0]; slices.Contains([]string{"taskto", "taskto-cli-worker", "taskto-backup"}, built) {
+			if built := strings.SplitN(ours, ":", 2)[0]; slices.Contains([]string{"taskto", "taskto-cli-worker", "taskto-backup", "taskto-terminal"}, built) {
 				if name == "compose.yaml" && ours == m[1] {
 					t.Errorf("compose.yaml: image %s can't be pointed at the published images (TASKTO_IMAGE_PREFIX)", m[1])
 				}
