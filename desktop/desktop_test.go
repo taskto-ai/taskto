@@ -465,7 +465,7 @@ func TestTheTasktoWindowIsAProcessOfItsOwn(t *testing.T) {
 
 func TestAWindowEndsWithTheApp(t *testing.T) {
 	shows, ends := 0, 0
-	followOrders(strings.NewReader("show\nhttps://evil.example\nshow\n"), func() { shows++ }, func() { ends++ })
+	followOrders(strings.NewReader("show\nhttps://evil.example\nshow\n"), func() { shows++ }, func(path string) { t.Errorf("opened %q", path) }, func() { ends++ })
 	if shows != 2 || ends != 1 {
 		t.Fatalf("%d %d", shows, ends)
 	}

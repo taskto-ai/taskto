@@ -15,9 +15,11 @@ import (
 )
 
 const page = `<!doctype html><title>check</title><style>html{background:#00a040}</style><script>
-console.log("this_computer")
-for (const name of ["external", "taskto", "this_computer"]) try { window.webkit.messageHandlers[name].postMessage("this_computer") } catch {}
-try { window.chrome.webview.postMessage("this_computer") } catch {}
+for (const word of ["this_computer", "sign_in"]) {
+  console.log(word)
+  for (const name of ["external", "taskto", word]) try { window.webkit.messageHandlers[name].postMessage(word) } catch {}
+  try { window.chrome.webview.postMessage(word) } catch {}
+}
 fetch("/ran",{method:"POST"})</script>`
 
 func main() {
@@ -162,6 +164,11 @@ func checkWindow(app string, refused bool, during string, stays time.Duration) e
 			ran <- struct{}{}
 			return
 		}
+		if r.URL.Path == "/api/login/methods" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"password":true,"sso":[],"desktop_sign_in":true}`)
+			return
+		}
 		asked <- struct{}{}
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = io.WriteString(w, page)
@@ -205,7 +212,7 @@ func checkWindow(app string, refused bool, during string, stays time.Duration) e
 		if err != nil {
 			return fmt.Errorf("the window ended with %v when the app went", err)
 		}
-		if said := p.spoken.String(); strings.Contains(said, "this_computer") {
+		if said := p.spoken.String(); said != "" {
 			return fmt.Errorf("the window told the app %q, and nobody pressed its control", said)
 		}
 		fmt.Println("the window ended when its pipe closed, and its page told the app nothing")

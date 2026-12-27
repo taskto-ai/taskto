@@ -8,6 +8,8 @@ package main
 #include <stdlib.h>
 void tasktoHost(const char *server, const char *title, const char *control);
 void tasktoPost(int raise);
+void tasktoOpen(const char *address);
+void tasktoOffer(const char *label);
 */
 import "C"
 
@@ -20,6 +22,9 @@ var (
 
 //export tasktoControl
 func tasktoControl() { frame.press() }
+
+//export tasktoSignIn
+func tasktoSignIn() { frame.signIn() }
 
 //export tasktoStays
 func tasktoStays(uri *C.char) C.int { return cBool(shown.stays(C.GoString(uri))) }
@@ -40,6 +45,18 @@ func cBool(yes bool) C.int {
 func raiseWindow() { C.tasktoPost(1) }
 
 func closeWindow() { C.tasktoPost(0) }
+
+func openInWindow(address string) {
+	text := C.CString(address)
+	defer C.free(unsafe.Pointer(text))
+	C.tasktoOpen(text)
+}
+
+func offerSignIn() {
+	text := C.CString(systemWords().say("sign_in"))
+	defer C.free(unsafe.Pointer(text))
+	C.tasktoOffer(text)
+}
 
 func hostWindow(policy windowPolicy, _ string, control frameControl) error {
 	shown, frame = policy, control

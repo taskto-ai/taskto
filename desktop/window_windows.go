@@ -20,6 +20,8 @@ const (
 	wmCommand   = 0x0111
 	wmRaise     = 0x8001
 	wmFinish    = 0x8002
+	wmOffer     = 0x8003
+	wmOpen      = 0x8004
 	swRestore   = 9
 	swShow      = 5
 	swHide      = 0
@@ -27,6 +29,7 @@ const (
 	useDefault  = 0x80000000
 	appIcon     = 3
 	controlItem = 1
+	signInItem  = 2
 	noInterface = 0x80004002
 
 	failedBit     = 0x80000000
@@ -53,6 +56,8 @@ var (
 	loadIcon         = user32.NewProc("LoadIconW")
 	createMenu       = user32.NewProc("CreateMenu")
 	appendMenu       = user32.NewProc("AppendMenuW")
+	getMenu          = user32.NewProc("GetMenu")
+	drawMenuBar      = user32.NewProc("DrawMenuBar")
 )
 
 type windowClass struct {
@@ -78,7 +83,10 @@ var hosted struct {
 	window atomic.Uintptr
 	page   *edge.Chromium
 	kept   []*comHandler
-	press  func()
+	frame  frameControl
+
+	offered atomic.Bool
+	next    atomic.Pointer[string]
 }
 
 const (
@@ -190,6 +198,16 @@ func raiseWindow() { post(wmRaise) }
 
 func closeWindow() { post(wmFinish) }
 
+func openInWindow(address string) {
+	hosted.next.Store(&address)
+	post(wmOpen)
+}
+
+func offerSignIn() {
+	hosted.offered.Store(true)
+	post(wmOffer)
+}
+
 func post(id uintptr) {
 	if window := hosted.window.Load(); window != 0 {
 		_, _, _ = postMessage.Call(window, id, 0, 0)
@@ -213,8 +231,22 @@ func windowProc(window, id, wParam, lParam uintptr) uintptr {
 		_, _, _ = destroyWindow.Call(window)
 		return 0
 	case wmCommand:
-		if isControl(wParam, lParam) {
-			hosted.press()
+		if isItem(controlItem, wParam, lParam) {
+			hosted.frame.press()
+		} else if isItem(signInItem, wParam, lParam) {
+			hosted.frame.signIn()
+		}
+		return 0
+	case wmOffer:
+		if hosted.offered.Swap(false) {
+			menu, _, _ := getMenu.Call(window)
+			_ = addFrameItem(menu, signInItem, hosted.frame.signInLabel)
+			_, _, _ = drawMenuBar.Call(window)
+		}
+		return 0
+	case wmOpen:
+		if address := hosted.next.Swap(nil); address != nil && hosted.page != nil {
+			hosted.page.Navigate(*address)
 		}
 		return 0
 	case wmRaise:
@@ -242,21 +274,25 @@ func windowProc(window, id, wParam, lParam uintptr) uintptr {
 	return result
 }
 
-func isControl(wParam, lParam uintptr) bool { return wParam == controlItem && lParam == 0 }
+func isItem(item, wParam, lParam uintptr) bool { return wParam == item && lParam == 0 }
 
 func newFrameMenu(label string) (uintptr, error) {
-	text, err := windows.UTF16PtrFromString(label)
-	if err != nil {
-		return 0, err
-	}
 	menu, _, err := createMenu.Call()
 	if menu == 0 {
 		return 0, err
 	}
-	if added, _, err := appendMenu.Call(menu, 0, controlItem, uintptr(unsafe.Pointer(text))); added == 0 {
-		return 0, err
+	return menu, addFrameItem(menu, controlItem, label)
+}
+
+func addFrameItem(menu, item uintptr, label string) error {
+	text, err := windows.UTF16PtrFromString(label)
+	if err != nil {
+		return err
 	}
-	return menu, nil
+	if added, _, err := appendMenu.Call(menu, 0, item, uintptr(unsafe.Pointer(text))); added == 0 {
+		return err
+	}
+	return nil
 }
 
 func newHostWindow(title, control string) (uintptr, error) {
@@ -298,7 +334,7 @@ func hostWindow(policy windowPolicy, dir string, control frameControl) (failure 
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && !errors.Is(err, comAlreadyStarted) {
 		return err
 	}
-	hosted.press = control.press
+	hosted.frame = control
 	window, err := newHostWindow(policy.title(), control.label)
 	if err != nil {
 		return err
@@ -324,6 +360,7 @@ func hostWindow(policy windowPolicy, dir string, control frameControl) (failure 
 	}
 	hosted.page = page
 	hosted.window.Store(window)
+	post(wmOffer)
 	page.Resize()
 	page.Navigate(policy.server)
 	page.Focus()

@@ -152,7 +152,8 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 
 - The process has **no toolkit, no bridge, no bundled page and no message handler**: it is the
   system's webview in a plain window (WebKitGTK, WKWebView, WebView2). There is nothing local to
-  reach, whatever the page does. It takes two orders from the app, *show* and *end*.
+  reach, whatever the page does. It takes three orders from the app: *show*, *end*, and *open* with a path of its own server
+  ([below](#signing-in)).
   On Linux the window also runs a script of its own in the page when files are dragged over it
   ([below](#files-and-folders-from-this-computer)); the page gets no way to call back.
 - **What it may tell the app is a closed list of words**, one on a line of its standard output, compared whole
@@ -184,6 +185,7 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 
 | Word | Said by | What the app does |
 |---|---|---|
+| `sign_in` | a button beside it, once the server says it has the [sign-in hand-off](#signing-in) | opens the sign-in in the system browser |
 | `this_computer` | the button in the window's frame: in the header bar on Linux, in the title bar and the app's menu on macOS, in the menu bar on Windows | shows This computer |
 
 - **The page can't say one.** It has no message handler, no script reaches the frame, and an address is never a word: `taskto://` is refused like any other
@@ -400,10 +402,17 @@ install the panel is read-only: neither the app nor the command changes it.
 ## Signing in
 
 A password sign-in works in the taskto window. Google refuses sign-in in embedded windows, so single
-sign-on goes through the system browser. *The server and its pages are built; the app's part (steps 1, 4 and 5) is not.*
+sign-on, passkeys and a password manager go through the system browser. *Built.*
 
-One sign-in is one transaction: it belongs to the server chosen when it began, ends after five minutes,
-on cancel, on a change of server or when the app quits, and a new one replaces it.
+**Sign in with your browser** is a button in the taskto window's frame, beside **This computer** (on macOS also in the app's menu).
+It is there because the page [can't say a word to the app](#the-windows-words), and in the frame it is beside the sign-in page,
+an ended session or a page that didn't load. The app doesn't know whether someone is signed in, so the button stays after a sign-in too;
+pressed then, it can switch the account. The window's process asks `GET /api/login/methods`, with no cookie, until the server
+answers, every 15 seconds, and shows the button only for `desktop_sign_in: true`: an older server never gets it.
+
+One sign-in is one transaction: it belongs to the server of the window it was asked in, ends after five minutes,
+on **Cancel** in the browser, on a change of server, when the taskto window is closed or when the app quits, and pressing the
+button again replaces it. If the browser can't be started, the app says so and offers to try again.
 
 1. The app makes a random verifier and a random transaction id, 32 bytes each, listens on `127.0.0.1` on a port
    the system picks, and opens in the system browser
@@ -414,8 +423,10 @@ on cancel, on a change of server or when the app quits, and a new one replaces i
 3. The server makes a code: single use, 60 seconds, bound to the challenge, kept as a keyed hash.
 4. The browser goes to `http://127.0.0.1:<port>/signin?code=<code>&state=<transaction id>`, or with
    `error=access_denied` in place of the code. The app takes one `GET` of exactly that form with its own transaction id,
-   answers `303` to `<server>/desktop/done`, which tells the person to go back to the app, and stops listening.
-5. The app's window opens `<server>/desktop/exchange#code=<code>&verifier=<verifier>`. The page removes both from the
+   answers `303` to `<server>/desktop/done`, which tells the person to go back to the app, and stops listening. Another state, path,
+   method or `Host`, a repeated value or one more is a `404` and doesn't end the wait.
+5. The app writes the order *open* with `/desktop/exchange#code=<code>&verifier=<verifier>` to its window's standard input, never to a command
+   line, a log or the panel. The window adds its own server and refuses anything that isn't a path there. The page removes both from the
    address, says which account they sign in and asks. On a yes it posts them and gets its session. The code is used up
    in the same write that makes the session. Neither is ever logged.
 
@@ -899,6 +910,11 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A service is moved only with consent, and a protected install is read-only | `web/src/desktopPanel/PanelApp.test.tsx` |
 | The panel shows the service as it is now: after a move that failed, once it is gone, and when the window is shown again | `web/src/desktopPanel/PanelApp.test.tsx`, "a move that stops half-way…", "once a service is gone…", "a window shown again…" |
 | Every code word of the app has a message in both languages | `TestTheAppsOwnErrorsAreCodeWords`, `web/src/desktopPanel/wording.test.ts` |
+| The app takes one answer of its own sign-in, and a wrong one doesn't end the wait | `TestAnythingButTheOneAnswerIsRefusedAndTheWaitGoesOn`, `TestOnlyOneAnswerIsTaken`, `TestARefusalInTheBrowserEndsTheSignIn` |
+| A sign-in waits on this computer only, and ends with its time, server, window and app | `TestASignInWaitsOnlyOnThisComputerAndOnAnOrdinaryPort`, `TestASignInEnds`, `TestASignInEndsAfterItsTime`, `TestTheAppEndsASignInWithItsServerItsWindowAndItself`, `TestABrowserThatDoesNotOpenLeavesNothingWaiting` |
+| The code and the verifier reach the window through its pipe only | `TestTheAppsWindowIsSentToTheExchangePageThroughItsPipeOnly`, `TestASignInInTheBrowserEndsInTheWindow`, `TestTheAppSendsAPathToTheWindowOfThatServerOnly` |
+| The window opens paths of its own server only | `TestTheWindowOpensPathsOfItsOwnServerOnly` |
+| Only a server that has the hand-off gets the button | `TestOnlyAServerThatOffersItGetsTheControl`, `TestTheControlWaitsForAServerThatIsAwayAndIsOfferedOnce`, `TestLoginMethodsOfferTheDesktopSignInOnlyWhereItsRoutesAre` |
 | A sign-in code is single use and bound | replayed, expired and with another verifier: each refused |
 | The app is told no content | `TestAReportHoldsKindsNamesAndTimesOnly`, `TestOtherOutputIsNotAReport` |
 | The app shows what runs now, and nothing once the client ended | `TestTheAppIsToldOnlyWhatChanged`, `TestANewSessionReplacesWhatTheOneBeforeItReported`, `TestWhatTheClientRunsIsShownWhileItRuns` |
