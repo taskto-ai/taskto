@@ -115,7 +115,7 @@ func run(program, data string, open bool, args []string) error {
 	d.client = newLocalClient(program, d.clientChanged)
 	d.taskto = &tasktoWindow{program: self, output: os.Stderr, words: windowWords{wordThisComputer: d.showPanel}, gone: d.tasktoGone}
 	d.endings(d.askTo)
-	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, hide: d.hidePanel, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks), pairingOff: pairingIsOff}
+	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, hide: d.hidePanel, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks), pairingOff: pairingIsOff, askFolder: d.chooseFolder}
 	hidden, server := d.prepareUpdates(data, at, outcome), d.panel.Overview().Server
 	first := atStart(hidden, d.trial, open, server, linkIn(args) != nil)
 	title := d.tray.words.say("this_computer")

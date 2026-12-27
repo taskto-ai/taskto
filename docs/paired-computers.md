@@ -1402,6 +1402,9 @@ taskto node folder list [--json]
 taskto node folder remove <id>
 ```
 
+In the desktop app, *Choose a folder…* in **This computer** picks the path in the system's dialog and runs the same `add`
+([desktop-app.md](desktop-app.md#files-and-folders-from-this-computer)).
+
 `add` resolves links in the path once, refuses what is not a folder, is read-only unless `--write` is
 given, makes the 16-digit hexadecimal `id` itself, and refuses a folder that holds the node's own state
 directory or sits inside it (so `~` is refused: the state keeps the node's credential), checked

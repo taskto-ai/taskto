@@ -3,6 +3,7 @@ import { ApiError, api, DisplayError, errorText, type Space, ws } from '../api'
 import { PickPersonalFile } from '../files/PickPersonalFile'
 import { useT } from '../i18n'
 import { isImage } from '../knowledge/docs'
+import { dropFiles } from '../knowledge/dropFiles'
 import { useLoad } from '../load'
 import { documentItem, Link, routePath } from '../router'
 import { onSessionChange } from '../session'
@@ -65,6 +66,11 @@ function useFirstNote(count: number): boolean {
   return shown
 }
 
+const MAX_PROBLEMS = 3
+
+const holdsFolder = (data: DataTransfer) =>
+  Array.from(data.items ?? []).some((item) => item.webkitGetAsEntry?.()?.isDirectory)
+
 function carriesFiles(e: DragEvent): boolean {
   return Array.from(e.dataTransfer?.types ?? []).includes('Files')
 }
@@ -92,6 +98,7 @@ export function useAttachments({
   const controllers = useRef(new Map<string, AbortController>())
   const chain = useRef<Promise<void>>(Promise.resolve())
   const counter = useRef(0)
+  const scan = useRef(0)
 
   const spaces = useLoad(
     () => (owner ? api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces) : Promise.resolve(null)),
@@ -112,6 +119,7 @@ export function useAttachments({
     setItems(restored(base))
     setNotice(null)
     const stop = () => {
+      scan.current += 1
       for (const controller of running.values()) controller.abort()
       running.clear()
     }
@@ -175,13 +183,15 @@ export function useAttachments({
     chain.current = chain.current.then(() => upload(item, target))
   }
 
-  const add = (files: File[], pasted = false) => {
-    if (!enabled || frozenRef.current || !space || files.length === 0) return
+  const add = (files: File[], pasted = false, problems: string[] = []) => {
+    if (!enabled || frozenRef.current || !space || files.length + problems.length === 0) return
     const room = Math.max(MAX_ATTACHMENTS - itemsRef.current.length, 0)
     const taken = files.slice(0, room)
-    setNotice(
-      taken.length < files.length ? { base, text: t('conversations.attach.tooMany', { max: MAX_ATTACHMENTS }) } : null,
-    )
+    const said = problems.slice(0, MAX_PROBLEMS)
+    if (said.length < problems.length)
+      said.push(t('conversations.attach.moreProblems', { count: problems.length - said.length }))
+    if (taken.length < files.length) said.unshift(t('conversations.attach.tooMany', { max: MAX_ATTACHMENTS }))
+    setNotice(said.length > 0 ? { base, text: said.join(' ') } : null)
     if (taken.length === 0) return
     const now = new Date()
     const fresh = taken.map((file): Item => {
@@ -196,6 +206,20 @@ export function useAttachments({
     setItems((all) => [...all, ...fresh])
     setVersion((v) => v + 1)
     for (const item of fresh) start(item, space)
+  }
+
+  const latestAdd = useRef(add)
+  latestAdd.current = add
+  const addFolders = async (data: DataTransfer) => {
+    const mine = scan.current
+    const active = () => scan.current === mine
+    const { files, failures } = await dropFiles(data, '', t, active)
+    if (active())
+      latestAdd.current(
+        files.map(({ file }) => file),
+        false,
+        failures,
+      )
   }
 
   const addExisting = (path: string, version: string) => {
@@ -253,8 +277,9 @@ export function useAttachments({
       if (!carriesFiles(e)) return
       e.preventDefault()
       setDragging(false)
-      if (enabled) add(Array.from(e.dataTransfer.files))
-      else explain()
+      if (!enabled) explain()
+      else if (holdsFolder(e.dataTransfer)) void addFolders(e.dataTransfer)
+      else add(Array.from(e.dataTransfer.files))
     },
     'data-dropping': dragging || undefined,
   }

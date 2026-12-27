@@ -4,8 +4,6 @@ import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { EmptyState } from '../ui/EmptyState'
-import { Field } from '../ui/Field'
-import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
@@ -17,17 +15,25 @@ export function Folders({ bridge, readOnly }: { bridge: Bridge; readOnly: boolea
   const t = usePanelT()
   const folders = useReply(bridge.folders)
   const act = useAct()
+  const picking = useAct()
   const [dialog, confirm] = useConfirm()
   const [path, setPath] = useState('')
   const [write, setWrite] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
   const add = async (e: FormEvent) => {
     e.preventDefault()
-    const added = await act.run(() => bridge.addFolder(path.trim(), write))
+    const added = await act.run(() => bridge.addFolder(path, write))
     if (!added) return
     setPath((now) => (now === path ? '' : now))
     setWrite((now) => (now === write ? false : now))
     await folders.reload()
+  }
+  const choose = async () => {
+    let chosen = ''
+    await picking.run(async () => {
+      chosen = await bridge.chooseFolder()
+    })
+    if (chosen) setPath(chosen)
   }
   const remove = async (folder: Folder) => {
     const yes = await confirm({
@@ -79,16 +85,23 @@ export function Folders({ bridge, readOnly }: { bridge: Bridge; readOnly: boolea
           )
         }
       </Loaded>
-      <ActionError error={act.error} />
+      <ActionError error={act.error ?? picking.error} />
       {!readOnly && (
         <form className="desktop-panel-form" onSubmit={add}>
-          <Field label={t('panel.folders.path')} hint={t('panel.folders.pathHint')} required>
-            <Input value={path} onChange={(e) => setPath(e.target.value)} autoComplete="off" spellCheck={false} />
-          </Field>
-          <Checkbox label={t('panel.folders.write')} checked={write} onChange={(e) => setWrite(e.target.checked)} />
-          <Button type="submit" loading={act.busy}>
-            {t('panel.folders.add')}
-          </Button>
+          <div className="desktop-panel-actions">
+            <Button icon="folder" loading={picking.busy} onClick={choose}>
+              {t(path ? 'panel.folders.chooseOther' : 'panel.folders.choose')}
+            </Button>
+            <span role="status">{path && t('panel.folders.chosen', { path })}</span>
+          </div>
+          {path && (
+            <>
+              <Checkbox label={t('panel.folders.write')} checked={write} onChange={(e) => setWrite(e.target.checked)} />
+              <Button type="submit" loading={act.busy}>
+                {t('panel.folders.add')}
+              </Button>
+            </>
+          )}
         </form>
       )}
     </Section>

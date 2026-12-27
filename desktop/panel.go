@@ -20,6 +20,7 @@ var (
 	errClient   = errors.New("client_failed")
 	errNotSaved = errors.New("not_saved")
 	errWindow   = errors.New("window_failed")
+	errPicker   = errors.New("picker_failed")
 
 	errPairingOff = errors.New("pairing_off")
 )
@@ -35,6 +36,7 @@ type Panel struct {
 	updates    *updater
 	openPage   func(address string) error
 	pairingOff func(server string) bool
+	askFolder  func() (string, error)
 
 	starting sync.Mutex
 
@@ -271,6 +273,14 @@ func (p *Panel) Pair(address, code string) (Pairing, error) {
 func (p *Panel) Folders() ([]Folder, error) {
 	reply, err := ask[nodereport.Folders](p, "folder", "list")
 	return reply.Folders, err
+}
+
+func (p *Panel) ChooseFolder() (string, error) {
+	path, err := p.askFolder()
+	if err != nil {
+		return "", errPicker
+	}
+	return path, nil
 }
 
 func (p *Panel) AddFolder(path string, write bool) error {

@@ -30,6 +30,7 @@ export function fakeBridge(change: Partial<Bridge> = {}): Bridge {
     acceptPairing: async () => 'amber river stone',
     dismissPairing: done,
     folders: async () => [],
+    chooseFolder: async () => '',
     addFolder: done,
     removeFolder: done,
     terminal: async () => false,

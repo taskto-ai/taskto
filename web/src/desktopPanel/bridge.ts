@@ -122,6 +122,7 @@ export interface Bridge {
   acceptPairing(offer: number): Promise<string>
   dismissPairing(offer: number): Promise<void>
   folders(): Promise<Folder[]>
+  chooseFolder(): Promise<string>
   addFolder(path: string, write: boolean): Promise<void>
   removeFolder(id: string): Promise<void>
   terminal(): Promise<boolean>
@@ -291,6 +292,7 @@ export function bridgeOver(call: Call): Bridge {
     acceptPairing: async (offer) => phrase(await call('AcceptPairing', offer)),
     dismissPairing: (offer) => done('DismissPairing', offer),
     folders: async () => list(await call('Folders'), folder),
+    chooseFolder: async () => text(await call('ChooseFolder')),
     addFolder: (path, write) => done('AddFolder', path, write),
     removeFolder: (id) => done('RemoveFolder', id),
     terminal: async () => flag(fields(await call('Terminal')).on),

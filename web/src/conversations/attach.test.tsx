@@ -174,6 +174,66 @@ test('a file dropped on the chat box is uploaded', async () => {
   expect(area.hasAttribute('data-dropping')).toBe(false)
 })
 
+const fileEntry = (name: string) => ({
+  name,
+  isDirectory: false,
+  file: (accept: (file: File) => void) => accept(pdf(name)),
+})
+const folderEntry = (name: string, ...inside: unknown[]) => ({
+  name,
+  isDirectory: true,
+  createReader: () => {
+    const batches = [inside]
+    return { readEntries: (accept: (items: unknown[]) => void) => accept(batches.shift() ?? []) }
+  },
+})
+const dropped = (...items: unknown[]) => ({
+  dataTransfer: {
+    types: ['Files'],
+    items: items.map((item) => ({ kind: 'file', webkitGetAsEntry: () => item })),
+    files: [new File([], 'placeholder')],
+  },
+})
+const dropArea = () => box().closest('.ui-chat-box') as HTMLElement
+
+test('a dropped folder attaches the files in it and says what it leaves out', async () => {
+  const { calls } = setup()
+  await ready()
+  const hidden = ['.a', '.b', '.c', '.d', '.e'].map((name) => folderEntry(name, fileEntry('secret.txt')))
+  fireEvent.drop(
+    dropArea(),
+    dropped(folderEntry('work', fileEntry('a.pdf'), folderEntry('sub', fileEntry('b.pdf')), ...hidden)),
+  )
+
+  await screen.findByText('b.pdf')
+  await waitFor(() => expect(puts(calls)).toHaveLength(2))
+  expect(puts(calls).map(({ path }) => path.split('/').pop())).toEqual(['a.pdf', 'b.pdf'])
+  expect(screen.queryByText('placeholder')).toBeNull()
+  expect(screen.getByText(/work\/\.a.*work\/\.c.*2 more could not be attached\./)).toBeTruthy()
+})
+
+test('a dropped folder with more files than a message takes attaches the first ones and says so', async () => {
+  const { calls } = setup()
+  await ready()
+  const many = Array.from({ length: 12 }, (_, i) => fileEntry(`${i}.pdf`))
+  fireEvent.drop(dropArea(), dropped(folderEntry('work', ...many)))
+
+  await screen.findByText('A message takes at most 10 files.')
+  await waitFor(() => expect(puts(calls)).toHaveLength(10))
+})
+
+test('a folder still being read when the session ends attaches nothing', async () => {
+  beginSession(1)
+  const { calls } = setup()
+  await ready()
+  let give = (_: File) => {}
+  const slow = { name: 'late.pdf', isDirectory: false, file: (accept: (file: File) => void) => (give = accept) }
+  fireEvent.drop(dropArea(), dropped(folderEntry('work', slow)))
+  await act(async () => endSession())
+  await act(async () => give(pdf('late.pdf')))
+  expect(puts(calls)).toHaveLength(0)
+})
+
 const refusals: [string, number, Record<string, unknown>, RegExp][] = [
   [
     'over the size limit',
