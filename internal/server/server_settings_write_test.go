@@ -143,11 +143,11 @@ func TestAnOperatorWhoLostTheRoleWhileTheRequestWaitedChangesNothing(t *testing.
 	}
 }
 
-func TestOnlyTheSwitchedOnSettingsAreEditableAndEveryOtherIsRefused(t *testing.T) {
+func TestWithNoWorkerSocketOnlyTheSwitchedOnSettingsButCLIWorkersAreEditable(t *testing.T) {
 	s, _ := productionSettingsStack(t, nil)
 	switchedOn := map[string]bool{}
 	for _, d := range serversettings.Registry() {
-		switchedOn[d.Name] = d.Editable
+		switchedOn[d.Name] = d.Editable && d.Name != "cli_workers"
 	}
 	_, list := s.browser(s.alice.cookie, http.MethodGet, settingsPath(s.one), nil)
 	items := list["settings"].([]any)
@@ -164,7 +164,7 @@ func TestOnlyTheSwitchedOnSettingsAreEditableAndEveryOtherIsRefused(t *testing.T
 			continue
 		}
 		for _, value := range []any{"x", nil} {
-			if code, body := s.patchSettings(s.alice.cookie, s.one, changes(name, value)); code != http.StatusConflict || body["code"] != "server_setting_not_editable" {
+			if code, body := s.patchSettings(s.alice.cookie, s.one, withPassword(changes(name, value))); code != http.StatusConflict || body["code"] != "server_setting_not_editable" {
 				t.Errorf("%s = %v: %d %v", name, value, code, body["code"])
 			}
 		}
