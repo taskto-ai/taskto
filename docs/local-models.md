@@ -1,0 +1,358 @@
+# Local models: a model on the person's own computer
+
+> **Status: design. Nothing here is built.** It says what was read in the code, what a throwaway
+> test showed, and what is a proposal. [Open questions](#open-questions-for-the-owner) and [what
+> this changes](#what-this-changes-in-earlier-rules-and-decisions) wait for the owner.
+
+A person signed in to taskto on a remote server gets the built-in agent's answers from a model that
+Ollama or LM Studio serves on their own [paired computer](paired-computers.md). Today that can't
+work: the sidecar calls a provider's address itself, and `localhost` there is the server.
+
+## The design in short
+
+- **The computer declares one address**, off by default: the program (Ollama or LM Studio) and one
+  loopback address with a port. The server never sends an address, a path or a header.
+- **The call goes sidecar → server → tunnel → node → program.** The sidecar uses the tools socket it
+  already has, so neither egress policy changes.
+- **Each model call is checked on the server** against the conversation it is for: its owner must
+  own the computer. Nobody else's conversation, routine or app reaches it.
+- **Two calls cross the tunnel:** list models and chat completions. Embeddings wait for a use.
+- **A computer that is offline or paused is a plain error.** Nothing falls back to another model.
+- **Two things must come first:** a flow-control fix in the tunnel, and a check of the model's
+  context length, since taskto's tools alone don't fit in Ollama's smallest default.
+
+## The path of a call
+
+1. The sidecar gets a provider kind, `computer`, with an id, a name and models, and no `baseUrl`,
+   key or `egress`. Its `fetch` can only send to the tools socket (`<data>/agent/tools.sock`), to
+   one fixed path. pi-ai takes a `fetch` per call, as `agent/src/providers.ts` already uses for the
+   egress policy.
+2. The server's new route on that socket authorizes the conversation ([below](#one-person-only)),
+   takes a place in the limits, and sends `POST /models/users/{user}/chat` through
+   `Service.Client(user, node)`.
+3. The node checks the paired identity and user, its switch and its pause, rebuilds the request and
+   sends it to the declared address.
+4. The reply streams back the same way. It is always a stream, also for a compaction's summary.
+
+`internal/nodemodels` holds both sides, the node's handler and the server's strict client, as
+`internal/nodefolders` does.
+
+### Can today's tunnel carry it?
+
+Yes, with one fix. The tunnel is HTTP/2 inside a WebSocket: 32 KiB frames, at most 64 requests at
+once, 8 KiB of headers, no timer on a request, and a drop after 90 seconds with no frame, which the
+server's 30-second ping prevents while a model thinks (`internal/nodes/transport.go`,
+`node_link.go`, `tunnel.go`, `gate_tunnel.go`).
+
+**The fault.** Data towards either end waits in a queue of 256 KiB, and a queue that overflows ends
+the whole tunnel (`linkInboxLimit` and `inbox.push` in `link_frame.go`). The server's HTTP/2 client
+sets no receive window, and Go's defaults are far larger. So a program that answers faster than the
+person's uplink cuts the tunnel, and every CLI turn, terminal and browser on it. In a test of the
+real gate and node code, with the server's side reading 512 KiB/s:
+
+| Reply | Result |
+|---|---|
+| 2 MiB at once, today's settings | the tunnel ended |
+| 2 MiB in 16 KiB parts, 40 ms apart, today's settings | complete |
+| 8 replies of 1 MiB at once, 64 KiB window per request only | the tunnel ended |
+| 8 replies of 1 MiB at once, 192 KiB window for the connection | all complete |
+
+**The fix** is `MaxReceiveBufferPerConnection` of 192 KiB on the server's side of the tunnel, below
+the queue. It needs no change on the node, so it protects older computers too. Its price is
+throughput: 192 KiB per round trip, about 1.9 MiB/s at 100 ms, for everything on the tunnel. It is a
+change of its own, with this test, before the rest. In the other direction a 16 MiB request to a
+slowly reading handler passed.
+
+### Streaming, cancel and backpressure
+
+- **Streaming.** Each part is flushed at the node and at the server. The rest is the sidecar's work,
+  as for any provider.
+- **Cancel.** Stop aborts the sidecar's `fetch`, which closes the socket's connection, ends the
+  server's request, resets the HTTP/2 stream and ends the node's request to the program. Measured
+  in-process: 6 ms from the abort to the closed socket, and under 1 ms for the tunnel's part.
+  Whether the program then stops computing is its own matter: Ollama documents a status for a
+  request cancelled before it generates; LM Studio's behaviour is to be tried.
+- **Backpressure.** A slow reader fills the HTTP/2 window, the node stops reading, and the program
+  waits.
+- **The sidecar's timers.** Its HTTP client gives up after 5 minutes without headers or data by
+  default. They are switched off for this provider only, and the server's limits decide.
+
+### When the computer goes away
+
+| When | What happens |
+|---|---|
+| Offline before the call | `409`, `computer_model_offline`, at once |
+| Paused, or the account check fails, before the call | `409`, `computer_model_paused` or `computer_model_refused` |
+| Paused during a reply | the reply finishes; the turn's next model call is refused |
+| Connection lost during a reply | the stream is cut, never ended cleanly |
+| Computer removed, workspace taken away, account disabled | the reply is cut and the next call is refused |
+
+The agent can call the model many times in a turn, so a pause can end a turn between two calls. That
+follows the pause's rule: what runs goes on, nothing new starts.
+
+A cut stream must not look complete. In a test pi-ai reported a cut connection, and also a clean end
+with no `finish_reason`, as an error and kept the partial text. pi-durable retries such an error up
+to 3 times on the same model, so a short drop heals by itself. While the computer is still away the
+next try gets `computer_model_offline`, whose text must match none of pi-ai's retry patterns (they
+include `503`, `timeout` and `connection lost`), so the turn ends there. That is why these errors
+are `409`. The tunnel's grace for CLI turns doesn't apply: a model's reply can't be read again from
+the middle.
+
+## One person only
+
+**No address, so nothing to loosen.** Both egress policies stay as they are. The new kind never
+reaches `egressFetch` or an `internal/egress` client, and the sidecar's parser refuses it with a
+`baseUrl`, `apiKey` or `egress`. The node uses a dialer of its own for the one declared address.
+
+**The provider's id** is `u<user>-_computer<node>`. The `u<user>-` prefix makes the checks of today
+apply unchanged: `providers.Usable`, the policy's *personal provider* source and the
+`personal_provider` funding. The underscore can't start the name of an ordinary account, so ids
+never collide.
+
+**The conversation proves itself on every call.** An id in a request isn't proof. The sidecar holds
+a capability per conversation (`ToolAccess`), which the server verifies with
+`agenttools.Service.Authorize`. The model route asks for the same one. The server then checks, each
+time:
+
+1. the conversation is active, its owner is a member and not disabled, and nobody else can post in
+   it (`conversations.PrincipalOf`);
+2. it was started by the owner or by the owner's routine;
+3. the computer is that owner's, serves this workspace, and its switch is on;
+4. the workspace's policy still allows the model.
+
+A provider in pi-ai isn't told the conversation, only a `sessionId` that pi-durable keeps per
+conversation. The sidecar therefore keeps a map from session to conversation, filled when a message
+is accepted and in the `beforeRequest` and `beforeCompact` hooks. A session that isn't in the map is
+refused, never guessed. After a restart that can fail one compaction; the next turn makes it again.
+
+| Who asks | Allowed |
+|---|---|
+| The owner's own chat | yes |
+| The owner's own routine | yes; it fails plainly when the computer is offline |
+| A conversation with a participant | no, and one on this model can't get participants, as with a CLI (`conversation_shared_cli`) |
+| An app's agent turn, also the owner's own use of it | no: the app's author writes the prompt |
+| A delegated child, or a conversation of a connected assistant | no, at first |
+| A workspace account or search | no: there is no workspace form of it |
+
+It is refused when chosen as well, not only at the call.
+
+**Spaces kept off devices stay off.** The model's input leaves the server, so the tools of such a
+conversation run with the mark a computer's CLI turn has, and a space with offline downloads off is
+refused (`space_kept_off_computers`, `internal/access/computers.go`). Text already in the
+conversation is sent, so moving a conversation to this model says that its whole content goes to the
+computer.
+
+## At the computer
+
+```
+taskto node model set ollama [--address 127.0.0.1:11434]
+taskto node model set lmstudio [--address 127.0.0.1:1234] [--key-stdin]
+taskto node model show [--json]
+taskto node model off
+```
+
+- **One section of `node.json`**, `model`: the program and the address. Absent means off. It is read
+  again on each request, so `off` takes effect at once and ends a running reply. Like the terminal's
+  switch, it is for one pairing: unpairing or pairing again switches it off.
+- **The address** is `127.0.0.1` or `[::1]` and a port, written as numbers. No name, not even
+  `localhost`, no path and no other host. The node's own ports are refused. It dials exactly that,
+  with no DNS and no proxy.
+- **The key** is optional, for LM Studio. It is a file of its own in the node's state (`0600`), read
+  from standard input, never on a command line, in `node.json` or sent to the server. Like the
+  node's credential in user mode, a program of the person can read it.
+
+### The closed list
+
+Checked on 2026-12-27 against the [Ollama](https://docs.ollama.com/api/openai-compatibility) and [LM
+Studio](https://lmstudio.ai/docs/developer/openai-compat) documentation.
+
+| | Ollama | LM Studio |
+|---|---|---|
+| Default address | `127.0.0.1:11434` | port `1234` |
+| Key | none; a value is ignored | optional [API token](https://lmstudio.ai/docs/developer/core/authentication), from 0.4.0 |
+| Relayed for the server | `POST /v1/chat/completions` | `POST /v1/chat/completions` |
+| Read by the node, to list models | `GET /v1/models`, `GET /api/tags`, `GET /api/ps`, `POST /api/show` | `GET /v1/models`, `GET /api/v1/models` |
+| Documented and never reachable | among others pull, push, create, copy, delete, `/v1/responses`, audio | among others load, unload, download, `/api/v1/chat`, `/v1/responses` |
+
+The server names an operation, `chat` or `list`, and the node has the path. The node's own reads
+carry nothing of the server's but a model name from the node's own list, and only these facts go
+back: id, name, context length, and whether the model takes tools and images.
+
+**`/v1/responses` stays out on purpose.** LM Studio documents that it and `/api/v1/chat` can use MCP
+servers, and that `/v1/chat/completions` can't.
+
+- **The request is rebuilt** from a closed list of fields: `model`, `messages`, `tools`, `stream`
+  (always true), `stream_options`, `max_tokens`, `temperature`, `top_p`, `stop`, `seed` and
+  `response_format`. Any other field refuses the call. An image must be a `data:` URL, so no program
+  is told to fetch an address.
+- **The model** must be in the node's own list.
+- **Headers out:** `Host`, `Content-Type`, `Accept`, a fixed `User-Agent`, and the key when there is
+  one. Nothing of the server's request is copied. **Headers back:** none; the server writes its own.
+- **A redirect is refused**, to any address, the same one included.
+- **Errors** become closed codes. The program's own words stay in the computer's log.
+
+**Ollama's cloud models are refused.** A signed-in Ollama serves `:cloud` models through the same
+local address, and [they run in Ollama's cloud](https://docs.ollama.com/cloud/models). "The model
+runs on this computer" would then be false. `GET /api/tags` marks them with `remote_host`; the node
+leaves those out, and every name that ends in `cloud` after a colon or a dash.
+
+### Limits
+
+Starting values, enforced by the node and again by the server.
+
+| | Limit |
+|---|---|
+| Request | 8 MiB |
+| Reply | 8 MiB, 256 KiB per event |
+| Model list | 1 MiB read, 100 models |
+| First byte of a reply | 10 minutes: loading a model and reading a long prompt happen here |
+| Between two parts | 2 minutes |
+| Whole reply | 30 minutes |
+| Calls at once | 2 per computer; a third waits up to a minute, then `computer_model_busy` |
+
+Ollama's documentation says it runs one request per model at a time by default on most systems and
+queues the rest, so the second call often waits there.
+
+## Threat model
+
+| Who | What they can try | What holds |
+|---|---|---|
+| **A hostile server** | another port, path or address; pulling or deleting models; reading the key | the node has the address and paths; the request is rebuilt; the key never leaves. It **can** use the model for anything and read every answer. It could already start turns and jobs on a paired computer, so this adds little |
+| **Another user** | using the model through a shared chat, an app or a guessed id | the owner check on every call; participants and apps refused; `Client(user, node)` gives a tunnel to its owner only |
+| **A hostile page** | calling the program from a browser | not through taskto: the tunnel isn't reachable from a page. Pages calling Ollama or LM Studio directly are those programs' CORS settings, which taskto never asks to loosen. The agent's own browser still refuses loopback |
+| **A hostile program on that port** | it gets the conversation, and the key if one is set; it answers with anything | see below |
+| **A prompt injection** | the model is told to call tools | the same as any model: the owner's rights, the policy and its approvals |
+
+**A program that takes the port** while Ollama isn't running receives the prompts. On a computer
+with several users it can be another user's. The node can't tell the programs apart, and a key
+wouldn't help. The panel says so. Its answer is untrusted, as any model's is, and the server checks
+its shape: only `data:` lines with JSON or `[DONE]`, within the limits. It can lie about usage and
+models, which only touches the owner's own figures.
+
+**What the owner of the server sees.** The conversation, answers and tool results included, is kept
+on the server like any other; only the computing moves. The operator can read the database.
+Workspace admins see turns and tokens as for any personal provider, and never the address, the key
+or the program's errors. Settings has to say: *the conversation is kept on the taskto server; the
+model runs on this computer.*
+
+## How the rest of taskto treats it
+
+- **Agent policy.** It is a personal provider: `deny_personal_providers` refuses it, an allow-list
+  must name its models, and a workspace with `nodes: off` has none. No new field.
+- **Budgets.** `personal_provider` is never paid by the workspace, so it is neither counted nor
+  refused ([budgets.md](budgets.md#what-counts)).
+- **Usage** is recorded with that funding. A count the program doesn't report stays unknown, never
+  zero.
+- **Model choice.** Its models are listed as on this computer, with *offline* or *paused* as a
+  state. It is never the default model, for a chat or a routine. A conversation on it stays on it.
+- **Images** follow the model's own capability. **Effort** is off at first.
+- **Embeddings.** Search uses a workspace's account only (`WorkspaceEndpoint`), indexes in the
+  background and is shared by a space's members. A person's laptop can't serve that. With no caller,
+  the route would only be surface, so it is left out.
+
+### Tools and context length
+
+This decides whether the feature is useful. taskto's 97 built-in tool definitions are 43 KB of JSON
+(41 KB without the browser's), roughly 11,000 tokens before the first message. Ollama
+[defaults](https://docs.ollama.com/context-length) to a context of 4,096 tokens under 24 GiB of
+video memory and recommends at least 64,000 for agents. Neither program's documentation lists a way
+to set it in a chat completions request.
+
+- The node reports the context in use when the model is loaded (`/api/ps`, LM Studio's
+  `loaded_instances`) and otherwise only what the model can do at most, marked as such. The server
+  never assumes the 128,000 tokens the sidecar defaults to.
+- **Under 32,000 tokens, or with no tool support, the conversation runs without tools** and says so.
+  Between the two, a short tool list is a later improvement: the sidecar can already offer a chosen
+  list (`writeOfferedTools`).
+- How to raise the context is said next to the model, for each program.
+
+## Changes, and older versions
+
+**Database.** One table, `node_models`, shaped like `node_terminals`: the computer, its owner, when
+it was turned on, and the last list of models. Triggers remove the row when the computer is removed
+or loses its last workspace. `provider_accounts` isn't touched: it requires a `base_url` and allows
+one kind, and rebuilding a table of sealed keys buys nothing. The table gets its line in
+[data-retention.md](data-retention.md).
+
+**API.** `GET`, `PUT` and `DELETE /api/me/nodes/{node}/model`, a browser session only. Turning it on
+asks for the password, as sharing a folder does, and is audited (`node_model_on`, `node_model_off`).
+`GET …/models` gains a scope and the states above.
+
+**Two switches,** as with folders: the computer declares, then the person turns it on in Settings.
+Neither side can do the other's part.
+
+| | What happens |
+|---|---|
+| Older node, new server | the list route answers `404`; Settings says to update taskto on that computer |
+| New node, older server | the routes are never called |
+| An older node program after going back | refuses a `node.json` with `model` and stays offline, as with `paused`; `model off` removes the section first |
+| Running work | a reply is a new kind, `model`. Readers of that list are strict, so the server asks for it with the `X-Taskto-Activity` header and an older one isn't sent it. Quit counts it |
+
+The tunnel's protocol number and health answer don't change.
+
+## Tests that prove each rule
+
+| Rule | Test |
+|---|---|
+| A fast reply never ends the tunnel | the table above, through the real gate and node, with a health call after it |
+| Only the declared address is dialled | the next port, another loopback address, a name and a proxy variable; a listener on each sees nothing |
+| The server can't change address, path or headers | requests with each are refused, and `node.json` is unchanged |
+| No admin path is reachable | every other documented path of both programs, encoded forms included; the fake program records none |
+| A redirect is refused | to the same address, the next port and a public host |
+| The key stays on the computer | absent from every frame of the tunnel, answer, log and error |
+| Off, paused and unpaired refuse | each before a byte reaches the program; `off` ends a running reply |
+| Another user is refused | another person's id, capability, conversation and node; a participant; an app; a workspace account |
+| Access is checked on every call | the workspace, switch, policy and account taken away between two calls of one turn |
+| A space kept off devices stays off | a tool reading one is refused in this conversation and allowed in another |
+| Egress is unchanged | a `computer` provider with an address is refused, and both policies' tests pass untouched |
+| Stop reaches the program | the fake program sees its connection close |
+| A cut reply is never complete | the tunnel, the program and the node each ended mid-reply |
+| Nothing falls back | an offline computer beside a working provider, which gets no call |
+| Limits hold on both sides | each limit against a node that ignores its own |
+| Cloud models are left out | a tag with `remote_host`, and the names |
+
+A fake Ollama and LM Studio in Go serve all of these. CI downloads no program or model. A chat and a
+tool call with the real programs are tried by hand before release.
+
+## Slices
+
+The split in three (the computer, the server, the choice in the app) is right, with these changes:
+
+1. **First, on its own: the tunnel's window.** It mends a fault that exists today.
+2. **The computer:** the `model` section, the commands, the two operations, limits, activity. No
+   embeddings.
+3. **The server and the sidecar:** the route, the owner check, the provider kind, the table, the
+   API, the spaces rule, and the context rule that turns tools off. A plain switch in Settings is
+   included, or the slice can't be used.
+4. **The app:** finding the programs, the panel, the model choice, the words about data, the help on
+   context.
+
+The third is the largest and holds the security rules. If it must be cut, the route and owner check
+go first, with the switch hidden.
+
+## What this changes in earlier rules and decisions
+
+No rule of `AGENTS.md` has to change. The sidecar still talks only to the server, egress stays as
+strict, no secret reaches an agent and no route skips the owner check. These do change something,
+and are **not settled here**:
+
+1. **The plan** was that chat completions, models and embeddings pass. This drops embeddings, and
+   lets the node itself read three Ollama paths and one of LM Studio's to learn context, tools and
+   cloud models.
+2. **What a paired computer may do**
+   ([list](paired-computers.md#what-a-paired-computer-may-and-may-not-do)) gains a line: answer
+   model calls for its owner's own conversations. Until now the built-in agent used a computer only
+   for its browser, shared folders and jobs.
+3. **"A node never reads a space kept off devices"** (2026-12-12) was decided for turns on a node.
+   This extends it to a turn on the server whose model is on the computer.
+
+## Open questions for the owner
+
+1. **Cloud models through a local Ollama?** Default: refuse, since the promise is that the model
+   runs on this computer.
+2. **The person's own routines?** Default: yes; a run fails plainly when the computer is away.
+3. **Apps, delegated children and connected assistants?** Default: no in the first release.
+4. **Leave embeddings out?** Default: yes, until something can use them.
+5. **A conversation that already holds text of a space kept off devices.** Default: moving it to
+   this model is allowed, with the warning that all its content goes to the computer. The stricter
+   choice is to allow this model in new conversations only.

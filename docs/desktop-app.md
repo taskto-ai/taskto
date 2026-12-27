@@ -402,6 +402,11 @@ private ranges.
 - **Databases go through a local MCP server.** taskto builds no database client and stores no
   database password. The panel recommends a read-only database account.
 
+### Local models
+
+The built-in agent answering with a model that Ollama or LM Studio serves on this computer is designed in
+[local-models.md](local-models.md). Nothing of it is built.
+
 ### Direct link to the server
 
 The node dials public addresses and loopback, so a server on the same machine works today. A server
