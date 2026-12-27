@@ -294,7 +294,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	if err != nil {
 		return err
 	}
-	settings, err := serversettings.New(sqlDB, key, cfg, serversettings.Options{})
+	settings, err := serversettings.New(sqlDB, key, cfg, serversettings.Options{Installs: installsOf(ctx, cfg, cliworker.TerminalSocket)})
 	if err != nil {
 		return err
 	}

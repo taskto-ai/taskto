@@ -1320,9 +1320,12 @@ images_unchanged() {
 	done < <(jq -r 'to_entries[] | [.key, .value] | @tsv' <<<"$new_images")
 }
 
-answers() { # VERSION: the server, and the proxy before it, are up as that version
+# VERSION: the server, and the proxy before it, are up as that version. An operator can turn the
+# built-in agent off in Server admin, so `off` is healthy, unless it was ready before the update.
+answers() {
 	last=$("$CURL" -q -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null) || return 1
-	jq -e --arg v "$1" '.status == "ok" and .agent == "ready" and .version == $v' <<<"$last" >/dev/null 2>&1 || return 1
+	jq -e --arg v "$1" --arg a "${agent_state:-}" '.status == "ok" and .version == $v and
+		(.agent == "ready" or (.agent == "off" and $a != "ready"))' <<<"$last" >/dev/null 2>&1 || return 1
 	proxy_answers "$1"
 }
 # verify VERSION SAFETY-SCRIPT: it answers as that version, with its agent runtime, the
@@ -1631,6 +1634,7 @@ fi
 # was changed outside the updater (or by one that didn't finish).
 health=$("$CURL" -q -fsS --max-time 10 "$HEALTH_URL" 2>/dev/null) || finish failed "the server doesn't answer at $HEALTH_URL: not updating a server that isn't up" 1
 running=$(jq -r '.version // empty' <<<"$health" 2>/dev/null) || running=""
+agent_state=$(jq -r '.agent // empty' <<<"$health" 2>/dev/null) || agent_state=""
 if [ "$running" != "$from" ]; then
 	reason="the server runs '${running:-no version}' but $ROOT/.env says $from: look at it, then run taskto-update --clear-block"
 	if [ "$DRY" = 0 ]; then

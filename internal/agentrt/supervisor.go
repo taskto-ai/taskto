@@ -82,6 +82,15 @@ type Supervisor struct {
 	pid     int
 }
 
+func CheckSocketDir(dir string) error {
+	for _, p := range []string{SocketPath(dir), filepath.Join(dir, toolsSocketName)} {
+		if len(p) > maxSocketPath {
+			return fmt.Errorf("%w: %s is %d", ErrSocketPathTooLong, p, len(p))
+		}
+	}
+	return nil
+}
+
 func NewSupervisor(cfg SupervisorConfig) (*Supervisor, error) {
 	if cfg.SocketDir == "" || cfg.DB == "" {
 		return nil, errors.New("agentrt: SocketDir and DB are required")
@@ -101,13 +110,11 @@ func NewSupervisor(cfg SupervisorConfig) (*Supervisor, error) {
 	if log == nil {
 		log = slog.Default()
 	}
+	if err := CheckSocketDir(cfg.SocketDir); err != nil {
+		return nil, err
+	}
 	socket := SocketPath(cfg.SocketDir)
 	tools := filepath.Join(cfg.SocketDir, toolsSocketName)
-	for _, p := range []string{socket, tools} {
-		if len(p) > maxSocketPath {
-			return nil, fmt.Errorf("%w: %s is %d", ErrSocketPathTooLong, p, len(p))
-		}
-	}
 	return &Supervisor{
 		cfg:    cfg,
 		log:    log.With("component", "agent-sidecar"),

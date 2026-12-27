@@ -73,6 +73,16 @@ func (r *RemoteTerminal) send(cmd terminalCommand) error {
 	return nil
 }
 
+func TerminalAnswers(ctx context.Context, socket string) bool {
+	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	uid, err := peerUID(conn)
+	return err == nil && uid == 0
+}
+
 func DialTerminal(lifetime context.Context, owner TerminalOwner, size TerminalSize) (*RemoteTerminal, error) {
 	return dialTerminal(lifetime, TerminalSocket, owner, size)
 }

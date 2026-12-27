@@ -10,7 +10,7 @@
         "network": "Acesso à rede",
         "agents": "Agentes e ferramentas",
         "speech": "Voz",
-        "setup": "Instalação do servidor"
+        "setup": "Instalação"
       },
       "source": {
         "default": "Padrão",
@@ -20,7 +20,7 @@
         "hostFile": "Definido no host, no arquivo de configuração, como {name}",
         "screen": "Salvo nesta tela"
       },
-      "explain": "“Definido no host” significa que o valor foi escolhido onde o servidor é iniciado, então esta página não pode alterá-lo. Para gerenciá-lo aqui, remova-o de lá e inicie o servidor de novo. Algumas configurações exigem reiniciar: depois que você salva uma delas, esta página oferece reiniciar o servidor para você.",
+      "explain": "Uma configuração marcada como “Fixada onde o servidor é iniciado” foi escolhida lá, então esta página não pode alterá-la. Para gerenciá-la aqui, remova-a de lá e inicie o servidor de novo. Algumas configurações exigem reiniciar: depois que você salva uma delas, esta página oferece reiniciar o servidor para você.",
       "explainLink": "Um guia simples destas configurações",
       "restart": "Vale depois que o servidor reiniciar. Você pode reiniciá-lo aqui depois de salvar.",
       "savedForRestart": "Salvo para a próxima reinicialização:",
@@ -31,7 +31,7 @@
         "checks": "Um valor salvo aqui não é usado: ele não passa mais nas verificações do servidor. Edite e escolha “{action}” para removê-lo."
       },
       "details": {
-        "summary": "Detalhes",
+        "summary": "Detalhes técnicos",
         "name": "Nome da configuração",
         "env": "Variável de ambiente",
         "flag": "Flag",
@@ -113,7 +113,7 @@
         "app_gallery_url": "Catálogo da galeria de apps",
         "app_gallery_key": "Chave de assinatura da galeria de apps",
         "app_gallery_egress": "Aonde a galeria de apps pode se conectar",
-        "agent": "Runtime do agente",
+        "agent": "Agente integrado",
         "agent_node": "Node.js do runtime do agente",
         "agent_entry": "Ponto de entrada do runtime do agente",
         "agent_providers": "Arquivo de serviços de IA",
@@ -385,8 +385,8 @@
         "retention": "Limites de arquivos e armazenamento e por quanto tempo registros excluídos e de auditoria são guardados.",
         "network": "Para quais endereços o servidor pode se conectar e em quais proxies ele confia.",
         "agents": "O agente, os agentes de programação de cada pessoa, o navegador do agente e os computadores pareados.",
-        "speech": "Os modelos de ditado e de resposta falada que rodam neste servidor e onde ficam guardados.",
-        "setup": "Definido onde o servidor é iniciado; só leitura aqui."
+        "speech": "Os modelos de ditado e de resposta falada que rodam neste servidor.",
+        "setup": "Endereços, pastas e escolhas de segurança, só leitura aqui. Mudam apenas onde o servidor é iniciado."
       },
       "help": {
         "addr": "O endereço e a porta em que o servidor recebe conexões, como 127.0.0.1:8080. Normalmente o proxy reverso se conecta aqui.",
@@ -436,18 +436,18 @@
         "smtp_egress": "Onde a conexão de e-mail pode chegar. Use somente endereços públicos para um serviço externo ou liste um relay privado; acesso mais amplo pode expor serviços internos.",
         "integration_egress": "Onde integrações podem se conectar. Somente endereços públicos bloqueia serviços privados; uma lista permite endereços escolhidos, enquanto acesso mais amplo pode expor serviços internos.",
         "app_gallery_egress": "De onde a galeria de apps pode ser obtida. Somente endereços públicos bloqueia serviços privados; uma lista permite endereços escolhidos, enquanto acesso mais amplo pode expor serviços internos.",
-        "managed_oauth_url": "O endereço de um serviço que gerencia o acesso do Google para contas conectadas. Ele fica desativado até ser configurado no host.",
+        "managed_oauth_url": "O endereço de um serviço que gerencia o acesso do Google para contas conectadas. Deixe vazio para manter desativado.",
         "app_gallery_url": "O endereço HTTPS de um catálogo assinado da galeria de apps. Para desativar a galeria, use “Desativar a galeria”, que limpa o endereço, a chave e a regra de conexão juntos; limpar só o endereço é recusado. O catálogo precisa ser verificado antes de salvar.",
         "app_gallery_key": "A chave pública usada para verificar o catálogo da galeria, ou duas chaves durante uma troca. Catálogos que não passam na verificação são recusados.",
         "paired_computers": "Permite que membros pareiem seus computadores para o trabalho do agente. Fica desativado por padrão e exige suporte a WebSocket no proxy reverso.",
         "computer_terminals": "Permite que membros abram um terminal no próprio computador pareado, onde o ativaram no computador e nas Configurações. Fica desativado por padrão e exige computadores pareados.",
-        "agent": "Ativa o serviço do agente para conversas. Quando desativado, o agente não funciona.",
+        "agent": "Roda o agente integrado nas conversas. Quando desativado, as conversas com ele ficam sem resposta; os agentes de programação não são afetados.",
         "agent_node": "O executável Node.js usado pelo serviço do agente, normalmente node no caminho de busca.",
         "agent_entry": "O arquivo do programa do agente. Normalmente ele é encontrado automaticamente ao lado do servidor.",
         "agent_providers": "Um arquivo no host com serviços de IA oferecidos ao servidor. Sem ele, as pessoas podem usar contas adicionadas por elas.",
-        "cli_workers": "Como os processos dos agentes de programação funcionam: desativados, em contêiner, local ou local-unsafe. O modo local é para instalação de uma pessoa; local-unsafe é para desenvolvimento.",
+        "cli_workers": "Roda os agentes de programação dos membros, como Claude Code e Codex, em um contêiner próprio, separado do servidor. Cada pessoa entra na própria conta.",
         "unsafe_privileged_agents": "Permite iniciar agentes quando o servidor executa como root. Esta exceção é para desenvolvimento, não para um servidor de produção.",
-        "terminals": "Permite usar shells pessoais em um processo de terminal isolado e sem rede. Requer processos de CLI em contêineres.",
+        "terminals": "Permite que membros abram um shell na mesa de trabalho, em um contêiner separado e sem rede. Precisa dos workers de CLI no contêiner deles.",
         "local_terminals": "Permite que a única pessoa deste servidor abra um shell em um navegador no mesmo computador. O shell pode ler as chaves e o banco de dados do servidor. Exige CLI workers locais, um endereço de loopback e nenhuma URL pública.",
         "local_terminal_folders": "Pastas onde um terminal local pode começar além da pasta pessoal, como caminhos absolutos separados por vírgulas.",
         "cli_worker_socket": "O socket pelo qual o servidor acessa o processo CLI no contêiner.",
@@ -468,7 +468,24 @@
       },
       "scope": "Vale para este servidor e todos os seus espaços de trabalho. Só quem opera o servidor vê estas páginas.",
       "scopeShort": "Vale para todos os espaços de trabalho deste servidor.",
-      "explainTitle": "O que significam “Definido no host” e “reiniciar”"
+      "explainTitle": "O que significam “fixada onde o servidor é iniciado” e “reiniciar”",
+      "facts": {
+        "default": "Padrão:",
+        "restart": "A mudança exige reiniciar",
+        "now": "A mudança vale na hora",
+        "host": "Fixada onde o servidor é iniciado"
+      },
+      "install": {
+        "missingBadge": "Não instalado",
+        "stoppedBadge": "Parado",
+        "missing": "Isto roda em um contêiner próprio, que ainda não está rodando neste servidor. Inicie-o uma vez na pasta do taskto.ai no servidor e depois ative aqui.",
+        "stopped": "Isto está ativado, mas o contêiner não responde. Inicie-o de novo na pasta do taskto.ai no servidor.",
+        "unsupported": "Este servidor não foi instalado de um jeito que permita rodar isto. É preciso a instalação com Docker Compose.",
+        "agent": "O agente integrado não pode rodar neste servidor: falta o Node.js ou o programa do agente, ou o servidor roda com privilégios demais.",
+        "check": "Verificar de novo",
+        "guide": "Como instalar",
+        "notFound": "Ainda não encontrado. O contêiner pode levar um momento para iniciar."
+      }
     }
   }
 }

@@ -11,10 +11,11 @@ import { onSettingFocusRequest, takeSettingFocus } from './focusRequest'
 import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, CopyButton, Loading, MoreAbout, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
+import { InstallNote, isTurnedOn, notInstalled } from './ServerInstall'
 import { ServerMailTest } from './ServerMailTest'
 import { chosenNotReady, infoOf, isDownloading, type Polled, useModelRefresh } from './ServerModels'
 import { ServerRestart, waitsForRestart } from './ServerRestart'
-import { useValueWords, Value } from './ServerValue'
+import { DefaultValue, useValueWords, Value } from './ServerValue'
 import { jumpTo, providersAnchor, providersFileAnchor, SignInProviders } from './SignInProviders'
 import { useServerHelp } from './serverHelp'
 import {
@@ -186,6 +187,7 @@ export function ServerTab({
                       note={note?.name === s.name ? note : null}
                       onBusy={setSaving}
                       onSaved={onSaved}
+                      onRecheck={reread}
                     />
                   ))}
                 </ul>
@@ -224,6 +226,7 @@ function SettingRow({
   note,
   onBusy,
   onSaved,
+  onRecheck,
 }: {
   setting: ServerSetting
   companions: ServerSetting[]
@@ -237,6 +240,7 @@ function SettingRow({
   note: Note | null
   onBusy: (busy: boolean) => void
   onSaved: (list: ServerSettings, saved: ServerSetting | undefined) => void
+  onRecheck: () => Promise<void>
 }) {
   const t = useT()
   const [open, setOpen] = useState(false)
@@ -297,6 +301,9 @@ function SettingRow({
     }
   }, [workspace, s.name])
   const label = settingLabel(t, s.name)
+  const installation = groupOf(s.group) === 'setup'
+  const locksEdit = notInstalled(s) && !isTurnedOn(s) && !s.saved_ignored && s.source !== 'screen'
+  const editable = s.editable && !locksEdit
   const notes = [
     s.name === 'smtp_password' &&
       t(s.source === 'host' ? 'settings.server.mailPassword.host' : 'settings.server.mailPassword.screen'),
@@ -313,32 +320,37 @@ function SettingRow({
       <div className="server-setting-name">
         <div className="server-setting-title">
           <span className="server-setting-label">{label}</span>
-          {(s.pending_restart || s.saved_ignored) && (
+          {(s.pending_restart || s.saved_ignored || s.install === 'missing') && (
             <span className="server-setting-badges">
               {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
               {s.saved_ignored && <Badge tone="warning">{t('settings.server.ignored')}</Badge>}
+              {s.install === 'missing' && (
+                <Badge tone={isTurnedOn(s) ? 'warning' : 'neutral'}>
+                  {t(isTurnedOn(s) ? 'settings.server.install.stoppedBadge' : 'settings.server.install.missingBadge')}
+                </Badge>
+              )}
             </span>
           )}
         </div>
         <div className="server-setting-about">
-          {help && <p className="server-setting-help">{help}</p>}
+          {help && !installation && <p className="server-setting-help">{help}</p>}
           {s.name === 'sso_providers' && (
             <a href={`#${providersAnchor(scope)}`} onClick={jumpTo(providersAnchor(scope))}>
               {t('settings.server.providers.editList')}
             </a>
           )}
         </div>
-        {notes.length > 0 && (
-          <div className="server-setting-meta">
-            {notes.map((n) => (
-              <span key={n} className="server-setting-fact">
-                {n}
-              </span>
-            ))}
-          </div>
-        )}
+        <div className="server-setting-meta">
+          <SettingFacts setting={s} />
+          {notes.map((n) => (
+            <span key={n} className="server-setting-fact">
+              {n}
+            </span>
+          ))}
+        </div>
         {reason && <p className="server-setting-reason">{reason}</p>}
-        <SettingDetails setting={s} />
+        <InstallNote setting={s} locked={locked} onRecheck={onRecheck} />
+        <SettingDetails setting={s} help={installation ? help : undefined} />
       </div>
       {!open && (
         <div className="server-setting-value" data-pending={s.pending_restart || undefined}>
@@ -353,7 +365,7 @@ function SettingRow({
               {t('settings.server.model.retryButton')}
             </Button>
           )}
-          {s.editable && (
+          {editable && (
             <Button
               ref={edit}
               size="sm"
@@ -429,7 +441,28 @@ function ignoredReason(t: Translate, s: ServerSetting, pinnedBy: string[], unenc
   return t('settings.server.ignoredReason.checks', { action })
 }
 
-function SettingDetails({ setting: s }: { setting: ServerSetting }) {
+function SettingFacts({ setting: s }: { setting: ServerSetting }) {
+  const t = useT()
+  const timing = !EDITABLE_SETTING_NAMES.includes(s.name)
+    ? null
+    : !s.editable
+      ? 'settings.server.facts.host'
+      : s.restart_required
+        ? 'settings.server.facts.restart'
+        : 'settings.server.facts.now'
+  return (
+    <>
+      {s.default !== undefined && (
+        <span className="server-setting-fact">
+          {t('settings.server.facts.default')} <DefaultValue setting={s} />
+        </span>
+      )}
+      {timing && <span className="server-setting-fact">{t(timing)}</span>}
+    </>
+  )
+}
+
+function SettingDetails({ setting: s, help }: { setting: ServerSetting; help?: string }) {
   const t = useT()
   const words = useValueWords()
   const viaProviders = s.name === PASSWORD_SWITCH && Boolean(s.flag) && s.flag !== PASSWORD_SWITCH_FLAG
@@ -495,6 +528,7 @@ function SettingDetails({ setting: s }: { setting: ServerSetting }) {
   return (
     <details className="server-setting-details">
       <summary>{t('settings.server.details.summary')}</summary>
+      {help && <p className="server-setting-help">{help}</p>}
       <dl className="server-setting-facts">
         {rows.map((r) => (
           <div key={r.key} className="server-setting-fact-row">

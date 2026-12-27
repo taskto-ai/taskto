@@ -27,6 +27,8 @@ import (
 
 const HomeSocketName = "home.sock"
 
+const AgentDefaultEnv = "TASKTO_AGENT_DEFAULT"
+
 var CLIWorkerModes = []string{"off", "container", "local", "local-unsafe"}
 
 type Config struct {
@@ -55,6 +57,8 @@ type Config struct {
 
 	CLIWorkers             string
 	Terminals              bool
+	AgentByDefault         bool
+	defaultCLIWorkers      string
 	LocalTerminals         bool
 	LocalTerminalFolders   string
 	CLIWorkerSocket        string
@@ -150,6 +154,20 @@ func (c Config) Clone() Config {
 type Descriptor struct {
 	Flag, Env, Key, Usage string
 	Bool                  bool
+}
+
+func (c Config) Defaults() Config {
+	d := Default()
+	d.DataDir, d.Agent = c.DataDir, c.AgentByDefault
+	d.CLIWorkers = c.DefaultCLIWorkers()
+	return d
+}
+
+func (c Config) DefaultCLIWorkers() string {
+	if c.defaultCLIWorkers == "" && c.CLIWorkerSocket != "" {
+		return "off"
+	}
+	return c.defaultCLIWorkers
 }
 
 func Descriptors() []Descriptor {
@@ -1168,6 +1186,12 @@ func (f *rawFlag) IsBoolFlag() bool   { return f.isBool }
 
 func Load(args []string, getenv func(string) string, output io.Writer) (Config, error) {
 	cfg := Default()
+	if v := getenv(AgentDefaultEnv); v != "" {
+		if err := setBool(func(c *Config) *bool { return &c.AgentByDefault })(&cfg, v); err != nil {
+			return Config{}, fmt.Errorf("%s: %w", AgentDefaultEnv, err)
+		}
+		cfg.Agent = cfg.AgentByDefault
+	}
 
 	fs := flag.NewFlagSet("taskto", flag.ContinueOnError)
 	fs.SetOutput(output)
@@ -1223,8 +1247,12 @@ func Load(args []string, getenv func(string) string, output io.Writer) (Config, 
 }
 
 func (cfg *Config) ResolveCLIWorkers(defaultMode func() string) error {
+	if cfg.CLIWorkers == "" && cfg.CLIWorkerSocket != "" {
+		cfg.CLIWorkers, cfg.defaultCLIWorkers = "off", "off"
+	}
 	if cfg.CLIWorkers == "" {
 		cfg.CLIWorkers = defaultMode()
+		cfg.defaultCLIWorkers = cfg.CLIWorkers
 		if cfg.Browser && cfg.CLIWorkers == "off" {
 			return errors.New("config: -browser needs -cli-workers: with none set, CLI workers stay off on a server that could act as root, so set -cli-workers container (docs/cli-workers.md)")
 		}
@@ -1250,6 +1278,9 @@ func Validate(cfg *Config) error {
 	}
 	if cfg.CLIWorkers == "container" && cfg.CLIWorkerSocket == "" {
 		return errors.New("config: -cli-workers container needs -cli-worker-socket")
+	}
+	if cfg.CLIWorkers == "container" && cfg.CLIProxyListen != "" && cfg.CLIProxyURL == "" && !strings.HasPrefix(cfg.CLIProxyListen, "unix:") {
+		return errors.New("config: with -cli-workers container, -cli-proxy-listen needs -cli-proxy-url, the proxy's address as the worker reaches it")
 	}
 	if cfg.CLIProxyURL != "" {
 		u, err := url.Parse(cfg.CLIProxyURL)

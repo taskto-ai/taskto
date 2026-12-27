@@ -31,6 +31,14 @@ type Proof struct {
 	SignIn         auth.SignIn
 	Probed         *Probed
 	Receipts       []Receipt
+	Installs       map[string]Install
+}
+
+func (p *Proof) installs() map[string]Install {
+	if p == nil {
+		return nil
+	}
+	return p.Installs
 }
 
 func (s *Service) confirm(d Descriptor, before, after config.Config, proof *Proof) (bool, error) {

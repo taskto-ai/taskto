@@ -18,6 +18,7 @@ import {
   SETTING_GROUPS,
   SETTING_NAMES,
   valueKind,
+  WORDED,
 } from './serverSettings'
 
 const get = 'GET /api/workspaces/1/server-settings'
@@ -549,7 +550,8 @@ test.each(['en', 'pt-BR'])('every refusal and every reason of the save route has
   ])
     expect(typeof errors[code], code).toBe('string')
   const { choice } = messages(tag).settings.server
-  for (const values of Object.values(CHOICES)) for (const v of values) expect(typeof choice[v], v).toBe('string')
+  for (const [name, values] of Object.entries(CHOICES))
+    for (const v of name in WORDED ? [] : values) expect(typeof choice[v], v).toBe('string')
 })
 
 test('the re-authentication codes are the ones the route answers', () => {

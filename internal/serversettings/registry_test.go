@@ -58,7 +58,7 @@ func TestTheBootstrapSettingsAreTheCardsList(t *testing.T) {
 	for _, d := range Registry() {
 		bootstrap[d.Name] = d.Bootstrap
 	}
-	for _, name := range strings.Fields(`addr data_dir insecure_cookies audit_log_stdout agent agent_node agent_entry agent_providers cli_workers terminals local_terminals local_terminal_folders cli_worker_socket
+	for _, name := range strings.Fields(`addr data_dir insecure_cookies agent_node agent_entry agent_providers local_terminals local_terminal_folders cli_worker_socket
 		cli_proxy_listen cli_proxy_url browser_chromium unsafe_privileged_agents update_status_dir update_request_dir capacity_report_dir restore_drill_dir
 		dictation_cache speech_cache addons_dir config`) {
 		if !bootstrap[name] {
@@ -66,7 +66,7 @@ func TestTheBootstrapSettingsAreTheCardsList(t *testing.T) {
 		}
 	}
 	for _, name := range strings.Fields(`public_url smtp_host smtp_password smtp_password_file sso_providers kb_max_file_size trusted_proxies
-		audit_retention paired_computers computer_terminals browser dictation_local speech_local search_vector_cache`) {
+		audit_retention audit_log_stdout agent cli_workers terminals managed_oauth_url paired_computers computer_terminals browser dictation_local speech_local search_vector_cache`) {
 		if bootstrap[name] {
 			t.Errorf("%s is not a bootstrap setting", name)
 		}

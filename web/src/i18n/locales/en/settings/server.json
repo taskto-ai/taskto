@@ -10,7 +10,7 @@
         "network": "Network access",
         "agents": "Agents and tools",
         "speech": "Voice",
-        "setup": "Server setup"
+        "setup": "Installation"
       },
       "source": {
         "default": "Default",
@@ -20,7 +20,7 @@
         "hostFile": "Set on the host in the config file as {name}",
         "screen": "Saved on this screen"
       },
-      "explain": "“Set on the host” means the value was chosen where the server is started, so this page can’t change it. To manage it here instead, remove it there and start the server again. Some settings need a restart: after you save one, this page offers to restart the server for you.",
+      "explain": "A setting marked “Fixed where the server is started” was chosen there, so this page can’t change it. To manage it here instead, remove it there and start the server again. Some settings need a restart: after you save one, this page offers to restart the server for you.",
       "explainLink": "A plain guide to these settings",
       "restart": "Takes effect after the server restarts. You can restart it here once this is saved.",
       "savedForRestart": "Saved for next restart:",
@@ -33,7 +33,7 @@
         "checks": "A value saved here is not used: it no longer passes the server’s checks. Edit it and choose “{action}” to remove it."
       },
       "details": {
-        "summary": "Details",
+        "summary": "Technical details",
         "name": "Setting name",
         "env": "Environment variable",
         "flag": "Flag",
@@ -113,7 +113,7 @@
         "app_gallery_url": "App gallery catalog",
         "app_gallery_key": "App gallery signing key",
         "app_gallery_egress": "Where the app gallery may connect",
-        "agent": "Agent runtime",
+        "agent": "Built-in agent",
         "agent_node": "Node.js for the agent runtime",
         "agent_entry": "Agent runtime entry point",
         "agent_providers": "AI services file",
@@ -379,8 +379,8 @@
         "retention": "How big files and storage may grow, and how long deleted and logged records are kept.",
         "network": "Which addresses the server may call out to, and which proxies it trusts.",
         "agents": "The agent, members’ own coding agents, the agent browser and paired computers.",
-        "speech": "The speech-to-text and spoken-reply models that run on this server, and where they are kept.",
-        "setup": "Set where the server is started; read-only here."
+        "speech": "The speech-to-text and spoken-reply models that run on this server.",
+        "setup": "Addresses, folders and safety choices, read-only here. They change only where the server is started."
       },
       "help": {
         "addr": "The address and port the server listens on, such as 127.0.0.1:8080. The reverse proxy normally connects here.",
@@ -430,18 +430,18 @@
         "smtp_egress": "Where the mail connection may go. Use public-only for an external service or list a private relay; broader access can expose internal services.",
         "integration_egress": "Where integrations may connect. Public-only blocks private services; a list permits selected addresses, while broader access can expose internal services.",
         "app_gallery_egress": "Where the app gallery may be fetched. Public-only blocks private services; a list permits selected addresses, while broader access can expose internal services.",
-        "managed_oauth_url": "The address of a service that manages Google sign-in for connected accounts. It is off unless configured on the host.",
+        "managed_oauth_url": "The address of a service that manages Google sign-in for connected accounts. Leave it empty to keep it off.",
         "app_gallery_url": "The HTTPS address of a signed app gallery catalog. To turn the gallery off, use “Turn the gallery off”, which clears the address, key and connection rule together; clearing the address alone is refused. The catalog must verify before the setting is saved.",
         "app_gallery_key": "The public key used to verify the gallery catalog, or two keys during a key change. Catalogs that do not verify are refused.",
         "paired_computers": "Allows members to pair their own computers for agent work. It is off by default and requires WebSocket support in the reverse proxy.",
         "computer_terminals": "Allows members to open a terminal on their own paired computer, where they turned it on at the computer and in Settings. It is off by default and requires paired computers.",
-        "agent": "Enables the agent runtime for conversations. When off, the agent does not run.",
+        "agent": "Runs the built-in agent for conversations. When off, conversations with it don’t get a reply; coding agents are not affected.",
         "agent_node": "The Node.js executable used by the agent runtime, normally node on the path.",
         "agent_entry": "The agent runtime program file. It is normally found automatically beside the server.",
         "agent_providers": "A host file containing AI services offered to the server. Without it, people can use accounts they add themselves.",
-        "cli_workers": "How coding-agent workers run: off, container, local or local-unsafe. Local mode is for a single-user installation; local-unsafe is for development.",
+        "cli_workers": "Runs members’ coding agents, such as Claude Code and Codex, in a container of their own, apart from the server. Each person signs in to their own account.",
         "unsafe_privileged_agents": "Allows agents to start when the server runs as root. This override is for development, not a production server.",
-        "terminals": "Allow personal shells in a separate, offline terminal worker. Requires container CLI workers.",
+        "terminals": "Lets members open a shell in a separate container with no network. It needs CLI workers in their container.",
         "local_terminals": "Lets the one person of this server open a shell from a browser on the same computer. The shell can read the server’s keys and database. Requires local CLI workers, a loopback address and no public URL.",
         "local_terminal_folders": "Folders a local terminal may start in besides the home folder, as absolute paths separated by commas.",
         "cli_worker_socket": "The socket through which the server reaches the container CLI worker.",
@@ -462,7 +462,24 @@
       },
       "scope": "Applies to this server and all its workspaces. Only the person who runs the server sees these pages.",
       "scopeShort": "Applies to all workspaces on this server.",
-      "explainTitle": "What “Set on the host” and “restart” mean"
+      "explainTitle": "What “fixed where the server is started” and “restart” mean",
+      "facts": {
+        "default": "Default:",
+        "restart": "A change needs a restart",
+        "now": "A change applies at once",
+        "host": "Fixed where the server is started"
+      },
+      "install": {
+        "missingBadge": "Not installed",
+        "stoppedBadge": "Not running",
+        "missing": "This runs in a container of its own that isn’t running on this server yet. Start it once in the folder of taskto.ai on the server, then turn it on here.",
+        "stopped": "This is on, but its container isn’t answering. Start it again in the folder of taskto.ai on the server.",
+        "unsupported": "This server wasn’t installed in a way that can run this. It needs the Docker Compose install.",
+        "agent": "The built-in agent can’t run on this server: Node.js or the agent’s program is missing, or the server runs with too much privilege.",
+        "check": "Check again",
+        "guide": "How to install it",
+        "notFound": "Still not found. The container can take a moment to start."
+      }
     }
   }
 }

@@ -151,6 +151,8 @@ container() {
 	id-taskto)
 		mutated root && user=0
 		env='["TASKTO_CLI_WORKERS=container","TASKTO_DISABLE_PASSWORD_LOGIN=","TASKTO_REMOVALS_LOG_DIR=/removals-log"]'
+		mutated screenmode && env='["TASKTO_CLI_WORKERS=","TASKTO_CLI_WORKER_SOCKET=/run/taskto-cli/worker.sock","TASKTO_REMOVALS_LOG_DIR=/removals-log"]'
+		mutated nosocket && env='["TASKTO_CLI_WORKERS=","TASKTO_REMOVALS_LOG_DIR=/removals-log"]'
 		mutated nomode && env='["TASKTO_CLI_WORKERS=off"]'
 		mutated insecure && env='["TASKTO_CLI_WORKERS=container","TASKTO_INSECURE_COOKIES=true"]'
 		[ ! -e "$d/running-ro" ] || ro=false

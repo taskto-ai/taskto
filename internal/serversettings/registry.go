@@ -59,30 +59,35 @@ var layout = []struct {
 	{GroupEmail, "public_url push_contact smtp_host smtp_port smtp_security smtp_from smtp_username smtp_password smtp_password_file"},
 	{GroupSignIn, "sso_providers disable_password_login workspace_creation account_deletion_days session_lifetime session_idle_timeout access_token_max_days"},
 	{GroupRetention, `kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size storage_quota_workspace
-		storage_quota_user record_max_kib record_page_size space_deletion_days search_vector_cache search_max_documents audit_retention app_deleted_retention`},
+		storage_quota_user record_max_kib record_page_size space_deletion_days search_vector_cache search_max_documents audit_retention
+		audit_log_stdout app_deleted_retention`},
 	{GroupNetwork, `trusted_proxies provider_egress_workspace provider_egress_personal smtp_egress integration_egress
 		managed_oauth_url app_gallery_url app_gallery_key app_gallery_egress`},
-	{GroupAgents, `agent agent_node agent_entry agent_providers cli_workers unsafe_privileged_agents terminals local_terminals local_terminal_folders cli_worker_socket
-		cli_proxy_listen cli_proxy_url cli_files_max_files cli_files_max_bytes cli_files_max_file cli_files_per_person
-		cli_files_seconds browser browser_chromium paired_computers computer_terminals max_concurrent_turns max_open_streams`},
-	{GroupSpeech, "dictation_local dictation_cache speech_local speech_cache addons_dir"},
-	{GroupSetup, "addr data_dir update_status_dir update_request_dir capacity_report_dir restore_drill_dir removals_log_dir insecure_cookies audit_log_stdout config"},
+	{GroupAgents, `agent cli_workers terminals browser paired_computers computer_terminals max_concurrent_turns max_open_streams
+		cli_files_max_files cli_files_max_bytes cli_files_max_file cli_files_per_person cli_files_seconds`},
+	{GroupSpeech, "dictation_local speech_local"},
+	{GroupSetup, `addr data_dir config insecure_cookies unsafe_privileged_agents local_terminals local_terminal_folders agent_node agent_entry
+		agent_providers cli_worker_socket cli_proxy_listen cli_proxy_url browser_chromium dictation_cache speech_cache addons_dir
+		update_status_dir update_request_dir capacity_report_dir restore_drill_dir removals_log_dir`},
 }
 
 var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation disable_password_login kb_max_file_size kb_large_file_size
 	kb_max_repo_size kb_max_unversioned_size storage_quota_workspace storage_quota_user account_deletion_days search_vector_cache
 	audit_retention app_deleted_retention paired_computers dictation_local speech_local session_lifetime session_idle_timeout access_token_max_days max_concurrent_turns max_open_streams search_max_documents
 	browser computer_terminals record_max_kib record_page_size space_deletion_days cli_files_max_files cli_files_max_bytes cli_files_max_file
-	cli_files_per_person cli_files_seconds`)
+	cli_files_per_person cli_files_seconds agent cli_workers terminals audit_log_stdout`)
 
 var standaloneValues = strings.Fields(`audit_retention app_deleted_retention account_deletion_days session_lifetime session_idle_timeout access_token_max_days`)
 
 var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress disable_password_login
-	app_gallery_url app_gallery_key app_gallery_egress paired_computers computer_terminals browser`)
+	app_gallery_url app_gallery_key app_gallery_egress paired_computers computer_terminals browser
+	agent cli_workers terminals audit_log_stdout managed_oauth_url`)
 
 func isBootstrap(flag string) bool {
 	switch flag {
-	case "terminals", "local-terminals", "local-terminal-folders", "addr", "data-dir", "insecure-cookies", "audit-log-stdout", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache", "capacity-report-dir", "restore-drill-dir", "removals-log-dir", "browser-chromium":
+	case "agent", "cli-workers":
+		return false
+	case "local-terminals", "local-terminal-folders", "addr", "data-dir", "insecure-cookies", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache", "capacity-report-dir", "restore-drill-dir", "removals-log-dir", "browser-chromium":
 		return true
 	}
 	for _, prefix := range []string{"agent", "cli-worker", "cli-proxy-"} {

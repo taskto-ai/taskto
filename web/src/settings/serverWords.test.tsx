@@ -204,7 +204,8 @@ test('every value of every closed list has a label in English and Portuguese', (
       if (typeof text !== 'string' || text === '') missing.push(`${tag}: ${path}`)
     }
   }
-  for (const values of Object.values(CHOICES)) for (const v of values) need(`choice.${v}`)
+  for (const [name, values] of Object.entries(CHOICES))
+    for (const v of values) need(name in WORDED ? `worded.${name}.${v}` : `choice.${v}`)
   for (const [name, values] of Object.entries(WORDED)) for (const v of values) need(`worded.${name}.${v}`)
   for (const unit of SIZE_UNIT_NAMES) need(`size.${unit}`)
   for (const word of ['unlimited', 'detected', 'off', 'none', 'noProxies', 'notSet']) need(`words.${word}`)

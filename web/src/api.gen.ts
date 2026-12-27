@@ -3180,6 +3180,7 @@ export type ServersettingsSetting = {
   env?: string
   group: string
   value: string
+  default?: string
   source: string
   host_source?: string
   secret: boolean
@@ -3188,6 +3189,7 @@ export type ServersettingsSetting = {
   pending_restart: boolean
   saved_ignored: boolean
   guarded: boolean
+  install?: string
   models?: LocalmodelInfo[]
 }
 

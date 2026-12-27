@@ -12,12 +12,14 @@ import (
 
 type composeMount struct {
 	source, target string
+	readOnly       bool
 }
 
 func (m *composeMount) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
 		source, target, _ := strings.Cut(n.Value, ":")
-		target, _, _ = strings.Cut(target, ":")
+		target, options, _ := strings.Cut(target, ":")
+		m.readOnly = options == "ro"
 		m.source, m.target = source, target
 		return nil
 	}
@@ -59,7 +61,7 @@ func serverOnlyVolumes(t *testing.T) []string {
 	}
 	var targets []string
 	for _, m := range compose.Services["taskto"].Volumes {
-		if named(m) && !workerShares[m.source] {
+		if named(m) && !workerShares[m.source] && !m.readOnly {
 			targets = append(targets, m.target)
 		}
 	}

@@ -25,7 +25,7 @@ the default.
 | `-addr` | `TASKTO_ADDR` | `addr` | `127.0.0.1:8080` | address to listen on | never |
 | `-data-dir` | `TASKTO_DATA_DIR` | `data_dir` | `data` | where the database and other data live | never |
 | `-insecure-cookies` | `TASKTO_INSECURE_COOKIES` | `insecure_cookies` | `false` | send the session cookie over plain http (local development only) | never |
-| `-audit-log-stdout` | `TASKTO_AUDIT_LOG_STDOUT` | `audit_log_stdout` | `false` | also write every audit event to standard output as one JSON line with the fields of the audit export, for a log shipper ([audit.md](audit.md#forwarding-to-a-siem)) | never |
+| `-audit-log-stdout` | `TASKTO_AUDIT_LOG_STDOUT` | `audit_log_stdout` | `false` | also write every audit event to standard output as one JSON line with the fields of the audit export, for a log shipper ([audit.md](audit.md#forwarding-to-a-siem)) | yes |
 | `-trusted-proxies` | `TASKTO_TRUSTED_PROXIES` | `trusted_proxies` | | reverse proxies whose `X-Forwarded-For` gives the client's address: comma-separated IP addresses or CIDR prefixes ([install.md](install.md#the-clients-address-behind-a-proxy)) | yes |
 | `-sso-providers` | `TASKTO_SSO_PROVIDERS` | `sso_providers` | | the single sign-on providers file, JSON ([sso.md](sso.md)); needs `-public-url`. The screen never sets this path: it saves providers as sealed rows of its own, which a host's file or pin of this setting overrides | not yet |
 | `-public-url` | `TASKTO_PUBLIC_URL` | `public_url` | | the server's external `https` origin, such as `https://taskto.example.com`, which the links in email, single sign-on's redirect URIs and integrations' webhook addresses are built on (the reverse proxy must forward `POST /hooks/*`; a change saved through the server settings route applies after a restart) | yes |
@@ -41,7 +41,7 @@ the default.
 | `-smtp-password-file` | `TASKTO_SMTP_PASSWORD_FILE` | `smtp_password_file` | | the file the SMTP password is read from at startup (an absolute path); when it is set the host pins the password, and without it the password can be saved through the server settings route, sealed, and is never shown | not yet |
 | `-smtp-egress` | `TASKTO_SMTP_EGRESS` | `smtp_egress` | `any` | where the SMTP connection may go, as the provider accounts' policy above | yes |
 | `-integration-egress` | `TASKTO_INTEGRATION_EGRESS` | `integration_egress` | `public` | where calls to integrations' providers (Stripe, Square) may go: `public` (addresses checked on every connection), `any`, or a list as for the provider accounts' policy above ([integrations.md](integrations.md#egress)) | yes |
-| `-managed-oauth-url` | `TASKTO_MANAGED_OAUTH_URL` | `managed_oauth_url` | | the `https` address of a managed Google sign-in broker; empty means off, and members connect Google Drive only through the workspace's own OAuth client ([oauth-broker.md](oauth-broker.md)) | not yet |
+| `-managed-oauth-url` | `TASKTO_MANAGED_OAUTH_URL` | `managed_oauth_url` | | the `https` address of a managed Google sign-in broker; empty means off, and members connect Google Drive only through the workspace's own OAuth client ([oauth-broker.md](oauth-broker.md)) | yes |
 | `-app-gallery-url` | `TASKTO_APP_GALLERY_URL` | `app_gallery_url` | | the `https` address of a signed app gallery's catalog; empty means no gallery; needs `-app-gallery-key` ([gallery.md](gallery.md)) | yes |
 | `-app-gallery-key` | `TASKTO_APP_GALLERY_KEY` | `app_gallery_key` | | the base64 Ed25519 public key the catalog is signed with; two, comma-separated, while the gallery changes its key | yes |
 | `-app-gallery-egress` | `TASKTO_APP_GALLERY_EGRESS` | `app_gallery_egress` | `public` | where the gallery fetch may go, as the integrations' policy above | yes |
@@ -52,12 +52,12 @@ the default.
 | `-capacity-report-dir` | `TASKTO_CAPACITY_REPORT_DIR` | `capacity_report_dir` | | where the host's collector writes the capacity report that Server admin → Capacity reads (read-only; an absolute path; [install.md](install.md#capacity-report)) | never |
 | `-restore-drill-dir` | `TASKTO_RESTORE_DRILL_DIR` | `restore_drill_dir` | | where the host's restore drill writes `drill.json`, whose last result Server admin → Capacity shows (read-only; an absolute path; [install.md](install.md#restore-drill-report)) | never |
 | `-removals-log-dir` | `TASKTO_REMOVALS_LOG_DIR` | `removals_log_dir` | | the directory of the removals log: every member removed and account disabled or deleted, which `taskto restore` replays so they stay out (writable; an absolute path outside the data directory; empty is off, and then a restore needs `-without-removals-log`; [install.md](install.md#the-removals-log)) | never |
-| `-agent` | `TASKTO_AGENT` | `agent` | `false` | run the agent runtime (see below) | never |
+| `-agent` | `TASKTO_AGENT` | `agent` | `false` | run the agent runtime (see below) | yes |
 | `-agent-node` | `TASKTO_AGENT_NODE` | `agent_node` | `node` | Node.js executable for the agent runtime, looked up in `PATH` unless it is a path | never |
 | `-agent-entry` | `TASKTO_AGENT_ENTRY` | `agent_entry` | see below | the agent runtime's entry point | never |
 | `-agent-providers` | `TASKTO_AGENT_PROVIDERS` | `agent_providers` | | the operator's model providers file ([agent-providers.md](agent-providers.md)), offered to everyone before the providers users and workspaces add; without it, only the providers people add and the CLI workers | never |
-| `-cli-workers` | `TASKTO_CLI_WORKERS` | `cli_workers` | `local`, or `off` where the server could act as root | run conversations on the users' own Claude Code, Codex and Grok Build logins, on Antigravity (`container` only), and on OpenCode, which uses its free models or a key the person imports ([cli-workers.md](cli-workers.md#opencode-accounts)): `off`, `container` (a worker of its own, see `-cli-worker-socket`), `local` (one-user instances only) or `local-unsafe` (development) ([cli-workers.md](cli-workers.md)) | never |
-| `-terminals` | `TASKTO_TERMINALS` | `terminals` | `false` | Personal desk shells in a [dedicated worker](cli-workers.md#isolated-terminal-worker). Requires container CLI workers and refuses the unsafe override. | never |
+| `-cli-workers` | `TASKTO_CLI_WORKERS` | `cli_workers` | `local`, or `off` where the server could act as root | run conversations on the users' own Claude Code, Codex and Grok Build logins, on Antigravity (`container` only), and on OpenCode, which uses its free models or a key the person imports ([cli-workers.md](cli-workers.md#opencode-accounts)): `off`, `container` (a worker of its own, see `-cli-worker-socket`), `local` (one-user instances only) or `local-unsafe` (development) ([cli-workers.md](cli-workers.md)) | yes |
+| `-terminals` | `TASKTO_TERMINALS` | `terminals` | `false` | Personal desk shells in a [dedicated worker](cli-workers.md#isolated-terminal-worker). Requires container CLI workers and refuses the unsafe override. | yes |
 | `-local-terminals` | `TASKTO_LOCAL_TERMINALS` | `local_terminals` | `false` | Let the one person of this server open a shell of the server's own account, from a browser on this same machine ([cli-workers.md](cli-workers.md#terminals-in-local-mode)). The server refuses to start unless `-cli-workers local` is set by name, `-addr` is a loopback address, `-public-url` is empty and the unsafe override is off. | never |
 | `-local-terminal-folders` | `TASKTO_LOCAL_TERMINAL_FOLDERS` | `local_terminal_folders` | | Folders such a shell may start in besides the home folder: up to 32 absolute paths, separated by commas (so a path with a comma can't be named), without links in them. | never |
 | `-cli-worker-socket` | `TASKTO_CLI_WORKER_SOCKET` | `cli_worker_socket` | | the CLI worker's socket; needed with `-cli-workers container` | never |
@@ -122,7 +122,9 @@ start-up work (storage counters, search sync, whiteboard recovery) has finished,
 ## The agent runtime
 
 The agent runs in a Node.js sidecar (`agent/`, Node 22.19+) that the server starts,
-restarts when it exits, and stops. It is off by default; the container image (`Dockerfile`, `TASKTO_AGENT=true`) and `make dev-server` turn it on.
+restarts when it exits, and stops. It is off by default, and `make dev-server` turns it on. The container image sets `TASKTO_AGENT_DEFAULT=true`,
+which makes on the default without fixing it: Server admin can turn the agent off, and `-agent` or `TASKTO_AGENT` on the host still wins.
+`TASKTO_AGENT_DEFAULT` has no flag and no config-file key.
 It keeps its state in the data directory: its database in `agent/agent.db`, its socket
 in `agent/run/agent.sock`, in a directory only the server's user may enter, and the
 providers file the server writes for it, `agent/providers.json`, with its API keys in

@@ -64,12 +64,12 @@ export function useValueWords(): (s: ServerSetting) => string | null {
         return f.number(value, { style: 'unit', unit, unitDisplay: 'long' })
       }
     }
+    if (WORDED[s.name]?.includes(s.value)) return t(`settings.server.worded.${s.name}.${s.value}` as Key)
     if (kind === 'choice' && CHOICES[s.name]?.includes(s.value)) return t(`settings.server.choice.${s.value}` as Key)
     if (kind === 'switch' && (s.value === 'true' || s.value === 'false')) {
       const on = s.name === PASSWORD_SWITCH ? s.value === 'false' : s.value === 'true'
       return t(on ? 'settings.server.value.on' : 'settings.server.value.off')
     }
-    if (WORDED[s.name]?.includes(s.value)) return t(`settings.server.worded.${s.name}.${s.value}` as Key)
     if (EGRESS_VALUE_SETTINGS.includes(s.name)) {
       const egress = egressWords(s.value)
       if (egress?.kind === 'any') return t('settings.server.egress.any')
@@ -79,6 +79,15 @@ export function useValueWords(): (s: ServerSetting) => string | null {
     }
     return null
   }
+}
+
+export function DefaultValue({ setting: s }: { setting: ServerSetting }) {
+  const words = useValueWords()
+  const t = useT()
+  if (s.default === undefined) return null
+  const standard = { ...s, value: s.default }
+  if (valueKind(s.name) === 'model') return <>{s.default === 'off' ? t('settings.server.model.off') : s.default}</>
+  return <>{words(standard) ?? s.default}</>
 }
 
 export function Value({ setting: s }: { setting: ServerSetting }) {

@@ -1,26 +1,9 @@
+# Desktop terminals chosen on the host: they are on, and the terminal worker starts with the cli
+# profile. Without this file, start the terminals profile and turn them on in Server admin
+# (docs/cli-workers.md#isolated-terminal-worker).
 services:
   taskto:
     environment:
       TASKTO_TERMINALS: "true"
-    volumes:
-      - terminal-run:/run/taskto-terminal:ro
   terminal-worker:
-    build:
-      context: .
-      dockerfile: deploy/terminal.Dockerfile
-    init: true
-    read_only: true
-    network_mode: none
-    cap_drop: [ALL]
-    cap_add: [SETUID, SETGID, CHOWN, KILL]
-    security_opt: ["no-new-privileges:true"]
-    pids_limit: 512
-    mem_limit: 1g
-    cpus: 2
-    tmpfs:
-      - /terminal-homes:rw,nosuid,nodev,size=512m,mode=0711
-    volumes:
-      - terminal-run:/run/taskto-terminal
-    restart: unless-stopped
-volumes:
-  terminal-run:
+    profiles: [cli]

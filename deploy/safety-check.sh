@@ -296,7 +296,10 @@ if [ "$mode" = static ]; then
 		((.services.taskto.environment // {}) | to_entries[] | select(risky and (smtpfile | not)) | .key),
 		((.services["cli-worker"].environment // {}) | to_entries[] | select(risky) | .key)' <<<"$cfg")
 	[ -z "$bad" ] || fail "a development switch or a secret is in a container's environment: $(tr '\n' ' ' <<<"$bad")"
-	t taskto '.services.taskto.environment.TASKTO_CLI_WORKERS == "container"' || fail "CLI workers aren't in container mode"
+	# Empty leaves the choice to Server admin, which can choose the worker container or off and
+	# nothing else once the worker's socket is named.
+	t taskto '.services.taskto.environment | .TASKTO_CLI_WORKERS == "container" or
+		((.TASKTO_CLI_WORKERS // "") == "" and ((.TASKTO_CLI_WORKER_SOCKET // "") | startswith("/")))' || fail "CLI workers aren't in container mode"
 
 	# The worker can't see the server's data, has no host path and no Docker socket. A volume is
 	# its effective Docker name, which is what the same name in two services shares. No service
@@ -434,7 +437,8 @@ senv_checked=$(grep -vE '^TASKTO_SMTP_PASSWORD_FILE=(/[^[:space:]]*)?$' <<<"$sen
 bad=$(printf '%s\n%s\n' "$senv_checked" "$wenv" | grep -v '^TASKTO_DISABLE_PASSWORD_LOGIN=' | cut -d= -f1 | grep -iE 'INSECURE|UNSAFE|TOKEN|SECRET|PASSWORD|API_KEY' || true)
 [ -z "$bad" ] || fail "a development switch or a secret is in a container's environment: $(tr '\n' ' ' <<<"$bad")"
 # The server's own environment, not the worker's.
-grep -qx 'TASKTO_CLI_WORKERS=container' <<<"$senv" || fail "CLI workers aren't in container mode"
+grep -qx 'TASKTO_CLI_WORKERS=container' <<<"$senv" ||
+	{ ! grep -q '^TASKTO_CLI_WORKERS=.' <<<"$senv" && grep -q '^TASKTO_CLI_WORKER_SOCKET=/' <<<"$senv"; } || fail "CLI workers aren't in container mode"
 
 # The worker can't see the server's data, has no host path and no Docker socket.
 dv=$(jq -r '[.[0].Mounts[]? | select(.Destination == "/data") | .Name][0] // empty' <<<"$si")

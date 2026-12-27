@@ -824,7 +824,8 @@ so the two can't drift: the server runs as 65532; both containers have `cap_drop
 exactly `SETUID`, `SETGID`, `CHOWN` and `KILL`; the worker has no setuid program, doesn't see
 the server's data, has no host path or Docker socket, and is on its own network (the
 firewall's bridge) only; no development switch and no secret is in either environment; and
-the server's own environment has `TASKTO_CLI_WORKERS=container`; and the server's
+the server's own environment has `TASKTO_CLI_WORKERS=container` (or leaves it empty with the worker's
+socket named, when Server admin can choose only the worker container or off); and the server's
 [removals log](../docs/install.md#the-removals-log) is at `/removals-log`, a named volume of its
 own (`taskto_removals-log`, writable, never the data volume) that no other service mounts, except
 the backup job, once, read-only, at the same place.

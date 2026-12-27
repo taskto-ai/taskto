@@ -1,0 +1,165 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ServerSetting } from '../api'
+import { setPreferences } from '../i18n'
+import { fakeFetch } from '../test/fakes'
+import { ServerTab } from './ServerTab'
+
+const route = '/api/workspaces/1/server-settings'
+
+beforeEach(async () => {
+  await setPreferences({ user: null, workspace: null })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const setting = (over: Partial<ServerSetting>): ServerSetting => ({
+  name: 'cli_workers',
+  group: 'agents',
+  value: 'off',
+  default: 'off',
+  source: 'default',
+  secret: false,
+  editable: true,
+  restart_required: true,
+  pending_restart: false,
+  saved_ignored: false,
+  guarded: true,
+  ...over,
+})
+
+const rowOf = (label: string) =>
+  screen.getByText(label, { selector: '.server-setting-label' }).closest('li') as HTMLElement
+const show = async (
+  settings: ServerSetting[],
+  label: string,
+  groups: ('agents' | 'setup' | 'retention')[] = ['agents'],
+) => {
+  const calls = fakeFetch({ [`GET ${route}`]: { body: { settings } } })
+  render(<ServerTab workspace={1} groups={groups} />)
+  await screen.findByText(label, { selector: '.server-setting-label' })
+  return calls
+}
+
+test('a row says the value, the default and when a change takes effect, and keeps the technical names closed', async () => {
+  await show(
+    [
+      setting({ name: 'audit_retention', group: 'retention', value: '30', default: '365', restart_required: false }),
+      setting({ name: 'audit_log_stdout', group: 'retention', value: 'true', default: 'false' }),
+      setting({
+        name: 'app_deleted_retention',
+        group: 'retention',
+        value: '90',
+        default: '90',
+        source: 'host',
+        editable: false,
+      }),
+    ],
+    'Audit log retention',
+    ['retention'],
+  )
+  const live = rowOf('Audit log retention')
+  expect(live.querySelector('.server-setting-value')?.textContent).toBe('30 days')
+  expect(live.textContent).toContain('Default: 365 days')
+  expect(live.textContent).toContain('A change applies at once')
+  const waits = rowOf('Audit events on standard output')
+  expect(waits.querySelector('.server-setting-value')?.textContent).toBe('On')
+  expect(waits.textContent).toContain('Default: Off')
+  expect(waits.textContent).toContain('A change needs a restart')
+  const fixed = rowOf('Deleted app records retention')
+  expect(fixed.textContent).toContain('Fixed where the server is started')
+  expect(fixed.textContent).not.toContain('A change')
+  expect(live.querySelector('details')?.open).toBe(false)
+  expect(within(live).getByText('Technical details').tagName).toBe('SUMMARY')
+})
+
+test('a worker that is not installed shows its commands and no Edit button, and Check again unlocks the switch', async () => {
+  let install = 'missing'
+  fakeFetch({ [`GET ${route}`]: () => ({ body: { settings: [setting({ install })] } }) })
+  render(<ServerTab workspace={1} groups={['agents']} />)
+  await screen.findByText('Not installed')
+  const row = rowOf('CLI workers')
+  expect(within(row).getByText('docker compose --profile cli up -d')).toBeTruthy()
+  expect(within(row).getByText('sudo deploy/worker-firewall.sh add')).toBeTruthy()
+  expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
+  fireEvent.click(within(row).getByRole('button', { name: 'Check again' }))
+  expect(await within(row).findByText(/Still not found/)).toBeTruthy()
+  install = 'ready'
+  fireEvent.click(within(row).getByRole('button', { name: 'Check again' }))
+  await waitFor(() => expect(screen.queryByText('Not installed')).toBeNull())
+  fireEvent.click(within(row).getByRole('button', { name: 'Edit CLI workers' }))
+  const options = [...within(row).getByRole('combobox').querySelectorAll('option')]
+  expect(options.map((o) => [o.value, o.disabled])).toEqual([
+    ['off', false],
+    ['container', false],
+  ])
+})
+
+test('a worker that stopped says so, and the switch can still be turned off', async () => {
+  await show(
+    [setting({ name: 'terminals', value: 'true', default: 'false', source: 'screen', install: 'missing' })],
+    'Desktop terminals',
+  )
+  const row = rowOf('Desktop terminals')
+  expect(within(row).getByText('Not running')).toBeTruthy()
+  expect(within(row).getByText('docker compose --profile terminals up -d --build terminal-worker')).toBeTruthy()
+  expect(within(row).getByRole('button', { name: 'Edit Desktop terminals' })).toBeTruthy()
+})
+
+test('an install that can’t run a feature says why and gives no command', async () => {
+  await show(
+    [
+      setting({ install: 'unsupported' }),
+      setting({ name: 'agent', value: 'false', default: 'false', install: 'unsupported' }),
+    ],
+    'CLI workers',
+  )
+  expect(rowOf('CLI workers').textContent).toContain('It needs the Docker Compose install')
+  expect(rowOf('Built-in agent').textContent).toContain('Node.js or the agent’s program is missing')
+  expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Edit / })).toBeNull()
+})
+
+test('a mode the host chose stays in the list, and the container can’t be picked before it is installed', async () => {
+  await show([setting({ value: 'local', default: 'local', install: 'unsupported' })], 'CLI workers')
+  const row = rowOf('CLI workers')
+  expect(row.textContent).not.toContain('It needs the Docker Compose install')
+  fireEvent.click(within(row).getByRole('button', { name: 'Edit CLI workers' }))
+  const options = [...within(row).getByRole('combobox').querySelectorAll('option')]
+  expect(options.map((o) => [o.value, o.textContent, o.disabled])).toEqual([
+    ['off', 'Off', false],
+    ['container', 'In a worker container of its own', true],
+    ['local', 'On this server, for one person', false],
+  ])
+})
+
+test('the Installation page is a short read-only list, with the explanation under Technical details', async () => {
+  await show(
+    [
+      setting({
+        name: 'data_dir',
+        group: 'setup',
+        value: '/data',
+        default: './data',
+        source: 'host',
+        editable: false,
+        guarded: false,
+      }),
+    ],
+    'Data directory',
+    ['setup'],
+  )
+  const row = rowOf('Data directory')
+  expect(row.textContent).toContain('Default: ./data')
+  expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
+  expect(
+    within(row)
+      .getByText(/The folder holding the server database/)
+      .closest('details'),
+  ).not.toBeNull()
+  expect(row.querySelector('.server-setting-meta')?.textContent).not.toContain('restart')
+})

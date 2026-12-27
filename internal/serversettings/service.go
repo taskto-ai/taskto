@@ -28,19 +28,22 @@ const (
 )
 
 type Setting struct {
-	Name            string `json:"name"`
-	Flag            string `json:"flag,omitempty"`
-	Env             string `json:"env,omitempty"`
-	Group           Group  `json:"group"`
-	Value           string `json:"value"`
-	Source          string `json:"source"`
-	HostSource      string `json:"host_source,omitempty"`
-	Secret          bool   `json:"secret"`
-	Editable        bool   `json:"editable"`
-	RestartRequired bool   `json:"restart_required"`
-	PendingRestart  bool   `json:"pending_restart"`
-	SavedIgnored    bool   `json:"saved_ignored"`
-	Guarded         bool   `json:"guarded"`
+	Name            string  `json:"name"`
+	Flag            string  `json:"flag,omitempty"`
+	Env             string  `json:"env,omitempty"`
+	Group           Group   `json:"group"`
+	Value           string  `json:"value"`
+	Default         *string `json:"default,omitempty"`
+	Source          string  `json:"source"`
+	HostSource      string  `json:"host_source,omitempty"`
+	Secret          bool    `json:"secret"`
+	Editable        bool    `json:"editable"`
+	RestartRequired bool    `json:"restart_required"`
+	PendingRestart  bool    `json:"pending_restart"`
+	SavedIgnored    bool    `json:"saved_ignored"`
+	Guarded         bool    `json:"guarded"`
+
+	Install Install `json:"install,omitempty"`
 
 	Models []localmodel.Info `json:"models,omitempty"`
 }
@@ -54,6 +57,7 @@ type Options struct {
 	Descriptors []Descriptor
 	Now         func() time.Time
 	Probe       func(ctx context.Context, opts gallery.Options) (gallery.Verified, error)
+	Installs    Installs
 }
 
 type Service struct {
@@ -64,6 +68,7 @@ type Service struct {
 	now   func() time.Time
 	probe func(ctx context.Context, opts gallery.Options) (gallery.Verified, error)
 
+	installs Installs
 	accounts *auth.Service
 	apply    chan struct{}
 	subs     []func(config.Config, map[string]bool)
@@ -101,7 +106,7 @@ func New(db *sql.DB, key *serverkey.Key, host config.Config, opts Options) (*Ser
 		opts.Probe = gallery.Probe
 	}
 	host = host.Clone()
-	return &Service{instance: rand.Text(), apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now, probe: opts.Probe,
+	return &Service{instance: rand.Text(), apply: make(chan struct{}, 1), db: db, key: key, host: host, descs: opts.Descriptors, now: opts.Now, probe: opts.Probe, installs: opts.Installs,
 		running: host.Clone(), runningSecrets: map[string][]byte{}, sso: auth.NewSSOStore(db, key)}, nil
 }
 
@@ -247,7 +252,7 @@ func (s *Service) build(rows map[string]row) state {
 				continue
 			}
 			st.secrets[d.Name] = Secret(plain)
-		} else if r.value == nil || st.cfg.Set(d.Flag, *r.value) != nil {
+		} else if r.value == nil || !s.usableOnScreen(d.Name, *r.value) || st.cfg.Set(d.Flag, *r.value) != nil {
 			st.ignored[d.Name] = true
 			continue
 		}
@@ -364,6 +369,7 @@ func (s *Service) render(rows map[string]row, st state) List {
 	running, runningSecrets, selectors := s.running, s.runningSecrets, s.selectors
 	s.mu.RUnlock()
 
+	defaults := s.host.Defaults()
 	out := List{Settings: make([]Setting, 0, len(s.descs))}
 	for _, d := range s.descs {
 		pin := s.pinnedBy(d)
@@ -383,6 +389,7 @@ func (s *Service) render(rows map[string]row, st state) List {
 		if d.Secret {
 			item.PendingRestart = d.RestartRequired && !bytes.Equal(applied[d.Name], runningSecrets[d.Name])
 		} else {
+			item.Default = defaultOf(d, defaults)
 			item.PendingRestart = d.RestartRequired && effective(d, running) != item.Value
 		}
 		if sel, ok := selectors[d.Name]; ok {
@@ -391,6 +398,17 @@ func (s *Service) render(rows map[string]row, st state) List {
 		out.Settings = append(out.Settings, item)
 	}
 	return out
+}
+
+func defaultOf(d Descriptor, defaults config.Config) *string {
+	if d.Name == "cli_workers" && defaults.CLIWorkers == "" {
+		return nil
+	}
+	if d.Name == "data_dir" {
+		defaults.DataDir = config.Default().DataDir
+	}
+	value := effective(d, defaults)
+	return &value
 }
 
 func (s *Service) shown(d Descriptor, st state) string {

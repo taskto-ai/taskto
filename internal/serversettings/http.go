@@ -58,6 +58,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		apierr.Internal(w)
 		return
 	}
+	s.addInstalls(r.Context(), list)
 	sendList(w, list)
 }
 
@@ -71,6 +72,7 @@ func (s *Service) writeList(w http.ResponseWriter, r *http.Request, list List) {
 	if list.Restart, err = s.restartStatus(r.Context(), list); err != nil {
 		slog.ErrorContext(r.Context(), "server settings: reading what waits for a restart", "err", err)
 	}
+	s.addInstalls(r.Context(), list)
 	sendList(w, list)
 }
 
@@ -245,7 +247,7 @@ func (s *Service) handleChange(w http.ResponseWriter, r *http.Request) {
 			<-s.apply
 		}
 	}()
-	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r, Receipts: req.receipts}
+	proof := Proof{Confirm: req.confirm, ConfirmAddress: req.confirmAddress, Request: r, Receipts: req.receipts, Installs: s.changedInstalls(r.Context(), req.changes)}
 	for {
 		var list List
 		var finish func()

@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/serverkey"
@@ -110,7 +111,7 @@ func (r *restarter) Check(ctx context.Context) error {
 	if err := removalsLogOutside(next); err != nil {
 		return refusedByHost(err)
 	}
-	settings, err := serversettings.New(r.db, r.key, next, serversettings.Options{})
+	settings, err := serversettings.New(r.db, r.key, next, serversettings.Options{Installs: installsOf(ctx, next, cliworker.TerminalSocket)})
 	if err != nil {
 		return err
 	}

@@ -66,7 +66,11 @@ func (g *fakeGitHub) health(w http.ResponseWriter, file string) {
 		http.Error(w, `{"status":"unavailable"}`, http.StatusServiceUnavailable)
 		return
 	}
-	fmt.Fprintf(w, `{"status":"ok","version":%q,"database":"ok","agent":"ready"}`, strings.TrimSpace(string(b)))
+	version, agent := strings.TrimSpace(string(b)), "ready"
+	if state, serr := os.ReadFile(filepath.Join(g.fakeDir, "agent-"+version)); serr == nil {
+		agent = strings.TrimSpace(string(state))
+	}
+	fmt.Fprintf(w, `{"status":"ok","version":%q,"database":"ok","agent":%q}`, version, agent)
 }
 
 func (g *fakeGitHub) locked(f func()) {
