@@ -471,6 +471,8 @@ beside a service, a protected install or a node that [refuses work](#administrat
   pseudo-console on Windows) and throws away what it prints. Codex needs none.
 - **One change runs at a time.** A sign-in waits up to 10 minutes and ends when the person cancels or the app
   quits. One that was declined leaves the entry, with a **Sign in** button.
+- **What an agent may do is what the approval page offers**, a [restricted assistant](mcp.md#restricted-assistants): it can
+  read documents, but not write them or use boards and apps, which only a general access token allows.
 - **Removing ends nothing on the server**: the panel says to revoke the approval in Settings → Access tokens.
 
 Claude Code has no machine-readable `mcp get`, so its text is read strictly: an answer without the fields the app knows

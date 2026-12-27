@@ -156,7 +156,7 @@
     },
     "agents": {
       "title": "Use taskto.ai from your own agents",
-      "intro": "Add taskto.ai to the Claude Code and Codex installed here, so they can read and write your documents and boards when you use them yourself. This works without pairing this computer.",
+      "intro": "Add taskto.ai to the Claude Code and Codex installed here, so they can read your documents, and do what else you allow when you approve them, when you use them yourself. This works without pairing this computer.",
       "connect": "Connect",
       "replace": "Replace",
       "signIn": "Sign in",

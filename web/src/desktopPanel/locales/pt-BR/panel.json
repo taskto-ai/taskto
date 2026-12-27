@@ -159,7 +159,7 @@
     },
     "agents": {
       "title": "Usar o taskto.ai nos seus próprios agentes",
-      "intro": "Adicione o taskto.ai ao Claude Code e ao Codex instalados aqui, para que leiam e escrevam seus documentos e quadros quando você mesmo os usa. Funciona sem parear este computador.",
+      "intro": "Adicione o taskto.ai ao Claude Code e ao Codex instalados aqui, para que leiam seus documentos, e façam o que mais você permitir ao aprovar, quando você mesmo os usa. Funciona sem parear este computador.",
       "connect": "Conectar",
       "replace": "Substituir",
       "signIn": "Entrar",
