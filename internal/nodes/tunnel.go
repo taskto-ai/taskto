@@ -573,6 +573,17 @@ func (s *Service) reserve(ctx context.Context, peer nodePeer) (*Reservation, str
 	return s.reg.reserveAt(peer.node, peer.user, peer.identity, peer.epochs, replace)
 }
 
+func tunnelClient(ctx context.Context, conn net.Conn) (*http.ClientConn, error) {
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	transport := &http.Transport{
+		Protocols:   protocols,
+		HTTP2:       &http.HTTP2Config{SendPingTimeout: tunnelPingAfter, PingTimeout: tunnelPingWait},
+		DialContext: func(context.Context, string, string) (net.Conn, error) { return newWindowConn(conn), nil },
+	}
+	return transport.NewClientConn(ctx, "http", "node:80")
+}
+
 func (s *Service) serve(base context.Context, e *Reservation) {
 	defer s.work.Done()
 	defer func() { _ = e.Release() }()
@@ -594,14 +605,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 		case <-ctx.Done():
 		}
 	}()
-	protocols := new(http.Protocols)
-	protocols.SetUnencryptedHTTP2(true)
-	transport := &http.Transport{
-		Protocols:   protocols,
-		HTTP2:       &http.HTTP2Config{SendPingTimeout: tunnelPingAfter, PingTimeout: tunnelPingWait},
-		DialContext: func(context.Context, string, string) (net.Conn, error) { return conn, nil },
-	}
-	cc, err := transport.NewClientConn(ctx, "http", "node:80")
+	cc, err := tunnelClient(ctx, conn)
 	if err != nil {
 		return
 	}

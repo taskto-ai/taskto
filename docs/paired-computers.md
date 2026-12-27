@@ -2666,6 +2666,20 @@ progress (the refresh's check and a delivery's start are one step, so they never
 which of them owns it), and once the tunnel begins to close, whoever closes it, no delivery or
 refresh sets a deadline again, so a close is never held behind a write that began after it.
 
+**The server keeps the gate's queue from overflowing.** A computer can answer faster than its uplink
+carries, so the server lets it have at most 192 KiB of reply bytes on the way at once, for the whole
+tunnel (`tunnelWindow` in `internal/nodes/tunnel_window.go`, three quarters of `linkInboxLimit`). The
+last quarter is for what HTTP/2 doesn't count: frame headers, the headers of 64 replies and the
+updates of an upload (`TestTheTunnelWindowLeavesRoomInTheQueue`,
+`TestRepliesFasterThanTheUplinkKeepTheTunnel`). Nothing changes on the computer, so an older one is
+protected too. The room is given back when the bytes **arrive** at the server, not when a reader takes
+them, which is what Go's own connection window does: there, a few replies that nobody reads, such as a
+stalled download through the home connection, would hold the whole window and stop every turn on that
+computer (`TestRepliesNobodyReadsLeaveTheTunnelToTheOthers`). `windowConn` does it under Go's client:
+it leaves out the client's window updates for the connection and writes its own. How much one unread
+reply may hold in the server's memory is still the client's limit per stream, 4 MiB. The price is
+speed on a long and fast link: at most 192 KiB per round trip, about 1.9 MiB/s at 100 ms.
+
 The node's tunnel state is `NodeLink` (`State() (up bool, seq uint64)`, `Changed()`, `Done()`):
 up exactly while a tunnel is open on the link, `seq` growing by one at each transition (a late
 reader sees how many it missed), `Changed()` a channel closed at the next transition (take it
