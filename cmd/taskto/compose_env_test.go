@@ -50,6 +50,7 @@ func TestTheRenderedComposeEnvironmentsLoadAndResolveInEveryMode(t *testing.T) {
 	}{
 		"the default install":                                {nil, "local", want{mode: "off", listen: socket, url: "http://127.0.0.1:8081"}, ""},
 		"the default install where the server could be root": {nil, "off", want{mode: "off", listen: socket, url: "http://127.0.0.1:8081"}, ""},
+		"the CLI workers left to Server admin":               {map[string]string{"TASKTO_CLI_WORKERS": ""}, "local-unsafe", want{mode: "off", listen: socket, url: "http://127.0.0.1:8081"}, ""},
 		"the CLI profile":                                    {map[string]string{"TASKTO_CLI_WORKERS": "container"}, "off", want{mode: "container", listen: socket, url: "http://127.0.0.1:8081"}, ""},
 		"the CLI profile with the browser":                   {map[string]string{"TASKTO_CLI_WORKERS": "container", "TASKTO_BROWSER": "true"}, "off", want{mode: "container", listen: socket, url: "http://127.0.0.1:8081", browser: true}, ""},
 		"the CLI profile with the browser and computers":     {map[string]string{"TASKTO_CLI_WORKERS": "container", "TASKTO_BROWSER": "true", "TASKTO_PAIRED_COMPUTERS": "true"}, "off", want{mode: "container", listen: socket, url: "http://127.0.0.1:8081", browser: true}, ""},

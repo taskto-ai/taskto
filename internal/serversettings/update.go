@@ -65,6 +65,13 @@ const (
 	ReasonNeedsComputers  Reason = "needs_computers"
 	ReasonTerminalsOn     Reason = "terminals_on"
 	ReasonNeedsCLIWorkers Reason = "needs_cli_workers"
+
+	ReasonNeedsContainer   Reason = "needs_container"
+	ReasonDeskTerminalsOn  Reason = "desk_terminals_on"
+	ReasonBrowserOn        Reason = "browser_on"
+	ReasonNotInstalled     Reason = "not_installed"
+	ReasonProxyBlocked     Reason = "proxy_blocked"
+	ReasonAgentUnavailable Reason = "agent_unavailable"
 )
 
 type Error struct {
@@ -144,10 +151,11 @@ type plan struct {
 	cuts   []cut
 }
 
-func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proven bool) (plan, error) {
+func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof) (plan, error) {
 	if err := s.requireOperator(ctx, tx, actor); err != nil {
 		return plan{}, err
 	}
+	proven := proof != nil
 	p := plan{}
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&p.setup); err != nil {
 		return plan{}, err
@@ -203,7 +211,7 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 		}
 		p.writes = append(p.writes, w)
 	}
-	if err := s.checkNeeds(p.next, p.writes); err != nil {
+	if err := s.checkNeeds(p.next, p.writes, proof.installs()); err != nil {
 		return plan{}, err
 	}
 	p.after = s.build(p.next)
@@ -220,7 +228,7 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 }
 
 func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes []Change, proof *Proof, receipts []Receipt) (List, func(), error) {
-	p, err := s.plan(ctx, tx, actor, changes, proof != nil)
+	p, err := s.plan(ctx, tx, actor, changes, proof)
 	if err != nil {
 		return List{}, nil, err
 	}
@@ -421,7 +429,7 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 		return d, &Error{Setting: c.Name, Kind: KindUnknown}
 	case seen[c.Name]:
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonDuplicate}
-	case !s.editable(d):
+	case !s.changeable(d):
 		return d, &Error{Setting: c.Name, Kind: KindNotEditable}
 	case s.pinnedBy(d) != "":
 		return d, &Error{Setting: c.Name, Kind: KindPinned}
@@ -449,6 +457,9 @@ func (s *Service) checkChange(c Change, byName map[string]Descriptor, seen map[s
 	}
 	probe := s.host.Clone()
 	if err := probe.Set(d.Flag, v); err != nil {
+		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
+	}
+	if !s.usableOnScreen(d.Name, v) && d.Name != "agent" && d.Name != "terminals" {
 		return d, &Error{Setting: c.Name, Kind: KindInvalid, Reason: ReasonRejected}
 	}
 	if d.Flag == "public-url" {

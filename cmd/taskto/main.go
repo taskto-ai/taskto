@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -284,30 +285,33 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	for _, name := range applied {
 		slog.Info("applied migration", "name", name)
 	}
-	stopMirror, err := startAuditMirror(ctx, cfg, sqlDB, os.Stdout)
-	if err != nil {
-		return err
-	}
-	defer stopMirror()
-
 	key, err := serverkey.Load(cfg.DataDir)
 	if err != nil {
 		return err
 	}
-	settings, err := serversettings.New(sqlDB, key, cfg, serversettings.Options{})
+	var workersOn atomic.Bool
+	settings, err := serversettings.New(sqlDB, key, cfg, serversettings.Options{Installs: installsOf(ctx, cfg, cliworker.TerminalSocket, workersOn.Load)})
 	if err != nil {
 		return err
 	}
 	if again != nil {
-		again.bind(cfg, sqlDB, key)
+		again.bind(cfg, sqlDB, key, workersOn.Load)
 		settings.EnableRestart(again)
 	}
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	workersOn.Store(cfg.CLIWorkers != "off")
+	stopMirror, err := startAuditMirror(ctx, cfg, sqlDB, os.Stdout)
+	if err != nil {
+		return err
+	}
+	defer stopMirror()
 	if err := refuseSavedPublicURL(ctx, cfg, settings); err != nil {
 		return err
 	}
+	var agentOffNext atomic.Bool
+	settings.Subscribe(func(next config.Config) { agentOffNext.Store(!next.Agent) })
 	if err := startRemovals(ctx, cfg, sqlDB, recorder, settings.GraceReader()); err != nil {
 		return err
 	}
@@ -753,6 +757,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		Auth:              authOpts,
 		DataDir:           cfg.DataDir,
 		AgentState:        agent.state,
+		AgentOffNext:      agentOffNext.Load,
 		Ready:             ready,
 		Providers:         providerSvc,
 		Search:            index,

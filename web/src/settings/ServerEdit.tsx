@@ -26,8 +26,9 @@ import { useReauth } from './ComputersTab'
 import { ProxyResult, unusableChain, useProxyCheck } from './ProxyPreview'
 import { Alert } from './parts'
 import { ImpactBody, labelOf, needsAsk, shortens } from './ServerImpact'
+import { notInstalled } from './ServerInstall'
 import { choicesOf, firstSave, infoOf, ModelNote, ModelRows, useOptionLabel } from './ServerModels'
-import { useSizeText } from './ServerValue'
+import { useSizeText, useValueWords } from './ServerValue'
 import { useServerHelp } from './serverHelp'
 import {
   CHANGED_CODE,
@@ -89,6 +90,7 @@ const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
 const changedIn = (m: ServerSetting, draft: string, opened: string) =>
   m.secret ? draft !== '' : (draft !== opened && draft.trim() !== opened) || firstSave(m, draft)
 const clearable = (m: ServerSetting) => (m.secret ? m.value === 'set' : m.source === 'screen') || m.saved_ignored
+const choiceValues = (m: ServerSetting) => [...new Set([...(CHOICES[m.name] ?? []), m.value])]
 const nameOf = (t: ReturnType<typeof useT>, m: ServerSetting) => labelOf(t, m.name)
 
 function Control({
@@ -107,6 +109,7 @@ function Control({
   const t = useT()
   const sizeText = useSizeText()
   const optionLabel = useOptionLabel()
+  const words = useValueWords()
   const kind = valueKind(m.name)
   const label = nameOf(t, m)
   const help = useServerHelp()(m.name)
@@ -169,9 +172,9 @@ function Control({
     <Field label={label} hint={hint || undefined} error={error}>
       {kind === 'choice' ? (
         <Select value={draft} disabled={frozen} onChange={(e) => onChange(e.target.value)}>
-          {(CHOICES[m.name] ?? []).map((v) => (
-            <option key={v} value={v}>
-              {t(`settings.server.choice.${v}` as Key)}
+          {choiceValues(m).map((v) => (
+            <option key={v} value={v} disabled={v === 'container' && notInstalled(m) && v !== m.value}>
+              {words({ ...m, value: v }) ?? v}
             </option>
           ))}
         </Select>

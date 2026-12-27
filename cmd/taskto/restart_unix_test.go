@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -23,6 +24,10 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/serversettings"
 )
 
 type lockedLog struct {
@@ -85,6 +90,8 @@ func TestARestartAskedOnTheScreenStartsTheSameProcessAgainWithTheSavedSettings(t
 	cmd := exec.Command(taskToBinary(t), "-config", file)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TASKTO_PUSH_CONTACT=mailto:kept@example.org"}
 	cmd.Stderr = logs
+	mirrored := &lockedLog{}
+	cmd.Stdout = mirrored
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -127,8 +134,8 @@ func TestARestartAskedOnTheScreenStartsTheSameProcessAgainWithTheSavedSettings(t
 		"name": "Owner", "email": "owner@example.com", "password": "correct horse battery staple", "workspace_name": "Home"}, nil)
 	const settings = "/api/workspaces/1/server-settings"
 	var before settingsReply
-	must(http.StatusOK, http.MethodPatch, settings, map[string]any{"changes": []any{map[string]any{"name": "record_page_size", "value": "50"}}}, &before)
-	if fmt.Sprint(before.Restart.Pending) != "[record_page_size]" {
+	must(http.StatusOK, http.MethodPatch, settings, map[string]any{"changes": []any{map[string]any{"name": "record_page_size", "value": "50"}, map[string]any{"name": "audit_log_stdout", "value": "true"}}, "password": "correct horse battery staple"}, &before)
+	if fmt.Sprint(before.Restart.Pending) != "[audit_log_stdout record_page_size]" {
 		t.Fatalf("waiting for the restart: %v", before.Restart.Pending)
 	}
 	ask := map[string]any{"instance": before.Restart.Instance}
@@ -175,6 +182,11 @@ func TestARestartAskedOnTheScreenStartsTheSameProcessAgainWithTheSavedSettings(t
 			t.Errorf("%s is %q after the restart", s.Name, s.Value)
 		}
 	}
+	if mirrored.String() != "" {
+		t.Errorf("events were written before the switch was on: %q", mirrored)
+	}
+	must(http.StatusOK, http.MethodPatch, settings, map[string]any{"changes": []any{map[string]any{"name": "record_page_size", "value": "60"}}}, nil)
+	waitUntil(t, "the audit event on standard output", func() bool { return strings.Contains(mirrored.String(), `"msg":"audit"`) })
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -226,5 +238,51 @@ func TestARestartChecksTheProvidersFileAsAStartDoes(t *testing.T) {
 		if err := agentFiles(cfg); (err == nil) != ok {
 			t.Errorf("%s: %v", text, err)
 		}
+	}
+}
+
+func TestARestartIsRefusedWhenTheWorkersProxyLostItsAddressSinceTheSave(t *testing.T) {
+	dir := t.TempDir()
+	sqlDB, err := db.Open(t.Context(), filepath.Join(dir, db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if _, err := dbtest.Migrate(t.Context(), sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	key, err := serverkey.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('cli_workers', 'container', '2026-12-05T10:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	proxy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = proxy.Close() })
+	environ := []string{"TASKTO_ADDR=127.0.0.1:1", "TASKTO_DATA_DIR=" + dir, "TASKTO_CLI_WORKER_SOCKET=" + filepath.Join(dir, "w.sock"),
+		"TASKTO_CLI_PROXY_LISTEN=" + proxy.Addr().String(), "TASKTO_CLI_PROXY_URL=http://taskto:8081"}
+	r := newRestarter([]string{"taskto"}, environ, func() {})
+	host, err := config.Load(nil, r.getenv, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := false
+	r.bind(host, sqlDB, key, func() bool { return on })
+	var refused *serversettings.RestartRefusal
+	if err := r.Check(t.Context()); !errors.As(err, &refused) || refused.Reason != serversettings.RestartHostConfig || !strings.Contains(err.Error(), "-cli-proxy-listen") {
+		t.Fatalf("another program has the proxy's address: %v", err)
+	}
+	on = true
+	if err := r.Check(t.Context()); err != nil {
+		t.Fatalf("the running server's own proxy has it: %v", err)
+	}
+	on = false
+	_ = proxy.Close()
+	if err := r.Check(t.Context()); err != nil {
+		t.Fatalf("the address is free again: %v", err)
 	}
 }

@@ -1894,6 +1894,8 @@ export type ServerSetting = {
   pending_restart: boolean
   saved_ignored: boolean
   guarded: boolean
+  default?: string
+  install?: string
   models?: LocalmodelInfo[]
 }
 export type ServerSettings = Gen.ServerSettings

@@ -69,7 +69,8 @@ What the image does:
 - keeps everything in the `/data` volume (`taskto_data`): the database, the agent's
   database, `server.key` (which encrypts the provider API keys stored in the database), and
   the spaces' files under `workspaces/`;
-- runs the agent runtime (`TASKTO_AGENT=true`); without a providers file or a provider
+- runs the agent runtime unless it is turned off (`TASKTO_AGENT_DEFAULT=true`, a default that Server admin
+  or `TASKTO_AGENT` can change); without a providers file or a provider
   account it has no model yet (see [Models](#models));
 - is based on a distroless Node.js image: no shell or package manager inside.
 
@@ -900,13 +901,13 @@ workspace setup made) sees the page and its entry in the navigation, and can rea
 login and never an access token, and nothing about it is per workspace:
 [`GET /api/workspaces/{workspace}/server-settings`](api.md#get-apiworkspacesworkspaceserver-settings)
 lists every setting with its value, where the value comes from and whether the screen could change
-it, and the page shows each one so. The settings are in five groups: email and address, sign-in,
-limits and retention, network, and host. A setting that has no fixed value shows a word in place
+it, and the page shows each one so, with its default and whether a change needs a restart. The settings are in seven groups: address and email,
+accounts and sign-in, storage and retention, network access, agents and tools, voice, and the read-only Installation. A setting that has no fixed value shows a word in place
 of one: *Unlimited* for the two storage quotas, *Detected automatically* for what the server looks up
 when it starts (the agent runtime's entry point, Chromium, the CLI proxy's address and URL),
 *Off* where blank means the feature is off, *None* and *Not set* otherwise. Sizes are written in
 one binary unit (*2 GiB*, *50 MiB*) and where connections may go in words (*Public internet
-only*, *Anywhere, including your private network*); a row's Details give the saved value. The configuration reference's table
+only*, *Anywhere, including your private network*); a row's Technical details give the saved value. The configuration reference's table
 says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`.
 
 **Editing.** Edit opens the setting's own control; Save sends that one change (a batch for the pairs
@@ -947,7 +948,7 @@ three at once on the server).
 `disable_password_login` is guarded too and has a control of its own on the screen, **Sign in with a password**, which is on unless passwords are disabled. Turning the switch off, which disables password sign-in, first reads how many members have a password and no provider linked, shows that number in a confirmation, reads the number again once it is accepted and asks again, with the new number, when it moved, and only then sends the change with the operator's password; a save whose answer is lost (the connection drops or the server fails) reads the settings again and shows the new value when it was stored; turning the switch back on asks only for the password. It turns on only for an operator who signed in with a provider that will start again in this session: otherwise the screen says to sign in with one of the providers first and offers a button for each one in use, which brings the operator back to this screen. An operator whose account has no password leaves the password empty and confirms with a sign-in through a provider made in the last five minutes, with the same buttons. The switch is the host's, and read-only on the screen, when the host sets it or names the providers ([docs/sso.md](sso.md#turning-passwords-off-from-the-screen)).
 
 **The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
-screen shows it as set on the host, with which of the three set it, and can't change it. A value
+screen says it is fixed where the server is started, names which of the three set it under Technical details, and can't change it. A value
 saved on the screen applies only while nothing pins its setting, so an existing install behaves
 exactly as before, and an operator can lock a setting from the host. If the host pins a setting
 after a value was saved, the saved value stays in the database and does nothing.
@@ -1012,8 +1013,8 @@ secret that was saved, replaced or cleared since the start in the same way, and 
 [restart the server](#restarting-the-server). The SMTP password is the exception: it is used as soon as it is saved and never waits for a restart.
 
 **Never changed from the screen**, whatever a later release does: `addr`, `data_dir`,
-`insecure_cookies`, the agent runtime's, CLI workers' and CLI proxy's settings, `browser_chromium`, the
-terminals on the server itself, `unsafe_privileged_agents`, the updater's two directories, the local models' caches, `addons_dir`
+`insecure_cookies`, the paths of the agent runtime (`agent_node`, `agent_entry`, `agent_providers`), the CLI
+worker's socket and the CLI proxy's settings, `browser_chromium`, `local_terminals` and its folders, `unsafe_privileged_agents`, the updater's two directories, the local models' caches, `addons_dir`
 and `config`. The screen can't change how the process starts, and nothing read before the database
 opens can come from it.
 
@@ -1073,10 +1074,19 @@ checked. A gallery that the host sets with a flag, a variable or the config file
 and a saved change the host's pins no longer allow at a start is dropped without effect. To turn the gallery
 off, clear the address, the keys and the policy together.
 
-**Three switches ask for the password too**, since they widen what people and agents reach: `paired_computers`,
-`computer_terminals` and `browser`. They apply after a restart. A combination that would do nothing is
+**More switches ask for the password too**, since they widen what people, agents or programs reach: `paired_computers`,
+`computer_terminals`, `browser`, `agent`, `cli_workers`, `terminals`, `audit_log_stdout` and the text of `managed_oauth_url`.
+They apply after a restart. A combination that would do nothing is
 refused with the reason: terminals on computers need paired computers, paired computers can't be turned
-off while those terminals are on, and the browser needs CLI workers, which only the host turns on.
+off while those terminals are on, the browser and the desktop terminals need the CLI workers, and the CLI workers can't be
+turned off while either is on.
+
+**What isn't installed can't be turned on.** `cli_workers` and `terminals` each need a container that only a
+person on the host starts. The server asks that container each time the page is read and again when the switch
+is saved. Until it answers, the page says *Not installed*, shows the command to copy, and has no Edit button.
+The screen can choose the worker container or off, never the `local` modes: where the host names no worker
+socket, `cli_workers` is only shown. A saved value the screen wouldn't accept is ignored at the start. The agent can be turned on only where its program is found and the server isn't privileged
+([agent-safety.md](agent-safety.md)).
 
 **Single sign-on providers can be saved by the operator too**, on the screen's **Sign-in providers** list or through the API, as sealed rows of their own, by the same guarded
 gate ([sso.md](sso.md#providers-saved-by-the-operator)). A host that names a providers file (`sso_providers`, even
@@ -1193,9 +1203,14 @@ connects ([cli-workers.md](cli-workers.md)). It is off by default.
 With Compose:
 
 ```sh
-echo TASKTO_CLI_WORKERS=container >> .env
+sudo deploy/worker-firewall.sh add
 docker compose --profile cli up -d --build
 ```
+
+Then turn on **CLI workers** in Server admin → AI and voice → Agents and tools and restart from the page. To
+choose it on the host instead, put `TASKTO_CLI_WORKERS=container` in `.env`; the page then can't change it. Put
+`COMPOSE_PROFILES=cli` in `.env` too (with the profiles already there, separated by commas), so that a later plain
+`docker compose up -d` keeps the worker.
 
 - The `cli-worker` service is built from the same Dockerfile (`--target cli-worker`). It
   installs the Claude Code, Codex, Grok Build and OpenCode versions pinned in
@@ -3026,7 +3041,7 @@ never over an interrupted or stopped update.
    then `docker compose start`. When `deploy/Caddyfile` changed, with the HTTPS profile on,
    Caddy is recreated too, since it reads the file once. The way back is made and checked the
    same way, against the ids the old containers had.
-4. *Check the server*: `/healthz` is `ok` at the new version with its agent runtime ready
+4. *Check the server*: `/healthz` is `ok` at the new version with its agent runtime ready (or off, if an operator turned it off)
    (and so is the proxy: `https://<domain>/healthz`, from this host), the services run, the
    firewall's rules are in, and `deploy/safety-check.sh`, the very script runbook step 12
    runs, holds in the running containers (what the static check can't see: a setuid program

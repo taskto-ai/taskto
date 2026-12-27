@@ -53,6 +53,7 @@ const DAYS: readonly string[] = [
 const MINUTES: readonly string[] = ['session_lifetime', 'session_idle_timeout']
 const SWITCHES: readonly string[] = [
   'insecure_cookies',
+  'audit_log_stdout',
   'disable_password_login',
   'agent',
   'unsafe_privileged_agents',
@@ -77,10 +78,16 @@ const COUNTS: readonly string[] = ['max_concurrent_turns', 'max_open_streams', '
 export const CHOICES: Readonly<Record<string, readonly string[]>> = {
   smtp_security: ['starttls', 'tls', 'none'],
   workspace_creation: ['admins', 'anyone', 'off'],
+  cli_workers: ['off', 'container'],
 }
 
 export const WORDED: Readonly<Record<string, readonly string[]>> = {
   cli_workers: ['off', 'container', 'local', 'local-unsafe'],
+}
+
+export const INSTALL_COMMANDS: Readonly<Record<string, readonly string[]>> = {
+  cli_workers: ['sudo deploy/worker-firewall.sh add', 'docker compose --profile cli up -d'],
+  terminals: ['docker compose --profile terminals up -d --build terminal-worker'],
 }
 
 export const EGRESS_VALUE_SETTINGS: readonly string[] = [
@@ -221,6 +228,12 @@ export const INVALID_REASONS = [
   'needs_computers',
   'terminals_on',
   'needs_cli_workers',
+  'needs_container',
+  'desk_terminals_on',
+  'browser_on',
+  'not_installed',
+  'proxy_blocked',
+  'agent_unavailable',
 ] as const
 
 export const RESTART_REASONS = ['program', 'host_config', 'address', 'already', 'unavailable'] as const

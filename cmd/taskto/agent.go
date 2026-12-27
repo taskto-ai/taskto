@@ -41,6 +41,11 @@ func agentPrograms(cfg config.Config) (node, entry string, err error) {
 	return node, entry, nil
 }
 
+func agentSocketFits(dataDir string) error {
+	_, socketDir, _ := agentPaths(dataDir)
+	return agentrt.CheckSocketDir(socketDir)
+}
+
 func agentFiles(cfg config.Config) error {
 	if _, _, err := agentPrograms(cfg); err != nil {
 		return err

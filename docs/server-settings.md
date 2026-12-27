@@ -17,6 +17,9 @@ up. Nobody else sees these pages. An admin of another workspace doesn't, and nei
 2. Press **Edit** beside the setting.
 3. Choose the new value and press **Save**.
 
+Each setting shows its value now, its **default**, and whether a change needs a restart or applies at once.
+Its variable name, flag and config-file key are under **Technical details**, for whoever runs the machine.
+
 Settings that affect safety also ask for your password. If a change would remove something or lock
 people out, the page says so first and waits for your answer. A value the server can't use is refused
 and nothing changes.
@@ -62,13 +65,13 @@ docker compose ps
 docker compose logs --tail 50 taskto
 ```
 
-## "Set on the host"
+## "Fixed where the server is started"
 
-Some values are chosen where the server is started, usually in a file named `.env`. The page shows
-those as **Set on the host** and has no Edit button for them, because the host always wins. The
-setting's **Details** name the exact line.
+Some values are chosen where the server is started, usually in a file named `.env`. The page marks
+those **Fixed where the server is started** and has no Edit button for them, because the host always wins. The
+setting's **Technical details** name the exact line.
 
-Most of them can be managed from the page instead. If Details only says to change the setting where the
+Most of them can be managed from the page instead. If they only say to change the setting where the
 server is started, it [stays on the host](#what-stays-on-the-host) and these steps don't apply to it.
 
 Before you start: if someone saved a value for this setting on the page earlier, that value takes effect
@@ -93,33 +96,51 @@ With Docker Compose:
 | Members open a terminal on their own computer | *AI and voice → Agents and tools*: **Terminals on computers**. Turn on Paired computers first. |
 | Speak instead of type | *AI and voice → Voice*: pick a speech model. The page shows how large the download is. |
 | Limit how much people can store | *Storage and retention*: the storage quotas. |
-| Coding agents such as Claude Code or Codex on the server | A step on the host, below. |
+| Coding agents such as Claude Code or Codex on the server | *AI and voice → Agents and tools*: **CLI workers**, after [one step on the host](#coding-agents-and-terminals). |
+| Members open a shell in their workspace | *AI and voice → Agents and tools*: **Desktop terminals**, after [one step on the host](#coding-agents-and-terminals). |
+| Send audit events to a log collector | *Storage and retention*: **Audit events on standard output**. |
 | A browser for the agent | *AI and voice → Agents and tools*: **Agent browser**. It needs the CLI workers below. |
 
-### Coding agents on the server
+### Coding agents and terminals
 
-These run in a second container, the **CLI worker**. The page can't start it, because taskto.ai has no
-control over Docker on your machine, and that keeps your machine safe. It takes one visit to the host:
+These run in containers of their own. The page can't start a container, because taskto.ai has no
+control over Docker on your machine, and that keeps your machine safe. So each takes one visit to the
+host. Until then the page says **Not installed** and shows the same commands to copy.
 
-1. In the folder with `compose.yaml`, add this line to `.env`:
+**CLI workers** (coding agents), in the folder with `compose.yaml`:
 
-   ```sh
-   TASKTO_CLI_WORKERS=container
-   ```
-
-2. Add the firewall rules that keep the worker away from your home or office network:
+1. Add the firewall rules that keep the worker away from your home or office network:
 
    ```sh
    sudo deploy/worker-firewall.sh add
    ```
 
-3. Start it:
+2. Start the container:
 
    ```sh
    docker compose --profile cli up -d
    ```
 
    If you built taskto.ai from its source code, add `--build` at the end.
+
+3. On the page, press **Check again**, then **Edit**, choose the worker container and save. Restart when
+   the page asks.
+
+**Desktop terminals** need the CLI workers to be on, a Linux machine and the source code of taskto.ai:
+
+1. Start the container:
+
+   ```sh
+   docker compose --profile terminals up -d --build terminal-worker
+   ```
+
+2. On the page, press **Check again**, then **Edit**, and turn them on.
+
+After that, both are switches like any other. Turning one off leaves its container running and unused. If
+a container stops while its switch is on, the page says **Not running**.
+
+If the page still has no Edit button, the value is fixed in `.env`: see
+["Fixed where the server is started"](#fixed-where-the-server-is-started).
 
 The firewall rules are needed again after each reboot of the machine; the
 [install guide](install.md#cli-workers) shows how to make that automatic, and how much memory the
@@ -131,8 +152,9 @@ A few settings can't be changed from the page:
 
 - the address the server listens on and the folder with its data: a mistake would leave you with no page
   to fix it on;
-- the coding agents' worker and terminals on the server itself: they let people run programs on the
-  machine, so the decision belongs to whoever controls the machine;
+- terminals that run as the server itself (**Local terminals**): such a shell can read the server's keys
+  and database, so the decision belongs to whoever controls the machine;
+- switches that weaken safety for development;
 - files the server reads from the machine, such as a sign-in providers file.
 
-Each one's **Details** say what to change and where.
+They are on the page **Installation**, to read. Each one's **Technical details** say what to change and where.

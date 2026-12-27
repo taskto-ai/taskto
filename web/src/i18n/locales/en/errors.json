@@ -835,7 +835,13 @@
       "provider_sign_in": "Sign in with one of your providers in this session first, so you can still get in once passwords are off. Nothing was saved.",
       "needs_computers": "Turn on Paired computers first: terminals open on those computers. Nothing was saved.",
       "terminals_on": "Turn off Terminals on computers first: it needs paired computers. Nothing was saved.",
-      "needs_cli_workers": "The agent browser needs CLI workers, which are off on this server and are turned on where the server is started. Nothing was saved."
+      "needs_cli_workers": "Turn on CLI workers first: the agent browser runs in their container. Nothing was saved.",
+      "needs_container": "Turn on CLI workers first: desktop terminals work beside their container. Nothing was saved.",
+      "desk_terminals_on": "Turn off Desktop terminals first: they need the CLI workers. Nothing was saved.",
+      "browser_on": "Turn off the Agent browser first: it needs the CLI workers. Nothing was saved.",
+      "not_installed": "Its container isn’t running on this server. Start it there first, then try again. Nothing was saved.",
+      "proxy_blocked": "The server can’t use the address set for the coding agents’ proxy (TASKTO_CLI_PROXY_LISTEN). Fix it where the server is started, then try again. Nothing was saved.",
+      "agent_unavailable": "The built-in agent can’t run on this server: Node.js or its program is missing, or the server runs with too much privilege. Nothing was saved."
     },
     "server_restart_refused_reason": {
       "program": "The server’s program file can’t be found or started, so it wasn’t stopped. Restart it where it runs.",

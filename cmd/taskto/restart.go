@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/serverkey"
@@ -58,6 +59,8 @@ type restarter struct {
 	host config.Config
 	db   *sql.DB
 	key  *serverkey.Key
+
+	workersOn func() bool
 }
 
 func newRestarter(args, environ []string, stop context.CancelFunc) *restarter {
@@ -79,8 +82,8 @@ func serverProgram() (string, error) {
 	return path, nil
 }
 
-func (r *restarter) bind(host config.Config, sqlDB *sql.DB, key *serverkey.Key) {
-	r.host, r.db, r.key = host.Clone(), sqlDB, key
+func (r *restarter) bind(host config.Config, sqlDB *sql.DB, key *serverkey.Key, workersOn func() bool) {
+	r.host, r.db, r.key, r.workersOn = host.Clone(), sqlDB, key, workersOn
 }
 
 func (r *restarter) getenv(name string) string {
@@ -110,7 +113,7 @@ func (r *restarter) Check(ctx context.Context) error {
 	if err := removalsLogOutside(next); err != nil {
 		return refusedByHost(err)
 	}
-	settings, err := serversettings.New(r.db, r.key, next, serversettings.Options{})
+	settings, err := serversettings.New(r.db, r.key, next, serversettings.Options{Installs: installsOf(ctx, next, cliworker.TerminalSocket, func() bool { return true })})
 	if err != nil {
 		return err
 	}
@@ -119,6 +122,12 @@ func (r *restarter) Check(ctx context.Context) error {
 	}
 	if err := refuseSavedPublicURL(ctx, next, settings); err != nil {
 		return refusedByHost(err)
+	}
+	proxyIsOurs := r.workersOn() && config.SameListener(r.host.CLIProxyListen, next.CLIProxyListen)
+	if next.CLIWorkers != "off" && !proxyIsOurs {
+		if err := proxyCanListen(ctx, next.CLIProxyListen); err != nil {
+			return refusedByHost(fmt.Errorf("the CLI workers' proxy can't listen on its address (-cli-proxy-listen): %w", err))
+		}
 	}
 	if next.Agent {
 		if err := agentFiles(next); err != nil {

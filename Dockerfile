@@ -135,7 +135,7 @@ COPY --from=js --chown=65532:65532 --chmod=700 /out/removals-log/ /removals-log/
 ENV PATH=/app/bin:/nodejs/bin:/usr/local/bin:/usr/bin:/bin \
     TASKTO_ADDR=0.0.0.0:8080 \
     TASKTO_DATA_DIR=/data \
-    TASKTO_AGENT=true \
+    TASKTO_AGENT_DEFAULT=true \
     TASKTO_AGENT_NODE=/nodejs/bin/node \
     TASKTO_AGENT_ENTRY=/app/agent/dist/index.js
 USER 65532:65532

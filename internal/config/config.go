@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"maps"
 	"math"
+	"net"
 	netmail "net/mail"
 	"net/netip"
 	"net/url"
@@ -26,6 +28,8 @@ import (
 )
 
 const HomeSocketName = "home.sock"
+
+const AgentDefaultEnv = "TASKTO_AGENT_DEFAULT"
 
 var CLIWorkerModes = []string{"off", "container", "local", "local-unsafe"}
 
@@ -55,6 +59,8 @@ type Config struct {
 
 	CLIWorkers             string
 	Terminals              bool
+	AgentByDefault         bool
+	defaultCLIWorkers      string
 	LocalTerminals         bool
 	LocalTerminalFolders   string
 	CLIWorkerSocket        string
@@ -150,6 +156,20 @@ func (c Config) Clone() Config {
 type Descriptor struct {
 	Flag, Env, Key, Usage string
 	Bool                  bool
+}
+
+func (c Config) Defaults() Config {
+	d := Default()
+	d.DataDir, d.Agent = c.DataDir, c.AgentByDefault
+	d.CLIWorkers = c.DefaultCLIWorkers()
+	return d
+}
+
+func (c Config) DefaultCLIWorkers() string {
+	if c.defaultCLIWorkers == "" && c.CLIWorkerSocket != "" {
+		return "off"
+	}
+	return c.defaultCLIWorkers
 }
 
 func Descriptors() []Descriptor {
@@ -1168,6 +1188,12 @@ func (f *rawFlag) IsBoolFlag() bool   { return f.isBool }
 
 func Load(args []string, getenv func(string) string, output io.Writer) (Config, error) {
 	cfg := Default()
+	if v := getenv(AgentDefaultEnv); v != "" {
+		if err := setBool(func(c *Config) *bool { return &c.AgentByDefault })(&cfg, v); err != nil {
+			return Config{}, fmt.Errorf("%s: %w", AgentDefaultEnv, err)
+		}
+		cfg.Agent = cfg.AgentByDefault
+	}
 
 	fs := flag.NewFlagSet("taskto", flag.ContinueOnError)
 	fs.SetOutput(output)
@@ -1223,13 +1249,51 @@ func Load(args []string, getenv func(string) string, output io.Writer) (Config, 
 }
 
 func (cfg *Config) ResolveCLIWorkers(defaultMode func() string) error {
+	if cfg.CLIWorkers == "" && cfg.CLIWorkerSocket != "" {
+		cfg.CLIWorkers, cfg.defaultCLIWorkers = "off", "off"
+	}
 	if cfg.CLIWorkers == "" {
 		cfg.CLIWorkers = defaultMode()
+		cfg.defaultCLIWorkers = cfg.CLIWorkers
 		if cfg.Browser && cfg.CLIWorkers == "off" {
 			return errors.New("config: -browser needs -cli-workers: with none set, CLI workers stay off on a server that could act as root, so set -cli-workers container (docs/cli-workers.md)")
 		}
 	}
 	return Validate(cfg)
+}
+
+func SameListener(a, b string) bool {
+	hostA, portA, errA := net.SplitHostPort(a)
+	hostB, portB, errB := net.SplitHostPort(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	numberA, errA := net.DefaultResolver.LookupPort(context.Background(), "tcp", portA)
+	numberB, errB := net.DefaultResolver.LookupPort(context.Background(), "tcp", portB)
+	if errA != nil || errB != nil || numberA != numberB || numberA == 0 {
+		return false
+	}
+	return sameHost(hostA, hostB) || anyHost(hostA) || anyHost(hostB)
+}
+
+func sameHost(a, b string) bool {
+	if strings.EqualFold(a, b) {
+		return true
+	}
+	ipA, ipB := hostIP(a), hostIP(b)
+	return ipA != nil && ipA.Equal(ipB)
+}
+
+func hostIP(host string) net.IP {
+	if strings.EqualFold(host, "localhost") {
+		return net.IPv4(127, 0, 0, 1)
+	}
+	return net.ParseIP(host)
+}
+
+func anyHost(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "" || ip != nil && ip.IsUnspecified()
 }
 
 func Validate(cfg *Config) error {
@@ -1251,11 +1315,17 @@ func Validate(cfg *Config) error {
 	if cfg.CLIWorkers == "container" && cfg.CLIWorkerSocket == "" {
 		return errors.New("config: -cli-workers container needs -cli-worker-socket")
 	}
+	if cfg.CLIWorkers == "container" && cfg.CLIProxyListen != "" && cfg.CLIProxyURL == "" && !strings.HasPrefix(cfg.CLIProxyListen, "unix:") {
+		return errors.New("config: with -cli-workers container, -cli-proxy-listen needs -cli-proxy-url, the proxy's address as the worker reaches it")
+	}
 	if cfg.CLIProxyURL != "" {
 		u, err := url.Parse(cfg.CLIProxyURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 			return errors.New("config: -cli-proxy-url must be an http or https address without a path, such as http://taskto:8081")
 		}
+	}
+	if cfg.CLIWorkers != "" && cfg.CLIWorkers != "off" && SameListener(cfg.Addr, cfg.CLIProxyListen) {
+		return errors.New("config: -cli-proxy-listen is the address the server itself listens on (-addr): give the proxy a port of its own")
 	}
 	if cfg.CLIProxyURL != "" && cfg.CLIProxyListen == "" {
 		return errors.New("config: -cli-proxy-url needs -cli-proxy-listen, where the proxy listens")

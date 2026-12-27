@@ -835,7 +835,13 @@
       "provider_sign_in": "Entre antes por um dos seus provedores nesta sessão, para continuar entrando depois que as senhas forem desativadas. Nada foi salvo.",
       "needs_computers": "Ative antes Computadores pareados: os terminais abrem nesses computadores. Nada foi salvo.",
       "terminals_on": "Desative antes Terminais em computadores: ele depende dos computadores pareados. Nada foi salvo.",
-      "needs_cli_workers": "O navegador do agente precisa dos workers de CLI, que estão desativados neste servidor e são ativados onde o servidor é iniciado. Nada foi salvo."
+      "needs_cli_workers": "Ative antes os Workers de CLI: o navegador do agente roda no contêiner deles. Nada foi salvo.",
+      "needs_container": "Ative antes os Workers de CLI: os terminais do desktop funcionam ao lado do contêiner deles. Nada foi salvo.",
+      "desk_terminals_on": "Desative antes os Terminais do desktop: eles precisam dos workers de CLI. Nada foi salvo.",
+      "browser_on": "Desative antes o Navegador do agente: ele precisa dos workers de CLI. Nada foi salvo.",
+      "not_installed": "O contêiner não está rodando neste servidor. Inicie-o lá primeiro e tente de novo. Nada foi salvo.",
+      "proxy_blocked": "O servidor não consegue usar o endereço definido para o proxy dos agentes de programação (TASKTO_CLI_PROXY_LISTEN). Corrija-o onde o servidor é iniciado e tente de novo. Nada foi salvo.",
+      "agent_unavailable": "O agente integrado não pode rodar neste servidor: falta o Node.js ou o programa dele, ou o servidor roda com privilégios demais. Nada foi salvo."
     },
     "server_restart_refused_reason": {
       "program": "O arquivo do programa do servidor não foi encontrado ou não pode ser iniciado, então ele não foi parado. Reinicie onde ele roda.",

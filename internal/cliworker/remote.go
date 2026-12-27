@@ -455,6 +455,8 @@ func NewRemote(socket string) *Remote {
 	return &Remote{http: &http.Client{Transport: tr}}
 }
 
+func (c *Remote) CloseIdle() { c.http.CloseIdleConnections() }
+
 func NewRemoteWith(client *http.Client) *Remote {
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return ErrRedirect }

@@ -61,13 +61,14 @@ import (
 )
 
 type Health struct {
-	Status   string   `json:"status"`
-	Version  string   `json:"version"`
-	Database string   `json:"database"`
-	Agent    string   `json:"agent"`
-	Ready    bool     `json:"ready"`
-	Warming  []string `json:"warming" apitypes:"nonnull"`
-	Failed   []string `json:"failed" apitypes:"nonnull"`
+	Status            string   `json:"status"`
+	Version           string   `json:"version"`
+	Database          string   `json:"database"`
+	Agent             string   `json:"agent"`
+	AgentAfterRestart string   `json:"agent_after_restart,omitempty"`
+	Ready             bool     `json:"ready"`
+	Warming           []string `json:"warming" apitypes:"nonnull"`
+	Failed            []string `json:"failed" apitypes:"nonnull"`
 }
 
 type Readiness struct {

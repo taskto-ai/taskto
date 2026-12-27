@@ -16,6 +16,8 @@ func startAgent(context.Context, config.Config, *providers.Store, http.Handler, 
 	return agentRuntime{}, errors.New("agent runtime: needs Linux, macOS or another Unix system")
 }
 
+func agentSocketFits(string) error { return errors.New("agent runtime: needs a Unix system") }
+
 func agentFiles(config.Config) error { return errors.New("agent runtime: needs a Unix system") }
 
 func runAgentCompact(context.Context, []string, func(string) string, io.Writer) error {

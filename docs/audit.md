@@ -295,8 +295,8 @@ more:
 
 - **Pull.** A job on a timer calls the export route with an `audit:read` token and keeps the last
   `id` it stored (above). It reads one workspace's events, within the rate limit above.
-- **Standard output.** With `-audit-log-stdout` (`TASKTO_AUDIT_LOG_STDOUT=true`, off by default;
-  [configuration.md](configuration.md)) the server also writes every event, a moment after it is
+- **Standard output.** With `-audit-log-stdout` (`TASKTO_AUDIT_LOG_STDOUT=true`, or the switch in
+  Server admin → Storage and retention; off by default; [configuration.md](configuration.md)) the server also writes every event, a moment after it is
   recorded, as one JSON line on its standard output, for a log shipper that already reads the
   container's output. It covers every workspace, and the events of no workspace (logins, password
   changes) that no workspace's export has. The setting is read when the server starts.

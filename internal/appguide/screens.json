@@ -558,7 +558,7 @@
   "area": "server",
   "section": "server",
   "item": "setup",
-  "title": "Server setup",
+  "title": "Installation",
   "label": "settings.server.groups.setup",
   "group": "Server settings"
  }

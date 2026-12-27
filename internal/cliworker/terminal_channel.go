@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"sync"
@@ -71,6 +72,24 @@ func (r *RemoteTerminal) send(cmd terminalCommand) error {
 		return err
 	}
 	return nil
+}
+
+func TerminalAnswers(ctx context.Context, socket string) bool {
+	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	uid, err := peerUID(conn)
+	return err == nil && uid == 0 && refusesAnEmptyOpen(conn)
+}
+
+func refusesAnEmptyOpen(conn net.Conn) bool {
+	if conn.SetDeadline(time.Now().Add(time.Second)) != nil || json.NewEncoder(conn).Encode(terminalOpen{}) != nil {
+		return false
+	}
+	_, err := conn.Read(make([]byte, 1))
+	return errors.Is(err, io.EOF)
 }
 
 func DialTerminal(lifetime context.Context, owner TerminalOwner, size TerminalSize) (*RemoteTerminal, error) {

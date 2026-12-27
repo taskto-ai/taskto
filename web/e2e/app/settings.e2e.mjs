@@ -179,7 +179,7 @@ for (const [group, heading] of [
   ['network', 'Network access'],
   ['agents', 'AI and voice'],
   ['speech', 'Voice'],
-  ['setup', 'Server setup'],
+  ['setup', 'Installation'],
 ]) {
   scenario(
     `on a 320px touch screen every Details disclosure of the Server ${group} page is at least 44px wide and high`,
@@ -233,7 +233,7 @@ for (const [width, dir] of [
         ['network', 'Network access'],
         ['agents', 'AI and voice'],
         ['speech', 'Voice'],
-        ['setup', 'Server setup'],
+        ['setup', 'Installation'],
       ]) {
         await page.goto(`/w/1/server/${group}`)
         await page.evaluate((d) => {
@@ -271,7 +271,7 @@ for (const [width, dir] of [
           assert.equal(await shownValue('storage_quota_workspace'), 'Unlimited')
           assert.equal(await shownValue('kb_max_unversioned_size'), '1,024 TiB')
         }
-        if (group === 'agents') assert.equal(await shownValue('browser_chromium'), 'Detected automatically')
+        if (group === 'setup') assert.equal(await shownValue('browser_chromium'), 'Detected automatically')
       }
       assert.ok(listed >= 50, 'every setting of the configuration reference is listed')
     },

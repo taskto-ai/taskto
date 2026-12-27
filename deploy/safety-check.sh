@@ -257,6 +257,17 @@ removals_readers_ok() {
 }
 
 
+# An updater that doesn't say TASKTO_UPDATE_AGENT_OFF=1 takes an agent that is off for a failed update,
+# after the new version has started, and stops the server. Refused here, where nothing has changed.
+if [ "$mode" = static ] && [ -n "${TASKTO_UPDATE_STATE:-}" ] && [ "${TASKTO_UPDATE_AGENT_OFF:-}" != 1 ]; then
+	port=$({ sed -n 's/^TASKTO_PORT=//p' "$base/.env" 2>/dev/null || true; } | tail -n 1 | sed "s/^'//; s/'\$//")
+	health=$(curl -q -fsS --max-time 10 "${TASKTO_UPDATE_HEALTH:-http://127.0.0.1:${port:-8080}/healthz}" 2>/dev/null) || health='{}'
+	jq -e '(.agent | type) == "string"' <<<"$health" >/dev/null 2>&1 ||
+		fail "can't read from the server whether its built-in agent is on, which this host's updater needs: install the new updater first (deploy/INSTALL.md, step 16)"
+	! jq -e '.agent == "off" or .agent_after_restart == "off"' <<<"$health" >/dev/null 2>&1 ||
+		fail "the built-in agent is turned off, which this host's updater would take for a failed update: install the new updater first (deploy/INSTALL.md, step 16)"
+fi
+
 if [ "$mode" = static ]; then
 	cfg=$(c config --format json) || fail "can't render the Compose settings"
 	# A jq test on the settings, for one service (S): `t S 'filter'`.
@@ -296,7 +307,10 @@ if [ "$mode" = static ]; then
 		((.services.taskto.environment // {}) | to_entries[] | select(risky and (smtpfile | not)) | .key),
 		((.services["cli-worker"].environment // {}) | to_entries[] | select(risky) | .key)' <<<"$cfg")
 	[ -z "$bad" ] || fail "a development switch or a secret is in a container's environment: $(tr '\n' ' ' <<<"$bad")"
-	t taskto '.services.taskto.environment.TASKTO_CLI_WORKERS == "container"' || fail "CLI workers aren't in container mode"
+	# Empty leaves the choice to Server admin, which can choose the worker container or off and
+	# nothing else once the worker's socket is named.
+	t taskto '.services.taskto.environment | .TASKTO_CLI_WORKERS == "container" or
+		((.TASKTO_CLI_WORKERS // "") == "" and ((.TASKTO_CLI_WORKER_SOCKET // "") | startswith("/")))' || fail "CLI workers aren't in container mode"
 
 	# The worker can't see the server's data, has no host path and no Docker socket. A volume is
 	# its effective Docker name, which is what the same name in two services shares. No service
@@ -434,7 +448,8 @@ senv_checked=$(grep -vE '^TASKTO_SMTP_PASSWORD_FILE=(/[^[:space:]]*)?$' <<<"$sen
 bad=$(printf '%s\n%s\n' "$senv_checked" "$wenv" | grep -v '^TASKTO_DISABLE_PASSWORD_LOGIN=' | cut -d= -f1 | grep -iE 'INSECURE|UNSAFE|TOKEN|SECRET|PASSWORD|API_KEY' || true)
 [ -z "$bad" ] || fail "a development switch or a secret is in a container's environment: $(tr '\n' ' ' <<<"$bad")"
 # The server's own environment, not the worker's.
-grep -qx 'TASKTO_CLI_WORKERS=container' <<<"$senv" || fail "CLI workers aren't in container mode"
+grep -qx 'TASKTO_CLI_WORKERS=container' <<<"$senv" ||
+	{ ! grep -q '^TASKTO_CLI_WORKERS=.' <<<"$senv" && grep -q '^TASKTO_CLI_WORKER_SOCKET=/' <<<"$senv"; } || fail "CLI workers aren't in container mode"
 
 # The worker can't see the server's data, has no host path and no Docker socket.
 dv=$(jq -r '[.[0].Mounts[]? | select(.Destination == "/data") | .Name][0] // empty' <<<"$si")

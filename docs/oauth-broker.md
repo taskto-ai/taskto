@@ -5,7 +5,7 @@ person on a self-hosted TaskTo can connect their own Google Drive by signing in 
 ([managed Google sign-in](integrations.md#managed-google-sign-in)) without the workspace
 making a Google Cloud project of its own. It is operated by whoever offers that sign-in to
 instances (the TaskTo project for its own, or a company for its own servers), on a machine of
-its own. An instance reaches it only if its operator sets `-managed-oauth-url` to the
+its own. An instance reaches it only if its operator sets `-managed-oauth-url`, on the host or in Server admin, to the
 broker's address; without that nothing changes on the instance.
 
 It is `taskto oauth-broker`, a subcommand of the one binary, and it is not part of an

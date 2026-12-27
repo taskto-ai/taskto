@@ -16,6 +16,7 @@
       "value value"
       "about about"
       "meta meta"
+      "install install"
       "reason reason"
       "details details"
       "editor editor"
@@ -93,6 +94,35 @@
 
   .server-setting-fact {
     min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .server-setting-install {
+    grid-area: install;
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    padding-block: var(--space-2);
+    color: var(--color-text);
+  }
+
+  .server-setting-install p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .server-setting-command,
+  .server-setting-install-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .server-setting-command code {
+    min-inline-size: 0;
+    font: var(--type-code);
     overflow-wrap: anywhere;
   }
 
@@ -440,6 +470,7 @@
 
     .server-setting-about,
     .server-setting-name > .server-setting-meta,
+    .server-setting-install,
     .server-setting-reason,
     .server-setting-details[open],
     .server-setting-editor,

@@ -297,7 +297,7 @@ export const SETTINGS_HEADINGS = {
   'server/network': 'Network access',
   'server/agents': 'AI and voice',
   'server/speech': 'Voice',
-  'server/setup': 'Server setup',
+  'server/setup': 'Installation',
 }
 export const SETTINGS_TABS = Object.keys(SETTINGS_HEADINGS)
 

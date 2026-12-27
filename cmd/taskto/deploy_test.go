@@ -64,7 +64,7 @@ func TestImageIsPinnedAndUnprivileged(t *testing.T) {
 			t.Errorf("base image %s isn't pinned by tag and digest", s[1])
 		}
 	}
-	for _, want := range []string{"\nUSER 65532:65532\n", "TASKTO_AGENT=true", "TASKTO_DATA_DIR=/data", "\nVOLUME /data\n"} {
+	for _, want := range []string{"\nUSER 65532:65532\n", "TASKTO_AGENT_DEFAULT=true", "TASKTO_DATA_DIR=/data", "\nVOLUME /data\n"} {
 		if !strings.Contains(dockerfile, want) {
 			t.Errorf("the Dockerfile doesn't have %q", strings.TrimSpace(want))
 		}

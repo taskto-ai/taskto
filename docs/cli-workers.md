@@ -760,16 +760,25 @@ after a server crash. The API can keep its connection while a browser is
 detached. Framed output carries absolute positions so a slow connection cannot
 silently splice two ranges together. Idle expiry is 30 minutes.
 
-To opt in on a Linux Docker host, use the checked-out source and include
-the override in the same Compose project as the server.
+To opt in on a Linux Docker host, first have the [CLI workers](install.md#cli-workers) on in their
+container. Then, in the checked-out source (no image of the terminal worker is published):
 
 ```sh
-TASKTO_CLI_WORKERS=container docker compose -f compose.yaml -f deploy/terminal.compose.yaml --profile cli up -d --build
+docker compose --profile terminals up -d --build terminal-worker
 ```
 
-The override sets `TASKTO_TERMINALS=true`. The feature defaults to off.
-Remove the override and recreate the server without this setting to turn it
-off. Stop and remove the terminal-worker service when decommissioning it.
+Turn on **Desktop terminals** in Server admin → AI and voice → Agents and tools, with the operator's
+password, and restart from the page. The page finds the worker by its socket and refuses the switch
+while it doesn't answer. The feature defaults to off. To turn it off, use the same switch, then remove
+the container with `docker compose --profile terminals rm -sf terminal-worker`.
+
+On a server that updates itself, install this version's updater first ([step 16](../deploy/INSTALL.md)): an
+older one doesn't know a container built on the machine, and puts the old version back at every update.
+An update leaves the terminal worker as it is, so build it again after one with the command above.
+
+To choose it on the host instead, add `-f deploy/terminal.compose.yaml` to the Compose files: it sets
+`TASKTO_TERMINALS=true` and the `TASKTO_CLI_WORKERS=container` it needs, which the page can't change, and starts the worker with the `cli` profile. An
+older copy of that file must be replaced with this one, since the service is now in `compose.yaml`.
 
 Docker Desktop is not supported. Even with `network_mode: none`, its kernel can give
 a container tunnel interfaces such as `tunl0` and `sit0` beside loopback, and the
@@ -781,7 +790,7 @@ When a startup check fails, the worker exits and its log names the check: `init`
 `worker terminals are disabled: network check failed: found 9 interfaces, want only
 loopback`. The message has a fixed reason and at most a count, never an interface's
 name, a file found in the image or a system error. Read it with
-`docker compose logs terminal-worker`, given the same `-f` and `--profile` options as above.
+`docker compose --profile terminals logs terminal-worker`.
 
 No local, unsafe or paired worker fallback is available. A personal CLI
 account policy is required. This is a temporary offline shell. It cannot log

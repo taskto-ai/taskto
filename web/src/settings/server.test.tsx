@@ -87,7 +87,7 @@ test('an operator on the old server tab address lands on the Email page, reads t
 
 test.each([
   ['limits', 'retention', 'Storage and retention'],
-  ['host', 'setup', 'Server setup'],
+  ['host', 'setup', 'Installation'],
   ['server', 'email', 'Address and email'],
 ])('the old server address %s opens the %s page and rewrites the address', async (old, now, heading) => {
   fakeFetch({ [route]: { body: { settings: [setting()] } } })
@@ -104,7 +104,7 @@ test.each([
   ['network', 'Network access', /Which addresses the server may call out to/],
   ['agents', 'AI and voice', /paired computers/],
   ['speech', 'Voice', /speech-to-text and spoken-reply models/],
-  ['setup', 'Server setup', /Set where the server is started; read-only here/],
+  ['setup', 'Installation', /They change only where the server is started/],
 ])('the server tab %s is the page %s, with its own intro', async (tab, heading, intro) => {
   fakeFetch({ [route]: { body: { settings: [setting()] } } })
   window.history.replaceState(null, '', `/w/1/server/${tab}`)
@@ -128,7 +128,7 @@ test('another failure is shown as an error', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
 })
 
-test('every setting is listed once under its group, in the order the API gave, and an unknown group lands under Server setup', async () => {
+test('every setting is listed once under its group, in the order the API gave, and an unknown group lands under Installation', async () => {
   fakeFetch({
     [route]: {
       body: {
@@ -155,7 +155,7 @@ test('every setting is listed once under its group, in the order the API gave, a
     'Network access',
     'Agents and tools',
     'Voice',
-    'Server setup',
+    'Installation',
   ])
   const rows = (heading: string) => {
     const section = screen.getByRole('heading', { name: heading }).closest('section') as HTMLElement
@@ -169,7 +169,7 @@ test('every setting is listed once under its group, in the order the API gave, a
   expect(rows('Network access')).toEqual(['trusted_proxies'])
   expect(rows('Agents and tools')).toEqual(['agent_entry'])
   expect(rows('Voice')).toEqual(['dictation_local'])
-  expect(rows('Server setup')).toEqual(['data_dir', 'addons_dir'])
+  expect(rows('Installation')).toEqual(['data_dir', 'addons_dir'])
   expect(screen.getAllByRole('listitem')).toHaveLength(9)
 })
 
@@ -562,7 +562,7 @@ test('each tab explains once what set on the host and a restart mean, and links 
   fakeFetch({ [route]: { body: { settings: [setting({ name: 'smtp_host', editable: false })] } } })
   render(<ServerTab workspace={1} groups={['email']} />)
   await screen.findByText('SMTP server')
-  expect(screen.getAllByText(/“Set on the host” means/)).toHaveLength(1)
+  expect(screen.getAllByText(/marked “Fixed where the server is started” was chosen there/)).toHaveLength(1)
   const link = screen.getByRole('link', { name: 'A plain guide to these settings' }) as HTMLAnchorElement
   expect(link.href).toContain('docs/server-settings.md')
 })

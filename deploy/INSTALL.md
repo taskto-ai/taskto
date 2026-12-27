@@ -824,7 +824,8 @@ so the two can't drift: the server runs as 65532; both containers have `cap_drop
 exactly `SETUID`, `SETGID`, `CHOWN` and `KILL`; the worker has no setuid program, doesn't see
 the server's data, has no host path or Docker socket, and is on its own network (the
 firewall's bridge) only; no development switch and no secret is in either environment; and
-the server's own environment has `TASKTO_CLI_WORKERS=container`; and the server's
+the server's own environment has `TASKTO_CLI_WORKERS=container` (or leaves it empty with the worker's
+socket named, when Server admin can choose only the worker container or off); and the server's
 [removals log](../docs/install.md#the-removals-log) is at `/removals-log`, a named volume of its
 own (`taskto_removals-log`, writable, never the data volume) that no other service mounts, except
 the backup job, once, read-only, at the same place.
@@ -1475,6 +1476,13 @@ sudo taskto-update --to VERSION
 Naming it matters for a release marked `manual-upgrade: true`: **Update now** and `taskto-update`
 with no `--to` skip it, volume or not. Follow the notes of every marked release up to it first. Then
 run step 16 again with the new version, which installs its updater.
+
+**An updater from before the agent could be turned off in Server admin** (`grep -q
+TASKTO_UPDATE_AGENT_OFF /usr/local/sbin/taskto-update` finds nothing) refuses every update while the
+built-in agent is off, or will be after the next restart, and changes nothing: it would take the agent
+for broken. Don't turn the agent off while such an updater is installing an update: it checks before it
+starts, and one turned off after that stops the server. It also puts the old version back when the machine has a terminal worker. Run step 16 again
+with the version the VM runs, which installs its updater.
 
 **The version the VM runs is the updater's, not your inputs file's.** After an automatic
 update `~/.config/taskto-install.env` is behind: before you run any step again, set its
