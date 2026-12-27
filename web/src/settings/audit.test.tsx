@@ -362,6 +362,8 @@ test('the action filter contains the actions written to a workspace log', () => 
     'sso_login_succeeded',
     'sso_login_failed',
     'sso_identity_linked',
+    'desktop_sign_in_approved',
+    'desktop_sign_in_used',
     'cli_account_connected',
     'cli_account_disconnected',
     'cli_account_location_changed',

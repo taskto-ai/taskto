@@ -151,6 +151,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `wrong_two_factor_code` | 401 / 403 | The code from the authenticator app (or the recovery code) is wrong, was used already, or is for another time. `401` at the second step of a login, `403` for a logged-in user's own settings. |
 | `too_many_two_factor_codes` | 429 | Too many wrong codes; `Retry-After` says when to try again. |
 | `two_factor_challenge_invalid` | 401 | The half-done login is unknown, used, expired (5 minutes) or had too many wrong codes: log in with the password again. |
+| `desktop_sign_in_invalid` | 400 | The [desktop app's sign-in code](#signing-in-to-the-desktop-app) is unknown, used, older than 60 seconds or came with another verifier, or the browser's login that made it has ended: start again in the app. |
 | `two_factor_already_on` | 409 | Two-factor login is on already. |
 | `two_factor_not_on` | 409 | Two-factor login isn't on, for this user. |
 | `two_factor_not_started` | 409 | No secret waits to be confirmed: start with `enrol`. |
@@ -1017,6 +1018,55 @@ another provider, clears nothing:
   else's, or an expired one) never picks it. For an existing account the invite stays pending and `next` is kept;
 - on failure, to `/?sso_error=<code>`, one of the `sso_*` [error codes](#error-codes) above.
   An error from the provider, such as `access_denied`, is `sso_failed`.
+
+## Signing in to the desktop app
+
+A person signs in in their own browser, approves there, and the desktop app's window gets a login of its own
+([desktop-app.md](desktop-app.md#signing-in) has the reasons). All three routes refuse access tokens and are under the CSRF
+guard; no body of theirs is logged.
+
+### `POST /api/desktop/sign-in/approve`
+
+A login in the browser is needed. Sent by the page at `/desktop/sign-in` once the person has said yes or no:
+
+```json
+{"challenge": "…", "state": "…", "port": 49152, "allow": true}
+```
+
+`challenge` is the SHA-256 of the app's verifier and `state` the app's transaction id, each 32 bytes in unpadded base64url
+(43 characters). `port` is the port, 1024 to 65535, the app listens on. No address is taken: the server builds the only one
+there is.
+
+```json
+{"redirect": "http://127.0.0.1:49152/signin?code=…&state=…"}
+```
+
+With `allow` `false`, no code is made and the address has `error=access_denied` in place of `code`. The code is 256 random
+bits, works once, for 60 seconds, with that challenge's verifier only, and is kept as a MAC under the server's key. It belongs
+to the login that approved it: a new approval replaces the last, and signing out, a changed password, a disabled account or the
+session policy ends it. `400 bad_request` for any other form; `401` with no login; `429 too_many_logins` over 30 approvals
+per person in 15 minutes. Audited as `desktop_sign_in_approved`.
+
+### `POST /api/desktop/sign-in/check`
+
+No login needed. `{"code": "…", "verifier": "…"}`: whose login the code gives, without using it up, so the page at
+`/desktop/exchange` can name the account first.
+
+```json
+{"name": "Ada", "email": "ada@example.com", "current_email": ""}
+```
+
+`current_email` is the account this browser is signed in as now, or empty. Every refusal is `400 desktop_sign_in_invalid`,
+whatever the reason. Refused checks and exchanges count together: over 30 per client address in 15 minutes is
+`429 too_many_logins`.
+
+### `POST /api/desktop/sign-in/exchange`
+
+No login needed. The same body and refusals. `200` with the `GET /api/me` body and the session cookie; a session the browser
+already had is revoked. The code is used up in the transaction that makes the session, which also audits
+`desktop_sign_in_used`. The new session takes from the browser's how the person signed in (password or provider), when they
+signed in and when that ends. So the [two-factor requirement](#put-apiworkspacesworkspacetwo-factor-requirement) treats both
+alike, the hand-off never makes a login last longer, and it doesn't count as a fresh sign-in. Its idle time starts anew.
 
 ### `POST /api/logout`
 

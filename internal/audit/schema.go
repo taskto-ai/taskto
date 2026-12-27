@@ -155,6 +155,9 @@ var schemas = map[string]map[string]kind{
 
 	PasswordResetRequested: {"emailed": boolean},
 
+	DesktopSignInApproved: {},
+	DesktopSignInUsed:     {"method": oneOf("password", "sso")},
+
 	SSOLoginSucceeded: {"provider": tag},
 	SSOLoginFailed:    {"provider": tag, "reason": tag},
 	SSOIdentityLinked: {"provider": tag, "created_account": boolean},

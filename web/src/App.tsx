@@ -21,6 +21,14 @@ import {
   SetupScreen,
   StartingScreen,
 } from './auth/AuthScreens'
+import { DesktopApprovePage, DesktopDoneScreen, DesktopExchangePage } from './auth/DesktopSignIn'
+import {
+  DESKTOP_APPROVE_PATH,
+  DESKTOP_DONE_PATH,
+  DESKTOP_EXCHANGE_PATH,
+  type DesktopProof,
+  takeDesktopProof,
+} from './auth/desktopHandOff'
 import { ServerUnreachable } from './auth/ServerUnreachable'
 import { SigningOut } from './auth/SigningOut'
 import { ComputersContext } from './browser/computers'
@@ -88,6 +96,8 @@ type Session =
   | { state: 'invite'; me: Me | null }
   | { state: 'reset' }
   | { state: 'payment'; outcome: 'done' | 'cancelled' }
+  | { state: 'desktop-exchange'; proof: DesktopProof | null }
+  | { state: 'desktop-done' }
   | { state: 'offline'; name: string }
   | { state: 'error'; error: string; kind: 'network' | 'response' | 'unexpected' }
   | { state: 'leaving'; tail: Tail; failed?: string; busy?: boolean }
@@ -457,6 +467,10 @@ export function App() {
   const load = useCallback(async () => {
     const payment = PAYMENT_PATHS[window.location.pathname]
     if (payment) return setSession({ state: 'payment', outcome: payment })
+    if (window.location.pathname === DESKTOP_DONE_PATH) return setSession({ state: 'desktop-done' })
+    if (window.location.pathname === DESKTOP_EXCHANGE_PATH) {
+      return setSession({ state: 'desktop-exchange', proof: takeDesktopProof() })
+    }
     let before = browserLogin()
     let started = Date.now()
     const asking = () => {
@@ -586,6 +600,10 @@ export function App() {
     }
     case 'payment':
       return <PaymentReturnScreen outcome={session.outcome} />
+    case 'desktop-exchange':
+      return <DesktopExchangePage proof={session.proof} onDone={finishSignIn} />
+    case 'desktop-done':
+      return <DesktopDoneScreen />
     case 'reset':
       return <ResetPasswordScreen token={window.location.hash.slice(1)} onDone={finishSignIn} />
     case 'error':
@@ -609,6 +627,18 @@ export function App() {
       if (foreign) return foreignGuard(session.me)
       const me = session.me
       if (window.location.pathname === '/oauth/authorize') return <AssistantConsentPage key={me.user.id} me={me} />
+      if (window.location.pathname === DESKTOP_APPROVE_PATH) {
+        return (
+          <>
+            <DesktopApprovePage
+              key={me.user.id}
+              me={me}
+              onLogout={() => logOut({ user: me.user.id, session: me.session ?? '', next: { state: 'login' } })}
+            />
+            {leavingGuard}
+          </>
+        )
+      }
       return (
         <ComputersContext value={me.computers === true}>
           <Shell

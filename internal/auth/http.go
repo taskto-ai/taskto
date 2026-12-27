@@ -53,6 +53,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	s.twoFactorRoutes(mux)
 	s.routesTwoFactorRequirement(mux)
 	s.ssoRoutes(mux)
+	s.desktopRoutes(mux)
 	s.organizationRoutes(mux)
 	s.organizationAdminRoutes(mux)
 }

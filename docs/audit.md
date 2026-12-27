@@ -63,6 +63,8 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `password_reset_requested` | someone asked for a reset link by email from the login page, and an account with a password has the address (an address no account has records nothing, so the log can't be filled from outside) | | user | `emailed`: whether the SMTP server took the message (no actor, since whoever asked isn't known to be the account's owner) |
 | `local_terminal_opened` | the person of a server in local mode opens a [local terminal](cli-workers.md#terminals-in-local-mode); written before the shell starts | | | none: no folder, and nothing typed or shown |
 | `local_terminal_ended` | that terminal ends, or didn't start; a server that is killed records none | | | `reason` (`exited`, `closed`, `idle`, `expired`, `lost`, `signed_out`, `another_account`, `server_stopped`, `not_started`), `minutes` |
+| `desktop_sign_in_approved` | a person approves, in their browser, that the [desktop app](desktop-app.md#signing-in) signs in as them; a refusal records nothing | | user | none |
+| `desktop_sign_in_used` | the app's window exchanges that code for its session, in the same transaction; a refused code records nothing | | user | `method` (`password` or `sso`: how the person signed in in the browser) |
 | `sso_login_succeeded` | a single sign-on login | | user | `provider` |
 | `sso_login_failed` | a refused single sign-on login | | | `provider`, `reason` |
 | `sso_identity_linked` | an identity is linked to an account | | user | `provider`, `created_account` |

@@ -78,6 +78,7 @@ const (
 	CodeWrongTwoFactorCode      Code = "wrong_two_factor_code"
 	CodeTooManyTwoFactorCodes   Code = "too_many_two_factor_codes"
 	CodeTwoFactorChallenge      Code = "two_factor_challenge_invalid"
+	CodeDesktopSignIn           Code = "desktop_sign_in_invalid"
 	CodeTwoFactorAlreadyOn      Code = "two_factor_already_on"
 	CodeTwoFactorNotOn          Code = "two_factor_not_on"
 	CodeTwoFactorNotStarted     Code = "two_factor_not_started"

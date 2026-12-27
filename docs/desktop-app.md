@@ -336,24 +336,53 @@ install the panel is read-only: neither the app nor the command changes it.
 ## Signing in
 
 A password sign-in works in the taskto window. Google refuses sign-in in embedded windows, so single
-sign-on goes through the system browser:
+sign-on goes through the system browser. *The server and its pages are built; the app's part (steps 1, 4 and 5) is not.*
 
 One sign-in is one transaction: it belongs to the server chosen when it began, ends after five minutes,
 on cancel, on a change of server or when the app quits, and a new one replaces it.
 
-1. The app makes a random verifier and a random transaction id, and opens the server's page with its SHA-256 challenge.
-2. The person signs in there and approves **Sign in to the desktop app**.
+1. The app makes a random verifier and a random transaction id, 32 bytes each, listens on `127.0.0.1` on a port
+   the system picks, and opens in the system browser
+   `<server>/desktop/sign-in#challenge=<SHA-256 of the verifier>&state=<transaction id>&port=<port>`.
+   The three values are unpadded base64url and a plain number; any other form is refused.
+2. The person signs in there, however the server allows, and approves **Sign in to the desktop app**. The page
+   names the account and can switch to another.
 3. The server makes a code: single use, 60 seconds, bound to the challenge, kept as a keyed hash.
-4. `taskto://signin` returns the code. The app opens the server's exchange page with the code and
-   verifier in the URL's fragment, and the page posts both to get its session and removes them from the
-   address. The code is used up in the same write that makes the session. Neither is ever logged.
+4. The browser goes to `http://127.0.0.1:<port>/signin?code=<code>&state=<transaction id>`, or with
+   `error=access_denied` in place of the code. The app takes one `GET` of exactly that form with its own transaction id,
+   answers `303` to `<server>/desktop/done`, which tells the person to go back to the app, and stops listening.
+5. The app's window opens `<server>/desktop/exchange#code=<code>&verifier=<verifier>`. The page removes both from the
+   address, says which account they sign in and asks. On a yes it posts them and gets its session. The code is used up
+   in the same write that makes the session. Neither is ever logged.
 
-Any program can register `taskto://`, so the link is never trusted by itself. An address the system
-verifies (universal links, app links for `https`) can't be used: every server has its own domain.
+The [routes](api.md#signing-in-to-the-desktop-app) have the limits and refusals.
 
-A code taken by another program is useless without the verifier. The new session keeps how the
-person signed in, so the two-factor requirement and the session policy hold. Making and using a code
-are audited.
+**Why a loopback address and not `taskto://signin`:**
+
+| | `http://127.0.0.1:<port>` | `taskto://signin` |
+|---|---|---|
+| With no package installed | works | nothing opens the link |
+| Who receives it | the program that holds the port, which is the app while it waits | whichever program registered the scheme last |
+| What the browser asks | nothing | whether to open another program, in words of its own |
+| Which copy of the app | the one that asked | the system may start a second one, which has to hand the link over |
+| What it costs | the code is in the browser's history, used up and useless without the verifier; the browser must run on the same computer | – |
+
+The page sends a port, never an address, so there is nothing to parse and no other place the code could go.
+`taskto://` stays for pairing.
+
+**A link from someone else.** Whoever has an account could approve a sign-in of their own and send its exchange
+link to another person, who would then work in the sender's account. In the app the transaction id stops that: an answer
+that isn't of the running transaction is dropped. In an ordinary browser nothing can tell the link from a real one, so
+the exchange page signs nobody in by itself: it names the account, and the one that would be signed out, and waits for a yes.
+The other way round, an approval page someone else opens sends the code to the person's own computer, never to the sender.
+
+A code taken by another program is useless without the verifier. What this doesn't stop is a program already running
+as the person that asks for a sign-in of its own; the approval page says to continue only after asking in the app.
+
+The new session keeps how and when the person signed in, so the two-factor requirement and the session policy hold, it ends
+when the browser's sign-in would have, and it is no fresh sign-in for what asks for one. To start a new period, the person
+chooses **Use another account** on the approval page and signs in again. A code ends with the browser's session. Once made, the app's
+session is one of its own: signing out in one leaves the other. Making and using a code are audited.
 
 ## Local connections
 

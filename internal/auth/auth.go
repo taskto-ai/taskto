@@ -82,7 +82,10 @@ type Service struct {
 	codePerAccountIP *ratelimit.Limiter
 	codePerAccount   *ratelimit.Limiter
 
-	key           *serverkey.Key
+	key            *serverkey.Key
+	desktopPerIP   *ratelimit.Limiter
+	desktopPerUser *ratelimit.Limiter
+
 	resetPerIP    *ratelimit.Limiter
 	resetPerEmail *ratelimit.Limiter
 	resetStarts   *bucket
@@ -180,6 +183,8 @@ func New(sqlDB *sql.DB, opts Options) *Service {
 	s.codePerIP = ratelimit.New(codeIPAttempts, attemptWindow, now)
 	s.codePerAccountIP = ratelimit.New(codeAccountAndIPAttempts, attemptWindow, now)
 	s.codePerAccount = ratelimit.New(codeAccountAttempts, attemptWindow, now)
+	s.desktopPerIP = ratelimit.New(desktopAttempts, attemptWindow, now)
+	s.desktopPerUser = ratelimit.New(desktopAttempts, attemptWindow, now)
 	s.key = opts.Key
 	s.resetPerIP = ratelimit.New(resetIPAttempts, resetWindow, now)
 	s.resetPerEmail = ratelimit.New(resetEmailAttempts, resetWindow, now)

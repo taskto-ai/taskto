@@ -278,6 +278,7 @@
     "wrong_two_factor_code": "That code is wrong, or it was already used. Wait for the next code in your app, or use a recovery code.",
     "too_many_two_factor_codes": "Too many wrong codes: try again later.",
     "two_factor_challenge_invalid": "This sign-in ran out of time or was used up. Sign in again with your password.",
+    "desktop_sign_in_invalid": "This sign-in ran out of time or was already used. Start again in the app.",
     "two_factor_already_on": "Two-factor sign-in is already on.",
     "two_factor_not_on": "Two-factor sign-in isn’t on.",
     "two_factor_not_started": "Two-factor sign-in wasn’t started: turn it on again to get a new secret.",

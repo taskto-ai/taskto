@@ -16,14 +16,16 @@ const (
 func SweepEnded(ctx context.Context, db *sql.DB, now time.Time) (int64, error) {
 	cutoff := stamp(now.Add(-EndedRetention))
 	var total int64
-	for _, q := range []struct{ what, sql string }{
-		{"invitations", `DELETE FROM invites WHERE id IN
+	for _, q := range []struct{ what, before, sql string }{
+		{"invitations", cutoff, `DELETE FROM invites WHERE id IN
 			(SELECT id FROM invites WHERE COALESCE(accepted_at, expires_at) < ? LIMIT ?)`},
-		{"password reset links", `DELETE FROM password_resets WHERE id IN
+		{"password reset links", cutoff, `DELETE FROM password_resets WHERE id IN
 			(SELECT id FROM password_resets WHERE expires_at < ? LIMIT ?)`},
+		{"desktop sign-in codes", stamp(now), `DELETE FROM desktop_sign_ins WHERE session_id IN
+			(SELECT session_id FROM desktop_sign_ins WHERE expires_at <= ? LIMIT ?)`},
 	} {
 		for {
-			res, err := db.ExecContext(ctx, q.sql, cutoff, endedBatch)
+			res, err := db.ExecContext(ctx, q.sql, q.before, endedBatch)
 			if err != nil {
 				return total, fmt.Errorf("remove ended %s: %w", q.what, err)
 			}
@@ -46,9 +48,9 @@ func RetainEnded(ctx context.Context, db *sql.DB, every time.Duration) {
 	for {
 		switch n, err := SweepEnded(ctx, db, time.Now()); {
 		case err != nil && ctx.Err() == nil:
-			slog.Warn("auth: removing ended invitations and reset links", "err", err)
+			slog.Warn("auth: removing ended invitations, reset links and desktop sign-in codes", "err", err)
 		case n > 0:
-			slog.Info("auth: removed ended invitations and reset links", "rows", n)
+			slog.Info("auth: removed ended invitations, reset links and desktop sign-in codes", "rows", n)
 		}
 		select {
 		case <-ctx.Done():

@@ -44,6 +44,8 @@
         "sso_login_succeeded": "Signed in with single sign-on",
         "sso_login_failed": "Single sign-on refused",
         "sso_identity_linked": "Single sign-on identity linked",
+        "desktop_sign_in_approved": "Allowed the desktop app to sign in",
+        "desktop_sign_in_used": "Signed in to the desktop app",
         "workspace_created": "Workspace created",
         "workspace_updated": "Workspace settings changed",
         "invite_created": "Invite created",
