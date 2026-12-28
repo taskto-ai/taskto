@@ -100,20 +100,32 @@ func TestAWarnedFileIsNotCutFromALongList(t *testing.T) {
 	}
 }
 
-func TestAWarnedFileSavedBetweenTurnsIsSaidByTheNextOnce(t *testing.T) {
+func TestAWarnedFileSavedBetweenTurnsIsNotKeptForALaterTurn(t *testing.T) {
 	w := newWorld(t, nil)
 	w.uploadScan(secretscan.Warn)
 	w.seed(w.alice, w.team, "Team")
 	w.fw.edit(w.conv, "Team/keys.md", secretValue())
-	w.fw.edit(w.conv, "Team/clean.md", "fine")
 	if err := w.svc.Release(bg, w.conv, true); err != nil {
 		t.Fatal(err)
 	}
-	summary := w.prepare().Summary
-	if len(summary.Changes) != 1 || changeOf(t, summary, "keys.md").SecretFindings == nil {
+	if got, ok := w.content(w.alice, w.team, "keys.md"); !ok || got != secretValue() {
+		t.Fatal("the file wasn't saved")
+	}
+	if summary := w.prepare().Summary; !summary.Empty() {
 		t.Fatalf("summary = %+v", summary)
 	}
-	if again := w.prepare().Summary; !again.Empty() {
-		t.Fatalf("said again: %+v", again)
+}
+
+func TestARefusalKeptForTheNextTurnHasNoFindings(t *testing.T) {
+	w := newWorld(t, nil)
+	w.uploadScan(secretscan.Block)
+	w.seed(w.alice, w.team, "Team")
+	w.fw.edit(w.conv, "Team/keys.md", secretValue())
+	if err := w.svc.Release(bg, w.conv, true); err != nil {
+		t.Fatal(err)
+	}
+	got := changeOf(t, w.prepare().Summary, "keys.md")
+	if got.Outcome != "refused" || got.Code != "upload_secret_found" || got.SecretFindings != nil {
+		t.Fatalf("change = %+v", got)
 	}
 }

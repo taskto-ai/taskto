@@ -467,8 +467,9 @@ Each a pull request, with the tests that fail without its guard:
    workspace's spaces, fetched only when a turn has files; a space the person no longer sees
    is "A space"), a deletion has no link, and a refusal, a skipped file and a left-out file say
    their reason in words. A code the web app doesn't know, for a reason or for `unavailable`,
-   gets a general text, so a newer server never shows a raw code. A saved file in which the upload scan
-   found a secret stays outside the closed list, with its line and kind in words.
+   gets a general text, so a newer server never shows a raw code. The first three saved files
+   in which the upload scan found a secret are shown outside the closed list, with the line and kind in
+   words; the rest are in the list, and the title counts them all.
 
 6. **Paired computers** (built): the working folder on the person's own computer, through the node's
    worker and the tunnel; the same steps, limits and checks.

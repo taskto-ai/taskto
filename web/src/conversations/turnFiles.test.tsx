@@ -391,6 +391,22 @@ test('a warned file is outside the closed list however many files were not saved
   expect(container.querySelector('details')?.contains(screen.getByText(/keys.py was saved/))).toBe(false)
 })
 
+test('three warned files are outside the closed list, the rest are in it, and the title counts them all', () => {
+  const { container } = line({
+    changes: Array.from({ length: 5 }, (_, i) => ({
+      space: 1,
+      path: `${i}.py`,
+      outcome: 'saved',
+      secret_findings: [aws],
+    })),
+  })
+  const details = container.querySelector('details')
+  expect(screen.getByText('5 changes saved to your files, 5 saved files may hold a secret')).toBeTruthy()
+  expect(rows()).toHaveLength(5)
+  expect(rows().filter((row) => !details?.contains(row))).toHaveLength(3)
+  expect(screen.getAllByText(/was saved, but line 4/)).toHaveLength(5)
+})
+
 test('a file refused for a secret says its line and kind', () => {
   line({
     changes: [{ space: 4, path: 'x/r.md', outcome: 'refused', code: 'upload_secret_found', secret_findings: [aws] }],
