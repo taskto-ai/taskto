@@ -18,16 +18,21 @@ type viewerFilter struct {
 	unknown bool
 	owner   bool
 	hold    int64
+	steps   stepFilter
 }
 
 var failureMarks = [][]byte{[]byte(providerTextKey), []byte(failureReasonKey), []byte("runFailure"), []byte("compactionFailure"), []byte(`"retry"`)}
 
 func redactForViewer(raw []byte) ([]byte, error) {
-	return redactForReader(raw, 0)
+	return redactForReader(raw, 0, sharedSpaces{})
 }
 
-func redactForReader(raw []byte, hold int64) ([]byte, error) {
-	return (&viewerFilter{hold: hold}).redact(raw)
+func redactForReader(raw []byte, hold int64, shared sharedSpaces) ([]byte, error) {
+	return readerFilter(hold, shared).redact(raw)
+}
+
+func readerFilter(hold int64, shared sharedSpaces) *viewerFilter {
+	return &viewerFilter{hold: hold, steps: stepFilter{shared: shared}}
 }
 
 func redactForOwner(raw []byte) ([]byte, error) {
@@ -70,6 +75,13 @@ func (f *viewerFilter) redact(raw []byte) ([]byte, error) {
 	}
 	dropped := false
 	rewritten := false
+	if !f.owner {
+		withheld, err := f.steps.redact(doc)
+		if err != nil {
+			return nil, err
+		}
+		rewritten = withheld
+	}
 	perOp := false
 	if event, ok := doc.(map[string]any); ok {
 		switch event["type"] {

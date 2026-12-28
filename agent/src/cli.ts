@@ -439,6 +439,20 @@ const MAX_TRANSCRIPT = 64 << 10
 
 const MAX_APPS = 20
 
+export type CliDetails = {
+  limited?: boolean
+  turn?: string
+  transcript?: string
+  help?: Help
+  apps?: SavedApp[]
+  changes?: CliChange[]
+  usage?: CliUsage
+  files?: CliFiles[]
+  tools?: string[]
+  toolsPartial?: true
+  continued?: boolean
+}
+
 export function result(
   value: string,
   transcript: string,
@@ -451,15 +465,17 @@ export function result(
   limited = false,
   turn?: string,
 ) {
-  const details = {
-    ...(limited ? { limited: true, turn } : {}),
-    ...(transcript ? { transcript: transcript.slice(-MAX_TRANSCRIPT) } : {}),
-    ...(help ? { help } : {}),
-    ...(apps.length > 0 ? { apps: apps.slice(-MAX_APPS) } : {}),
-    ...(changes.length > 0 ? { changes: changes.slice(-MAX_CHANGES) } : {}),
-    ...(usage ? { usage } : {}),
-    ...(files.length > 0 ? { files: files.slice(-MAX_FILES_SUMMARIES) } : {}),
+  const details: CliDetails = {}
+  if (limited) {
+    details.limited = true
+    if (turn !== undefined) details.turn = turn
   }
+  if (transcript) details.transcript = transcript.slice(-MAX_TRANSCRIPT)
+  if (help) details.help = help
+  if (apps.length > 0) details.apps = apps.slice(-MAX_APPS)
+  if (changes.length > 0) details.changes = changes.slice(-MAX_CHANGES)
+  if (usage) details.usage = usage
+  if (files.length > 0) details.files = files.slice(-MAX_FILES_SUMMARIES)
   return {
     output: [{ type: 'text' as const, text: value }],
     ...(Object.keys(details).length > 0 ? { details } : {}),
@@ -467,8 +483,11 @@ export function result(
   }
 }
 
-function withTools<T extends { details?: object }>(r: T, helps: Helps) {
-  return { ...r, details: { ...r.details, ...helps.toolsUsed() } }
+function withTools<T extends { details?: CliDetails }>(r: T, helps: Helps) {
+  const { tools, toolsPartial } = helps.toolsUsed()
+  const details: CliDetails = { ...r.details, tools }
+  if (toolsPartial) details.toolsPartial = toolsPartial
+  return { ...r, details }
 }
 
 function recorder(api: ToolExecutionApi): { api: ToolExecutionApi; text: () => string } {
@@ -596,11 +615,7 @@ export function runStartOf(view: ContextView, first: unknown): number {
 }
 
 function continuedCLI(m: Message) {
-  return (
-    m.role === 'toolResult' &&
-    m.toolName === CLI_TOOL &&
-    (m.details as { continued?: boolean } | undefined)?.continued === true
-  )
+  return m.role === 'toolResult' && m.toolName === CLI_TOOL && (m.details as CliDetails | undefined)?.continued === true
 }
 
 export function splitTurn(

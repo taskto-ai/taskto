@@ -1,0 +1,16 @@
+{
+  "sidecar": [
+    "apps",
+    "changes",
+    "continued",
+    "files",
+    "help",
+    "limited",
+    "tools",
+    "toolsPartial",
+    "transcript",
+    "turn",
+    "usage"
+  ],
+  "runtime": ["reason"]
+}

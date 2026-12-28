@@ -173,7 +173,7 @@ func TestAReaderGetsTheTypedTextOfAnInputNotItsExpandedContent(t *testing.T) {
 	const embedded = "a linked conversation's private transcript"
 	input := `{"id":1,"kind":"taskto.input","data":{"v":1,"author":1,"text":"typed words","attached":[{"conversation":9,"title":"t","text":"` + embedded + `"}]},` +
 		`"model":[{"role":"user","content":"typed words\n\n---\nContext: ` + embedded + `"}]}`
-	read, err := redactForReader([]byte(input), 0)
+	read, err := redactForReader([]byte(input), 0, sharedSpaces{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,17 +191,17 @@ func toolResultJSON(id int, tool, text string) []byte {
 }
 
 func TestFromTheHoldOnEveryToolResultIsWithheldFromAReader(t *testing.T) {
-	for _, tool := range []string{"cli_turn", "list_cards", "web_fetch", "read_doc"} {
+	for _, tool := range []string{"cli_turn", "app_catalog", "app_guide", "list_app_templates"} {
 		t.Run(tool, func(t *testing.T) {
-			held, err := redactForReader(toolResultJSON(5, tool, quotedPage), 5)
+			held, err := redactForReader(toolResultJSON(5, tool, quotedPage), 5, sharedSpaces{})
 			if err != nil || strings.Contains(string(held), quotedPage) || !strings.Contains(string(held), `"toolResult"`) {
 				t.Fatalf("a result at the hold = %s, %v, want its role kept and no text", held, err)
 			}
-			before, err := redactForReader(toolResultJSON(4, tool, quotedPage), 5)
+			before, err := redactForReader(toolResultJSON(4, tool, quotedPage), 5, sharedSpaces{})
 			if err != nil || !strings.Contains(string(before), quotedPage) {
 				t.Fatalf("a result before the hold = %s, %v, want it kept", before, err)
 			}
-			free, err := redactForReader(toolResultJSON(9, tool, quotedPage), 0)
+			free, err := redactForReader(toolResultJSON(9, tool, quotedPage), 0, sharedSpaces{})
 			if err != nil || !strings.Contains(string(free), quotedPage) {
 				t.Fatalf("a result with no hold = %s, %v, want it kept", free, err)
 			}
@@ -221,7 +221,7 @@ func TestACLIResultAfterTheHoldNeverReachesAReaderThroughAnyView(t *testing.T) {
 }
 
 func TestAHeldReadersLiveToolOutputAndLaterEntryEditsAreWithheld(t *testing.T) {
-	snapshot := `{"type":"value","value":{"entries":[],"docs":{"pi.live":{"tools":[{"callId":"c1","name":"list_cards","output":"` + quotedPage + `"}]}}}}`
+	snapshot := `{"type":"value","value":{"entries":[],"docs":{"pi.live":{"tools":[{"callId":"c1","name":"pause_safe","output":"` + quotedPage + `"}]}}}}`
 	update := `{"type":"ops","ops":[["s",["docs","pi.live","tools",0,"output"],"` + quotedPage + ` more"]]}`
 	edit := `{"type":"ops","ops":[["a",["entries",3,"model",0,"content",0,"text"],"` + quotedPage + `"]]}`
 	events := []string{snapshot, update, edit}
@@ -229,7 +229,7 @@ func TestAHeldReadersLiveToolOutputAndLaterEntryEditsAreWithheld(t *testing.T) {
 	held := &viewerFilter{hold: 3}
 	for i, event := range events {
 		got, err := held.redact([]byte(event))
-		if err != nil || strings.Contains(string(got), quotedPage) {
+		if err != nil && !errors.Is(err, errFreshSnapshot) || strings.Contains(string(got), quotedPage) {
 			t.Fatalf("event %d for a reader with a hold = %s, %v, want no text", i, got, err)
 		}
 	}

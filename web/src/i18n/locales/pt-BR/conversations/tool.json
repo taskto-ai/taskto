@@ -6,6 +6,7 @@
       "cliWorked": "{cli} trabalhou",
       "someCliWorking": "O agente de programação está trabalhando",
       "someCliWorked": "O agente de programação trabalhou",
+      "private": "O agente trabalhou em algo privado",
       "labels": {
         "open_conversation": "Abrir uma conversa filha",
         "wait_conversations": "Aguardar conversas",

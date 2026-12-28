@@ -1,4 +1,5 @@
 import { type ConversationId, type Cursor, defineDoc, type EntryId, type Tx } from '@earendil-works/pi-durable'
+import type { CliDetails } from './cli.js'
 import { NOTE_KIND } from './input.js'
 
 type ContinueState = { consumed: number; submission: number; resumeAttempt?: string }
@@ -73,13 +74,12 @@ export async function continueLimitedCLI(tx: Tx, conversation: ConversationId, t
     result.toolName !== 'cli_turn'
   )
     return
-  const details = result.details as { limited?: boolean; turn?: string } | undefined
+  const details = result.details as CliDetails | undefined
   if (!details?.limited || (turn !== undefined && turn !== details.turn)) return
+  const continued: CliDetails = { ...details, continued: true }
   return () =>
     tx.appendEntry(conversation, {
       kind: 'taskto.cli-continuation',
-      edits: [
-        { target: entry.id, action: 'replace', messages: [{ ...result, details: { ...details, continued: true } }] },
-      ],
+      edits: [{ target: entry.id, action: 'replace', messages: [{ ...result, details: continued }] }],
     })
 }

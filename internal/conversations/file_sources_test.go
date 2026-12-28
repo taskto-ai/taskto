@@ -53,8 +53,7 @@ func TestAViewerNeverReceivesWhatAFileSourceToolReturned(t *testing.T) {
 
 func TestAViewerKeepsTheResultsOfOtherTools(t *testing.T) {
 	reads := readAsViewer(t, func(id int) map[string]any {
-		entry := fileResult(id, "search")
-		return entry
+		return fileResult(id, "app_guide")
 	})
 	reads.each(func(where, body string) {
 		if !strings.Contains(body, fileText) {

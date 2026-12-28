@@ -207,6 +207,7 @@ func TestOnlyTheOwnerReceivesTheFileSummaryOfATurn(t *testing.T) {
 			e, srv, owner, ws, conv := newStreamEnv(t)
 			reader := e.invite(owner, ws, "reader@example.com")
 			owner.expect(http.StatusOK, http.MethodPut, path(ws, fmt.Sprintf("/%d/members/%d", conv.ID, reader.id)), map[string]any{"role": role})
+			e.addTeamSpace(ws)
 			e.svc.heartbeat = time.Hour
 			e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
 			e.rt.rawEntries = map[int64][]json.RawMessage{conv.agentIDForTest(t, e): {
@@ -228,17 +229,18 @@ func TestOnlyTheOwnerReceivesTheFileSummaryOfATurn(t *testing.T) {
 			}
 
 			owners, theirs := owner.openEvents(srv, ws, conv.ID), reader.openEvents(srv, ws, conv.ID)
-			ownerWatch, readerWatch := e.rt.watch(t, 0), e.rt.watch(t, 1)
+			ownerWatch, feed := e.rt.watch(t, 0), &readerFeed{rt: e.rt, at: 1}
 			var ownerView, readerView any
 			for i, l := range fileSummaryStream() {
+				ownerView = replayed(t, ownerView, l)
 				ownerWatch.send(t, l)
-				readerWatch.send(t, l)
+				feed.send(t, l, ownerView, changesAStoredEntry(t, l))
 				if got := owners.next().data; got != l {
 					t.Fatalf("the owner's stream changed %s into %s", l, got)
 				}
 				got := theirs.next().data
 				namesNoPrivateFile(t, fmt.Sprintf("event %d of a %s's stream", i, role), got)
-				ownerView, readerView = replayed(t, ownerView, l), replayed(t, readerView, got)
+				readerView = replayed(t, readerView, got)
 				if want := readersCopy(t, ownerView); !reflect.DeepEqual(readerView, want) {
 					t.Fatalf("after event %d a %s has\n%s\nand a new snapshot would be\n%s", i, role, line(readerView), line(want))
 				}
@@ -249,7 +251,7 @@ func TestOnlyTheOwnerReceivesTheFileSummaryOfATurn(t *testing.T) {
 
 func readersCopy(t *testing.T, view any) any {
 	t.Helper()
-	raw, err := redactForViewer([]byte(line(map[string]any{"type": "value", "value": view})))
+	raw, err := redactForReader([]byte(line(map[string]any{"type": "value", "value": view})), 0, onlyTeamSpace())
 	if err != nil {
 		t.Fatal(err)
 	}

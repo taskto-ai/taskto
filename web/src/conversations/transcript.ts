@@ -59,6 +59,10 @@ export const HELP_TOOL = 'browser_help'
 
 export const CLI_TOOL = 'cli_turn'
 
+export const PRIVATE_STEP = 'private_step'
+
+const PENDING_STEP = 'pending_step'
+
 export const APP_TOOLS = new Set(['create_app', 'update_app'])
 
 export const ROUTINE_TOOLS = new Set(['propose_routine', 'update_routine'])
@@ -106,7 +110,7 @@ function callsOf(content: unknown, key: string): { part: Part; at: string }[] {
   if (!Array.isArray(content)) return []
   return (content as Part[])
     .map((part, j) => ({ part, at: `${key}.${j}` }))
-    .filter(({ part }) => part?.type === 'toolCall' && typeof part.name === 'string')
+    .filter(({ part }) => part?.type === 'toolCall' && typeof part.name === 'string' && part.name !== PENDING_STEP)
 }
 
 type CliKept = {
@@ -115,6 +119,7 @@ type CliKept = {
   apps?: AppRef[]
   changes?: Changed[]
   files?: FilesSummary[]
+  private?: boolean
 }
 
 type Kept = {
@@ -126,8 +131,9 @@ type Kept = {
 }
 
 function toolsOf(content: unknown, key: string, { saved, routines, done, changed, errors }: Kept): ToolUse[] {
-  return callsOf(content, key).map(({ part, at }) => {
+  return callsOf(content, key).flatMap(({ part, at }) => {
     const use: ToolUse = { id: String(part.id ?? part.name), key: at, name: part.name as string }
+    if (use.name === PRIVATE_STEP) return [use]
     if (part.arguments !== undefined) use.input = part.arguments
     const app = APP_TOOLS.has(use.name) ? saved.get(at) : undefined
     if (app) use.app = app
@@ -155,7 +161,7 @@ function toolsOf(content: unknown, key: string, { saved, routines, done, changed
     if (apps?.length) use.app = apps[apps.length - 1]
     if (kept?.changes?.length) use.changes = kept.changes
     if (kept?.files?.length) use.files = kept.files
-    return use
+    return kept?.private ? [use, { id: `${use.id}.private`, key: `${at}.private`, name: PRIVATE_STEP }] : [use]
   })
 }
 
@@ -163,7 +169,14 @@ function cliKept(message: unknown): CliKept | undefined {
   const m = message as {
     role?: unknown
     toolName?: unknown
-    details?: { transcript?: unknown; help?: unknown; apps?: unknown; changes?: unknown; files?: unknown }
+    details?: {
+      transcript?: unknown
+      help?: unknown
+      apps?: unknown
+      changes?: unknown
+      files?: unknown
+      private?: unknown
+    }
   }
   if (m?.role !== 'toolResult' || m.toolName !== CLI_TOOL) return undefined
   const kept: CliKept = {}
@@ -189,7 +202,8 @@ function cliKept(message: unknown): CliKept | undefined {
     return summary ? [summary] : []
   })
   if (files.length > 0) kept.files = files.slice(-10)
-  return kept.transcript || kept.help || kept.apps || kept.changes || kept.files ? kept : undefined
+  if (m.details?.private === true) kept.private = true
+  return Object.keys(kept).length > 0 ? kept : undefined
 }
 
 function appRef(space: number, app: number, createdAt: unknown): AppRef {
@@ -338,6 +352,24 @@ function collapseRetries(messages: ChatMessage[]): ChatMessage[] {
   return out
 }
 
+const isPrivate = (tool?: ToolUse) => tool?.name === PRIVATE_STEP
+
+function joinPrivateSteps(messages: ChatMessage[]): ChatMessage[] {
+  let before: ToolUse | undefined
+  return messages.flatMap((m) => {
+    if (m.role !== 'assistant' || m.text) before = undefined
+    const tools = m.tools.filter((tool) => {
+      const repeated = isPrivate(tool) && isPrivate(before)
+      before = tool
+      return !repeated
+    })
+    if (m.error || m.stopped) before = undefined
+    if (tools.length === m.tools.length) return [m]
+    const empty = !m.text && tools.length === 0 && !m.error && !m.stopped && !m.pending
+    return empty ? [] : [{ ...m, tools }]
+  })
+}
+
 function liveOutput(messages: ChatMessage[], slots: unknown) {
   if (!Array.isArray(slots)) return
   for (const slot of slots as Slot[]) {
@@ -415,7 +447,7 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
     const m = toMessage(LIVE_KEY, partial, results, true)
     if (m) messages.push(m)
   }
-  const shown = collapseRetries(messages)
+  const shown = joinPrivateSteps(collapseRetries(messages))
   liveOutput(shown, live?.tools)
   const lastEntry = view?.entries?.findLast((e) => e?.kind !== NOTE_KIND)?.id
   return {

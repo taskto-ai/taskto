@@ -11,7 +11,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { CliWork } from './CliWork'
 import { useDisclosure } from './disclosure'
 import { RoutineProposal } from './RoutineProposal'
-import { APP_TOOLS, type AppRef, CLI_TOOL, HELP_TOOL, ROUTINE_TOOLS, type ToolUse } from './transcript'
+import { APP_TOOLS, type AppRef, CLI_TOOL, HELP_TOOL, PRIVATE_STEP, ROUTINE_TOOLS, type ToolUse } from './transcript'
 
 const AppPreview = lazy(() => {
   void import('../apps/AppView').catch(() => {})
@@ -36,7 +36,7 @@ export function toolRuns(tools: ToolUse[]): (ToolUse | ToolUse[])[] {
     run = []
   }
   for (const tool of tools) {
-    if (stays(tool)) {
+    if (stays(tool) || tool.name === PRIVATE_STEP) {
       close()
       out.push(tool)
     } else run.push(tool)
@@ -150,6 +150,16 @@ export function ToolLine({
 }) {
   const t = useT()
   const { beside } = useOpenBeside()
+  if (tool.name === PRIVATE_STEP) {
+    return (
+      <div className="ui-chat-tool">
+        <p className="ui-chat-tool-line">
+          <Icon name="lock" size={14} />
+          <span className="ui-chat-tool-label">{t('conversations.tool.private')}</span>
+        </p>
+      </div>
+    )
+  }
   const label = toolLabel(t, tool, showToolInput)
   const failed = Boolean(tool.failed) && !tool.running
   const line = (
