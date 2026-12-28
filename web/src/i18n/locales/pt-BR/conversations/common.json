@@ -56,6 +56,7 @@
     "continueOn": "Responder com outro modelo…",
     "continueHint": "Outro modelo responde de novo à mesma mensagem. O histórico da conversa fica como está.",
     "continueOption": "{provider}: {model}",
+    "continueComputer": "{model} em {computer}, seu computador",
     "continueModelsFailed": "Não foi possível carregar os outros modelos: {reason}",
     "continueModelsRetry": "Carregar os modelos de novo",
     "formerMember": "um ex-membro"

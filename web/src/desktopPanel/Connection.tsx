@@ -291,7 +291,18 @@ const REFUSALS = ['passwordless', 'rules', 'uac', 'account', 'unchecked'] as con
 const MAY_END: string[] = ['passwordless', 'unchecked']
 
 const KINDS = ['turn', 'job', 'sign_in', 'terminal', 'browser', 'model'] as const
-const NAMES = ['claude', 'codex', 'grok', 'opencode', 'ollama', 'lmstudio', 'personal', 'testing', 'sign_in'] as const
+const NAMES = [
+  'claude',
+  'codex',
+  'grok',
+  'opencode',
+  'ollama',
+  'lmstudio',
+  'other',
+  'personal',
+  'testing',
+  'sign_in',
+] as const
 
 function RunningRow({ item }: { item: RunningItem }) {
   const t = usePanelT()

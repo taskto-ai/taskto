@@ -167,4 +167,18 @@
       justify-self: start;
     }
   }
+
+  .desktop-panel-stated {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  .desktop-panel-stated > legend {
+    padding: 0;
+    font: var(--type-ui-strong);
+  }
 }

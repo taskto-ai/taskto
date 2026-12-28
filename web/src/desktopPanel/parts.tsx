@@ -37,6 +37,10 @@ export const CODES = [
   'agent_cancelled',
   'agent_offers_none',
   'agent_unreachable',
+  'model_program',
+  'model_address',
+  'model_key',
+  'model_context',
   'unexpected_reply',
 ] as const
 

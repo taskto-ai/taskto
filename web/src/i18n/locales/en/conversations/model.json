@@ -57,7 +57,41 @@
         "computer_paused": "{cli} is paused: resume it there and try again.",
         "computer_unsafe": "{cli} refuses new work because of what its account may do: the taskto.ai app or the log there shows what to do."
       },
-      "noneReady": "None of your models can run yet. Sign in under <coding>Settings → Coding agents</coding> or add one under <services>Settings → AI services</services>."
+      "noneReady": "None of your models can run yet. Sign in under <coding>Settings → Coding agents</coding> or add one under <services>Settings → AI services</services>.",
+      "yourComputer": "{computer} (your computer)",
+      "computerOption": "{model} on {computer}",
+      "computerHelp": "Runs on {computer}, in a program of yours. Only you can use it, and the conversation is still kept on this server.",
+      "linkHelp": "LM Studio may run it on another device you linked with LM Link.",
+      "toolsOff": {
+        "unsupported": {
+          "short": "No tools",
+          "note": "This model can’t use tools: it only talks, and can’t read or change anything in taskto.ai."
+        },
+        "context_small": {
+          "short": "No tools: small context",
+          "note": "This model has no tools because its context is under 32,000 tokens: it only talks. Settings → Your computers shows how to raise it."
+        },
+        "context_unknown": {
+          "short": "No tools yet",
+          "note": "This model’s context isn’t known yet, so it has no tools for now. It is loaded once this chat uses it, and this note goes away when tools work."
+        }
+      },
+      "keptText": {
+        "title": "Send this whole chat to your computer?",
+        "body": "This chat may hold text from a space that is kept off devices. If you go on, the program with the models on your computer gets the whole chat, from its first message.",
+        "confirm": "Send it and switch"
+      },
+      "cloudHelp": "taskto.ai can’t tell whether that program sends the text on to a cloud.",
+      "toolsOffOther": {
+        "unsupported": {
+          "short": "No tools",
+          "note": "Nobody said this model can use tools, so it only talks. If it can, say so on {computer}, in the taskto.ai app, under Access. Settings → Your computers has the details."
+        },
+        "context_unknown": {
+          "short": "No tools: context not known",
+          "note": "This model’s context size isn’t known, so it only talks. Say it on {computer}, in the taskto.ai app, under Access. Settings → Your computers has the details."
+        }
+      }
     }
   }
 }

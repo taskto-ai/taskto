@@ -36,6 +36,9 @@ func questions() []question {
 			`{"ok":true,"checks":[{"id":"service","status":"ok","what":"it runs","note":"n","fix":"f"}]}`, func(p *Panel) (any, error) { return p.Checks() }},
 		{"settings", "node settings show --json", `{"settings":[{"key":"updates","value":""}]}`, `[{"key":"updates","value":""}]`, func(p *Panel) (any, error) { return p.Settings() }},
 		{"sign-ins", "node clis --json", `{"clis":[{"cli":"codex","installed":true,"state":"unknown"}]}`, `[{"cli":"codex","installed":true,"state":"unknown"}]`, func(p *Panel) (any, error) { return p.SignIns() }},
+		{"model", "node model show --json", `{"on":true,"program":"lmstudio","address":"127.0.0.1:1234","key":true}`, `{"on":true,"program":"lmstudio","address":"127.0.0.1:1234","key":true}`,
+			func(p *Panel) (any, error) { return p.LocalModel() }},
+		{"model check", "node model check --json", `{"state":"answers","models":3}`, `{"state":"answers","models":3}`, func(p *Panel) (any, error) { return p.CheckLocalModel() }},
 	}
 }
 
@@ -277,6 +280,7 @@ func TestTheAppsOwnErrorsAreCodeWords(t *testing.T) {
 		errPaired, errOffer, errUnchecked, errPhrase, errCode, errReply, errClient, errNotSaved, errWindow, errLink, errServer, errPairingOff,
 		errServiceUser, errServiceStopped, errServiceProtected, errServiceUnknown, errWorkRunning,
 		errAgentChanged, errAgentBusy, errAgentMissing, errAgentUnread, errAgentFailed, errAgentSignIn, errAgentCancelled, errAgentOffersNone, errAgentUnreachable,
+		errModelProgram, errModelAddress, errModelKey, errModelContext,
 	}
 	words := appErrors(t)
 	for _, err := range known {

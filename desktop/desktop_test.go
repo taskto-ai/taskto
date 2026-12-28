@@ -57,7 +57,7 @@ func fake(mode string, args []string) int {
 	}
 	if mode == "client" && args[1] != "serve" {
 		note(strings.Join(args, " "))
-		if args[1] == "pair" || args[1] == "pair-account" {
+		if args[1] == "pair" || args[1] == "pair-account" || slices.Contains(args, "--key-stdin") {
 			code, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 			note(strings.TrimSpace(code))
 		}

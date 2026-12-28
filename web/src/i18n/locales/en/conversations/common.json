@@ -56,6 +56,7 @@
     "continueOn": "Answer with another model…",
     "continueHint": "Another model answers the same message again. The conversation’s history is kept.",
     "continueOption": "{provider}: {model}",
+    "continueComputer": "{model} on {computer}, your computer",
     "continueModelsFailed": "The other models couldn’t be loaded: {reason}",
     "continueModelsRetry": "Load the models again",
     "formerMember": "a former member"

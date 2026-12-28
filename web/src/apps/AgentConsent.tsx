@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { type AppAgentConsent, api, errorText, ws } from '../api'
 import type { ModelProvider } from '../conversations/ModelPicker'
+import { withoutComputers } from '../conversations/modelReadiness'
 import { useT } from '../i18n'
 import { onSessionChange, sameSession } from '../session'
 import { Button } from '../ui/Button'
@@ -173,7 +174,9 @@ function ConsentDialog({
     api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`).then(
       (r) => {
         if (!live) return
-        const available = r.providers.filter((p) => !p.provider.startsWith('cli-') && p.scope !== 'cli')
+        const available = withoutComputers(r.providers).filter(
+          (p) => !p.provider.startsWith('cli-') && p.scope !== 'cli',
+        )
         setProviders(available)
         const first = available.find((p) => p.models.length)
         if (first) setModel(JSON.stringify([first.provider, first.models[0].id]))

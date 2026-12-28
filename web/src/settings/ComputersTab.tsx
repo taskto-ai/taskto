@@ -28,6 +28,7 @@ import { ComputerActivity } from './ComputerActivity'
 import { ComputerChecks } from './ComputerChecks'
 import { ComputerFolders } from './ComputerFolders'
 import { ComputerJobs } from './ComputerJobs'
+import { ComputerModels } from './ComputerModels'
 import { ComputerTerminal } from './ComputerTerminal'
 import { inDesktopApp, pairLink } from './desktopApp'
 import { expectHere, settleHere } from './hereComputer'
@@ -39,7 +40,7 @@ export { useReauth }
 
 type Open =
   | { kind: 'pair'; here: boolean }
-  | { kind: 'review' | 'rename' | 'workspaces' | 'folders' | 'terminal' | 'checks'; node: ComputerNode }
+  | { kind: 'review' | 'rename' | 'workspaces' | 'folders' | 'terminal' | 'models' | 'checks'; node: ComputerNode }
 
 function newer(a: ComputerDoctor | undefined, b: ComputerDoctor | null): ComputerDoctor | null {
   if (!a) return b
@@ -265,6 +266,7 @@ export function ComputersTab({
                           <Act node={node} word="workspaces" onClick={() => show({ kind: 'workspaces', node })} />
                           <Act node={node} word="folders" onClick={() => show({ kind: 'folders', node })} />
                           <Act node={node} word="terminal" onClick={() => show({ kind: 'terminal', node })} />
+                          <Act node={node} word="models" onClick={() => show({ kind: 'models', node })} />
                           <Act node={node} word="checks" onClick={() => show({ kind: 'checks', node })} />
                         </>
                       ) : (
@@ -305,6 +307,7 @@ export function ComputersTab({
       )}
       {open?.kind === 'folders' && <ComputerFolders node={open.node} user={user} onClose={close} />}
       {open?.kind === 'terminal' && <ComputerTerminal node={open.node} user={user} onClose={close} />}
+      {open?.kind === 'models' && <ComputerModels node={open.node} user={user} onClose={close} />}
       {open?.kind === 'checks' && (
         <ComputerChecks
           node={{ ...open.node, doctor: newer(checked[open.node.id], open.node.doctor) }}
@@ -326,14 +329,16 @@ function Act({
   onClick,
 }: {
   node: ComputerNode
-  word: 'workspaces' | 'folders' | 'terminal' | 'checks' | 'review' | 'rename' | 'remove' | 'reject'
+  word: 'workspaces' | 'folders' | 'terminal' | 'models' | 'checks' | 'review' | 'rename' | 'remove' | 'reject'
   primary?: boolean
   disabled?: boolean
   onClick: () => void
 }) {
   const t = useT()
   const text =
-    word === 'checks' || word === 'terminal' ? t(`settings.computers.${word}.action`) : t(`settings.computers.${word}`)
+    word === 'checks' || word === 'terminal' || word === 'models'
+      ? t(`settings.computers.${word}.action`)
+      : t(`settings.computers.${word}`)
   return (
     <Button
       size="sm"

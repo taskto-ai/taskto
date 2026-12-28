@@ -669,6 +669,12 @@ test('automatic switching: a model can be added from the workspace models', asyn
         providers: [
           { provider: 'cli-claude', name: 'Claude Code', scope: 'cli', models: [{ id: 'default', name: 'default' }] },
           { provider: 'u2-mine', name: 'Mine', scope: 'user', models: [{ id: 'small', name: 'Small model' }] },
+          {
+            provider: 'u2-_computer7',
+            name: 'Laptop',
+            scope: 'computer',
+            models: [{ id: 'own', name: 'Laptop model' }],
+          },
         ],
       },
     },
@@ -686,6 +692,7 @@ test('automatic switching: a model can be added from the workspace models', asyn
   const add = await within(panel).findByLabelText('Add to the queue')
   await within(panel).findByRole('option', { name: 'Model: Small model (Mine)' })
   expect(within(panel).queryByRole('option', { name: /Model: default/ })).toBeNull()
+  expect(within(panel).queryByRole('option', { name: /Laptop model/ })).toBeNull()
   fireEvent.change(add, { target: { value: 'model:["u2-mine","small"]' } })
   await waitFor(() => expect(count(calls, 'PUT', '/api/me/cli-switching')).toBe(1))
   expect(calls.filter((c) => c.method === 'PUT')[0].body).toEqual({

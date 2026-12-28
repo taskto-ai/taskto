@@ -18,7 +18,7 @@ export const ACTIVITY_DEADLINE_MS = 8_000
 
 const BROWSERS = ['personal', 'testing'] as const
 const TERMINALS = ['shell', 'sign_in'] as const
-const MODEL_PROGRAMS = ['ollama', 'lmstudio'] as const
+const MODEL_PROGRAMS = ['ollama', 'lmstudio', 'other'] as const
 
 function useActivity(node: number, user: number, onOffline: () => void) {
   const [shown, setShown] = useState<NodeActivity | 'failed' | null>(null)

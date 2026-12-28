@@ -1627,14 +1627,15 @@ The person can declare the Ollama, LM Studio or [other program](local-models.md#
 OpenAI-compatible API that runs on the computer, so that the built-in agent can
 answer their own conversations with its models. [local-models.md](local-models.md) is the design, and
 says how [the computer's side](local-models.md#the-computers-side-as-built) and [the server's
-side](local-models.md#the-servers-side-as-built) are built. The screens to turn it on and to choose a model
-are not built yet; the [API](api.md#get-apimenodesnodemodel) is.
+side](local-models.md#the-servers-side-as-built) and [the screens](local-models.md#the-screens-as-built) are
+built.
 
 ```
 taskto node model set ollama [--address 127.0.0.1:11434]
 taskto node model set lmstudio [--address 127.0.0.1:1234] [--key-stdin]
 taskto node model set other --address 127.0.0.1:8080 [--key-stdin] [--context 65536] [--tools] [--images]
 taskto node model show [--json]
+taskto node model check [--json]
 taskto node model off
 ```
 
@@ -3031,6 +3032,7 @@ holds the address of an account. The app asks `pair-account` before the person a
 | `taskto node folder list --json` | `{"folders":[{"id":"…","mode":"read-only","label":"…","path":"…"}]}`, `mode` being `read-only` or `read-write` |
 | `taskto node terminal status --json` | `{"on":true,"shell":"pwsh"}`; `shell` is empty except on Windows |
 | `taskto node model show --json` | `{"on":true,"program":"lmstudio","address":"127.0.0.1:1234","key":true}`; `program` is `ollama`, `lmstudio` or `other`, `key` says only whether one is set, and all are empty or `false` when off. For `other`, `"context":65536`, `"tools":true` and `"images":true` follow, each only when the person stated it |
+| `taskto node model check --json` | `{"state":"answers","models":3}`; `state` is `answers`, `off`, `unreachable`, `key`, `slow` or `failed`, and `models` is `0` in every state but `answers` |
 | `taskto node settings show --json` | `{"settings":[{"key":"updates","value":""}]}`, the keys this system's node reads; an empty value is one nobody set |
 | `taskto node clis --json` | `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`, `state` being `signed_in`, `signed_out` or `unknown` |
 | `taskto node sudo-rules --json` (Linux and macOS) | `{"state":"new","list":"…","rules":["(root) NOPASSWD: /usr/bin/example"],"defaults":["…"],"docker":false,"reasons":[]}`; `state` is `none`, `new`, `changed`, `accepted`, `refused` or `unchecked`, `list` is the mark that `sudo-rules accept --list` takes, and `reasons` says why the last two can't be accepted |

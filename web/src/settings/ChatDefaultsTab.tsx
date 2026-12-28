@@ -4,7 +4,7 @@ import type { AvailableAgents } from '../api.gen'
 import { type ChatPreferencesChange, saveChatPreferences, useChatPreferences } from '../chatPreferences'
 import { EFFORTS } from '../conversations/EffortChip'
 import type { ModelEntry, ModelProvider } from '../conversations/ModelPicker'
-import { stateOf } from '../conversations/modelReadiness'
+import { stateOf, withoutComputers } from '../conversations/modelReadiness'
 import { DefaultNotes, useAllowAllQuestion } from '../conversations/NewChatDefaults'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -222,7 +222,7 @@ function ModelSelect({
 }) {
   const t = useT()
   const current = saved.model && keyOf(saved.model.provider, saved.model.model_id)
-  const groups = (providers ?? []).map((provider) => {
+  const groups = withoutComputers(providers ?? []).map((provider) => {
     const offered = new Set(provider.models.map((m) => m.id))
     const listed = (provider.listed ?? []).filter((m) => !offered.has(m.id))
     return { provider, models: [...provider.models, ...listed] }

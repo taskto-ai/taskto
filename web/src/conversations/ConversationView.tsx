@@ -48,6 +48,7 @@ import { type History, useHistory } from './history'
 import { KeyRequest } from './KeyRequest'
 import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
+import { beingRead, withoutComputers } from './modelReadiness'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
 import { StateNotices } from './StateNotices'
@@ -56,6 +57,7 @@ import { conversationListTitle } from './title'
 import { type AppRef, pendingHelp, type ToolUse, transcript } from './transcript'
 import { Unarchive } from './Unarchive'
 import { type EventSourceFactory, useConversationStream } from './useConversationStream'
+import { useModelBeingRead } from './useModelBeingRead'
 import { useTurns } from './useTurns'
 import { VoiceMode } from './VoiceMode'
 
@@ -275,11 +277,6 @@ export function ConversationView({
     providers.reload()
     startRead(false)()
   }
-  const agents = useMemo(
-    () =>
-      agentChoices(providers.data ?? [], (provider, model) => t('conversations.model.cliOption', { provider, model })),
-    [providers.data, t],
-  )
   const usesCli = !readOnly && Boolean(cliOfProvider(model?.provider) || providers.data?.some((p) => p.scope === 'cli'))
   const cli = useLoad(() => (usesCli ? api<CliAccounts>(CLI_ACCOUNTS) : Promise.resolve(null)), [usesCli])
   const asks = messages.reduce((n, m) => n + m.tools.filter((t) => t.cli && t.output?.includes('⚠')).length, 0)
@@ -329,6 +326,17 @@ export function ConversationView({
     members.data?.base === base &&
     !('failed' in members.data) &&
     members.data.members.length === 0
+  useModelBeingRead(model, !readOnly && beingRead(providers.data, model), providers.reload)
+  const ownStart = meta.data !== undefined && (!meta.data.origin || meta.data.origin.kind === 'routine')
+  const computersAnswer = privateOwner && ownStart
+  const offered = useMemo(
+    () => providers.data && (computersAnswer ? providers.data : withoutComputers(providers.data, model?.provider)),
+    [providers.data, computersAnswer, model?.provider],
+  )
+  const agents = useMemo(
+    () => agentChoices(offered ?? [], (provider, model) => t('conversations.model.cliOption', { provider, model })),
+    [offered, t],
+  )
   const family = useFamily(base, privateOwner, running, onChanged)
   const last = messages.at(-1)
   const reply = messages.findLast((m) => m.role !== 'note')
@@ -581,11 +589,11 @@ export function ConversationView({
             }
           >
             {!hideAgent && !archived && <AgentPicker workspace={workspace} current={ownerAgent(meta.data)} />}
-            {(!readOnly || unavailableComposer) && providers.data && (model || (noModel && hasChoices)) && (
+            {(!readOnly || unavailableComposer) && offered && (model || (noModel && hasChoices)) && (
               <ModelPicker
                 workspace={workspace}
                 url={`${base}/model`}
-                providers={providers.data}
+                providers={offered}
                 current={model}
                 claim={claimModel}
                 disabled={archived || unreadable || continuing}

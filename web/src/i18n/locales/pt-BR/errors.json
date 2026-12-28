@@ -388,7 +388,7 @@
     "conversation_moved": "Esta conversa mudou enquanto você escolhia: confira a resposta mais recente e tente de novo.",
     "model_unavailable": "Esse modelo não pode ser usado agora: conecte a conta dele ou escolha outro.",
     "computer_model_not_here": "Um modelo no seu computador só responde às conversas que você inicia e às suas próprias rotinas. Escolha outro modelo.",
-    "computer_model_kept_text": "Esta conversa pode ter texto de um espaço que fica fora dos dispositivos. Movê-la para um modelo no seu computador envia a conversa inteira para lá.",
+    "computer_model_kept_text": "Esta conversa pode ter texto de um espaço que fica fora dos dispositivos. Movê-la para um modelo no seu computador envia a conversa inteira para lá. Para continuar, escolha o modelo no menu de modelos.",
     "agent_off": "O agente está desativado neste servidor.",
     "agent_not_ready": "O agente está iniciando: tente de novo daqui a pouco.",
     "model_unknown": "Esse modelo não está disponível para você.",

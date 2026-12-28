@@ -190,7 +190,8 @@
         },
         "model": {
           "ollama": "Ollama",
-          "lmstudio": "LM Studio"
+          "lmstudio": "LM Studio",
+          "other": "Another program"
         }
       },
       "jobs": {
@@ -244,6 +245,98 @@
         "unlisted": "A folder this computer no longer lists",
         "end": "End",
         "endQuestion": "End this terminal?"
+      },
+      "models": {
+        "action": "Models",
+        "title": "Models on {name}",
+        "help": "The agent can answer your own chats and routines with the models of a program you run on this computer, such as Ollama or LM Studio. Nobody else can use them. It works when it is on in both places.",
+        "atComputer": "At the computer",
+        "inSettings": "In taskto.ai",
+        "on": "On",
+        "off": "Off",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "onHelp": "Choose one of the models below in a chat’s model menu.",
+        "offHelp": "The models below can’t be chosen in your chats yet.",
+        "notYet": "You can turn this on once {name} offers its models.",
+        "state": {
+          "offered": {
+            "badge": "Ready",
+            "text": "{program} answers on {name}."
+          },
+          "off": {
+            "badge": "Not set",
+            "text": "No program is set on {name}. Open the taskto.ai app there and choose one under Access, in “Local models”. The program and its address can only be set there."
+          },
+          "offline": {
+            "badge": "Offline",
+            "text": "{name} isn’t connected. Turn it on, then refresh."
+          },
+          "unsupported": {
+            "badge": "Needs an update",
+            "text": "The version of taskto.ai on {name} can’t offer models. Update it there."
+          },
+          "paused": {
+            "badge": "Paused",
+            "text": "{name} is paused. Resume it there, then refresh."
+          },
+          "unsafe": {
+            "badge": "Refuses work",
+            "text": "{name} refuses new work because of what its account may do. The taskto.ai app or the log there shows what to do."
+          },
+          "program_unreachable": {
+            "badge": "Not answering",
+            "text": "The program with the models isn’t answering on {name}. Open it there with its server on, then refresh."
+          },
+          "program_key": {
+            "badge": "Key refused",
+            "text": "The program with the models refused its key. Set the key again on {name}."
+          },
+          "unknown": {
+            "badge": "Unknown",
+            "text": "Couldn’t read the models of {name}. Refresh to try again."
+          }
+        },
+        "withoutApp": "If {name} doesn’t have the app, run the command for your program in a terminal there:",
+        "command": {
+          "ollama": "the command to use Ollama",
+          "lmstudio": "the command to use LM Studio",
+          "other": "the command to use another program"
+        },
+        "noWorkspace": "{name} serves no workspace, so no chat can use its models. Choose its workspaces in the list of computers.",
+        "consentTitle": "Where your chats go",
+        "consentKept": "The whole conversation is still kept on this server. The model runs on your computer; the chat isn’t only there.",
+        "consentProgram": "The program at the address set on {name} gets all of the conversation, with what the agent reads for it, whatever program that is.",
+        "askAgain": "To turn this on, enter your password again, and your two-factor code if you use one. Turning it off needs no password.",
+        "list": "Models on {name}",
+        "last": "The models it had when it last answered:",
+        "none": "{program} has no model to use. Add one there, then refresh.",
+        "context": "{size} tokens of context",
+        "images": "Reads images",
+        "tools": "Uses tools",
+        "noTools": "No tools",
+        "toolsOff": {
+          "unsupported": "This model can’t use tools, so it can only talk",
+          "context_small": "Tools need {min} tokens of context, so it can only talk",
+          "context_unknown": "The model’s context isn’t known yet, so it can only talk. It is loaded when you choose it, and tools may work after that"
+        },
+        "link": "LM Studio’s models may run on another device you linked to it with LM Link. taskto.ai can’t tell which.",
+        "raise": {
+          "ollama": "For tools, raise the context length in Ollama’s settings, or with OLLAMA_CONTEXT_LENGTH, to 32,000 tokens or more. It uses more of the computer’s memory. Then choose the model in a chat and refresh.",
+          "lmstudio": "For tools, load the model again in LM Studio with a context length of 32,000 tokens or more. It uses more of the computer’s memory. Then refresh.",
+          "other": "If these models can use tools, say so on {name}. In the taskto.ai app, under Access, in “Local models”, choose Change, tick that they can use tools and give a context size of 32,000 tokens or more. Without the app, run the command there again with --tools and --context."
+        },
+        "program": {
+          "ollama": "Ollama",
+          "lmstudio": "LM Studio",
+          "other": "Your program"
+        },
+        "otherCommand": "For another program that works like OpenAI’s API, put its own address. Add --tools and --context 65536 if its models can do that:",
+        "cloud": "taskto.ai can’t tell whether this program runs the models on {name} or sends the text on to a cloud.",
+        "toolsOffOther": {
+          "unsupported": "Nobody said this model can use tools, so it can only talk",
+          "context_unknown": "Its context size isn’t known, so it can only talk"
+        }
       }
     }
   }

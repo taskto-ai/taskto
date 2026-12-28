@@ -35,6 +35,13 @@ const providers = [
     state: 'ready',
     models: [{ id: 'gpt', name: 'gpt', state: 'ready' }],
   },
+  {
+    provider: 'u1-_computer7',
+    name: 'Laptop',
+    scope: 'computer',
+    state: 'ready',
+    models: [{ id: 'own', name: 'Laptop model', state: 'ready' }],
+  },
 ]
 
 beforeEach(() => beginSession(1))
@@ -79,6 +86,7 @@ test('one page has every default, each saved on its own when it is chosen', asyn
   const calls = setup()
   await screen.findByRole('option', { name: 'Sales' })
   await screen.findByRole('option', { name: 'Codex: gpt' })
+  expect(screen.queryByRole('option', { name: 'Laptop model' })).toBeNull()
   await pick('Agent', '9')
   await pick('Model', JSON.stringify(['cli-codex', 'gpt']))
   await pick('Effort', 'high')

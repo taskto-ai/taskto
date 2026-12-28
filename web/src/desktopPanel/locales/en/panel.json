@@ -163,6 +163,7 @@
         "opencode": "OpenCode",
         "ollama": "Ollama",
         "lmstudio": "LM Studio",
+        "other": "Another program",
         "personal": "Personal profile",
         "testing": "Testing profile",
         "sign_in": "Signing in"
@@ -270,6 +271,84 @@
       "unknown": "Not known",
       "missing": "Not installed",
       "again": "Check again"
+    },
+    "models": {
+      "title": "Local models",
+      "help": "Use the models of a program that already runs on this computer, for your own chats. taskto.ai doesn’t install, start or update the program or its models.",
+      "pairFirst": "Pair this computer first, in Status. Then choose a program here.",
+      "setUp": "Set up",
+      "change": "Change",
+      "checkNow": "Check",
+      "off": "Turn off",
+      "used": "In use",
+      "at": "At {address}",
+      "atWithKey": "At {address}, with a key",
+      "setTitle": {
+        "ollama": "Use the models of Ollama",
+        "lmstudio": "Use the models of LM Studio",
+        "other": "Use the models of another program"
+      },
+      "setText": "{name} has to be running already, with its server on.",
+      "use": "Use these models",
+      "address": "Address",
+      "addressHint": "This computer only: 127.0.0.1 or [::1] and a port. {address} is the usual one.",
+      "key": "Key (optional)",
+      "keyHint": "Only if the program asks for one. It is kept on this computer and sent to that program only.",
+      "keyAgain": "A key is set. Type it again to keep it, or leave this empty to remove it.",
+      "dataTitle": "Where your chats go",
+      "data": "The conversation is kept on the taskto.ai server. The program at this address gets all of it, whatever program that is.",
+      "link": "LM Studio can also offer models that run on another device you linked to it with LM Link. taskto.ai can’t tell those apart.",
+      "checking": "Asking the program…",
+      "next": "To use them in chats, turn them on in Settings → Your computers on the server, if you haven’t yet.",
+      "check": {
+        "answers_one": "{name} answers, with {count} model",
+        "answers_other": "{name} answers, with {count} models",
+        "none": {
+          "title": "{name} answers, but has no model to use",
+          "text": "Models made for search and models that run in a cloud aren’t counted. Add one to the program, then check again."
+        },
+        "off": {
+          "title": "No program is set",
+          "text": "Set one up above."
+        },
+        "unreachable": {
+          "title": "{name} doesn’t answer",
+          "text": "Open the program and turn its server on, or change the address, then check again."
+        },
+        "key": {
+          "title": "{name} refused the key",
+          "text": "It asks for a key, or the one set here isn’t right. Choose Change and type it again."
+        },
+        "slow": {
+          "title": "{name} took too long",
+          "text": "It may be loading a model. Check again in a moment."
+        },
+        "failed": {
+          "title": "The answer isn’t one taskto.ai knows",
+          "text": "Something else may be at this address, or the program is too old. Check the address, or update the program."
+        }
+      },
+      "name": {
+        "ollama": "Ollama",
+        "lmstudio": "LM Studio",
+        "other": "Another program"
+      },
+      "says": {
+        "ollama": "Ollama",
+        "lmstudio": "LM Studio",
+        "other": "Your program"
+      },
+      "addressHintOther": "Where the program listens on this computer: 127.0.0.1 or [::1] and a port. It has to work like OpenAI’s API, as llama.cpp, vLLM and Jan do.",
+      "cloud": "taskto.ai can’t tell whether this program runs the models here or sends the text on to a cloud.",
+      "stated": {
+        "title": "What its models can do",
+        "help": "Used only for what the program doesn’t say itself. It counts for all its models.",
+        "context": "Context size, in tokens (optional)",
+        "contextHint": "How much text a model can work with at once. The agent needs 32,000 or more to use tools. Leave it empty if you don’t know.",
+        "tools": "They can use tools, so the agent can read and change things in taskto.ai. Leave it off if you don’t know.",
+        "images": "They can read images. Leave it off if you don’t know.",
+        "missing": "If the program doesn’t say that its models can use tools, or their context size, the agent only talks. Choose Change to say so here."
+      }
     },
     "terminal": {
       "title": "Terminal",
@@ -480,6 +559,10 @@
       "agent_cancelled": "Cancelled. The list shows what is set up now.",
       "agent_offers_none": "This server can’t sign agents in: it needs a public https address, and the address here has to be that one. Nothing was changed.",
       "agent_unreachable": "Your server couldn’t be asked, so nothing was changed. Check the address and the network, then try again.",
+      "model_program": "This app doesn’t know that program. Choose one from the list.",
+      "model_address": "The address has to be 127.0.0.1 or [::1] and a port in numbers, such as 127.0.0.1:11434.",
+      "model_key": "The key is 16 to 512 letters, digits and signs, with no spaces. Copy it again from the program.",
+      "model_context": "The context size is a whole number of tokens, such as 65536.",
       "unexpected_reply": "The app answered in a way this window doesn’t understand. Quit the app and open it again.",
       "unknown": "Something went wrong. Try again, and look at the log if it stays."
     }

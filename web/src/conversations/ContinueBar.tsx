@@ -17,6 +17,8 @@ import { Select } from '../ui/Select'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { AccountPicker } from './AccountPicker'
 import type { ModelRef } from './ModelPicker'
+import { onComputer } from './modelReadiness'
+import { useKeptTextQuestion } from './useKeptTextQuestion'
 
 const modelKey = (m: ModelRef) => JSON.stringify([m.provider, m.model_id])
 
@@ -48,6 +50,7 @@ export function ContinueBar({
   const id = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const keptText = useKeptTextQuestion()
   const models = useLoad(() => continueModels(base), [base, afterEntry])
 
   const cancelWait = async () => {
@@ -69,12 +72,16 @@ export function ContinueBar({
     setError(null)
     onPending(true)
     const same = sameSession()
-    const choose = claim()
     try {
-      const reply = await continueConversation(base, { model, after_entry: afterEntry })
+      const went = await keptText.asking(async (accepted) => {
+        const choose = claim()
+        const reply = await continueConversation(base, { model: { ...model, ...accepted }, after_entry: afterEntry })
+        if (same()) choose(reply.model)
+        return true
+      })
       if (!same()) return
-      choose(reply.model)
-      onContinued()
+      if (went) onContinued()
+      else setBusy(false)
     } catch (e) {
       if (!same()) return
       setBusy(false)
@@ -135,7 +142,9 @@ export function ContinueBar({
             .filter((m) => modelKey({ provider: p.provider, model_id: m.id }) !== modelKey(current))
             .map((m) => (
               <option key={`${p.provider} ${m.id}`} value={modelKey({ provider: p.provider, model_id: m.id })}>
-                {t('conversations.continueOption', { provider: p.name, model: m.name })}
+                {onComputer(p)
+                  ? t('conversations.continueComputer', { computer: p.name, model: m.name })
+                  : t('conversations.continueOption', { provider: p.name, model: m.name })}
               </option>
             )),
         )}
@@ -155,6 +164,7 @@ export function ContinueBar({
           {error}
         </span>
       )}
+      {keptText.dialog}
     </div>
   )
 }

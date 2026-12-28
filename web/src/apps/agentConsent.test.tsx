@@ -42,6 +42,12 @@ function setup() {
     'GET /api/workspaces/1/models': {
       body: {
         providers: [
+          {
+            provider: 'u1-_computer7',
+            scope: 'computer',
+            name: 'Laptop',
+            models: [{ id: 'own', name: 'Laptop model' }],
+          },
           { provider: 'cli-codex', scope: 'cli', name: 'CLI', models: [{ id: 'cli', name: 'CLI model' }] },
           { provider: 'user-1', scope: 'user', name: 'Account', models: [{ id: 'model', name: 'Model' }] },
           { provider: 'ws-1', scope: 'workspace', name: 'Team', models: [{ id: 'team', name: 'Team model' }] },
@@ -61,6 +67,7 @@ test('allow chooses a non-CLI model before submitting, and revoke deletes consen
   fireEvent.click(screen.getByText('Submit'))
   expect(await screen.findByRole('option', { name: 'Model' })).toBeTruthy()
   expect(screen.queryByText('CLI model')).toBeNull()
+  expect(screen.queryByText('Laptop model')).toBeNull()
   expect(screen.getByText('Uses your AI service account “Account”. Any charges go to that account.')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Model and account'), { target: { value: JSON.stringify(['ws-1', 'team']) } })
   expect(screen.getByText('Uses the workspace AI service account “Team”. Any charges go to that account.')).toBeTruthy()

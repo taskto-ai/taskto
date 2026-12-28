@@ -85,6 +85,11 @@ type Model struct {
 	Images  bool   `json:"images,omitempty"`
 }
 
+type ModelCheck struct {
+	State  string `json:"state"`
+	Models int    `json:"models"`
+}
+
 type Settings struct {
 	Settings []Setting `json:"settings"`
 }
@@ -138,6 +143,13 @@ const (
 	SudoRefused   = "refused"
 	SudoUnchecked = "unchecked"
 
+	ModelAnswers = "answers"
+	ModelOff     = "off"
+	ModelSilent  = "unreachable"
+	ModelKey     = "key"
+	ModelSlow    = "slow"
+	ModelFailed  = "failed"
+
 	ServiceNone      = "none"
 	ServiceUser      = "user"
 	ServiceProtected = "protected"
@@ -182,6 +194,10 @@ func (m Model) valid() bool {
 		return m == Model{}
 	}
 	return codeShape.MatchString(m.Program) && m.Address != "" && oneLine(m.Address) && m.Context >= 0
+}
+
+func (c ModelCheck) valid() bool {
+	return c.State == ModelAnswers && c.Models >= 0 || c.Models == 0 && slices.Contains([]string{ModelOff, ModelSilent, ModelKey, ModelSlow, ModelFailed}, c.State)
 }
 
 func (s Settings) valid() bool {
