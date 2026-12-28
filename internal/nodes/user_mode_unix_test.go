@@ -302,8 +302,8 @@ func TestServeAndPairRefuseWhenAProtectedInstallExists(t *testing.T) {
 func TestTheProductionHostUsesTheRealPrivilegeCheckAndTheProtectedInstallsDirectory(t *testing.T) {
 	state, _ := newUserHome(t)
 	host := productionUserHost(state)
-	if reflect.ValueOf(host.privileges).Pointer() != reflect.ValueOf(checkNodePrivileges).Pointer() {
-		t.Fatal("the production host does not use checkNodePrivileges")
+	if host.rules == nil || reflect.ValueOf(host.rules.inspect).Pointer() != reflect.ValueOf(inspectAccount).Pointer() || reflect.ValueOf(host.rules.stamps).Pointer() != reflect.ValueOf(accountStamps).Pointer() || reflect.ValueOf(host.privileges).Pointer() != reflect.ValueOf(host.rules.check).Pointer() {
+		t.Fatal("the production host does not check the account and its accepted list of sudo rules")
 	}
 	if reflect.ValueOf(host.identity).Pointer() != reflect.ValueOf(checkNodeIdentity).Pointer() || host.probeAfter == nil {
 		t.Fatal("the production host does not check its identity, or never asks sudo again")

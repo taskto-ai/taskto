@@ -276,7 +276,7 @@ func (h userDoctorHost) checks(server string) []userDoctorCheck {
 	}
 	return []userDoctorCheck{
 		{id: "kind", what: "this is a user-mode install, with no protected install on this computer", fix: "remove the protected install with sudo taskto node uninstall, or use sudo taskto node doctor", run: func() error { return refuseProtectedInstall(h.marker) }},
-		{id: "privileges", what: "this account is not root and has no passwordless sudo or doas", fix: "the node refuses to start here: use an account without them", run: h.privileges},
+		{id: "privileges", what: "this account is not root, and has no passwordless sudo or doas beyond a list you accepted here", fix: "the node refuses to work here: read taskto node sudo-rules, which shows what can be accepted, or use an account without them", run: h.privileges},
 		{id: "program", what: "the installed program is yours and nobody else can write it", fix: userDoctorInstall, hint: userDoctorAbsent, run: h.checkProgram},
 		{id: "service", what: "the service file is the one this version writes, with no drop-in, and the service is enabled and running", fix: userDoctorInstall + ", or see the service's log", hint: noService, run: h.checkService},
 		{id: "linger", what: "the node keeps running when you are signed out", fix: "", hint: "linger off: to keep it running when you are signed out, run sudo loginctl enable-linger", run: h.checkLinger},

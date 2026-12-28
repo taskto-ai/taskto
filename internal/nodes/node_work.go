@@ -22,6 +22,7 @@ const (
 
 var (
 	errPrivilegesUnfinished = errors.New("the check did not finish")
+	errRulesUnaccepted      = errors.New("nothing runs here until you accept, on this computer, what this account may do as root without a password, by its sudo rules or as a member of the docker group")
 	errNodeActsAsRoot       = errors.New("the paired computer's node must not be able to act as root")
 )
 
@@ -39,6 +40,8 @@ func whyRefused(err error) nodeactivity.Refusal {
 	switch {
 	case err == nil:
 		return nodeactivity.RefusesNothing
+	case errors.Is(err, errRulesUnaccepted):
+		return nodeactivity.RefusesRules
 	case errors.Is(err, errPrivilegesUnfinished), errors.Is(err, privcheck.ErrPolicy):
 		return nodeactivity.RefusesUnchecked
 	case errors.Is(err, errNodeActsAsRoot):
@@ -50,13 +53,18 @@ func whyRefused(err error) nodeactivity.Refusal {
 }
 
 type workGuard struct {
-	check atomic.Pointer[workCheck]
-	held  atomic.Bool
+	check      atomic.Pointer[workCheck]
+	held       atomic.Bool
+	restricted atomic.Pointer[func() bool]
 }
 
 type workCheck struct {
 	identity func() error
 	report   func(string)
+	moved    func() bool
+	probe    func() error
+	woken    chan struct{}
+	probing  sync.Mutex
 
 	mu     sync.Mutex
 	probed error
@@ -64,7 +72,7 @@ type workCheck struct {
 }
 
 func WorkSwitch(state *NodeState) nodeactivity.Holding {
-	return nodeactivity.NewHolding(PauseSwitch(state), state.work.refuses).Because(state.work.why).OrWhile(state.work.held.Load)
+	return nodeactivity.NewHolding(PauseSwitch(state), state.work.refuses).Because(state.work.why).OrWhile(state.work.held.Load).Restricting(state.work.asksAlways)
 }
 
 func (g *workGuard) refuses() bool {
@@ -80,13 +88,46 @@ func (g *workGuard) why() nodeactivity.Refusal {
 	return whyRefused(check.refusal())
 }
 
+func (g *workGuard) asksAlways() bool {
+	restricted := g.restricted.Load()
+	return restricted != nil && (*restricted)()
+}
+
 func (g *workGuard) use(identity func() error, report func(string)) *workCheck {
-	check := &workCheck{identity: identity, report: report}
+	check := &workCheck{identity: identity, report: report, woken: make(chan struct{}, 1)}
 	g.check.Store(check)
 	return check
 }
 
+func (c *workCheck) probeAgain() {
+	c.mu.Lock()
+	moved, probe := c.moved, c.probe
+	c.mu.Unlock()
+	if moved == nil {
+		return
+	}
+	c.probing.Lock()
+	defer c.probing.Unlock()
+	if moved() {
+		c.keep(probe())
+	}
+}
+
+func (c *workCheck) keep(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.probed = err
+}
+
+func (c *workCheck) wake() {
+	select {
+	case c.woken <- struct{}{}:
+	default:
+	}
+}
+
 func (c *workCheck) refusal() error {
+	c.probeAgain()
 	err := c.identity()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -101,6 +142,7 @@ func (c *workCheck) refusal() error {
 		return err
 	}
 	c.told = reason
+	c.wake()
 	if err != nil {
 		c.report("nothing new starts on this computer: " + reason)
 	} else {
@@ -118,9 +160,7 @@ func (c *workCheck) keepProbing(ctx context.Context, probe func() error, after f
 		case <-after(wait):
 		}
 		err := probe()
-		c.mu.Lock()
-		c.probed = err
-		c.mu.Unlock()
+		c.keep(err)
 		_ = c.refusal()
 		wait = probePrivilegesEvery
 		if errors.Is(err, errPrivilegesUnfinished) {

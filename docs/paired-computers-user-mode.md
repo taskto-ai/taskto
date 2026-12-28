@@ -107,7 +107,8 @@ None of that code depends on the two halves being two processes. It depends only
 So **the smallest change is a new entry that does in one process what the supervisor does
 across two**:
 
-1. refuse root and a passwordless `sudo` or `doas`, as `checkNodePrivileges` does today
+1. refuse root and a passwordless `sudo` or `doas`, as `checkNodePrivileges` does today, but for exact
+   `sudo` rules [accepted at the computer](desktop-app.md#restricted-mode)
    (`internal/privcheck`). On Windows, refuse an elevated token and an account where UAC is off
    or elevates silently ([Windows](paired-computers-windows.md#accounts-and-dropping-privilege)). While
    it serves, the node [checks again before work](desktop-app.md#checks-before-work);
@@ -861,7 +862,7 @@ from a file, and exits with an error when a check fails. In user mode it checks:
 | Check | Linux | macOS | Windows |
 |---|---|---|---|
 | install kind | user mode, and no protected install | the same | the same |
-| not privileged | not root, no passwordless `sudo` or `doas` | the same | not elevated; UAC on and not silent |
+| not privileged | not root, no passwordless `sudo` or `doas` beyond an [accepted list](desktop-app.md#restricted-mode) | the same | not elevated; UAC on and not silent |
 | program | the copy exists, is the person's, and nobody else writes it; `not-checked` when neither it nor the service is there | the same | the same, by owner and list |
 | service | the unit equals the template, has no drop-in, and is enabled and active | the plist equals the template, is loaded and not disabled | the Run value equals the template, and the keeper runs |
 | linger | on, or `linger off` (a warning line, not a failure) | — | — |
@@ -909,7 +910,7 @@ Said plainly, here and in the consent text:
    can reach the relay with its CLI's local token for the turn that is running. That is
    unchanged.
 5. **The local safeguards protect only an intact node.** The CLI launcher with its closed list,
-   the permission prompts and their hook, the `allow-unprompted` switch, the working-folder
+   the permission prompts and their hook, the `allow-unprompted` switch, the accepted `sudo` rules, the working-folder
    policy, the browser's `Filter` and `Guard` and `--allow-lan` are code and files on the
    computer. A process of the person can change any of them, or the running node, and keep the
    healthy tunnel. For example, a changed browser worker can fetch a private address and return

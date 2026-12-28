@@ -70,7 +70,7 @@ type Reservation struct {
 	deadline time.Time
 	conn     io.Closer
 	client   *http.ClientConn
-	home     bool
+	traits   nodeTraits
 	claimed  bool
 	joined   chan struct{}
 	done     chan struct{}
@@ -185,7 +185,7 @@ func (r *Registry) HomeRoute(user, node int64) (online, home bool) {
 	defer r.mu.Unlock()
 	e := r.entries[node]
 	online = e != nil && e.user == user && !e.closing && !e.lost && e.client != nil
-	return online, online && e.home
+	return online, online && e.traits.home
 }
 
 func (r *Registry) HomeConnection(user, node int64) bool {
@@ -265,15 +265,17 @@ func (e *Reservation) Client() *NodeClient {
 	return &NodeClient{conn: e.client, identity: e.identity, res: e}
 }
 
-func (e *Reservation) SetClient(client *http.ClientConn) bool { return e.setClient(client, false) }
+func (e *Reservation) SetClient(client *http.ClientConn) bool {
+	return e.setClient(client, nodeTraits{})
+}
 
 func (e *Reservation) HomeConnection() bool {
 	e.registry.mu.Lock()
 	defer e.registry.mu.Unlock()
-	return e.home
+	return e.traits.home
 }
 
-func (e *Reservation) setClient(client *http.ClientConn, home bool) bool {
+func (e *Reservation) setClient(client *http.ClientConn, traits nodeTraits) bool {
 	r := e.registry
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -281,7 +283,7 @@ func (e *Reservation) setClient(client *http.ClientConn, home bool) bool {
 		return false
 	}
 	e.client = client
-	e.home = home
+	e.traits = traits
 	return true
 }
 

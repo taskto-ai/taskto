@@ -31,6 +31,7 @@ the enforcement, and the list is only what the model is told.
 |---|---|---|
 | The server, with the agent sidecar or `local` CLI workers on | Not root, and no passwordless `sudo` or `doas` | The server at start: it refuses to start them |
 | The sidecar | Runs as the server's user | The same check |
+| A person's own computer, in user mode | Not root, no passwordless `sudo` or `doas` and not in the `docker` group, except the exact `sudo` rules and the group membership the person accepted at that computer, which puts it in [restricted mode](desktop-app.md#restricted-mode) | The node at start, before each piece of work and every 30 minutes |
 | A CLI and its commands (`local` mode) | The server's user, as above; on Linux, `no_new_privs` | The helper refuses to start a CLI as root, and sets `no_new_privs` before it execs the CLI |
 | A CLI and its commands (`container` mode) | A Unix user of their own, uid 100000 and up, no groups, no capabilities, `no_new_privs` | The worker refuses to start if the image has a setuid or setgid program; the helper as above |
 | The container worker itself | Root, with only `SETUID`, `SETGID`, `CHOWN` and `KILL`, to create the users; it never runs a model's command | Compose (`cap_drop: [ALL]`, `no-new-privileges`), and a test of the Compose file |
@@ -40,8 +41,15 @@ the enforcement, and the list is only what the model is told.
   fine; one with a cached password is not, so the server says to run `sudo -k`. A check that could not
   start, was killed or ran out of time proves nothing, so it is a refusal too, which says to try again.
 - A paired computer's user-mode node asks more than once: its own identity before each piece of work, and
-  `sudo` and `doas` again every 30 minutes. When a check fails nothing new starts, and what runs goes on
+  `sudo` and `doas` again every 30 minutes. When a check fails nothing new starts, and what runs goes on,
+  unless root without a password came to stay or an accepted list changed
   ([desktop-app.md](desktop-app.md#checks-before-work)).
+- **The one exception is a person's own computer in user mode.** Its person may accept a list of exact passwordless
+  `sudo` rules, and has to accept membership of the `docker` group, at the computer and nowhere else. Then agents ask as in `ask` below, simple read-only commands aside, nothing there can allow everything,
+  and any change of the list ends the agents' work until it is accepted again. Unlimited `sudo`, any passwordless `doas`, and
+  rules that amount to root stay refused. The acceptance is a file of the same account the agent runs as, so it guards an
+  intact node and is no wall ([restricted mode](desktop-app.md#restricted-mode)). The server, its workers and
+  a protected install have no such exception.
 - `no_new_privs` means a setuid program can't raise a CLI's privileges, so even a `sudo` that
   slipped into an image is useless to it.
 - The start-up scan of a worker's image can meet a path it can't check. The terminal worker then

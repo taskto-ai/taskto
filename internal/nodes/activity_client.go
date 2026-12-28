@@ -53,11 +53,12 @@ type NodeActivity struct {
 }
 
 type NodeActivityReport struct {
-	Paused  bool              `json:"paused"`
-	Refuses bool              `json:"refuses"`
-	App     bool              `json:"app"`
-	Version string            `json:"version"`
-	Running []NodeRunningItem `json:"running" apitypes:"nonnull"`
+	Paused     bool              `json:"paused"`
+	Refuses    bool              `json:"refuses"`
+	Restricted bool              `json:"restricted"`
+	App        bool              `json:"app"`
+	Version    string            `json:"version"`
+	Running    []NodeRunningItem `json:"running" apitypes:"nonnull"`
 }
 
 type NodeRunningItem struct {
@@ -116,6 +117,7 @@ func (s *Service) Activity(ctx context.Context, user, node int64) (NodeActivity,
 	report, err := askActivity(ctx, to, user, activityWait)
 	switch {
 	case err == nil:
+		report.Restricted = s.reg.AsksAlways(node)
 		return NodeActivity{State: ActivityReported, Report: report}, nil
 	case errors.Is(err, errActivityUnsupported):
 		return NodeActivity{State: ActivityNotReported}, nil

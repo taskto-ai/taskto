@@ -770,7 +770,14 @@ export type NodeRunningItem = {
 }
 export type NodeActivity = {
   state: 'reported' | 'not_reported' | 'offline' | 'unanswered'
-  report: { paused: boolean; refuses: boolean; app: boolean; version: string; running: NodeRunningItem[] } | null
+  report: {
+    paused: boolean
+    refuses: boolean
+    restricted: boolean
+    app: boolean
+    version: string
+    running: NodeRunningItem[]
+  } | null
 }
 export type NodePairing = Gen.NodePairing
 export type NodeWait = Gen.NodeWait

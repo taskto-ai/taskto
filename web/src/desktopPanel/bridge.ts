@@ -143,6 +143,17 @@ export interface LocalAgents {
   agents: LocalAgent[]
 }
 
+export const SUDO_STATES = ['none', 'new', 'changed', 'accepted', 'refused', 'unchecked'] as const
+
+export interface SudoRules {
+  state: (typeof SUDO_STATES)[number]
+  list: string
+  rules: string[]
+  defaults: string[]
+  docker: boolean
+  reasons: string[]
+}
+
 export interface Bridge {
   overview(): Promise<Overview>
   setServer(address: string): Promise<void>
@@ -170,6 +181,8 @@ export interface Bridge {
   connectAgent(agent: string, server: string, mark: string): Promise<void>
   removeAgent(agent: string, server: string, mark: string): Promise<void>
   cancelAgent(): Promise<void>
+  sudoRules(): Promise<SudoRules>
+  acceptSudoRules(list: string, agreed: boolean): Promise<void>
   service(): Promise<ServiceStatus>
   moveFromService(): Promise<void>
   hasTray(): Promise<boolean>
@@ -339,6 +352,18 @@ const localAgents = (value: unknown): LocalAgents => {
   }
 }
 
+const sudoRules = (value: unknown): SudoRules => {
+  const found = fields(value)
+  return {
+    state: oneOf(found.state, SUDO_STATES),
+    list: text(found.list),
+    rules: list(found.rules, text),
+    defaults: list(found.defaults, text),
+    docker: flag(found.docker),
+    reasons: list(found.reasons, text),
+  }
+}
+
 export function bridgeOver(call: Call): Bridge {
   const done = async (method: string, ...args: unknown[]) => {
     await call(method, ...args)
@@ -373,6 +398,8 @@ export function bridgeOver(call: Call): Bridge {
     connectAgent: (agent, server, mark) => done('ConnectAgent', agent, server, mark),
     removeAgent: (agent, server, mark) => done('RemoveAgent', agent, server, mark),
     cancelAgent: () => done('CancelAgent'),
+    sudoRules: async () => sudoRules(await call('SudoRules')),
+    acceptSudoRules: (list, agreed) => done('AcceptSudoRules', list, agreed),
     service: async () => service(await call('Service')),
     moveFromService: () => done('MoveFromService'),
     hasTray: async () => flag(await call('HasTray')),

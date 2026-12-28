@@ -73,6 +73,17 @@ export function startComputer() {
     const [file, ...rest] = command(...args)
     return execFileSync(file, rest, { env, encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] })
   }
+  const acceptDockerGroup = () => {
+    const { state, list, rules, docker } = JSON.parse(run('sudo-rules', '--json'))
+    if (state === 'none') return
+    assert.deepEqual({ state, rules, docker }, { state: 'new', rules: [], docker: true })
+    const [file, ...rest] = [...prefix, 'sh', '-c', 'umask 077 && cat > "$1"', 'sh']
+    execFileSync(file, [...rest, join(home, '.local', 'state', 'taskto', 'node', 'sudo-rules.json')], {
+      env,
+      input: JSON.stringify({ version: 1, list, accepted: new Date().toISOString() }),
+    })
+    assert.equal(JSON.parse(run('sudo-rules', '--json')).state, 'accepted')
+  }
   let serving
   let logs = ''
   const stop = async () => {
@@ -99,6 +110,7 @@ export function startComputer() {
     sharesHome: prefix === unprivileged,
     folder: prefix === unprivileged ? notes : join(home, 'Notes'),
     run,
+    acceptDockerGroup,
     logs: () => logs,
     serve() {
       assert.equal(serving, undefined)
@@ -155,6 +167,7 @@ export async function pairComputer({ page, base }, computer, { name, password })
   await page.getByLabel('Your password').fill(password)
   await page.getByRole('button', { name: 'Make a code' }).click()
   const code = await page.getByRole('dialog').getByRole('status').locator('code').innerText()
+  computer.acceptDockerGroup()
   computer.run('pair', '--server', base, '--code', code, '--name', name)
   computer.run('folder', 'add', computer.folder)
   computer.serve()

@@ -26,6 +26,7 @@ var (
 
 	codeShape   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 	keyShape    = regexp.MustCompile(`^[a-z][a-z_.]{0,63}$`)
+	markShape   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	phraseShape = regexp.MustCompile(`^[a-z]{1,32}([ -][a-z]{1,32}){1,11}$`)
 )
 
@@ -83,6 +84,15 @@ type Setting struct {
 	Value string `json:"value"`
 }
 
+type SudoRules struct {
+	State    string   `json:"state"`
+	List     string   `json:"list"`
+	Rules    []string `json:"rules"`
+	Defaults []string `json:"defaults"`
+	Docker   bool     `json:"docker"`
+	Reasons  []string `json:"reasons"`
+}
+
 type SignIns struct {
 	CLIs []SignIn `json:"clis"`
 }
@@ -110,6 +120,13 @@ const (
 	SignedIn  = "signed_in"
 	SignedOut = "signed_out"
 	Unknown   = "unknown"
+
+	SudoNone      = "none"
+	SudoNew       = "new"
+	SudoChanged   = "changed"
+	SudoAccepted  = "accepted"
+	SudoRefused   = "refused"
+	SudoUnchecked = "unchecked"
 
 	ServiceNone      = "none"
 	ServiceUser      = "user"
@@ -152,6 +169,24 @@ func (t Terminal) valid() bool { return t.Shell == "" || t.On && codeShape.Match
 
 func (s Settings) valid() bool {
 	return some(s.Settings) && oneEach(s.Settings, func(s Setting) (string, bool) { return s.Key, keyShape.MatchString(s.Key) })
+}
+
+func (r SudoRules) valid() bool {
+	if r.Rules == nil || r.Defaults == nil || r.Reasons == nil || !oneLine(r.Rules...) || !oneLine(r.Defaults...) || !oneLine(r.Reasons...) {
+		return false
+	}
+	bare := r.List == "" && len(r.Rules) == 0 && len(r.Defaults) == 0 && !r.Docker
+	switch r.State {
+	case SudoNone:
+		return bare && len(r.Reasons) == 0
+	case SudoRefused, SudoUnchecked:
+		return bare && some(r.Reasons)
+	case SudoNew, SudoAccepted:
+		return markShape.MatchString(r.List) && (r.Docker || some(r.Rules)) && len(r.Reasons) == 0
+	case SudoChanged:
+		return markShape.MatchString(r.List) && len(r.Reasons) == 0
+	}
+	return false
 }
 
 func (s SignIns) valid() bool {

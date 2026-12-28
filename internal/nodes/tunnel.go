@@ -237,37 +237,46 @@ type roundTripper interface {
 	RoundTrip(*http.Request) (*http.Response, error)
 }
 
-const HomeConnectionHeader = "X-Taskto-Home-Connection"
+const (
+	HomeConnectionHeader = "X-Taskto-Home-Connection"
+	RestrictedHeader     = "X-Taskto-Restricted"
+)
+
+type nodeTraits struct{ home, restricted bool }
+
+func saysOne(headers http.Header, name string) bool {
+	values := headers.Values(name)
+	return len(values) == 1 && values[0] == "1"
+}
 
 func fetchHealth(ctx context.Context, cc roundTripper, wait time.Duration) error {
 	_, err := fetchNodeHealth(ctx, cc, wait)
 	return err
 }
 
-func fetchNodeHealth(ctx context.Context, cc roundTripper, wait time.Duration) (bool, error) {
+func fetchNodeHealth(ctx context.Context, cc roundTripper, wait time.Duration) (nodeTraits, error) {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://node/health", nil)
 	if err != nil {
-		return false, err
+		return nodeTraits{}, err
 	}
 	resp, err := cc.RoundTrip(req)
 	if err != nil {
-		return false, err
+		return nodeTraits{}, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, tunnelHealthLimit+1))
 	if err != nil {
-		return false, err
+		return nodeTraits{}, err
 	}
 	if resp.StatusCode != http.StatusOK || len(body) > tunnelHealthLimit {
-		return false, errBadHealth
+		return nodeTraits{}, errBadHealth
 	}
 	if !parseHealth(body) {
-		return false, errBadHealth
+		return nodeTraits{}, errBadHealth
 	}
-	values := resp.Header.Values(HomeConnectionHeader)
-	return len(values) == 1 && values[0] == "1", nil
+	return nodeTraits{home: saysOne(resp.Header, HomeConnectionHeader), restricted: len(resp.Header.Values(RestrictedHeader)) > 0}, nil
 }
 
 type healthCLI struct {
@@ -611,16 +620,16 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 	}
 	defer cc.Close()
 	type healthResult struct {
-		home  bool
-		err   error
-		grace time.Duration
-		known bool
+		traits nodeTraits
+		err    error
+		grace  time.Duration
+		known  bool
 	}
 	health := make(chan healthResult, 1)
 	go func() {
 		client := &NodeClient{conn: cc, identity: e.identity, res: e}
-		home, err := fetchNodeHealth(ctx, client, s.health)
-		result := healthResult{home: home, err: err}
+		traits, err := fetchNodeHealth(ctx, client, s.health)
+		result := healthResult{traits: traits, err: err}
 		if err == nil {
 			result.grace, result.known = fetchGrace(ctx, client, s.health)
 		}
@@ -634,7 +643,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 		select {
 		case result := <-health:
 			s.at("publishing")
-			if result.err != nil || !s.holds(ctx, e.node, e.user, e.epochs) || !e.setClient(cc, result.home) {
+			if result.err != nil || !s.holds(ctx, e.node, e.user, e.epochs) || !e.setClient(cc, result.traits) {
 				return
 			}
 			health = nil

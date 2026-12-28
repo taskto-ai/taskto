@@ -94,6 +94,14 @@
     user-select: all;
   }
 
+  .desktop-panel-rules {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
   .desktop-panel-phrase {
     display: block;
     margin-block-start: var(--space-1);

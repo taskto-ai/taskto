@@ -297,7 +297,7 @@ stays offline. The key is there only while paused, so resume first.
 
 ## Administrator rights
 
-[agent-safety.md](agent-safety.md#1-never-root-never-sudo) holds unchanged. What the app guarantees:
+[agent-safety.md](agent-safety.md#1-never-root-never-sudo) holds. What the app guarantees:
 **it never asks for administrator rights, never starts an agent with them, refuses the setups known to
 give them away, and says what it can't prevent.** It does not promise that nothing on the computer can
 ever gain them: a command the person approves runs as the person, with everything their account can do.
@@ -309,13 +309,14 @@ ever gain them: a command the person approves runs as the person, with everythin
 
 | System | The node refuses |
 |---|---|
-| Linux, macOS | root; `sudo` or `doas` that works without a password, for any command, also from a cached password |
+| Linux, macOS | root; a `sudo` that works without a password for everything, also from a cached password; any passwordless `doas`; passwordless `sudo` rules that are too wide, or that nobody accepted here ([restricted mode](#restricted-mode)) |
 | Windows | an elevated token; UAC off or silent; an administrator group or privilege in the token |
 
-3. **There are no exceptions**, neither a list in the program nor a box to tick. Exact passwordless
-   rules, such as those Omarchy ships for DNS, themes, locale and browser extensions, were reviewed one
-   by one: each changes the system as root, and allowing one means trusting its program and every later
-   version. Someone with such rules removes them, or uses the app without the node.
+3. **There is one exception, and the person makes it at the computer**: exact passwordless `sudo` rules, such
+   as those a Linux desktop ships for DNS, themes, locale and time zone. The program holds no list of rules
+   it trusts. Each such rule changes the system as root, and allowing one means trusting its program and
+   every later version, so the person reads the exact list and accepts it, removes the rules, or uses the app without the
+   node. An accepted computer works in [restricted mode](#restricted-mode).
 4. **The taskto window works anyway.** A refused node costs the local connections, not chat, boards or files.
 5. **No "run as administrator" approval.** An agent that needs it is refused, and the person runs the
    command themselves, in their own terminal.
@@ -327,6 +328,85 @@ ever gain them: a command the person approves runs as the person, with everythin
    started through the person's own service manager doesn't inherit that. macOS has no such switch. On
    Windows an administrator's ordinary token is not a standard account: UAC is not a security boundary.
    The pairing page keeps its warning, and a standard account is the stronger choice.
+
+### Restricted mode
+
+*Built*, for the user-mode node on Linux and macOS. The server's sidecar, its `local` CLI workers, the container
+worker and a protected install refuse a passwordless `sudo` as before, with no exception.
+
+**What can be accepted.** The node reads `sudo -n -l` whole and strictly. A line, tag or header it doesn't
+know, or an answer longer than it reads, is refused and never shown as narrow. These are refused too, whatever the person would answer:
+
+- root, a `sudo -n true` that works (a rule for everything, or [a cached password](#checks-before-work)),
+  `NOPASSWD` for `ALL`, for any user, `!authenticate`, `exempt_group`, any passwordless `doas`, and a check that didn't finish;
+- a rule that lets the caller choose the environment: the `SETENV` tag, or a `setenv`, `!env_reset` or
+  `env_keep` default for a variable that steers a program;
+- no `secure_path`, or one with a directory that others than root can change;
+- a program that isn't named by one exact path (a wildcard, a regular expression, a directory), or whose
+  file, a link on the way to it, or a directory above it can be changed by others than root;
+- a program that starts others or takes over the system: shells, interpreters, editors, pagers, `env`, `find`,
+  `su`; and package managers, `tee`, `cp`, `systemctl`, `docker` and the like when their arguments are left open.
+
+The last point is a list of known programs. It stops the usual mistakes, and it doesn't prove that a program
+that isn't on it is harmless: the person judges that.
+
+**What is compared** is a SHA-256 over the whole parsed answer: the real path of `sudo`, every default, every rule in
+its order with its run-as user, tags, command and arguments, negations and rules that do ask for a password
+included, and whether the account is in the `docker` group. Any difference is a changed list, also when rules
+went away.
+
+**The `docker` group alone** is accepted the same way. Whoever can use Docker is root in effect, so an account in the
+group with no passwordless rule isn't refused, but it is shown in this step and nothing pairs or runs until the
+person accepts it. The computer then works in restricted mode too. This holds for a computer that was paired before
+the check existed: it takes no new work until its person accepts. Groups that can't be read count as a check that
+didn't finish. Rootless Docker and Podman need no such group and aren't looked for.
+
+**How it is accepted.** The panel shows the rules, the defaults and the docker group, and **Accept this
+list**; in a terminal it is `taskto node sudo-rules accept`, which shows the same and asks for the word
+`accept`. Both name the list that was shown, and the node inspects the account again and refuses if it isn't that
+list any more. A cached password is refused there too, so nobody accepts more than the real rules. Pairing from
+the app stops for it before the code is used. The node must be stopped: the app stops its own client and starts it
+again, and a service is stopped by the person first.
+
+**Where it is kept.** `sudo-rules.json` in the node's state directory holds the hash and the time. The node reads
+it once, when it starts, so a file that changes under a running node widens nothing. No route and no message of
+the server reads or writes it. Removing the pairing removes it.
+
+**What restricted mode does to each kind of work:**
+
+| Work | In restricted mode |
+|---|---|
+| Turns | agents [ask](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off) before they run a command or change anything. Reading files and simple read-only commands don't ask, by the worker's small policy for Codex and Grok Build and by Claude Code's own rules; a command that starts with `sudo` or `doas` is never read-only for the worker's policy. A turn that allows everything is refused by the computer, whatever the server sends and whatever `--allow-unprompted` says, and by the server first, with `node_asks_always`. A conversation set to allow everything keeps the setting, and doesn't run there until it asks |
+| taskto's own tools in a turn there | a change asks, also in a conversation that allows everything |
+| Background jobs | only one its person approved starts. The server says so with the job, and the computer refuses one that doesn't |
+| Terminals, sign-ins | as before: the person types there, and each has its own switch or password |
+| The browser, shared folders | as before: neither starts a command, and each has its own consent |
+
+**When the list changes while work runs**, the node ends its turns and background jobs and starts nothing until
+the list is accepted. The person's own terminals, sign-ins and open browser are left to them. The node looks
+every 30 seconds whether the sudoers files, their directory, the groups or `doas.conf` were touched, and then
+asks `sudo` at once; otherwise the 30-minute probe finds it. Rules that grew to everything end the work
+too. A cached password alone, or a check that didn't finish, holds new work only, as [below](#checks-before-work).
+
+**Versions.** An older node knows no restricted mode and refuses such an account. A newer node under an older
+server refuses turns that allow everything and jobs without the approval mark by itself. The computer says that
+it is restricted in a header of its health answer, and a server that can't tell (no connection, an unknown
+node) treats the computer as one that asks.
+
+**What this can't prevent.** An agent's command runs as the same Unix user as the person, so the acceptance
+is a safeguard of an intact node and no wall ([what is weaker](paired-computers-user-mode.md#what-is-weaker-than-the-protected-install)):
+
+- A command the person allowed can use the accepted rules where nothing stops it. On Linux `no_new_privs` keeps `sudo`
+  from working inside a turn; a program started through the person's service manager doesn't have it, and macOS has no such thing.
+- Such a command could stop the node, write `sudo-rules.json` and start it again. The accept command refuses on
+  Linux when it was started without the right to gain privileges, as every agent's command and web terminal is,
+  and while a node runs. That stops a quiet acceptance by the straight way, not a determined program.
+- The accepted programs are trusted as they are and as their package updates them. The hash covers the
+  rules, not the programs' content.
+- An edit inside a file of `/etc/sudoers.d` changes no time the 30-second look sees, so it can take the
+  30-minute probe. With `listpw=always` in the sudoers file, `sudo -n -l` asks for a password and shows no rule, which
+  reads as an account without any; it was so before restricted mode.
+- Only the `docker` group is looked for. Other groups that amount to root, such as `lxd`, `incus` or `disk`, are not.
 
 ### Checks before work
 
@@ -342,7 +422,9 @@ and the home connection included. A turn that waited for others to finish is che
 free, also on a paused computer: a pause lets that turn run, an account that isn't ordinary doesn't. A
 paused computer that is asked for new work says that it is paused, whatever its account.
 
-**When a check fails, nothing new starts and what runs goes on**, as with a pause. On Linux and macOS a
+**When a check fails, nothing new starts and what runs goes on**, as with a pause. Two things also
+end turns and jobs: a [changed list of sudo rules](#restricted-mode), and root without a password that came to
+stay, by a `sudo` or `doas` rule and not by a password the person typed. On Linux and macOS a
 process keeps the identity it was started with, so ending it takes no right away, and an agent's work isn't
 lost because its person typed a password for `sudo` in another window. On Linux `no_new_privs` still keeps a running turn
 from using `sudo`. On macOS nothing does: a running turn could use a cached password until it ends, which
@@ -361,7 +443,8 @@ a line of its own, `taskto-refuses-work` and one word:
 
 | Word | Why |
 |---|---|
-| `passwordless` | `sudo` or `doas` works without a password |
+| `passwordless` | `sudo` or `doas` works without a password, or its rules are too wide to accept |
+| `rules` | the list of passwordless `sudo` rules isn't the one accepted here, or none was accepted ([restricted mode](#restricted-mode)) |
 | `uac` | User Account Control is off, or raises programs without asking |
 | `account` | the account has administrator rights, or may have, or is not the one the node started as |
 | `unchecked` | the check could not finish |
@@ -387,6 +470,14 @@ Only a `sudo` or `doas` that ran and exited with an error is a "no", or one that
 this account may not execute. A probe that could not start, was killed or didn't finish in its 4 seconds
 counts as failed, never lifts an earlier refusal, and is repeated after 5 minutes. Restarting the node asks
 at once.
+
+**A cached password and a rule for everything both make `sudo -n true` work.** The node then asks
+`sudo -k -n true`, which leaves the cached password out for that one command and neither renews nor forgets it (sudo's
+manual, and its source for upstream and for macOS). If that works too, it is a rule, and work ends. If it
+doesn't, a password is cached: the node still reads the list, and ends the work only if the list isn't the accepted
+one. `doas` has no such question, so only a readable `doas.conf` with a `persist` rule and the word `nopass`
+nowhere counts as a remembered password. When the second question gets no answer, the node takes it as a rule: root
+without a password is proven at that moment, and ending a turn costs less than letting it go on with it.
 
 **A protected install is unchanged:** it checks at start.
 
@@ -1030,6 +1121,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
 | Each kind of work is refused once the account is not an ordinary one, and what runs goes on | the same tests, each run for the pause and for the account; `TestAComputerWithAnUnsafeAccountStartsNoFileWork`, `TestATurnThatWaitedForItsPlaceIsCheckedAgainBeforeItStarts`, `TestWindowsNodeBrowserDoesNotStartAndTheNodeServesOnWhenThePrivilegeCheckFailsAfterSetup` |
 | The identity check starts no program, and `sudo` is asked at the slow interval only | `TestTheIdentityCheckStartsNoProgram`, `TestTheServedUserNodeAsksItsIdentityBeforeWorkAndSudoAtTheSlowInterval`, `TestTheSlowCheckStopsNewWorkUntilItPassesAgain`, `TestTheSlowCheckOutlastsACachedSudoPassword`, `TestOnlyTheOrdinaryAccountTheNodeStartedAsIsAccepted` |
+| Rules that grew to everything end running work, and a cached password alone doesn't | `TestWhatSudoAnswersDecidesWhetherRunningWorkEnds`, `TestACachedPasswordIsToldApartFromRulesForEverything`, `TestARememberedDoasPasswordIsToldApartFromItsRules` |
+| A command that starts with `sudo` or `doas` always asks, by the worker's policy | `TestAnEscalatedCommandIsNeverReadOnly` |
 | The tray and the panel say that new work is refused, and why | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayNeverCallsARefusalAPause`, `TestAClientThatRefusesWorkReachesTheTray`, `TestEachFailedCheckHasAReasonTheAppKnows`, `TestTheOverviewSaysWhyNewWorkIsRefusedWhileTheClientRuns`; `web/src/desktopPanel/PanelApp.test.tsx`, "a refusal for…" |
 | An app or a server of another version still reads what the node says | `TestARefusalIsALineOfItsOwnThatAnOlderAppOnlyLogs`, `TestAReasonOfANewerNodeIsStillARefusal`, `TestTheAppIsToldWhyNewWorkIsRefusedOnALineOfItsOwn`, `TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly` |
 | A failed account check is not reported as a pause | `TestTheServerShowsARefusalAndNeverAsAPause`, `TestAFailedAccountCheckIsNotReportedAsAPause`, `TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |
@@ -1057,8 +1150,8 @@ On 2026-12-24:
 5. **The first release holds everything in one app:** chat, boards and files as well as the local
    controls.
 
-6. **Administrator rights** must be handled on every system: [refused](#administrator-rights), with no
-   exceptions, as the review asked.
+6. **Administrator rights** must be handled on every system: [refused](#administrator-rights). The
+   one exception came later: exact `sudo` rules the person accepts at the computer, in [restricted mode](#restricted-mode).
 
 ## Open questions for the owner
 

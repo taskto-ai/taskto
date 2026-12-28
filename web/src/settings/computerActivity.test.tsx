@@ -43,7 +43,7 @@ type Report = NonNullable<NodeActivity['report']>
 const path = '/api/me/nodes/7/activity'
 const reported = (over: Partial<Report> = {}): NodeActivity => ({
   state: 'reported',
-  report: { paused: false, refuses: false, app: false, version: '1.2.3', running: [], ...over },
+  report: { paused: false, refuses: false, restricted: false, app: false, version: '1.2.3', running: [], ...over },
 })
 const asked = (calls: Call[], p = path) => calls.filter((c) => c.path === p).length
 
@@ -94,14 +94,31 @@ test('a paused computer says so, says the pause is changed only at the computer,
 test('a computer that refuses new work says so, and is not shown as paused', async () => {
   show(() => ({ body: reported({ refuses: true }) }))
   await screen.findByText('Refuses new work')
-  expect(screen.getByText(/can act as an administrator, or that couldn’t be checked/)).toBeTruthy()
+  expect(
+    screen.getByText(/can act as an administrator, that couldn’t be checked, or what it can do as root/),
+  ).toBeTruthy()
   expect(screen.queryByText('Paused')).toBeNull()
+})
+
+test.each([
+  ['en', 'Restricted', /Agents ask you before they run a command or change anything, except for reading files/],
+  [
+    'pt-BR',
+    'Restrito',
+    /Os agentes perguntam a você antes de executar um comando ou mudar algo, exceto para ler arquivos/,
+  ],
+])('in %s a computer in restricted mode says what that means', async (user, badge, help) => {
+  await setPreferences({ user })
+  show(() => ({ body: reported({ restricted: true }) }))
+  await screen.findByText(badge)
+  expect(screen.getByText(help)).toBeTruthy()
 })
 
 test('an idle computer says that nothing runs, and nothing about a pause or the app', async () => {
   show(() => ({ body: reported() }))
   await screen.findByText('Nothing is running.')
   expect(screen.queryByText('Refuses new work')).toBeNull()
+  expect(screen.queryByText('Restricted')).toBeNull()
   expect(screen.queryByText('Paused')).toBeNull()
   expect(screen.queryByText(/desktop app/)).toBeNull()
 })

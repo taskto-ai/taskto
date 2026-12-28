@@ -12,6 +12,7 @@ type Holding struct {
 	paused, unsafe func() bool
 	held           func() bool
 	why            func() Refusal
+	restricted     func() bool
 }
 
 func NewHolding(paused, unsafe func() bool) Holding { return Holding{paused: paused, unsafe: unsafe} }
@@ -37,6 +38,13 @@ func (h Holding) OrWhile(held func() bool) Holding {
 	h.held = held
 	return h
 }
+
+func (h Holding) Restricting(restricted func() bool) Holding {
+	h.restricted = restricted
+	return h
+}
+
+func (h Holding) Restricted() bool { return h.restricted != nil && h.restricted() }
 
 func (h Holding) Because(why func() Refusal) Holding {
 	h.why = why

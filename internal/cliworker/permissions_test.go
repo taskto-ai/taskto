@@ -296,6 +296,24 @@ func TestReadOnlyPolicy(t *testing.T) {
 	}
 }
 
+func TestAnEscalatedCommandIsNeverReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	for _, command := range []string{
+		"sudo ls", "sudo -n cat x.txt", "doas ls", "doas cat x.txt", "/usr/bin/sudo ls", "/usr/bin/doas ls", "./sudo ls", "'sudo' ls", `"doas" ls`, "su'do' ls", " sudo ls", "\tsudo ls",
+		"sudo", "sudo -l", "sudoedit x.txt", "A=b sudo ls", "env sudo ls", "command sudo ls", "ls; sudo ls", "ls && sudo ls", "ls | sudo cat", "ls\nsudo ls", "echo $(sudo ls)", "echo `doas ls`", "find . -exec sudo ls",
+	} {
+		input, err := json.Marshal(map[string]string{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range []string{"Bash", "shell", "exec_command", "local_shell"} {
+			if cliworker.ReadOnlyForTest(tool, input, dir) || cliworker.ReadOnlyResolvedForTest(tool, input, dir) {
+				t.Errorf("%s runs %q without asking", tool, command)
+			}
+		}
+	}
+}
+
 func TestPermissionsThroughTheRemote(t *testing.T) {
 	h := newHarness(t, nil)
 	remote := serve(t, h)

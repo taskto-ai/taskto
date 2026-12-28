@@ -67,7 +67,9 @@ A node can run with no root, as the person's own account. What is built of it:
 - `taskto node serve` runs the gate half and the node half in one process as the person, joined by
   an in-process pipe. It holds `<state>/serve.lock` for its whole life, before it sweeps leftovers or
   dials, so a second `serve` exits and leaves the first one's turns alone. It never runs as root or
-  with passwordless `sudo`/`doas` (the agent safety rule): on a machine that has it, remove it first.
+  with passwordless `sudo`/`doas` (the agent safety rule): on a machine that has it, remove it first, or, for
+  exact `sudo` rules or membership of the `docker` group only, accept it there with `taskto node sudo-rules`, which puts the computer in
+  [restricted mode](desktop-app.md#restricted-mode).
   It refuses to start where the protected install's marker is present, so one computer is one kind.
 - The credential reader of this mode checks the owner and the modes only (no group), so an account
   with supplementary groups works; the protected gate's reader is unchanged.
@@ -116,7 +118,8 @@ A node can run with no root, as the person's own account. What is built of it:
   `--no-service` copies the program and makes the state but writes no service.
   Run again, it replaces the copy and the service file and restarts the service, never touches the
   credential, and finishes what an interrupted run left. It refuses root, a protected install and an
-  account with passwordless `sudo` or `doas`, which the node would refuse to start on.
+  account with passwordless `sudo` or `doas`, which the node would refuse to start on (exact `sudo` rules
+  [accepted there](desktop-app.md#restricted-mode) aside).
 - `taskto node uninstall` stops and removes the service, waits for no node to run (the instance lock),
   and removes the credential, `status.json` and the program copy. The CLIs' sign-ins, the browser
   profile and the working folders stay unless `--forget` is given, which removes every file of the node's
@@ -2012,7 +2015,7 @@ computer at most), set in the browser panel with the password again and audited 
 | State changes are never GETs | Management routes are POST, PUT, PATCH and DELETE under the CSRF guard. The node's routes are POSTs, credential-only and outside `/api`, except the tunnel's upgrade, `GET /node/tunnel`, which a WebSocket makes a `GET` and which changes nothing the server keeps, in the database or in memory: like the agent browser's live view and the conversations' events, it holds a live subscription and nothing else. The state change (the registration, the one-tunnel rule, the connection's time and address, the reservation and its ticket) is the `POST /node/connect`, and `last_seen_at` is written by the server's keepalive loop, not by a request. A test compares the database, the registry and the tickets before and after a `GET` |
 | Security and admin actions are audited | The events above, in the same transaction, typed, with no free text, and a test that a refusal records none and `audittest` finds no secret |
 | One binary, one person or a company | Nodes are per person and work in both. The admins' switch exists for the second |
-| Agents never run as root or with sudo | `taskto node` and its helper refuse root; the node refuses a passwordless `sudo`/`doas` through `internal/privcheck`; `no_new_privs` on Linux. The install and the pairing run as root, by the person's own `sudo` with a password, and run no model's command; the supervisor is root and only starts the gate and the node, as the owner decided ([Decided by the owner](#decided-by-the-owner)); the gate runs as its own account, never root, and no CLI, Chrome or command ever runs as root. No unsafe override in a release |
+| Agents never run as root or with sudo | `taskto node` and its helper refuse root; the node refuses a passwordless `sudo`/`doas` through `internal/privcheck`, except, in user mode only, exact `sudo` rules the person accepted at the computer ([restricted mode](desktop-app.md#restricted-mode)); `no_new_privs` on Linux. The install and the pairing run as root, by the person's own `sudo` with a password, and run no model's command; the supervisor is root and only starts the gate and the node, as the owner decided ([Decided by the owner](#decided-by-the-owner)); the gate runs as its own account, never root, and no CLI, Chrome or command ever runs as root. No unsafe override in a release |
 | No secrets in an agent's environment | The CLI's environment is built from nothing. The credential, the one secret that outlives a turn, is the gate's, under another OS user: it is in no file, environment, command line or memory of the account the CLI runs as, and the node refuses to run if it could be read ([the gate](#the-credentials-boundary-the-gate)). No server secret is ever sent to a node, except one turn's own tools token, which ends with its turn's row or deadline. The CLI never holds that one: it holds a local token that is worth nothing off the computer, and the relay sends the server's token in its place on each call, as [agent-safety.md](agent-safety.md#2-no-secrets-in-an-agents-environment) allows |
 | Agents ask before they act | Turns run with prompts; `allow_all` is refused on the node unless the person opted in there. For taskto's own tools the question is asked and checked by the server, from the first slice that relays tools, since the node is untrusted |
 | Secrets in the database are sealed, never returned | The credential and the pairing code exist only as keyed hashes. The API says `set` or shows nothing of them |
@@ -2968,6 +2971,7 @@ holds the address of an account. The app asks `pair-account` before the person a
 | `taskto node terminal status --json` | `{"on":true,"shell":"pwsh"}`; `shell` is empty except on Windows |
 | `taskto node settings show --json` | `{"settings":[{"key":"updates","value":""}]}`, the keys this system's node reads; an empty value is one nobody set |
 | `taskto node clis --json` | `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`, `state` being `signed_in`, `signed_out` or `unknown` |
+| `taskto node sudo-rules --json` (Linux and macOS) | `{"state":"new","list":"…","rules":["(root) NOPASSWD: /usr/bin/example"],"defaults":["…"],"docker":false,"reasons":[]}`; `state` is `none`, `new`, `changed`, `accepted`, `refused` or `unchecked`, `list` is the mark that `sudo-rules accept --list` takes, and `reasons` says why the last two can't be accepted |
 | `taskto node service status --json` | `{"state":"user","active":true,"running":[{"kind":"turn","name":"claude"}]}`; `state` is `none`, `user` or `protected`, and the other two are `false` and empty except for `user` |
 
 `taskto node clis` asks each installed CLI for its own sign-in status, as the node does, or for Grok Build looks
@@ -3151,7 +3155,8 @@ Windows note. The rest are still open.
 7. **Machines with a passwordless `sudo`, or without administrator rights.** The rule refuses a node
    on the first, as it refuses `local` workers on such a server, and many developers' laptops have
    one. The gate's install needs administrator rights, so a computer where the person has none is not
-   supported either. Keep both? (The message says `sudo -k` or which rule to remove.)
+   supported either. Keep both? (The message says `sudo -k` or which rule to remove.) *Decided for user mode:*
+   exact rules can be accepted at the computer ([restricted mode](desktop-app.md#restricted-mode)); the rest stays refused.
 8. **`allow_all` on a node.** Refused unless the person runs the node with `--allow-unprompted`.
    Confirm that default, or is the per-conversation owner's choice enough?
 9. **A person away from the computer.** No live view, so no hand-over from a phone. A later

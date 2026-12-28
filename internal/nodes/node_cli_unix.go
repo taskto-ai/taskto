@@ -25,6 +25,7 @@ type NodeCLIWorker struct {
 	Close   func()
 	Quiesce func() (func(), bool)
 	End     func()
+	Halt    func()
 
 	activity activitySource
 	worker   *cliworker.Worker
@@ -147,6 +148,7 @@ func buildNodeCLI(c NodeCLIConfig, account cliowner.Account) (NodeCLIWorker, err
 		},
 		Quiesce:  w.Quiesce,
 		End:      w.EndTurns,
+		Halt:     w.HaltWork,
 		activity: func() []nodeactivity.Item { return w.Activity(account.User) },
 		worker:   w,
 	}, nil

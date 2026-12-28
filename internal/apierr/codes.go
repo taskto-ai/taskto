@@ -97,6 +97,7 @@ const (
 	CodeNodeOffline             Code = "node_offline"
 	CodeNodePaused              Code = "node_paused"
 	CodeNodeAccountUnsafe       Code = "node_account_unsafe"
+	CodeNodeAsksAlways          Code = "node_asks_always"
 	CodeNodeDoctorUnavailable   Code = "node_doctor_unavailable"
 	CodeNodeFolderNotFound      Code = "node_folder_not_found"
 	CodeNodeFolderChanged       Code = "node_folder_changed"

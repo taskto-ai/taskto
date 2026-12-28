@@ -17,6 +17,8 @@ const (
 	NodeMaxJobReply = 32 << 10
 	NodeMaxJobList  = 512 << 10
 
+	approvedHeader = "X-Taskto-Approved"
+
 	nodeJobReplyRoom = NodeMaxJobReply - 512
 )
 
@@ -26,6 +28,7 @@ type NodeJobStart struct {
 	Conversation int64  `json:"conversation"`
 	Command      string `json:"command"`
 	Deadline     int64  `json:"deadline"`
+	Approved     bool   `json:"-"`
 }
 
 func (j NodeJobStart) Check() error {
@@ -101,6 +104,10 @@ func (s *nodeServer) jobStart(rw http.ResponseWriter, r *http.Request, _ string)
 			refuseNode(rw, held)
 			return
 		}
+		if s.w.node.refuse.Restricted() && !approvedByOwner(r) {
+			refuseNode(rw, ErrAsksAlways)
+			return
+		}
 	}
 	dir, err := s.jobDir(r.Context(), a, req.Conversation)
 	if err != nil {
@@ -113,6 +120,11 @@ func (s *nodeServer) jobStart(rw http.ResponseWriter, r *http.Request, _ string)
 		return
 	}
 	reply(rw, info.Fit(nodeJobReplyRoom))
+}
+
+func approvedByOwner(r *http.Request) bool {
+	values := r.Header.Values(approvedHeader)
+	return len(values) == 1 && values[0] == "1"
 }
 
 func (s *nodeServer) ownedJob(rw http.ResponseWriter, r *http.Request, id string, extra ...string) (*nodejobs.Engine, cliowner.Account, url.Values, bool) {
@@ -206,8 +218,12 @@ func (c *Remote) NodeJobStart(ctx context.Context, a cliowner.Account, req NodeJ
 	if err := req.Check(); err != nil || req.User != a.User {
 		return nodejobs.Info{}, nodejobs.ErrInvalid
 	}
+	var headers []string
+	if req.Approved {
+		headers = append(headers, approvedHeader)
+	}
 	var out nodejobs.Info
-	if err := c.doLimit(ctx, a, http.MethodPost, "/jobs", req, &out, replyLimit{bytes: NodeMaxJobReply, timeout: NodeCallTimeout, status: http.StatusOK}, NodeMaxJobBody); err != nil {
+	if err := c.doLimit(ctx, a, http.MethodPost, "/jobs", req, &out, replyLimit{bytes: NodeMaxJobReply, timeout: NodeCallTimeout, status: http.StatusOK}, NodeMaxJobBody, headers...); err != nil {
 		return nodejobs.Info{}, err
 	}
 	return checkedJob(out, req.Job, req.Conversation)

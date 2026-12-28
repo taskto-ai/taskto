@@ -48,6 +48,7 @@ func TestTheTrayShowsOneOfFiveStates(t *testing.T) {
 		"pairing damaged":            {trayFacts{true, false, clientRunning, "record_unusable", nil, ""}, trayAttention, "record_unusable"},
 		"protocol mismatch":          {trayFacts{true, false, clientRunning, "protocol", nil, ""}, trayAttention, "protocol"},
 		"refuses work":               {trayFacts{true, false, clientRunning, "connected", reportOf(false, 1), "passwordless"}, trayAttention, "refuses_passwordless"},
+		"rules wait for an answer":   {trayFacts{true, false, clientRunning, "connected", reportOf(false, 0), "rules"}, trayAttention, "refuses_rules"},
 		"refuses work, no report":    {trayFacts{true, false, clientRunning, "connected", nil, "uac"}, trayAttention, "refuses_uac"},
 		"refuses work and paused":    {trayFacts{true, false, clientRunning, "connected", reportOf(true, 0), "account"}, trayAttention, "refuses_account"},
 		"refuses work, link lost":    {trayFacts{true, false, clientRunning, "retrying", nil, "account"}, trayOffline, ""},

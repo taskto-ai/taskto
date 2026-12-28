@@ -238,15 +238,34 @@ func (p *Panel) takePending(offer int) *pairLink {
 
 func (p *Panel) DismissPairing(offer int) { p.takePending(offer) }
 
+func (p *Panel) isOffered(offer int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pending != nil && offer == p.offers
+}
+
 func (p *Panel) AcceptPairing(offer int) (Pairing, error) {
+	if !p.isOffered(offer) {
+		return Pairing{}, errOffer
+	}
+	if err := p.rulesUnaccepted(); err != nil {
+		return Pairing{}, err
+	}
 	link, err := p.takeChecked(offer)
 	if err != nil {
 		return Pairing{}, err
 	}
-	return p.Pair(link.Server, link.Code)
+	return p.pair(link.Server, link.Code)
 }
 
 func (p *Panel) Pair(address, code string) (Pairing, error) {
+	if err := p.rulesUnaccepted(); err != nil {
+		return Pairing{}, err
+	}
+	return p.pair(address, code)
+}
+
+func (p *Panel) pair(address, code string) (Pairing, error) {
 	if paired(p.stateDir) {
 		return Pairing{}, errPaired
 	}

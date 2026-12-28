@@ -180,7 +180,7 @@ func (e *homeEnv) tunnelWith(user, node int64, wrap func(http.Handler) http.Hand
 	if closer != nil {
 		conn = closer(gate)
 	}
-	if !res.Join(conn) || !res.setClient(client, !e.noHome.Load()) {
+	if !res.Join(conn) || !res.setClient(client, nodeTraits{home: !e.noHome.Load()}) {
 		e.t.Fatal("the reservation refused the tunnel")
 	}
 	return res

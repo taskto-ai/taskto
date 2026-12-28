@@ -26,6 +26,7 @@ var remoteErrors = map[string]error{
 	"revoked":               ErrRevoked,
 	"paused":                ErrHeld,
 	"unsafe_account":        ErrUnsafeAccount,
+	"asks_always":           ErrAsksAlways,
 	"stopped":               ErrStopped,
 	"node_state":            ErrNodeState,
 	"no_login":              ErrNoLogin,
@@ -415,7 +416,7 @@ func sentinelStatus(sentinel error) int {
 		return http.StatusGatewayTimeout
 	case errors.Is(sentinel, ErrForgotten):
 		return http.StatusGone
-	case errors.Is(sentinel, ErrHeld), errors.Is(sentinel, ErrUnsafeAccount), errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrLoginInProgress), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrFilesForeign), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
+	case errors.Is(sentinel, ErrHeld), errors.Is(sentinel, ErrUnsafeAccount), errors.Is(sentinel, ErrAsksAlways), errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrLoginInProgress), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrFilesForeign), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
 		return http.StatusConflict
 	}
 	return http.StatusBadRequest
@@ -482,7 +483,7 @@ func (c *Remote) do(ctx context.Context, a cliowner.Account, method, path string
 	return c.doLimit(ctx, a, method, path, in, out, defaultLimit, NodeMaxSmallBody)
 }
 
-func (c *Remote) doLimit(ctx context.Context, a cliowner.Account, method, path string, in, out any, limit replyLimit, maxBody int) error {
+func (c *Remote) doLimit(ctx context.Context, a cliowner.Account, method, path string, in, out any, limit replyLimit, maxBody int, headers ...string) error {
 	if c.strict {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, limit.timeout)
@@ -507,6 +508,9 @@ func (c *Remote) doLimit(ctx context.Context, a cliowner.Account, method, path s
 		req.Header.Set("Content-Type", "application/json")
 	}
 	setAccountHeaders(req, a)
+	for _, name := range headers {
+		req.Header.Set(name, "1")
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		if errors.Is(err, ErrRedirect) {

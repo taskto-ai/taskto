@@ -7,13 +7,14 @@ type Refusal string
 const (
 	RefusesNothing      Refusal = ""
 	RefusesPasswordless Refusal = "passwordless"
+	RefusesRules        Refusal = "rules"
 	RefusesUAC          Refusal = "uac"
 	RefusesAccount      Refusal = "account"
 	RefusesUnchecked    Refusal = "unchecked"
 	RefusesOther        Refusal = "other"
 )
 
-var Refusals = []Refusal{RefusesPasswordless, RefusesUAC, RefusesAccount, RefusesUnchecked, RefusesOther}
+var Refusals = []Refusal{RefusesPasswordless, RefusesRules, RefusesUAC, RefusesAccount, RefusesUnchecked, RefusesOther}
 
 const (
 	refusalPrefix  = "taskto-refuses-work "

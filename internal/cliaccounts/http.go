@@ -585,6 +585,8 @@ func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeNodePaused, err.Error())
 	case errors.Is(err, cliworker.ErrUnsafeAccount):
 		apierr.Write(w, http.StatusConflict, apierr.CodeNodeAccountUnsafe, err.Error())
+	case errors.Is(err, cliworker.ErrAsksAlways):
+		apierr.Write(w, http.StatusConflict, apierr.CodeNodeAsksAlways, err.Error())
 	case errors.Is(err, cliworker.ErrNoLogin):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeCLINoLogin, err.Error())
 	case errors.Is(err, cliworker.ErrLoginInProgress):
