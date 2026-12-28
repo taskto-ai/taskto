@@ -88,6 +88,45 @@ scenario(
   },
 )
 
+scenario('a link that fails or conflicts under a long description says so where it can be seen', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  const space = spaces.find((x) => x.kind === 'private')
+  const base = `/api/workspaces/1/spaces/${space.id}/boards`
+  const { boards } = await api(context, 'GET', base)
+  const body = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}`).join('\n\n')
+  const made = await api(context, 'POST', `${base}/${boards[0].id}/cards`, {
+    title: 'Long card',
+    column: 'todo',
+    body,
+  })
+  await api(context, 'PUT', `/api/workspaces/1/spaces/${space.id}/docs/plan.md`, { content: '# Plan' })
+  await page.goto('/w/1/boards')
+  await page.getByRole('button', { name: /^Long card/ }).click()
+  const drawer = page.getByRole('region', { name: 'Long card' })
+  const answers = [
+    { status: 500, json: { error: 'no', code: 'internal' } },
+    {
+      status: 409,
+      json: { error: 'changed', code: 'card_changed', current: { ...made, version: made.version + 1 } },
+    },
+  ]
+  await page.route(`**/cards/${made.id}`, (route) =>
+    route.request().method() === 'PATCH' && answers.length > 0 ? route.fulfill(answers.shift()) : route.continue(),
+  )
+  await drawer.getByRole('button', { name: 'Link a document', exact: true }).click()
+  const pick = drawer.getByRole('button', { name: /^Link .*plan/i })
+  for (const said of [null, 'Load their version']) {
+    await pick.click()
+    const notice = drawer.getByRole('alert').first()
+    await notice.waitFor()
+    if (said) await drawer.getByRole('button', { name: said }).waitFor()
+    const box = await notice.boundingBox()
+    assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize().height, `the notice is at ${box.y}`)
+  }
+})
+
 for (const width of [1100, 1440, 1920]) {
   scenario(
     `an open card lies over a ${width}px board, which keeps its width and its reach`,

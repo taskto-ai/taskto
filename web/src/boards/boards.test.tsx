@@ -904,6 +904,18 @@ test('the conversation picker offers your own chats, archived too, without the l
   await waitFor(() => expect(within(view).queryByRole('group', { name: 'Link a conversation' })).toBeNull())
 })
 
+test('linking a conversation keeps the description being written', async () => {
+  server('write')
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  fireEvent.click(await within(view).findByRole('button', { name: 'Edit' }))
+  fireEvent.change(within(view).getByLabelText('Description'), { target: { value: 'Half-written' } })
+  press(within(view).getByRole('button', { name: 'Link a conversation…' }))
+  press(await within(view).findByRole('button', { name: 'Link Old (archived)' }))
+  await waitFor(() => expect(within(view).queryByRole('group', { name: 'Link a conversation' })).toBeNull())
+  expect((within(view).getByLabelText('Description') as HTMLTextAreaElement).value).toBe('Half-written')
+})
+
 test('a conversation list that cannot be read says so in the picker, and trying again asks again', async () => {
   let failing = true
   server('write', bare, async (call) =>

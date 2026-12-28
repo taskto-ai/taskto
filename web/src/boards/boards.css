@@ -416,6 +416,11 @@
     margin: 0;
   }
 
+  .ui-board-problem {
+    display: grid;
+    gap: var(--space-3);
+  }
+
   .ui-board-facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

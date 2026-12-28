@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useMemo } from 'react'
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from 'react'
 import type { Card, Space } from '../api'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { useT } from '../i18n'
@@ -71,6 +71,10 @@ export function CardView({
   const sectionRef = useCardDrawer(boardRoot, keepFocus)
   const held = busy || conflict !== null
   const parts = useOpenParts(card?.version)
+  const problem = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (conflict || error) problem.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [conflict, error])
   const editable = PARTS.filter((part) => card && mayEditPart(card, part, canWrite))
   const shown = PARTS.filter((part) => card && (hasPart(card, part) || (editable.includes(part) && parts.isOpen(part))))
   const missing = editable.filter((part) => !shown.includes(part))
@@ -148,29 +152,33 @@ export function CardView({
       >
         {loadError && !card && <Notice tone="danger">{loadError}</Notice>}
         {!card && !loadError && <CardSkeleton />}
-        {conflict && (
-          <Notice
-            tone="danger"
-            action={
-              <div className="ui-board-actions">
-                <Button size="sm" onClick={() => takeTheirs(conflict.current)}>
-                  {t('boards.takeTheirs')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={busy}
-                  onClick={() => change(conflict.send, conflict.current)}
-                >
-                  {t('boards.redoMine')}
-                </Button>
-              </div>
-            }
-          >
-            {t('boards.cardChanged')}
-          </Notice>
+        {(conflict || error) && (
+          <div ref={problem} className="ui-board-problem">
+            {conflict && (
+              <Notice
+                tone="danger"
+                action={
+                  <div className="ui-board-actions">
+                    <Button size="sm" onClick={() => takeTheirs(conflict.current)}>
+                      {t('boards.takeTheirs')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={busy}
+                      onClick={() => change(conflict.send, conflict.current)}
+                    >
+                      {t('boards.redoMine')}
+                    </Button>
+                  </div>
+                }
+              >
+                {t('boards.cardChanged')}
+              </Notice>
+            )}
+            {error && <Notice tone="danger">{error}</Notice>}
+          </div>
         )}
-        {error && <Notice tone="danger">{error}</Notice>}
         {stopped && <Notice tone="danger">{t('boards.pollStopped', { error: stopped })}</Notice>}
         {card && (
           <>
@@ -225,7 +233,7 @@ export function CardView({
                       busy={held}
                       editing={parts.isOpen('blocked')}
                       onEditing={(open) => parts.setOpen('blocked', open)}
-                      onSet={(reason, by) => change(patch({ blocked_reason: reason, blocked_by: by }))}
+                      onSet={(reason, by) => change(patch({ blocked_reason: reason, blocked_by: by }), card, true)}
                     />
                   </Prop>
                 )}
@@ -253,7 +261,7 @@ export function CardView({
                       busy={held}
                       open={parts.isOpen('docs')}
                       onOpen={(open) => openPart('docs', open)}
-                      onChange={(fields) => change(patch(fields))}
+                      onChange={(fields) => change(patch(fields), card, true)}
                     />
                   </Prop>
                 )}
@@ -266,7 +274,7 @@ export function CardView({
                       busy={held}
                       open={parts.isOpen('conversations')}
                       onOpen={(open) => openPart('conversations', open)}
-                      onChange={(fields) => change(patch(fields))}
+                      onChange={(fields) => change(patch(fields), card, true)}
                     />
                   </Prop>
                 )}
