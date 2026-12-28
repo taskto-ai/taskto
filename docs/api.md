@@ -4241,7 +4241,7 @@ A comment mentions a person with the token `@[Name](user:ID)`, where `ID` is the
 you pick someone. The ID is what counts: a different or stale `Name` tells the person of that ID
 all the same, and `@name` typed as plain text is only text. A token counts only where Markdown
 shows it as a link in the text of a paragraph, heading or table cell: not in a fenced code block
-(also in a quote or a list item), not in a code span, not after a backslash (`\@[…](user:…)`), not
+(also in a quote or a list item, blank lines in it included), not in a code span, not after a backslash (`\@[…](user:…)`), not
 in a link's address or an image's label, and its `Name` has no `[`, `]` or `\`. A comment mentions
 at most 20 people: the first 20 different IDs its tokens name, whether or not they exist or may
 read the space; each is told once.

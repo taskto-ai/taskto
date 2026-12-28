@@ -386,8 +386,8 @@ func TestARefusalATurnCouldNotSayIsSaidByTheNextOneOnce(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newTurnEnv(t)
-			e.owner.connect(cliworker.Claude)
 			h := e.hooked()
+			e.owner.connect(cliworker.Claude)
 			ff := newFakeFiles()
 			ff.prepare, ff.back = clifiles.Prepared{Available: true}, refusedPenguin
 			e.svc.SetFiles(ff)

@@ -4,7 +4,8 @@ import (
 	"cmp"
 	"regexp"
 	"strings"
-	"unicode"
+
+	"taskto.ai/taskto/internal/mention"
 )
 
 const maxBlockDepth = 16
@@ -17,7 +18,7 @@ var (
 	itemRe    = regexp.MustCompile(`^( *)([-*+]|\d{1,9}[.)])([ \t]+|$)`)
 	setextRe  = regexp.MustCompile(`^ {0,3}(?:=+|-+)[ \t]*$`)
 	indentRe  = regexp.MustCompile(`^(?: {4}| {0,3}\t)`)
-	columnsRe = regexp.MustCompile(`^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$`)
+	columnsRe = regexp.MustCompile(`^[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$`)
 )
 
 const (
@@ -36,6 +37,15 @@ type row struct {
 	lazy          bool
 }
 
+type source struct {
+	rows     []row
+	moreCode func() bool
+}
+
+func (s *source) codeAt(i int) bool {
+	return i < len(s.rows) || s.moreCode != nil && s.moreCode()
+}
+
 func joinRows(rows []row) string {
 	lines := make([]string, len(rows))
 	for i, r := range rows {
@@ -44,7 +54,7 @@ func joinRows(rows []row) string {
 	return strings.Join(lines, "\n")
 }
 
-func isBlank(line string) bool { return strings.TrimSpace(line) == "" }
+func isBlank(line string) bool { return mention.Trim(line) == "" }
 
 func startsBlock(line string) bool {
 	return fenceRe.MatchString(line) || headingRe.MatchString(line) || lineRe.MatchString(line) ||
@@ -52,7 +62,7 @@ func startsBlock(line string) bool {
 }
 
 func indentOf(line string) int {
-	return len(line) - len(strings.TrimLeftFunc(line, unicode.IsSpace))
+	return len(line) - len(strings.TrimLeft(line, " \t\r\v\f"))
 }
 
 type codeOmitter struct {
@@ -69,7 +79,7 @@ func omitCode(s, code, drawing, page string, view func(source string) string) st
 		rows[i] = row{text: line, written: line}
 	}
 	o := &codeOmitter{code: code, drawing: drawing, page: page, view: view, finder: newDrawingFinder(s, lines)}
-	o.blocks(rows, 0)
+	o.blocks(&source{rows: rows}, 0)
 	return strings.Join(o.out, "\n")
 }
 
@@ -88,12 +98,13 @@ func (o *codeOmitter) drawingAt(at, depth int, before []row) (next int, found bo
 	return o.finder.at(at, before)
 }
 
-func (o *codeOmitter) blocks(rows []row, depth int) {
+func (o *codeOmitter) blocks(from *source, depth int) {
 	if depth > maxBlockDepth {
 		o.omit(o.code)
 		return
 	}
-	for i := 0; i < len(rows); {
+	for i := 0; i < len(from.rows); {
+		rows := from.rows
 		line := rows[i].text
 		if isBlank(line) {
 			o.keep(rows[i])
@@ -114,7 +125,7 @@ func (o *codeOmitter) blocks(rows []row, depth int) {
 		}
 		switch {
 		case fenceRe.MatchString(line):
-			i = o.fence(rows, i)
+			i = o.fence(from, i)
 		case headingRe.MatchString(line) || lineRe.MatchString(line):
 			o.keep(rows[i])
 			i++
@@ -126,7 +137,7 @@ func (o *codeOmitter) blocks(rows []row, depth int) {
 			}
 			o.omit(o.code)
 		case itemRe.MatchString(line):
-			i = o.list(rows, i, depth)
+			i = o.list(from, i, depth)
 		case tableAt(rows, i):
 			i = o.table(rows, i)
 		default:
@@ -135,14 +146,15 @@ func (o *codeOmitter) blocks(rows []row, depth int) {
 	}
 }
 
-func (o *codeOmitter) fence(rows []row, i int) int {
-	match := fenceRe.FindStringSubmatch(rows[i].text)
+func (o *codeOmitter) fence(from *source, i int) int {
+	match := fenceRe.FindStringSubmatch(from.rows[i].text)
 	run, info := match[1]+match[3], match[2]+match[4]
 	i++
 	start := i
-	for i < len(rows) && !closesFence(rows[i].text, run) {
+	for from.codeAt(i) && !closesFence(from.rows[i].text, run) {
 		i++
 	}
+	rows := from.rows
 	said := o.code
 	switch {
 	case isDrawingFence(info, rows[start:i]):
@@ -192,58 +204,89 @@ func (o *codeOmitter) quote(rows []row, i, depth int) int {
 		}
 		body = append(body, row{text: r.text[len(mark):], written: r.written, lazy: mark == ""})
 	}
-	o.blocks(body, depth+1)
+	o.blocks(&source{rows: body}, depth+1)
 	return i
 }
 
-func (o *codeOmitter) list(rows []row, i, depth int) int {
-	first := itemRe.FindStringSubmatch(rows[i].text)
-	indent, ordered := len(first[1]), first[2][0] >= '0' && first[2][0] <= '9'
-	for i < len(rows) {
+func (o *codeOmitter) list(from *source, i, depth int) int {
+	first := itemRe.FindStringSubmatch(from.rows[i].text)
+	indent, ordered := len(first[1]), isOrdered(first[2])
+	for i < len(from.rows) {
 		next := i
-		for next < len(rows) && isBlank(rows[next].text) {
+		for next < len(from.rows) && isBlank(from.rows[next].text) {
 			next++
 		}
-		if next > i && next < len(rows) {
-			if m := itemRe.FindStringSubmatch(rows[next].text); m != nil && len(m[1]) == indent {
-				o.keep(rows[i:next]...)
+		if next > i && next < len(from.rows) {
+			if m := itemRe.FindStringSubmatch(from.rows[next].text); m != nil && len(m[1]) == indent {
+				o.keep(from.rows[i:next]...)
 				i = next
 			}
 		}
-		m := itemRe.FindStringSubmatch(rows[i].text)
-		if m == nil || len(m[1]) != indent || (m[2][0] >= '0' && m[2][0] <= '9') != ordered {
+		r := from.rows[i]
+		m := itemRe.FindStringSubmatch(r.text)
+		if m == nil || len(m[1]) != indent || isOrdered(m[2]) != ordered {
 			break
 		}
-		width := len(m[0])
-		body := []row{{text: rows[i].text[width:], written: rows[i].written}}
-		for i++; i < len(rows); i++ {
-			r := rows[i]
-			if isBlank(r.text) {
-				if i+1 == len(rows) || isBlank(rows[i+1].text) || indentOf(rows[i+1].text) <= indent {
-					break
-				}
-				body = append(body, row{written: r.written})
-				continue
-			}
-			own := indentOf(r.text)
-			if own <= indent && startsBlock(r.text) {
-				break
-			}
-			if own > indent {
-				r.text = r.text[min(own, width):]
-				r.lazy = false
-			} else {
-				r.lazy = true
-			}
-			body = append(body, r)
-		}
-		o.blocks(body, depth+1)
+		item := &listItem{from: from, next: i + 1, indent: indent, width: len(m[0])}
+		item.body = source{rows: []row{{text: r.text[len(m[0]):], written: r.written}}, moreCode: item.takeCodeAfterGap}
+		item.takeRows()
+		o.blocks(&item.body, depth+1)
+		i = item.next
 	}
 	return i
 }
 
+func isOrdered(mark string) bool { return mark[0] >= '0' && mark[0] <= '9' }
+
+type listItem struct {
+	from                *source
+	next, indent, width int
+	body                source
+}
+
+func (t *listItem) takeRows() {
+	for ; t.next < len(t.from.rows); t.next++ {
+		r := t.from.rows[t.next]
+		if isBlank(r.text) {
+			after := t.next + 1
+			if after == len(t.from.rows) || isBlank(t.from.rows[after].text) || indentOf(t.from.rows[after].text) <= t.indent {
+				return
+			}
+			t.body.rows = append(t.body.rows, row{written: r.written})
+			continue
+		}
+		own := indentOf(r.text)
+		if own <= t.indent && startsBlock(r.text) {
+			return
+		}
+		r.lazy = own <= t.indent
+		if !r.lazy {
+			r.text = r.text[min(own, t.width):]
+		}
+		t.body.rows = append(t.body.rows, r)
+	}
+}
+
+func (t *listItem) takeCodeAfterGap() bool {
+	if !t.from.codeAt(t.next) {
+		return false
+	}
+	after := t.next
+	for after < len(t.from.rows) && isBlank(t.from.rows[after].text) {
+		after++
+	}
+	if after == t.next || after == len(t.from.rows) || indentOf(t.from.rows[after].text) <= t.indent {
+		return false
+	}
+	for ; t.next < after; t.next++ {
+		t.body.rows = append(t.body.rows, row{written: t.from.rows[t.next].written})
+	}
+	t.takeRows()
+	return true
+}
+
 func columns(line string) int {
-	line = strings.TrimPrefix(strings.TrimSpace(line), "|")
+	line = strings.TrimPrefix(mention.Trim(line), "|")
 	if strings.HasSuffix(line, "|") && !strings.HasSuffix(line, `\|`) {
 		line = line[:len(line)-1]
 	}

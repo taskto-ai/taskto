@@ -33,7 +33,8 @@ var (
 	reHeading     = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
 	reQuote       = regexp.MustCompile(`^ {0,3}> ?`)
 	reItem        = regexp.MustCompile(`^( *)([-*+]|[0-9]{1,9}[.)])([ \t]+|$)`)
-	reTable       = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
+	reTable       = regexp.MustCompile(`^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$`)
+	reUnderline   = regexp.MustCompile(`^ {0,3}(?:=+|-+)[ \t]*$`)
 	reDigit       = regexp.MustCompile(`[0-9]`)
 	linkTail      = regexp.MustCompile(`^(?:[ \t\n\r\f\v]+(?:"[^"]*"|'[^']*'))?[ \t\n\r\f\v]*\)`)
 	reReference   = regexp.MustCompile(`^ {0,3}\[[^\]\[\n]+\]:[ \t]*`)
@@ -73,7 +74,11 @@ func closesFence(line string, ch byte, n int) bool {
 	return len(t) >= n && strings.Trim(t, string(ch)) == ""
 }
 
-func blankLine(line string) bool { return strings.TrimSpace(line) == "" }
+func pageSpace(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) }
+
+func Trim(line string) string { return strings.TrimFunc(line, pageSpace) }
+
+func blankLine(line string) bool { return Trim(line) == "" }
 
 func isRule(line string) bool {
 	t := strings.TrimLeft(line, " ")
@@ -107,7 +112,7 @@ func startsBlock(line string) bool {
 }
 
 func splitRow(line string) []string {
-	row := strings.TrimSpace(line)
+	row := Trim(line)
 	row = strings.TrimPrefix(row, "|")
 	if strings.HasSuffix(row, "|") && !strings.HasSuffix(row, "\\|") {
 		row = row[:len(row)-1]
@@ -142,24 +147,30 @@ func indentedCode(line string) bool {
 	return len(line)-len(trimmed) >= 4 || strings.HasPrefix(trimmed, "\t")
 }
 
-func inlineTexts(lines []string, depth int, out *[]string) {
+type markdownLines struct {
+	text     []string
+	lazy     map[int]bool
+	moreCode func() bool
+}
+
+func (l *markdownLines) codeAt(i int) bool {
+	return i < len(l.text) || l.moreCode != nil && l.moreCode()
+}
+
+func inlineTexts(lines *markdownLines, depth int, out *[]string) {
 	if depth > maxMarkdownDepth {
 		return
 	}
 	i := 0
-	for i < len(lines) {
-		line := lines[i]
-		if blankLine(line) {
-			i++
-			continue
-		}
-		if referenceLine(line) {
+	for i < len(lines.text) {
+		line := lines.text[i]
+		if blankLine(line) || referenceLine(line) || isRule(line) {
 			i++
 			continue
 		}
 		if f := fenceRun(line); f != "" {
 			i++
-			for i < len(lines) && !closesFence(lines[i], f[0], len(f)) {
+			for lines.codeAt(i) && !closesFence(lines.text[i], f[0], len(f)) {
 				i++
 			}
 			i++
@@ -170,80 +181,36 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 			i++
 			continue
 		}
-		if isRule(line) {
-			i++
-			continue
-		}
 		if reQuote.MatchString(line) {
-			var body []string
-			for i < len(lines) && !blankLine(lines[i]) && (reQuote.MatchString(lines[i]) || !startsBlock(lines[i])) {
-				body = append(body, reQuote.ReplaceAllString(lines[i], ""))
+			body := &markdownLines{lazy: map[int]bool{}}
+			for i < len(lines.text) && !blankLine(lines.text[i]) && (reQuote.MatchString(lines.text[i]) || !startsBlock(lines.text[i])) {
+				if !reQuote.MatchString(lines.text[i]) {
+					body.lazy[len(body.text)] = true
+				}
+				body.text = append(body.text, reQuote.ReplaceAllString(lines.text[i], ""))
 				i++
 			}
 			inlineTexts(body, depth+1, out)
 			continue
 		}
 		if indentedCode(line) {
-			for i < len(lines) && (blankLine(lines[i]) || indentedCode(lines[i])) {
+			for i < len(lines.text) && (blankLine(lines.text[i]) || indentedCode(lines.text[i])) {
 				i++
 			}
 			continue
 		}
-		if item := reItem.FindStringSubmatch(line); item != nil {
-			indent := len(item[1])
-			ordered := reDigit.MatchString(item[2])
-			for i < len(lines) {
-				next := i
-				for next < len(lines) && blankLine(lines[next]) {
-					next++
-				}
-				if next > i && next < len(lines) {
-					if m := reItem.FindStringSubmatch(lines[next]); m != nil && len(m[1]) == indent {
-						i = next
-					}
-				}
-				m := reItem.FindStringSubmatch(lines[i])
-				if m == nil || len(m[1]) != indent || reDigit.MatchString(m[2]) != ordered {
-					break
-				}
-				width := len(m[0])
-				body := []string{lines[i][width:]}
-				i++
-				for i < len(lines) {
-					next := lines[i]
-					inner := reItem.MatchString(next)
-					if blankLine(next) {
-						if i+1 < len(lines) && !blankLine(lines[i+1]) && indentOf(lines[i+1]) > indent {
-							body = append(body, "")
-							i++
-							continue
-						}
-						break
-					}
-					nextIndent := indentOf(next)
-					switch {
-					case nextIndent > indent:
-						body = append(body, next[min(nextIndent, width):])
-					case !inner && !startsBlock(next):
-						body = append(body, next)
-					default:
-						goto itemDone
-					}
-					i++
-				}
-			itemDone:
-				inlineTexts(body, depth+1, out)
-			}
+		if reItem.MatchString(line) {
+			i = listTexts(lines, i, depth, out)
 			continue
 		}
-		if tableAt(lines, i) {
+		if tableAt(lines.text, i) {
 			head := splitRow(line)
 			*out = append(*out, head...)
 			i += 2
 			rows := 0
-			for i < len(lines) && !blankLine(lines[i]) && strings.Contains(lines[i], "|") && !startsBlock(lines[i]) {
+			for i < len(lines.text) && !blankLine(lines.text[i]) && strings.Contains(lines.text[i], "|") && !startsBlock(lines.text[i]) {
 				if rows < maxTableRows {
-					cells := splitRow(lines[i])
+					cells := splitRow(lines.text[i])
 					*out = append(*out, cells[:min(len(cells), len(head))]...)
 					rows++
 				}
@@ -251,18 +218,105 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 			}
 			continue
 		}
-		var para []string
-		for i < len(lines) && !blankLine(lines[i]) && (len(para) == 0 || indentedCode(lines[i]) || (!startsBlock(lines[i]) && !tableAt(lines, i))) {
-			para = append(para, strings.TrimSpace(lines[i]))
-			i++
-		}
-		*out = append(*out, strings.Join(para, "\n"))
+		i = paragraphText(lines, i, out)
 	}
+}
+
+func paragraphText(lines *markdownLines, i int, out *[]string) int {
+	var para []string
+	for ; i < len(lines.text) && !blankLine(lines.text[i]); i++ {
+		line := lines.text[i]
+		if len(para) > 0 {
+			if !lines.lazy[i] && reUnderline.MatchString(line) {
+				i++
+				break
+			}
+			if !indentedCode(line) && (startsBlock(line) || tableAt(lines.text, i)) {
+				break
+			}
+		}
+		para = append(para, strings.TrimSpace(line))
+	}
+	*out = append(*out, strings.Join(para, "\n"))
+	return i
+}
+
+func listTexts(lines *markdownLines, i, depth int, out *[]string) int {
+	first := reItem.FindStringSubmatch(lines.text[i])
+	indent, ordered := len(first[1]), reDigit.MatchString(first[2])
+	for i < len(lines.text) {
+		next := i
+		for next < len(lines.text) && blankLine(lines.text[next]) {
+			next++
+		}
+		if next > i && next < len(lines.text) {
+			if m := reItem.FindStringSubmatch(lines.text[next]); m != nil && len(m[1]) == indent {
+				i = next
+			}
+		}
+		m := reItem.FindStringSubmatch(lines.text[i])
+		if m == nil || len(m[1]) != indent || reDigit.MatchString(m[2]) != ordered {
+			break
+		}
+		item := &listItem{from: lines, next: i + 1, indent: indent, width: len(m[0])}
+		item.body = markdownLines{text: []string{lines.text[i][len(m[0]):]}, lazy: map[int]bool{}, moreCode: item.takeCodeAfterGap}
+		item.takeLines()
+		inlineTexts(&item.body, depth+1, out)
+		i = item.next
+	}
+	return i
+}
+
+type listItem struct {
+	from                *markdownLines
+	next, indent, width int
+	body                markdownLines
+}
+
+func (t *listItem) takeLines() {
+	for ; t.next < len(t.from.text); t.next++ {
+		line := t.from.text[t.next]
+		if blankLine(line) {
+			after := t.next + 1
+			if after == len(t.from.text) || blankLine(t.from.text[after]) || indentOf(t.from.text[after]) <= t.indent {
+				return
+			}
+			t.body.text = append(t.body.text, "")
+			continue
+		}
+		if own := indentOf(line); own > t.indent {
+			line = line[min(own, t.width):]
+		} else if startsBlock(line) {
+			return
+		} else {
+			t.body.lazy[len(t.body.text)] = true
+		}
+		t.body.text = append(t.body.text, line)
+	}
+}
+
+func (t *listItem) takeCodeAfterGap() bool {
+	if !t.from.codeAt(t.next) {
+		return false
+	}
+	after := t.next
+	for after < len(t.from.text) && blankLine(t.from.text[after]) {
+		after++
+	}
+	if after == t.next || after == len(t.from.text) || indentOf(t.from.text[after]) <= t.indent {
+		return false
+	}
+	for ; t.next < after; t.next++ {
+		t.body.text = append(t.body.text, "")
+	}
+	t.takeLines()
+	return true
 }
 
 func markdownText(body string) string {
 	var texts []string
-	inlineTexts(strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(body), "\n"), 0, &texts)
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(body), "\n")
+	inlineTexts(&markdownLines{text: lines}, 0, &texts)
 	for i, t := range texts {
 		texts[i] = maskInline(t)
 	}
