@@ -125,6 +125,7 @@ func (o *codeOmitter) blocks(from *source, depth int) {
 		}
 		switch {
 		case mention.ReferenceLine(line):
+			o.keep(row{})
 			i++
 		case fenceRe.MatchString(line):
 			i = o.fence(from, i)
