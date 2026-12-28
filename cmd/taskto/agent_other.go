@@ -12,7 +12,7 @@ import (
 	"taskto.ai/taskto/internal/providers"
 )
 
-func startAgent(context.Context, config.Config, *providers.Store, http.Handler, []providers.CLIProvider, []string) (agentRuntime, error) {
+func startAgent(context.Context, config.Config, *providers.Store, http.Handler, []providers.CLIProvider, providers.Computers, []string) (agentRuntime, error) {
 	return agentRuntime{}, errors.New("agent runtime: needs Linux, macOS or another Unix system")
 }
 

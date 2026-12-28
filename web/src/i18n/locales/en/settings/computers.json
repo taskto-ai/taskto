@@ -177,7 +177,8 @@
           "job": "Background job",
           "sign_in": "Sign-in",
           "terminal": "Terminal",
-          "browser": "Browser"
+          "browser": "Browser",
+          "model": "Model reply"
         },
         "browser": {
           "personal": "Personal",
@@ -186,6 +187,10 @@
         "terminal": {
           "shell": "Shell",
           "sign_in": "Sign-in"
+        },
+        "model": {
+          "ollama": "Ollama",
+          "lmstudio": "LM Studio"
         }
       },
       "jobs": {

@@ -10,6 +10,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
+	"taskto.ai/taskto/internal/providers"
 )
 
 func limitedClaudeEnv(t *testing.T, enabled bool, queue ...map[string]any) (*turnEnv, int64, *modelCalls) {
@@ -208,5 +209,26 @@ func TestAnExpiredLoginContinuesOnTheQueuedModel(t *testing.T) {
 	}
 	if got := models.refs; len(got) != 1 || got[0] != mine(e, "api")+"/big" {
 		t.Errorf("model changes = %v", got)
+	}
+}
+
+func TestAModelOnAComputerIsNeverSwitchedTo(t *testing.T) {
+	e := newTurnEnv(t)
+	provider := providers.ComputerProvider(e.owner.id, 9)
+	e.provide(provider, "qwen")
+	if ok, err := e.svc.modelQueueable(t.Context(), e.owner.id, provider, "qwen"); err != nil || ok {
+		t.Fatalf("queueable = %v, %v", ok, err)
+	}
+}
+
+func TestOnlyAComputerThatIsReadyCanContinueATurn(t *testing.T) {
+	e := newTurnEnv(t)
+	ready, away := providers.ComputerProvider(e.owner.id, 8), providers.ComputerProvider(e.owner.id, 9)
+	got, err := e.svc.RunnableChoices(t.Context(), e.askingAs(e.owner), []providers.Choice{
+		{Provider: away, Scope: providers.ScopeComputer, State: providers.StateUnavailable, Models: []providers.ModelChoice{{ID: "qwen"}}},
+		{Provider: ready, Scope: providers.ScopeComputer, State: providers.StateReady, Models: []providers.ModelChoice{{ID: "qwen"}}},
+	}, nil)
+	if err != nil || len(got) != 1 || got[0].Provider != ready {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

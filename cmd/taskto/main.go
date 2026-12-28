@@ -429,6 +429,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	var pairedComputers *nodes.Service
 	var browserComputers agentbrowser.Computers
 	var browserRoutes agentbrowser.Routes
+	modelComputers := computerModelsOf{}
 	if cfg.PairedComputers {
 		pairedComputers = nodes.New(sqlDB, key)
 		pairedComputers.SetServerVersion(version)
@@ -437,6 +438,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		}
 		browserComputers = pairedComputers
 		browserRoutes = pairedComputers
+		modelComputers = computerModelsOf{list: pairedComputers, calls: pairedComputers}
 	}
 	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB, browserComputers, browserRoutes)
 	defer stopBrowsers()
@@ -543,12 +545,15 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	var agent agentRuntime
 	var convAgent conversations.Agent
 	if cfg.Agent {
-		agent, err = startAgent(ctx, cfg, store, toolsSocket(tools, cliAccounts), cliAccounts.Providers(), ssoSecretEnv)
+		agent, err = startAgent(ctx, cfg, store, toolsSocket(tools, cliAccounts, modelComputers.route(sqlDB, tools, policy)), cliAccounts.Providers(), modelComputers.list, ssoSecretEnv)
 		if err != nil {
 			return err
 		}
 		defer func() { stuck.note("the agent runtime's tools socket", agent.stop()) }()
 		deletions.SetProviders(agent.feed.Sync)
+		if pairedComputers != nil {
+			pairedComputers.OnModelsChanged(agent.feed.Sync)
+		}
 		deletions.SetAgent(func(ctx context.Context) (conversations.Purger, error) {
 			c, err := agent.ready(ctx)
 			if err != nil {
@@ -631,6 +636,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	defer stopListing()
 	cliAccounts.SetModelCatalog(providerSvc)
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
+	providerSvc.SetComputers(modelComputers.list)
 	providerSvc.SetReadiness(cliAccounts.Readiness)
 	offered := offeredModels(policy, cliAccounts)
 	providerSvc.SetFilter(offered)

@@ -123,7 +123,7 @@ func isCLIProvider(provider string) bool {
 }
 
 func (s *Service) refuseSharedCLI(w http.ResponseWriter, r *http.Request, id int64, provider string) bool {
-	if !isCLIProvider(provider) {
+	if !onOwnersLogin(provider) {
 		return false
 	}
 	held, err := s.toolsHeld(r.Context(), id)
@@ -139,7 +139,7 @@ func (s *Service) refuseSharedCLI(w http.ResponseWriter, r *http.Request, id int
 
 func writeSharedCLI(w http.ResponseWriter) {
 	apierr.Write(w, http.StatusConflict, apierr.CodeConversationSharedCLI,
-		"a conversation on a CLI model can't have participants: its turns use the owner's own login")
+		"a conversation on a CLI model or a model on a computer can't have participants: its turns use the owner's own login or computer")
 }
 
 func stillReaches(ctx context.Context, tx *sql.Tx, c Conversation, actor int64) error {
@@ -534,7 +534,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 			conversationError(w, r, c, err)
 			return
 		}
-		if err == nil && isCLIProvider(state.Provider) {
+		if err == nil && onOwnersLogin(state.Provider) {
 			writeSharedCLI(w)
 			return
 		}

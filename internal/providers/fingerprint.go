@@ -20,7 +20,7 @@ type RowQuerier interface {
 
 func Fingerprint(ctx context.Context, q RowQuerier, provider string) (string, error) {
 	m := accountProviderRe.FindStringSubmatch(provider)
-	if m == nil {
+	if m == nil || IsComputer(provider) {
 		return "", nil
 	}
 	owner, err := strconv.ParseInt(m[2], 10, 64)

@@ -1,9 +1,9 @@
 # Local models: a model on the person's own computer
 
-> **Status: the tunnel's window and the computer's side are built** ([as
-> built](#the-computers-side-as-built)). The server's side, the sidecar and the web app are a design:
-> no server asks a computer for a model yet. The owner [decided](#decided-by-the-owner) the design's
-> questions; [one is open](#open-question-for-the-owner).
+> **Status: the computer's side ([as built](#the-computers-side-as-built)) and the server's, with the
+> sidecar ([as built](#the-servers-side-as-built)), are built.** The web app's screens are a design: until
+> they exist the switch and the choice are API calls. The owner [decided](#decided-by-the-owner) the
+> design's questions; [two are open](#open-questions-for-the-owner).
 
 A person signed in to taskto on a remote server gets the built-in agent's answers from a model that
 Ollama or LM Studio serves on their own [paired computer](paired-computers.md). Today that can't
@@ -35,8 +35,8 @@ work: the sidecar calls a provider's address itself, and `localhost` there is th
    sends it to the declared address.
 4. The reply streams back the same way. It is always a stream, also for a compaction's summary.
 
-`internal/nodemodels` holds the node's handler and the shapes of its answers. The server's strict
-client goes there too, as in `internal/nodefolders`, with the slice that uses it.
+`internal/nodemodels` holds the node's handler, the shapes of its answers and the server's strict client, as
+in `internal/nodefolders`.
 
 ### Can today's tunnel carry it?
 
@@ -84,7 +84,7 @@ the tunnel ended only in tests that sent at 2.5 Gbit/s or more.
 | When | What happens |
 |---|---|
 | Offline before the call | `409`, `computer_model_offline`, at once |
-| Paused, or the account check fails, before the call | `409`, `computer_model_paused` or `computer_model_refused` |
+| Paused, or the account check fails, before the call | `409`, `computer_model_paused` or `computer_model_unsafe` |
 | Paused during a reply | the reply finishes; the turn's next model call is refused |
 | Connection lost during a reply | the stream is cut, never ended cleanly |
 | Computer removed, workspace taken away, account disabled | the reply is cut and the next call is refused |
@@ -94,10 +94,10 @@ follows the pause's rule: what runs goes on, nothing new starts.
 
 A cut stream must not look complete. In a test pi-ai reported a cut connection, and also a clean end
 with no `finish_reason`, as an error and kept the partial text. pi-durable retries such an error up
-to 3 times on the same model, so a short drop heals by itself. While the computer is still away the
-next try gets `computer_model_offline`, whose text must match none of pi-ai's retry patterns (they
-include `503`, `timeout` and `connection lost`), so the turn ends there. That is why these errors
-are `409`. The tunnel's grace for CLI turns doesn't apply: a model's reply can't be read again from
+to 3 times on the same model, so a short drop heals by itself: only the text of `computer_model_cut` says
+`connection lost`. While the computer is still away the next try gets `computer_model_offline`, whose text
+matches none of pi-ai's retry patterns (they include `503`, `timeout` and `connection lost`), so the turn
+ends there. That is why these errors are `409`. The tunnel's grace for CLI turns doesn't apply: a model's reply can't be read again from
 the middle.
 
 ## One person only
@@ -142,7 +142,7 @@ It is refused when chosen as well, not only at the call.
 conversation run with the mark a computer's CLI turn has, and a space with offline downloads off is
 refused (`space_kept_off_computers`, `internal/access/computers.go`). Text already in the
 conversation is sent, so moving a conversation to this model says that its whole content goes to the
-computer.
+computer ([when it says so](#the-servers-side-as-built)).
 
 ## At the computer
 
@@ -205,11 +205,11 @@ runs on this computer" would then be false. `GET /api/tags` and `POST /api/show`
 `remote_host` and `remote_model`; the node leaves those out, and every name that ends in `cloud` after
 a colon or a dash, and refuses a call to one. A call is also refused when `POST /api/show` can't be
 read, since for some models it is the only mark. LM Studio has a feature with the same effect and no
-documented mark ([open question](#open-question-for-the-owner)).
+documented mark ([open question](#open-questions-for-the-owner)).
 
 ### Limits
 
-Starting values, enforced by the node, and by the server again when its side is built.
+Starting values, enforced by the node, and by the server again with a little room added.
 
 | | Limit |
 |---|---|
@@ -260,15 +260,51 @@ port or a path, and none writes the setting. A node from before this answers `40
 - **A pause, or an account that turns unsafe, lets a reply finish.** Off, another address, a removed
   computer and a node that stops end it. An update waits for it.
 - **Activity.** A reply is `model`, named `ollama` or `lmstudio`, in the app's list. The server's
-  route leaves it out unless the request's `X-Taskto-Activity` header names `model`, which no server
-  does yet, so Settings doesn't show it.
+  route leaves it out unless the request's `X-Taskto-Activity` header names `model`, as this server's
+  does and an older one's doesn't.
 - **The doctor's** `model` line reads the setting only. It doesn't ask the program, and isn't sent to
   the server.
 - `taskto node service status` and `remove` read what a node keeps on disk, so they don't see a reply,
   and `remove` can cut one off.
 
-**For the server's side.** The sidecar's requests have to use `system` and never `developer`,
-`max_tokens` and never `max_completion_tokens`, and leave out `store`, or the computer refuses them.
+The sidecar's requests use `system` and never `developer`, `max_tokens` and never
+`max_completion_tokens`, and leave out `store`, or the computer refuses them.
+
+## The server's side, as built
+
+`internal/computermodels` is the route `POST /model/chat` on the tools socket, `internal/nodes/models.go` the
+switch, the kept list and the [API](api.md#get-apimenodesnodemodel), `internal/providers/computers.go` the
+provider, `internal/conversations/computer_model.go` who may choose it, and `agent/src/computer-model.ts` the
+sidecar's part.
+
+- **The provider** is not a stored account. It is made from the computer and its switch each time the list or
+  the sidecar's file is written: `{"id":"u1-_computer9","kind":"computer","name":"Own computer","models":[…]}`,
+  with no address, key or computer's name.
+- **Each call** is checked before a byte leaves: the conversation's capability, the four points
+  [above](#one-person-only) and the limit of 6 calls at once per computer. The same is asked **again every two
+  seconds** of a reply, with the switch's own id, so one turned off and on again is another. An access that
+  ended ends the call at the computer too.
+- **The request** is parsed by the node's own closed list, so a field with an address is refused on the server
+  already. **The reply** is rebuilt from a closed list of fields; a chunk with another shape, an unknown
+  `finish_reason`, an end with none or a limit passed ends it as a failure. The program's words are dropped.
+- **Failures** reach the chat as a closed code that the web app translates, `computer_model_` and one of
+  `offline`, `paused`, `unsafe`, `off`, `busy`, `refused`, `missing`, `unsupported`, `program`, `key`, `slow`,
+  `too_large`, `cut` or `failed`. A failure in the middle of a reply is an event with `error` and no `[DONE]`.
+- **Usage** without both counts is unknown. Cache counts are always unknown.
+- **Choosing it.** It is refused when chosen for an app, a child, an assistant or a conversation with
+  participants, and never becomes a default, a fallback, a copy's first model or an account switch's target.
+- **The warning about kept text.** The server doesn't record which spaces a conversation read. So moving a
+  conversation that has messages asks for a yes (`computer_model_kept_text`, then `accept_computer`) whenever
+  its workspace has a space with offline downloads off. It can ask when no such text is there, and never stays
+  silent when the conversation itself read some of a space that still keeps it off. The text of another conversation, linked in a message, is
+  sent without that check.
+- **Tools** are turned off for a model with a small or unknown context or no tool support, and the model is
+  told so. They come back when the conversation moves on. The list is read again after each reply, so a
+  model that wasn't loaded has its context, and its tools, from the second message on
+  ([open question](#open-questions-for-the-owner)).
+- **Unpairing** ends a reply and removes the switch with the computer. The sidecar's file may name the computer
+  until it is next written; the server refuses the call. Deleting the account removes the row. It is a
+  setting, so no export has it, and the offboarding report counts the computer itself.
 
 ## Threat model
 
@@ -331,7 +367,7 @@ or loses its last workspace. `provider_accounts` isn't touched: it requires a `b
 one kind, and rebuilding a table of sealed keys buys nothing. The table gets its line in
 [data-retention.md](data-retention.md).
 
-**API.** `GET`, `PUT` and `DELETE /api/me/nodes/{node}/model`, a browser session only. Turning it on
+**API.** `GET`, `PUT` and `DELETE /api/me/nodes/{node}/model` and `POST …/model/refresh`, a browser session only. Turning it on
 asks for the password, as sharing a folder does, and is audited (`node_model_on`, `node_model_off`).
 `GET …/models` gains a scope and the states above.
 
@@ -369,8 +405,11 @@ The tunnel's protocol number and health answer don't change.
 | Cloud models are left out | a tag with `remote_host`, and the names |
 
 The rules of the computer's side are tested in `internal/nodemodels`, `internal/nodes`
-(`node_models_unix_test.go`, through the real tunnel) and `cmd/taskto`; the others wait for their
-slice. A fake Ollama and LM Studio in Go serve all of these. CI downloads no program or model. A chat and a
+(`node_models_unix_test.go`, through the real tunnel) and `cmd/taskto`. The server's are in
+`internal/computermodels`, `internal/nodes/models_test.go`, `internal/nodemodels/client_test.go`,
+`internal/providers`, `internal/conversations` and `agent/src/computer-model.test.ts`, and
+`TestRealAgentAnswersWithAModelOfAPairedComputer` (`make agent-it`) runs the whole path: the real server and
+sidecar, a paired test computer and a fake program. A fake Ollama and LM Studio in Go serve all of these. CI downloads no program or model. A chat and a
 tool call with the real programs are tried by hand before release.
 
 ## Slices
@@ -380,14 +419,10 @@ The split in three (the computer, the server, the choice in the app) is right, w
 1. **First, on its own: the tunnel's window.** *Built.*
 2. **The computer.** *Built*: the `model` section, the commands, the two operations, limits, activity. No
    embeddings.
-3. **The server and the sidecar:** the route, the owner check, the provider kind, the table, the
-   API, the spaces rule, and the context rule that turns tools off. A plain switch in Settings is
-   included, or the slice can't be used.
-4. **The app:** finding the programs, the panel, the model choice, the words about data, the help on
-   context.
-
-The third is the largest and holds the security rules. If it must be cut, the route and owner check
-go first, with the switch hidden.
+3. **The server and the sidecar.** *Built*: the route, the owner check, the provider kind, the table, the
+   API, the spaces rule, and the context rule that turns tools off. It has no switch in Settings yet.
+4. **The app:** finding the programs, the switch and the panel, the model choice, the warning, the words
+   about data, the help on context.
 
 ## What this changes in earlier rules and decisions
 
@@ -414,13 +449,18 @@ strict, no secret reaches an agent and no route skips the owner check. These do 
 5. **A conversation that already holds text of a space kept off devices** may move to this model, with
    the warning that all its content goes to the computer.
 
-The first and fourth hold on the computer. The others are for the server's side, since the computer
-isn't told which conversation asks.
+The first and fourth hold on the computer. The others hold on the server, since the computer isn't told
+which conversation asks.
 
-## Open question for the owner
+## Open questions for the owner
 
 **LM Studio's LM Link.** It lets a person use models on their other devices through the same local
 address, as if they were local, and LM Studio's documentation names no mark for them in the model
 list. So "the model runs on this computer" may not hold there, and the node can't tell. Recommended:
 allow it, because those are devices the person linked themselves, and say it next to the model's
 name. The other choice is to refuse such models once the program marks them.
+
+**A model that was never loaded.** Its context is unknown until the program loads it, so the first message
+to it is answered without tools. Recommended: when such a model is chosen, ask it for one token, which loads
+it and shows its context. It costs a wait and the computer's memory before the person has written anything,
+so it isn't built.

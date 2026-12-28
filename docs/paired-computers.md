@@ -442,6 +442,8 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
 | `node_folder_shared` | the person shares a folder of a computer with the agent, asking for the password again (`writable`: yes or no; no label, id or path) | none |
 | `node_folder_unshared` | the person stops sharing a folder | none |
+| `node_model_on` | the person lets their conversations use the models of a computer, asking for the password again (no model, program or address) | none |
+| `node_model_off` | the person turns that off | none |
 | `node_terminal_changed` | the person turns the terminal of a computer on, asking for the password again, or off (`on`: yes or no) | none |
 | `node_terminal_opened` | a terminal is opened, recorded before the computer is asked (`kind`: `shell` or `sign_in`, and `cli` for a sign-in) | none |
 | `node_terminal_ended` | it ended, or didn't start (a closed `reason` and whole `minutes`; never what was typed or shown, a folder or the shell's name) | none |
@@ -1623,8 +1625,9 @@ and not its end.
 
 The person can declare the Ollama or LM Studio that runs on the computer, so that the built-in agent can
 answer their own conversations with its models. [local-models.md](local-models.md) is the design, and
-[says what is built](local-models.md#the-computers-side-as-built): the computer's side. No server asks for
-it yet.
+says how [the computer's side](local-models.md#the-computers-side-as-built) and [the server's
+side](local-models.md#the-servers-side-as-built) are built. The screens to turn it on and to choose a model
+are not built yet; the [API](api.md#get-apimenodesnodemodel) is.
 
 ```
 taskto node model set ollama [--address 127.0.0.1:11434]
@@ -1640,6 +1643,11 @@ taskto node model off
 - LM Studio's key is a private file of the node's state, `model-key`. It goes to the program only.
 - A paused computer, or one whose account fails its check, refuses new calls. `off` ends a running reply.
 - Whatever program answers at that address gets the whole conversation, which also stays on the server.
+- It needs a second switch, the person's own in Settings, with their password (`node_models`, which goes with
+  the computer and with its last workspace).
+- Only the chats the person starts and their own routines use it: never another person, a chat others can post
+  in, an app, a delegated child or a connected assistant. The server checks that again on every call and every
+  two seconds of a reply.
 
 ### Replies from a node are untrusted
 

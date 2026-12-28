@@ -1445,6 +1445,13 @@ export type ComputerDoctor = {
   checks: NodesDoctorLine[]
 }
 
+export type ComputerModels = {
+  on: boolean
+  computer: string
+  program: string
+  models: NodesComputerModel[]
+}
+
 export type ComputerNode = {
   id: number
   name: string
@@ -1653,6 +1660,7 @@ export type ConversationsModelRef = {
   last_account?: string
   provider: string
   model_id: string
+  accept_computer?: boolean
 }
 
 export type ConversationsPerson = {
@@ -2470,6 +2478,16 @@ export type NodeWaitOffer = {
   name: string
 }
 
+export type NodesComputerModel = {
+  id: string
+  name: string
+  context: number | null
+  context_max: number | null
+  tools: boolean | null
+  images: boolean | null
+  tools_off: string
+}
+
 export type NodesComputerTerminal = {
   id: string
   kind: string
@@ -2692,6 +2710,7 @@ export type ProvidersModelChoice = {
   reasoning?: boolean
   effort?: boolean
   images?: boolean
+  tools_off?: string
   state?: string
   reason?: string
 }

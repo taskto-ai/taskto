@@ -300,6 +300,7 @@ func Roots() []Root {
 		root[nodes.NodeFolders]("NodeFolders"),
 		root[nodes.NodeActivity]("NodeActivity"),
 		root[nodes.ComputerTerminals]("ComputerTerminals"),
+		root[nodes.ComputerModels]("ComputerModels"),
 		root[nodes.OpenedTerminal]("OpenedTerminal"),
 		root[deskterm.Event]("DeskTerminalEvent"),
 		root[nodes.Node]("ComputerNode"),

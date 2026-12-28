@@ -32,6 +32,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/loadstats"
+	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/recordstore"
@@ -331,6 +332,7 @@ type Caller struct {
 	Last             Rechecker
 	ConversationRead Rechecker
 	OnComputer       bool
+	ComputerModel    bool
 	Computer         int64
 	CLI              bool
 	FileToolsOff     bool
@@ -454,7 +456,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the arguments are over %d KiB", maxBody>>10))
 		return
 	}
-	out, err := s.CallContent(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, Chat: true, RunInputs: runInputs(r.Header.Get(RunInputsHeader))}, name, body)
+	out, err := s.CallContent(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, Chat: true, ComputerModel: providers.IsComputer(r.Header.Get(ModelProviderHeader)), RunInputs: runInputs(r.Header.Get(RunInputsHeader))}, name, body)
 	if err != nil {
 		s.fail(w, r, name, err)
 		return
@@ -478,8 +480,9 @@ func (s *Service) writeContent(w http.ResponseWriter, r *http.Request, name stri
 }
 
 const (
-	RunInputsHeader = "X-Taskto-Run-Inputs"
-	maxRunInputs    = 16
+	RunInputsHeader     = "X-Taskto-Run-Inputs"
+	ModelProviderHeader = "X-Taskto-Provider"
+	maxRunInputs        = 16
 )
 
 func runInputs(header string) []int64 {
@@ -630,7 +633,7 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 	if t == nil {
 		return Content{}, &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 	}
-	if c.OnComputer {
+	if c.OnComputer || c.ComputerModel {
 		ctx = access.ForComputerTurn(ctx)
 	}
 	k := &call{Caller: c}

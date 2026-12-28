@@ -1,7 +1,8 @@
 import { request } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { defineDoc, defineExtension, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
+import { AgentDoc, defineDoc, defineExtension, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
 import type { Schema } from '@earendil-works/pi-schema'
+import { isComputerProvider, PROVIDER_HEADER } from './computer-model.js'
 import definitions from './taskto-tools.json' with { type: 'json' }
 import { testHooks } from './test-hooks.js'
 import { classedTool, type ToolClass } from './tool-class.js'
@@ -41,6 +42,7 @@ type Exchange = {
   path: string
   body?: string
   inputs?: readonly number[]
+  computer?: string
   timeoutMs: number
 }
 
@@ -59,6 +61,7 @@ function exchange(socketPath: string, capability: string, call: Exchange, signal
             ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
             : {}),
           ...(inputs.length > 0 ? { [RUN_INPUTS_HEADER]: inputs.join(',') } : {}),
+          ...(call.computer ? { [PROVIDER_HEADER]: call.computer } : {}),
         },
         timeout: call.timeoutMs,
         signal,
@@ -106,13 +109,13 @@ function callServer(
   name: string,
   capability: string,
   args: unknown,
-  inputs: readonly number[],
+  from: { inputs: readonly number[]; computer: string | undefined },
   signal?: AbortSignal,
 ) {
   return send(
     socketPath,
     capability,
-    { method: 'POST', path: `/tools/${name}`, body: JSON.stringify(args), inputs, timeoutMs: CALL_TIMEOUT_MS },
+    { method: 'POST', path: `/tools/${name}`, body: JSON.stringify(args), ...from, timeoutMs: CALL_TIMEOUT_MS },
     signal,
   )
 }
@@ -219,14 +222,16 @@ function serverTool(socketPath: string, spec: ToolSpec) {
       }
       const live = await api.snapshot(LiveDoc, api.conversationId, context)
       const inputs = (live?.run?.inputs ?? []).map(Number).filter(Number.isSafeInteger).slice(0, MAX_RUN_INPUTS)
+      const provider = (await api.snapshot(AgentDoc, api.conversationId, context))?.model?.provider ?? ''
+      const from = { inputs, computer: isComputerProvider(provider) ? provider : undefined }
       let reply: Reply
       try {
-        reply = await callServer(socketPath, spec.name, access.capability, args, inputs, context.abortSignal)
+        reply = await callServer(socketPath, spec.name, access.capability, args, from, context.abortSignal)
         const question = approvalQuestion(reply)
         if (question) {
           const wait = await waitForOwner(socketPath, access.capability, question, context.abortSignal)
           if (wait.repeat) {
-            reply = await callServer(socketPath, spec.name, access.capability, args, inputs, context.abortSignal)
+            reply = await callServer(socketPath, spec.name, access.capability, args, from, context.abortSignal)
           } else if (wait.reply) {
             reply = wait.reply
           }

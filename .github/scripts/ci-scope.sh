@@ -46,6 +46,7 @@ go_test() {
     internal/providers/* | internal/routines/*) agent=true ;;
     cmd/taskto/*) agent=true; backup=true; windows=true ;;
     internal/cliworker/*) isolation=true; windows=true ;;
+    internal/nodes/*agent_it_*) agent=true; isolation=true; service=true; windows=true ;;
     internal/nodes/*) isolation=true; service=true; windows=true ;;
     internal/win*/* | internal/privcheck/* | internal/browser/* | internal/nodefolders/*) windows=true ;;
   esac

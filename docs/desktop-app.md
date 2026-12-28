@@ -708,8 +708,8 @@ private ranges.
 
 ### Local models
 
-The built-in agent answering with a model that Ollama or LM Studio serves on this computer is designed in
-[local-models.md](local-models.md). Nothing of it is built.
+The built-in agent answering with a model that Ollama or LM Studio serves on this computer is described in
+[local-models.md](local-models.md). The computer's and the server's side are built, the panel isn't.
 
 ### Direct link to the server
 
@@ -836,7 +836,8 @@ paired user and identity, however it was started: replies are decoded strictly, 
 one would break older servers. Whether the computer [refuses new work](#checks-before-work) came later: the
 server asks for it with the header `X-Taskto-Activity: refuses`, and only then does the node add the field
 `refuses`. An older server doesn't ask and gets the old reply; an older node ignores the header, and its
-page says nothing of a refusal. The running items have the closed shape of
+page says nothing of a refusal. A [model's reply](local-models.md) is asked for in the same way
+(`X-Taskto-Activity: model`). The running items have the closed shape of
 [running work](#pause-and-running-work).
 
 The server asks when the page does (`GET /api/me/nodes/{node}/activity`,

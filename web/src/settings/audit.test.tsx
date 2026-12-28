@@ -370,6 +370,8 @@ test('the action filter contains the actions written to a workspace log', () => 
     'node_pairing_created',
     'node_paired',
     'node_removed',
+    'node_model_on',
+    'node_model_off',
     'node_terminal_changed',
     'node_terminal_opened',
     'node_terminal_ended',

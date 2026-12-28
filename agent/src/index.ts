@@ -15,6 +15,7 @@ import {
   Harness,
   InboxDoc,
   LiveDoc,
+  ProviderDoc,
   type SubmissionId,
   type Tx,
 } from '@earendil-works/pi-durable'
@@ -22,6 +23,7 @@ import { abortSubmission } from './abort.js'
 import { AdmissionProofs } from './admission.js'
 import { Agent, MAX_AGENT_BYTES, validAgent } from './agent.js'
 import { isAccountHandle } from './cli.js'
+import { computerCompaction, fitTools, giveToolsBack, reachComputers, rememberSession } from './computer-model.js'
 import {
   ContinueAttempts,
   ContinuePin,
@@ -104,10 +106,18 @@ const harness = await Harness.open(
     models,
     registry,
     identity: { attribution: null },
+    settings: () => ({ compaction: computerCompaction() }),
     onReport: (report) => console.error(`report: ${report.kind}`, report.error ?? ''),
   },
   context,
 )
+const toolsSocket = process.env.TASKTO_AGENT_TOOLS_SOCKET
+if (toolsSocket) {
+  reachComputers({
+    socketPath: toolsSocket,
+    capability: async (id) => (await harness.snapshot(ToolAccess, id, context))?.capability,
+  })
+}
 if (compaction === 'fresh') recordFresh(dbPath as string)
 harness.resume()
 startCheckpointer(dbPath as string)
@@ -505,6 +515,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         offeredTools?: string[] | null
       }
       let submissionId: SubmissionId | undefined
+      let session = ''
       let admissionProof: string | undefined
       let replayed = false
       try {
@@ -546,14 +557,18 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             if (doc.index !== skills) doc.index = skills
           }
           if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
+          session = (await tx.doc(ProviderDoc, conv.id)).sessionId
+          await giveToolsBack(tx, conv.id)
           if (deniedClasses != null) await writeToolPolicy(tx, conv.id, deniedClasses, replyRunning)
           if (offeredTools != null) await writeOfferedTools(tx, conv.id, offeredTools, replyRunning)
+          await fitTools(tx, conv.id)
           requireInTime(by)
         }, context)
       } catch (error) {
         if (error instanceof ConversationBusy) throw new HttpError(409, 'the conversation is busy', 'busy')
         throw error
       }
+      rememberSession(session, conv.id)
       return send(res, 202, { submissionId, admissionProof, created: replayed === false })
     }
     if (req.method === 'POST' && action === 'continue') {
@@ -618,6 +633,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             at: Date.now(),
           })
           await writeModel(tx, conv.id, model, accountOf(body.model))
+          await fitTools(tx, conv.id)
           if (effort !== undefined) await writeEffort(tx, conv.id, effort, false)
           requireInTime(by)
           await testHooks.afterAdmitCheck?.()

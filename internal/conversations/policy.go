@@ -134,6 +134,9 @@ func (s *Service) assistantModel(ctx context.Context, user, workspace int64, pro
 	if provider == "" {
 		return nil
 	}
+	if providers.IsComputer(provider) {
+		return ErrAssistantRequest
+	}
 	err := s.usableModel(ctx, user, workspace, provider, modelID)
 	if errors.Is(err, ErrModelUnknown) {
 		return ErrAssistantRequest

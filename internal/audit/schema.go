@@ -127,6 +127,8 @@ var schemas = map[string]map[string]kind{
 	NodeJobStopped:        {},
 	NodeFolderShared:      {"writable": boolean},
 	NodeFolderUnshared:    {},
+	NodeModelOn:           {},
+	NodeModelOff:          {},
 	NodeTerminalChanged:   {"on": boolean},
 	NodeTerminalOpened:    {"kind": terminalKinds, "cli": clis},
 	NodeTerminalEnded:     {"reason": terminalEndings, "minutes": number},

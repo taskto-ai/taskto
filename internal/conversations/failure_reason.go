@@ -48,7 +48,16 @@ var (
 	absolutePath  = regexp.MustCompile(`(^|[^\w.:-])/` + runChar + `+`)
 )
 
+const computerFailurePrefix = "computer_model_"
+
+var computerFailure = regexp.MustCompile(`\b` + computerFailurePrefix + `(offline|paused|unsafe|off|busy|refused|missing|unsupported|program|key|slow|too_large|cut|failed)\b`)
+
+func FailureCode(raw string) string { return failureCode(raw) }
+
 func failureCode(raw string) string {
+	if code := computerFailure.FindString(raw); code != "" {
+		return code
+	}
 	text := classifiable(raw)
 	if code := statusCodes[statusOf(text)]; code != "" {
 		return code

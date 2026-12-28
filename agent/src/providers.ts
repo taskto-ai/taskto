@@ -14,6 +14,13 @@ import type { createModels } from '@earendil-works/pi-ai/models'
 import { OpenAICompletionsCompatSchema } from '@earendil-works/pi-ai/providers/compat-schema'
 import { compile } from '@earendil-works/pi-schema'
 import { CLI_NAMES, type CliProviderConfig, installCliDriver } from './cli.js'
+import {
+  type ComputerModel,
+  type ComputerProviderConfig,
+  computersInstalled,
+  installComputer,
+  isComputerProvider,
+} from './computer-model.js'
 import { type EgressRefused, egressFetch, type Policy, parsePolicy } from './egress.js'
 import { installScriptModel, SCRIPT_MODEL_ID } from './model.js'
 
@@ -33,6 +40,7 @@ type ModelConfig = {
 export type ProviderConfig =
   | { kind: 'script'; id: string; name: string }
   | CliProviderConfig
+  | ComputerProviderConfig
   | {
       kind: 'openai-compatible'
       id: string
@@ -82,6 +90,9 @@ export function parseConfig(raw: unknown): ProviderConfig[] {
     if (ids.has(id)) throw new ConfigError(`${at}.id is a duplicate`)
     ids.add(id)
     const name = optionalString(p.name, `${at}.name`) ?? id
+    if ((p.kind === 'computer') !== isComputerProvider(id)) {
+      throw new ConfigError(`${at}.id and ${at}.kind must both be a person's own computer's, or neither`)
+    }
     if (p.kind === 'script') {
       only(p, ['id', 'kind', 'name'], at)
       return { kind: 'script', id, name }
@@ -99,7 +110,13 @@ export function parseConfig(raw: unknown): ProviderConfig[] {
         models: models(p.models, `${at}.models`).map((m) => ({ id: m.id, name: m.name })),
       }
     }
-    if (p.kind !== 'openai-compatible') throw new ConfigError(`${at}.kind must be openai-compatible, cli or script`)
+    if (p.kind === 'computer') {
+      only(p, ['id', 'kind', 'name', 'models'], at)
+      return { kind: 'computer', id, name, models: computerModels(p.models, `${at}.models`) }
+    }
+    if (p.kind !== 'openai-compatible') {
+      throw new ConfigError(`${at}.kind must be openai-compatible, cli, computer or script`)
+    }
     only(p, ['id', 'kind', 'name', 'baseUrl', 'apiKey', 'compat', 'models', 'egress'], at)
     const url = baseUrl(p.baseUrl, `${at}.baseUrl`)
     if (p.apiKey !== undefined && !keySafeOver(url)) {
@@ -216,6 +233,29 @@ function models(value: unknown, at: string): ModelConfig[] {
       maxTokens: positiveInt(m.maxTokens, `${at}[${i}].maxTokens`) ?? 8_192,
       reasoning: m.reasoning === true,
       images: m.images === true,
+    }
+  })
+}
+
+function computerModels(value: unknown, at: string): ComputerModel[] {
+  if (!Array.isArray(value) || value.length === 0) throw new ConfigError(`${at} must be a non-empty array`)
+  const ids = new Set<string>()
+  return value.map((entry, i) => {
+    const m = object(entry, `${at}[${i}]`)
+    only(m, ['id', 'name', 'contextWindow', 'images', 'tools'], `${at}[${i}]`)
+    const id = optionalString(m.id, `${at}[${i}].id`)
+    if (!id || ids.has(id)) throw new ConfigError(`${at}[${i}].id is required and must not repeat`)
+    ids.add(id)
+    if (typeof m.images !== 'boolean' || typeof m.tools !== 'boolean') {
+      throw new ConfigError(`${at}[${i}].images and tools must be booleans`)
+    }
+    const contextWindow = positiveInt(m.contextWindow, `${at}[${i}].contextWindow`)
+    return {
+      id,
+      name: optionalString(m.name, `${at}[${i}].name`) ?? id,
+      ...(contextWindow === undefined ? {} : { contextWindow }),
+      images: m.images,
+      tools: m.tools,
     }
   })
 }
@@ -367,6 +407,11 @@ export function installProviders(
       catalog.push({ id: p.id, name: p.name, kind: p.kind, models: p.models })
       continue
     }
+    if (p.kind === 'computer') {
+      installComputer(models, p)
+      catalog.push({ id: p.id, name: p.name, kind: p.kind, models: p.models.map((m) => ({ id: m.id, name: m.name })) })
+      continue
+    }
     const { apiKey } = p
     const list: Model<'openai-completions'>[] = p.models.map((m) => ({
       id: m.id,
@@ -401,6 +446,7 @@ export function installProviders(
   for (const old of previous?.providers ?? []) {
     if (!config.some((p) => p.id === old.id)) models.deleteProvider(old.id)
   }
+  computersInstalled(config.filter((p) => p.kind === 'computer'))
   const owner = catalog.find((p) => p.models.length > 0 && !ACCOUNT_ID.test(p.id))
   const first = owner?.models[0]
   return { providers: catalog, default: owner && first ? { provider: owner.id, modelId: first.id } : null }

@@ -70,7 +70,7 @@ func (s *Service) defaultModel(ctx context.Context, workspace, owner int64) (age
 		return agentrt.ModelRef{}, err
 	}
 	for _, c := range choices {
-		if c.Scope == providers.ScopeCLI || strings.HasPrefix(c.Provider, providers.CLIProviderPrefix) || c.Provider == "" {
+		if c.Scope == providers.ScopeCLI || c.Scope == providers.ScopeComputer || strings.HasPrefix(c.Provider, providers.CLIProviderPrefix) || c.Provider == "" {
 			continue
 		}
 		for _, m := range c.Models {

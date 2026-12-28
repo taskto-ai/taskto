@@ -66,6 +66,7 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		{"the load harness and the server", []string{"internal/loadtest/run.go", "internal/boards/cards.go"}, goBuilt},
 		{"a CLI account test", []string{"internal/cliaccounts/turns_test.go"}, "go golint race agent"},
 		{"a node fixture", []string{"internal/nodes/testdata/sample"}, "go golint windows isolation service"},
+		{"a node test with the agent runtime", []string{"internal/nodes/model_agent_it_unix_test.go"}, "go golint windows agent isolation service"},
 		{"a CLI worker test", []string{"internal/cliworker/isolation_test.go"}, "go golint windows isolation"},
 		{"a sidecar test", []string{"internal/agentrt/tools_it_test.go"}, "go golint windows agent"},
 		{"a conversation test", []string{"internal/conversations/agent_it_test.go"}, "go golint race agent"},

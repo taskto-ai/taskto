@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/providers"
 )
 
 const maxModelRef = 256
@@ -14,7 +15,7 @@ const cliProviderPrefix = "cli-"
 
 func queueableRef(provider, model string) bool {
 	return provider != "" && model != "" && len(provider) <= maxModelRef && len(model) <= maxModelRef &&
-		!strings.HasPrefix(provider, cliProviderPrefix)
+		!strings.HasPrefix(provider, cliProviderPrefix) && !providers.IsComputer(provider)
 }
 
 type ModelCatalog interface {

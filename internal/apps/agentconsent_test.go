@@ -118,6 +118,7 @@ func TestAModelTheCallerMayNotUseIsRefusedAndNothingIsRecorded(t *testing.T) {
 	}{
 		"a CLI login":                        {"cli-claude", "default", http.StatusBadRequest, "app_agent_model_cli"},
 		"every CLI login":                    {"cli-grok", "default", http.StatusBadRequest, "app_agent_model_cli"},
+		"a model on their computer":          {fmt.Sprintf("u%d-_computer9", c.alice.id), "small", http.StatusBadRequest, "app_agent_model_computer"},
 		"another person's provider":          {mine(c.bob, "own"), "small", http.StatusBadRequest, "model_unknown"},
 		"another workspace's provider":       {fmt.Sprintf("ws%d-team", c.other), "small", http.StatusBadRequest, "model_unknown"},
 		"no provider":                        {"", "small", http.StatusBadRequest, "bad_request"},

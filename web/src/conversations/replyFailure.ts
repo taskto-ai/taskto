@@ -1,4 +1,27 @@
-export type ReplyFailure = 'too_long' | 'limit' | 'sign_in' | 'unavailable' | 'other'
+const COMPUTER_FAILURES = [
+  'computer_model_offline',
+  'computer_model_paused',
+  'computer_model_unsafe',
+  'computer_model_off',
+  'computer_model_busy',
+  'computer_model_refused',
+  'computer_model_missing',
+  'computer_model_unsupported',
+  'computer_model_program',
+  'computer_model_key',
+  'computer_model_slow',
+  'computer_model_too_large',
+  'computer_model_cut',
+  'computer_model_failed',
+] as const
+
+export type ReplyFailure =
+  | 'too_long'
+  | 'limit'
+  | 'sign_in'
+  | 'unavailable'
+  | 'other'
+  | (typeof COMPUTER_FAILURES)[number]
 
 const WORDS: [ReplyFailure, RegExp][] = [
   ['too_long', /context (length|window)|too (long|large)|maximum (context|prompt)|token limit|prompt is too/i],
@@ -143,7 +166,7 @@ function statusOf(text: string): string {
   }
 }
 
-const CARRIED: readonly string[] = ['too_long', 'limit', 'sign_in', 'unavailable']
+const CARRIED: readonly string[] = ['too_long', 'limit', 'sign_in', 'unavailable', ...COMPUTER_FAILURES]
 
 function carriedFailure(code: unknown): ReplyFailure | undefined {
   return CARRIED.includes(code as string) ? (code as ReplyFailure) : undefined
@@ -153,6 +176,8 @@ export function replyFailure(said: string | undefined, code?: unknown): ReplyFai
   const carried = carriedFailure(code)
   if (carried) return carried
   if (!said) return 'other'
+  const onComputer = carriedFailure(/\bcomputer_model_[a-z_]+/.exec(said)?.[0])
+  if (onComputer) return onComputer
   const text = classifiable(said)
   return STATUS_CODES[statusOf(text)] ?? WORDS.find(([, pattern]) => pattern.test(text))?.[0] ?? 'other'
 }

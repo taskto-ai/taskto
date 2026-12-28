@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { LiveDoc } from '@earendil-works/pi-durable'
+import { AgentDoc, LiveDoc } from '@earendil-works/pi-durable'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { serverToolNamesOfClasses, ToolAccess, type ToolSpec, tasktoTools, validCapability } from './taskto-tools.js'
 import definitions from './taskto-tools.json' with { type: 'json' }
@@ -119,8 +119,9 @@ describe('a tool call', () => {
   let server: Server
   let socket: string
   let handler: (req: IncomingMessage, res: ServerResponse, body: string) => void
-  const seen: { path?: string; auth?: string; body?: string; inputs?: string }[] = []
+  const seen: { path?: string; auth?: string; body?: string; inputs?: string; computer?: string }[] = []
   let runInputs: number[] | undefined
+  let provider = 'ws1-main'
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'tt-agent-'))
@@ -135,6 +136,7 @@ describe('a tool call', () => {
           auth: req.headers.authorization,
           body,
           inputs: req.headers['x-taskto-run-inputs'] as string | undefined,
+          computer: req.headers['x-taskto-provider'] as string | undefined,
         })
         handler(req, res, body)
       })
@@ -151,6 +153,7 @@ describe('a tool call', () => {
   afterEach(() => {
     seen.length = 0
     runInputs = undefined
+    provider = 'ws1-main'
   })
 
   async function run(name: string, args: unknown, capability: string, abort?: AbortSignal) {
@@ -160,6 +163,7 @@ describe('a tool call', () => {
       conversationId: 7,
       snapshot: async (doc: unknown) => {
         if (doc === LiveDoc) return runInputs === undefined ? {} : { run: { inputs: runInputs } }
+        if (doc === AgentDoc) return { model: { provider, modelId: 'm' } }
         expect(doc).toBe(ToolAccess)
         return { capability }
       },
@@ -190,6 +194,16 @@ describe('a tool call', () => {
     runInputs = undefined
     await run('list_spaces', {}, 'cap-123')
     expect(seen.map((s) => s.inputs)).toEqual(['41,42', '41,42', undefined])
+  })
+
+  it('says when the conversation’s model is on a person’s own computer, and only then', async () => {
+    handler = (_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}')
+    }
+    await run('list_spaces', {}, 'cap-123')
+    provider = 'u7-_computer3'
+    await run('list_spaces', {}, 'cap-123')
+    expect(seen.map((s) => s.computer)).toEqual([undefined, 'u7-_computer3'])
   })
 
   it('returns an image the server sends as an image part, with its details as text', async () => {
