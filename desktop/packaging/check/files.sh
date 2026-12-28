@@ -15,7 +15,7 @@ trap '[ -z "$other" ] || kill "$other"' EXIT
 from_another_program() {
 	exec 3< <(exec python3 "$here/files.py" "$1" "$file")
 	other=$!
-	read -r -t 20 said <&3 && [ "$said" = ready ]
+	read -r -t 20 said <&3 && [ "$said" = ready ] || return 1
 	sleep 1
 }
 drag() {
@@ -24,15 +24,16 @@ drag() {
 	xdotool sleep 0.7 mousemove $((middle[0] + 3)) "${middle[1]}" sleep 0.7 mouseup 1
 }
 paste() {
-	xdotool windowfocus "$window" sleep 0.5 key ctrl+v
+	xdotool windowfocus "$window" sleep 0.5 key --delay 1 ctrl+v "$@"
 }
 
 case $kind in
-drop) from_another_program drag && drag 100 950 ;;
+drop) from_another_program drag || exit 1; drag 100 950 ;;
 page_drag) drag $((X + 200)) $((Y + 200)) ;;
-paste) from_another_program copy && paste ;;
-link_paste) from_another_program link && paste ;;
-page_copy) xdotool mousemove "${middle[@]}" sleep 0.5 click 1 sleep 1 && paste ;;
+paste) from_another_program copy || exit 1; paste ;;
+paste_fast) from_another_program copy || exit 1; paste ctrl+v ctrl+v ctrl+v ctrl+v ;;
+link_paste) from_another_program link || exit 1; paste ;;
+page_copy) xdotool mousemove "${middle[@]}" sleep 0.5 click 1 sleep 1; paste ;;
 *) echo "files.sh: $kind?" >&2 && exit 1 ;;
 esac
 sleep 1

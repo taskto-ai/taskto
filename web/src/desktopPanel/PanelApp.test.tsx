@@ -116,7 +116,9 @@ test('each press on the way to the folders shows them, with the focus there', as
     await act(() => vi.advanceTimersByTimeAsync(1600))
     expect(screen.getByRole('tab', { name: 'Access' }).getAttribute('aria-selected')).toBe('true')
     expect(document.activeElement?.textContent).toBe('Shared folders')
+    status.focus()
     fireEvent.click(status)
+    expect(document.activeElement).toBe(status)
     await act(() => vi.advanceTimersByTimeAsync(1600))
     expect(status.getAttribute('aria-selected')).toBe('true')
   }

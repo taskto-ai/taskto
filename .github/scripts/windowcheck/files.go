@@ -46,6 +46,7 @@ const made = (data) => {
   data.setData("text/plain", address)
   data.setData("x-special/gnome-copied-files", "copy\n" + address)
 }
+const once = %[3]t
 const own = new WeakSet()
 const pretend = () => {
   const events = ["dragenter", "dragover", "drop"].map((type) => new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }))
@@ -64,8 +65,10 @@ const settled = (what) => async (event) => {
   seen[what]++
   await taken(what === "pasted" ? event.clipboardData : event.dataTransfer)
   await reach()
-  pretend()
-  ask()
+  if (once) {
+    pretend()
+    ask()
+  }
   setTimeout(() => fetch("/files", { method: "POST", body: JSON.stringify(seen) }), 2000)
 }
 zone.addEventListener("dragover", (event) => event.preventDefault())
@@ -84,26 +87,29 @@ setTimeout(() => {
 
 type filesKind struct {
 	name            string
-	given           bool
+	given           int
 	dropped, pasted bool
 }
 
 var filesKinds = []filesKind{
-	{name: "drop", given: true, dropped: true},
-	{name: "paste", given: true, pasted: true},
+	{name: "drop", given: 1, dropped: true},
+	{name: "paste", given: 1, pasted: true},
+	{name: "paste_fast", given: 5, pasted: true},
 	{name: "page_drag", dropped: true},
 	{name: "page_copy", pasted: true},
 	{name: "link_paste", pasted: true},
 }
 
 type filesSeen struct {
-	Dragged int `json:"dragged"`
-	Dropped int `json:"dropped"`
-	Pasted  int `json:"pasted"`
-	Files   []struct {
-		Name string `json:"name"`
-		Text string `json:"text"`
-	} `json:"files"`
+	Dragged int        `json:"dragged"`
+	Dropped int        `json:"dropped"`
+	Pasted  int        `json:"pasted"`
+	Files   []filesGot `json:"files"`
+}
+
+type filesGot struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
 }
 
 func filesKindNames() string {
@@ -175,7 +181,7 @@ func servesFiles(kind filesKind, file string, ran chan<- struct{}, told chan<- f
 			}
 		case r.URL.Path == "/":
 			w.Header().Set("Content-Type", "text/html")
-			_, _ = fmt.Fprintf(w, filesPage, kind.name == "page_drag", address)
+			_, _ = fmt.Fprintf(w, filesPage, kind.name == "page_drag", address, kind.given <= 1)
 		default:
 			http.NotFound(w, r)
 		}
@@ -186,16 +192,17 @@ func (k filesKind) judge(seen filesSeen) error {
 	if (seen.Dropped > 0) != k.dropped || (seen.Pasted > 0) != k.pasted || (seen.Dragged > 0) != (k.name == "page_drag") {
 		return fmt.Errorf("%s: the page saw %+v, so this proves nothing", k.name, seen)
 	}
-	if !k.given {
+	if k.given == 0 {
 		if len(seen.Files) != 0 {
 			return fmt.Errorf("%s: the page got a file nobody gave it: %+v", k.name, seen.Files)
 		}
 		fmt.Printf("%s: the page got no file\n", k.name)
 		return nil
 	}
-	if len(seen.Files) != 1 || seen.Files[0].Name != givenName || seen.Files[0].Text != givenText {
-		return fmt.Errorf("%s: the page got %+v, want the one file it was given, once", k.name, seen.Files)
+	wrong := slices.ContainsFunc(seen.Files, func(file filesGot) bool { return file != filesGot{givenName, givenText} })
+	if len(seen.Files) != k.given || wrong {
+		return fmt.Errorf("%s: the page got %+v, want the one file it was given, %d times", k.name, seen.Files, k.given)
 	}
-	fmt.Printf("%s: the page got the file it was given, once\n", k.name)
+	fmt.Printf("%s: the page got the file it was given, as often as it was given: %d\n", k.name, k.given)
 	return nil
 }

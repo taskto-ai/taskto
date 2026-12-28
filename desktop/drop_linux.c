@@ -9,7 +9,7 @@ static struct {
 	char *script;
 	GdkDragContext *drag;
 	GPtrArray *paths;
-	gboolean waiting, dropping, asking, moved, accepts;
+	gboolean waiting, dropping, asking, moved, accepts, giving;
 	int x, y;
 	guint leave, turn;
 	char **granted;
@@ -20,6 +20,8 @@ typedef struct {
 	char **files;
 	int pasted, x, y;
 } Handover;
+
+static GQueue handovers = G_QUEUE_INIT;
 
 static gboolean brings_files(GdkDragContext *context) {
 	GList *targets = gdk_drag_context_list_targets(context);
@@ -161,27 +163,37 @@ static gboolean on_chooser(WebKitWebView *view, WebKitFileChooserRequest *reques
 	return TRUE;
 }
 
-static gboolean page_took(GObject *view, GAsyncResult *result, gpointer files) {
-	gboolean took = script_agreed(view, result);
-	if (drop.granted == files) g_clear_pointer(&drop.granted, g_strfreev);
-	return took;
+static void forget_handover(gpointer data) {
+	Handover *over = data;
+	g_strfreev(over->files);
+	g_free(over->tree);
+	g_free(over);
 }
 
-static void dropped(GObject *view, GAsyncResult *result, gpointer files) { page_took(view, result, files); }
+static void give_next(void);
 
-static void pasted(GObject *view, GAsyncResult *result, gpointer files) {
-	if (!page_took(view, result, files) && drop.view) webkit_web_view_execute_editing_command(drop.view, WEBKIT_EDITING_COMMAND_PASTE);
+static void page_done(GObject *view, GAsyncResult *result, gpointer data) {
+	Handover *over = data;
+	gboolean took = script_agreed(view, result);
+	g_clear_pointer(&drop.granted, g_strfreev);
+	if (!took && over->pasted && drop.view) webkit_web_view_execute_editing_command(drop.view, WEBKIT_EDITING_COMMAND_PASTE);
+	forget_handover(over);
+	drop.giving = FALSE;
+	give_next();
+}
+
+static void give_next(void) {
+	Handover *over = drop.giving || !drop.view ? NULL : g_queue_pop_head(&handovers);
+	if (!over) return;
+	drop.giving = TRUE;
+	drop.granted = g_steal_pointer(&over->files);
+	run_script(over->pasted ? "paste" : "drop", over->x, over->y, over->tree, page_done, over);
 }
 
 static gboolean hand_over(gpointer data) {
-	Handover *over = data;
-	if (drop.view) {
-		g_strfreev(drop.granted);
-		drop.granted = over->files;
-		run_script(over->pasted ? "paste" : "drop", over->x, over->y, over->tree, over->pasted ? pasted : dropped, over->files);
-	} else g_strfreev(over->files);
-	g_free(over->tree);
-	g_free(over);
+	if (drop.view) g_queue_push_tail(&handovers, data);
+	else forget_handover(data);
+	give_next();
 	return G_SOURCE_REMOVE;
 }
 
@@ -202,6 +214,7 @@ void taskto_hand_over(int pasted, const char *tree, const char *files, size_t si
 
 static void on_destroy(GtkWidget *view, gpointer data) {
 	forget_drag();
+	g_queue_clear_full(&handovers, forget_handover);
 	drop.view = NULL;
 }
 

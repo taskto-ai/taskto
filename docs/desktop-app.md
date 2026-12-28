@@ -269,6 +269,7 @@ no dropped file at all: it turned that off, in the sandbox and out of it, until 
 - Only what a file manager copied counts. The window reads the file manager's own kind of clipboard entry (`x-special/gnome-copied-files`,
   `x-special/mate-copied-files` or `application/x-kde4-urilist`), which no page can write, and never a plain list of addresses: a page can
   put `file:///…` there itself, or get the person to copy a link to it.
+- Pastes and drops are given to the page one at a time, in order, so the files of one are never taken for another's.
 - If the page doesn't take the files, the paste goes on as an ordinary one, with the text the file manager gives.
 
 A folder dropped on a conversation or pasted into it attaches the files in it, up to the message's limit ([chat-attachments.md](chat-attachments.md)).
@@ -1097,8 +1098,7 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A window that went by itself is noticed, one the app closed is not | `TestTheAppHearsOfAWindowThatWentByItselfOnly` |
 | On Windows **Open taskto.ai** shows a painted window, a second press brings it to the front, and the node has no console | `desktop/packaging/check/windows-open.ps1`, on the installed package; `TestAChildHasNoConsoleAndItsWindowIsNotHidden` (Windows) |
 | A drop on Linux gives the page only what was dropped | `TestADropListsOnlyWhatWasDropped`, `TestADroppedFolderNeverLeadsOutOfItself`, `TestADropThatIsTooLargeStopsJustPastTheLimit`, `TestADroppedFileThatCannotBeReadIsNamedAndNotGiven`; CI drops a file on the installed app's window |
-| A page can't make up a drop or a paste, and a grant is used once | `.github/scripts/windowcheck` with `-files`, on Linux in CI: a page that drags or copies a `file://` address of its own, one pasted from a copied link, and a page that makes the events itself and asks for files again after a real one |
-
+| A page can't make up a drop or a paste, and a grant is used once | `.github/scripts/windowcheck` with `-files`, on Linux in CI: a page that drags or copies a `file://` address of its own, one pasted from a copied link, and a page that makes the events itself and asks for files again after a real one, and five pastes in quick succession, which each arrive |
 | Choosing a folder shares nothing by itself | `TestTheFolderPickerSharesNothingByItself`, `web/src/desktopPanel/PanelApp.test.tsx`, "folders: empty…" |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
 | The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |
