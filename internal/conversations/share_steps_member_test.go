@@ -82,6 +82,11 @@ func TestAnIdleChatFollowsTheReadersAccessToATeamSpace(t *testing.T) {
 
 		r.leavesTeamSpace()
 		r.e.svc.LeftSpace(teamSpace, r.reader.id)
+		r.e.rt.watch(t, r.watches+1)
+		quiet("while the fresh snapshot is on its way")
+		if n := r.e.rt.opened(); n != r.watches+2 {
+			t.Fatalf("the stream opened %d watches, want no other while it waits for one", n)
+		}
 		if got := fresh(); !strings.HasPrefix(got, `{"type":"value"`) || strings.Contains(got, hush) {
 			t.Fatalf("once removed from the space the stream sent %s, want a fresh snapshot without the step", got)
 		}

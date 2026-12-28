@@ -631,6 +631,12 @@ func (f *fakeRuntime) Watch(_ context.Context, conv int64) (Watch, error) {
 	return w, nil
 }
 
+func (f *fakeRuntime) opened() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.watches)
+}
+
 func (f *fakeRuntime) watch(t *testing.T, n int) *fakeWatch {
 	t.Helper()
 	var w *fakeWatch

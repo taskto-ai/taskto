@@ -11943,8 +11943,8 @@ per reader and batch, beside the one that checks the reader's access, whatever t
 conversation that names no space costs none. An idle stream asks the same with each heartbeat (15
 seconds), and at once when the reader is removed from a space. The fresh `value` replaces the stream's
 window; older pages of the history a reader had already loaded stay on their page until they reload.
-If the spaces can't be read, a batch ends the stream with `interrupted`, a heartbeat does after three
-failures in a row, and the history answers an error.
+If the spaces can't be read, a batch ends the stream with `interrupted`, a heartbeat or a removal does
+after three failures in a row (the next heartbeat asks again), and the history answers an error.
 
 **What this doesn't cover.** Someone who reads the raw stream can count the withheld steps and see
 when they ran. The agent's own words aren't filtered: a reply's text and thinking reach every reader,
