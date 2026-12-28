@@ -482,6 +482,14 @@ a skill and a public page pass no `drawings`, so they keep their plain code, quo
   stack neither adds anything, and the line points to the data. A table shows its first 20 rows and a button for all, and
   scrolls sideways in its own place. While one is written its frame shows a placeholder.
 - **What can't be drawn** (cut, broken, or past a limit) is a plain `CodeBlock`, with no error.
+- **A page** is a closed `html` fence, or a whole raw document on lines of its own with an empty line before it. It is
+  a `StaticPage` (`web/src/conversations/StaticPage.tsx`) with the drawing's frame and controls: Preview or Code, Copy
+  (the source as written), Download (the page that is shown) and Expand. It is on white in both themes, 28rem high at
+  most and 12rem for a few elements, and scrolls inside, since a frame that runs nothing can't say how high it is. It
+  is named by its `<title>`. While it is written it is code, in the
+  same frame, so the focus stays on Copy when it ends. A line under the preview says when parts were left out. What can't
+  be shown stays code.
+  [What it leaves out](architecture.md) is in the architecture notes.
 - **To draw a language in another way**, change `drawCode` in `ReplyMarkdown.tsx`. It gets the fence with its
   `lang`, its `text` and `closed`, which is `false` while the closing fence is missing.
 - **A quote that starts with** `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` is a

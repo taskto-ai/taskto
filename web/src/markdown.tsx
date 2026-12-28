@@ -1,5 +1,6 @@
 import { createContext, Fragment, type MouseEvent, type ReactNode, useContext, useMemo } from 'react'
 import { byPlace } from './byPlace'
+import { ownCopy } from './ownCopy'
 
 function isShownInHref(char: string): boolean {
   const code = char.codePointAt(0) ?? 0
@@ -150,7 +151,8 @@ function blocks(
       while (i < lines.length && !close.test(lines[i])) body.push(lines[i++])
       const closed = i < lines.length
       i++
-      out.push({ kind: 'code', text: body.join('\n'), lang: info || undefined, closed })
+      const text = body.length === 1 ? ownCopy(body[0]) : body.join('\n')
+      out.push({ kind: 'code', text, lang: info || undefined, closed })
       continue
     }
     const heading = HEADING.exec(line)

@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html><head><title>City guide</title><style>
+body{font-family:system-ui;padding:20px;max-width:640px;margin:auto}
+.tabs input{display:none}.tabs label{display:inline-block;padding:10px 18px;border:1px solid #ccc;border-radius:8px 8px 0 0;background:#eee}
+.panel{display:none;border:1px solid #ccc;padding:20px}
+#t1:checked~.p1,#t2:checked~.p2{display:block}#t1:checked~label[for=t1],#t2:checked~label[for=t2]{background:#fff;font-weight:bold}
+</style></head><body><h1>Porto in two days</h1><div class="tabs"><input type="radio" id="t1" name="t" checked><input type="radio" id="t2" name="t"><label for="t1">Day 1</label><label for="t2">Day 2</label><div class="panel p1"><p>Ribeira and the bridge.</p></div><div class="panel p2"><p>Foz and the sea.</p></div></div></body></html>

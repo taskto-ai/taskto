@@ -31,6 +31,11 @@ var drawingOmitted = map[string]string{
 	"pt": "desenho omitido",
 }
 
+var pageOmitted = map[string]string{
+	"en": "page omitted",
+	"pt": "página omitida",
+}
+
 func permissionNotice(language string) string {
 	primary, _, _ := strings.Cut(language, "-")
 	if strings.EqualFold(primary, "pt") {
@@ -50,7 +55,7 @@ func Plain(markdown, language string) string {
 	}
 	s := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(markdown)
 	var views []string
-	s = omitCode(s, codeOmitted[primary], drawingOmitted[primary], func(source string) string {
+	s = omitCode(s, codeOmitted[primary], drawingOmitted[primary], pageOmitted[primary], func(source string) string {
 		said := sayView(source, primary)
 		if said == "" {
 			return ""

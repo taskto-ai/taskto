@@ -9,6 +9,7 @@ import { ScrollRegion } from '../ui/ScrollRegion'
 import { Drawing } from './Drawing'
 import { ReplyView } from './ReplyView'
 import { isViewFence, mayBecomeAView } from './readReplyView'
+import { StaticPage } from './StaticPage'
 import '../knowledge/prose.css'
 import './ReplyMarkdown.css'
 
@@ -38,8 +39,10 @@ function drawCode(fence: CodeFence, streaming: boolean): ReactNode {
     return <ReplyView source={fence.text} state={writing ? 'writing' : fence.closed ? 'closed' : 'cut'} />
   const drawing = isDrawing(fence)
   if (writing && drawing === 'unknown') return null
-  if (drawing === true && (writing || fence.closed))
-    return <Drawing source={fence.text} lang={fence.lang ?? 'svg'} finished={!writing} />
+  const cut = !streaming && fence.closed === false
+  if (drawing === true) return <Drawing source={fence.text} lang={fence.lang ?? 'svg'} finished={!writing} cut={cut} />
+  if (fence.lang?.toLowerCase() === 'html')
+    return <StaticPage source={fence.text} closed={fence.closed === true} settled={!writing} />
   return <CodeBlock code={fence.text} lang={fence.lang} settled={!streaming || fence.closed !== false} />
 }
 

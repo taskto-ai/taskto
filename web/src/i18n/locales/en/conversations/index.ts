@@ -39,6 +39,7 @@ import replyViewMessages from './replyView.json'
 import rowMessages from './row.json'
 import shareMessages from './share.json'
 import startMessages from './start.json'
+import staticPageMessages from './staticPage.json'
 import statusMessages from './status.json'
 import stepsMessages from './steps.json'
 import toolMessages from './tool.json'
@@ -86,6 +87,7 @@ export default merge(
   rowMessages,
   shareMessages,
   startMessages,
+  staticPageMessages,
   statusMessages,
   stepsMessages,
   toolMessages,

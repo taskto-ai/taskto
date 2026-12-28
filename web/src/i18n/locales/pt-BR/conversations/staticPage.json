@@ -1,0 +1,16 @@
+{
+  "conversations": {
+    "staticPage": {
+      "page": "Página",
+      "named": "Página: {name}",
+      "view": "Mostrar como",
+      "preview": "Prévia",
+      "code": "Código",
+      "download": "Baixar a página",
+      "expand": "Ampliar a página",
+      "leftOut": "Algumas partes não podem ser mostradas aqui. O Código tem a página inteira.",
+      "waits": "A página está a caminho",
+      "fileName": "página"
+    }
+  }
+}

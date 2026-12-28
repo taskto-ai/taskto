@@ -103,7 +103,7 @@ function inertAttribute(element: Element, tag: string, attribute: Attr): boolean
   return !(/^(?:filter|mask|clip-path)$/.test(name) && attribute.value.trim() === 'inherit')
 }
 
-function safePicture(address: string): boolean {
+export function safePicture(address: string): boolean {
   const data = /^data:image\/(?:png|jpe?g);base64,/i.exec(address)
   if (!data) return false
   const text = atob(address.slice(data[0].length))
