@@ -29,6 +29,16 @@
     overflow-wrap: anywhere;
   }
 
+  .ui-reply-view-note {
+    margin: 0;
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-reply-view-body .ui-chart-tick {
+    unicode-bidi: plaintext;
+  }
+
   .ui-reply-view-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-16) * 2)), 1fr));

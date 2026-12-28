@@ -109,15 +109,27 @@ export function chartScale(values: readonly number[]): Scale {
 }
 
 export function stackLayers(series: readonly ChartLine[]): Layer[][] {
-  const totals: number[] = []
+  const above: number[] = []
+  const below: number[] = []
   return series.map((line) =>
     line.values.map((v, i) => {
+      const totals = v !== null && v < 0 ? below : above
       const from = totals[i] ?? 0
       const to = from + (v ?? 0)
       totals[i] = to
       return { from, to, has: v !== null }
     }),
   )
+}
+
+function hasNegative(series: readonly ChartLine[]): boolean {
+  return series.some((line) => line.values.some((v) => v !== null && v < 0))
+}
+
+export type Variant = 'line' | 'bar' | 'area'
+
+export function drawnAs(asked: Variant, stacked: boolean, series: readonly ChartLine[]): Variant {
+  return asked === 'area' && stacked && hasNegative(series) ? 'line' : asked
 }
 
 export function plotted(series: readonly ChartLine[], stacked: boolean): number[] {
@@ -213,15 +225,33 @@ export function anchorOf(i: number, count: number): Anchor {
   return i === 0 ? 'start' : i === count - 1 ? 'end' : 'middle'
 }
 
+function extentOf(i: number, count: number, w: number, band: boolean, width: number): [number, number] {
+  const x = band ? ((i + 0.5) * width) / count : count === 1 ? width / 2 : (i * width) / (count - 1)
+  const anchor = anchorOf(i, count)
+  if (anchor === 'start') return [x, x + w]
+  if (anchor === 'end') return [x - w, x]
+  return [x - w / 2, x + w / 2]
+}
+
+export function allFit(widths: readonly number[], band: boolean, width: number, gap = 6): boolean {
+  const extents = widths.map((w, i) => extentOf(i, widths.length, w, band, width))
+  return extents.every(([start], i) => i === 0 || start - extents[i - 1][1] >= gap)
+}
+
+export const SLANT = Math.SQRT1_2
+export const SLANTED_ROOM = 132
+const SLANTED_STEP = 17
+
+export function slantedLeft(widths: readonly number[], left: number): number {
+  return Math.ceil(Math.max(left, ...widths.map((w, i) => w * SLANT - i * SLANTED_STEP)))
+}
+
+export function slantFits(count: number, band: boolean, width: number): boolean {
+  return width / Math.max(1, band ? count : count - 1) >= SLANTED_STEP
+}
+
 export function axisPicks(count: number, widths: readonly number[], band = false, width = 272, gap = 10): number[] {
-  const extent = (i: number): [number, number] => {
-    const x = band ? ((i + 0.5) * width) / count : count === 1 ? width / 2 : (i * width) / (count - 1)
-    const w = widths[i] ?? 0
-    const anchor = anchorOf(i, count)
-    if (anchor === 'start') return [x, x + w]
-    if (anchor === 'end') return [x - w, x]
-    return [x - w / 2, x + w / 2]
-  }
+  const extent = (i: number) => extentOf(i, count, widths[i] ?? 0, band, width)
   const fits = (picks: number[]) => {
     const gaps = picks.slice(1).map((p, k) => p - picks[k])
     if (gaps.length > 1 && Math.min(...gaps) * 4 < Math.max(...gaps) * 3) return false

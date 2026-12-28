@@ -77,7 +77,7 @@ func (o *codeOmitter) omit(said string) { o.out = append(o.out, "", said, "") }
 
 func (o *codeOmitter) keep(rows ...row) {
 	for _, r := range rows {
-		o.out = append(o.out, r.written)
+		o.out = append(o.out, strings.ReplaceAll(r.written, "\x00", ""))
 	}
 }
 

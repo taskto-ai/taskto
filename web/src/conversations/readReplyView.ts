@@ -37,9 +37,10 @@ type Fields = Record<string, unknown>
 
 class Refused extends Error {}
 
-const CONTROL = /[\p{Cc}\u2028\u2029]/u
+const CONTROL = /[\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u
 const SHOWS = /[^\p{Z}\p{Cc}\p{Cf}]/u
 const STRINGS = /"(?:[^"\\]|\\.)*"/g
+const NUMBERS = /-?\d[\d.eE+-]*/g
 const VARIANTS = ['line', 'bar', 'area'] as const
 
 function check(holds: boolean): asserts holds {
@@ -143,7 +144,12 @@ function keysIn(value: unknown): number {
   return (Array.isArray(value) ? 0 : inside.length) + inside.reduce<number>((sum, v) => sum + keysIn(v), 0)
 }
 
-const keysWritten = (source: string) => source.replace(STRINGS, '').split(':').length - 1
+const vanishes = (written: string) => Number(written) === 0 && /[1-9]/.test(written.split(/e/i)[0])
+
+function writtenPlainly(source: string, value: unknown): boolean {
+  const bare = source.replace(STRINGS, '')
+  return keysIn(value) === bare.split(':').length - 1 && !(bare.match(NUMBERS) ?? []).some(vanishes)
+}
 
 export function tooLongForAView(source: string): boolean {
   return source.length > VIEW_LIMITS.bytes || new TextEncoder().encode(source).length > VIEW_LIMITS.bytes
@@ -154,7 +160,7 @@ export function readReplyView(source: string): ReplyViewData | null {
   try {
     const value: unknown = JSON.parse(source)
     const read = READERS.get((value as Fields | null)?.type)?.(value)
-    return read && keysIn(value) === keysWritten(source) ? read : null
+    return read && writtenPlainly(source, value) ? read : null
   } catch (e) {
     if (e instanceof Refused || e instanceof SyntaxError || e instanceof RangeError) return null
     throw e

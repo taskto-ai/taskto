@@ -44,8 +44,8 @@
   {
     "name": "a number too small to tell from zero",
     "body": "{\"type\":\"stats\",\"title\":\"Today\",\"items\":[{\"label\":\"Change\",\"value\":1e-400}]}",
-    "kind": "stats",
-    "spoken": "Today: Change 0"
+    "kind": null,
+    "spoken": "code omitted"
   },
   {
     "name": "marks in a title are only text",
@@ -520,5 +520,173 @@
     "body": "{\"type\": \"chart\", \"title\": \"Sales\", \"variant\": \"bar\", \"x\": [\"2026-01\", \"2026-02\"], \"series\": [{\"name\": \"Store\", \"values\": [12, [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}]}",
     "kind": null,
     "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 061C in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"؜123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 200E in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"‎123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 200F in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"‏123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 202A in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"‪123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 202B in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"‫123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 202C in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"‬123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 202D in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"‭123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 202E in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"‮123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 2066 in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"⁦123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 2067 in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"⁧123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 2068 in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"⁨123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "the direction mark 2069 in a value",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"⁩123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "an escaped direction mark",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"\\u202e123.45\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a direction mark in a title",
+    "body": "{\"type\": \"stats\", \"title\": \"Today‮\", \"items\": [{\"label\": \"Total\", \"value\": \"1\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a direction mark in a label",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total‮\", \"value\": \"1\", \"unit\": \"\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a direction mark in a unit",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"1\", \"unit\": \"‮RUE\"}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a direction mark in a column",
+    "body": "{\"type\": \"table\", \"title\": \"Stock\", \"columns\": [\"Item‮\"], \"rows\": [[\"Tea\"]]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a direction mark in a cell",
+    "body": "{\"type\": \"table\", \"title\": \"Stock\", \"columns\": [\"Item\"], \"rows\": [[\"‮123.45\"]]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a direction mark in a point",
+    "body": "{\"type\": \"chart\", \"title\": \"Sales\", \"variant\": \"bar\", \"x\": [\"Jan‮\"], \"series\": [{\"name\": \"Store\", \"values\": [1]}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a direction mark in a series",
+    "body": "{\"type\": \"chart\", \"title\": \"Sales\", \"variant\": \"bar\", \"x\": [\"Jan\"], \"series\": [{\"name\": \"Store‮\", \"values\": [1]}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a direction mark in a chart's unit",
+    "body": "{\"type\": \"chart\", \"title\": \"Sales\", \"variant\": \"bar\", \"x\": [\"Jan\"], \"series\": [{\"name\": \"Store\", \"values\": [1]}], \"unit\": \"‮$\"}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "Arabic",
+    "body": "{\"type\": \"stats\", \"title\": \"مبيعات\", \"items\": [{\"label\": \"الطلبات\", \"value\": 12, \"unit\": \"ريال\"}]}",
+    "kind": "stats",
+    "spoken": "مبيعات: الطلبات 12 ريال"
+  },
+  {
+    "name": "Hebrew",
+    "body": "{\"type\": \"table\", \"title\": \"Stock\", \"columns\": [\"פריט\"], \"rows\": [[\"תה 12\"]]}",
+    "kind": "table",
+    "spoken": "table omitted: Stock"
+  },
+  {
+    "name": "a raw NUL in a title",
+    "body": "{\"type\":\"stats\",\"title\":\"To\u0000day\",\"items\":[{\"label\":\"Total\",\"value\":1}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a raw NUL between fields",
+    "body": "{\"type\":\"stats\",\u0000\"title\":\"Today\",\"items\":[{\"label\":\"Total\",\"value\":1}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "zero with an exponent",
+    "body": "{\"type\":\"stats\",\"title\":\"Today\",\"items\":[{\"label\":\"Total\",\"value\":0.0e-9}]}",
+    "kind": "stats",
+    "spoken": "Today: Total 0"
+  },
+  {
+    "name": "a negative number too small to tell from zero",
+    "body": "{\"type\":\"stats\",\"title\":\"Today\",\"items\":[{\"label\":\"Total\",\"value\":-0.1e-400}]}",
+    "kind": null,
+    "spoken": "code omitted"
+  },
+  {
+    "name": "digits and exponents in text are only text",
+    "body": "{\"type\": \"stats\", \"title\": \"Today\", \"items\": [{\"label\": \"Total\", \"value\": \"1e-400\", \"unit\": \"\"}]}",
+    "kind": "stats",
+    "spoken": "Today: Total 1e-400"
   }
 ]

@@ -160,6 +160,38 @@ describe('drawing', () => {
     expect(top(second[0])).toBeLessThan(top(first[0]))
   })
 
+  const mixed = {
+    x: [{ key: 'q1', label: 'Q1' }],
+    series: [
+      { key: 'in', label: 'In', values: [100] },
+      { key: 'out', label: 'Out', values: [-60] },
+      { key: 'tax', label: 'Tax', values: [-40] },
+      { key: 'sale', label: 'Sale', values: [20] },
+    ],
+  }
+
+  test('a stacked bar puts what is under zero under it, so no value covers another', async () => {
+    await drawn({ variant: 'bar', stacked: true }, { by_stage: mixed })
+    const spans = [...document.querySelectorAll('svg rect')]
+      .map((r) => [Number(r.getAttribute('y')), Number(r.getAttribute('y')) + Number(r.getAttribute('height'))])
+      .sort((a, b) => a[0] - b[0])
+    expect(spans).toHaveLength(4)
+    for (const [i, [top]] of spans.entries()) if (i > 0) expect(top).toBeCloseTo(spans[i - 1][1], 1)
+    const zero = Number(document.querySelector('svg .ui-chart-axis')?.getAttribute('y1'))
+    expect(spans.filter(([, bottom]) => bottom <= zero + 0.1)).toHaveLength(2)
+    expect(spans.filter(([top]) => top >= zero - 0.1)).toHaveLength(2)
+  })
+
+  test('a stacked area with a value under zero is drawn as lines', async () => {
+    const twice = {
+      x: [...mixed.x, { key: 'q2', label: 'Q2' }],
+      series: mixed.series.map((line) => ({ ...line, values: [...line.values, ...line.values] })),
+    }
+    await drawn({ variant: 'area', stacked: true }, { by_stage: twice })
+    expect(count('svg path.ui-chart-fill')).toBe(0)
+    expect(count('svg path.ui-chart-line')).toBe(4)
+  })
+
   test('a line is never stacked: stacked changes nothing about it', async () => {
     const lineDs = () => [...document.querySelectorAll('svg path.ui-chart-line')].map((p) => p.getAttribute('d'))
     const view = await drawn({ variant: 'line', stacked: true }, { by_stage: split })
@@ -513,6 +545,21 @@ describe('the numbers behind the picture', () => {
       expect(scale.ticks[0]).toBe(scale.min)
       expect(scale.ticks.at(-1)).toBe(scale.max)
     }
+  })
+
+  test('stacked values go up and down from zero apart', () => {
+    const lines: ChartLine[] = [
+      { key: 'a', label: 'a', values: [100] },
+      { key: 'b', label: 'b', values: [-60] },
+      { key: 'c', label: 'c', values: [-40] },
+      { key: 'd', label: 'd', values: [20] },
+    ]
+    expect(stackLayers(lines).map(([l]) => [l.from, l.to])).toEqual([
+      [0, 100],
+      [0, -60],
+      [-60, -100],
+      [100, 120],
+    ])
   })
 
   test('stacked layers add up, a null adds nothing and has no layer of its own', () => {

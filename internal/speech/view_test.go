@@ -51,6 +51,53 @@ func TestAViewIsSaidInThePersonsLanguage(t *testing.T) {
 	}
 }
 
+func TestValuesAreSaidAsTheChatShowsThem(t *testing.T) {
+	raw, err := os.ReadFile("testdata/viewValues.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Value  json.RawMessage
+		En, Pt struct{ Spoken string }
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		body := `{"type":"stats","title":"T","items":[{"label":"a","value":` + string(c.Value) + `}]}`
+		for language, want := range map[string]string{"en": c.En.Spoken, "pt-BR": c.Pt.Spoken} {
+			if got := Plain(fenced(body), language); got != "T: a "+want {
+				t.Errorf("%s in %s is spoken as %q, want %q", c.Value, language, got, want)
+			}
+		}
+	}
+}
+
+func TestNoTagOrLinkReachesPastItsParagraph(t *testing.T) {
+	today := `{"type":"stats","title":"Today","items":[{"label":"Total","value":1}]}`
+	for name, c := range map[string]struct{ text, want string }{
+		"a tag around a view":   {"Goal: <USD 50\n" + fenced(today) + "\nand > 100.", "Goal: <USD 50\n\nToday: Total 1\n\nand > 100."},
+		"a tag around words":    {"Goal: <USD 50\n\nKeep this.\n \nand > 100.", "Goal: <USD 50\n\nKeep this.\n \nand > 100."},
+		"a link around a view":  {"Goal: [x](y\n" + fenced(today) + "\nand) 100.", "Goal: [x](y\n\nToday: Total 1\n\nand) 100."},
+		"an image around words": {"Goal: ![x](y\n\nKeep this) 100.", "Goal: ![x](y\n\nKeep this) 100."},
+		"a tag over lines":      {"One <a\n  href=\"x\"\n> two", "One two"},
+		"a link over lines":     {"One [two](x\n  \"three\"\n) four", "One two four"},
+		"a tag in one line":     {"One <b>two</b> three", "One two three"},
+	} {
+		if got := Plain(c.text, "en"); got != c.want {
+			t.Errorf("%s: spoken as %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestNoTagOrLinkHoldsAPlaceholder(t *testing.T) {
+	for _, held := range []string{"<a \x000\x00>", "<a\n\x000\x00>", "[x](y \x000\x00)", "![x](y\n\x000\x00)"} {
+		if tagRe.MatchString(held) || linkRe.MatchString(held) || imageRe.MatchString(held) {
+			t.Errorf("%q is taken as a whole", held)
+		}
+	}
+}
+
 func TestAViewIsFoundWhereAFenceIs(t *testing.T) {
 	const said = "chart omitted: Sales"
 	for name, c := range map[string]struct{ text, want string }{

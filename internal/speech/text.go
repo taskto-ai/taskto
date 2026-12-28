@@ -9,9 +9,9 @@ import (
 const MaxRunes = 4000
 
 var (
-	imageRe      = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
-	linkRe       = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	tagRe        = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
+	imageRe      = regexp.MustCompile(`!\[([^\]]*)\]\(` + inParagraph(")") + `\)`)
+	linkRe       = regexp.MustCompile(`\[([^\]]*)\]\(` + inParagraph(")") + `\)`)
+	tagRe        = regexp.MustCompile(`</?[a-zA-Z]` + inParagraph(">") + `>`)
 	inlineCodeRe = regexp.MustCompile("`([^`]*)`")
 	emphasisRe   = regexp.MustCompile(`(\*\*|__|~~|\*)([^*_~\n]+)(\*\*|__|~~|\*)`)
 	blockRe      = regexp.MustCompile(`(?m)^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)`)
@@ -39,12 +39,16 @@ func permissionNotice(language string) string {
 	return "The agent needs your permission. Review the details and respond in the conversation."
 }
 
+func inParagraph(end string) string {
+	return `(?:[^\n\x00` + end + `]|\n[ \t]*[^ \t\n\x00` + end + `])*(?:\n[ \t]*)?`
+}
+
 func Plain(markdown, language string) string {
 	primary, _, _ := strings.Cut(strings.ToLower(language), "-")
 	if codeOmitted[primary] == "" {
 		primary = "en"
 	}
-	s := strings.NewReplacer("\r\n", "\n", "\r", "\n", "\x00", "").Replace(markdown)
+	s := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(markdown)
 	var views []string
 	s = omitCode(s, codeOmitted[primary], drawingOmitted[primary], func(source string) string {
 		said := sayView(source, primary)

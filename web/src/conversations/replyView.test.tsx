@@ -3,13 +3,17 @@
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { setPreferences } from '../i18n'
+import { setPreferences, useFormat, useT } from '../i18n'
 import { ReplyMarkdown } from './ReplyMarkdown'
-import { ROWS_AT_FIRST } from './ReplyView'
-import { readReplyView, VIEW_LIMITS } from './readReplyView'
+import { ROWS_AT_FIRST, shown } from './ReplyView'
+import { readReplyView, VIEW_LIMITS, type ViewCell } from './readReplyView'
 
 type Case = { name: string; body: string; kind: string | null }
 const cases: Case[] = JSON.parse(readFileSync('../internal/speech/testdata/views.json', 'utf8'))
+type Said = { shown: string; spoken: string }
+const values: { value: ViewCell; en: Said; pt: Said }[] = JSON.parse(
+  readFileSync('../internal/speech/testdata/viewValues.json', 'utf8'),
+)
 const F = '```'
 const fenced = (view: unknown) => `${F}taskto-view\n${typeof view === 'string' ? view : JSON.stringify(view)}\n${F}`
 
@@ -24,6 +28,36 @@ const sales = {
     { name: 'Online', values: [1, 2, 3] },
   ],
 }
+const spending = (x: string[], variant = 'bar') => ({
+  type: 'chart',
+  title: 'Spending',
+  variant,
+  unit: '$',
+  x,
+  series: [{ name: 'This month', values: x.map((_, i) => 100 + i) }],
+})
+const SIX = ['Rent', 'Groceries', 'Transport', 'Utilities', 'Dining', 'Other']
+const TWELVE_EN = [...SIX, 'Health insurance', 'Clothing', 'Entertainment', 'Education', 'Subscriptions', 'Travel']
+const TWELVE_PT = [
+  'Aluguel',
+  'Supermercado',
+  'Transporte',
+  'Água e energia',
+  'Restaurantes',
+  'Outros',
+  'Plano de saúde',
+  'Vestuário',
+  'Entretenimento',
+  'Educação',
+  'Assinaturas',
+  'Viagens',
+]
+const axisTexts = () => [...document.querySelectorAll('svg .ui-chart-tick')].map((el) => el.textContent)
+
+function Shown({ value }: { value: ViewCell }) {
+  return <output>{shown(value, useT(), useFormat())}</output>
+}
+
 const stock = (rows: number) => ({
   type: 'table',
   title: 'Stock',
@@ -96,6 +130,100 @@ describe('in a reply', () => {
         .getAllByRole('definition')
         .map((d) => d.textContent),
     ).toEqual(['1.234,5 €', '1 de set. de 2026'])
+  })
+
+  test.each(values)('$value is shown as speech says it', async ({ value, en, pt }) => {
+    render(<Shown value={value} />)
+    expect(screen.getByRole('status').textContent).toBe(en.shown)
+    await act(() => setPreferences({ user: 'pt-BR' }))
+    expect(screen.getByRole('status').textContent).toBe(pt.shown)
+  })
+
+  test.each([
+    ['six', SIX],
+    ['twelve', TWELVE_EN],
+    ['twelve in Portuguese', TWELVE_PT],
+  ])('every name of %s categories is on the axis, whole', (_, names) => {
+    for (const variant of ['bar', 'line']) {
+      const view = render(<ReplyMarkdown text={fenced(spending(names, variant))} />)
+      expect(axisTexts().slice(-names.length)).toEqual(names)
+      view.unmount()
+    }
+  })
+
+  test('with too many names for the axis a few show, and the data has them all', () => {
+    const many = Array.from({ length: 40 }, (_, i) => `Category ${i + 1}`)
+    render(<ReplyMarkdown text={fenced(spending(many))} />)
+    expect(axisTexts().filter((name) => name?.startsWith('Category')).length).toBeLessThan(4)
+    fireEvent.click(screen.getByRole('button', { name: 'Show data' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 40 rows' }))
+    expect(screen.getAllByRole('rowheader').map((c) => c.textContent)).toEqual(many)
+  })
+
+  test('the data opens under the chart as one table, and closes', () => {
+    render(<ReplyMarkdown text={fenced(sales)} />)
+    const button = screen.getByRole('button', { name: 'Show data' })
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    const table = screen.getByRole('table', { name: 'Data of Sales' })
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((c) => c.textContent),
+    ).toEqual(['Group', 'Store (€)', 'Online (€)'])
+    expect(within(table).getAllByRole('row')[2].textContent).toBe('true-2')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide data' }))
+    expect(screen.getAllByRole('table')).toHaveLength(1)
+  })
+
+  test('the name of a single series shows', () => {
+    render(<ReplyMarkdown text={fenced(spending(SIX))} />)
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['This month'])
+  })
+
+  test('a zero is drawn, a missing value is not, and the chart says so', () => {
+    const chart = { ...spending(['a', 'b', 'c']), series: [{ name: 'Sold', values: [5, 0, null] }] }
+    const { container, rerender } = render(<ReplyMarkdown text={fenced(chart)} />)
+    const heights = [...container.querySelectorAll('.ui-chart-mark')].map((r) => Number(r.getAttribute('height')))
+    expect(heights).toHaveLength(2)
+    expect(heights[1]).toBeGreaterThan(0)
+    expect(screen.getByText(/^A gap means there is no value/)).toBeTruthy()
+    rerender(<ReplyMarkdown text={fenced(spending(SIX))} />)
+    expect(screen.queryByText(/^A gap means/)).toBeNull()
+  })
+
+  test('in a stack a zero is no layer, unless nothing else is there', () => {
+    const series = [
+      { name: 'In', values: [5, 0, null] },
+      { name: 'Out', values: [0, 0, 2] },
+    ]
+    const { container } = render(
+      <ReplyMarkdown text={fenced({ ...spending(['a', 'b', 'c']), stacked: true, series })} />,
+    )
+    const heights = [...container.querySelectorAll('.ui-chart-mark')].map((r) => Number(r.getAttribute('height')) > 0)
+    expect(heights).toEqual([true, true, false, true, true])
+    expect(screen.getByText(/^Some values are missing/)).toBeTruthy()
+  })
+
+  test('each text keeps its own direction beside the others', () => {
+    const items = [{ label: 'الطلبات', value: 12, unit: 'ريال' }]
+    const { container } = render(<ReplyMarkdown text={fenced({ type: 'stats', title: 'مبيعات', items })} />)
+    expect([...container.querySelectorAll('.ui-reply-view-body bdi')].map((el) => el.textContent)).toEqual([
+      'مبيعات',
+      'الطلبات',
+      '12',
+      'ريال',
+    ])
+    cleanup()
+    render(<ReplyMarkdown text={fenced({ type: 'table', title: 'T', columns: ['פריט'], rows: [['תה 12']] })} />)
+    expect([...document.querySelectorAll('table bdi')].map((el) => el.textContent)).toEqual(['פריט', 'תה 12'])
+    cleanup()
+    render(<ReplyMarkdown text={fenced({ ...spending(SIX), title: 'מכירות' })} />)
+    expect([...document.querySelectorAll('.ui-chart bdi')].map((el) => el.textContent)).toEqual([
+      'מכירות',
+      'This month',
+    ])
   })
 
   test('a long table shows its first rows, and all of them when asked', () => {

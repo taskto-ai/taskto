@@ -17,6 +17,56 @@ const chart = {
     { name: 'Online', values: [800, null, 1240, 1900] },
   ],
 }
+const NAMES = {
+  Spending: [
+    'Rent',
+    'Groceries',
+    'Transport',
+    'Utilities',
+    'Dining',
+    'Other',
+    'Health insurance',
+    'Clothing',
+    'Entertainment',
+    'Education',
+    'Subscriptions',
+    'Travel',
+  ],
+  Gastos: [
+    'Aluguel',
+    'Supermercado',
+    'Transporte',
+    'Água e energia',
+    'Restaurantes',
+    'Outros',
+    'Plano de saúde',
+    'Vestuário',
+    'Entretenimento',
+    'Educação',
+    'Assinaturas',
+    'Viagens',
+  ],
+}
+const spending = Object.entries(NAMES).map(([title, x]) => ({
+  type: 'chart',
+  title,
+  variant: 'bar',
+  unit: '$',
+  x,
+  series: [{ name: `${title} 2026`, values: x.map((_, i) => (i === 3 ? null : 900 - i * 75)) }],
+}))
+const flow = {
+  type: 'chart',
+  title: 'Cash flow',
+  variant: 'bar',
+  stacked: true,
+  x: ['Q1', 'Q2'],
+  series: [
+    { name: 'In', values: [100, 80] },
+    { name: 'Out', values: [-60, -90] },
+    { name: 'Tax', values: [-40, 0] },
+  ],
+}
 const visits = {
   type: 'chart',
   title: 'Visits a day',
@@ -60,13 +110,42 @@ for (const [width, touch] of [
     async (s) => {
       const { page } = s
       await page.setViewportSize({ width, height: 900 })
-      await openReply(s, `Here:\n\n${[chart, visits, stats, table].map(fenced).join('\n\n')}\n\nDone.`)
+      await openReply(
+        s,
+        `Here:\n\n${[chart, visits, stats, table, ...spending, flow].map(fenced).join('\n\n')}\n\nDone.`,
+      )
       const bars = page.getByRole('figure', { name: 'Chart: Sales by channel' })
       const picture = bars.getByRole('img', { name: 'Sales by channel' })
       await picture.waitFor()
       const [frame, drawn] = [await bars.boundingBox(), await picture.boundingBox()]
       assert.ok(drawn.width > 250 && drawn.x >= frame.x && drawn.x + drawn.width <= frame.x + frame.width)
       assert.equal(await bars.getByRole('cell', { name: '1,350 €' }).count(), 1)
+
+      for (const [title, names] of Object.entries(NAMES)) {
+        const figure = page.getByRole('figure', { name: `Chart: ${title}` })
+        const drawing = figure.getByRole('img', { name: title })
+        await drawing.waitFor()
+        const cutOff = await drawing.evaluate((svg, wanted) => {
+          const edge = svg.getBoundingClientRect()
+          return wanted.filter((name) => {
+            const text = [...svg.querySelectorAll('text')].find((el) => el.textContent === name)
+            const box = text?.getBoundingClientRect()
+            return (
+              !box ||
+              box.left < edge.left - 1 ||
+              box.right > edge.right + 1 ||
+              box.top < edge.top - 1 ||
+              box.bottom > edge.bottom + 1
+            )
+          })
+        }, names)
+        assert.deepEqual(cutOff, [], 'names missing or cut on the axis')
+        await figure.getByRole('listitem').getByText(`${title} 2026`).waitFor()
+        await figure.getByRole('button', { name: 'Show data' }).click()
+        const data = figure.getByRole('table', { name: `Data of ${title}` })
+        assert.equal(await data.getByRole('rowheader').count(), names.length)
+        await figure.getByRole('button', { name: 'Hide data' }).click()
+      }
 
       const rows = page.getByRole('table', { name: 'Stock by item' }).getByRole('row')
       assert.equal(await rows.count(), 21)

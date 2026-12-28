@@ -3,11 +3,14 @@ package speech
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
+	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -30,8 +33,9 @@ const (
 )
 
 var (
-	controlRe = regexp.MustCompile(`[\p{Cc}\x{2028}\x{2029}]`)
+	controlRe = regexp.MustCompile(`[\p{Cc}\x{061c}\x{200e}\x{200f}\x{2028}-\x{202e}\x{2066}-\x{2069}]`)
 	showsRe   = regexp.MustCompile(`[^\p{Z}\p{Cc}\p{Cf}]`)
+	weekRe    = regexp.MustCompile(`^(\d{4})-W(\d{2})$`)
 
 	errView = errors.New("not a view")
 )
@@ -41,10 +45,29 @@ var viewOmitted = map[string]map[string]string{
 	"pt": {"chart": "gráfico omitido: ", "table": "tabela omitida: "},
 }
 
+var monthsInPortuguese = [...]string{
+	"janeiro", "fevereiro", "março", "abril", "maio", "junho",
+	"julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+}
+
+var weekWord = map[string]string{"en": "Week", "pt": "Semana"}
+
+func readViewNumber(written json.Number) (float64, error) {
+	n, err := written.Float64()
+	mantissa, _, _ := strings.Cut(strings.ToLower(written.String()), "e")
+	if err == nil && n == 0 && strings.ContainsAny(mantissa, "123456789") {
+		return 0, errView
+	}
+	return n, err
+}
+
 func readViewValue(d *json.Decoder, depth int) (any, error) {
 	token, err := d.Token()
 	if err != nil {
 		return nil, err
+	}
+	if written, ok := token.(json.Number); ok {
+		return readViewNumber(written)
 	}
 	open, nested := token.(json.Delim)
 	if !nested {
@@ -186,7 +209,9 @@ func readView(source string) map[string]any {
 	if len(source) > maxViewBytes || !json.Valid([]byte(source)) {
 		return nil
 	}
-	value, err := readViewValue(json.NewDecoder(strings.NewReader(source)), 0)
+	decoder := json.NewDecoder(strings.NewReader(source))
+	decoder.UseNumber()
+	value, err := readViewValue(decoder, 0)
 	if err != nil {
 		return nil
 	}
@@ -217,25 +242,48 @@ func sayView(source, language string) string {
 		stat, _ := item.(map[string]any)
 		label, _ := stat["label"].(string)
 		unit, _ := stat["unit"].(string)
-		value, isText := stat["value"].(string)
-		if n, ok := stat["value"].(float64); ok && !isText {
-			value = sayNumber(n, language)
-		}
-		said[i] = strings.TrimSpace(label + " " + value + " " + unit)
+		said[i] = strings.TrimSpace(label + " " + sayValue(stat["value"], language) + " " + unit)
 	}
 	return title + ": " + strings.Join(said, "; ")
 }
 
+func sayValue(value any, language string) string {
+	if n, ok := value.(float64); ok {
+		return sayNumber(n, language)
+	}
+	written, _ := value.(string)
+	return sayDate(written, language)
+}
+
 func sayNumber(n float64, language string) string {
-	written := strconv.FormatFloat(n, 'f', -1, 64)
-	if _, decimals, _ := strings.Cut(written, "."); len(decimals) > maxDecimals {
-		written = strings.TrimRight(strconv.FormatFloat(n, 'f', maxDecimals, 64), "0")
+	exact, ok := new(big.Rat).SetString(strconv.FormatFloat(n, 'f', -1, 64))
+	if !ok {
+		return ""
 	}
-	if n == 0 {
-		written = "0"
-	}
+	written := strings.TrimRight(strings.TrimRight(exact.FloatString(maxDecimals), "0"), ".")
 	if language == "pt" {
 		return strings.ReplaceAll(written, ".", ",")
+	}
+	return written
+}
+
+func sayDate(written, language string) string {
+	if day, err := time.Parse(time.DateOnly, written); err == nil {
+		if language == "pt" {
+			return fmt.Sprintf("%d de %s de %s", day.Day(), monthsInPortuguese[day.Month()-1], written[:4])
+		}
+		return fmt.Sprintf("%s %d, %s", day.Month(), day.Day(), written[:4])
+	}
+	if month, err := time.Parse("2006-01", written); err == nil {
+		if language == "pt" {
+			return monthsInPortuguese[month.Month()-1] + " de " + written[:4]
+		}
+		return month.Month().String() + " " + written[:4]
+	}
+	if week := weekRe.FindStringSubmatch(written); week != nil {
+		if n, _ := strconv.Atoi(week[2]); n >= 1 && n <= 53 {
+			return fmt.Sprintf("%s %d, %s", weekWord[language], n, week[1])
+		}
 	}
 	return written
 }

@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from 'react'
 import { ChartView, pointText } from '../apps/ChartView'
+import { drawnAs } from '../apps/chartData'
 import { StatTile } from '../apps/StatTile'
 import { type Format, type Key, type T, useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
@@ -33,17 +34,60 @@ type View = 'preview' | 'code'
 
 const point = (text: string) => ({ key: WRITTEN_AS_A_DATE.test(text) ? text : '', label: text })
 
-function shown(value: ViewCell, t: T, f: Format): string {
+export function shown(value: ViewCell, t: T, f: Format): string {
   if (value === null) return '-'
   return typeof value === 'number' ? f.number(value, DIGITS) : pointText(point(value), t, f)
 }
 
 function Chart({ chart }: { chart: ChartReply }) {
+  const t = useT()
+  const f = useFormat()
+  const [open, setOpen] = useState(false)
   const data = useMemo(
     () => ({ x: chart.x.map(point), series: chart.series.map(({ name, values }) => ({ ...point(name), values })) }),
     [chart],
   )
-  return <ChartView data={data} variant={chart.variant} stacked={chart.stacked} unit={chart.unit} label={chart.title} />
+  const table = useMemo(
+    (): TableReply => ({
+      type: 'table',
+      title: t('apps.chart.table', { label: chart.title }),
+      columns: [
+        t('apps.chart.group'),
+        ...chart.series.map(({ name }) => {
+          const said = shown(name, t, f)
+          return chart.unit === '' ? said : `${said} (${chart.unit})`
+        }),
+      ],
+      rows: chart.x.map((x, i) => [x, ...chart.series.map(({ values }) => values[i])]),
+    }),
+    [chart, t, f],
+  )
+  const adds = chart.stacked && drawnAs(chart.variant, true, data.series) !== 'line'
+  const hasGaps = chart.series.some(({ values }) => values.includes(null))
+  return (
+    <>
+      <ChartView
+        data={data}
+        variant={chart.variant}
+        stacked={chart.stacked}
+        unit={chart.unit}
+        label={chart.title}
+        detailed
+        withTable={!open}
+      />
+      {hasGaps && (
+        <p className="ui-reply-view-note">
+          {t(adds ? 'conversations.replyView.gapsStacked' : 'conversations.replyView.gaps')}
+        </p>
+      )}
+      <div>
+        <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? t('conversations.replyView.hideData') : t('conversations.replyView.showData')}
+        </Button>
+      </div>
+      {open && <Rows table={table} />}
+    </>
+  )
 }
 
 function Stats({ stats }: { stats: StatsReply }) {
@@ -52,10 +96,26 @@ function Stats({ stats }: { stats: StatsReply }) {
   const items = stats.items.map((item, i) => ({ ...item, id: `item-${i}` }))
   return (
     <>
-      <p className="ui-reply-view-title">{stats.title}</p>
+      <p className="ui-reply-view-title">
+        <bdi>{stats.title}</bdi>
+      </p>
       <div className="ui-reply-view-stats">
         {items.map(({ id, label, value, unit }) => (
-          <StatTile key={id} label={label} value={[shown(value, t, f), unit].filter(Boolean).join(' ')} />
+          <StatTile
+            key={id}
+            label={<bdi>{label}</bdi>}
+            value={
+              <>
+                <bdi>{shown(value, t, f)}</bdi>
+                {unit !== '' && (
+                  <>
+                    {' '}
+                    <bdi>{unit}</bdi>
+                  </>
+                )}
+              </>
+            }
+          />
         ))}
       </div>
     </>
@@ -74,17 +134,19 @@ function Rows({ table }: { table: TableReply }) {
         const numeric = cells.some((v) => typeof v === 'number') && cells.every((v) => typeof v !== 'string')
         return {
           key: `column-${i}`,
-          header,
+          header: <bdi>{header}</bdi>,
           numeric,
           rowHeader: i === 0 && cells.every((v) => typeof v === 'string'),
-          cell: (row) => shown(row.cells[i], t, f),
+          cell: (row) => <bdi>{shown(row.cells[i], t, f)}</bdi>,
         }
       }),
     [table, t, f],
   )
   return (
     <>
-      <p className="ui-reply-view-title">{table.title}</p>
+      <p className="ui-reply-view-title">
+        <bdi>{table.title}</bdi>
+      </p>
       <Table
         caption={table.title}
         columns={columns}

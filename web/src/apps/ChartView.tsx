@@ -2,6 +2,7 @@ import { type ReactNode, useMemo } from 'react'
 import { type Format, type T, useFormat, useT } from '../i18n'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import {
+  allFit,
   anchorOf,
   axisPicks,
   type ChartData,
@@ -9,6 +10,7 @@ import {
   type ChartPoint,
   chartScale,
   cut,
+  drawnAs,
   fitName,
   labelWidth,
   MAX_SERIES_DRAWN,
@@ -16,7 +18,12 @@ import {
   type Run,
   readChart,
   runs,
+  SLANT,
+  SLANTED_ROOM,
+  slantedLeft,
+  slantFits,
   stackLayers,
+  type Variant,
 } from './chartData'
 import './Chart.css'
 
@@ -32,6 +39,8 @@ const TOP = 18
 const BOTTOM = 24
 const PLOT_HEIGHT = HEIGHT - TOP - BOTTOM
 const AXIS_LABEL = 14
+const SLANTED_LABEL = 24
+const ZERO_MARK = 2
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 const WEEK = /^(\d{4})-W(\d{2})$/
@@ -91,13 +100,33 @@ function nameRoom(i: number, count: number, band: boolean, left: number): number
   return 2 * Math.min(x, WIDTH - x)
 }
 
+type AxisNames = { left: number; texts: string[]; picks: number[]; drop: number }
+
+function axisNames(names: readonly string[], band: boolean, left: number, detailed: boolean): AxisNames {
+  const count = names.length
+  const every = names.map((_, i) => i)
+  if (detailed) {
+    const whole = names.every((name, i) => labelWidth(name) <= nameRoom(i, count, band, left))
+    if (whole && allFit(names.map(labelWidth), band, plotWidth(left)))
+      return { left, texts: [...names], picks: every, drop: 0 }
+    const texts = names.map((name) => fitName(cut(name, SLANTED_LABEL), SLANTED_ROOM))
+    const widths = texts.map(labelWidth)
+    const moved = slantedLeft(widths, left)
+    if (slantFits(count, band, plotWidth(moved)))
+      return { left: moved, texts, picks: every, drop: Math.ceil(Math.max(...widths) * SLANT) }
+  }
+  const texts = names.map((name, i) => fitName(cut(name, AXIS_LABEL), nameRoom(i, count, band, left)))
+  return { left, texts, picks: axisPicks(count, texts.map(labelWidth), band, plotWidth(left)), drop: 0 }
+}
+
 type Plot = {
-  variant: 'line' | 'bar' | 'area'
+  variant: Variant
   stacked: boolean
   min: number
   max: number
   count: number
   left: number
+  showsZero: boolean
 }
 
 function marks(data: ChartData, p: Plot): ReactNode[] {
@@ -117,14 +146,16 @@ function marks(data: ChartData, p: Plot): ReactNode[] {
         const from = layer ? layer.from : 0
         const to = layer ? layer.to : v
         const left = p.left + i * band + (band - group) / 2 + (stack ? 0 : s * width)
+        const alone = !layers || layers.every((l) => l[i].to === 0)
+        const height = v === 0 && alone && p.showsZero ? ZERO_MARK : Math.abs(y(from) - y(to))
         out.push(
           <rect
             key={`mark-${out.length}`}
             className={`ui-chart-mark ${SERIES_CLASS[s]}`}
             x={num(left)}
-            y={num(Math.min(y(from), y(to)))}
+            y={num(Math.max(y(from), y(to)) - height)}
             width={num(width)}
-            height={num(Math.abs(y(from) - y(to)))}
+            height={num(height)}
           />,
         )
       })
@@ -208,20 +239,25 @@ function marks(data: ChartData, p: Plot): ReactNode[] {
 
 function ChartDrawing({
   data,
-  variant,
+  variant: asked,
   stacked,
   unit,
   label,
+  detailed,
+  withTable,
 }: {
   data: ChartData
-  variant: 'line' | 'bar' | 'area'
+  variant: Variant
   stacked: boolean
   unit: string
   label: string
+  detailed: boolean
+  withTable: boolean
 }) {
   const t = useT()
   const f = useFormat()
   const drawn = useMemo(() => data.series.slice(0, MAX_SERIES_DRAWN), [data])
+  const variant = drawnAs(asked, stacked, drawn)
   const scale = useMemo(() => chartScale(plotted(drawn, stacked && variant !== 'line')), [drawn, stacked, variant])
   const columns = data.series.map((line, s) => ({ id: `column-${s}`, line }))
   const rows = data.x.map((point, i) => ({ id: `row-${i}`, point, i }))
@@ -229,15 +265,19 @@ function ChartDrawing({
   const band = variant === 'bar'
   const tickTexts = scale.ticks.map((tick) => f.number(tick, DIGITS))
   const widest = Math.max(...tickTexts.map(labelWidth))
-  const left = Math.min(MAX_LEFT, Math.max(MIN_LEFT, Math.ceil(widest) + TICK_GAP))
-  const texts = data.x.map((p, i) => fitName(cut(pointText(p, t, f), AXIS_LABEL), nameRoom(i, count, band, left)))
-  const picks = axisPicks(count, texts.map(labelWidth), band, plotWidth(left))
-  const plot: Plot = { variant, stacked, min: scale.min, max: scale.max, count, left }
+  const names = data.x.map((p) => pointText(p, t, f))
+  const { left, texts, picks, drop } = axisNames(
+    names,
+    band,
+    Math.min(MAX_LEFT, Math.max(MIN_LEFT, Math.ceil(widest) + TICK_GAP)),
+    detailed,
+  )
+  const plot: Plot = { variant, stacked, min: scale.min, max: scale.max, count, left, showsZero: detailed }
   return (
     <>
       <svg
         className="ui-chart-svg"
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        viewBox={`0 0 ${WIDTH} ${HEIGHT + drop}`}
         role="img"
         aria-label={label}
         focusable="false"
@@ -266,53 +306,60 @@ function ChartDrawing({
           )
         })}
         {marks(data, plot)}
-        {picks.map((i) => (
-          <text
-            key={i}
-            className="ui-chart-tick"
-            x={num(xOf(i, count, band, left))}
-            y={HEIGHT - 6}
-            textAnchor={anchorOf(i, count)}
-          >
-            {texts[i]}
-          </text>
-        ))}
+        {picks.map((i) => {
+          const x = num(xOf(i, count, band, left) + (drop > 0 ? 4 : 0))
+          const y = HEIGHT - (drop > 0 ? 12 : 6)
+          return (
+            <text
+              key={i}
+              className="ui-chart-tick"
+              x={x}
+              y={y}
+              textAnchor={drop > 0 ? 'end' : anchorOf(i, count)}
+              transform={drop > 0 ? `rotate(-45 ${x} ${y})` : undefined}
+            >
+              {texts[i]}
+            </text>
+          )
+        })}
       </svg>
-      {drawn.length > 1 && (
+      {(detailed || drawn.length > 1) && (
         <ul className="ui-chart-legend">
           {columns.slice(0, drawn.length).map(({ id, line }, s) => (
             <li key={id} className="ui-chart-legend-item">
               <span className={`ui-chart-swatch ${SERIES_CLASS[s]}`} aria-hidden="true" />
-              {lineText(line, t, f)}
+              {detailed ? <bdi>{lineText(line, t, f)}</bdi> : lineText(line, t, f)}
             </li>
           ))}
         </ul>
       )}
-      <VisuallyHidden>
-        <table>
-          <caption>{t('apps.chart.table', { label })}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('apps.chart.group')}</th>
-              {columns.map(({ id, line }) => (
-                <th key={id} scope="col">
-                  {lineText(line, t, f)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ id, point, i }) => (
-              <tr key={id}>
-                <th scope="row">{pointText(point, t, f)}</th>
-                {columns.map(({ id: column, line }) => (
-                  <td key={column}>{cell(line.values[i], unit, f)}</td>
+      {withTable && (
+        <VisuallyHidden>
+          <table>
+            <caption>{t('apps.chart.table', { label })}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('apps.chart.group')}</th>
+                {columns.map(({ id, line }) => (
+                  <th key={id} scope="col">
+                    {lineText(line, t, f)}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </VisuallyHidden>
+            </thead>
+            <tbody>
+              {rows.map(({ id, point, i }) => (
+                <tr key={id}>
+                  <th scope="row">{pointText(point, t, f)}</th>
+                  {columns.map(({ id: column, line }) => (
+                    <td key={column}>{cell(line.values[i], unit, f)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </VisuallyHidden>
+      )}
     </>
   )
 }
@@ -323,19 +370,23 @@ export function ChartView({
   stacked,
   unit,
   label,
+  detailed = false,
+  withTable = true,
 }: {
   data: unknown
-  variant: 'line' | 'bar' | 'area' | undefined
+  variant: Variant | undefined
   stacked: boolean | undefined
   unit: unknown
   label: unknown
+  detailed?: boolean
+  withTable?: boolean
 }) {
   const t = useT()
   const read = useMemo(() => readChart(data), [data])
   const name = typeof label === 'string' ? label : ''
   return (
     <figure className="ui-chart">
-      <figcaption className="ui-chart-caption">{name}</figcaption>
+      <figcaption className="ui-chart-caption">{detailed ? <bdi>{name}</bdi> : name}</figcaption>
       {read ? (
         <ChartDrawing
           data={read}
@@ -343,6 +394,8 @@ export function ChartView({
           stacked={stacked === true}
           unit={typeof unit === 'string' ? cut(unit, 16) : ''}
           label={name}
+          detailed={detailed}
+          withTable={withTable}
         />
       ) : (
         <p className="ui-chart-empty">{t('apps.chart.empty')}</p>

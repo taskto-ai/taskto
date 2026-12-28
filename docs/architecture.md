@@ -768,11 +768,15 @@ records, markup or addresses, and an unknown field refuses the whole view.
 | `table` | `title`, `columns` (1 to 12 texts), `rows` (1 to 200, each with a text, a number or `null` for each column) |
 
 The source is at most 50,000 bytes, a title 120 characters, a label, name, `x` or text `value` 80, a unit 16 and a
-cell 300. Text is one line, and only a cell or a unit may be blank. A number is zero or from 0.000001 to 10^15 in size.
+cell 300. Text is one line, and only a cell or a unit may be blank. The marks that turn the direction of text
+(U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069) are refused, since they can make an amount read as
+another; Arabic and Hebrew need none, as each text is shown apart from its neighbours. A number is zero or from
+0.000001 to 10^15 in size, and one too small for the reader to tell from zero, such as `1e-400`, is refused.
 A key written twice is refused. Text like `2026-09-01`, `2026-09` or `2026-W36` is shown as a date.
 
 `readReplyView.ts` is the check in the chat and `internal/speech/view.go` the same one for speech;
-`internal/speech/testdata/views.json` has what both must take or refuse and what is spoken. What is refused, cut or
+`internal/speech/testdata/views.json` has what both must take or refuse and what is spoken, and `viewValues.json`
+beside it how a number (at most 10 decimals, half rounded away from zero) and a date are shown and spoken. What is refused, cut or
 never closed shows as its code, whole. Documents, boards and public pages show the fence as code.
 
 ## Integrations with outside services

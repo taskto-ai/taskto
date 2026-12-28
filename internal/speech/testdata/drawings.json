@@ -493,5 +493,11 @@
       }
     ],
     "spoken": "drawing omitted\n\nIt was cut at 3\" >"
+  },
+  {
+    "name": "a cut drawing that is only words, then a greater-than sign",
+    "text": "Here is my_file:\n<svg width=\"20\"><path d=\"M0 0\n\nThis only works for x > 2.",
+    "drawings": [],
+    "spoken": "Here is my_file:\n<path d=\"M0 0\n\nThis only works for x > 2."
   }
 ]
