@@ -287,10 +287,12 @@ export function useAttachments({
   const pasteProps = {
     onPaste: (e: ClipboardEvent) => {
       const files = Array.from(e.clipboardData?.files ?? [])
-      if (files.length === 0) return
+      const folder = e.clipboardData !== null && holdsFolder(e.clipboardData)
+      if (files.length === 0 && !folder) return
       e.preventDefault()
-      if (enabled) add(files, true)
-      else explain()
+      if (!enabled) explain()
+      else if (folder) void addFolders(e.clipboardData)
+      else add(files, true)
     },
   }
 

@@ -18,6 +18,7 @@
       "upload": "Enviar",
       "newDocument": "Novo documento",
       "newFolder": "Nova pasta",
+      "shareFolder": "Compartilhar uma pasta deste computador",
       "createFolder": "Criar",
       "folderName": "Nome da pasta",
       "folderHint": "Uma pasta é mantida quando tem um arquivo.",

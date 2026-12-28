@@ -70,18 +70,11 @@ const entry = (node, files, parent) => {
 
 const names = (nodes) => nodes.flatMap((node) => (node.dir ? names(node.items ?? []) : node.file < 0 ? [] : [node.name]))
 
-const drop = async () => {
-  if (!over()) {
-    leave(null)
-    return false
-  }
+const given = async () => {
   const nodes = JSON.parse(tree)
   const expected = names(nodes)
   const files = await chosen(expected.length)
-  if (files.length !== expected.length || files.some((file, i) => file.name !== expected[i])) {
-    leave(null)
-    return false
-  }
+  if (files.length !== expected.length || files.some((file, i) => file.name !== expected[i])) return null
   const items = nodes.map((node) => ({
     kind: 'file',
     type: files[node.file]?.type ?? '',
@@ -89,12 +82,34 @@ const drop = async () => {
     webkitGetAsEntry: () => entry(node, files, ''),
     getAsString: () => {},
   }))
+  return transfer(
+    nodes.flatMap((node) => files[node.file] ?? []),
+    items,
+  )
+}
+
+const drop = async () => {
+  const data = over() ? await given() : null
+  if (!data) {
+    leave(null)
+    return false
+  }
   const target = state.over?.isConnected ? state.over : (document.elementFromPoint(x, y) ?? document.body)
   state.over = null
-  send('drop', target, transfer(nodes.flatMap((node) => files[node.file] ?? []), items))
+  send('drop', target, data)
   return true
+}
+
+const paste = async () => {
+  const target = document.activeElement ?? document.body
+  const data = await given()
+  if (!data) return false
+  const event = new ClipboardEvent('paste', { bubbles: true, composed: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: data })
+  return !(target.isConnected ? target : document.body).dispatchEvent(event)
 }
 
 if (step === 'over') return over()
 if (step === 'leave') return leave(null)
+if (step === 'paste') return paste()
 return drop()

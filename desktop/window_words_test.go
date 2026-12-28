@@ -111,3 +111,20 @@ func TestTheAppHearsOfAWindowThatWentByItselfOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestThePressedWayToTheFoldersShowsThemEachTime(t *testing.T) {
+	panel := &Panel{client: newLocalClient(os.Args[0], func() {}), stateDir: t.TempDir(), settings: settingsFile{t.TempDir() + "/settings.json"}}
+	listener := &wordListener{words: windowWords{wordFolders: panel.askForFolders}}
+	if asked := panel.Overview().Folders; asked != 0 {
+		t.Fatalf("asked for %d times before a press", asked)
+	}
+	_, _ = listener.Write([]byte("folders /home\nfolders \nFolders\n"))
+	time.Sleep(50 * time.Millisecond)
+	if asked := panel.Overview().Folders; asked != 0 {
+		t.Fatalf("something else was taken for the word: %d", asked)
+	}
+	for want := 1; want <= 2; want++ {
+		_, _ = listener.Write([]byte("folders\n"))
+		eventually(t, "the folders were asked for", func() bool { return panel.Overview().Folders == want })
+	}
+}

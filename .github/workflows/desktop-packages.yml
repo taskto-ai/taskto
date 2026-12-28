@@ -21,7 +21,7 @@ on:
         value: ${{ jobs.packages.outputs.sums_sha256 }}
   pull_request:
     branches: [main]
-    paths: ['desktop/packaging/**', 'desktop/go.mod', 'desktop/main.go', 'desktop/assets.go', 'desktop/child.go', 'desktop/hide_*.go', 'desktop/window*.go', 'desktop/tray*.go', 'desktop/update*.go', 'desktop/place_*.go', 'desktop/client*.go', 'desktop/panel/**', 'internal/nodes/update/**', '.github/scripts/updatecheck/**', 'web/desktop-panel/**', 'web/vite.panel.config.ts', 'web/src/desktopPanel/**', 'web/src/ui/**', 'web/src/i18n/*', 'web/package.json', 'pnpm-lock.yaml', 'Makefile', 'internal/darwinsign/**', '.github/scripts/windowcheck/**', '.github/scripts/node-darwin-build.sh', '.github/scripts/nodepack/**', '.github/workflows/desktop-packages.yml']
+    paths: ['desktop/packaging/**', 'desktop/go.mod', 'desktop/main.go', 'desktop/assets.go', 'desktop/child.go', 'desktop/hide_*.go', 'desktop/window*.go', 'desktop/drop_linux*', 'desktop/paste_linux*', 'desktop/tray*.go', 'desktop/update*.go', 'desktop/place_*.go', 'desktop/client*.go', 'desktop/panel/**', 'internal/nodes/update/**', '.github/scripts/updatecheck/**', 'web/desktop-panel/**', 'web/vite.panel.config.ts', 'web/src/desktopPanel/**', 'web/src/ui/**', 'web/src/i18n/*', 'web/package.json', 'pnpm-lock.yaml', 'Makefile', 'internal/darwinsign/**', '.github/scripts/windowcheck/**', '.github/scripts/node-darwin-build.sh', '.github/scripts/nodepack/**', '.github/workflows/desktop-packages.yml']
 
 permissions:
   contents: read
@@ -148,7 +148,7 @@ jobs:
           name: ${{ env.HANDED }}-check-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/check
       - name: A display and what a desktop has
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb xauth dbus desktop-file-utils xdg-utils libglib2.0-bin imagemagick xdotool
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb xauth dbus desktop-file-utils xdg-utils libglib2.0-bin imagemagick xdotool python3-gi gir1.2-gtk-3.0
       - name: Install, open, upgrade and remove the packages
         run: |
           mkdir "$HOME/packages"

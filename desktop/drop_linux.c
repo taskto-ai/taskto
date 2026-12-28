@@ -18,7 +18,7 @@ static struct {
 typedef struct {
 	char *tree;
 	char **files;
-	int x, y;
+	int pasted, x, y;
 } Handover;
 
 static gboolean brings_files(GdkDragContext *context) {
@@ -129,8 +129,7 @@ static gboolean on_drop(GtkWidget *view, GdkDragContext *context, int x, int y, 
 	return TRUE;
 }
 
-static GPtrArray *local_paths(GtkSelectionData *selection) {
-	char **uris = gtk_selection_data_get_uris(selection);
+GPtrArray *taskto_local_paths(char **uris) {
 	GPtrArray *paths = g_ptr_array_new_with_free_func(g_free);
 	for (char **uri = uris; paths && uri && *uri; uri++) {
 		char *host = NULL, *path = g_filename_from_uri(*uri, &host, NULL);
@@ -150,7 +149,7 @@ static void on_data(GtkWidget *view, GdkDragContext *context, int x, int y, GtkS
 	if (drop.drag != context || !drop.waiting) return;
 	g_signal_stop_emission_by_name(view, "drag-data-received");
 	drop.waiting = FALSE;
-	drop.paths = local_paths(selection);
+	drop.paths = taskto_local_paths(gtk_selection_data_get_uris(selection));
 	if (drop.dropping) take_drop(time);
 	else if (drop.paths) ask_page();
 }
@@ -162,9 +161,16 @@ static gboolean on_chooser(WebKitWebView *view, WebKitFileChooserRequest *reques
 	return TRUE;
 }
 
-static void handed_over(GObject *view, GAsyncResult *result, gpointer files) {
-	script_agreed(view, result);
+static gboolean page_took(GObject *view, GAsyncResult *result, gpointer files) {
+	gboolean took = script_agreed(view, result);
 	if (drop.granted == files) g_clear_pointer(&drop.granted, g_strfreev);
+	return took;
+}
+
+static void dropped(GObject *view, GAsyncResult *result, gpointer files) { page_took(view, result, files); }
+
+static void pasted(GObject *view, GAsyncResult *result, gpointer files) {
+	if (!page_took(view, result, files) && drop.view) webkit_web_view_execute_editing_command(drop.view, WEBKIT_EDITING_COMMAND_PASTE);
 }
 
 static gboolean hand_over(gpointer data) {
@@ -172,14 +178,14 @@ static gboolean hand_over(gpointer data) {
 	if (drop.view) {
 		g_strfreev(drop.granted);
 		drop.granted = over->files;
-		run_script("drop", over->x, over->y, over->tree, handed_over, over->files);
+		run_script(over->pasted ? "paste" : "drop", over->x, over->y, over->tree, over->pasted ? pasted : dropped, over->files);
 	} else g_strfreev(over->files);
 	g_free(over->tree);
 	g_free(over);
 	return G_SOURCE_REMOVE;
 }
 
-void taskto_hand_over(const char *tree, const char *files, size_t size, int x, int y) {
+void taskto_hand_over(int pasted, const char *tree, const char *files, size_t size, int x, int y) {
 	Handover *over = g_new0(Handover, 1);
 	GPtrArray *list = g_ptr_array_new();
 	for (const char *file = files; file < files + size; file += strlen(file) + 1) g_ptr_array_add(list, g_strdup(file));
@@ -188,6 +194,7 @@ void taskto_hand_over(const char *tree, const char *files, size_t size, int x, i
 		over->files = (char **)g_ptr_array_free(list, FALSE);
 	} else g_ptr_array_free(list, TRUE);
 	over->tree = g_strdup(tree);
+	over->pasted = pasted;
 	over->x = x;
 	over->y = y;
 	g_idle_add(hand_over, over);

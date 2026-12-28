@@ -9,6 +9,7 @@ export const overview = (change: Partial<Overview> = {}): Overview => ({
   log: ['connected'],
   pending: '',
   offer: 0,
+  folders: 0,
   whose: '',
   account: '',
   failure: '',

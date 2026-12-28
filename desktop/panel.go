@@ -43,10 +43,11 @@ type Panel struct {
 
 	saving sync.Mutex
 
-	mu      sync.Mutex
-	pending *pairLink
-	offers  int
-	whose   offerAccount
+	mu           sync.Mutex
+	pending      *pairLink
+	offers       int
+	foldersAsked int
+	whose        offerAccount
 
 	stopAsking context.CancelFunc
 
@@ -67,6 +68,7 @@ type Overview struct {
 	Log     []string    `json:"log"`
 	Pending string      `json:"pending"`
 	Offer   int         `json:"offer"`
+	Folders int         `json:"folders"`
 
 	offerAccount
 
@@ -119,7 +121,7 @@ func (p *Panel) Overview() Overview {
 	if p.unsaved != "" && status.Server == "" {
 		view.Server = p.unsaved
 	}
-	view.Problem = p.problem(state)
+	view.Problem, view.Folders = p.problem(state), p.foldersAsked
 	if p.pending != nil {
 		view.Pending, view.Offer, view.offerAccount = p.pending.Server, p.offers, p.whose
 	}
@@ -216,6 +218,12 @@ func (p *Panel) SetPaused(paused bool) error {
 	}
 	_, err := p.run("", word)
 	return err
+}
+
+func (p *Panel) askForFolders() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.foldersAsked++
 }
 
 func (p *Panel) offered() bool {

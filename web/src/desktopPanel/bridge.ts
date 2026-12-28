@@ -68,6 +68,7 @@ export interface Overview {
   log: string[]
   pending: string
   offer: number
+  folders: number
   whose: (typeof WHOSE)[number] | ''
   account: string
   failure: string
@@ -272,6 +273,7 @@ const overview = (value: unknown): Overview => {
     log: list(view.log, text),
     pending: text(view.pending),
     offer: count(view.offer),
+    folders: count(view.folders),
     whose: view.whose === '' ? '' : oneOf(view.whose, WHOSE),
     account: text(view.account),
     failure: text(view.failure),

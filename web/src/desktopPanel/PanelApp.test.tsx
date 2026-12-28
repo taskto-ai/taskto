@@ -106,6 +106,22 @@ test('a computer that was paired but has no phrase to show keeps saying so', asy
   expect(screen.getByRole('alert').textContent).toContain('its phrase can’t be shown')
 })
 
+test('each press on the way to the folders shows them, with the focus there', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let folders = 0
+  show({ overview: async () => overview({ folders }) })
+  const status = await screen.findByRole('tab', { name: 'Status' })
+  expect(status.getAttribute('aria-selected')).toBe('true')
+  for (folders = 1; folders <= 2; folders++) {
+    await act(() => vi.advanceTimersByTimeAsync(1600))
+    expect(screen.getByRole('tab', { name: 'Access' }).getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement?.textContent).toBe('Shared folders')
+    fireEvent.click(status)
+    await act(() => vi.advanceTimersByTimeAsync(1600))
+    expect(status.getAttribute('aria-selected')).toBe('true')
+  }
+})
+
 test('with no tray, Quit is explained, and the app alone asks about running work', async () => {
   const quit = vi.fn(async () => {})
   show({ hasTray: async () => false, quit })

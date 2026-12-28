@@ -57,6 +57,38 @@ for (const viewport of [
   )
 }
 
+for (const viewport of [
+  { width: 1280, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  scenario(
+    `a file dropped on the empty space below the list in My files is uploaded at ${viewport.width}px`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.goto('/w/1/files')
+      const drop = async (name) => {
+        const target = await page.evaluateHandle(() => {
+          const box = document.querySelector('.files-page').getBoundingClientRect()
+          return document.elementFromPoint(box.x + box.width / 2, box.bottom - 60)
+        })
+        const transfer = await page.evaluateHandle((file) => {
+          const data = new DataTransfer()
+          data.items.add(new File(['dropped'], file))
+          return data
+        }, name)
+        await target.dispatchEvent('dragover', { dataTransfer: transfer })
+        await target.dispatchEvent('drop', { dataTransfer: transfer })
+        await page.getByRole('link', { name }).waitFor()
+      }
+      await page.getByText('No files here yet').waitFor()
+      await drop('first.txt')
+      await drop('second.txt')
+    },
+    { viewport, touch: viewport.width < 500 },
+  )
+}
+
 scenario('deep provider folders stay browsable and browser Back restores the previous folder', async (s) => {
   const { page, context } = s
   await setUp(s)

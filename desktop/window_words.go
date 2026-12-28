@@ -10,6 +10,7 @@ type windowWord string
 const (
 	wordThisComputer windowWord = "this_computer"
 	wordSignIn       windowWord = "sign_in"
+	wordFolders      windowWord = "folders"
 )
 
 const longestLine = len(wordPair) + longestLink
@@ -55,7 +56,7 @@ type frameControl struct {
 	signInLabel string
 	signIn      func()
 
-	pair func(pairLink)
+	pass func(line string)
 
 	loaded func()
 }

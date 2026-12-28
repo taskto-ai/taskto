@@ -1,5 +1,6 @@
 import { type FormEvent, useId, useLayoutEffect, useState } from 'react'
 import { api, type Doc, type Space, ws } from '../api'
+import { useComputers } from '../browser/computers'
 import { cleanName, documentUrl } from '../conversations/attachmentFiles'
 import { SaveDeskFolder } from '../desk/DeskItems'
 import { useFormat, useT } from '../i18n'
@@ -17,7 +18,8 @@ import { Move } from '../knowledge/Move'
 import { NewDoc } from '../knowledge/NewDoc'
 import { useLoad } from '../load'
 import { documentItem, parseDocumentItem, routePath, useNavigate } from '../router'
-import { Button } from '../ui/Button'
+import { FOLDERS_LINK, opensFolders } from '../settings/desktopApp'
+import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
@@ -76,6 +78,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
   const t = useT()
   const f = useFormat()
   const navigate = useNavigate()
+  const sharesFolders = useComputers() && opensFolders()
   const space = useMySpace(workspace)
   const base = space.data ? `${ws(workspace)}/spaces/${space.data.id}` : null
   const docs = useDocs(base, 'personal')
@@ -204,6 +207,11 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
             <Button icon="folder" onClick={() => setDialog({ kind: 'folder' })}>
               {t('files.mine.newFolder')}
             </Button>
+            {sharesFolders && (
+              <ButtonLink plain href={FOLDERS_LINK}>
+                {t('files.mine.shareFolder')}
+              </ButtonLink>
+            )}
           </div>
         )}
       </div>
