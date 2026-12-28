@@ -124,11 +124,14 @@ func TestOnlyAFewJobsRunAtOnce(t *testing.T) {
 	if _, err := e.Stop(started[0]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Start(request(t, "sleep 60", time.Hour)); err != nil {
+	last := request(t, "sleep 60", time.Hour)
+	if _, err := e.Start(last); err != nil {
 		t.Fatalf("a job after one stopped: %v", err)
 	}
-	for _, id := range started[1:] {
-		_, _ = e.Stop(id)
+	for _, id := range append(started[1:], last.ID) {
+		if info, err := e.Stop(id); err != nil || info.Status != Stopped {
+			t.Fatalf("stop: %+v, %v", info, err)
+		}
 	}
 }
 
