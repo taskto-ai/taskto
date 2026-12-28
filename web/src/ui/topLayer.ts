@@ -15,6 +15,32 @@ function visible(el: HTMLElement): boolean {
   return getComputedStyle(el).display !== 'none'
 }
 
+interface OpenLayer {
+  panel: RefObject<HTMLElement | null>
+  close: () => void
+}
+
+const openLayers: OpenLayer[] = []
+
+function closeTopmost(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  for (const layer of openLayers.toReversed()) {
+    const seen = layer.panel.current !== null && visible(layer.panel.current)
+    if (seen) e.preventDefault()
+    layer.close()
+    if (seen) return
+  }
+}
+
+function onEscape(layer: OpenLayer): () => void {
+  if (openLayers.length === 0) document.addEventListener('keydown', closeTopmost, true)
+  openLayers.push(layer)
+  return () => {
+    openLayers.splice(openLayers.indexOf(layer), 1)
+    if (openLayers.length === 0) document.removeEventListener('keydown', closeTopmost, true)
+  }
+}
+
 export function useTopLayer({
   open,
   anchor,
@@ -34,13 +60,7 @@ export function useTopLayer({
 
   useEffect(() => {
     if (!open) return
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      if (panel.current && visible(panel.current)) e.preventDefault()
-      close()
-    }
-    document.addEventListener('keydown', key, true)
-    return () => document.removeEventListener('keydown', key, true)
+    return onEscape({ panel, close })
   }, [open, panel, close])
 
   useEffect(() => {

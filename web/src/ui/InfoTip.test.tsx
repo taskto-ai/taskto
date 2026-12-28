@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { InfoTip } from './InfoTip'
 import { modalClosed, modalOpened } from './layers'
-import { CLOSE_DELAY_MS, OPEN_DELAY_MS } from './Tooltip'
+import { CLOSE_DELAY_MS, OPEN_DELAY_MS, Tooltip } from './Tooltip'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -141,6 +141,27 @@ test('Escape closes it, takes the key, and gives the focus in the panel back to 
   const next = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
   button().dispatchEvent(next)
   expect(next.defaultPrevented).toBe(false)
+})
+
+test('Escape closes the tooltip opened over it first, and itself on the next press', () => {
+  render(
+    <>
+      <InfoTip label="About backups">
+        <p>Runs every night.</p>
+      </InfoTip>
+      <Tooltip content="Needs a restart">
+        <button type="button">Mark</button>
+      </Tooltip>
+    </>,
+  )
+  const tooltips = () => document.querySelectorAll('[role="tooltip"][data-open]').length
+  press(button())
+  hover(screen.getByRole('button', { name: 'Mark' }))
+  expect([isOpen(), tooltips()]).toEqual([true, 1])
+  fireEvent.keyDown(button(), { key: 'Escape' })
+  expect([isOpen(), tooltips()]).toEqual([true, 0])
+  fireEvent.keyDown(button(), { key: 'Escape' })
+  expect(isOpen()).toBe(false)
 })
 
 test('a press outside closes it, one inside does not', () => {
