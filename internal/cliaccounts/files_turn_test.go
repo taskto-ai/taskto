@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -403,7 +404,7 @@ func TestARefusalATurnCouldNotSayIsSaidByTheNextOneOnce(t *testing.T) {
 				}
 				return filesOf(events)
 			}
-			if got := said("next"); len(got) != 1 || !slices.Equal(got[0].Changes, refusedPenguin) {
+			if got := said("next"); len(got) != 1 || !reflect.DeepEqual(got[0].Changes, refusedPenguin) {
 				t.Fatalf("the next turn = %+v", got)
 			}
 			if got := said("last"); len(got) != 0 {

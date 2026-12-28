@@ -199,7 +199,10 @@ export type CliFilesChange = {
   code?: string
   commit?: string
   version?: string
+  secret_findings?: SecretFinding[]
 }
+
+export type SecretFinding = { kind: string; line: number }
 
 export type CliFilesSkip = { space?: number; path: string; reason: string }
 
@@ -226,6 +229,8 @@ const RENAMED = new Set(['moved', 'copied'])
 export const MAX_FILES_SUMMARIES = 10
 
 export const MAX_FILE_ENTRIES = 200
+
+export const MAX_SECRET_FINDINGS = 5
 
 const safeId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
 
@@ -286,6 +291,14 @@ function savedVersion(
   return { commit: v.commit, version: v.version }
 }
 
+function keptSecretFindings(value: unknown): SecretFinding[] {
+  return objects(value)
+    .flatMap(({ kind, line }) =>
+      typeof kind === 'string' && CODE_PATTERN.test(kind) && safeId(line) ? [{ kind, line }] : [],
+    )
+    .slice(0, MAX_SECRET_FINDINGS)
+}
+
 function keptFilesChange(v: Record<string, unknown>): CliFilesChange | undefined {
   const path = pathOf(v.path)
   if (!path || typeof v.outcome !== 'string' || !FILE_OUTCOMES.has(v.outcome)) return undefined
@@ -295,6 +308,8 @@ function keptFilesChange(v: Record<string, unknown>): CliFilesChange | undefined
   const to = pathOf(v.to)
   if (to) out.to = to
   if (typeof v.code === 'string' && CODE_PATTERN.test(v.code)) out.code = v.code
+  const findings = keptSecretFindings(v.secret_findings)
+  if (findings.length > 0 && (WRITTEN.has(v.outcome) || v.outcome === 'refused')) out.secret_findings = findings
   return Object.assign(out, savedVersion(v, path, to))
 }
 

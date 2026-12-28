@@ -122,7 +122,9 @@ func (s *Service) GiveBack(conversation int64, summary cliworker.FilesSummary) {
 }
 
 func (s *Service) keepUntold(conversation int64, summary cliworker.FilesSummary) {
-	summary.Changes = slices.DeleteFunc(slices.Clone(summary.Changes), func(c cliworker.FilesChange) bool { return c.Outcome != string(knowledge.OutcomeRefused) })
+	summary.Changes = slices.DeleteFunc(slices.Clone(summary.Changes), func(c cliworker.FilesChange) bool {
+		return c.Outcome != string(knowledge.OutcomeRefused) && len(c.SecretFindings) == 0
+	})
 	if summary.Empty() {
 		return
 	}

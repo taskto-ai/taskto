@@ -3260,7 +3260,8 @@ reply of a document write that found something carries `secret_findings`, a list
 `{"kind", "line"}` and nothing else: the file is saved, and the web app tells the person. With
 `block`, the write is `422 upload_secret_found` (`params`: `path`, `kind`, `line` of the first
 finding) and nothing is written. The same applies to the copy route, to the agent's document
-writes and to a CLI working folder's save (which reports the refusal's code for that path).
+writes and to a CLI working folder's save, which reports them per file in
+[the turn's summary](#files-saved-by-a-cli-turn).
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/copy`
 
@@ -12062,6 +12063,11 @@ summaries (one for each pass of the turn, so a switch of account can add more). 
   They are absent from a turn kept before they existed, from an older component's summary and for a
   path the sidecar had to cut (over 1024 bytes, more than the knowledge base takes). A version is made from the file's content alone, so it
   could confirm a guess of what a short file holds.
+  A file in which the [upload scan](secret-scanning.md) found something has `secret_findings`, a list of
+  `{"kind", "line"}` and never the matched text: up to five on `warn` for a file that was written, and
+  the first one on `block` for a file refused with `upload_secret_found`. The sidecar and the web app
+  check each one again and drop a malformed one, keeping the file; a kind the web app doesn't know is
+  shown as "a secret". It is absent when nothing was found, and from a turn kept before it existed.
 - `skipped`: files the worker did not collect (`reason` as in
   [cli-workers.md](cli-workers.md#the-working-folders-ops)); `left_out`: files not copied into the
   folder over a limit.
@@ -12071,7 +12077,7 @@ a viewer or a participant reads (entries, snapshot and live stream,
 [Sharing a conversation](#sharing-a-conversation)), and a copy or a public page of a conversation has
 text only. The owner's export has it.
 
-It holds ids, paths, versions and codes only, never text meant to be shown as it is: the web app translates the
+It holds ids, paths, versions, line numbers and codes only, never text meant to be shown as it is: the web app translates the
 codes. A turn with nothing to say sends no event. The `files` event is saved with the conversation like
 the other events.
 

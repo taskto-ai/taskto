@@ -280,7 +280,8 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
       )
         params.reason = t(reasonKey as Key)
       const kindKey = `errors.upload_secret_kind.${String(params.kind)}`
-      if (e.code === 'upload_secret_found' && has(kindKey)) params.kind = t(kindKey as Key)
+      if (e.code === 'upload_secret_found')
+        params.kind = t(has(kindKey) ? (kindKey as Key) : 'errors.upload_secret_kind.unknown')
       return t(key as Key, params)
     }
     if (e.code) return t('errors.unknown_code', { code: e.code })
