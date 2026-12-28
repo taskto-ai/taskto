@@ -157,7 +157,7 @@ test.each([false, true])(
     }
     fireEvent.click(send())
     await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/20'))
-    expect(writes(calls)[1].body).toEqual(choose ? { agent_id: 9 } : {})
+    expect(writes(calls)[1].body).toEqual({ ...(choose && { agent_id: 9 }), cli_permissions: 'ask' })
     expect(readDraftAgent(launch)).toBe(7)
   },
 )
