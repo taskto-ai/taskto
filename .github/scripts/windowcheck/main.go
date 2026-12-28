@@ -76,7 +76,7 @@ const place = framed ? document.body.appendChild(document.createElement("iframe"
 const link = place.body.appendChild(place.createElement(kind === "script" ? "div" : "a"))
 link.style = "position:fixed;inset:0"
 if (kind === "script") link.onclick = () => { location.href = address }
-else link.href = kind === "redirect" ? "/sent-on" : address
+else link.href = { redirect: "/sent-on", folders: "taskto://folders" }[kind] ?? address
 if (kind === "frame_top") link.target = "_top"
 if (asked !== kind) {
   const focused = document.body.appendChild(document.createElement("a"))
@@ -87,7 +87,7 @@ if (asked !== kind) {
 link.addEventListener("click", () => fetch("/pressed", { method: "POST", keepalive: true }))
 fetch("/ran", { method: "POST" })</script>`
 
-var presses = []string{"link", "frame", "frame_top", "redirect", "script", "redirect_focused", "script_focused"}
+var presses = []string{"link", "folders", "frame", "frame_top", "redirect", "script", "redirect_focused", "script_focused"}
 
 func servesPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/sent-on" {
@@ -106,6 +106,7 @@ func main() {
 	refused := flag.Bool("refused", false, "the window must not open")
 	during := flag.String("during", "", "a program to run while the window is open")
 	press := flag.String("press", "", "what the program of -during presses in the page, one of "+strings.Join(presses, ", ")+": the window passes a pairing link to the app only for a link of the page itself")
+	files := flag.String("files", "", "what the program of -during does with a file, one of "+filesKindNames()+": the page gets it only when it is dropped or pasted from another program. The program gets the kind and the file's path")
 	serve := flag.Bool("serve", false, "only serve the page, and print its address")
 	stays := flag.Duration("stays", 8*time.Second, "how long the program must stay up")
 	flag.Parse()
@@ -115,6 +116,8 @@ func main() {
 		err = servePage()
 	case *version != "":
 		err = checkVersion(*app, *version)
+	case *files != "":
+		err = checkFiles(*app, *files, *during)
 	case *panel:
 		err = checkPanel(*app, *during, *stays)
 	default:
@@ -216,11 +219,11 @@ func checkPanel(app, during string, stays time.Duration) error {
 	}
 }
 
-func runDuring(during string) error {
+func runDuring(during string, args ...string) error {
 	if during == "" {
 		return nil
 	}
-	cmd := exec.Command(during)
+	cmd := exec.Command(during, args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%s: %w", during, err)
@@ -329,6 +332,9 @@ func checkWindow(app string, refused bool, press, during string, stays time.Dura
 		}
 		if press == "link" {
 			want = "pair taskto://pair?" + url.Values{"server": {"http://" + listener.Addr().String()}, "code": {code}}.Encode() + "\n"
+		}
+		if press == "folders" {
+			want = "folders\n"
 		}
 		if said := p.spoken.String(); said != want {
 			return fmt.Errorf("the window told the app %q, want %q", said, want)

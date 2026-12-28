@@ -122,6 +122,7 @@ static int taskto_host(const char *server, const char *title, const char *data, 
 	g_signal_connect(view, "create", G_CALLBACK(taskto_create), NULL);
 	g_signal_connect(view, "permission-request", G_CALLBACK(taskto_permission), NULL);
 	taskto_take_drops(view, drops);
+	taskto_take_pastes(view);
 	taskto_ready_to_pair(view);
 	taskto_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_window_set_title(GTK_WINDOW(taskto_window), title);

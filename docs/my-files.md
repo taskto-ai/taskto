@@ -67,6 +67,10 @@ Elsewhere in Files & Docs a drop goes to the open document’s folder, or to the
 space when no document is open. My files uses the open folder. The Chat uploads group
 itself has no upload destination, so a drop there uses the top of My files.
 
+In a desktop app recent enough to know the link, on a server that lets people connect computers,
+My files also has **Share a folder from this computer**, which opens the app's own window at its shared folders
+([the desktop app](desktop-app.md#a-pressed-link-for-the-app)).
+
 Browsers that provide directory entries or relative paths preserve the folder structure.
 Each drop can contain up to 1,000 entries including folders. A larger drop stops before
 any files are sent. The destination path counts toward the limits of 16 levels, 1,024

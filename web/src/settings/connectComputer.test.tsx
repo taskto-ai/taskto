@@ -57,6 +57,7 @@ test('only the app’s own mark in the User-Agent counts as the desktop app', ()
   for (const [agent, app] of [
     ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 taskto-desktop/1.4.0', true],
     ['taskto-desktop/dev', true],
+    ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 taskto-desktop/1.4.0 taskto-folders/1', true],
     ['Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0', false],
     ['Mozilla/5.0 not-taskto-desktop/1.0', false],
     ['Mozilla/5.0 taskto-desktop', false],

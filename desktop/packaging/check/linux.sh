@@ -8,6 +8,7 @@ set -euo pipefail
 version=${1:?the version}
 dir=$(cd "${2:?the directory with the packages}" && pwd)
 check=$(readlink -f "${3:?the windowcheck program}")
+here=$(cd "$(dirname "$0")" && pwd)
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "check/linux.sh: only for a CI runner" >&2; exit 1; }
 
 deb=$(echo "$dir"/*.deb)
@@ -81,7 +82,7 @@ IN
 chmod 755 "$work/in-sandbox"
 session "$check" -app taskto-desktop -during "$work/in-sandbox"
 
-step "a press on the page's pairing link reaches the app, and one in a frame, on a redirect or taken by a script doesn't"
+step "a press on the page's own link for the app reaches the app, and one in a frame, on a redirect or taken by a script doesn't"
 cat >"$work/press" <<'IN'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -91,7 +92,10 @@ eval "$(xdotool getwindowgeometry --shell "$window")"
 xdotool mousemove $((X + WIDTH / 2)) $((Y + HEIGHT / 2)) sleep 0.5 click 1
 IN
 chmod 755 "$work/press"
-for press in link frame frame_top redirect script redirect_focused script_focused; do session "$check" -app taskto-desktop -stays 3s -press "$press" -during "$work/press"; done
+for press in link folders frame frame_top redirect script redirect_focused script_focused; do session "$check" -app taskto-desktop -stays 3s -press "$press" -during "$work/press"; done
+
+step "the page gets a file that is dropped or pasted from another program, once, and none it made up"
+for given in drop paste paste_fast page_drag page_copy link_paste; do session "$check" -app taskto-desktop -files "$given" -during "$here/files.sh"; done
 
 step "what the node starts gets no user namespace, whoever starts the node"
 sudo cp -p "$lib/taskto" "$work/node"

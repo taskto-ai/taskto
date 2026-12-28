@@ -65,7 +65,7 @@ IN
 chmod 755 "$mount.point"
 "$check" -app "$programs/taskto-desktop" -during "$mount.point"
 
-step "a press on the page's pairing link reaches the app, and one in a frame, on a redirect or taken by a script doesn't"
+step "a press on the page's own link for the app reaches the app, and one in a frame, on a redirect or taken by a script doesn't"
 cat >"$mount.press" <<'IN'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -80,7 +80,7 @@ for (const kind of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLef
 }'
 IN
 chmod 755 "$mount.press"
-for press in link frame frame_top redirect script; do "$check" -app "$programs/taskto-desktop" -stays 3s -press "$press" -during "$mount.press"; done
+for press in link folders frame frame_top redirect script; do "$check" -app "$programs/taskto-desktop" -stays 3s -press "$press" -during "$mount.press"; done
 
 step "a taskto:// link starts the app, reaches it, and it stays up"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"

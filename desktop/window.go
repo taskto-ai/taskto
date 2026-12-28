@@ -151,7 +151,7 @@ func runWindow(address, data string, orders io.Reader) error {
 		closeWindow()
 	})
 	go offerWhenAnswered(context.Background(), signInCheckEvery, func(ctx context.Context) (bool, bool) { return offersBrowserSignIn(ctx, server) }, offerSignIn)
-	return hostWindow(policy, dir, frameControl{systemWords().say("this_computer"), sayTo(app, wordThisComputer), systemWords().say("sign_in"), sayTo(app, wordSignIn), sayPair(app), computer.show})
+	return hostWindow(policy, dir, frameControl{systemWords().say("this_computer"), sayTo(app, wordThisComputer), systemWords().say("sign_in"), sayTo(app, wordSignIn), sayPressed(app), computer.show})
 }
 
 func followOrders(orders io.Reader, show func(), open, computer func(string), end func()) {

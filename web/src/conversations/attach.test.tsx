@@ -212,6 +212,15 @@ test('a dropped folder attaches the files in it and says what it leaves out', as
   expect(screen.getByText(/work\/\.a.*work\/\.c.*2 more could not be attached\./)).toBeTruthy()
 })
 
+test('a pasted folder attaches the files in it, as a dropped one does', async () => {
+  const { calls } = setup()
+  await ready()
+  const { dataTransfer } = dropped(folderEntry('work', fileEntry('a.pdf'), folderEntry('sub', fileEntry('b.pdf'))))
+  expect(fireEvent.paste(box(), { clipboardData: dataTransfer })).toBe(false)
+  await screen.findByText('b.pdf')
+  await waitFor(() => expect(puts(calls).map((c) => c.path.split('/').at(-1))).toEqual(['a.pdf', 'b.pdf']))
+})
+
 test('a dropped folder with more files than a message takes attaches the first ones and says so', async () => {
   const { calls } = setup()
   await ready()

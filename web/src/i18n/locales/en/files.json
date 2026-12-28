@@ -18,6 +18,7 @@
       "upload": "Upload",
       "newDocument": "New document",
       "newFolder": "New folder",
+      "shareFolder": "Share a folder from this computer",
       "createFolder": "Create",
       "folderName": "Folder name",
       "folderHint": "A folder is kept once a file is in it.",

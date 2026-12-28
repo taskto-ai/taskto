@@ -38,15 +38,20 @@ type droppedList struct {
 }
 
 //export tasktoDropped
-func tasktoDropped(given **C.char, count, x, y C.int) {
+func tasktoDropped(given **C.char, count, x, y C.int) { go giveToPage(0, pathsOf(given, count), x, y) }
+
+//export tasktoPasted
+func tasktoPasted(given **C.char, count C.int) { go giveToPage(1, pathsOf(given, count), 0, 0) }
+
+func pathsOf(given **C.char, count C.int) []string {
 	paths := make([]string, 0, count)
 	for _, path := range unsafe.Slice(given, count) {
 		paths = append(paths, C.GoString(path))
 	}
-	go giveToPage(paths, x, y)
+	return paths
 }
 
-func giveToPage(paths []string, x, y C.int) {
+func giveToPage(pasted C.int, paths []string, x, y C.int) {
 	tree, files := listDropped(paths)
 	said, err := json.Marshal(tree)
 	if err != nil {
@@ -59,7 +64,7 @@ func giveToPage(paths []string, x, y C.int) {
 	treeText, fileText := C.CString(string(said)), C.CString(names)
 	defer C.free(unsafe.Pointer(treeText))
 	defer C.free(unsafe.Pointer(fileText))
-	C.taskto_hand_over(treeText, fileText, C.size_t(len(names)), x, y)
+	C.taskto_hand_over(pasted, treeText, fileText, C.size_t(len(names)), x, y)
 }
 
 func listDropped(paths []string) (tree []*droppedEntry, files []string) {

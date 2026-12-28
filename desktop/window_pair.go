@@ -11,6 +11,7 @@ import (
 const (
 	wordPair    = "pair "
 	longestLink = 1024
+	foldersLink = "taskto://folders"
 )
 
 func (l pairLink) address() string {
@@ -26,20 +27,29 @@ func readPairWord(line, server string) (pairLink, bool) {
 	return link, err == nil && link.Server == server && link.address() == address
 }
 
-func sayPair(app io.Writer) func(pairLink) {
-	return func(link pairLink) {
+func sayPressed(app io.Writer) func(line string) {
+	return func(line string) {
 		letComeForward(os.Getppid())
-		_, _ = io.WriteString(app, wordPair+link.address()+"\n")
+		_, _ = io.WriteString(app, line+"\n")
 	}
 }
 
-func (p windowPolicy) pairs(address, page string) (pairLink, bool) {
+func (p windowPolicy) passesOn(address, page string) (line string, allowed bool) {
+	if !sameOrigin(p.server, page) {
+		return "", false
+	}
+	if address == foldersLink {
+		return string(wordFolders), true
+	}
 	link, err := parsePairLink(address)
-	return link, err == nil && link.Server == p.server && sameOrigin(p.server, page)
+	if err != nil || link.Server != p.server {
+		return "", false
+	}
+	return wordPair + link.address(), true
 }
 
 func (p windowPolicy) pressedScript(address, page string) string {
-	if _, allowed := p.pairs(address, page); !allowed {
+	if _, allowed := p.passesOn(address, page); !allowed {
 		return ""
 	}
 	text, err := json.Marshal(address)
@@ -49,10 +59,10 @@ func (p windowPolicy) pressedScript(address, page string) string {
 	return "[...document.querySelectorAll('a:hover, a:focus')].some((link) => link.href === " + string(text) + ")"
 }
 
-func (p windowPolicy) pressed(address, page string, say func(pairLink)) {
-	if link, allowed := p.pairs(address, page); allowed {
-		say(link)
+func (p windowPolicy) pressed(address, page string, say func(line string)) {
+	if line, allowed := p.passesOn(address, page); allowed {
+		say(line)
 	}
 }
 
-func windowMark() string { return "taskto-desktop/" + version }
+func windowMark() string { return "taskto-desktop/" + version + " taskto-folders/1" }

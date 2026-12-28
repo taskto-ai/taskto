@@ -8,3 +8,8 @@ func (d *desktop) askedToPair(link pairLink) {
 	d.tray.refresh()
 	d.showPanel()
 }
+
+func (d *desktop) showFolders() {
+	d.panel.askForFolders()
+	d.showPanel()
+}

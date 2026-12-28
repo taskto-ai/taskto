@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { ComputersContext } from '../browser/computers'
 import { ConversationView } from '../conversations/ConversationView'
 import { KnowledgePage } from '../knowledge/KnowledgePage'
 import { type Place, PlaceContext } from '../router'
@@ -32,7 +34,11 @@ const listed = [
   doc('attachments/2026-12-07/screen.webp'),
 ]
 
-function setUp(routes: Parameters<typeof fakeFetch>[0] = {}, docs = listed) {
+function setUp(
+  routes: Parameters<typeof fakeFetch>[0] = {},
+  docs = listed,
+  within: (files: ReactNode) => ReactNode = (files) => files,
+) {
   const calls = fakeFetch({
     [`GET ${ws}/spaces`]: { body: spaces },
     [`GET ${ws}/spaces/2/integrations`]: { body: { integrations: [] } },
@@ -41,7 +47,7 @@ function setUp(routes: Parameters<typeof fakeFetch>[0] = {}, docs = listed) {
     [`GET ${mine}/agent-private`]: { body: { paths: [] } },
     ...routes,
   })
-  render(<FilesPage workspace={1} item="mine" />)
+  render(within(<FilesPage workspace={1} item="mine" />))
   return calls
 }
 
@@ -477,6 +483,20 @@ test('a drop on a My files folder lands below that personal folder exactly once'
     dataTransfer: { types: ['Files'], files: [file] },
   })
   await waitFor(() => expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([path]))
+})
+
+test.each([
+  ['the app that knows the link', 'WebKit taskto-desktop/1.4.0 taskto-folders/1', true, true],
+  ['an app from before the link', 'WebKit taskto-desktop/1.4.0', true, false],
+  ['a browser', 'WebKit', true, false],
+  ['a browser with a mark of its own', 'WebKit taskto-folders/1', true, false],
+  ['a server with no paired computers', 'WebKit taskto-desktop/1.4.0 taskto-folders/1', false, false],
+])('the way to share a folder from this computer: %s', async (_, agent, computers, offered) => {
+  vi.stubGlobal('navigator', { ...navigator, userAgent: agent, language: 'en', languages: ['en'] })
+  setUp({}, listed, (files) => <ComputersContext value={computers}>{files}</ComputersContext>)
+  await screen.findByText('notes.md')
+  const link = screen.queryByRole('link', { name: 'Share a folder from this computer' })
+  expect(link?.getAttribute('href') ?? null).toBe(offered ? 'taskto://folders' : null)
 })
 
 test('a conversation started about a file attaches it with the listed version, so the agent can read it', async () => {

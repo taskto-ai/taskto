@@ -7,7 +7,7 @@
     gap: var(--space-3);
   }
 
-  .files-page:has(.wb-canvas) > .ui-page-inner {
+  .files-page:has(.wb-canvas, .files-mine) > .ui-page-inner {
     min-block-size: 100%;
   }
 
@@ -111,6 +111,8 @@
 
   .files-mine {
     display: grid;
+    flex: 1;
+    align-content: start;
     gap: var(--space-3);
     min-inline-size: 0;
     border-radius: var(--radius-lg);

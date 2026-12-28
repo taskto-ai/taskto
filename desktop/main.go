@@ -114,7 +114,7 @@ func run(program, data string, open bool, args []string) error {
 	}
 	d := &desktop{gate: &panelGate{}, tray: newTray(systemWords()), trial: onTrial}
 	d.client = newLocalClient(program, d.clientChanged)
-	d.taskto = &tasktoWindow{program: self, output: os.Stderr, words: windowWords{wordThisComputer: d.showPanel, wordSignIn: d.signInWithBrowser}, pair: d.askedToPair, gone: d.tasktoGone}
+	d.taskto = &tasktoWindow{program: self, output: os.Stderr, words: windowWords{wordThisComputer: d.showPanel, wordSignIn: d.signInWithBrowser, wordFolders: d.showFolders}, pair: d.askedToPair, gone: d.tasktoGone}
 	d.signIn = browserSignIn{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, openWindow: d.taskto.openAt, limit: signInLimit}
 	d.endings(d.askTo)
 	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, hide: d.hidePanel, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks), pairingOff: pairingIsOff, askFolder: d.chooseFolder}

@@ -154,12 +154,12 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
   system's webview in a plain window (WebKitGTK, WKWebView, WebView2). There is nothing local to
   reach, whatever the page does. It takes four orders from the app: *show*, *end*, *open* with a path of its own server
   ([below](#signing-in)), and *computer* with [which paired computer this is](#which-computer-the-page-is-on).
-  On Linux the window also runs a script of its own in the page when files are dragged over it
+  On Linux the window also runs a script of its own in the page when files are dragged over it or pasted
   ([below](#files-and-folders-from-this-computer)); the page gets no way to call back. On every system it asks the page one
-  yes-or-no question, on Linux and macOS in a script world apart from the page's own, when a [pairing link](#a-pressed-pairing-link) is pressed.
+  yes-or-no question, on Linux and macOS in a script world apart from the page's own, when a [link for the app](#a-pressed-link-for-the-app) is pressed.
 - **What it may tell the app is a closed list of words**, one on a line of its standard output, compared whole
-  ([below](#the-windows-words)). A native control in the window's frame says them, never the page. The one that carries a value
-  is said for a pairing link the person pressed.
+  ([below](#the-windows-words)). A native control in the window's frame says them, or the window itself for one of two
+  links that the person pressed, never the page.
 - **One server for its whole life**, given when it starts. Another server is another process.
 - It shows that origin only: pages, frames, redirects and new windows elsewhere are refused, and a link
   the person clicks opens in the system browser. If the rule can't be set, the window doesn't open, and
@@ -189,10 +189,11 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 |---|---|---|
 | `sign_in` | a button beside it, once the server says it has the [sign-in hand-off](#signing-in) | opens the sign-in in the system browser |
 | `this_computer` | the button in the window's frame: in the header bar on Linux, in the title bar and the app's menu on macOS, in the menu bar on Windows | shows This computer |
-| `pair <link>` | a press on a `taskto://pair` link of the window's own server, in its own page ([below](#a-pressed-pairing-link)) | shows This computer, which asks whether to connect |
+| `pair <link>` | a press on a `taskto://pair` link of the window's own server, in its own page ([below](#a-pressed-link-for-the-app)) | shows This computer, which asks whether to connect |
+| `folders` | a press on the link `taskto://folders` in its own server's page, checked in the same way | shows This computer at its shared folders, and changes nothing |
 
 - **The page can't say one.** It has no message handler and no script reaches the frame. An address never becomes a word by being opened: `taskto://` is refused like any other
-  address elsewhere, and only a person's press on a pairing link is passed on. The page's own processes don't get the channel either: before the webview starts, the window's process keeps
+  address elsewhere, and only a person's press on a link of the closed list (`passesOn` in `desktop/window_pair.go`) is passed on. The page's own processes don't get the channel either: before the webview starts, the window's process keeps
   the pipe to itself, closed to what it starts, and points its standard output at the log.
 - **The app takes nothing else.** A line that isn't exactly a word of the list, with a space, an argument or too many bytes, is dropped.
   The link after `pair` is read again by the app as strictly as one from outside (`parsePairLink`), must name the server of that
@@ -202,16 +203,17 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 - **To add an order** in the other direction: a line that `tasktoWindow` writes and `followOrders` in `desktop/window.go` knows. The window checks
   an address in it against its own server again.
 
-#### A pressed pairing link
+#### A pressed link for the app
 
 *Built.* The window passes a link on only when all of this holds, and refuses the address like any other in every case:
 
-1. The link is a well-formed `taskto://pair` link that names the window's own server, and the page shown is that server's.
+1. The link is a well-formed `taskto://pair` link that names the window's own server, or is exactly `taskto://folders`, which carries
+   no value; and the page shown is that server's.
 2. The system's webview says that a person started it, by a link and not by a redirect. On macOS, where the webview tells no
    press from a script's `click()`, it is a mouse button or a Return key pressed in the last second.
 3. The window's own script, in a world the page can't change, finds that very link under the pointer or with the keyboard's focus in the **top** page. So a frame's
    link isn't passed on, and neither is one that a script follows while the person presses something else. A page that first moves the focus to a
-   pairing link of its own is stopped by the second check on Linux, and isn't told apart on macOS and Windows. It gains nothing there: it could have drawn that link under the pointer.
+   link of its own for the app is stopped by the second check on Linux, and isn't told apart on macOS and Windows. It gains nothing there: it could have drawn that link under the pointer.
 
 | System | The person's press | The script's world |
 |---|---|---|
@@ -227,12 +229,14 @@ a page can wait for what that script changes and follow its own link in that mom
 | Linux, macOS | WebKit passes the gesture on to what the script causes: the page's observers, their promises, and timers of up to a second | [the computer's number](#which-computer-the-page-is-on) is set in the task of a `MessageChannel` message, which has no gesture. The yes-or-no question changes nothing a page can see |
 | Windows | `ExecuteScript` makes the whole page count as just used for some seconds, so a question after one press could also have kept that alive | both scripts go through DevTools' `Runtime.evaluate` with `userGesture: false`; `ExecuteScript` isn't used |
 
-The script for [dragged files](#files-and-folders-from-this-computer) on Linux is apart from this: it runs only while the person drags files over the window.
+The script for [dragged and pasted files](#files-and-folders-from-this-computer) on Linux is apart from this: it runs only while the person drags files over the window,
+or once they pressed the keys for Paste in it with files copied in a file manager.
 
 A page of the person's own server can still draw such a link itself and get it pressed. That is why the app then asks, with the
-server and the account, in a window no page can draw in.
+server and the account, in a window no page can draw in. `taskto://folders` only brings This computer forward: choosing and sharing
+a folder stay presses there. From outside the window the app takes `taskto://pair` only.
 
-The link holds the one-time code. It goes through the pipe between the window and the app, then to the client's standard input: never
+The pairing link holds the one-time code. It goes through the pipe between the window and the app, then to the client's standard input: never
 to a command line, a log or a file. The app logs only that a pairing link arrived.
 
 The local panel's process keeps a gate as a second guard: the bundled pages and the toolkit's runtime
@@ -259,10 +263,21 @@ no dropped file at all: it turned that off, in the sandbox and out of it, until 
    the grant that WebKit's own picker makes, one file at a time. No folder is opened to the sandbox, the page's process
    sees none of them on disk, and the grant is used once and ends with the drop. An element that takes no drop gets nothing.
 
-A folder dropped on a conversation attaches the files in it, up to the message's limit ([chat-attachments.md](chat-attachments.md)).
+**Pasting on Linux** is withheld in the same way, so the window does that too (`desktop/paste_linux.c`), with the same list and the same grant:
+
+- Only a press of the keys for Paste in the window starts it, and those can't come from a page. The menu's **Paste** gives the page no file.
+- Only what a file manager copied counts. The window reads the file manager's own kind of clipboard entry (`x-special/gnome-copied-files`,
+  `x-special/mate-copied-files` or `application/x-kde4-urilist`), which no page can write, and never a plain list of addresses: a page can
+  put `file:///…` there itself, or get the person to copy a link to it.
+- Pastes and drops are given to the page one at a time, in order, so the files of one are never taken for another's.
+- If the page doesn't take the files, the paste goes on as an ordinary one, with the text the file manager gives.
+
+A folder dropped on a conversation or pasted into it attaches the files in it, up to the message's limit ([chat-attachments.md](chat-attachments.md)).
 
 **A standing shared folder** needs the pairing. In **This computer**, *Choose a folder…* opens the system's folder dialog; the choice is
 shown, and *Share folder* runs `taskto node folder add` with it. Choosing alone shares nothing, and the server can neither open the dialog nor add a folder.
+**My files** has the way there: **Share a folder from this computer**, a `taskto://folders` link, shown only in a taskto window that
+[says it knows the link](#how-the-page-knows-the-app) and when the server has paired computers on.
 
 ### Pause and running work
 
@@ -533,9 +548,10 @@ install the panel is read-only: neither the app nor the command changes it.
 
 ### How the page knows the app
 
-*Built, on Linux, macOS and Windows.* The taskto window, and no other window of the app, adds `taskto-desktop/<version>` to the end of its webview's own User-Agent, after a space. The page
+*Built, on Linux, macOS and Windows.* The taskto window, and no other window of the app, adds `taskto-desktop/<version> taskto-folders/1` to the end of its webview's own User-Agent, after a space. The second mark
+says that the window passes `taskto://folders` on; an app from before it gets no such link. The page
 takes that as a hint only: it decides which button is shown, and the server never reads it. The mark is a
-promise that the window passes a [pressed pairing link](#a-pressed-pairing-link) on and that the app names the account, since the page
+promise that the window passes a [pressed pairing link](#a-pressed-link-for-the-app) on and that the app names the account, since the page
 then offers that link and tells the person to check both. So a system whose window can't do that must not send it. An app from before the mark gets the code and the commands.
 
 In an ordinary browser the page has no such link: a browser with no program for `taskto://` may replace the page
@@ -553,7 +569,7 @@ runs, in a chat's account and model menus, and where a terminal in a shared fold
    the number beside the server's address in `status.json`.
 2. The app reads that file every 5 seconds and writes `computer <id>` to the window's pipe when it changed. It writes `computer none` when this
    computer isn't paired or is paired with another server than the window's, and `computer` with nothing after it when it can't tell.
-3. The window takes a number or `none` only, and sets the attribute `data-taskto-computer` on the top page's root element, at once and after each load, in a way that [gives the page no gesture](#a-pressed-pairing-link). The
+3. The window takes a number or `none` only, and sets the attribute `data-taskto-computer` on the top page's root element, at once and after each load, in a way that [gives the page no gesture](#a-pressed-link-for-the-app). The
    script asks for the page's own `location.origin` first, so no other origin gets it, and it never runs in a frame. No message handler or
    function is added for the page to call.
 4. The page reads it only in the app, and takes it only when it is one of the computers the server lists for the person who is signed in. So a
@@ -973,14 +989,15 @@ GTK program as the place the files were dragged from, not a real file manager:
 | Names with spaces and accents, a 60 MB file, a folder with a link and `.git` in it | not tried | arrive; the link and `.git` are left out and named |
 | A page that starts a drag of a `file://` address, takes no drop, or asks for files again after one | not tried | gets no file |
 | The dropped folder on disk, seen from the page's process | not tried | not there |
+| A file copied in another program and pasted | nothing happens | arrives (X11 and Wayland) |
 | **Choose a folder…** in the panel: closed, and chosen and shared | – | shares nothing; shared read only (X11) |
 
 On Windows and macOS none of this was tried. From the code, the picker and drops are the webview's own, WebView2 leaves drops from
 outside on unless told otherwise, and the macOS window answers the page's request for files with the system's panel; the panel's
 folder dialog is the toolkit's.
-A real file manager, an older WebKitGTK and the packages were not tried either.
-Pasting a file copied in a file manager still does nothing on Linux: WebKitGTK refuses it as it did drops. In My files the space below
-the list takes no drop, in a browser too.
+A real file manager was not tried either. Since then the drop, the paste and the pages that make one up are run by CI in the installed package on
+Ubuntu 24.04 (X11), again with a small GTK program as the other program. Pasting was tried by hand on Wayland too, in a headless sway with `wl-copy`: a copied
+file arrives. There the page saw no paste of a copied link, before this change either, so that case is checked on X11 only.
 
 **Known gaps:** a paired computer has no way to unpair in the panel, which shows the command instead. On Linux the
 panel takes its language from the system's locale, which must be installed, and doesn't read `LANGUAGE`, as the tray does:
@@ -1066,9 +1083,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A start with a saved server shows taskto and keeps This computer hidden; with none it asks for the address only | `TestTheAppStartsWithTasktoAndKeepsThisComputerHidden`, `TestTheFirstAddressIsSavedThenOpenedAndThePageGoes`; `web/src/desktopPanel/PanelApp.test.tsx`, "with no server…"; on Windows `desktop/packaging/check/windows-open.ps1` |
 | The app takes only the closed words from the window | `TestOnlyTheClosedWordsReachTheApp` |
 | The page and its processes can't say a word | `TestOnlyTheFramesControlCanSpeakToTheApp`; a page that tries, in `.github/scripts/windowcheck`, on each system in CI |
-| Only a press on a link in the server's own top page is passed on | `.github/scripts/windowcheck` with `-press`, which presses for real a link, a link in a frame, one in a frame for the top page, one that redirects and one a script follows: on Linux and macOS in CI, on Linux also with the focus moved to a pairing link. On Windows CI presses the link in the installed app, and that page tries the rest with no press. With no press, on each system: a page that follows its link, under the pointer or focused, the moment the window sets its attribute, in a microtask and up to 1.2 seconds later, before and after a reload. `TestTheAppsScriptGivesThePageNoGesture`, `TestOnlyAYesAnswersThePairingQuestion` (Windows) |
+| Only a press on a link in the server's own top page is passed on | `.github/scripts/windowcheck` with `-press`, which presses for real a pairing link, the link to the folders, a link in a frame, one in a frame for the top page, one that redirects and one a script follows: on Linux and macOS in CI, on Linux also with the focus moved to a pairing link. On Windows CI presses the link in the installed app, and that page tries the rest with no press. With no press, on each system: a page that follows its link, under the pointer or focused, the moment the window sets its attribute, in a microtask and up to 1.2 seconds later, before and after a reload. `TestTheAppsScriptGivesThePageNoGesture`, `TestOnlyAYesAnswersThePairingQuestion` (Windows) |
 | A pairing link reaches the app only if it is exact, short and for the window's own server | `TestOnlyAPairingLinkToTheWindowsOwnServerReachesTheApp`, `TestTheLongestServerNameStillFitsTheWord`, `TestTheWindowAsksOnlyForItsOwnServersPageAndLink`, `TestTheScriptHoldsTheAddressAsTextOnly` |
-| The window's mark is one the page knows | `TestTheWindowsMarkIsOneThePageKnows` |
+| The window's marks are ones the page knows | `TestTheWindowsMarkIsOneThePageKnows`; `web/src/files/myFiles.test.tsx`, "the way to share a folder…" |
+| The way to the folders shows them and does nothing else | `TestThePressedWayToTheFoldersShowsThemEachTime`, `TestTheWindowAsksOnlyForItsOwnServersPageAndLink`, `web/src/desktopPanel/PanelApp.test.tsx`, "each press on the way to the folders…" |
 | The app names this computer only to the window of the server it is paired with | `TestTheAppNamesItsComputerOnlyForTheServerItIsPairedWith`, `TestTheWindowIsToldItsComputerOnceAndAgainWhenItChanges` |
 | The window puts only a computer's number, or none, on its own server's top page | `TestOnlyAComputersNumberReachesThePageAndOnlyItsOwnServers`; `.github/scripts/windowcheck` in the real window, also after a reload and not in a frame, on each system in CI |
 | On Windows a protected install's status file names neither the server nor the computer | `TestWindowsUserStatusNamesTheServerAndTheComputerAndAProtectedOneDoesNot`, `TestWindowsGateReconnectAndStop` |
@@ -1079,7 +1097,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | Only a link whose account was asked about can be accepted, and the rest is said plainly | `TestOnlyAKnownAnswerAboutALinkCanBeAccepted`, `TestAFailedQuestionAboutALinkCanBeAskedAgain`, `web/src/desktopPanel/Whose.test.tsx` |
 | A window that went by itself is noticed, one the app closed is not | `TestTheAppHearsOfAWindowThatWentByItselfOnly` |
 | On Windows **Open taskto.ai** shows a painted window, a second press brings it to the front, and the node has no console | `desktop/packaging/check/windows-open.ps1`, on the installed package; `TestAChildHasNoConsoleAndItsWindowIsNotHidden` (Windows) |
-| A drop on Linux gives the page only what was dropped | `TestADropListsOnlyWhatWasDropped`, `TestADroppedFolderNeverLeadsOutOfItself`, `TestADropThatIsTooLargeStopsJustPastTheLimit`, `TestADroppedFileThatCannotBeReadIsNamedAndNotGiven`; that a page can't make a drop up is checked by hand |
+| A drop on Linux gives the page only what was dropped | `TestADropListsOnlyWhatWasDropped`, `TestADroppedFolderNeverLeadsOutOfItself`, `TestADropThatIsTooLargeStopsJustPastTheLimit`, `TestADroppedFileThatCannotBeReadIsNamedAndNotGiven`; CI drops a file on the installed app's window |
+| A page can't make up a drop or a paste, and a grant is used once | `.github/scripts/windowcheck` with `-files`, on Linux in CI: a page that drags or copies a `file://` address of its own, one pasted from a copied link, and a page that makes the events itself and asks for files again after a real one, and five pastes in quick succession, which each arrive |
 | Choosing a folder shares nothing by itself | `TestTheFolderPickerSharesNothingByItself`, `web/src/desktopPanel/PanelApp.test.tsx`, "folders: empty…" |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
 | The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |

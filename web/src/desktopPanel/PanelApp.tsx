@@ -377,6 +377,13 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
     setTab(next)
     setVisited((seen) => new Set([...seen, next]))
   }
+  const foldersAsked = view?.folders ?? 0
+  const [foldersShown, setFoldersShown] = useState(0)
+  if (foldersAsked > foldersShown) {
+    setFoldersShown(foldersAsked)
+    setSkipped(true)
+    choose('access')
+  }
   const readOnly = service !== 'none' && service !== 'user'
   const state = view && stateOf(view, service)
   const settling = view !== null && (view.pending !== '' || !view.paired || service === 'user')
@@ -494,7 +501,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
               {visited.has('access') && (
                 <>
                   <LocalAgents key={now.server} bridge={bridge} />
-                  <Folders bridge={bridge} readOnly={readOnly} />
+                  <Folders bridge={bridge} readOnly={readOnly} asked={foldersShown} />
                   <SignIns bridge={bridge} />
                   <Terminal bridge={bridge} readOnly={readOnly} />
                   <Settings bridge={bridge} view={now} readOnly={readOnly} refresh={refresh} />

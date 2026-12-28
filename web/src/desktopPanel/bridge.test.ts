@@ -15,6 +15,7 @@ const view = {
   log: ['a'],
   pending: '',
   offer: 2,
+  folders: 2,
   whose: 'valid',
   account: 'ana@taskto.example.com',
   failure: '',

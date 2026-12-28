@@ -14,5 +14,5 @@ func tasktoPressedScript(address, page *C.char) *C.char {
 
 //export tasktoPair
 func tasktoPair(address, page *C.char) {
-	shown.pressed(C.GoString(address), C.GoString(page), frame.pair)
+	shown.pressed(C.GoString(address), C.GoString(page), frame.pass)
 }

@@ -62,29 +62,32 @@ func TestTheLongestServerNameStillFitsTheWord(t *testing.T) {
 func TestTheWindowAsksOnlyForItsOwnServersPageAndLink(t *testing.T) {
 	policy, page := windowPolicy{ownServer}, ownServer+"/w/1/settings/computers"
 	given := "taskto://pair?server=https%3A%2F%2Fa.example&code=" + testCode
+	pairs := wordPair + ownLink.address() + "\n"
 	for name, c := range map[string]struct {
 		address, page string
-		want          bool
+		want          string
 	}{
-		"its own page and server": {given, page, true},
-		"another server's link":   {strings.Replace(given, "a.example", "b.example", 1), page, false},
-		"another origin's page":   {given, "https://b.example/", false},
-		"another port's page":     {given, "https://a.example:8443/", false},
-		"a blank page":            {given, "about:blank", false},
-		"a page made by a script": {given, "blob:" + ownServer + "/1", false},
-		"no page":                 {given, "", false},
-		"a sign-in link":          {"taskto://signin?code=x", page, false},
-		"a web address":           {"https://b.example/", page, false},
-		"an extra field":          {given + "&x=1", page, false},
+		"its own page and server": {given, page, pairs},
+		"the way to the folders":  {foldersLink, page, "folders\n"},
+		"another server's link":   {strings.Replace(given, "a.example", "b.example", 1), page, ""},
+		"another origin's page":   {given, "https://b.example/", ""},
+		"another port's page":     {given, "https://a.example:8443/", ""},
+		"a blank page":            {given, "about:blank", ""},
+		"a page made by a script": {given, "blob:" + ownServer + "/1", ""},
+		"no page":                 {given, "", ""},
+		"a sign-in link":          {"taskto://signin?code=x", page, ""},
+		"a web address":           {"https://b.example/", page, ""},
+		"an extra field":          {given + "&x=1", page, ""},
+		"folders, another origin": {foldersLink, "https://b.example/", ""},
+		"folders, a blank page":   {foldersLink, "about:blank", ""},
+		"folders with a path":     {foldersLink + "/home", page, ""},
+		"folders with a value":    {foldersLink + "?add=/home", page, ""},
 	} {
 		var said bytes.Buffer
-		policy.pressed(c.address, c.page, sayPair(&said))
+		policy.pressed(c.address, c.page, sayPressed(&said))
 		script := policy.pressedScript(c.address, c.page)
-		if (script != "") != c.want || (said.Len() > 0) != c.want {
+		if (script != "") != (c.want != "") || said.String() != c.want {
 			t.Errorf("%s: %q %q", name, script, said.String())
-		}
-		if c.want && said.String() != wordPair+ownLink.address()+"\n" {
-			t.Errorf("%s: %q", name, said.String())
 		}
 	}
 }
@@ -97,7 +100,7 @@ func TestTheScriptHoldsTheAddressAsTextOnly(t *testing.T) {
 }
 
 func TestTheWindowsMarkIsOneThePageKnows(t *testing.T) {
-	if mark := windowMark(); mark != "taskto-desktop/"+version || strings.ContainsAny(mark, " \n") {
+	if mark := windowMark(); mark != "taskto-desktop/"+version+" taskto-folders/1" {
 		t.Fatalf("%q", mark)
 	}
 }

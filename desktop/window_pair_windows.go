@@ -55,7 +55,7 @@ func (v *comView) orPair(policy windowPolicy, keep func(*comArgs)) func(*comArgs
 	next := ""
 	answered := &comHandler{methods: &comHandlerMethods, handle: func(said *comArgs) {
 		if said != nil && answeredYes(windows.UTF16PtrToString((*uint16)(unsafe.Pointer(said)))) {
-			policy.pressed(next, v.page(), hosted.frame.pair)
+			policy.pressed(next, v.page(), hosted.frame.pass)
 		}
 		next = ""
 	}}

@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -11,7 +11,7 @@ import type { Bridge, Folder, SignIn } from './bridge'
 import { usePanelT } from './i18n'
 import { ActionError, Loaded, Section, useAct, useReply } from './parts'
 
-export function Folders({ bridge, readOnly }: { bridge: Bridge; readOnly: boolean }) {
+export function Folders({ bridge, readOnly, asked }: { bridge: Bridge; readOnly: boolean; asked: number }) {
   const t = usePanelT()
   const folders = useReply(bridge.folders)
   const act = useAct()
@@ -20,6 +20,9 @@ export function Folders({ bridge, readOnly }: { bridge: Bridge; readOnly: boolea
   const [path, setPath] = useState('')
   const [write, setWrite] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (asked > 0) title.current?.focus()
+  }, [asked])
   const add = async (e: FormEvent) => {
     e.preventDefault()
     const added = await act.run(() => bridge.addFolder(path, write))
