@@ -6,6 +6,8 @@ type FilesChange struct {
 	Outcome string `json:"outcome"`
 	To      string `json:"to,omitempty"`
 	Code    string `json:"code,omitempty"`
+	Commit  string `json:"commit,omitempty"`
+	Version string `json:"version,omitempty"`
 }
 
 type FilesSkip struct {

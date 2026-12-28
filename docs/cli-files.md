@@ -312,8 +312,10 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
 - The summary (`cliworker.FilesSummary`) has what was changed, added, moved, deleted, copied beside,
   kept, restored or refused (with its code), what the worker skipped, what was left out over a limit,
   and, when there is no folder, why (`shared`, `disabled`, `computer`, `failed` or `collect_failed`), or that
-  an earlier folder was removed unsaved (`unsaved`). It
-  holds ids, paths and codes only, never text for people.
+  an earlier folder was removed unsaved (`unsaved`). A file that was written has the commit and version
+  `Store.Apply` gave it, so the chat can name the bytes of that turn after later edits
+  ([api.md](api.md#files-saved-by-a-cli-turn)). It
+  holds ids, paths, versions and codes only, never text for people.
 
 - **In a turn** (`internal/cliaccounts/files.go`): `start` calls `Prepare` for a turn on the server's
   worker and adds its note to the prompt (`The person's files are in files/ in your working directory…`, with

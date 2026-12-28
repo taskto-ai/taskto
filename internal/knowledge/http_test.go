@@ -765,4 +765,30 @@ func TestHTTPRemoveOldVersions(t *testing.T) {
 	expectCode(t, w.owner.do(http.MethodDelete, spacePath(w.team, "/history/never.md"), nil), http.StatusNotFound, "doc_not_found", nil)
 }
 
+func TestHTTPRawReadsTheVersionASaveMadeOrSaysItIsGone(t *testing.T) {
+	w := newWorld(t, Options{})
+	sp := w.team
+	sp.Access = access.Write
+	res := apply(t, w.e.store, sp, putOp("a.md", "", "saved"), Op{Kind: OpPut, Path: "clip.mp4", Content: strings.NewReader("frames")})
+	doc, clip := wantOutcome(t, res, "a.md", OutcomeSaved), wantOutcome(t, res, "clip.mp4", OutcomeSaved)
+	pinned := func(name, version string) string {
+		return spacePath(sp, "/docs/"+name+"?raw=true&at="+res.Commit+"&version="+version)
+	}
+	later := must[Result](t)(w.e.store.Put(ctx, sp, "a.md", []byte("newer"), doc.Version, alice, ""))
+	for name, f := range map[string]struct{ version, want string }{"a.md": {doc.Version, "saved"}, "clip.mp4": {clip.Version, "frames"}} {
+		rec := w.bob.do(http.MethodGet, pinned(name, f.version), nil)
+		expect(t, rec, http.StatusOK)
+		if rec.Body.String() != f.want {
+			t.Fatalf("%s = %q, want %q", name, rec.Body, f.want)
+		}
+	}
+	expectCode(t, w.bob.do(http.MethodGet, pinned("a.md", later.Doc.Version), nil), http.StatusConflict, "doc_changed", map[string]any{"path": "a.md"})
+	expectCode(t, w.mallory.do(http.MethodGet, pinned("a.md", doc.Version), nil), http.StatusNotFound, "space_not_found", nil)
+
+	must[Result](t)(w.e.store.PutFile(ctx, sp, "clip.mp4", strings.NewReader("newer frames"), clip.Version, alice, ""))
+	expectCode(t, w.bob.do(http.MethodGet, pinned("clip.mp4", clip.Version), nil), http.StatusGone, "doc_not_kept", nil)
+	must[Removed](t)(w.e.store.RemoveOldVersions(ctx, sp, "a.md", later.Doc.Version, alice))
+	expectCode(t, w.bob.do(http.MethodGet, pinned("a.md", doc.Version), nil), http.StatusNotFound, "doc_not_found", nil)
+}
+
 func h0(h []Commit) string { return h[len(h)-1].Version }

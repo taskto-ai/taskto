@@ -11781,7 +11781,8 @@ them, so the answer never says whether it exists). The agent's tools still act f
 and the owner's export holds only the owner's own conversations. What a CLI turn showed the owner
 alone never reaches a viewer: the transcript of a `cli_turn` (its permission questions and the
 owner's answers, and the notices of an account switch with the accounts' labels) is left out of the
-viewer's `…/entries`, of the snapshot and of every change the stream carries; the turn's answer and
+viewer's `…/entries`, of the snapshot and of every change the stream carries, and so are the
+`commit` and `version` of [the files it saved](#files-saved-by-a-cli-turn); the turn's answer and
 the apps it saved stay. The text a model provider gave for a failed reply is kept as the provider said it, and the
 server decides who reads it and how, on every read: the `errorMessage` of an assistant message,
 and in the live document (`docs["pi.live"]`) a run failure's fields, the `error` of a generation's
@@ -12023,7 +12024,7 @@ the sidecar keeps it as `details.files` of the turn's tool result, a list of at 
 summaries (one for each pass of the turn, so a switch of account can add more). Each is:
 
 ```json
-{"unavailable": "shared", "changes": [{"space": 4, "path": "Plans/q3.md", "outcome": "saved"}],
+{"unavailable": "shared", "changes": [{"space": 4, "path": "Plans/q3.md", "outcome": "saved", "commit": "…", "version": "…"}],
  "skipped": [{"path": "Plans/big.bin", "reason": "too_large"}], "left_out": [{"space": 4, "path": "Plans/old.zip", "reason": "over_total"}], "more": 0}
 ```
 
@@ -12037,11 +12038,31 @@ summaries (one for each pass of the turn, so a switch of account can add more). 
   saved beside it, `to` being its name), `kept`, `restored` or `refused`, with a `code` for `refused`:
   `space_read_only`, `outside_space`, `agent_private`, `save_failed`, `not_saved` (given up, and the folder
   removed) or one of the knowledge base's own.
+  A file that was written (`saved`, `moved`, `copied`, `restored`) also has the `commit` of the save
+  and the file's `version`, always both or neither. They name exactly the bytes the turn saved, at
+  `to` when there is one and at `path` otherwise:
+  `GET …/spaces/{space}/docs/{path}?raw=true&at=<commit>&version=<version>`
+  (`savedVersionUrl` in `web/src/conversations/cliFiles.ts`), however often the file changes later.
+  That read is the reader's own, with their access to the space. It never answers with other bytes:
+  - `410 doc_not_kept`: the bytes are no longer kept. An unversioned file keeps only its current
+    bytes, so this is the answer once it was replaced or deleted and no other file of the space
+    holds the same bytes.
+  - `404`: the commit is no longer in the space's history. That is so after the file's old versions
+    were removed, and also for every file of a commit that
+    [a history rewrite](#taking-a-files-old-versions-out-of-history) gave a new ID, even when that
+    file's own bytes are still there. The same address without `at` then serves the current file
+    if it is still that version, `409 doc_changed` if not, and `404` if no file has that path now.
+
+  They are absent from a turn kept before they existed, from an older component's summary and for a
+  path the sidecar had to cut (over 1024 bytes, more than the knowledge base takes). A version is made from the file's content alone, so it
+  could confirm a guess of what a short file holds: both fields are left out of what anyone but the
+  conversation's owner reads (entries and live stream), and a copy or a public page of a conversation
+  has text only. The owner's export has them.
 - `skipped`: files the worker did not collect (`reason` as in
   [cli-workers.md](cli-workers.md#the-working-folders-ops)); `left_out`: files not copied into the
   folder over a limit.
 
-It holds ids, paths and codes only, never text meant to be shown as it is: the web app translates the
+It holds ids, paths, versions and codes only, never text meant to be shown as it is: the web app translates the
 codes. A turn with nothing to say sends no event. The `files` event is saved with the conversation like
 the other events.
 
