@@ -719,7 +719,7 @@ func TestAnUpgradeThatNeverAnswersEndsAtItsDeadline(t *testing.T) {
 	endpoint.upgradeTimeout = 300 * time.Millisecond
 	start := time.Now()
 	type outcome struct {
-		conn net.Conn
+		conn *tunnelConn
 		err  error
 	}
 	done := make(chan outcome, 1)
