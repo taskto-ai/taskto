@@ -36,3 +36,8 @@ func withNodeTerminals(opts nodes.NodeOptions, state *nodes.NodeState) nodes.Nod
 	}
 	return opts
 }
+
+func withNodeModels(opts nodes.NodeOptions, state *nodes.NodeState) nodes.NodeOptions {
+	opts.Models = nodes.NewNodeModelsFactory(state)
+	return opts
+}

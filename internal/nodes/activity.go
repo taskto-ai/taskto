@@ -93,9 +93,13 @@ func (b *activityBoard) mount(account cliowner.Account, hold nodeactivity.Holdin
 			writeNodeNotFound(w, r)
 			return
 		}
+		asked := r.Header.Values(activityHeader)
 		now := b.report(hold)
+		if !slices.Contains(asked, activityWithModel) {
+			now.Running = slices.DeleteFunc(now.Running, func(i nodeactivity.Item) bool { return i.Kind == nodeactivity.Model })
+		}
 		reply := activityReply{Paused: &now.Paused, Running: &now.Running, App: &b.app, Version: NodeVersion}
-		if r.Header.Get(activityHeader) == activityWithRefusal {
+		if slices.Contains(asked, activityWithRefusal) {
 			refuses := hold.AccountUnsafe()
 			reply.Refuses = &refuses
 		}

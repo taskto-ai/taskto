@@ -228,7 +228,7 @@ what the service runs now, as kinds, names and times only. It changes nothing an
 
 `taskto node service remove` is how a computer moves to the [desktop app](desktop-app.md#pairing). It
 stops and removes the service and what belongs to it, and keeps the credential, `node.json`, the shared
-folders, the CLIs' sign-ins, the browser profile and the working folders. It needs no terminal, since the
+folders, the [model address](paired-computers.md#a-model-on-the-computer) and its key, the CLIs' sign-ins, the browser profile and the working folders. It needs no terminal, since the
 app runs it. In order:
 
 1. It refuses root and a protected install, and a service file or Run value that isn't exactly the one
@@ -237,7 +237,7 @@ app runs it. In order:
    ending is waited for, for five seconds. There is no flag that cuts work off. The person waits or stops
    it in taskto, and `taskto node pause` keeps new work from starting. On Linux and macOS a
    background job doesn't count: it has its own supervisor, outlives the node, and the next node takes
-   it up. On Windows it counts, because its supervisor runs from the program copy.
+   it up. A [model's reply](local-models.md#the-computers-side-as-built) isn't seen, and is cut off. On Windows a job counts, because its supervisor runs from the program copy.
 3. It stops the service and waits up to 30 seconds for the node to leave `serve.lock`, which it then
    holds until it is done. On Windows it takes `keeper.lock` and `serve.lock` as uninstall does.
 4. It removes a waiting update request and the program copy: the app carries its own. Only the names the
@@ -873,6 +873,7 @@ from a file, and exits with an error when a check fails. In user mode it checks:
 | keep-awake | `systemd-inhibit` usable | `caffeinate` present | available |
 | update | signed manifest reachable; `behind` or `current` | the same | the same |
 | terminal | whether [terminals](terminal.md) are on; `failed` when `node.json` can't be read | the same | `ok` when on, `not-checked` when off, `failed` when `node.json` can't be read |
+| model | whether a [model address](paired-computers.md#a-model-on-the-computer) is set, without asking the program; `failed` when `node.json` or `model-key` can't be read | the same | `ok` when set, `not-checked` when not, `failed` when a file can't be read |
 | server | `/healthz` through the egress rules | the same | the same |
 
 A computer with neither the program nor the service file (on Windows the startup entry) has no service

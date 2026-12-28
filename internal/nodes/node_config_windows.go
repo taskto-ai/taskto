@@ -69,6 +69,10 @@ func saveStateFile(state *NodeState, name string, data []byte) error {
 	return winsec.WaitShared(func() error { return state.policy().Replace(state.Path, name, data) })
 }
 
+func removeStateFile(state *NodeState, name string) error {
+	return winsec.WaitShared(func() error { return state.policy().Remove(state.Path, name) })
+}
+
 func loadNodeSettingsLocked(state *NodeState) (NodeSettings, error) { return readNodeConfig(state) }
 
 func LoadNodeSettings(state *NodeState) (NodeSettings, error) {

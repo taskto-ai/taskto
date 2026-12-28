@@ -61,6 +61,8 @@ func runNodeGate(args []string) error {
 		return runNodeCLIs(args[1:], os.Stdout, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState), nodes.NodeSignIns)
 	case "terminal":
 		return runNodeTerminal(args[1:], nodeTerminalOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
+	case "model":
+		return nodeModelCommand(admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState)).run(args[1:])
 	case "pause", "resume":
 		return runNodePause(args, nodePauseOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
 	case "update":

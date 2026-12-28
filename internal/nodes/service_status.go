@@ -52,6 +52,7 @@ var workWords = []struct {
 	{nodeactivity.SignIn, "sign-in", "sign-ins"},
 	{nodeactivity.Terminal, "terminal", "terminals"},
 	{nodeactivity.Browser, "agent browser", "agent browsers"},
+	{nodeactivity.Model, "model reply", "model replies"},
 }
 
 func describeWork(running []nodeactivity.Item) string {

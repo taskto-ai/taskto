@@ -156,6 +156,7 @@
         "sign_in": "Entrada em uma conta",
         "terminal": "Terminal",
         "browser": "Navegador do agente",
+        "model": "Modelo respondendo",
         "other": "Outro trabalho"
       },
       "name": {
@@ -163,6 +164,8 @@
         "codex": "Codex",
         "grok": "Grok Build",
         "opencode": "OpenCode",
+        "ollama": "Ollama",
+        "lmstudio": "LM Studio",
         "personal": "Perfil pessoal",
         "testing": "Perfil de testes",
         "sign_in": "Entrando"
@@ -349,6 +352,7 @@
         "git": "O Git para Windows foi encontrado",
         "update": "Esta é a versão mais nova",
         "terminal": "A opção de terminal pode ser lida",
+        "model": "O endereço do modelo pode ser lido",
         "server": "O servidor responde",
         "windows": "Este sistema é compatível",
         "uac": "O Controle de Conta de Usuário está ativado",
@@ -375,6 +379,7 @@
         "credential": "Execute taskto node unpair em um terminal e pareie este computador de novo.",
         "tunnel": "Verifique a rede deste computador. Se estiver tudo certo, execute taskto node unpair em um terminal e pareie de novo.",
         "terminal": "Conserte o arquivo node.json à mão. Até lá, nenhum terminal abre.",
+        "model": "Execute taskto node model set em um terminal de novo ou conserte o arquivo node.json à mão. Até lá, nenhum modelo responde.",
         "server": "Verifique o endereço e a rede deste computador.",
         "windows": "Use o Windows 10 22H2, o Windows 11 ou o Windows Server 2022.",
         "uac": "Ative o Controle de Conta de Usuário.",

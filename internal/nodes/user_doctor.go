@@ -43,6 +43,7 @@ type userDoctorHost struct {
 	acl      func() error
 	update   func() error
 	terminal func() (bool, error)
+	model    func() (string, error)
 }
 
 type userDoctorCheck struct {
@@ -329,6 +330,12 @@ func (h userDoctorHost) checks(server string) []userDoctorCheck {
 			}
 			return nil
 		}},
+		{id: "model", what: h.modelText(), fix: "repair node.json and model-key by hand, or run taskto node model set again; until then no model answers", run: func() error {
+			if _, err := h.modelAddress(); err != nil {
+				return errDoctorFailed
+			}
+			return nil
+		}},
 		{id: "server", what: "the server answers through the egress rules", fix: "check the address and this computer's network", hint: "pass --server <url> to check", run: func() error {
 			if server == "" {
 				return errDoctorNotChecked
@@ -353,6 +360,23 @@ func (h userDoctorHost) terminalText() string {
 		return "terminals are on: you can open a shell here from taskto, and taskto node terminal off ends it"
 	}
 	return "terminals are off: nobody can open a shell here from taskto"
+}
+
+func (h userDoctorHost) modelAddress() (string, error) {
+	if h.model == nil {
+		return "", nil
+	}
+	return h.model()
+}
+
+func (h userDoctorHost) modelText() string {
+	switch address, err := h.modelAddress(); {
+	case err != nil:
+		return "the model's address can be read"
+	case address != "":
+		return "a model address is set: taskto can use " + address + ", and taskto node model off ends that"
+	}
+	return "no model address is set: taskto uses no model of this computer"
 }
 
 var errUserDoctorTunnel = errors.New("the tunnel is not connected")
@@ -431,6 +455,18 @@ func productionUserDoctorHost(out io.Writer) (userDoctorHost, error) {
 		terminal: func() (bool, error) {
 			settings, _, err := readConfigAt(nodeStatePath(home))
 			return settings.Terminals, err
+		},
+		model: func() (string, error) {
+			root, err := os.OpenRoot(nodeStatePath(home))
+			if err != nil {
+				return "", err
+			}
+			defer func() { _ = root.Close() }()
+			declared, on, err := NodeModel(root)
+			if err != nil || !on {
+				return "", err
+			}
+			return string(declared.Program) + " at " + declared.Address.String(), nil
 		},
 		clis: func() int { return len(findNodeCLIs(dirs)) },
 		chrome: func() error {

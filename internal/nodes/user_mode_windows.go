@@ -254,7 +254,7 @@ func unpairUserOn(host userHost, out func(string)) error {
 			return err
 		}
 	}
-	host.forgetTerminals()
+	host.forgetPairedSwitches()
 	out(unpairedMessage)
 	return nil
 }

@@ -18,6 +18,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/ownport"
 )
 
 const (
@@ -64,7 +65,7 @@ type ToolRelay struct {
 }
 
 func NewToolRelay() (*ToolRelay, error) {
-	listener, err := new(net.ListenConfig).Listen(context.Background(), "tcp4", "127.0.0.1:0")
+	listener, err := ownport.Listen(context.Background())
 	if err != nil {
 		return nil, err
 	}

@@ -19,9 +19,10 @@ const (
 	SignIn   Kind = "sign_in"
 	Terminal Kind = "terminal"
 	Browser  Kind = "browser"
+	Model    Kind = "model"
 )
 
-var kinds = []Kind{Turn, Job, SignIn, Terminal, Browser}
+var kinds = []Kind{Turn, Job, SignIn, Terminal, Browser, Model}
 
 const (
 	MaxItems = 32

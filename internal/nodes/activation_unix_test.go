@@ -70,6 +70,7 @@ func (a *activation) capture(next NodeCLIFactory) NodeCLIFactory {
 type activationOptions struct {
 	user      bool
 	terminals bool
+	models    bool
 	grace     time.Duration
 	blocked   *atomic.Bool
 	browsers  NodeBrowserFactory
@@ -128,6 +129,10 @@ func newActivationWith(t *testing.T, scenario clitest.Scenario, o activationOpti
 		if o.terminals {
 			a.terminalHome = realTempDir(t)
 			opts.Terminals = testTerminals(t, a.host.state, a.terminalHome)
+		}
+		if o.models {
+			opts.Models = NewNodeModelsFactory(a.host.state)
+			opts.Hold = WorkSwitch(a.host.state)
 		}
 		a.startUser(opts)
 	} else {

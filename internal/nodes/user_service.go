@@ -478,9 +478,9 @@ func uninstallUserOn(h userServiceHost, forget bool) error {
 			}
 			return err
 		}},
-		{"switch terminals off", func() error {
-			if err := clearNodeTerminals(state.Root); err != nil {
-				_, err = fmt.Fprintln(h.out, "Terminals could not be switched off; the next pairing switches them off:", err)
+		{"switch terminals and the model off", func() error {
+			if err := clearPairedSwitches(state.Root); err != nil {
+				_, err = fmt.Fprintln(h.out, "Terminals and the model could not be switched off; the next pairing switches them off:", err)
 				return err
 			}
 			return nil

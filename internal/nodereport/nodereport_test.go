@@ -32,6 +32,7 @@ func TestEveryReplyHoldsOnlyTheFieldsOfItsList(t *testing.T) {
 		{Folders{}, "folders"},
 		{Folder{}, "id mode label path"},
 		{Terminal{}, "on shell"},
+		{Model{}, "on program address key"},
 		{Settings{}, "settings"},
 		{Setting{}, "key value"},
 		{SignIns{}, "clis"},
@@ -68,6 +69,8 @@ func TestWhatIsWrittenIsReadBack(t *testing.T) {
 	same(t, Folders{[]Folder{}}, `{"folders":[]}`)
 	same(t, Folders{[]Folder{{"f1", ReadWrite, "A\tB", "/home/x/<a>"}}}, `{"folders":[{"id":"f1","mode":"read-write","label":"A\tB","path":"/home/x/\u003ca\u003e"}]}`)
 	same(t, Terminal{true, "pwsh"}, `{"on":true,"shell":"pwsh"}`)
+	same(t, Model{}, `{"on":false,"program":"","address":"","key":false}`)
+	same(t, Model{true, "lmstudio", "127.0.0.1:1234", true}, `{"on":true,"program":"lmstudio","address":"127.0.0.1:1234","key":true}`)
 	same(t, Settings{[]Setting{{"updates", ""}}}, `{"settings":[{"key":"updates","value":""}]}`)
 	same(t, SignIns{[]SignIn{{"claude", true, SignedIn}}}, `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`)
 }
@@ -104,6 +107,8 @@ func TestAnythingElseIsRefused(t *testing.T) {
 	refused[Folders](t, `{"folders":null}`, `{}`, `[]`, `{"folders":[{"id":"","mode":"read-only","label":"","path":"/a"}]}`,
 		`{"folders":[{"id":"a","mode":"write","label":"","path":"/a"}]}`, `{"folders":[{"id":"a","mode":"read-only","path":"/a"}]}`)
 	refused[Terminal](t, "on", `{"on":"true","shell":""}`, `{"on":true}`, `{"on":false,"shell":"cmd"}`, `{"on":true,"shell":"cmd /k"}`)
+	refused[Model](t, "on", `{"on":false}`, `{"on":true,"program":"","address":"127.0.0.1:1","key":false}`, `{"on":true,"program":"ollama","address":"","key":false}`,
+		`{"on":false,"program":"ollama","address":"","key":false}`, `{"on":true,"program":"ollama","address":"127.0.0.1:1","key":"secret"}`, `{"on":true,"program":"a b","address":"127.0.0.1:1","key":false}`)
 	refused[Settings](t, `{"settings":[]}`, `{"settings":[{"key":"updates"}]}`, `{"settings":[{"key":"updates","value":true}]}`, `{"settings":[{"key":"UP DATES","value":""}]}`)
 	refused[SignIns](t, `{"clis":[]}`, `{"clis":[{"cli":"claude","installed":true,"state":"signed in"}]}`,
 		`{"clis":[{"cli":"claude","installed":true,"state":"signed_in","account":"x"}]}`, `{"clis":[{"cli":"claude","installed":null,"state":"unknown"}]}`)

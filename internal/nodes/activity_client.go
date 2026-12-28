@@ -24,6 +24,7 @@ const (
 
 	activityHeader      = "X-Taskto-Activity"
 	activityWithRefusal = "refuses"
+	activityWithModel   = "model"
 )
 
 var (

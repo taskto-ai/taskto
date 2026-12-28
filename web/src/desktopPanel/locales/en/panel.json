@@ -153,6 +153,7 @@
         "sign_in": "Sign-in",
         "terminal": "Terminal",
         "browser": "Agent browser",
+        "model": "Model answering",
         "other": "Other work"
       },
       "name": {
@@ -160,6 +161,8 @@
         "codex": "Codex",
         "grok": "Grok Build",
         "opencode": "OpenCode",
+        "ollama": "Ollama",
+        "lmstudio": "LM Studio",
         "personal": "Personal profile",
         "testing": "Testing profile",
         "sign_in": "Signing in"
@@ -345,6 +348,7 @@
         "git": "Git for Windows is found",
         "update": "This is the newest version",
         "terminal": "The terminal switch can be read",
+        "model": "The model address can be read",
         "server": "The server answers",
         "windows": "This system is supported",
         "uac": "User Account Control is on",
@@ -371,6 +375,7 @@
         "credential": "Run taskto node unpair in a terminal, then pair this computer again.",
         "tunnel": "Check this computer’s network. If that is fine, run taskto node unpair in a terminal, then pair it again.",
         "terminal": "Repair the file node.json by hand. Until then no terminal opens.",
+        "model": "Run taskto node model set in a terminal again, or repair the file node.json by hand. Until then no model answers.",
         "server": "Check the address and this computer’s network.",
         "windows": "Use Windows 10 22H2, Windows 11 or Windows Server 2022.",
         "uac": "Turn User Account Control on.",

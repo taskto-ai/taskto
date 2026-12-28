@@ -30,6 +30,7 @@ var windowsChecks = map[string]windowsCheckText{
 	"credential":     {"the credential is a private file of yours", "not paired", "run taskto node unpair, then pair again"},
 	"tunnel":         {"the last tunnel state is connected", "the node has not written a state", "check this computer's network, or run taskto node unpair and pair again"},
 	"terminal":       {"terminals are on: you can open a shell here from taskto", "terminals are off: nobody can open a shell here from taskto", "repair node.json by hand; until then no terminal opens"},
+	"model":          {"a model address is set: taskto can use the model program there", "no model address is set: taskto uses no model of this computer", "repair node.json and model-key by hand, or run taskto node model set again; until then no model answers"},
 	"chrome":         {"Chrome is found and trusted", "none was found", ""},
 	"desktop":        {"a screen for the browser is available", "none is available: the browser answers that it has no display", ""},
 	"git":            {"Git for Windows is found and trusted", "none was found", ""},
