@@ -11887,11 +11887,18 @@ step from before, or one with no time, is withheld.
   (`list_spaces`, `list_skills`, `read_skill`, `search_conversations`, `list_app_effects` and those
   for existing child conversations) are always withheld. Tools that take no space, such as
   `app_guide`, stay, unless they carry a link that is private.
-- **A link** counts as naming its space. An argument or a result, of any tool and at any depth, that
-  holds a link to a document of a space that isn't shared, or to the owner's files, withholds the
-  call or the result that carries it. The links are found as in
-  [what a reply cites](#sharing-a-conversation): relative, with the server's address, and
-  percent-encoded in part or whole.
+- **A link** counts as naming its space. Every string of an argument, a result, a key or an item of a
+  CLI turn, of any tool and at any depth, is searched for addresses of taskto: the web routes
+  (`/w/<number>/…`) and the API's (`/api/workspaces/…`, `/api/me/…` and `/api/organization/…`), relative
+  or with any host. What carries one shows only if each is of a known form and names this workspace
+  and a space that is shared now. An unknown form, another workspace, a number that can't be read, a
+  conversation, a routine, a file of the owner's and a path that goes up (`/../`) are withheld. An
+  address that names no space (Home, a settings page, the list of apps) stays. The search reads a
+  copy with percent-encoding, HTML entities and JSON's `\u` escapes undone, invisible characters left
+  out, and line breaks and spaces both kept and left out; a text still encoded after five steps is
+  withheld. `internal/conversations/testdata/step_links.json` lists the forms, and tests of the server
+  and the web app fail for a new kind of route or an API route that names its space elsewhere. What a
+  reply cites has [its own rule](#sharing-a-conversation), which this doesn't change.
 - **Which keys are ids** is a rule and not a guess: `space_id` and `destination_space_id` in the tools'
   arguments and results, `space` in the items of a CLI turn. Any other key, such as the `space` that
   is a name beside its `space_id` in an app's `effect_targets`, or a field a person named so, isn't

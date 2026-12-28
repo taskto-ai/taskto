@@ -100,6 +100,11 @@ func TestALinkToAPrivateDocumentWithholdsTheStepThatCarriesIt(t *testing.T) {
 			"the server's address":            "https://taskto.example.com" + private,
 			"the server's address, encoded":   "https://taskto.example.com" + strings.Replace(private, ":", "%3a", 1),
 			"a space of another workspace":    to(foreignSpace, hush),
+			"the download address":            fmt.Sprintf("/api/workspaces/%d/spaces/%d/docs/%s.md?raw=true", r.ws, ownersSpace, hush),
+			"another workspace's document":    fmt.Sprintf("/w/%d/knowledge/%d:%s.md", r.ws+1, teamSpace, hush),
+			"encoded twice":                   url.QueryEscape(url.QueryEscape(private)),
+			"HTML entities":                   strings.NewReplacer("/", "&#x2F;", ":", "&colon;").Replace(private),
+			"a conversation":                  fmt.Sprintf("[%s](/w/%d/conversations/5)", hush, r.ws),
 			"the owner's files":               fmt.Sprintf("/w/%d/files/%s.pdf", r.ws, hush),
 			"a shared link and a private one": to(teamSpace, "plan") + " " + private,
 		}

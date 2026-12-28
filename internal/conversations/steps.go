@@ -8,7 +8,6 @@ import (
 	"io"
 	"maps"
 	"math"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -290,29 +289,6 @@ func (f *stepFilter) showsAnswer(message map[string]any, rule stepRule) bool {
 			return false
 		}
 		if _, ok := f.onlyShared(said, toolSpaceKeys); !ok {
-			return false
-		}
-	}
-	return true
-}
-
-func (f *stepFilter) linksOnlyShared(text string) bool {
-	texts := []string{text}
-	if strings.Contains(text, "%") {
-		tokens := linkBreak.Split(text, -1)
-		for i, token := range tokens {
-			if decoded, err := url.PathUnescape(token); err == nil {
-				tokens[i] = decoded
-			}
-		}
-		texts = append(texts, strings.Join(tokens, " "))
-	}
-	for _, text := range texts {
-		if flat := urlSpaces.Replace(text); !strings.Contains(flat, "knowledge") && !strings.Contains(flat, "files") {
-			continue
-		}
-		spaces, files := citedPlaces(f.shared.workspace, text)
-		if files || slices.ContainsFunc(spaces, func(id int64) bool { return !f.isShared(id) }) {
 			return false
 		}
 	}

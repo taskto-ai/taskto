@@ -45,32 +45,23 @@ func (c *citationScan) cites(ctx context.Context, user int64, content string) (b
 	if c.s.privateSpace == nil {
 		return false, nil
 	}
-	spaces, files := citedPlaces(c.workspace, content)
-	if files {
-		return true, nil
-	}
-	for _, space := range spaces {
+	for _, m := range routeMatches(content) {
+		if ws, err := strconv.ParseInt(m[1], 10, 64); err != nil || ws != c.workspace {
+			continue
+		}
+		if m[2] == "files" {
+			return true, nil
+		}
+		space, ok := citedSpace(m[3])
+		if !ok {
+			continue
+		}
 		private, err := c.private(ctx, user, space)
 		if err != nil || private {
 			return private, err
 		}
 	}
 	return false, nil
-}
-
-func citedPlaces(workspace int64, content string) (spaces []int64, files bool) {
-	for _, m := range routeMatches(content) {
-		if ws, err := strconv.ParseInt(m[1], 10, 64); err != nil || ws != workspace {
-			continue
-		}
-		if m[2] == "files" {
-			return nil, true
-		}
-		if space, ok := citedSpace(m[3]); ok {
-			spaces = append(spaces, space)
-		}
-	}
-	return spaces, false
 }
 
 func (c *citationScan) private(ctx context.Context, user, space int64) (bool, error) {
