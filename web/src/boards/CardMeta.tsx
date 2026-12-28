@@ -2,13 +2,24 @@ import type { ReactNode } from 'react'
 import type { Card } from '../api'
 import { useT } from '../i18n'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
+import type { Part } from './cardParts'
 import { COLUMN_LABELS, COLUMNS } from './columns'
 import { StatusDot } from './StatusDot'
 
-export function Prop({ label, children }: { label: string; children: ReactNode }) {
+export function Prop({
+  label,
+  part,
+  hideLabel = false,
+  children,
+}: {
+  label: string
+  part?: Part
+  hideLabel?: boolean
+  children: ReactNode
+}) {
   return (
-    <div className="ui-board-prop" data-focus-group>
-      <dt>{label}</dt>
+    <div className="ui-board-prop" data-focus-group={part ?? ''}>
+      <dt className={hideLabel ? 'ui-visually-hidden' : undefined}>{label}</dt>
       <dd>{children}</dd>
     </div>
   )

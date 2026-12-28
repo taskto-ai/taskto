@@ -416,6 +416,42 @@
     margin: 0;
   }
 
+  .ui-board-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-4);
+    min-inline-size: 0;
+    margin: 0;
+  }
+
+  .ui-board-facts > .ui-board-prop {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0;
+  }
+
+  .ui-board-facts > .ui-board-prop:last-child {
+    grid-column: 1 / -1;
+    gap: var(--space-1);
+  }
+
+  .ui-board-add-parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-1);
+    min-inline-size: 0;
+    margin-inline-start: calc(-1 * var(--space-2));
+  }
+
+  .ui-board-add-parts .ui-button {
+    padding-inline: var(--space-2);
+  }
+
+  .ui-board-prop:has(.ui-board-add-parts) {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .ui-board-assignee-hint {
     padding: var(--space-1) var(--space-3) var(--space-2);
     color: var(--color-text-muted);
@@ -430,12 +466,10 @@
     overflow-wrap: anywhere;
   }
 
-  .ui-board-value-button {
+  .ui-menu:has(> .ui-board-value-button) {
+    min-inline-size: 0;
+    max-inline-size: calc(100% + var(--space-3));
     margin-inline-start: calc(-1 * var(--space-3));
-  }
-
-  .ui-boards-page .ui-page-header-path > .ui-board-value-button {
-    max-inline-size: 100%;
   }
 
   .ui-board-value-button .ui-board-dot {
@@ -563,6 +597,10 @@
     min-inline-size: 0;
   }
 
+  .ui-board-picker-opener {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+
   .ui-board-picker {
     margin: 0;
     display: grid;
@@ -611,7 +649,7 @@
     font-weight: 500;
   }
 
-  .ui-board-pick-folder {
+  .ui-board-pick-hint {
     font: var(--type-caption);
     color: var(--color-text-muted);
   }
@@ -757,13 +795,26 @@
       order: 1;
     }
 
+    .ui-board-facts {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+
+    .ui-board-facts > .ui-board-prop,
+    .ui-board-facts > .ui-board-prop:last-child {
+      grid-template-columns: min(30%, calc(var(--space-12) * 2)) minmax(0, 1fr);
+      gap: var(--space-3);
+    }
+
     .ui-board-drawer :is(.ui-drawer-header, .ui-drawer-body, .ui-drawer-footer) {
       padding-inline: var(--space-4);
     }
   }
 
   @container card-detail (width <= 300px) {
-    .ui-board-prop {
+    .ui-board-prop,
+    .ui-board-facts > .ui-board-prop,
+    .ui-board-facts > .ui-board-prop:last-child {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--space-1);
     }

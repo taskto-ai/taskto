@@ -16,6 +16,11 @@ export function useFocusBack<T extends HTMLElement>(open: boolean) {
   return ref
 }
 
+function counterpart(root: HTMLElement, gone: Element | null): Element | null {
+  const name = gone?.getAttribute('data-focus-group')
+  return name ? root.querySelector(`[data-focus-group="${name}"]`) : null
+}
+
 export function useFocusKeeper() {
   const [root, setRoot] = useState<HTMLElement | null>(null)
   const last = useRef<{ el: HTMLElement; group: Element | null } | null>(null)
@@ -36,9 +41,10 @@ export function useFocusKeeper() {
         if (!held.el.matches(':disabled')) held.el.focus()
         return
       }
-      const group = held.group?.isConnected ? held.group : null
+      const group = held.group?.isConnected ? held.group : counterpart(root, held.group)
+      const itself = group instanceof HTMLButtonElement && !group.disabled ? group : undefined
       const preferred = group?.querySelector<HTMLElement>('[data-focus-default]:not(:disabled)')
-      const inGroup = preferred ?? (group ? focusables(group)[0] : undefined)
+      const inGroup = itself ?? preferred ?? (group ? focusables(group)[0] : undefined)
       ;(inGroup ?? root).focus()
     }
     document.addEventListener('focusin', focused)

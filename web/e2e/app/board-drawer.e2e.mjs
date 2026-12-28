@@ -36,6 +36,58 @@ scenario(
   { viewport: { width: 1440, height: 900 } },
 )
 
+scenario(
+  'a card shows its whole menu arrows, and a property added and cancelled keeps the focus in place',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const base = `/api/workspaces/1/spaces/${spaces.find((x) => x.kind === 'private').id}/boards`
+    const { boards } = await api(context, 'GET', base)
+    await api(context, 'POST', `${base}/${boards[0].id}/cards`, { title: 'Bare card', column: 'todo' })
+    await api(context, 'POST', '/api/workspaces/1/spaces', { name: 'A second space' })
+    await page.goto('/w/1/boards')
+    await page.getByRole('button', { name: /^Bare card/ }).click()
+    const drawer = page.getByRole('region', { name: 'Bare card' })
+    await drawer.getByRole('button', { name: 'Link a conversation' }).waitFor()
+    const cut = await page
+      .locator('.ui-board-value-button .ui-button-label')
+      .evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth))
+    assert.deepEqual(cut, [0, 0, 0], 'the space, status and assignee buttons show their arrow whole')
+
+    const facts = await drawer.locator('.ui-board-facts > .ui-board-prop').evaluateAll((els) =>
+      els.map((el) => {
+        const { x, y } = el.getBoundingClientRect()
+        return { x, y }
+      }),
+    )
+    assert.equal(facts[0].y, facts[1].y, 'status and assignee share a line')
+    assert.ok(facts[1].x > facts[0].x && facts[2].y > facts[0].y)
+
+    const lines = await drawer
+      .locator('.ui-board-add-parts .ui-button')
+      .evaluateAll((els) => new Set(els.map((el) => el.getBoundingClientRect().y)).size)
+    assert.equal(lines, 1, 'what can be added fits on one line')
+
+    for (const [name, row] of [
+      ['Add a label', 'Labels'],
+      ['Mark as blocked', 'Blocked'],
+      ['Link a document', 'Documents'],
+      ['Link a conversation', 'Conversations'],
+    ]) {
+      const add = drawer.getByRole('button', { name, exact: true })
+      await add.focus()
+      await page.keyboard.press('Enter')
+      await drawer.locator('dt', { hasText: row }).waitFor()
+      assert.equal(await page.evaluate(() => document.activeElement.tagName), 'INPUT')
+      await page.keyboard.press('Escape')
+      await drawer.locator('dt', { hasText: row }).waitFor({ state: 'detached' })
+      await add.waitFor()
+      assert.equal(await add.evaluate((el) => el === document.activeElement), true, `${name} has the focus back`)
+    }
+  },
+)
+
 for (const width of [1100, 1440, 1920]) {
   scenario(
     `an open card lies over a ${width}px board, which keeps its width and its reach`,

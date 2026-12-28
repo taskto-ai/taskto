@@ -10,12 +10,14 @@ import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { AddParts } from './AddParts'
 import { Assignee } from './Assignee'
 import { Blocked } from './Blocked'
 import { CardDescription } from './CardDescription'
 import { Prop, Status } from './CardMeta'
 import { useCard } from './card'
 import { useCardDrawer } from './cardDrawer'
+import { hasPart, mayEditPart, PARTS, type Part, useOpenParts } from './cardParts'
 import { DraftsContext, makeDrafts } from './drafts'
 import { useFocusKeeper } from './focus'
 import { Conversations, Documents } from './Links'
@@ -68,6 +70,16 @@ export function CardView({
   const keepFocus = useFocusKeeper()
   const sectionRef = useCardDrawer(boardRoot, keepFocus)
   const held = busy || conflict !== null
+  const parts = useOpenParts(card?.version)
+  const editable = PARTS.filter((part) => card && mayEditPart(card, part, canWrite))
+  const shown = PARTS.filter((part) => card && (hasPart(card, part) || (editable.includes(part) && parts.isOpen(part))))
+  const missing = editable.filter((part) => !shown.includes(part))
+  const stateParts = shown.filter((part) => part === 'labels' || part === 'blocked')
+  const linkParts = shown.filter((part) => part === 'docs' || part === 'conversations')
+  const openPart = (part: Part, open: boolean) => {
+    parts.setOpen(part, open)
+    if (open && (part === 'docs' || part === 'conversations')) recheckAccess()
+  }
   const drafts = useMemo(makeDrafts, [])
   const [confirmDialog, confirm] = useConfirm()
   const mayLeave = useCallback(
@@ -162,7 +174,7 @@ export function CardView({
         {stopped && <Notice tone="danger">{t('boards.pollStopped', { error: stopped })}</Notice>}
         {card && (
           <>
-            <dl className="ui-board-props">
+            <dl className="ui-board-facts">
               <Prop label={t('boards.status')}>
                 <Status
                   card={card}
@@ -188,45 +200,38 @@ export function CardView({
                   onChange={(fields) => change(patch(fields), card, true)}
                 />
               </Prop>
-              <Prop label={t('boards.labels')}>
-                <Labels
-                  card={card}
-                  canWrite={canWrite}
-                  busy={held}
-                  onChange={(fields) => change(patch(fields), card, true)}
-                />
-              </Prop>
-              <Prop label={t('boards.blocked')}>
-                <Blocked
-                  key={`blocked-${card.version}`}
-                  card={card}
-                  board={board}
-                  canWrite={canWrite}
-                  busy={held}
-                  onSet={(reason, by) => change(patch({ blocked_reason: reason, blocked_by: by }))}
-                />
-              </Prop>
-              <Prop label={t('boards.documents')}>
-                <Documents
-                  workspace={workspace}
-                  space={space.id}
-                  card={card}
-                  canWrite={canWrite}
-                  busy={held}
-                  onOpenPicker={recheckAccess}
-                  onChange={(fields) => change(patch(fields))}
-                />
-              </Prop>
-              <Prop label={t('boards.conversations')}>
-                <Conversations
-                  workspace={workspace}
-                  card={card}
-                  canWrite={canWrite}
-                  busy={held}
-                  onChange={(fields) => change(patch(fields))}
-                />
-              </Prop>
             </dl>
+            {(stateParts.length > 0 || missing.length > 0) && (
+              <dl className="ui-board-props">
+                {stateParts.includes('labels') && (
+                  <Prop label={t('boards.labels')} part="labels">
+                    <Labels
+                      card={card}
+                      canWrite={canWrite}
+                      busy={held}
+                      adding={parts.isOpen('labels')}
+                      onAdding={(open) => parts.setOpen('labels', open)}
+                      onChange={(fields) => change(patch(fields), card, true)}
+                    />
+                  </Prop>
+                )}
+                {stateParts.includes('blocked') && (
+                  <Prop label={t('boards.blocked')} part="blocked">
+                    <Blocked
+                      key={`blocked-${card.version}`}
+                      card={card}
+                      board={board}
+                      canWrite={canWrite}
+                      busy={held}
+                      editing={parts.isOpen('blocked')}
+                      onEditing={(open) => parts.setOpen('blocked', open)}
+                      onSet={(reason, by) => change(patch({ blocked_reason: reason, blocked_by: by }))}
+                    />
+                  </Prop>
+                )}
+                <AddParts parts={missing} busy={held} onAdd={(part) => openPart(part, true)} />
+              </dl>
+            )}
             <CardDescription
               card={card}
               canWrite={canWrite}
@@ -236,6 +241,37 @@ export function CardView({
               onSave={(fields) => change(patch(fields))}
               onCancel={() => setEditing(false)}
             />
+            {linkParts.length > 0 && (
+              <dl className="ui-board-props">
+                {linkParts.includes('docs') && (
+                  <Prop label={t('boards.documents')} part="docs">
+                    <Documents
+                      workspace={workspace}
+                      space={space.id}
+                      card={card}
+                      canWrite={canWrite}
+                      busy={held}
+                      open={parts.isOpen('docs')}
+                      onOpen={(open) => openPart('docs', open)}
+                      onChange={(fields) => change(patch(fields))}
+                    />
+                  </Prop>
+                )}
+                {linkParts.includes('conversations') && (
+                  <Prop label={t('boards.conversations')} part="conversations">
+                    <Conversations
+                      workspace={workspace}
+                      card={card}
+                      canWrite={canWrite}
+                      busy={held}
+                      open={parts.isOpen('conversations')}
+                      onOpen={(open) => openPart('conversations', open)}
+                      onChange={(fields) => change(patch(fields))}
+                    />
+                  </Prop>
+                )}
+              </dl>
+            )}
             <Thread comments={card.comments} />
           </>
         )}
@@ -248,11 +284,11 @@ export function CardView({
 function CardSkeleton() {
   const t = useT()
   return (
-    <div className="ui-board-props" aria-busy="true">
+    <div className="ui-board-facts" aria-busy="true">
       <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
-      {[40, 55, 35, 50, 30].map((w) => (
+      {[55, 65, 50].map((w) => (
         <div key={w} className="ui-board-prop">
-          <Skeleton width="70%" />
+          <Skeleton width="40%" />
           <Skeleton width={`${w}%`} />
         </div>
       ))}

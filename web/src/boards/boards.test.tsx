@@ -428,8 +428,8 @@ test('sets a card blocked by a reason and another card, then unblocks it', async
   const { sent } = server('write')
   render(<BoardsPage workspace={1} />)
   const view = await openCard('Write the post')
-  expect(await within(view).findByText('Not blocked.')).toBeTruthy()
-  fireEvent.click(within(view).getByRole('button', { name: 'Mark as blocked' }))
+  expect(within(view).queryByText('Blocked', { selector: 'dt' })).toBeNull()
+  press(within(view).getByRole('button', { name: 'Mark as blocked' }))
   const form = within(view).getByRole('form', { name: 'Mark as blocked' })
   fireEvent.change(within(form).getByLabelText('Why is it blocked?'), { target: { value: 'waiting for legal' } })
   fireEvent.click(within(form).getByLabelText('Get approval'))
@@ -443,8 +443,10 @@ test('sets a card blocked by a reason and another card, then unblocks it', async
   )
   expect(within(todo).getByRole('button', { name: /^Write the post/ }).textContent).toContain('waiting for legal')
 
-  fireEvent.click(within(view).getByRole('button', { name: 'Unblock' }))
-  await within(view).findByText('Not blocked.')
+  press(within(view).getByRole('button', { name: 'Unblock' }))
+  const again = await within(view).findByRole('button', { name: 'Mark as blocked' })
+  expect(within(view).queryByText('Blocked', { selector: 'dt' })).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(again))
   expect(sent('PATCH', `${C}/1`)).toEqual([
     { version: 1, blocked_reason: 'waiting for legal', blocked_by: [2] },
     { version: 2, blocked_reason: null, blocked_by: [] },
@@ -551,13 +553,10 @@ test('links documents and the writer’s own conversations, and unlinks any', as
   await within(links).findByRole('link', { name: 'notes/plan.md' })
   await waitFor(() => expect(within(links).queryByRole('group', { name: 'Link a document' })).toBeNull())
 
-  const conv = await within(links).findByRole('form', { name: 'Link a conversation' })
-  const choices = within(conv)
-    .getAllByRole('option')
-    .map((o) => o.textContent)
-  expect(choices).toEqual(['Choose one of yours…', 'Old'])
-  fireEvent.change(within(conv).getByLabelText('Conversation'), { target: { value: '8' } })
-  fireEvent.click(within(conv).getByRole('button', { name: 'Link' }))
+  fireEvent.click(within(links).getByRole('button', { name: 'Link a conversation…' }))
+  const conv = within(links).getByRole('group', { name: 'Link a conversation' })
+  await within(conv).findByText('1 conversation')
+  fireEvent.click(within(conv).getByRole('button', { name: 'Link Old (archived)' }))
   await within(links).findByRole('link', { name: 'Old' })
 
   fireEvent.click(within(links).getByRole('button', { name: 'Unlink this conversation' }))
@@ -774,6 +773,174 @@ test('a filter that is typed and not used asks before the card is left', async (
   fireEvent.change(within(picker).getByLabelText('Find a document in this space'), { target: { value: 'plan' } })
   act(() => navigate('/w/1/settings'))
   await screen.findByRole('alertdialog', { name: 'Discard what you haven’t saved?' })
+})
+
+const bare = (cards: TestCard[]) => Object.assign(cards[0], { docs: [], conversations: [], body: '' })
+const PART_LABELS = ['Labels', 'Blocked', 'Documents', 'Conversations']
+const partRows = (view: HTMLElement) =>
+  PART_LABELS.filter((name) => within(view).queryByText(name, { selector: 'dt' }) !== null)
+
+test('a card with no optional properties gives them no row, only one line that offers to add each', async () => {
+  server('write', bare)
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  await within(view).findByText('Add', { selector: 'dt' })
+  expect(partRows(view)).toEqual([])
+  for (const name of ['Add a label', 'Mark as blocked', 'Link a document', 'Link a conversation'])
+    expect(within(view).getByRole('button', { name })).toBeTruthy()
+})
+
+for (const [button, row, field] of [
+  ['Add a label', 'Labels', 'New label'],
+  ['Mark as blocked', 'Blocked', 'Why is it blocked?'],
+  ['Link a document', 'Documents', 'Find a document in this space'],
+  ['Link a conversation', 'Conversations', 'Find one of your conversations'],
+])
+  test(`${row} opened from Add and cancelled takes its row away and gives the focus back to its button`, async () => {
+    const { sent } = server('write', bare)
+    render(<BoardsPage workspace={1} />)
+    const view = await openCard('Write the post')
+    for (const leave of ['Cancel', 'Escape']) {
+      press(await within(view).findByRole('button', { name: button }))
+      expect(partRows(view)).toEqual([row])
+      expect(within(view).queryByRole('button', { name: button })).toBeNull()
+      const input = within(view).getByLabelText(field)
+      expect(document.activeElement).toBe(input)
+      if (leave === 'Escape') fireEvent.keyDown(input, { key: 'Escape' })
+      else press(within(view).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(partRows(view)).toEqual([]))
+      await waitFor(() => expect(document.activeElement).toBe(within(view).getByRole('button', { name: button })))
+    }
+    expect(sent('PATCH', `${C}/1`)).toEqual([])
+  })
+
+test('the first document gives its row the focus, and unlinking the last one gives it back to Add', async () => {
+  server('write', bare)
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  press(await within(view).findByRole('button', { name: 'Link a document' }))
+  press(await within(view).findByRole('button', { name: 'Link notes/plan.md' }))
+  await within(view).findByRole('link', { name: 'notes/plan.md' })
+  await waitFor(() =>
+    expect(document.activeElement).toBe(within(view).getByRole('button', { name: 'Link a document…' })),
+  )
+  expect(within(view).queryByRole('group', { name: 'Link a document' })).toBeNull()
+  press(within(view).getByRole('button', { name: 'Unlink notes/plan.md' }))
+  await waitFor(() => expect(partRows(view)).toEqual([]))
+  await waitFor(() =>
+    expect(document.activeElement).toBe(within(view).getByRole('button', { name: 'Link a document' })),
+  )
+})
+
+test('removing the last label gives the focus to Add a label on the Add line', async () => {
+  server('write', (cards) => {
+    bare(cards)
+    cards[0].labels = ['design']
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  press(await within(view).findByRole('button', { name: 'Remove the label design' }))
+  await waitFor(() => expect(partRows(view)).toEqual([]))
+  await waitFor(() => expect(document.activeElement).toBe(within(view).getByRole('button', { name: 'Add a label' })))
+})
+
+test('a first document saved after its picker was cancelled moves the focus from Add to its row', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server('write', bare, async (call) => {
+    if (call.method === 'PATCH' && call.path === `${C}/1`) await gate
+    return undefined
+  })
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  press(await within(view).findByRole('button', { name: 'Link a document' }))
+  press(await within(view).findByRole('button', { name: 'Link notes/plan.md' }))
+  press(within(view).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() =>
+    expect(document.activeElement).toBe(within(view).getByRole('button', { name: 'Link a document' })),
+  )
+  await act(async () => release())
+  await within(view).findByRole('link', { name: 'notes/plan.md' })
+  await waitFor(() =>
+    expect(document.activeElement).toBe(within(view).getByRole('button', { name: 'Link a document…' })),
+  )
+})
+
+test('the conversation picker offers your own chats, archived too, without the linked ones, and narrows by title', async () => {
+  const { sent } = server('write', undefined, async (call) =>
+    call.path === '/api/workspaces/1/conversations'
+      ? {
+          status: 200,
+          body: { conversations: [conversation(7, 'Launch plans'), conversation(9, 'Pricing for launch')] },
+        }
+      : undefined,
+  )
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  await within(view).findByRole('link', { name: 'Launch plans' })
+  expect(within(view).getByText('A conversation only its owner can open')).toBeTruthy()
+  press(within(view).getByRole('button', { name: 'Link a conversation…' }))
+  const picker = within(view).getByRole('group', { name: 'Link a conversation' })
+  await within(picker).findByText('2 conversations')
+  const offered = () =>
+    within(picker)
+      .queryAllByRole('button', { name: /^Link / })
+      .map((b) => b.getAttribute('aria-label'))
+  expect(offered()).toEqual(['Link Pricing for launch', 'Link Old (archived)'])
+  const find = within(picker).getByLabelText('Find one of your conversations')
+  fireEvent.change(find, { target: { value: 'LAUNCH pri' } })
+  expect(offered()).toEqual(['Link Pricing for launch'])
+  fireEvent.change(find, { target: { value: 'plans' } })
+  expect(offered()).toEqual([])
+  expect(within(picker).getByText(/^No conversation matches/)).toBeTruthy()
+  fireEvent.click(within(view).getByRole('button', { name: 'Close' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+  fireEvent.change(find, { target: { value: 'pricing' } })
+  press(within(picker).getByRole('button', { name: 'Link Pricing for launch' }))
+  await within(view).findByRole('link', { name: 'Pricing for launch' })
+  expect(sent('PATCH', `${C}/1`)).toEqual([{ version: 1, conversations: ['7', '99', '9'] }])
+  await waitFor(() => expect(within(view).queryByRole('group', { name: 'Link a conversation' })).toBeNull())
+})
+
+test('a conversation list that cannot be read says so in the picker, and trying again asks again', async () => {
+  let failing = true
+  server('write', bare, async (call) =>
+    call.path === '/api/workspaces/1/conversations' && failing ? { status: 500, body: { error: 'no' } } : undefined,
+  )
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  press(await within(view).findByRole('button', { name: 'Link a conversation' }))
+  await within(view).findByRole('alert')
+  failing = false
+  fireEvent.click(within(view).getByRole('button', { name: 'Try again' }))
+  await within(view).findByText('2 conversations')
+})
+
+test('an archived card still links documents and conversations, and offers no label or block', async () => {
+  server('write', (cards) => {
+    bare(cards)
+    cards[0].column = 'archived'
+  })
+  render(<BoardsPage workspace={1} />)
+  await screen.findByRole('button', { name: /^Get approval/ })
+  await boardMenu('Archived cards')
+  const view = await openCard('Write the post')
+  expect(await within(view).findByRole('button', { name: 'Link a document' })).toBeTruthy()
+  expect(within(view).getByRole('button', { name: 'Link a conversation' })).toBeTruthy()
+  expect(within(view).queryByRole('button', { name: 'Add a label' })).toBeNull()
+  expect(within(view).queryByRole('button', { name: 'Mark as blocked' })).toBeNull()
+})
+
+test('a viewer of a card with no optional properties sees no rows and nothing to add', async () => {
+  const { calls } = server('read', bare)
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  await within(view).findByText('No description.')
+  expect(partRows(view)).toEqual([])
+  expect(within(view).queryByText('Add', { selector: 'dt' })).toBeNull()
+  expect(calls.filter((c) => c.path.includes('/conversations'))).toEqual([])
 })
 
 test('renames and archives a team board, and finds it again among the archived', async () => {
@@ -1260,7 +1427,8 @@ test('a viewer sees the due date and labels but cannot change them', async () =>
   expect(within(view).queryByRole('button', { name: /Remove the label/ })).toBeNull()
   const plain = await openCard('Plain card')
   expect(within(plain).getByText('No due date.')).toBeTruthy()
-  expect(within(plain).getByText('No labels.')).toBeTruthy()
+  expect(within(plain).queryByText('Labels')).toBeNull()
+  expect(within(plain).queryByText('Add')).toBeNull()
 })
 
 test('a card moves by its Move menu, without a mouse, as a drop there would, and the move is said', async () => {
