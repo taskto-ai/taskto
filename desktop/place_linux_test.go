@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -106,7 +107,7 @@ func TestAnUpdateThatCantBeUndoneStillStartsTheApp(t *testing.T) {
 	if err := folder.save(journal{ID: "one", Phase: phaseReplacing, To: "v1.1.0", From: "v1.0.0"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, outcome, goesOn := startAfterUpdate(data, place{kind: update.AppImage}); !goesOn || outcome != (refusedUpdate{"v1.1.0", reasonRestore}) {
+	if _, outcome, goesOn := startAfterUpdate(data, place{kind: update.AppImage}, false); !goesOn || outcome != (refusedUpdate{"v1.1.0", reasonRestore}) {
 		t.Fatalf("goes on %v, %+v", goesOn, outcome)
 	}
 }
@@ -148,6 +149,60 @@ func TestAnAppImageIsReplacedAndABrokenOneIsTakenBack(t *testing.T) {
 			}
 			if err := saysVersion(t.Context(), target, c.left); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestAnAppImageInstalledOnQuitStartsOnlyWhenThePersonOpensIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		does string
+		left string
+	}{
+		"healthy": {"echo new >>\"$TASKTO_TEST_OPENED\"; printf one >\"$TASKTO_TEST_HEALTHY\"; exec sleep 5", "v1.1.0"},
+		"broken":  {"echo new >>\"$TASKTO_TEST_OPENED\"; exit 3", "v1.0.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			folder := updateFolder(t.TempDir())
+			opened := filepath.Join(t.TempDir(), "opened")
+			t.Setenv("TASKTO_TEST_HEALTHY", folder.healthy())
+			t.Setenv("TASKTO_TEST_OPENED", opened)
+			target := filepath.Join(t.TempDir(), "taskto.AppImage")
+			script(t, target, "v1.0.0", "echo earlier >>\"$TASKTO_TEST_OPENED\"")
+			script(t, folder.pack(update.AppImage), "v1.1.0", c.does)
+			sum, err := hashOf(folder.pack(update.AppImage))
+			if err != nil {
+				t.Fatal(err)
+			}
+			j := journal{ID: "one", Phase: phasePrepared, Quit: true, Kind: update.AppImage, Target: target, From: "v1.0.0", To: "v1.1.0", SHA256: sum}
+			if err := errors.Join(prepareUpdate(t.Context(), j, folder), folder.save(j)); err != nil {
+				t.Fatal(err)
+			}
+			h := &helper{folder: folder, platform: systemPlatform{}, within: time.Minute, output: io.Discard}
+			h.finishes(t)
+			if err := saysVersion(t.Context(), target, "v1.1.0"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(opened); err == nil {
+				t.Fatal("the app opened by itself after Quit")
+			}
+			plan, j, _ := planStart(folder, "v1.1.0", false)
+			if plan != startProve {
+				t.Fatalf("plan %d", plan)
+			}
+			j.Quit = false
+			if err := folder.save(j); err != nil {
+				t.Fatal(err)
+			}
+			h.finishes(t)
+			if err := saysVersion(t.Context(), target, c.left); err != nil {
+				t.Fatal(err)
+			}
+			if c.left == "v1.0.0" {
+				eventually(t, "the earlier version opened", func() bool {
+					data, _ := os.ReadFile(opened)
+					return string(data) == "new\nearlier\n"
+				})
 			}
 		})
 	}

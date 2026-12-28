@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	"runtime"
 	"time"
 
+	"taskto.ai/taskto/internal/lockfile"
 	"taskto.ai/taskto/internal/nodes/update"
 )
 
@@ -28,6 +30,7 @@ type updateTest struct {
 	Certificate []byte `json:"certificate"`
 	Key         []byte `json:"key"`
 	Hide        bool   `json:"hide"`
+	Patient     bool   `json:"patient"`
 }
 
 func readUpdateTest(data string) (updateTest, error) {
@@ -65,7 +68,9 @@ func updateSource(data string) (update.Source, error) {
 
 func updatePace(data string) pace {
 	t, err := readUpdateTest(data)
-	return pace{first: time.Second, every: 5 * time.Second, again: 5 * time.Second, idle: time.Second, hide: err == nil && t.Hide}
+	found := pace{first: time.Second, every: 5 * time.Second, again: 5 * time.Second, idle: time.Second, hide: err == nil && t.Hide}
+	found.patient = t.Patient
+	return found
 }
 
 func failOnPurpose() {
@@ -76,3 +81,19 @@ func failOnPurpose() {
 }
 
 func holdsBack() bool { return testFault == "hang" }
+
+func quitWhenTold(data string, quit func()) {
+	go func() {
+		var alive io.Closer
+		for ; ; time.Sleep(200 * time.Millisecond) {
+			if alive == nil {
+				if lock, err := lockfile.Lock(filepath.Join(data, "update-test-alive")); err == nil {
+					alive = lock
+				}
+			}
+			if os.Remove(filepath.Join(data, "update-test-quit")) == nil {
+				quit()
+			}
+		}
+	}()
+}

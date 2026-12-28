@@ -101,7 +101,7 @@ public static class Person {
   try { Invoke-AsPerson nowebview } finally {
     foreach ($root in $kept) { Rename-Item "$clients\$root\$webview-away" $webview }
   }
-  if ($UpdateTest) { Invoke-AsPerson update 600000 }
+  if ($UpdateTest) { Invoke-AsPerson update 1200000 }
   Invoke-AsPerson uninstall
   Write-Host '== all checks passed'
   exit 0
@@ -216,14 +216,14 @@ switch ($Phase) {
     Assert ((Install) -eq 0) 'the installer needs WebView2'
   }
   update {
-    Step 'a real install updates itself, and goes back from a broken version'
+    Step 'a real install updates itself, goes back from a broken version, and updates on quit and at the next start'
     $test = Join-Path (Split-Path $Installer) 'update-test'
     $Installer = Join-Path $test 'taskto-desktop_v0.0.1_windows_x64_setup.exe'
     Assert ((Install) -eq 0) 'the version to update from does not install'
     & (Join-Path $test 'updatecheck.exe') -kind setup -packages $test -app $program -target $app -node-program (Join-Path $app 'taskto.exe') `
       -data (Join-Path $env:APPDATA 'taskto-desktop') -updates (Join-Path $env:LOCALAPPDATA 'taskto-desktop\updates') -node (Join-Path $env:LOCALAPPDATA 'taskto\node')
     Assert ($LASTEXITCODE -eq 0) 'the update failed'
-    Assert ((Get-ItemProperty $entry).DisplayVersion -eq 'v0.0.2') "Installed apps shows $((Get-ItemProperty $entry).DisplayVersion)"
+    Assert ((Get-ItemProperty $entry).DisplayVersion -eq 'v0.0.5') "Installed apps shows $((Get-ItemProperty $entry).DisplayVersion)"
     $once = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -ErrorAction SilentlyContinue
     Assert (-not $once.'taskto-desktop-update') 'the update still waits for the next sign-in'
     Stop-App

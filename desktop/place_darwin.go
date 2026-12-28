@@ -252,6 +252,8 @@ func (systemPlatform) settled(j journal, folder updateFolder) {
 	_ = os.Remove(folder.path("mount"))
 }
 
+func (systemPlatform) left() {}
+
 func helperProgram(updateFolder) (string, error) { return os.Executable() }
 
 func cleanEnvironment(env []string) []string { return env }

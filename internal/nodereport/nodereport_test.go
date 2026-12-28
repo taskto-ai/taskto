@@ -39,6 +39,7 @@ func TestEveryReplyHoldsOnlyTheFieldsOfItsList(t *testing.T) {
 		{SignIns{}, "clis"},
 		{SignIn{}, "cli installed state"},
 		{Service{}, "state active running"},
+		{Work{}, "running"},
 		{SudoRules{}, "state list rules defaults docker reasons"},
 	} {
 		if got := names(c.shape); !slices.Equal(got, strings.Fields(c.want)) {
@@ -85,6 +86,12 @@ func TestTheServiceAnswerIsReadStrictly(t *testing.T) {
 	refused[Service](t, `{"state":"user"}`, `{"state":"other","active":false,"running":[]}`, `{"state":"user","active":true,"running":null}`,
 		`{"state":"none","active":true,"running":[]}`, `{"state":"protected","active":false,"running":[{"kind":"turn"}]}`,
 		`{"state":"user","active":true,"running":[{"kind":"other"}]}`, `{"state":"user","active":true,"running":[],"path":"/x"}`)
+}
+
+func TestTheRunningWorkIsReadStrictly(t *testing.T) {
+	same(t, Work{[]nodeactivity.Item{}}, `{"running":[]}`)
+	same(t, Work{[]nodeactivity.Item{{Kind: nodeactivity.Job}}}, `{"running":[{"kind":"job"}]}`)
+	refused[Work](t, ``, `{}`, `[]`, `{"running":null}`, `{"running":[{"kind":"other"}]}`, `{"running":[],"state":"none"}`)
 }
 
 func refused[T Reply](t *testing.T, texts ...string) {

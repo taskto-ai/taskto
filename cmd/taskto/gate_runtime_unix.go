@@ -30,6 +30,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "service" {
 		return runInstalledService(args[1:])
 	}
+	if len(args) > 0 && args[0] == "running" {
+		return runNodeRunning(args[1:], os.Stdout, nodes.LiveWork)
+	}
 	if len(args) > 0 && args[0] == "settings" {
 		return runNodeSettings(args[1:], nodeSettingsOut, openNodeState)
 	}

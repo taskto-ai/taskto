@@ -99,7 +99,7 @@ func TestTheAppsReleaseIsReadAndItsPackageFetched(t *testing.T) {
 	f := newFixture(t)
 	f.publishApp(nil)
 	s := f.source(f.pub)
-	rel, err := s.LatestApp(t.Context(), AppImage)
+	rel, _, err := s.LatestApp(t.Context(), AppImage)
 	if err != nil || rel.Version != appVersion || rel.File.Name != "taskto-desktop_v1.3.0_linux_x64.AppImage" || !rel.Signed {
 		t.Fatalf("%+v, %v", rel, err)
 	}
@@ -109,6 +109,35 @@ func TestTheAppsReleaseIsReadAndItsPackageFetched(t *testing.T) {
 	}
 	if got, err := root.ReadFile("package"); err != nil || string(got) != "package "+rel.File.Name {
 		t.Fatalf("%q, %v", got, err)
+	}
+}
+
+func TestAKeptReleaseIsCheckedAgainLikeANewOne(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.publishApp(nil)
+	s := f.source(f.pub)
+	rel, signed, err := s.LatestApp(t.Context(), AppImage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := s.ReadApp(signed, AppImage); err != nil || again != rel {
+		t.Fatalf("%+v, %v", again, err)
+	}
+	other := signed
+	other.Manifest = append(slices.Clone(signed.Manifest), '\n')
+	if _, err := s.ReadApp(other, AppImage); CodeOf(err) != CodeSignatureInvalid {
+		t.Errorf("other bytes: %v", err)
+	}
+	if _, err := f.source().ReadApp(signed, AppImage); CodeOf(err) != CodeSignatureInvalid {
+		t.Errorf("no key: %v", err)
+	}
+	if _, err := s.ReadApp(SignedApp{}, AppImage); CodeOf(err) != CodeSignatureInvalid {
+		t.Errorf("nothing kept: %v", err)
+	}
+	s.Now = func() time.Time { return time.Now().Add(20 * 365 * 24 * time.Hour) }
+	if _, err := s.ReadApp(signed, AppImage); CodeOf(err) != CodeExpired {
+		t.Errorf("years later: %v", err)
 	}
 }
 
@@ -126,7 +155,7 @@ func TestAPackageThatIsNotTheSignedOneIsNeverKept(t *testing.T) {
 		f := newFixture(t)
 		f.publishApp(nil)
 		s := f.source(f.pub)
-		rel, err := s.LatestApp(t.Context(), AppImage)
+		rel, _, err := s.LatestApp(t.Context(), AppImage)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -164,7 +193,7 @@ func TestAManifestTheAppMustNotTakeIsRefused(t *testing.T) {
 	} {
 		f := newFixture(t)
 		f.publishApp(c.mutate)
-		if _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != c.want {
+		if _, _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != c.want {
 			t.Errorf("%s: %v, want %s", name, err, c.want)
 		}
 	}
@@ -178,14 +207,14 @@ func TestOnlyAPinnedKeysSignatureOfTheseBytesIsTaken(t *testing.T) {
 	}
 	f := newFixture(t)
 	f.publishApp(nil)
-	if _, err := f.source(other).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeSignatureInvalid {
+	if _, _, err := f.source(other).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeSignatureInvalid {
 		t.Errorf("another key: %v", err)
 	}
-	if _, err := f.source().LatestApp(t.Context(), AppImage); CodeOf(err) != CodeSignatureInvalid {
+	if _, _, err := f.source().LatestApp(t.Context(), AppImage); CodeOf(err) != CodeSignatureInvalid {
 		t.Errorf("no key: %v", err)
 	}
 	f.files[AppManifestName] = append(f.files[AppManifestName], '\n')
-	if _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeSignatureInvalid {
+	if _, _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeSignatureInvalid {
 		t.Errorf("other bytes: %v", err)
 	}
 }
@@ -211,7 +240,7 @@ func TestANodesManifestIsNeverTheAppsNorTheReverse(t *testing.T) {
 		t.Errorf("the app's manifest is read as the node's: %v", err)
 	}
 	f.files[AppManifestName], f.files[AppSignatureName] = node, nodeSignature
-	if _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeSignatureInvalid {
+	if _, _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeSignatureInvalid {
 		t.Errorf("the app took the node's manifest: %v", err)
 	}
 	f.files[ManifestName], f.files[SignatureName] = app, appSignature
@@ -224,16 +253,16 @@ func TestAReleaseWithoutPackagesOfTheAppIsToldApart(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.publish(release{version: "v1.2.3", program: []byte("node")})
-	if _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeNoPackages {
+	if _, _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeNoPackages {
 		t.Fatalf("%v", err)
 	}
 	f.publishApp(nil)
 	delete(f.files, AppSignatureName)
-	if _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeUnreachable {
+	if _, _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeUnreachable {
 		t.Fatalf("a manifest without its signature: %v", err)
 	}
 	f.server.Close()
-	if _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeUnreachable {
+	if _, _, err := f.source(f.pub).LatestApp(t.Context(), AppImage); CodeOf(err) != CodeUnreachable {
 		t.Fatalf("no server: %v", err)
 	}
 }

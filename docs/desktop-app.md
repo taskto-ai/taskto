@@ -49,7 +49,8 @@ It builds on [paired-computers-user-mode.md](paired-computers-user-mode.md) and
 | with a saved server, or a second start | the taskto window; This computer stays hidden |
 | with no server yet | one page that asks for the server's address, and then opens the taskto window, where the person signs in |
 | by a pairing link, also while the app runs | This computer, with the question |
-| after an update | what was open before it |
+| after an update while the app ran | what was open before it |
+| after an update [on quit or at a start](#on-quit-and-at-the-next-start) | the same as any start |
 | hidden | nothing; with `-open`, the taskto window |
 
 - The first page takes an address without `https://` too. It has **Quit** and a way to This computer, and nothing else.
@@ -833,7 +834,7 @@ disk when less than 256 MiB are free. A version that started and wasn't healthy 
 is full. A download has no time limit for as long as bytes arrive (6 hours in all): it ends when
 nothing came for a minute.
 
-**When.** The package is downloaded and checked in the background. The app then installs it by itself only while
+**When.** The package is downloaded and checked in the background. While the app runs (for the rest, [below](#on-quit-and-at-the-next-start)), it installs it by itself only while
 the taskto window is closed and the node is quiet. It orders the node to **hold**: the node refuses new work
 of every kind, looks twice for turns, jobs, sign-ins, terminals, browsers and file transfers, and answers whether
 anything runs. A transfer, in a shared folder or a conversation's working folder, counts while a request is open
@@ -847,7 +848,36 @@ and the installation by itself off. If the settings file can't be read, updates 
 
 A node that [refuses new work for its account](#checks-before-work) can still be held, but it runs only because it was started before: started again, the same check may stop it. So the app doesn't install by itself then, and says why; it does once the check passes again. **Restart to update** works at once, and the new version is not judged by whether that node starts.
 
-**How.** The app starts a copy of itself, which outlives it, waits until the app and its node have ended, checks the
+#### On quit and at the next start
+
+The taskto window is normally open, so an update that is ready doesn't wait for it to be closed.
+
+- **When the person quits**, the app holds the node in the same way and, when nothing runs, hands the update over before it ends.
+  The app stays ended. Only a person's Quit does this: the one of the tray, the panel, the app menu or the Dock, and closing the last window where there is no tray. A logout, a
+  shutdown, a signal and a crash never begin an installation. Quit waits at most 10 seconds for the answer, and then ends without the update.
+  After a yes that ends running turns, and beside a background job, nothing is installed: the next start looks again.
+- **At the next start**, before any window opens, the app installs an update that was left ready. It keeps the
+  signed manifest beside the package (`ready.json`), and checks the signature, the expiry, the protocol, the version and the package's hash
+  again, with no network. The app must be of the version and in the place it was prepared for. It then asks `taskto node running --json`
+  what the computer runs with no node, which on every system includes background jobs. Work that can't be read is work. With no node running there
+  is no file transfer to wait for.
+- **The switch** for automatic updates applies to both, and so does everything the app [can't replace](#updates) today.
+- **A version installed on quit is not proven yet.** At the person's next start it hands itself to the helper, which starts it, watches
+  it and puts the earlier version back if it isn't healthy, as after any update. If the helper can't start, the new version opens
+  unwatched, and the third such start that isn't healthy puts the earlier one back. So does a start by a pairing link, since the link would be lost on the way.
+- **What fails on quit** opens nothing. The earlier version stays, and the next start says why.
+- **A start while the update is being installed** leaves a mark and ends, and the app opens when the installation is over.
+- **An update is begun once at a start.** If that fails, the app opens and tries again after its usual wait, never at every start.
+- A node that refuses new work doesn't hold these two back: the node ends with the app or doesn't run yet, so the update restarts nothing. The new version is not judged by that node.
+
+A shutdown right after Quit can still cut the installation off. On Windows the helper asks the system whether it is shutting down before it replaces
+anything, and leaves the update to the next start if so. Linux and macOS replace the app in one step, so a whole app is there at any moment. An installation cut
+off before it replaced anything is done at the next start. One cut off later is undone, by the next start or on Windows by the next sign-in, and
+tried again after an hour, since the version is not at fault.
+
+#### How it is installed
+
+The app starts a copy of itself, which outlives it, waits until the app and its node have ended, checks the
 package's hash again and replaces the app. It keeps the earlier version, starts the new one, and waits until
 the panel has drawn itself and, if the node ran before and took new work, the node runs again. If that doesn't happen it puts the
 earlier version back and starts it, and that version is not tried again until the person asks.
@@ -872,10 +902,12 @@ downloaded app from, or from a folder the person can't write.
   the web, so SmartScreen and Gatekeeper are not expected to ask again; Smart App Control may refuse the new version,
   which then goes back. macOS asks for the microphone again after each update, since an ad hoc signature gives the
   app no lasting identity.
+- On macOS, and during an installation on every system, a start by a pairing link may lose the link: press it again.
+- On Windows an installer that was cut off can leave no app to start until the next sign-in puts the earlier one back.
 - On Linux and macOS a power cut during the first start of a version that can't start at all leaves that version in
   place, and the person installs the app again. The earlier version is the file `previous`
   in the updates folder on Linux, and on macOS the hidden folder `.taskto-desktop-update` beside the app.
-- CI updates real packages on Linux (AppImage), Windows (x64) and macOS, and back from a broken version. The Windows
+- CI updates real packages on Linux (AppImage), Windows (x64) and macOS, back from a broken version, on quit, and at the start after the app was killed. No test logs out or shuts a computer down. The Windows
   installer for arm64, the `.deb`'s message, a version that hangs and a node with work are covered by unit tests only.
 - An AppImage on a system without FUSE needs `APPIMAGE_EXTRACT_AND_RUN=1` or `--appimage-extract-and-run`; the update keeps that way of starting.
 
@@ -1181,6 +1213,13 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A hold is told neither as a pause nor as a refusal, and a node that refuses work can be held | `TestANodeThatRefusesWorkForItsAccountIsStillHeldAndSaysBothApart`, `TestAHeldNodeRefusesNewWorkUntilTheAppResumesIt`, `TestTheAppHearsAHoldAndARefusalApart` |
 | An update by itself never restarts a node that refuses work, and a person's restart blames no version for it | `TestAnUpdateByItselfNeverRestartsANodeThatMayNotStartAgain`, `TestAPersonsRestartUpdatesANodeThatRefusesWork`, `TestANewVersionIsHealthyOnceItsPanelAndClientAnswer` |
 | Restart to update, Quit and Stop client open one question between them | `TestRestartQuitAndStopHaveOneQuestionBetweenThem` |
+| A ready update is installed on Quit, and at the next start | `TestAReadyUpdateIsInstalledWhenThePersonQuits`, `TestAReadyUpdateIsInstalledAtTheNextStart`, `TestQuitInstallsBeforeTheAppEnds`; real packages in `updatecheck` |
+| Work, the switch and the end of the session hold both back | `TestWhatHoldsAReadyUpdateBackOnQuitAndAtTheNextStart`, `TestTheComputerIsAtRestOnlyWhenTheNodeSaysSo`, `TestTheRunningClientsHoldDecidesOnQuit`, `TestABackgroundJobIsWorkAlsoWithNoNodeAndNoService`, `TestTheRunningWorkIsPrintedOnlyWhenItWasRead` |
+| A start checks a kept update like a new one | `TestAStartInstallsOnlyWhatPassesEveryCheckAgain`, `TestAKeptReleaseIsCheckedAgainLikeANewOne` |
+| After Quit the app stays ended, and Quit never hangs | `TestAfterAQuitTheAppStaysEndedAndItsNextStartProvesTheNewVersion`, `TestAnAppImageInstalledOnQuitStartsOnlyWhenThePersonOpensIt`, `TestAHandOverForgetsAnEarlierWishToOpenTheApp`, `TestQuitNeverWaitsForAnInstallationThatHangs` |
+| What fails on quit or at a start leaves an app that opens, and nothing loops | `TestAnInstallationThatFailsOnQuitOpensNothingAndTheNextStartSaysWhy`, `TestAVersionInstalledOnQuitThatDoesNotStartGoesBackAndOpensTheEarlierOne`, `TestAnInstallationThatCantBeginLeavesTheAppUsable`, `TestANewVersionThatNobodyWatchesIsTriedTwiceAtMost`, `TestAHelperThatCantStartNeverKeepsTheAppFromOpening` |
+| A start during an installation opens the app after it | `TestAStartDuringTheInstallationOnQuitOpensTheAppAfterIt`, `TestAStartThatWaitedForTheHelperTakesOverFromIt` |
+| An installation the system cuts off is not the version's fault | `TestAnInstallationOnQuitThatTheSystemCutsOffIsTriedAgainLater` |
 | A failed or interrupted update returns to the earlier version | `TestAFailedUpdateReturnsToTheEarlierVersion`, `TestAnInterruptedReplacementIsUndone`, `TestWhatTheNextStartDoesWithAnUnfinishedUpdate`, `TestAnAppImageIsReplacedAndABrokenOneIsTakenBack` |
 | A real package updates itself and comes back from a broken version, keeping the pairing and settings | `desktop/packaging/check/update.sh` and `windows.ps1` with `.github/scripts/updatecheck`, on each system in CI |
 | A `.deb` is never touched | `TestADebIsOnlyExplained` |

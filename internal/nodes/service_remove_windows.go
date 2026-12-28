@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -44,6 +46,22 @@ func workOfThisNode(state *NodeState) ([]nodeactivity.Item, error) {
 		countedWork(nodeactivity.Terminal, shellterm.Live, filepath.Join(state.Path, "terminals")),
 		func() ([]nodeactivity.Item, error) { return liveBrowsers(state.Path) },
 	)
+}
+
+func LiveWork() ([]nodeactivity.Item, error) {
+	root, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(root, "taskto", "node")); errors.Is(err, fs.ErrNotExist) {
+		return []nodeactivity.Item{}, nil
+	}
+	state, err := OpenNodeState()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = state.Close() }()
+	return workOfThisNode(state)
 }
 
 func (s *NodeState) serves() (bool, error) {

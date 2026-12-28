@@ -31,10 +31,13 @@ type pace struct {
 	again time.Duration
 	idle  time.Duration
 	hide  bool
+
+	patient bool
 }
 
 type appSource interface {
-	LatestApp(ctx context.Context, kind update.AppKind) (update.Release, error)
+	LatestApp(ctx context.Context, kind update.AppKind) (update.Release, update.SignedApp, error)
+	ReadApp(signed update.SignedApp, kind update.AppKind) (update.Release, error)
 	FetchFile(ctx context.Context, rel update.Release, root *os.Root, name string) error
 }
 
@@ -56,6 +59,8 @@ type updater struct {
 	refuses func() bool
 	quiet   func() (release func(), idle bool)
 	shut    func(evenOpen bool) (open func(), shut bool)
+	rest    func() (release func(), idle bool)
+	ends    func() bool
 	agrees  func() (bool, updateReason)
 	prepare func(ctx context.Context, j journal, folder updateFolder) error
 	handOff func(j journal) error
@@ -186,7 +191,7 @@ func (u *updater) check(ctx context.Context, asked bool) time.Duration {
 	}
 	before := u.look()
 	u.say(updateChecking, before.Available, "")
-	rel, err := u.source.LatestApp(ctx, u.place.kind)
+	rel, signed, err := u.source.LatestApp(ctx, u.place.kind)
 	missed := u.misses + 1
 	u.misses = 0
 	if update.CodeOf(err) == update.CodeNoPackages {
@@ -217,10 +222,10 @@ func (u *updater) check(ctx context.Context, asked bool) time.Duration {
 		}
 		return u.pace.backOff(missed)
 	}
-	return u.take(ctx, rel, asked)
+	return u.take(ctx, rel, signed, asked)
 }
 
-func (u *updater) take(ctx context.Context, rel update.Release, asked bool) time.Duration {
+func (u *updater) take(ctx context.Context, rel update.Release, signed update.SignedApp, asked bool) time.Duration {
 	if u.place.kind == update.AppDeb {
 		u.keep(&rel)
 		u.say(updateManual, rel.Version, reasonDeb)
@@ -235,7 +240,7 @@ func (u *updater) take(ctx context.Context, rel update.Release, asked bool) time
 		return wait
 	}
 	if kept := u.kept(); kept != nil && *kept == rel {
-		u.say(updateReady, rel.Version, "")
+		u.isReady(rel, signed)
 		return u.pace.every
 	}
 	u.drop()
@@ -250,7 +255,7 @@ func (u *updater) take(ctx context.Context, rel update.Release, asked bool) time
 		return u.failed(rel.Version, reason)
 	}
 	u.keep(&rel)
-	u.say(updateReady, rel.Version, "")
+	u.isReady(rel, signed)
 	return u.pace.every
 }
 
@@ -318,7 +323,10 @@ func (u *updater) keep(rel *update.Release) {
 	u.found = rel
 }
 
-func (u *updater) drop() { u.keep(nil) }
+func (u *updater) drop() {
+	u.keep(nil)
+	u.folder.dropReady()
+}
 
 func (u *updater) kept() *update.Release {
 	u.mu.Lock()
@@ -341,8 +349,12 @@ func (u *updater) changing() bool {
 	return false
 }
 
+func (u *updater) newJournal(rel update.Release) journal {
+	return journal{ID: newUpdateID(), Phase: phasePrepared, Kind: u.place.kind, Target: u.place.target, From: u.version, To: rel.Version, SHA256: rel.File.SHA256}
+}
+
 func (u *updater) journal(rel update.Release) journal {
-	j := journal{ID: newUpdateID(), Phase: phasePrepared, Kind: u.place.kind, Target: u.place.target, From: u.version, To: rel.Version, SHA256: rel.File.SHA256}
+	j := u.newJournal(rel)
 	j.ClientRan, j.Hidden, j.Window = u.facts()
 	j.Refused = u.refuses()
 	return j
@@ -358,7 +370,7 @@ func (u *updater) installable() *update.Release {
 
 func (u *updater) installWhenIdle() {
 	rel := u.installable()
-	if rel == nil || !u.auto() {
+	if rel == nil || !u.auto() || u.pace.patient {
 		return
 	}
 	if _, _, window := u.facts(); window {

@@ -11,6 +11,7 @@ import (
 func TestTheAppStartsWithTasktoAndKeepsThisComputerHidden(t *testing.T) {
 	const server = "https://a.example"
 	updated := func(window bool) *trial { return &trial{journal: journal{Window: window}} }
+	atAStart := &trial{journal: journal{Quit: true, ClientRan: true, Hidden: true, Window: true}.forAStart()}
 	for name, c := range map[string]struct {
 		hidden bool
 		after  *trial
@@ -29,6 +30,9 @@ func TestTheAppStartsWithTasktoAndKeepsThisComputerHidden(t *testing.T) {
 		"after an update, taskto was open":           {hidden: true, after: updated(true), server: server, want: opening{taskto: true}},
 		"after an update, This computer was open":    {after: updated(false), server: server, want: opening{panel: true}},
 		"after an update, both were open":            {after: updated(true), server: server, want: opening{panel: true, taskto: true}},
+		"after an update on quit or at a start":      {after: atAStart, server: server, want: opening{taskto: true}},
+		"after such an update, with no server":       {after: atAStart, want: opening{panel: true}},
+		"after such an update, by a pairing link":    {after: atAStart, server: server, link: true, want: opening{panel: true}},
 		"after an update, with no server, was shown": {after: updated(false), want: opening{panel: true}},
 	} {
 		if got := atStart(c.hidden, c.after, c.asked, c.server, c.link); got != c.want {

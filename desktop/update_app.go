@@ -32,7 +32,7 @@ func (d *desktop) prepareUpdates(data string, at place, outcome refusedUpdate) (
 		return state == clientRunning, !d.local.IsVisible(), d.taskto.isOpen()
 	}
 	u.refuses = func() bool { return d.client.refuses() != nodeactivity.RefusesNothing }
-	u.quiet, u.shut, u.prepare, u.handOff = d.panel.quiet, d.taskto.keepShut, prepareUpdate, over.start
+	u.quiet, u.rest, u.shut, u.prepare, u.handOff = d.panel.quiet, d.panel.atRest, d.taskto.keepShut, prepareUpdate, over.start
 	var agreed bool
 	u.agrees = func() (goesOn bool, reason updateReason) {
 		agreed = false
@@ -46,15 +46,19 @@ func (d *desktop) prepareUpdates(data string, at place, outcome refusedUpdate) (
 		endLate(lateToQuit)
 		go d.app.Quit()
 	}
-	u.changed = d.tray.refresh
+	u.changed, u.ends = d.tray.refresh, sessionEnds
 	u.begin(outcome)
 	d.panel.updates = u
 	if d.trial != nil {
 		d.trial.answers = func() bool { return d.client.doing() != nil }
-		return d.trial.journal.Hidden
+		if !d.trial.journal.AsStart {
+			return d.trial.journal.Hidden
+		}
 	}
 	return u.pace.hide
 }
+
+func (d *desktop) installsAtStart() bool { return d.trial == nil && d.panel.updates.installAtStart() }
 
 func agreesToUpdate(running *nodeactivity.Report, ask func() bool) (bool, updateReason) {
 	switch {

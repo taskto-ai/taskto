@@ -32,11 +32,19 @@ type fakeSource struct {
 	rel      update.Release
 	err      error
 	fetchErr error
+	readErr  error
 	fetched  int
 }
 
-func (s *fakeSource) LatestApp(context.Context, update.AppKind) (update.Release, error) {
-	return s.rel, s.err
+func (s *fakeSource) LatestApp(context.Context, update.AppKind) (update.Release, update.SignedApp, error) {
+	return s.rel, update.SignedApp{Manifest: []byte(s.rel.Version)}, s.err
+}
+
+func (s *fakeSource) ReadApp(signed update.SignedApp, _ update.AppKind) (update.Release, error) {
+	if s.readErr != nil {
+		return update.Release{}, s.readErr
+	}
+	return releaseOf(string(signed.Manifest)), nil
 }
 
 func (s *fakeSource) FetchFile(_ context.Context, _ update.Release, root *os.Root, name string) error {
@@ -53,6 +61,7 @@ type updaterTest struct {
 	auto     bool
 	window   bool
 	busy     bool
+	ending   bool
 	unsafe   bool
 	agreed   bool
 	why      updateReason
@@ -93,6 +102,7 @@ func newUpdaterTest(t *testing.T, running, offered string) *updaterTest {
 		handOff: func(j journal) error { f.handed = append(f.handed, j); return f.failHand },
 		quit:    func() { f.quits++ }, changed: func() {},
 	}
+	f.rest, f.ends = f.quiet, func() bool { return f.ending }
 	f.begin(refusedUpdate{})
 	return f
 }

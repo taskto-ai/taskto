@@ -94,4 +94,6 @@ func (systemPlatform) launch(j journal, output io.Writer) (launched, error) {
 
 func (systemPlatform) settled(journal, updateFolder) {}
 
+func (systemPlatform) left() {}
+
 func helperProgram(folder updateFolder) (string, error) { return copyOfSelf(folder) }

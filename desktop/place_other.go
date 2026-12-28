@@ -26,6 +26,8 @@ func (systemPlatform) launch(journal, io.Writer) (launched, error) {
 
 func (systemPlatform) settled(journal, updateFolder) {}
 
+func (systemPlatform) left() {}
+
 func helperProgram(updateFolder) (string, error) { return "", errNoPlatform }
 
 func cleanEnvironment(env []string) []string { return env }

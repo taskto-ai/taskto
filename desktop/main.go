@@ -100,7 +100,7 @@ func run(program, data string, open bool, args []string) error {
 		return err
 	}
 	at := findPlace(self, os.Getenv)
-	onTrial, outcome, goesOn := startAfterUpdate(data, at)
+	onTrial, outcome, goesOn := startAfterUpdate(data, at, linkIn(args) != nil)
 	if !goesOn {
 		return nil
 	}
@@ -146,6 +146,9 @@ func run(program, data string, open bool, args []string) error {
 			d.shutdown()
 		},
 	})
+	if linkIn(args) == nil && d.installsAtStart() {
+		return nil
+	}
 	d.local = d.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "panel", Title: title, Width: 760, Height: 720, URL: "/", Hidden: !first.panel})
 	d.gate.allow(d.local.ID())
 	d.onClose()
@@ -162,6 +165,7 @@ func run(program, data string, open bool, args []string) error {
 		d.updating.Go(func() { d.followUpdates(following) })
 		go d.panel.followService(following, serviceEvery)
 		go d.followTray(following)
+		quitWhenTold(data, d.quit.request)
 	})
 	return d.app.Run()
 }
@@ -201,7 +205,10 @@ func askInMenu(menu *application.Menu, label string, quit func()) {
 
 func (d *desktop) endings(ask func(end string) func(*nodeactivity.Report) bool) {
 	asked := &oneQuestion{}
-	d.quit = &ending{question: asked, running: d.client.doing, ask: ask("quit"), end: func(agreed bool) { d.endsForGood(agreed); d.app.Quit() }}
+	d.quit = &ending{question: asked, running: d.client.doing, ask: ask("quit"), end: func(agreed bool) {
+		d.endsForGood(agreed)
+		d.quitsNow(quitLimit, func() { endLate(lateToQuit); d.app.Quit() })
+	}}
 	d.stop = &ending{question: asked, running: d.client.doing, ask: ask("stop"), end: func(agreed bool) { d.panel.Stop(agreed) }}
 }
 

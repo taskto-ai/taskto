@@ -386,3 +386,31 @@ func TestTheRemovalWaitsForTheOldNodeToLeaveItsLock(t *testing.T) {
 		again()
 	})
 }
+
+func TestABackgroundJobIsWorkAlsoWithNoNodeAndNoService(t *testing.T) {
+	state := t.TempDir()
+	if live, err := liveWorkIn(filepath.Join(state, "none")); live == nil || len(live) != 0 || err != nil {
+		t.Fatalf("a computer with no node: %+v %v", live, err)
+	}
+	job := filepath.Join(state, "jobs", "j"+strings.Repeat("a", 32))
+	if err := os.MkdirAll(job, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(job, "state.json"), []byte(`{"status":"running","pid":1,"started":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if live, err := liveWorkIn(state); len(live) != 0 || err != nil {
+		t.Fatalf("a job whose supervisor is gone: %+v %v", live, err)
+	}
+	held, err := os.Create(filepath.Join(job, "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	if live, err := liveWorkIn(state); len(live) != 1 || live[0].Kind != nodeactivity.Job || err != nil {
+		t.Fatalf("%+v %v", live, err)
+	}
+}

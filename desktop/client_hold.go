@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"io"
 	"time"
 
 	"taskto.ai/taskto/internal/nodeactivity"
+	"taskto.ai/taskto/internal/nodereport"
 )
 
 const holdAnswer = 15 * time.Second
@@ -50,6 +52,29 @@ func (c *localClient) hold(within time.Duration) (release func(), idle bool) {
 		resume()
 		return nil, false
 	}
+}
+
+func (p *Panel) atRest() (release func(), idle bool) {
+	release, idle = p.quiet()
+	if !idle {
+		return nil, false
+	}
+	if state, _ := p.client.snapshot(); state != clientRunning && !p.nothingRuns() {
+		release()
+		return nil, false
+	}
+	return release, true
+}
+
+func (p *Panel) nothingRuns() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), holdAnswer)
+	defer cancel()
+	out, err := p.client.command(ctx, "", "running", nodereport.Flag)
+	if err != nil {
+		return false
+	}
+	work, err := nodereport.Read[nodereport.Work](out)
+	return err == nil && len(work.Running) == 0
 }
 
 func (p *Panel) quiet() (release func(), idle bool) {

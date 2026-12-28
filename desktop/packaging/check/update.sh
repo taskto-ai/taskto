@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Updates a real package of the app from one version to the next on a throwaway runner, from a release
-# source on this machine with keys made for this run, and then to a broken version, which must lead
-# back. DIR holds the three versions' packages, built with UPDATE_TEST (packaging/common.sh). Windows
+# source on this machine with keys made for this run, then to a broken version, which must lead back,
+# then to one installed when the app is quit and one installed at the next start after it was killed.
+# DIR holds the five versions' packages, built with UPDATE_TEST (packaging/common.sh). Windows
 # does the same in windows.ps1.
 #
 #   update.sh linux DIR UPDATECHECK    (in a session with a display)
