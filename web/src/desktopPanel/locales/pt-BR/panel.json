@@ -141,6 +141,7 @@
       "paused": "Pausado. O que está em execução continua, e nada novo começa até você retomar.",
       "refusesTitle": "Este computador recusa trabalho novo",
       "refusesText": "O que está em execução continua. Trabalho novo volta a começar sozinho em até 30 minutos depois que a causa for resolvida. O registro tem o motivo exato.",
+      "refusesMayEnd": "Agentes e trabalhos em segundo plano que estavam em execução podem ter sido parados. Trabalho novo volta a começar sozinho em até 30 minutos depois que a causa for resolvida. O registro tem o motivo exato.",
       "refuses": {
         "passwordless": "Esta conta pode agir como root sem senha, ou as regras dela são amplas demais para aceitar. Limite-as a comandos exatos, que você poderá aceitar aqui, ou use outra conta. Se você digitou a senha há pouco, sudo -k faz ele pedir de novo.",
         "rules": "Esta conta pode executar alguns comandos como root sem senha, e você ainda não aceitou a lista como ela está agora. Os agentes e os trabalhos em segundo plano pararam. Leia a lista nesta página e aceite-a, ou remova as regras.",

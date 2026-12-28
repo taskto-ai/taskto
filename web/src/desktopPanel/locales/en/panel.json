@@ -138,6 +138,7 @@
       "paused": "Paused. What runs goes on, and nothing new starts until you resume.",
       "refusesTitle": "This computer refuses new work",
       "refusesText": "What runs goes on. New work starts by itself within 30 minutes of the cause being gone. The log has the exact reason.",
+      "refusesMayEnd": "Agents and background jobs that were running may have been stopped. New work starts by itself within 30 minutes of the cause being gone. The log has the exact reason.",
       "refuses": {
         "passwordless": "This account can act as root without a password, or its rules are too broad to accept. Limit them to exact commands, which you can then accept here, or use another account. If you typed the password a short while ago, sudo -k makes it ask again.",
         "rules": "This account can run some commands as root without a password, and you haven’t accepted the list as it is now. Agents and background jobs stopped. Read the list on this page and accept it, or remove the rules.",

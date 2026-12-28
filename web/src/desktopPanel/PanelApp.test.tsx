@@ -289,6 +289,18 @@ test.each([
   expect(await button(/^(Pause|Pausar)$/)).toBeTruthy()
 })
 
+test.each([
+  ['passwordless', false],
+  ['unchecked', false],
+  ['uac', true],
+  ['account', true],
+])('a refusal for %s says that running work goes on: %s', async (refuses, goesOn) => {
+  seeing({ refuses })
+  const notice = (await screen.findByText('This computer refuses new work')).closest('[role="alert"]')
+  expect(notice?.textContent?.includes('What runs goes on')).toBe(goesOn)
+  expect(notice?.textContent?.includes('may have been stopped')).toBe(!goesOn)
+})
+
 test('stopping while work runs asks first, and at rest it does not', async () => {
   const stop = vi.fn(async () => {})
   const first = seeing({ activity: working }, { stop })

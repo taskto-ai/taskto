@@ -288,6 +288,7 @@ export function Connection({
 }
 
 const REFUSALS = ['passwordless', 'rules', 'uac', 'account', 'unchecked'] as const
+const MAY_END: string[] = ['passwordless', 'unchecked']
 
 const KINDS = ['turn', 'job', 'sign_in', 'terminal', 'browser'] as const
 const NAMES = ['claude', 'codex', 'grok', 'opencode', 'personal', 'testing', 'sign_in'] as const
@@ -343,7 +344,11 @@ export function Work({ bridge, view, refresh }: { bridge: Bridge; view: Overview
       {view.refuses !== '' && (
         <Notice tone="danger" title={t('panel.work.refusesTitle')}>
           <p className="desktop-panel-text">{t(`panel.work.refuses.${why}`)}</p>
-          {why !== 'rules' && <p className="desktop-panel-text">{t('panel.work.refusesText')}</p>}
+          {why !== 'rules' && (
+            <p className="desktop-panel-text">
+              {t(MAY_END.includes(why) ? 'panel.work.refusesMayEnd' : 'panel.work.refusesText')}
+            </p>
+          )}
         </Notice>
       )}
       {doing?.paused && <Notice tone="warning">{t('panel.work.paused')}</Notice>}
