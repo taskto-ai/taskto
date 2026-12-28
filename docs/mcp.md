@@ -90,8 +90,8 @@ Only you can answer CLI permission requests in the web app.
 
 Every token can ask how taskto.ai works: `app_guide` is the guide to the app (how it is laid out,
 how to do something, where a setting is), `list_app_screens` lists the screens you have, and
-`show_settings` reads your language and time zone and the workspace's name, language, public
-links and upload scan.
+`show_settings` reads your language and time zone, your [chat defaults](api.md#chat-preferences) in the
+workspace with what is in effect now, and the workspace's name, language, public links and upload scan.
 
 **Settings → Access tokens → Open screens and change settings via MCP** is off by default. Turning
 it on adds four tools for that token:
@@ -104,8 +104,10 @@ it on adds four tools for that token:
   happens, and the tool returns the link instead.
 - `run_app_command` runs a command of the command palette there: a new conversation, the app
   builder, the templates, or the light, dark or system theme.
-- `update_my_settings` changes your language or time zone, and the windows you have open take
-  the new language at once.
+- `update_my_settings` changes your language, your time zone and your chat defaults in the workspace (agent,
+  model, effort and how agent activity shows), all of what was asked or none of it, and the windows you
+  have open take the change at once. It never sets the default permission: a call that tries is refused
+  and changes nothing. Only you choose it, in **Settings → Chat defaults**.
 - `update_workspace_settings`, for a workspace admin, changes the workspace's name, language,
   public links or upload scan, and nothing else, all of what was asked or none of it. A rename
   names the workspace's current name too and is refused when someone renamed it meanwhile. Each
@@ -191,15 +193,17 @@ The tools of [agent-tools.md](agent-tools.md#the-tools): `list_spaces`, `list_me
 `list_apps`, `list_integrations` (the outside services a space's apps may use, by name, kind and status, and an app's declared slots with the status of their approval: never an account, a key or another space), `show_app`, `list_app_rows` (an app's data) and `query_app_rows` (filtered, sorted pages of it, with totals), `list_app_actions` (what the live release lets
 you do to its records, and what your roles allow), `run_app_action` (add, change or delete a record by running one of those
 actions), `create_app` and `update_app`, and the template, copy and diagnostic tools:
-`list_app_templates`, `install_app_template`, `duplicate_app`, `list_app_effects`, `list_app_releases` and `show_app_roles`, and the record store's: `list_record_collections`, `declare_record_collection`, `list_records`, `get_record`, `create_record`, `update_record` and `delete_record` ([record-store.md](record-store.md#the-agent-tools)); their history entries say `via: agent`, or `cli` for a request with the header `Taskto-Via: cli`, which `taskto records` sends ([record-store.md](record-store.md#the-cli)). `list_skills` and `read_skill` give your own skills, those of the spaces you can read and the workspace's ([skills.md](skills.md#how-the-agent-uses-skills)); they act for the token's user and never give another person's.
+`list_app_templates`, `install_app_template`, `list_gallery_apps`, `install_gallery_app`, `duplicate_app`, `list_app_effects`, `list_app_releases` and `show_app_roles`, and the record store's: `list_record_collections`, `declare_record_collection`, `list_records`, `get_record`, `create_record`, `update_record` and `delete_record` ([record-store.md](record-store.md#the-agent-tools)); their history entries say `via: agent`, or `cli` for a request with the header `Taskto-Via: cli`, which `taskto records` sends ([record-store.md](record-store.md#the-cli)). `list_skills` and `read_skill` give your own skills, those of the spaces you can read and the workspace's ([skills.md](skills.md#how-the-agent-uses-skills)); they act for the token's user and never give another person's.
+`list_computer_folders`, `list_computer_files` and `read_computer_file` read the folders you shared from your own
+computers ([paired-computers.md](paired-computers.md#shared-folders)); writing there is not offered to a token.
 `run_app_action` runs the app's own action as you, through the code behind the web app's: your roles in the
 app, the records you may modify, the collection's rules, the locks of captured values, the record's history and the
 action's effects all apply, and it is refused (`403`) where your role doesn't allow it. It changes data, so the
 server lists it with `readOnlyHint: false`; whether your MCP client asks you before calling it is up to the client (the protocol doesn't require it, so set your client to confirm tools that change records), separate from the permission prompt of taskto's CLI conversations ([cli-tools.md](cli-tools.md)), which
 the server doesn't control here. It takes the `expected_release` that `list_app_actions` returned and runs only if that
 is still the live release. `create_app` and
-`update_app` save the app's draft; publishing it, and rolling back, are for a person who may publish
-the app, in the web app ([drafts and releases](api.md#drafts-and-releases)): no tool does either. Read-only tools say so
+`update_app` save the app's draft. `publish_app` publishes it when you ask, if you may publish the app and its
+approvals are in place ([drafts and releases](api.md#drafts-and-releases)). Rolling back is for a person in the web app: no tool does it. Read-only tools say so
 (`readOnlyHint`), so a client can call them without asking you each time. Every tool also names its
 class (`read`, `write`, `destructive`, `external`, `browser` or `computer`) in `_meta` as `taskto.ai/class`
 ([agent-policy.md](agent-policy.md)): the workspace's agent policy can deny a class, which leaves its tools out of the

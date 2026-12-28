@@ -76,3 +76,32 @@ scenario(
     assert.equal(await tabs.getByRole('tab').count(), 2)
   },
 )
+
+scenario('chat defaults an agent changes show at once on the open page, and it can’t set the permission', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { token } = await api(context, 'POST', '/api/workspaces/1/tokens', { name: 'desk agent', app_control: true })
+  await page.goto('/w/1/settings/chat-defaults')
+  const effort = page.getByRole('combobox', { name: 'Effort', exact: true })
+  const activity = page.getByRole('combobox', { name: 'Show agent activity' })
+  await effort.waitFor()
+  assert.equal(await effort.inputValue(), '')
+
+  let ran = ''
+  for (let tries = 0; !reachedOneWindow.test(ran) && tries < 20; tries++) {
+    if (tries > 0) await page.waitForTimeout(500)
+    ran = await callTool(context, token, 'run_app_command', { command: 'theme_dark' })
+  }
+  assert.match(ran, reachedOneWindow)
+
+  const refused = await callTool(context, token, 'update_my_settings', {
+    chat_defaults: { effort: 'low', cli_permissions: 'allow_all' },
+  })
+  assert.match(refused, /no tool sets the default permission/)
+  const change = { chat_defaults: { effort: 'high', agent_activity: 'hidden' } }
+  assert.match(await callTool(context, token, 'update_my_settings', change), /hidden/)
+  await page.waitForFunction(() => [...document.querySelectorAll('select')].some((el) => el.value === 'hidden'))
+  assert.equal(await effort.inputValue(), 'high')
+  assert.equal(await activity.inputValue(), 'hidden')
+  assert.equal(await page.getByRole('combobox', { name: 'Permissions', exact: true }).inputValue(), 'ask')
+})

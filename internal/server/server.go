@@ -411,6 +411,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		uploadScan.Routes(mux, accounts)
 		if opts.Tools != nil {
 			control := agenttools.AppControl{Accounts: accounts, UploadScan: uploadScan, PublicURL: opts.Auth.PublicURL}
+			if opts.Conversations != nil {
+				control.Chats = opts.Conversations
+			}
 			if opts.Live != nil {
 				windows := appwindows.New(opts.Live, accounts)
 				windows.Routes(mux)

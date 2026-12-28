@@ -428,6 +428,14 @@ func preferenceError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (s *Service) CheckDefaultModel(ctx context.Context, workspace, user int64, m chatprefs.Model) error {
+	err := s.checkDefaultModel(ctx, workspace, user, m)
+	if refusal := definiteRefusal(err); refusal != nil {
+		return refusal
+	}
+	return err
+}
+
+func (s *Service) checkDefaultModel(ctx context.Context, workspace, user int64, m chatprefs.Model) error {
 	if err := s.usableModel(ctx, user, workspace, m.Provider, m.ModelID); err != nil {
 		return err
 	}
@@ -461,9 +469,7 @@ func (s *Service) saveChatPreferences(a *auth.Service) http.HandlerFunc {
 		user, workspace := caller(r)
 		if m := req.Model.Value; m != nil {
 			if err := s.CheckDefaultModel(r.Context(), workspace, user, *m); err != nil {
-				if !answerDefiniteRefusal(w, err) {
-					preferenceError(w, r, err)
-				}
+				preferenceError(w, r, err)
 				return
 			}
 		}
