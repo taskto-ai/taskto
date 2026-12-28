@@ -16,6 +16,7 @@ import type { Changed } from './changes'
 import { type Chip, chipView, sentChipPath } from './chips'
 import type { TurnFiles } from './cliFiles'
 import { ReplyMarkdown } from './ReplyMarkdown'
+import { NamedPictures, SavedPictures } from './SavedPictures'
 import { shownTools, ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
 import { TurnFilesLine } from './TurnFiles'
@@ -77,6 +78,7 @@ export function Message({
   apps,
   changes,
   files,
+  saved,
   spaces,
   showToolInput = false,
   showProviderText = false,
@@ -89,6 +91,7 @@ export function Message({
   apps: Set<ToolUse>
   changes?: Changed[]
   files?: TurnFiles
+  saved?: TurnFiles
   spaces?: ReadonlyMap<number, Space>
   showToolInput?: boolean
   showProviderText?: boolean
@@ -179,7 +182,11 @@ export function Message({
     <article className="ui-chat-msg" data-role="assistant" aria-busy={message.pending || undefined}>
       <div className="ui-chat-msg-body">
         {byline ?? <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>}
-        {message.text && <ReplyMarkdown text={message.text} streaming={message.pending} onLink={onLink} />}
+        {message.text && (
+          <NamedPictures files={saved} workspace={workspace} spaces={spaces}>
+            <ReplyMarkdown text={message.text} streaming={message.pending} onLink={onLink} />
+          </NamedPictures>
+        )}
         <ToolRuns
           tools={message.tools}
           workspace={workspace}
@@ -188,6 +195,7 @@ export function Message({
           activity={activity}
         />
         {changes && <TurnChanges changes={changes} workspace={workspace} />}
+        {files && <SavedPictures files={files} workspace={workspace} />}
         {files && <TurnFilesLine files={files} workspace={workspace} spaces={spaces} />}
         {working && <span className="ui-chat-pending">{'…'}</span>}
         {message.stopped && <p className="ui-chat-stopped">{t('conversations.stopped')}</p>}

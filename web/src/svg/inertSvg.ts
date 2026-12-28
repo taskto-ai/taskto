@@ -52,6 +52,14 @@ export function makeInert(root: Element): boolean {
   return true
 }
 
+export function holdStill(root: Element): void {
+  for (const element of root.querySelectorAll('*'))
+    if (/^(?:animate.*|set|discard)$/i.test(element.localName)) element.remove()
+  const style = root.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'style')
+  style.textContent = '*{animation:none!important;transition:none!important}'
+  root.append(style)
+}
+
 function harmlessAnimation(element: Element): boolean {
   return (
     ANIMATED.test(element.getAttribute('attributeName') ?? '') &&

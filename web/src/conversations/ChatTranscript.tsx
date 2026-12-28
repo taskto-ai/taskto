@@ -12,6 +12,7 @@ import { turnChanges } from './changes'
 import { turnFiles } from './cliFiles'
 import { follow, identityOf, NO_IDENTITIES } from './identities'
 import { Message } from './Message'
+import { filesOfTurns } from './savedPictures'
 import { TurnFooter } from './TurnFooter'
 import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
 import { entryOf, HELD_TURN, placeTurns, type TurnGroup } from './turnGroups'
@@ -105,6 +106,7 @@ export function ChatTranscript({
   const toldInPlace = noticeAfter === FIRST || messages.some((m) => m.key === noticeAfter)
   const changes = turnChanges(messages)
   const files = turnFiles(messages)
+  const saved = filesOfTurns(messages, files)
   const spaces = useLoad(
     () =>
       files.size > 0
@@ -174,6 +176,7 @@ export function ChatTranscript({
                 apps={apps}
                 changes={changes.get(m.key)}
                 files={files.get(m.key)}
+                saved={saved.get(m.key)}
                 spaces={spaces.data}
                 showToolInput={showToolInput}
                 showProviderText={showProviderText}

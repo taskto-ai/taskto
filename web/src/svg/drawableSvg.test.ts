@@ -208,3 +208,14 @@ test('one element has no more attributes than a browser reads quickly', () => {
   expect(drawableSvg(svg(`<g ${attributes(200)}/>`))).not.toBeNull()
   expect(drawableSvg(svg(`<g ${attributes(300)}/>`))).toBeNull()
 })
+
+test('a picture asked for still has no animation, in elements or in CSS, and otherwise keeps it', () => {
+  const moving = svg(
+    '<style>rect{animation:turn 1s}</style><rect width="1" height="1"><animate attributeName="x" to="9"/><set attributeName="y" to="1"/><animateTransform attributeName="transform" type="rotate" to="9"/></rect>',
+  )
+  const drawn = (still: boolean) => atob(drawableSvg(moving, MAX_SVG_BYTES, still)?.src.split(',')[1] ?? '')
+  expect(drawn(false)).toContain('<animate ')
+  expect(drawn(true)).toContain('<rect')
+  expect(drawn(true)).not.toMatch(/<(?:animate|set)/)
+  expect(drawn(true)).toContain('*{animation:none!important')
+})
