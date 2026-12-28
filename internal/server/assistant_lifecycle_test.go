@@ -366,9 +366,11 @@ func TestAssistantAskApprovalSurvivesAFailedStart(t *testing.T) {
 			path := fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, req)
 			accept := map[string]any{"accept": true}
 			conversationsBefore := s.scalar("SELECT count(*) FROM conversations")
+			nextID := s.scalar("SELECT id FROM next_conversation")
 			rt.down = failure == "runtime unavailable"
 			if failure == "submission refused" {
 				rt.submitErr = errors.New("submit refused")
+				nextID++
 			}
 			if code, _ := s.browser(s.alice.cookie, "POST", path, accept); code != 503 {
 				t.Fatalf("failed start answered %d, want 503", code)
@@ -381,6 +383,9 @@ func TestAssistantAskApprovalSurvivesAFailedStart(t *testing.T) {
 			}
 			if got := s.scalar("SELECT count(*) FROM conversations"); got != conversationsBefore {
 				t.Fatalf("%d conversations, want %d: a conversation was left behind", got, conversationsBefore)
+			}
+			if got := s.scalar("SELECT id FROM next_conversation"); got != nextID {
+				t.Fatalf("the next conversation's id is %d, want %d: the undone one's is retired", got, nextID)
 			}
 			rt.down, rt.submitErr = false, nil
 			if code, body := s.browser(s.alice.cookie, "POST", path, accept); code != 204 {

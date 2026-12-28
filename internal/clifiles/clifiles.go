@@ -159,14 +159,6 @@ func (s *Service) lock(conversation int64) func() {
 	return m.Unlock
 }
 
-func (s *Service) forgetDeleted(conversation int64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.untold, conversation)
-	delete(s.given, conversation)
-	delete(s.locks, conversation)
-}
-
 func (s *Service) limits() cliworker.FileLimits {
 	lim := s.o.Limits
 	if max := s.o.Knowledge.MaxFileSize(); max > 0 && lim.File > max {

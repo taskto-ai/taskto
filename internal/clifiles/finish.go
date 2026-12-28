@@ -582,16 +582,12 @@ func (s *Service) releaseHolding(ctx context.Context, conversation, space, gener
 
 func (s *Service) Release(ctx context.Context, conversation int64, save bool) error {
 	defer s.lock(conversation)()
-	t, ok, err := s.turnOf(ctx, conversation)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		s.forgetDeleted(conversation)
-		return nil
-	}
 	if save {
 		return s.saveAndReleaseConversation(ctx, conversation, release{within: s.releaseTimeout()})
+	}
+	t, ok, err := s.turnOf(ctx, conversation)
+	if err != nil || !ok {
+		return err
 	}
 	rows, err := s.rows(ctx, conversation)
 	if err != nil {

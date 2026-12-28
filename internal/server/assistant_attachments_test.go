@@ -160,12 +160,16 @@ func TestAFileChangedAfterTheFirstCheckIsNotSent(t *testing.T) {
 		rt.onModel = nil
 		s.replace(uploadedNote, file["version"].(string), "changed")
 	}
+	undone := s.scalar("SELECT id FROM next_conversation")
 	s.refusedAlike(raw, "open_conversation", map[string]any{"prompt": "look", "attachments": []any{file}})
 	if rt.onModel != nil || rt.made != 1 || len(rt.inputs) != 0 {
 		t.Fatalf("made %d, sent %+v", rt.made, rt.inputs)
 	}
 	if s.scalar("SELECT count(*) FROM conversations") != 0 || s.scalar("SELECT count(*) FROM assistant_starts") != 0 {
 		t.Fatal("an empty conversation was left behind")
+	}
+	if next := s.scalar("SELECT id FROM next_conversation"); next != undone+1 {
+		t.Fatalf("the next conversation's id is %d, want %d: the undone one's is retired", next, undone+1)
 	}
 }
 

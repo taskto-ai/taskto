@@ -8,8 +8,17 @@ BEGIN
 END;
 
 -- What was deleted before this ran left its id only where the server wrote it with no foreign key.
-UPDATE conversation_purge_floor SET last_id = max(last_id,
-    coalesce((SELECT max(conversation_id) FROM node_turns), 0),
-    coalesce((SELECT max(conversation_id) FROM app_agent_turns), 0),
-    coalesce((SELECT max(conversation_id) FROM cli_expiry), 0),
-    coalesce((SELECT max(target_id) FROM audit_events WHERE target_type = 'conversation'), 0));
+-- A number of more than 15 digits was never given to a conversation (a card's link takes any), and
+-- would leave no ids to give, so it is not counted.
+UPDATE conversation_purge_floor SET last_id = max(last_id, coalesce((
+    SELECT max(id) FROM (
+        SELECT conversation_id AS id FROM node_turns
+        UNION ALL SELECT conversation_id FROM app_agent_turns
+        UNION ALL SELECT conversation_id FROM cli_expiry
+        UNION ALL SELECT target_id FROM audit_events WHERE target_type = 'conversation'
+        UNION ALL SELECT CAST(target AS INTEGER) FROM card_links WHERE kind = 'conversation'
+        UNION ALL SELECT CAST(dedupe_key AS INTEGER) FROM scheduled_jobs
+            WHERE kind IN ('cli.files.cleanup', 'conversation.limit')
+        UNION ALL SELECT json_extract(ref, '$.conversation') FROM notifications
+            WHERE json_type(ref, '$.conversation') = 'integer'
+    ) WHERE id <= 999999999999999), 0));

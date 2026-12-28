@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -101,9 +102,16 @@ func TestARolledBackDeleteRetiresNoID(t *testing.T) {
 	}
 }
 
+func scheduledFor(kind, key string) string {
+	return fmt.Sprintf(`INSERT INTO scheduled_jobs (kind, user_id, workspace_id, dedupe_key, run_at, created_at, updated_at) VALUES ('%s', 1, 1, '%s', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`, kind, key)
+}
+
 func TestTheUpgradeRetiresTheIDsOfConversationsDeletedBeforeIt(t *testing.T) {
 	before := conversationWorld(t, func(sqlDB *sql.DB) { db.MigrateUpTo(t, sqlDB, 385) })
-	execAll(t, before, `DELETE FROM conversations WHERE owner_id = 2`)
+	execAll(t, before, `DELETE FROM conversations WHERE owner_id = 2`,
+		`INSERT INTO spaces (id, workspace_id, kind, name) VALUES (100, 1, 'shared', 'Team')`,
+		`INSERT INTO boards (id, space_id, kind, name) VALUES (100, 100, 'team', 'B')`,
+		`INSERT INTO cards (id, board_id, title, col, rank) VALUES (1, 100, 'T', 'todo', 'a')`)
 	for name, tc := range map[string]struct {
 		left string
 		want int64
@@ -119,6 +127,17 @@ func TestTheUpgradeRetiresTheIDsOfConversationsDeletedBeforeIt(t *testing.T) {
 			VALUES (1, 1, (SELECT cli_identity FROM users WHERE id = 1), randomblob(16), 'laptop', 'linux', 'v1', 'a', 'p', 1, 1);
 			INSERT INTO node_turns (execution, turn_id, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, started_at, deadline_at, tools_nonce)
 			VALUES ('t', 't', 1, 1, 1, 9, 1, 1, 'claude', 1, 1000, 3601000, 'nnnnnnnnnnnnnnnnnnnn')`, 10},
+		"a board card":        {`INSERT INTO card_links (card_id, kind, target) VALUES (1, 'conversation', '9'), (1, 'doc', '500')`, 10},
+		"a notification":      {`INSERT INTO notifications (user_id, workspace_id, kind, ref) VALUES (1, 1, 'k', '{"conversation":9,"conversation_runtime":500}'), (1, 1, 'k', '{"card":500}')`, 10},
+		"a cleanup to run":    {scheduledFor("cli.files.cleanup", "9"), 10},
+		"a limit to wait for": {scheduledFor("conversation.limit", "9"), 10},
+		"another kind of job": {scheduledFor("conversation.children", "9"), 4},
+		"the longest id":      {`INSERT INTO card_links (card_id, kind, target) VALUES (1, 'conversation', '999999999999999')`, 1000000000000000},
+		"numbers never given": {`INSERT INTO card_links (card_id, kind, target) VALUES (1, 'conversation', '1000000000000000'), (1, 'conversation', '9223372036854775807'), (1, 'conversation', '9999999999999999999');
+			INSERT INTO notifications (user_id, workspace_id, kind, ref) VALUES (1, 1, 'k', '{"conversation":9223372036854775807}'), (1, 1, 'k', '{"conversation":99999999999999999999}'), (1, 1, 'k', '{"conversation":"9"}'), (1, 1, 'k', '{"conversation":9.5}'), (1, 1, 'k', '[]');
+			INSERT INTO audit_events (workspace_id, action, target_type, target_id) VALUES (1, 'conversation_shared', 'conversation', 9223372036854775807);
+			INSERT INTO cli_expiry (conversation_id, user_id, identity, workspace_id) VALUES (9223372036854775807, 1, 'x', 1);
+			` + scheduledFor("conversation.limit", "9223372036854775807"), 4},
 		"a retired id stays": {`UPDATE conversation_purge_floor SET last_id = 40`, 41},
 	} {
 		t.Run(name, func(t *testing.T) {
