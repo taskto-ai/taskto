@@ -1,0 +1,14 @@
+{
+  "conversations": {
+    "steps": {
+      "label": "Steps: {activity}",
+      "asked": "Asked for permission",
+      "saysAllowed": "The output says it was allowed",
+      "saysDenied": "The output says it wasn’t allowed",
+      "reason": "Reason given: {reason}",
+      "problem": "The output mentions a problem",
+      "showRaw": "Show raw output",
+      "hideRaw": "Hide raw output"
+    }
+  }
+}

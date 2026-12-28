@@ -35,6 +35,7 @@ import rowMessages from './row.json'
 import shareMessages from './share.json'
 import startMessages from './start.json'
 import statusMessages from './status.json'
+import stepsMessages from './steps.json'
 import toolMessages from './tool.json'
 import unavailableMessages from './unavailable.json'
 import voiceMessages from './voice.json'
@@ -76,6 +77,7 @@ export default merge(
   shareMessages,
   startMessages,
   statusMessages,
+  stepsMessages,
   toolMessages,
   unavailableMessages,
   voiceMessages,

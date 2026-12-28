@@ -97,3 +97,63 @@ test('a fold with a running tool is open in its very first commit, before any ef
   cleanup()
   expect(firstCommitOpen([tool('a'), tool('b')])).toEqual([false])
 })
+
+test('work that should not open by itself starts folded while it runs, and opening it by hand wins', async () => {
+  const tools = (running: boolean) => [cli('a', { running, output: '▸ Bash {"command":"ls"}\n' })]
+  const runs = (running: boolean) => (
+    <ToolRuns tools={tools(running)} workspace={1} apps={new Set()} openWhileWorking={false} />
+  )
+  const { rerender } = render(runs(true))
+  const work = () => document.querySelector('.ui-chat-tool-output') as HTMLDetailsElement
+  expect(work().open).toBe(false)
+  fireEvent.click(screen.getByText('Codex is working'))
+  expect(await screen.findByRole('region', { name: 'Steps: Codex is working' })).toBeTruthy()
+  rerender(runs(false))
+  expect(work().open).toBe(true)
+})
+
+test('grouped tools follow the same choice', () => {
+  render(
+    <ToolRuns
+      tools={[tool('a'), tool('b', { running: true })]}
+      workspace={1}
+      apps={new Set()}
+      openWhileWorking={false}
+    />,
+  )
+  expect((document.querySelector('.ui-chat-fold') as HTMLDetailsElement).open).toBe(false)
+})
+
+test('a long command folds to one line and keeps the whole command inside', () => {
+  const command = `npm test -- ${'importer '.repeat(20)}`.trim()
+  show([cli('a', { running: true, output: `▸ shell ${command}\n▸ shell ls\n` })])
+  const folds = document.querySelectorAll('.ui-chat-step-fold')
+  expect(folds).toHaveLength(1)
+  expect((folds[0] as HTMLDetailsElement).open).toBe(false)
+  expect(folds[0].querySelector('summary code')?.textContent).toBe(command)
+  expect(folds[0].querySelector('pre')?.textContent).toBe(command)
+})
+
+test('what the output says of an approval or a problem is told as what it says', () => {
+  const output = '? Codex asks to use shell: ls\n  ✓ allowed\n  ✗ shell: no such file\n'
+  show([cli('a', { running: true, output })])
+  const steps = document.querySelector('.ui-chat-steps') as HTMLElement
+  expect(steps.textContent).toContain('The output says it was allowed')
+  expect(steps.textContent).toContain('The output mentions a problem')
+  expect(steps.querySelector('.ui-chat-tool-check, .ui-chat-tool-failed')).toBeNull()
+})
+
+test('commands read left to right whatever the page', () => {
+  show([cli('a', { running: true, output: '▸ shell ls -la\n' })])
+  expect(document.querySelector('.ui-chat-step-detail')?.getAttribute('dir')).toBe('ltr')
+})
+
+test('raw details of a CLI hide its input from anyone but the owner', async () => {
+  const work = cli('a', { running: true, output: 'Hi\n', input: { model: 'secret-model' } })
+  const { rerender } = show([work])
+  fireEvent.click(screen.getByText('Show raw output'))
+  const details = await screen.findByRole('region', { name: 'Details: Codex is working' })
+  expect(details.textContent).not.toContain('secret-model')
+  rerender(<ToolRuns tools={[work]} workspace={1} apps={new Set()} showToolInput />)
+  expect(details.textContent).toContain('secret-model')
+})

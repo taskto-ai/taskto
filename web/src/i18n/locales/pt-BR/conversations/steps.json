@@ -1,0 +1,14 @@
+{
+  "conversations": {
+    "steps": {
+      "label": "Passos: {activity}",
+      "asked": "Pediu permissão",
+      "saysAllowed": "A saída diz que foi permitido",
+      "saysDenied": "A saída diz que não foi permitido",
+      "reason": "Motivo informado: {reason}",
+      "problem": "A saída menciona um problema",
+      "showRaw": "Mostrar a saída original",
+      "hideRaw": "Ocultar a saída original"
+    }
+  }
+}

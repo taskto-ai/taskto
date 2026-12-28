@@ -1061,7 +1061,11 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   near the composer. Once the conversation starts the composer stays at the bottom and
   messages start at the top so a growing reply leaves the question in place. Centre the
   header and composer in the pane at up to 1,040px. Align prose with their start at up to
-  760px. Code, tables and tool output can use the full transcript width.
+  760px. Code, tables and a tool's details can use the full transcript width. A coding agent's
+  work is a list of steps at the reading width: its narration as Markdown, each tool as an icon
+  and one line, long input folded. The steps are read from the output's text, so they say what
+  the output says and never that something was approved or failed. **Show raw output** has the
+  text as it was written.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
   again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
   pane's active tab, with no strip, and, from the second tab or the first split, a **Tabs**

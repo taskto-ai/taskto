@@ -174,7 +174,10 @@ test('every kind of entry shows as its own part, in order', async () => {
   expect(within(plan).getByRole('link', { name: 'Open the app' }).getAttribute('href')).toBe(appPath(1, 2, 5))
 
   expect(within(cli).getByText('Claude Code worked')).toBeTruthy()
-  expect(within(cli).getByText(/<b>ok<\/b>/).tagName).toBe('PRE')
+  fireEvent.click(within(cli).getByText('Claude Code worked'))
+  expect((await within(cli).findByText(/<b>ok<\/b>/)).tagName).toBe('P')
+  fireEvent.click(within(cli).getByText('Show raw output'))
+  expect((await within(cli).findByRole('region', { name: /^Output:/ })).textContent).toBe('$ go test\n<b>ok</b>')
   expect(cli.querySelector('b')).toBeNull()
 
   expect(within(failed).getByText(/usage limit was reached/)).toBeTruthy()
