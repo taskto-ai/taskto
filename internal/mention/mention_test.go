@@ -1,7 +1,10 @@
 package mention
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -36,6 +39,33 @@ func TestParseMarkdownMentions(t *testing.T) {
 	for _, c := range cases {
 		if got := Parse(c.body); !slices.Equal(got, c.want) {
 			t.Errorf("Parse(%q) = %v, want %v", c.body, got, c.want)
+		}
+	}
+}
+
+func TestFencesInItemsAreReadAsTheWebAppReadsThem(t *testing.T) {
+	raw, err := os.ReadFile("testdata/item_fences.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name     string
+		Body     string
+		Mentions []string
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range cases {
+		got := []string{}
+		for _, id := range Parse(c.Body) {
+			got = append(got, strconv.FormatInt(id, 10))
+		}
+		if !slices.Equal(got, c.Mentions) {
+			t.Errorf("%s: mentions = %v, want %v", c.Name, got, c.Mentions)
 		}
 	}
 }

@@ -46,6 +46,10 @@
     tab-size: 4;
   }
 
+  .ui-code-lines {
+    font: inherit;
+  }
+
   .ui-code-part[data-look="link"] {
     color: var(--color-link);
   }

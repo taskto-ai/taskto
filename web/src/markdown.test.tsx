@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { Markdown, safeHref } from './markdown'
+import { type Block, Markdown, parseBlocks, safeHref } from './markdown'
 
 afterEach(cleanup)
 
@@ -489,4 +491,26 @@ test.each([
 ])('an underline inside the same container %j still makes a heading', (text, selector) => {
   const { container } = render(<Markdown text={text} />)
   expect(container.querySelector(selector)?.textContent).toBe('title')
+})
+
+const fencesOf = (blocks: Block[]): { text: string; closed?: boolean }[] =>
+  blocks.flatMap((b) => {
+    if (b.kind === 'code') return [{ text: b.text, closed: b.closed }]
+    if (b.kind === 'quote') return fencesOf(b.blocks)
+    return b.kind === 'list' ? b.items.flatMap(fencesOf) : []
+  })
+
+test('a fence in a list item is read whole, as the server reads it for mentions', () => {
+  const cases: { name: string; body: string; mentions: string[]; code: { text: string; closed?: boolean }[] }[] =
+    JSON.parse(readFileSync(resolve(__dirname, '../../internal/mention/testdata/item_fences.json'), 'utf8'))
+  expect(cases.length).toBeGreaterThan(0)
+  for (const { name, body, mentions, code } of cases) {
+    expect(fencesOf(parseBlocks(body)), name).toEqual(code)
+    const { container } = render(<Markdown text={body} />)
+    expect(
+      [...container.querySelectorAll('.tt-mention')].map((el) => el.textContent),
+      name,
+    ).toEqual(mentions.map((id) => `@${id}`))
+    cleanup()
+  }
 })

@@ -122,3 +122,53 @@ scenario('in a right-to-left language code still reads and fades from the left',
   assert.match(m.table, /to left|270deg/)
   assert.ok(m.copy < m.language, 'the copy button is at the inline end')
 })
+
+scenario('a reply that is saved keeps the focus, the selection and the scroll of its code', async (s) => {
+  const { page } = s
+  await setUp(s)
+  await page.addInitScript(() => {
+    const Real = window.EventSource
+    const live = []
+    window.EventSource = function EventSource(url, init) {
+      if (!String(url).endsWith('/conversations/1/events')) return new Real(url, init)
+      const source = { readyState: 1, close() {} }
+      live.push(source)
+      setTimeout(() => source.onopen?.(new Event('open')), 0)
+      return source
+    }
+    window.__emit = (value) => {
+      for (const source of live) source.onmessage?.({ data: JSON.stringify({ type: 'value', value }) })
+    }
+  })
+  await page.route(/\/conversations\/1$/, (route) => route.fulfill({ json: conversation }))
+  await page.route(/\/conversations\/1\/model$/, (route) =>
+    route.fulfill({ json: { provider: 'script', model_id: 'a-model' } }),
+  )
+  await page.goto('/w/1/conversations/1')
+  await page.locator('.ui-chat-box').waitFor()
+  const asked = { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Plan it' }] }
+  const message = (text) => ({ role: 'assistant', content: [{ type: 'text', text }] })
+  const emit = (value) => page.evaluate((v) => window.__emit(v), value)
+  const text = `Some words to select.\n\n${REPLY}`
+  await emit({
+    entries: [asked],
+    docs: { 'pi.live': { run: { taskId: 3 }, generation: { message: message(text) } } },
+  })
+  await page.locator('[data-look="keyword"]').waitFor()
+  await page.evaluate(() => {
+    const code = document.querySelector('.ui-code-body')
+    code.focus()
+    code.scrollLeft = 120
+    document.getSelection().selectAllChildren(document.querySelector('.ui-chat-markdown p'))
+    window.__code = code
+  })
+  await emit({ entries: [asked, { id: 2, kind: 'pi.assistant', model: [message(text)] }], docs: { 'pi.live': {} } })
+  await page.locator('.ui-chat-msg[data-role="assistant"]:not([aria-busy])').waitFor()
+  const kept = await page.evaluate(() => ({
+    same: document.querySelector('.ui-code-body') === window.__code,
+    focused: document.activeElement === window.__code,
+    scroll: window.__code.scrollLeft,
+    selected: document.getSelection().toString(),
+  }))
+  assert.deepEqual(kept, { same: true, focused: true, scroll: 120, selected: 'Some words to select.' })
+})

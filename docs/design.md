@@ -443,12 +443,19 @@ a skill and a public page pass no `drawings`, so they keep their plain code, quo
 
 - **Code** is a `CodeBlock`: the language's name, a Copy button and highlighting. The highlighter
   (`web/src/ui/highlight.ts`) and each language are chunks of their own, loaded when a block names a
-  language. Until they arrive, for a language nobody knows and past 50,000 characters, the code is plain.
+  language. Until they arrive, and for a language nobody knows, the code is plain. It also stays plain past
+  20,000 characters, 2,000 characters in a line, 2,000 parts (some 250 dense lines) or 25 ms of reading,
+  so that one block costs about 50 ms on a desktop, and 82 ms for the worst text tried. The coloured code goes in as one new
+  element: React takes seconds to put thousands of parts in place of a text inside the same one.
   It draws elements from the parsed code, never HTML. The tags and colours are the code editor's
   (`web/src/ui/syntax.ts`), and added and removed lines of a diff take `success` and `danger`.
 - **While a reply streams**, the block still being written stays plain and is highlighted when its
-  closing fence arrives or the reply ends. A finished block is not drawn again
-  (`web/src/conversations/replyMarkdown.test.tsx`).
+  closing fence arrives or the reply ends. While a selection is in the block, it waits. A finished block
+  is not drawn again (`web/src/conversations/replyMarkdown.test.tsx`).
+- **When a reply is saved** its message changes key, from `live` to its entry's, but keeps its place on the page:
+  the focus, the selection and the scroll of its code stay (`web/src/conversations/identities.ts`). The saved
+  message is the first new reply that begins with the live one's words and has its tools. If none does,
+  it is drawn as a new message.
 - **To draw a language in another way**, change `drawCode` in `ReplyMarkdown.tsx`. It gets the fence with its
   `lang`, its `text` and `closed`, which is `false` while the closing fence is missing.
 - **A quote that starts with** `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` is a

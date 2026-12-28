@@ -1,0 +1,94 @@
+[
+  {
+    "name": "two blank lines in a fence of an item",
+    "body": "- see\n\n  ```js\n  a @[1](user:1)\n\n\n  b @[2](user:2)\n  ```\n- then @[3](user:3)",
+    "mentions": [
+      "3"
+    ],
+    "code": [
+      {
+        "text": "a @[1](user:1)\n\n\nb @[2](user:2)",
+        "closed": true
+      }
+    ]
+  },
+  {
+    "name": "a fence on the item's own line, with many blank lines",
+    "body": "1. ```\n   a\n\n\n\n   @[1](user:1)\n\n\n   c\n   ```\n\nafter @[2](user:2)",
+    "mentions": [
+      "2"
+    ],
+    "code": [
+      {
+        "text": "a\n\n\n\n@[1](user:1)\n\n\nc",
+        "closed": true
+      }
+    ]
+  },
+  {
+    "name": "a fence in an item of an item",
+    "body": "- a\n  - b\n    ~~~\n    x\n\n\n    @[1](user:1)\n    ~~~\n  - c @[2](user:2)",
+    "mentions": [
+      "2"
+    ],
+    "code": [
+      {
+        "text": "x\n\n\n@[1](user:1)",
+        "closed": true
+      }
+    ]
+  },
+  {
+    "name": "a shorter run and a list inside the fence",
+    "body": "- ````\n  ```\n\n\n  - @[1](user:1)\n  ````\n\n@[2](user:2)",
+    "mentions": [
+      "2"
+    ],
+    "code": [
+      {
+        "text": "```\n\n\n- @[1](user:1)",
+        "closed": true
+      }
+    ]
+  },
+  {
+    "name": "two blank lines after a closed fence still end the item",
+    "body": "- ```\n  a\n  ```\n\n\n      @[1](user:1)\n\n@[2](user:2)",
+    "mentions": [
+      "2"
+    ],
+    "code": [
+      {
+        "text": "a",
+        "closed": true
+      },
+      {
+        "text": "  @[1](user:1)"
+      }
+    ]
+  },
+  {
+    "name": "text at the margin ends the item and its fence",
+    "body": "- ```\n  a\n\n\n@[1](user:1)",
+    "mentions": [
+      "1"
+    ],
+    "code": [
+      {
+        "text": "a",
+        "closed": false
+      }
+    ]
+  },
+  {
+    "name": "blank lines at the end of a fence still being written",
+    "body": "- ```\n  a\n\n\n",
+    "mentions": [],
+    "code": [
+      {
+        "text": "a",
+        "closed": false
+      }
+    ]
+  }
+]

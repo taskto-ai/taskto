@@ -60,7 +60,53 @@ test('code that is still arriving, or is very long, stays plain', async () => {
   expect(looks()).toEqual([])
   rerender(<CodeBlock code="const a = 1" lang="js" />)
   await waitFor(() => expect(looks()).toContainEqual(['keyword', 'const']))
-  expect(highlighter.highlight('1 '.repeat(highlighter.MAX_HIGHLIGHTED), 'js')).toBeNull()
+  expect(highlighter.highlight('let a = 1\n'.repeat(highlighter.MAX_CHARS / 10 + 1), 'js')).toBeNull()
+  expect(highlighter.highlight('a'.repeat(highlighter.MAX_LINE), 'js')).not.toBeNull()
+  expect(highlighter.highlight('a'.repeat(highlighter.MAX_LINE + 1), 'js')).toBeNull()
+})
+
+test('dense code stays plain once it has too many parts, or takes too long to read', async () => {
+  await highlighter.loadLanguage('json')
+  const numbers = (n: number) => `[${Array(n).fill('1').join(',\n')}]`
+  expect(highlighter.highlight(numbers(highlighter.MAX_PARTS / 2 - 1), 'json')).not.toBeNull()
+  const dense = numbers(highlighter.MAX_PARTS)
+  expect(dense.length).toBeLessThan(highlighter.MAX_CHARS)
+  expect(highlighter.highlight(dense, 'json')).toBeNull()
+  render(<CodeBlock code={dense} lang="json" />)
+  await act(async () => {})
+  expect(shown()).toBe(dense)
+  expect(looks()).toEqual([])
+
+  const long = `{\n${'  "a": "words",\n'.repeat(400)}}`
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += highlighter.PARSE_MS))
+  expect(highlighter.highlight(long, 'json')).toBeNull()
+  expect(highlighter.highlight('{ "short": 1 }', 'json')).not.toBeNull()
+  clock.mockRestore()
+})
+
+test('code that settles under a selection turns to colour when the selection leaves it', async () => {
+  await highlighter.loadLanguage('js')
+  const block = (settled: boolean) => (
+    <>
+      <p>beside</p>
+      <CodeBlock code="let held = 1" lang="js" settled={settled} />
+    </>
+  )
+  const { rerender } = render(block(false))
+  await act(async () => {})
+  const text = document.querySelector('.ui-code-lines')?.firstChild as Text
+  const selection = document.getSelection() as Selection
+  selection.setBaseAndExtent(text, 4, text, 8)
+  rerender(block(true))
+  expect(looks()).toEqual([])
+  expect(selection.toString()).toBe('held')
+  act(() => {
+    selection.selectAllChildren(screen.getByText('beside'))
+    document.dispatchEvent(new Event('selectionchange'))
+  })
+  expect(looks()).toContainEqual(['keyword', 'let'])
+  selection.removeAllRanges()
 })
 
 test('the same code is read once, and forgotten when the session ends', async () => {

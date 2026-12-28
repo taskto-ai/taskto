@@ -100,6 +100,21 @@ function headingText(written: string): string {
   return /[ \t]$/.test(open.slice(-1)) ? without(open, ' \t') : text
 }
 
+const closeOf = (run: string) => new RegExp(`^ {0,3}${run[0]}{${run.length},}[ \\t]*$`)
+
+const MARKERS = /^(?: *(?:[-*+]|\d{1,9}[.)])[ \t]+)+/
+
+type OpenFence = { indent: number; close: RegExp }
+
+function fenceAfter(open: OpenFence | null, line: string): OpenFence | null {
+  if (blank(line)) return open
+  const spaces = /^ */.exec(line)?.[0].length ?? 0
+  if (open && spaces >= open.indent) return open.close.test(line.slice(open.indent)) ? null : open
+  const indent = MARKERS.exec(line)?.[0].length ?? (spaces > 3 ? spaces : 0)
+  const fence = FENCE.exec(line.slice(indent))
+  return fence ? { indent, close: closeOf(fence[1] ?? fence[3]) } : null
+}
+
 const blank = (line: string) => line.trim() === ''
 const startsBlock = (line: string) =>
   FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line)
@@ -126,7 +141,7 @@ function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = ne
     if (fence) {
       const run = fence[1] ?? fence[3]
       const info = (fence[2] ?? fence[4]).trim().split(/\s/)[0]
-      const close = new RegExp(`^ {0,3}${run[0]}{${run.length},}[ \\t]*$`)
+      const close = closeOf(run)
       const body: string[] = []
       i++
       while (i < lines.length && !close.test(lines[i])) body.push(lines[i++])
@@ -183,11 +198,19 @@ function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = ne
         const width = m[0].length
         const body = [lines[i].slice(width)]
         const lazyBody = new Set<number>()
+        let open = fenceAfter(null, body[0])
         i++
         while (i < lines.length) {
           const next = lines[i]
           const inner = ITEM.exec(next)
           if (blank(next)) {
+            if (open) {
+              let end = i
+              while (end < lines.length && blank(lines[end])) end++
+              if (end === lines.length || lines[end].length - lines[end].trimStart().length <= indent) break
+              while (i < end) body.push(lines[i++].slice(width))
+              continue
+            }
             const after = lines[i + 1]
             if (after !== undefined && !blank(after) && after.length - after.trimStart().length > indent) {
               body.push('')
@@ -202,6 +225,7 @@ function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = ne
             lazyBody.add(body.length)
             body.push(next)
           } else break
+          open = fenceAfter(open, body[body.length - 1])
           i++
         }
         items.push(blocks(body, depth + 1, lazyBody))

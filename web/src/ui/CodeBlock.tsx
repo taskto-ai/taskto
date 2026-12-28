@@ -1,6 +1,7 @@
-import { memo, startTransition, useEffect, useReducer, useState } from 'react'
+import { memo, startTransition, useEffect, useReducer, useRef, useState } from 'react'
 import { byPlace } from '../byPlace'
 import { useT } from '../i18n'
+import type { Part } from './highlight'
 import { IconButton } from './IconButton'
 import { ScrollRegion } from './ScrollRegion'
 import { toast } from './Toast'
@@ -30,6 +31,48 @@ function useHighlighter(lang: string | undefined) {
   return highlighter
 }
 
+function selectsIn(el: Element | null): boolean {
+  const selection = document.getSelection()
+  if (!el || !selection || selection.isCollapsed) return false
+  return Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i)).some((r) =>
+    r.intersectsNode(el),
+  )
+}
+
+function Code({ code, parts }: { code: string; parts: Part[] | null | undefined }) {
+  const plain = useRef<HTMLSpanElement>(null)
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const waits = Boolean(parts) && selectsIn(plain.current)
+  useEffect(() => {
+    if (!waits) return
+    const check = () => {
+      if (!selectsIn(plain.current)) redraw()
+    }
+    document.addEventListener('selectionchange', check)
+    return () => document.removeEventListener('selectionchange', check)
+  }, [waits])
+  if (!parts || waits) {
+    return (
+      <span key="plain" ref={plain} className="ui-code-lines">
+        {code}
+      </span>
+    )
+  }
+  return (
+    <span key="parts" className="ui-code-lines">
+      {byPlace(parts).map(({ key, item: { text, look } }) =>
+        look ? (
+          <span key={key} className="ui-code-part" data-look={look}>
+            {text}
+          </span>
+        ) : (
+          text
+        ),
+      )}
+    </span>
+  )
+}
+
 export const CodeBlock = memo(function CodeBlock({
   code,
   lang,
@@ -52,17 +95,7 @@ export const CodeBlock = memo(function CodeBlock({
       </figcaption>
       <ScrollRegion as="pre" dir="ltr" className="ui-code-body" label={name}>
         <code className="ui-code-text">
-          {parts
-            ? byPlace(parts).map(({ key, item: { text, look } }) =>
-                look ? (
-                  <span key={key} className="ui-code-part" data-look={look}>
-                    {text}
-                  </span>
-                ) : (
-                  text
-                ),
-              )
-            : code}
+          <Code code={code} parts={parts} />
         </code>
       </ScrollRegion>
     </figure>
