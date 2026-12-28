@@ -11,6 +11,7 @@ import {
 } from '../api'
 import { CliWindows, useUsageRefresh } from '../CliWindows'
 import type { ModelProvider } from '../conversations/ModelPicker'
+import { onComputer } from '../conversations/modelReadiness'
 import { type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -35,7 +36,7 @@ const key = (a: QueueAccount) =>
 
 function modelEntries(providers: ModelProvider[]): QueueModel[] {
   return providers
-    .filter((p) => p.scope !== 'cli')
+    .filter((p) => p.scope !== 'cli' && !onComputer(p))
     .flatMap((p) =>
       p.models.map((m) => ({
         kind: 'model' as const,

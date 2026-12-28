@@ -155,6 +155,25 @@ export interface SudoRules {
   reasons: string[]
 }
 
+export interface LocalModel {
+  on: boolean
+  program: string
+  address: string
+  key: boolean
+  context: number
+  tools: boolean
+  images: boolean
+}
+
+export type LocalModelChoice = Omit<LocalModel, 'on' | 'key'> & { key: string }
+
+export const MODEL_CHECKS = ['answers', 'off', 'unreachable', 'key', 'slow', 'failed'] as const
+
+export interface LocalModelCheck {
+  state: (typeof MODEL_CHECKS)[number]
+  models: number
+}
+
 export interface Bridge {
   overview(): Promise<Overview>
   setServer(address: string): Promise<void>
@@ -174,6 +193,10 @@ export interface Bridge {
   removeFolder(id: string): Promise<void>
   terminal(): Promise<boolean>
   setTerminal(on: boolean): Promise<void>
+  localModel(): Promise<LocalModel>
+  checkLocalModel(): Promise<LocalModelCheck>
+  setLocalModel(choice: LocalModelChoice): Promise<void>
+  turnOffLocalModel(): Promise<void>
   checks(): Promise<CheckResult>
   settings(): Promise<Setting[]>
   setSetting(key: string, value: string): Promise<void>
@@ -366,6 +389,24 @@ const sudoRules = (value: unknown): SudoRules => {
   }
 }
 
+const localModel = (value: unknown): LocalModel => {
+  const found = fields(value)
+  return {
+    on: flag(found.on),
+    program: text(found.program),
+    address: text(found.address),
+    key: flag(found.key),
+    context: count(found.context ?? 0),
+    tools: flag(found.tools ?? false),
+    images: flag(found.images ?? false),
+  }
+}
+
+const localModelCheck = (value: unknown): LocalModelCheck => {
+  const found = fields(value)
+  return { state: oneOf(found.state, MODEL_CHECKS), models: count(found.models) }
+}
+
 export function bridgeOver(call: Call): Bridge {
   const done = async (method: string, ...args: unknown[]) => {
     await call(method, ...args)
@@ -389,6 +430,11 @@ export function bridgeOver(call: Call): Bridge {
     removeFolder: (id) => done('RemoveFolder', id),
     terminal: async () => flag(fields(await call('Terminal')).on),
     setTerminal: (on) => done('SetTerminal', on),
+    localModel: async () => localModel(await call('LocalModel')),
+    checkLocalModel: async () => localModelCheck(await call('CheckLocalModel')),
+    setLocalModel: ({ program, address, key, context, tools, images }) =>
+      done('SetLocalModel', program, address, key, context, tools, images),
+    turnOffLocalModel: () => done('TurnOffLocalModel'),
     checks: async () => {
       const result = fields(await call('Checks'))
       return { ok: flag(result.ok), checks: list(result.checks, check) }

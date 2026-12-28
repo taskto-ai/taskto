@@ -15,6 +15,7 @@ import { type Connecting, Connection, type ServiceView, stateOf, Work } from './
 import { FirstPage } from './FirstPage'
 import { usePanelT } from './i18n'
 import { LocalAgents } from './LocalAgents'
+import { LocalModels } from './LocalModels'
 import { ActionError, Loaded, useAct, useReply } from './parts'
 import { Settings } from './Settings'
 import { SudoRules } from './SudoRules'
@@ -503,6 +504,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
                   <LocalAgents key={now.server} bridge={bridge} />
                   <Folders bridge={bridge} readOnly={readOnly} asked={foldersShown} />
                   <SignIns bridge={bridge} />
+                  <LocalModels key={String(now.paired)} bridge={bridge} readOnly={readOnly} paired={now.paired} />
                   <Terminal bridge={bridge} readOnly={readOnly} />
                   <Settings bridge={bridge} view={now} readOnly={readOnly} refresh={refresh} />
                 </>

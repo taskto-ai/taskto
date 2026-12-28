@@ -33,6 +33,7 @@ func TestEveryReplyHoldsOnlyTheFieldsOfItsList(t *testing.T) {
 		{Folder{}, "id mode label path"},
 		{Terminal{}, "on shell"},
 		{Model{}, "on program address key context,omitempty tools,omitempty images,omitempty"},
+		{ModelCheck{}, "state models"},
 		{Settings{}, "settings"},
 		{Setting{}, "key value"},
 		{SignIns{}, "clis"},
@@ -72,6 +73,8 @@ func TestWhatIsWrittenIsReadBack(t *testing.T) {
 	same(t, Model{}, `{"on":false,"program":"","address":"","key":false}`)
 	same(t, Model{On: true, Program: "lmstudio", Address: "127.0.0.1:1234", Key: true}, `{"on":true,"program":"lmstudio","address":"127.0.0.1:1234","key":true}`)
 	same(t, Model{On: true, Program: "other", Address: "127.0.0.1:8080", Context: 65536, Tools: true}, `{"on":true,"program":"other","address":"127.0.0.1:8080","key":false,"context":65536,"tools":true}`)
+	same(t, ModelCheck{ModelAnswers, 0}, `{"state":"answers","models":0}`)
+	same(t, ModelCheck{ModelSilent, 0}, `{"state":"unreachable","models":0}`)
 	same(t, Settings{[]Setting{{"updates", ""}}}, `{"settings":[{"key":"updates","value":""}]}`)
 	same(t, SignIns{[]SignIn{{"claude", true, SignedIn}}}, `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`)
 }
@@ -108,6 +111,7 @@ func TestAnythingElseIsRefused(t *testing.T) {
 	refused[Folders](t, `{"folders":null}`, `{}`, `[]`, `{"folders":[{"id":"","mode":"read-only","label":"","path":"/a"}]}`,
 		`{"folders":[{"id":"a","mode":"write","label":"","path":"/a"}]}`, `{"folders":[{"id":"a","mode":"read-only","path":"/a"}]}`)
 	refused[Terminal](t, "on", `{"on":"true","shell":""}`, `{"on":true}`, `{"on":false,"shell":"cmd"}`, `{"on":true,"shell":"cmd /k"}`)
+	refused[ModelCheck](t, "answers", `{"state":"answers"}`, `{"state":"answers","models":-1}`, `{"state":"off","models":1}`, `{"state":"new","models":0}`)
 	refused[Model](t, "on", `{"on":false}`, `{"on":true,"program":"","address":"127.0.0.1:1","key":false}`, `{"on":true,"program":"ollama","address":"","key":false}`,
 		`{"on":false,"program":"ollama","address":"","key":false}`, `{"on":true,"program":"ollama","address":"127.0.0.1:1","key":"secret"}`, `{"on":true,"program":"a b","address":"127.0.0.1:1","key":false}`,
 		`{"on":true,"program":"other","address":"127.0.0.1:1","key":false,"context":-1}`, `{"on":true,"program":"other","address":"127.0.0.1:1","key":false,"tools":false}`, `{"on":false,"program":"","address":"","key":false,"tools":true}`)

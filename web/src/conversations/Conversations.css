@@ -1644,7 +1644,7 @@
     min-inline-size: 0;
   }
 
-  .ui-chat-toolbar-chips:has(.ui-chat-permissions-chip, .ui-chat-effort) {
+  .ui-chat-toolbar-chips:has(.ui-chat-permissions-chip, .ui-chat-effort, .ui-chat-model-note) {
     flex-wrap: wrap;
   }
 
@@ -1808,15 +1808,12 @@
   .ui-chat-model-item {
     display: grid;
     min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .ui-chat-model-meta {
     font: var(--type-caption);
     color: var(--color-text-muted);
-  }
-
-  .ui-chat-model-listed-item {
-    overflow-wrap: anywhere;
   }
 
   .ui-chat-model-listed-more {

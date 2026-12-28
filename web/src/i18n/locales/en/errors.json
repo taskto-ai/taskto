@@ -388,7 +388,7 @@
     "conversation_moved": "This conversation changed while you were choosing: check its latest reply and try again.",
     "model_unavailable": "That model can’t be used right now: connect its account or choose another.",
     "computer_model_not_here": "A model on your computer only answers chats you start yourself and your own routines. Choose another model.",
-    "computer_model_kept_text": "This chat may hold text from a space that is kept off devices. Moving it to a model on your computer sends the whole chat there.",
+    "computer_model_kept_text": "This chat may hold text from a space that is kept off devices. Moving it to a model on your computer sends the whole chat there. To go on, choose the model in the model menu.",
     "agent_off": "The agent is off on this server.",
     "agent_not_ready": "The agent is starting: try again in a moment.",
     "model_unknown": "That model isn’t available to you.",

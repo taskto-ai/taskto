@@ -20,6 +20,7 @@ const (
        taskto node model set lmstudio [--address 127.0.0.1:1234] [--key-stdin]
        taskto node model set other --address 127.0.0.1:8080 [--key-stdin] [--context <tokens>] [--tools] [--images]
        taskto node model show [--json]
+       taskto node model check [--json]
        taskto node model off`
 
 	modelSetText = `taskto can use the models of %s at %s, for your own conversations.
@@ -60,6 +61,8 @@ func (c modelCommand) run(args []string) error {
 		return c.set(nodemodels.Program(args[1]), args[2:])
 	case len(args) == 1 && args[0] == "show", len(args) == 2 && args[0] == "show" && args[1] == nodereport.Flag:
 		return c.show(len(args) == 2)
+	case len(args) == 1 && args[0] == "check", len(args) == 2 && args[0] == "check" && args[1] == nodereport.Flag:
+		return c.check(len(args) == 2)
 	case len(args) == 1 && args[0] == "off":
 		return c.with(func(state *nodes.NodeState) error {
 			if err := nodes.ClearNodeModel(state); err != nil {

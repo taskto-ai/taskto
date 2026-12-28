@@ -190,7 +190,8 @@
         },
         "model": {
           "ollama": "Ollama",
-          "lmstudio": "LM Studio"
+          "lmstudio": "LM Studio",
+          "other": "Outro programa"
         }
       },
       "jobs": {
@@ -244,6 +245,98 @@
         "unlisted": "Uma pasta que este computador não lista mais",
         "end": "Encerrar",
         "endQuestion": "Encerrar este terminal?"
+      },
+      "models": {
+        "action": "Modelos",
+        "title": "Modelos em {name}",
+        "help": "O agente pode responder às suas próprias conversas e rotinas com os modelos de um programa que você roda neste computador, como o Ollama ou o LM Studio. Ninguém mais pode usá-los. Funciona quando está ativado nos dois lugares.",
+        "atComputer": "No computador",
+        "inSettings": "No taskto.ai",
+        "on": "Ativado",
+        "off": "Desativado",
+        "turnOn": "Ativar",
+        "turnOff": "Desativar",
+        "onHelp": "Escolha um dos modelos abaixo no menu de modelos de uma conversa.",
+        "offHelp": "Os modelos abaixo ainda não podem ser escolhidos nas suas conversas.",
+        "notYet": "Você pode ativar quando {name} oferecer os modelos dele.",
+        "state": {
+          "offered": {
+            "badge": "Pronto",
+            "text": "O {program} responde em {name}."
+          },
+          "off": {
+            "badge": "Não definido",
+            "text": "Nenhum programa está definido em {name}. Abra o app do taskto.ai por lá e escolha um em Acesso, na parte “Modelos locais”. O programa e o endereço dele só podem ser definidos lá."
+          },
+          "offline": {
+            "badge": "Offline",
+            "text": "{name} não está conectado. Conecte-o e atualize."
+          },
+          "unsupported": {
+            "badge": "Precisa de atualização",
+            "text": "A versão do taskto.ai em {name} não oferece modelos. Atualize-a por lá."
+          },
+          "paused": {
+            "badge": "Em pausa",
+            "text": "{name} está em pausa. Retome-o por lá e atualize."
+          },
+          "unsafe": {
+            "badge": "Recusa trabalho",
+            "text": "{name} recusa trabalho novo por causa do que a conta dele pode fazer. O app do taskto.ai ou o registro de lá mostra o que fazer."
+          },
+          "program_unreachable": {
+            "badge": "Não responde",
+            "text": "O programa com os modelos não está respondendo em {name}. Abra-o por lá com o servidor dele ativado e atualize."
+          },
+          "program_key": {
+            "badge": "Chave recusada",
+            "text": "O programa com os modelos recusou a chave. Defina a chave de novo em {name}."
+          },
+          "unknown": {
+            "badge": "Desconhecido",
+            "text": "Não foi possível ler os modelos de {name}. Atualize para tentar de novo."
+          }
+        },
+        "withoutApp": "Se {name} não tiver o app, rode o comando do seu programa em um terminal de lá:",
+        "command": {
+          "ollama": "o comando para usar o Ollama",
+          "lmstudio": "o comando para usar o LM Studio",
+          "other": "o comando para usar outro programa"
+        },
+        "noWorkspace": "{name} não atende nenhum espaço de trabalho, então nenhuma conversa pode usar os modelos dele. Escolha os espaços de trabalho dele na lista de computadores.",
+        "consentTitle": "Para onde vão as suas conversas",
+        "consentKept": "A conversa inteira continua guardada neste servidor. O modelo roda no seu computador; a conversa não fica só lá.",
+        "consentProgram": "O programa no endereço definido em {name} recebe a conversa inteira, com o que o agente lê para ela, seja qual for o programa.",
+        "askAgain": "Para ativar, digite sua senha de novo e o código de dois fatores, se você usa um. Desativar não pede senha.",
+        "list": "Modelos em {name}",
+        "last": "Os modelos que ele tinha na última resposta:",
+        "none": "O {program} não tem modelo para usar. Adicione um por lá e atualize.",
+        "context": "{size} tokens de contexto",
+        "images": "Lê imagens",
+        "tools": "Usa ferramentas",
+        "noTools": "Sem ferramentas",
+        "toolsOff": {
+          "unsupported": "Este modelo não usa ferramentas, então só conversa",
+          "context_small": "As ferramentas precisam de {min} tokens de contexto, então ele só conversa",
+          "context_unknown": "O contexto do modelo ainda não é conhecido, então ele só conversa. Ele é carregado quando você o escolhe, e as ferramentas podem funcionar depois disso"
+        },
+        "link": "Os modelos do LM Studio podem rodar em outro dispositivo que você vinculou a ele com o LM Link. O taskto.ai não consegue saber qual.",
+        "raise": {
+          "ollama": "Para ter ferramentas, aumente o tamanho do contexto nas configurações do Ollama, ou com OLLAMA_CONTEXT_LENGTH, para 32.000 tokens ou mais. Isso usa mais memória do computador. Depois, escolha o modelo em uma conversa e atualize.",
+          "lmstudio": "Para ter ferramentas, carregue o modelo de novo no LM Studio com um contexto de 32.000 tokens ou mais. Isso usa mais memória do computador. Depois, atualize.",
+          "other": "Se estes modelos usam ferramentas, informe isso em {name}. No app do taskto.ai, em Acesso, na parte “Modelos locais”, escolha Alterar, marque que eles usam ferramentas e informe um contexto de 32.000 tokens ou mais. Sem o app, rode o comando de novo por lá com --tools e --context."
+        },
+        "program": {
+          "ollama": "Ollama",
+          "lmstudio": "LM Studio",
+          "other": "seu programa"
+        },
+        "otherCommand": "Para outro programa que funcione como a API da OpenAI, use o endereço dele. Acrescente --tools e --context 65536 se os modelos dele derem conta disso:",
+        "cloud": "O taskto.ai não consegue saber se este programa roda os modelos em {name} ou envia o texto a uma nuvem.",
+        "toolsOffOther": {
+          "unsupported": "Ninguém informou que este modelo usa ferramentas, então ele só conversa",
+          "context_unknown": "O tamanho do contexto dele não é conhecido, então ele só conversa"
+        }
       }
     }
   }

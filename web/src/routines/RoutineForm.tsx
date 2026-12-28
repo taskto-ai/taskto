@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { api, errorText, type Routine, ws } from '../api'
 import type { ModelProvider } from '../conversations/ModelPicker'
+import { onComputer } from '../conversations/modelReadiness'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
@@ -249,7 +250,10 @@ export function RoutineForm({
             </option>
           )}
           {providers.map((p) => (
-            <optgroup key={p.provider} label={p.name}>
+            <optgroup
+              key={p.provider}
+              label={onComputer(p) ? t('conversations.model.yourComputer', { computer: p.name }) : p.name}
+            >
               {p.models.map((m) => (
                 <option key={m.id} value={modelKey(p.provider, m.id)}>
                   {m.name}

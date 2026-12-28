@@ -267,7 +267,7 @@ func TestTheSidecarsFileAndTheChoicesHoldNoAddress(t *testing.T) {
 	m := newModelRig(t)
 	m.turnOn()
 	list, err := m.s.ComputersWithModels(t.Context(), 1, 1)
-	if err != nil || len(list) != 1 || !list[0].Online || list[0].Name != "laptop" || list[0].Models[0].ContextWindow != 40000 {
+	if err != nil || len(list) != 1 || !list[0].Online || list[0].Name != "laptop" || list[0].Program != "ollama" || list[0].Models[0].ContextWindow != 40000 {
 		t.Fatalf("%+v %v", list, err)
 	}
 	all, err := m.s.AllComputersWithModels(t.Context())

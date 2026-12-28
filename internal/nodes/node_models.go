@@ -141,3 +141,7 @@ func NodeModelReport(state *NodeState) (nodereport.Model, error) {
 		Context: declared.Stated.Context, Tools: declared.Stated.Tools, Images: declared.Stated.Images,
 	}, nil
 }
+
+func DeclaredModel(state *NodeState) (nodemodels.Declared, bool, error) {
+	return NodeModel(state.dir())
+}

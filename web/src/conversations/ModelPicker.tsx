@@ -8,8 +8,17 @@ import { Details } from '../ui/Details'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui/Menu'
 import { useComputerChoice } from './ComputerChoices'
-import { type ModelReason, type ModelState, reasonOf, stateOf } from './modelReadiness'
+import {
+  type ModelReason,
+  type ModelState,
+  onComputer,
+  reasonOf,
+  stateOf,
+  toolsOffKey,
+  toolsOffOf,
+} from './modelReadiness'
 import { UseForNewChats } from './NewChatDefaults'
+import { useKeptTextQuestion } from './useKeptTextQuestion'
 
 export { hasModelChoices } from './modelReadiness'
 export type { ModelRef }
@@ -18,6 +27,7 @@ export type ModelEntry = {
   name: string
   context_window?: number
   reasoning?: boolean
+  tools_off?: string
   state?: ModelState
   reason?: ModelReason
 }
@@ -25,6 +35,7 @@ export type ModelProvider = {
   provider: string
   name: string
   scope: string
+  program?: string
   models: ModelEntry[]
   listed?: ModelEntry[]
   state?: ModelState
@@ -68,13 +79,18 @@ export function ModelPicker({
   const [pending, setPending] = useState<ModelRef | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const keptText = useKeptTextQuestion()
   const selected = pending ?? current
   const owner = selected && providers.find((p) => p.provider === selected.provider)
   const entry =
     selected &&
     (owner?.models.find((m) => m.id === selected.model_id) ?? owner?.listed?.find((m) => m.id === selected.model_id))
   const nameOf = (p: ModelProvider, m: ModelEntry) =>
-    p.scope === 'cli' ? t('conversations.model.cliOption', { provider: p.name, model: m.name }) : m.name
+    p.scope === 'cli'
+      ? t('conversations.model.cliOption', { provider: p.name, model: m.name })
+      : onComputer(p)
+        ? t('conversations.model.computerOption', { computer: p.name, model: m.name })
+        : m.name
   const unavailable = selected
     ? t('conversations.model.unavailable', { model: selected.model_id, provider: selected.provider })
     : (unset ?? t('conversations.model.choose'))
@@ -87,12 +103,14 @@ export function ModelPicker({
         : model
     if (onPick) return onPick(body)
     if (!url || !claim) return
-    const choose = claim()
     setPending(model)
     setBusy(true)
     setError(null)
     try {
-      choose(await api<ModelRef>(url, { method: 'PUT', body }))
+      await keptText.asking(async (accepted) => {
+        const choose = claim()
+        choose(await api<ModelRef>(url, { method: 'PUT', body: { ...body, ...accepted } }))
+      })
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -112,6 +130,7 @@ export function ModelPicker({
   })
   const selectedCli = cliOfProvider(selected?.provider)
   const selectedReason = owner && entry ? reasonOf(owner, entry) : undefined
+  const toolsOff = entry && !selectedReason ? toolsOffOf(entry) : undefined
   const settingsHref = routePath({ workspace, section: 'settings', item: 'cli-accounts' })
   const settings = (text: ReactNode) => (
     <Link key="settings" href={settingsHref}>
@@ -146,7 +165,7 @@ export function ModelPicker({
               {t('conversations.model.switchHelp')}
             </p>
           )}
-          {selected && owner && entry && (
+          {selected && owner && entry && !onComputer(owner) && (
             <UseForNewChats
               workspace={workspace}
               name={nameOf(owner, entry)}
@@ -157,6 +176,7 @@ export function ModelPicker({
         </MenuList>
       </Menu>
       {computers.dialog}
+      {keptText.dialog}
       {error && (
         <span role="alert" className="ui-chat-model-note" data-tone="danger">
           {error}
@@ -168,6 +188,11 @@ export function ModelPicker({
             cli: selectedCli ? CLI_PRODUCTS[selectedCli] : owner.name,
             link: settings,
           })}
+        </span>
+      )}
+      {toolsOff && owner && (
+        <span className="ui-chat-model-note">
+          {t(`${toolsOffKey(owner, toolsOff)}.note`, { computer: owner.name })}
         </span>
       )}
     </div>
@@ -277,10 +302,12 @@ function ModelMenuItems({
               : null
         const row = (m: ModelEntry, fromEndpoint: boolean) => {
           const reason = reasonOf(p, m)
+          const toolsOff = toolsOffOf(m)
           const meta = [
             fromEndpoint ? t('conversations.model.listedMark') : '',
             m.context_window ? t('conversations.model.context', { size: formatContext(format, m.context_window) }) : '',
             m.reasoning ? t('conversations.model.reasoning') : '',
+            toolsOff ? t(`${toolsOffKey(p, toolsOff)}.short`) : '',
             reason ? t(`conversations.model.short.${reason}`) : '',
           ].filter(Boolean)
           return (
@@ -290,7 +317,7 @@ function ModelMenuItems({
               checked={modelKey({ provider: p.provider, model_id: m.id }) === selectedKey}
               onSelect={() => onChoose({ provider: p.provider, model_id: m.id })}
             >
-              <span className={fromEndpoint ? 'ui-chat-model-item ui-chat-model-listed-item' : 'ui-chat-model-item'}>
+              <span className="ui-chat-model-item">
                 <span>{m.name}</span>
                 {meta.length > 0 && <Details className="ui-chat-model-meta" items={meta} />}
               </span>
@@ -298,9 +325,16 @@ function ModelMenuItems({
           )
         }
         return (
-          <MenuGroup key={p.provider} label={p.name}>
+          <MenuGroup
+            key={p.provider}
+            label={onComputer(p) ? t('conversations.model.yourComputer', { computer: p.name }) : p.name}
+          >
             <p id={helpId} className="ui-chat-model-help">
-              {t(cliOfProvider(p.provider) ? 'conversations.model.codingHelp' : 'conversations.model.serviceHelp')}
+              {onComputer(p)
+                ? t('conversations.model.computerHelp', { computer: p.name })
+                : t(cliOfProvider(p.provider) ? 'conversations.model.codingHelp' : 'conversations.model.serviceHelp')}
+              {p.program === 'lmstudio' && ` ${t('conversations.model.linkHelp')}`}
+              {p.program === 'other' && ` ${t('conversations.model.cloudHelp')}`}
             </p>
             {!usage.error &&
               usage.data?.available

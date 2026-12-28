@@ -59,7 +59,41 @@
         "computer_paused": "{cli} está em pausa: retome-o por lá e tente de novo.",
         "computer_unsafe": "{cli} recusa trabalho novo por causa do que a conta dele pode fazer: o app do taskto.ai ou o registro de lá mostra o que fazer."
       },
-      "noneReady": "Nenhum dos seus modelos pode rodar ainda. Entre em <coding>Configurações → Agentes de programação</coding> ou adicione um em <services>Configurações → Serviços de IA</services>."
+      "noneReady": "Nenhum dos seus modelos pode rodar ainda. Entre em <coding>Configurações → Agentes de programação</coding> ou adicione um em <services>Configurações → Serviços de IA</services>.",
+      "yourComputer": "{computer} (seu computador)",
+      "computerOption": "{model} em {computer}",
+      "computerHelp": "Roda em {computer}, em um programa seu. Só você pode usar, e a conversa continua guardada neste servidor.",
+      "linkHelp": "O LM Studio pode rodá-lo em outro dispositivo que você vinculou com o LM Link.",
+      "toolsOff": {
+        "unsupported": {
+          "short": "Sem ferramentas",
+          "note": "Este modelo não usa ferramentas: ele só conversa e não pode ler nem alterar nada no taskto.ai."
+        },
+        "context_small": {
+          "short": "Sem ferramentas: contexto pequeno",
+          "note": "Este modelo está sem ferramentas porque o contexto dele tem menos de 32.000 tokens: ele só conversa. Configurações → Seus computadores mostra como aumentá-lo."
+        },
+        "context_unknown": {
+          "short": "Ainda sem ferramentas",
+          "note": "O contexto deste modelo ainda não é conhecido, então ele está sem ferramentas por enquanto. Ele é carregado quando esta conversa o usa, e este aviso some quando as ferramentas funcionarem."
+        }
+      },
+      "keptText": {
+        "title": "Enviar esta conversa inteira ao seu computador?",
+        "body": "Esta conversa pode ter texto de um espaço que fica fora dos dispositivos. Se você continuar, o programa com os modelos no seu computador recebe a conversa inteira, desde a primeira mensagem.",
+        "confirm": "Enviar e trocar"
+      },
+      "cloudHelp": "O taskto.ai não consegue saber se esse programa envia o texto a uma nuvem.",
+      "toolsOffOther": {
+        "unsupported": {
+          "short": "Sem ferramentas",
+          "note": "Ninguém informou que este modelo usa ferramentas, então ele só conversa. Se ele usa, informe isso em {computer}, no app do taskto.ai, em Acesso. Configurações → Seus computadores tem os detalhes."
+        },
+        "context_unknown": {
+          "short": "Sem ferramentas: contexto desconhecido",
+          "note": "O tamanho do contexto deste modelo não é conhecido, então ele só conversa. Informe-o em {computer}, no app do taskto.ai, em Acesso. Configurações → Seus computadores tem os detalhes."
+        }
+      }
     }
   }
 }

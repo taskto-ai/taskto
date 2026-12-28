@@ -166,6 +166,7 @@
         "opencode": "OpenCode",
         "ollama": "Ollama",
         "lmstudio": "LM Studio",
+        "other": "Outro programa",
         "personal": "Perfil pessoal",
         "testing": "Perfil de testes",
         "sign_in": "Entrando"
@@ -273,6 +274,85 @@
       "unknown": "Não se sabe",
       "missing": "Não instalado",
       "again": "Verificar de novo"
+    },
+    "models": {
+      "title": "Modelos locais",
+      "help": "Use os modelos de um programa que já roda neste computador, nas suas próprias conversas. O taskto.ai não instala, não inicia nem atualiza o programa ou os modelos dele.",
+      "pairFirst": "Pareie este computador primeiro, em Estado. Depois, escolha um programa aqui.",
+      "setUp": "Configurar",
+      "change": "Alterar",
+      "checkNow": "Verificar",
+      "off": "Desativar",
+      "used": "Em uso",
+      "at": "Em {address}",
+      "atWithKey": "Em {address}, com uma chave",
+      "setTitle": {
+        "ollama": "Usar os modelos do Ollama",
+        "lmstudio": "Usar os modelos do LM Studio",
+        "other": "Usar os modelos de outro programa"
+      },
+      "setText": "O {name} já precisa estar aberto, com o servidor dele ativado.",
+      "use": "Usar estes modelos",
+      "address": "Endereço",
+      "addressHint": "Só este computador: 127.0.0.1 ou [::1] e uma porta. O usual é {address}.",
+      "key": "Chave (opcional)",
+      "keyHint": "Só se o programa pedir uma. Ela fica neste computador e é enviada só a esse programa.",
+      "keyAgain": "Há uma chave definida. Digite-a de novo para mantê-la, ou deixe vazio para removê-la.",
+      "dataTitle": "Para onde vão as suas conversas",
+      "data": "A conversa fica guardada no servidor do taskto.ai. O programa neste endereço recebe tudo o que há nela, seja qual for o programa.",
+      "link": "O LM Studio também pode oferecer modelos que rodam em outro dispositivo que você vinculou a ele com o LM Link. O taskto.ai não consegue distingui-los.",
+      "checking": "Perguntando ao programa…",
+      "next": "Para usá-los nas conversas, ative-os em Configurações → Seus computadores no servidor, se ainda não ativou.",
+      "check": {
+        "answers_one": "O {name} responde, com {count} modelo",
+        "answers_many": "O {name} responde, com {count} modelos",
+        "answers_other": "O {name} responde, com {count} modelos",
+        "none": {
+          "title": "O {name} responde, mas não tem modelo para usar",
+          "text": "Modelos feitos para busca e modelos que rodam em uma nuvem não contam. Adicione um ao programa e verifique de novo."
+        },
+        "off": {
+          "title": "Nenhum programa definido",
+          "text": "Configure um acima."
+        },
+        "unreachable": {
+          "title": "O {name} não responde",
+          "text": "Abra o programa e ative o servidor dele, ou altere o endereço, e verifique de novo."
+        },
+        "key": {
+          "title": "O {name} recusou a chave",
+          "text": "Ele pede uma chave, ou a que está definida aqui não é a certa. Escolha Alterar e digite-a de novo."
+        },
+        "slow": {
+          "title": "O {name} demorou demais",
+          "text": "Ele pode estar carregando um modelo. Verifique de novo daqui a pouco."
+        },
+        "failed": {
+          "title": "O taskto.ai não conhece esta resposta",
+          "text": "Pode haver outra coisa neste endereço, ou o programa é antigo demais. Confira o endereço ou atualize o programa."
+        }
+      },
+      "name": {
+        "ollama": "Ollama",
+        "lmstudio": "LM Studio",
+        "other": "Outro programa"
+      },
+      "says": {
+        "ollama": "Ollama",
+        "lmstudio": "LM Studio",
+        "other": "seu programa"
+      },
+      "addressHintOther": "Onde o programa atende neste computador, como 127.0.0.1:8080 ou http://localhost:8080/v1. Ele precisa funcionar como a API da OpenAI, como fazem o llama.cpp, o vLLM e o Jan.",
+      "cloud": "O taskto.ai não consegue saber se este programa roda os modelos aqui ou envia o texto a uma nuvem.",
+      "stated": {
+        "title": "O que os modelos dele sabem fazer",
+        "help": "Vale só para o que o próprio programa não informa, e para todos os modelos dele.",
+        "context": "Tamanho do contexto, em tokens (opcional)",
+        "contextHint": "Quanto texto um modelo consegue usar de uma vez. O agente precisa de 32.000 ou mais para usar ferramentas. Deixe vazio se você não souber.",
+        "tools": "Eles usam ferramentas, então o agente pode ler e alterar coisas no taskto.ai. Deixe desmarcado se você não souber.",
+        "images": "Eles leem imagens. Deixe desmarcado se você não souber.",
+        "missing": "Se o programa não informar que os modelos usam ferramentas, ou o tamanho do contexto, o agente só conversa. Escolha Alterar para informar isso aqui."
+      }
     },
     "terminal": {
       "title": "Terminal",
@@ -484,6 +564,10 @@
       "agent_cancelled": "Cancelado. A lista mostra o que está configurado agora.",
       "agent_offers_none": "Este servidor não permite a entrada de agentes: ele precisa de um endereço https público, e o endereço usado aqui precisa ser esse. Nada foi alterado.",
       "agent_unreachable": "Não foi possível consultar seu servidor, então nada foi alterado. Verifique o endereço e a rede e tente de novo.",
+      "model_program": "Este app não conhece esse programa. Escolha um da lista.",
+      "model_address": "O endereço precisa ser 127.0.0.1 ou [::1] e uma porta em números, como 127.0.0.1:11434.",
+      "model_key": "A chave tem de 16 a 512 letras, números e sinais, sem espaços. Copie-a de novo do programa.",
+      "model_context": "O tamanho do contexto é um número inteiro de tokens, como 65536.",
       "unexpected_reply": "O app respondeu de um jeito que esta janela não entende. Feche o app e abra de novo.",
       "unknown": "Algo deu errado. Tente de novo e veja o registro se continuar."
     }

@@ -761,7 +761,8 @@ private ranges.
 ### Local models
 
 The built-in agent answering with a model that Ollama, LM Studio or another program serves on this computer is described in
-[local-models.md](local-models.md). The computer's and the server's side are built, the panel isn't.
+[local-models.md](local-models.md). The panel's **Local models**, in Access, sets, checks and turns off the
+program ([as built](local-models.md#the-screens-as-built)).
 
 ### Direct link to the server
 

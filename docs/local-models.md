@@ -1,8 +1,8 @@
 # Local models: a model on the person's own computer
 
 > **Status: the computer's side ([as built](#the-computers-side-as-built)) and the server's, with the
-> sidecar ([as built](#the-servers-side-as-built)), are built.** The web app's screens are a design: until
-> they exist the switch and the choice are API calls. The owner [decided](#decided-by-the-owner) the
+> sidecar ([as built](#the-servers-side-as-built)), are built, and so are
+> [the screens](#the-screens-as-built).** The owner [decided](#decided-by-the-owner) the
 > design's questions.
 
 A person signed in to taskto on a remote server gets the built-in agent's answers from a model that
@@ -152,6 +152,7 @@ taskto node model set ollama [--address 127.0.0.1:11434]
 taskto node model set lmstudio [--address 127.0.0.1:1234] [--key-stdin]
 taskto node model set other --address 127.0.0.1:8080 [--key-stdin] [--context 65536] [--tools] [--images]
 taskto node model show [--json]
+taskto node model check [--json]
 taskto node model off
 ```
 
@@ -501,6 +502,42 @@ The rules of the computer's side are tested in `internal/nodemodels`, `internal/
 sidecar, a paired test computer and a fake program. A fake Ollama and LM Studio in Go serve all of these. CI downloads no program or model. A chat and a
 tool call with the real programs are tried by hand before release.
 
+## The screens, as built
+
+taskto never installs, downloads, starts or updates Ollama, LM Studio, another program or a model, and no
+screen has a button or a link that does. The screens only fill in the settings of a program the person
+already runs.
+
+- **The desktop app's panel**, Access → **Local models** (`web/src/desktopPanel/LocalModels.tsx`,
+  `desktop/local_models.go`): one row per program, Ollama's and LM Studio's with the usual address, LM
+  Studio's and another program's with an optional key. Another program has no usual address, and the
+  person may say its context size and whether its models use tools and read images, each left empty when
+  they don't know. An address may be pasted as programs show it, such as `http://localhost:8080/v1`, and
+  only this computer's host and port are taken from it (`typedAddress.ts`). As each `set` replaces everything, the form sends all of it again and says that the
+  key has to be typed again. It runs `taskto node model set`, `show`, `check` and `off`. The key goes to
+  the command by standard input and never comes back to the page. No program is asked anything before the
+  person sets it or presses **Check**. An install that isn't the app's own is only shown, and a computer
+  that isn't paired is told to pair first, since pairing removes the setting.
+- **`taskto node model check [--json]`** reads the list of models of the program that is set, under the
+  limits of the list above, and says `answers` with their number, `off`, `unreachable`, `key`, `slow` or
+  `failed`. It takes no address and changes nothing.
+- **Settings → Your computers → Models** (`web/src/settings/ComputerModels.tsx`): the person's switch,
+  with their password to turn it on; the computer's state in words; each model with its context and
+  whether it has tools; how to raise the context in that program; and refresh. It has no field for an
+  address or a key: it points to the app on that computer and gives the commands for one without the app.
+- **The model menu** (`web/src/conversations/ModelPicker.tsx`) lists them under the computer's name,
+  marked as the person's own, with a note when the computer is away or the model has no tools, and says
+  that LM Studio may run a model on a linked device and that taskto can't tell whether another program
+  uses a cloud. While the chosen model's context isn't known the list is read again every 5 seconds, 24
+  times at most, so the note goes away once the model is [loaded](#the-first-load). They are left out
+  where the server refuses them: a chat with other participants or one an app, an agent or an assistant
+  started, the defaults for new chats, the queue of a limit and an app's agent.
+- **Text kept off devices**: on `409 computer_model_kept_text` the person is asked, and only a yes sends
+  the same request with `accept_computer: true` (`useKeptTextQuestion.ts`).
+
+A test pairs a real node with a fake LM Studio and goes from the switch to a reply
+(`web/e2e/app/local-models.e2e.mjs`).
+
 ## Slices
 
 The split in three (the computer, the server, the choice in the app) is right, with these changes:
@@ -509,9 +546,9 @@ The split in three (the computer, the server, the choice in the app) is right, w
 2. **The computer.** *Built*: the `model` section, the commands, the two operations, limits, activity. No
    embeddings.
 3. **The server and the sidecar.** *Built*: the route, the owner check, the provider kind, the table, the
-   API, the spaces rule, and the context rule that turns tools off. It has no switch in Settings yet.
-4. **The app:** finding the programs, the switch and the panel, the model choice, the warning, the words
-   about data, the help on context.
+   API, the spaces rule, and the context rule that turns tools off.
+4. **The app.** *Built*: the panel's shortcuts and its check, the switch, the model choice, the warning,
+   the words about data, the help on context.
 
 ## What this changes in earlier rules and decisions
 

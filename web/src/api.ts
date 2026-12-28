@@ -840,6 +840,7 @@ export type ComputerTerminals = Gen.ComputerTerminals
 export type ComputerTerminal = Gen.NodesComputerTerminal
 export type OpenedTerminal = Gen.OpenedTerminal
 export type ComputerModels = Gen.ComputerModels
+export type ComputerModel = Gen.NodesComputerModel
 
 export const NODE_WAIT_HOURS = 24
 
