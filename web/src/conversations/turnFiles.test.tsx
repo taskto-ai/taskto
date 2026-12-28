@@ -7,7 +7,6 @@ import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { ChatTranscript } from './ChatTranscript'
 import { checkFiles, mergeFiles, type TurnFiles } from './cliFiles'
-import { Message } from './Message'
 import { TurnFilesLine } from './TurnFiles'
 import { transcript } from './transcript'
 
@@ -254,23 +253,8 @@ test.each([
   ['the summary left out for a reader of a shared chat', { apps: [] }],
   ['nothing left of the details', {}],
 ])('an answer with %s shows no line of files', (_, details) => {
-  const t = transcript({
-    entries: [
-      { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'hi' }] },
-      {
-        id: 2,
-        kind: 'pi.assistant',
-        model: [
-          {
-            role: 'assistant',
-            content: [{ type: 'toolCall', id: 'c', name: 'cli_turn', arguments: { cli: 'claude' } }],
-          },
-          { role: 'toolResult', toolCallId: 'c', toolName: 'cli_turn', content: [], details },
-        ],
-      },
-    ],
-  })
-  const { container } = render(<Message message={t.messages[1]} workspace={1} apps={new Set()} />)
+  const { container } = render(transcriptView(cliTurn(details)))
+  expect(screen.getByText('tidy my notes')).toBeTruthy()
   expect(container.querySelector('.ui-chat-changes')).toBeNull()
   expect(container.querySelector('.ui-chat-files')).toBeNull()
 })
