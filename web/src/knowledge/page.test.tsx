@@ -1166,7 +1166,7 @@ test('a folder starts an empty conversation with a draft reference, without read
   await waitFor(() => expect(location.pathname).toBe('/w/1/conversations/31'))
   view.rerender(<Composer workspace={1} base="/api/workspaces/1/conversations/31" onSent={() => {}} />)
   await waitFor(() => expect(document.querySelector('textarea')?.value).toBe('Folder "notes" in space 3 '))
-  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{}])
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ defaults: 'all' }])
   expect(calls.some((c) => c.path.includes('/docs/'))).toBe(false)
 })
 

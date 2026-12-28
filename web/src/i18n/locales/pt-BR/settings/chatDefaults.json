@@ -1,0 +1,41 @@
+{
+  "settings": {
+    "chatDefaults": {
+      "title": "Padrões de conversa",
+      "help": "Com o que suas novas conversas começam e como elas mostram o trabalho do agente.",
+      "newChats": "Novas conversas",
+      "everyChat": "Todas as conversas",
+      "saved": "Salvo.",
+      "agent": {
+        "label": "Agente",
+        "about": "Quem responde em uma conversa que você inicia. Um agente acrescenta suas instruções salvas e habilidades. Você pode escolher outro antes da primeira mensagem.",
+        "unavailable": "Agente indisponível"
+      },
+      "model": {
+        "label": "Modelo",
+        "about": "O modelo usado em uma conversa que você inicia. Se ele não puder ser usado naquele momento, outro é usado e a conversa avisa. Quando um agente de programação tem várias contas, isto nunca escolhe uma delas.",
+        "automatic": "Automático",
+        "automaticNow": "Automático: {model}"
+      },
+      "effort": {
+        "label": "Esforço",
+        "about": "Quanto raciocínio o modelo dedica a uma resposta. Vale só para modelos que aceitam essa opção."
+      },
+      "permissions": {
+        "label": "Permissões",
+        "about": "Se os agentes de programação perguntam a você antes de executar um comando ou mudar um arquivo em uma conversa iniciada no Início, em Conversas, em Arquivos e Docs ou em uma página publicada. Conversas que criam um app, consertam uma rotina ou usam a habilidade de uma pasta sempre começam perguntando. Só você pode mudar isto, e só para você neste espaço de trabalho.",
+        "ask": "Perguntar antes de agir",
+        "allowAll": "Agir sem perguntar",
+        "allowAllNotInForce": "Pergunta (agir sem perguntar não vigora)",
+        "on": "Os agentes de programação executam comandos, editam arquivos e abrem páginas nas suas novas conversas sem perguntar. Cada conversa mostra isso e pode voltar a perguntar."
+      },
+      "activity": {
+        "label": "Mostrar atividade do agente",
+        "about": "Os passos e as ferramentas que um agente usa até chegar à resposta. Isto só muda o que a sua tela mostra, não como o modelo raciocina. Respostas, perguntas, aprovações, falhas, apps, propostas de rotina e arquivos alterados sempre aparecem.",
+        "collapsed": "Recolhida",
+        "while_working": "Aberta durante o trabalho",
+        "hidden": "Oculta"
+      }
+    }
+  }
+}

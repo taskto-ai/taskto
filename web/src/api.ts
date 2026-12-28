@@ -372,6 +372,25 @@ export type ConversationListItem = ConversationDetail & {
   state_unchecked?: boolean
 }
 
+export type ActivityDisplay = 'collapsed' | 'while_working' | 'hidden'
+export type CliPermission = 'ask' | 'allow_all'
+export type DefaultModel = { provider: string; model_id: string }
+
+export type ChatPreferences = {
+  agent_id: number | null
+  model: DefaultModel | null
+  effort: Effort | null
+  agent_activity: ActivityDisplay
+  cli_permissions: CliPermission
+  effective: {
+    agent_id: number | null
+    model: DefaultModel | null
+    effort: Effort | null
+    cli_permissions: CliPermission
+    notes: string[]
+  }
+}
+
 export type RecentConversations = { conversations: Conversation[] }
 
 export type ConversationMember = {

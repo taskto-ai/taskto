@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   api,
   CLI_PRODUCTS,
@@ -15,6 +15,7 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { DefaultPermissionItems, useDefaultPermission } from './NewChatDefaults'
 import { ToolApprovalCard } from './ToolApprovalCard'
 
 export const QUESTIONS_POLL_MS = 10_000
@@ -170,7 +171,7 @@ export function CliPermissionsChip({
 }: {
   conversation: Conversation
   url: string
-  cli: CliName
+  cli?: CliName | null
   disabled: boolean
   onChanged: () => void
 }) {
@@ -184,10 +185,14 @@ export function CliPermissionsChip({
     if (
       on &&
       !(await confirm({
-        title: t('conversations.allowAll.title', { cli: CLI_PRODUCTS[cli] }),
-        body: t(cli === 'antigravity' ? 'conversations.allowAll.confirmAlways' : 'conversations.allowAll.confirm', {
-          cli: CLI_PRODUCTS[cli],
-        }),
+        title: cli
+          ? t('conversations.allowAll.title', { cli: CLI_PRODUCTS[cli] })
+          : t('conversations.allowAll.anyTitle'),
+        body: cli
+          ? t(cli === 'antigravity' ? 'conversations.allowAll.confirmAlways' : 'conversations.allowAll.confirm', {
+              cli: CLI_PRODUCTS[cli],
+            })
+          : t('conversations.allowAll.anyConfirm'),
         confirmLabel: t('conversations.allowAll.confirmButton'),
         tone: 'danger',
       }))
@@ -206,6 +211,44 @@ export function CliPermissionsChip({
     }
   }
   return (
+    <PermissionMenu
+      workspace={conversation.workspace_id}
+      cli={cli}
+      allowAll={allowAll}
+      disabled={disabled}
+      busy={busy}
+      error={error}
+      onPick={set}
+    >
+      {confirmDialog}
+    </PermissionMenu>
+  )
+}
+
+export function PermissionMenu({
+  workspace,
+  cli,
+  allowAll,
+  mayAllow = true,
+  disabled,
+  busy = false,
+  error,
+  onPick,
+  children,
+}: {
+  workspace: number
+  cli?: CliName | null
+  allowAll: boolean
+  mayAllow?: boolean
+  disabled: boolean
+  busy?: boolean
+  error?: string | null
+  onPick: (allowAll: boolean) => void
+  children?: ReactNode
+}) {
+  const t = useT()
+  const forNewChats = useDefaultPermission(workspace)
+  return (
     <div className="ui-chat-permissions">
       <Menu align="start">
         <MenuButton
@@ -219,15 +262,24 @@ export function CliPermissionsChip({
           {allowAll ? t('conversations.permissions.allowAll') : t('conversations.permissions.ask')}
         </MenuButton>
         <MenuList>
-          <MenuItem checked={!allowAll} onSelect={() => set(false)}>
+          <MenuItem checked={!allowAll} onSelect={() => onPick(false)}>
             {t('conversations.permissions.askOption')}
           </MenuItem>
-          <MenuItem checked={allowAll} onSelect={() => set(true)}>
-            {t('conversations.allowAll.label', { cli: CLI_PRODUCTS[cli] })}
-          </MenuItem>
+          {mayAllow && (
+            <MenuItem checked={allowAll} onSelect={() => onPick(true)}>
+              {cli
+                ? t('conversations.allowAll.label', { cli: CLI_PRODUCTS[cli] })
+                : t('conversations.allowAll.anyLabel')}
+            </MenuItem>
+          )}
+          <DefaultPermissionItems workspace={workspace} onSave={forNewChats.save} />
         </MenuList>
       </Menu>
-      {allowAll && <span className="ui-chat-model-note">{t('conversations.allowAll.on')}</span>}
+      {allowAll && (
+        <span className="ui-chat-model-note">
+          {t(cli ? 'conversations.allowAll.on' : 'conversations.allowAll.anyOn')}
+        </span>
+      )}
       {!allowAll && cli === 'antigravity' && (
         <span className="ui-chat-model-note">{t('conversations.allowAll.needed', { cli: CLI_PRODUCTS[cli] })}</span>
       )}
@@ -236,7 +288,8 @@ export function CliPermissionsChip({
           {error}
         </span>
       )}
-      {confirmDialog}
+      {children}
+      {forNewChats.dialog}
     </div>
   )
 }

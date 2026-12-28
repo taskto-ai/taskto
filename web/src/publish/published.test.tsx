@@ -71,7 +71,9 @@ test('the domain request opens an unsent conversation draft with IDs and no link
   expect(draft).toContain('Publication ID 42, space ID 3')
   expect(draft).not.toContain('abcd')
   expect(draft).not.toContain('Front desk')
-  expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`${base}/conversations`])
+  expect(calls.filter((c) => c.method === 'POST')).toEqual([
+    expect.objectContaining({ path: `${base}/conversations`, body: { defaults: 'all' } }),
+  ])
 })
 
 test('a publication replaced at the same path cannot be managed through a stale row', async () => {

@@ -7,7 +7,11 @@
       "title": "Deixar {cli} agir sem perguntar?",
       "confirmButton": "Permitir tudo",
       "label": "Deixar {cli} agir sem perguntar nesta conversa",
-      "on": "Ele executa comandos, edita arquivos e abre páginas sem perguntar. Uma mudança vale a partir da próxima mensagem."
+      "on": "Ele executa comandos, edita arquivos e abre páginas sem perguntar. Uma mudança vale a partir da próxima mensagem.",
+      "anyLabel": "Deixar agentes de programação agirem sem perguntar nesta conversa",
+      "anyTitle": "Deixar agentes de programação agirem sem perguntar?",
+      "anyConfirm": "Os agentes de programação vão executar comandos, editar arquivos e abrir páginas nesta conversa sem perguntar antes. Uma página ou arquivo que eles lerem pode então levá-los a fazer algo que você não pediu. Permitir tudo nesta conversa?",
+      "anyOn": "Se um agente de programação responder aqui, ele executa comandos, edita arquivos e abre páginas sem perguntar."
     }
   }
 }

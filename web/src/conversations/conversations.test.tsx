@@ -117,7 +117,7 @@ test('lists conversations, creates one and opens it', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'New' }))
 
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/7'))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ defaults: 'all' })
   await waitFor(() => expect(sources.at(-1)?.url).toBe('/api/workspaces/1/conversations/7/events'))
 })
 

@@ -683,7 +683,7 @@ test('a folder scan is inert and a private chat gets a draft only after review',
   expect(place.navigate).toHaveBeenCalledExactlyOnceWith('/w/1/conversations/37')
   expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
     { path: origin, digest: 'pin', enabled: true },
-    {},
+    { defaults: 'model' },
     { path: origin, digest: 'pin', conversation: 37 },
   ])
   forgetDrafts()

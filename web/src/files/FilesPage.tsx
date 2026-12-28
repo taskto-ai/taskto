@@ -1,6 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, api, apiBytesResponse, type Conversation, errorText, ws } from '../api'
 import type { FileItem, FileList } from '../api.gen'
+import { createConversation } from '../conversations/startConversation'
 import { useFormat, useT } from '../i18n'
 import { useMounted } from '../mounted'
 import { Link, PlaceContext, parseDocumentItem, routePath, useNavigate } from '../router'
@@ -430,7 +431,7 @@ function SendFile({
     try {
       let id = target === 'new' ? created : Number(target)
       if (!id) {
-        const conversation = await api<Conversation>(`${ws(workspace)}/conversations`, { method: 'POST', body: {} })
+        const conversation = await createConversation(workspace, { defaults: 'all' })
         if (!step.ok()) return
         id = conversation.id
         setCreated(id)

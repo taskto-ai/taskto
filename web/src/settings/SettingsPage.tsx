@@ -32,6 +32,7 @@ import {
 } from './areas'
 import { BudgetsTab } from './BudgetsTab'
 import { CapacityTab } from './CapacityTab'
+import { ChatDefaultsTab } from './ChatDefaultsTab'
 import { CliAccountsTab } from './CliAccountsTab'
 import { ComputersTab } from './ComputersTab'
 import { ConnectionsTab } from './ConnectionsTab'
@@ -310,6 +311,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
           operator={me.is_operator === true}
         />
       )
+    case 'chat-defaults':
+      return <ChatDefaultsTab key={workspace.id} workspace={workspace.id} />
     case 'agent-profiles':
       return <AgentsTab key={workspace.id + scope} workspace={workspace.id} scope={scope} />
     case 'skills':

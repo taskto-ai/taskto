@@ -226,6 +226,9 @@ test('a new app starts in the personal space unless a shared one is chosen, and 
 
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
   const content = sentToAgent(calls)
+  expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/conversations'))?.body).toEqual({
+    defaults: 'model',
+  })
   expect(content).toContain('An expense tracker')
   expect(content).toContain('my personal space (space id 2)')
   expect(content).toMatch(/Don’t publish it/)

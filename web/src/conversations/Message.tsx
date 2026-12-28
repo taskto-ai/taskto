@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Space } from '../api'
+import type { ActivityDisplay, Space } from '../api'
 import { useT } from '../i18n'
 import { type LinkHandler, Markdown } from '../markdown'
 import { type MentionPerson, mentionNames } from '../mentions'
@@ -15,7 +15,7 @@ import { CHIP_ICONS } from './ChipMirror'
 import type { Changed } from './changes'
 import { type Chip, chipView, sentChipPath } from './chips'
 import type { TurnFiles } from './cliFiles'
-import { ToolRuns } from './ToolLine'
+import { shownTools, ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
 import { TurnFilesLine } from './TurnFiles'
 import type { ChatMessage, ToolUse } from './transcript'
@@ -79,6 +79,7 @@ export function Message({
   spaces,
   showToolInput = false,
   showProviderText = false,
+  activity = 'collapsed',
   retrying = false,
 }: {
   message: ChatMessage
@@ -90,6 +91,7 @@ export function Message({
   spaces?: ReadonlyMap<number, Space>
   showToolInput?: boolean
   showProviderText?: boolean
+  activity?: ActivityDisplay
   retrying?: boolean
 }) {
   const t = useT()
@@ -167,6 +169,11 @@ export function Message({
       </article>
     )
   }
+  const shown = shownTools(message.tools, activity)
+  const hides = shown.length < message.tools.length
+  const working = message.pending && (!message.text || (hides && message.tools.some((tool) => tool.running)))
+  const nothing = !message.text && !message.pending && !message.stopped && !message.error && !changes && !files
+  if (hides && shown.length === 0 && nothing) return null
   return (
     <article className="ui-chat-msg" data-role="assistant" aria-busy={message.pending || undefined}>
       <div className="ui-chat-msg-body">
@@ -176,10 +183,16 @@ export function Message({
             <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
           </div>
         )}
-        <ToolRuns tools={message.tools} workspace={workspace} apps={apps} showToolInput={showToolInput} />
+        <ToolRuns
+          tools={message.tools}
+          workspace={workspace}
+          apps={apps}
+          showToolInput={showToolInput}
+          activity={activity}
+        />
         {changes && <TurnChanges changes={changes} workspace={workspace} />}
         {files && <TurnFilesLine files={files} workspace={workspace} spaces={spaces} />}
-        {message.pending && !message.text && <span className="ui-chat-pending">{'…'}</span>}
+        {working && <span className="ui-chat-pending">{'…'}</span>}
         {message.stopped && <p className="ui-chat-stopped">{t('conversations.stopped')}</p>}
         {message.error && <ReplyError message={message} showProviderText={showProviderText} retrying={retrying} />}
       </div>

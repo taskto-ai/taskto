@@ -238,7 +238,7 @@ test('New conversation posts and navigates', async () => {
   fireEvent.click(option)
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/42'))
   const post = calls.find((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')
-  expect(post?.body).toEqual({})
+  expect(post?.body).toEqual({ defaults: 'all' })
 })
 
 test('repeated selection posts once and a dismissed create cannot navigate', async () => {

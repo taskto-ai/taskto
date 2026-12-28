@@ -148,7 +148,7 @@ function Results({
   const select = async (s: FolderSkill, chat: boolean) => {
     const same = sameLogin()
     const ok = await action.run(async () => {
-      const conversation = chat ? (await createConversation(workspace)).id : undefined
+      const conversation = chat ? (await createConversation(workspace, { defaults: 'model' })).id : undefined
       if (!same()) return
       await api(url, {
         method: 'POST',

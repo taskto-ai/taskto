@@ -3,6 +3,7 @@
     "profile": {
       "new": "Nova conversa",
       "standard": "Assistente padrão",
+      "default": "Agente padrão",
       "pick": "Escolha um agente",
       "with": "Escolha um agente, atual {title}",
       "switch": "Escolha um agente para uma nova conversa",

@@ -149,7 +149,7 @@ test.each([false, true])(
           : undefined,
     })
     await screen.findByText(link)
-    const picker = screen.getByRole('button', { name: /Choose an agent, currently Standard assistant/ })
+    const picker = await screen.findByRole('button', { name: /Choose an agent, currently Standard assistant/ })
     if (choose) {
       fireEvent.click(picker)
       fireEvent.click(await screen.findByRole('button', { name: 'Editor' }))
@@ -157,7 +157,7 @@ test.each([false, true])(
     }
     fireEvent.click(send())
     await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/20'))
-    expect(writes(calls)[1].body).toEqual(choose ? { agent_id: 9 } : {})
+    expect(writes(calls)[1].body).toEqual({ ...(choose && { agent_id: 9 }), cli_permissions: 'ask' })
     expect(readDraftAgent(launch)).toBe(7)
   },
 )

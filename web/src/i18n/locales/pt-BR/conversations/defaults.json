@@ -1,0 +1,26 @@
+{
+  "conversations": {
+    "defaults": {
+      "use": "Usar em novas conversas",
+      "used": "{name} é usado em novas conversas.",
+      "saved": "Novas conversas começam com: {name}",
+      "savedAsk": "Novas conversas perguntam antes de agir.",
+      "savedAllow": "Novas conversas agem sem perguntar.",
+      "newAsk": "Novas conversas perguntam antes de agir",
+      "newAllow": "Novas conversas agem sem perguntar",
+      "allowTitle": "Deixar todas as novas conversas agirem sem perguntar?",
+      "allowConfirm": "Isso vale para todas as novas conversas que você iniciar neste espaço de trabalho, não só para uma. Nelas, os agentes de programação vão executar comandos, editar arquivos e abrir páginas sem perguntar antes. Uma página ou arquivo que eles lerem pode então levá-los a fazer algo que você não pediu. As conversas que você já tem continuam como estão.",
+      "allowButton": "Permitir tudo em novas conversas",
+      "readFailed": "Não foi possível ler seus padrões de conversa. Uma conversa iniciada agora começa sem eles e pergunta antes de agir.",
+      "startedFailed": "Não foi possível ler a permissão da conversa já iniciada, então nada é enviado ainda. Sua mensagem foi mantida.",
+      "notes": {
+        "agent_unavailable": "Seu agente padrão não está disponível. O assistente padrão é usado no lugar dele.",
+        "model_unavailable": "Seu modelo padrão não está disponível. Outro modelo é usado no lugar dele.",
+        "model_denied": "A política de agentes deste espaço de trabalho não permite o modelo padrão.",
+        "model_unreadable": "Não é possível ler os modelos agora, então o modelo de uma nova conversa não é mostrado.",
+        "permission_denied": "A política de agentes deste espaço de trabalho não deixa as conversas agirem sem perguntar. O agente pergunta antes de agir, seja qual for o seu padrão.",
+        "permission_unreadable": "Não foi possível ler a política de agentes deste espaço de trabalho, então o agente pergunta antes de agir."
+      }
+    }
+  }
+}

@@ -79,7 +79,7 @@ function FileChat({ workspace, source, close }: { workspace: number; source: Sou
     setBusy(true)
     setError('')
     try {
-      const c = existing ?? (await createConversation(workspace))
+      const c = existing ?? (await createConversation(workspace, { defaults: 'all' }))
       if (!mounted.current || !mine()) return
       if (c.workspace_id !== workspace || c.role !== 'owner' || c.archived_at) throw new Error()
       if (existing && source.personal) {

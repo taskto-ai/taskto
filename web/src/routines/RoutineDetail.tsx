@@ -110,7 +110,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         const headers = { ...forAccount(login.user), ...forLogin(login.session) }
         const fix = await api<RoutineFix>(`${path}/fix`, { headers })
         if (!mine() || !mounted.current) return
-        const conversation = await createConversation(workspace, undefined, headers)
+        const conversation = await createConversation(workspace, { defaults: 'model' }, headers)
         if (!mine() || !mounted.current) return
         await sendMessage(
           `${ws(workspace)}/conversations/${conversation.id}`,

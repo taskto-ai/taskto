@@ -21,6 +21,7 @@
       "found_one": "{count} modelo encontrado",
       "found_many": "{count} modelos encontrados",
       "found_other": "{count} modelos encontrados",
+      "default": "Modelo padrão",
       "choose": "Escolher um modelo",
       "chooseNotice": "Esta conversa ainda não tem modelo. Escolha um no menu de modelos; sua mensagem foi mantida.",
       "noneSetup": "Esta conversa não tem modelo e nenhum serviço de IA está configurado. Adicione um em <link>Configurações → Serviços de IA</link> e verifique de novo.",

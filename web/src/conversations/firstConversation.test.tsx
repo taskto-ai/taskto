@@ -37,6 +37,7 @@ function setup(extra: Parameters<typeof fakeFetch>[0] = {}, admin = true) {
     'GET /api/workspaces/1/models': { body: withModel },
     'GET /api/me/browser': { body: { enabled: false, browsers: null } },
     'POST /api/workspaces/1/conversations': () => ({ status: 201, body: { id: 40 + ++created } }),
+    'GET /api/workspaces/1/conversations/41': { body: { id: 41, workspace_id: 1, cli_permissions: 'ask' } },
     'POST /api/workspaces/1/conversations/41/messages': { status: 202, body: { submission_id: 1 } },
     ...extra,
   })
@@ -293,6 +294,7 @@ test('a new conversation starts on the selected personal account, with the repor
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
   expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/conversations'))?.body).toEqual({
     model: { provider: 'cli-codex', model_id: 'default', account: 'codex-2.7' },
+    cli_permissions: 'ask',
   })
 })
 
@@ -313,6 +315,7 @@ test('retrying a first message after a reload keeps the conversation already cre
   const retry = setup(withAccounts)
   await screen.findByRole('heading', { name: 'Ask the agent' })
   expect(screen.queryByRole('button', { name: /^Account:/ })).toBeNull()
+  await screen.findByRole('button', { name: /^Permissions: Ask/ })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
   expect(retry.calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([
@@ -345,6 +348,7 @@ test('reloading after a first delegated message was lost keeps the toggle on and
   expect(
     screen.getByRole('button', { name: 'Allow child conversations for this message' }).getAttribute('aria-pressed'),
   ).toBe('true')
+  await screen.findByRole('button', { name: /^Permissions: Ask/ })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
   const again = retry.calls.filter((c) => c.path === '/api/workspaces/1/conversations/41/messages')
@@ -390,6 +394,7 @@ test('choosing a team agent keeps the account and model mention and only sets ag
   expect(posts[0].body).toEqual({
     agent_id: 24,
     model: { provider: 'cli-codex', model_id: 'default', account: 'codex-2.7' },
+    cli_permissions: 'ask',
   })
   expect(posts[1].body).toMatchObject({ content })
   expect(posts[1].body).not.toHaveProperty('agent_id')
@@ -454,7 +459,7 @@ test('a deleted choice never silently falls back to standard, and the person can
   send()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
   expect(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/conversations')).map((c) => c.body)).toEqual([
-    { agent_id: 9 },
-    {},
+    { agent_id: 9, cli_permissions: 'ask' },
+    { standard_agent: true, cli_permissions: 'ask' },
   ])
 })
