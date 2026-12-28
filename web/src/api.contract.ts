@@ -143,6 +143,13 @@ export type Contract = [
   Is<Check<Gen.OrganizationMembers, Api.OrganizationMembers>>,
   Is<Check<Gen.ServerSettingsImpact, Api.ServerSettingsImpact, 'over[].unit' | 'removals[].unit'>>,
   Is<Check<Gen.CLIAccount, Api.CliAccount>>,
+  Is<
+    Check<
+      Gen.ComputerAgents,
+      Api.ComputerAgents,
+      'blocked' | 'computers[].state' | 'computers[].agents[].state' | 'computers[].agents[].cli'
+    >
+  >,
   Is<Check<Gen.NodeActivity, Api.NodeActivity, 'state' | 'report.running[].kind'>>,
   Is<Check<Gen.DictationStatus, Api.DictationStatus, 'local.state'>>,
 ]

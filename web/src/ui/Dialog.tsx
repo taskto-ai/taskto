@@ -78,6 +78,7 @@ function OpenDialog({
   const canClose = useRef(dismissible)
   const closesOnOutsidePress = useRef(closeOnOutsidePress)
   const focusFields = useRef(focusFirstField)
+  const leaving = useRef(false)
   useLayoutEffect(() => {
     close.current = onClose
     canClose.current = dismissible
@@ -89,10 +90,12 @@ function OpenDialog({
     const dialog = ref.current
     if (!dialog) return
     const before = document.activeElement
+    leaving.current = false
     showModal(dialog, focusFields.current)
     modalOpened(dialog)
     focusFirst(dialog, focusFields.current)
     return () => {
+      leaving.current = true
       if (dialog.open) dialog.close()
       modalClosed(dialog)
       refocus(before)
@@ -115,7 +118,7 @@ function OpenDialog({
       modalReopened(dialog)
     }
     const closed = () => {
-      if (dialog.open) return
+      if (dialog.open || leaving.current) return
       clearTimeout(reopening)
       if (!canClose.current) return reopen()
       close.current()

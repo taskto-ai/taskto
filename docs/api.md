@@ -10737,6 +10737,40 @@ A turn on a shared account fails, rather than asking the member to sign in, when
 refuses the key. A `429` from the provider is kept as the account's limit (window `api`), with
 when it resets.
 
+### `GET /api/workspaces/{workspace}/computer-agents`
+
+Members, with a browser session only (an access token is `403 token_refused`). The caller's own
+[paired computers](paired-computers.md#choosing-a-computers-agent-in-a-chat) and the coding agents on
+each, for the menus where a conversation's model or account is chosen. It never lists another person's
+computer, saves nothing and is never cached (`no-store`).
+
+```json
+{"blocked": "", "computers": [
+  {"id": 5, "name": "Laptop", "state": "ready", "restricted": false, "agents": [
+    {"cli": "claude", "name": "Claude Code", "state": "connected", "account": "claude", "slot": 1, "label": "",
+     "selection": "claude.4", "model": "default"},
+    {"cli": "codex", "name": "Codex", "state": "signed_out", "account": "codex", "slot": 1, "label": "",
+     "selection": "", "model": "default"}
+  ]}
+]}
+```
+
+- `blocked`, with no computers listed and none asked: `off` (coding agents or computers are off on this
+  server), `workspace_off` (the workspace doesn't allow computers), `shared_only` (the caller's mode uses
+  the shared accounts only), `policy` (the agent policy denies coding agents); otherwise empty.
+- A computer's `state`: `ready`, `waiting` (not accepted yet), `not_here` (it doesn't serve this workspace),
+  `offline`, `paused`, `unsafe` (it refuses new work: [checks before work](desktop-app.md#checks-before-work)),
+  `unanswered`. `restricted` is [restricted mode](desktop-app.md#restricted-mode). `agents` is empty for `waiting`
+  and `not_here`.
+- An agent's `state`: `connected` (`selection` is the `account` a conversation's model takes), `reconnect`,
+  `signed_in` (on the computer, with no account saved here: [Check again](#post-apimecli-accountsaccountcheck)
+  with its `node_id` saves it), `signed_out`, `not_installed`, `not_allowed` (the policy allows none of its models),
+  `no_room` (all nine accounts of that CLI are used), `unknown`. `account` is the handle to sign in with: the saved
+  account's, or the first free one. `model` is the first model the policy allows.
+
+A computer is asked for at most 5 seconds. What it has installed is kept for a minute, and whether an agent is
+signed in for 30 seconds; `?fresh=1` asks again.
+
 ### `GET /api/workspaces/{workspace}/cli-accounts`
 
 Members.

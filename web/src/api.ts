@@ -307,6 +307,38 @@ export type Workspace = {
   two_factor_enrolment_required?: boolean
   agent_activity_notice_due?: boolean
 }
+export type ComputerAgent = {
+  cli: CliName
+  name: string
+  state:
+    | 'connected'
+    | 'reconnect'
+    | 'signed_in'
+    | 'signed_out'
+    | 'not_installed'
+    | 'not_allowed'
+    | 'no_room'
+    | 'unknown'
+  account: string
+  slot: number
+  label: string
+  selection: string
+  model: string
+}
+
+export type AgentComputer = {
+  id: number
+  name: string
+  state: 'ready' | 'waiting' | 'not_here' | 'offline' | 'paused' | 'unsafe' | 'unanswered'
+  restricted: boolean
+  agents: ComputerAgent[]
+}
+
+export type ComputerAgents = {
+  blocked: '' | 'off' | 'workspace_off' | 'shared_only' | 'policy'
+  computers: AgentComputer[]
+}
+
 export type Me = {
   has_password: boolean
   password_login: boolean
@@ -1459,7 +1491,7 @@ export function cliAccountFor(accounts: CliAccount[], cli: CliName): CliAccount 
   return mine.find((a) => a.state === 'connected') ?? mine[0]
 }
 
-export function cliAccountTitle(a: CliAccount): string {
+export function cliAccountTitle(a: Pick<CliAccount, 'name' | 'label' | 'slot'>): string {
   if (a.label) return t('settings.cliAccounts.accountLabeled', { name: a.name, label: a.label })
   return a.slot > 1 ? t('settings.cliAccounts.accountNumber', { name: a.name, number: a.slot }) : a.name
 }

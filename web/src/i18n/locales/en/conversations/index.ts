@@ -9,6 +9,7 @@ import childrenMessages from './children.json'
 import cloudSourcesMessages from './cloudSources.json'
 import commonMessages from './common.json'
 import composerMessages from './composer.json'
+import computersMessages from './computers.json'
 import contextMessages from './context.json'
 import defaultsMessages from './defaults.json'
 import dictationMessages from './dictation.json'
@@ -51,6 +52,7 @@ export default merge(
   cloudSourcesMessages,
   commonMessages,
   composerMessages,
+  computersMessages,
   contextMessages,
   defaultsMessages,
   dictationMessages,

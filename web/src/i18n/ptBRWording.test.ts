@@ -77,6 +77,7 @@ test('pt-BR names the chosen words once', () => {
 
 const devices = new Set([
   'apps.barcode.decoderStopped',
+  'conversations.computers.help.offline',
   'conversations.model.note.cli_computer_offline',
   'errors.browser_node_offline',
   'errors.browser_route_node_offline',

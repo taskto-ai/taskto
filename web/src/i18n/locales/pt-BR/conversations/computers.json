@@ -1,0 +1,71 @@
+{
+  "conversations": {
+    "computers": {
+      "menu": "Seus computadores",
+      "here": "Este computador: {name}",
+      "reading": "Procurando seus computadores…",
+      "readFailed": "Não foi possível ler seus computadores. Feche este menu e abra de novo.",
+      "connect": "Conectar este computador",
+      "connectHelp": "Use aqui sua própria conta do Claude Code, do Codex ou do Grok Build.",
+      "connectMore": "Se ele não for um dos computadores acima.",
+      "restricted": "Restrito: os agentes perguntam antes de agir",
+      "blocked": {
+        "off": "Os agentes de programação em computadores estão desativados neste servidor.",
+        "workspace_off": "Este espaço de trabalho não permite computadores. Uma pessoa administradora pode mudar isso.",
+        "shared_only": "Este espaço de trabalho usa só as contas compartilhadas. Uma pessoa administradora pode mudar isso.",
+        "policy": "A política de agentes deste espaço de trabalho não permite agentes de programação."
+      },
+      "agent": {
+        "connected": "Conta conectada",
+        "reconnect": "Conta desconectada: entre de novo",
+        "signed_in": "Conta conectada no computador",
+        "signed_out": "Sem conta conectada: entrar",
+        "not_installed": "Não instalado",
+        "not_allowed": "Não permitido pela política de agentes deste espaço de trabalho",
+        "no_room": "Você já tem o máximo de contas. Desconecte uma em Configurações → Agentes de programação.",
+        "unknown": "Não foi possível ver se há uma conta conectada"
+      },
+      "state": {
+        "waiting": "Esperando você aceitar",
+        "not_here": "Não é usado neste espaço de trabalho",
+        "offline": "Offline",
+        "paused": "Em pausa",
+        "unsafe": "Recusa trabalho novo",
+        "unanswered": "Não responde"
+      },
+      "stateHelp": {
+        "waiting": "Confira e aceite",
+        "not_here": "Escolha onde ele é usado",
+        "offline": "Veja como conectá-lo de novo",
+        "paused": "Veja como retomar",
+        "unsafe": "Veja o que ele está esperando",
+        "unanswered": "Verificar de novo"
+      },
+      "step": {
+        "waiting": "{name} espera por você",
+        "not_here": "{name} não é usado aqui",
+        "offline": "{name} está offline",
+        "paused": "{name} está em pausa",
+        "unsafe": "{name} recusa trabalho novo",
+        "unanswered": "{name} não responde"
+      },
+      "help": {
+        "offline": "Ligue-o e abra o app do taskto.ai nele. Ele se conecta sozinho, e então você pode escolher os agentes de programação dele.",
+        "offlineHere": "A conexão deste computador não está ativa. Abra Este computador no app do taskto.ai: ele mostra o motivo e como iniciá-la.",
+        "paused": "Uma pausa só começa e termina no próprio computador. Abra Este computador no app do taskto.ai nele e aperte Retomar, ou rode {command} nele.",
+        "unsafe": "A conta dele pode agir como administrador sem senha, ou não foi possível verificar isso. Só você pode aceitar, no computador: abra Este computador no app do taskto.ai nele, que lista o que espera por você, ou rode {command} nele.",
+        "unanswered": "Ele está conectado, mas não respondeu a tempo. Pode estar ocupado ou acordando."
+      },
+      "installTitle": "{cli} não está instalado em {name}",
+      "installHelp": "Instale o {cli} em {name}, na mesma conta de usuário que roda o taskto.ai nele, como o guia do próprio {cli} explica. Depois verifique de novo.",
+      "checkAgain": "Verificar de novo",
+      "still": "Nada mudou ainda.",
+      "settings": "Abrir Configurações → Seus computadores",
+      "signInTitle": "{cli} em {name}",
+      "checking": "Verificando a conta em {name}…",
+      "signInHelp": "Entre com sua própria conta. Ela fica conectada em {name}: o servidor do taskto.ai nunca recebe sua senha nem as credenciais dela.",
+      "signIn": "Entrar no {cli}",
+      "loading": "Carregando…"
+    }
+  }
+}

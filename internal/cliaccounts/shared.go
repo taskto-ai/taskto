@@ -190,6 +190,7 @@ func (s *Service) SharedRoutes(mux *http.ServeMux, a *auth.Service) {
 	member := func(h http.HandlerFunc) http.Handler { return a.RequireMember(h) }
 	admin := func(h http.HandlerFunc) http.Handler { return a.RequireAdmin(h) }
 	const base = "/api/workspaces/{workspace}/cli-accounts"
+	mux.Handle("GET /api/workspaces/{workspace}/computer-agents", member(s.handleComputerAgents))
 	mux.Handle("GET "+base, member(s.handleSharedList))
 	mux.Handle("POST "+base, admin(s.handleSharedCreate))
 	mux.Handle("GET "+base+"/modes", admin(s.handleModes))

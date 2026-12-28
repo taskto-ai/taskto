@@ -1071,6 +1071,28 @@ The conversation says "this turn was stopped on the computer it ran on" (`TestAT
 `TestADamagedOrOldListOfEndedTurnsEndsNothing`). A node that ends without the order, by a crash, a signal, a logout or an
 update, writes nothing (`TestATurnThatACloseCutOffIsUnknownToTheNextNode`, `TestATurnThatACrashOrALogoutCutOffStillRunsAgain`).
 
+### Choosing a computer's agent in a chat
+
+The account menu of a new chat and the model menu of a conversation list the person's own computers, each with its
+Claude Code, Codex and Grok Build ([the route](api.md#get-apiworkspacesworkspacecomputer-agents)). Picking one that is
+signed in puts the conversation on that login. Everything else leads to its next step from the same menu:
+
+| What the menu says | What picking it does |
+|---|---|
+| Not signed in, or signed out | looks for a sign-in on the computer first, then opens the sign-in there; once it is done, the login is selected |
+| Not installed | says where to install it, and checks again |
+| Offline, paused, refuses new work, not answering | says why and what to do at the computer, and checks again; nothing on the page resumes a computer or accepts its rules |
+| Waiting for you, not used in this workspace | the same dialogs as Settings → Your computers, with the password |
+| Not allowed by the agent policy | nothing: it can't be picked |
+
+The menu comes back when a step is done. Only the person's own conversations have it, Antigravity is never in it, and
+the workspace's switch, account mode and agent policy decide before any computer is asked.
+
+**This computer.** A browser shows a computer by its name. The [desktop app](desktop-app.md)'s window also offers
+**Connect this computer**, and says *This computer* for the one it connected: the page remembers, for that person in that
+window, the only computer that appeared after they pressed **Ask the app to connect**, if it runs the same system. When two
+appeared, or the computer was paired some other way, the page can't tell which one it is on and shows names only.
+
 ### Signing in on the computer itself
 
 When a sign-in from the web app fails, the failed screen says why, from a closed list that the web

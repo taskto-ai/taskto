@@ -33,3 +33,18 @@ func TestAccountLimitsAreNeverNil(t *testing.T) {
 	}
 	nonnull.Require(t, got)
 }
+
+func TestComputerAgentsAreNeverNil(t *testing.T) {
+	e := newTurnEnv(t)
+	got, err := e.svc.computerAgents(context.Background(), e.owner.id, e.ws, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonnull.Require(t, got)
+	e.addNode(e.owner.id, 0, "Laptop")
+	e.link()
+	if got, err = e.svc.computerAgents(context.Background(), e.owner.id, e.ws, false); err != nil || len(got.Computers) != 1 {
+		t.Fatal(got, err)
+	}
+	nonnull.Require(t, got)
+}
