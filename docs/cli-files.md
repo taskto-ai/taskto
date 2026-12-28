@@ -94,8 +94,8 @@ Marks follow a move and are never left to chance:
   private folder and the rest out of `files/`; the start of a turn reports none to the person, unless
   the folder that held them was removed. Such a report is given back when the turn doesn't start or
   its event can't be written, and the next turn says it. A new space's folder never takes a name
-  that is in use there. Only the conversation's owner receives their names
-  ([api.md](api.md#sharing-a-conversation)).
+  that is in use there. Only the conversation's owner receives their names,
+  as with everything the turn says of the files ([api.md](api.md#sharing-a-conversation)).
 - A change in a space the person can only read is not saved, and the turn says so.
 - After a CLI turn, the conversation shows what was saved: changed, added, moved and deleted
   files, each linked, and anything that wasn't saved, with the reason. The list starts closed, but

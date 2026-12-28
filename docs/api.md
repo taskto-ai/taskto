@@ -11781,11 +11781,13 @@ them, so the answer never says whether it exists). The agent's tools still act f
 and the owner's export holds only the owner's own conversations. What a CLI turn showed the owner
 alone never reaches a viewer: the transcript of a `cli_turn` (its permission questions and the
 owner's answers, and the notices of an account switch with the accounts' labels) is left out of the
-viewer's `…/entries`, of the snapshot and of every change the stream carries, and so are the
-`commit` and `version` of [the files it saved](#files-saved-by-a-cli-turn). So is each of its file
-changes that names no space, whose path is of the owner's own working folder: an empty object stands
-in its place, so the positions in the list stay. The turn's answer and
-the apps it saved stay. The text a model provider gave for a failed reply is kept as the provider said it, and the
+viewer's `…/entries`, of the snapshot and of every change the stream carries, and so is the whole
+summary of [the owner's files](#files-saved-by-a-cli-turn), `details.files`: what the turn saved, skipped
+and left out, with every path, since those can be of the owner's private space. A participant gets
+no more of it than a viewer. A change of the stream that points inside the summary is dropped, so the
+others still fit what the reader has. It is left out when read, so it holds for a message stored
+at any time. The turn's answer, the apps it saved and `details.changes` (what it did with taskto's own
+tools, a document's path included) stay. The text a model provider gave for a failed reply is kept as the provider said it, and the
 server decides who reads it and how, on every read: the `errorMessage` of an assistant message,
 and in the live document (`docs["pi.live"]`) a run failure's fields, the `error` of a generation's
 or a compaction's `retry`, and a compaction failure's `error`. The server works out why a reply
@@ -12039,8 +12041,7 @@ summaries (one for each pass of the turn, so a switch of account can add more). 
   `deleted`, `moved` (with `to`), `copied` (the person changed the file meanwhile, so the agent's is
   saved beside it, `to` being its name), `kept`, `restored` or `refused`, with a `code` for `refused`:
   `space_read_only`, `outside_space` (the file was in no space's folder, so `space` is `0` in the event
-  and left out of `details.files`; said by every turn that ends with the file still there, and an empty
-  object in its place for anyone but the owner), `agent_private`, `save_failed`, `not_saved` (given up, and the folder
+  and left out of `details.files`; said by every turn that ends with the file still there), `agent_private`, `save_failed`, `not_saved` (given up, and the folder
   removed) or one of the knowledge base's own.
   A file that was written (`saved`, `moved`, `copied`, `restored`) also has the `commit` of the save
   and the file's `version`, always both or neither. They name exactly the bytes the turn saved, at
@@ -12059,12 +12060,15 @@ summaries (one for each pass of the turn, so a switch of account can add more). 
 
   They are absent from a turn kept before they existed, from an older component's summary and for a
   path the sidecar had to cut (over 1024 bytes, more than the knowledge base takes). A version is made from the file's content alone, so it
-  could confirm a guess of what a short file holds: both fields are left out of what anyone but the
-  conversation's owner reads (entries and live stream), and a copy or a public page of a conversation
-  has text only. The owner's export has them.
+  could confirm a guess of what a short file holds.
 - `skipped`: files the worker did not collect (`reason` as in
   [cli-workers.md](cli-workers.md#the-working-folders-ops)); `left_out`: files not copied into the
   folder over a limit.
+
+Only the conversation's owner receives the summary: the whole of `details.files` is left out of what
+a viewer or a participant reads (entries, snapshot and live stream,
+[Sharing a conversation](#sharing-a-conversation)), and a copy or a public page of a conversation has
+text only. The owner's export has it.
 
 It holds ids, paths, versions and codes only, never text meant to be shown as it is: the web app translates the
 codes. A turn with nothing to say sends no event. The `files` event is saved with the conversation like

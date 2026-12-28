@@ -249,7 +249,11 @@ test('a space the person no longer sees is a general name, and before the spaces
   expect(rows()[0].textContent).toContain('dir')
 })
 
-test('an answer with no files shows no line, and neither does an empty summary', () => {
+test.each([
+  ['an empty summary', { files: [{}] }],
+  ['the summary left out for a reader of a shared chat', { apps: [] }],
+  ['nothing left of the details', {}],
+])('an answer with %s shows no line of files', (_, details) => {
   const t = transcript({
     entries: [
       { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'hi' }] },
@@ -261,13 +265,14 @@ test('an answer with no files shows no line, and neither does an empty summary',
             role: 'assistant',
             content: [{ type: 'toolCall', id: 'c', name: 'cli_turn', arguments: { cli: 'claude' } }],
           },
-          { role: 'toolResult', toolCallId: 'c', toolName: 'cli_turn', content: [], details: { files: [{}] } },
+          { role: 'toolResult', toolCallId: 'c', toolName: 'cli_turn', content: [], details },
         ],
       },
     ],
   })
   const { container } = render(<Message message={t.messages[1]} workspace={1} apps={new Set()} />)
   expect(container.querySelector('.ui-chat-changes')).toBeNull()
+  expect(container.querySelector('.ui-chat-files')).toBeNull()
 })
 
 const cliTurn = (details: unknown) =>

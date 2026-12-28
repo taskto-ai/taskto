@@ -105,50 +105,6 @@ func TestAViewerNeverReceivesTheOwnersCLIPermissionsOrAccountNotices(t *testing.
 	}
 }
 
-func TestAReaderNeverReceivesTheVersionsOfTheFilesATurnSaved(t *testing.T) {
-	commit, version := strings.Repeat("c", 40), strings.Repeat("d", 40)
-	change := func() map[string]any {
-		return map[string]any{"space": 3, "path": "pin.txt", "outcome": "saved", "commit": commit, "version": version}
-	}
-	entry := func() map[string]any {
-		e := cliEntry(1)
-		e["model"].([]any)[1].(map[string]any)["details"].(map[string]any)["files"] = []any{map[string]any{"changes": []any{change()}}}
-		return e
-	}
-	at := func(steps ...any) []any { return append([]any{"entries", 0, "model", 1, "details"}, steps...) }
-	set := func(path []any, value any) string {
-		return line(map[string]any{"type": "ops", "ops": []any{[]any{"s", path, value}}})
-	}
-	lines := map[string]string{
-		"history":        line(map[string]any{"entries": []any{entry()}}),
-		"snapshot":       line(map[string]any{"type": "value", "value": map[string]any{"entries": []any{entry()}}}),
-		"an entry added": line(map[string]any{"type": "ops", "ops": []any{[]any{"p", []any{"entries"}, 0, 0, []any{entry()}}}}),
-		"details set":    set(at(), map[string]any{"files": []any{map[string]any{"changes": []any{change()}}}}),
-		"files set":      set(at("files"), []any{map[string]any{"changes": []any{change()}}}),
-		"a change set":   set(at("files", 0, "changes", 0), change()),
-		"a version set":  set(at("files", 0, "changes", 0, "version"), version),
-		"a commit set":   set(at("files", 0, "changes", 0, "commit"), commit),
-	}
-	for name, l := range lines {
-		t.Run(name, func(t *testing.T) {
-			got, err := redactForViewer([]byte(l))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if strings.Contains(string(got), commit) || strings.Contains(string(got), version) {
-				t.Fatalf("a reader receives a saved file's version: %s", got)
-			}
-			if strings.Contains(l, "pin.txt") && !strings.Contains(string(got), "pin.txt") {
-				t.Fatalf("a reader lost the change itself: %s", got)
-			}
-			mine, err := redactForOwner([]byte(l))
-			if err != nil || string(mine) != l {
-				t.Fatalf("the owner's copy changed: %s, %v", mine, err)
-			}
-		})
-	}
-}
-
 func liveSlot(name, callID string) map[string]any {
 	return map[string]any{"callId": callID, "name": name, "status": "running", "output": ""}
 }
