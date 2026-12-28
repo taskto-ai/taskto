@@ -82,9 +82,10 @@ func failOnPurpose() {
 
 func holdsBack() bool { return testFault == "hang" }
 
+var alive io.Closer
+
 func quitWhenTold(data string, quit func()) {
 	go func() {
-		var alive io.Closer
 		for ; ; time.Sleep(200 * time.Millisecond) {
 			if alive == nil {
 				if lock, err := lockfile.Lock(filepath.Join(data, "update-test-alive")); err == nil {

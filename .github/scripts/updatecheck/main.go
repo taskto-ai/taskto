@@ -308,6 +308,9 @@ func running(o options) int {
 }
 
 func quit(o options) error {
+	if err := until("the app runs", func() bool { return running(o) != 0 }); err != nil {
+		return err
+	}
 	if err := os.WriteFile(filepath.Join(o.data, "update-test-quit"), nil, 0o600); err != nil {
 		return err
 	}
