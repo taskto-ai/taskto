@@ -273,3 +273,46 @@ func TestAnAgentOpensATabOnlyInItsOwnPersonsWindowsOfThatWorkspace(t *testing.T)
 	_ = alice.body.Close()
 	_ = bob.body.Close()
 }
+
+func TestATokenChangesItsOwnersChatDefaultsAndNeverTheDefaultPermission(t *testing.T) {
+	s := newStack(t)
+	path := func(workspace int64) string { return fmt.Sprintf("/api/workspaces/%d/chat-preferences", workspace) }
+	read := func(cookie string, workspace int64) map[string]any {
+		t.Helper()
+		code, body := s.browser(cookie, http.MethodGet, path(workspace), nil)
+		if code != http.StatusOK {
+			t.Fatalf("chat preferences = %d %v", code, body)
+		}
+		return body
+	}
+	plain, _ := s.newToken(s.bob.cookie, s.one, "reader")
+	raw := s.controlToken(s.bob, "bob's")
+	change := map[string]any{"chat_defaults": map[string]any{"effort": "high", "agent_activity": "hidden"}}
+	if _, refused, text := s.tool(plain, "update_my_settings", change); !refused || !strings.Contains(text, "token_app_control_off") {
+		t.Fatalf("without the switch: refused %v, %s", refused, text)
+	}
+	allow := map[string]any{"locale": "pt-BR", "chat_defaults": map[string]any{"effort": "high", "cli_permissions": "allow_all"}}
+	if _, refused, text := s.tool(raw, "update_my_settings", allow); !refused || !strings.Contains(text, "no tool sets the default permission") {
+		t.Fatalf("the default permission over MCP: refused %v, %s", refused, text)
+	}
+	if s.scalar(`SELECT count(*) FROM chat_preferences`) != 0 || s.scalar(`SELECT count(*) FROM users WHERE locale != ''`) != 0 {
+		t.Fatal("a refused call changed something")
+	}
+
+	saved := s.toolOK(raw, "update_my_settings", change)["chat_defaults"].(map[string]any)
+	if saved["effort"] != "high" || saved["cli_permissions"] != "ask" {
+		t.Fatalf("saved = %v", saved)
+	}
+	if mine := read(s.bob.cookie, s.one); mine["effort"] != "high" || mine["agent_activity"] != "hidden" {
+		t.Fatalf("the screen reads %v", mine)
+	}
+	shown := s.toolOK(plain, "show_settings", map[string]any{})["chat_defaults"].(map[string]any)
+	if shown["effort"] != "high" || shown["effective"].(map[string]any)["cli_permissions"] != "ask" {
+		t.Fatalf("a token without the switch reads %v", shown)
+	}
+	for _, workspace := range []int64{s.one, s.two} {
+		if hers := read(s.alice.cookie, workspace); hers["effort"] != nil || hers["agent_activity"] != "collapsed" {
+			t.Fatalf("another person's in workspace %d: %v", workspace, hers)
+		}
+	}
+}

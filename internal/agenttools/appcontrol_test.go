@@ -43,7 +43,7 @@ func (f *fakeWindows) Changed(workspace, user int64) (int, error) {
 func (w *world) control() *fakeWindows {
 	w.t.Helper()
 	windows := &fakeWindows{open: 1}
-	w.tools.SetAppControl(AppControl{Accounts: auth.New(w.db, auth.Options{}), UploadScan: uploadscan.New(w.db), Windows: windows, PublicURL: "https://taskto.example.com"})
+	w.tools.SetAppControl(AppControl{Accounts: auth.New(w.db, auth.Options{}), Chats: w.chats(), UploadScan: uploadscan.New(w.db), Windows: windows, PublicURL: "https://taskto.example.com"})
 	return windows
 }
 

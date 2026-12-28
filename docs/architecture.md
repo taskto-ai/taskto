@@ -1015,7 +1015,7 @@ injection must not become root, or read every secret of a team
   conversation's owner.
 - **Permission prompts.** A CLI asks before it runs a command or edits a file, and the question
   reaches the conversation's owner in the web app. Only the owner turns this off, for one
-  conversation. Antigravity can't ask, so it runs only where the owner did.
+  conversation or as [their own default](agent-safety.md#a-personal-default) for the chats they start. Antigravity can't ask, so it runs only where the owner did.
 
 ### Approvals of tool calls
 

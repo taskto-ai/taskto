@@ -3,9 +3,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EXPECTED_USER_HEADER, ME_STALE, type Me, type Workspace } from '../api'
+import { useChatPreferences } from '../chatPreferences'
 import { setTabHandler, type TabHandler } from '../desk/open'
 import { setPreferences } from '../i18n'
 import { beginSession, resetSession } from '../session'
+import { chatPreferences, PREFERENCES } from '../test/chatPreferences'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { clearToasts, Toaster } from '../ui/Toast'
 import { AGENT_COMMANDS, AppWindows, appWindowsUrl, RECONNECT_MS } from './useAppWindows'
@@ -262,6 +264,34 @@ test('a settings change is read again, takes the new language and tells the shel
   } finally {
     window.removeEventListener(ME_STALE, stale)
   }
+})
+
+function Effort() {
+  return <output>{useChatPreferences(1).data?.effort ?? 'none'}</output>
+}
+
+test('chat defaults a tool changed are read again by an open window, and after its stream was away', async () => {
+  let effort: 'low' | 'medium' | 'high' = 'low'
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    [PREFERENCES]: () => ({ body: chatPreferences({ effort }) }),
+  })
+  const reads = () => calls.filter((c) => c.path.endsWith('/chat-preferences')).length
+  const { sources } = mount()
+  act(() => sources[0].send({ seq: 1, type: 'ready' }))
+  expect(reads()).toBe(0)
+  render(<Effort />)
+  await screen.findByText('low')
+  effort = 'high'
+  act(() => sources[0].send({ seq: 2, type: 'settings' }))
+  await screen.findByText('high')
+  expect(reads()).toBe(2)
+  effort = 'medium'
+  act(() => show('hidden'))
+  act(() => show('visible'))
+  act(() => sources[1].send({ seq: 1, type: 'ready' }))
+  await screen.findByText('medium')
+  expect(reads()).toBe(3)
 })
 
 test('settings read for a login that is gone, or for another account, change nothing', async () => {

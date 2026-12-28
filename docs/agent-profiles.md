@@ -4,6 +4,7 @@ An agent profile saves instructions you want to reuse, such as how to prepare a 
 You choose the model separately. Start with **Standard assistant** for a chat without a profile.
 To start every new chat with a profile, choose it beside the message box, open that menu again and
 choose **Use for new chats**, or set it in **Settings → Chat defaults**. It applies to you, in that workspace.
+Your own agent can set it too, when you ask ([mcp.md](mcp.md#the-app-itself)).
 
 ## Try a starter
 

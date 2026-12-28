@@ -9,6 +9,8 @@ Each person has a **personal board** in their Personal space, and a team space c
 
 A card has a title, a body, a column, and optionally an assignee, labels, linked documents and conversations. New cards go last in the backlog unless told otherwise. Drag a card to another column or position, or open it to edit it.
 
+An open card shows its status, assignee and due date first, then its description. Labels, a blocked reason, documents and conversations take a row only once they are set: the **Add** line offers the ones that aren't.
+
 Tools: `list_boards`, `list_cards`, `show_card`, `create_card`, `update_card`, `move_card`. A card is changed with the version last read. A card is assigned to a person by the id `list_members` returns.
 
 ## The thread

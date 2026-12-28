@@ -107,23 +107,27 @@ func writeModelRefusal(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func answerDefiniteRefusal(w http.ResponseWriter, err error) bool {
+	refusal := definiteRefusal(err)
+	if refusal != nil {
+		apierr.WriteError(w, refusal)
+	}
+	return refusal != nil
+}
+
+func definiteRefusal(err error) *apierr.Error {
 	if denied, ok := agentpolicy.AsDenied(err); ok {
-		apierr.WriteError(w, denied.API())
-		return true
+		return denied.API()
 	}
 	if exceeded, ok := budgets.AsExceeded(err); ok {
-		apierr.WriteError(w, exceeded.API())
-		return true
+		return exceeded.API()
 	}
 	if full, ok := instancelimits.AsFull(err); ok {
-		apierr.WriteError(w, full.API())
-		return true
+		return full.API()
 	}
 	if errors.Is(err, ErrModelUnknown) {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeModelUnknown, "unknown model")
-		return true
+		return apierr.New(http.StatusBadRequest, apierr.CodeModelUnknown, "unknown model")
 	}
-	return false
+	return nil
 }
 
 func (s *Service) assistantModel(ctx context.Context, user, workspace int64, provider, modelID string) error {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { api, forAccount, ME_STALE, type Me, type Workspace } from '../api'
+import { rereadChatPreferences } from '../chatPreferences'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
 import { openTabHandler } from '../desk/open'
 import { setPreferences, useT } from '../i18n'
@@ -51,6 +52,7 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
     let retry: ReturnType<typeof setTimeout> | undefined
     let refusals = 0
     let stopped = false
+    let followed = false
 
     const gone = () => stopped || !same()
 
@@ -147,7 +149,14 @@ export function useAppWindows({ me, workspace, section, setTheme, factory = defa
         refusals = 0
         if (event.type === 'open') open(event.data?.path)
         if (event.type === 'command') run(event.data?.id)
-        if (event.type === 'settings') void reread()
+        if (event.type === 'settings') {
+          void reread()
+          void rereadChatPreferences(id)
+        }
+        if (event.type === 'ready') {
+          if (followed) void rereadChatPreferences(id)
+          followed = true
+        }
         if (event.type === 'resync') {
           close()
           retry = setTimeout(connect, RECONNECT_MS)

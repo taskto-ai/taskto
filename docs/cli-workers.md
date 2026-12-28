@@ -348,7 +348,8 @@ browser ─▶ Go server ─▶ agent sidecar (Pi Durable)
 
 Without `-cli-workers`, the server runs `local` when its user can't act as root (the same check as
 the agent sidecar's, [agent-safety.md](agent-safety.md)), and `off` otherwise, with a warning in its
-log. The Compose install always sets the mode itself.
+log. The Compose install passes `TASKTO_CLI_WORKERS` from `.env`, empty unless the host sets it: the choice is then the
+operator's, in Server admin ([server-settings.md](server-settings.md#coding-agents-and-terminals)), and `off` until they make it.
 
 **`container`**: the production mode, used by the Compose install.
 
@@ -1860,7 +1861,7 @@ Defaults taken, still open to change:
    Workspace accounts are API keys the server adds through a proxy
    ([account-switching.md](account-switching.md)).
 3. **Permissions.** Settled in [agent-safety.md](agent-safety.md): turns ask, through each
-   CLI's hooks, and the conversation's owner can allow everything for one conversation ([Permissions inside the turn](#permissions-inside-the-turn)).
+   CLI's hooks, and the conversation's owner can allow everything, for one conversation or as [their own default](agent-safety.md#a-personal-default) for new chats ([Permissions inside the turn](#permissions-inside-the-turn)).
    Its own open questions are in [agent-safety.md](agent-safety.md#open-questions).
 4. **Claude Code on macOS** keeps its login in the Keychain. With `CLAUDE_CONFIG_DIR` set per
    user, separate users should get separate Keychain items. Not verified without a real

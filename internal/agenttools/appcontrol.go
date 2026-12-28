@@ -16,6 +16,8 @@ import (
 	"taskto.ai/taskto/internal/appguide"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
+	"taskto.ai/taskto/internal/chatprefs"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/secretscan"
 	"taskto.ai/taskto/internal/uploadscan"
@@ -39,8 +41,14 @@ type UploadScan interface {
 	Get(ctx context.Context, workspace int64) (uploadscan.Setting, error)
 }
 
+type ChatDefaults interface {
+	ChatPreferences(ctx context.Context, workspace, user int64) (conversations.ChatPreferences, error)
+	CheckDefaultModel(ctx context.Context, workspace, user int64, model chatprefs.Model) error
+}
+
 type AppControl struct {
 	Accounts   AppSettings
+	Chats      ChatDefaults
 	UploadScan UploadScan
 	Windows    AppWindows
 	PublicURL  string
@@ -69,6 +77,8 @@ var (
 		Message: "this access token can't open screens or change settings: its owner turns that on in Settings → Access tokens"}
 	appControlAbsentRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeAppControlUnattended,
 		Message: "screens are opened and settings changed only in a conversation its owner started and is in, never from a routine, an app or a delegated conversation"}
+	defaultPermissionRefusal = &Refusal{Status: http.StatusForbidden,
+		Message: "no tool sets the default permission, and nothing was changed: only the person chooses it, on the screen settings/chat-defaults"}
 	appControlUnavailable = &Refusal{Status: http.StatusServiceUnavailable, Message: "this server has no settings or window service for agents"}
 )
 
@@ -385,9 +395,10 @@ type workspaceSettingsReply struct {
 }
 
 type settingsReply struct {
-	Mine               auth.OwnSettings       `json:"mine"`
-	Workspace          workspaceSettingsReply `json:"workspace"`
-	MayChangeWorkspace bool                   `json:"may_change_workspace"`
+	Mine               auth.OwnSettings               `json:"mine"`
+	ChatDefaults       *conversations.ChatPreferences `json:"chat_defaults,omitempty"`
+	Workspace          workspaceSettingsReply         `json:"workspace"`
+	MayChangeWorkspace bool                           `json:"may_change_workspace"`
 }
 
 func (s *Service) workspaceSettings(ctx context.Context, workspace int64) (workspaceSettingsReply, error) {
@@ -421,19 +432,69 @@ func (s *Service) showSettings(ctx context.Context, c *call, args json.RawMessag
 	if err != nil {
 		return nil, err
 	}
-	return settingsReply{Mine: mine, Workspace: workspace, MayChangeWorkspace: standing.Admin}, nil
+	reply := settingsReply{Mine: mine, Workspace: workspace, MayChangeWorkspace: standing.Admin}
+	if chats := s.appControl().Chats; chats != nil {
+		prefs, err := chats.ChatPreferences(ctx, c.Workspace, c.User)
+		if err != nil {
+			return nil, err
+		}
+		reply.ChatDefaults = &prefs
+	}
+	return reply, nil
+}
+
+type chatDefaultsChange struct {
+	chatprefs.Change
+	Permissions json.RawMessage `json:"cli_permissions"`
+}
+
+func (s *Service) checkChatDefaults(ctx context.Context, c *call, change chatprefs.Change) error {
+	if err := change.Check(); err != nil {
+		return invalidf("chat_defaults has a value that isn't allowed")
+	}
+	if s.appControl().Chats == nil {
+		return appControlUnavailable
+	}
+	if change.Model.Value == nil {
+		return nil
+	}
+	return s.appControl().Chats.CheckDefaultModel(ctx, c.Workspace, c.User, *change.Model.Value)
+}
+
+func saveChatDefaults(ctx context.Context, tx *sql.Tx, c *call, change chatprefs.Change) (*chatprefs.Preferences, error) {
+	if _, member, err := auth.MemberRole(ctx, tx, c.Workspace, c.User); err != nil {
+		return nil, err
+	} else if !member {
+		return nil, errNotFound
+	}
+	if err := chatprefs.Save(ctx, tx, c.Workspace, c.User, change); err != nil {
+		return nil, err
+	}
+	saved, _, err := chatprefs.Load(ctx, tx, c.Workspace, c.User)
+	return &saved, err
+}
+
+type mySettingsReply struct {
+	Mine         auth.OwnSettings       `json:"mine"`
+	ChatDefaults *chatprefs.Preferences `json:"chat_defaults,omitempty"`
 }
 
 func (s *Service) updateMySettings(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct {
-		Locale   *string `json:"locale"`
-		TimeZone *string `json:"time_zone"`
+		Locale       *string            `json:"locale"`
+		TimeZone     *string            `json:"time_zone"`
+		ChatDefaults chatDefaultsChange `json:"chat_defaults"`
+		Permissions  json.RawMessage    `json:"cli_permissions"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
 	}
-	if a.Locale == nil && a.TimeZone == nil {
-		return nil, invalidf("pass locale, time_zone or both")
+	if a.Permissions != nil || a.ChatDefaults.Permissions != nil {
+		return nil, defaultPermissionRefusal
+	}
+	chats := a.ChatDefaults.Change
+	if a.Locale == nil && a.TimeZone == nil && chats.Empty() {
+		return nil, invalidf("pass at least one of locale, time_zone and a field of chat_defaults")
 	}
 	if err := s.admitAppControl(ctx, c.Caller); err != nil {
 		return nil, err
@@ -444,14 +505,25 @@ func (s *Service) updateMySettings(ctx context.Context, c *call, args json.RawMe
 	if _, err := s.viewer(ctx, c); err != nil {
 		return nil, err
 	}
-	mine, err := s.appControl().Accounts.ChangeOwnSettings(ctx, c.User, auth.OwnSettingsChange{Locale: a.Locale, TimeZone: a.TimeZone})
+	var reply mySettingsReply
+	change := auth.OwnSettingsChange{Locale: a.Locale, TimeZone: a.TimeZone}
+	if !chats.Empty() {
+		if err := s.checkChatDefaults(ctx, c, chats); err != nil {
+			return nil, err
+		}
+		change.Also = func(ctx context.Context, tx *sql.Tx) error {
+			var err error
+			reply.ChatDefaults, err = saveChatDefaults(ctx, tx, c, chats)
+			return err
+		}
+	}
+	mine, err := s.appControl().Accounts.ChangeOwnSettings(ctx, c.User, change)
 	if err != nil {
 		return nil, err
 	}
+	reply.Mine = mine
 	s.tellWindows(c)
-	return struct {
-		Mine auth.OwnSettings `json:"mine"`
-	}{mine}, nil
+	return reply, nil
 }
 
 func (s *Service) tellWindows(c *call) {

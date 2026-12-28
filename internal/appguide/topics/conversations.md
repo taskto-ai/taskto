@@ -1,7 +1,7 @@
 title: Conversations with the agent
 summary: Starting a conversation, attaching files, sharing it to read, answering the agent's questions, and which engine answers.
 screens: conversations, routines, settings/chat-defaults, settings/providers, settings/cli-accounts
-tools: open_in_app, run_app_command, search_conversations
+tools: open_in_app, run_app_command, search_conversations, show_settings, update_my_settings
 
 A conversation is a chat with the agent. It belongs to the person who started it.
 
@@ -15,7 +15,11 @@ The message box has a model chooser. It offers the models of the provider accoun
 
 ## What a new chat starts with
 
-The message box shows the agent, the model and, for a coding agent, the permission before the first message. The person can keep any of them with **Use for new chats** in its menu, or set them all under **Settings**, **Chat defaults**, for this workspace. When a default can't be used, the chat uses another and says so. **Show agent activity**, on the same screen, decides whether the agent's steps are collapsed, open while it works or hidden.
+The message box shows the agent, the model and, for a coding agent, the permission before the first message. The person can keep any of them with **Use for new chats** in its menu, or set them all under **Settings**, **Chat defaults**, for this workspace. When a default can't be used, the chat uses another and says so. **Show agent activity**, on the same screen, decides whether the agent's steps are collapsed, open while it works or hidden. `show_settings` reads these defaults and `update_my_settings` changes them, except the permission.
+
+## What the agent did
+
+A coding agent's work shows as a list of steps: what it said, and one line for each tool it used. Long input is folded. **Show raw output** has the text as it was written.
 
 ## Files
 
@@ -23,7 +27,7 @@ A message may carry up to 10 files of the person's own My files. While a convers
 
 ## What the agent may do
 
-The agent works with the person's access and nothing more: the spaces they read, the boards and apps they may change. A coding agent asks before it acts, and the person answers in the conversation. Only the owner can turn those questions off, for that one conversation or, on screen, as their own default for the chats they start. No tool changes that. A workspace's agent policy may deny a kind of tool or make the agent ask first.
+The agent works with the person's access and nothing more: the spaces they read, the boards and apps they may change. A coding agent asks before it acts, and the person answers in the conversation. Only the owner can turn those questions off, for that one conversation or, on screen, as their own default for the chats they start. No tool changes that, for a conversation or for the default. A workspace's agent policy may deny a kind of tool or make the agent ask first.
 
 ## Sharing
 

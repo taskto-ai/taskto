@@ -41,16 +41,30 @@ export function onChatPreferencesSaved(tell: (workspace: number) => void) {
   savers.add(tell)
 }
 
+function readChatPreferences(workspace: number) {
+  const same = sameLogin()
+  const at = ++clock
+  const read = api<ChatPreferences>(pathOf(workspace), { headers: asMe() }).then((preferences) => {
+    if (same()) keep(workspace, at, preferences)
+  })
+  reading.set(workspace, read)
+  return read
+}
+
+const savedPart = ({ effective: _, ...saved }: ChatPreferences) => JSON.stringify(saved)
+
+export async function rereadChatPreferences(workspace: number) {
+  if (!reading.has(workspace)) return
+  const same = sameLogin()
+  const before = known.get(workspace)?.preferences
+  await readChatPreferences(workspace).catch(() => {})
+  const now = known.get(workspace)?.preferences
+  if (!same() || !now || (before && savedPart(before) === savedPart(now))) return
+  for (const tell of savers) tell(workspace)
+}
+
 export function useChatPreferences(workspace: number) {
-  const { error, loading, reload } = useLoad(() => {
-    const same = sameLogin()
-    const at = ++clock
-    const read = api<ChatPreferences>(pathOf(workspace), { headers: asMe() }).then((preferences) => {
-      if (same()) keep(workspace, at, preferences)
-    })
-    reading.set(workspace, read)
-    return read
-  }, [workspace])
+  const { error, loading, reload } = useLoad(() => readChatPreferences(workspace), [workspace])
   const read = useCallback(() => known.get(workspace)?.preferences, [workspace])
   const data = useSyncExternalStore(subscribe, read)
   return { data, error, loading, reload }

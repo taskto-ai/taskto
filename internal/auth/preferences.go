@@ -41,12 +41,17 @@ type OwnSettings struct {
 type OwnSettingsChange struct {
 	Locale   *string
 	TimeZone *string
+	Also     func(ctx context.Context, tx *sql.Tx) error
+}
+
+func ownSettingsIn(ctx context.Context, q rowReader, userID int64) (OwnSettings, error) {
+	var out OwnSettings
+	err := q.QueryRowContext(ctx, `SELECT locale, time_zone FROM users WHERE id = ?`, userID).Scan(&out.Locale, &out.TimeZone)
+	return out, err
 }
 
 func (s *Service) OwnSettings(ctx context.Context, userID int64) (OwnSettings, error) {
-	var out OwnSettings
-	err := s.db.QueryRowContext(ctx, `SELECT locale, time_zone FROM users WHERE id = ?`, userID).Scan(&out.Locale, &out.TimeZone)
-	return out, err
+	return ownSettingsIn(ctx, s.db, userID)
 }
 
 func (s *Service) ChangeOwnSettings(ctx context.Context, userID int64, c OwnSettingsChange) (OwnSettings, error) {
@@ -57,24 +62,34 @@ func (s *Service) ChangeOwnSettings(ctx context.Context, userID int64, c OwnSett
 		return OwnSettings{}, apierr.New(http.StatusBadRequest, apierr.CodeTimeZoneInvalid, errBadTimeZone)
 	}
 	ctx = audit.WithActor(ctx, userID)
-	if c.TimeZone != nil {
-		if err := s.setTimeZone(ctx, userID, *c.TimeZone, false); err != nil {
-			return OwnSettings{}, settingsRefusal(err)
+	var out OwnSettings
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		if err := EnsureActorEnabled(ctx, tx); err != nil {
+			return err
 		}
-	}
-	if c.Locale != nil {
-		err := s.write(ctx, func(tx *sql.Tx) error {
-			if err := EnsureActorEnabled(ctx, tx); err != nil {
+		if c.TimeZone != nil {
+			if err := s.setTimeZoneTx(ctx, tx, userID, *c.TimeZone, false); err != nil {
 				return err
 			}
-			_, err := tx.ExecContext(ctx, `UPDATE users SET locale = ? WHERE id = ?`, *c.Locale, userID)
-			return err
-		})
-		if err != nil {
-			return OwnSettings{}, settingsRefusal(err)
 		}
+		if c.Locale != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE users SET locale = ? WHERE id = ?`, *c.Locale, userID); err != nil {
+				return err
+			}
+		}
+		if c.Also != nil {
+			if err := c.Also(ctx, tx); err != nil {
+				return err
+			}
+		}
+		var err error
+		out, err = ownSettingsIn(ctx, tx, userID)
+		return err
+	})
+	if err != nil {
+		return OwnSettings{}, settingsRefusal(err)
 	}
-	return s.OwnSettings(ctx, userID)
+	return out, nil
 }
 
 type WorkspaceSettings struct {

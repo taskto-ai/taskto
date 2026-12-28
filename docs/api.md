@@ -2338,8 +2338,9 @@ only shared profile changes.
 
 ## Chat preferences
 
-A person's defaults for the chats they start, in one workspace. They need a browser session: an access
-token is refused with `403 token_refused`. Nobody reads or changes another person's, an admin included, and
+A person's defaults for the chats they start, in one workspace. These routes need a browser session: an access
+token is refused with `403 token_refused`. The person's own agent reads them with `show_settings` and changes
+all but the permission with `update_my_settings` ([agent-tools.md](agent-tools.md#the-app-itself)). Nobody reads or changes another person's, an admin included, and
 leaving the workspace removes them. They apply to a new chat only when
 [its request asks](#post-apiworkspacesworkspaceconversations).
 
@@ -3496,8 +3497,9 @@ membership. A window receives only what was sent for its own person and workspac
   window shows a notice with a button that opens it, and replaces nothing until it is pressed.
 - `command` with `{"id": "…"}`: one of the command palette's actions (`newConversation`,
   `buildApp`, `browseTemplates`, `themeLight`, `themeDark`, `themeSystem`), never anything else.
-- `settings` with no data: the person's own settings or the workspace's were changed by a tool.
-  The window reads `GET /api/me` again and takes the language from it.
+- `settings` with no data: the person's own settings, their [chat preferences](#chat-preferences) or the
+  workspace's settings were changed by a tool. The window reads `GET /api/me` again and takes the language
+  from it, and reads the chat preferences again when it shows them. It also does the latter when its stream comes back.
 
 Nothing is kept for a window that opens later: an event reaches the windows open at that moment,
 and the tool that sent it is told how many of them it was queued for, counted in the step that

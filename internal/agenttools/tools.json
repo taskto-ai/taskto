@@ -4196,7 +4196,7 @@
   },
   {
     "name": "show_settings",
-    "description": "Read the settings a tool can change: mine (the person's language, locale, and time_zone; an empty value follows the browser or the workspace) and workspace (its name, locale, public_links on or off, and upload_secret_scan off, warn or block), with may_change_workspace, whether the person is a workspace admin. Every other setting is changed by the person on its screen: app_guide's topics settings and workspace-admin say where each one is.",
+    "description": "Read the settings a tool can change: mine (the person's language, locale, and time_zone; an empty value follows the browser or the workspace), chat_defaults (what the person's new chats in this workspace start with: agent_id, model, effort, agent_activity and cli_permissions as saved, null for nothing, and under effective what a new chat gets now, with notes on any default that can't be used) and workspace (its name, locale, public_links on or off, and upload_secret_scan off, warn or block), with may_change_workspace, whether the person is a workspace admin. Every other setting is changed by the person on its screen: app_guide's topics settings and workspace-admin say where each one is.",
     "read_only": true,
     "class": "read",
     "input_schema": {
@@ -4207,7 +4207,7 @@
   },
   {
     "name": "update_my_settings",
-    "description": "Change the person's own preferences, only when they ask: locale (the language of the app and of the agent's replies: a tag such as en or pt-BR, or \"\" to follow the browser and the workspace) and time_zone (an IANA name such as America/Sao_Paulo, or \"\" to follow the browser). Only the fields given change, and the windows of the app the person has open take the new language without a reload. The theme is run_app_command's. Same conditions as open_in_app.",
+    "description": "Change the person's own preferences, only when they ask, all the fields given or none: locale (the language of the app and of the agent's replies: a tag such as en or pt-BR, or \"\" to follow the browser and the workspace), time_zone (an IANA name such as America/Sao_Paulo, or \"\" to follow the browser) and chat_defaults (what their new chats in this workspace start with; null clears a field). The default permission is only the person's to choose, on the screen settings/chat-defaults: a call that names it is refused. The windows of the app the person has open take the change without a reload. The theme is run_app_command's. Same conditions as open_in_app.",
     "read_only": false,
     "class": "write",
     "no_computer": true,
@@ -4219,6 +4219,39 @@
         },
         "time_zone": {
           "type": "string"
+        },
+        "chat_defaults": {
+          "type": "object",
+          "properties": {
+            "agent_id": {
+              "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }],
+              "description": "the id of a saved agent the person can use; null for the standard assistant"
+            },
+            "model": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "provider": { "type": "string", "minLength": 1 },
+                    "model_id": { "type": "string", "minLength": 1 }
+                  },
+                  "required": ["provider", "model_id"],
+                  "additionalProperties": false
+                },
+                { "type": "null" }
+              ],
+              "description": "a model the person can run now, named as in show_settings; null for automatic"
+            },
+            "effort": {
+              "anyOf": [{ "type": "string", "enum": ["low", "medium", "high"] }, { "type": "null" }],
+              "description": "null for the model's own"
+            },
+            "agent_activity": {
+              "anyOf": [{ "type": "string", "enum": ["collapsed", "while_working", "hidden"] }, { "type": "null" }],
+              "description": "how every chat shows the agent's steps; null for collapsed"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

@@ -7,22 +7,25 @@ tools: show_settings, update_my_settings, run_app_command, list_app_screens, ope
 
 ## What a tool can change
 
-`show_settings` reads the person's language and time zone, and the workspace's settings. `update_my_settings` changes:
+`show_settings` reads the person's language and time zone, their chat defaults in this workspace, and the workspace's settings. `update_my_settings` changes:
 
 - `locale`: the language of the app and of the agent's replies, a tag such as `en` or `pt-BR`, or an empty text to follow the browser and the workspace.
 - `time_zone`: an IANA name such as `America/Sao_Paulo`, or an empty text to follow the browser.
+- `chat_defaults`: what the person's new chats in this workspace start with. `agent_id`, `model` (`provider` and `model_id`) and `effort` (`low`, `medium`, `high`), and `agent_activity`, how every chat shows the agent's steps (`collapsed`, `while_working`, `hidden`). `null` clears one.
+
+A call changes everything it names or nothing. `show_settings` gives the chat defaults as saved, and under `effective` what a new chat gets now, with notes on a default that can't be used. No tool lists the agents and models to choose from: when the person names one whose id isn't known, open `settings/chat-defaults` for them.
 
 `run_app_command` with `theme_light`, `theme_dark` or `theme_system` changes the theme in the windows of the app the person has open. The theme is kept by each browser.
 
 ## What only the person changes, on screen
 
-Open the screen for them with `open_in_app` and say what to do there.
+Open the screen for them with `open_in_app` and say what to do there. An info button beside a title or a setting explains it: click it, tap it or rest the mouse on it.
 
 - **Profile**: name and picture.
 - **Password**, two-factor sign-in and **Sessions**: signing other devices out.
 - **Access tokens**: tokens for their own agents and connected assistants, and what each may do.
 - **Notification settings**: email and push.
-- **Chat defaults**: the agent, model, effort and permission their new chats start with, and how chats show the agent's activity.
+- **Chat defaults**: the permission their new chats start with, ask or act without asking. `show_settings` reads it, and a tool call that tries to set it is refused and changes nothing. The other defaults on this screen can be changed there or by `update_my_settings`.
 - **Your AI services** and **Your coding agents**: their own model provider accounts and CLI sign-ins. A key is typed by the person and never shown again.
 - **Your skills**, **Your search**, **Your dictation**, **Your storage**.
 - **Your data**: exporting their own data, and deleting their account.

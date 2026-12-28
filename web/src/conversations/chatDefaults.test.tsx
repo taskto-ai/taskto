@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatPreferences } from '../api'
 import { WorkspaceAdmin } from '../apps/admin'
+import { rereadChatPreferences } from '../chatPreferences'
 import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { chatPreferences, PREFERENCES, SAVE_PREFERENCES } from '../test/chatPreferences'
@@ -377,6 +378,25 @@ test('choices made for one chat are sent on top of the defaults', async () => {
   ])
 })
 
+test('defaults changed elsewhere reach an unsent message without touching what was typed or picked in it', async () => {
+  let now = chatPreferences({ model: thinker, effort: 'high' })
+  const { calls } = setup(now, { [PREFERENCES]: () => ({ body: now }) })
+  fireEvent.click(await button('Model: Thinker'))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: /Plain/ }))
+  await button('Model: Plain')
+  fireEvent.change(box(), { target: { value: 'half a thought' } })
+  now = chatPreferences({ agent_id: 9, model: codex })
+  await act(() => rereadChatPreferences(1))
+  await button('Choose an agent, currently Sales')
+  await button('Model: Plain')
+  expect(box().value).toBe('half a thought')
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await started()
+  expect(creates(calls)).toEqual([
+    { defaults: 'all', model: { provider: 'ws1-a', model_id: 'plain' }, cli_permissions: 'ask' },
+  ])
+})
+
 test('a retry stays with the chat already created, whatever the defaults say by then', async () => {
   const refused = { status: 500, body: { error: 'no', code: 'internal' } }
   const first = setup(chatPreferences({ agent_id: 9 }), { [`POST ${CHATS}/41/messages`]: refused })
@@ -694,4 +714,26 @@ test('an empty chat made before a default was saved is not reused for the next o
   fireEvent.click(await button('New'))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/42'))
   expect(creates(calls)).toEqual([{ defaults: 'all' }, { defaults: 'all' }])
+})
+
+test('an empty chat is reused after defaults are read again, unless they changed elsewhere', async () => {
+  let id = 40
+  let now = chatPreferences()
+  const { calls } = setup(now, {
+    [PREFERENCES]: () => ({ body: now }),
+    [`POST ${CHATS}`]: () => ({ status: 201, body: chat({ id: ++id }) }),
+  })
+  fireEvent.click(await button('New'))
+  await started()
+  await act(() => rereadChatPreferences(1))
+  fireEvent.click(await button('New'))
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(creates(calls)).toHaveLength(1)
+  now = chatPreferences({ effort: 'high' })
+  await act(() => rereadChatPreferences(1))
+  fireEvent.click(await button('New'))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/42'))
+  expect(creates(calls)).toHaveLength(2)
 })

@@ -73,32 +73,36 @@ func (s *Service) setTimeZone(ctx context.Context, userID int64, zone string, on
 		if err := EnsureActorEnabled(ctx, tx); err != nil {
 			return err
 		}
-		prev, err := UserTimeZone(ctx, tx, userID)
-		if err != nil {
-			return err
-		}
-		if onlyIfUnset && (prev == zone || prev != "") {
-			return nil
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET time_zone = ? WHERE id = ?`, zone, userID); err != nil {
-			return err
-		}
-		if prev != zone {
-			for _, h := range s.zoneHooks {
-				if err := h(ctx, tx, userID); err != nil {
-					return err
-				}
-			}
-		}
-		if !onlyIfUnset {
-			for _, h := range s.explicitZoneHooks {
-				if err := h(ctx, tx, userID); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		return s.setTimeZoneTx(ctx, tx, userID, zone, onlyIfUnset)
 	})
+}
+
+func (s *Service) setTimeZoneTx(ctx context.Context, tx *sql.Tx, userID int64, zone string, onlyIfUnset bool) error {
+	prev, err := UserTimeZone(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+	if onlyIfUnset && (prev == zone || prev != "") {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET time_zone = ? WHERE id = ?`, zone, userID); err != nil {
+		return err
+	}
+	if prev != zone {
+		for _, h := range s.zoneHooks {
+			if err := h(ctx, tx, userID); err != nil {
+				return err
+			}
+		}
+	}
+	if !onlyIfUnset {
+		for _, h := range s.explicitZoneHooks {
+			if err := h(ctx, tx, userID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Service) updateTimeZone(w http.ResponseWriter, r *http.Request, userID int64, zone, browser *string) bool {
