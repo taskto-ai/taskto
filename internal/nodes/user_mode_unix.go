@@ -287,7 +287,7 @@ func unpairUserOn(host userHost, out func(string)) error {
 			return err
 		}
 	}
-	host.forgetTerminals()
+	host.forgetPairedSwitches()
 	host.forgetSudoRules()
 	out(unpairedMessage)
 	return nil

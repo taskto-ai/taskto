@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/ownport"
 )
 
 const (
@@ -101,7 +102,7 @@ func StartFilter(cfg FilterConfig) (*Filter, error) {
 		IdleConnTimeout:       30 * time.Second,
 		ResponseHeaderTimeout: 60 * time.Second,
 	}
-	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	ln, err := ownport.Listen(context.Background())
 	if err != nil {
 		return nil, err
 	}

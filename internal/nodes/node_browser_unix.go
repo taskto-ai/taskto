@@ -44,6 +44,7 @@ type NodeOptions struct {
 
 	Folders   nodefolders.Source
 	Terminals NodeTerminalsFactory
+	Models    NodeModelsFactory
 	Browsers  NodeBrowserFactory
 	Display   func() ([]string, error)
 	Turns     http.Handler
@@ -62,6 +63,7 @@ type NodeOptions struct {
 	stopLimit    time.Duration
 	linkLimits   linkLimits
 	terminals    http.Handler
+	models       http.Handler
 	pairing      pairingMark
 	activity     *activityBoard
 	halt         *workHalt
@@ -102,6 +104,11 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		defer terminals.Close()
 		o.useTerminals(terminals)
 		o.activity.set("terminals", terminals.Activity)
+	}
+	if models := o.Models.start(o.Account, o.pairing); models != nil {
+		defer models.Close()
+		o.models = models.Handler()
+		o.attach = watchModels(models, o.attach, o.activity, o.Idle)
 	}
 	mounts, err := o.workerMounts()
 	if err != nil {
@@ -156,6 +163,9 @@ func (o NodeOptions) workerMounts() ([]nodeMount, error) {
 			mux.Handle("/terminals", o.terminals)
 			mux.Handle("/terminals/", o.terminals)
 		})
+	}
+	if o.models != nil {
+		mounts = append(mounts, func(mux *http.ServeMux) { mux.Handle("/models/", o.models) })
 	}
 	if o.activity != nil {
 		mounts = append(mounts, o.activity.mount(o.Account, o.Hold))

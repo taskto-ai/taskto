@@ -183,6 +183,13 @@ func saveStateFile(state *os.Root, name string, data []byte) error {
 	return dir.Sync()
 }
 
+func removeStateFile(state *os.Root, name string) error {
+	if err := state.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 func ChangeNodeSetting(state *os.Root, key, value string, unset bool) error {
 	if _, err := lookupNodeSetting(key); err != nil {
 		return err

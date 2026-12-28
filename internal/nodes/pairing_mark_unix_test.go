@@ -25,6 +25,9 @@ func switchOnWithWorkDir(t *testing.T, state *os.Root) {
 	if err := SetNodeTerminals(state, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := SetNodeModel(&NodeState{Root: state}, testModel(t)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func wantTerminals(t *testing.T, state *os.Root, want bool, when string) {
@@ -32,6 +35,12 @@ func wantTerminals(t *testing.T, state *os.Root, want bool, when string) {
 	settings, err := LoadNodeSettings(state)
 	if err != nil || settings.Terminals != want {
 		t.Fatalf("%s: terminals %v, want %v, %v", when, settings.Terminals, want, err)
+	}
+	if _, on, err := NodeModel(state); err != nil || on != want {
+		t.Fatalf("%s: the model %v, want %v, %v", when, on, want, err)
+	}
+	if _, err := state.Lstat(nodeModelKeyFile); (err == nil) != want {
+		t.Fatalf("%s: the model's key: %v", when, err)
 	}
 	if settings.CLI.WorkDir != "/srv/work" {
 		t.Fatalf("%s: the other settings changed: %+v", when, settings)

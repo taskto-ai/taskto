@@ -262,7 +262,7 @@ Windows. Neither is needed, and without them there is no address for an agent's 
 **Running work goes from the node to the app, on its standard output.** A node started with `--with-app`
 prints a line, `taskto-activity` and a JSON object, when something changed, looking every 2 seconds. It
 says whether the computer is paused and what runs: the kind (`turn`, `job`, `sign_in`, `terminal`,
-`browser`), a name (the CLI, or which browser) and when it started. It holds no prompt, output, title,
+`browser`, `model`), a name (the CLI, which browser, or the model program) and when it started. It holds no prompt, output, title,
 command, path, token or credential, and at most 32 entries. The app checks every line against the same
 closed shape (`internal/nodeactivity`); any other line goes to the log it shows. When the client ends,
 the list is cleared.
@@ -276,6 +276,7 @@ as paused. The server can't change it.
 |---|---|
 | A new turn, job, sign-in or terminal | refused |
 | The agent's browser | not started; one that is open goes on |
+| A [model on the computer](paired-computers.md#a-model-on-the-computer) | no new call; a reply that runs is finished |
 | Shared folders | no listing, no new read or upload; one that began is finished (a read, while its parts come less than 5 minutes apart) |
 | The home connection | no new connection; one that is open goes on |
 | What runs already | goes on, and can be watched, answered and stopped |

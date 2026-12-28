@@ -290,8 +290,8 @@ export function Connection({
 const REFUSALS = ['passwordless', 'rules', 'uac', 'account', 'unchecked'] as const
 const MAY_END: string[] = ['passwordless', 'unchecked']
 
-const KINDS = ['turn', 'job', 'sign_in', 'terminal', 'browser'] as const
-const NAMES = ['claude', 'codex', 'grok', 'opencode', 'personal', 'testing', 'sign_in'] as const
+const KINDS = ['turn', 'job', 'sign_in', 'terminal', 'browser', 'model'] as const
+const NAMES = ['claude', 'codex', 'grok', 'opencode', 'ollama', 'lmstudio', 'personal', 'testing', 'sign_in'] as const
 
 function RunningRow({ item }: { item: RunningItem }) {
   const t = usePanelT()

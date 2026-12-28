@@ -40,6 +40,9 @@ func switchWindows(t *testing.T, state *NodeState, shell string) {
 	if err := UseNodeShell(state, shell); err != nil {
 		t.Fatal(err)
 	}
+	if err := SetNodeModel(state, testModel(t)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func wantWindowsSwitch(t *testing.T, state *NodeState, want bool, when string) {
@@ -47,6 +50,13 @@ func wantWindowsSwitch(t *testing.T, state *NodeState, want bool, when string) {
 	settings, err := LoadNodeSettings(state)
 	if err != nil || settings.Terminals != want || !want && settings.Shell != "" {
 		t.Fatalf("%s: %+v, want on %v, %v", when, settings, want, err)
+	}
+	model, on, err := NodeModel(state)
+	if err != nil || on != want || model.Key.Set() != want {
+		t.Fatalf("%s: the model %v, want %v, %v", when, on, want, err)
+	}
+	if _, found, err := readStateFile(state, nodeModelKeyFile, nodeModelKeyFile, nodeModelKeyMaxBytes); err != nil || found != want {
+		t.Fatalf("%s: the model's key: %v %v", when, found, err)
 	}
 	if settings.Updates != UpdateOff {
 		t.Fatalf("%s: the other settings changed: %+v", when, settings)

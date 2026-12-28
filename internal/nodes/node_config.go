@@ -54,13 +54,14 @@ type NodeSettings struct {
 	Terminals bool
 	Shell     string
 	Paused    bool
+	Model     nodeModelAddress
 }
 
 var (
 	errNodeSettings    = errors.New("browser holds one object with only \"chrome\" (an absolute path) and \"allow_lan\" (true or false)")
 	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path), \"allow_unprompted\" (true or false), \"tunnel_grace\" (1 to 30 minutes) and \"keep_awake\" (\"on\" or \"off\")")
 	errNodeFilesShape  = errors.New("files holds one object with only \"max_upload\" and \"max_staging\" (a number of bytes, at least 1 MiB)")
-	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\", \"folders\", \"home\", \"paused\", \"terminal\" and \"updates\"")
+	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\", \"folders\", \"home\", \"model\", \"paused\", \"terminal\" and \"updates\"")
 	errNodeTerminal    = errors.New("terminal holds one object with only \"on\" (true or false) and, on Windows, \"shell\"")
 	errNodeHomeShape   = errors.New("home holds one object with only \"allow_lan\" (true or false) and \"allow_ports\" (a list of ports)")
 )
@@ -103,6 +104,8 @@ func parseNodeConfig(data []byte) (NodeSettings, error) {
 			settings.Folders, err = parseFoldersSection(raw)
 		case "home":
 			settings.Home, err = parseHomeSection(raw)
+		case "model":
+			settings.Model, err = parseModelSection(raw)
 		case "paused":
 			settings.Paused, err = strictBool(raw, errNodeConfigShape)
 		case "terminal":
@@ -322,6 +325,9 @@ func (s NodeSettings) document() map[string]any {
 	}
 	if s.Paused {
 		doc["paused"] = true
+	}
+	if s.Model.set() {
+		doc["model"] = map[string]any{"program": string(s.Model.Program), "address": s.Model.Address.String()}
 	}
 	if s.Terminals {
 		terminal := map[string]any{"on": true}

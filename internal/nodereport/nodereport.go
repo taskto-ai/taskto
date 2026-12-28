@@ -75,6 +75,13 @@ type Terminal struct {
 	Shell string `json:"shell"`
 }
 
+type Model struct {
+	On      bool   `json:"on"`
+	Program string `json:"program"`
+	Address string `json:"address"`
+	Key     bool   `json:"key"`
+}
+
 type Settings struct {
 	Settings []Setting `json:"settings"`
 }
@@ -166,6 +173,13 @@ func (f Folders) valid() bool {
 }
 
 func (t Terminal) valid() bool { return t.Shell == "" || t.On && codeShape.MatchString(t.Shell) }
+
+func (m Model) valid() bool {
+	if !m.On {
+		return m == Model{}
+	}
+	return codeShape.MatchString(m.Program) && m.Address != "" && oneLine(m.Address)
+}
 
 func (s Settings) valid() bool {
 	return some(s.Settings) && oneEach(s.Settings, func(s Setting) (string, bool) { return s.Key, keyShape.MatchString(s.Key) })

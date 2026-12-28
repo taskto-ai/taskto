@@ -575,6 +575,7 @@ like the worker's `decodeBody`):
 | `POST /files/{user}/{conversation}/put`, `POST …/collect`, `DELETE /files/{user}/{conversation}` | the person's files in a conversation's working folder: put and remove paths with a tar stream, collect the folder's changes as a tar stream ([cli-files.md](cli-files.md), [below](#the-working-folder-of-files)); the node is the worker's own code run with the conversation's directory held open |
 | `POST /files/{user}/{conversation}/uploads`, `PUT …/uploads/{id}`, `POST …/uploads/{id}/finish` | a large file's resumable upload into the working folder, checked by SHA-256 ([below](#resumable-uploads)) |
 | `GET /browser/users/{user}`, `POST /browser/users/{user}/{start,stop,do}` | the browser's routes: no `live`, no `forget`, no `available` ([below](#the-browser-on-a-node)) |
+| `GET /models/users/{user}`, `POST /models/users/{user}/chat` | the models of the program the person declared on the computer, and one chat completion, streamed ([below](#a-model-on-the-computer)); no server asks yet |
 | `CONNECT host:port` | the home connection, when it is on |
 
 The container worker's installation machinery (`/forget`, `/reconcile`, `/authority`, the boots
@@ -626,6 +627,7 @@ turn, as the owner, checked by `access.Checker` on every call.
 | Run a Chrome with a dedicated profile as the agent's browser | Use the person's everyday Chrome profile (an open question) |
 | Relay the CLI's tool calls to the gate, which sends them to `POST /node/mcp` with the credential; the relay holds the turn's token | Call any `/api` route, `/mcp`, or a tool without a live turn's token; read, copy or hold the credential (it is the gate's, under another account); run a tool that changes something without the owner's Allow |
 | Answer the permission questions' state, and keep a bounded log of a turn's events so a lost caller can read on | Decide a turn is still alive after the server's deadline, or keep a token alive past the turn |
+| Answer model calls for its owner's own conversations with the Ollama or LM Studio at the one loopback address the person [declared there](#a-model-on-the-computer) | Take that address, a port or a path from the server; reach any other path of that program, such as pulling or deleting a model; follow its redirects; send its key to the server |
 | Serve a `CONNECT` for the home connection, if the person turned it on | Reach a private, loopback, link-local or metadata address through it by default |
 | Listen on loopback for its own relay and on a Unix socket in its state directory for the approval hook | Listen on any other interface, or open a port at home |
 | Stop everything it started when it loses the tunnel for good, or at its own restart | Leave a CLI running after revocation or a restart |
@@ -1617,6 +1619,28 @@ the caps, the pages and the ending. **The web app's side** is in
 that crashes, or whose database refuses writes for 30 seconds on end, records the opening of a terminal
 and not its end.
 
+### A model on the computer
+
+The person can declare the Ollama or LM Studio that runs on the computer, so that the built-in agent can
+answer their own conversations with its models. [local-models.md](local-models.md) is the design, and
+[says what is built](local-models.md#the-computers-side-as-built): the computer's side. No server asks for
+it yet.
+
+```
+taskto node model set ollama [--address 127.0.0.1:11434]
+taskto node model set lmstudio [--address 127.0.0.1:1234] [--key-stdin]
+taskto node model show [--json]
+taskto node model off
+```
+
+- It is off until the person sets an address at the computer: `127.0.0.1` or `[::1]` and a port. The server
+  can't set, change or name one. Unpairing, uninstalling or pairing again removes it.
+- The server can ask for the list of models and for one chat completion, nothing else. The request is built
+  again from a closed list of fields, and a redirect is refused.
+- LM Studio's key is a private file of the node's state, `model-key`. It goes to the program only.
+- A paused computer, or one whose account fails its check, refuses new calls. `off` ends a running reply.
+- Whatever program answers at that address gets the whole conversation, which also stays on the server.
+
 ### Replies from a node are untrusted
 
 The server parses a node's events and replies as it would a stranger's:
@@ -1909,8 +1933,8 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   effect when the node next starts. On Windows `node.json` is the same strict file, kept as a
   private file under `winsec.Private`, changed under an exclusive handle on `.node.lock`
   (`internal/nodes/node_config_windows.go`), and the keys are the ones that node reads:
-  `browser.chrome`, `browser.allow_lan`, `cli.tunnel_grace`, `cli.keep_awake` and `updates`. The `folders` and `terminal` sections have commands of their own (`taskto node folder`,
-  `taskto node terminal`) and take effect at once, as does `paused`, which `taskto node pause` and
+  `browser.chrome`, `browser.allow_lan`, `cli.tunnel_grace`, `cli.keep_awake` and `updates`. The `folders`, `terminal` and `model` sections have commands of their own (`taskto node folder`,
+  `taskto node terminal`, [`taskto node model`](#a-model-on-the-computer)) and take effect at once, as does `paused`, which `taskto node pause` and
   `taskto node resume` write and remove: a paused computer finishes what runs and starts nothing new
   ([desktop-app.md](desktop-app.md#pause-and-running-work)). On Windows the `terminal` section can also name the
   [shell](terminal.md#windows-as-built).
@@ -2992,6 +3016,7 @@ holds the address of an account. The app asks `pair-account` before the person a
 | `taskto node doctor --json` as the person | `{"ok":true,"checks":[{"code":"…","result":"ok","what":"…","note":"…","fix":"…"}],"status":{"state":"current","tunnel":"connected","written":"…"}}`; `fix` is empty unless the check failed, the codes differ by system, and a failed check also ends the command with an error |
 | `taskto node folder list --json` | `{"folders":[{"id":"…","mode":"read-only","label":"…","path":"…"}]}`, `mode` being `read-only` or `read-write` |
 | `taskto node terminal status --json` | `{"on":true,"shell":"pwsh"}`; `shell` is empty except on Windows |
+| `taskto node model show --json` | `{"on":true,"program":"lmstudio","address":"127.0.0.1:1234","key":true}`; `program` is `ollama` or `lmstudio`, `key` says only whether one is set, and all are empty or `false` when off |
 | `taskto node settings show --json` | `{"settings":[{"key":"updates","value":""}]}`, the keys this system's node reads; an empty value is one nobody set |
 | `taskto node clis --json` | `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`, `state` being `signed_in`, `signed_out` or `unknown` |
 | `taskto node sudo-rules --json` (Linux and macOS) | `{"state":"new","list":"…","rules":["(root) NOPASSWD: /usr/bin/example"],"defaults":["…"],"docker":false,"reasons":[]}`; `state` is `none`, `new`, `changed`, `accepted`, `refused` or `unchecked`, `list` is the mark that `sudo-rules accept --list` takes, and `reasons` says why the last two can't be accepted |

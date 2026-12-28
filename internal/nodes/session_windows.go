@@ -31,6 +31,7 @@ type windowsSession struct {
 	allowed    func() error
 	idle       *IdleProbe
 	terminals  NodeTerminalsFactory
+	models     NodeModelsFactory
 	hold       nodeactivity.Holding
 	activity   *activityBoard
 	dir        string
@@ -210,6 +211,11 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		if s.idle != nil {
 			s.idle.Add(terminals.Quiesce)
 		}
+	}
+	if models := s.models.start(account, mark); models != nil {
+		defer models.Close()
+		mounts = append(mounts, func(mux *http.ServeMux) { mux.Handle("/models/", models.Handler()) })
+		attach = watchModels(models, attach, s.activity, s.idle)
 	}
 	api := nodeWorkerAPI(func(context.Context) cliworker.NodeHealth {
 		clis := map[cliworker.CLI]cliworker.NodeCLI{}

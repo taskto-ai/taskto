@@ -26,6 +26,7 @@ type NodeOptions struct {
 	Idle    *IdleProbe
 
 	Terminals NodeTerminalsFactory
+	Models    NodeModelsFactory
 	Hold      nodeactivity.Holding
 
 	Chrome      string
@@ -54,6 +55,7 @@ func NewNodeOptions(state *NodeState) NodeOptions {
 			return sweepTurnTemps(state)
 		},
 		Terminals: NewNodeTerminalsFactory(terminals),
+		Models:    NewNodeModelsFactory(state),
 		Hold:      WorkSwitch(state),
 
 		Chrome:      settings.Browser.Chrome,
@@ -111,7 +113,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.
 	s.browser, s.chrome, s.allowLAN, s.awake = true, o.Chrome, o.AllowLAN, o.Awake
 	s.allowed = o.allowed
 	s.idle = o.Idle
-	s.terminals = o.Terminals
+	s.terminals, s.models = o.Terminals, o.Models
 	s.hold, s.activity = o.Hold, o.activity
 	return s.serve(ctx, &pinnedLink{Conn: link, head: bytes.NewReader(encodePinFrame(account, mark))}, "unknown")
 }

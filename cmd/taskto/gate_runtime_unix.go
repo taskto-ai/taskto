@@ -45,6 +45,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "terminal" {
 		return runNodeTerminal(args[1:], nodeTerminalOut, openNodeState)
 	}
+	if len(args) > 0 && args[0] == "model" {
+		return nodeModelCommand(openNodeState).run(args[1:])
+	}
 	if len(args) > 0 && args[0] == "sudo-rules" {
 		return runNodeSudoRules(args[1:])
 	}
@@ -79,7 +82,7 @@ func runNodeServe(args []string) error {
 	if opts, err = withNodeCLI(opts, state); err != nil {
 		return err
 	}
-	opts = withNodeTerminals(withNodeFolders(opts, state), state)
+	opts = withNodeModels(withNodeTerminals(withNodeFolders(opts, state), state), state)
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
 	if withApp {
