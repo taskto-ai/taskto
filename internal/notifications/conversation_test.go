@@ -222,6 +222,9 @@ func TestNoteInboxAndPushRecheckAccessAndRuntime(t *testing.T) {
 			case "revoked":
 				_, err = w.db.Exec(`DELETE FROM conversation_members WHERE conversation_id = ?`, conv)
 			case "replaced":
+				if _, err := w.db.Exec(`DROP TRIGGER conversations_keep_purged_id`); err != nil {
+					t.Fatal(err)
+				}
 				if _, err := w.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv); err != nil {
 					t.Fatal(err)
 				}
