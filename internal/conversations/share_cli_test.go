@@ -48,7 +48,7 @@ func TestAViewerNeverReceivesTheOwnersCLIPermissionsOrAccountNotices(t *testing.
 	e, srv, owner, ws, conv := newStreamEnv(t)
 	reader := e.invite(owner, ws, "reader@example.com")
 	e.shareWith(owner, ws, conv.ID, reader)
-	e.addTeamSpace(ws)
+	e.addTeamSpace(ws, reader.id)
 	e.svc.heartbeat = time.Hour
 	e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
 	agent := conv.agentIDForTest(t, e)
@@ -179,7 +179,7 @@ func TestAViewerNeverReceivesTheOwnersCLIPromptAfterATurnStops(t *testing.T) {
 	e, srv, owner, ws, conv := newStreamEnv(t)
 	reader := e.invite(owner, ws, "reader@example.com")
 	e.shareWith(owner, ws, conv.ID, reader)
-	e.addTeamSpace(ws)
+	e.addTeamSpace(ws, reader.id)
 	e.svc.heartbeat = time.Hour
 	e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
 	agent := conv.agentIDForTest(t, e)

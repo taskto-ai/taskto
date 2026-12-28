@@ -173,7 +173,7 @@ func TestAReaderGetsTheTypedTextOfAnInputNotItsExpandedContent(t *testing.T) {
 	const embedded = "a linked conversation's private transcript"
 	input := `{"id":1,"kind":"taskto.input","data":{"v":1,"author":1,"text":"typed words","attached":[{"conversation":9,"title":"t","text":"` + embedded + `"}]},` +
 		`"model":[{"role":"user","content":"typed words\n\n---\nContext: ` + embedded + `"}]}`
-	read, err := redactForReader([]byte(input), 0, sharedSpaces{})
+	read, err := redactForReader([]byte(input), 0, readerSpaces{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,15 +193,15 @@ func toolResultJSON(id int, tool, text string) []byte {
 func TestFromTheHoldOnEveryToolResultIsWithheldFromAReader(t *testing.T) {
 	for _, tool := range []string{"cli_turn", "app_catalog", "app_guide", "list_app_templates"} {
 		t.Run(tool, func(t *testing.T) {
-			held, err := redactForReader(toolResultJSON(5, tool, quotedPage), 5, sharedSpaces{})
+			held, err := redactForReader(toolResultJSON(5, tool, quotedPage), 5, readerSpaces{})
 			if err != nil || strings.Contains(string(held), quotedPage) || !strings.Contains(string(held), `"toolResult"`) {
 				t.Fatalf("a result at the hold = %s, %v, want its role kept and no text", held, err)
 			}
-			before, err := redactForReader(toolResultJSON(4, tool, quotedPage), 5, sharedSpaces{})
+			before, err := redactForReader(toolResultJSON(4, tool, quotedPage), 5, readerSpaces{})
 			if err != nil || !strings.Contains(string(before), quotedPage) {
 				t.Fatalf("a result before the hold = %s, %v, want it kept", before, err)
 			}
-			free, err := redactForReader(toolResultJSON(9, tool, quotedPage), 0, sharedSpaces{})
+			free, err := redactForReader(toolResultJSON(9, tool, quotedPage), 0, readerSpaces{})
 			if err != nil || !strings.Contains(string(free), quotedPage) {
 				t.Fatalf("a result with no hold = %s, %v, want it kept", free, err)
 			}

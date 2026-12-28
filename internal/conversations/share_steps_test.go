@@ -19,19 +19,29 @@ const (
 	later     = 4102444800000
 )
 
-func onlyTeamSpace() sharedSpaces {
-	return sharedSpaces{workspace: 1, among: func(ids []int64) (map[int64]sharedSpace, error) {
-		found := map[int64]sharedSpace{}
+func onlyTeamSpace() readerSpaces {
+	return readerSpaces{workspace: 1, among: func(ids []int64) (map[int64]readerSpace, error) {
+		found := map[int64]readerSpace{}
 		if slices.Contains(ids, teamSpace) {
-			found[teamSpace] = sharedSpace{generation: 1}
+			found[teamSpace] = readerSpace{generation: 1}
 		}
 		return found, nil
 	}}
 }
 
-func (e *env) addTeamSpace(ws int64) {
+func (e *env) addTeamSpace(ws int64, readers ...int64) {
 	e.t.Helper()
 	if _, err := e.db.Exec("INSERT INTO spaces (id, workspace_id, kind, name) VALUES (?, ?, 'shared', 'Team')", teamSpace, ws); err != nil {
+		e.t.Fatal(err)
+	}
+	for _, reader := range readers {
+		e.joinsTeamSpace(reader)
+	}
+}
+
+func (e *env) joinsTeamSpace(user int64) {
+	e.t.Helper()
+	if _, err := e.db.Exec("INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'viewer')", teamSpace, user); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -231,7 +241,7 @@ func TestACLITurnTellsAReaderOnlyWhatItDidInSharedSpaces(t *testing.T) {
 func TestASpaceThatCannotBeLookedUpGivesAReaderNothing(t *testing.T) {
 	down := errors.New("the database is away")
 	event := line(map[string]any{"type": "value", "value": map[string]any{"entries": []any{asks(1, stepCallPart("c1", "read_doc", inSpace(teamSpace, hush)))}}})
-	got, err := redactForReader([]byte(event), 0, sharedSpaces{among: func([]int64) (map[int64]sharedSpace, error) { return nil, down }})
+	got, err := redactForReader([]byte(event), 0, readerSpaces{among: func([]int64) (map[int64]readerSpace, error) { return nil, down }})
 	if !errors.Is(err, down) || got != nil {
 		t.Fatalf("got %s, %v; want nothing and the error", got, err)
 	}
@@ -335,7 +345,7 @@ func TestAReaderNeverReceivesWhatTheAgentDidInTheOwnersSpace(t *testing.T) {
 			e, srv, owner, ws, conv := newStreamEnv(t)
 			reader := e.invite(owner, ws, "reader@example.com")
 			owner.expect(http.StatusOK, http.MethodPut, path(ws, fmt.Sprintf("/%d/members/%d", conv.ID, reader.id)), map[string]any{"role": role})
-			e.addTeamSpace(ws)
+			e.addTeamSpace(ws, reader.id)
 			var kind string
 			if err := e.db.QueryRow("SELECT kind FROM spaces WHERE id = ? AND workspace_id = ? AND owner_id = ?", ownersSpace, ws, owner.id).Scan(&kind); err != nil || kind != "private" {
 				t.Fatalf("space %d = %q, %v, want the owner's private one", ownersSpace, kind, err)

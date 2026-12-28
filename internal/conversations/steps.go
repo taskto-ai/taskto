@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"taskto.ai/taskto/internal/access"
 )
 
 const (
@@ -21,44 +23,34 @@ const (
 
 var errFreshSnapshot = errors.New("conversations: a reader needs a fresh snapshot")
 
-type sharedSpace struct {
+type readerSpace struct {
 	generation int64
 	created    int64
 }
 
-type sharedSpaces struct {
+type readerSpaces struct {
 	workspace int64
-	among     func(ids []int64) (map[int64]sharedSpace, error)
+	among     func(ids []int64) (map[int64]readerSpace, error)
 }
 
-func (s *Service) sharedSpacesIn(ctx context.Context, workspace int64) sharedSpaces {
-	return sharedSpaces{workspace: workspace, among: func(ids []int64) (map[int64]sharedSpace, error) {
-		asked, err := json.Marshal(ids)
+func (s *Service) spacesReadBy(ctx context.Context, workspace, reader int64) readerSpaces {
+	return readerSpaces{workspace: workspace, among: func(ids []int64) (map[int64]readerSpace, error) {
+		spaces, err := s.access.ReadableAmong(ctx, reader, workspace, ids)
 		if err != nil {
 			return nil, err
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT id, generation, created_at FROM spaces
-			WHERE id IN (SELECT value FROM json_each(?)) AND workspace_id = ? AND kind = 'shared'`, string(asked), workspace)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = rows.Close() }()
-		found := map[int64]sharedSpace{}
-		for rows.Next() {
-			var id int64
-			var space sharedSpace
-			var created string
-			if err := rows.Scan(&id, &space.generation, &created); err != nil {
-				return nil, err
+		found := map[int64]readerSpace{}
+		for _, space := range spaces {
+			if space.Kind != access.Shared {
+				continue
 			}
-			at, err := time.Parse(time.RFC3339Nano, created)
+			created, err := time.Parse(time.RFC3339Nano, space.CreatedAt)
 			if err != nil {
 				return nil, err
 			}
-			space.created = at.UnixMilli()
-			found[id] = space
+			found[space.ID] = readerSpace{generation: space.Generation, created: created.UnixMilli()}
 		}
-		return found, rows.Err()
+		return found, nil
 	}}
 }
 
@@ -73,8 +65,8 @@ type entrySteps struct {
 }
 
 type stepFilter struct {
-	shared  sharedSpaces
-	known   map[int64]sharedSpace
+	reader  readerSpaces
+	known   map[int64]readerSpace
 	at      int64
 	first   int
 	entries []*entrySteps
@@ -108,13 +100,13 @@ func (f *stepFilter) redact(doc any) (bool, error) {
 	return f.changed, f.err
 }
 
-func (f *stepFilter) isShared(id int64) bool {
+func (f *stepFilter) isReadable(id int64) bool {
 	space, ok := f.known[id]
 	if !ok {
-		if f.shared.among == nil || f.err != nil {
+		if f.reader.among == nil || f.err != nil {
 			return false
 		}
-		found, err := f.shared.among([]int64{id})
+		found, err := f.reader.among([]int64{id})
 		if err != nil {
 			f.err = err
 			return false
@@ -126,10 +118,10 @@ func (f *stepFilter) isShared(id int64) bool {
 }
 
 func (f *stepFilter) stillCurrent() error {
-	if len(f.known) == 0 || f.shared.among == nil {
+	if len(f.known) == 0 || f.reader.among == nil {
 		return nil
 	}
-	now, err := f.shared.among(slices.Collect(maps.Keys(f.known)))
+	now, err := f.reader.among(slices.Collect(maps.Keys(f.known)))
 	if err != nil {
 		return err
 	}
@@ -141,8 +133,10 @@ func (f *stepFilter) stillCurrent() error {
 	return nil
 }
 
+func (f *stepFilter) forget() { f.known = map[int64]readerSpace{} }
+
 func (f *stepFilter) snapshot(root any) {
-	f.known = map[int64]sharedSpace{}
+	f.known = map[int64]readerSpace{}
 	f.first, f.entries, f.parts, f.slots = 0, nil, nil, nil
 	doc, _ := root.(map[string]any)
 	f.addEntries(doc["entries"])
@@ -199,7 +193,7 @@ func (f *stepFilter) showsCall(part map[string]any) bool {
 	if rule == stepWithheld || rule == stepReply {
 		return rule == stepReply
 	}
-	named, ok := f.onlyShared(part["arguments"], toolSpaceKeys)
+	named, ok := f.onlyReadable(part["arguments"], toolSpaceKeys)
 	return ok && part["argumentsError"] == nil && (rule == stepOpen || named > 0)
 }
 
@@ -274,7 +268,7 @@ func (f *stepFilter) showsAnswer(message map[string]any, rule stepRule) bool {
 		}
 		text, _ := part["text"].(string)
 		if rule == stepOpen {
-			if !f.linksOnlyShared(text) {
+			if !f.linksOnlyReadable(text) {
 				return false
 			}
 			continue
@@ -288,17 +282,17 @@ func (f *stepFilter) showsAnswer(message map[string]any, rule stepRule) bool {
 		if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 			return false
 		}
-		if _, ok := f.onlyShared(said, toolSpaceKeys); !ok {
+		if _, ok := f.onlyReadable(said, toolSpaceKeys); !ok {
 			return false
 		}
 	}
 	return true
 }
 
-func (f *stepFilter) onlyShared(v any, spaceKeys []string) (named int, ok bool) {
+func (f *stepFilter) onlyReadable(v any, spaceKeys []string) (named int, ok bool) {
 	switch v := v.(type) {
 	case string:
-		return 0, f.linksOnlyShared(v)
+		return 0, f.linksOnlyReadable(v)
 	case map[string]any:
 		for key, child := range v {
 			if slices.Contains(spaceKeys, strings.ToLower(strings.ToUpper(key))) {
@@ -307,21 +301,21 @@ func (f *stepFilter) onlyShared(v any, spaceKeys []string) (named int, ok bool) 
 				}
 				id, isNumber := child.(json.Number)
 				space, err := id.Int64()
-				if !isNumber || err != nil || !f.isShared(space) {
+				if !isNumber || err != nil || !f.isReadable(space) {
 					return 0, false
 				}
 				named++
 				continue
 			}
-			n, ok := f.onlyShared(child, spaceKeys)
-			if !ok || !f.linksOnlyShared(key) {
+			n, ok := f.onlyReadable(child, spaceKeys)
+			if !ok || !f.linksOnlyReadable(key) {
 				return 0, false
 			}
 			named += n
 		}
 	case []any:
 		for _, child := range v {
-			n, ok := f.onlyShared(child, spaceKeys)
+			n, ok := f.onlyReadable(child, spaceKeys)
 			if !ok {
 				return 0, false
 			}
@@ -340,7 +334,7 @@ func (f *stepFilter) cliDetails(v any) map[string]any {
 			list, _ := value.([]any)
 			var kept []any
 			for _, item := range list {
-				if named, ok := f.onlyShared(item, cliSpaceKeys); ok && named > 0 {
+				if named, ok := f.onlyReadable(item, cliSpaceKeys); ok && named > 0 {
 					kept = append(kept, item)
 				}
 			}
@@ -351,7 +345,7 @@ func (f *stepFilter) cliDetails(v any) map[string]any {
 				shown["private"] = true
 			}
 		case detailOfReply:
-			if _, ok := f.onlyShared(value, cliSpaceKeys); ok {
+			if _, ok := f.onlyReadable(value, cliSpaceKeys); ok {
 				shown[key] = value
 			}
 		}

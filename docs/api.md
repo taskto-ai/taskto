@@ -11872,15 +11872,18 @@ The typed text stays separate for display, search, copies and public snapshots.
 #### The agent's steps in a shared conversation
 
 A viewer or participant sees what the agent did with taskto's tools only where all of it was in
-shared spaces of the conversation's workspace; the owner sees everything. The server decides on
-every read, for the history, the stream's snapshot and its changes, so it holds for a message
-stored at any time. It allows and never guesses: a step shows only when every space it names is a
-shared space of this workspace now, and is withheld whole otherwise. A space's id can be given again
+shared spaces of the conversation's workspace that they can open themselves; the owner sees
+everything. The server decides on every read and for each reader, for the history, the stream's
+snapshot and its changes, so it holds for a message stored at any time, and two readers of one
+conversation can see different steps. It allows and never guesses: a step shows only when every space
+it names is a shared space of this workspace that the reader can read now (`access.Checker`, so an
+archived space counts, and being an admin of the workspace doesn't without being in the space), and
+is withheld whole otherwise. Below, a **readable space** is such a space. A space's id can be given again
 after it is deleted, so a stored step also has to be no older than the space that has the id now: a
 step from before, or one with no time, is withheld.
 
 - **A call** of a tool that works in a space shows when its arguments name at least one space and
-  only shared ones, at any depth, so a copy into a private space or an app definition whose effects
+  only readable ones, at any depth, so a copy into a private space or an app definition whose effects
   reach one is withheld whole. A call with no space (a search of everything the owner reads), an id
   that is unknown or of another workspace, arguments that failed to parse and a tool with no rule
   are withheld. Each tool's rule is in `internal/conversations/step_rules.go`, and a test fails for
@@ -11892,7 +11895,7 @@ step from before, or one with no time, is withheld.
   CLI turn, of any tool and at any depth, is searched for addresses of taskto: the web routes
   (`/w/<number>/…`) and the API's (`/api/workspaces/…`, `/api/me/…` and `/api/organization/…`), relative
   or with any host. What carries one shows only if each is of a known form and names this workspace
-  and a space that is shared now. An unknown form, another workspace, a number that can't be read, a
+  and a readable space. An unknown form, another workspace, a number that can't be read, a
   conversation, a routine, a file of the owner's and a path that goes up (`/../`) are withheld. A
   relative Markdown link of its own (`[Guide](../guide.md)`) doesn't count as going up from a taskto
   link before it; a relative path written any other way after one does. An address that names no space (Home, a settings page, the list of apps) stays. The search reads a
@@ -11907,11 +11910,11 @@ step from before, or one with no time, is withheld.
   an id. Tests fail when a tool takes or returns a new key that names a space.
 - **A result** is withheld with its call. It is also withheld when its call isn't in what is read (an
   earlier page, or before the stream's window), unless the tool takes no space. The result of a call that shows is
-  itself checked: when it failed, isn't whole JSON or names a space that isn't shared, the call stays
+  itself checked: when it failed, isn't whole JSON or names a space that isn't readable, the call stays
   and its result comes with empty `content`, so an error's text isn't sent. `details` are left out of
   the result of every tool but a CLI turn.
 - **A CLI turn** has only the `details` a reader's page uses: `help`, and the items of `changes` and
-  `apps` that name a shared space. When any was left out, `private` is `true`, and nothing says how
+  `apps` that name a readable space. When any was left out, `private` is `true`, and nothing says how
   many or which. Every other field is withheld (`tools`, `toolsPartial`, `transcript`, `files`,
   `usage`, `turn`, `limited`, `continued` and the runtime's `reason`), and so is one that is new:
   `internal/conversations/testdata/cli_details.json` lists what is written, and tests of the server
@@ -11935,17 +11938,19 @@ ids and decisions of the window's calls for each reader, not a second document.
 
 A decision is as current as what is sent. Before each batch of changes the stream reads the spaces its
 window named again, with their generations, and sends a fresh `value` when one was deleted, was made
-again under the same id or became known. That is one small read by primary key per reader and batch,
-beside the one that checks the reader's access, whatever the number of spaces; a conversation that
-names no space costs none. Nothing is sent to an idle stream when a space changes: what the reader
-already has stays on their page until the next change or reload. If the spaces can't be read, the
-stream ends with `interrupted` and the history answers an error.
+again under the same id, or when the reader gained or lost it. That is one small read by primary key
+per reader and batch, beside the one that checks the reader's access, whatever the number of spaces; a
+conversation that names no space costs none. An idle stream asks the same with each heartbeat (15
+seconds), and at once when the reader is removed from a space. The fresh `value` replaces the stream's
+window; older pages of the history a reader had already loaded stay on their page until they reload.
+If the spaces can't be read, a batch ends the stream with `interrupted`, a heartbeat does after three
+failures in a row, and the history answers an error.
 
 **What this doesn't cover.** Someone who reads the raw stream can count the withheld steps and see
 when they ran. The agent's own words aren't filtered: a reply's text and thinking reach every reader,
 and may quote or describe what the agent read in the owner's private space, and so may the text of a
-step in a shared space that has no link. And a step in a shared
-space shows to a reader who isn't a member of that space.
+step in a shared space that has no link. An app's own roles aren't asked: a reader of a space sees the
+steps on its apps, also where a role would show them fewer records in the app.
 
 #### Public conversation snapshots
 
