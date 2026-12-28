@@ -335,6 +335,8 @@ test(
       `${'  '.repeat(2_000)}- deep`,
       `# a${' '.repeat(65_000)}b`,
       `a${' '.repeat(65_000)}b`,
+      `a|b\n${' '.repeat(65_000)}x`,
+      `a|b\n-${' '.repeat(65_000)}x`,
     ]) {
       md(text)
       cleanup()

@@ -41,7 +41,7 @@ const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const QUOTE = /^ {0,3}> ?/
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])([ \t]+|$)/
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+const TABLE_RULE = /^\s*(?:\|\s*)?:?-+:?\s*(\|\s*:?-+:?\s*)*(?:\|\s*)?$/
 const CODE_INDENT = /^(?: {4}| {0,3}\t)/
 const SETEXT = /^ {0,3}(=+|-+)[ \t]*$/
 const MAX_TABLE_ROWS = 1000
@@ -85,6 +85,11 @@ function without(text: string, ending: string): string {
   let end = text.length
   while (end > 0 && ending.includes(text[end - 1])) end--
   return text.slice(0, end)
+}
+
+function hardBreaks(text: string): string {
+  const lines = text.split('\n')
+  return lines.map((line, i) => (i < lines.length - 1 ? `${without(line, ' ')}  ` : line)).join('\n')
 }
 
 function headingText(written: string): string {
@@ -631,7 +636,7 @@ function InlineCode({ children }: { children: ReactNode }) {
 }
 
 function Paragraph({ text, onLink, tight }: { text: string; onLink?: LinkHandler; tight: boolean }) {
-  const shown = useContext(LineBreaks) ? text.replace(/ *\n/g, '  \n') : text
+  const shown = useContext(LineBreaks) ? hardBreaks(text) : text
   const className = useContext(Prose) ? 'ui-prose-p' : undefined
   return tight ? <span>{inline(shown, onLink)}</span> : <p className={className}>{inline(shown, onLink)}</p>
 }
