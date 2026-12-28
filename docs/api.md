@@ -2362,7 +2362,9 @@ leaving the workspace removes them. They apply to a new chat only when
 The first five are what the person saved, `null` for nothing. `effective` is what a chat with
 `"defaults": "all"` would start with now, from the same rules: a saved choice that can't be used is replaced
 and `notes` says why, with the codes of `start_notes`. `effective.model` is `null` when no model can be
-used or the agent runtime chooses. Reading records nothing.
+used or the agent runtime chooses. When the models can't be read just now, `effective` has no model and no
+effort, and `notes` has `model_unreadable`, which is never in `start_notes`: what was saved still shows, and
+creating a chat fails instead. Reading records nothing.
 
 ### `PUT /api/workspaces/{workspace}/chat-preferences`
 

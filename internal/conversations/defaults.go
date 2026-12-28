@@ -28,6 +28,7 @@ const (
 	noteAgentUnavailable     = "agent_unavailable"
 	noteModelUnavailable     = "model_unavailable"
 	noteModelDenied          = "model_denied"
+	noteModelUnreadable      = "model_unreadable"
 	notePermissionDenied     = "permission_denied"
 	notePermissionUnreadable = "permission_unreadable"
 )
@@ -338,40 +339,52 @@ func (s *Service) ChatPreferences(ctx context.Context, workspace, user int64) (C
 	if err != nil {
 		return ChatPreferences{}, err
 	}
-	if out.Model != nil {
-		note, err := s.whyNotPreferred(ctx, workspace, user, *out.Model)
+	model, effort, notes, err := s.effectiveModel(ctx, workspace, user, out.Preferences)
+	if err != nil {
+		slog.WarnContext(ctx, "conversations: the models can't be read, so the chat preferences are shown without one", "workspace", workspace, "err", err)
+		model, effort, notes = nil, nil, []string{noteModelUnreadable}
+	}
+	out.Effective.Model, out.Effective.Effort = model, effort
+	out.Effective.Notes = append(out.Effective.Notes, notes...)
+	return out, nil
+}
+
+func (s *Service) effectiveModel(ctx context.Context, workspace, user int64, prefs chatprefs.Preferences) (model *chatprefs.Model, effort *string, notes []string, err error) {
+	if prefs.Model != nil {
+		note, err := s.whyNotPreferred(ctx, workspace, user, *prefs.Model)
 		if err != nil {
-			return ChatPreferences{}, err
+			return nil, nil, nil, err
 		}
 		if note == "" {
-			out.Effective.Model = out.Model
+			model = prefs.Model
 		} else {
-			out.Effective.Notes = append(out.Effective.Notes, note)
+			notes = append(notes, note)
 		}
 	}
-	if out.Effective.Model == nil {
+	if model == nil {
 		_, permitted, err := s.readCatalogDefaults(ctx, workspace, user)
 		switch {
 		case isPolicyDenied(err):
-			if !slices.Contains(out.Effective.Notes, noteModelDenied) {
-				out.Effective.Notes = append(out.Effective.Notes, noteModelDenied)
+			if !slices.Contains(notes, noteModelDenied) {
+				notes = append(notes, noteModelDenied)
 			}
 		case err != nil:
-			return ChatPreferences{}, err
+			return nil, nil, nil, err
 		case permitted != nil:
-			out.Effective.Model = &chatprefs.Model{Provider: permitted.Provider, ModelID: permitted.ModelID}
+			model = &chatprefs.Model{Provider: permitted.Provider, ModelID: permitted.ModelID}
 		}
 	}
-	if out.Effort != nil && out.Effective.Model != nil {
-		effort, err := s.effortOn(ctx, workspace, user, agentrt.ModelRef{Provider: out.Effective.Model.Provider, ModelID: out.Effective.Model.ModelID}, *out.Effort)
-		if err != nil {
-			return ChatPreferences{}, err
-		}
-		if effort != "" {
-			out.Effective.Effort = &effort
-		}
+	if prefs.Effort == nil || model == nil {
+		return model, nil, notes, nil
 	}
-	return out, nil
+	kept, err := s.effortOn(ctx, workspace, user, agentrt.ModelRef{Provider: model.Provider, ModelID: model.ModelID}, *prefs.Effort)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if kept != "" {
+		effort = &kept
+	}
+	return model, effort, notes, nil
 }
 
 func (s *Service) inReadTx(ctx context.Context, read func(*sql.Tx) error) error {

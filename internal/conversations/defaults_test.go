@@ -231,6 +231,25 @@ func TestAFailureToReadTheModelsIsAnErrorAndNeverAFallback(t *testing.T) {
 	}
 }
 
+func TestModelsThatCannotBeReadHideNoSavedPreference(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	owner.setPrefs(ws, map[string]any{"model": backupModel, "effort": "high"})
+	e.svc.SetContinueModels(func(context.Context, Principal, func(providers.Choice) bool) ([]providers.Choice, error) {
+		return nil, errors.New("the catalog can't be read")
+	})
+	saved := owner.setPrefs(ws, map[string]any{"cli_permissions": "allow_all"})
+	read := decode[ChatPreferences](t, owner.expect(http.StatusOK, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/chat-preferences", ws), nil))
+	for _, p := range []ChatPreferences{saved, read} {
+		if p.Permissions != "allow_all" || p.Effective.Permissions != "allow_all" || p.Model == nil || p.Effort == nil {
+			t.Errorf("the saved fields are %+v", p)
+		}
+		if p.Effective.Model != nil || p.Effective.Effort != nil || !slices.Equal(p.Effective.Notes, []string{"model_unreadable"}) {
+			t.Errorf("the effective defaults are %+v", p.Effective)
+		}
+	}
+}
+
 func TestACopyStartsOnTheDefaultModelAndNoOtherDefault(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()

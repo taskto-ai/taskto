@@ -118,9 +118,9 @@ A person may choose `allow_all` as the permission their own new chats start with
 - **Only the person sets it, in a browser session, for themselves.** An access token is refused, and no
   agent tool, MCP tool or admin route writes it, so an agent can't widen its own permission. Leaving the
   workspace drops it.
-- **It reaches only chats the person starts to talk to the agent**, which ask for it by name
-  (`"defaults": "all"`): Home, a new chat, the desk, the palette, Files, a file's chat and a published
-  document. The app builder, a routine's repair, folder skills, a copy, routines, apps, child chats,
+- **It reaches only a chat whose request asks for it by name** (`"defaults": "all"`), which is for the places
+  where a person starts to talk to the agent: Home, a new chat, the desk, the palette, Files, a file's chat
+  and a published document. The app builder, a routine's repair, folder skills, a copy, routines, apps, child chats,
   connected assistants and MCP keep asking.
 - **It is written on the new chat**, where it shows and can be turned back to `ask`. Changing the default
   later leaves existing chats as they are.

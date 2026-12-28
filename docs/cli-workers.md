@@ -980,7 +980,8 @@ per-conversation `allow_all` setting.
     closed.
   For Codex and Grok, a small read-only policy in the worker lets reads in the working
   directory through without asking.
-- **`allow_all`** (one conversation, the owner's choice): Claude Code runs with
+- **`allow_all`** (one conversation, the owner's choice, or that person's own
+  [default for new chats](agent-safety.md#a-personal-default)): Claude Code runs with
   `bypassPermissions`, and the worker answers Codex's and Grok's hooks with "allow" at once.
 - **Codex's sandbox** stays `workspace-write` where it works. In `container` mode it gets
   `danger-full-access`: the OS boundary is ours there, and Codex's own sandbox can't start
