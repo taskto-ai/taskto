@@ -155,9 +155,11 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
   reach, whatever the page does. It takes three orders from the app: *show*, *end*, and *open* with a path of its own server
   ([below](#signing-in)).
   On Linux the window also runs a script of its own in the page when files are dragged over it
-  ([below](#files-and-folders-from-this-computer)); the page gets no way to call back.
+  ([below](#files-and-folders-from-this-computer)); the page gets no way to call back. On every system it asks the page one
+  yes-or-no question, on Linux and macOS in a script world apart from the page's own, when a [pairing link](#a-pressed-pairing-link) is pressed.
 - **What it may tell the app is a closed list of words**, one on a line of its standard output, compared whole
-  ([below](#the-windows-words)). A native control in the window's frame says them, never the page.
+  ([below](#the-windows-words)). A native control in the window's frame says them, never the page. The one that carries a value
+  is said for a pairing link the person pressed.
 - **One server for its whole life**, given when it starts. Another server is another process.
 - It shows that origin only: pages, frames, redirects and new windows elsewhere are refused, and a link
   the person clicks opens in the system browser. If the rule can't be set, the window doesn't open, and
@@ -187,15 +189,41 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 |---|---|---|
 | `sign_in` | a button beside it, once the server says it has the [sign-in hand-off](#signing-in) | opens the sign-in in the system browser |
 | `this_computer` | the button in the window's frame: in the header bar on Linux, in the title bar and the app's menu on macOS, in the menu bar on Windows | shows This computer |
+| `pair <link>` | a press on a `taskto://pair` link of the window's own server, in its own page ([below](#a-pressed-pairing-link)) | shows This computer, which asks whether to connect |
 
-- **The page can't say one.** It has no message handler, no script reaches the frame, and an address is never a word: `taskto://` is refused like any other
-  address elsewhere. The page's own processes don't get the channel either: before the webview starts, the window's process keeps
+- **The page can't say one.** It has no message handler and no script reaches the frame. An address never becomes a word by being opened: `taskto://` is refused like any other
+  address elsewhere, and only a person's press on a pairing link is passed on. The page's own processes don't get the channel either: before the webview starts, the window's process keeps
   the pipe to itself, closed to what it starts, and points its standard output at the log.
 - **The app takes nothing else.** A line that isn't exactly a word of the list, with a space, an argument or too many bytes, is dropped.
+  The link after `pair` is read again by the app as strictly as one from outside (`parsePairLink`), must name the server of that
+  window, be written exactly as the app writes it, and have at most 1024 bytes.
 - **To add a word:** a constant in `desktop/window_words.go`, what the app does in the `windowWords` table where `desktop/main.go` makes the window, and a native
   source that calls `sayTo`. A word that carries a value needs a check of its own in `wordListener`, as strict as `parsePairLink` is for a link.
 - **To add an order** in the other direction: a line that `tasktoWindow` writes and `followOrders` in `desktop/window.go` knows. The window checks
   an address in it against its own server again.
+
+#### A pressed pairing link
+
+*Built.* The window passes a link on only when all of this holds, and refuses the address like any other in every case:
+
+1. The link is a well-formed `taskto://pair` link that names the window's own server, and the page shown is that server's.
+2. The system's webview says that a person started it, by a link and not by a redirect. On macOS, where the webview tells no
+   press from a script's `click()`, it is a mouse button or a Return key pressed in the last second.
+3. The window's own script, in a world the page can't change, finds that very link under the pointer or with the keyboard's focus in the **top** page. So a frame's
+   link isn't passed on, and neither is one that a script follows while the person presses something else. A page that first moves the focus to a
+   pairing link of its own is stopped by the second check on Linux, and isn't told apart on macOS and Windows. It gains nothing there: it could have drawn that link under the pointer.
+
+| System | The person's press | The script's world |
+|---|---|---|
+| Linux | a clicked link with a user gesture, not redirected | a named world of its own |
+| macOS | an activated link from the main frame to the main frame, with a mouse button or Return | the app's world |
+| Windows | a navigation the user started, not redirected; frames have an event of their own, which passes nothing on | the page's own world: WebView2 offers no other here, so a hostile page of the server could answer yes, but only after a real press in it |
+
+A page of the person's own server can still draw such a link itself and get it pressed. That is why the app then asks, with the
+server and the account, in a window no page can draw in.
+
+The link holds the one-time code. It goes through the pipe between the window and the app, then to the client's standard input: never
+to a command line, a log or a file. The app logs only that a pairing link arrived.
 
 The local panel's process keeps a gate as a second guard: the bundled pages and the toolkit's runtime
 answer only the panel's window id, which the toolkit sets and a page can't.
@@ -371,10 +399,9 @@ The typed code is for a server or a computer where the link doesn't work. The pa
 2. The page shows a link to `taskto://pair` with the server's address and the one-time code, and the person clicks
    it (*built*). It is a link of its own, never opened by a script: the password's answer comes later than the click
    that sent it, and the window is to pass on only what a person clicked.
-3. The local panel shows the server's address, the account that gets the computer and what pairing allows, and
-   asks. Any page can open such a link, so nothing happens before that answer. The server and the node can say
-   [whose code it is](#whose-code-it-is) (*built*); the panel doesn't show it yet.
-4. The app redeems the code and starts the node. The panel shows the check phrase.
+3. This computer comes to the front (*built*). It shows the server's address, [the whole account](#whose-code-it-is) that gets the computer and what pairing allows, and
+   asks. Any page can open such a link, so nothing is paired before that answer.
+4. When the person accepts, the app redeems the code and starts the node. The panel shows the check phrase.
 5. The person confirms the phrase and the workspaces on the server, as today.
 
 **A server that offers no pairing** (`-paired-computers` is off, the default) is told apart before a code is asked
@@ -404,10 +431,10 @@ install the panel is read-only: neither the app nor the command changes it.
 
 ### How the page knows the app
 
-The window adds `taskto-desktop/<version>` to the end of its webview's own User-Agent, after a space. The page
-takes that as a hint only: it decides which button is shown, and the server never reads it. An app sends it only
-once its window passes a clicked `taskto://pair` link to the panel and the panel names the account, since the page
-then offers that link and tells the person to check both. No app does yet, so today every page shows the code and the commands.
+*Built, on Linux, macOS and Windows.* The taskto window, and no other window of the app, adds `taskto-desktop/<version>` to the end of its webview's own User-Agent, after a space. The page
+takes that as a hint only: it decides which button is shown, and the server never reads it. The mark is a
+promise that the window passes a [pressed pairing link](#a-pressed-pairing-link) on and that the app names the account, since the page
+then offers that link and tells the person to check both. So a system whose window can't do that must not send it. An app from before the mark gets the code and the commands.
 
 In an ordinary browser the page has no such link: a browser with no program for `taskto://` may replace the page
 with an error, and a page can't ask first. It shows the code and the commands, and says that the code can be entered
@@ -421,8 +448,23 @@ A hostile page could offer a code of someone else's account on the right server,
 that person. `taskto node pair-account --server <url> --json`, with the code on standard input, asks
 `POST /node/pair/account` ([api.md](api.md#post-nodepairaccount)), which doesn't use the code up. The answer has a
 `state` ([its shape](paired-computers.md#answers-for-a-program)): `valid` with the account's address, `refused`
-or `unsupported`. The panel is to show the whole address, and to say so where the account isn't known, never to
-leave it out silently.
+or `unsupported`. The code goes to the client on standard input.
+
+*Built.* What This computer shows, and what the person can do besides **Not now**:
+
+| Case | It says | The person can |
+|---|---|---|
+| the link names the saved server | the server and the whole address of the account, asked for by itself | connect |
+| the link names another server | that this isn't the saved server and nothing was sent to it | continue, which only asks whose account it is; then connect |
+| the code was used, expired or isn't valid | so, and where to make a new one | nothing |
+| the server is too old to say | that it can't say whose account it is | connect |
+| the server offers no pairing | so, and that its operator can turn it on; the code isn't sent | nothing |
+| the question failed | why, in the client's words | try again |
+| the computer is already paired | with which server; nothing is asked of any | nothing |
+
+**Not now** never sends a pairing request, and stops a question that is still running. The app itself refuses to accept a link whose account
+it hasn't asked about, whatever the panel's page does. A newer link replaces the older one with its question, and must be
+read again before it can be accepted.
 
 ## Signing in
 
@@ -888,6 +930,12 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A start with a saved server shows taskto and keeps This computer hidden; with none it asks for the address only | `TestTheAppStartsWithTasktoAndKeepsThisComputerHidden`, `TestTheFirstAddressIsSavedThenOpenedAndThePageGoes`; `web/src/desktopPanel/PanelApp.test.tsx`, "with no server…"; on Windows `desktop/packaging/check/windows-open.ps1` |
 | The app takes only the closed words from the window | `TestOnlyTheClosedWordsReachTheApp` |
 | The page and its processes can't say a word | `TestOnlyTheFramesControlCanSpeakToTheApp`; a page that tries, in `.github/scripts/windowcheck`, on each system in CI |
+| Only a press on a link in the server's own top page is passed on | `.github/scripts/windowcheck` with `-press`, which presses for real a link, a link in a frame, one in a frame for the top page, one that redirects and one a script follows: on Linux and macOS in CI, on Linux also with the focus moved to a pairing link. On Windows CI presses the link in the installed app, and that page tries the rest with no press |
+| A pairing link reaches the app only if it is exact, short and for the window's own server | `TestOnlyAPairingLinkToTheWindowsOwnServerReachesTheApp`, `TestTheLongestServerNameStillFitsTheWord`, `TestTheWindowAsksOnlyForItsOwnServersPageAndLink`, `TestTheScriptHoldsTheAddressAsTextOnly` |
+| The window's mark is one the page knows | `TestTheWindowsMarkIsOneThePageKnows` |
+| The app looks up an account by itself only on the saved server | `TestALinkToTheSavedServerShowsItsAccountByItself`, `TestALinkToAnotherServerSendsNothingUntilThePersonAgrees`, `TestAPairedComputerAsksNobodyAboutALink` |
+| Dismissing a link sends no pairing request | `TestDismissingALinkNeverPairs`, `TestALinkDismissedWhileTheServerIsAskedSendsNoCode` |
+| Only a link whose account was asked about can be accepted, and the rest is said plainly | `TestOnlyAKnownAnswerAboutALinkCanBeAccepted`, `TestAFailedQuestionAboutALinkCanBeAskedAgain`, `web/src/desktopPanel/Whose.test.tsx` |
 | A window that went by itself is noticed, one the app closed is not | `TestTheAppHearsOfAWindowThatWentByItselfOnly` |
 | On Windows **Open taskto.ai** shows a painted window, a second press brings it to the front, and the node has no console | `desktop/packaging/check/windows-open.ps1`, on the installed package; `TestAChildHasNoConsoleAndItsWindowIsNotHidden` (Windows) |
 | A drop on Linux gives the page only what was dropped | `TestADropListsOnlyWhatWasDropped`, `TestADroppedFolderNeverLeadsOutOfItself`, `TestADropThatIsTooLargeStopsJustPastTheLimit`, `TestADroppedFileThatCannotBeReadIsNamedAndNotGiven`; that a page can't make a drop up is checked by hand |

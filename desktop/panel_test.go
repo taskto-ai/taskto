@@ -274,7 +274,7 @@ func TestThePanelExplainsEveryUpdateReason(t *testing.T) {
 
 func TestTheAppsOwnErrorsAreCodeWords(t *testing.T) {
 	known := []error{
-		errPaired, errOffer, errPhrase, errCode, errReply, errClient, errNotSaved, errWindow, errLink, errServer, errPairingOff,
+		errPaired, errOffer, errUnchecked, errPhrase, errCode, errReply, errClient, errNotSaved, errWindow, errLink, errServer, errPairingOff,
 		errServiceUser, errServiceStopped, errServiceProtected, errServiceUnknown, errWorkRunning,
 		errAgentChanged, errAgentBusy, errAgentMissing, errAgentUnread, errAgentFailed, errAgentSignIn, errAgentCancelled, errAgentOffersNone, errAgentUnreachable,
 	}

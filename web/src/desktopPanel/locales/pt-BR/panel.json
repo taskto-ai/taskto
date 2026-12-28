@@ -67,6 +67,15 @@
       "review": "Fui eu quem abriu este link e confio em {server}",
       "unsure": "Um link pediu para conectá-lo a {server}. Você poderá responder quando o app souber se o taskto.ai já roda aqui como serviço."
     },
+    "whose": {
+      "unasked": "{server} não é o servidor salvo neste app, e nada foi enviado a ele. Se foi você quem abriu este link, continue: o app então pergunta a esse servidor de quem é a conta do link.",
+      "ask": "Continuar",
+      "asking": "Perguntando a {server} de quem é a conta deste link…",
+      "valid": "O link é da conta {account}. Quem usa essa conta vai poder usar este computador. Conecte só se ela for sua.",
+      "refused": "O servidor não aceita mais este link: ele já foi usado, expirou ou não é válido. Crie um novo em Configurações → Seus computadores no servidor.",
+      "unsupported": "Este servidor é antigo demais para dizer de quem é a conta do link. Conecte só se foi você quem criou o link, agora há pouco, na sua própria conta.",
+      "failed": "O app não conseguiu descobrir de quem é a conta do link. {reason}"
+    },
     "phrase": {
       "title": "Aceite este computador no servidor",
       "text": "Abra Configurações → Seus computadores lá. Aceite o computador só se ele mostrar esta frase:"
@@ -415,6 +424,7 @@
     "errors": {
       "paired": "Este computador já está pareado. Remova-o do servidor dele antes de escolher outro.",
       "offer_changed": "Esta oferta mudou desde que você abriu o link. Abra o link de novo.",
+      "account_unchecked": "O app ainda não mostrou de quem é a conta deste link. Espere a resposta e tente de novo.",
       "phrase_missing": "O computador está pareado, mas a frase não pode ser mostrada. Compare o nome do computador em Configurações → Seus computadores no servidor.",
       "link_invalid": "Este código ou link não é válido. Crie um novo em Configurações → Seus computadores no servidor.",
       "server_invalid": "O endereço precisa começar com https, ou ser http neste computador.",

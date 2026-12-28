@@ -8,6 +8,7 @@ package main
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
 #include "drop_linux.h"
+#include "window_pair_linux.h"
 
 extern int tasktoStays(char *uri);
 extern int tasktoReplacesPage(char *uri);
@@ -44,7 +45,10 @@ static gboolean taskto_decide(WebKitWebView *view, WebKitPolicyDecision *decisio
 	char *uri = (char *)webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
 	if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) taskto_open_new(view, action);
 	else if (tasktoStays(uri)) return FALSE;
-	else taskto_open_outside(action, uri);
+	else {
+		taskto_ask_to_pair(view, action);
+		taskto_open_outside(action, uri);
+	}
 	webkit_policy_decision_ignore(decision);
 	return TRUE;
 }
@@ -112,6 +116,7 @@ static int taskto_host(const char *server, const char *title, const char *data, 
 	g_signal_connect(view, "create", G_CALLBACK(taskto_create), NULL);
 	g_signal_connect(view, "permission-request", G_CALLBACK(taskto_permission), NULL);
 	taskto_take_drops(view, drops);
+	taskto_ready_to_pair(view);
 	taskto_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_window_set_title(GTK_WINDOW(taskto_window), title);
 	gtk_window_set_default_size(GTK_WINDOW(taskto_window), 1280, 860);

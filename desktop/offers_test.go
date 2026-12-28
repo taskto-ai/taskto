@@ -97,7 +97,8 @@ func TestAServerThatOffersNoPairingNeverGetsTheCodeAndStillOpens(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	panel.offer(pairLink{Server: server, Code: testCode})
-	if _, err := panel.AcceptPairing(panel.Overview().Offer); !errors.Is(err, errPairingOff) {
+	eventually(t, "the link was looked at", func() bool { return panel.Overview().Whose == whosePairingOff })
+	if _, err := panel.AcceptPairing(panel.Overview().Offer); !errors.Is(err, errUnchecked) {
 		t.Fatalf("a link: %v", err)
 	}
 	if seen() != "" || strings.Contains(strings.Join(asked(), "\n"), testCode) {

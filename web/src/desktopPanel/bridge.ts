@@ -57,6 +57,8 @@ export interface Update {
   command: string
 }
 
+export const WHOSE = ['unasked', 'asking', 'valid', 'refused', 'unsupported', 'pairing_off', 'failed'] as const
+
 export interface Overview {
   server: string
   paired: boolean
@@ -66,6 +68,9 @@ export interface Overview {
   log: string[]
   pending: string
   offer: number
+  whose: (typeof WHOSE)[number] | ''
+  account: string
+  failure: string
   activity: { paused: boolean; running: RunningItem[] } | null
   refuses: string
   update: Update
@@ -150,6 +155,7 @@ export interface Bridge {
   pair(server: string, code: string): Promise<string>
   acceptPairing(offer: number): Promise<string>
   dismissPairing(offer: number): Promise<void>
+  askWhose(offer: number): Promise<void>
   folders(): Promise<Folder[]>
   chooseFolder(): Promise<string>
   addFolder(path: string, write: boolean): Promise<void>
@@ -253,6 +259,9 @@ const overview = (value: unknown): Overview => {
     log: list(view.log, text),
     pending: text(view.pending),
     offer: count(view.offer),
+    whose: view.whose === '' ? '' : oneOf(view.whose, WHOSE),
+    account: text(view.account),
+    failure: text(view.failure),
     activity: activity && { paused: flag(activity.paused), running: list(activity.running, running) },
     refuses: text(view.refuses),
     update: update(view.update),
@@ -346,6 +355,7 @@ export function bridgeOver(call: Call): Bridge {
     pair: async (server, code) => phrase(await call('Pair', server, code)),
     acceptPairing: async (offer) => phrase(await call('AcceptPairing', offer)),
     dismissPairing: (offer) => done('DismissPairing', offer),
+    askWhose: (offer) => done('AskWhose', offer),
     folders: async () => list(await call('Folders'), folder),
     chooseFolder: async () => text(await call('ChooseFolder')),
     addFolder: (path, write) => done('AddFolder', path, write),

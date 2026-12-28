@@ -2956,7 +2956,8 @@ The desktop app asks the node with these commands, the same on Linux, macOS and 
 line of JSON in place of its text, which is unchanged without the flag. The shapes are in
 `internal/nodereport`, which writes and reads them: a reader refuses a missing, unknown, repeated or `null`
 field, and a word outside its list. No answer holds a credential or a pairing code, and only `pair-account`'s
-holds the address of an account.
+holds the address of an account. The app asks `pair-account` before the person accepts a link
+([what it shows](desktop-app.md#whose-code-it-is)).
 
 | Command | Answer |
 |---|---|

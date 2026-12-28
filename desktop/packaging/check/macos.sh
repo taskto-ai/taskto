@@ -53,6 +53,23 @@ grep -q 'rejected' <<<"$verdict" || fail "Gatekeeper doesn't refuse the app: the
 step "the taskto window opens, and ends with the app"
 "$check" -app "$programs/taskto-desktop"
 
+step "a press on the page's pairing link reaches the app, and one in a frame, on a redirect or taken by a script doesn't"
+cat >"$mount.press" <<'IN'
+#!/usr/bin/env bash
+set -euo pipefail
+sleep 2
+osascript -l JavaScript -e '
+ObjC.import("AppKit")
+const screen = $.NSScreen.mainScreen.frame.size
+const at = { x: screen.width / 2, y: screen.height / 2 }
+for (const kind of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
+  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), kind, at, $.kCGMouseButtonLeft))
+  delay(0.5)
+}'
+IN
+chmod 755 "$mount.press"
+for press in link frame frame_top redirect script; do "$check" -app "$programs/taskto-desktop" -stays 3s -press "$press" -during "$mount.press"; done
+
 step "a taskto:// link starts the app, reaches it, and it stays up"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 [ "$(handler)" = "$app" ] || fail "taskto:// opens $(handler)"

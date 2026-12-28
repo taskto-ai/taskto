@@ -148,7 +148,7 @@ jobs:
           name: ${{ env.HANDED }}-check-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/check
       - name: A display and what a desktop has
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb xauth dbus desktop-file-utils xdg-utils libglib2.0-bin imagemagick
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb xauth dbus desktop-file-utils xdg-utils libglib2.0-bin imagemagick xdotool
       - name: Install, open, upgrade and remove the packages
         run: |
           mkdir "$HOME/packages"
