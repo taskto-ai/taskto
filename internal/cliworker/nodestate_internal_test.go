@@ -474,3 +474,108 @@ func TestNodeDamagedStateNeverGetsAReplacementPairingID(t *testing.T) {
 		t.Fatalf("a replacement pairing id was written: %v", err)
 	}
 }
+
+func openPaired(t *testing.T, state, work string, user int64) (*nodeState, error) {
+	t.Helper()
+	ns, err := openNodeState(NodeMode{StateDir: state, WorkDir: work, Paired: nodeAcct(user)})
+	if err == nil {
+		t.Cleanup(func() { _ = ns.root.Close() })
+	}
+	return ns, err
+}
+
+func TestNodeStateFollowsTheAccountTheComputerIsPairedWith(t *testing.T) {
+	state, work := t.TempDir(), t.TempDir()
+	pairings := map[int64]string{}
+	for _, user := range []int64{1, 2, 3, 2, 1, 3} {
+		ns, err := openPaired(t, state, work, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ns.access(nodeAcct(user)); err != nil {
+			t.Fatalf("account %d after the computer was paired with it: %v", user, err)
+		}
+		for other, pairing := range pairings {
+			if other != user && (ns.pairing == pairing || !errors.Is(ns.access(nodeAcct(other)), ErrUnknownAccount)) {
+				t.Fatalf("account %d shares the pairing of account %d", user, other)
+			}
+		}
+		if known, ok := pairings[user]; ok && known != ns.pairing {
+			t.Fatalf("account %d came back to pairing %q, not %q", user, ns.pairing, known)
+		}
+		pairings[user] = ns.pairing
+		if again := openState(t, state, work); again.pairing != ns.pairing || again.access(nodeAcct(user)) != nil {
+			t.Fatalf("account %d is not kept: pairing %q then %q", user, ns.pairing, again.pairing)
+		}
+	}
+}
+
+func TestNodeStateForgetsTheEndedTurnsOfAnEarlierAccount(t *testing.T) {
+	state, work := t.TempDir(), t.TempDir()
+	first, err := openPaired(t, state, work, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.keepEnded([]*Turn{{spec: TurnSpec{User: 1, ID: "c7-a"}}}); err != nil {
+		t.Fatal(err)
+	}
+	key := tombKey{1, "c7-a"}
+	if same, err := openPaired(t, state, work, 1); err != nil || !same.endedByPerson(key) {
+		t.Fatalf("the same account forgot a turn the person ended: %v", err)
+	}
+	if other, err := openPaired(t, state, work, 2); err != nil || other.endedByPerson(key) {
+		t.Fatalf("another account has the first one's ended turn: %v", err)
+	}
+	if other := openState(t, state, work); other.endedByPerson(key) {
+		t.Fatal("the ended turn came back from the file")
+	}
+}
+
+func TestNodeDamagedStateIsNeverTakenOverByANewPairing(t *testing.T) {
+	good := `{"user":1,"identity":"` + nodeAcct(1).Identity + `"`
+	for name, content := range map[string]string{
+		"not a record":         "{",
+		"a bad pairing":        good + `,"pairing":"../../etc"}`,
+		"a bad earlier one":    good + `,"earlier":[{"user":2,"identity":"x","pairing":"0123456789abcdef"}]}`,
+		"no pairing before it": good + `,"earlier":[{"user":2,"identity":"` + nodeAcct(2).Identity + `"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			state, work := t.TempDir(), t.TempDir()
+			ns := openState(t, state, work)
+			if err := ns.bind(nodeAcct(1)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(ns.identityFile(), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			again, err := openPaired(t, state, work, 2)
+			if err != nil || !errors.Is(again.access(nodeAcct(2)), ErrNodeState) {
+				t.Fatalf("a damaged state was taken over: %v", err)
+			}
+			if raw, err := os.ReadFile(ns.identityFile()); err != nil || string(raw) != content {
+				t.Fatalf("the damaged file was changed: %q %v", raw, err)
+			}
+		})
+	}
+}
+
+func TestNodeStateKeepsItsAccountWhenTheNewOneCantBeWritten(t *testing.T) {
+	state, work := t.TempDir(), t.TempDir()
+	first, err := openPaired(t, state, work, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(state, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(state, 0o700) })
+	if os.Geteuid() == 0 {
+		t.Skip("root writes anywhere")
+	}
+	if _, err := openPaired(t, state, work, 2); err == nil {
+		t.Fatal("the worker opened for an account it could not store")
+	}
+	if again := openState(t, state, work); again.pairing != first.pairing || again.access(nodeAcct(1)) != nil {
+		t.Fatalf("the first account was lost: %+v", again.bound)
+	}
+}

@@ -98,6 +98,8 @@ const (
 	CodeNodePaused              Code = "node_paused"
 	CodeNodeAccountUnsafe       Code = "node_account_unsafe"
 	CodeNodeAsksAlways          Code = "node_asks_always"
+	CodeNodeOtherAccount        Code = "node_other_account"
+	CodeNodeStateDamaged        Code = "node_state_damaged"
 	CodeNodeDoctorUnavailable   Code = "node_doctor_unavailable"
 	CodeNodeFolderNotFound      Code = "node_folder_not_found"
 	CodeNodeFolderChanged       Code = "node_folder_changed"

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -49,6 +50,7 @@ var (
 )
 
 type NodeMode struct {
+	Paired          cliowner.Account
 	StateDir        string
 	WorkDir         string
 	AllowUnprompted bool
@@ -66,8 +68,17 @@ type NodeMode struct {
 }
 
 type nodePair struct {
-	User     int64  `json:"user"`
-	Identity string `json:"identity"`
+	User     int64      `json:"user"`
+	Identity string     `json:"identity"`
+	Pairing  string     `json:"pairing,omitempty"`
+	Earlier  []nodePair `json:"earlier,omitempty"`
+}
+
+func (p nodePair) of(a cliowner.Account) bool { return p.User == a.User && p.Identity == a.Identity }
+
+func (p nodePair) valid() bool {
+	return p.User > 0 && cliowner.IsIdentity(p.Identity) && (p.Pairing == "" || pairingPattern.MatchString(p.Pairing)) &&
+		!slices.ContainsFunc(p.Earlier, func(e nodePair) bool { return e.Pairing == "" || len(e.Earlier) > 0 || !e.valid() })
 }
 
 type tombKey struct {
@@ -169,15 +180,68 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 	switch raw, err := os.ReadFile(ns.identityFile()); {
 	case err == nil:
 		var p nodePair
-		if json.Unmarshal(raw, &p) != nil || p.User <= 0 || !cliowner.IsIdentity(p.Identity) {
+		if json.Unmarshal(raw, &p) != nil || !p.valid() {
 			ns.broken = true
-		} else {
-			ns.bound = &p
+			break
+		}
+		ns.bound = &p
+		if p.Pairing != "" {
+			ns.pairing = p.Pairing
 		}
 	case !errors.Is(err, fs.ErrNotExist) || present(ns.pairedFile()):
 		ns.broken = true
 	}
+	if err := ns.follow(m.Paired); err != nil {
+		_ = root.Close()
+		return nil, err
+	}
 	return ns, nil
+}
+
+func (ns *nodeState) follow(a cliowner.Account) error {
+	switch {
+	case !a.Valid() || ns.broken:
+		return nil
+	case ns.bound == nil:
+		return ns.bind(a)
+	case ns.bound.of(a):
+		return nil
+	}
+	next := nodePair{User: a.User, Identity: a.Identity}
+	for _, p := range append(ns.bound.Earlier, nodePair{User: ns.bound.User, Identity: ns.bound.Identity, Pairing: ns.pairing}) {
+		if p.of(a) {
+			next.Pairing = p.Pairing
+		} else {
+			next.Earlier = append(next.Earlier, p)
+		}
+	}
+	if next.Pairing == "" {
+		id, err := newPairingID()
+		if err != nil {
+			return err
+		}
+		next.Pairing = id
+	}
+	raw, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	if err := ns.forgetEnded(); err != nil {
+		return err
+	}
+	if err := writeDurably(ns.state, ns.identityFile(), raw); err != nil {
+		return err
+	}
+	ns.bound, ns.pairing = &next, next.Pairing
+	return nil
+}
+
+func newPairingID() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 func randomBoot() string {
@@ -210,11 +274,10 @@ func (ns *nodeState) loadPairing() (string, error) {
 	if present(ns.identityFile()) || present(ns.pairedFile()) {
 		return "", ErrNodeState
 	}
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
+	id, err := newPairingID()
+	if err != nil {
 		return "", err
 	}
-	id := hex.EncodeToString(b)
 	if err := createExclusive(path, []byte(id)); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return ns.loadPairing()
@@ -254,7 +317,7 @@ func (ns *nodeState) access(a cliowner.Account) error {
 		return ErrNodeState
 	case ns.bound == nil:
 		return errUnbound
-	case ns.bound.User != a.User || ns.bound.Identity != a.Identity:
+	case !ns.bound.of(a):
 		return ErrUnknownAccount
 	}
 	return nil

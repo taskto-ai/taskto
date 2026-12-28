@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -126,9 +127,14 @@ func (n nodeLogins) remote(ctx context.Context, user int64) (*cliworker.Remote, 
 	return remote, cliowner.Account{User: user, Identity: identity}, nil
 }
 
+var errNodeOtherAccount = errors.New("this computer still keeps the pairing of another account")
+
 func offline(err error) error {
-	if errors.Is(err, cliworker.ErrUnreachable) {
+	switch {
+	case errors.Is(err, cliworker.ErrUnreachable):
 		return ErrNodeOffline
+	case errors.Is(err, cliworker.ErrUnknownAccount):
+		return fmt.Errorf("%w: %w", errNodeOtherAccount, err)
 	}
 	return err
 }

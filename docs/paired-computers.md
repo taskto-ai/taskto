@@ -89,7 +89,8 @@ A node can run with no root, as the person's own account. What is built of it:
 - Pairing again. The credential is written when the code is redeemed, before the person accepts it,
   so a computer that was rejected, expired or removed in Settings still holds one. `taskto node
   unpair` (refused while a node of the account runs) removes the credential and status files so a
-  new code can be redeemed; the node's own messages and the refusal of a second `pair` say so. The
+  new code can be redeemed, with the same account or another: the worker's state follows the account
+  ([cli-workers.md](cli-workers.md)); the node's own messages and the refusal of a second `pair` say so. The
   protected install's `uninstall` is not for this mode.
 - macOS access lists. A mode of 0600 does not show an access list that lets another account in (a
   directory's inherited entries stay on a file after `chmod`). On macOS `serve`, `pair` and `unpair`

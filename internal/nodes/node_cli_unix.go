@@ -115,7 +115,7 @@ func buildNodeCLI(c NodeCLIConfig, account cliowner.Account) (NodeCLIWorker, err
 		return NodeCLIWorker{}, err
 	}
 	cfg := c.workerConfig(dirs, relay)
-	cfg.Node.Jobs = jobs
+	cfg.Node.Jobs, cfg.Node.Paired = jobs, account
 	w, err := cliworker.New(cfg)
 	if err != nil {
 		_ = relay.Close()

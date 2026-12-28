@@ -624,6 +624,29 @@ func TestASignInOnAPausedComputerSaysThatItIsPaused(t *testing.T) {
 	}
 }
 
+func TestAComputerThatKeepsAnotherPairingRefusesWithACodeAndTheServersWorkerDoesNot(t *testing.T) {
+	for name, c := range map[string]struct {
+		err    error
+		status int
+		code   apierr.Code
+	}{
+		"another account":    {offline(fmt.Errorf("start: %w", cliworker.ErrUnknownAccount)), http.StatusConflict, apierr.CodeNodeOtherAccount},
+		"a damaged state":    {offline(fmt.Errorf("start: %w", cliworker.ErrNodeState)), http.StatusConflict, apierr.CodeNodeStateDamaged},
+		"the server's own":   {fmt.Errorf("start: %w", cliworker.ErrUnknownAccount), http.StatusInternalServerError, apierr.CodeInternal},
+		"an offline machine": {offline(cliworker.ErrUnreachable), http.StatusServiceUnavailable, apierr.CodeCLINodeOffline},
+	} {
+		rec := httptest.NewRecorder()
+		workerError(rec, httptest.NewRequest(http.MethodGet, "/", nil), ref{cli: cliworker.Claude}, c.err)
+		expect(t, rec, c.status)
+		if got := errorCode(t, rec); got != string(c.code) {
+			t.Fatalf("%s: code = %s", name, got)
+		}
+	}
+	if err := offline(cliworker.ErrUnknownAccount); !errors.Is(err, cliworker.ErrUnknownAccount) {
+		t.Fatalf("a poll can no longer tell that there is no sign-in: %v", err)
+	}
+}
+
 func (e *env) principal(user, workspace, conversation int64) conversations.Principal {
 	return conversations.Principal{User: user, Workspace: workspace, Conversation: conversation}
 }
