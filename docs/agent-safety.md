@@ -41,10 +41,11 @@ the enforcement, and the list is only what the model is told.
   fine; one with a cached password is not, so the server says to run `sudo -k`. A check that could not
   start, was killed or ran out of time proves nothing, so it is a refusal too, which says to try again.
 - A paired computer's user-mode node asks more than once: its own identity before each piece of work, and
-  `sudo` and `doas` again every 30 minutes. When a check fails nothing new starts, and what runs goes on
+  `sudo` and `doas` again every 30 minutes. When a check fails nothing new starts, and what runs goes on,
+  unless root without a password came to stay or an accepted list changed
   ([desktop-app.md](desktop-app.md#checks-before-work)).
 - **The one exception is a person's own computer in user mode.** Its person may accept a list of exact passwordless
-  `sudo` rules, at the computer and nowhere else. Then every command asks, nothing there can allow everything,
+  `sudo` rules, at the computer and nowhere else. Then agents ask as in `ask` below, simple read-only commands aside, nothing there can allow everything,
   and any change of the list ends the agents' work until it is accepted again. Unlimited `sudo`, any passwordless `doas`, and
   rules that amount to root stay refused. The acceptance is a file of the same account the agent runs as, so it guards an
   intact node and is no wall ([restricted mode](desktop-app.md#restricted-mode)). The server, its workers and

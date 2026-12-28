@@ -99,8 +99,12 @@ test('a computer that refuses new work says so, and is not shown as paused', asy
 })
 
 test.each([
-  ['en', 'Restricted', /Every command of an agent asks you first/],
-  ['pt-BR', 'Restrito', /Cada comando de um agente pergunta a você antes/],
+  ['en', 'Restricted', /Agents ask you before they run a command or change anything, except for reading files/],
+  [
+    'pt-BR',
+    'Restrito',
+    /Os agentes perguntam a você antes de executar um comando ou mudar algo, exceto para ler arquivos/,
+  ],
 ])('in %s a computer in restricted mode says what that means', async (user, badge, help) => {
   await setPreferences({ user })
   show(() => ({ body: reported({ restricted: true }) }))

@@ -5,6 +5,7 @@ package privcheck_test
 import (
 	"errors"
 	"os"
+	osuser "os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -41,6 +42,114 @@ func sudoThatLists(t *testing.T, listing string, trueCode string) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+type sudoAnswers struct{ now, withoutCache, listing string }
+
+func sudoThatAnswers(t *testing.T, answers sudoAnswers) (dir string, asked func() []string) {
+	t.Helper()
+	dir = t.TempDir()
+	list, log := filepath.Join(dir, "listing"), filepath.Join(dir, "asked")
+	if err := os.WriteFile(list, []byte(answers.listing), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\necho \"$*\" >> '" + log + "'\ncase \"$*\" in\n'-n true') " + answers.now + ";;\n'-k -n true') " + answers.withoutCache + ";;\n'-n -l') exec cat '" + list + "';;\nesac\nexit 9\n"
+	if err := os.WriteFile(filepath.Join(dir, "sudo"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir, func() []string {
+		data, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Split(strings.TrimSpace(string(data)), "\n")
+	}
+}
+
+func TestACachedPasswordIsToldApartFromRulesForEverything(t *testing.T) {
+	unlimited := listed("    (ALL) NOPASSWD: ALL\n")
+	for name, tc := range map[string]struct {
+		answers    sudoAnswers
+		wide       bool
+		behind     int
+		unfinished bool
+	}{
+		"rules for everything":                {sudoAnswers{"exit 0", "exit 0", unlimited}, true, -1, false},
+		"rules a listing does not show":       {sudoAnswers{"exit 0", "exit 0", listed(narrowRule)}, true, -1, false},
+		"a sudo that can't leave out a cache": {sudoAnswers{"exit 0", "exit 1", unlimited}, true, -1, false},
+		"a cached password":                   {sudoAnswers{"exit 0", "exit 1", listed(narrowRule)}, false, 1, false},
+		"a cached password and no rules":      {sudoAnswers{"exit 0", "exit 1", listed("")}, false, 0, false},
+		"the second question unanswered":      {sudoAnswers{"exit 0", "exec sleep 20", listed(narrowRule)}, true, -1, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, asked := sudoThatAnswers(t, tc.answers)
+			account := inspecting(dir)
+			account.Standard = []string{}
+			if tc.unfinished {
+				account.Timeout = 300 * time.Millisecond
+			}
+			got := account.Inspect(t.Context())
+			if got.Wide != tc.wide || len(got.Problems) == 0 || len(got.Rules.Listings) != 0 || (got.Unfinished != nil) != tc.unfinished {
+				t.Fatalf("%+v", got)
+			}
+			if behind := got.BehindCache; (behind == nil) != (tc.behind < 0) || behind != nil && len(behind.Passwordless()) != tc.behind {
+				t.Fatalf("behind the cached password: %+v", behind)
+			}
+			for _, args := range asked() {
+				if strings.Contains(args, "-k") && args != "-k -n true" {
+					t.Fatalf("sudo %s forgets the password the person typed", args)
+				}
+			}
+		})
+	}
+	dir, asked := sudoThatAnswers(t, sudoAnswers{"exit 0", "exit 1", listed(narrowRule)})
+	strict := inspecting(dir)
+	strict.Standard = []string{}
+	if problems, err := strict.Check(t.Context()); len(problems) != 1 || err != nil || len(asked()) != 1 {
+		t.Fatalf("the strict check changed: %q %v %q", problems, err, asked())
+	}
+}
+
+func TestARememberedDoasPasswordIsToldApartFromItsRules(t *testing.T) {
+	me, err := osuser.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf := filepath.Join(t.TempDir(), "doas.conf")
+	other := conf + ".other"
+	privcheck.SetDoasConfsForTest(t, []string{conf, other})
+	for name, tc := range map[string]struct {
+		conf string
+		code int
+		wide bool
+	}{
+		"a remembered password":           {"permit persist " + me.Username + "\n", 0, false},
+		"a rule for everything":           {"permit nopass " + me.Username + "\n", 0, true},
+		"a rule for one command":          {"permit nopass " + me.Username + " cmd /usr/bin/id\n", 1, true},
+		"both kinds of rule":              {"permit persist :wheel\npermit nopass " + me.Username + "\n", 0, true},
+		"a rule in a form not read":       {"permit persist :wheel\npermit nopass \"" + me.Username + "\"\n", 0, true},
+		"rules that remember no password": {"permit " + me.Username + "\n", 0, true},
+		"rules that can't be read":        {"", 0, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := errors.Join(os.RemoveAll(conf), os.RemoveAll(other)); err != nil {
+				t.Fatal(err)
+			}
+			if tc.conf == "" {
+				err = errors.Join(os.Mkdir(conf, 0o700), os.WriteFile(other, []byte("permit persist "+me.Username+"\n"), 0o600))
+			} else {
+				err = os.WriteFile(conf, []byte(tc.conf), 0o600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			account := inspecting(fakeEscalator(t, "doas", tc.code))
+			account.Standard = []string{}
+			if got := account.Inspect(t.Context()); got.Wide != tc.wide || len(got.Problems) == 0 {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
 }
 
 func seen(t *testing.T, p privcheck.Process) (privcheck.SudoRules, []string, error) {

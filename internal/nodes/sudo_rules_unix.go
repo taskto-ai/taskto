@@ -144,14 +144,23 @@ func (r *accountRules) judge(seen privcheck.Inspection) error {
 		if seen.Wide {
 			return fmt.Errorf("%w: %w", errSudoRulesWide, err)
 		}
+		if seen.BehindCache != nil {
+			if changed := r.compare(*seen.BehindCache); changed != nil {
+				return fmt.Errorf("%w: %w", changed, err)
+			}
+		}
 		return err
 	}
-	switch narrow := len(seen.Rules.Passwordless()) > 0; {
+	return r.compare(seen.Rules)
+}
+
+func (r *accountRules) compare(rules privcheck.SudoRules) error {
+	switch narrow := len(rules.Passwordless()) > 0; {
 	case r.err != nil:
 		return fmt.Errorf("%w: %w", errSudoRulesNew, r.err)
 	case narrow && !r.found:
 		return errSudoRulesNew
-	case r.found && seen.Rules.Mark() != r.mark:
+	case r.found && rules.Mark() != r.mark:
 		return errSudoRulesChanged
 	}
 	return nil

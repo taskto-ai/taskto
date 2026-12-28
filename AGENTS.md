@@ -180,8 +180,9 @@ apps built by asking the agent. See [docs/architecture.md](docs/architecture.md)
   or `local` CLI workers as root or with passwordless `sudo`/`doas`. The container worker
   refuses an image with a setuid or setgid program. The CLI helper refuses to start a CLI as
   root, and sets `no_new_privs`. The one exception is a person's own computer in user mode,
-  whose person may accept, at that computer only, its exact passwordless `sudo` rules: every
-  command then asks, nothing there allows everything, and a changed list stops the work
+  whose person may accept, at that computer only, its exact passwordless `sudo` rules: agents
+  then always ask before they run a command or change anything (reading files and simple
+  read-only commands aside), nothing there allows everything, and a changed list stops the work
   ([docs/desktop-app.md](docs/desktop-app.md#restricted-mode)). Never widen it to the server's
   sidecar, `local` or container workers or a protected install, and never let a route or a
   server message set it. Don't add a path that runs an agent, a CLI or a model's

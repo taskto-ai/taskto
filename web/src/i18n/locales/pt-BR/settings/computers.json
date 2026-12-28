@@ -164,7 +164,7 @@
         "refuses": "Recusa trabalho novo",
         "refusesHelp": "A conta dele pode agir como administrador, não foi possível verificar isso, ou uma lista de comandos que rodam como root sem senha espera você aceitar. Isso só pode ser feito no computador: o app do taskto.ai nele, ou o registro dele, mostra o que fazer.",
         "restricted": "Restrito",
-        "restrictedHelp": "Esta conta pode executar alguns comandos como root sem senha, e você aceitou isso no computador. Cada comando de um agente pergunta a você antes, e uma conversa que permite tudo não roda nele.",
+        "restrictedHelp": "Esta conta pode executar alguns comandos como root sem senha, e você aceitou isso no computador. Os agentes perguntam a você antes de executar um comando ou mudar algo, exceto para ler arquivos e em comandos simples que só leem, e uma conversa que permite tudo não roda nele.",
         "app": "Mantido pelo app para computador, versão {version}",
         "idle": "Nada está rodando.",
         "running": "Rodando agora:",

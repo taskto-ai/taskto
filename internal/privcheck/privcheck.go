@@ -21,6 +21,7 @@ type Process struct {
 	UID, EUID func() int
 	Path      string
 	Timeout   time.Duration
+	Standard  []string
 
 	Docker      func() (bool, error)
 	OwnedByRoot func(string) error
@@ -46,15 +47,18 @@ func (p Process) Problems(ctx context.Context) []string {
 }
 
 func (p Process) Check(ctx context.Context) (problems []string, unfinished error) {
-	return p.probe(ctx, func(bin, listing string) string {
+	problems, _, unfinished = p.probe(ctx, nil, func(bin, listing string) string {
 		if !passwordlessSudoListing(listing) {
 			return ""
 		}
 		return fmt.Sprintf("`sudo -n -l` lists rules without a password (%s): some command runs as root without one; remove the NOPASSWD rules for this user", bin)
 	})
+	return problems, unfinished
 }
 
-func (p Process) probe(ctx context.Context, judge func(bin, listing string) string) (problems []string, unfinished error) {
+type asker func(bin string, args ...string) (output string, succeeded bool, unfinished error)
+
+func (p Process) probe(ctx context.Context, remembered func(name, bin string, ask asker) bool, judge func(bin, listing string) string) (problems []string, lasting bool, unfinished error) {
 	uid, euid := os.Getuid, os.Geteuid
 	if p.UID != nil {
 		uid = p.UID
@@ -71,36 +75,46 @@ func (p Process) probe(ctx context.Context, judge func(bin, listing string) stri
 		timeout = 5 * time.Second
 	}
 	if uid() == 0 || euid() == 0 {
-		return []string{"it runs as root (run it as an unprivileged account)"}, nil
+		return []string{"it runs as root (run it as an unprivileged account)"}, true, nil
 	}
-	ask := func(bin string, args ...string) (string, bool) {
+	ask := func(bin string, args ...string) (string, bool, error) {
 		out, ok, err := run(ctx, timeout, bin, args...)
 		if err != nil {
 			unfinished = fmt.Errorf("%w (%s: %w)", errUnfinished, bin, err)
 		}
-		return out, ok
+		return out, ok, err
+	}
+	standard := p.Standard
+	if standard == nil {
+		standard = standardDirs
 	}
 	for _, name := range escalators {
-		for _, bin := range candidates(name, path) {
-			if _, ok := ask(bin, "-n", "true"); ok {
+		cached := false
+		for _, bin := range candidates(name, path, standard) {
+			if _, ok, _ := ask(bin, "-n", "true"); ok && !cached {
 				problems = append(problems, fmt.Sprintf("`%s -n true` runs as root without a password (%s); if that is a cached password, run `%s -k`", name, bin, name))
-				break
+				if remembered == nil || !remembered(name, bin, ask) {
+					lasting = true
+					break
+				}
+				cached = true
 			}
 			if name == "sudo" {
-				if listing, ok := ask(bin, "-n", "-l"); ok {
+				if listing, ok, _ := ask(bin, "-n", "-l"); ok {
 					if problem := judge(bin, listing); problem != "" {
-						problems = append(problems, problem)
+						problems, lasting = append(problems, problem), true
 						break
 					}
 				}
 			}
 			if name == "doas" && passwordlessDoas(accountNames()) {
 				problems = append(problems, fmt.Sprintf("the doas rules have a rule that runs a command as root without a password for this user (%s); remove its `nopass` rules", bin))
+				lasting = true
 				break
 			}
 		}
 	}
-	return problems, unfinished
+	return problems, lasting, unfinished
 }
 
 func run(ctx context.Context, timeout time.Duration, bin string, args ...string) (output string, succeeded bool, unfinished error) {
@@ -123,10 +137,10 @@ func run(ctx context.Context, timeout time.Duration, bin string, args ...string)
 
 var standardDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/usr/local/sbin", "/opt/homebrew/bin"}
 
-func candidates(name, path string) []string {
+func candidates(name, path string, standard []string) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, dir := range append(filepath.SplitList(path), standardDirs...) {
+	for _, dir := range append(filepath.SplitList(path), standard...) {
 		bin := lookPath(name, dir)
 		if bin == "" {
 			continue

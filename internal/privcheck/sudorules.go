@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/user"
 	"path"
@@ -68,19 +69,41 @@ func (r SudoRule) String() string {
 }
 
 type Inspection struct {
-	Rules      SudoRules
-	Problems   []string
-	Unfinished error
-	Wide       bool
+	Rules       SudoRules
+	Problems    []string
+	Unfinished  error
+	Wide        bool
+	BehindCache *SudoRules
+}
+
+func rememberedPassword(name, bin string, ask asker) bool {
+	if name == "doas" {
+		return doasRemembers()
+	}
+	_, withoutCache, err := ask(bin, "-k", "-n", "true")
+	return err == nil && !withoutCache
+}
+
+func doasRemembers() bool {
+	persists := false
+	for _, conf := range doasConfs {
+		raw, err := os.ReadFile(filepath.Clean(conf))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil || strings.Contains(string(raw), "nopass") {
+			return false
+		}
+		persists = persists || strings.Contains(string(raw), "persist")
+	}
+	return persists
 }
 
 func (p Process) Inspect(ctx context.Context) Inspection {
 	var listings []SudoListing
-	wide := false
-	problems, unfinished := p.probe(ctx, func(bin, text string) string {
+	problems, wide, unfinished := p.probe(ctx, rememberedPassword, func(bin, text string) string {
 		listing, reason := p.judgeListing(bin, text)
 		if reason != "" {
-			wide = true
 			return fmt.Sprintf("the sudo rules (%s) can't be accepted: %s", bin, reason)
 		}
 		if slices.ContainsFunc(listing.Rules, func(r SudoRule) bool { return r.Passwordless }) {
@@ -88,15 +111,32 @@ func (p Process) Inspect(ctx context.Context) Inspection {
 		}
 		return ""
 	})
-	if len(problems) > 0 || unfinished != nil || len(listings) == 0 {
-		return Inspection{Problems: problems, Unfinished: unfinished, Wide: wide}
+	seen := Inspection{Problems: problems, Unfinished: unfinished, Wide: wide}
+	if wide || unfinished != nil || len(problems) == 0 && len(listings) == 0 {
+		return seen
+	}
+	rules, err := p.listed(listings)
+	switch {
+	case err != nil:
+		seen.Unfinished = err
+	case len(problems) > 0:
+		seen.BehindCache = &rules
+	default:
+		seen.Rules = rules
+	}
+	return seen
+}
+
+func (p Process) listed(listings []SudoListing) (SudoRules, error) {
+	if len(listings) == 0 {
+		return SudoRules{}, nil
 	}
 	docker, err := p.dockerMember()
 	if err != nil {
-		return Inspection{Unfinished: fmt.Errorf("the account's groups could not be read: %w", err)}
+		return SudoRules{}, fmt.Errorf("the account's groups could not be read: %w", err)
 	}
 	slices.SortFunc(listings, func(a, b SudoListing) int { return strings.Compare(a.Program, b.Program) })
-	return Inspection{Rules: SudoRules{Listings: listings, Docker: docker}}
+	return SudoRules{Listings: listings, Docker: docker}, nil
 }
 
 func (p Process) dockerMember() (bool, error) {

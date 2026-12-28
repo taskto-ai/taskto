@@ -33,6 +33,7 @@ type fakeAccount struct {
 	seen   privcheck.Inspection
 	stamp  string
 	probes int
+	probe  func() privcheck.Inspection
 }
 
 func (a *fakeAccount) set(seen privcheck.Inspection, stamp string) {
@@ -45,6 +46,9 @@ func (a *fakeAccount) inspect() (privcheck.Inspection, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.probes++
+	if a.probe != nil {
+		return a.probe(), nil
+	}
 	return a.seen, nil
 }
 
@@ -276,6 +280,76 @@ func TestWhatRunsIsEndedAndNothingStartsWhenTheListChanges(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if served.halts.Load() != halted {
 		t.Fatal("a cached password ended what runs")
+	}
+}
+
+func accountOfSudo(t *testing.T) (account *fakeAccount, answer func(stamp, now, withoutCache, rules string)) {
+	t.Helper()
+	dir := t.TempDir()
+	write := func(now, withoutCache, rules string) {
+		listing := "Matching Defaults entries for me on host:\n    secure_path=/usr/bin\n\nUser me may run the following commands on host:\n    (ALL) ALL\n" + rules
+		script := "#!/bin/sh\ncase \"$*\" in\n'-n true') exit " + now + ";;\n'-k -n true') exit " + withoutCache + ";;\n'-n -l') cat <<'END'\n" + listing + "END\nexit 0;;\nesac\nexit 9\n"
+		next := filepath.Join(dir, "next")
+		if err := os.WriteFile(next, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, filepath.Join(dir, "sudo")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ordinary := func() int { return 1000 }
+	account = &fakeAccount{probe: func() privcheck.Inspection {
+		return privcheck.Process{
+			UID: ordinary, EUID: ordinary, Path: dir, Standard: []string{}, Timeout: 20 * time.Second,
+			Docker:      func() (bool, error) { return false, nil },
+			OwnedByRoot: func(string) error { return nil },
+		}.Inspect(context.Background())
+	}}
+	write("1", "1", narrowSudoRule)
+	account.seen = account.probe()
+	return account, func(stamp, now, withoutCache, rules string) {
+		write(now, withoutCache, rules)
+		account.set(privcheck.Inspection{}, stamp)
+	}
+}
+
+const narrowSudoRule = "    (root) NOPASSWD: /usr/bin/set-theme\n"
+
+func TestWhatSudoAnswersDecidesWhetherRunningWorkEnds(t *testing.T) {
+	unlimited := narrowSudoRule + "    (ALL) NOPASSWD: ALL\n"
+	for name, tc := range map[string]struct {
+		now, withoutCache, rules string
+		ends                     bool
+	}{
+		"unlimited rules":                      {"0", "0", unlimited, true},
+		"unlimited rules and a cached one":     {"0", "1", unlimited, true},
+		"a cached password":                    {"0", "1", narrowSudoRule, false},
+		"a cached password and one more rule":  {"0", "1", narrowSudoRule + "    (root) NOPASSWD: /usr/bin/set-dns\n", true},
+		"a cached password and the rules gone": {"0", "1", "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			account, answer := accountOfSudo(t)
+			served := serveAccount(t, account)
+			if served.hold.Now() != nodeactivity.Free {
+				t.Fatalf("the accepted list: %q", served.hold.Refusal())
+			}
+			answer("changed", tc.now, tc.withoutCache, tc.rules)
+			if served.hold.Now() != nodeactivity.UnsafeAccount {
+				t.Fatal("new work starts")
+			}
+			if tc.ends {
+				eventually(t, "what runs to be ended", func() bool { return served.halts.Load() > 0 })
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+			if served.halts.Load() != 0 {
+				t.Fatal("what runs was ended")
+			}
+			answer("expired", "1", "1", tc.rules)
+			if served.hold.Now() != nodeactivity.Free {
+				t.Fatalf("the password is forgotten: %q", served.hold.Refusal())
+			}
+		})
 	}
 }
 

@@ -337,7 +337,7 @@ worker and a protected install refuse a passwordless `sudo` as before, with no e
 **What can be accepted.** The node reads `sudo -n -l` whole and strictly. A line, tag or header it doesn't
 know, or an answer longer than it reads, is refused and never shown as narrow. These are refused too, whatever the person would answer:
 
-- root, a `sudo -n true` that works (a rule for everything, or a cached password: `sudo -k` tells them apart),
+- root, a `sudo -n true` that works (a rule for everything, or [a cached password](#checks-before-work)),
   `NOPASSWD` for `ALL`, for any user, `!authenticate`, `exempt_group`, any passwordless `doas`, and a check that didn't finish;
 - a rule that lets the caller choose the environment: the `SETENV` tag, or a `setenv`, `!env_reset` or
   `env_keep` default for a variable that steers a program;
@@ -370,7 +370,7 @@ the server reads or writes it. Removing the pairing removes it.
 
 | Work | In restricted mode |
 |---|---|
-| Turns | every command asks. A turn that allows everything is refused by the computer, whatever the server sends and whatever `--allow-unprompted` says, and by the server first, with `node_asks_always`. A conversation set to allow everything keeps the setting, and doesn't run there until it asks |
+| Turns | agents [ask](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off) before they run a command or change anything. Reading files and simple read-only commands don't ask, by the worker's small policy for Codex and Grok Build and by Claude Code's own rules; a command that starts with `sudo` or `doas` is never read-only for the worker's policy. A turn that allows everything is refused by the computer, whatever the server sends and whatever `--allow-unprompted` says, and by the server first, with `node_asks_always`. A conversation set to allow everything keeps the setting, and doesn't run there until it asks |
 | taskto's own tools in a turn there | a change asks, also in a conversation that allows everything |
 | Background jobs | only one its person approved starts. The server says so with the job, and the computer refuses one that doesn't |
 | Terminals, sign-ins | as before: the person types there, and each has its own switch or password |
@@ -379,8 +379,8 @@ the server reads or writes it. Removing the pairing removes it.
 **When the list changes while work runs**, the node ends its turns and background jobs and starts nothing until
 the list is accepted. The person's own terminals, sign-ins and open browser are left to them. The node looks
 every 30 seconds whether the sudoers files, their directory, the groups or `doas.conf` were touched, and then
-asks `sudo` at once; otherwise the 30-minute probe finds it. A cached password or a check that didn't finish holds new work
-only, as [below](#checks-before-work).
+asks `sudo` at once; otherwise the 30-minute probe finds it. Rules that grew to everything end the work
+too. A cached password alone, or a check that didn't finish, holds new work only, as [below](#checks-before-work).
 
 **Versions.** An older node knows no restricted mode and refuses such an account. A newer node under an older
 server refuses turns that allow everything and jobs without the approval mark by itself. The computer says that
@@ -417,8 +417,9 @@ and the home connection included. A turn that waited for others to finish is che
 free, also on a paused computer: a pause lets that turn run, an account that isn't ordinary doesn't. A
 paused computer that is asked for new work says that it is paused, whatever its account.
 
-**When a check fails, nothing new starts and what runs goes on**, as with a pause; only a
-[changed list of sudo rules](#restricted-mode) also ends turns and jobs. On Linux and macOS a
+**When a check fails, nothing new starts and what runs goes on**, as with a pause. Two things also
+end turns and jobs: a [changed list of sudo rules](#restricted-mode), and root without a password that came to
+stay, by a `sudo` or `doas` rule and not by a password the person typed. On Linux and macOS a
 process keeps the identity it was started with, so ending it takes no right away, and an agent's work isn't
 lost because its person typed a password for `sudo` in another window. On Linux `no_new_privs` still keeps a running turn
 from using `sudo`. On macOS nothing does: a running turn could use a cached password until it ends, which
@@ -464,6 +465,14 @@ Only a `sudo` or `doas` that ran and exited with an error is a "no", or one that
 this account may not execute. A probe that could not start, was killed or didn't finish in its 4 seconds
 counts as failed, never lifts an earlier refusal, and is repeated after 5 minutes. Restarting the node asks
 at once.
+
+**A cached password and a rule for everything both make `sudo -n true` work.** The node then asks
+`sudo -k -n true`, which leaves the cached password out for that one command and neither renews nor forgets it (sudo's
+manual, and its source for upstream and for macOS). If that works too, it is a rule, and work ends. If it
+doesn't, a password is cached: the node still reads the list, and ends the work only if the list isn't the accepted
+one. `doas` has no such question, so only a readable `doas.conf` with a `persist` rule and the word `nopass`
+nowhere counts as a remembered password. When the second question gets no answer, the node takes it as a rule: root
+without a password is proven at that moment, and ending a turn costs less than letting it go on with it.
 
 **A protected install is unchanged:** it checks at start.
 
@@ -1107,6 +1116,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A turn refused by a pause leaves nothing open on the server | `TestAPausedComputerFailsTheTurnPlainlyAndLeavesNoneOpen` |
 | Each kind of work is refused once the account is not an ordinary one, and what runs goes on | the same tests, each run for the pause and for the account; `TestAComputerWithAnUnsafeAccountStartsNoFileWork`, `TestATurnThatWaitedForItsPlaceIsCheckedAgainBeforeItStarts`, `TestWindowsNodeBrowserDoesNotStartAndTheNodeServesOnWhenThePrivilegeCheckFailsAfterSetup` |
 | The identity check starts no program, and `sudo` is asked at the slow interval only | `TestTheIdentityCheckStartsNoProgram`, `TestTheServedUserNodeAsksItsIdentityBeforeWorkAndSudoAtTheSlowInterval`, `TestTheSlowCheckStopsNewWorkUntilItPassesAgain`, `TestTheSlowCheckOutlastsACachedSudoPassword`, `TestOnlyTheOrdinaryAccountTheNodeStartedAsIsAccepted` |
+| Rules that grew to everything end running work, and a cached password alone doesn't | `TestWhatSudoAnswersDecidesWhetherRunningWorkEnds`, `TestACachedPasswordIsToldApartFromRulesForEverything`, `TestARememberedDoasPasswordIsToldApartFromItsRules` |
+| A command that starts with `sudo` or `doas` always asks, by the worker's policy | `TestAnEscalatedCommandIsNeverReadOnly` |
 | The tray and the panel say that new work is refused, and why | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayNeverCallsARefusalAPause`, `TestAClientThatRefusesWorkReachesTheTray`, `TestEachFailedCheckHasAReasonTheAppKnows`, `TestTheOverviewSaysWhyNewWorkIsRefusedWhileTheClientRuns`; `web/src/desktopPanel/PanelApp.test.tsx`, "a refusal for…" |
 | An app or a server of another version still reads what the node says | `TestARefusalIsALineOfItsOwnThatAnOlderAppOnlyLogs`, `TestAReasonOfANewerNodeIsStillARefusal`, `TestTheAppIsToldWhyNewWorkIsRefusedOnALineOfItsOwn`, `TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly` |
 | A failed account check is not reported as a pause | `TestTheServerShowsARefusalAndNeverAsAPause`, `TestAFailedAccountCheckIsNotReportedAsAPause`, `TestANodeRunAsAServiceReportsWhatItRunsToItsPersonOnly`, `TestWindowsNodeRefusesEveryKindOfNewWorkWhileItsSettingsSayPaused` |

@@ -19,8 +19,8 @@ const (
 
 	sudoRulesIntro = `This account can run the commands below as root without a password.
 An agent that works on this computer runs as this account, so it can run them too.
-If you accept them, taskto works here in a restricted mode: every command of an agent asks you first,
-and no conversation can allow everything. If the list changes in any way, work stops until you accept it again.
+If you accept them, taskto works here in a restricted mode: agents ask you before they run a command
+or change anything, except for reading files and simple read-only commands, and no conversation can allow everything. If the list changes in any way, work stops until you accept it again.
 `
 	sudoRulesDocker = `
 This account is also in the docker group. That is root in effect: whoever can use Docker can read and
