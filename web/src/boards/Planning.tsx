@@ -75,14 +75,17 @@ export function Labels({
   card,
   canWrite,
   busy,
+  adding,
+  onAdding,
   onChange,
 }: {
   card: Card
   canWrite: boolean
   busy: boolean
+  adding: boolean
+  onAdding: (adding: boolean) => void
   onChange: (fields: Fields) => Promise<boolean>
 }) {
-  const [adding, setAdding] = useState(false)
   const [label, setLabel] = useState('')
   const t = useT()
   const editable = canWrite && card.column !== 'archived'
@@ -96,7 +99,6 @@ export function Labels({
   }
   return (
     <div className="ui-board-labels">
-      {card.labels.length === 0 && !adding && <span className="ui-board-muted">{t('boards.noLabels')}</span>}
       {card.labels.map((l) => (
         <span key={l} className="ui-board-label">
           <Label name={l} />
@@ -117,7 +119,7 @@ export function Labels({
           size="sm"
           label={t('boards.newLabel')}
           data-focus-default
-          onClick={() => setAdding(true)}
+          onClick={() => onAdding(true)}
         />
       )}
       {editable && adding && (
@@ -128,7 +130,7 @@ export function Labels({
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault()
-              setAdding(false)
+              onAdding(false)
             }
           }}
         >
@@ -144,7 +146,7 @@ export function Labels({
           <Button type="submit" size="sm" disabled={busy || !typed}>
             {t('boards.addLabel')}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+          <Button size="sm" variant="ghost" onClick={() => onAdding(false)}>
             {t('common.cancel')}
           </Button>
         </form>

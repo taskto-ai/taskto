@@ -13,15 +13,18 @@ export function Blocked({
   board,
   canWrite,
   busy,
+  editing,
+  onEditing,
   onSet,
 }: {
   card: Card
   board: Card[]
   canWrite: boolean
   busy: boolean
+  editing: boolean
+  onEditing: (editing: boolean) => void
   onSet: (reason: string | null, by: number[]) => void
 }) {
-  const [editing, setEditing] = useState(false)
   const [reason, setReason] = useState(card.blocked_reason ?? '')
   const [by, setBy] = useState<number[]>(card.blocked_by)
   useDraft(
@@ -38,23 +41,17 @@ export function Blocked({
   if (!editing) {
     return (
       <div className="ui-board-blocked">
-        {card.blocked ? (
-          <span className="ui-board-blocked-text">
-            {blockedText(t, card.blocked_reason, f.list(card.blocked_by.map(title)))}
-          </span>
-        ) : (
-          <span className="ui-board-muted">{t('boards.notBlocked')}</span>
-        )}
+        <span className="ui-board-blocked-text">
+          {blockedText(t, card.blocked_reason, f.list(card.blocked_by.map(title)))}
+        </span>
         {canWrite && card.column !== 'archived' && (
           <span className="ui-board-actions">
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}>
-              {card.blocked ? t('boards.changeBlocked') : t('boards.setBlocked')}
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onEditing(true)}>
+              {t('boards.changeBlocked')}
             </Button>
-            {card.blocked && (
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => onSet(null, [])}>
-                {t('boards.unblock')}
-              </Button>
-            )}
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onSet(null, [])}>
+              {t('boards.unblock')}
+            </Button>
           </span>
         )}
       </div>
@@ -71,7 +68,7 @@ export function Blocked({
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.preventDefault()
-          setEditing(false)
+          onEditing(false)
         }
       }}
     >
@@ -96,7 +93,7 @@ export function Blocked({
         <Button type="submit" size="sm" disabled={busy || missingDetails}>
           {t('boards.save')}
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+        <Button size="sm" variant="ghost" onClick={() => onEditing(false)}>
           {t('common.cancel')}
         </Button>
       </div>

@@ -1044,7 +1044,7 @@ export const SCREENS = [
     phase: 'seeded',
     show: async (s) => {
       await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}:${s.ids.card}`))
-      await s.page.getByRole('button', { name: 'Link a document…' }).click()
+      await s.page.getByRole('button', { name: 'Link a document', exact: true }).click()
     },
     ready: (s) => [s.page.getByRole('group', { name: 'Link a document' }), text(s, /^\d+ documents?$/)],
   },

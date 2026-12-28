@@ -86,7 +86,7 @@ test('a document list asked under the previous login is not shown when another t
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /^Write the post/ }))
   const view = await screen.findByRole('region', { name: 'Write the post' })
-  fireEvent.click(await within(view).findByRole('button', { name: 'Link a document…' }))
+  fireEvent.click(await within(view).findByRole('button', { name: 'Link a document' }))
   const picker = within(view).getByRole('group', { name: 'Link a document' })
   const held = () => calls.find((call) => call.path.startsWith(D))
   await waitFor(() => expect(held()).toBeDefined())
