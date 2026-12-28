@@ -14,6 +14,11 @@ overrides:
   dompurify: ^3.5.0
   # The PDF renderer runs in the browser and uses its built-in Canvas.
   "pdfjs-dist>@napi-rs/canvas": "-"
+  # Excalidraw pins a nanoid with published advisories.
+  "@excalidraw/excalidraw>nanoid": ^3.3.20
+  # The build puts a stub in place of the Mermaid converter (web/pwa/excalidraw.ts), so
+  # it isn't installed, nor are the nanoid, lodash-es and katex that only it brings.
+  "@excalidraw/excalidraw>@excalidraw/mermaid-to-excalidraw": "-"
   # A2UI declares zod 4 but is written for the zod 3 API, which zod 4 still ships
   # as "zod/v3". web/zod-v3 is that API under the name "zod", for A2UI and for the
   # web app, whose schemas A2UI reads, so only zod 4 is installed. Remove it when an
