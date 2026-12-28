@@ -11874,7 +11874,9 @@ A viewer or participant sees what the agent did with taskto's tools only where a
 shared spaces of the conversation's workspace; the owner sees everything. The server decides on
 every read, for the history, the stream's snapshot and its changes, so it holds for a message
 stored at any time. It allows and never guesses: a step shows only when every space it names is a
-shared space of this workspace now, and is withheld whole otherwise.
+shared space of this workspace now, and is withheld whole otherwise. A space's id can be given again
+after it is deleted, so a stored step also has to be no older than the space that has the id now: a
+step from before, or one with no time, is withheld.
 
 - **A call** of a tool that works in a space shows when its arguments name at least one space and
   only shared ones, at any depth, so a copy into a private space or an app definition whose effects
@@ -11884,13 +11886,27 @@ shared space of this workspace now, and is withheld whole otherwise.
   a tool without one. The tools that list or read across the owner's spaces and conversations
   (`list_spaces`, `list_skills`, `read_skill`, `search_conversations`, `list_app_effects` and those
   for existing child conversations) are always withheld. Tools that take no space, such as
-  `app_guide`, stay, with the other rules of this section.
+  `app_guide`, stay, unless they carry a link that is private.
+- **A link** counts as naming its space. An argument or a result, of any tool and at any depth, that
+  holds a link to a document of a space that isn't shared, or to the owner's files, withholds the
+  call or the result that carries it. The links are found as in
+  [what a reply cites](#sharing-a-conversation): relative, with the server's address, and
+  percent-encoded in part or whole.
+- **Which keys are ids** is a rule and not a guess: `space_id` and `destination_space_id` in the tools'
+  arguments and results, `space` in the items of a CLI turn. Any other key, such as the `space` that
+  is a name beside its `space_id` in an app's `effect_targets`, or a field a person named so, isn't
+  an id. Tests fail when a tool takes or returns a new key that names a space.
 - **A result** is withheld with its call. It is also withheld when its call isn't in what is read (an
   earlier page, or before the stream's window), unless the tool takes no space. The result of a call that shows is
   itself checked: when it failed, isn't whole JSON or names a space that isn't shared, the call stays
-  and its result comes with empty `content` and no `details`, so an error's text isn't sent.
-- **A CLI turn** keeps the items of `details.changes` and `details.apps` that name a shared space.
-  When any was left out, `details.private` is `true`, and nothing says how many or which.
+  and its result comes with empty `content`, so an error's text isn't sent. `details` are left out of
+  the result of every tool but a CLI turn.
+- **A CLI turn** has only the `details` a reader's page uses: `help`, and the items of `changes` and
+  `apps` that name a shared space. When any was left out, `private` is `true`, and nothing says how
+  many or which. Every other field is withheld (`tools`, `toolsPartial`, `transcript`, `files`,
+  `usage`, `turn`, `limited`, `continued` and the runtime's `reason`), and so is one that is new:
+  `internal/conversations/testdata/cli_details.json` lists what is written, and tests of the server
+  and of the agent runtime fail for a field that isn't in it.
 
 A withheld call is `{"type": "toolCall", "id": "step-<entry>-<message>-<part>", "name":
 "private_step", "arguments": {}}`, and its result is a `toolResult` of `private_step` with the same
@@ -11898,21 +11914,28 @@ id and no content (the id `step` when its call isn't there), and no `data` on it
 runtime's own id isn't sent, since a provider may put the tool's name in it. In the live document, a
 call that is still being written is `pending_step` until its message is stored, whatever its space;
 the slot of a withheld call has only its new `callId`, the name `private_step` and its `status`; the
-slot of a shown call of a tool that works in a space has no `output` or `details` until its result is
-stored; and `nestedTools` is left out. The web app shows withheld steps in a row as one line, "The
+slot of a shown call has no `output` or `details` until its result is stored and checked, except a CLI
+turn's and a pause's; and `nestedTools` is left out. The web app shows withheld steps in a row as one line, "The
 agent worked on something private".
 
 The changes of a stream are rewritten so that what a reader has after each is what a new snapshot
 would give. Where one can't be (the window's start moves between a call and its result, or a stored
 entry is edited in place), the stream sends a fresh `value` event instead, which replaces the document.
 It costs one more read of the window, at most 100 entries, for that reader; the server keeps only the
-ids and decisions of the window's calls for each reader, not a second document. Whether a space is
-shared is asked once per snapshot of a stream. If it can't be asked, the stream ends with
-`interrupted` and the history answers an error.
+ids and decisions of the window's calls for each reader, not a second document.
+
+A decision is as current as what is sent. Before each batch of changes the stream reads the spaces its
+window named again, with their generations, and sends a fresh `value` when one was deleted, was made
+again under the same id or became known. That is one small read by primary key per reader and batch,
+beside the one that checks the reader's access, whatever the number of spaces; a conversation that
+names no space costs none. Nothing is sent to an idle stream when a space changes: what the reader
+already has stays on their page until the next change or reload. If the spaces can't be read, the
+stream ends with `interrupted` and the history answers an error.
 
 **What this doesn't cover.** Someone who reads the raw stream can count the withheld steps and see
 when they ran. The agent's own words aren't filtered: a reply's text and thinking reach every reader,
-and may quote or describe what the agent read in the owner's private space. And a step in a shared
+and may quote or describe what the agent read in the owner's private space, and so may the text of a
+step in a shared space that has no link. And a step in a shared
 space shows to a reader who isn't a member of that space.
 
 #### Public conversation snapshots

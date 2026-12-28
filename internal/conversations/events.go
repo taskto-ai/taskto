@@ -177,7 +177,7 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 			_ = out.event(interrupted)
 			return
 		}
-		filter = readerFilter(hold, s.sharedSpaceIn(ctx, c.WorkspaceID))
+		filter = readerFilter(hold, s.sharedSpacesIn(ctx, c.WorkspaceID))
 	}
 	for {
 		select {

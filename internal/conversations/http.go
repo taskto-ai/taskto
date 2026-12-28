@@ -1180,7 +1180,7 @@ func (s *Service) handleEntries(w http.ResponseWriter, r *http.Request) {
 	if c.Role == RoleOwner {
 		page, err = redactForOwner(page)
 	} else {
-		page, err = redactForReader(page, hold, s.sharedSpaceIn(r.Context(), c.WorkspaceID))
+		page, err = redactForReader(page, hold, s.sharedSpacesIn(r.Context(), c.WorkspaceID))
 	}
 	if err != nil {
 		serverError(w, r, err)

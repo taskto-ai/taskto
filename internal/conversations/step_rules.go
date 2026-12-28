@@ -6,12 +6,41 @@ const (
 	stepWithheld stepRule = iota
 	stepInSharedSpaces
 	stepOpen
+	stepReply
 )
 
+type detailRule int
+
+const (
+	detailWithheld detailRule = iota
+	detailOfSpaces
+	detailOfReply
+)
+
+var (
+	toolSpaceKeys = []string{"space_id", "destination_space_id"}
+	cliSpaceKeys  = []string{"space"}
+)
+
+var cliDetailFields = map[string]detailRule{
+	"apps":         detailOfSpaces,
+	"changes":      detailOfSpaces,
+	"help":         detailOfReply,
+	"continued":    detailWithheld,
+	"files":        detailWithheld,
+	"limited":      detailWithheld,
+	"reason":       detailWithheld,
+	"tools":        detailWithheld,
+	"toolsPartial": detailWithheld,
+	"transcript":   detailWithheld,
+	"turn":         detailWithheld,
+	"usage":        detailWithheld,
+}
+
 var stepRules = map[string]stepRule{
-	cliTool:      stepOpen,
-	"pause_safe": stepOpen,
-	"pause_once": stepOpen,
+	cliTool:      stepReply,
+	"pause_safe": stepReply,
+	"pause_once": stepReply,
 
 	"list_spaces":               stepWithheld,
 	"list_skills":               stepWithheld,

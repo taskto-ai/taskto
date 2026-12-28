@@ -6,8 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"math"
+	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -18,14 +22,45 @@ const (
 
 var errFreshSnapshot = errors.New("conversations: a reader needs a fresh snapshot")
 
-type sharedSpace func(id int64) (bool, error)
+type sharedSpace struct {
+	generation int64
+	created    int64
+}
 
-func (s *Service) sharedSpaceIn(ctx context.Context, workspace int64) sharedSpace {
-	return func(id int64) (bool, error) {
-		var shared bool
-		err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id = ? AND workspace_id = ? AND kind = 'shared')`, id, workspace).Scan(&shared)
-		return shared, err
-	}
+type sharedSpaces struct {
+	workspace int64
+	among     func(ids []int64) (map[int64]sharedSpace, error)
+}
+
+func (s *Service) sharedSpacesIn(ctx context.Context, workspace int64) sharedSpaces {
+	return sharedSpaces{workspace: workspace, among: func(ids []int64) (map[int64]sharedSpace, error) {
+		asked, err := json.Marshal(ids)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT id, generation, created_at FROM spaces
+			WHERE id IN (SELECT value FROM json_each(?)) AND workspace_id = ? AND kind = 'shared'`, string(asked), workspace)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = rows.Close() }()
+		found := map[int64]sharedSpace{}
+		for rows.Next() {
+			var id int64
+			var space sharedSpace
+			var created string
+			if err := rows.Scan(&id, &space.generation, &created); err != nil {
+				return nil, err
+			}
+			at, err := time.Parse(time.RFC3339Nano, created)
+			if err != nil {
+				return nil, err
+			}
+			space.created = at.UnixMilli()
+			found[id] = space
+		}
+		return found, rows.Err()
+	}}
 }
 
 type stepCall struct {
@@ -39,8 +74,9 @@ type entrySteps struct {
 }
 
 type stepFilter struct {
-	shared  sharedSpace
-	known   map[int64]bool
+	shared  sharedSpaces
+	known   map[int64]sharedSpace
+	at      int64
 	first   int
 	entries []*entrySteps
 	parts   []bool
@@ -59,6 +95,9 @@ func (f *stepFilter) redact(doc any) (bool, error) {
 	case root["type"] == "value":
 		f.snapshot(root["value"])
 	case root["type"] == "ops":
+		if err := f.stillCurrent(); err != nil {
+			return false, err
+		}
 		if ops, ok := root["ops"].([]any); ok {
 			root["ops"] = f.patch(ops)
 		}
@@ -71,23 +110,40 @@ func (f *stepFilter) redact(doc any) (bool, error) {
 }
 
 func (f *stepFilter) isShared(id int64) bool {
-	if shared, ok := f.known[id]; ok {
-		return shared
+	space, ok := f.known[id]
+	if !ok {
+		if f.shared.among == nil || f.err != nil {
+			return false
+		}
+		found, err := f.shared.among([]int64{id})
+		if err != nil {
+			f.err = err
+			return false
+		}
+		space = found[id]
+		f.known[id] = space
 	}
-	if f.shared == nil || f.err != nil {
-		return false
+	return space.generation > 0 && f.at >= space.created
+}
+
+func (f *stepFilter) stillCurrent() error {
+	if len(f.known) == 0 || f.shared.among == nil {
+		return nil
 	}
-	shared, err := f.shared(id)
+	now, err := f.shared.among(slices.Collect(maps.Keys(f.known)))
 	if err != nil {
-		f.err = err
-		return false
+		return err
 	}
-	f.known[id] = shared
-	return shared
+	for id, space := range f.known {
+		if now[id] != space {
+			return errFreshSnapshot
+		}
+	}
+	return nil
 }
 
 func (f *stepFilter) snapshot(root any) {
-	f.known = map[int64]bool{}
+	f.known = map[int64]sharedSpace{}
 	f.first, f.entries, f.parts, f.slots = 0, nil, nil, nil
 	doc, _ := root.(map[string]any)
 	f.addEntries(doc["entries"])
@@ -108,6 +164,12 @@ func (f *stepFilter) addEntry(v any) {
 	model, _ := entry["model"].([]any)
 	for i, item := range model {
 		message, _ := item.(map[string]any)
+		f.at = -1
+		if said, ok := message["timestamp"].(json.Number); ok {
+			if at, err := said.Int64(); err == nil {
+				f.at = at
+			}
+		}
 		content, _ := message["content"].([]any)
 		for j, item := range content {
 			part, _ := item.(map[string]any)
@@ -134,14 +196,12 @@ func (f *stepFilter) callPlaceholder(id, name string) map[string]any {
 
 func (f *stepFilter) showsCall(part map[string]any) bool {
 	name, _ := part["name"].(string)
-	switch stepRules[name] {
-	case stepOpen:
-		return true
-	case stepInSharedSpaces:
-		named, ok := f.onlyShared(part["arguments"])
-		return ok && named > 0 && part["argumentsError"] == nil
+	rule := stepRules[name]
+	if rule == stepWithheld || rule == stepReply {
+		return rule == stepReply
 	}
-	return false
+	named, ok := f.onlyShared(part["arguments"], toolSpaceKeys)
+	return ok && part["argumentsError"] == nil && (rule == stepOpen || named > 0)
 }
 
 func (f *stepFilter) callOf(id string) (stepCall, int, bool) {
@@ -168,7 +228,7 @@ func (f *stepFilter) answer(steps *entrySteps, entry, message map[string]any) {
 		steps.answers = append(steps.answers, at)
 	}
 	switch {
-	case found && !call.shown, !found && rule != stepOpen:
+	case found && !call.shown, !found && rule != stepOpen && rule != stepReply:
 		if !found {
 			call.step = unnamedStep
 		}
@@ -181,19 +241,31 @@ func (f *stepFilter) answer(steps *entrySteps, entry, message map[string]any) {
 			message["timestamp"] = timestamp
 		}
 		delete(entry, "data")
-	case rule != stepOpen && !f.showsAnswer(message):
+		return
+	case rule != stepReply && !f.showsAnswer(message, rule):
 		f.changed = true
 		message["content"] = []any{}
-		delete(message, "details")
 		delete(entry, "data")
-	case name == cliTool:
-		f.cliDetails(message["details"])
 	}
+	f.details(name, message)
 }
 
-func (f *stepFilter) showsAnswer(message map[string]any) bool {
+func (f *stepFilter) details(tool string, holder map[string]any) {
+	details, has := holder["details"]
+	if !has {
+		return
+	}
+	f.changed = true
+	if tool != cliTool {
+		delete(holder, "details")
+		return
+	}
+	holder["details"] = f.cliDetails(details)
+}
+
+func (f *stepFilter) showsAnswer(message map[string]any, rule stepRule) bool {
 	content, ok := message["content"].([]any)
-	if !ok || message["isError"] == true {
+	if !ok || rule != stepOpen && message["isError"] == true {
 		return false
 	}
 	for _, item := range content {
@@ -202,6 +274,12 @@ func (f *stepFilter) showsAnswer(message map[string]any) bool {
 			continue
 		}
 		text, _ := part["text"].(string)
+		if rule == stepOpen {
+			if !f.linksOnlyShared(text) {
+				return false
+			}
+			continue
+		}
 		dec := json.NewDecoder(strings.NewReader(text))
 		dec.UseNumber()
 		var said any
@@ -211,35 +289,63 @@ func (f *stepFilter) showsAnswer(message map[string]any) bool {
 		if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 			return false
 		}
-		if _, ok := f.onlyShared(said); !ok {
+		if _, ok := f.onlyShared(said, toolSpaceKeys); !ok {
 			return false
 		}
 	}
 	return true
 }
 
-func namesSpace(key string) bool {
-	key = strings.ToLower(strings.ToUpper(key))
-	return strings.Contains(key, "space") && !strings.Contains(key, "workspace") && key != "space_name" && key != "space_kind"
+func (f *stepFilter) linksOnlyShared(text string) bool {
+	texts := []string{text}
+	if strings.Contains(text, "%") {
+		tokens := linkBreak.Split(text, -1)
+		for i, token := range tokens {
+			if decoded, err := url.PathUnescape(token); err == nil {
+				tokens[i] = decoded
+			}
+		}
+		texts = append(texts, strings.Join(tokens, " "))
+	}
+	for _, text := range texts {
+		if flat := urlSpaces.Replace(text); !strings.Contains(flat, "knowledge") && !strings.Contains(flat, "files") {
+			continue
+		}
+		spaces, files := citedPlaces(f.shared.workspace, text)
+		if files || slices.ContainsFunc(spaces, func(id int64) bool { return !f.isShared(id) }) {
+			return false
+		}
+	}
+	return true
 }
 
-func (f *stepFilter) onlyShared(v any) (named int, ok bool) {
+func (f *stepFilter) onlyShared(v any, spaceKeys []string) (named int, ok bool) {
 	switch v := v.(type) {
+	case string:
+		return 0, f.linksOnlyShared(v)
 	case map[string]any:
 		for key, child := range v {
-			count := f.onlyShared
-			if namesSpace(key) {
-				count = f.spacesIn
+			if slices.Contains(spaceKeys, strings.ToLower(strings.ToUpper(key))) {
+				if child == nil {
+					continue
+				}
+				id, isNumber := child.(json.Number)
+				space, err := id.Int64()
+				if !isNumber || err != nil || !f.isShared(space) {
+					return 0, false
+				}
+				named++
+				continue
 			}
-			n, ok := count(child)
-			if !ok {
+			n, ok := f.onlyShared(child, spaceKeys)
+			if !ok || !f.linksOnlyShared(key) {
 				return 0, false
 			}
 			named += n
 		}
 	case []any:
 		for _, child := range v {
-			n, ok := f.onlyShared(child)
+			n, ok := f.onlyShared(child, spaceKeys)
 			if !ok {
 				return 0, false
 			}
@@ -249,57 +355,37 @@ func (f *stepFilter) onlyShared(v any) (named int, ok bool) {
 	return named, true
 }
 
-func (f *stepFilter) spacesIn(v any) (int, bool) {
-	switch v := v.(type) {
-	case nil, bool:
-		return 0, true
-	case json.Number:
-		id, err := v.Int64()
-		return 1, err == nil && f.isShared(id)
-	case []any:
-		named := 0
-		for _, child := range v {
-			n, ok := f.spacesIn(child)
-			if !ok {
-				return 0, false
-			}
-			named += n
-		}
-		return named, true
-	case map[string]any:
-		return f.onlyShared(v)
-	}
-	return 0, false
-}
-
-func (f *stepFilter) cliDetails(v any) {
+func (f *stepFilter) cliDetails(v any) map[string]any {
 	details, _ := v.(map[string]any)
-	for _, key := range []string{"changes", "apps"} {
-		value, has := details[key]
-		if !has {
-			continue
-		}
-		list, _ := value.([]any)
-		kept := make([]any, 0, len(list))
-		for _, item := range list {
-			if named, ok := f.onlyShared(item); ok && named > 0 {
-				kept = append(kept, item)
+	shown := map[string]any{}
+	for key, value := range details {
+		switch cliDetailFields[key] {
+		case detailOfSpaces:
+			list, _ := value.([]any)
+			var kept []any
+			for _, item := range list {
+				if named, ok := f.onlyShared(item, cliSpaceKeys); ok && named > 0 {
+					kept = append(kept, item)
+				}
+			}
+			if len(kept) > 0 {
+				shown[key] = kept
+			}
+			if len(kept) < len(list) {
+				shown["private"] = true
+			}
+		case detailOfReply:
+			if _, ok := f.onlyShared(value, cliSpaceKeys); ok {
+				shown[key] = value
 			}
 		}
-		if len(kept) == len(list) && list != nil {
-			continue
-		}
-		f.changed = true
-		details["private"] = true
-		details[key] = kept
-		if len(kept) == 0 {
-			delete(details, key)
-		}
 	}
+	return shown
 }
 
 func (f *stepFilter) docs(v any) {
 	docs, _ := v.(map[string]any)
+	f.at = math.MaxInt64
 	f.live(docs[liveDocKey])
 }
 
@@ -344,7 +430,7 @@ func (f *stepFilter) each(list []any, from int, redact func(int, any) (any, bool
 func (f *stepFilter) part(i int, v any) (any, bool) {
 	part, _ := v.(map[string]any)
 	name, _ := part["name"].(string)
-	if part["type"] != "toolCall" || stepRules[name] == stepOpen {
+	if part["type"] != "toolCall" || stepRules[name] == stepReply {
 		return v, false
 	}
 	return f.callPlaceholder(fmt.Sprintf("live-%d", i), pendingStep), true
@@ -356,8 +442,11 @@ func (f *stepFilter) slot(_ int, v any) (any, bool) {
 	name, _ := slot["name"].(string)
 	call, _, found := f.callOf(id)
 	shown := found && call.shown
-	if stepRules[name] == stepOpen && (shown || !found) {
-		f.cliDetails(slot["details"])
+	if stepRules[name] == stepReply && (shown || !found) {
+		if details, has := slot["details"]; has {
+			f.changed = true
+			slot["details"] = f.cliDetails(details)
+		}
 		return v, false
 	}
 	f.changed = true
@@ -456,6 +545,7 @@ func spliceOf(op []any) (at, count int, items []any, ok bool) {
 }
 
 func (f *stepFilter) docsOp(op, path []any) bool {
+	f.at = math.MaxInt64
 	if len(path) > 1 && path[1] != liveDocKey {
 		return true
 	}
@@ -533,7 +623,7 @@ func (f *stepFilter) listOp(op, rest []any, hidden *[]bool, redact func(int, any
 func (f *stepFilter) insidePart(op, rest []any, hidden bool) bool {
 	if rest[0] == "type" || rest[0] == "name" {
 		name, _ := op[len(op)-1].(string)
-		if !hidden || rest[0] == "type" || op[0] != "s" || stepRules[name] == stepOpen {
+		if !hidden || rest[0] == "type" || op[0] != "s" || stepRules[name] == stepReply {
 			f.refresh()
 		}
 		return false
@@ -550,9 +640,15 @@ func (f *stepFilter) insideSlot(op, rest []any, hidden bool) bool {
 		return len(rest) == 1 && rest[0] == "status"
 	case rest[0] != "details":
 		return true
-	case len(rest) == 1 && op[0] == "s" && len(op) == 3:
-		f.cliDetails(op[2])
-	case len(rest) > 1 && (rest[1] == "changes" || rest[1] == "apps"):
+	case len(rest) > 1:
+		if field, _ := rest[1].(string); cliDetailFields[field] == detailWithheld {
+			return false
+		}
+		f.refresh()
+	case op[0] == "s" && len(op) == 3:
+		f.changed = true
+		op[2] = f.cliDetails(op[2])
+	case op[0] != "d":
 		f.refresh()
 	}
 	return true

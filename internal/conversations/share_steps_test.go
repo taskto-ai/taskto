@@ -14,9 +14,20 @@ import (
 	"time"
 )
 
-const teamSpace = 3
+const (
+	teamSpace = 3
+	later     = 4102444800000
+)
 
-func onlyTeamSpace(id int64) (bool, error) { return id == teamSpace, nil }
+func onlyTeamSpace() sharedSpaces {
+	return sharedSpaces{workspace: 1, among: func(ids []int64) (map[int64]sharedSpace, error) {
+		found := map[int64]sharedSpace{}
+		if slices.Contains(ids, teamSpace) {
+			found[teamSpace] = sharedSpace{generation: 1}
+		}
+		return found, nil
+	}}
+}
 
 func (e *env) addTeamSpace(ws int64) {
 	e.t.Helper()
@@ -69,12 +80,12 @@ func stepCallPart(id, name string, args map[string]any) map[string]any {
 }
 
 func asks(entry int, content ...any) map[string]any {
-	return map[string]any{"id": entry, "kind": "pi.assistant", "model": []any{map[string]any{"role": "assistant", "content": content}}}
+	return map[string]any{"id": entry, "kind": "pi.assistant", "model": []any{map[string]any{"role": "assistant", "timestamp": later, "content": content}}}
 }
 
 func answers(entry int, id, name, text string) map[string]any {
 	return map[string]any{"id": entry, "kind": "pi.tool-result", "data": map[string]any{"diagnostics": []any{}}, "model": []any{
-		map[string]any{"role": "toolResult", "toolCallId": id, "toolName": name, "isError": false, "timestamp": 5,
+		map[string]any{"role": "toolResult", "toolCallId": id, "toolName": name, "isError": false, "timestamp": later,
 			"content": []any{textPart(text)}, "details": map[string]any{"said": text}},
 	}}
 }
@@ -178,7 +189,7 @@ func TestAWithheldStepsIdCarriesNothingAndStillJoinsItsResult(t *testing.T) {
 	if got := message(0)["content"].([]any)[1]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("the call = %v, want %v", got, want)
 	}
-	result := map[string]any{"role": "toolResult", "toolCallId": "step-7-0-1", "toolName": "private_step", "content": []any{}, "isError": false, "timestamp": 5.0}
+	result := map[string]any{"role": "toolResult", "toolCallId": "step-7-0-1", "toolName": "private_step", "content": []any{}, "isError": false, "timestamp": float64(later)}
 	if got := message(1); !reflect.DeepEqual(got, result) {
 		t.Fatalf("the result = %v, want %v", got, result)
 	}
@@ -220,7 +231,7 @@ func TestACLITurnTellsAReaderOnlyWhatItDidInSharedSpaces(t *testing.T) {
 func TestASpaceThatCannotBeLookedUpGivesAReaderNothing(t *testing.T) {
 	down := errors.New("the database is away")
 	event := line(map[string]any{"type": "value", "value": map[string]any{"entries": []any{asks(1, stepCallPart("c1", "read_doc", inSpace(teamSpace, hush)))}}})
-	got, err := redactForReader([]byte(event), 0, func(int64) (bool, error) { return true, down })
+	got, err := redactForReader([]byte(event), 0, sharedSpaces{among: func([]int64) (map[int64]sharedSpace, error) { return nil, down }})
 	if !errors.Is(err, down) || got != nil {
 		t.Fatalf("got %s, %v; want nothing and the error", got, err)
 	}
@@ -292,14 +303,15 @@ func stepStream() []streamStep {
 		{name: "the message is replaced", ops: []any{[]any{"s", liveAt("generation", "message"), map[string]any{"role": "assistant", "content": []any{private}}}}},
 		{name: "the calls are stored and start", ops: []any{
 			[]any{"d", liveAt("generation")},
-			[]any{"s", liveAt("tools"), []any{stepSlot("write_doc_"+hush, "write_doc", ""), stepSlot("t1", "read_doc", ""), stepSlot("g1", "app_guide", "")}},
-			[]any{"p", []any{"entries"}, 2, 0, []any{asks(3, textPart("both"), private, team, stepCallPart("g1", "app_guide", map[string]any{}))}},
+			[]any{"s", liveAt("tools"), []any{stepSlot("write_doc_"+hush, "write_doc", ""), stepSlot("t1", "read_doc", ""), stepSlot("g1", "app_guide", ""), stepSlot("w1", "pause_safe", "")}},
+			[]any{"p", []any{"entries"}, 2, 0, []any{asks(3, textPart("both"), private, team, stepCallPart("g1", "app_guide", map[string]any{}), stepCallPart("w1", "pause_safe", map[string]any{}))}},
 		}, shows: teamText},
 		{name: "a private slot speaks", ops: []any{[]any{"s", liveAt("tools", 0, "output"), hush}}},
 		{name: "a private slot says more", ops: []any{[]any{"a", liveAt("tools", 0, "output"), hush}}},
 		{name: "a private slot has details", ops: []any{[]any{"s", liveAt("tools", 0, "details"), map[string]any{"path": hush}}}},
 		{name: "a shared slot speaks before it is checked", ops: []any{[]any{"s", liveAt("tools", 1, "output"), hush}}},
-		{name: "an open slot speaks", ops: []any{[]any{"s", liveAt("tools", 2, "output"), "guide text"}}, shows: "guide text"},
+		{name: "an open slot speaks before it is checked", ops: []any{[]any{"s", liveAt("tools", 2, "output"), hush}}},
+		{name: "a pause speaks", ops: []any{[]any{"s", liveAt("tools", 3, "output"), "waited"}}, shows: "waited"},
 		{name: "a private slot ends", ops: []any{[]any{"s", liveAt("tools", 0, "status"), "done"}}, shows: `"done"`},
 		{name: "nested tools", ops: []any{[]any{"s", liveAt("nestedTools"), []any{map[string]any{"arguments": hush}}}}},
 		{name: "the slots shift", ops: []any{[]any{"p", liveAt("tools"), 0, 1, []any{}}}},

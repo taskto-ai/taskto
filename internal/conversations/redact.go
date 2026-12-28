@@ -24,14 +24,14 @@ type viewerFilter struct {
 var failureMarks = [][]byte{[]byte(providerTextKey), []byte(failureReasonKey), []byte("runFailure"), []byte("compactionFailure"), []byte(`"retry"`)}
 
 func redactForViewer(raw []byte) ([]byte, error) {
-	return redactForReader(raw, 0, nil)
+	return redactForReader(raw, 0, sharedSpaces{})
 }
 
-func redactForReader(raw []byte, hold int64, shared sharedSpace) ([]byte, error) {
+func redactForReader(raw []byte, hold int64, shared sharedSpaces) ([]byte, error) {
 	return readerFilter(hold, shared).redact(raw)
 }
 
-func readerFilter(hold int64, shared sharedSpace) *viewerFilter {
+func readerFilter(hold int64, shared sharedSpaces) *viewerFilter {
 	return &viewerFilter{hold: hold, steps: stepFilter{shared: shared}}
 }
 

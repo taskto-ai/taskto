@@ -251,7 +251,7 @@ func TestOnlyTheOwnerReceivesTheFileSummaryOfATurn(t *testing.T) {
 
 func readersCopy(t *testing.T, view any) any {
 	t.Helper()
-	raw, err := redactForReader([]byte(line(map[string]any{"type": "value", "value": view})), 0, onlyTeamSpace)
+	raw, err := redactForReader([]byte(line(map[string]any{"type": "value", "value": view})), 0, onlyTeamSpace())
 	if err != nil {
 		t.Fatal(err)
 	}
