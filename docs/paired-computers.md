@@ -2724,28 +2724,59 @@ closes its connection, and with it the contexts of its requests; the node does n
 handler that ignores its context, so one cannot hold a later tunnel or the end of the link. The
 node ends when the link does, or when a frame breaks a rule.
 
-Data towards either end is queued, 256 KiB at most per tunnel, and delivered by a goroutine of
-its own, so a stalled destination never stops the reader that has to see a `close`: a queue that
-overflows, or a delivery that does not finish, ends that tunnel only and not the link. The gate
+Data towards either end is queued, 2 MiB at most per tunnel (`linkInboxLimit`; 256 KiB in older
+versions), a piece counting until it is delivered
+(`TestAnUndeliveredPieceStillCountsAgainstTheQueue`), and delivered by a goroutine of its own, so a
+stalled destination never stops the reader that has to see a `close`: a queue that overflows, or a delivery that does not finish, ends that tunnel only and not the link. The gate
 bounds a write to the tunnel by the idle limit: a delivery's window starts when the delivery
 starts, the refresh that follows the tunnel's traffic never moves the deadline of a write in
 progress (the refresh's check and a delivery's start are one step, so they never disagree about
 which of them owns it), and once the tunnel begins to close, whoever closes it, no delivery or
 refresh sets a deadline again, so a close is never held behind a write that began after it.
 
-**The server keeps the gate's queue from overflowing.** A computer can answer faster than its uplink
-carries, so the server lets it have at most 192 KiB of reply bytes on the way at once, for the whole
-tunnel (`tunnelWindow` in `internal/nodes/tunnel_window.go`, three quarters of `linkInboxLimit`). The
-last quarter is for what HTTP/2 doesn't count: frame headers, the headers of 64 replies and the
-updates of an upload (`TestTheTunnelWindowLeavesRoomInTheQueue`,
-`TestRepliesFasterThanTheUplinkKeepTheTunnel`). Nothing changes on the computer, so an older one is
-protected too. The room is given back when the bytes **arrive** at the server, not when a reader takes
-them, which is what Go's own connection window does: there, a few replies that nobody reads, such as a
-stalled download through the home connection, would hold the whole window and stop every turn on that
-computer (`TestRepliesNobodyReadsLeaveTheTunnelToTheOthers`). `windowConn` does it under Go's client:
-it leaves out the client's window updates for the connection and writes its own. How much one unread
-reply may hold in the server's memory is still the client's limit per stream, 4 MiB. The price is
-speed on a long and fast link: at most 192 KiB per round trip, about 1.9 MiB/s at 100 ms.
+**The server keeps the queues from overflowing.** A computer can answer faster than its uplink
+carries, and a server can send faster than the computer takes, so the server limits what is on the way
+in each direction, for the whole tunnel (`windowConn` in `internal/nodes/tunnel_window.go`). The limit
+is three quarters of the computer's queue:
+
+| The computer | Its queue | On the way in each direction |
+|---|---|---|
+| says nothing, as older versions do | taken as 256 KiB | 192 KiB |
+| says its size, as this version does | 2 MiB | 1.5 MiB of replies; 1 MiB of uploads, the node's own window |
+
+The gate says the size in the header `X-Taskto-Tunnel-Queue` of `GET /node/tunnel`, in bytes. It is a
+header because both ends decode the JSON of `POST /node/connect` strictly and would refuse a new field:
+an older server ignores the header. The number is untrusted. One that is missing, given twice, not a
+plain decimal number or under 256 KiB counts as nothing said, and one over 2 MiB counts as 2 MiB, the
+server's own limit (`serverQueueLimit`, `TestAComputersWordNeverTakesTheWindowPastTheServersLimit`,
+`TestTheServerOffersANodeTheTunnelWindow`, `TestTheRealGateSaysItsQueueAndGetsTheLargerWindow`). A
+computer that says more than it has can only end its own tunnel.
+
+The last quarter of a queue is for what HTTP/2 doesn't count: frame headers, the headers of 64 requests
+and the window updates of the other direction (`TestTheWindowsLeaveRoomInTheQueues`,
+`TestRepliesFasterThanTheUplinkKeepTheTunnel`, `TestUploadsFasterThanTheComputerKeepTheTunnel`).
+
+- **Replies.** The room is given back when the bytes **arrive** at the server, not when a reader takes
+  them, which is what Go's own connection window does: there, a few replies that nobody reads, such as
+  a stalled download through the home connection, would hold the whole window and stop every turn on
+  that computer (`TestRepliesNobodyReadsLeaveTheTunnelToTheOthers`). `windowConn` leaves out the
+  client's window updates for the connection and writes its own.
+- **Uploads.** The node gives room back when a handler takes the bytes. An older node offers 1 MiB, four
+  times its queue, so `windowConn` passes on only as much of the node's updates as keeps the room within
+  the limit. It relies on the node's first update coming before any upload, which holds because the
+  server sends nothing but its health request until the node has answered.
+
+What one tunnel may hold in memory, in bytes carried:
+
+- **On the computer:** at most 2 MiB in the gate's queue and 2 MiB in the node's, plus the piece of at
+  most 32 KiB each reader has in hand, and at most 1 MiB of uploads that no handler has taken yet.
+- **On the server:** no queue of its own. The window bounds what is on the way, 1.5 MiB at most in each
+  direction. A reply that nobody reads may hold 4 MiB, the client's limit per stream, whatever the
+  window is.
+
+At most one window crosses per round trip, so at 100 ms an older computer answers with about 1.9 MiB/s
+and a newer one with about 15 MiB/s (`TestANewComputerAnswersFasterOverADistantLink`). Uploads to an
+older computer have the same 1.9 MiB/s there until it is updated.
 
 The node's tunnel state is `NodeLink` (`State() (up bool, seq uint64)`, `Changed()`, `Done()`):
 up exactly while a tunnel is open on the link, `seq` growing by one at each transition (a late

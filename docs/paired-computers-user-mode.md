@@ -137,7 +137,7 @@ the person's. The protected entry keeps all of them. User mode doesn't call them
 
 `net.Pipe` is synchronous, supports deadlines, and is what the link's tests already use
 (`link_harness_test.go`). The link's limits (a 32 KiB frame, 20 seconds per frame, the 90-second
-write limit, and the 256 KiB queue per tunnel) hold as they are. A test runs the in-process pair
+write limit, and the 2 MiB queue per tunnel) hold as they are. A test runs the in-process pair
 against the server's real routes ([Slices](#slices), 1).
 
 **The user-mode credential adapter.** The gate's own readers can't be reused by passing the

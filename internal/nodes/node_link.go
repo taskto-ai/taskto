@@ -18,6 +18,7 @@ import (
 const (
 	nodeMaxHeaderBytes = 8 << 10
 	nodeMaxStreams     = 64
+	nodeUploadWindow   = linkInboxLimit / 2
 )
 
 var (
@@ -115,7 +116,7 @@ func newNodeLinkServer(handler http.Handler, onClosed func()) *http.Server {
 		Handler:                      handler,
 		DisableGeneralOptionsHandler: true,
 		MaxHeaderBytes:               nodeMaxHeaderBytes,
-		HTTP2:                        &http.HTTP2Config{MaxConcurrentStreams: nodeMaxStreams},
+		HTTP2:                        &http.HTTP2Config{MaxConcurrentStreams: nodeMaxStreams, MaxReceiveBufferPerConnection: nodeUploadWindow},
 		ConnState: func(_ net.Conn, state http.ConnState) {
 			if state == http.StateClosed {
 				onClosed()
