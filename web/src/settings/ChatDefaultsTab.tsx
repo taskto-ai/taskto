@@ -142,7 +142,13 @@ function Choices({ workspace, saved }: { workspace: number; saved: ChatPreferenc
                 onChange={(e) => void savePermission(e.target.value as CliPermission)}
               >
                 <option value="ask">{t('settings.chatDefaults.permissions.ask')}</option>
-                <option value="allow_all">{t('settings.chatDefaults.permissions.allowAll')}</option>
+                <option value="allow_all">
+                  {t(
+                    saved.cli_permissions === 'allow_all' && saved.effective.cli_permissions === 'ask'
+                      ? 'settings.chatDefaults.permissions.allowAllNotInForce'
+                      : 'settings.chatDefaults.permissions.allowAll',
+                  )}
+                </option>
               </Select>
             )}
           </Choice>

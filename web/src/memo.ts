@@ -12,6 +12,12 @@ export function useMemoBy<T>(make: () => T, deps: DependencyList): T {
   return next.value
 }
 
+export function useKept(shown: boolean, key: string): boolean {
+  const [kept, setKept] = useState<string>()
+  if (shown && kept !== key) setKept(key)
+  return shown || kept === key
+}
+
 export function useChanged(value: unknown): boolean {
   const [seen, setSeen] = useState(value)
   if (Object.is(seen, value)) return false

@@ -117,6 +117,7 @@ test('allowing everything is saved only after its question is answered yes, and 
   await pick('Permissions', 'allow_all')
   fireEvent.click(await screen.findByRole('button', { name: 'Allow everything in new chats' }))
   await screen.findByText(/run commands, edit files and fetch pages in your new chats without asking/)
+  expect((await field('Permissions')).selectedOptions[0].textContent).toBe('Act without asking')
   await pick('Permissions', 'ask')
   await waitFor(() => expect(saves(calls)).toEqual([{ cli_permissions: 'allow_all' }, { cli_permissions: 'ask' }]))
   expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -129,6 +130,7 @@ test.each([
   setup(chatPreferences({ cli_permissions: 'allow_all', effective: { cli_permissions: 'ask', notes: [note] } }))
   expect(await screen.findByText(text)).toBeTruthy()
   expect(screen.queryByText(/in your new chats without asking/)).toBeNull()
+  expect((await field('Permissions')).selectedOptions[0].textContent).toBe('Asks (act without asking not in force)')
 })
 
 test('a refused save says why and keeps what was saved', async () => {

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { ChatPreferences, CliPermission } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import type { ChatPreferences, CliPermission, Conversation } from '../api'
 import { type ChatPreferencesChange, keepForNewChats, useChatPreferences } from '../chatPreferences'
 import { useT } from '../i18n'
 import { Link, routePath } from '../router'
@@ -41,12 +41,26 @@ export function DefaultAgent({ workspace, agent }: { workspace: number; agent: {
   const t = useT()
   const { data } = useChatPreferences(workspace)
   const [busy, setBusy] = useState(false)
+  const saving = useRef(false)
+  const said = useRef<HTMLParagraphElement>(null)
+  const used = data?.agent_id === agent.id
+  useEffect(() => {
+    if (!used || !saving.current) return
+    const focused = document.activeElement
+    if (!focused || focused === document.body) said.current?.focus()
+  }, [used])
   if (!data) return null
-  if (data.agent_id === agent.id)
-    return <p className="ui-chat-default-agent">{t('conversations.defaults.used', { name: agent.title })}</p>
+  if (used)
+    return (
+      <p ref={said} tabIndex={-1} className="ui-chat-default-agent">
+        {t('conversations.defaults.used', { name: agent.title })}
+      </p>
+    )
   const save = async () => {
+    saving.current = true
     setBusy(true)
     await keepForNewChats(workspace, { agent_id: agent.id }, t('conversations.defaults.saved', { name: agent.title }))
+    saving.current = false
     setBusy(false)
   }
   return (
@@ -110,6 +124,11 @@ export function DefaultPermissionItems({
 export const AGENT_NOTES = ['agent_unavailable']
 export const MODEL_NOTES = ['model_unavailable', 'model_denied', 'model_unreadable']
 export const PERMISSION_NOTES = ['permission_denied', 'permission_unreadable']
+
+export const notesOf = (chat?: Conversation) =>
+  chat?.cli_permissions === 'allow_all'
+    ? chat.start_notes?.filter((note) => !PERMISSION_NOTES.includes(note))
+    : chat?.start_notes
 
 export function DefaultNotes({
   notes = [],

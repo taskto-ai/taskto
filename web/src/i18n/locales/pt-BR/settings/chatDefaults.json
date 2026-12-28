@@ -26,6 +26,7 @@
         "about": "Se os agentes de programação perguntam a você antes de executar um comando ou mudar um arquivo em uma conversa iniciada no Início, em Conversas, em Arquivos e Docs ou em uma página publicada. Conversas que criam um app, consertam uma rotina ou usam a habilidade de uma pasta sempre começam perguntando. Só você pode mudar isto, e só para você neste espaço de trabalho.",
         "ask": "Perguntar antes de agir",
         "allowAll": "Agir sem perguntar",
+        "allowAllNotInForce": "Pergunta (agir sem perguntar não vigora)",
         "on": "Os agentes de programação executam comandos, editam arquivos e abrem páginas nas suas novas conversas sem perguntar. Cada conversa mostra isso e pode voltar a perguntar."
       },
       "activity": {

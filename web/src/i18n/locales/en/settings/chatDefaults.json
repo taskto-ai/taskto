@@ -26,6 +26,7 @@
         "about": "Whether coding agents ask you before they run a command or change a file in a chat you start from Home, Conversations, Files & Docs or a published page. Chats that build an app, repair a routine or use a folder’s skill always start by asking. Only you can change this, and only for yourself in this workspace.",
         "ask": "Ask before acting",
         "allowAll": "Act without asking",
+        "allowAllNotInForce": "Asks (act without asking not in force)",
         "on": "Coding agents run commands, edit files and fetch pages in your new chats without asking. Each chat shows this and can be turned back."
       },
       "activity": {

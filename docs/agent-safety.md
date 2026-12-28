@@ -128,9 +128,13 @@ A person may choose `allow_all` as the permission their own new chats start with
   workspace drops it.
 - **It is set on a screen that says what it does.** Settings, **Chat defaults**, or the permission menu beside the
   message box. Turning it on opens a dialog that says it covers every new chat; turning it off asks nothing. Under
-  a policy of `never`, or one that can't be read, both places show asking and say why.
+  a policy of `never`, or one that can't be read, both places show asking and say why, and the setting's own
+  value says that acting without asking is not in force.
 - **Asking on the screen is asking in the chat.** Where the message box shows that the agent asks, the request
-  sends `"cli_permissions": "ask"`, so a default changed in another window meanwhile can't widen that chat.
+  sends `"cli_permissions": "ask"`, whatever the reason, so neither a default nor a policy changed meanwhile can
+  widen that chat. The box has said why before the message was sent, so the chat has no note about it; a chat
+  started without the box, such as from the palette or Files, records the note. The first message of a chat
+  that was created but not sent waits until that chat's permission has been read.
 - **It reaches only a chat whose request asks for it by name** (`"defaults": "all"`), which is for the places
   where a person starts to talk to the agent: Home, a new chat, the desk, the palette, Files, a file's chat
   and a published document. The app builder, a routine's repair, folder skills, a copy, routines, apps, child chats,

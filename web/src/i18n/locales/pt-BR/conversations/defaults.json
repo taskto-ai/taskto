@@ -12,6 +12,7 @@
       "allowConfirm": "Isso vale para todas as novas conversas que você iniciar neste espaço de trabalho, não só para uma. Nelas, os agentes de programação vão executar comandos, editar arquivos e abrir páginas sem perguntar antes. Uma página ou arquivo que eles lerem pode então levá-los a fazer algo que você não pediu. As conversas que você já tem continuam como estão.",
       "allowButton": "Permitir tudo em novas conversas",
       "readFailed": "Não foi possível ler seus padrões de conversa. Uma conversa iniciada agora começa sem eles e pergunta antes de agir.",
+      "startedFailed": "Não foi possível ler a permissão da conversa já iniciada, então nada é enviado ainda. Sua mensagem foi mantida.",
       "notes": {
         "agent_unavailable": "Seu agente padrão não está disponível. O assistente padrão é usado no lugar dele.",
         "model_unavailable": "Seu modelo padrão não está disponível. Outro modelo é usado no lugar dele.",

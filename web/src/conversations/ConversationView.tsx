@@ -19,7 +19,7 @@ import { HelpCard } from '../browser/HelpCard'
 import { useChatPreferences } from '../chatPreferences'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { useChanged } from '../memo'
+import { useChanged, useKept } from '../memo'
 import { sameSession, sessionUser } from '../session'
 import { useFirstUseNotice } from '../settings/AgentActivityNotice'
 import { Button } from '../ui/Button'
@@ -37,7 +37,7 @@ import { ContextMeter, contextWindowOf, engineOfLastTurn } from './ContextMeter'
 import { ContinueBar } from './ContinueBar'
 import { ConversationHead, modelLabel } from './ConversationHead'
 import { ConversationStart } from './ConversationStart'
-import { DefaultNotes } from './NewChatDefaults'
+import { DefaultNotes, notesOf } from './NewChatDefaults'
 import { NodeWaitOffer } from './NodeWaitOffer'
 import { ownerAgent } from './SavedAgent'
 import './Conversations.css'
@@ -284,6 +284,7 @@ export function ConversationView({
   const cli = useLoad(() => (usesCli ? api<CliAccounts>(CLI_ACCOUNTS) : Promise.resolve(null)), [usesCli])
   const asks = messages.reduce((n, m) => n + m.tools.filter((t) => t.cli && t.output?.includes('⚠')).length, 0)
   const preferences = useChatPreferences(workspace)
+  const permissionShown = useKept(meta.data?.cli_permissions === 'allow_all', base)
   const cliName = readOnly ? undefined : cliOfProvider(model?.provider)
   const personal = usePersonalAccounts(workspace, !!cliName && meta.data?.role === 'owner')
   const accounts = personal && !cli.error ? availableAccounts(cli.data, providers.data ?? []) : []
@@ -478,9 +479,9 @@ export function ConversationView({
           canRetry={!readOnly && meta.data?.role === 'owner' && !archived && !unreadable && !continuing}
           showToolInput={meta.data?.role === 'owner'}
           showProviderText={meta.data?.role === 'owner'}
-          activity={preferences.data?.agent_activity}
+          activity={preferences.data?.agent_activity ?? (preferences.loading ? 'hidden' : 'collapsed')}
           startNotes={
-            meta.data?.id === id && !readOnly && <DefaultNotes notes={meta.data.start_notes} workspace={workspace} />
+            meta.data?.id === id && !readOnly && <DefaultNotes notes={notesOf(meta.data)} workspace={workspace} />
           }
           onSent={changed}
           notice={notice}
@@ -612,18 +613,15 @@ export function ConversationView({
                 onChanged={meta.reload}
               />
             )}
-            {(cliName || (!readOnly && meta.data?.cli_permissions === 'allow_all')) &&
-              meta.data &&
-              !archived &&
-              !unreadable && (
-                <CliPermissionsChip
-                  conversation={meta.data}
-                  url={base}
-                  cli={cliName}
-                  disabled={continuing}
-                  onChanged={meta.reload}
-                />
-              )}
+            {(cliName || (!readOnly && permissionShown)) && meta.data && !archived && !unreadable && (
+              <CliPermissionsChip
+                conversation={meta.data}
+                url={base}
+                cli={cliName}
+                disabled={continuing}
+                onChanged={meta.reload}
+              />
+            )}
           </Composer>
         )}
       </section>

@@ -1099,12 +1099,13 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   Chat defaults), for every chat they open: collapsed (the default), open while working, or hidden. It covers a
   single output and grouped tools alike, and an area the person opens or closes by hand stays as they left it. Hidden
   leaves out only that work: answers, questions, approvals, failures, apps, routine proposals and
-  changed files always show. It is not the reasoning effort, which is what the model does.
+  changed files always show. Until the choice has been read, a chat shows the same as hidden. It is not the reasoning effort, which is what the model does.
 - **Defaults of a new chat.** The chips under the message box show the agent, model, effort and permission the
   next chat really gets, before its first message. Each menu ends with **Use for new chats**, which
   keeps the choice shown; Settings, Chat defaults has them all on one page. A default that couldn't be used is told in
-  a note there, in the message box's place, and at the top of the chat that started without it. Only the message
-  box and the person's own new chats from the palette, Files, a file's chat and a published document take them
+  a note there, in the message box's place, and at the top of the chat that started without it, except for the
+  permission: the message box sends that the chat asks, so only a chat started without the box has that note, and
+  no chat shows it once it allows everything. Only the message box and the person's own new chats from the palette, Files, a file's chat and a published document take them
   all; the app builder, a routine's repair and folder skills take the model alone.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
   again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused

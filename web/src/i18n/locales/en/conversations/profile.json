@@ -3,6 +3,7 @@
     "profile": {
       "new": "New chat",
       "standard": "Standard assistant",
+      "default": "Default agent",
       "pick": "Choose an agent",
       "with": "Choose an agent, currently {title}",
       "switch": "Choose an agent for a new chat",

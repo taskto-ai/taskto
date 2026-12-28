@@ -12,6 +12,7 @@
       "allowConfirm": "This covers every new chat you start in this workspace, not only one. Coding agents will run commands, edit files and fetch pages in them without asking you first. A web page or file they read could then make them do something you didn’t ask for. Chats you already have stay as they are.",
       "allowButton": "Allow everything in new chats",
       "readFailed": "Your chat defaults couldn’t be read. A chat you start now begins without them and asks before acting.",
+      "startedFailed": "Couldn’t read the permission of the chat already started, so nothing is sent yet. Your message is kept.",
       "notes": {
         "agent_unavailable": "Your default agent isn’t available. The standard assistant is used instead.",
         "model_unavailable": "Your default model isn’t available. Another model is used instead.",

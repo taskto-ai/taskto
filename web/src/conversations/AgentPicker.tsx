@@ -37,7 +37,9 @@ export function useDraftAgent(workspace: number, base: string | null, preferred:
   const agent = selection === undefined ? (wanted ? restored.data?.agent : undefined) : selection
   const reading = restored.loading || (restored.data !== undefined && restored.data.wanted !== wanted)
   const waiting = selection === undefined && (wanted ? reading : !saved && preferred === undefined)
-  const stale = refused || Boolean(wanted && selection === undefined && !waiting && !agent)
+  const missing = Boolean(wanted && selection === undefined && !waiting && !agent)
+  const stale = refused || (picked && missing)
+  const unresolved = !picked && missing
   const choose = (next?: AvailableAgent) => {
     setSelection(next ?? null)
     setRefused(false)
@@ -49,10 +51,11 @@ export function useDraftAgent(workspace: number, base: string | null, preferred:
     picked,
     waiting,
     stale,
+    unresolved,
     start: (): Pick<ConversationStartRequest, 'agent_id' | 'standard_agent'> => {
-      if (waiting && picked) throw new DisplayError(t('app.loading'))
-      if (stale) throw new DisplayError(restored.error ?? t('conversations.profile.stale'))
       if (!picked) return {}
+      if (waiting) throw new DisplayError(t('app.loading'))
+      if (stale) throw new DisplayError(restored.error ?? t('conversations.profile.stale'))
       return agent ? { agent_id: agent.id } : { standard_agent: true }
     },
     refuse: () => {
@@ -86,7 +89,9 @@ export function AgentPicker({
     ? t('app.loading')
     : draft?.stale
       ? t('conversations.profile.unavailable')
-      : (agent?.title ?? t('conversations.profile.standard'))
+      : draft?.unresolved
+        ? t('conversations.profile.default')
+        : (agent?.title ?? t('conversations.profile.standard'))
   const choose = (next?: AvailableAgent) => {
     setOpen(false)
     if (draft) draft.choose(next)
@@ -111,7 +116,7 @@ export function AgentPicker({
           workspace={workspace}
           draft={draft}
           shown={
-            retry || draft?.waiting || draft?.stale || (agent && agent.id === undefined)
+            retry || draft?.waiting || draft?.stale || draft?.unresolved || (agent && agent.id === undefined)
               ? undefined
               : { id: agent?.id ?? null, title }
           }
@@ -168,7 +173,7 @@ function Choices({
             <Row
               leading={<Icon name="conversations" />}
               title={t('conversations.profile.standard')}
-              current={!!draft && !draft.agent && !draft.stale && !draft.waiting}
+              current={!!draft && !draft.agent && !draft.stale && !draft.unresolved && !draft.waiting}
               onOpen={() => choose()}
             />
             {matches?.map((agent) => (

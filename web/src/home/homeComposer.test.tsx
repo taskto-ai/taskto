@@ -29,6 +29,7 @@ function setup(routes: Parameters<typeof fakeFetch>[0]) {
   const calls = fakeFetch({
     'GET /api/workspaces/1/models': { body: withModels },
     'POST /api/workspaces/1/conversations': () => ({ status: 201, body: { id: 40 + ++created } }),
+    'GET /api/workspaces/1/conversations/41': { body: { id: 41, workspace_id: 1, cli_permissions: 'ask' } },
     ...routes,
   })
   render(<HomeComposer workspace={1} />)

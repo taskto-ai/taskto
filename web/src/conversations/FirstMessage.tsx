@@ -3,6 +3,7 @@ import { ApiError, api, type Conversation, cliOfProvider, type Effort, type Mode
 import { settledChatPreferences, useChatPreferences, useReloadOnReturn } from '../chatPreferences'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
+import { useKept } from '../memo'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate } from '../router'
 import { SessionEnded, sameLogin } from '../session'
@@ -22,7 +23,7 @@ import { EffortMenu, effortSupported } from './EffortChip'
 import { hasModelChoices, ModelPicker, type ModelProvider } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
 import { hasReadyModel } from './modelReadiness'
-import { AGENT_NOTES, DefaultNotes, MODEL_NOTES, PERMISSION_NOTES } from './NewChatDefaults'
+import { AGENT_NOTES, DefaultNotes, MODEL_NOTES, notesOf, PERMISSION_NOTES } from './NewChatDefaults'
 import { sendMessage } from './sendMessage'
 import { type ConversationStartRequest, createConversation } from './startConversation'
 
@@ -92,6 +93,7 @@ export function FirstMessage({
   const model = picked ?? defaults?.effective.model ?? undefined
   const effort = pickedEffort === undefined ? (defaults?.effort ?? null) : pickedEffort
   const allowsAll = !asks && defaults?.effective.cli_permissions === 'allow_all'
+  const permissionShown = useKept(allowsAll, base)
   const cli = cliOfProvider(model?.provider)
   const notes = defaults?.effective.notes.filter(
     (note) =>
@@ -107,11 +109,9 @@ export function FirstMessage({
       ...chosen,
       ...(picked && { model: picked }),
       ...(pickedEffort !== undefined && { effort: pickedEffort ?? ('default' as const) }),
+      ...(!allowsAll && { cli_permissions: 'ask' as const }),
     }
-    if (!settled) return start
-    const fellBack = settled.cli_permissions === 'allow_all' && settled.effective.cli_permissions === 'ask'
-    const shown = allowsAll || (fellBack && !asks)
-    return { defaults: 'all', ...start, ...(!shown && { cli_permissions: 'ask' as const }) }
+    return { ...(settled && { defaults: 'all' as const }), ...start }
   }
   const [creating, setCreating] = useState(false)
   const hasChoices = hasModelChoices(providers.data)
@@ -126,6 +126,7 @@ export function FirstMessage({
       const files = refs && JSON.stringify(refs)
       local?.check()
       const start = earlier ? {} : await startRequest(chosen)
+      if (!same()) throw new SessionEnded()
       local?.check()
       const conversation =
         earlier?.conversation ??
@@ -178,7 +179,20 @@ export function FirstMessage({
   }
 
   const startedUrl = retry && `${ws(workspace)}/conversations/${retry.conversation}`
-  const started = useLoad(() => (startedUrl ? api<Conversation>(startedUrl) : Promise.resolve(undefined)), [startedUrl])
+  const started = useLoad(async () => {
+    if (!startedUrl) return undefined
+    const same = sameLogin()
+    try {
+      return await api<Conversation>(startedUrl)
+    } catch (error) {
+      if (!same() || !(error instanceof ApiError) || error.code !== 'conversation_not_found') throw error
+      pending.current = null
+      writeDraft(pendingKey, null)
+      setNeedsModel(null)
+      return undefined
+    }
+  }, [startedUrl])
+  const permissionUnknown = Boolean(retry) && (!started.data || started.loading || started.error !== null)
   const recheck = () => providers.reload()
   const claim = () => (chosen: ModelRef) =>
     setNeedsModel((now) => (now && pending.current?.conversation === now.conversation ? { ...now, chosen } : now))
@@ -203,7 +217,20 @@ export function FirstMessage({
           {t('conversations.defaults.readFailed')}
         </Notice>
       )}
-      <DefaultNotes workspace={workspace} notes={retry ? started.data?.start_notes : notes} />
+      {retry && started.error && (
+        <Notice
+          tone="danger"
+          action={
+            <Button size="sm" onClick={started.reload}>
+              {t('app.tryAgain')}
+            </Button>
+          }
+        >
+          <p>{t('conversations.defaults.startedFailed')}</p>
+          <p>{started.error}</p>
+        </Notice>
+      )}
+      <DefaultNotes workspace={workspace} notes={retry ? notesOf(started.data) : notes} />
       {setupHint && !needsModel && providers.data && (
         <AgentSetupHint workspace={workspace} providers={providers.data} />
       )}
@@ -234,7 +261,7 @@ export function FirstMessage({
         skillContext={
           retry
             ? { conversation: retry.conversation }
-            : agent.waiting || agent.stale
+            : agent.waiting || agent.stale || agent.unresolved
               ? null
               : { agent: agent.agent?.id }
         }
@@ -244,6 +271,7 @@ export function FirstMessage({
         autoFocus={autoFocus}
         fill={fill}
         sendFirstMessage={sendFirstMessage}
+        held={permissionUnknown}
         local={local}
         onSent={() => {
           const id = sent.current
@@ -281,7 +309,7 @@ export function FirstMessage({
         {!retry && !readingDefaults && effortSupported(providers.data, model) && (
           <EffortMenu workspace={workspace} current={effort} disabled={creating} onPick={setPickedEffort} />
         )}
-        {!retry && !readingDefaults && (cli || allowsAll) && (
+        {!retry && !readingDefaults && (cli || permissionShown) && (
           <PermissionMenu
             workspace={workspace}
             cli={cli}

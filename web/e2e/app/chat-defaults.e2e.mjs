@@ -35,11 +35,18 @@ async function openDefaults(page) {
   await page.getByRole('heading', { name: 'Chat defaults', level: 1 }).waitFor()
 }
 
+const chatOf = (page) => Number(new URL(page.url()).pathname.split('/').at(-1))
+
 async function firstMessage(page, text) {
   await page.getByPlaceholder('Message the agent').fill(text)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await page.waitForURL(/\/conversations\/\d+$/)
-  return Number(new URL(page.url()).pathname.split('/').at(-1))
+  return chatOf(page)
+}
+
+async function allowAll(context, value) {
+  const { updated_at: _, ...policy } = await api(context, 'GET', `${workspace}/agent-policy`)
+  await api(context, 'PUT', `${workspace}/agent-policy`, { ...policy, allow_all: value })
 }
 
 const permission = (page, now) => page.getByRole('button', { name: `Permissions: ${now}` })
@@ -87,6 +94,8 @@ scenario(
   async (s) => {
     const { page, context } = s
     await setUp(s)
+    const permissionOf = async (chat) =>
+      (await api(context, 'GET', `${workspace}/conversations/${chat}`)).cli_permissions
     await openDefaults(page)
     const permissions = page.getByRole('combobox', { name: 'Permissions', exact: true })
     const question = page.getByRole('alertdialog', { name: 'Let every new chat act without asking?' })
@@ -111,7 +120,7 @@ scenario(
       .evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))
     assert.deepEqual(cut, [], 'every chip of the message box can be read')
     const open = await firstMessage(page, 'Hello there')
-    assert.equal((await api(context, 'GET', `${workspace}/conversations/${open}`)).cli_permissions, 'allow_all')
+    assert.equal(await permissionOf(open), 'allow_all')
     await page.reload()
     await permission(page, 'Acts without asking').waitFor()
     await page.getByText('If a coding agent answers here, it runs commands').waitFor()
@@ -124,14 +133,37 @@ scenario(
     await openDefaults(page)
     const denied = page.getByText('policy doesn’t let chats act without asking')
     await denied.waitFor()
+    assert.equal(
+      await permissions.evaluate((el) => el.selectedOptions[0].textContent),
+      'Asks (act without asking not in force)',
+    )
     await page.goto('/w/1/conversations')
     await denied.waitFor()
     assert.equal(await permission(page, 'Acts without asking').count(), 0)
     const asked = await firstMessage(page, 'Hello again')
-    assert.equal((await api(context, 'GET', `${workspace}/conversations/${asked}`)).cli_permissions, 'ask')
+    assert.equal(await permissionOf(asked), 'ask')
+    await page.reload()
+    await page.getByText('Hello again').first().waitFor()
+    assert.equal(await denied.count(), 0, 'the box said why before the message was sent')
+
+    await page.goto('/w/1/conversations')
+    await page.getByRole('button', { name: 'New', exact: true }).click()
+    await page.waitForURL(/\/conversations\/\d+$/)
+    const unboxed = chatOf(page)
     await denied.waitFor()
     await page.reload()
     await denied.waitFor()
+
+    await page.goto('/w/1/conversations')
+    await denied.waitFor()
+    await allowAll(context, 'owner_may')
+    const raced = await firstMessage(page, 'Hello once more')
+    assert.equal(await permissionOf(raced), 'ask', 'a chat shown as asking asks')
+    await api(context, 'PATCH', `${workspace}/conversations/${unboxed}`, { cli_permissions: 'allow_all' })
+    await page.goto(`/w/1/conversations/${unboxed}`)
+    await permission(page, 'Acts without asking').waitFor()
+    assert.equal(await denied.count(), 0, 'a chat that allows everything does not say it asks')
+    await allowAll(context, 'never')
 
     await openDefaults(page)
     await permissions.selectOption('ask')

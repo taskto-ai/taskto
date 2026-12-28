@@ -186,7 +186,32 @@ test.each([
   expect(screen.queryByText(/without asking\. A change applies/)).toBeNull()
   send()
   await started()
-  expect(creates(calls)).toEqual([{ defaults: 'all' }])
+  expect(creates(calls)).toEqual([{ defaults: 'all', cli_permissions: 'ask' }])
+})
+
+test('a chat shown as asking still asks when the policy allows everything by the time it is sent', async () => {
+  let policy = 'never'
+  let created = 'none'
+  const { calls } = setup(chatPreferences(), {
+    [PREFERENCES]: () => ({
+      body: chatPreferences({
+        model: codex,
+        cli_permissions: 'allow_all',
+        effective: policy === 'never' ? { cli_permissions: 'ask', notes: ['permission_denied'] } : {},
+      }),
+    }),
+    [`POST ${CHATS}`]: (call) => {
+      const asked = (call.body as { cli_permissions?: string }).cli_permissions
+      created = asked ?? (policy === 'never' ? 'ask' : 'allow_all')
+      return { status: 201, body: { id: 41 } }
+    },
+  })
+  await button(/^Permissions: Ask/)
+  policy = 'owner_may'
+  send()
+  await started()
+  expect(creates(calls)).toHaveLength(1)
+  expect(created).toBe('ask')
 })
 
 test.each([
@@ -226,7 +251,7 @@ test('defaults that cannot be read are said, and the chat starts without them', 
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
   send()
   await started()
-  expect(creates(calls)).toEqual([{}])
+  expect(creates(calls)).toEqual([{ cli_permissions: 'ask' }])
 })
 
 test('a message sent while the defaults are being read waits for them', async () => {
@@ -243,8 +268,55 @@ test('a message sent while the defaults are being read waits for them', async ()
   expect(creates(calls)).toEqual([])
   await act(async () => answer({ body: chatPreferences({ cli_permissions: 'allow_all' }) }))
   await started()
-  expect(creates(calls)).toHaveLength(1)
-  expect(creates(calls)[0]).toMatchObject({ defaults: 'all' })
+  expect(creates(calls)).toEqual([{ defaults: 'all', cli_permissions: 'ask' }])
+})
+
+test('nothing is created when the login changed while the defaults were being read', async () => {
+  let answer = (_: { body: unknown }) => {}
+  const { calls } = setup(chatPreferences(), {
+    [PREFERENCES]: () =>
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+  })
+  await screen.findByRole('heading', { name: 'Ask the agent' })
+  send()
+  await act(async () => {})
+  const first = answer
+  await act(async () => {
+    beginSession(2)
+    first({ body: chatPreferences() })
+  })
+  await act(async () => {})
+  expect(creates(calls)).toEqual([])
+})
+
+test.each([
+  ['the list of agents cannot be read', { status: 500, body: { error: 'no', code: 'internal' } }],
+  ['the agent has gone since', { body: { agents: [] } }],
+])('a default agent is left to the server when %s', async (_, available) => {
+  const { calls } = setup(chatPreferences({ agent_id: 9 }), {
+    'GET /api/workspaces/1/agents/available': available,
+  })
+  await button('Choose an agent, currently Default agent')
+  send()
+  await started()
+  expect(creates(calls)).toEqual([{ defaults: 'all', cli_permissions: 'ask' }])
+})
+
+test('an agent the person picked is still refused once it is gone', async () => {
+  const first = setup(chatPreferences())
+  fireEvent.click(await button('Choose an agent, currently Standard assistant'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Sales' }))
+  await button('Choose an agent, currently Sales')
+  first.view.unmount()
+  const { calls } = setup(chatPreferences(), {
+    'GET /api/workspaces/1/agents/available': { body: { agents: [] } },
+  })
+  await button('Choose an agent, currently Agent unavailable')
+  send()
+  expect(await screen.findByText(/no longer available/)).toBeTruthy()
+  expect(creates(calls)).toEqual([])
 })
 
 test('skill suggestions come from the default agent', async () => {
@@ -321,6 +393,97 @@ test('a retry stays with the chat already created, whatever the defaults say by 
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await started()
   expect(creates(again.calls)).toEqual([])
+})
+
+const refusedSend = { [`POST ${CHATS}/41/messages`]: { status: 500, body: { error: 'no', code: 'internal' } } }
+
+test('a retry waits until the permission of the chat already created is known', async () => {
+  let readable = false
+  let sendable = false
+  const { calls } = setup(chatPreferences({ model: codex, cli_permissions: 'allow_all' }), {
+    [`POST ${CHATS}/41/messages`]: () =>
+      sendable ? { status: 202, body: { submission_id: 1 } } : { status: 500, body: { error: 'no', code: 'internal' } },
+    [`GET ${CHATS}/41`]: () =>
+      readable
+        ? { body: chat({ cli_permissions: 'allow_all' }) }
+        : { status: 500, body: { error: 'no', code: 'internal' } },
+  })
+  const sends = () => calls.filter((c) => c.path === `${CHATS}/41/messages`)
+  await button(/^Permissions: Acts without/)
+  send()
+  await screen.findByText(/Couldn’t read the permission of the chat already started/)
+  expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.keyDown(box(), { key: 'Enter' })
+  await act(async () => {})
+  expect(sends()).toHaveLength(1)
+  readable = true
+  sendable = true
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await button(/^Permissions: Acts without/)
+  expect(screen.queryByText(/Couldn’t read the permission/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await started()
+  expect(sends()).toHaveLength(2)
+  expect(creates(calls)).toHaveLength(1)
+})
+
+test('a retry is held while the chat already created is being read', async () => {
+  setup(chatPreferences(), { ...refusedSend, [`GET ${CHATS}/41`]: () => new Promise(() => {}) })
+  await button('Choose an agent, currently Standard assistant')
+  send()
+  await button('Choose an agent for a new chat')
+  await act(async () => {})
+  expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('a chat already created that is gone lets the message start another', async () => {
+  const { calls } = setup(chatPreferences(), {
+    ...refusedSend,
+    [`GET ${CHATS}/41`]: { status: 404, body: { error: 'no', code: 'conversation_not_found' } },
+  })
+  await button('Choose an agent, currently Standard assistant')
+  send()
+  await waitFor(() => expect(calls.some((c) => c.method === 'GET' && c.path === `${CHATS}/41`)).toBe(true))
+  await button('Choose an agent, currently Standard assistant')
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(creates(calls)).toHaveLength(2))
+})
+
+test('asking chosen on any model keeps the menu and the focus, and can be undone before the first message', async () => {
+  const { calls } = setup(chatPreferences({ model: thinker, cli_permissions: 'allow_all' }))
+  fireEvent.click(await button(/^Permissions: Acts without/))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Ask before acting' }))
+  const asking = await button(/^Permissions: Ask/)
+  expect(document.activeElement).toBe(asking)
+  fireEvent.click(asking)
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /in this conversation/ }))
+  await button(/^Permissions: Acts without/)
+  send()
+  await started()
+  expect(creates(calls)).toEqual([{ defaults: 'all' }])
+})
+
+test('an agent kept for new chats leaves the focus on what says so, and never takes it from elsewhere', async () => {
+  setup(chatPreferences())
+  fireEvent.click(await button('Choose an agent, currently Standard assistant'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Sales' }))
+  fireEvent.click(await button('Choose an agent, currently Sales'))
+  const use = await button('Use for new chats')
+  use.focus()
+  fireEvent.click(use)
+  const said = await screen.findByText('Sales is used for new chats.')
+  await waitFor(() => expect(document.activeElement).toBe(said))
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+  fireEvent.click(await button('Choose an agent, currently Sales'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Standard assistant' }))
+  fireEvent.click(await button('Choose an agent, currently Standard assistant'))
+  fireEvent.click(await button('Use for new chats'))
+  const search = screen.getByRole('searchbox')
+  search.focus()
+  await screen.findByText('Standard assistant is used for new chats.')
+  expect(document.activeElement).toBe(search)
 })
 
 test('a computer that always asks refuses the first message, says why, and the same chat can be turned back', async () => {
@@ -416,12 +579,13 @@ const told = {
   value: { entries: [{ id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Hi' }] }], docs: { 'pi.live': {} } },
 }
 
-async function openChat(extra: object, saved = chatPreferences()) {
+async function openChat(extra: object, saved = chatPreferences(), replies: Parameters<typeof fakeFetch>[0] = {}) {
   window.history.replaceState(null, '', '/w/1/conversations/41')
   const page = setup(saved, {
     [`GET ${CHATS}`]: { body: { conversations: [chat(extra)] } },
     [`GET ${CHATS}/41`]: { body: chat(extra) },
     [`GET ${CHATS}/41/model`]: { body: thinker },
+    ...replies,
   })
   await waitFor(() => expect(page.streams.sources).toHaveLength(1))
   act(() => {
@@ -444,6 +608,76 @@ test('a chat that allows everything says so on any model', async () => {
   await openChat({ cli_permissions: 'allow_all' })
   await button(/^Permissions: Acts without/)
   expect(screen.getByText(/If a coding agent answers here, it runs commands/)).toBeTruthy()
+})
+
+test('a chat that allows everything no longer says why it started asking, but keeps its other notes', async () => {
+  await openChat({ cli_permissions: 'allow_all', start_notes: ['model_unavailable', 'permission_denied'] })
+  await button(/^Permissions: Acts without/)
+  expect(await screen.findByText(/default model isn’t available/)).toBeTruthy()
+  expect(screen.queryByText(/doesn’t let chats act without asking/)).toBeNull()
+})
+
+test('turning a chat back to asking on any model keeps its menu and the focus', async () => {
+  let permission = 'allow_all'
+  await openChat({}, chatPreferences(), {
+    [`GET ${CHATS}/41`]: () => ({ body: chat({ cli_permissions: permission }) }),
+    [`PATCH ${CHATS}/41`]: (call) => {
+      permission = (call.body as { cli_permissions: string }).cli_permissions
+      return { body: chat({ cli_permissions: permission }) }
+    },
+  })
+  fireEvent.click(await button(/^Permissions: Acts without/))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Ask before acting' }))
+  expect(document.activeElement).toBe(await button(/^Permissions: Ask/))
+})
+
+const worked = {
+  type: 'value',
+  value: {
+    entries: [
+      { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Hi' }] },
+      {
+        id: 2,
+        kind: 'pi.assistant',
+        model: [
+          {
+            role: 'assistant',
+            content: [
+              { type: 'text', text: 'Looking' },
+              { type: 'toolCall', id: 'a', name: 'read_doc', arguments: {} },
+              { type: 'toolCall', id: 'b', name: 'list_docs', arguments: {} },
+            ],
+          },
+        ],
+      },
+      {
+        id: 3,
+        kind: 'pi.tool_result',
+        model: [
+          { role: 'toolResult', toolCallId: 'a', toolName: 'read_doc', isError: true, content: [] },
+          { role: 'toolResult', toolCallId: 'b', toolName: 'list_docs', isError: false, content: [] },
+        ],
+      },
+    ],
+    docs: { 'pi.live': {} },
+  },
+}
+const steps = () => document.querySelectorAll('.ui-chat-tool').length
+
+test('while the choice of activity is being read only failures show, and a failed read shows the work', async () => {
+  let answer = (_: { status?: number; body: unknown }) => {}
+  const page = await openChat({}, chatPreferences(), {
+    [PREFERENCES]: () =>
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+  })
+  act(() => page.streams.sources[0].send(worked))
+  await screen.findByText('Looking')
+  expect(steps()).toBe(1)
+  expect(document.querySelector('span.ui-chat-tool-failed')).toBeTruthy()
+  await act(async () => answer({ status: 500, body: { error: 'no', code: 'internal' } }))
+  await waitFor(() => expect(steps()).toBe(2))
 })
 
 test('an empty chat made before a default was saved is not reused for the next one', async () => {

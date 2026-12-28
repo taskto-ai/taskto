@@ -71,6 +71,7 @@ export function Composer({
   asking,
   onSent,
   sendFirstMessage,
+  held = false,
   local,
   agents = [],
   skillContext,
@@ -96,6 +97,7 @@ export function Composer({
   running?: boolean
   asking?: boolean
   onSent: () => void
+  held?: boolean
   local?: { count: number; chips?: (busy: boolean) => ReactNode }
   sendFirstMessage?: (content: string, id: string, delegate?: boolean) => ReturnType<typeof sendMessage>
   agents?: AgentChoice[]
@@ -368,7 +370,7 @@ export function Composer({
   })
 
   const sentFiles = noting ? [] : (attachments?.refs ?? [])
-  const waiting = !noting && Boolean(attachments?.blocking)
+  const waiting = held || (!noting && Boolean(attachments?.blocking))
   const attachmentVersion = local?.count ?? attachments?.version
   useEffect(() => {
     if (attachmentVersion !== undefined) pendingId.current = null
