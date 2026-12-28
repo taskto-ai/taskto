@@ -182,7 +182,7 @@ describe('drawing', () => {
     expect(spans.filter(([top]) => top >= zero - 0.1)).toHaveLength(2)
   })
 
-  test('a stacked area with a value under zero is drawn as lines', async () => {
+  test('a stacked area with values on both sides of zero is drawn as lines', async () => {
     const twice = {
       x: [...mixed.x, { key: 'q2', label: 'Q2' }],
       series: mixed.series.map((line) => ({ ...line, values: [...line.values, ...line.values] })),
@@ -190,6 +190,20 @@ describe('drawing', () => {
     await drawn({ variant: 'area', stacked: true }, { by_stage: twice })
     expect(count('svg path.ui-chart-fill')).toBe(0)
     expect(count('svg path.ui-chart-line')).toBe(4)
+  })
+
+  test('a stacked area whose values are all under zero is stacked down, so equal series do not cover each other', async () => {
+    const owed = {
+      x: [...mixed.x, { key: 'q2', label: 'Q2' }],
+      series: [
+        { key: 'rent', label: 'Rent', values: [-10, -10] },
+        { key: 'pay', label: 'Pay', values: [-10, -10] },
+      ],
+    }
+    await drawn({ variant: 'area', stacked: true }, { by_stage: owed })
+    expect(count('svg path.ui-chart-fill')).toBe(2)
+    const [first, second] = [...document.querySelectorAll('svg path.ui-chart-line')].map((p) => p.getAttribute('d'))
+    expect(first).not.toBe(second)
   })
 
   test('a line is never stacked: stacked changes nothing about it', async () => {
@@ -559,6 +573,28 @@ describe('the numbers behind the picture', () => {
       [0, -60],
       [-60, -100],
       [100, 120],
+    ])
+  })
+
+  test('a zero or a missing value under the zero line keeps the place the stack has there', () => {
+    const lines: ChartLine[] = [
+      { key: 'a', label: 'a', values: [-10, -10] },
+      { key: 'b', label: 'b', values: [0, null] },
+      { key: 'c', label: 'c', values: [-5, -5] },
+    ]
+    expect(stackLayers(lines).map((layers) => layers.map((l) => [l.from, l.to]))).toEqual([
+      [
+        [0, -10],
+        [0, -10],
+      ],
+      [
+        [-10, -10],
+        [-10, -10],
+      ],
+      [
+        [-10, -15],
+        [-10, -15],
+      ],
     ])
   })
 

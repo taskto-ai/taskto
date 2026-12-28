@@ -193,6 +193,21 @@ describe('in a reply', () => {
     expect(screen.queryByText(/^A gap means/)).toBeNull()
   })
 
+  test('a value near zero stands taller than a zero, on its own side of the line', () => {
+    const chart = { ...spending(['a', 'b', 'c', 'd']), series: [{ name: 'Sold', values: [0, 1, -1, 100000] }] }
+    const { container } = render(<ReplyMarkdown text={fenced(chart)} />)
+    const line = Number(container.querySelector('.ui-chart-axis')?.getAttribute('y1'))
+    const bars = [...container.querySelectorAll('.ui-chart-mark')].map((r) => {
+      const top = Number(r.getAttribute('y'))
+      return { top, bottom: top + Number(r.getAttribute('height')) }
+    })
+    const [zero, over, under] = bars
+    expect(over.bottom - over.top).toBeGreaterThan(zero.bottom - zero.top)
+    expect(over.bottom).toBeCloseTo(line, 1)
+    expect(under.top).toBeCloseTo(line, 1)
+    expect(under.bottom - under.top).toBeGreaterThan(zero.bottom - zero.top)
+  })
+
   test('in a stack a zero is no layer, unless nothing else is there', () => {
     const series = [
       { name: 'In', values: [5, 0, null] },

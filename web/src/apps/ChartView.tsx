@@ -40,7 +40,8 @@ const BOTTOM = 24
 const PLOT_HEIGHT = HEIGHT - TOP - BOTTOM
 const AXIS_LABEL = 14
 const SLANTED_LABEL = 24
-const ZERO_MARK = 2
+const ZERO_MARK = 1
+const LEAST_MARK = 3
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 const WEEK = /^(\d{4})-W(\d{2})$/
@@ -147,13 +148,15 @@ function marks(data: ChartData, p: Plot): ReactNode[] {
         const to = layer ? layer.to : v
         const left = p.left + i * band + (band - group) / 2 + (stack ? 0 : s * width)
         const alone = !layers || layers.every((l) => l[i].to === 0)
-        const height = v === 0 && alone && p.showsZero ? ZERO_MARK : Math.abs(y(from) - y(to))
+        const exact = Math.abs(y(from) - y(to))
+        const least = v === 0 ? ZERO_MARK : LEAST_MARK
+        const height = p.showsZero && alone ? Math.max(exact, least) : exact
         out.push(
           <rect
             key={`mark-${out.length}`}
             className={`ui-chart-mark ${SERIES_CLASS[s]}`}
             x={num(left)}
-            y={num(Math.max(y(from), y(to)) - height)}
+            y={num(to < from ? y(from) : y(from) - height)}
             width={num(width)}
             height={num(height)}
           />,

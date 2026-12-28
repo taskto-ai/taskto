@@ -113,7 +113,8 @@ export function stackLayers(series: readonly ChartLine[]): Layer[][] {
   const below: number[] = []
   return series.map((line) =>
     line.values.map((v, i) => {
-      const totals = v !== null && v < 0 ? below : above
+      const nothing = v === null || v === 0
+      const totals = (nothing ? !above[i] && below[i] : v < 0) ? below : above
       const from = totals[i] ?? 0
       const to = from + (v ?? 0)
       totals[i] = to
@@ -122,14 +123,15 @@ export function stackLayers(series: readonly ChartLine[]): Layer[][] {
   )
 }
 
-function hasNegative(series: readonly ChartLine[]): boolean {
-  return series.some((line) => line.values.some((v) => v !== null && v < 0))
+function crossesZero(series: readonly ChartLine[]): boolean {
+  const some = (has: (v: number) => boolean) => series.some((line) => line.values.some((v) => v !== null && has(v)))
+  return some((v) => v < 0) && some((v) => v > 0)
 }
 
 export type Variant = 'line' | 'bar' | 'area'
 
 export function drawnAs(asked: Variant, stacked: boolean, series: readonly ChartLine[]): Variant {
-  return asked === 'area' && stacked && hasNegative(series) ? 'line' : asked
+  return asked === 'area' && stacked && crossesZero(series) ? 'line' : asked
 }
 
 export function plotted(series: readonly ChartLine[], stacked: boolean): number[] {
