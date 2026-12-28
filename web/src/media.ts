@@ -13,6 +13,8 @@ export const WIDE = '(width > 56.25rem)'
 
 export const COARSE = '(pointer: coarse)'
 
+export const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+
 export const NARROW_WIDTH = 600
 
 export const PLACE_ROOT = '[data-place]'

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useFormat, useT } from '../../i18n'
 import type { LinkHandler } from '../../markdown'
+import { REDUCED_MOTION, useMediaQuery } from '../../media'
 import { browserLogin } from '../../offline/pendingSignOut'
 import { onSessionChange, sameSession, sessionUser } from '../../session'
 import { MAX_SVG_BYTES } from '../../svg/drawableSvg'
@@ -15,7 +16,7 @@ import { MAX_PREVIEW_BYTES, readPreviewBytes } from './bytes'
 import { FilePreview } from './FilePreview'
 import { HtmlPreview } from './HtmlPreview'
 import { PdfPreview } from './PdfPreview'
-import { rasterType } from './raster'
+import { firstFrame, readPicture } from './picture'
 import './preview.css'
 
 const BUFFERED_LIMITS = { pdf: MAX_PREVIEW_BYTES, svg: MAX_SVG_BYTES, text: 512 * 1024 }
@@ -71,10 +72,13 @@ export function StoredFilePreview({ name, size, src, downloadUrl, versioned, onL
 type PreviewSource = { src: string; size: number; label: string }
 
 function NativePreview({ src, size, label, name }: PreviewSource & { name: string }) {
+  const t = useT()
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [imageURL, setImageURL] = useState<string | null>(null)
+  const [still, setStill] = useState(false)
   const [ended, setEnded] = useState(false)
+  const reduced = useMediaQuery(REDUCED_MOTION)
   const [login] = useState(() => {
     const current = browserLogin()
     return current && current.user === sessionUser() ? current : null
@@ -89,45 +93,56 @@ function NativePreview({ src, size, label, name }: PreviewSource & { name: strin
       setEnded(true)
     })
     if (image && size <= MAX_PREVIEW_BYTES) {
-      readPreviewBytes(src, controller.signal, MAX_PREVIEW_BYTES).then(
-        (bytes) => {
-          if (controller.signal.aborted || !same()) return
-          const type = bytes && rasterType(bytes)
-          if (!bytes || !type) {
-            setFailed(true)
-            return
-          }
-          url = URL.createObjectURL(new Blob([bytes], { type }))
-          setImageURL(url)
-        },
-        () => {
-          if (!controller.signal.aborted && same()) setFailed(true)
-        },
-      )
+      const draw = async () => {
+        const bytes = await readPreviewBytes(src, controller.signal, MAX_PREVIEW_BYTES)
+        if (controller.signal.aborted || !same()) return
+        const picture = bytes && readPicture(bytes)
+        if (!bytes || !picture) {
+          setFailed(true)
+          return
+        }
+        const stopped = reduced && picture.animated
+        const file = new Blob([bytes], { type: picture.type })
+        const shown = stopped ? await firstFrame(file) : file
+        if (controller.signal.aborted || !same()) return
+        if (!shown) {
+          setFailed(true)
+          return
+        }
+        url = URL.createObjectURL(shown)
+        setImageURL(url)
+        setStill(stopped)
+      }
+      draw().catch(() => {
+        if (!controller.signal.aborted && same()) setFailed(true)
+      })
     }
     return () => {
       unsubscribe()
       controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [src, size, image])
+  }, [src, size, image, reduced])
   if (failed || ended) return <PreviewFailed />
   if (image) {
     if (size > MAX_PREVIEW_BYTES) return <PreviewTooLarge limit={MAX_PREVIEW_BYTES} />
     return (
-      <div className="kb-preview-image-box" aria-busy={!loaded}>
-        {!loaded && <PreviewLoading />}
-        {imageURL && (
-          <img
-            className="kb-preview-image"
-            alt={label}
-            hidden={!loaded}
-            onLoad={() => setLoaded(true)}
-            onError={() => setFailed(true)}
-            src={imageURL}
-          />
-        )}
-      </div>
+      <>
+        <div className="kb-preview-image-box" aria-busy={!loaded}>
+          {!loaded && <PreviewLoading />}
+          {imageURL && (
+            <img
+              className="kb-preview-image"
+              alt={label}
+              hidden={!loaded}
+              onLoad={() => setLoaded(true)}
+              onError={() => setFailed(true)}
+              src={imageURL}
+            />
+          )}
+        </div>
+        {still && loaded && <p className="kb-preview-note">{t('knowledge.preview.still')}</p>}
+      </>
     )
   }
   if (!login) return <PreviewFailed />

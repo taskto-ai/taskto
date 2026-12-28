@@ -381,3 +381,53 @@ scenario(
     }
   },
 )
+
+const RED_THEN_BLUE = {
+  'moving.gif':
+    'R0lGODlhMAAgAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAMAAgAAACJoSPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+l0AACH5BAAKAAAALAAAAAAwACAAgAAA/wAAAAImhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6XQAAOw==',
+  'moving.webp':
+    'UklGRoQAAABXRUJQVlA4WAoAAAACAAAALwAAHwAAQU5JTQYAAAD/////AABBTk1GKAAAAAAAAAAAAC8AAB8AAGQAAAJWUDhMDwAAAC8vwAcABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAC8AAB8AAGQAAABWUDhMDwAAAC8vwAcABxDR//4HIqL/AQA=',
+}
+const AVIF =
+  'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAJgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAMAAAACAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBIAAAAAAAE2NvbHJuY2x4AAEAAgAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAALm1kYXQSAAoJOBUv+wgIEDSAMhcQAACyhCKsMUvub6GkC/3yAPRdI9l7hA=='
+const STILL_NOTE = 'Shown still because your device is set to reduce motion. Download it to see it move.'
+
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  const moves = reducedMotion === 'no-preference'
+  scenario(
+    moves
+      ? 'Files & Docs draws and plays a GIF and a WebP, and an AVIF stays a download whatever its name'
+      : 'Files & Docs shows the first frame of a GIF and a WebP to a person who asked for less motion',
+    async (s) => {
+      const { page } = s
+      const files = Object.fromEntries(
+        Object.entries(RED_THEN_BLUE).map(([name, data]) => [name, Buffer.from(data, 'base64')]),
+      )
+      const avif = Buffer.from(AVIF, 'base64')
+      await seed(s, { ...files, 'photo.avif': avif, 'renamed.webp': avif })
+      await page.goto('/w/1/knowledge')
+      for (const name of Object.keys(files)) {
+        await openFile(page, new RegExp(`^${name.replace('.', '\\.')}`))
+        const image = page.getByRole('img', { name: `Preview of ${name}` })
+        await image.waitFor()
+        assert.deepEqual(await image.evaluate((img) => [img.naturalWidth, img.naturalHeight]), [48, 32])
+        assert.deepEqual(await pixel(image, 0.5, 0.5), [255, 0, 0, 255])
+        const looks = new Set()
+        for (let shot = 0; shot < 12 && !(moves && looks.size > 1); shot++) {
+          looks.add((await image.screenshot()).toString('base64'))
+          await page.waitForTimeout(60)
+        }
+        assert.equal(looks.size, moves ? 2 : 1, `${name} was seen in ${looks.size} ways`)
+        assert.equal(await page.getByText(STILL_NOTE).count(), moves ? 0 : 1)
+        await page.getByRole('link', { name: 'Download', exact: true }).waitFor()
+      }
+      if (!moves) return
+      for (const name of [/^photo\.avif/, /^renamed\.webp/]) {
+        await openFile(page, name)
+        await page.getByText('This file can’t be previewed; download it to open it.').waitFor()
+        await page.getByRole('link', { name: 'Download', exact: true }).waitFor()
+      }
+    },
+    { contextOptions: { reducedMotion } },
+  )
+}

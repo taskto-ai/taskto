@@ -736,6 +736,30 @@ test('a small PNG is checked before display, and an unsupported image offers dow
   expect(create).toHaveBeenCalledOnce()
 })
 
+const MOVING_GIF =
+  'R0lGODlhMAAgAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAMAAgAAACJoSPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+l0AACH5BAAKAAAALAAAAAAwACAAgAAA/wAAAAImhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6XQAAOw=='
+
+test.each([
+  ['plays', false],
+  ['is shown still, and the page says so,', true],
+])('an animated GIF %s when reduced motion is %s', async (_, reduce) => {
+  const gif = Uint8Array.from(atob(MOVING_GIF), (c) => c.charCodeAt(0))
+  const frame = new Blob(['first frame'], { type: 'image/png' })
+  const create = vi.fn().mockReturnValue('blob:shown')
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(gif)))
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduce && query.includes('reduced-motion') }))
+  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 48, height: 32, close: () => {} }))
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(frame))
+  render(<StoredFilePreview name="moving.gif" size={gif.length} src="/moving" downloadUrl="/moving" />)
+  fireEvent.load(await screen.findByAltText('Preview of moving.gif'))
+  const shown = create.mock.calls[0][0] as Blob
+  expect(create).toHaveBeenCalledOnce()
+  expect(shown.type).toBe(reduce ? 'image/png' : 'image/gif')
+  expect(screen.queryByText(/^Shown still/) !== null).toBe(reduce)
+})
+
 test('native media is pinned to its login and is removed on a session change', () => {
   beginSession(7)
   rememberLogin(7, 'fixture-login', Date.now() + 1000)
