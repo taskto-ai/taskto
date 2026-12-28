@@ -1,0 +1,9 @@
+@layer components {
+  .ui-state-mark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    min-block-size: var(--control-sm);
+    color: var(--color-text-muted);
+  }
+}

@@ -390,12 +390,12 @@ test('a switch the host owns is read-only, with its source and why', async () =>
 
 const closedText = (r: HTMLElement) => {
   const copy = r.cloneNode(true) as HTMLElement
-  for (const d of copy.querySelectorAll('details')) d.remove()
+  for (const d of copy.querySelectorAll('.ui-info-tip-panel')) d.remove()
   return copy.textContent ?? ''
 }
-const detailsText = (r: HTMLElement) => r.querySelector('details')?.textContent ?? ''
+const detailsText = (r: HTMLElement) => r.querySelector('.ui-info-tip-panel')?.textContent ?? ''
 
-test('a switch the host pins through the providers keeps every flag in Details and names what changes it', async () => {
+test('a switch the host pins through the providers keeps every flag behind its info button and names what changes it', async () => {
   const { row: r } = await open(
     passwordSetting({
       value: 'false',
@@ -418,7 +418,7 @@ test('a switch the host pins through the providers keeps every flag in Details a
   expect(details).not.toMatch(/Change it where the server is started: set TASKTO_SSO_PROVIDERS/)
 })
 
-test('a switch the host sets itself shows its own flag only in Details', async () => {
+test('a switch the host sets itself shows its own flag only behind its info button', async () => {
   const { row: r } = await open(
     passwordSetting({
       value: 'true',

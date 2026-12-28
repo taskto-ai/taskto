@@ -8001,15 +8001,15 @@ web app's translations, and the web app never fetches the registry to search.
 | `running_turns` | how many agent replies are being written now |
 
 The web app's Server admin draws this list for operators, one page per group, one row per
-setting: its name (a waiting, ignored or not installed one with a badge), the value, what it is for, then
-on one muted line its default and whether a change needs a restart or was fixed on the host, and an Edit
-button that opens the editor in the row. The key, the flag, the variable and where the value comes from
-are under Technical details. The `setup` group is the read-only Installation page. A blank value is a translated word (*Unlimited*, *Detected automatically*, *Off*,
+setting: its name (a waiting, ignored or not installed one with a badge), a restart mark when a change needs
+a restart, a lock when it is fixed on the host, the value, and an Edit button that opens the editor in the row.
+What the setting is for, its default, the key, the flag, the variable and where the value comes from are behind
+the info button beside its name ([design.md](design.md#explanations-and-state-marks)). The `setup` group is the read-only Installation page. A blank value is a translated word (*Unlimited*, *Detected automatically*, *Off*,
 *None*, *None (the server trusts no proxy)*, *Not set*, chosen by setting in the web app), a size
 is written in one binary unit (*2 GiB*, *50 MiB*), a network policy in words (`any` is *Anywhere,
 including your private network*, `public` is *Public internet only*, a list is *Public internet
 and: …* or *Only these hosts and addresses: …*), and what is saved, as the API gives it, is in the
-row's Technical details under *Saved as*. A `403` is a plain notice.
+row's info panel under *Saved as*. A `403` is a plain notice.
 
 A value saved on the screen is applied at the start only for a setting that is editable and that
 nothing pins; a row for any other setting does nothing. [`PATCH`](#patch-apiworkspacesworkspaceserver-settings)

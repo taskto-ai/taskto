@@ -908,7 +908,7 @@ of one: *Unlimited* for the two storage quotas, *Detected automatically* for wha
 when it starts (the agent runtime's entry point, Chromium, the CLI proxy's address and URL),
 *Off* where blank means the feature is off, *None* and *Not set* otherwise. Sizes are written in
 one binary unit (*2 GiB*, *50 MiB*) and where connections may go in words (*Public internet
-only*, *Anywhere, including your private network*); a row's Technical details give the saved value. The configuration reference's table
+only*, *Anywhere, including your private network*); a row's info button gives the saved value. The configuration reference's table
 says, for each setting, whether the screen can change it: `yes`, `not yet`, or `never`.
 
 **Editing.** Edit opens the setting's own control; Save sends that one change (a batch for the pairs
@@ -949,7 +949,7 @@ three at once on the server).
 `disable_password_login` is guarded too and has a control of its own on the screen, **Sign in with a password**, which is on unless passwords are disabled. Turning the switch off, which disables password sign-in, first reads how many members have a password and no provider linked, shows that number in a confirmation, reads the number again once it is accepted and asks again, with the new number, when it moved, and only then sends the change with the operator's password; a save whose answer is lost (the connection drops or the server fails) reads the settings again and shows the new value when it was stored; turning the switch back on asks only for the password. It turns on only for an operator who signed in with a provider that will start again in this session: otherwise the screen says to sign in with one of the providers first and offers a button for each one in use, which brings the operator back to this screen. An operator whose account has no password leaves the password empty and confirms with a sign-in through a provider made in the last five minutes, with the same buttons. The switch is the host's, and read-only on the screen, when the host sets it or names the providers ([docs/sso.md](sso.md#turning-passwords-off-from-the-screen)).
 
 **The host wins.** A value set by a flag, an environment variable or the config file is pinned: the
-screen says it is fixed where the server is started, names which of the three set it under Technical details, and can't change it. A value
+screen says it is fixed where the server is started, names which of the three set it behind the setting's info button, and can't change it. A value
 saved on the screen applies only while nothing pins its setting, so an existing install behaves
 exactly as before, and an operator can lock a setting from the host. If the host pins a setting
 after a value was saved, the saved value stays in the database and does nothing.

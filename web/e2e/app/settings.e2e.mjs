@@ -182,16 +182,16 @@ for (const [group, heading] of [
   ['setup', 'Installation'],
 ]) {
   scenario(
-    `on a 320px touch screen every Details disclosure of the Server ${group} page is at least 44px wide and high`,
+    `on a 320px touch screen every info button of the Server ${group} page is at least 44px wide and high`,
     async (s) => {
       const { page } = s
       await setUp(s)
       await page.setViewportSize({ width: 320, height: 844 })
       await page.goto(`/w/1/server/${group}`)
       await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
-      await page.locator('.server-setting-details > summary').first().waitFor()
+      await page.locator('.ui-info-tip .ui-icon-button').first().waitFor()
       assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)
-      const small = await page.locator('.server-setting-details > summary').evaluateAll((els) =>
+      const small = await page.locator('.ui-info-tip .ui-icon-button').evaluateAll((els) =>
         els
           .map((el) => {
             const r = el.getBoundingClientRect()
@@ -202,6 +202,69 @@ for (const [group, heading] of [
       assert.deepEqual(small, [])
     },
     { touch: true },
+  )
+}
+
+for (const [width, dir, touch] of [
+  [1440, 'ltr', false],
+  [320, 'ltr', true],
+  [320, 'rtl', true],
+]) {
+  scenario(
+    `a setting’s info button opens its panel inside the screen at ${width}px, ${dir}, and Escape or a press outside closes it`,
+    async (s) => {
+      const { page, context } = s
+      await setUp(s)
+      await page.setViewportSize({ width, height: 700 })
+      await page.goto('/w/1/server/email')
+      await page.evaluate((d) => {
+        document.documentElement.dir = d
+      }, dir)
+      const button = page.getByRole('button', { name: 'About SMTP server', exact: true })
+      const panel = page.getByRole('region', { name: 'About SMTP server', exact: true })
+      await button.waitFor()
+      const inside = async () => {
+        const box = await panel.boundingBox()
+        assert.ok(box && box.x >= 0 && box.x + box.width <= width + 0.5, JSON.stringify(box))
+        assert.ok(box.y >= 0 && box.y + box.height <= 700.5, JSON.stringify(box))
+      }
+      if (touch) await button.tap()
+      else {
+        await button.hover()
+        await panel.waitFor()
+        await panel.hover()
+        await page.waitForTimeout(400)
+        assert.equal(await panel.isVisible(), true, 'the pointer moved into the panel')
+        await page.mouse.move(2, 2)
+        await panel.waitFor({ state: 'hidden' })
+        await button.click()
+      }
+      await panel.waitFor()
+      await inside()
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+      const copy = panel.getByRole('button', { name: 'Copy smtp_host' })
+      if (touch) await copy.tap()
+      else await copy.click()
+      await panel.getByText('Copied').waitFor()
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'smtp_host')
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'hidden' })
+      assert.equal(await button.evaluate((el) => el === document.activeElement), true)
+      await page.keyboard.press('Enter')
+      await panel.waitFor()
+      if (touch) await page.touchscreen.tap(2, 350)
+      else await page.mouse.click(2, 350)
+      await panel.waitFor({ state: 'hidden' })
+      for (const about of await page.locator('.ui-info-tip .ui-icon-button').all()) {
+        await about.press('Enter')
+        const open = page.locator('.ui-info-tip-panel[data-open]')
+        assert.equal(await open.count(), 1)
+        const box = await open.boundingBox()
+        assert.ok(box && box.x >= 0 && box.x + box.width <= width + 0.5 && box.y >= 0 && box.y + box.height <= 700.5)
+        await page.keyboard.press('Escape')
+      }
+    },
+    { touch },
   )
 }
 
@@ -252,12 +315,14 @@ for (const [width, dir] of [
             .map((r) => `${Math.round(r.left)}–${Math.round(r.right)}`),
         )
         assert.deepEqual(outside, [], group)
-        const metaOutside = await page.locator('.server-setting-meta > *').evaluateAll((els) =>
-          els
-            .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() }))
-            .filter(({ box }) => box.left < -0.5 || box.right > window.innerWidth + 0.5)
-            .map(({ text }) => text),
-        )
+        const metaOutside = await page
+          .locator('.server-setting-marks > *, .server-setting-marks .ui-state-mark')
+          .evaluateAll((els) =>
+            els
+              .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() }))
+              .filter(({ box }) => box.left < -0.5 || box.right > window.innerWidth + 0.5)
+              .map(({ text }) => text),
+          )
         assert.deepEqual(metaOutside, [], group)
         const clipped = await page
           .locator('.server-setting-value')
@@ -304,7 +369,7 @@ for (const [width, dir] of [
       const smtp = row('smtp_host')
       await smtp.getByRole('button', { name: /^Edit / }).click()
       await smtp.getByLabel('SMTP server', { exact: true }).fill('mail.example.org')
-      await smtp.getByLabel('Email sender').fill('taskto@example.org')
+      await smtp.getByLabel('Email sender', { exact: true }).fill('taskto@example.org')
       const inside = await smtp.locator('input, button, select').evaluateAll((els) =>
         els
           .map((el) => ({ box: el.getBoundingClientRect(), text: el.textContent || el.getAttribute('aria-label') }))
@@ -317,13 +382,13 @@ for (const [width, dir] of [
       await smtp.getByText('Saved. It is in use now.').waitFor()
       assert.equal(await smtp.locator('.server-setting-value').textContent(), 'mail.example.org')
       assert.match(await row('smtp_from').locator('.server-setting-value').textContent(), /taskto@example\.org/)
-      assert.match(await smtp.locator('.server-setting-details').textContent(), /Saved on this screen/)
+      assert.match(await smtp.locator('.ui-info-tip-panel').textContent(), /Saved on this screen/)
       const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
       assert.equal(focused, 'Edit SMTP server')
 
       const bad = row('smtp_port')
       await bad.getByRole('button', { name: /^Edit / }).click()
-      await bad.getByLabel('SMTP port').fill('99999')
+      await bad.getByLabel('SMTP port', { exact: true }).fill('99999')
       await bad.getByRole('button', { name: 'Save' }).click()
       await bad.locator('.ui-field-error').waitFor()
       assert.equal(await bad.locator('.ui-field-error').isVisible(), true)
@@ -331,7 +396,7 @@ for (const [width, dir] of [
       await open('retention', 'Storage and retention')
       const quota = row('storage_quota_workspace')
       await quota.getByRole('button', { name: /^Edit / }).click()
-      await quota.getByLabel('Storage quota per workspace').fill('2GiB')
+      await quota.getByLabel('Storage quota per workspace', { exact: true }).fill('2GiB')
       await quota.getByRole('button', { name: 'Save' }).click()
       const lowering = page.getByRole('alertdialog', { name: 'Lower this limit?' })
       await lowering.waitFor()
@@ -382,8 +447,8 @@ for (const [width, dir] of [
 
       const egress = row('provider_egress_workspace')
       await egress.getByRole('button', { name: /^Edit / }).click()
-      await egress.getByLabel('Where workspace AI services may connect').fill('public')
-      await egress.getByLabel('Your password').fill(owner.password)
+      await egress.getByLabel('Where workspace AI services may connect', { exact: true }).fill('public')
+      await egress.getByLabel('Your password', { exact: true }).fill(owner.password)
       await egress.getByRole('button', { name: 'Save' }).click()
       await later()
       await egress.getByText('Saved. It takes effect after the server restarts.').waitFor()
@@ -394,12 +459,12 @@ for (const [width, dir] of [
 
       const proxies = row('trusted_proxies')
       await proxies.getByRole('button', { name: /^Edit / }).click()
-      await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
+      await proxies.getByLabel('Trusted proxies', { exact: true }).fill('10.0.0.0/8')
       await proxies.getByRole('button', { name: 'Preview' }).click()
       await proxies.getByText('What the server would see for you').waitFor()
       assert.match(await proxies.locator('.server-proxy-facts').textContent(), /127\.0\.0\.1/)
-      await proxies.getByLabel('Confirmation phrase').fill('trust these addresses')
-      await proxies.getByLabel('Your password').fill(owner.password)
+      await proxies.getByLabel('Confirmation phrase', { exact: true }).fill('trust these addresses')
+      await proxies.getByLabel('Your password', { exact: true }).fill(owner.password)
       await noOverflow()
       await proxies.getByRole('button', { name: 'Save' }).click()
       await later()
@@ -410,12 +475,12 @@ for (const [width, dir] of [
       await page.getByRole('heading', { name: 'Accounts and sign-in', level: 1 }).waitFor()
       const panel = page.locator('.server-providers')
       await panel.getByRole('button', { name: 'Add a provider' }).click()
-      await panel.getByLabel('Short name').fill('okta')
-      await panel.getByLabel('Name people see').fill('Okta')
-      await panel.getByLabel('Provider’s address').fill('https://login.example.org')
-      await panel.getByLabel('Client ID').fill('client-1')
-      await panel.getByLabel('Client secret').fill('e2e-secret-value')
-      await panel.getByLabel('Your password').fill(owner.password)
+      await panel.getByLabel('Short name', { exact: true }).fill('okta')
+      await panel.getByLabel('Name people see', { exact: true }).fill('Okta')
+      await panel.getByLabel('Provider’s address', { exact: true }).fill('https://login.example.org')
+      await panel.getByLabel('Client ID', { exact: true }).fill('client-1')
+      await panel.getByLabel('Client secret', { exact: true }).fill('e2e-secret-value')
+      await panel.getByLabel('Your password', { exact: true }).fill(owner.password)
       await noOverflow()
       await panel.getByRole('button', { name: 'Save' }).click()
       await later()
@@ -468,7 +533,7 @@ scenario(
     await page.getByRole('heading', { name: 'Network access', level: 1 }).waitFor()
     const proxies = page.locator('.server-setting', { has: page.locator('code', { hasText: /^trusted_proxies$/ }) })
     await proxies.getByRole('button', { name: /^Edit / }).click()
-    await proxies.getByLabel('Trusted proxies').fill('10.0.0.0/8')
+    await proxies.getByLabel('Trusted proxies', { exact: true }).fill('10.0.0.0/8')
     await proxies.getByRole('button', { name: 'Preview' }).click()
     await proxies.getByText('What the server would see for you').waitFor()
     assert.deepEqual(await smallTargets(page, '.server-setting button, .server-setting input'), [])
@@ -496,7 +561,7 @@ for (const [width, dir] of [
       const before = await row.locator('.server-setting-value').textContent()
 
       await row.getByRole('button', { name: /^Edit / }).click()
-      await row.getByLabel('Audit log retention').fill('30')
+      await row.getByLabel('Audit log retention', { exact: true }).fill('30')
       await row.getByRole('button', { name: 'Save' }).click()
       const dialog = page.getByRole('alertdialog', { name: 'Keep records for a shorter time?' })
       await dialog.waitFor()
@@ -510,7 +575,7 @@ for (const [width, dir] of [
 
       await dialog.getByRole('button', { name: 'Cancel' }).click()
       await dialog.waitFor({ state: 'hidden' })
-      assert.equal(await row.getByLabel('Audit log retention').inputValue(), '30')
+      assert.equal(await row.getByLabel('Audit log retention', { exact: true }).inputValue(), '30')
       assert.equal(await page.getByText('Saved. It is in use now.').count(), 0)
 
       await row.getByRole('button', { name: 'Save' }).click()
@@ -519,14 +584,14 @@ for (const [width, dir] of [
       await row.getByText('Saved. It is in use now.').waitFor()
       assert.equal(await row.locator('.server-setting-value').textContent(), '30 days')
       assert.notEqual(before, '30 days')
-      assert.match(await row.locator('.server-setting-details').textContent(), /Saved on this screen/)
+      assert.match(await row.locator('.ui-info-tip-panel').textContent(), /Saved on this screen/)
 
       await page.reload()
       await page.getByRole('heading', { name: 'Storage and retention', level: 1 }).waitFor()
       assert.equal(await row.locator('.server-setting-value').textContent(), '30 days')
 
       await row.getByRole('button', { name: /^Edit / }).click()
-      await row.getByLabel('Audit log retention').fill('90')
+      await row.getByLabel('Audit log retention', { exact: true }).fill('90')
       await row.getByRole('button', { name: 'Save' }).click()
       await row.getByText('Saved. It is in use now.').waitFor()
       assert.equal(await page.getByRole('alertdialog').count(), 0)
@@ -545,7 +610,7 @@ scenario(
     await page.getByRole('heading', { name: 'Storage and retention', level: 1 }).waitFor()
     const row = page.locator('.server-setting', { has: page.locator('code', { hasText: /^audit_retention$/ }) })
     await row.getByRole('button', { name: /^Edit / }).click()
-    await row.getByLabel('Audit log retention').fill('30')
+    await row.getByLabel('Audit log retention', { exact: true }).fill('30')
     await row.getByRole('button', { name: 'Save' }).click()
     await page.getByRole('alertdialog').waitFor()
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
@@ -598,7 +663,7 @@ for (const [width, dir, touch] of [
       const row = page.locator('.server-setting', { has: page.locator('code', { hasText: /^dictation_local$/ }) })
       await row.locator('.server-model').first().waitFor()
       await row.getByRole('button', { name: /^Edit / }).click()
-      const select = row.getByLabel('Local dictation model')
+      const select = row.getByLabel('Local dictation model', { exact: true })
       const options = await select.locator('option').allTextContents()
       assert.equal(options.length, 3)
       assert.match(options[0], /^Parakeet v3: 25 European languages, including Portuguese \([\d.,]+ [A-Z]?B, /)

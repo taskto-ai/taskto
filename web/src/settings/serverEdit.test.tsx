@@ -215,7 +215,7 @@ test('a host-pinned or read-only setting gets no control and shows its source', 
   await screen.findByText('SMTP server')
   const row = rowOf('smtp_host')
   expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
-  expect(row.querySelector('details')?.textContent).toContain('Set on the host with -smtp-host')
+  expect(row.querySelector('.ui-info-tip-panel')?.textContent).toContain('Set on the host with -smtp-host')
   expect(row.textContent).not.toContain('Can’t be changed here')
 })
 

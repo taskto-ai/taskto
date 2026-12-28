@@ -20,8 +20,12 @@
         "hostFile": "Set on the host in the config file as {name}",
         "screen": "Saved on this screen"
       },
-      "explain": "A setting marked “Fixed where the server is started” was chosen there, so this page can’t change it. To manage it here instead, remove it there and start the server again. Some settings need a restart: after you save one, this page offers to restart the server for you.",
-      "explainLink": "A plain guide to these settings",
+      "about": {
+        "title": "About these settings",
+        "host": "This page can’t change it. To manage it here instead, remove it there and start the server again.",
+        "restart": "After you save one, this page offers to restart the server for you. Without this mark, a change applies at once.",
+        "guide": "A plain guide to these settings"
+      },
       "restart": "Takes effect after the server restarts. You can restart it here once this is saved.",
       "savedForRestart": "Saved for next restart:",
       "pending": "A saved change waits for a restart",
@@ -33,7 +37,7 @@
         "checks": "A value saved here is not used: it no longer passes the server’s checks. Edit it and choose “{action}” to remove it."
       },
       "details": {
-        "summary": "Technical details",
+        "default": "Default",
         "name": "Setting name",
         "env": "Environment variable",
         "flag": "Flag",
@@ -462,12 +466,9 @@
       },
       "scope": "Applies to this server and all its workspaces. Only the person who runs the server sees these pages.",
       "scopeShort": "Applies to all workspaces on this server.",
-      "explainTitle": "What “fixed where the server is started” and “restart” mean",
-      "facts": {
-        "default": "Default:",
-        "restart": "A change needs a restart",
-        "now": "A change applies at once",
-        "host": "Fixed where the server is started"
+      "marks": {
+        "host": "Fixed where the server is started",
+        "restart": "A change needs a restart"
       },
       "install": {
         "missingBadge": "Not installed",

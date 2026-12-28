@@ -267,7 +267,7 @@ test('a value that is not blank is shown as it is, whatever the setting', async 
   expect(shownValue('storage_quota_user')).not.toMatch(/Unlimited/)
 })
 
-test('sizes, days and switches are formatted, and what is saved stays in Details', async () => {
+test('sizes, days and switches are formatted, and what is saved stays in the info panel', async () => {
   fakeFetch({
     [route]: {
       body: {
@@ -296,16 +296,16 @@ test('sizes, days and switches are formatted, and what is saved stays in Details
 
 const closedText = (name: string) => {
   const copy = rowOf(name).cloneNode(true) as HTMLElement
-  for (const d of copy.querySelectorAll('details')) d.remove()
+  for (const d of copy.querySelectorAll('.ui-info-tip-panel, [role="tooltip"]')) d.remove()
   return copy.textContent ?? ''
 }
 const detailsOf = (name: string) => {
-  const d = rowOf(name).querySelector('details')
-  if (!d) throw new Error(`no details for ${name}`)
+  const d = rowOf(name).querySelector('.ui-info-tip-panel')
+  if (!d) throw new Error(`no info panel for ${name}`)
   return d
 }
 
-test('a closed row keeps the key, the source and the host facts in its Details', async () => {
+test('a closed row keeps the key, the source and the host facts behind its info button', async () => {
   fakeFetch({
     [route]: {
       body: {
@@ -334,7 +334,7 @@ test('a closed row keeps the key, the source and the host facts in its Details',
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
   for (const name of ['smtp_host', 'smtp_port', 'smtp_from', 'public_url']) {
-    expect(detailsOf(name).open).toBe(false)
+    expect(detailsOf(name).hasAttribute('data-open')).toBe(false)
     const closed = closedText(name)
     expect(closed).not.toContain(name)
     expect(closed).not.toContain('Can’t be changed here')
@@ -354,7 +354,7 @@ test('a closed row keeps the key, the source and the host facts in its Details',
   expect(within(rowOf('smtp_host')).queryByRole('button', { name: /^Edit / })).toBeNull()
 })
 
-test('the environment variable the API supplies can be copied from Details', async () => {
+test('the environment variable the API supplies can be copied from the info panel', async () => {
   const writeText = vi.fn(() => Promise.resolve())
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
   fakeFetch({
@@ -368,11 +368,12 @@ test('the environment variable the API supplies can be copied from Details', asy
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP port')
+  fireEvent.click(within(rowOf('smtp_port')).getByRole('button', { name: 'About SMTP port' }))
   fireEvent.click(within(rowOf('smtp_port')).getByRole('button', { name: 'Copy TASKTO_SMTP_PORT' }))
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('TASKTO_SMTP_PORT'))
 })
 
-test('the flag in Details copies exactly what it shows', async () => {
+test('the flag in the info panel copies exactly what it shows', async () => {
   const writeText = vi.fn(() => Promise.resolve())
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
   fakeFetch({
@@ -393,28 +394,90 @@ test('the flag in Details copies exactly what it shows', async () => {
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP port')
+  fireEvent.click(within(rowOf('smtp_port')).getByRole('button', { name: 'About SMTP port' }))
   fireEvent.click(within(rowOf('smtp_port')).getByRole('button', { name: 'Copy -smtp-port' }))
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('-smtp-port'))
 })
 
-test('a row’s name, its badges and its Details share the first line, and its description spans the row', async () => {
+const marksIn = (name: string) =>
+  within(rowOf(name))
+    .queryAllByRole('img')
+    .map((mark) => mark.getAttribute('aria-label'))
+
+test('a row shows its name, its marks, its value and its action, and keeps the explanation behind its info button', async () => {
   fakeFetch({
     [route]: {
       body: {
         settings: [
           setting({ name: 'smtp_username', value: 'robot', source: 'screen', editable: true, pending_restart: true }),
+          setting({ name: 'smtp_host', value: 'mail.example.com', default: '', editable: true }),
         ],
       },
     },
   })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP user')
-  const row = rowOf('smtp_username')
-  const title = row.querySelector('.server-setting-title')
+  const title = rowOf('smtp_username').querySelector('.server-setting-title')
   expect(title?.textContent).toContain('SMTP user')
   expect(title?.textContent).toContain('A saved change waits for a restart')
-  expect(row.querySelector('.server-setting-about')?.closest('.server-setting-title')).toBeNull()
-  expect(row.querySelector('.server-setting-name > .server-setting-details')).not.toBeNull()
+  expect(closedText('smtp_host')).toBe('SMTP servermail.example.comEdit')
+  const info = within(rowOf('smtp_host')).getByRole('button', { name: 'About SMTP server' })
+  expect(info.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(info)
+  expect(info.getAttribute('aria-expanded')).toBe('true')
+  const about = within(rowOf('smtp_host')).getByRole('region', { name: 'About SMTP server' })
+  expect(about.textContent).toContain('DefaultOff')
+  expect(about.textContent).toContain('A change needs a restart')
+})
+
+const RESTART = 'A change needs a restart'
+const HOST = 'Fixed where the server is started'
+
+test.each([
+  [true, false, []],
+  [true, true, [RESTART]],
+  [false, false, [HOST, RESTART]],
+  [false, true, [HOST, RESTART]],
+])('editable %s and restart_required %s draw the marks %j', async (editable, restart_required, marks) => {
+  fakeFetch({ [route]: { body: { settings: [setting({ editable, restart_required })] } } })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP server')
+  expect(marksIn('smtp_host')).toEqual(marks)
+  expect(within(rowOf('smtp_host')).queryAllByRole('button', { name: /^Edit / })).toHaveLength(editable ? 1 : 0)
+  expect(within(rowOf('smtp_host')).queryByText('A saved change waits for a restart')).toBeNull()
+})
+
+test('a saved change that waits has its badge apart from the mark, whatever a change needs', async () => {
+  fakeFetch({
+    [route]: {
+      body: { settings: [setting({ editable: true, restart_required: false, pending_restart: true, value: 'a' })] },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP server')
+  expect(marksIn('smtp_host')).toEqual([])
+  expect(within(rowOf('smtp_host')).getByText('A saved change waits for a restart')).toBeTruthy()
+})
+
+test('the SMTP password’s reminder and the link to the sign-in providers stay in the row', async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [
+          setting({ name: 'smtp_password', secret: true, value: 'set', source: 'screen', editable: true }),
+          setting({ name: 'sso_providers', group: 'signin' }),
+        ],
+      },
+    },
+    'GET /api/workspaces/1/server-settings/sso-providers': { body: { providers: [] } },
+  })
+  render(<ServerTab workspace={1} groups={['email', 'signin']} />)
+  await screen.findByText('SMTP password')
+  expect(rowOf('smtp_password').querySelector('.server-setting-reminder')?.closest('.ui-info-tip-panel')).toBeNull()
+  expect(closedText('smtp_password').length).toBeGreaterThan('SMTP passwordSetEdit'.length)
+  const link = rowOf('sso_providers').querySelector('.server-setting-about a')
+  expect(link?.closest('.ui-info-tip-panel')).toBeNull()
+  expect(link?.getAttribute('href')).toMatch(/^#/)
 })
 
 test('a saved value that waits for a restart is shown as saved, apart from the badge for ignored values', async () => {
@@ -558,12 +621,21 @@ test('a saved value that fails the checks says so when nothing pins it', async (
   expect(within(rowOf('smtp_port')).getByText(/no longer passes the server’s checks/)).toBeTruthy()
 })
 
-test('each tab explains once what set on the host and a restart mean, and links the plain guide', async () => {
+test('one info button beside the title explains the two marks and links the plain guide', async () => {
   fakeFetch({ [route]: { body: { settings: [setting({ name: 'smtp_host', editable: false })] } } })
   render(<ServerTab workspace={1} groups={['email']} />)
   await screen.findByText('SMTP server')
-  expect(screen.getAllByText(/marked “Fixed where the server is started” was chosen there/)).toHaveLength(1)
-  const link = screen.getByRole('link', { name: 'A plain guide to these settings' }) as HTMLAnchorElement
+  const title = screen.getByRole('heading', { level: 1 })
+  const info = screen.getByRole('button', { name: 'About these settings' })
+  expect(title.parentElement?.contains(info)).toBe(true)
+  expect(title.contains(info)).toBe(false)
+  expect(document.querySelector('details')).toBeNull()
+  fireEvent.click(info)
+  const about = screen.getByRole('region', { name: 'About these settings' })
+  expect(within(about).getByText('Fixed where the server is started')).toBeTruthy()
+  expect(within(about).getByText('A change needs a restart')).toBeTruthy()
+  expect(within(about).getByText(/Without this mark, a change applies at once/)).toBeTruthy()
+  const link = within(about).getByRole('link', { name: 'A plain guide to these settings' }) as HTMLAnchorElement
   expect(link.href).toContain('docs/server-settings.md')
 })
 

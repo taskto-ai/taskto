@@ -17,8 +17,11 @@ up. Nobody else sees these pages. An admin of another workspace doesn't, and nei
 2. Press **Edit** beside the setting.
 3. Choose the new value and press **Save**.
 
-Each setting shows its value now, its **default**, and whether a change needs a restart or applies at once.
-Its variable name, flag and config-file key are under **Technical details**, for whoever runs the machine.
+Each setting shows its name, its value now and what needs your attention. A **restart** icon means a change
+needs a restart; without it, a change applies at once. A **lock** means the value is
+[fixed where the server is started](#fixed-where-the-server-is-started). The **info button** beside the name
+says what the setting is for, its default, and its variable name, flag and config-file key, for whoever runs
+the machine. Rest the mouse on it, or click or tap it. The info button beside the page's title explains the icons.
 
 Settings that affect safety also ask for your password. If a change would remove something or lock
 people out, the page says so first and waits for your answer. A value the server can't use is refused
@@ -68,8 +71,8 @@ docker compose logs --tail 50 taskto
 ## "Fixed where the server is started"
 
 Some values are chosen where the server is started, usually in a file named `.env`. The page marks
-those **Fixed where the server is started** and has no Edit button for them, because the host always wins. The
-setting's **Technical details** name the exact line.
+those with a lock, **Fixed where the server is started**, and has no Edit button for them, because the host always
+wins. The setting's info button names the exact line.
 
 Most of them can be managed from the page instead. If they only say to change the setting where the
 server is started, it [stays on the host](#what-stays-on-the-host) and these steps don't apply to it.
@@ -157,4 +160,4 @@ A few settings can't be changed from the page:
 - switches that weaken safety for development;
 - files the server reads from the machine, such as a sign-in providers file.
 
-They are on the page **Installation**, to read. Each one's **Technical details** say what to change and where.
+They are on the page **Installation**, to read. Each one's info button says what to change and where.

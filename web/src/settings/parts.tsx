@@ -150,11 +150,13 @@ const manageLabel: Partial<Record<Tab, Key>> = {
 
 export function SettingsTab({
   title,
+  titleAction,
   help,
   actions,
   children,
 }: {
   title: string
+  titleAction?: ReactNode
   help?: ReactNode
   actions?: ReactNode
   children: ReactNode
@@ -176,6 +178,7 @@ export function SettingsTab({
       <PageHeader
         path={<span className="settings-path">{t(SECTION_LABEL[area])}</span>}
         title={title}
+        titleAction={titleAction}
         help={help}
         actions={actions}
       />

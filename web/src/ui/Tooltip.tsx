@@ -7,12 +7,11 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
 import { focusVisible, listenForInput } from './focusInput'
-import { onModalChange, topModal } from './layers'
+import { useTopLayer, useUnderModal } from './topLayer'
 import './Tooltip.css'
 
 export const OPEN_DELAY_MS = 400
@@ -37,13 +36,6 @@ function fromOwnPopup(control: Element, from: EventTarget | null): boolean {
   const popup = controlled ? document.getElementById(controlled) : null
   return from instanceof Node && popup !== null && popup.contains(from)
 }
-
-function visible(el: HTMLElement): boolean {
-  if (typeof el.checkVisibility === 'function') return el.checkVisibility()
-  return getComputedStyle(el).display !== 'none'
-}
-
-const canPopover = () => typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype
 
 function placeBeside(el: HTMLElement, target: Element, side: NonNullable<TooltipProps['side']>) {
   const gap = spaceToken('--space-2')
@@ -86,10 +78,7 @@ export function Tooltip({ content, children, describes = true, side = 'block' }:
   const isEmpty = useRef(empty)
   isEmpty.current = empty
 
-  const underModal = useCallback(() => {
-    const top = topModal()
-    return top !== null && !top.contains(anchor.current)
-  }, [])
+  const underModal = useUnderModal(anchor)
 
   const show = useCallback(
     (delay: number) => {
@@ -124,52 +113,14 @@ export function Tooltip({ content, children, describes = true, side = 'block' }:
     if (empty) hide(0)
   }, [empty, hide])
 
-  useEffect(() => {
-    if (!open) return
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      if (tip.current && visible(tip.current)) e.preventDefault()
-      hide(0)
-    }
-    document.addEventListener('keydown', key, true)
-    return () => document.removeEventListener('keydown', key, true)
-  }, [open, hide])
-
-  useEffect(() => {
-    if (!open) return
-    if (underModal()) hide(0)
-    return onModalChange(() => {
-      if (underModal()) hide(0)
-    })
-  }, [open, underModal, hide])
-
-  useLayoutEffect(() => {
-    const el = tip.current
-    if (!el || !anchor.current?.firstElementChild || !canPopover()) return
-    try {
-      if (open) el.showPopover()
-      else el.hidePopover()
-    } catch {}
-  }, [open])
-
   const place = useCallback(() => {
     const el = tip.current
     const target = anchor.current?.firstElementChild
     if (!el || !target) return
     placeBeside(el, target, side)
   }, [side])
-  useLayoutEffect(() => {
-    if (open) place()
-  })
-  useLayoutEffect(() => {
-    if (!open) return
-    window.addEventListener('scroll', place, { capture: true, passive: true })
-    window.addEventListener('resize', place)
-    return () => {
-      window.removeEventListener('scroll', place, { capture: true })
-      window.removeEventListener('resize', place)
-    }
-  }, [open, place])
+  const close = useCallback(() => hide(0), [hide])
+  useTopLayer({ open, anchor, panel: tip, place, close })
 
   const pointerIn = (e: ReactPointerEvent) => {
     if (e.pointerType === 'touch') return

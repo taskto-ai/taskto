@@ -4,6 +4,7 @@
     "copy": "Copy",
     "copied": "Copied",
     "copyNamed": "Copy {name}",
+    "aboutNamed": "About {name}",
     "labelFor": "{label} {name}",
     "deletedUser": "Deleted user",
     "close": "Close",
