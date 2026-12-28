@@ -108,7 +108,7 @@ test('pairing that waits for the list says so, and reads the list again', async 
   const none: SudoRules = { state: 'none', list: '', rules: [], defaults: [], docker: false, reasons: [] }
   const sudoRules = vi.fn<Bridge['sudoRules']>().mockResolvedValueOnce(none).mockResolvedValue(waiting)
   const acceptPairing = vi.fn<Bridge['acceptPairing']>().mockRejectedValue(new Error('sudo_rules'))
-  show(none, { ...unpaired, pending: 'https://a.example', offer: 1 }, { sudoRules, acceptPairing })
+  show(none, { ...unpaired, pending: 'https://a.example', offer: 1, whose: 'valid' }, { sudoRules, acceptPairing })
   fireEvent.click(await screen.findByRole('button', { name: 'Connect' }))
   expect(await screen.findByText(/Read the list on this page and accept it, then connect again/)).toBeTruthy()
   expect(await accepting()).toBeTruthy()

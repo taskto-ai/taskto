@@ -62,14 +62,14 @@ func TestPairingWaitsForTheRulesAndKeepsTheOffer(t *testing.T) {
 		panel, seen := says(t, `{"phrase":"one two three"}`+"\n")
 		t.Setenv(fakeRules, fmt.Sprintf(rulesTemplate, state, testMark))
 		panel.offer(pairLink{Server: "https://a.example", Code: testCode})
-		offer := panel.Overview().Offer
+		offer := whoseIs(t, panel, `{"state":"valid","account":"ana@a.example"}`).Offer
 		if _, err := panel.AcceptPairing(offer); !errors.Is(err, errSudoRules) {
 			t.Fatalf("%s: %v", state, err)
 		}
 		if _, err := panel.Pair("https://a.example", testCode); !errors.Is(err, errSudoRules) {
 			t.Fatalf("%s: %v", state, err)
 		}
-		if seen() != "" {
+		if seen() != askedCode {
 			t.Fatalf("%s: the code was used: %q", state, seen())
 		}
 		t.Setenv(fakeRules, fmt.Sprintf(rulesTemplate, "accepted", testMark))
