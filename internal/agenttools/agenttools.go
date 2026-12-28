@@ -13,8 +13,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -128,6 +130,7 @@ type Definition struct {
 	Description      string          `json:"description"`
 	ReadOnly         bool            `json:"read_only"`
 	Class            Class           `json:"class"`
+	Grant            Grant           `json:"grant,omitempty"`
 	InputSchema      json.RawMessage `json:"input_schema"`
 	ConversationOnly bool            `json:"conversation_only,omitempty"`
 	NoMCP            bool            `json:"no_mcp,omitempty"`
@@ -165,13 +168,15 @@ func ComputerTool(name string) (Definition, bool) {
 	return Definition{}, false
 }
 
-func Definitions() []Definition {
+var parsedDefinitions = sync.OnceValue(func() []Definition {
 	var defs []Definition
 	if err := json.Unmarshal(definitionsJSON, &defs); err != nil {
 		panic("agenttools: tools.json: " + err.Error())
 	}
 	return defs
-}
+})
+
+func Definitions() []Definition { return slices.Clone(parsedDefinitions()) }
 
 func New(o Options) *Service {
 	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode),
@@ -288,6 +293,9 @@ func New(o Options) *Service {
 		}
 		if !d.Class.Valid() {
 			panic("agenttools: tools.json defines " + d.Name + " with no valid class")
+		}
+		if d.Grant != "" && !d.Grant.Valid() {
+			panic("agenttools: tools.json defines " + d.Name + " with the unknown grant " + string(d.Grant))
 		}
 	}
 	return s
@@ -610,7 +618,7 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 		if err := s.limitAssistant(a, name); err != nil {
 			return Content{}, err
 		}
-		grant = a
+		grant, c.Last = a, a
 		switch name {
 		case "list_routines", "propose_routine", "update_routine", "pause_routine":
 			if s.o.Routines == nil {

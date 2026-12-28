@@ -396,6 +396,7 @@
         "access": "Who can open it",
         "open": "Open conversations",
         "files": "Read documents",
+        "write_docs": "Write documents",
         "change": "Change conversations it opened",
         "shared": "Read conversations shared with me",
         "waiting": "See waiting permission prompts",

@@ -276,6 +276,13 @@
     min-inline-size: 0;
   }
 
+  .settings-choice {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
   .settings-page .settings-form:not(.settings-audit-filters > form) {
     max-inline-size: var(--width-reading);
   }

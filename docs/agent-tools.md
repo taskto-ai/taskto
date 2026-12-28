@@ -23,6 +23,10 @@ MCP server lists them from there (`agenttools.Definitions`), read-only ones with
 tools again after a crash (`replay: 'safe'`), and never a write. Change a tool in
 `tools.json`, then run `go generate`.
 
+`grant` names the switch that gives the tool to a connected assistant (`write_docs`, `boards` or `apps`,
+[mcp.md](mcp.md#what-a-connection-may-change)). A tool without one is refused to an assistant, unless
+`Assistant.Allows` names it for another of its switches.
+
 `no_approval` marks a tool that a workspace's [approval classes](agent-policy.md#approval-classes)
 never apply to: `ask_question` and `request_secret`, which only put a question to the
 conversation's owner, so requiring the owner's approval of them would wait for an answer to

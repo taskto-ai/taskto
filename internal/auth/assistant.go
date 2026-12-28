@@ -30,6 +30,9 @@ type AssistantGrant struct {
 	CLIAccounts bool   `json:"cli_accounts,omitempty"`
 	Waiting     bool   `json:"waiting,omitempty"`
 	Load        bool   `json:"load,omitempty"`
+	WriteDocs   bool   `json:"write_docs,omitempty"`
+	Boards      bool   `json:"boards,omitempty"`
+	Apps        bool   `json:"apps,omitempty"`
 }
 
 func (g *AssistantGrant) Scan(value any) error {
@@ -143,6 +146,7 @@ func (g *AssistantGrant) details(read bool) audit.Details {
 		d["open"], d["change"], d["files"], d["routines"], d["shared"] = g.Open, g.Change, g.Files, g.Routines, g.Shared
 		d["skills"], d["questions"], d["turn_files"], d["attach"] = g.Skills, g.Questions, g.TurnFiles, g.Attach
 		d["waiting"], d["load"] = g.Waiting, g.Load
+		d["write_docs"], d["boards"], d["apps"] = g.WriteDocs, g.Boards, g.Apps
 		d["cli"], d["propose_accounts"] = "off", g.CLIAccounts
 		if g.AsksForCLI() {
 			d["cli"] = "ask"

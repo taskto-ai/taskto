@@ -198,7 +198,7 @@
     },
     "agents": {
       "title": "Use taskto.ai from your own agents",
-      "intro": "Add taskto.ai to the Claude Code and Codex installed here, so they can read your documents, and do what else you allow when you approve them, when you use them yourself. This works without pairing this computer.",
+      "intro": "Add taskto.ai to the Claude Code and Codex installed here, for when you use them yourself. When you approve one, you choose whether it may read documents, write them, use boards and use apps. This works without pairing this computer.",
       "connect": "Connect",
       "replace": "Replace",
       "signIn": "Sign in",
@@ -208,7 +208,7 @@
       "replaceTitle": "Replace the taskto entry of {name}?",
       "replaceText": "An entry named taskto is already there and points to {found}. It is removed and a new one is added.",
       "runs": "The app runs this, which changes {file}:",
-      "browser": "Your browser then opens {server}. You choose there what the agent may use. The approval lasts 30 days, then you sign in again.",
+      "browser": "Your browser then opens {server}. You choose there what the agent may read and change. Writing documents, boards and apps are each off until you turn them on. The approval lasts 30 days, then you sign in again.",
       "model": "What the agent reads in taskto.ai goes to the model that {name} uses. No token is typed or shown here: {name} keeps the sign-in itself.",
       "removeTitle": "Remove taskto.ai from {name}?",
       "removeText": "The approval stays on the server until it expires. To end it now, revoke it in Settings → Access tokens on the server.",

@@ -210,6 +210,7 @@ export function TokensTab({
                                     ? 'settings.tokens.ask'
                                     : 'settings.tokens.blocked',
                               ),
+                              ...choicesOf(t, token.assistant),
                             ]
                           : []),
                       ]}
@@ -312,6 +313,15 @@ export function TokensTab({
       {confirmDialog}
     </SettingsTab>
   )
+}
+
+function choicesOf(t: T, grant: Grant): string[] {
+  const given = [
+    grant.write_docs && t('settings.tokens.mayWriteDocs'),
+    grant.boards && t('settings.tokens.mayUseBoards'),
+    grant.apps && t('settings.tokens.mayUseApps'),
+  ].filter((x) => typeof x === 'string')
+  return given.length > 0 ? given : [t('settings.tokens.noChoices')]
 }
 
 function expiry(t: T, at: string | null): string {
