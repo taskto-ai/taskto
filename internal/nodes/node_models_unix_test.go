@@ -325,7 +325,8 @@ func TestTheModelsKeyIsAPrivateFileForItsOwnAddress(t *testing.T) {
 		t.Fatalf("a program from before models can't read %s %v", config, err)
 	}
 	for name, bad := range map[string]nodemodels.Declared{
-		"program":        {Program: "other", Address: declared.Address},
+		"program":        {Program: "elsewhere", Address: declared.Address},
+		"stated":         {Program: nodemodels.Ollama, Address: declared.Address, Stated: nodemodels.Stated{Tools: true}},
 		"address":        {Program: nodemodels.Ollama, Address: netip.MustParseAddrPort("192.0.2.1:80")},
 		"key for ollama": {Program: nodemodels.Ollama, Address: declared.Address, Key: testModel(t).Key},
 	} {
@@ -335,6 +336,63 @@ func TestTheModelsKeyIsAPrivateFileForItsOwnAddress(t *testing.T) {
 	}
 	if _, on, _ := NodeModel(state.Root); on {
 		t.Fatal("a refused setting was written")
+	}
+}
+
+func TestWhatIsStatedOfAnotherProgramIsKeptAtTheComputer(t *testing.T) {
+	state, _ := newUserHome(t)
+	declared := testModel(t)
+	declared.Program, declared.Stated = nodemodels.Other, nodemodels.Stated{Context: 40_000, Tools: true}
+	if err := SetNodeModel(state, declared); err != nil {
+		t.Fatal(err)
+	}
+	if got, on, err := NodeModel(state.Root); err != nil || !on || got != declared {
+		t.Fatalf("%+v %v %v", got, on, err)
+	}
+	if report, err := NodeModelReport(state); err != nil || report.Program != "other" || !report.Key || report.Context != 40_000 || !report.Tools || report.Images {
+		t.Fatalf("%+v %v", report, err)
+	}
+}
+
+func TestAnotherProgramAnswersThroughARealTunnel(t *testing.T) {
+	a, _ := modelComputer(t)
+	hung := make(chan struct{}, 1)
+	p := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			_, _ = io.WriteString(w, `{"data":[{"id":"qwen"},{"id":"far","owned_by":"remote"}]}`)
+		case "POST /v1/chat/completions":
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, modelPart)
+			_ = http.NewResponseController(w).Flush()
+			<-r.Context().Done()
+			hung <- struct{}{}
+		default:
+			t.Errorf("the program was asked %s %s", r.Method, r.URL)
+		}
+	}))
+	t.Cleanup(p.Close)
+	declared := nodemodels.Declared{Program: nodemodels.Other, Address: netip.MustParseAddrPort(strings.TrimPrefix(p.URL, "http://")), Stated: nodemodels.Stated{Context: 40_000, Tools: true}}
+	if err := SetNodeModel(a.host.state, declared); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"program":"other","models":[{"id":"qwen","name":"qwen","context":40000,"context_max":null,"tools":true,"images":null}]}` + "\n"
+	if status, body := a.through("GET", fmt.Sprintf("/models/users/%d", a.node.UserID), ""); status != 200 || body != want {
+		t.Fatalf("%d %s", status, body)
+	}
+	a.runningModel(t.Context())
+	got, err := askActivity(t.Context(), a.s.Client(a.node.UserID, a.node.NodeID), a.node.UserID, 5*time.Second)
+	if err != nil || len(got.Running) != 1 || got.Running[0].Name != "other" {
+		t.Errorf("the reply is reported as %+v %v", got, err)
+	}
+	if err := ClearNodeModel(a.host.state); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-hung:
+	case <-time.After(10 * time.Second):
+		t.Fatal("off leaves the program answering")
 	}
 }
 

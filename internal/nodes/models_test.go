@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -28,6 +29,8 @@ type modelRig struct {
 	status int
 	body   string
 	asked  int
+	chats  []string
+	chat   func(w http.ResponseWriter)
 	told   int
 }
 
@@ -57,6 +60,15 @@ func newModelRig(t *testing.T) *modelRig {
 	m.join(m.node, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/activity/users/1" {
 			http.NotFound(w, r)
+			return
+		}
+		if r.Method == "POST" && r.URL.Path == "/models/users/1/chat" {
+			body, _ := io.ReadAll(r.Body)
+			m.mu.Lock()
+			m.chats = append(m.chats, string(body))
+			chat := m.chat
+			m.mu.Unlock()
+			chat(w)
 			return
 		}
 		if r.Method != "GET" || r.URL.Path != "/models/users/1" || r.URL.RawQuery != "" {
@@ -270,5 +282,95 @@ func TestTheSidecarsFileAndTheChoicesHoldNoAddress(t *testing.T) {
 	}
 	if err := m.s.ModelChat(t.Context(), 2, m.node, nodemodels.Chat{}, nil); !errors.Is(err, nodemodels.ErrOffline) {
 		t.Errorf("another person's call: %v", err)
+	}
+}
+
+func (m *modelRig) answers(before func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.chat = func(w http.ResponseWriter) {
+		before()
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"x"},"finish_reason":"length"}]}`+"\n\ndata: [DONE]\n\n")
+	}
+}
+
+func (m *modelRig) unread(want bool) {
+	m.t.Helper()
+	if got, err := m.s.ModelUnread(m.t.Context(), 1, m.node, "qwen:8b"); err != nil || got != want {
+		m.t.Errorf("unread is %v %v, want %v", got, err, want)
+	}
+}
+
+func TestLoadingAModelReadsItsContextAndTellsTheSidecar(t *testing.T) {
+	m := newModelRig(t)
+	m.says(200, restingModel)
+	m.unread(false)
+	m.turnOn()
+	m.unread(true)
+	if got, err := m.s.ModelUnread(t.Context(), 2, m.node, "qwen:8b"); err != nil || got {
+		t.Errorf("another person's: %v %v", got, err)
+	}
+	m.answers(func() { m.says(200, loadedModel) })
+	_, told := m.heard()
+	if err := m.s.LoadModel(t.Context(), 1, m.node, "qwen:8b"); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"model":"qwen:8b","messages":[{"role":"user","content":"hi"}],"stream":true,"max_tokens":1}`; !slices.Equal(m.chats, []string{want}) {
+		t.Errorf("the computer was sent %q", m.chats)
+	}
+	if _, after := m.heard(); after != told+1 {
+		t.Errorf("the sidecar's file was written %d times", after-told)
+	}
+	m.unread(false)
+	if err := m.s.LoadModel(t.Context(), 1, m.node, "qwen:8b"); err != nil || len(m.chats) != 1 {
+		t.Errorf("a loaded model was asked again: %v, %d calls", err, len(m.chats))
+	}
+}
+
+func TestAModelLoadedElsewhereMeanwhileIsOnlyRead(t *testing.T) {
+	m := newModelRig(t)
+	m.says(200, restingModel)
+	m.turnOn()
+	m.says(200, loadedModel)
+	if err := m.s.LoadModel(t.Context(), 1, m.node, "qwen:8b"); err != nil || len(m.chats) != 0 {
+		t.Errorf("%v, %d calls", err, len(m.chats))
+	}
+	m.unread(false)
+}
+
+func TestAFailedLoadLeavesTheListAsItWas(t *testing.T) {
+	m := newModelRig(t)
+	m.says(200, restingModel)
+	m.turnOn()
+	m.mu.Lock()
+	m.chat = func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(502)
+		_, _ = io.WriteString(w, `{"error":"x","code":"program_failed"}`)
+	}
+	m.mu.Unlock()
+	if err := m.s.LoadModel(t.Context(), 1, m.node, "qwen:8b"); nodemodels.Code(err) != "program_failed" {
+		t.Errorf("%v", err)
+	}
+	m.unread(true)
+	m.answers(func() {})
+	if err := m.s.LoadModel(t.Context(), 1, m.node, "qwen:8b"); err != nil {
+		t.Errorf("a program that never says its context: %v", err)
+	}
+	m.unread(true)
+}
+
+func TestAnotherProgramIsKeptAndNamedAndForgetsWhatIsNoLongerStated(t *testing.T) {
+	m := newModelRig(t)
+	m.says(200, strings.Replace(loadedModel, "ollama", "other", 1))
+	m.turnOn()
+	list, err := m.s.ComputersWithModels(t.Context(), 1, 1)
+	if err != nil || len(list) != 1 || list[0].Program != "other" || list[0].Models[0].ToolsOff != "" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	m.says(200, `{"program":"other","models":[{"id":"qwen:8b","name":"qwen:8b","context":null,"context_max":null,"tools":null,"images":null}]}`)
+	if got := m.reply(m.as(laptopLogin, "POST", m.path("/refresh"), `{}`)); got.Program != "other" || got.Models[0].Context != nil || got.Models[0].ToolsOff != "unsupported" {
+		t.Fatalf("%+v", got)
 	}
 }

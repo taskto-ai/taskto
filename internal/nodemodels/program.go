@@ -136,8 +136,11 @@ func (d Declared) read(ctx context.Context, method, path string, body []byte, in
 
 func (d Declared) offered(ctx context.Context) ([]Model, error) {
 	list := d.ollamaModels
-	if d.Program == LMStudio {
+	switch d.Program {
+	case LMStudio:
 		list = d.studioModels
+	case Other:
+		list = d.otherModels
 	}
 	models, err := list(ctx)
 	if errors.Is(err, errNoSuchPath) {

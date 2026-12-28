@@ -49,6 +49,8 @@ func TestTheModelCommandSetsShowsAndTurnsOff(t *testing.T) {
 		{[]string{"set", "ollama"}, "on ollama 127.0.0.1:11434\n", `{"on":true,"program":"ollama","address":"127.0.0.1:11434","key":false}` + "\n"},
 		{[]string{"set", "lmstudio", "--key-stdin"}, "on lmstudio 127.0.0.1:1234 with a key\n", `{"on":true,"program":"lmstudio","address":"127.0.0.1:1234","key":true}` + "\n"},
 		{[]string{"set", "lmstudio", "--address", "[::1]:4321"}, "on lmstudio [::1]:4321\n", `{"on":true,"program":"lmstudio","address":"[::1]:4321","key":false}` + "\n"},
+		{[]string{"set", "other", "--address", "127.0.0.1:8080", "--key-stdin", "--context", "65536", "--tools", "--images"}, "on other 127.0.0.1:8080 with a key, context 65536, tools, images\n", `{"on":true,"program":"other","address":"127.0.0.1:8080","key":true,"context":65536,"tools":true,"images":true}` + "\n"},
+		{[]string{"set", "other", "--address", "127.0.0.1:8080"}, "on other 127.0.0.1:8080\n", `{"on":true,"program":"other","address":"127.0.0.1:8080","key":false}` + "\n"},
 		{[]string{"off"}, "off\n", `{"on":false,"program":"","address":"","key":false}` + "\n"},
 	} {
 		if step.do != nil {
@@ -66,6 +68,23 @@ func TestTheModelCommandSetsShowsAndTurnsOff(t *testing.T) {
 	}
 }
 
+func TestSettingAnotherProgramSaysWhatTasktoCannotTell(t *testing.T) {
+	m := modelRun{open: openTempState(t)}
+	for _, tc := range []struct {
+		args            []string
+		cloud, toolless bool
+	}{
+		{[]string{"set", "ollama"}, false, false},
+		{[]string{"set", "other", "--address", "127.0.0.1:8080"}, true, true},
+		{[]string{"set", "other", "--address", "127.0.0.1:8080", "--tools"}, true, false},
+	} {
+		out, err := m.run(tc.args...)
+		if err != nil || strings.Contains(out, "on to a cloud") != tc.cloud || strings.Contains(out, "Without --tools") != tc.toolless {
+			t.Errorf("%q: %v %q", tc.args, err, out)
+		}
+	}
+}
+
 func TestTheModelCommandRefusesEverythingElse(t *testing.T) {
 	opened := false
 	m := modelRun{in: modelTestKey, open: func() (*nodes.NodeState, error) { opened = true; return nil, errors.New("not to be opened") }}
@@ -76,9 +95,12 @@ func TestTheModelCommandRefusesEverythingElse(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{
-		nil, {"set"}, {"on"}, {"status"}, {"show", "x"}, {"show", "--json", "x"}, {"off", "x"}, {"set", "other"}, {"set", "Ollama"}, {"set", "ollama", "127.0.0.1:1"}, {"set", "ollama", "--port", "1"},
+		nil, {"set"}, {"on"}, {"status"}, {"show", "x"}, {"show", "--json", "x"}, {"off", "x"}, {"set", "other"}, {"set", "other", "--tools"}, {"set", "elsewhere"}, {"set", "Ollama"}, {"set", "ollama", "127.0.0.1:1"}, {"set", "ollama", "--port", "1"},
 		{"set", "ollama", "--key-stdin"}, {"set", "lmstudio", "--key", modelTestKey}, {"set", "lmstudio", "--key-stdin", modelTestKey},
 		{"set", "ollama", "--address", "localhost:11434"}, {"set", "ollama", "--address", "192.0.2.1:11434"}, {"set", "ollama", "--address", "http://127.0.0.1:11434"}, {"set", "ollama", "--address", ""},
+		{"set", "ollama", "--tools"}, {"set", "lmstudio", "--context", "40000"}, {"set", "lmstudio", "--images"},
+		{"set", "other", "--address", "127.0.0.1:8080", "--context", "0"}, {"set", "other", "--address", "127.0.0.1:8080", "--context", "-1"}, {"set", "other", "--address", "127.0.0.1:8080", "--context", "many"},
+		{"set", "other", "--address", "127.0.0.1:8080/v1"}, {"set", "other", "--address", "localhost:8080"}, {"set", "other", "--address", "192.0.2.1:8080"},
 	} {
 		refuse(m, args...)
 	}

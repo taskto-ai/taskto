@@ -80,6 +80,9 @@ type Model struct {
 	Program string `json:"program"`
 	Address string `json:"address"`
 	Key     bool   `json:"key"`
+	Context int64  `json:"context,omitempty"`
+	Tools   bool   `json:"tools,omitempty"`
+	Images  bool   `json:"images,omitempty"`
 }
 
 type Settings struct {
@@ -178,7 +181,7 @@ func (m Model) valid() bool {
 	if !m.On {
 		return m == Model{}
 	}
-	return codeShape.MatchString(m.Program) && m.Address != "" && oneLine(m.Address)
+	return codeShape.MatchString(m.Program) && m.Address != "" && oneLine(m.Address) && m.Context >= 0
 }
 
 func (s Settings) valid() bool {

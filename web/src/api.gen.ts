@@ -2683,6 +2683,7 @@ export type ProvidersChoice = {
   provider: string
   name: string
   scope: string
+  program?: string
   account?: number
   models: ProvidersModelChoice[] | null
   listed?: ProvidersModelChoice[]

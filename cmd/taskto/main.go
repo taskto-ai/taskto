@@ -542,10 +542,12 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)
 
+	modelCalls := modelComputers.route(sqlDB, tools, policy)
+	defer modelCalls.Close()
 	var agent agentRuntime
 	var convAgent conversations.Agent
 	if cfg.Agent {
-		agent, err = startAgent(ctx, cfg, store, toolsSocket(tools, cliAccounts, modelComputers.route(sqlDB, tools, policy)), cliAccounts.Providers(), modelComputers.list, ssoSecretEnv)
+		agent, err = startAgent(ctx, cfg, store, toolsSocket(tools, cliAccounts, modelCalls), cliAccounts.Providers(), modelComputers.list, ssoSecretEnv)
 		if err != nil {
 			return err
 		}
@@ -625,6 +627,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	}
 	convs.SetCLIQuestions(cliAccounts)
 	convs.SetAccountSelector(cliAccounts)
+	convs.SetComputerLoads(modelCalls)
 	convs.SetAssistantCLIs(cliAccounts, tools.AssistantCLICapability)
 	cliAccounts.SetAssistantPrincipals(convs)
 	cliAccounts.SetLimitWaits(convs)

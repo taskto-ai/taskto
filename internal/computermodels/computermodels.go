@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/nodemodels"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/ratelimit"
 )
 
 const (
@@ -29,6 +30,8 @@ const (
 type Computers interface {
 	ModelAccess(ctx context.Context, user, workspace, node int64) (int64, error)
 	ModelChat(ctx context.Context, user, node int64, chat nodemodels.Chat, event func([]byte) error) error
+	ModelUnread(ctx context.Context, user, node int64, model string) (bool, error)
+	LoadModel(ctx context.Context, user, node int64, model string) error
 }
 
 type Options struct {
@@ -37,19 +40,33 @@ type Options struct {
 	Policy    agentpolicy.Admitter
 	Computers Computers
 	Recheck   time.Duration
+	FirstWait time.Duration
 }
 
 type Service struct {
-	o     Options
-	mu    sync.Mutex
-	calls map[int64]int
+	o       Options
+	loaded  *ratelimit.Limiter
+	loadsOf *ratelimit.Limiter
+	running sync.WaitGroup
+
+	mu      sync.Mutex
+	calls   map[int64]int
+	loads   map[int64]*loading
+	stopped bool
 }
 
 func New(o Options) *Service {
 	if o.Recheck <= 0 {
 		o.Recheck = recheckEvery
 	}
-	return &Service{o: o, calls: map[int64]int{}}
+	if o.FirstWait <= 0 {
+		o.FirstWait = firstMessageWait
+	}
+	return &Service{
+		o: o, calls: map[int64]int{}, loads: map[int64]*loading{},
+		loaded:  ratelimit.New(1, loadAgainAfter, time.Now),
+		loadsOf: ratelimit.New(loadsPerComputer, loadsWindow, time.Now),
+	}
 }
 
 var errAccess = errors.New("this conversation can't use that computer's model")

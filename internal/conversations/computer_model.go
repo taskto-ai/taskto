@@ -5,9 +5,29 @@ import (
 	"net/http"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/providers"
 )
+
+type ComputerLoads interface {
+	ModelChosen(ctx context.Context, conversation, user int64, provider, model string)
+	AwaitModel(ctx context.Context, conversation int64)
+}
+
+func (s *Service) SetComputerLoads(l ComputerLoads) { s.loads = l }
+
+func (s *Service) modelChosen(ctx context.Context, conversation, user int64, model agentrt.ModelRef) {
+	if s.loads != nil {
+		s.loads.ModelChosen(ctx, conversation, user, model.Provider, model.ModelID)
+	}
+}
+
+func (s *Service) awaitModel(ctx context.Context, conversation int64) {
+	if s.loads != nil {
+		s.loads.AwaitModel(ctx, conversation)
+	}
+}
 
 func StartedByOwner(ctx context.Context, q Querier, id int64) (bool, error) {
 	var mine bool

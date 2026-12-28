@@ -18,6 +18,7 @@ import (
 const (
 	nodeModelUsage = `usage: taskto node model set ollama [--address 127.0.0.1:11434]
        taskto node model set lmstudio [--address 127.0.0.1:1234] [--key-stdin]
+       taskto node model set other --address 127.0.0.1:8080 [--key-stdin] [--context <tokens>] [--tools] [--images]
        taskto node model show [--json]
        taskto node model off`
 
@@ -25,13 +26,18 @@ const (
 A conversation that uses one sends all its content to whatever program answers at that address,
 and stays kept on the taskto server. To end it here: taskto node model off
 `
+	modelOtherText = `taskto can't tell where that program runs its models: one that passes text on to a cloud, or to another
+computer, does so with these conversations too. Only the models it marks as remote are left out.
+`
+	modelNoToolsText = `Without --tools the agent has no tools with these models: state it if they can use tools.
+`
 	modelOffText = "no model address is set: a running node ends any reply within a few seconds"
 )
 
 var (
-	errModelKeyShown = errors.New("the key would show as you type it: give it from a file or another program, such as taskto node model set lmstudio --key-stdin < key.txt")
+	errModelKeyShown = errors.New("the key would show as you type it: give it from a file or another program, such as --key-stdin < key.txt")
 
-	modelProgramNames = map[nodemodels.Program]string{nodemodels.Ollama: "Ollama", nodemodels.LMStudio: "LM Studio"}
+	modelProgramNames = map[nodemodels.Program]string{nodemodels.Ollama: "Ollama", nodemodels.LMStudio: "LM Studio", nodemodels.Other: "the program"}
 )
 
 type modelCommand struct {
@@ -78,12 +84,24 @@ func (c modelCommand) with(do func(*nodes.NodeState) error) error {
 func (c modelCommand) set(program nodemodels.Program, args []string) error {
 	flags := flag.NewFlagSet("node model set", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	address := flags.String("address", program.DefaultAddress().String(), "the program's address")
+	usual := ""
+	if program.DefaultAddress().IsValid() {
+		usual = program.DefaultAddress().String()
+	}
+	address := flags.String("address", usual, "the program's address")
+	context := flags.Int64("context", 0, "the context size of the program's models, in tokens")
+	tools := flags.Bool("tools", false, "the program's models can use tools")
+	images := flags.Bool("images", false, "the program's models can read images")
 	withKey := flags.Bool("key-stdin", false, "read the program's key from standard input")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !program.Known() || *withKey && !program.TakesKey() {
 		return errors.New(nodeModelUsage)
 	}
-	declared := nodemodels.Declared{Program: program}
+	declared := nodemodels.Declared{Program: program, Stated: nodemodels.Stated{Context: *context, Tools: *tools, Images: *images}}
+	withContext := false
+	flags.Visit(func(f *flag.Flag) { withContext = withContext || f.Name == "context" })
+	if *address == "" || withContext && *context == 0 || !declared.Stated.Fits(program) {
+		return errors.New(nodeModelUsage)
+	}
 	var err error
 	if declared.Address, err = nodemodels.ParseAddress(*address); err != nil {
 		return err
@@ -97,7 +115,14 @@ func (c modelCommand) set(program nodemodels.Program, args []string) error {
 		if err := nodes.SetNodeModel(state, declared); err != nil {
 			return err
 		}
-		_, err := fmt.Fprintf(c.out, modelSetText, modelProgramNames[program], declared.Address)
+		said := fmt.Sprintf(modelSetText, modelProgramNames[program], declared.Address)
+		if program == nodemodels.Other {
+			said += modelOtherText
+			if !declared.Stated.Tools {
+				said += modelNoToolsText
+			}
+		}
+		_, err := io.WriteString(c.out, said)
 		return err
 	})
 }
@@ -127,6 +152,15 @@ func (c modelCommand) show(asJSON bool) error {
 			text = "on " + report.Program + " " + report.Address
 			if report.Key {
 				text += " with a key"
+			}
+			if report.Context != 0 {
+				text += fmt.Sprintf(", context %d", report.Context)
+			}
+			if report.Tools {
+				text += ", tools"
+			}
+			if report.Images {
+				text += ", images"
 			}
 		}
 		_, err = fmt.Fprintln(c.out, text)

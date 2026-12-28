@@ -261,6 +261,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	s.modelChosen(ctx, c.ID, user, model)
 	slog.InfoContext(r.Context(), "conversation created", "conversation", c.ID, "workspace", workspace, "by", user)
 	writeJSON(w, http.StatusCreated, c)
 }

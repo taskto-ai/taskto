@@ -398,6 +398,7 @@ type Choice struct {
 	Provider string        `json:"provider"`
 	Name     string        `json:"name"`
 	Scope    Scope         `json:"scope"`
+	Program  string        `json:"program,omitempty"`
 	Account  int64         `json:"account,omitempty"`
 	Models   []ModelChoice `json:"models"`
 	Listed   []ModelChoice `json:"listed,omitempty"`

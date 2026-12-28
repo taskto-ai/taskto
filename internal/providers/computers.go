@@ -18,13 +18,14 @@ const (
 )
 
 type Computer struct {
-	Node   int64
-	User   int64
-	Name   string
-	Online bool
-	Paused bool
-	Unsafe bool
-	Models []ModelChoice
+	Node    int64
+	User    int64
+	Name    string
+	Program string
+	Online  bool
+	Paused  bool
+	Unsafe  bool
+	Models  []ModelChoice
 }
 
 type Computers interface {
@@ -51,7 +52,7 @@ func ParseComputer(provider string) (user, node int64, ok bool) {
 func IsComputer(provider string) bool { return computerProviderRe.MatchString(provider) }
 
 func (c Computer) choice() Choice {
-	return Choice{Provider: ComputerProvider(c.User, c.Node), Name: c.Name, Scope: ScopeComputer, Models: c.Models}.With(func(ModelChoice) Verdict { return c.verdict() })
+	return Choice{Provider: ComputerProvider(c.User, c.Node), Name: c.Name, Scope: ScopeComputer, Program: c.Program, Models: c.Models}.With(func(ModelChoice) Verdict { return c.verdict() })
 }
 
 func (c Computer) verdict() Verdict {

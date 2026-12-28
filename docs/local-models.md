@@ -3,15 +3,16 @@
 > **Status: the computer's side ([as built](#the-computers-side-as-built)) and the server's, with the
 > sidecar ([as built](#the-servers-side-as-built)), are built.** The web app's screens are a design: until
 > they exist the switch and the choice are API calls. The owner [decided](#decided-by-the-owner) the
-> design's questions; [two are open](#open-questions-for-the-owner).
+> design's questions.
 
 A person signed in to taskto on a remote server gets the built-in agent's answers from a model that
-Ollama or LM Studio serves on their own [paired computer](paired-computers.md). Today that can't
+a program on their own [paired computer](paired-computers.md) serves: Ollama, LM Studio, or
+[another one](#another-program) that speaks OpenAI's API, such as llama.cpp, vLLM or Jan. Today that can't
 work: the sidecar calls a provider's address itself, and `localhost` there is the server.
 
 ## The design in short
 
-- **The computer declares one address**, off by default: the program (Ollama or LM Studio) and one
+- **The computer declares one address**, off by default: the program (Ollama, LM Studio or `other`) and one
   loopback address with a port. The server never sends an address, a path or a header.
 - **The call goes sidecar → server → tunnel → node → program.** The sidecar uses the tools socket it
   already has, so neither egress policy changes.
@@ -149,18 +150,20 @@ computer ([when it says so](#the-servers-side-as-built)).
 ```
 taskto node model set ollama [--address 127.0.0.1:11434]
 taskto node model set lmstudio [--address 127.0.0.1:1234] [--key-stdin]
+taskto node model set other --address 127.0.0.1:8080 [--key-stdin] [--context 65536] [--tools] [--images]
 taskto node model show [--json]
 taskto node model off
 ```
 
-- **One section of `node.json`**, `model`: the program and the address. Absent means off. It is read
+- **One section of `node.json`**, `model`: the program, the address and, for `other`, what the person
+  [states](#another-program). Absent means off. It is read
   again on each request and every second during a reply, so `off` takes effect at once and ends a
-  running reply, as another address does. Like the terminal's switch, it is for one pairing:
+  running reply, as any other change of the setting does. Like the terminal's switch, it is for one pairing:
   unpairing, uninstalling or pairing again switches it off and removes the key.
 - **The address** is `127.0.0.1` or `[::1]` and a port, written as numbers. No name, not even
   `localhost`, no path and no other host. The node's own ports are refused. It dials exactly that,
   with no DNS and no proxy.
-- **The key** is optional, for LM Studio. It is a file of its own in the node's state (`0600`), read
+- **The key** is optional, for LM Studio and `other`. It is a file of its own in the node's state (`0600`), read
   from standard input, never on a command line, in `node.json` or sent to the server. `--key-stdin`
   refuses a terminal, where the key would show as it is typed. The file also holds the address it was
   set for, so a key never goes to another one, and each `set` replaces or removes the last key. Like
@@ -181,7 +184,7 @@ Studio](https://lmstudio.ai/docs/developer/openai-compat) documentation.
 
 The server names an operation, `chat` or `list`, and the node has the path. The node's own reads
 carry nothing of the server's but a model name from the node's own list, and only these facts go
-back: which of the two programs it is, and for each model its id, name, context length, and whether it
+back: which of the three it is, and for each model its id, name, context length, and whether it
 takes tools and images. A fact the program doesn't give is `null`.
 
 **`/v1/responses` stays out on purpose.** LM Studio documents that it and `/api/v1/chat` can use MCP
@@ -204,8 +207,50 @@ local address, and [they run in Ollama's cloud](https://docs.ollama.com/cloud/mo
 runs on this computer" would then be false. `GET /api/tags` and `POST /api/show` mark them with
 `remote_host` and `remote_model`; the node leaves those out, and every name that ends in `cloud` after
 a colon or a dash, and refuses a call to one. A call is also refused when `POST /api/show` can't be
-read, since for some models it is the only mark. LM Studio has a feature with the same effect and no
-documented mark ([open question](#open-questions-for-the-owner)).
+read, since for some models it is the only mark. LM Studio's LM Link has
+no documented mark and is [allowed](#decided-by-the-owner), with a note.
+
+### Another program
+
+`other` is any program that answers `GET /v1/models` and `POST /v1/chat/completions` at a loopback address.
+Those two paths are all the node asks of it. Everything else is as for the first two: the address, which has no
+default here, the key, the closed request and reply, the limits and the codes. A program that serves them under
+another prefix (Jan can) must be set back to `/v1`.
+
+**What the programs say.** Read on 2026-12-28 in their documentation and source; none was run.
+
+| | [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) | [vLLM](https://docs.vllm.ai/en/latest/serving/online_serving/) | [Jan](https://github.com/janhq/jan/blob/main/docs/src/pages/docs/desktop/api-server.mdx) |
+|---|---|---|---|
+| Usual port | see `--port` | see `--port` | `1337` |
+| Key | optional, `--api-key` | optional, `--api-key` | optional |
+| Context in use | `meta.n_ctx`; with several models, `context_length` of one whose `status` is `loaded` or `sleeping` | `max_model_len` | not said |
+| Context at most | `meta.n_ctx_train`, or `context_length` of a model that isn't loaded, documented as an upper bound | | not said |
+| Images | `architecture.input_modalities` | not said | not said |
+| Tools | not said | not said | not said |
+| Runs elsewhere | | | `owned_by` is `remote` |
+
+`meta.n_ctx`, `max_model_len` and Jan's `remote` are in the source, not in the documentation. A field that is
+missing or has another shape is unknown, and only that field. A bare `context_length`, with no `status`, counts
+as the most the model can do, never as what is in use.
+
+**What the person states.** `--context`, `--tools` and `--images` hold for all models of that program and fill
+only what it doesn't say: its own word wins, and a stated context is never above the most it reports. None of
+the three says whether a model can use tools, so **without `--tools` the agent has none**, and the command says
+so. A wrong statement costs failed or cut replies, on the person's own chats only. vLLM also has to be started
+with `--enable-auto-tool-choice` and a `--tool-call-parser`, or it refuses a call with tools.
+
+**taskto can't tell where such a program runs its models.** It may pass the text on to a cloud or another
+computer, and nothing in its answers has to say so. The node leaves out and refuses what is marked: `owned_by`
+`remote`, a `remote_host` or `remote_model`, Ollama's cloud names, and every entry of an id that has one of
+these marks. The rest is said when the address is set, and belongs on screen beside the program. Two more
+things to know:
+
+- Jan can [run its own tools](https://github.com/janhq/jan/blob/main/docs/src/pages/docs/desktop/api-server.mdx)
+  inside a chat completion (*Execute Tools on Server*, off by default). taskto can't see that.
+- llama.cpp's default id of a model is the path of its file, which then is the model's name on the server.
+  `--alias` gives it another. With several models, one set up to come from the internet and not there yet may
+  be downloaded by llama.cpp when it is first asked; the node leaves out those marked as `downloading` or
+  `incomplete`.
 
 ### Limits
 
@@ -259,7 +304,7 @@ port or a path, and none writes the setting. A node from before this answers `40
   in them.
 - **A pause, or an account that turns unsafe, lets a reply finish.** Off, another address, a removed
   computer and a node that stops end it. An update waits for it.
-- **Activity.** A reply is `model`, named `ollama` or `lmstudio`, in the app's list. The server's
+- **Activity.** A reply is `model`, named `ollama`, `lmstudio` or `other`, in the app's list. The server's
   route leaves it out unless the request's `X-Taskto-Activity` header names `model`, as this server's
   does and an older one's doesn't.
 - **The doctor's** `model` line reads the setting only. It doesn't ask the program, and isn't sent to
@@ -298,13 +343,42 @@ sidecar's part.
   its workspace has a space with offline downloads off. It can ask when no such text is there, and never stays
   silent when the conversation itself read some of a space that still keeps it off. The text of another conversation, linked in a message, is
   sent without that check.
+- **A chosen model that was never loaded** is [loaded](#the-first-load) in the background.
 - **Tools** are turned off for a model with a small or unknown context or no tool support, and the model is
-  told so. They come back when the conversation moves on. The list is read again after each reply, so a
-  model that wasn't loaded has its context, and its tools, from the second message on
-  ([open question](#open-questions-for-the-owner)).
+  told so. They come back when the conversation moves on. The list is read again after each reply. A
+  context seen once is kept while the model isn't loaded, for Ollama and LM Studio and as long as the program
+  stays the same. For `other` it isn't, so that a context the person no longer states is forgotten.
 - **Unpairing** ends a reply and removes the switch with the computer. The sidecar's file may name the computer
   until it is next written; the server refuses the call. Deleting the account removes the row. It is a
   setting, so no export has it, and the offboarding report counts the computer itself.
+
+### The first load
+
+A program often doesn't say a model's context until it has loaded it, and without a context there are no tools.
+So when a person starts a chat on a model whose context is unknown, or moves a chat to one, the server loads it
+in the background (`internal/computermodels/load.go`, `nodes.Service.LoadModel`):
+
+1. It reads the list again. A context that is known by now ends it there.
+2. It asks for a chat completion of one token, with the one word `hi`. Nothing of the conversation is sent.
+3. It reads the list again and tells the sidecar.
+
+- **The checks are those of a call:** the conversation is the person's own and nobody else posts in it, they or
+  their routine started it, the computer and its switch, the workspace, the policy, and a place among the
+  computer's 6 calls. They are asked again every two seconds, and the load ends when one fails, when the
+  computer goes away or when the server stops.
+- **It can't pile up.** One load at a time per computer, 4 a minute, 10 minutes each at most. A newer choice
+  ends the one before, and moving the chat to another model does too. A model is asked once in 10 minutes, so
+  one whose program never says its context isn't asked at every choice. Only a load that never reached the
+  program, or was given up, may be tried sooner.
+- **A failure changes nothing.** The choice holds, and the log gets a closed code.
+- **A first message waits up to 15 seconds** for the load of its own chat, then goes on without tools. The
+  program can't answer before the model is loaded, so the wait costs little and gives the message its tools. A
+  large model can take minutes, and a request held for so long would look broken. The next message has them.
+- **A message that chooses the model itself** (a mention, *continue*, a routine's run) starts no load: the
+  message loads it, and has no tools if the context was unknown.
+- It costs the computer's memory before anything was written, and isn't in the usage figures. A program that
+  never says its context, such as Jan or an older LM Studio, stays unknown until the person states it, which
+  only `other` allows.
 
 ## Threat model
 
@@ -322,11 +396,19 @@ wouldn't help. The panel says so. Its answer is untrusted, as any model's is, an
 its shape: only `data:` lines with JSON or `[DONE]`, within the limits. It can lie about usage and
 models, which only touches the owner's own figures.
 
+**Another program can pass the text on.** With `other`, "the model runs on this computer" is the person's word,
+not something taskto checked ([what is refused](#another-program)). What it says of a context, tools and images
+is untrusted too, and touches only its owner's chats.
+
+**A choice alone reaches the computer.** Setting a chat's model can make the computer load it. Only the owner
+can choose it, with every check of a call, and what is sent is one fixed word.
+
 **What the owner of the server sees.** The conversation, answers and tool results included, is kept
 on the server like any other; only the computing moves. The operator can read the database.
 Workspace admins see turns and tokens as for any personal provider, and never the address, the key
 or the program's errors. Settings has to say: *the conversation is kept on the taskto server; the
-model runs on this computer.*
+model runs on this computer.* For LM Studio it adds that a model may run on another device the person linked, and
+for `other` that taskto can't tell whether the program sends the text on.
 
 ## How the rest of taskto treats it
 
@@ -349,7 +431,7 @@ This decides whether the feature is useful. taskto's 97 built-in tool definition
 (41 KB without the browser's), roughly 11,000 tokens before the first message. Ollama
 [defaults](https://docs.ollama.com/context-length) to a context of 4,096 tokens under 24 GiB of
 video memory and recommends at least 64,000 for agents. Neither program's documentation lists a way
-to set it in a chat completions request.
+to set it in a chat completions request. [What other programs say](#another-program) is a section of its own.
 
 - The node reports the context in use when the model is loaded (`/api/ps`, LM Studio's
   `loaded_instances`) and otherwise only what the model can do at most, marked as such. The server
@@ -377,8 +459,9 @@ Neither side can do the other's part.
 | | What happens |
 |---|---|
 | Older node, new server | the list route answers `404`; Settings says to update taskto on that computer |
-| New node, older server | the routes are never called |
-| An older node program after going back | refuses a `node.json` with `model` and stays offline, as with `paused`; `model off` removes the section first |
+| New node, older server | a server from before models never calls the routes. One that knows only Ollama and LM Studio works with those as before. With `other` it refuses the list as a whole: Settings says that the computer's models couldn't be read, they can't be turned on, and what it kept from an earlier program stays listed |
+| Older node, server that knows `other` | nothing changes: it has the two programs, and the first load is an ordinary call |
+| An older node program after going back | refuses a `node.json` with `model`, or with a `program` it doesn't know, and stays offline, as with `paused`; `model off` removes the section first |
 | Running work | a reply is a new kind, `model`. Readers of that list are strict, so the server asks for it with the `X-Taskto-Activity` header and an older one isn't sent it. Quit counts it |
 
 The tunnel's protocol number and health answer don't change.
@@ -402,13 +485,19 @@ The tunnel's protocol number and health answer don't change.
 | A cut reply is never complete | the tunnel, the program and the node each ended mid-reply |
 | Nothing falls back | an offline computer beside a working provider, which gets no call |
 | Limits hold on both sides | each limit against a node that ignores its own |
-| Cloud models are left out | a tag with `remote_host`, and the names |
+| Cloud models are left out | a tag with `remote_host`, and the names; for `other`, `owned_by` `remote` too |
+| Another program's facts are never guessed | `internal/nodemodels/other_test.go`: missing, odd and unclear fields, and no tools unless stated |
+| Statements are for `other` only | the setting, the command and `node.json` with each of the others |
+| An older server isn't misled | its reader accepts the two known programs' lists and refuses the third |
+| The first load sends nothing of a chat, once | `internal/computermodels/load_test.go`, and the exact request in `internal/nodes/models_test.go` |
+| A first message has tools | `TestRealAgentHasToolsFromTheFirstMessageOnAModelThatWasNeverLoaded` |
 
 The rules of the computer's side are tested in `internal/nodemodels`, `internal/nodes`
 (`node_models_unix_test.go`, through the real tunnel) and `cmd/taskto`. The server's are in
 `internal/computermodels`, `internal/nodes/models_test.go`, `internal/nodemodels/client_test.go`,
 `internal/providers`, `internal/conversations` and `agent/src/computer-model.test.ts`, and
-`TestRealAgentAnswersWithAModelOfAPairedComputer` (`make agent-it`) runs the whole path: the real server and
+`TestRealAgentAnswersWithAModelOfAPairedComputer` and
+`TestRealAgentHasToolsFromTheFirstMessageOnAModelThatWasNeverLoaded` (`make agent-it`) run the whole path: the real server and
 sidecar, a paired test computer and a fake program. A fake Ollama and LM Studio in Go serve all of these. CI downloads no program or model. A chat and a
 tool call with the real programs are tried by hand before release.
 
@@ -448,19 +537,13 @@ strict, no secret reaches an agent and no route skips the owner check. These do 
 4. **Embeddings** are left out until something can use them.
 5. **A conversation that already holds text of a space kept off devices** may move to this model, with
    the warning that all its content goes to the computer.
+6. **Other programs** (2026-12-28): any program that speaks OpenAI's API may be declared, at the computer, with
+   what it doesn't say stated there.
+7. **LM Studio's LM Link** (2026-12-28) is allowed. It serves models of the person's other devices through the
+   same local address, and LM Studio's documentation names no mark for them, so the node can't tell. Those are
+   devices the person linked themselves; a note beside LM Studio's models says so on screen.
+8. **A model that was never loaded** (2026-12-28) is loaded when it is chosen ([as built](#the-first-load)).
+   taskto still never installs, downloads or starts a program or a model.
 
-The first and fourth hold on the computer. The others hold on the server, since the computer isn't told
+The first, fourth and sixth hold on the computer. The second, third, fifth and eighth hold on the server, since the computer isn't told
 which conversation asks.
-
-## Open questions for the owner
-
-**LM Studio's LM Link.** It lets a person use models on their other devices through the same local
-address, as if they were local, and LM Studio's documentation names no mark for them in the model
-list. So "the model runs on this computer" may not hold there, and the node can't tell. Recommended:
-allow it, because those are devices the person linked themselves, and say it next to the model's
-name. The other choice is to refuse such models once the program marks them.
-
-**A model that was never loaded.** Its context is unknown until the program loads it, so the first message
-to it is answered without tools. Recommended: when such a model is chosen, ask it for one token, which loads
-it and shows its context. It costs a wait and the computer's memory before the person has written anything,
-so it isn't built.

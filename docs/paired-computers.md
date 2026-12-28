@@ -629,7 +629,7 @@ turn, as the owner, checked by `access.Checker` on every call.
 | Run a Chrome with a dedicated profile as the agent's browser | Use the person's everyday Chrome profile (an open question) |
 | Relay the CLI's tool calls to the gate, which sends them to `POST /node/mcp` with the credential; the relay holds the turn's token | Call any `/api` route, `/mcp`, or a tool without a live turn's token; read, copy or hold the credential (it is the gate's, under another account); run a tool that changes something without the owner's Allow |
 | Answer the permission questions' state, and keep a bounded log of a turn's events so a lost caller can read on | Decide a turn is still alive after the server's deadline, or keep a token alive past the turn |
-| Answer model calls for its owner's own conversations with the Ollama or LM Studio at the one loopback address the person [declared there](#a-model-on-the-computer) | Take that address, a port or a path from the server; reach any other path of that program, such as pulling or deleting a model; follow its redirects; send its key to the server |
+| Answer model calls for its owner's own conversations with the Ollama, LM Studio or other OpenAI-compatible program at the one loopback address the person [declared there](#a-model-on-the-computer) | Take that address, a port or a path from the server; reach any other path of that program, such as pulling or deleting a model; follow its redirects; send its key to the server |
 | Serve a `CONNECT` for the home connection, if the person turned it on | Reach a private, loopback, link-local or metadata address through it by default |
 | Listen on loopback for its own relay and on a Unix socket in its state directory for the approval hook | Listen on any other interface, or open a port at home |
 | Stop everything it started when it loses the tunnel for good, or at its own restart | Leave a CLI running after revocation or a restart |
@@ -1623,7 +1623,8 @@ and not its end.
 
 ### A model on the computer
 
-The person can declare the Ollama or LM Studio that runs on the computer, so that the built-in agent can
+The person can declare the Ollama, LM Studio or [other program](local-models.md#another-program) with an
+OpenAI-compatible API that runs on the computer, so that the built-in agent can
 answer their own conversations with its models. [local-models.md](local-models.md) is the design, and
 says how [the computer's side](local-models.md#the-computers-side-as-built) and [the server's
 side](local-models.md#the-servers-side-as-built) are built. The screens to turn it on and to choose a model
@@ -1632,6 +1633,7 @@ are not built yet; the [API](api.md#get-apimenodesnodemodel) is.
 ```
 taskto node model set ollama [--address 127.0.0.1:11434]
 taskto node model set lmstudio [--address 127.0.0.1:1234] [--key-stdin]
+taskto node model set other --address 127.0.0.1:8080 [--key-stdin] [--context 65536] [--tools] [--images]
 taskto node model show [--json]
 taskto node model off
 ```
@@ -1640,9 +1642,13 @@ taskto node model off
   can't set, change or name one. Unpairing, uninstalling or pairing again removes it.
 - The server can ask for the list of models and for one chat completion, nothing else. The request is built
   again from a closed list of fields, and a redirect is refused.
-- LM Studio's key is a private file of the node's state, `model-key`. It goes to the program only.
+- The key of LM Studio or another program is a private file of the node's state, `model-key`. It goes to the program only.
 - A paused computer, or one whose account fails its check, refuses new calls. `off` ends a running reply.
-- Whatever program answers at that address gets the whole conversation, which also stays on the server.
+- Whatever program answers at that address gets the whole conversation, which also stays on the server. taskto
+  can't tell whether another program than Ollama and LM Studio sends it on to a cloud.
+- What another program doesn't say of its models, the person states here: `--context`, `--tools`, `--images`.
+  Without `--tools` the agent has no tools with them.
+- Choosing a model that was never loaded [loads it](local-models.md#the-first-load), with one fixed word.
 - It needs a second switch, the person's own in Settings, with their password (`node_models`, which goes with
   the computer and with its last workspace).
 - Only the chats the person starts and their own routines use it: never another person, a chat others can post
@@ -3024,7 +3030,7 @@ holds the address of an account. The app asks `pair-account` before the person a
 | `taskto node doctor --json` as the person | `{"ok":true,"checks":[{"code":"…","result":"ok","what":"…","note":"…","fix":"…"}],"status":{"state":"current","tunnel":"connected","written":"…"}}`; `fix` is empty unless the check failed, the codes differ by system, and a failed check also ends the command with an error |
 | `taskto node folder list --json` | `{"folders":[{"id":"…","mode":"read-only","label":"…","path":"…"}]}`, `mode` being `read-only` or `read-write` |
 | `taskto node terminal status --json` | `{"on":true,"shell":"pwsh"}`; `shell` is empty except on Windows |
-| `taskto node model show --json` | `{"on":true,"program":"lmstudio","address":"127.0.0.1:1234","key":true}`; `program` is `ollama` or `lmstudio`, `key` says only whether one is set, and all are empty or `false` when off |
+| `taskto node model show --json` | `{"on":true,"program":"lmstudio","address":"127.0.0.1:1234","key":true}`; `program` is `ollama`, `lmstudio` or `other`, `key` says only whether one is set, and all are empty or `false` when off. For `other`, `"context":65536`, `"tools":true` and `"images":true` follow, each only when the person stated it |
 | `taskto node settings show --json` | `{"settings":[{"key":"updates","value":""}]}`, the keys this system's node reads; an empty value is one nobody set |
 | `taskto node clis --json` | `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`, `state` being `signed_in`, `signed_out` or `unknown` |
 | `taskto node sudo-rules --json` (Linux and macOS) | `{"state":"new","list":"…","rules":["(root) NOPASSWD: /usr/bin/example"],"defaults":["…"],"docker":false,"reasons":[]}`; `state` is `none`, `new`, `changed`, `accepted`, `refused` or `unchecked`, `list` is the mark that `sudo-rules accept --list` takes, and `reasons` says why the last two can't be accepted |

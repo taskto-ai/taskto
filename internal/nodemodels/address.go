@@ -12,13 +12,14 @@ type Program string
 const (
 	Ollama   Program = "ollama"
 	LMStudio Program = "lmstudio"
+	Other    Program = "other"
 
 	minKey = 16
 	maxKey = 512
 )
 
 var (
-	Programs = []Program{Ollama, LMStudio}
+	Programs = []Program{Ollama, LMStudio, Other}
 
 	ErrAddress = errors.New("the address is 127.0.0.1 or [::1] and a port in numbers, such as 127.0.0.1:11434")
 	ErrKey     = errors.New("the key is 16 to 512 letters, digits and signs, on one line")
@@ -28,13 +29,16 @@ var (
 
 func (p Program) Known() bool { return slices.Contains(Programs, p) }
 
-func (p Program) TakesKey() bool { return p == LMStudio }
+func (p Program) TakesKey() bool { return p == LMStudio || p == Other }
 
 func (p Program) DefaultAddress() netip.AddrPort {
-	if p == LMStudio {
+	switch p {
+	case Ollama:
+		return netip.AddrPortFrom(loopbacks[0], 11434)
+	case LMStudio:
 		return netip.AddrPortFrom(loopbacks[0], 1234)
 	}
-	return netip.AddrPortFrom(loopbacks[0], 11434)
+	return netip.AddrPort{}
 }
 
 func ParseAddress(text string) (netip.AddrPort, error) {
@@ -77,6 +81,9 @@ type Declared struct {
 	Program Program
 	Address netip.AddrPort
 	Key     Key
+	Stated  Stated
 }
 
-func (d Declared) valid() bool { return d.Program.Known() && ValidAddress(d.Address) }
+func (d Declared) valid() bool {
+	return d.Program.Known() && ValidAddress(d.Address) && d.Stated.Fits(d.Program)
+}
