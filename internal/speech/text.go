@@ -2,6 +2,7 @@ package speech
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -16,6 +17,7 @@ var (
 	blockRe      = regexp.MustCompile(`(?m)^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)`)
 	ruleRe       = regexp.MustCompile(`(?m)^[ \t]*(?:[-*_][ \t]*){3,}$|^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$`)
 	spacesRe     = regexp.MustCompile(`[ \t]+`)
+	heldRe       = regexp.MustCompile(`\x00\d+\x00`)
 	blanksRe     = regexp.MustCompile(`\n{3,}`)
 )
 
@@ -42,8 +44,16 @@ func Plain(markdown, language string) string {
 	if codeOmitted[primary] == "" {
 		primary = "en"
 	}
-	s := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(markdown)
-	s = omitCode(s, codeOmitted[primary], drawingOmitted[primary])
+	s := strings.NewReplacer("\r\n", "\n", "\r", "\n", "\x00", "").Replace(markdown)
+	var views []string
+	s = omitCode(s, codeOmitted[primary], drawingOmitted[primary], func(source string) string {
+		said := sayView(source, primary)
+		if said == "" {
+			return ""
+		}
+		views = append(views, said)
+		return "\x00" + strconv.Itoa(len(views)-1) + "\x00"
+	})
 	s = ruleRe.ReplaceAllString(s, "")
 	s = imageRe.ReplaceAllString(s, "$1")
 	s = linkRe.ReplaceAllString(s, "$1")
@@ -54,5 +64,9 @@ func Plain(markdown, language string) string {
 	s = strings.ReplaceAll(s, "|", " ")
 	s = spacesRe.ReplaceAllString(s, " ")
 	s = blanksRe.ReplaceAllString(s, "\n\n")
+	s = heldRe.ReplaceAllStringFunc(s, func(held string) string {
+		at, _ := strconv.Atoi(strings.Trim(held, "\x00"))
+		return views[at]
+	})
 	return strings.TrimSpace(s)
 }

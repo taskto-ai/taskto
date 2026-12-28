@@ -7,6 +7,8 @@ import { CodeBlock } from '../ui/CodeBlock'
 import { Notice, type NoticeTone } from '../ui/Notice'
 import { ScrollRegion } from '../ui/ScrollRegion'
 import { Drawing } from './Drawing'
+import { ReplyView } from './ReplyView'
+import { isViewFence, mayBecomeAView } from './readReplyView'
 import '../knowledge/prose.css'
 import './ReplyMarkdown.css'
 
@@ -30,7 +32,10 @@ function isDrawing(fence: CodeFence): boolean | 'unknown' {
 
 function drawCode(fence: CodeFence, streaming: boolean): ReactNode {
   const writing = streaming && fence.closed === false
-  if (writing && fence.text === '' && MAY_BECOME_A_DRAWING.test(fence.lang ?? '')) return null
+  if (writing && fence.text === '' && (MAY_BECOME_A_DRAWING.test(fence.lang ?? '') || mayBecomeAView(fence.lang)))
+    return null
+  if (isViewFence(fence.lang))
+    return <ReplyView source={fence.text} state={writing ? 'writing' : fence.closed ? 'closed' : 'cut'} />
   const drawing = isDrawing(fence)
   if (writing && drawing === 'unknown') return null
   if (drawing === true && (writing || fence.closed))

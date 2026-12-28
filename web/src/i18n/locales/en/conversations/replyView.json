@@ -1,0 +1,13 @@
+{
+  "conversations": {
+    "replyView": {
+      "chart": "Chart: {name}",
+      "stats": "Numbers: {name}",
+      "table": "Table: {name}",
+      "waits": "A chart or table is on its way",
+      "allRows_one": "Show the {count} row",
+      "allRows_other": "Show all {count} rows",
+      "fewerRows": "Show fewer rows"
+    }
+  }
+}

@@ -37,6 +37,7 @@ import {
 } from './explorer'
 import { RecordDetail } from './RecordDetail'
 import { optionLabel, shown, whenLine } from './RecordParts'
+import './StatTile.css'
 import './AppExplorer.css'
 import { byPlace } from '../byPlace'
 import { useSmallScreen } from '../media'

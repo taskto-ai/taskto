@@ -1,0 +1,33 @@
+@layer screens {
+  .ui-stat {
+    box-sizing: border-box;
+    display: grid;
+    align-content: start;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-bg-sunken);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .ui-stat-label {
+    margin: 0;
+    font: var(--type-small);
+    font-weight: 500;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-stat-value {
+    margin: 0;
+    font: var(--type-display);
+    font-family: var(--font-sans);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--tracking-display);
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+}

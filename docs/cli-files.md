@@ -86,8 +86,9 @@ Marks follow a move and are never left to chance:
   told the name the private space's folder has in that turn (it may be numbered), that the person
   finds it in Files & Docs, Personal, that a file directly in `files/` or anywhere else is not
   delivered, that it says where it put a file and not that it was saved (saving happens after it
-  answers), and that a drawing goes in the reply, in an `svg` code fence. The built-in agent has the
-  same rule for drawings in its system prompt (`agent/src/reply.ts`).
+  answers), and that a drawing goes in the reply, in an `svg` code fence, and a chart, numbers or
+  a table in a `taskto-view` one, with an example. The built-in agent has the same words in its system
+  prompt (`agent/src/reply.ts`; a test compares them).
 - A file left directly in `files/`, or in a folder there that is no space's, is refused as
   `outside_space`, with no space, at the end of every turn that still finds it. The next turn's note
   names up to 10 of them, quoted, and tells the agent to move what was meant for the person into the

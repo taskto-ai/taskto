@@ -35,11 +35,13 @@ function toolsOf(extensions: Installed[]) {
 }
 
 describe('the prompt the production registry builds', () => {
-  it('tells the agent to draw in the reply, in an svg fence', async () => {
+  it('tells the agent to draw in the reply, in an svg fence, and to show numbers in a taskto-view one', async () => {
     const reply = installed({ toolsSocket: undefined })
       .flatMap((e) => e.sections ?? [])
       .find((s) => s.key === 'reply')
-    expect(reply?.render({} as never, {} as never)).toContain('`svg` code fence')
+    const told = reply?.render({} as never, {} as never)
+    expect(told).toContain('`svg` code fence')
+    expect(told).toContain('`taskto-view` code fence')
   })
 })
 

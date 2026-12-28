@@ -15,7 +15,7 @@ import (
 const (
 	maxNoted     = 10
 	maxNotedName = 200
-	drawingNote  = "Put a drawing in the reply itself, as SVG in an `svg` code fence."
+	replyNote    = "Put a drawing in the reply itself, as SVG in an `svg` code fence. When numbers are clearer seen than read, put them there too, as JSON in a `taskto-view` code fence, one view in each: {\"type\":\"chart\",\"title\":\"Sales\",\"variant\":\"bar\",\"unit\":\"€\",\"x\":[\"2026-01\",\"2026-02\"],\"series\":[{\"name\":\"Store\",\"values\":[12,9.5]}]}. A chart is a line, bar or area. {\"type\":\"table\"} takes title, columns and rows of text, numbers or null; {\"type\":\"stats\"} takes title and items of label, value and unit. Only literal values and these fields work. Numbers are formatted for the person, so write a year or a code as text."
 )
 
 type Files interface {
@@ -142,7 +142,7 @@ func (s *Service) finishFiles(ctx context.Context, p conversations.Principal, sp
 
 func filesNote(p clifiles.Prepared) string {
 	if !p.Available {
-		return "The person's files are not in files/ in this turn, and a file you make in your working directory is not delivered: answer in the reply and don't call such a file saved. " + drawingNote + "\n\n"
+		return "The person's files are not in files/ in this turn, and a file you make in your working directory is not delivered: answer in the reply and don't call such a file saved. " + replyNote + "\n\n"
 	}
 	var b strings.Builder
 	b.WriteString("Knowledge base documents are in files/ in your working directory, grouped by space. After this turn, your changes there are saved to the spaces the person may write in.")
@@ -154,7 +154,7 @@ func filesNote(p clifiles.Prepared) string {
 	} else {
 		b.WriteString(" Put files made for the person in " + place + ".")
 	}
-	b.WriteString(" A file directly in files/ or anywhere else is not delivered. Saving happens after you answer, so say where you put a file, not that it was saved. " + drawingNote)
+	b.WriteString(" A file directly in files/ or anywhere else is not delivered. Saving happens after you answer, so say where you put a file, not that it was saved. " + replyNote)
 	if len(p.Undelivered) > 0 {
 		loose := make([]string, 0, maxNoted+1)
 		for _, name := range p.Undelivered[:min(len(p.Undelivered), maxNoted+1)] {

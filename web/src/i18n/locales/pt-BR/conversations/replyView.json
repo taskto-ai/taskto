@@ -1,0 +1,14 @@
+{
+  "conversations": {
+    "replyView": {
+      "chart": "Gráfico: {name}",
+      "stats": "Números: {name}",
+      "table": "Tabela: {name}",
+      "waits": "Um gráfico ou uma tabela está a caminho",
+      "allRows_one": "Mostrar a {count} linha",
+      "allRows_many": "Mostrar todas as {count} linhas",
+      "allRows_other": "Mostrar todas as {count} linhas",
+      "fewerRows": "Mostrar menos linhas"
+    }
+  }
+}
