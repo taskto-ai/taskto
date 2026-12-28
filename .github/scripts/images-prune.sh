@@ -16,7 +16,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-packages="taskto taskto-cli-worker taskto-backup taskto-oauth-broker"
+packages="taskto taskto-cli-worker taskto-backup taskto-oauth-broker taskto-terminal"
 owner=$(printf '%s' "${GH_REPO:?}" | cut -d/ -f1 | tr '[:upper:]' '[:lower:]')
 sha='^[0-9a-f]{40}$'
 work=$(mktemp -d)

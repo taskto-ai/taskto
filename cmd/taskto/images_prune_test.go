@@ -61,7 +61,7 @@ func pruneSHA(digit string) string { return strings.Repeat(digit, 40) }
 
 func newPruneRegistry() pruneRegistry {
 	packages := map[string][]pruneImage{}
-	for i, name := range []string{"taskto", "taskto-cli-worker", "taskto-backup", "taskto-oauth-broker"} {
+	for i, name := range []string{"taskto", "taskto-cli-worker", "taskto-backup", "taskto-oauth-broker", "taskto-terminal"} {
 		base := (i + 1) * 10
 		packages[name] = []pruneImage{
 			{base + 1, "2026-01-03T00:00:00Z", []string{pruneSHA("c")}},
@@ -118,7 +118,7 @@ func (r pruneRegistry) run(t *testing.T) (deleted []string, output string, err e
 func TestPruneKeepsMainsHeadAndTheReleases(t *testing.T) {
 	t.Parallel()
 	deleted, out, err := newPruneRegistry().run(t)
-	want := []string{"taskto/versions/12", "taskto-cli-worker/versions/22", "taskto-backup/versions/32", "taskto-oauth-broker/versions/42"}
+	want := []string{"taskto/versions/12", "taskto-cli-worker/versions/22", "taskto-backup/versions/32", "taskto-oauth-broker/versions/42", "taskto-terminal/versions/52"}
 	if err != nil || !slices.Equal(deleted, want) {
 		t.Fatalf("deleted %v, want %v (%v)\n%s", deleted, want, err, out)
 	}
@@ -184,7 +184,7 @@ func TestPruneGoesOnAfterARefusalAndFails(t *testing.T) {
 	r := newPruneRegistry()
 	r.refused = "orgs/taskto-ai/packages/container/taskto/versions/12"
 	deleted, out, err := r.run(t)
-	if err == nil || len(deleted) != 4 || !strings.Contains(out, "can't delete taskto:"+pruneSHA("b")) {
+	if err == nil || len(deleted) != 5 || !strings.Contains(out, "can't delete taskto:"+pruneSHA("b")) {
 		t.Fatalf("tried %v (%v)\n%s", deleted, err, out)
 	}
 }

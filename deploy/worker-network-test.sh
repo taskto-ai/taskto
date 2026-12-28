@@ -213,6 +213,10 @@ services:
   cli-worker:
     image: taskto-wn
     entrypoint: [/usr/local/bin/taskto, cli-worker]
+  # Not what is tested here, but the cli profile starts it (deploy/install-start-test.sh runs it).
+  terminal-worker:
+    image: taskto-wn
+    entrypoint: [sleep, infinity]
   ollama:
     image: $BUSYBOX
     entrypoint: [httpd, -f, -p, "11434", -h, /tmp]

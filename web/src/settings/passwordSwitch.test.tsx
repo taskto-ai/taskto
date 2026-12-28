@@ -474,7 +474,7 @@ test('the second-step code is sent with the password', async () => {
   edit(r)
   flip(r)
   typePassword(r, 'pass-one')
-  fireEvent.change(within(r).getByLabelText(/^Second-step code/), { target: { value: ' 123456 ' } })
+  fireEvent.change(await within(r).findByLabelText(/^Second-step code/), { target: { value: ' 123456 ' } })
   save(r)
   await screen.findByText('Saved. It takes effect after the server restarts.')
   expect(patches(calls).map((c) => c.body)).toEqual([
@@ -1134,7 +1134,7 @@ test('Cancel works while the settings are read again after a lost save, and ends
   fireEvent.click(cancel)
   expect(view.onCancel).toHaveBeenCalledTimes(1)
   view.unmount()
-  const read = calls.find((c) => c.method === 'GET')
+  const read = calls.find((c) => `${c.method} ${c.path}` === get)
   expect((read as unknown as { signal?: AbortSignal }).signal?.aborted).toBe(true)
   await waitFor(() => expect(view.onBusy).toHaveBeenLastCalledWith(false))
 })

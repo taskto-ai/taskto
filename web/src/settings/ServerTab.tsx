@@ -349,7 +349,7 @@ function SettingRow({
           ))}
         </div>
         {reason && <p className="server-setting-reason">{reason}</p>}
-        <InstallNote setting={s} locked={locked} onRecheck={onRecheck} />
+        <InstallNote setting={s} workspace={workspace} locked={locked} onRecheck={onRecheck} />
         <SettingDetails setting={s} help={installation ? help : undefined} />
       </div>
       {!open && (

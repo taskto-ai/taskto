@@ -10,7 +10,7 @@ cleanup() {
     rmdir "$dir"
 }
 trap cleanup EXIT
-docker build -t "$name" -f deploy/terminal.Dockerfile .
+docker build -t "$name" --target terminal .
 arch=$(docker image inspect "$name" --format '{{.Architecture}}')
 for pkg in cliworker cliaccounts; do
     GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go test -c -o "$dir/$pkg" "./internal/$pkg"

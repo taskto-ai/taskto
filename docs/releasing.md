@@ -51,7 +51,7 @@ GitHub-hosted runner, the inputs reaching shell commands only as environment var
    only), so a pull request's title is what the list says of it (a **manual_upgrade** release
    has no generated list);
 5. starts the Images workflow on the tag, which publishes `ghcr.io/<owner>/taskto`,
-   `taskto-cli-worker`, `taskto-backup` and `taskto-oauth-broker` with the tag (`.github/workflows/images.yml`),
+   `taskto-cli-worker`, `taskto-backup`, `taskto-oauth-broker` and `taskto-terminal` with the tag (`.github/workflows/images.yml`),
    each labelled with the commit it was built from.
 
 Servers don't take the release before step 5 has finished: a release whose images aren't
@@ -63,7 +63,7 @@ atomic: two Images runs for one tag that overlap could both push, so don't start
 hand for a tag whose run is still going. A mistake is fixed with the next version, never by
 moving a tag.
 
-The first time, set each of the four packages (`taskto`, `taskto-cli-worker`, `taskto-backup` and `taskto-oauth-broker`) to public in its settings
+The first time, set each of the five packages (`taskto`, `taskto-cli-worker`, `taskto-backup`, `taskto-oauth-broker` and `taskto-terminal`) to public in its settings
 ([install.md](install.md#prebuilt-images)): a server pulls them without a login.
 
 ## Review the default prices

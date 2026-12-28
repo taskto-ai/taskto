@@ -44,7 +44,7 @@ func (e *updEnv) wantOldFilesBack() {
 
 func (e *updEnv) wantNeverRestores() {
 	e.t.Helper()
-	if n := e.count(`restore|^compose down|^compose run|^run |^volume (rm|create|prune)|^rm |-v `); n != 0 {
+	if n := e.count(`restore|^compose down|^compose run|^run |^volume (rm|create|prune)|^rm |-v `) - e.count(`^rm -f id-terminal-worker @`); n != 0 {
 		e.t.Errorf("a call the updater never makes was made\n%s", strings.Join(e.calls(), "\n"))
 	}
 	if e.exists("fake/restored") {

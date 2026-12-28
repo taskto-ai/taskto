@@ -393,7 +393,7 @@ func TestUpdateStopTurnsOffRestartPoliciesAndConfirmsTheStop(t *testing.T) {
 			t.Errorf("the report doesn't say %q: %v", want, st["reason"])
 		}
 	}
-	policy, stop, check := e.index(`^update --restart=no id-taskto id-cli-worker id-caddy @`), e.index(`^compose stop`), e.index(`^ps -q `)
+	policy, stop, check := e.index(`^update --restart=no id-taskto id-cli-worker id-caddy id-terminal-worker @`), e.index(`^compose stop`), e.index(`^ps -q `)
 	if policy < 0 || stop < policy || check < stop {
 		t.Errorf("restart policies at %d, stop at %d, check that nothing runs at %d: want that order\n%s", policy, stop, check, strings.Join(e.calls(), "\n"))
 	}

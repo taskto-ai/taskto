@@ -2,6 +2,7 @@ package cliworker
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -159,6 +161,25 @@ func TestTerminalWorkerSaysWhyItRefusesOutsideItsContainer(t *testing.T) {
 	err := RunTerminalWorker(t.Context(), nil)
 	if !errors.Is(err, ErrTerminalDisabled) || !strings.Contains(err.Error(), " check failed: ") {
 		t.Fatalf("RunTerminalWorker() = %v, want a refusal that names a check", err)
+	}
+}
+
+func TestATerminalContainerThatCannotIsolateStaysUpUntilItIsStopped(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- RunTerminalContainer(ctx, nil) }()
+	select {
+	case err := <-done:
+		t.Fatalf("it exited, so Docker would restart it for ever: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Fatalf("a stop is not a failure: %v", err)
+	}
+	if err := RunTerminalContainer(t.Context(), []string{"another"}); !errors.Is(err, ErrTerminalDisabled) {
+		t.Fatalf("a wrong command = %v, want a refusal at once", err)
 	}
 }
 

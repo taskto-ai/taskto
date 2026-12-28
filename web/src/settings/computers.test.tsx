@@ -689,7 +689,7 @@ test('every change of the selection empties the secrets, even when it still adds
   const dialog = await openWorkspaces()
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Team' }))
   fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'typed-pass' } })
-  fireEvent.change(within(dialog).getByLabelText('Second-step code'), { target: { value: '123456' } })
+  fireEvent.change(await within(dialog).findByLabelText('Second-step code'), { target: { value: '123456' } })
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Home' }))
   expect((within(dialog).getByLabelText('Your password') as HTMLInputElement).value).toBe('')
   expect((within(dialog).getByLabelText('Second-step code') as HTMLInputElement).value).toBe('')

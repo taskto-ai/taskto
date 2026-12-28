@@ -688,7 +688,7 @@ built from nothing, in the folder taskto keeps for the account.
 ### Isolated terminal worker
 
 The terminal-only CLI worker is a separate Linux binary and image
-(`deploy/terminal.Dockerfile`). It has Bash, its base system tools and the
+(`ghcr.io/taskto-ai/taskto-terminal`, the Dockerfile's `terminal` target). It has Bash, its base system tools and the
 terminal helper. It has no turn dispatcher, CLI accounts, proxy, model tools or
 agent browser. The server and the ordinary worker have no terminal helper
 entry point. The private channel alone creates no public route.
@@ -760,37 +760,39 @@ after a server crash. The API can keep its connection while a browser is
 detached. Framed output carries absolute positions so a slow connection cannot
 silently splice two ranges together. Idle expiry is 30 minutes.
 
-To opt in on a Linux Docker host, first have the [CLI workers](install.md#cli-workers) on in their
-container. Then, in the checked-out source (no image of the terminal worker is published):
-
-```sh
-docker compose --profile terminals up -d --build terminal-worker
-```
+The container is part of the install: it starts with the [CLI workers](install.md#cli-workers)' container,
+which terminals need, and with the `cli` profile. Until someone turns terminals on it does nothing, and it
+has no network and none of the server's data. The updater installs and updates its image with the others,
+and `deploy/safety-check.sh` holds it to these limits.
 
 Turn on **Desktop terminals** in Server admin → AI and voice → Agents and tools, with the operator's
 password, and restart from the page. The page finds the worker by its socket and refuses the switch
-while it doesn't answer. The feature defaults to off. To turn it off, use the same switch, then remove
-the container with `docker compose --profile terminals rm -sf terminal-worker`.
+while it doesn't answer. The feature defaults to off, and the same switch turns it off.
 
-On a server that updates itself, install this version's updater first ([step 16](../deploy/INSTALL.md)): an
-older one doesn't know a container built on the machine, and puts the old version back at every update.
-An update leaves the terminal worker as it is, so build it again after one with the command above.
+If the page says **Not installed**, the worker's socket doesn't answer. Either the container isn't running,
+or it runs without a socket because this machine can't isolate a terminal: then an update changes nothing,
+and `docker compose --profile cli logs terminal-worker` says what to fix before you restart the container.
+If it isn't running, an update of a server that updates itself starts it. On another one, start it in the folder with `compose.yaml` (add `--build` if you build taskto.ai
+from its source):
+
+```sh
+docker compose --profile cli up -d
+```
 
 To choose it on the host instead, add `-f deploy/terminal.compose.yaml` to the Compose files: it sets
-`TASKTO_TERMINALS=true` and the `TASKTO_CLI_WORKERS=container` it needs, which the page can't change, and starts the worker with the `cli` profile. An
-older copy of that file must be replaced with this one, since the service is now in `compose.yaml`.
+`TASKTO_TERMINALS=true` and the `TASKTO_CLI_WORKERS=container` it needs, which the page can't change.
 
 Docker Desktop is not supported. Even with `network_mode: none`, its kernel can give
 a container tunnel interfaces such as `tunl0` and `sit0` beside loopback, and the
-worker accepts loopback alone. It then refuses to start, and the container restarts
-until it is stopped.
+worker accepts loopback alone. A Linux host with those tunnel modules loaded does the same.
 
-When a startup check fails, the worker exits and its log names the check: `init`,
-`user`, `root filesystem`, `homes`, `network` or `image`. For example:
+When a startup check fails, the worker offers no terminals. Its container stays up with no socket, so that
+it neither restarts for ever nor fails an update, the page says **Not installed**, and its log names the
+check: `init`, `user`, `root filesystem`, `homes`, `network` or `image`. After a fix, restart the container. For example:
 `worker terminals are disabled: network check failed: found 9 interfaces, want only
 loopback`. The message has a fixed reason and at most a count, never an interface's
 name, a file found in the image or a system error. Read it with
-`docker compose --profile terminals logs terminal-worker`.
+`docker compose --profile cli logs terminal-worker`.
 
 No local, unsafe or paired worker fallback is available. A personal CLI
 account policy is required. This is a temporary offline shell. It cannot log

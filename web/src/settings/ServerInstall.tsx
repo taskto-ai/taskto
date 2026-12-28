@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ServerSetting } from '../api'
 import { useT } from '../i18n'
+import { Link, routePath } from '../router'
 import { Button } from '../ui/Button'
 import { CopyButton } from './parts'
 import { INSTALL_COMMANDS } from './serverSettings'
@@ -17,10 +18,12 @@ export const isTurnedOn = (s: ServerSetting): boolean => s.value !== 'off' && s.
 
 export function InstallNote({
   setting: s,
+  workspace,
   locked,
   onRecheck,
 }: {
   setting: ServerSetting
+  workspace: number
   locked: boolean
   onRecheck: () => Promise<void>
 }) {
@@ -29,14 +32,16 @@ export function InstallNote({
   const [checked, setChecked] = useState(false)
   const needsWorker = s.name === 'agent' || s.value === 'container' || s.value === 'true' || !isTurnedOn(s)
   if (!notInstalled(s) || !needsWorker) return null
-  const commands = s.install === 'missing' ? (INSTALL_COMMANDS[s.name] ?? []) : []
+  const absent = s.install === 'missing'
+  const commands = absent ? (INSTALL_COMMANDS[s.name] ?? []) : []
+  const comesWithUpdates = absent && s.name === 'terminals'
   const recheck = async () => {
     setChecking(true)
     await onRecheck()
     setChecking(false)
     setChecked(true)
   }
-  const missing = isTurnedOn(s) ? 'stopped' : 'missing'
+  const missing = comesWithUpdates ? 'terminals' : isTurnedOn(s) ? 'stopped' : 'missing'
   const reasons = { missing, proxy_blocked: 'proxyBlocked' } as const
   const words = s.name === 'agent' ? 'agent' : (reasons[s.install as keyof typeof reasons] ?? 'unsupported')
   return (
@@ -49,7 +54,12 @@ export function InstallNote({
         </div>
       ))}
       <div className="server-setting-install-actions">
-        {commands.length > 0 && (
+        {comesWithUpdates && (
+          <Link href={routePath({ workspace, section: 'server', item: 'status' })}>
+            {t('settings.server.install.updates')}
+          </Link>
+        )}
+        {absent && (
           <Button size="sm" disabled={locked} loading={checking} onClick={() => void recheck()}>
             {t('settings.server.install.check')}
           </Button>
@@ -60,7 +70,7 @@ export function InstallNote({
           </a>
         )}
       </div>
-      {checked && !checking && commands.length > 0 && <p role="status">{t('settings.server.install.notFound')}</p>}
+      {checked && !checking && absent && <p role="status">{t('settings.server.install.notFound')}</p>}
     </div>
   )
 }

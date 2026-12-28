@@ -97,15 +97,17 @@ With Docker Compose:
 | Speak instead of type | *AI and voice → Voice*: pick a speech model. The page shows how large the download is. |
 | Limit how much people can store | *Storage and retention*: the storage quotas. |
 | Coding agents such as Claude Code or Codex on the server | *AI and voice → Agents and tools*: **CLI workers**, after [one step on the host](#coding-agents-and-terminals). |
-| Members open a shell in their workspace | *AI and voice → Agents and tools*: **Desktop terminals**, after [one step on the host](#coding-agents-and-terminals). |
+| Members open a shell in their workspace | *AI and voice → Agents and tools*: **Desktop terminals**. Turn on CLI workers first. |
 | Send audit events to a log collector | *Storage and retention*: **Audit events on standard output**. |
 | A browser for the agent | *AI and voice → Agents and tools*: **Agent browser**. It needs the CLI workers below. |
 
 ### Coding agents and terminals
 
-These run in containers of their own. The page can't start a container, because taskto.ai has no
-control over Docker on your machine, and that keeps your machine safe. So each takes one visit to the
-host. Until then the page says **Not installed** and shows the same commands to copy.
+These run in two containers of their own. A server installed with the
+[step-by-step install](../deploy/INSTALL.md) already has both, and they are plain switches there.
+
+Otherwise the page says **Not installed**, and starting them takes one visit to the host. The page can't
+do it, because taskto.ai has no control over Docker on your machine, and that keeps your machine safe.
 
 **CLI workers** (coding agents), in the folder with `compose.yaml`:
 
@@ -115,7 +117,7 @@ host. Until then the page says **Not installed** and shows the same commands to 
    sudo deploy/worker-firewall.sh add
    ```
 
-2. Start the container:
+2. Start the containers, the terminals' one included:
 
    ```sh
    docker compose --profile cli up -d
@@ -126,15 +128,13 @@ host. Until then the page says **Not installed** and shows the same commands to 
 3. On the page, press **Check again**, then **Edit**, choose the worker container and save. Restart when
    the page asks.
 
-**Desktop terminals** need the CLI workers to be on, a Linux machine and the source code of taskto.ai:
+**Desktop terminals** need the CLI workers to be on, and a Linux machine. Their container came with the
+CLI workers' one, so press **Edit** and turn them on. If the page still says **Not installed**:
 
-1. Start the container:
-
-   ```sh
-   docker compose --profile terminals up -d --build terminal-worker
-   ```
-
-2. On the page, press **Check again**, then **Edit**, and turn them on.
+- a server that updates itself starts the container at its next update: *Updates and backups*;
+- on another one, run the command in step 2 again;
+- if the container runs and the page still says so, this machine can't isolate a terminal well enough.
+  `docker compose --profile cli logs terminal-worker` [says why](cli-workers.md#isolated-terminal-worker).
 
 After that, both are switches like any other. Turning one off leaves its container running and unused. If
 a container stops while its switch is on, the page says **Not running**.

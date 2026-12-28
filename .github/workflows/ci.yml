@@ -758,8 +758,9 @@ jobs:
       - name: The default install and the CLI profile start
         run: |
           CGO_ENABLED=0 GOOS=linux go build -o "$RUNNER_TEMP/taskto" ./cmd/taskto
+          CGO_ENABLED=0 GOOS=linux go build -o "$RUNNER_TEMP/taskto-terminal" ./cmd/terminal-worker
           s=0
-          sh deploy/install-start-test.sh "$RUNNER_TEMP/taskto" > "$RUNNER_TEMP/install-start.out" 2>&1 || s=$?
+          sh deploy/install-start-test.sh "$RUNNER_TEMP/taskto" "$RUNNER_TEMP/taskto-terminal" > "$RUNNER_TEMP/install-start.out" 2>&1 || s=$?
           cat "$RUNNER_TEMP/install-start.out"
           [ $s -eq 0 ] && grep -q '^install-start-test: OK$' "$RUNNER_TEMP/install-start.out"
 

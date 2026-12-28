@@ -64,7 +64,7 @@ func TestAnImagePushThatFailsOnceIsTriedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	want := "taskto:abc taskto:abc taskto-cli-worker:abc taskto-cli-worker:abc taskto-backup:abc taskto-backup:abc taskto-oauth-broker:abc taskto-oauth-broker:abc"
+	want := "taskto:abc taskto:abc taskto-cli-worker:abc taskto-cli-worker:abc taskto-backup:abc taskto-backup:abc taskto-oauth-broker:abc taskto-oauth-broker:abc taskto-terminal:abc taskto-terminal:abc"
 	if got := strings.Join(pushes, " "); got != want {
 		t.Errorf("pushed %q, want %q", got, want)
 	}
@@ -85,8 +85,8 @@ func TestAnImageTagInTheRegistryIsNeverPushedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if got := strings.Join(pushes, " "); got != "taskto:abc taskto-cli-worker:abc taskto-oauth-broker:abc" {
-		t.Errorf("pushed %q, want the three images that weren't there", got)
+	if got := strings.Join(pushes, " "); got != "taskto:abc taskto-cli-worker:abc taskto-oauth-broker:abc taskto-terminal:abc" {
+		t.Errorf("pushed %q, want the four images that weren't there", got)
 	}
 }
 
@@ -95,7 +95,7 @@ func TestAnImageTagThatLandedInAFailedPushIsNotPushedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if got := strings.Join(pushes, " "); got != "taskto:abc taskto-cli-worker:abc taskto-backup:abc taskto-oauth-broker:abc" {
+	if got := strings.Join(pushes, " "); got != "taskto:abc taskto-cli-worker:abc taskto-backup:abc taskto-oauth-broker:abc taskto-terminal:abc" {
 		t.Errorf("pushed %q, want each image once", got)
 	}
 }

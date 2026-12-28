@@ -1,10 +1,10 @@
 #!/bin/sh
 # Proves the install starts in both supported Compose configurations, each on clean volumes:
 # the default (`docker compose up -d`, no CLI workers: no worker container is made) and the
-# CLI profile (TASKTO_CLI_WORKERS=container with --profile cli: the worker runs beside the
-# server). In each the server answers /healthz and keeps its removals log in its own volume.
+# CLI profile (TASKTO_CLI_WORKERS=container with --profile cli: the worker and the terminal
+# worker run beside the server, and neither restarts). In each the server answers /healthz and keeps its removals log in its own volume.
 #
-#   deploy/install-start-test.sh <taskto built for linux>
+#   deploy/install-start-test.sh <taskto built for linux> <cmd/terminal-worker built for linux>
 #
 # It needs Docker that runs privileged containers. Everything happens in a throwaway
 # Docker-in-Docker container, so nothing else on the machine is started, stopped or touched,
@@ -57,8 +57,8 @@ outer_exit() {
 }
 
 outer() {
-	bin=$1
-	[ -x "$bin" ] || die "usage: $0 <taskto built for linux>"
+	bin=$1 terminal=${2:-}
+	{ [ -x "$bin" ] && [ -x "$terminal" ]; } || die "usage: $0 <taskto built for linux> <cmd/terminal-worker built for linux>"
 	here=$(cd "$(dirname "$0")/.." && pwd)
 	id="taskto-is-$$"
 	trap outer_exit EXIT
@@ -74,6 +74,7 @@ outer() {
 	docker cp "$here/compose.yaml" "$id-host:/w/compose.yaml"
 	docker cp "$here/deploy/install-start-test.sh" "$id-host:/w/deploy/install-start-test.sh"
 	docker cp "$bin" "$id-host:/w/taskto"
+	docker cp "$terminal" "$id-host:/w/taskto-terminal"
 	docker exec "$id-host" sh /w/deploy/install-start-test.sh inner "$id"
 }
 
@@ -114,6 +115,7 @@ scenario() {
 	shift 2
 	workers=
 	running=
+	terminals=
 	compose="docker compose -p $project -f compose.yaml -f test.override.yaml $*"
 	echo "-- $name"
 	$compose down -v --remove-orphans >/dev/null 2>&1 || true
@@ -131,6 +133,7 @@ scenario() {
 	if docker exec "$server" test -s /removals-log/removals.log </dev/null; then pass "$name: the server keeps its removals log in its own volume"; else fail "$name: the server has no removals log in /removals-log"; fi
 	workers=$(docker ps -a -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=cli-worker")
 	running=$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=cli-worker")
+	terminals=$(docker ps -a -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=terminal-worker")
 }
 
 inner() {
@@ -140,10 +143,10 @@ inner() {
 	retry "pulling $DEBIAN" docker pull -q "$DEBIAN" >/dev/null
 	docker build -q -t taskto-is -f - /w >/dev/null <<EOF
 FROM $DEBIAN
-COPY taskto /usr/local/bin/taskto
+COPY taskto taskto-terminal /usr/local/bin/
 RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
  && mkdir -m 700 /data /removals-log && chown 65532:65532 /data /removals-log \
- && mkdir -p /homes /run/taskto-cli && chmod 711 /homes /run/taskto-cli
+ && mkdir -p /homes /run/taskto-cli /terminal-homes /run/taskto-terminal && chmod 711 /homes /run/taskto-cli /run/taskto-terminal
 EOF
 	cat > test.override.yaml <<EOF
 services:
@@ -157,17 +160,36 @@ services:
   cli-worker:
     image: taskto-is
     entrypoint: [/usr/local/bin/taskto, cli-worker]
+  terminal-worker:
+    image: taskto-is
+    entrypoint: [/usr/local/bin/taskto-terminal]
 EOF
 
 	unset TASKTO_CLI_WORKERS TASKTO_BROWSER COMPOSE_PROFILES || true
 	scenario "the default install" "$id-default"
 	if [ -z "$workers" ]; then pass "the default install makes no CLI worker"; else fail "the default install made a CLI worker"; fi
+	if [ -z "$terminals" ]; then pass "the default install makes no terminal worker"; else fail "the default install made a terminal worker"; fi
 	$compose down -v --remove-orphans >/dev/null 2>&1
 	[ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$id-default")" ] && pass "its volumes are gone" || fail "its volumes are left"
 
 	export TASKTO_CLI_WORKERS=container
 	scenario "the CLI profile" "$id-cli" --profile cli
 	if [ -n "$running" ]; then pass "the CLI profile runs the worker"; else fail "the CLI profile didn't run the worker"; fi
+	# It answers on its socket, or, where this machine can't isolate it, stays up and says why.
+	i=0
+	state=
+	while [ -n "$terminals" ] && [ "$i" -lt 30 ]; do
+		if docker exec "$terminals" test -S /run/taskto-terminal/worker.sock </dev/null; then state="serves terminals"; break; fi
+		if docker logs "$terminals" 2>&1 | grep -q 'terminals are unavailable'; then state="stays up without terminals"; break; fi
+		i=$((i + 1))
+		sleep 1
+	done
+	docker logs "$terminals" 2>&1 | tail -5
+	if [ -n "$state" ] && [ "$(docker inspect --format '{{.State.Status}} {{.RestartCount}}' "$terminals")" = "running 0" ]; then
+		pass "the CLI profile's terminal worker $state"
+	else
+		fail "the CLI profile's terminal worker didn't stay up"
+	fi
 	$compose down -v --remove-orphans >/dev/null 2>&1
 	[ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$id-cli")" ] && pass "its volumes are gone" || fail "its volumes are left"
 

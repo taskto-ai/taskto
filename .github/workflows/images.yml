@@ -1,6 +1,6 @@
-# The images: the server, the CLI worker, the backup job and the OAuth broker, built from the Dockerfile and
+# The images: the server, the CLI worker, the backup job, the OAuth broker and the terminal worker, built from the Dockerfile and
 # pushed to the GitHub Container Registry as ghcr.io/<owner>/taskto, taskto-cli-worker,
-# taskto-backup and taskto-oauth-broker, <owner> being this repository's organisation, lowercased
+# taskto-backup, taskto-oauth-broker and taskto-terminal, <owner> being this repository's organisation, lowercased
 # (.github/scripts/images.sh, docs/install.md#prebuilt-images).
 #
 # - A push to main publishes ghcr.io/<owner>/taskto*:<full commit SHA>.
@@ -14,7 +14,7 @@
 # now: arm64 would need QEMU for the CLI worker's apt-get.
 #
 # It pushes with the workflow's own GITHUB_TOKEN (packages: write), no other secret. A new
-# package on ghcr.io starts private: after the first push, set each of the four to public
+# package on ghcr.io starts private: after the first push, set each of the five to public
 # in its package settings, once, so installs pull them without a token.
 name: Images
 

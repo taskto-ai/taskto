@@ -143,7 +143,7 @@ TX=$STATE/transaction
 # them. A prune of all unused images (with -a) still can: an image no container uses goes
 # whatever its tags.
 KEEP_TAG=taskto-update-rollback
-IMAGE_NAMES="taskto taskto-cli-worker taskto-backup"
+IMAGE_NAMES="taskto taskto-cli-worker taskto-backup taskto-terminal"
 # The one grammar of a release version, and its longest tag, here and in .github/workflows/release.yml.
 SEMVER='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 MAX_TAG=100
@@ -239,7 +239,7 @@ avail_version="" avail_published="" avail_manual=false
 # terminal outcome, so a run that is stopped half way is found, not mistaken for done. After a
 # failure that a person has to look at, it stays, in the phase `stopped`, `stop-failed` or
 # `rollback-failed`, until `taskto-update --clear-block`.
-phase="" volume="" subpath="" data_mount="" data_key="" old_server_image="" old_images='{}' old_service_images='{}' new_images='{}' new_ids='{}' terminal_image="" caddy_changed=0 from_sha="" cause=""
+phase="" volume="" subpath="" data_mount="" data_key="" old_server_image="" old_images='{}' old_service_images='{}' new_images='{}' new_ids='{}' terminal_image="" terminal_was="" caddy_changed=0 from_sha="" cause=""
 
 # --- the status: $STATE/status.json, and a line in the journal ---------------------------
 
@@ -952,7 +952,7 @@ DESC_DEF='def key($n; $s; $ro): [$n, $s, $ro] | tojson | @base64;
 
 # The running server: its data volume and how it is mounted (from what it has mounted at /data,
 # never a name assumed), and the images the running containers use: by id, as the containers
-# have them, never what a tag points at now. The three of taskto's must still be on this machine,
+# have them, never what a tag points at now. Those of taskto's must still be on this machine,
 # or nothing could put them back.
 resolve_running() {
 	local s insp pair svc n cid id c info mount
@@ -967,11 +967,11 @@ resolve_running() {
 	[ -n "$mount" ] || { reason="can't tell how the server's data volume is mounted"; return 1; }
 	data_mount=$(jq -r '.desc' <<<"$mount") data_key=$(jq -r '.key' <<<"$mount") subpath=$(jq -r '.subpath' <<<"$mount")
 	old_images='{}'
-	for pair in taskto:taskto cli-worker:taskto-cli-worker backup-schedule:taskto-backup; do
+	for pair in taskto:taskto cli-worker:taskto-cli-worker backup-schedule:taskto-backup terminal-worker:taskto-terminal; do
 		svc=${pair%%:*} n=${pair#*:}
 		cid=$(compose ps -q "$svc") || { reason="can't list the $svc container"; return 1; }
 		if [ -z "$cid" ]; then
-			[ "$svc" = backup-schedule ] && continue # the nightly backup is optional
+			case $svc in backup-schedule | terminal-worker) continue ;; esac # the nightly backup is optional, and an older version has no terminal worker of its own
 			reason="the $svc service isn't running"
 			return 1
 		fi
@@ -991,9 +991,9 @@ resolve_running() {
 		[ -n "$svc" ] && [ -n "$id" ] || { reason="can't tell a running container's service and image"; return 1; }
 		old_service_images=$(jq -c --arg k "$svc" --arg v "$id" '. + {($k): $v}' <<<"$old_service_images")
 	done <<<"$cid"
-	# The terminal worker is built on this machine and has no published image: an update leaves it
-	# as it is, running or not, whether or not its profile is on here.
-	terminal_image=""
+	# The terminal worker's container, running or not: a version before its image was published has
+	# none, or one built on this machine and started by hand.
+	terminal_image="" terminal_was=""
 	cid=$(compose ps -aq) || { reason="can't list the containers"; return 1; }
 	while IFS= read -r c; do
 		[ -n "$c" ] || continue
@@ -1001,6 +1001,7 @@ resolve_running() {
 		read -r svc id <<<"$info"
 		[ "$svc" != terminal-worker ] || terminal_image=$id
 	done <<<"$cid"
+	[ "$(jq -r '.["terminal-worker"] // empty' <<<"$old_service_images")" = "" ] || terminal_was=running
 }
 
 # data_mounts CONFIG: "service<TAB>what its /data is" for every service of TaskTO's own (the
@@ -1012,7 +1013,7 @@ data_mounts() {
 		def repo: sub("@.*$"; "") | sub(":[^/:]*$"; "");
 		. as $c
 		| .services | to_entries[]
-		| select((.key | IN("taskto", "backup", "backup-schedule")) or ((.value.image // "") | repo | IN($p + "taskto", $p + "taskto-cli-worker", $p + "taskto-backup")))
+		| select((.key | IN("taskto", "backup", "backup-schedule")) or ((.value.image // "") | repo | IN($p + "taskto", $p + "taskto-cli-worker", $p + "taskto-backup", $p + "taskto-terminal")))
 		| .key as $k | (.value.volumes // [])[] | select(.target == "/data")
 		| (if .type == "volume" then [key($c.volumes[.source // ""].name // "?"; (.volume.subpath // ""); (.read_only // false)), desc($c.volumes[.source // ""].name // "?"; (.volume.subpath // ""); (.read_only // false))]
 		   else [(["mount", .type] | tojson | @base64), "a " + .type + " mount"] end) as $m
@@ -1079,8 +1080,8 @@ volumes_ok() {
 image_problems() {
 	jq -r --arg p "$prefix" --arg v "$to" '
 		def repo: sub("@.*$"; "") | sub(":[^/:]*$"; "");
-		{"taskto": "taskto", "cli-worker": "taskto-cli-worker", "backup": "taskto-backup", "backup-schedule": "taskto-backup"} as $own
-		| ["taskto", "taskto-cli-worker", "taskto-backup"] as $names
+		{"taskto": "taskto", "cli-worker": "taskto-cli-worker", "backup": "taskto-backup", "backup-schedule": "taskto-backup", "terminal-worker": "taskto-terminal"} as $own
+		| ["taskto", "taskto-cli-worker", "taskto-backup", "taskto-terminal"] as $names
 		| .services | to_entries[]
 		| .key as $k | (.value.image // "") as $i
 		| (if $own[$k] != null then $own[$k] else ($names[] | select($p + . == ($i | repo))) end) as $n
@@ -1171,7 +1172,7 @@ preflight() {
 	volumes_ok "$cfg" "$installed_cfg" || return 1
 	bad=$(image_problems "$out") || { reason="can't read the images of $to's Compose settings"; return 1; }
 	[ -z "$bad" ] || { reason="$to's Compose settings run an image that wasn't checked: $(head -n 1 <<<"$bad")"; return 1; }
-	# The three of taskto's are the commit's own (their revision label says so), and are known by their id:
+	# The images of taskto's are the commit's own (their revision label says so), and are known by their id:
 	# the label and the id come from one inspect of one reference.
 	for n in $IMAGE_NAMES; do
 		ref=$prefix$n:$to
@@ -1184,7 +1185,7 @@ preflight() {
 		new_images=$(jq -c --arg k "$ref" --arg v "$id" '. + {($k): $v}' <<<"$new_images")
 	done
 	# The safety rules, on the new settings, before anything of them starts.
-	if ! out=$(TASKTO_ROOT=$ROOT DOCKER=$DOCKER TASKTO_UPDATE_STATE=$STATE TASKTO_UPDATE_PUBLIC=$PUBLIC TASKTO_UPDATE_REQUEST=$REQUEST TASKTO_UPDATE_AGENT_OFF=1 bash "$stage/deploy/safety-check.sh" --static "$stage" 2>&1); then
+	if ! out=$(TASKTO_ROOT=$ROOT DOCKER=$DOCKER TASKTO_UPDATE_STATE=$STATE TASKTO_UPDATE_PUBLIC=$PUBLIC TASKTO_UPDATE_REQUEST=$REQUEST TASKTO_UPDATE_AGENT_OFF=1 TASKTO_UPDATE_TERMINAL_IMAGE=1 bash "$stage/deploy/safety-check.sh" --static "$stage" 2>&1); then
 		reason="$to's Compose settings break a safety rule: $(printf '%s' "$out" | tail -n 1)"
 		return 1
 	fi
@@ -1359,8 +1360,8 @@ verify() {
 
 # created_match EXPECTED: every container of the project was made from the image that was
 # verified for its service (EXPECTED is {service: image id}), not from what a tag points at now.
-# A container of a service that has no entry doesn't match, and the terminal worker, built here,
-# must have the image it had before.
+# A container of a service that has no entry doesn't match, except a terminal worker the settings
+# don't start (its profile is off), which must have the image it had before.
 created_match() {
 	local ids c info svc id want
 	ids=$(compose ps -aq) || { reason="can't list the containers just made"; return 1; }
@@ -1370,7 +1371,7 @@ created_match() {
 		info=$("$DOCKER" inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.Image}}' "$c") || { reason="can't inspect a container just made"; return 1; }
 		read -r svc id <<<"$info"
 		want=$(jq -r --arg s "$svc" '.[$s] // empty' <<<"$1")
-		[ "$svc" != terminal-worker ] || want=$terminal_image
+		[ "$svc" != terminal-worker ] || [ -n "$want" ] || want=$terminal_image
 		[ -n "$want" ] && [ "$want" = "$id" ] ||
 			{ reason="the container of ${svc:-a service} was made from the image '${id:-?}', not the checked '${want:-none}': a tag moved"; return 1; }
 	done <<<"$ids"
@@ -1380,6 +1381,38 @@ remove_created() {
 	local ids
 	ids=$("$DOCKER" ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter status=created) || return 1
 	[ -z "$ids" ] || xargs "$DOCKER" rm <<<"$ids" >/dev/null
+}
+# remove_new_terminal: the terminal worker's container this update made, for the way back. The old
+# version may not have one, or not start it, and then nothing else would remove it. It keeps nothing.
+remove_new_terminal() {
+	local ids c img
+	ids=$(terminal_containers) || return 1
+	while IFS= read -r c; do
+		[ -n "$c" ] || continue
+		img=$("$DOCKER" inspect --format '{{.Image}}' "$c") || return 1
+		[ "$img" = "$terminal_image" ] || "$DOCKER" rm -f "$c" >/dev/null || return 1
+	done <<<"$ids"
+}
+# terminal_containers: the ids of the terminal worker's containers, running or not.
+terminal_containers() {
+	"$DOCKER" ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter label=com.docker.compose.service=terminal-worker
+}
+# restore_terminal: after the way back, the terminal worker someone had started by hand, which the
+# old version's settings don't start (its profile is off): made again from the very image it had,
+# and running only if it was. The server doesn't need it, so a failure is only logged.
+restore_terminal() {
+	local ids c
+	[ -n "$terminal_image" ] || return 0
+	ids=$(terminal_containers) || return 1
+	[ -z "$ids" ] || return 0
+	compose --profile terminals create --no-build --pull never terminal-worker || return 1
+	ids=$(terminal_containers) && [ -n "$ids" ] || return 1
+	while IFS= read -r c; do
+		[ "$("$DOCKER" inspect --format '{{.Image}}' "$c")" = "$terminal_image" ] && continue
+		"$DOCKER" rm -f "$c" >/dev/null || true
+		return 1
+	done <<<"$ids"
+	[ "$terminal_was" != running ] || compose --profile terminals start terminal-worker
 }
 # bring_up EXPECTED: make the containers, check them, start them. The images are checked on the
 # containers, after they are made and before anything of them runs, since a tag can move between
@@ -1439,8 +1472,10 @@ revert() {
 	step "putting the old files back" put "$p/deploy/Caddyfile" "$ROOT/deploy/Caddyfile" || return 1
 	step "putting the old files back" put "$p/install.env" "$INSTALL_ENV" || return 1
 	step "putting the old images back" retag_old_images || return 1
+	step "removing the new terminal worker" remove_new_terminal || return 1
 	step "docker compose create and start" bring_up "$old_service_images" || return 1
-	verify "$from" "$stage/safety-from.sh"
+	verify "$from" "$stage/safety-from.sh" || return 1
+	restore_terminal || log "can't put back the terminal worker that was started by hand: start it again (docs/cli-workers.md#isolated-terminal-worker)"
 }
 
 # record_failed VERSION: the release is on the list of those not tried again, durably: the list

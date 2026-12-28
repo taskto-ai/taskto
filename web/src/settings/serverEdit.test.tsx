@@ -354,6 +354,7 @@ test('a guarded setting is saved with the password and the second-step code, and
   const save = within(row).getByRole('button', { name: 'Save' }) as HTMLButtonElement
   expect(save.disabled).toBe(true)
   typeInto(row, 'Your password', 'wrong-pass')
+  await within(row).findByLabelText('Second-step code')
   typeInto(row, 'Second-step code', ' 123456 ')
   expect(save.disabled).toBe(false)
   fireEvent.click(save)

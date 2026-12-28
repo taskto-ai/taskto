@@ -37,7 +37,7 @@ services:
       - removals-log:/removals-log
       # The CLI worker's socket (the cli profile): only this container's user can open it.
       - cli-run:/run/taskto-cli
-      # The terminal worker's socket (the terminals profile), read-only here.
+      # The terminal worker's socket, read-only here.
       - terminal-run:/run/taskto-terminal:ro
       # What the host's updater says about the automatic updates (docs/install.md#automatic-updates),
       # for admins to see (Settings > About): one directory it writes a copy of its status into,
@@ -98,8 +98,8 @@ services:
       # The agent browser (docs/agent-browser.md): a browser per user in the CLI worker. Empty, as
       # for the three switches below it, leaves the choice to Server admin; off until turned on.
       TASKTO_BROWSER: ${TASKTO_BROWSER:-}
-      # Desktop terminals (docs/cli-workers.md#isolated-terminal-worker): start the terminals
-      # profile, then turn them on in Server admin.
+      # Desktop terminals (docs/cli-workers.md#isolated-terminal-worker): their container runs with
+      # the CLI worker's; turn them on in Server admin.
       TASKTO_TERMINALS: ${TASKTO_TERMINALS:-}
       # Paired computers (docs/install.md#paired-computers): off unless the operator turns it on,
       # here or in Server admin.
@@ -174,14 +174,16 @@ services:
     dns: [9.9.9.9, 1.1.1.1]
 
   # The terminal worker (docs/cli-workers.md#isolated-terminal-worker): offline shells for the
-  # desk, with no network, no volume but its socket's and no login of anyone's. Built from this
-  # checkout, since no image of it is published:
-  #   docker compose --profile terminals up -d --build terminal-worker
+  # desk, with no network, no volume but its socket's and no login of anyone's. It runs beside
+  # the CLI worker, which terminals need, and does nothing until Desktop terminals is turned on in
+  # Server admin. Where the machine can't isolate it, it stays up with terminals unavailable and
+  # its log says why. The terminals profile starts it on its own.
   terminal-worker:
-    profiles: [terminals]
+    profiles: [cli, terminals]
     build:
       context: .
-      dockerfile: deploy/terminal.Dockerfile
+      target: terminal
+    image: ${TASKTO_IMAGE_PREFIX:-}taskto-terminal:${TASKTO_VERSION:-dev}
     init: true
     read_only: true
     network_mode: none

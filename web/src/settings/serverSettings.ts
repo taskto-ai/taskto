@@ -87,7 +87,6 @@ export const WORDED: Readonly<Record<string, readonly string[]>> = {
 
 export const INSTALL_COMMANDS: Readonly<Record<string, readonly string[]>> = {
   cli_workers: ['sudo deploy/worker-firewall.sh add', 'docker compose --profile cli up -d'],
-  terminals: ['docker compose --profile terminals up -d --build terminal-worker'],
 }
 
 export const EGRESS_VALUE_SETTINGS: readonly string[] = [
