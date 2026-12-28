@@ -241,6 +241,11 @@ func TestALongTextIsReadInLinearTime(t *testing.T) {
 		runtime.ReadMemStats(&after)
 		return after.TotalAlloc - before.TotalAlloc
 	}
+	took := func(text string) time.Duration {
+		start := time.Now()
+		newLinkFilter().linksOnlyShared(text)
+		return time.Since(start)
+	}
 	for name, text := range map[string]struct{ start, unit string }{
 		"shared links": {"", "/w/1/knowledge/3:a "}, "roots": {"", "/w/1/"}, "apis": {"", "/api/x"}, "dots": {"", "/w/x...."},
 		"slashes": {"", "/"}, "percents": {"", "%25"}, "pages": {"", "/w/1/home....."}, "entities": {"", "&amp;"},
@@ -251,13 +256,13 @@ func TestALongTextIsReadInLinearTime(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			whole := func(size int) string { return text.start + strings.Repeat(text.unit, size/len(text.unit)) }
-			if used := allocated(whole(1 << 18)); used > 200<<18 {
-				t.Fatalf("%d bytes of text allocated %d", 1<<18, used)
+			small, large := allocated(whole(1<<16)), allocated(whole(1<<18))
+			if large > 7*small+1<<20 {
+				t.Fatalf("four times the text allocated %d instead of %d", large, small)
 			}
-			start := time.Now()
-			newLinkFilter().linksOnlyShared(whole(1 << 20))
-			if took := time.Since(start); took > 5*time.Second {
-				t.Errorf("a text of %d bytes took %s", 1<<20, took)
+			brief, long := took(whole(1<<17)), took(whole(1<<19))
+			if long > 10*brief+time.Second {
+				t.Errorf("four times the text took %s instead of %s", long, brief)
 			}
 		})
 	}
