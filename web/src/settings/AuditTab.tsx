@@ -49,6 +49,7 @@ export const AUDIT_ACTIONS = [
   'conversation_withdrawn',
   'conversation_shared',
   'conversation_permissions_changed',
+  'chat_default_permission_changed',
   'conversation_share_changed',
   'conversation_unshared',
   'conversation_held_parts_shown',

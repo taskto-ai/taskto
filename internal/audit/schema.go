@@ -213,6 +213,7 @@ var schemas = map[string]map[string]kind{
 	ConversationHeldPartsShown: {},
 
 	ConversationPermissionsChanged: {"permissions": oneOf("allow_all", "ask")},
+	ChatDefaultPermissionChanged:   {"permissions": oneOf("allow_all", "ask")},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	GalleryReviewed:       {"submission": number, "decision": oneOf("approved", "refused")},

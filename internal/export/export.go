@@ -399,7 +399,7 @@ func (ex *run) closeZip(ctx context.Context) error {
 
 func (ex *run) writeContent(ctx context.Context) error {
 	ex.ctx = ctx
-	steps := []func(context.Context) error{ex.privateDocuments, ex.privateBoards, ex.conversations, ex.desks, ex.privateApps, ex.privateCollections, ex.personalSkills, ex.rootAgents}
+	steps := []func(context.Context) error{ex.privateDocuments, ex.privateBoards, ex.conversations, ex.chatPreferences, ex.desks, ex.privateApps, ex.privateCollections, ex.personalSkills, ex.rootAgents}
 	if ex.mf.Scope == "workspace" {
 		steps = []func(context.Context) error{ex.members, ex.rootAgents, ex.spaces}
 	}

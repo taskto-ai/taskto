@@ -241,7 +241,7 @@ limits nothing either.
 | `allowed_models` | empty: every model | The models agents may use. A model that is not listed is refused, and so is a use with no model name while the list is not empty. Names are opaque and follow a provider account's model ids (1 to 256 UTF-16 code units, valid UTF-8, no control characters; at most 200 names). `Admit` and the save use the same check, `providers.ValidModelID`. |
 | `deny_personal_providers` | off | Models served by a provider account that a member saved for themselves. |
 | `deny_personal_cli_logins` | off | A coding agent CLI that runs on a member's own login. |
-| `allow_all` | `owner_may` | `never` refuses a conversation's "allow everything" permission, which only its owner may turn on and which `owner_may` leaves as it is. |
+| `allow_all` | `owner_may` | `never` refuses a conversation's "allow everything" permission, which only its owner may turn on, there or as [their own default](agent-safety.md#a-personal-default) for new chats, and which `owner_may` leaves as it is. |
 | `denied_spaces` | none | Shared spaces that agents may not use. Each is kept with the space's generation, so a space that later has a removed space's ID is not denied by mistake, and a save that names a space with an old generation is refused (`space_changed`) instead of denying the space that has the ID now. Private spaces can't be listed: they belong to one person. |
 
 The policy is kept per workspace in `agent_policies` with a `version`, which starts at 1 and
@@ -641,6 +641,12 @@ be read, the call is refused (nothing is allowed on a guess).
   Each real change of the switch, on or off, is [audited](audit.md) as
   `conversation_permissions_changed` in the transaction of the update, with the owner as target and
   `allow_all` or `ask` as its only detail, never the conversation.
+  A person's [default permission](agent-safety.md#a-personal-default) for new chats is under the same
+  ceiling, asked twice: `PUT …/chat-preferences` with `allow_all` is refused under `never` with
+  `403 agent_allow_all_denied` and saves nothing, and the transaction that creates a chat asks again, so
+  a default saved before the policy starts a chat with `ask` and the note `permission_denied`. When the
+  policy can't be read the save fails and the chat asks (`permission_unreadable`). The mandatory
+  [approval classes](#approval-classes) ask in such a chat as in any other.
 
 ## Activity
 

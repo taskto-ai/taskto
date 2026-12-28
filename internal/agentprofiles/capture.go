@@ -22,7 +22,7 @@ func CheckSelection(ctx context.Context, db *sql.DB, workspace, user, profile in
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	return checkSelection(ctx, tx, workspace, user, profile)
+	return CheckSelectionTx(ctx, tx, workspace, user, profile)
 }
 
 func DraftSkillIDs(ctx context.Context, db *sql.DB, workspace, user, profile int64) ([]int64, error) {
@@ -31,7 +31,7 @@ func DraftSkillIDs(ctx context.Context, db *sql.DB, workspace, user, profile int
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := checkSelection(ctx, tx, workspace, user, profile); err != nil {
+	if err := CheckSelectionTx(ctx, tx, workspace, user, profile); err != nil {
 		return nil, err
 	}
 	var mode, raw string
@@ -46,7 +46,7 @@ func DraftSkillIDs(ctx context.Context, db *sql.DB, workspace, user, profile int
 	return ids, err
 }
 
-func checkSelection(ctx context.Context, tx *sql.Tx, workspace, user, profile int64) error {
+func CheckSelectionTx(ctx context.Context, tx *sql.Tx, workspace, user, profile int64) error {
 	if _, member, err := auth.MemberRole(ctx, tx, workspace, user); err != nil {
 		return err
 	} else if !member {
@@ -76,7 +76,7 @@ func checkSelection(ctx context.Context, tx *sql.Tx, workspace, user, profile in
 }
 
 func Capture(ctx context.Context, tx *sql.Tx, workspace, user, conversation, profile int64) error {
-	if err := checkSelection(ctx, tx, workspace, user, profile); err != nil {
+	if err := CheckSelectionTx(ctx, tx, workspace, user, profile); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO conversation_agents

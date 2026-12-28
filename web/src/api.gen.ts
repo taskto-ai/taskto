@@ -1311,9 +1311,23 @@ export type ChatLink = {
   version: number
 }
 
+export type ChatPreferences = {
+  agent_id: number | null
+  model: ChatprefsModel | null
+  effort: string | null
+  agent_activity: string
+  cli_permissions: string
+  effective: ConversationsEffectiveChatDefaults
+}
+
 export type ChatPreview = {
   messages: PublishChatMessage[]
   proof: string
+}
+
+export type ChatprefsModel = {
+  provider: string
+  model_id: string
 }
 
 export type CliQuestions = {
@@ -1453,6 +1467,7 @@ export type Conversation = {
   role: string
   owner: ConversationsPerson
   held_parts_pending?: boolean
+  start_notes?: string[]
 }
 
 export type ConversationDetail = {
@@ -1471,6 +1486,7 @@ export type ConversationDetail = {
   role: string
   owner: ConversationsPerson
   held_parts_pending?: boolean
+  start_notes?: string[]
   excerpt?: string
 }
 
@@ -1513,6 +1529,7 @@ export type ConversationListItem = {
   role: string
   owner: ConversationsPerson
   held_parts_pending?: boolean
+  start_notes?: string[]
   running: boolean
   pending_questions: number
   model: ConversationsModelRef | null
@@ -1592,6 +1609,14 @@ export type ConversationsConversationAgent = {
   instructions?: string
   skills_mode?: string
   skill_ids?: number[]
+}
+
+export type ConversationsEffectiveChatDefaults = {
+  agent_id: number | null
+  model: ChatprefsModel | null
+  effort: string | null
+  cli_permissions: string
+  notes: string[]
 }
 
 export type ConversationsLinkSkip = {

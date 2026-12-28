@@ -103,11 +103,32 @@ Each conversation on a CLI has a setting, `cli_permissions`:
   Deny the quiet one, 44 px high on touch; one line says what Allow does and the rest is in
   Details.
 - **`allow_all`**: nothing asks. The user turns this on for one conversation, in the web app,
-  and is told what it means first. It applies from the next turn.
+  and is told what it means first. It applies from the next turn. A person can also make it the
+  [default of the chats they start](#a-personal-default).
 
 A conversation that a [connected assistant](mcp.md#asking-for-a-coding-cli) asked for and its owner accepted is always
 `ask` while the assistant controls it, whatever is stored: turning on `allow_all` is refused, the worker is
 told `ask`, and only the owner can answer, in the web app.
+
+### A personal default
+
+A person may choose `allow_all` as the permission their own new chats start with, in one workspace
+([API](api.md#chat-preferences)). It is `ask` until they choose otherwise, and these limits hold:
+
+- **Only the person sets it, in a browser session, for themselves.** An access token is refused, and no
+  agent tool, MCP tool or admin route writes it, so an agent can't widen its own permission. Leaving the
+  workspace drops it.
+- **It reaches only chats the person starts to talk to the agent**, which ask for it by name
+  (`"defaults": "all"`): Home, a new chat, the desk, the palette, Files, a file's chat and a published
+  document. The app builder, a routine's repair, folder skills, a copy, routines, apps, child chats,
+  connected assistants and MCP keep asking.
+- **It is written on the new chat**, where it shows and can be turned back to `ask`. Changing the default
+  later leaves existing chats as they are.
+- **The workspace policy wins.** Under `allow_all: never` it can't be saved, and one saved before is ignored
+  when a chat is created. A policy that can't be read means asking. A class that needs
+  [approval](agent-policy.md#approval-classes) still asks.
+- **It is audited**: turning it on or off, in the same transaction (`chat_default_permission_changed`), and
+  each chat that starts with it (`conversation_permissions_changed`). A refused request records nothing.
 
 Each CLI is driven headless (`-p` / `exec`), so it can't show a prompt. Each one does have
 a documented hook that runs our program, `taskto cli-approve`, before a tool runs. That
@@ -229,7 +250,7 @@ Defaults taken, still open to change:
    should confirm that a `PreToolUse` deny in `GROK_HOME/config.toml` blocks a command in
    `grok -p`, and which tool names Grok uses.
 3. **A question waits 20 minutes**, then it is denied and the CLI goes on with the denial.
-4. **`allow_all` is per conversation, not per workspace.** An admin can't turn the prompts
-   off for everyone, but can forbid `allow_all` for the workspace (the agent policy's `allow_all`
+4. **`allow_all` is per conversation, or one person's own default, never a workspace's.** An admin
+   can't turn the prompts off for anyone else, but can forbid `allow_all` for the workspace (the agent policy's `allow_all`
    limit `never`, [agent-policy.md](agent-policy.md#what-is-enforced)), which also keeps Antigravity
    from running there.
