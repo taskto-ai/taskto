@@ -271,6 +271,7 @@ func TestConsentIsReadAgainWhenTheEntryRuns(t *testing.T) {
 		"a model of someone else's provider": func(a *agentFX) { a.consent(a.alice, a.own(a.bob), "small") },
 		"a provider of another workspace":    func(a *agentFX) { a.consent(a.alice, fmt.Sprintf("ws%d-team", a.other), "small") },
 		"a CLI login's provider":             func(a *agentFX) { a.consent(a.alice, "cli-claude", "sonnet") },
+		"a model on their own computer":      func(a *agentFX) { a.consent(a.alice, fmt.Sprintf("u%d-_computer9", a.alice.id), "small") },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {

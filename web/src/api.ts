@@ -816,7 +816,7 @@ export type NodeList = Gen.NodeList
 export type NodeFolders = Gen.NodeFolders
 export type NodeFolder = Gen.NodesNodeFolder
 export type NodeRunningItem = {
-  kind: 'turn' | 'job' | 'sign_in' | 'terminal' | 'browser'
+  kind: 'turn' | 'job' | 'sign_in' | 'terminal' | 'browser' | 'model'
   name: string
   since: string | null
 }
@@ -839,6 +839,7 @@ export type NodeJobList = Gen.NodeJobList
 export type ComputerTerminals = Gen.ComputerTerminals
 export type ComputerTerminal = Gen.NodesComputerTerminal
 export type OpenedTerminal = Gen.OpenedTerminal
+export type ComputerModels = Gen.ComputerModels
 
 export const NODE_WAIT_HOURS = 24
 

@@ -177,7 +177,8 @@
           "job": "Tarefa em segundo plano",
           "sign_in": "Entrada em conta",
           "terminal": "Terminal",
-          "browser": "Navegador"
+          "browser": "Navegador",
+          "model": "Resposta de modelo"
         },
         "browser": {
           "personal": "Pessoal",
@@ -186,6 +187,10 @@
         "terminal": {
           "shell": "Shell",
           "sign_in": "Entrada em conta"
+        },
+        "model": {
+          "ollama": "Ollama",
+          "lmstudio": "LM Studio"
         }
       },
       "jobs": {

@@ -406,6 +406,16 @@ func terminalOpenFailure(err error) error {
 	return err
 }
 
+func withoutToken(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Authorization")) != 0 {
+			apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Service) terminalRoutes(mux *http.ServeMux, accounts *auth.Service, manage func(http.HandlerFunc) http.Handler) {
 	const path = "/api/me/nodes/{node}/terminals"
 	route := func(pattern string, needsServer bool, next func(http.ResponseWriter, *http.Request, deskterm.Owner)) {
@@ -428,13 +438,7 @@ func (s *Service) terminalRoutes(mux *http.ServeMux, accounts *auth.Service, man
 				next(w, r, deskterm.Owner{User: u.ID, Login: login, Target: node})
 			}
 		})
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			if len(r.Header.Values("Authorization")) != 0 {
-				apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "session required")
-				return
-			}
-			handler.ServeHTTP(w, r)
-		})
+		mux.Handle(pattern, withoutToken(handler))
 	}
 	route("GET "+path, false, func(w http.ResponseWriter, r *http.Request, owner deskterm.Owner) {
 		list, err := s.computerTerminals(r.Context(), owner)

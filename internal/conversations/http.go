@@ -298,6 +298,8 @@ type modelRef struct {
 	LastAccount string `json:"last_account,omitempty"`
 	Provider    string `json:"provider"`
 	ModelID     string `json:"model_id"`
+
+	AcceptComputer bool `json:"accept_computer,omitempty"`
 }
 
 func (s *Service) userModel(w http.ResponseWriter, r *http.Request, m modelRef) (agentrt.ModelRef, bool) {
@@ -645,6 +647,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		if model.Account == "" && model.Provider == before.Provider {
 			model.Account = before.Account
 		}
+		if s.refuseComputerMove(w, r, c, before.Provider, model.Provider, false) {
+			return
+		}
 	}
 	if err := s.admitTurnModel(ctx, principalOf(r, c), model); err != nil {
 		admissionRefusal(ctx, w, r, err)
@@ -701,7 +706,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !others {
-		if err := s.guideInput(ctx, principalOf(r, c), !held && s.capability != nil, &in); err != nil {
+		if err := s.guideInput(forModel(ctx, model.Provider), principalOf(r, c), !held && s.capability != nil, &in); err != nil {
 			putBack()
 			admissionError(ctx, w, r, err)
 			return
@@ -1005,6 +1010,9 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	if s.refuseComputerMove(w, r, c, current.Provider, model.Provider, req.Model.AcceptComputer) {
+		return
+	}
 	held, err := s.reserveTurn(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, model)
 	if err != nil {
 		admissionRefusal(ctx, w, r, err)
@@ -1256,6 +1264,9 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	if s.refuseComputerMove(w, r, c, current.Provider, model.Provider, req.AcceptComputer) {
+		return
+	}
 	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
 		return
 	}
@@ -1266,7 +1277,7 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	s.afterManualAction(r.Context(), c)
 	user, _ := caller(r)
 	slog.InfoContext(r.Context(), "conversation model changed", "conversation", c.ID, "provider", model.Provider, "by", user)
-	req.LastAccount = ""
+	req.LastAccount, req.AcceptComputer = "", false
 	writeJSON(w, http.StatusOK, req)
 }
 

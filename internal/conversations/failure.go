@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 const (
@@ -26,6 +27,13 @@ var liveKept = map[string][]string{
 
 var retryKept = []string{"at"}
 
+func reasonPhrase(code string) string {
+	if strings.HasPrefix(code, computerFailurePrefix) {
+		return code
+	}
+	return reasonPhrases[code]
+}
+
 func neutralizeProviderText(holder map[string]any) bool {
 	was, hadText := holder[providerTextKey]
 	reason, hadReason := holder[failureReasonKey]
@@ -39,9 +47,9 @@ func neutralizeProviderText(holder map[string]any) bool {
 		delete(holder, providerTextKey)
 		return true
 	}
-	holder[providerTextKey] = reasonPhrases[code]
+	holder[providerTextKey] = reasonPhrase(code)
 	holder[failureReasonKey] = code
-	return was != reasonPhrases[code] || reason != code
+	return was != reasonPhrase(code) || reason != code
 }
 
 func readableProviderText(holder map[string]any) bool {

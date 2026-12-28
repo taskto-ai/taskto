@@ -651,6 +651,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 			s.queueWake(ctx, e.node, e.user)
 			s.queueJobChecks(ctx, e.node, e.user)
 			s.queueDoctor(e)
+			s.queueModels(e.user, e.node)
 			lastDoctor = s.now()
 		case <-tick.C:
 			live, err := s.liveAt(ctx, e.node, e.user, e.epochs)

@@ -237,6 +237,6 @@ func (s *Service) childBusy(w http.ResponseWriter, r *http.Request, c Conversati
 
 func (s *Service) allowDelegation(ctx context.Context, rt Runtime, c Conversation, p Principal, model agentrt.ModelRef) bool {
 	_, proofs := rt.(proofRuntime)
-	return proofs && s.childAccess != nil && c.Role == RoleOwner && (c.Origin == nil || c.Origin.Kind != "child") && !isCLIProvider(model.Provider) &&
+	return proofs && s.childAccess != nil && c.Role == RoleOwner && (c.Origin == nil || c.Origin.Kind != "child") && !onOwnersLogin(model.Provider) &&
 		privatePrincipal(ctx, s.db, p) == nil && strings.TrimSpace(model.Provider) != ""
 }

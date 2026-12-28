@@ -131,6 +131,9 @@ func TestARoutineWithoutAModelSkipsCLIAgentsForTheNonCLIModelBehindThem(t *testi
 		"instance cli then own": func(w *runWorld) []providers.Choice {
 			return []providers.Choice{choice("cli-codex", providers.ScopeInstance, "default"), w.userChoice(w.ann, "mine")}
 		},
+		"their computer then workspace": func(w *runWorld) []providers.Choice {
+			return []providers.Choice{choice(providers.ComputerProvider(w.ann, 9), providers.ScopeComputer, "qwen"), w.workspaceChoice("big")}
+		},
 		"cli with no model then workspace": func(w *runWorld) []providers.Choice {
 			return []providers.Choice{choice("cli-grok", providers.ScopeCLI), choice("ws"+itoa(w.ws)+"-empty", providers.ScopeWorkspace), w.workspaceChoice("big")}
 		},

@@ -14,6 +14,9 @@ export type ModelReason =
   | 'cli_model_pinned'
   | 'cli_elsewhere'
   | 'cli_computer_offline'
+  | 'computer_offline'
+  | 'computer_paused'
+  | 'computer_unsafe'
 
 export const stateOf = (p: ModelProvider, m: ModelEntry): ModelState => m.state ?? p.state ?? 'ready'
 

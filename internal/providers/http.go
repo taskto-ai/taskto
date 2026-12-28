@@ -24,6 +24,7 @@ type Service struct {
 	lister                      *lister
 	readiness                   Readiness
 	filter                      Filter
+	computers                   Computers
 }
 
 func New(store *Store, feed *Feed) *Service {
@@ -286,7 +287,11 @@ func (s *Service) Choices(ctx context.Context, workspace, user int64) ([]Choice,
 			choices = append(choices, choiceOf(rec, listed[rec.ID]))
 		}
 	}
-	return choices, nil
+	computers, err := s.computerChoices(ctx, workspace, user)
+	if err != nil {
+		return nil, err
+	}
+	return append(choices, computers...), nil
 }
 
 func (s *Service) changed(r *http.Request) {

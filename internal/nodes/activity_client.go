@@ -75,7 +75,7 @@ func askActivity(ctx context.Context, to http.RoundTripper, user int64, wait tim
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(activityHeader, activityWithRefusal)
+	req.Header[activityHeader] = []string{activityWithRefusal, activityWithModel}
 	res, err := to.RoundTrip(req)
 	if err != nil {
 		return nil, err

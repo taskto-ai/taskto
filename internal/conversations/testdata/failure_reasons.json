@@ -60,6 +60,11 @@
     { "said": "code 429.0.0.1 refused", "reason": "" },
     { "said": "https://upstream.example/o'!status=402", "reason": "" },
     { "said": "/var/tmp/o'!status=402", "reason": "" },
+    { "said": "computer_model_offline: the computer with this model isn't connected", "reason": "computer_model_offline" },
+    { "said": "computer_model_cut: connection lost before the reply ended", "reason": "computer_model_cut" },
+    { "said": "computer_model_busy: status 429, rate limit", "reason": "computer_model_busy" },
+    { "said": "computer_model_too_large", "reason": "computer_model_too_large" },
+    { "said": "computer_model_anything: status 429", "reason": "limit" },
     { "said": "HTTP 200 OK and status 301, then code 503", "reason": "unavailable" },
     { "said": "'https://x.example/y', status: 429", "reason": "limit" }
   ],

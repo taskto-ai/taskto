@@ -186,6 +186,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_terminal_busy` | 409 | The computer is about to update or stop, the server is stopping, or it couldn't check the login just now. |
 | `node_terminal_failed` | 502 | The shell didn't start, or the computer's answer wasn't one the server accepts. |
 | `node_terminal_not_found` | 404 | No open terminal with that id on this computer of the caller's: the same answer for an ended and an unknown one. |
+| `node_model_off` | 409 | No model address is set at the computer (`taskto node model set`), or the one set is a port of the node's own. |
+| `node_model_unsupported` | 409 | The computer's program is from before models. |
+| `node_model_program` | 409 | The program with the models doesn't answer on the computer. |
+| `node_model_key` | 409 | That program asks for a key, or refused the one set at the computer. |
+| `node_model_unknown` | 409 | The computer's list of models couldn't be read, or wasn't one the server accepts. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
 | `two_factor_enrolment_required` | 403 | The workspace [requires two-factor login](#put-apiworkspacesworkspacetwo-factor-requirement) and the caller, or the access token's owner, signed in with a password and has none on. The enrolment routes and sign-out still work. |
@@ -328,6 +333,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_roles_not_member` | 400 | A role is for someone who can't read the space. |
 | `app_roles_lockout` | 400 | The assignments would take the caller's own right to manage the app's roles. |
 | `app_agent_model_cli` | 400 | The model chosen for an app's agent turns is one of a CLI subscription login (a provider whose id starts with `cli-`): choose a model of a provider account ([Agent consent of an app](#agent-consent-of-an-app)). |
+| `app_agent_model_computer` | 400 | The model chosen for an app's agent turns is on a person's own computer (scope `computer`): choose a model of a provider account ([Agent consent of an app](#agent-consent-of-an-app)). |
 | `app_agent_timed_out` | — | The agent turn exceeded 30 minutes and was stopped. |
 | `app_agent_no_reply` | — | The agent turn ended unsuccessfully or without a reply. |
 | `app_agent_no_consent` | — | A failed `run_agent` entry: the person who ran the action has no consent for this app, or the model it names isn't one they may use now (the provider was removed or isn't theirs any more). Nothing was sent to a model; they grant the consent again, then retry ([Agent turns](#agent-turns)). |
@@ -417,7 +423,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_files_shared` | 409 | A message with `attachments`, or a message, note or title that links to a personal file, was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
 | `assistant_request_files` | 409 | The owner accepted a connected assistant's request whose attached file has changed or is no longer available, or whose attachments the agent policy no longer allows. Nothing was started. |
 | `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
-| `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
+| `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) or a model on its owner's computer (`u<user>-_computer<node>`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
 | `conversation_file_sources_private` | 403 | The agent's `list_file_sources`, `search_files` or `read_file` call for a conversation that anyone else can read (a viewer included): a person's cloud files are read only in a conversation nobody else can read. Nothing was read. |
 | `conversation_browser_private` | 403 | The agent's call of a personal-browser tool that returns a page (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press` or `browser_help`) on the personal browser (the signed-in one) for a conversation that anyone else can read: its pages are private to the person signed in. The testing browser is not refused. Nothing was read. |
@@ -428,6 +434,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_moved` | 409 | The conversation has entries after the one the continue was for: it was already continued, or changed meanwhile. |
 | `conversation_queued` | 409 | A message was sent while the failed reply was still being worked on, and it is waiting behind it: a continue would answer that message instead of retrying the failed one, so nothing is started and the message keeps its place. The next message placed in the conversation starts the queued messages' own turns first, each answered separately, and then gets its own reply. A conversation that is working answers `conversation_busy` instead, with or without a message queued. |
 | `model_unavailable` | 409 | The caller can't run that model now: a CLI whose account isn't connected, or that the member's account mode leaves no account for. |
+| `computer_model_not_here` | 409 | The conversation wasn't started by its owner or by their routine (an app, a delegated child, a connected assistant), so it can't move to a model on a computer. |
+| `computer_model_kept_text` | 409 | Moving this conversation to a model on a computer sends its whole content there, and it may hold text of a space kept off devices. Nothing was changed; the same request with `accept_computer: true` goes on. |
 | `agent_off` | 503 | The agent runtime is off: the server runs without `-agent`. |
 | `agent_not_ready` | 503 | The agent runtime is starting or restarting, or the 20 seconds to admit a message ran out on an overloaded server; `Retry-After` says when to try again. The message may already have reached the runtime when the time ran out, so retry a send with the `request_id` it had: the message is then never sent twice. |
 | `model_unknown` | 400 | The caller may not use that model, or it isn't configured. |
@@ -5795,6 +5803,7 @@ not write), and that person may still `DELETE`.
 The model must be one the caller may use: `400 bad_request` for a malformed name (a `provider` or
 `model_id` that is empty, has whitespace or control characters, or is over 100 and 200 characters
 long), `400 model_unknown` for a provider of another person or another workspace, and
+`400 app_agent_model_computer` for a model on a person's own computer (the app's author writes the prompt), and
 `400 app_agent_model_cli` for a CLI login's provider (`cli-claude`,
 `cli-codex`, `cli-grok`), since a subscription login is for one person's own use and a CLI turn
 needs someone to answer its permission prompts. A grant and a revoke that removed a row record
@@ -7657,7 +7666,8 @@ shared account an admin has to add) or `unavailable` (not on this server: the CL
 have no such CLI, the account is on a paired computer that is offline, or the model isn't the one a shared account is pinned to), and `reason` is a code
 from a closed list that the web app translates (`no_models`, `cli_off`, `cli_no_boundary`,
 `cli_not_installed`, `cli_not_connected`, `cli_reconnect`, `cli_shared_none`, `cli_shared_unusable`,
-`cli_model_pinned`, `cli_elsewhere`, `cli_computer_offline`; none on a ready one). A choice is `ready` when any of its models
+`cli_model_pinned`, `cli_elsewhere`, `cli_computer_offline`, `computer_offline`, `computer_paused`,
+`computer_unsafe`; none on a ready one). A choice is `ready` when any of its models
 is, and otherwise has the state and reason of its first model that needs setup, or of its first
 model. A CLI worker is judged by the rule a turn follows (the member's mode, their own accounts, the
 workspace's shared accounts, a computer's CLI, OpenCode's free models before any sign-in), so the
@@ -7665,9 +7675,17 @@ models `ready` here are the ones the interactive default and the continue list o
 are not ready stay listed, and reading the list writes nothing. `default` is the model a
 conversation created with no model of its own starts on: the first model of the first `ready`
 operator or CLI choice, else of the first `ready` choice, or `null` when none can run (the
-`listed` models of an account are never the default). Choosing a model that is not `ready` is still
+`listed` models of an account are never the default, and neither is a model on a computer). Choosing a model that is not `ready` is still
 allowed: a CLI turn tells the person to sign in. A routine's model is resolved apart
 ([routines](#routines)).
+
+**A person's own computers.** A choice of scope `computer` is one of the caller's own
+[computers](paired-computers.md#a-model-on-the-computer) that serves this workspace and whose models they
+turned on: `provider` is `u<user>-_computer<node>`, `name` the computer's name, and it has no `account`.
+Nobody else is ever given it. Its state is asked of the computer for this request: `unavailable` with
+`computer_offline`, `computer_paused` or `computer_unsafe`. A model there may carry `tools_off`, why a
+conversation on it has no tools: `unsupported` (the model can't use them), `context_small` (under 32,000
+tokens) or `context_unknown` (it hasn't been loaded yet). `context_window` is left out while unknown.
 
 **The agent policy.** A model the workspace's [agent policy](agent-policy.md#where-the-model-rules-are-enforced)
 refuses is not in the list: not by its allow-list, not as a personal provider account when
@@ -10988,8 +11006,8 @@ stored nowhere. Settings → Computers reads it every 10 seconds while its tab i
 `true` there, and `false` also for an older computer, which doesn't say. `restricted` is `true` on a computer in
 [restricted mode](desktop-app.md#restricted-mode), where no conversation can allow everything and agents ask before they run a command or change anything, reading files and simple read-only commands aside.
 `app` says whether the desktop app runs the node, and `version` is the node's. `running` has at most 32
-items and is never `null`: `kind` is `turn`, `job`, `sign_in`, `terminal` or `browser`, `name` is the CLI,
-the kind of terminal or the browser (empty for a job), and `since` is `null` when the start isn't known.
+items and is never `null`: `kind` is `turn`, `job`, `sign_in`, `terminal`, `browser` or `model`, `name` is the CLI,
+the kind of terminal, the browser or the program with the model (`ollama`, `lmstudio`) (empty for a job), and `since` is `null` when the start isn't known.
 No prompt, title, command or path is in it. Another person's computer is `404 not_found`; the caller's
 own that is pending or serves no workspace is `404 node_not_found`.
 
@@ -11032,6 +11050,45 @@ returns once a write that was already being published has finished. A folder sha
 a new share, which a transfer begun under the old one never continues under. Audited as `node_folder_unshared` in the same transaction. `204`; a folder that isn't
 shared is `404 node_folder_not_found`. Removing the computer, or its workspace grant, drops its
 shared folders too.
+
+### `GET /api/me/nodes/{node}/model`
+
+The [models on this computer](paired-computers.md#a-model-on-the-computer), asked of the computer for this
+request. This route and the three below take a browser session only, are `no-store`, and answer
+`404 not_found` for a computer that isn't the caller's own.
+
+```json
+{ "on": true, "computer": "offered", "program": "ollama", "models": [
+  { "id": "qwen3:8b", "name": "qwen3:8b", "context": 65536, "context_max": 131072,
+    "tools": true, "images": false, "tools_off": "" } ] }
+```
+
+`on` is the person's switch in Settings. `computer` is what the computer says now: `offered`, `off` (no
+address set there), `offline`, `unsupported`, `paused`, `unsafe`, `program_unreachable`, `program_key` or
+`unknown`. In every state but `offered`, `program` is empty and `models` is the last list the server kept.
+`context`, `context_max`, `tools` and `images` are `null` when the program didn't say; a context seen before is
+kept while the model isn't loaded. `tools_off` is as in
+[the list of models](#get-apiworkspacesworkspacemodels). No address, port or key is in it: the computer never
+sends them. Nothing is written.
+
+### `POST /api/me/nodes/{node}/model/refresh`
+
+Body `{}`. Reads the computer's list again and keeps it, so new models can be chosen. `200` with the reply
+above; when the computer gives no list, `409 node_offline`, `node_paused`, `node_account_unsafe` or a
+`node_model_*` code, and what was kept stays. It never turns the switch on. The server also does this by
+itself after a reply, at most 4 times a minute.
+
+### `PUT /api/me/nodes/{node}/model`
+
+`{"password": "…", "code": "…"}` turns the computer's models on for the caller's own conversations, asking
+again as [above](#paired-computers). The computer has to offer them at that moment, or the refusals of
+`refresh` answer. No address or program is accepted. Audited as `node_model_on` in its transaction; turning
+on what is on refreshes the list and records nothing. `204`.
+
+### `DELETE /api/me/nodes/{node}/model`
+
+Turns them off, with no password. A reply on the way ends within about two seconds. Audited as
+`node_model_off` when it was on. `204`.
 
 ### `GET /api/me/nodes/{node}/terminals`
 
@@ -12267,6 +12324,14 @@ conversation's next model request on, also in the middle of a run: `200` with th
 `400 unknown model` for one the caller may not use or that isn't configured; `409` for an
 archived conversation; `409 conversation_busy` when a message that names an agent is still
 changing the model (the `PUT` waits a few seconds for it, then changes nothing).
+
+A model on the caller's own computer (scope `computer`) is `409 computer_model_not_here` for a conversation
+its owner or their routine didn't start, and `409 conversation_shared_cli` while others can post in it. When
+the conversation has messages and the workspace has a space with offline downloads off, moving it there is
+`409 computer_model_kept_text`: show the warning, then send the same body with `"accept_computer": true`. The
+server doesn't record which spaces a conversation read, so it asks whenever the text *may* be there. The
+`model` of a `continue` takes the same field; a message that names an agent has none, so it is refused until
+the move is made here. `accept_computer` is never in a reply.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}/continue-models`
 

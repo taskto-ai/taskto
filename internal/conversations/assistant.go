@@ -10,6 +10,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/providers"
 )
 
 type AssistantPrompt struct {
@@ -239,6 +240,9 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	}
 	model, err := rt.Model(ctx, p.AgentConversation)
 	if err != nil {
+		return AssistantResult{}, ErrModelUnknown
+	}
+	if providers.IsComputer(model.Provider) {
 		return AssistantResult{}, ErrModelUnknown
 	}
 	if err := s.usableModel(ctx, p.User, p.Workspace, model.Provider, model.ModelID); err != nil {

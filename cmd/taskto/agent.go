@@ -56,7 +56,7 @@ func agentFiles(cfg config.Config) error {
 	return providers.CheckOperatorFile(cfg.AgentProviders)
 }
 
-func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, tools http.Handler, cli []providers.CLIProvider, dropEnv []string) (agentRuntime, error) {
+func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, tools http.Handler, cli []providers.CLIProvider, computers providers.Computers, dropEnv []string) (agentRuntime, error) {
 	node, entry, err := agentPrograms(cfg)
 	if err != nil {
 		return agentRuntime{}, err
@@ -69,6 +69,7 @@ func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, 
 		OperatorFile: cfg.AgentProviders,
 		Egress:       egressOf(cfg),
 		CLI:          cli,
+		Computers:    computers,
 		Reload: func(ctx context.Context) error {
 			_, err := sup.Client().ReloadProviders(ctx)
 			if se := (*agentrt.StatusError)(nil); errors.As(err, &se) {

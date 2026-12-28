@@ -185,7 +185,7 @@ Technical references are listed below.
 | [docs/agent-safety.md](docs/agent-safety.md), [docs/agent-browser.md](docs/agent-browser.md) | what agents may do, and the agent's browser |
 | [docs/paired-computers.md](docs/paired-computers.md) | pairing a person's own computer as a worker: threat model, tunnel and slices |
 | [docs/desktop-app.md](docs/desktop-app.md) | the desktop app for Windows, macOS and Linux (design and a prototype): its windows, trust boundary, sign-in, local connections and slices |
-| [docs/local-models.md](docs/local-models.md) | a model on the person's own computer, served by Ollama or LM Studio, for the built-in agent (design only) |
+| [docs/local-models.md](docs/local-models.md) | a model on the person's own computer, served by Ollama or LM Studio, for the built-in agent (the computer's and the server's side; the screens are a design) |
 | [docs/dictation.md](docs/dictation.md), [docs/speech.md](docs/speech.md), [docs/i18n.md](docs/i18n.md) | dictation, spoken replies, and languages |
 | [docs/credits.md](docs/credits.md) | third-party models and their licences |
 

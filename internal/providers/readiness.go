@@ -78,7 +78,7 @@ func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsRepl
 	for i, c := range choices {
 		if c.Scope == ScopeCLI {
 			choices[i], next = cli[next], next+1
-		} else {
+		} else if c.Scope != ScopeComputer {
 			choices[i] = Judge(c)
 		}
 	}
@@ -177,7 +177,7 @@ func OffersFirst(c Choice) bool {
 func DefaultOf(choices []Choice) *DefaultModel {
 	var fallback *DefaultModel
 	for _, c := range choices {
-		if len(c.Models) == 0 {
+		if len(c.Models) == 0 || c.Scope == ScopeComputer {
 			continue
 		}
 		ref := &DefaultModel{Provider: c.Provider, ModelID: c.Models[0].ID}

@@ -136,6 +136,8 @@
         "node_terminal_changed": "The terminal of a computer was turned on or off",
         "node_terminal_opened": "A terminal was opened on a computer",
         "node_terminal_ended": "A terminal on a computer ended",
+        "node_model_on": "Models of a computer were turned on",
+        "node_model_off": "Models of a computer were turned off",
         "node_wait_created": "A message was set to run when a computer connects",
         "node_wait_canceled": "A message waiting for a computer was canceled",
         "node_job_started": "A background job was started on a computer",

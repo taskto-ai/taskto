@@ -137,6 +137,8 @@
         "node_terminal_changed": "O terminal de um computador foi ativado ou desativado",
         "node_terminal_opened": "Um terminal foi aberto em um computador",
         "node_terminal_ended": "Um terminal em um computador foi encerrado",
+        "node_model_on": "Os modelos de um computador foram ativados",
+        "node_model_off": "Os modelos de um computador foram desativados",
         "node_wait_created": "Uma mensagem foi marcada para rodar quando um computador se conectar",
         "node_wait_canceled": "Uma mensagem que esperava um computador foi cancelada",
         "node_job_started": "Uma tarefa em segundo plano foi iniciada em um computador",

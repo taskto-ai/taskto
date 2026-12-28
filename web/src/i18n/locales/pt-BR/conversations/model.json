@@ -38,7 +38,10 @@
         "cli_shared_unusable": "Conta compartilhada inutilizável",
         "cli_model_pinned": "Fora da conta compartilhada",
         "cli_elsewhere": "Roda em outro computador",
-        "cli_computer_offline": "Seu computador está offline"
+        "cli_computer_offline": "Seu computador está offline",
+        "computer_offline": "O computador está offline",
+        "computer_paused": "O computador está em pausa",
+        "computer_unsafe": "O computador recusa trabalho novo"
       },
       "note": {
         "no_models": "{cli} não tem modelos: adicione alguns em <link>Configurações → Serviços de IA</link>.",
@@ -51,7 +54,10 @@
         "cli_shared_unusable": "A conta compartilhada de {cli} deste espaço de trabalho não pode ser usada: peça a uma pessoa administradora para verificá-la.",
         "cli_model_pinned": "A conta compartilhada de {cli} deste espaço de trabalho roda outro modelo: escolha outro.",
         "cli_elsewhere": "{cli} roda em um dos seus computadores, que não pode ser alcançado agora.",
-        "cli_computer_offline": "{cli} roda em um dos seus computadores, que está offline agora: ligue-o e tente de novo."
+        "cli_computer_offline": "{cli} roda em um dos seus computadores, que está offline agora: ligue-o e tente de novo.",
+        "computer_offline": "{cli} está offline agora: conecte-o e tente de novo.",
+        "computer_paused": "{cli} está em pausa: retome-o por lá e tente de novo.",
+        "computer_unsafe": "{cli} recusa trabalho novo por causa do que a conta dele pode fazer: o app do taskto.ai ou o registro de lá mostra o que fazer."
       },
       "noneReady": "Nenhum dos seus modelos pode rodar ainda. Entre em <coding>Configurações → Agentes de programação</coding> ou adicione um em <services>Configurações → Serviços de IA</services>."
     }

@@ -83,7 +83,7 @@ func (s *Service) runnableChoice(ctx context.Context, workspace, user int64, pro
 }
 
 func (s *Service) whyNotPreferred(ctx context.Context, workspace, user int64, m chatprefs.Model) (string, error) {
-	if !providers.Usable(m.Provider, user, workspace) {
+	if providers.IsComputer(m.Provider) || !providers.Usable(m.Provider, user, workspace) {
 		return noteModelUnavailable, nil
 	}
 	choice, found, err := s.runnableChoice(ctx, workspace, user, m.Provider, m.ModelID)
@@ -436,6 +436,9 @@ func (s *Service) CheckDefaultModel(ctx context.Context, workspace, user int64, 
 }
 
 func (s *Service) checkDefaultModel(ctx context.Context, workspace, user int64, m chatprefs.Model) error {
+	if providers.IsComputer(m.Provider) {
+		return errModelNotRunning
+	}
 	if err := s.usableModel(ctx, user, workspace, m.Provider, m.ModelID); err != nil {
 		return err
 	}

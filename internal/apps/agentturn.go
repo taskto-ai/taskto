@@ -271,7 +271,7 @@ func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmissi
 		if err != nil {
 			return err
 		}
-		if !consent.Granted || strings.HasPrefix(consent.Provider, providers.CLIProviderPrefix) ||
+		if !consent.Granted || strings.HasPrefix(consent.Provider, providers.CLIProviderPrefix) || providers.IsComputer(consent.Provider) ||
 			found && (prior.provider != consent.Provider || prior.model != consent.ModelID) {
 			return refuse(apierr.CodeAppAgentNoConsent)
 		}

@@ -152,6 +152,8 @@ const (
 	NodeJobStopped        = "node_job_stopped"
 	NodeFolderShared      = "node_folder_shared"
 	NodeFolderUnshared    = "node_folder_unshared"
+	NodeModelOn           = "node_model_on"
+	NodeModelOff          = "node_model_off"
 	NodeTerminalChanged   = "node_terminal_changed"
 	NodeTerminalOpened    = "node_terminal_opened"
 	NodeTerminalEnded     = "node_terminal_ended"

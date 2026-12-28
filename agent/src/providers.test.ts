@@ -132,7 +132,10 @@ describe('parseConfig', () => {
     [{ providers: [{ id: 'a'.repeat(65), kind: 'script' }] }, 'providers[0].id must be 1-64 characters'],
     [{ providers: [{ id: 'a', kind: 'script', name: '' }] }, 'providers[0].name must be a string of 1-256 characters'],
     [{ providers: [{ id: 'a', kind: 'script', baseUrl: 'x' }] }, 'providers[0] has an unknown field "baseUrl"'],
-    [{ providers: [{ id: 'a', kind: 'nope' }] }, 'providers[0].kind must be openai-compatible, cli or script'],
+    [
+      { providers: [{ id: 'a', kind: 'nope' }] },
+      'providers[0].kind must be openai-compatible, cli, computer or script',
+    ],
     [
       {
         providers: [

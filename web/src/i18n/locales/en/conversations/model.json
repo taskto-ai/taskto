@@ -36,7 +36,10 @@
         "cli_shared_unusable": "Shared account unusable",
         "cli_model_pinned": "Not on the shared account",
         "cli_elsewhere": "Runs on another computer",
-        "cli_computer_offline": "Your computer is offline"
+        "cli_computer_offline": "Your computer is offline",
+        "computer_offline": "Computer is offline",
+        "computer_paused": "Computer is paused",
+        "computer_unsafe": "Computer refuses new work"
       },
       "note": {
         "no_models": "{cli} has no models: add some in <link>Settings → AI services</link>.",
@@ -49,7 +52,10 @@
         "cli_shared_unusable": "This workspace’s shared account for {cli} can’t be used: ask an admin to check it.",
         "cli_model_pinned": "This workspace’s shared account for {cli} runs a different model: choose another.",
         "cli_elsewhere": "{cli} runs on one of your computers, which can’t be reached now.",
-        "cli_computer_offline": "{cli} runs on one of your computers, which is offline now: start it and try again."
+        "cli_computer_offline": "{cli} runs on one of your computers, which is offline now: start it and try again.",
+        "computer_offline": "{cli} is offline now: turn it on and try again.",
+        "computer_paused": "{cli} is paused: resume it there and try again.",
+        "computer_unsafe": "{cli} refuses new work because of what its account may do: the taskto.ai app or the log there shows what to do."
       },
       "noneReady": "None of your models can run yet. Sign in under <coding>Settings → Coding agents</coding> or add one under <services>Settings → AI services</services>."
     }

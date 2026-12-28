@@ -1248,6 +1248,9 @@ func (s *Service) RunnableChoices(ctx context.Context, p conversations.Principal
 			}
 			c.Models = models
 		}
+		if c.Scope == providers.ScopeComputer && c.State != providers.StateReady {
+			continue
+		}
 		out = append(out, c)
 		if stop != nil && stop(c) {
 			break

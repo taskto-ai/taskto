@@ -14,12 +14,13 @@ import (
 )
 
 type Feed struct {
-	store    *Store
-	dir      string
-	instance []instanceProvider
-	egress   Egress
-	reload   func(context.Context) error
-	log      *slog.Logger
+	store     *Store
+	dir       string
+	instance  []instanceProvider
+	egress    Egress
+	reload    func(context.Context) error
+	log       *slog.Logger
+	computers Computers
 
 	mu    sync.Mutex
 	retry chan struct{}
@@ -31,6 +32,7 @@ type FeedConfig struct {
 	Reload       func(context.Context) error
 	Egress       Egress
 	CLI          []CLIProvider
+	Computers    Computers
 	Logger       *slog.Logger
 }
 
@@ -50,7 +52,7 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &Feed{store: store, dir: dir, egress: cfg.Egress, reload: cfg.Reload, log: cfg.Logger, retry: make(chan struct{}, 1)}
+	f := &Feed{store: store, dir: dir, egress: cfg.Egress, reload: cfg.Reload, log: cfg.Logger, computers: cfg.Computers, retry: make(chan struct{}, 1)}
 	if f.log == nil {
 		f.log = slog.Default()
 	}
@@ -233,6 +235,11 @@ func (f *Feed) write(ctx context.Context) (stale []string, err error) {
 		}
 		providers = append(providers, raw)
 	}
+	computers, err := f.computerEntries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	providers = append(providers, computers...)
 	body, err := json.MarshalIndent(map[string]any{"providers": providers}, "", "  ")
 	if err != nil {
 		return nil, err
@@ -405,6 +412,7 @@ type ModelChoice struct {
 	Reasoning     bool   `json:"reasoning,omitempty"`
 	Effort        bool   `json:"effort,omitempty"`
 	Images        bool   `json:"images,omitempty"`
+	ToolsOff      string `json:"tools_off,omitempty"`
 	State         State  `json:"state,omitempty"`
 	Reason        Reason `json:"reason,omitempty"`
 }

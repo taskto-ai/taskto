@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/suspension"
 )
 
@@ -94,6 +95,9 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if (st.Model.Provider == "") != (st.Model.ModelID == "") {
 		return Started{}, errors.New("the model must include both provider and model id")
 	}
+	if providers.IsComputer(st.Model.Provider) && st.Origin.Kind != "routine" {
+		return Started{}, ErrModelUnknown
+	}
 	if st.Model.Provider != "" {
 		if err := s.usableModel(ctx, st.User, st.Workspace, st.Model.Provider, st.Model.ModelID); err != nil {
 			return Started{}, err
@@ -171,7 +175,7 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		return Started{}, err
 	}
 	principal := Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}
-	if err := s.guideInput(ctx, principal, st.Tools && s.capability != nil, &in); err != nil {
+	if err := s.guideInput(forModel(ctx, model.Provider), principal, st.Tools && s.capability != nil, &in); err != nil {
 		return Started{}, err
 	}
 	if in.Effort, err = s.effortNow(ctx, conversation.ID); err != nil {

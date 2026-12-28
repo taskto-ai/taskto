@@ -47,6 +47,10 @@ func (s *Service) checkConsentModel(ctx context.Context, tx *sql.Tx, sp access.S
 		return invalidAs(apierr.CodeAppAgentModelCLI, nil,
 			"an app's agent turns run with nobody to answer a prompt, and a subscription login is for one person's own use: choose a model of a provider account")
 	}
+	if providers.IsComputer(b.Provider) {
+		return invalidAs(apierr.CodeAppAgentModelComputer, nil,
+			"an app's author writes the prompt of its agent turns, so they don't run on a model on your computer: choose a model of a provider account")
+	}
 	err := agentpolicy.ProbeUsableModel(ctx, agentpolicy.On(s.agentPolicy, tx), user, sp.WorkspaceID, b.Provider, b.ModelID)
 	if errors.Is(err, agentpolicy.ErrModelUnusable) {
 		return invalidAs(apierr.CodeModelUnknown, nil, "that model isn't available to you")

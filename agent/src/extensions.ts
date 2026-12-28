@@ -1,6 +1,7 @@
 import type { createRegistry } from '@earendil-works/pi-durable'
 import { AgentSection } from './agent.js'
 import { cliTools } from './cli.js'
+import { ComputerSessions } from './computer-model.js'
 import { EffortExtension } from './effort.js'
 import { LanguageSection } from './language.js'
 import { SkillsSection } from './skills.js'
@@ -27,5 +28,6 @@ export function installExtensions(registry: Pick<ReturnType<typeof createRegistr
     registry.install(tasktoTools(o.toolsSocket, { browser: o.browser }))
     registry.install(cliTools(o.toolsSocket, o.messagesOf))
     registry.install(ToolPolicyExtension)
+    registry.install(ComputerSessions)
   }
 }

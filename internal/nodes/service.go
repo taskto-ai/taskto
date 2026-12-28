@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -62,6 +63,9 @@ type Service struct {
 	desk        *deskTerminals
 	signIns     SignIns
 
+	modelsChanged func(context.Context) error
+	modelReads    *ratelimit.Limiter
+
 	mu     sync.Mutex
 	closed bool
 	work   sync.WaitGroup
@@ -77,7 +81,7 @@ func (s *Service) serverVersion() string {
 }
 
 func New(db *sql.DB, key *serverkey.Key) *Service {
-	return &Service{db: db, key: key, now: time.Now, reg: NewRegistry(), home: newHomeRoute(), poll: tunnelPoll, health: tunnelHealthWait, touchGap: tunnelTouchEvery, upgradeWait: tunnelUpgradeWait, bodyWait: connectBodyWait, upgrades: make(chan struct{}, maxUpgrades)}
+	return &Service{db: db, key: key, now: time.Now, reg: NewRegistry(), home: newHomeRoute(), poll: tunnelPoll, health: tunnelHealthWait, touchGap: tunnelTouchEvery, upgradeWait: tunnelUpgradeWait, bodyWait: connectBodyWait, upgrades: make(chan struct{}, maxUpgrades), modelReads: ratelimit.New(modelRefreshes, modelRefreshEvery, time.Now)}
 }
 
 func (s *Service) UsesDB(d *sql.DB) bool { return s.db == d }

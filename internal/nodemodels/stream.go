@@ -13,19 +13,24 @@ import (
 )
 
 type events struct {
-	from  Declared
+	check func(data []byte) error
 	lines *bufio.Scanner
 	left  *io.LimitedReader
+	ended bool
 }
 
 func (d Declared) events(reply *http.Response, limits Limits) (*events, error) {
+	return readEvents(reply, limits, d.checkEvent)
+}
+
+func readEvents(reply *http.Response, limits Limits, check func(data []byte) error) (*events, error) {
 	if kind, _, err := mime.ParseMediaType(reply.Header.Get("Content-Type")); err != nil || kind != eventStream {
 		return nil, errReply
 	}
 	left := &io.LimitedReader{R: reply.Body, N: limits.Reply + 1}
 	lines := bufio.NewScanner(left)
 	lines.Buffer(make([]byte, 0, min(4<<10, limits.Event)), limits.Event)
-	return &events{from: d, lines: lines, left: left}, nil
+	return &events{check: check, lines: lines, left: left}, nil
 }
 
 func (e *events) next(ctx context.Context) (data []byte, done bool, err error) {
@@ -47,6 +52,7 @@ func (e *events) next(ctx context.Context) (data []byte, done bool, err error) {
 		}
 		return data, false, e.check(data)
 	}
+	e.ended = true
 	switch {
 	case e.left.N <= 0 || errors.Is(e.lines.Err(), bufio.ErrTooLong):
 		return nil, false, errLong
@@ -55,13 +61,13 @@ func (e *events) next(ctx context.Context) (data []byte, done bool, err error) {
 	}
 }
 
-func (e *events) check(data []byte) error {
+func (d Declared) checkEvent(data []byte) error {
 	var fields map[string]json.RawMessage
-	if !utf8.Valid(data) || json.Unmarshal(data, &fields) != nil || fields == nil || e.from.Key.in(string(data)) {
+	if !utf8.Valid(data) || json.Unmarshal(data, &fields) != nil || fields == nil || d.Key.in(string(data)) {
 		return errReply
 	}
 	if said, found := fields["error"]; found && string(said) != "null" {
-		e.from.log(200, string(said))
+		d.log(200, string(said))
 		return errProgram
 	}
 	return nil

@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/computermodels"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/mcpserver"
@@ -248,14 +249,14 @@ func enableCLITools(cfg config.Config, cli *cliaccounts.Service, tools *agenttoo
 	}
 }
 
-func toolsSocket(tools *agenttools.Service, cli *cliaccounts.Service) http.Handler {
-	if cli.Mode() == "off" {
-		return tools
-	}
+func toolsSocket(tools *agenttools.Service, cli *cliaccounts.Service, models http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/tools/", tools)
 	mux.Handle("/approvals/", tools)
-	mux.Handle("/cli/", cli.TurnRoutes(tools.AuthorizeCLI))
+	mux.Handle(computermodels.Path, models)
+	if cli.Mode() != "off" {
+		mux.Handle("/cli/", cli.TurnRoutes(tools.AuthorizeCLI))
+	}
 	return mux
 }
 
