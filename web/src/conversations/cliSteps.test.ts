@@ -163,6 +163,48 @@ test('a quote that never closes takes no narration with it', () => {
   ])
 })
 
+test('an apostrophe in a title opens no quote, so the sentence after it stays narration', () => {
+  expect(bare(`▸ Check the user's files {"path":"a"}\nI'll read them **now**.\nThen more\n`)).toEqual([
+    { kind: 'call', text: `Check the user's files {"path":"a"}` },
+    { kind: 'narration', text: "I'll read them **now**.\nThen more" },
+  ])
+})
+
+const claudeAsks = (command: string) => {
+  const input = JSON.stringify({ command }).slice(0, 300)
+  return `▸ Bash ${input}\n? Claude Code asks to use Bash: ${command.slice(0, 300)}\n  ✓ allowed\n`
+}
+const allowed = { product: 'Claude Code', answer: { allowed: true } }
+
+test('a question about the command above it joins that call, whatever its lines', () => {
+  const command = 'cd web\n# build it\n▸ not a tool\npnpm test'
+  expect(bare(claudeAsks(command))).toEqual([
+    { kind: 'call', text: `Bash ${JSON.stringify({ command })}`, ask: allowed },
+  ])
+  const running = claudeAsks(command).split('# build it')[0]
+  expect(kinds(cliSteps(`${running}`))).toEqual(['call'])
+})
+
+test('a question about a command cut short shows the longer of the two once', () => {
+  for (const command of [`echo ${'word '.repeat(80)}`, `cd web\n${'pnpm test\n'.repeat(40)}`]) {
+    expect(bare(claudeAsks(command))).toEqual([{ kind: 'call', text: `Bash ${command.slice(0, 300)}`, ask: allowed }])
+  }
+})
+
+test('a question about another command stays a step of its own', () => {
+  const steps = bare('▸ Bash {"command":"ls"}\n? Claude Code asks to use Bash: ls -la\n  ✓ allowed\n')
+  expect(steps).toEqual([
+    { kind: 'call', text: 'Bash {"command":"ls"}' },
+    { kind: 'call', text: 'Bash ls -la', ask: allowed },
+  ])
+})
+
+test('a long run of spaces or empty lines is read at once', () => {
+  const started = performance.now()
+  for (const gap of [' ', '\n']) cliSteps(`a${gap.repeat(65_000)}b`)
+  expect(performance.now() - started).toBeLessThan(500)
+})
+
 test('marks inside a fenced block are part of the block, and an open fence hides no later step', () => {
   const fenced = 'Try:\n```sh\n▸ not a tool\n? Codex asks to use shell\n```'
   expect(bare(`${fenced}\n▸ Bash {"command":"ls"}\n`)).toEqual([

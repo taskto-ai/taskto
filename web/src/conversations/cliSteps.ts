@@ -46,7 +46,7 @@ function unfinished(command: string): boolean {
       const c = line[i]
       if (c === '\\' && quote !== "'") i++
       else if (quote) quote = c === quote ? '' : quote
-      else if (c === "'" || c === '"' || c === '`') quote = c
+      else if (c === '"' || c === '`' || (c === "'" && !/[\p{L}\p{N}]/u.test(line[i - 1] ?? ''))) quote = c
       else if (c === '<') {
         const heredoc = /^<<-?\s*(["']?)([A-Za-z_]\w*)\1/.exec(line.slice(i))
         if (heredoc) {
@@ -81,6 +81,23 @@ function commandAt(lines: string[], at: number, first: string, separator: string
   if (cut) return cut
   const whole = spans.find((span) => span.text.length <= INPUT_LIMIT + NAME_LIMIT && !unfinished(span.text))
   return whole ?? one
+}
+
+function sameCommand(lines: string[], at: number, asked: string, call: string): Span | null {
+  const { name, detail } = describeCall(call)
+  if (!name || !asked.startsWith(`${name}: `)) return null
+  const known = detail.replace(/\r\n?/g, '\n').slice(0, INPUT_LIMIT)
+  let body = asked.slice(name.length + 2)
+  let end = at + 1
+  while (body.length < known.length && end < lines.length) body += `\n${lines[end++]}`
+  if (body === known || (end === lines.length && known.startsWith(body))) return { text: call, end }
+  if (!body.startsWith(known) || !inputWasCut(call)) return null
+  let whole = body
+  for (let to = end; whole.length < INPUT_LIMIT && to < lines.length && !isMark(lines[to]); ) {
+    whole += `\n${lines[to++]}`
+    if (whole.length === INPUT_LIMIT) return { text: `${name} ${whole}`, end: to }
+  }
+  return { text: `${name} ${body}`, end }
 }
 
 function outputAt(lines: string[], at: number, first: string): { text: string; end: number } {
@@ -130,7 +147,8 @@ export function cliSteps(output: string): CliStep[] {
   const unclosed = new Map<string, number>()
   const flush = () => {
     const text = prose.join('\n')
-    if (text.trim()) steps.push({ line: proseAt, kind: 'narration', text: text.replace(/^(?:[ \t]*\n)+|\s+$/g, '') })
+    if (text.trim())
+      steps.push({ line: proseAt, kind: 'narration', text: text.replace(/^(?:[ \t]*\n)+/, '').trimEnd() })
     prose = []
   }
   const push = (step: CliStep) => {
@@ -161,10 +179,16 @@ export function cliSteps(output: string): CliStep[] {
     }
     const ask = ASK.exec(line)
     if (ask) {
-      const { text: asked, end } = commandAt(lines, at, line.slice(ask[0].length), ': ')
-      const text = asked.replace(/^(\S+): /, '$1 ')
+      const asked = line.slice(ask[0].length)
+      const above = before?.kind === 'call' && !before.ask ? sameCommand(lines, at, asked, before.text) : null
+      const { text: read, end } = above ?? commandAt(lines, at, asked, ': ')
+      const text = above ? read : read.replace(/^(\S+): /, '$1 ')
       let step: CallStep
-      if (before?.kind === 'call' && !before.ask && sameCall(before.text, text)) {
+      if (above && before?.kind === 'call') {
+        step = before
+        step.text = text
+        step.ask = { product: ask[1] }
+      } else if (before?.kind === 'call' && !before.ask && sameCall(before.text, text)) {
         step = before
         step.ask = { product: ask[1] }
       } else {
@@ -238,6 +262,17 @@ function detailOf(input: string): { detail: string; partial: boolean } {
     }
   }
   return { detail: input, partial: false }
+}
+
+function inputWasCut(call: string): boolean {
+  const input = call.slice(call.search(/\s/) + 1)
+  if (!input.startsWith('{')) return false
+  try {
+    JSON.parse(input)
+    return false
+  } catch {
+    return true
+  }
 }
 
 export function describeCall(text: string): CliCallView {

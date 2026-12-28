@@ -37,7 +37,7 @@ type Align = 'left' | 'center' | 'right' | undefined
 
 const REFERENCE = /^ {0,3}\[[^\][\n]+\]:[ \t]*/
 const FENCE = /^ {0,3}(`{3,})([^`]*)$|^ {0,3}(~{3,})([^\n]*)$/
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const QUOTE = /^ {0,3}> ?/
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])([ \t]+|$)/
@@ -81,6 +81,18 @@ function referenceLine(line: string): boolean {
   return parseLink(target, 0)?.end === target.length
 }
 
+function without(text: string, ending: string): string {
+  let end = text.length
+  while (end > 0 && ending.includes(text[end - 1])) end--
+  return text.slice(0, end)
+}
+
+function headingText(written: string): string {
+  const text = without(written, ' \t')
+  const open = without(text, '#')
+  return /[ \t]$/.test(open.slice(-1)) ? without(open, ' \t') : text
+}
+
 const blank = (line: string) => line.trim() === ''
 const startsBlock = (line: string) =>
   FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line)
@@ -117,7 +129,7 @@ function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = ne
     }
     const heading = HEADING.exec(line)
     if (heading) {
-      out.push({ kind: 'heading', level: heading[1].length, text: heading[2] ?? '' })
+      out.push({ kind: 'heading', level: heading[1].length, text: headingText(heading[2] ?? '') })
       i++
       continue
     }
@@ -336,9 +348,13 @@ export function inline(text: string, onLink?: LinkHandler, depth = 0): ReactNode
       i += delim.length
       continue
     }
-    if (c === ' ' && /^ {2,}\n/.test(rest)) {
-      push(<br key={out.length} />)
-      i += rest.indexOf('\n') + 1
+    if (c === ' ') {
+      let end = i + 1
+      while (text[end] === ' ') end++
+      const breaks = end - i > 1 && text[end] === '\n'
+      if (breaks) push(<br key={out.length} />)
+      else plain += text.slice(i, end)
+      i = breaks ? end + 1 : end
       continue
     }
     plain += c

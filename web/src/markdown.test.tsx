@@ -333,6 +333,8 @@ test(
       `${'>'.repeat(5_000)} deep`,
       `${'- '.repeat(2_000)}deep`,
       `${'  '.repeat(2_000)}- deep`,
+      `# a${' '.repeat(65_000)}b`,
+      `a${' '.repeat(65_000)}b`,
     ]) {
       md(text)
       cleanup()
@@ -439,6 +441,16 @@ test.each([
     />,
   )
   expect(container.querySelectorAll('.tt-mention')).toHaveLength(count)
+})
+
+test.each([
+  ['# Title ##  ', 'Title'],
+  ['# Title#', 'Title#'],
+  ['# C #  #', 'C #'],
+  ['# #', '#'],
+  ['##   ', ''],
+])('the closing marks of %j are not part of the heading', (text, heading) => {
+  expect(md(text).querySelector('h1, h2, h3, h4')?.textContent).toBe(heading)
 })
 
 test('setext underlines make headings, and a lone rule stays a rule', () => {
