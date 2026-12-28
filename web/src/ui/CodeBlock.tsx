@@ -1,4 +1,15 @@
-import { memo, type RefObject, startTransition, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import {
+  memo,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 import { byPlace } from '../byPlace'
 import { useT } from '../i18n'
 import type { Part } from './highlight'
@@ -84,6 +95,54 @@ function Code({ code, parts }: { code: string; parts: Part[] | null | undefined 
   )
 }
 
+export function useLanguageName(lang: string | undefined): string | undefined {
+  const ready = useHighlighter(lang)
+  return lang && (ready?.languageName(lang) ?? lang)
+}
+
+export function CodeFrame({
+  label,
+  head,
+  className,
+  children,
+  ref,
+}: {
+  label: string
+  head: ReactNode
+  className?: string
+  children: ReactNode
+  ref?: Ref<HTMLElement>
+}) {
+  return (
+    <figure ref={ref} className={['ui-code', className].filter(Boolean).join(' ')} aria-label={label}>
+      <figcaption className="ui-code-head">{head}</figcaption>
+      {children}
+    </figure>
+  )
+}
+
+export function CodeBody({
+  code,
+  lang,
+  settled,
+  label,
+}: {
+  code: string
+  lang?: string
+  settled: boolean
+  label: string
+}) {
+  const ready = useHighlighter(lang)
+  const parts = lang && settled ? ready?.highlight(code, lang) : null
+  return (
+    <ScrollRegion as="pre" dir="ltr" className="ui-code-body" label={label}>
+      <code className="ui-code-text">
+        <Code code={code} parts={parts} />
+      </code>
+    </ScrollRegion>
+  )
+}
+
 export const CodeBlock = memo(function CodeBlock({
   code,
   lang,
@@ -94,26 +153,24 @@ export const CodeBlock = memo(function CodeBlock({
   settled?: boolean
 }) {
   const t = useT()
-  const ready = useHighlighter(lang)
-  const language = lang && (ready?.languageName(lang) ?? lang)
-  const parts = lang && settled ? ready?.highlight(code, lang) : null
+  const language = useLanguageName(lang)
   const name = language ? t('ui.codeBlock.named', { language }) : t('ui.codeBlock.plain')
   return (
-    <figure className="ui-code" aria-label={name}>
-      <figcaption className="ui-code-head">
-        <bdi className="ui-code-language">{language || t('ui.codeBlock.plain')}</bdi>
-        <Copy code={code} />
-      </figcaption>
-      <ScrollRegion as="pre" dir="ltr" className="ui-code-body" label={name}>
-        <code className="ui-code-text">
-          <Code code={code} parts={parts} />
-        </code>
-      </ScrollRegion>
-    </figure>
+    <CodeFrame
+      label={name}
+      head={
+        <>
+          <bdi className="ui-code-language">{language || t('ui.codeBlock.plain')}</bdi>
+          <CopyCode code={code} />
+        </>
+      }
+    >
+      <CodeBody code={code} lang={lang} settled={settled} label={name} />
+    </CodeFrame>
   )
 })
 
-function Copy({ code }: { code: string }) {
+export function CopyCode({ code }: { code: string }) {
   const t = useT()
   const [copied, setCopied] = useState(false)
   useEffect(() => {

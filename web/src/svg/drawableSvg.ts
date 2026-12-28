@@ -97,16 +97,19 @@ function rootMarkup(text: string): string | null {
   return afterNotes(text, end) === text.length ? text.slice(start, end) : null
 }
 
+export function withNamespaces(markup: string): string {
+  const tag = /^<svg(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/.exec(markup)?.[0]
+  if (!tag) return markup
+  let missing = ''
+  if (!/\sxmlns\s*=/.test(tag)) missing += ` xmlns="${SVG}"`
+  if (!/\sxmlns:xlink\s*=/.test(tag)) missing += ` xmlns:xlink="${XLINK}"`
+  return `<svg${missing}${markup.slice('<svg'.length)}`
+}
+
 function parse(source: string): Element | null {
   const text = isTooMuchWork(source) ? null : rootMarkup(source.replace(/^\uFEFF/, ''))
   if (text === null) return null
-  const tag = /^<svg(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/.exec(text)?.[0]
-  let missing = ''
-  if (tag && !/\sxmlns\s*=/.test(tag)) missing += ` xmlns="${SVG}"`
-  if (tag && !/\sxmlns:xlink\s*=/.test(tag)) missing += ` xmlns:xlink="${XLINK}"`
-  const name = '<svg'.length
-  const complete = tag ? text.slice(0, name) + missing + text.slice(name) : text
-  const doc = new DOMParser().parseFromString(complete, 'image/svg+xml')
+  const doc = new DOMParser().parseFromString(withNamespaces(text), 'image/svg+xml')
   const root = doc.documentElement
   if (doc.getElementsByTagName('parsererror').length > 0) return null
   return root.localName === 'svg' && root.namespaceURI === SVG ? root : null
@@ -135,7 +138,7 @@ function boxOf(value: string): number[] | null {
   return numbers.length === 4 && numbers.every(Number.isFinite) && numbers[2] > 0 && numbers[3] > 0 ? numbers : null
 }
 
-function setSize(root: Element): { width: number; height: number } | null {
+export function setSize(root: Element): { width: number; height: number } | null {
   const viewBox = root.getAttribute('viewBox')
   const box = viewBox === null ? null : boxOf(viewBox)
   const across = lengthOf(root.getAttribute('width'))
