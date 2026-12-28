@@ -278,6 +278,29 @@ func TestWindowsUserASecondServeExitsOnTheInstanceLockAndSweepsNothing(t *testin
 	}
 }
 
+func TestWindowsUserStatusNamesTheServerAndTheComputerAndAProtectedOneDoesNot(t *testing.T) {
+	state := windowsUserState(t)
+	for name, gate := range map[string]*windowsGate{"user": state.store(), "protected": windowsState(t)} {
+		if err := gate.writeStatus(GateStatus{Server: "https://taskto.example", Tunnel: TunnelConnected, Written: clockBase, Node: 7}); err != nil {
+			t.Fatal(err)
+		}
+		f, err := gate.policy.Open(gate.dir, "status.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(f)
+		_ = f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		named := strings.Contains(string(data), `"server":"https://taskto.example"`) && strings.Contains(string(data), `"node":7`)
+		silent := !strings.Contains(string(data), "server") && !strings.Contains(string(data), "node")
+		if name == "user" && !named || name == "protected" && !silent {
+			t.Errorf("%s: %s", name, data)
+		}
+	}
+}
+
 func TestWindowsUserUnpairRemovesARejectedPairingSoANewOneIsAccepted(t *testing.T) {
 	state := windowsUserState(t)
 	host, _ := windowsUserHost(state)

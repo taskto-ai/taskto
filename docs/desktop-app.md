@@ -1061,6 +1061,7 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | The window's mark is one the page knows | `TestTheWindowsMarkIsOneThePageKnows` |
 | The app names this computer only to the window of the server it is paired with | `TestTheAppNamesItsComputerOnlyForTheServerItIsPairedWith`, `TestTheWindowIsToldItsComputerOnceAndAgainWhenItChanges` |
 | The window puts only a computer's number, or none, on its own server's top page | `TestOnlyAComputersNumberReachesThePageAndOnlyItsOwnServers`; `.github/scripts/windowcheck` in the real window, also after a reload and not in a frame, on each system in CI |
+| On Windows a protected install's status file names neither the server nor the computer | `TestWindowsUserStatusNamesTheServerAndTheComputerAndAProtectedOneDoesNot`, `TestWindowsGateReconnectAndStop` |
 | The page takes it only in the app, and only for one of the person's own computers | `web/src/settings/hereComputer.test.tsx`, "nothing changes for…", "what the app says wins…" |
 | A server and a node of other versions still connect | `TestAServerThatNamesTheComputerOrNotIsConnectedToAlike`, `TestOnlyOnePlainNumberNamesTheComputer` |
 | The app looks up an account by itself only on the saved server | `TestALinkToTheSavedServerShowsItsAccountByItself`, `TestALinkToAnotherServerSendsNothingUntilThePersonAgrees`, `TestAPairedComputerAsksNobodyAboutALink` |
