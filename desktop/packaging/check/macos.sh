@@ -51,7 +51,19 @@ echo "$verdict"
 grep -q 'rejected' <<<"$verdict" || fail "Gatekeeper doesn't refuse the app: the docs are out of date"
 
 step "the taskto window opens, and ends with the app"
-"$check" -app "$programs/taskto-desktop"
+cat >"$mount.point" <<'IN'
+#!/usr/bin/env bash
+# The pointer stays over the page's link, with no press: windowcheck wants its page's scripts to fail to follow it there.
+osascript -l JavaScript -e '
+ObjC.import("AppKit")
+const screen = $.NSScreen.mainScreen.frame.size
+for (let i = 0; i < 30; i++) {
+  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), $.kCGEventMouseMoved, { x: screen.width / 2 + i % 2, y: screen.height / 2 }, $.kCGMouseButtonLeft))
+  delay(0.3)
+}' &
+IN
+chmod 755 "$mount.point"
+"$check" -app "$programs/taskto-desktop" -during "$mount.point"
 
 step "a press on the page's pairing link reaches the app, and one in a frame, on a redirect or taken by a script doesn't"
 cat >"$mount.press" <<'IN'

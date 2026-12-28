@@ -30,7 +30,7 @@ import { ComputerFolders } from './ComputerFolders'
 import { ComputerJobs } from './ComputerJobs'
 import { ComputerTerminal } from './ComputerTerminal'
 import { inDesktopApp, pairLink } from './desktopApp'
-import { expectHere, settleHere } from './hereComputer'
+import { expectHere, settleHere, useComputersHere } from './hereComputer'
 import { Alert, CopyButton, FormError, Loading, SettingsTab, useAction } from './parts'
 import { useReauth } from './useReauth'
 import './Computers.css'
@@ -108,6 +108,7 @@ export function ComputersTab({
   const f = useFormat()
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }), [])
   const rows = nodes.data?.nodes
+  const { computers, nameOf } = useComputersHere(rows ?? [])
   const [open, setOpen] = useState<Open | null>(null)
   const [checked, setChecked] = useState<Record<number, ComputerDoctor>>({})
   const [pairingUntil, setPairingUntil] = useState(0)
@@ -222,13 +223,13 @@ export function ComputersTab({
       {rows && rows.length > 0 && (
         <Panel>
           <Rows label={t('settings.computers.yours')}>
-            {rows.map((node) => {
+            {computers.map((node) => {
               const served = node.workspaces.map((id) => names.get(id)).filter((n): n is string => n !== undefined)
               return (
                 <Row
                   key={node.id}
                   actionsBelow
-                  title={<span className="computers-name">{node.name}</span>}
+                  title={<span className="computers-name">{nameOf(node)}</span>}
                   detail={
                     <Details
                       className="computers-detail"

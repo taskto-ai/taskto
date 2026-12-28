@@ -25,6 +25,12 @@ static gboolean taskto_load(gpointer address) {
 	return G_SOURCE_REMOVE;
 }
 
+static gboolean taskto_run(gpointer script) {
+	GtkWindow *window = taskto_shown();
+	if (window) webkit_web_view_evaluate_javascript(WEBKIT_WEB_VIEW(gtk_bin_get_child(GTK_BIN(window))), script, -1, "taskto-app", NULL, NULL, NULL, NULL);
+	return G_SOURCE_REMOVE;
+}
+
 static void taskto_sign_in(GtkButton *button, gpointer data) { tasktoSignIn(); }
 
 static gboolean taskto_offer(gpointer label) {
@@ -39,9 +45,15 @@ static gboolean taskto_offer(gpointer label) {
 	return G_SOURCE_REMOVE;
 }
 
-static void taskto_later(int offer, const char *text) {
-	g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, offer ? taskto_offer : taskto_load, g_strdup(text), g_free);
+static void taskto_later(GSourceFunc act, const char *text) {
+	g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, act, g_strdup(text), g_free);
 }
+
+static void taskto_later_load(const char *text) { taskto_later(taskto_load, text); }
+
+static void taskto_later_offer(const char *text) { taskto_later(taskto_offer, text); }
+
+static void taskto_later_run(const char *text) { taskto_later(taskto_run, text); }
 */
 import "C"
 
@@ -50,12 +62,23 @@ import "unsafe"
 //export tasktoSignIn
 func tasktoSignIn() { frame.signIn() }
 
-func openInWindow(address string) { later(0, address) }
+//export tasktoLoaded
+func tasktoLoaded() { frame.loaded() }
 
-func offerSignIn() { later(1, systemWords().say("sign_in")) }
-
-func later(offer C.int, text string) {
-	given := C.CString(text)
+func openInWindow(address string) {
+	given := C.CString(address)
 	defer C.free(unsafe.Pointer(given))
-	C.taskto_later(offer, given)
+	C.taskto_later_load(given)
+}
+
+func offerSignIn() {
+	given := C.CString(systemWords().say("sign_in"))
+	defer C.free(unsafe.Pointer(given))
+	C.taskto_later_offer(given)
+}
+
+func runInWindow(script string) {
+	given := C.CString(script)
+	defer C.free(unsafe.Pointer(given))
+	C.taskto_later_run(given)
 }

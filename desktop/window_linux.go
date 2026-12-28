@@ -14,6 +14,7 @@ extern int tasktoStays(char *uri);
 extern int tasktoReplacesPage(char *uri);
 extern int tasktoOutside(char *uri);
 extern void tasktoControl(void);
+extern void tasktoLoaded(void);
 
 static GtkWidget *taskto_window;
 
@@ -74,6 +75,10 @@ static gboolean taskto_permission(WebKitWebView *view, WebKitPermissionRequest *
 	return TRUE;
 }
 
+static void taskto_changed(WebKitWebView *view, WebKitLoadEvent event, gpointer data) {
+	if (event == WEBKIT_LOAD_FINISHED) tasktoLoaded();
+}
+
 static gboolean taskto_raise(gpointer data) {
 	if (taskto_window) gtk_window_present(GTK_WINDOW(taskto_window));
 	return G_SOURCE_REMOVE;
@@ -113,6 +118,7 @@ static int taskto_host(const char *server, const char *title, const char *data, 
 	WebKitWebView *view = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(context));
 	webkit_settings_set_enable_media_stream(webkit_web_view_get_settings(view), TRUE);
 	g_signal_connect(view, "decide-policy", G_CALLBACK(taskto_decide), NULL);
+	g_signal_connect(view, "load-changed", G_CALLBACK(taskto_changed), NULL);
 	g_signal_connect(view, "create", G_CALLBACK(taskto_create), NULL);
 	g_signal_connect(view, "permission-request", G_CALLBACK(taskto_permission), NULL);
 	taskto_take_drops(view, drops);

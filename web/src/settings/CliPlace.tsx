@@ -6,6 +6,7 @@ import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import './CliPlace.css'
+import { useComputersHere } from './hereComputer'
 
 export type Place =
   | { kind: 'server' }
@@ -45,6 +46,7 @@ export function RunsOn({
   const t = useT()
   const options = new Map<number, string>(computers.map((c) => [c.id, c.name]))
   if (place.kind === 'computer') options.set(place.id, place.name)
+  const listed = useComputersHere([...options].map(([id, name]) => ({ id, name })))
   const selected = place.kind === 'server' ? SERVER : place.kind === 'gone' ? GONE : String(place.id)
   const pick = (raw: string) => {
     const id = Number(raw)
@@ -68,9 +70,9 @@ export function RunsOn({
           </option>
         )}
         <option value={SERVER}>{t('settings.cliAccounts.place.server')}</option>
-        {[...options].map(([id, label]) => (
-          <option key={id} value={String(id)}>
-            {label}
+        {listed.computers.map((c) => (
+          <option key={c.id} value={String(c.id)}>
+            {listed.nameOf(c)}
           </option>
         ))}
       </Select>

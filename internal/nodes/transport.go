@@ -26,6 +26,7 @@ var tunnelCodec = websocket.Codec{
 
 type tunnelConn struct {
 	ws        *websocket.Conn
+	node      int64
 	readMu    sync.Mutex
 	writeMu   sync.Mutex
 	pending   []byte

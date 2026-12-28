@@ -10,6 +10,7 @@ void tasktoHost(const char *server, const char *title, const char *control);
 void tasktoPost(int raise);
 void tasktoOpen(const char *address);
 void tasktoOffer(const char *label);
+void tasktoRun(const char *script);
 */
 import "C"
 
@@ -25,6 +26,9 @@ func tasktoControl() { frame.press() }
 
 //export tasktoSignIn
 func tasktoSignIn() { frame.signIn() }
+
+//export tasktoLoaded
+func tasktoLoaded() { frame.loaded() }
 
 //export tasktoStays
 func tasktoStays(uri *C.char) C.int { return cBool(shown.stays(C.GoString(uri))) }
@@ -56,6 +60,12 @@ func offerSignIn() {
 	text := C.CString(systemWords().say("sign_in"))
 	defer C.free(unsafe.Pointer(text))
 	C.tasktoOffer(text)
+}
+
+func runInWindow(script string) {
+	text := C.CString(script)
+	defer C.free(unsafe.Pointer(text))
+	C.tasktoRun(text)
 }
 
 func hostWindow(policy windowPolicy, _ string, control frameControl) error {

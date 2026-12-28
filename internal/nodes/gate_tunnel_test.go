@@ -506,7 +506,7 @@ func TestAValidTicketAnsweredWithAnyStatusButCreatedIsRefused(t *testing.T) {
 			w.WriteHeader(status)
 			_, _ = io.WriteString(w, `{"ticket":"`+ticket+`"}`)
 		}))
-		got, err := registerTunnel(t.Context(), pairLoopbackClient, gateRecord{credential: testCredential(), server: server.URL, account: testAccount})
+		got, _, err := registerTunnel(t.Context(), pairLoopbackClient, gateRecord{credential: testCredential(), server: server.URL, account: testAccount})
 		server.Close()
 		if got != "" || !errors.Is(err, errTunnelRefused) {
 			t.Fatalf("status %d: %q %v", status, got, err)
@@ -529,7 +529,7 @@ func TestAServerReplyThatIsNotAWellFormedTicketIsNeverUsed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeServer(t, false)
 			f.connect = func(int) (int, string) { return http.StatusCreated, body + " " }
-			_, err := registerTunnel(t.Context(), pairLoopbackClient, f.record0())
+			_, _, err := registerTunnel(t.Context(), pairLoopbackClient, f.record0())
 			if !errors.Is(err, errTunnelReply) {
 				t.Fatalf("got %v", err)
 			}
@@ -540,7 +540,7 @@ func TestAServerReplyThatIsNotAWellFormedTicketIsNeverUsed(t *testing.T) {
 	}
 	f := newFakeServer(t, false)
 	f.connect = func(int) (int, string) { return http.StatusCreated, `{"ticket":"` + ticket + `"}` }
-	if got, err := registerTunnel(t.Context(), pairLoopbackClient, f.record0()); err != nil || got != ticket {
+	if got, _, err := registerTunnel(t.Context(), pairLoopbackClient, f.record0()); err != nil || got != ticket {
 		t.Fatalf("a good reply: %q %v", got, err)
 	}
 }
@@ -719,7 +719,7 @@ func TestAnUpgradeThatNeverAnswersEndsAtItsDeadline(t *testing.T) {
 	endpoint.upgradeTimeout = 300 * time.Millisecond
 	start := time.Now()
 	type outcome struct {
-		conn net.Conn
+		conn *tunnelConn
 		err  error
 	}
 	done := make(chan outcome, 1)

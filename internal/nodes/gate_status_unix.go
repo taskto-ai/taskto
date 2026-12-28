@@ -26,12 +26,23 @@ func (s GateStatus) encode() ([]byte, error) {
 		Server  string     `json:"server"`
 		Tunnel  TunnelCode `json:"tunnel"`
 		Written string     `json:"written"`
-	}{s.Server, s.Tunnel, s.Written.UTC().Format(time.RFC3339)})
+		Node    int64      `json:"node,omitempty"`
+	}{s.Server, s.Tunnel, s.Written.UTC().Format(time.RFC3339), s.Node})
 }
 
 func parseGateStatus(data []byte) (GateStatus, error) {
 	fields, err := strictObject(data, errGateStatus)
-	if err != nil || len(fields) != 3 {
+	if err != nil {
+		return GateStatus{}, errGateStatus
+	}
+	var node int64
+	if raw, named := fields["node"]; named {
+		if json.Unmarshal(raw, &node) != nil || node <= 0 {
+			return GateStatus{}, errGateStatus
+		}
+		delete(fields, "node")
+	}
+	if len(fields) != 3 {
 		return GateStatus{}, errGateStatus
 	}
 	var server, tunnel, written string
@@ -48,7 +59,7 @@ func parseGateStatus(data []byte) (GateStatus, error) {
 	if server != "" && validPairServer(server) != nil {
 		return GateStatus{}, errGateStatus
 	}
-	return GateStatus{Server: server, Tunnel: TunnelCode(tunnel), Written: at.UTC()}, nil
+	return GateStatus{Server: server, Tunnel: TunnelCode(tunnel), Written: at.UTC(), Node: node}, nil
 }
 
 func writeGateStatus(state *os.File, status GateStatus) error {

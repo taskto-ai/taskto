@@ -153,10 +153,15 @@ func (g *windowsGate) writeStatus(status GateStatus) error {
 	if !slices.Contains(tunnelCodes, status.Tunnel) || status.Written.IsZero() {
 		return errGateRecord
 	}
+	if g.policy.Gate {
+		status.Server, status.Node = "", 0
+	}
 	data, err := json.Marshal(struct {
+		Server  string     `json:"server,omitempty"`
 		Tunnel  TunnelCode `json:"tunnel"`
 		Written string     `json:"written"`
-	}{status.Tunnel, status.Written.UTC().Format(time.RFC3339)})
+		Node    int64      `json:"node,omitempty"`
+	}{status.Server, status.Tunnel, status.Written.UTC().Format(time.RFC3339), status.Node})
 	if err != nil {
 		return errGateRecord
 	}
