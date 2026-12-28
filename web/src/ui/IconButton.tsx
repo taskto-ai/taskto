@@ -7,14 +7,23 @@ export type IconButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children' |
   icon: IconName
   label: string
   size?: 'md' | 'sm'
+  tooltip?: boolean
 }
 
-export function IconButton({ icon, label, size = 'md', type = 'button', className, ...rest }: IconButtonProps) {
+export function IconButton({
+  icon,
+  label,
+  size = 'md',
+  tooltip = true,
+  type = 'button',
+  className,
+  ...rest
+}: IconButtonProps) {
   const cls = ['ui-control', 'ui-icon-button', size === 'sm' ? 'ui-icon-button-sm' : '', className ?? '']
     .filter(Boolean)
     .join(' ')
   return (
-    <Tooltip content={label} describes={false}>
+    <Tooltip content={tooltip ? label : null} describes={false}>
       <button type={type} className={cls} aria-label={label} {...rest}>
         <Icon name={icon} size={size === 'sm' ? 16 : 18} />
       </button>

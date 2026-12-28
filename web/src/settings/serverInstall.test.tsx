@@ -46,7 +46,7 @@ const show = async (
   return calls
 }
 
-test('a row says the value, the default and when a change takes effect, and keeps the technical names closed', async () => {
+test('a row says the value, its info button the default and whether a change needs a restart', async () => {
   await show(
     [
       setting({ name: 'audit_retention', group: 'retention', value: '30', default: '365', restart_required: false }),
@@ -65,18 +65,19 @@ test('a row says the value, the default and when a change takes effect, and keep
   )
   const live = rowOf('Audit log retention')
   expect(live.querySelector('.server-setting-value')?.textContent).toBe('30 days')
-  expect(live.textContent).toContain('Default: 365 days')
-  expect(live.textContent).toContain('A change applies at once')
+  expect(live.textContent).toContain('Default365 days')
+  expect(live.textContent).not.toContain('A change needs a restart')
   const waits = rowOf('Audit events on standard output')
   expect(waits.querySelector('.server-setting-value')?.textContent).toBe('On')
-  expect(waits.textContent).toContain('Default: Off')
+  expect(waits.textContent).toContain('DefaultOff')
   expect(waits.textContent).toContain('A change needs a restart')
   const fixed = rowOf('Deleted app records retention')
   expect(fixed.textContent).toContain('Fixed where the server is started')
   expect(fixed.textContent).toContain('A change needs a restart')
   expect(fixed.textContent).not.toContain('applies at once')
-  expect(live.querySelector('details')?.open).toBe(false)
-  expect(within(live).getByText('Technical details').tagName).toBe('SUMMARY')
+  expect(within(live).getByRole('button', { name: 'About Audit log retention' }).getAttribute('aria-expanded')).toBe(
+    'false',
+  )
 })
 
 test('a worker that is not installed shows its commands and no Edit button, and Check again unlocks the switch', async () => {
@@ -170,7 +171,7 @@ test('a mode the host chose stays in the list, and the container can’t be pick
   ])
 })
 
-test('the Installation page is a short read-only list, with the explanation under Technical details', async () => {
+test('the Installation page is a short read-only list, with the explanation behind the info button', async () => {
   await show(
     [
       setting({
@@ -187,14 +188,16 @@ test('the Installation page is a short read-only list, with the explanation unde
     ['setup'],
   )
   const row = rowOf('Data directory')
-  expect(row.textContent).toContain('Default: ./data')
+  expect(row.textContent).toContain('Default./data')
   expect(within(row).queryByRole('button', { name: /^Edit / })).toBeNull()
   expect(
     within(row)
       .getByText(/The folder holding the server database/)
-      .closest('details'),
+      .closest('.ui-info-tip-panel'),
   ).not.toBeNull()
-  const facts = row.querySelector('.server-setting-meta')?.textContent
+  const facts = within(row)
+    .getAllByRole('img')
+    .map((mark) => mark.getAttribute('aria-label'))
   expect(facts).toContain('Fixed where the server is started')
   expect(facts).toContain('A change needs a restart')
 })

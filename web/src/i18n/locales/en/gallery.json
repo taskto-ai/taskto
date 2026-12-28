@@ -105,7 +105,12 @@
       "personC": "Kenji Watanabe",
       "personD": "Priya Natarajan",
       "workspaceName": "Acme Studio",
-      "tooltipEmpty": "Without content: no tooltip"
+      "tooltipEmpty": "Without content: no tooltip",
+      "infoTip": "About CLI workers",
+      "infoTipText": "Runs members’ coding agents in a container of their own.",
+      "infoTipLong": "Long content, with a control",
+      "markRestart": "A change needs a restart",
+      "markHost": "Fixed where the server is started"
     },
     "labels": {
       "onboarding": "onboarding",

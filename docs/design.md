@@ -356,7 +356,7 @@ that only make sense with it: `ButtonLink` in `Button.tsx`, `Row` in `Rows.tsx`,
 menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet beside it in
 `@layer components`, and `ui-` class names.
 
-- Controls: `Icon`, `Button` and `ButtonLink`, `IconButton`, `Tooltip`, `Field` with `Input`,
+- Controls: `Icon`, `Button` and `ButtonLink`, `IconButton`, `Tooltip`, `InfoTip`, `StateMark`, `Field` with `Input`,
   `Textarea`, `Select` and `FileDrop` (with `useFileDrop`), `Checkbox`, `Switch`, `SegmentedControl`, `Badge`, `Label` (and
   `labelHue`, the hue a label's name picks), `Avatar`, `AgentDot`, `Skeleton`, `Spinner` and
   `VisuallyHidden`.
@@ -585,7 +585,7 @@ a rule with no test is kept by review. The words (names, wording, tone, the two 
   rows](#the-desk)), Home opens with its widgets, a starter app opens with its content and not with
   its own name and icon again, and a published document shows its title once.
 - **One short line of help per page at most.** What explains a first use is in the empty state, what
-  explains a control is on the control, and what must stay long sits behind a disclosure: a
+  explains a control is on the control or behind its [info button](#explanations-and-state-marks), and what must stay long sits behind a disclosure: a
   conversation's Share dialog keeps its conditions behind "What they see", attaching a file adds one
   short line to the message box, the Files & Docs note about agents is the description of the "Hide
   from agents" item, and an app's schedules, offline use and history are in "About this app"
@@ -648,6 +648,26 @@ attempts at one failure are one notice with the count; an attempt that succeeds 
 no failure at all (`web/src/conversations/liveStates.test.tsx` checks the tool, the retries and the
 stopped reply). The action under a good reply is **Answer again**, and under a failed or a stopped
 one **Try again** (`liveStates.test.tsx`, `web/src/conversations/turnFooter.test.tsx`).
+
+### Explanations and state marks
+
+- **A row shows its name, its value, its state and its action.** What explains it goes behind one
+  `InfoTip` right after the name: an info button named for its subject (`common.aboutNamed`, "About
+  CLI workers"). What applies to the whole page goes in one beside the title (`PageHeader`'s
+  `titleAction`). Server admin's settings are the example (`web/src/settings/ServerTab.tsx`).
+- **`InfoTip` is a disclosure, not a tooltip.** It takes a `label`, its content and a `size`. Click, tap,
+  Enter or Space toggles it, and resting the mouse on it opens it. It stays while the pointer or the
+  focus is in the button or the panel, so it can hold links and copy buttons, and closes on Escape,
+  which gives the focus back to the button, or on a press outside. One is open at a time, and a hover
+  never replaces one in use. A click on one the hover opened keeps it open (`web/src/ui/InfoTip.test.tsx`).
+  `Tooltip` stays for a short name or hint: it ignores touch and can't hold a control.
+- **A lasting state is a `StateMark`**: an icon with a name, never colour alone. A touch screen has no
+  tooltip and a mark is not a tab stop, so the row's info panel names its marks in words. In the
+  settings, `restart` means a change needs a restart and `lock` that the value is fixed where the
+  server is started.
+- **Never behind an info button:** an error, a warning, a change that waits for a restart, why a saved
+  value is ignored, "Not installed" and how to fix it, the words of a consent, and a list of what is
+  shared, approved or lost (`web/src/settings/server.test.tsx`).
 
 ### Dragging
 

@@ -5,11 +5,14 @@ import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { Icon, type IconName } from '../ui/Icon'
+import { InfoTip } from '../ui/InfoTip'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { StateMark } from '../ui/StateMark'
 import { onSettingFocusRequest, takeSettingFocus } from './focusRequest'
 import { PasswordSwitch } from './PasswordSwitch'
-import { Alert, CopyButton, Loading, MoreAbout, Section, SettingsTab } from './parts'
+import { Alert, CopyButton, Loading, Section, SettingsTab } from './parts'
 import { SettingEditor } from './ServerEdit'
 import { InstallNote, isTurnedOn, notInstalled } from './ServerInstall'
 import { ServerMailTest } from './ServerMailTest'
@@ -116,15 +119,8 @@ export function ServerTab({
     <SettingsTab
       title={only ? t(`settings.server.groups.${only}`) : t('settings.server.title')}
       help={only ? t(`settings.server.intros.${only}`) : undefined}
+      titleAction={<AboutSettings />}
     >
-      <MoreAbout label={t('settings.server.explainTitle')}>
-        <p>
-          {t('settings.server.explain')}{' '}
-          <a href={RESTART_GUIDE} target="_blank" rel="noopener noreferrer">
-            {t('settings.server.explainLink')}
-          </a>
-        </p>
-      </MoreAbout>
       <ServerRestart
         workspace={workspace}
         status={restart}
@@ -301,13 +297,8 @@ function SettingRow({
     }
   }, [workspace, s.name])
   const label = settingLabel(t, s.name)
-  const installation = groupOf(s.group) === 'setup'
   const locksEdit = notInstalled(s) && !isTurnedOn(s) && !s.saved_ignored && s.source !== 'screen'
   const editable = s.editable && !locksEdit
-  const notes = [
-    s.name === 'smtp_password' &&
-      t(s.source === 'host' ? 'settings.server.mailPassword.host' : 'settings.server.mailPassword.screen'),
-  ].filter((x): x is string => typeof x === 'string')
   const reason = s.saved_ignored ? ignoredReason(t, s, pinnedBy, unencrypted) : null
   return (
     <li
@@ -319,7 +310,15 @@ function SettingRow({
     >
       <div className="server-setting-name">
         <div className="server-setting-title">
-          <span className="server-setting-label">{label}</span>
+          <div className="server-setting-heading">
+            <span className="server-setting-label">{label}</span>
+            <span className="server-setting-marks">
+              <SettingInfo setting={s} label={label} help={help} />
+              {marksOf(s).map((mark) => (
+                <StateMark key={mark} icon={MARK_ICONS[mark]} label={t(`settings.server.marks.${mark}`)} />
+              ))}
+            </span>
+          </div>
           {(s.pending_restart || s.saved_ignored || s.install === 'missing') && (
             <span className="server-setting-badges">
               {s.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
@@ -332,25 +331,20 @@ function SettingRow({
             </span>
           )}
         </div>
-        <div className="server-setting-about">
-          {help && !installation && <p className="server-setting-help">{help}</p>}
-          {s.name === 'sso_providers' && (
+        {s.name === 'sso_providers' && (
+          <div className="server-setting-about">
             <a href={`#${providersAnchor(scope)}`} onClick={jumpTo(providersAnchor(scope))}>
               {t('settings.server.providers.editList')}
             </a>
-          )}
-        </div>
-        <div className="server-setting-meta">
-          <SettingFacts setting={s} />
-          {notes.map((n) => (
-            <span key={n} className="server-setting-fact">
-              {n}
-            </span>
-          ))}
-        </div>
+          </div>
+        )}
+        {s.name === 'smtp_password' && (
+          <p className="server-setting-reminder">
+            {t(s.source === 'host' ? 'settings.server.mailPassword.host' : 'settings.server.mailPassword.screen')}
+          </p>
+        )}
         {reason && <p className="server-setting-reason">{reason}</p>}
         <InstallNote setting={s} workspace={workspace} locked={locked} onRecheck={onRecheck} />
-        <SettingDetails setting={s} help={installation ? help : undefined} />
       </div>
       {!open && (
         <div className="server-setting-value" data-pending={s.pending_restart || undefined}>
@@ -441,25 +435,38 @@ function ignoredReason(t: Translate, s: ServerSetting, pinnedBy: string[], unenc
   return t('settings.server.ignoredReason.checks', { action })
 }
 
-function SettingFacts({ setting: s }: { setting: ServerSetting }) {
+type Mark = 'host' | 'restart'
+
+const MARK_ICONS: Readonly<Record<Mark, IconName>> = { host: 'lock', restart: 'restart' }
+
+const marksOf = (s: ServerSetting): Mark[] => [
+  ...(s.editable ? [] : (['host'] as const)),
+  ...(!s.editable || s.restart_required ? (['restart'] as const) : []),
+]
+
+function AboutSettings() {
   const t = useT()
-  const waits = !s.editable || s.restart_required
   return (
-    <>
-      {s.default !== undefined && (
-        <span className="server-setting-fact">
-          {t('settings.server.facts.default')} <DefaultValue setting={s} />
-        </span>
-      )}
-      {!s.editable && <span className="server-setting-fact">{t('settings.server.facts.host')}</span>}
-      <span className="server-setting-fact">
-        {t(waits ? 'settings.server.facts.restart' : 'settings.server.facts.now')}
-      </span>
-    </>
+    <InfoTip size="md" label={t('settings.server.about.title')}>
+      <ul className="server-legend">
+        {(['host', 'restart'] as const).map((mark) => (
+          <li key={mark} className="server-legend-item">
+            <Icon name={MARK_ICONS[mark]} size={16} />
+            <div>
+              <strong>{t(`settings.server.marks.${mark}`)}</strong>
+              <p>{t(`settings.server.about.${mark}`)}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <a href={RESTART_GUIDE} target="_blank" rel="noopener noreferrer">
+        {t('settings.server.about.guide')}
+      </a>
+    </InfoTip>
   )
 }
 
-function SettingDetails({ setting: s, help }: { setting: ServerSetting; help?: string }) {
+function SettingInfo({ setting: s, label, help }: { setting: ServerSetting; label: string; help?: string }) {
   const t = useT()
   const words = useValueWords()
   const viaProviders = s.name === PASSWORD_SWITCH && Boolean(s.flag) && s.flag !== PASSWORD_SWITCH_FLAG
@@ -467,8 +474,12 @@ function SettingDetails({ setting: s, help }: { setting: ServerSetting; help?: s
   const env = viaProviders ? undefined : s.env
   const fileKey = flag?.replaceAll('-', '_')
   const names = [env, flag && `-${flag}`].filter((x): x is string => Boolean(x))
+  const marks = marksOf(s)
   const onHost = s.source === 'host' || !s.editable
   const rows: { key: string; term: string; copy?: string; value: ReactNode }[] = [
+    ...(s.default !== undefined
+      ? [{ key: 'default', term: t('settings.server.details.default'), value: <DefaultValue setting={s} /> }]
+      : []),
     {
       key: 'name',
       term: t('settings.server.details.name'),
@@ -523,9 +534,18 @@ function SettingDetails({ setting: s, help }: { setting: ServerSetting; help?: s
       : []),
   ]
   return (
-    <details className="server-setting-details">
-      <summary>{t('settings.server.details.summary')}</summary>
-      {help && <p className="server-setting-help">{help}</p>}
+    <InfoTip label={t('common.aboutNamed', { name: label })}>
+      {help && <p>{help}</p>}
+      {marks.length > 0 && (
+        <ul className="server-legend">
+          {marks.map((mark) => (
+            <li key={mark} className="server-legend-item">
+              <Icon name={MARK_ICONS[mark]} size={16} />
+              {t(`settings.server.marks.${mark}`)}
+            </li>
+          ))}
+        </ul>
+      )}
       <dl className="server-setting-facts">
         {rows.map((r) => (
           <div key={r.key} className="server-setting-fact-row">
@@ -537,7 +557,7 @@ function SettingDetails({ setting: s, help }: { setting: ServerSetting; help?: s
           </div>
         ))}
       </dl>
-    </details>
+    </InfoTip>
   )
 }
 

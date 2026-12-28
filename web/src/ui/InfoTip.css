@@ -1,0 +1,55 @@
+@layer components {
+  .ui-info-tip {
+    display: inline-flex;
+    flex: none;
+    vertical-align: middle;
+  }
+
+  .ui-info-tip-panel {
+    position: fixed;
+    inset: auto;
+    z-index: var(--z-overlay);
+    box-sizing: border-box;
+    inline-size: max-content;
+    max-inline-size: min(var(--width-toast), calc(100vw - var(--space-4)));
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-pop);
+    font: var(--type-small);
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-info-tip-panel[data-open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .ui-info-tip-panel:not([data-open]) {
+    display: none;
+  }
+
+  .ui-info-tip-panel > :is(p, ul, dl) {
+    margin: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-info-tip-panel[data-open] {
+      animation: ui-info-tip-in var(--duration-fast) var(--ease-out);
+    }
+  }
+
+  @keyframes ui-info-tip-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

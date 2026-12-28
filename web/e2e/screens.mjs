@@ -1606,6 +1606,18 @@ export const SCREENS = [
     },
     ready: (s) => [s.page.getByRole('button', { name: 'Workspace: Field Studio' }), s.page.getByRole('menu')],
   },
+  ...[
+    ['server-settings-about', 'About these settings', 'After you save one, this page offers to restart the server'],
+    ['server-setting-info', 'About CLI workers', 'Where the value comes from'],
+  ].map(([name, button, ready]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('server', 'agents'))
+      await s.page.getByRole('button', { name: button, exact: true }).click()
+    },
+    ready: (s) => [s.page.getByRole('region', { name: button, exact: true }).getByText(ready)],
+  })),
   {
     name: 'server-public-address-confirm',
     phase: 'seeded',

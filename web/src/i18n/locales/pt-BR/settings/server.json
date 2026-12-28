@@ -20,8 +20,12 @@
         "hostFile": "Definido no host, no arquivo de configuração, como {name}",
         "screen": "Salvo nesta tela"
       },
-      "explain": "Uma configuração marcada como “Fixada onde o servidor é iniciado” foi escolhida lá, então esta página não pode alterá-la. Para gerenciá-la aqui, remova-a de lá e inicie o servidor de novo. Algumas configurações exigem reiniciar: depois que você salva uma delas, esta página oferece reiniciar o servidor para você.",
-      "explainLink": "Um guia simples destas configurações",
+      "about": {
+        "title": "Sobre estas configurações",
+        "host": "Esta página não pode alterá-la. Para gerenciá-la aqui, remova-a de lá e inicie o servidor de novo.",
+        "restart": "Depois que você salva uma delas, esta página oferece reiniciar o servidor para você. Sem esta marca, a mudança vale na hora.",
+        "guide": "Um guia simples destas configurações"
+      },
       "restart": "Vale depois que o servidor reiniciar. Você pode reiniciá-lo aqui depois de salvar.",
       "savedForRestart": "Salvo para a próxima reinicialização:",
       "ignoredReason": {
@@ -31,7 +35,7 @@
         "checks": "Um valor salvo aqui não é usado: ele não passa mais nas verificações do servidor. Edite e escolha “{action}” para removê-lo."
       },
       "details": {
-        "summary": "Detalhes técnicos",
+        "default": "Padrão",
         "name": "Nome da configuração",
         "env": "Variável de ambiente",
         "flag": "Flag",
@@ -468,12 +472,9 @@
       },
       "scope": "Vale para este servidor e todos os seus espaços de trabalho. Só quem opera o servidor vê estas páginas.",
       "scopeShort": "Vale para todos os espaços de trabalho deste servidor.",
-      "explainTitle": "O que significam “fixada onde o servidor é iniciado” e “reiniciar”",
-      "facts": {
-        "default": "Padrão:",
-        "restart": "A mudança exige reiniciar",
-        "now": "A mudança vale na hora",
-        "host": "Fixada onde o servidor é iniciado"
+      "marks": {
+        "host": "Fixada onde o servidor é iniciado",
+        "restart": "A mudança exige reiniciar"
       },
       "install": {
         "missingBadge": "Não instalado",
