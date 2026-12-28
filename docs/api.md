@@ -5020,7 +5020,8 @@ saying what is wrong) unless:
   `data` is the binding of a declared series (`series`, above; or any value of its shape: `{"x": [{"key", "label"}], "series": [{"key", "label", "values"}]}`); `label` is the chart's name, shown as its
   caption and read by screen readers; `variant` is `line` (the default), `bar` or `area`; `stacked`
   puts each series of a bar or area chart on top of the one before it (a running total, a missing
-  value adding nothing); `unit` is text that follows the numbers. The chart is plain SVG drawn by the
+  value adding nothing); values under zero go down from the zero line in the same way, and an area chart
+  with values on both sides of zero is drawn as lines, not stacked; `unit` is text that follows the numbers. The chart is plain SVG drawn by the
   web app and has no prop for a colour, a link or a picture: it loads and runs nothing, and what it
   shows from the data (labels, keys, the unit) is text only. Only the first six series are
   drawn, in the label colours of the theme, with a legend; a missing, malformed or empty value draws

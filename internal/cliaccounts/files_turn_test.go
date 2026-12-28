@@ -132,7 +132,7 @@ func TestEveryTurnIsToldThePrivateFolderChosenForIt(t *testing.T) {
 	}
 	told := func(prompt, folder string) {
 		t.Helper()
-		for _, want := range []string{strconv.Quote("files/" + folder + "/"), "Files & Docs, Personal", "directly in files/ or anywhere else is not delivered", "say where you put a file, not that it was saved", "`svg` code fence"} {
+		for _, want := range []string{strconv.Quote("files/" + folder + "/"), "Files & Docs, Personal", "directly in files/ or anywhere else is not delivered", "say where you put a file, not that it was saved", "`svg` code fence", "`taskto-view` code fence"} {
 			if strings.Count(prompt, want) != 1 {
 				t.Fatalf("%q is not once in %q", want, prompt)
 			}
@@ -191,7 +191,7 @@ func TestATurnWithNoFilesSaysSoAndKeepsTheSummaryOfWhy(t *testing.T) {
 	e.svc.SetFiles(ff)
 	conv := e.conversation(e.owner)
 	events := e.turn(conv, turnBody{Turn: "f2", CLI: "claude", Model: "default", Prompt: "hello"})
-	if d := done(events); !strings.Contains(d.Text, "not in files/") || !strings.Contains(d.Text, "answer in the reply") || !strings.Contains(d.Text, "`svg` code fence") || strings.Contains(d.Text, "Files & Docs") {
+	if d := done(events); !strings.Contains(d.Text, "not in files/") || !strings.Contains(d.Text, "answer in the reply") || !strings.Contains(d.Text, replyNote) || strings.Contains(d.Text, "Files & Docs") {
 		t.Fatalf("the CLI's prompt = %q", d.Text)
 	}
 	if got := filesOf(events); len(got) != 1 || got[0].Unavailable != clifiles.ReasonShared {

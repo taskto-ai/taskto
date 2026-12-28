@@ -59,7 +59,7 @@ func TestDrawingsThatNeverCloseAreReadInATimeThatGrowsWithTheText(t *testing.T) 
 		"open quotes":         strings.Repeat("<svg a=\"\n", n),
 	} {
 		began := time.Now()
-		omitCode(text, "", "")
+		omitCode(text, "", "", sayNothing)
 		if took := time.Since(began); took > 2*time.Second {
 			t.Errorf("%s took %s", name, took)
 		}
@@ -79,7 +79,7 @@ func TestNoWordIsLostAfterADrawingCutAtAnyPlace(t *testing.T) {
 						t.Errorf("%q ends in the middle of a line: %q is lost", text, rest)
 					}
 				}
-				got := omitCode(text, "", "")
+				got := omitCode(text, "", "", sayNothing)
 				if !strings.Contains(got, "End.") || gap == "\n\n" && !strings.Contains(got, "Here is why.\nNext \"line\".") {
 					t.Errorf("%q is spoken as %q", text, got)
 				}

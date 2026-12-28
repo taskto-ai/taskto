@@ -1,0 +1,17 @@
+{
+  "conversations": {
+    "replyView": {
+      "chart": "Chart: {name}",
+      "stats": "Numbers: {name}",
+      "table": "Table: {name}",
+      "waits": "A chart or table is on its way",
+      "allRows_one": "Show the {count} row",
+      "allRows_other": "Show all {count} rows",
+      "fewerRows": "Show fewer rows",
+      "showData": "Show data",
+      "hideData": "Hide data",
+      "gaps": "A gap means there is no value. Zero is drawn at the zero line.",
+      "gapsStacked": "Some values are missing. A missing value adds nothing to the stack. The data shows which."
+    }
+  }
+}

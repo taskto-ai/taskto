@@ -15,6 +15,7 @@ import { PhotoField, PhotoStrip, useAppFiles } from './PhotoInput'
 import { type PhotoLimits, photoIds, signatureId } from './photos'
 import { holds, type Rule, type Values } from './rules'
 import { SignatureField } from './SignaturePad'
+import { StatTile } from './StatTile'
 import { TableComponent } from './TableView'
 
 export const APPS_CATALOG_ID = 'https://taskto.ai/catalogs/apps/v1.json'
@@ -40,18 +41,18 @@ const Stat = createComponentImplementation(StatApi, ({ props }) => {
       ? f.number(Number(props.value), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : props.value
   return (
-    <dl className="ui-stat">
-      <dt className="ui-stat-label">{props.label}</dt>
-      <dd className="ui-stat-value">
-        {value !== undefined && value !== null && value !== '' ? (
+    <StatTile
+      label={props.label}
+      value={
+        value !== undefined && value !== null && value !== '' ? (
           value
         ) : (
           <span role="img" aria-label={translate('apps.dataSources.unavailable')}>
             {NO_VALUE}
           </span>
-        )}
-      </dd>
-    </dl>
+        )
+      }
+    />
   )
 })
 

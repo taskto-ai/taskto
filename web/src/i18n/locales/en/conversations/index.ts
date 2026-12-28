@@ -35,6 +35,7 @@ import questionMessages from './question.json'
 import reconnectMessages from './reconnect.json'
 import reconnectingMessages from './reconnecting.json'
 import replyMessages from './reply.json'
+import replyViewMessages from './replyView.json'
 import rowMessages from './row.json'
 import shareMessages from './share.json'
 import startMessages from './start.json'
@@ -81,6 +82,7 @@ export default merge(
   reconnectMessages,
   reconnectingMessages,
   replyMessages,
+  replyViewMessages,
   rowMessages,
   shareMessages,
   startMessages,

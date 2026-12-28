@@ -472,6 +472,15 @@ a skill and a public page pass no `drawings`, so they keep their plain code, quo
   below it moves when the picture arrives. Raw markup would only be noise that jumps away, and Code shows it to who
   wants it. The first characters of a possible drawing are held back until they can be told from words. A drawing
   is drawn once, and stays the same picture when more text arrives, the reply is saved or the stream reconnects.
+- **A chart, numbers or a table** is a closed `taskto-view` fence whose JSON is valid ([the format](architecture.md#charts-numbers-and-tables-in-a-reply)).
+  It is a `ReplyView` (`web/src/conversations/ReplyView.tsx`): Preview or Code and Copy (the source as written) in the
+  code block's frame, drawn with the apps' `ChartView` and `StatTile` and the library's `Table`. Numbers and ISO dates,
+  months and weeks are written as the person reads them. Every name on a chart's axis shows, slanted when they
+  don't fit side by side (a name over 24 characters is shortened); only when there are too many for that, more than
+  about 14, do a few show. **Show data** opens the numbers as a table under the chart. A single series shows its name
+  too. A zero is a thin mark on the zero line, the smallest value beside it is a taller one, and a missing value is a gap, which a line under the chart says; in a
+  stack neither adds anything, and the line points to the data. A table shows its first 20 rows and a button for all, and
+  scrolls sideways in its own place. While one is written its frame shows a placeholder.
 - **What can't be drawn** (cut, broken, or past a limit) is a plain `CodeBlock`, with no error.
 - **To draw a language in another way**, change `drawCode` in `ReplyMarkdown.tsx`. It gets the fence with its
   `lang`, its `text` and `closed`, which is `false` while the closing fence is missing.
@@ -1332,11 +1341,11 @@ the muted text, and a label in a button inherits it in every variant, so a capti
 uses the same dark label (9.1:1 in light mode, 12.8:1 in dark mode).
 
 taskto.ai's own components in an app (`web/src/apps/catalog.tsx`) are styled with the screens
-(`web/src/apps/AppView.css`): a number (`Stat`) is a tile, its label small and muted over a large
+(`web/src/apps/AppView.css`): a number (`Stat`, drawn by `StatTile.tsx`, which chat replies share) is a tile, its label small and muted over a large
 value with tabular figures, and tiles in one of the app's rows wrap onto the next line when there
 isn't room.
 
-Charts (`web/src/apps/Chart.tsx`) are plain SVG with no library and no colour of their own: a
+Charts (`web/src/apps/ChartView.tsx`; `Chart.tsx` is the apps' component around it) are plain SVG with no library and no colour of their own: a
 series is drawn in a label colour role, in order blue, green, violet, amber, pink and teal
 (`.ui-chart-s1` to `.ui-chart-s6` point `--ui-chart-color` and its `-soft` twin, the area's fill, at
 the roles), so a chart follows light, dark and every brand and prints. Colour is never the only

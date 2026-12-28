@@ -1,6 +1,7 @@
 package speech
 
 import (
+	"cmp"
 	"regexp"
 	"strings"
 	"unicode"
@@ -56,17 +57,18 @@ func indentOf(line string) int {
 
 type codeOmitter struct {
 	code, drawing string
+	view          func(source string) string
 	finder        *drawingFinder
 	out           []string
 }
 
-func omitCode(s, code, drawing string) string {
+func omitCode(s, code, drawing string, view func(source string) string) string {
 	lines := strings.Split(s, "\n")
 	rows := make([]row, len(lines))
 	for i, line := range lines {
 		rows[i] = row{text: line, written: line}
 	}
-	o := &codeOmitter{code: code, drawing: drawing, finder: newDrawingFinder(s, lines)}
+	o := &codeOmitter{code: code, drawing: drawing, view: view, finder: newDrawingFinder(s, lines)}
 	o.blocks(rows, 0)
 	return strings.Join(o.out, "\n")
 }
@@ -75,7 +77,7 @@ func (o *codeOmitter) omit(said string) { o.out = append(o.out, "", said, "") }
 
 func (o *codeOmitter) keep(rows ...row) {
 	for _, r := range rows {
-		o.out = append(o.out, r.written)
+		o.out = append(o.out, strings.ReplaceAll(r.written, "\x00", ""))
 	}
 }
 
@@ -134,11 +136,13 @@ func (o *codeOmitter) fence(rows []row, i int) int {
 	for i < len(rows) && !closesFence(rows[i].text, run) {
 		i++
 	}
+	said := o.code
 	if isDrawingFence(info, rows[start:i]) {
-		o.omit(o.drawing)
-	} else {
-		o.omit(o.code)
+		said = o.drawing
+	} else if i < len(rows) && isViewFence(info) {
+		said = cmp.Or(o.view(joinRows(rows[start:i])), o.code)
 	}
+	o.omit(said)
 	return i + 1
 }
 
@@ -146,6 +150,11 @@ func closesFence(line, run string) bool {
 	trimmed := strings.TrimLeft(line, " ")
 	rest := strings.TrimLeft(trimmed, run[:1])
 	return len(line)-len(trimmed) <= 3 && len(trimmed)-len(rest) >= len(run) && strings.Trim(rest, " \t") == ""
+}
+
+func isViewFence(info string) bool {
+	words := strings.Fields(info)
+	return len(words) > 0 && strings.EqualFold(words[0], viewLang)
 }
 
 func isDrawingFence(info string, body []row) bool {
