@@ -190,7 +190,7 @@ test('with no server, the first page asks for the address only, and opens taskto
     .mockResolvedValue()
   show({ overview: async () => overview({ ...unpaired, server }), openServer })
   expect(await screen.findByRole('heading', { name: 'Where is your taskto.ai?' })).toBeTruthy()
-  expect(screen.getAllByRole('textbox')).toEqual([document.activeElement])
+  await waitFor(() => expect(screen.getAllByRole('textbox')).toEqual([document.activeElement]))
   expect(screen.queryByRole('tab')).toBeNull()
   expect(await button('Open taskto.ai')).toHaveProperty('disabled', true)
   type('Server address', ' taskto.example.com ')
