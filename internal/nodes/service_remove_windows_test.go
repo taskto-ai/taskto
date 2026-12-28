@@ -333,6 +333,12 @@ func TestWindowsUserServiceReadsOpenWorkFromTheSessionLogWhileANodeServes(t *tes
 	}
 }
 
+func TestWindowsUserWithNoNodeYetHasNoWork(t *testing.T) {
+	if open, err := workOfThisNode(windowsUserState(t)); err != nil || open == nil || len(open) != 0 {
+		t.Fatalf("%+v %v", open, err)
+	}
+}
+
 func TestWindowsUserServiceProgramNamesAreTheInstallsOnly(t *testing.T) {
 	for _, name := range []string{pointerName, userLauncherName, stagingPrefix + "1"} {
 		if !isInstalledProgram(name) {

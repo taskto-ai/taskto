@@ -149,6 +149,13 @@ switch ($Phase) {
     Step 'the account is a standard one'
     $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     Assert (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) 'the account is an administrator'
+    # The node reads its folder only when it is private, as the node itself makes it.
+    foreach ($folder in 'taskto', 'taskto\node') {
+      $folder = Join-Path $env:LOCALAPPDATA $folder
+      New-Item -ItemType Directory $folder | Out-Null
+      icacls $folder /inheritance:r /grant:r "*${sid}:F" '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+      Assert ($LASTEXITCODE -eq 0) "$folder can't be made private"
+    }
     foreach ($file in $state.Keys) {
       New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
       Set-Content $file $state[$file]
