@@ -326,7 +326,9 @@ export function inline(text: string, onLink?: LinkHandler, depth = 0): ReactNode
             key={out.length}
             href={link.href}
             onLink={onLink}
-            label={inline(link.label, onLink, depth + 1)}
+            label={
+              <MarkdownPicture.Provider value={null}>{inline(link.label, onLink, depth + 1)}</MarkdownPicture.Provider>
+            }
             showHref={written.trim() !== link.href}
           />,
         )
@@ -466,20 +468,22 @@ export type LinkHandler = (href: string) => (() => void) | null
 
 export const MarkdownImages = createContext<ReadonlyMap<string, string>>(new Map())
 export const MarkdownImageUrl = createContext<((href: string) => string | null) | null>(null)
+export const MarkdownPicture = createContext<((href: string, alt: string, written: ReactNode) => ReactNode) | null>(
+  null,
+)
 
 function InlineImage({ href, alt, onLink }: { href: string; alt: string; onLink?: LinkHandler }) {
   const images = useContext(MarkdownImages)
   const resolve = useContext(MarkdownImageUrl)
+  const draw = useContext(MarkdownPicture)
   let name = href
   try {
     name = decodeURIComponent(href.split(/[?#]/)[0].replace(/^\.\//, ''))
   } catch {}
   const src = images.get(name) ?? resolve?.(href) ?? null
-  return src ? (
-    <img src={src} alt={alt} className="pub-image" />
-  ) : (
-    <A href={href} onLink={onLink} label={alt} showHref={alt.trim() !== href} />
-  )
+  if (src) return <img src={src} alt={alt} className="pub-image" />
+  const written = <A href={href} onLink={onLink} label={alt} showHref={alt.trim() !== href} />
+  return draw ? draw(href, alt, written) : written
 }
 
 function A({

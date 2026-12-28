@@ -1,5 +1,5 @@
 import { drawingCost } from './drawingCost'
-import { makeInert } from './inertSvg'
+import { holdStill, makeInert } from './inertSvg'
 
 export const MAX_SVG_BYTES = 1000 * 1000
 export const MAX_SVG_COST = 10_000
@@ -38,11 +38,12 @@ export interface DrawableSvg {
   height: number
 }
 
-export function drawableSvg(source: SvgSource, maxBytes = MAX_SVG_BYTES): DrawableSvg | null {
+export function drawableSvg(source: SvgSource, maxBytes = MAX_SVG_BYTES, still = false): DrawableSvg | null {
   try {
     const text = sourceText(source, Math.min(maxBytes, MAX_SVG_BYTES))
     const root = text === null ? null : parse(text)
     if (!root || !makeInert(root)) return null
+    if (still) holdStill(root)
     const size = setSize(root)
     if (!size || drawingCost(root, MAX_SVG_COST) > MAX_SVG_COST) return null
     const markup = new XMLSerializer().serializeToString(root)

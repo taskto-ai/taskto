@@ -1,0 +1,14 @@
+{
+  "conversations": {
+    "pictures": {
+      "label": "Imagens salvas nesta resposta",
+      "picture": "Imagem {name}",
+      "loading": "Carregando uma imagem",
+      "open": "Abrir {name} em Arquivos e documentos",
+      "more_one": "Mostrar mais {count} imagem",
+      "more_many": "Mostrar mais {count} de imagens",
+      "more_other": "Mostrar mais {count} imagens",
+      "fewer": "Mostrar menos imagens"
+    }
+  }
+}

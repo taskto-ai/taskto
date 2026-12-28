@@ -208,3 +208,38 @@ test('one element has no more attributes than a browser reads quickly', () => {
   expect(drawableSvg(svg(`<g ${attributes(200)}/>`))).not.toBeNull()
   expect(drawableSvg(svg(`<g ${attributes(300)}/>`))).toBeNull()
 })
+
+test('a picture asked for still keeps its shapes and nothing that could move them, however it was written', () => {
+  const inert = (body: string, attributes = '') => {
+    const source = svg(body, `viewBox="0 0 10 10" ${attributes}`)
+    const drawn = (still: boolean) => atob(drawableSvg(source, MAX_SVG_BYTES, still)?.src.split(',')[1] ?? '')
+    expect(drawn(false)).toMatch(/animat|transition|marquee|progress|<set/i)
+    expect(drawn(true)).toMatch(/<rect\b/)
+    expect(drawn(true)).not.toMatch(/animation|transition|keyframes|<animate|<set|<discard|marquee|progress/i)
+    return drawn(true)
+  }
+  const frames = '@keyframes fade{from{opacity:0}50%{opacity:.5}to{opacity:1}}'
+  const rect = '<rect width="1" height="1"/>'
+  inert(`<style>${frames}</style><rect style="animation:fade 1s infinite!important" width="1" height="1"/>`)
+  inert(rect, 'style="fill:red;transition:all 1s"')
+  inert(`<style>${frames}rect{animation:fade 1s infinite!important}</style>${rect}`)
+  inert(`<style>@-webkit-keyframes a{to{x:1px}}rect{-webkit-animation :a 1s;ANIMATION-NAME:a}</style>${rect}`)
+  inert(`<style>rect{fill:red;animation/**/:fade 1s}</style>${rect}`)
+  inert(`<style>@media all{rect{transition-property:x;transition-duration:1s}}</style>${rect}`)
+  inert(`${rect}<animateTransform attributeName="transform" type="rotate" to="9"/><animate attributeName="x" to="9"/>`)
+  inert(`${rect}<set attributeName="y" to="1"/><animateMotion path="M0 0L9 9"/>`)
+  inert(
+    `${rect}<foreignObject><marquee xmlns="http://www.w3.org/1999/xhtml">a</marquee><progress xmlns="http://www.w3.org/1999/xhtml"/></foreignObject>`,
+  )
+  const kept = inert(
+    `<style>rect{fill:red;animation:fade 1s;stroke:blue}.b{opacity:.5}${frames}g{x:1px}</style>${rect}`,
+  )
+  expect(kept).toContain('rect{fill:red; ;stroke:blue}.b{opacity:.5} g{x:1px}')
+})
+
+test('what is taken out of a still picture never joins the text around it', () => {
+  const split = '<style>.a{fill:u@keyframes x{}rl(https://outside.example/x)}</style><rect class="a"/>'
+  const drawn = atob(drawableSvg(svg(split), MAX_SVG_BYTES, true)?.src.split(',')[1] ?? '')
+  expect(drawn).toContain('rl(https:')
+  expect(drawn).not.toMatch(/url\(/i)
+})

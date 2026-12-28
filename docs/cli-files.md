@@ -108,6 +108,33 @@ The working folder is only made while nobody else can read the conversation, the
 attachments follow ([chat-attachments.md](chat-attachments.md#who-may-attach)): a
 conversation shared with a viewer runs its CLI turns without it, and says so.
 
+### Pictures under the reply
+
+SVG, PNG, JPEG, GIF and WebP files a turn saved are drawn under its reply (`web/src/conversations/SavedPictures.tsx`),
+above the closed list of files: four, then **Show more**. A picture is the version the turn saved
+([api.md](api.md#files-saved-by-a-cli-turn)), never what the file holds now. When the address with the
+commit answers `404`, as after a history rewrite, the same version is asked for once without the commit.
+Each saved version is read and checked once for the whole chat, however many places show it
+(`sharedPictures.ts`), and let go when nobody does.
+
+- The bytes are read with the session of the person looking, up to 1 MB for an SVG and 20 MB for the
+  others, and pass the checks of Files & Docs before the browser decodes them
+  ([architecture.md](architecture.md)). Nothing is read for a picture far from the screen or behind
+  **Show more**. A read is cancelled when its picture leaves, and a picture far away lets its bytes go;
+  its frame keeps its size and it is drawn again on the way back.
+- SVGs are checked one at a time, with a turn for the page between two (`web/src/svg/drawSvg.ts`), and one no
+  longer wanted is dropped before its check.
+- A picture that can't be shown, for whatever reason, is left out with no message. Its line in the list
+  stays. Its name isn't shown beside the reply before its bytes were read.
+- Only the conversation's owner receives the commit and version, so only the owner sees pictures.
+- `![A penguin](penguin.svg)` in a reply shows the file of that turn in its place, and not again below. The
+  address must be exactly the file's name, its path in the space, or `files/My files/<path>` for the person's own
+  space, whose folder always has that name. A shared space's folder may have a number or the space's earlier
+  name, which the web app isn't told, so an address through one stays a link. One that fits two files of the turn,
+  saved or not, matches none. An image on another site stays a link and nothing is requested from it.
+- With reduced motion set on the device, a GIF or WebP shows its first frame, and an SVG loses its animation
+  elements, keyframes, and every `animation` and `transition` in its styles.
+
 ## The working folder
 
 `work/c<conversation>/files/` in the owner's home in the worker, with `My files/` and a folder

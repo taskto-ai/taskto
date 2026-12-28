@@ -13,6 +13,9 @@ const ADDRESSES = new Set(
 const WORDS = /^(?:id|class|title|alt|label|lang|name|role|(?:data|aria)-.*)$/
 const OUTSIDE_ADDRESS = /url\((?!\s*["']?#)\s*(?:"[^"]*"|'[^']*'|[^)"']*)\s*\)?/gi
 const OUTSIDE_IMPORT = /@import\s*(?:none|"[^"]*"|'[^']*')[^;}]*;?/gi
+const MOVING_ELEMENT = /^(?:animate.*|set|discard|marquee|progress)$/i
+const KEYFRAMES = /@(?:-\w+-)?keyframes\b[^{}@]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/gi
+const MOVING_DECLARATION = /(?<![\w.#-])(?:-(?:webkit|moz|ms|o)-)?(?:animation|transition)[\w-]*\s*:[^;}]*/gi
 const UNCHECKED =
   /\\|@import|url\((?!\s*["']?#)|(?:path|image|image-set|src|cross-fade|element)\(|(?:filter|mask[\w-]*|clip-path|all)\s*:\s*inherit/i
 
@@ -50,6 +53,22 @@ export function makeInert(root: Element): boolean {
       if (!inertAttribute(element, tag, element.attributes[at])) return false
   }
   return true
+}
+
+function stillStyle(css: string): string {
+  return css.replace(KEYFRAMES, ' ').replace(MOVING_DECLARATION, ' ')
+}
+
+export function holdStill(root: Element): void {
+  for (const element of [root, ...root.querySelectorAll('*')]) {
+    if (MOVING_ELEMENT.test(element.localName)) {
+      element.remove()
+      continue
+    }
+    if (element.localName.toLowerCase() === 'style') element.textContent = stillStyle(element.textContent ?? '')
+    const style = element.getAttribute('style')
+    if (style !== null) element.setAttribute('style', stillStyle(style))
+  }
 }
 
 function harmlessAnimation(element: Element): boolean {
