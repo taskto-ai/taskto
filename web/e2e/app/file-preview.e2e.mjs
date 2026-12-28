@@ -415,7 +415,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
         const looks = new Set()
         for (let shot = 0; shot < 12 && !(moves && looks.size > 1); shot++) {
           looks.add((await image.screenshot()).toString('base64'))
-          await page.waitForTimeout(60)
+          await page.waitForTimeout(60 + 17 * shot)
         }
         assert.equal(looks.size, moves ? 2 : 1, `${name} was seen in ${looks.size} ways`)
         assert.equal(await page.getByText(STILL_NOTE).count(), moves ? 0 : 1)
@@ -446,7 +446,7 @@ scenario('a moving picture stops and starts with the reduced motion setting, fro
     const seen = new Set()
     for (let shot = 0; shot < 12 && seen.size < enough; shot++) {
       seen.add((await image.screenshot()).toString('base64'))
-      await page.waitForTimeout(60)
+      await page.waitForTimeout(60 + 17 * shot)
     }
     return seen.size
   }

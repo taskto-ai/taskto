@@ -48,7 +48,7 @@ async function looks(page, image, enough) {
   const seen = new Set()
   for (let shot = 0; shot < 12 && seen.size < enough; shot++) {
     seen.add((await image.screenshot()).toString('base64'))
-    await page.waitForTimeout(60)
+    await page.waitForTimeout(60 + 17 * shot)
   }
   return seen.size
 }
