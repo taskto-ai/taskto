@@ -48,6 +48,7 @@
         "agent_private": "Este arquivo é privado, então os agentes não podem alterá-lo.",
         "save_failed": "Não foi possível salvar a alteração. A cópia do agente foi mantida e poderá ser salva em outra tentativa.",
         "not_saved": "Não foi possível salvar a alteração, e a cópia do agente foi removida.",
+        "upload_secret_found": "O arquivo parece conter um segredo.",
         "quota_workspace": "Este espaço de trabalho usou todo o seu armazenamento.",
         "quota_user": "Seu espaço pessoal usou todo o seu armazenamento.",
         "quota_unavailable": "Não foi possível medir o armazenamento em uso agora.",

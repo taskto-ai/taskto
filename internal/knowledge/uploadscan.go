@@ -14,6 +14,10 @@ func (s *Store) SetUploadScan(mode func(ctx context.Context, sp access.Space) (s
 }
 
 func (s *Store) scanUpload(ctx context.Context, sp access.Space, name string, content []byte) ([]secretscan.Finding, error) {
+	return s.scanUploadFrom(ctx, sp, name, func() ([]byte, error) { return content, nil })
+}
+
+func (s *Store) scanUploadFrom(ctx context.Context, sp access.Space, name string, read func() ([]byte, error)) ([]secretscan.Finding, error) {
 	if s.uploadScan == nil || shapes.IsPath(name) {
 		return nil, nil
 	}
@@ -23,6 +27,10 @@ func (s *Store) scanUpload(ctx context.Context, sp access.Space, name string, co
 	}
 	if mode != secretscan.Warn && mode != secretscan.Block {
 		return nil, nil
+	}
+	content, err := read()
+	if err != nil {
+		return nil, err
 	}
 	found := secretscan.Scan(content)
 	if len(found) == 0 {

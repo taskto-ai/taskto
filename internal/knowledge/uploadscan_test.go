@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -187,5 +190,150 @@ func TestWhiteboardsAndUnversionedFilesAreNotScanned(t *testing.T) {
 	res := must[Result](t)(s.Put(ctx, sp, "x.whiteboard.json", []byte(board), "", alice, ""))
 	if res.SecretFindings != nil {
 		t.Fatalf("a whiteboard was scanned: %v", res.SecretFindings)
+	}
+}
+
+func longText() string {
+	return strings.Repeat("a line of a script\n", 2*maxPointerSize) + "key = " + secretValue() + "\n"
+}
+
+const longTextSecretLine = 2*maxPointerSize + 1
+
+func TestApplyScansAWholeVersionedFileAsAnUploadDoes(t *testing.T) {
+	for _, mode := range []secretscan.Mode{secretscan.Block, secretscan.Warn, secretscan.Off} {
+		t.Run(string(mode), func(t *testing.T) {
+			logs := captureLogs(t)
+			s, sp := scanning(t, mode, Options{})
+			upload, uploadErr := s.PutFile(ctx, sp, "upload.py", strings.NewReader(longText()), "", alice, "")
+			res := apply(t, s, sp, putOp("before.py", "", "fine"), putOp("saved.py", "", longText()), putOp("after.md", "", "fine"))
+			wantOutcome(t, res, "before.py", OutcomeSaved)
+			wantOutcome(t, res, "after.md", OutcomeSaved)
+			if !exists(s, sp, "before.py") || !exists(s, sp, "after.md") {
+				t.Fatal("the rest of the save wasn't kept")
+			}
+			leakCheck(t, logs, res.Files)
+			if mode == secretscan.Block {
+				wantErr(t, uploadErr, ErrSecretFound)
+				wantRefused(t, res, "saved.py", apierr.CodeUploadSecretFound)
+				if got := resultFor(t, res, "saved.py").Params; got["kind"] != "aws_access_key" || got["line"] != longTextSecretLine || got["path"] != "saved.py" {
+					t.Fatalf("params = %v", got)
+				}
+				if exists(s, sp, "saved.py") {
+					t.Fatal("the refused file was written")
+				}
+				return
+			}
+			if uploadErr != nil {
+				t.Fatal(uploadErr)
+			}
+			saved := wantOutcome(t, res, "saved.py", OutcomeSaved)
+			if !slices.Equal(saved.Secrets, upload.SecretFindings) {
+				t.Fatalf("secrets = %v, an upload reports %v", saved.Secrets, upload.SecretFindings)
+			}
+			if mode == secretscan.Warn && (len(saved.Secrets) != 1 || saved.Secrets[0].Line != longTextSecretLine) {
+				t.Fatalf("secrets = %v", saved.Secrets)
+			}
+			if got := readText(t, s, sp, "saved.py", ""); got != longText() {
+				t.Fatal("the content changed")
+			}
+		})
+	}
+}
+
+func TestApplyBlockKeepsTheVersionBeforeOfAVersionedFile(t *testing.T) {
+	s, sp := scanning(t, secretscan.Block, Options{})
+	apply(t, s, sp, putOp("run.py", "", "clean"))
+	res := apply(t, s, sp, putOp("run.py", versionIn(t, s, sp, "run.py"), longText()))
+	wantRefused(t, res, "run.py", apierr.CodeUploadSecretFound)
+	if got := readText(t, s, sp, "run.py", ""); got != "clean" {
+		t.Fatalf("content = %q", got)
+	}
+}
+
+func TestApplyNeverScansUnversionedFiles(t *testing.T) {
+	s, _ := newStore(t, Options{LargeFileSize: 1024, MaxFileSize: 1 << 20})
+	asked := 0
+	s.SetUploadScan(func(context.Context, access.Space) (secretscan.Mode, error) {
+		asked++
+		return secretscan.Block, nil
+	})
+	sp := writable(1)
+	res := apply(t, s, sp, putOp("large.csv", "", longText()), putOp("clip.mp4", "", longText()), putOp("small.zip", "", secretValue()))
+	for _, name := range []string{"large.csv", "clip.mp4", "small.zip"} {
+		wantOutcome(t, res, name, OutcomeSaved)
+		must[Result](t)(s.PutFile(ctx, sp, "uploaded-"+name, strings.NewReader(longText()), "", alice, ""))
+	}
+	if asked != 0 {
+		t.Fatalf("the scan was asked for %d times", asked)
+	}
+}
+
+func TestTheScanReadsAFileOnlyWhenItIsOn(t *testing.T) {
+	for mode, want := range map[secretscan.Mode]int{secretscan.Off: 0, secretscan.Warn: 1, secretscan.Block: 1} {
+		s, sp := scanning(t, mode, Options{})
+		reads := 0
+		_, err := s.scanUploadFrom(ctx, sp, "run.py", func() ([]byte, error) {
+			reads++
+			return []byte("clean"), nil
+		})
+		if err != nil || reads != want {
+			t.Fatalf("%s: reads = %d, want %d, err = %v", mode, reads, want, err)
+		}
+	}
+}
+
+func TestApplyOnBlockRemovesTheOldNameOfARenamedFileThatHoldsASecret(t *testing.T) {
+	for _, c := range []struct {
+		from, to   string
+		restorable bool
+	}{{"old.md", "new.md", true}, {"old.py", "new.py", true}, {"old.zip", "new.py", false}} {
+		t.Run(c.from, func(t *testing.T) {
+			s, sp := scanning(t, secretscan.Off, Options{})
+			apply(t, s, sp, putOp(c.from, "", longText()))
+			version := must[Page](t)(s.List(ctx, sp, "", "", 1)).Docs[0].Version
+			s.SetUploadScan(func(context.Context, access.Space) (secretscan.Mode, error) { return secretscan.Block, nil })
+			res := apply(t, s, sp, delOp(c.from, version), putOp(c.to, "", longText()))
+			wantOutcome(t, res, c.from, OutcomeDeleted)
+			wantRefused(t, res, c.to, apierr.CodeUploadSecretFound)
+			if left := must[Page](t)(s.List(ctx, sp, "", "", 10)).Docs; len(left) != 0 {
+				t.Fatalf("left = %+v", left)
+			}
+			deleted := must[DeletedDocumentList](t)(s.DeletedDocuments(ctx, sp, "", 10)).Documents
+			if len(deleted) != 1 || deleted[0].Path != c.from || deleted[0].Restorable != c.restorable {
+				t.Fatalf("deleted = %+v", deleted)
+			}
+			_, err := s.RestoreAbsent(ctx, sp, c.from, deleted[0].Commit, alice, "")
+			if !c.restorable {
+				wantErr(t, err, ErrNotKept)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := readText(t, s, sp, c.from, ""); got != longText() {
+				t.Fatalf("restored = %q", got)
+			}
+		})
+	}
+}
+
+func TestApplyFailsAsTheErrorOfReadingTheStagedContent(t *testing.T) {
+	s, dataDir := newStore(t, Options{})
+	sp := writable(1)
+	apply(t, s, sp, putOp("old.py", "", "old"))
+	version, before := versionIn(t, s, sp, "old.py"), headOf(t, s, sp)
+	s.SetUploadScan(func(context.Context, access.Space) (secretscan.Mode, error) {
+		staged := must[[]string](t)(filepath.Glob(filepath.Join(sp.Dir(dataDir), tmpDir, "upload-*")))
+		if len(staged) != 1 {
+			t.Fatalf("staged = %v", staged)
+		}
+		return secretscan.Block, os.Remove(staged[0])
+	})
+	_, err := s.Apply(ctx, sp, []Op{delOp("old.py", version), putOp("new.py", "", longText())}, cli, "")
+	if !errors.Is(err, os.ErrNotExist) || errors.Is(err, ErrSecretFound) {
+		t.Fatalf("err = %v", err)
+	}
+	if headOf(t, s, sp) != before {
+		t.Fatal("the space changed")
 	}
 }

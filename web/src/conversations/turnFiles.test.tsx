@@ -146,6 +146,7 @@ test.each([
   ['outside_space', 'This file is not inside your personal space or one of your team spaces.'],
   ['agent_private', 'This file is private, so agents can’t change it.'],
   ['save_failed', 'The change could not be saved. The agent’s copy is kept and may be tried again later.'],
+  ['upload_secret_found', 'The file looks like it holds a secret.'],
   ['quota_workspace', 'This workspace has used its storage.'],
   ['quota_user', 'Your personal space has used its storage.'],
   ['doc_changed', 'The file changed while the agent worked.'],

@@ -21,9 +21,17 @@ workspace's private and shared spaces alike.
 
 ## What is scanned
 
-Text and small files saved through the knowledge base: uploads, edits in the editor, the copy route,
-chat attachments (they are uploads to the owner's private space), documents the agent writes, and a
-CLI working folder's save. A file is scanned as it is saved, and only that version.
+The whole content of every file kept in git, whatever its type, saved through the knowledge base:
+uploads, edits in the editor, the copy route, chat attachments (they are uploads to the owner's
+private space), documents the agent writes, and a CLI working folder's save. A file is scanned as it
+is saved, and only that version.
+
+In a CLI working folder's save, `block` refuses only the files that hold a secret, and the others are
+saved. In `warn` mode the files are saved and the turn's summary doesn't list the findings.
+
+A coding agent's rename reaches the save as a deleted file and a new one. On `block`, renaming a file
+that already holds a secret removes the old name and refuses the new one. A versioned file can be
+restored from the space's deleted documents; a file kept outside git can't.
 
 Not scanned, and said so here rather than reported as clean:
 

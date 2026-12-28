@@ -278,13 +278,21 @@ func (b *batch) checkContent(i int, sg *staged) error {
 	if err := b.checkBytes(name, content); err != nil {
 		return err
 	}
-	found, err := b.s.scanUpload(b.ctx, b.sp, name, content)
+	_, isPtr := parsePointer(content)
+	b.lfs[i] = b.s.unversioned(name, sg.ptr.size) || (isPtr && !IsMarkdown(name))
+	if b.lfs[i] {
+		return nil
+	}
+	found, err := b.s.scanUploadFrom(b.ctx, b.sp, name, func() ([]byte, error) {
+		if content != nil {
+			return content, nil
+		}
+		return sg.bytes()
+	})
 	if err != nil {
 		return err
 	}
 	b.results[i].Secrets = found
-	_, isPtr := parsePointer(content)
-	b.lfs[i] = b.s.unversioned(name, sg.ptr.size) || (isPtr && !IsMarkdown(name))
 	return nil
 }
 
