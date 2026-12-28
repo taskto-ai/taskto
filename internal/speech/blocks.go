@@ -56,19 +56,19 @@ func indentOf(line string) int {
 }
 
 type codeOmitter struct {
-	code, drawing string
-	view          func(source string) string
-	finder        *drawingFinder
-	out           []string
+	code, drawing, page string
+	view                func(source string) string
+	finder              *drawingFinder
+	out                 []string
 }
 
-func omitCode(s, code, drawing string, view func(source string) string) string {
+func omitCode(s, code, drawing, page string, view func(source string) string) string {
 	lines := strings.Split(s, "\n")
 	rows := make([]row, len(lines))
 	for i, line := range lines {
 		rows[i] = row{text: line, written: line}
 	}
-	o := &codeOmitter{code: code, drawing: drawing, view: view, finder: newDrawingFinder(s, lines)}
+	o := &codeOmitter{code: code, drawing: drawing, page: page, view: view, finder: newDrawingFinder(s, lines)}
 	o.blocks(rows, 0)
 	return strings.Join(o.out, "\n")
 }
@@ -99,6 +99,13 @@ func (o *codeOmitter) blocks(rows []row, depth int) {
 			o.keep(rows[i])
 			i++
 			continue
+		}
+		if depth == 0 {
+			if next, found := o.finder.pageAt(i); found {
+				o.omit(o.page)
+				i = next
+				continue
+			}
 		}
 		if next, found := o.drawingAt(i, depth, nil); found {
 			o.omit(o.drawing)
@@ -137,9 +144,12 @@ func (o *codeOmitter) fence(rows []row, i int) int {
 		i++
 	}
 	said := o.code
-	if isDrawingFence(info, rows[start:i]) {
+	switch {
+	case isDrawingFence(info, rows[start:i]):
 		said = o.drawing
-	} else if i < len(rows) && isViewFence(info) {
+	case i < len(rows) && isPageFence(info):
+		said = o.page
+	case i < len(rows) && isViewFence(info):
 		said = cmp.Or(o.view(joinRows(rows[start:i])), o.code)
 	}
 	o.omit(said)

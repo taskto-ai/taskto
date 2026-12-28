@@ -1,4 +1,6 @@
 import { type Block, type BlockReader, parseBlocks } from '../markdown'
+import { ownCopy } from '../ownCopy'
+import { mayStartPage, rawPageAt } from '../page/rawPage'
 import { mayLeaveSpanOpen } from './openSpan'
 import { type SvgScan, svgScan } from './svgText'
 
@@ -6,11 +8,6 @@ const MAY_START = /^ {0,3}</
 const MAX_CUT = 8
 
 type Candidate = { scan: SvgScan; inSpan?: boolean }
-
-function ownCopy(text: string, from: number, end: number): string {
-  const middle = (from + end) >> 1
-  return [text.slice(from, middle), text.slice(middle, end)].join('')
-}
 
 function opensSpan(candidate: Candidate, before: readonly string[]): boolean {
   candidate.inSpan ??= mayLeaveSpanOpen(before.join('\n'))
@@ -80,7 +77,19 @@ export function replyParser(): ReplyParser {
         return { block: { kind: 'code', text: ownCopy(text, from, end), lang: 'svg', closed: !found.unfinished }, next }
       }
 
+      const readPage = (at: number): ReturnType<BlockReader> => {
+        const from = startOf(at)
+        const page = rawPageAt(text, from, streaming)
+        if (!page) return null
+        unfinished ||= !page.closed
+        let next = at + 1
+        while (next < lines.length && startOf(next) < page.end) next++
+        return { block: { kind: 'code', text: ownCopy(text, from, page.end), lang: 'html', closed: page.closed }, next }
+      }
+
       return (at, before) => {
+        const page = before.length === 0 && mayStartPage(lines, at) ? readPage(at) : null
+        if (page) return page
         if (at < textBefore || !MAY_START.test(lines[at])) return null
         if (asked?.at !== at) asked = { at, answer: read(at, before) }
         return asked.answer

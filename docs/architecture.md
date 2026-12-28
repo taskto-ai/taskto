@@ -706,6 +706,85 @@ device they stand still. Download saves the checked picture that is shown, so no
 gives the source as the agent wrote it. The file is made as `application/octet-stream`, so its address never opens
 as a page of the app.
 
+An agent's reply shows an HTML page as it looks, without anything it could do. The page is a closed `html` fence, or
+a whole document that is a block of its own at the top level: an empty line (or the start) before it, `<html>` with or
+without `<!doctype html>` first, markup right after that tag, and the first `</html>` with nothing behind it on its
+line. A second `<html` or a code fence before that end leaves the text as Markdown shows it (`web/src/page/rawPage.ts`,
+and `internal/speech/page.go` for speech; `internal/speech/testdata/pages.json` has what both must find).
+
+The page is written again from what is known to be safe (`web/src/page/buildPage.ts`), never cleaned in place. The
+browser parses the source into a document that loads and runs nothing; elements, attributes, CSS properties, CSS
+functions, selectors and at-rules on closed lists are written out as text, and nothing else is. So there is no script,
+handler, form, field, embed, media, `href`, `srcset`, `@import`, `@font-face` or `url()`, except `url(#id)` as the fill
+or stroke of a shape. Links are words. A picture stays only as a checked PNG or JPEG in a `data:` address, six at most.
+An inline SVG keeps its shapes and gradients. Nested rules are written out one by one. `@media`, `@supports`,
+`@container` and `@layer` stay.
+
+CSS is never changed as text. It is read once into tokens, in one pass forward (`cssTokens.ts`), and into rules and
+declarations (`cssItems.ts`); values (`cssValue.ts`), selectors (`cssSelector.ts`) and at-rules are decided on tokens,
+and `cleanCss.ts` writes the accepted ones with its own separators and escapes. What stood on the two
+sides of a comment never joins, and what is left out is a whole token, declaration or rule. The result is then read again by
+the same reader and must come out letter for letter the same (`readsTheSame`); if it doesn't, the code is shown.
+
+What is written must not say something else than the source did:
+
+- MathML keeps its structure. A formula with a part that isn't on the list, a list or a level with a number that isn't
+  read, or a cell over more than 99 rows shows the page's code instead. Any other unknown element becomes a `span`
+  with its class.
+- A field is drawn, not written (`fields.ts`): its value, its hint, the chosen option or a tick, in an element with no
+  behaviour (`x-input`, `x-select`, `x-textarea`; a form is an `x-form`). The page's styles for `input` and `:checked` are
+  written for these names. A password is dots.
+- A closed dialog or popover isn't written.
+
+A page must not end blank either. A remote picture in a background leaves the other layers and the colour, or gray
+where it covered the box and nothing else did, so white words on it can be read. When the page has a script, what
+waits for one with `opacity: 0` and has a rule for a class nothing has yet (`.reveal.visible`) is shown as that rule
+says. With nothing left to see (no words, picture or painted box, or all of it hidden outside a condition, `visible.ts`)
+the code is shown. The card says in one line when parts were left out: a script, a style sheet, media, an embed, a
+remote picture, a part of a drawing, or a field that can't be drawn. A page sets its own background; the frame is white
+behind it.
+
+The result goes into an iframe of its own with `sandbox=""` (no scripts, an opaque origin, no forms, popups or
+navigation of the window) and a `default-src 'none'` policy that allows inline styles and `data:` pictures. A sandboxed
+frame may still navigate itself through a link, and no policy stops that, which is why no address is written. The
+sandboxes of the document previews are other components and stay as they are.
+
+A page is at most 200 KB, 12,000 tags and attributes, 64 levels, 100 KB and 6,000 rules and declarations of CSS. Sizes
+are checked before anything is read, and a class, title or other words of an attribute past 500 letters are taken out
+first. Numbers that make a browser work without end (columns of a grid, variables that grow past 4,000 characters,
+words made by a style past 700, columns of text inside each other), dashes shorter than 1 or not in pixels, shapes cut
+by more than 24 points, backgrounds, shadows and animations taken with `inherit`, selectors that search inside other
+values than names and words (`[href^=…]`), `:has`, `:nth-child(… of …)`, filters and blend modes are left out.
+
+The browser's parser can make thousands of elements of one tag: a formatting tag such as `<b>` that is still open when
+its paragraph ends is built again, attributes included, in each one after it. So before a page is parsed, one pass over
+its source (`growth.ts`) adds up, at every later tag and text, the length of the formatting tags still open. It reads
+tags as the browser does and counts too much rather than too little: an end tag closes only what is properly nested.
+Where the source could be read in two ways (tags inside a `<title>` in a drawing, for instance), every tag counts as
+open at every mark. Past 1,000,000 the code is shown.
+
+Everything that costs time draws from one budget for the whole page (`budget.ts`): each element, shadow, gradient,
+effect, animated element, line with dashes, point of a cut shape and spanned cell, the widest table row times the rows,
+and the steps to match a selector, which are the elements it may match times the steps for each (siblings, for `~` and
+`:*-of-type`, and levels multiply). What an element passes on, such as dashes or a shadow of words, counts for all that
+is inside it. Shadows of words also count their layers times the letters of the page, and dashes the length of all
+lines over their own. Finding which parts scroll or are hidden draws from the same budget. A page over it shows its
+code, and so does one that has taken 300 ms to parse and clean, checked at each element, style and step that spends. A
+transition that would take more than half of what is left is left out. With nothing else in it a page can have some
+3,000 elements. Whole pages of the kind an agent writes use less than a tenth of the budget. It bounds the work, not
+the time on every device: a page inside it can still be slow to draw, and that the app stays usable then relies on the
+browser drawing the frame in a process of its own, which browsers don't all do.
+
+A page is built once its block has ended, near the screen only. With reduced motion set on the device its animations
+end at once.
+
+Nothing in the page has a tab stop but the frame and the first 20 parts that open (`details`) or scroll, in the order
+of the page, so Tab always goes on to the app. `details` past them open with a click or a tap. The enlarged page and
+the frame are named "Page: …" with at most 60 letters of the page's title, set apart from the text direction around it,
+so a title can't pass for one of the app's own. With the keyboard inside the enlarged page, after a click in it or Tab
+to it, Escape stays in the frame; Close, or a press outside, ends the view.
+ What a script would have drawn isn't there; Code has the whole source.
+
 The document viewer can switch between rendered Markdown and its source. HTML files
 (`.htm` and `.html`, UTF-8 up to 512 KiB) use the sandboxed preview frame. An inert
 template inside that frame holds the input. The viewer creates fresh elements for

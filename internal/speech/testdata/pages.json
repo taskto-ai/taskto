@@ -1,0 +1,185 @@
+[
+  {
+    "name": "a document between words",
+    "text": "Here:\n\n<!doctype html>\n<html lang=\"en\">\n<head>\n\n<style>p { color: red }</style>\n</head>\n<body>\n\n    <p>Hi</p>\n\n</body>\n</html>\n\nDone.",
+    "pages": [
+      "<!doctype html>\n<html lang=\"en\">\n<head>\n\n<style>p { color: red }</style>\n</head>\n<body>\n\n    <p>Hi</p>\n\n</body>\n</html>"
+    ],
+    "spoken": "Here:\n\npage omitted\n\nDone."
+  },
+  {
+    "name": "a document in capitals",
+    "text": "<!DOCTYPE HTML>\n<HTML><P>Hi</P></HTML>",
+    "pages": [
+      "<!DOCTYPE HTML>\n<HTML><P>Hi</P></HTML>"
+    ],
+    "spoken": "page omitted"
+  },
+  {
+    "name": "a document without its doctype",
+    "text": "<html><p>Hi</p></html>",
+    "pages": [
+      "<html><p>Hi</p></html>"
+    ],
+    "spoken": "page omitted"
+  },
+  {
+    "name": "spaces after the end",
+    "text": "<html><p>Hi</p></html>  \t\nDone.",
+    "pages": [
+      "<html><p>Hi</p></html>"
+    ],
+    "spoken": "page omitted\n\nDone."
+  },
+  {
+    "name": "two documents",
+    "text": "<html><p>Hi</p></html>\n\n<html><p>Hi</p></html>",
+    "pages": [
+      "<html><p>Hi</p></html>",
+      "<html><p>Hi</p></html>"
+    ],
+    "spoken": "page omitted\n\npage omitted"
+  },
+  {
+    "name": "a drawing inside a document",
+    "text": "<html><body>\n\n<svg a=\"b\"><g/></svg>\n</body></html>",
+    "pages": [
+      "<html><body>\n\n<svg a=\"b\"><g/></svg>\n</body></html>"
+    ],
+    "spoken": "page omitted"
+  },
+  {
+    "name": "a closed fence",
+    "text": "```html\n<p>Hi</p>\n```",
+    "pages": [
+      "<p>Hi</p>"
+    ],
+    "spoken": "page omitted"
+  },
+  {
+    "name": "a closed fence in capitals with words after its language",
+    "text": "~~~HTML page\n<p>Hi</p>\n~~~",
+    "pages": [
+      "<p>Hi</p>"
+    ],
+    "spoken": "page omitted"
+  },
+  {
+    "name": "a fence in a list",
+    "text": "- one\n  ```html\n  <p>Hi</p>\n  ```\n- two",
+    "pages": [
+      "<p>Hi</p>"
+    ],
+    "spoken": "one\n\npage omitted\n\ntwo"
+  },
+  {
+    "name": "a fence in a quote",
+    "text": "> ```html\n> <p>Hi</p>\n> ```",
+    "pages": [
+      "<p>Hi</p>"
+    ],
+    "spoken": "page omitted"
+  },
+  {
+    "name": "a document in an html fence",
+    "text": "```html\n<!doctype html>\n<html lang=\"en\">\n<head>\n\n<style>p { color: red }</style>\n</head>\n<body>\n\n    <p>Hi</p>\n\n</body>\n</html>\n```\nDone.",
+    "pages": [
+      "<!doctype html>\n<html lang=\"en\">\n<head>\n\n<style>p { color: red }</style>\n</head>\n<body>\n\n    <p>Hi</p>\n\n</body>\n</html>"
+    ],
+    "spoken": "page omitted\n\nDone."
+  },
+  {
+    "name": "a fence that never closes",
+    "text": "```html\n<p>Hi</p>",
+    "pages": [],
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a fence of another language",
+    "text": "```vue\n<p>Hi</p>\n```",
+    "pages": [],
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a document that never closes",
+    "text": "<html><body>\nHello",
+    "pages": [],
+    "spoken": "Hello"
+  },
+  {
+    "name": "words after the end",
+    "text": "<html><p>Hi</p></html> is a page.",
+    "pages": [],
+    "spoken": "Hi is a page."
+  },
+  {
+    "name": "right under a line of words",
+    "text": "Here:\n<html><p>Hi</p></html>",
+    "pages": [],
+    "spoken": "Here:\nHi"
+  },
+  {
+    "name": "words after the opening",
+    "text": "<html> is the root and </html> ends it",
+    "pages": [],
+    "spoken": "is the root and ends it"
+  },
+  {
+    "name": "words after the doctype",
+    "text": "<!doctype html> comes first. <html> and </html>",
+    "pages": [],
+    "spoken": "<!doctype html> comes first. and"
+  },
+  {
+    "name": "a document that begins twice",
+    "text": "<html><p>One</p>\n\n<html><p>Hi</p></html>",
+    "pages": [
+      "<html><p>Hi</p></html>"
+    ],
+    "spoken": "One\n\npage omitted"
+  },
+  {
+    "name": "a fence inside",
+    "text": "<html><p>Then:</p>\n\n```html\n<p>Hi</p>\n</html>\n```\n\nDone.",
+    "pages": [
+      "<p>Hi</p>\n</html>"
+    ],
+    "spoken": "Then:\n\npage omitted\n\nDone."
+  },
+  {
+    "name": "a document in a quote",
+    "text": "> <html><p>Hi</p></html>",
+    "pages": [],
+    "spoken": "Hi"
+  },
+  {
+    "name": "a document in a list",
+    "text": "- <html><p>Hi</p></html>",
+    "pages": [],
+    "spoken": "Hi"
+  },
+  {
+    "name": "an indented document",
+    "text": "    <html><p>Hi</p></html>",
+    "pages": [],
+    "spoken": "code omitted"
+  },
+  {
+    "name": "a mention",
+    "text": "The `<html>` element and </html>",
+    "pages": [],
+    "spoken": "The element and"
+  },
+  {
+    "name": "another element",
+    "text": "<htmlx><p>Hi</p></html>",
+    "pages": [],
+    "spoken": "Hi"
+  },
+  {
+    "name": "a closing tag in a script",
+    "text": "<html><script>\nwrite(\"</html>\")\n</script>\n</html>",
+    "pages": [],
+    "spoken": "write(\"\")"
+  }
+]

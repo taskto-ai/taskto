@@ -11,11 +11,10 @@ import { IconButton } from '../ui/IconButton'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { fileName, saveFile } from './saveFile'
 import './Drawing.css'
 
 export const DRAWING_LIMITS = { maxBytes: 200_000, maxMarks: 8000 }
-const MAX_FILE_NAME = 60
-const NOT_IN_A_NAME = /[\\/:*?"<>|\p{C}]+/gu
 
 type View = 'preview' | 'code'
 
@@ -23,10 +22,12 @@ export const Drawing = memo(function Drawing({
   source,
   lang,
   finished,
+  cut = false,
 }: {
   source: string
   lang: string
   finished: boolean
+  cut?: boolean
 }) {
   const t = useT()
   const frame = useRef<HTMLElement>(null)
@@ -34,7 +35,7 @@ export const Drawing = memo(function Drawing({
   const [expanded, setExpanded] = useState(false)
   const [broken, setBroken] = useState<string | null>(null)
   const hadFocus = useRef(false)
-  const failed = broken === source
+  const failed = cut || broken === source
   const language = useLanguageName(failed || view === 'code' ? lang : undefined) ?? lang
   const { label, size } = useMemo(() => describeSvg(source), [source])
   const near = useNearScreen(frame, finished && !failed)
@@ -63,7 +64,9 @@ export const Drawing = memo(function Drawing({
         head={
           <>
             <bdi className="ui-code-language">{language}</bdi>
-            <CopyCode code={source} />
+            <div className="ui-chat-drawing-actions">
+              <CopyCode code={source} />
+            </div>
           </>
         }
       >
@@ -157,24 +160,6 @@ function Failed({ onFailed }: { onFailed: () => void }) {
 }
 
 function download({ src }: DrawableSvg, name: string) {
-  const letters = Array.from(
-    name
-      .replace(NOT_IN_A_NAME, ' ')
-      .replace(/\s+/g, ' ')
-      .replace(/^[\s.]+/, ''),
-  )
-  const file = letters
-    .slice(0, MAX_FILE_NAME)
-    .join('')
-    .replace(/[\s.…]+$/, '')
-  const url = URL.createObjectURL(
-    new Blob([Uint8Array.from(atob(src.slice(src.indexOf(',') + 1)), (c) => c.charCodeAt(0))], {
-      type: 'application/octet-stream',
-    }),
-  )
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${file || 'drawing'}.svg`
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  const bytes = Uint8Array.from(atob(src.slice(src.indexOf(',') + 1)), (c) => c.charCodeAt(0))
+  saveFile(bytes, `${fileName(name) || 'drawing'}.svg`)
 }

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fern &amp; Co. Garden Studio</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: Georgia, serif; color: #2f3e2f; background: #fbfaf5; }
+  .hero { min-height: 420px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; color: #fff; background: url('https://images.example.com/garden.jpg') center/cover no-repeat; padding: 40px 20px; }
+  .hero h1 { font-size: 3rem; text-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .quote { background: linear-gradient(rgba(20,50,20,.75), rgba(20,50,20,.75)), url(https://images.example.com/leaf.jpg); background-size: cover; color: white; padding: 48px 24px; text-align: center; font-style: italic; }
+  .services { max-width: 1000px; margin: 0 auto; padding: 48px 24px; display: flex; flex-wrap: wrap; gap: 20px; }
+  .service { flex: 1 1 260px; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 4px 16px rgba(0,0,0,.08);
+    & h3 { color: darkgreen; margin-bottom: 8px; }
+    &:hover { box-shadow: 0 8px 24px rgba(0,0,0,.16); }
+    .price { font-weight: bold; margin-top: 12px; }
+  }
+  .old { text-decoration: line-through; color: rgb(153, 153, 153); }
+  form { max-width: 480px; margin: 0 auto 48px; padding: 24px; background: #fff; border: 1px solid #ddd; border-radius: 12px; }
+  form label { display: block; margin: 12px 0 4px; font-size: .9rem; }
+  form input, form select, form textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font: inherit; }
+  form button { margin-top: 16px; width: 100%; padding: 12px; background: #3f7d3f; color: #fff; border: none; border-radius: 6px; font-size: 1rem; }
+</style>
+</head>
+<body>
+<header class="hero"><h1>Gardens that grow with you</h1><p>Design, planting and care since 1998</p></header>
+<section class="services">
+  <div class="service"><h3>Design</h3><p>A plan for your soil and sun.</p><p class="price"><strike>$450</strike> $390</p></div>
+  <div class="service"><h3>Planting</h3><p>Native plants, delivered.</p><p class="price">From $25/m<sup>2</sup></p></div>
+  <div class="service"><h3>Care</h3><p>Monthly visits.</p><p class="price">$80 / month</p></div>
+</section>
+<section class="quote">“They turned a parking lot into a meadow.”</section>
+<form action="/contact" method="post">
+  <h2>Ask for a visit</h2>
+  <label for="n">Name</label><input id="n" type="text" placeholder="Your name" required>
+  <label for="s">Service</label><select id="s"><option>Design</option><option selected>Planting</option><option>Care</option></select>
+  <label for="m">Message</label><textarea id="m" rows="3">I have a small yard.</textarea>
+  <label><input type="checkbox" checked style="width:auto"> Send me the newsletter</label>
+  <button type="submit">Send</button>
+</form>
+</body>
+</html>

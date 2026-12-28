@@ -47,7 +47,7 @@ test.each([
 test.each([
   ['a mention', `The \`<svg>\` element and <svg> too: ${box()}`],
   ['a quote', `> ${box()}`],
-  ['other code', `${F}html\n${box()}\n${F}`],
+  ['other code', `${F}vue\n${box()}\n${F}`],
   ['an xml fence of another root', `${F}xml\n<note>${box()}</note>\n${F}`],
   ['a cut one', box().slice(0, -8)],
   ['one cut in its first tag', '<svg><path d="M0'],
