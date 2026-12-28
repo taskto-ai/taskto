@@ -1,7 +1,5 @@
 const WORDS = /[^ \t\n`*_~[\]\\<](?:[^\n`*_~[\]\\<]*[^ \t\n`*_~[\]\\<])?/.source
-const MARKED = ['**', '__', '~~', '*', '_'].map(
-  (mark) => mark.replace(/\*/g, '\\*') + WORDS + mark.replace(/\*/g, '\\*'),
-)
+const MARKED = ['\\*\\*', '__', '~~', '\\*', '_'].map((mark) => mark + WORDS + mark)
 const CLOSED = new RegExp(`(^|[ \\t\\n(])(?:\`[^\`\\n]+\`|${MARKED.join('|')})([ \\t\\n.,:;!?)]|$)`, 'g')
 const UNDECIDED = /[`*_[\]\\<]|~~/
 
