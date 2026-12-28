@@ -512,7 +512,8 @@ already runs.
   `desktop/local_models.go`): one row per program, Ollama's and LM Studio's with the usual address, LM
   Studio's and another program's with an optional key. Another program has no usual address, and the
   person may say its context size and whether its models use tools and read images, each left empty when
-  they don't know. As each `set` replaces everything, the form sends all of it again and says that the
+  they don't know. An address may be pasted as programs show it, such as `http://localhost:8080/v1`, and
+  only this computer's host and port are taken from it (`typedAddress.ts`). As each `set` replaces everything, the form sends all of it again and says that the
   key has to be typed again. It runs `taskto node model set`, `show`, `check` and `off`. The key goes to
   the command by standard input and never comes back to the page. No program is asked anything before the
   person sets it or presses **Check**. An install that isn't the app's own is only shown, and a computer

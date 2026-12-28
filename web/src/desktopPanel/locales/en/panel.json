@@ -338,7 +338,7 @@
         "lmstudio": "LM Studio",
         "other": "Your program"
       },
-      "addressHintOther": "Where the program listens on this computer: 127.0.0.1 or [::1] and a port. It has to work like OpenAI’s API, as llama.cpp, vLLM and Jan do.",
+      "addressHintOther": "Where the program listens on this computer, such as 127.0.0.1:8080 or http://localhost:8080/v1. It has to work like OpenAI’s API, as llama.cpp, vLLM and Jan do.",
       "cloud": "taskto.ai can’t tell whether this program runs the models here or sends the text on to a cloud.",
       "stated": {
         "title": "What its models can do",

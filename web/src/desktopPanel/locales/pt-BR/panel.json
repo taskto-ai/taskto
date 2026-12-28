@@ -342,7 +342,7 @@
         "lmstudio": "LM Studio",
         "other": "seu programa"
       },
-      "addressHintOther": "Onde o programa atende neste computador: 127.0.0.1 ou [::1] e uma porta. Ele precisa funcionar como a API da OpenAI, como fazem o llama.cpp, o vLLM e o Jan.",
+      "addressHintOther": "Onde o programa atende neste computador, como 127.0.0.1:8080 ou http://localhost:8080/v1. Ele precisa funcionar como a API da OpenAI, como fazem o llama.cpp, o vLLM e o Jan.",
       "cloud": "O taskto.ai não consegue saber se este programa roda os modelos aqui ou envia o texto a uma nuvem.",
       "stated": {
         "title": "O que os modelos dele sabem fazer",

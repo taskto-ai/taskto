@@ -11,6 +11,7 @@ import { Row, Rows } from '../ui/Rows'
 import type { Bridge, LocalModel, LocalModelCheck } from './bridge'
 import { usePanelT } from './i18n'
 import { ActionError, Loaded, Section, useAct, useReply } from './parts'
+import { typedAddress } from './typedAddress'
 
 const PROGRAMS = [
   { id: 'ollama', address: '127.0.0.1:11434', key: false, stated: false },
@@ -72,7 +73,7 @@ function SetUp({
     const set = await act.run(() =>
       bridge.setLocalModel({
         program: program.id,
-        address: address.trim(),
+        address: typedAddress(address),
         key: key.trim(),
         context: Number(context),
         tools,

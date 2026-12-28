@@ -173,7 +173,7 @@ test('another program has no usual address, and what it can do is said by the pe
   expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Use these models' }).disabled).toBe(true)
   expect(dialog.getByText(/sends the text on to a cloud/)).toBeTruthy()
   expect(dialog.getByText(/Leave it empty if you don’t know/)).toBeTruthy()
-  fireEvent.change(address, { target: { value: '127.0.0.1:8080' } })
+  fireEvent.change(address, { target: { value: 'http://localhost:8080/v1' } })
   await press('Use these models')
   expect(await screen.findByText('Your program answers, with 3 models')).toBeTruthy()
   expect(screen.getByText(/the agent only talks. Choose Change/)).toBeTruthy()
