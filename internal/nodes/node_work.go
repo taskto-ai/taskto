@@ -22,7 +22,7 @@ const (
 
 var (
 	errPrivilegesUnfinished = errors.New("the check did not finish")
-	errRulesUnaccepted      = errors.New("nothing runs here until you accept, on this computer, what this account may do as root without a password")
+	errRulesUnaccepted      = errors.New("nothing runs here until you accept, on this computer, what this account may do as root without a password, by its sudo rules or as a member of the docker group")
 	errNodeActsAsRoot       = errors.New("the paired computer's node must not be able to act as root")
 )
 
