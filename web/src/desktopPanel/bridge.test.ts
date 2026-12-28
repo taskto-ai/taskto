@@ -15,6 +15,9 @@ const view = {
   log: ['a'],
   pending: '',
   offer: 2,
+  whose: 'valid',
+  account: 'ana@taskto.example.com',
+  failure: '',
   activity: { paused: true, running: [{ kind: 'turn', name: 'claude', since: 5 }, { kind: 'terminal' }] },
   refuses: 'uac',
   update: { version: 'v1.2.0', available: '', state: 'current', reason: '', auto: true, unread: false, command: '' },
@@ -38,6 +41,7 @@ test('each method calls the one the app binds, with its arguments in order', asy
   const { call, bridge } = answering({ phrase: 'amber river' })
   await expect(bridge.pair('https://a.example', 'CODE')).resolves.toBe('amber river')
   await expect(bridge.acceptPairing(3)).resolves.toBe('amber river')
+  await bridge.askWhose(3)
   await bridge.setServer('https://a.example')
   call.mockResolvedValueOnce('/a')
   await expect(bridge.chooseFolder()).resolves.toBe('/a')
@@ -50,6 +54,7 @@ test('each method calls the one the app binds, with its arguments in order', asy
   expect(call.mock.calls).toEqual([
     ['Pair', 'https://a.example', 'CODE'],
     ['AcceptPairing', 3],
+    ['AskWhose', 3],
     ['SetServer', 'https://a.example'],
     ['ChooseFolder'],
     ['AddFolder', '/a', true],

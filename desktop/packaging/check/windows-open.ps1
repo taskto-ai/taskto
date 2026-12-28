@@ -1,6 +1,6 @@
 # Starts the installed app as a person does, which must show the taskto window and keep This computer hidden,
 # opens This computer from the window's frame, and then the taskto window with "Open taskto.ai" in the panel, in
-# the tray menu and by starting the app again. It looks at the screen: the window must be visible, its page painted, and a second press must
+# the tray menu and by starting the app again. Last, it presses the page's pairing link, which must bring the question. It looks at the screen: the window must be visible, its page painted, and a second press must
 # bring it back in front of the panel. The app starts its window itself here, so what it hands that process
 # is checked too, which "windowcheck", that starts the window's process on its own, can't see.
 #
@@ -307,6 +307,21 @@ try {
   $second = Start-Process $Program -PassThru
   Assert-Opened 'a second start'
   Assert ($second.WaitForExit(20000)) 'the second start did not hand over to the app that runs'
+
+  $question = 'Connect this computer?'
+  Start-Sleep 3
+  Assert (-not (Find-Shown $app.Id $question)) 'the page asked to connect this computer, and nobody pressed its link'
+  $window = Get-TasktoWindow
+  $box = [Desk+Rect]::new()
+  $null = [Desk]::GetWindowRect($window, [ref]$box)
+  $x, $y = [int](($box.Left + $box.Right) / 2), [int](($box.Top + $box.Bottom) / 2)
+  for ($end = (Get-Date).AddSeconds(20); [Desk]::At($x, $y) -ne $window; Start-Sleep -Milliseconds 300) {
+    if ((Get-Date) -gt $end) { throw "$([Desk]::Name([Desk]::At($x, $y))) covers the link in the page" }
+    [Desk]::Raise($window)
+  }
+  [Desk]::Click($x, $y)
+  $null = Wait-For 30 'a press on the pairing link of the page did not bring the question' { Find-Shown $app.Id $question }
+  Write-Output 'the pairing link of the page, pressed: This computer asks whether to connect'
 } catch {
   if ($app) { Show-Seen $app.Id }
   throw

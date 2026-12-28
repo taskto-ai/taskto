@@ -23,6 +23,7 @@ type tasktoWindow struct {
 	program string
 	output  io.Writer
 	words   windowWords
+	pair    func(pairLink)
 	gone    func(failed bool)
 
 	mu     sync.Mutex
@@ -46,7 +47,7 @@ func (w *tasktoWindow) open(server string) error {
 		}
 	}
 	w.end()
-	started, err := startChild(&wordListener{words: w.words}, w.output, w.program, "-window", server)
+	started, err := startChild(&wordListener{words: w.words, server: server, pair: w.pair}, w.output, w.program, "-window", server)
 	if err != nil {
 		return err
 	}
@@ -146,7 +147,7 @@ func runWindow(address, data string, orders io.Reader) error {
 		closeWindow()
 	})
 	go offerWhenAnswered(context.Background(), signInCheckEvery, func(ctx context.Context) (bool, bool) { return offersBrowserSignIn(ctx, server) }, offerSignIn)
-	return hostWindow(policy, dir, frameControl{systemWords().say("this_computer"), sayTo(app, wordThisComputer), systemWords().say("sign_in"), sayTo(app, wordSignIn)})
+	return hostWindow(policy, dir, frameControl{systemWords().say("this_computer"), sayTo(app, wordThisComputer), systemWords().say("sign_in"), sayTo(app, wordSignIn), sayPair(app)})
 }
 
 func followOrders(orders io.Reader, show func(), open func(path string), end func()) {

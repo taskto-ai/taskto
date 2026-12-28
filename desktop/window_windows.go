@@ -386,13 +386,14 @@ func confine(page *edge.Chromium, policy windowPolicy) error {
 	if err := errors.Join(settings.PutIsWebMessageEnabled(false), settings.PutAreHostObjectsAllowed(false), settings.PutAreDevToolsEnabled(false)); err != nil {
 		return err
 	}
+	markWindow(settings)
 	core, err := page.GetController().GetCoreWebView2()
 	if err != nil {
 		return err
 	}
 	view := (*comView)(unsafe.Pointer(core))
 	return errors.Join(
-		view.on(viewNavigationStarting, keepInside(policy)),
+		view.on(viewNavigationStarting, view.orPair(policy, keepInside(policy))),
 		view.on(viewFrameNavigationStarting, keepInside(policy)),
 		view.on(viewNewWindowRequested, openHere(policy, page.Navigate)),
 	)

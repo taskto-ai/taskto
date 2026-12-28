@@ -23,6 +23,7 @@ const (
 	fakeSeen = "TASKTO_DESKTOP_SEEN"
 	fakeSays = "TASKTO_DESKTOP_SAYS"
 	fakeFail = "TASKTO_DESKTOP_FAIL"
+	fakeCode = "TASKTO_DESKTOP_CODE"
 )
 
 func TestMain(m *testing.M) {
@@ -52,9 +53,13 @@ func fake(mode string, args []string) int {
 	}
 	if mode == "client" && args[1] != "serve" {
 		note(strings.Join(args, " "))
-		if args[1] == "pair" {
+		if args[1] == "pair" || args[1] == "pair-account" {
 			code, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 			note(strings.TrimSpace(code))
+		}
+		if answer, known := os.LookupEnv(fakeCode); known && args[1] == "pair-account" {
+			fmt.Print(answer)
+			return 0
 		}
 		fmt.Print(os.Getenv(fakeSays))
 		if why, fails := os.LookupEnv(fakeFail); fails {
@@ -398,7 +403,7 @@ func TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin(t *testing.T) {
 	if _, err := os.Stat(seen); err == nil {
 		t.Fatal("a link alone ran the client")
 	}
-	view := panel.Overview()
+	view := whoseIs(t, panel, `{"state":"valid","account":"ana@a.example"}`)
 	if view.Pending != "https://a.example" {
 		t.Fatalf("%+v", view)
 	}
@@ -407,7 +412,7 @@ func TestPairingTakesTheOfferShownOnceAndGivesTheCodeOnStdin(t *testing.T) {
 		t.Fatalf("%+v %v", pairing, err)
 	}
 	data, _ := os.ReadFile(seen)
-	if string(data) != "node pair --server https://a.example --json\n"+testCode+"\n" {
+	if string(data) != "node pair-account --server https://a.example --json\n"+testCode+"\nnode pair --server https://a.example --json\n"+testCode+"\n" {
 		t.Fatalf("%q", data)
 	}
 	if _, err := panel.AcceptPairing(view.Offer); err == nil {

@@ -221,7 +221,8 @@ The app embeds the panel that `make desktop-panel` builds, and falls back to a p
 none. So `desktop/packaging/panel.sh` stops the build when the panel is missing or incomplete, and again when the finished program
 doesn't hold it. The workflow builds the panel once, in a job of its own, and hands the same files to every system.
 
-The install checks wait until the installed app's panel has read this computer's state from the app and shown it, which neither
+The install checks also press a pairing link in the app's window as a person does
+([what they prove](desktop-app.md#tests-that-prove-each-rule)). They wait until the installed app's panel has read this computer's state from the app and shown it, which neither
 the placeholder nor a page whose script fails does. On Linux they also take a picture of the screen, and a blank one fails. On
 Windows and macOS nothing looks at the panel's picture: a panel that is there but isn't painted would pass. On Windows the
 check also starts the app with a saved server and looks at the screen: the taskto window must be visible and its page painted, with

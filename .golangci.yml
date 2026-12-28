@@ -993,7 +993,7 @@ linters:
         text: 'G204|G304'
       # The window's host on Windows calls the system's window and WebView2 interfaces, which take
       # and give pointers.
-      - path: '^desktop/window_windows\.go$'
+      - path: '^desktop/window(_pair)?_windows\.go$'
         linters: [gosec]
         text: 'G103'
 

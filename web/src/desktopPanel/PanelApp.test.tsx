@@ -214,7 +214,7 @@ test('from the first page, Quit and This computer stay in reach, and a link is a
   fireEvent.click(await button('This computer'))
   expect(await screen.findByRole('tab', { name: 'Status' })).toBeTruthy()
   first.unmount()
-  seeing({ ...unpaired, pending: 'https://other.example', offer: 1 })
+  seeing({ ...unpaired, pending: 'https://other.example', offer: 1, whose: 'valid' })
   expect(await button('Connect')).toBeTruthy()
 })
 
@@ -235,6 +235,8 @@ test('an offered link does nothing until it is answered, and the answer names th
     activity: null,
     pending: 'https://other.example',
     offer: 7,
+    whose: 'valid',
+    account: 'ana@other.example',
   } as const
   seeing(offered, { acceptPairing, dismissPairing })
   expect(await screen.findByText('https://other.example')).toBeTruthy()
@@ -606,6 +608,8 @@ const offered = (server: string, offer: number): Partial<Overview> => ({
   activity: null,
   pending: server,
   offer,
+  whose: 'valid',
+  account: 'ana@other.example',
 })
 const poll = () => act(() => vi.advanceTimersByTimeAsync(1600))
 

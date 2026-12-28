@@ -18,6 +18,7 @@ import { LocalAgents } from './LocalAgents'
 import { ActionError, Loaded, useAct, useReply } from './parts'
 import { Settings } from './Settings'
 import { Updates } from './Updates'
+import { answerable, OfferAnswer, Whose } from './Whose'
 import './DesktopPanel.css'
 
 const POLL = 1500
@@ -152,6 +153,7 @@ function Offer({
   const t = usePanelT()
   const accepting = useAct()
   const dismissing = useAct()
+  const asking = useAct()
   const { first, replaced, reviewed, review } = useHeldOffer(view, connecting !== null)
   const box = useRef<HTMLDivElement>(null)
   const { offer, pending } = view
@@ -173,6 +175,10 @@ function Offer({
     await dismissing.run(() => bridge.dismissPairing(offer))
     await refresh()
   }
+  const ask = async () => {
+    await asking.run(() => bridge.askWhose(offer))
+    await refresh()
+  }
   const server = <strong key="server">{pending}</strong>
   const open = !view.paired && service === 'none'
   const changed = open && replaced
@@ -192,6 +198,7 @@ function Offer({
     <>
       <ActionError error={accepting.error} onClose={accepting.clear} />
       <ActionError error={dismissing.error} />
+      <ActionError error={asking.error} />
       {pending !== '' && (
         <div ref={box} tabIndex={-1} className="desktop-panel-focus">
           <Notice
@@ -200,9 +207,7 @@ function Offer({
             action={
               <span className="desktop-panel-actions">
                 {open && (
-                  <Button key={`connect ${offer}`} variant="primary" disabled={!reviewed} onClick={accept}>
-                    {t('panel.offer.accept')}
-                  </Button>
+                  <OfferAnswer view={view} ready={reviewed} asking={asking.busy} onAccept={accept} onAsk={ask} />
                 )}
                 <Button key={`dismiss ${offer}`} loading={dismissing.busy} onClick={dismiss}>
                   {t('panel.offer.dismiss')}
@@ -211,8 +216,9 @@ function Offer({
             }
           >
             <p className="desktop-panel-text">{about()}</p>
-            {open && <p className="desktop-panel-text">{t('panel.offer.warning')}</p>}
-            {changed && (
+            {open && <Whose view={view} />}
+            {open && answerable(view) && <p className="desktop-panel-text">{t('panel.offer.warning')}</p>}
+            {changed && answerable(view) && (
               <Checkbox
                 key={offer}
                 className="desktop-panel-review"

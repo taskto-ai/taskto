@@ -11,6 +11,7 @@ import { type PanelT, usePanelT } from './i18n'
 export const CODES = [
   'paired',
   'offer_changed',
+  'account_unchecked',
   'phrase_missing',
   'link_invalid',
   'server_invalid',

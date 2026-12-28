@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #include "_cgo_export.h"
+#include "window_pair_darwin.h"
 
 @interface TasktoHost : NSObject <NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate>
 @property(strong) NSWindow *window;
@@ -39,6 +40,7 @@ static void openOutside(NSURL *url) {
 - (void)webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
 	NSURL *url = action.request.URL;
 	if (!stays(url)) {
+		tasktoAskToPair(view, action);
 		if (action.navigationType == WKNavigationTypeLinkActivated && action.buttonNumber) openOutside(url);
 		decide(WKNavigationActionPolicyCancel);
 		return;
@@ -156,6 +158,7 @@ void tasktoHost(const char *server, const char *title, const char *label) {
 		host.window.title = [NSString stringWithUTF8String:title];
 		[host.window addTitlebarAccessoryViewController:frameControl(control, @selector(pressControl:))];
 		WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
+		tasktoReadyToPair(configuration);
 		configuration.preferences.javaScriptCanOpenWindowsAutomatically = NO;
 		host.view = [[WKWebView alloc] initWithFrame:frame configuration:configuration];
 		host.view.navigationDelegate = host;

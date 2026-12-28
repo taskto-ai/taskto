@@ -46,6 +46,10 @@ type Panel struct {
 	mu      sync.Mutex
 	pending *pairLink
 	offers  int
+	whose   offerAccount
+
+	stopAsking context.CancelFunc
+
 	unsaved string
 
 	startProblem string
@@ -63,6 +67,8 @@ type Overview struct {
 	Log     []string    `json:"log"`
 	Pending string      `json:"pending"`
 	Offer   int         `json:"offer"`
+
+	offerAccount
 
 	Activity *nodeactivity.Report `json:"activity"`
 	Refuses  nodeactivity.Refusal `json:"refuses"`
@@ -115,7 +121,7 @@ func (p *Panel) Overview() Overview {
 	}
 	view.Problem = p.problem(state)
 	if p.pending != nil {
-		view.Pending, view.Offer = p.pending.Server, p.offers
+		view.Pending, view.Offer, view.offerAccount = p.pending.Server, p.offers, p.whose
 	}
 	return view
 }
@@ -212,13 +218,6 @@ func (p *Panel) SetPaused(paused bool) error {
 	return err
 }
 
-func (p *Panel) offer(link pairLink) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.pending = &link
-	p.offers++
-}
-
 func (p *Panel) offered() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -233,15 +232,16 @@ func (p *Panel) takePending(offer int) *pairLink {
 	}
 	link := p.pending
 	p.pending = nil
+	p.forgetAccount()
 	return link
 }
 
 func (p *Panel) DismissPairing(offer int) { p.takePending(offer) }
 
 func (p *Panel) AcceptPairing(offer int) (Pairing, error) {
-	link := p.takePending(offer)
-	if link == nil {
-		return Pairing{}, errOffer
+	link, err := p.takeChecked(offer)
+	if err != nil {
+		return Pairing{}, err
 	}
 	return p.Pair(link.Server, link.Code)
 }

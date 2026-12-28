@@ -12,25 +12,29 @@ const (
 	wordSignIn       windowWord = "sign_in"
 )
 
-const longestWord = 64
+const longestLine = len(wordPair) + longestLink
 
 type windowWords map[windowWord]func()
 
 type wordListener struct {
-	words windowWords
-	line  []byte
+	words  windowWords
+	server string
+	pair   func(pairLink)
+	line   []byte
 }
 
 func (l *wordListener) Write(said []byte) (int, error) {
 	for _, b := range said {
 		if b != '\n' {
-			if len(l.line) <= longestWord {
+			if len(l.line) <= longestLine {
 				l.line = append(l.line, b)
 			}
 			continue
 		}
 		if act, known := l.words[windowWord(l.line)]; known {
 			go act()
+		} else if link, asked := readPairWord(string(l.line), l.server); asked && l.pair != nil {
+			go l.pair(link)
 		}
 		l.line = l.line[:0]
 	}
@@ -50,4 +54,6 @@ type frameControl struct {
 
 	signInLabel string
 	signIn      func()
+
+	pair func(pairLink)
 }

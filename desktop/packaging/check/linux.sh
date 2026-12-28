@@ -77,6 +77,18 @@ IN
 chmod 755 "$work/in-sandbox"
 session "$check" -app taskto-desktop -during "$work/in-sandbox"
 
+step "a press on the page's pairing link reaches the app, and one in a frame, on a redirect or taken by a script doesn't"
+cat >"$work/press" <<'IN'
+#!/usr/bin/env bash
+set -euo pipefail
+sleep 2
+window=$(xdotool search --onlyvisible --name '^taskto · ' | tail -n 1)
+eval "$(xdotool getwindowgeometry --shell "$window")"
+xdotool mousemove $((X + WIDTH / 2)) $((Y + HEIGHT / 2)) sleep 0.5 click 1
+IN
+chmod 755 "$work/press"
+for press in link frame frame_top redirect script redirect_focused script_focused; do session "$check" -app taskto-desktop -stays 3s -press "$press" -during "$work/press"; done
+
 step "what the node starts gets no user namespace, whoever starts the node"
 sudo cp -p "$lib/taskto" "$work/node"
 sudo cp /usr/bin/bash "$lib/taskto"

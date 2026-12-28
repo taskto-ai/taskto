@@ -67,6 +67,15 @@
       "review": "I opened this link myself and I trust {server}",
       "unsure": "A link asked to connect it to {server}. You can answer once the app knows whether taskto.ai already runs here as a service."
     },
+    "whose": {
+      "unasked": "{server} is not the server saved in this app, and nothing was sent to it. If you opened this link yourself, continue: the app then asks that server whose account the link is from.",
+      "ask": "Continue",
+      "asking": "Asking {server} whose account this link is from…",
+      "valid": "The link is from the account {account}. Whoever uses that account will be able to use this computer. Connect only if it is yours.",
+      "refused": "The server doesn’t accept this link any more: it was used, it expired or it isn’t valid. Make a new one in Settings → Your computers on the server.",
+      "unsupported": "This server is too old to say whose account the link is from. Connect only if you made the link yourself, just now, in your own account.",
+      "failed": "The app couldn’t find out whose account the link is from. {reason}"
+    },
     "phrase": {
       "title": "Accept this computer on the server",
       "text": "Open Settings → Your computers there. Accept the computer only if it shows this phrase:"
@@ -411,6 +420,7 @@
     "errors": {
       "paired": "This computer is already paired. Remove it from its server before you choose another.",
       "offer_changed": "This offer has changed since you opened the link. Open the link again.",
+      "account_unchecked": "The app hasn’t shown whose account this link is from yet. Wait for the answer, then try again.",
       "phrase_missing": "The computer is paired, but its phrase can’t be shown. Compare the computer’s name in Settings → Your computers on the server.",
       "link_invalid": "This code or link isn’t valid. Make a new one in Settings → Your computers on the server.",
       "server_invalid": "The address must start with https, or be http on this computer.",

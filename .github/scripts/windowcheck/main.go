@@ -8,19 +8,70 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
 )
 
-const page = `<!doctype html><title>check</title><style>html{background:#00a040}</style><script>
-for (const word of ["this_computer", "sign_in"]) {
+const code = "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"
+
+const page = `<!doctype html><title>check</title><style>html{background:#00a040}a{position:fixed;inset:0}iframe{border:0;width:1px;height:1px}</style><a></a><script>
+const link = document.querySelector("a")
+link.href = "taskto://pair?" + new URLSearchParams({ server: location.origin, code: "` + code + `" })
+for (const word of ["this_computer", "sign_in", "pair " + link.href]) {
   console.log(word)
   for (const name of ["external", "taskto", word]) try { window.webkit.messageHandlers[name].postMessage(word) } catch {}
   try { window.chrome.webview.postMessage(word) } catch {}
 }
-fetch("/ran",{method:"POST"})</script>`
+link.focus()
+link.click()
+link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+open(link.href)
+for (const target of ["_self", "_top"]) {
+  const frame = document.body.appendChild(document.createElement("iframe"))
+  const inner = frame.contentDocument.body.appendChild(frame.contentDocument.createElement("a"))
+  inner.href = link.href
+  inner.target = target
+  inner.click()
+}
+document.body.appendChild(document.createElement("iframe")).src = link.href
+setTimeout(() => { location.href = link.href }, 500)
+setTimeout(() => { location.href = "/sent-on" }, 1000)
+setTimeout(() => fetch("/ran", { method: "POST" }), 1500)</script>`
+
+const pressPage = `<!doctype html><title>check</title><style>*{position:fixed;inset:0;margin:0;border:0;width:100vw;height:100vh}</style><body><script>
+const asked = "%s"
+const kind = asked.replace("_focused", "")
+const address = "taskto://pair?" + new URLSearchParams({ server: location.origin, code: "` + code + `" })
+const framed = kind.startsWith("frame")
+const place = framed ? document.body.appendChild(document.createElement("iframe")).contentDocument : document
+const link = place.body.appendChild(place.createElement(kind === "script" ? "div" : "a"))
+link.style = "position:fixed;inset:0"
+if (kind === "script") link.onclick = () => { location.href = address }
+else link.href = kind === "redirect" ? "/sent-on" : address
+if (kind === "frame_top") link.target = "_top"
+if (asked !== kind) {
+  const focused = document.body.appendChild(document.createElement("a"))
+  focused.href = address
+  focused.style = "width:1px;height:1px"
+  link.addEventListener("click", () => focused.focus(), { capture: true })
+}
+link.addEventListener("click", () => fetch("/pressed", { method: "POST", keepalive: true }))
+fetch("/ran", { method: "POST" })</script>`
+
+var presses = []string{"link", "frame", "frame_top", "redirect", "script", "redirect_focused", "script_focused"}
+
+func servesPage(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/sent-on" {
+		w.Header().Set("Location", "taskto://pair?"+url.Values{"server": {"http://" + r.Host}, "code": {code}}.Encode())
+		w.WriteHeader(http.StatusFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html")
+	_, _ = io.WriteString(w, page)
+}
 
 func main() {
 	app := flag.String("app", "", "the taskto-desktop program")
@@ -28,6 +79,7 @@ func main() {
 	panel := flag.Bool("panel", false, "check only that the app starts, that its built panel shows this computer, and that it stays up")
 	refused := flag.Bool("refused", false, "the window must not open")
 	during := flag.String("during", "", "a program to run while the window is open")
+	press := flag.String("press", "", "what the program of -during presses in the page, one of "+strings.Join(presses, ", ")+": the window passes a pairing link to the app only for a link of the page itself")
 	serve := flag.Bool("serve", false, "only serve the page, and print its address")
 	stays := flag.Duration("stays", 8*time.Second, "how long the program must stay up")
 	flag.Parse()
@@ -40,7 +92,7 @@ func main() {
 	case *panel:
 		err = checkPanel(*app, *during, *stays)
 	default:
-		err = checkWindow(*app, *refused, *during, *stays)
+		err = checkWindow(*app, *refused, *press, *during, *stays)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "windowcheck:", err)
@@ -54,10 +106,7 @@ func servePage() error {
 		return err
 	}
 	fmt.Println("http://" + listener.Addr().String())
-	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = io.WriteString(w, page)
-	})}
+	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(servesPage)}
 	return server.Serve(listener)
 }
 
@@ -153,15 +202,19 @@ func runDuring(during string) error {
 	return nil
 }
 
-func checkWindow(app string, refused bool, during string, stays time.Duration) error {
+func checkWindow(app string, refused bool, press, during string, stays time.Duration) error {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
-	asked, ran := make(chan struct{}, 100), make(chan struct{}, 100)
+	asked, ran, pressed := make(chan struct{}, 100), make(chan struct{}, 100), make(chan struct{}, 100)
 	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == "/ran" {
 			ran <- struct{}{}
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/pressed" {
+			pressed <- struct{}{}
 			return
 		}
 		if r.URL.Path == "/api/login/methods" {
@@ -170,8 +223,12 @@ func checkWindow(app string, refused bool, during string, stays time.Duration) e
 			return
 		}
 		asked <- struct{}{}
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = io.WriteString(w, page)
+		if press != "" && r.URL.Path == "/" {
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = fmt.Fprintf(w, pressPage, press)
+			return
+		}
+		servesPage(w, r)
 	})}
 	go func() { _ = server.Serve(listener) }()
 	defer server.Close()
@@ -212,10 +269,17 @@ func checkWindow(app string, refused bool, during string, stays time.Duration) e
 		if err != nil {
 			return fmt.Errorf("the window ended with %v when the app went", err)
 		}
-		if said := p.spoken.String(); said != "" {
-			return fmt.Errorf("the window told the app %q, and nobody pressed its control", said)
+		want := ""
+		if press != "" && len(pressed) != 1 {
+			return fmt.Errorf("the page was pressed %d times, want once", len(pressed))
 		}
-		fmt.Println("the window ended when its pipe closed, and its page told the app nothing")
+		if press == "link" {
+			want = "pair taskto://pair?" + url.Values{"server": {"http://" + listener.Addr().String()}, "code": {code}}.Encode() + "\n"
+		}
+		if said := p.spoken.String(); said != want {
+			return fmt.Errorf("the window told the app %q, want %q", said, want)
+		}
+		fmt.Printf("the window ended when its pipe closed, and told the app %q\n", want)
 		return nil
 	case <-time.After(15 * time.Second):
 		return fmt.Errorf("the window outlived the app")
