@@ -261,6 +261,7 @@ const views: Record<string, View | undefined> = {
               changes: [
                 { space: 2, path: 'report.md', outcome: 'saved' },
                 { space: 2, path: 'draft.md', outcome: 'refused', code: 'save_failed' },
+                { space: 0, path: 'penguin.svg', outcome: 'refused', code: 'outside_space' },
               ],
             },
           ],

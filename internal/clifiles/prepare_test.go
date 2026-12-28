@@ -33,6 +33,43 @@ func TestPrepareWritesEveryReadableSpaceUnderItsFolder(t *testing.T) {
 	}
 }
 
+func TestPrepareNamesThePrivateFolderItChose(t *testing.T) {
+	t.Run("with its usual name, in the first turn and the next", func(t *testing.T) {
+		w := newWorld(t, nil)
+		for range 2 {
+			if p := w.prepare(); !p.Available || p.PrivateFolder != "My files" {
+				t.Fatalf("prepared = %+v", p)
+			}
+		}
+	})
+	t.Run("numbered when a team space has the name", func(t *testing.T) {
+		w := newWorld(t, nil)
+		w.exec(`UPDATE spaces SET name = 'My files' WHERE id = ?`, w.team)
+		w.put(w.alice, w.team, "a.md", "a")
+		w.seed(w.alice, w.team, "My files")
+		mine := w.private(w.alice)
+		for range 2 {
+			p := w.prepare()
+			if !p.Available || p.PrivateFolder != "My files (2)" {
+				t.Fatalf("prepared = %+v", p)
+			}
+			w.fw.edit(w.conv, p.PrivateFolder+"/penguin.svg", "drawn")
+			if c := changeOf(t, w.svc.Finish(bg, w.turn()), "penguin.svg"); c.Outcome != "saved" || c.Space != mine {
+				t.Fatalf("change = %+v", c)
+			}
+			w.fw.drop(w.conv, p.PrivateFolder+"/penguin.svg")
+			w.svc.Finish(bg, w.turn())
+		}
+	})
+	t.Run("not at all in a conversation someone else can read", func(t *testing.T) {
+		w := newWorld(t, nil)
+		w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`, w.conv, w.bob, w.alice)
+		if p := w.prepare(); p.Available || p.PrivateFolder != "" || p.Summary.Unavailable != clifiles.ReasonShared {
+			t.Fatalf("prepared = %+v", p)
+		}
+	})
+}
+
 func TestCLIWorkingFolderKeepsWikiAssetsButExcludesPersonalFiles(t *testing.T) {
 	w := newWorld(t, nil)
 	mine := w.private(w.alice)

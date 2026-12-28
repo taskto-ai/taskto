@@ -24,7 +24,7 @@ try {
       await page.goto(`${server.resolvedUrls.local[0]}e2e/conversation/index.html?s=activity&lang=${lang}`)
       await page.locator('.ui-chat-changes').first().waitFor({ timeout: 15000 })
       await page
-        .locator('.ui-chat-changes')
+        .locator('.ui-chat-files')
         .first()
         .evaluate((el) => {
           el.open = true

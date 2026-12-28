@@ -74,6 +74,19 @@ describe('what a CLI turn did with the working folder of files', () => {
       expect(kept({ ...saved('a.md'), outcome, ...ids })).toEqual({ ...saved('a.md'), outcome })
   })
 
+  it('keeps a refused file that is in no space, and no other outcome without one', () => {
+    const loose = { path: 'penguin.svg', outcome: 'refused', code: 'outside_space' }
+    expect(keptFiles({ changes: [{ ...loose, space: 0 }, loose] })).toEqual({ changes: [loose, loose] })
+    const ids = { commit: 'a'.repeat(40), version: '0'.repeat(40) }
+    expect(keptFiles({ changes: [{ ...loose, ...ids }] })).toEqual({ changes: [loose] })
+    expect(keptFiles({ changes: [{ path: 'a.md', outcome: 'saved', ...ids }] })).toBeUndefined()
+    for (const space of [-1, 1.5, '3', null]) expect(keptFiles({ changes: [{ ...loose, space }] })).toBeUndefined()
+    for (const outcome of ['saved', 'deleted', 'moved', 'copied', 'kept', 'restored']) {
+      expect(keptFiles({ changes: [{ path: 'a.md', outcome, space: 0 }] })).toBeUndefined()
+      expect(keptFiles({ changes: [{ path: 'a.md', outcome }] })).toBeUndefined()
+    }
+  })
+
   it('keeps the last summaries, caps each list, and omits an empty list', () => {
     const helps = new Helps()
     for (let i = 0; i < MAX_FILES_SUMMARIES + 2; i++) helps.seeFiles({ changes: [saved(`n${i}.md`)] })

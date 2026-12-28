@@ -4,6 +4,7 @@ import { cliTools } from './cli.js'
 import { ComputerSessions } from './computer-model.js'
 import { EffortExtension } from './effort.js'
 import { LanguageSection } from './language.js'
+import { ReplySection } from './reply.js'
 import { SkillsSection } from './skills.js'
 import { SpeakerExtension } from './speaker.js'
 import { tasktoTools } from './taskto-tools.js'
@@ -20,6 +21,7 @@ export type ExtensionOptions = {
 export function installExtensions(registry: Pick<ReturnType<typeof createRegistry>, 'install'>, o: ExtensionOptions) {
   if (o.spikeTools) registry.install(SpikeTools)
   registry.install(LanguageSection)
+  registry.install(ReplySection)
   registry.install(SpeakerExtension)
   registry.install(AgentSection)
   registry.install(SkillsSection)

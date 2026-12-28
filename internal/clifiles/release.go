@@ -113,8 +113,16 @@ func givenUp(summary cliworker.FilesSummary) cliworker.FilesSummary {
 	return summary
 }
 
+func (s *Service) GiveBack(conversation int64, summary cliworker.FilesSummary) {
+	if summary.Unavailable != ReasonUnsaved {
+		summary.Unavailable = ""
+	}
+	summary.LeftOut = nil
+	s.keepUntold(conversation, summary)
+}
+
 func (s *Service) keepUntold(conversation int64, summary cliworker.FilesSummary) {
-	summary.Changes = slices.DeleteFunc(summary.Changes, func(c cliworker.FilesChange) bool { return c.Outcome != string(knowledge.OutcomeRefused) })
+	summary.Changes = slices.DeleteFunc(slices.Clone(summary.Changes), func(c cliworker.FilesChange) bool { return c.Outcome != string(knowledge.OutcomeRefused) })
 	if summary.Empty() {
 		return
 	}
@@ -123,7 +131,7 @@ func (s *Service) keepUntold(conversation int64, summary cliworker.FilesSummary)
 	if s.untold == nil {
 		s.untold = map[int64]cliworker.FilesSummary{}
 	}
-	s.untold[conversation] = summary
+	s.untold[conversation] = joined(s.untold[conversation], summary)
 }
 
 func (s *Service) tell(conversation int64) cliworker.FilesSummary {
@@ -134,13 +142,33 @@ func (s *Service) tell(conversation int64) cliworker.FilesSummary {
 	return summary
 }
 
+type place struct {
+	space int64
+	path  string
+}
+
+func laterWins[T any](before, now []T, of func(T) place) []T {
+	later := map[place]bool{}
+	for _, v := range now {
+		later[of(v)] = true
+	}
+	var out []T
+	for _, v := range before {
+		if !later[of(v)] {
+			out = append(out, v)
+		}
+	}
+	return append(out, now...)
+}
+
 func joined(before, now cliworker.FilesSummary) cliworker.FilesSummary {
 	if now.Unavailable == "" {
 		now.Unavailable = before.Unavailable
 	}
-	now.Changes = append(before.Changes, now.Changes...)
-	now.Skipped = append(before.Skipped, now.Skipped...)
+	now.Changes = laterWins(before.Changes, now.Changes, func(c cliworker.FilesChange) place { return place{c.Space, c.Path} })
+	now.Skipped = laterWins(before.Skipped, now.Skipped, func(c cliworker.FilesSkip) place { return place{c.Space, c.Path} })
 	now.More += before.More
+	capChanges(&now)
 	return now
 }
 

@@ -5,7 +5,7 @@ import type { ChatMessage } from './transcript'
 export type FileOutcome = 'saved' | 'deleted' | 'moved' | 'copied' | 'kept' | 'restored' | 'refused'
 
 export type FilesChange = {
-  space: number
+  space?: number
   path: string
   outcome: FileOutcome
   to?: string
@@ -63,8 +63,10 @@ const isOutcome = (v: unknown): v is FileOutcome => typeof v === 'string' && OUT
 function changeOf(value: unknown): FilesChange | undefined {
   const v = fields(value)
   const p = path(v?.path)
-  if (!v || !p || !isId(v.space) || !isOutcome(v.outcome)) return undefined
-  const out: FilesChange = { space: v.space, path: p, outcome: v.outcome }
+  if (!v || !p || !isOutcome(v.outcome)) return undefined
+  const out: FilesChange = { path: p, outcome: v.outcome }
+  if (isId(v.space)) out.space = v.space
+  else if (v.outcome !== 'refused' || (v.space !== undefined && v.space !== 0)) return undefined
   const to = path(v.to)
   if (to) out.to = to
   const c = code(v.code)
@@ -80,7 +82,7 @@ function changeOf(value: unknown): FilesChange | undefined {
 }
 
 export function savedVersionUrl(workspaceBase: string, c: FilesChange): string | undefined {
-  if (!c.commit || !c.version) return undefined
+  if (!c.space || !c.commit || !c.version) return undefined
   const saved = documentUrl(`${workspaceBase}/spaces/${c.space}`, c.to ?? c.path)
   return `${saved}?raw=true&at=${c.commit}&version=${c.version}`
 }

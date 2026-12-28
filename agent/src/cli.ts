@@ -192,7 +192,7 @@ export type CliChange = {
 }
 
 export type CliFilesChange = {
-  space: number
+  space?: number
   path: string
   outcome: string
   to?: string
@@ -288,8 +288,10 @@ function savedVersion(
 
 function keptFilesChange(v: Record<string, unknown>): CliFilesChange | undefined {
   const path = pathOf(v.path)
-  if (!path || !safeId(v.space) || typeof v.outcome !== 'string' || !FILE_OUTCOMES.has(v.outcome)) return undefined
-  const out: CliFilesChange = { space: v.space, path, outcome: v.outcome }
+  if (!path || typeof v.outcome !== 'string' || !FILE_OUTCOMES.has(v.outcome)) return undefined
+  const out: CliFilesChange = { path, outcome: v.outcome }
+  if (safeId(v.space)) out.space = v.space
+  else if (v.outcome !== 'refused' || (v.space !== undefined && v.space !== 0)) return undefined
   const to = pathOf(v.to)
   if (to) out.to = to
   if (typeof v.code === 'string' && CODE_PATTERN.test(v.code)) out.code = v.code

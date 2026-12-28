@@ -158,6 +158,35 @@ test.each([
   expect(screen.queryByRole('link')).toBeNull()
 })
 
+test('a file left in no space is said with its reason while the list is closed', () => {
+  const { container } = line({
+    changes: [
+      { space: 1, path: 'a.md', outcome: 'saved' },
+      { space: 0, path: 'penguin.svg', outcome: 'refused', code: 'outside_space' },
+    ],
+    skipped: [{ path: 'film.mp4', reason: 'too_large' }],
+  })
+  const details = container.querySelector('details')
+  expect(details?.open).toBe(false)
+  expect(details?.textContent).toContain('1 change saved to your files, 2 changes not saved')
+  const said = rows().filter((row) => !details?.contains(row))
+  expect(said.map((row) => row.textContent)).toEqual([
+    'penguin.svgThis file is not inside your personal space or one of your team spaces.Not saved',
+    'film.mp4The file is too large.Not saved',
+  ])
+  expect(details?.textContent).not.toContain('penguin.svg')
+  expect(screen.queryByRole('link', { name: 'penguin.svg' })).toBeNull()
+})
+
+test('at most three files that were not saved are outside the closed list, and the rest are in it', () => {
+  const { container } = line({
+    changes: Array.from({ length: 5 }, (_, i) => ({ space: 4, path: `${i}.md`, outcome: 'refused' })),
+  })
+  const details = container.querySelector('details')
+  expect(rows()).toHaveLength(5)
+  expect(rows().filter((row) => !details?.contains(row))).toHaveLength(3)
+})
+
 test('a refusal with a code nobody here knows gets a general reason, and one without a code too', () => {
   line({
     changes: [
@@ -179,12 +208,12 @@ test('a skipped file and a file left out say their reasons, each in its own word
     left_out: [{ space: 4, path: 'old.zip', reason: 'over_total' }],
   })
   expect(screen.getByText('3 changes not saved, 1 file not sent to the agent')).toBeTruthy()
-  const text = rows().map((r) => r.textContent)
+  const [leftOut, ...text] = rows().map((r) => r.textContent)
   expect(text[0]).toContain('The file is too large.')
   expect(text[1]).toContain('Links cannot be saved.')
   expect(text[2]).toContain('It could not be saved.')
-  expect(text[3]).toContain('The files are too big together.')
-  expect(text[3]).toContain('Not sent')
+  expect(leftOut).toContain('The files are too big together.')
+  expect(leftOut).toContain('Not sent')
   expect(screen.queryByRole('link')).toBeNull()
 })
 

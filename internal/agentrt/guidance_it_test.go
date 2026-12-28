@@ -10,7 +10,7 @@ import (
 )
 
 func TestAgentGuidancePersistsAndClearsWithSkills(t *testing.T) {
-	s := startSidecar(t)
+	s := startSidecar(t, "TASKTO_AGENT_SCRIPT_TOKENS_PER_SECOND=0")
 	ctx := ctxFor(t)
 	conv, err := s.client.CreateConversation(ctx)
 	if err != nil {

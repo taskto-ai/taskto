@@ -20,8 +20,11 @@ import (
 )
 
 type Prepared struct {
-	Available bool
-	Summary   cliworker.FilesSummary
+	Available     bool
+	PrivateFolder string
+	ReadOnly      []string
+	Undelivered   []string
+	Summary       cliworker.FilesSummary
 }
 
 type folderPlan struct {
@@ -110,7 +113,12 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{}, err
 	}
 	var summary cliworker.FilesSummary
-	var done finished
+	done := finished{goesOn: true}
+	folderLost := func() {
+		summary.Changes = append(summary.Changes, refusedLoose(done.loose)...)
+		capChanges(&summary)
+		done.loose, done.skipped = nil, nil
+	}
 	if len(rows) > 0 {
 		if summary, err = s.finishLocked(ctx, t, rows, &done); err != nil {
 			return Prepared{Summary: summary}, err
@@ -125,6 +133,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 			if err := s.releaseLocked(ctx, t, rows); err != nil {
 				return Prepared{Summary: summary}, fmt.Errorf("moving the working folder to another place: %w", err)
 			}
+			folderLost()
 			rows = nil
 			if len(done.unsaved) > 0 {
 				summary = givenUp(summary)
@@ -139,7 +148,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{Summary: summary}, err
 	}
 	uploader := s.uploaderOf(worker, t)
-	pl, err := s.plan(ctx, t, rows, spaces, done.unsaved, uploader != nil)
+	pl, err := s.plan(ctx, t, rows, spaces, done, uploader != nil)
 	if errors.Is(err, errPurging) {
 		if spaces, err = s.o.Spaces.Readable(ctx, t.User, t.Workspace); err != nil {
 			return Prepared{Summary: summary}, err
@@ -150,7 +159,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		if spaces, err = s.staying(ctx, spaces); err != nil {
 			return Prepared{Summary: summary}, err
 		}
-		pl, err = s.plan(ctx, t, rows, spaces, done.unsaved, uploader != nil)
+		pl, err = s.plan(ctx, t, rows, spaces, done, uploader != nil)
 	}
 	if err != nil {
 		return Prepared{Summary: summary}, err
@@ -166,6 +175,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		if err := s.forget(ctx, t.Conversation); err != nil {
 			return Prepared{Summary: summary}, err
 		}
+		folderLost()
 		return s.prepareAgain(ctx, t, summary)
 	}
 	if errors.Is(err, cliworker.ErrFilesForeign) {
@@ -173,6 +183,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	}
 	if err != nil {
 		s.abandon(ctx, t, worker, acct)
+		folderLost()
 		return Prepared{Summary: summary}, fmt.Errorf("sending the files: %w", err)
 	}
 	acct.CopyAdopt = true
@@ -181,11 +192,13 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 			sent, err := s.uploadFile(ctx, worker, uploader, acct, t.Conversation, p, rel)
 			if errors.Is(err, errUploadsUnsupported) {
 				s.abandon(ctx, t, worker, acct)
+				folderLost()
 				s.markNoUploads(t.Node)
 				return s.prepareAgain(ctx, t, summary)
 			}
 			if err != nil {
 				s.abandon(ctx, t, worker, acct)
+				folderLost()
 				return Prepared{Summary: summary}, fmt.Errorf("sending a large file: %w", err)
 			}
 			res.Written = append(res.Written, sent)
@@ -193,11 +206,31 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	}
 	if err := s.record(ctx, pl, res); err != nil {
 		s.abandon(ctx, t, worker, acct)
+		folderLost()
 		return Prepared{Summary: summary}, fmt.Errorf("recording the files: %w", err)
 	}
 	summary.LeftOut = pl.leftOut
 	s.arm(ctx, t)
-	return Prepared{Available: true, Summary: summary}, nil
+	return Prepared{Available: true, PrivateFolder: pl.privateFolder(), ReadOnly: pl.readOnly(), Undelivered: done.loose, Summary: summary}, nil
+}
+
+func (pl folderPlan) readOnly() []string {
+	var out []string
+	for _, p := range pl.spaces {
+		if !p.sp.Access.Allows(access.Write) {
+			out = append(out, p.row.folder)
+		}
+	}
+	return out
+}
+
+func (pl folderPlan) privateFolder() string {
+	for _, p := range pl.spaces {
+		if p.sp.Kind == access.Private {
+			return p.row.folder
+		}
+	}
+	return ""
 }
 
 func (s *Service) prepareAgain(ctx context.Context, t Turn, saved cliworker.FilesSummary) (Prepared, error) {
@@ -274,13 +307,13 @@ func (s *Service) trimOne(ctx context.Context, conversation int64, force bool) e
 	return err
 }
 
-func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []access.Space, left unsaved, uploads bool) (folderPlan, error) {
+func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []access.Space, done finished, uploads bool) (folderPlan, error) {
 	byID := map[int64]access.Space{}
 	for _, sp := range spaces {
 		byID[sp.ID] = sp
 	}
 	live := map[int64]*copyRow{}
-	taken := map[string]bool{}
+	taken := done.occupied()
 	replaced := map[int64]string{}
 	var remove []string
 	var drop, gone []int64
@@ -324,7 +357,7 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 		folder := ""
 		var keep map[string]bool
 		if p.row != nil {
-			folder, keep = p.row.folder, left[sp.ID]
+			folder, keep = p.row.folder, done.unsaved[sp.ID]
 		} else {
 			if folder = replaced[sp.ID]; folder == "" {
 				folder = folderFor(sp, taken)
