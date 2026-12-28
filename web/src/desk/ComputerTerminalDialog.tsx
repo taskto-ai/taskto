@@ -3,6 +3,7 @@ import { ApiError, type ComputerNode, computerTerminalsPath, errorText, forAccou
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
+import { useComputersHere } from '../settings/hereComputer'
 import { useReauth } from '../settings/useReauth'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -42,6 +43,7 @@ export function ComputerTerminalDialog({
   const offers = computers.find((c) => c.id === chosen.id)
   const node = offers ?? chosen
   const left = offers === undefined
+  const listed = useComputersHere(left ? [node, ...computers] : computers)
   const state = useLoad(() => readTerminals(node.id, user), [node.id, user])
   const folders = useLoad(() => readFolders(node.id, user), [node.id, user])
   const offered = folders.data?.filter((f) => f.state !== 'missing') ?? []
@@ -121,9 +123,9 @@ export function ComputerTerminalDialog({
               setChosen(computers.find((c) => c.id === Number(e.target.value)) ?? node)
             }}
           >
-            {(left ? [node, ...computers] : computers).map((c) => (
+            {listed.computers.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {listed.nameOf(c)}
               </option>
             ))}
           </Select>

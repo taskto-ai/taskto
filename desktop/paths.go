@@ -15,6 +15,7 @@ type tunnelStatus struct {
 	Server  string    `json:"server"`
 	Tunnel  string    `json:"tunnel"`
 	Written time.Time `json:"written"`
+	Node    int64     `json:"node"`
 }
 
 func clientStateDir() (string, error) {

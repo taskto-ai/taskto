@@ -59,6 +59,8 @@ static void openOutside(NSURL *url) {
 	decide(response.canShowMIMEType && !attached ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyDownload);
 }
 
+- (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation { tasktoLoaded(); }
+
 - (void)webView:(WKWebView *)view navigationAction:(WKNavigationAction *)action didBecomeDownload:(WKDownload *)download { download.delegate = self; }
 
 - (void)webView:(WKWebView *)view navigationResponse:(WKNavigationResponse *)response didBecomeDownload:(WKDownload *)download { download.delegate = self; }
@@ -187,6 +189,13 @@ void tasktoOpen(const char *address) {
 	NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:address]];
 	dispatch_async(dispatch_get_main_queue(), ^{
 		if (url) [host.view loadRequest:[NSURLRequest requestWithURL:url]];
+	});
+}
+
+void tasktoRun(const char *text) {
+	NSString *script = [NSString stringWithUTF8String:text];
+	dispatch_async(dispatch_get_main_queue(), ^{
+		[host.view evaluateJavaScript:script inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld completionHandler:nil];
 	});
 }
 

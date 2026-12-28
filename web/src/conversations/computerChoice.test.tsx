@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { AgentComputer, ComputerAgent, ComputerAgents, ComputerNode, ModelRef } from '../api'
 import { ComputersContext } from '../browser/computers'
 import { expectHere, hereComputer, settleHere } from '../settings/hereComputer'
@@ -235,7 +235,7 @@ test('only the app, and only for the computer it connected, says this computer',
   browse(APP)
   expectHere([{ id: 3 }], Date.now() + 60_000)
   settleHere([node({ id: 3 }), node()])
-  expect(hereComputer()).toBe(5)
+  expect(hereComputer([node({ id: 3 }), node(), node({ id: 6 })])).toBe(5)
   fakeFetch(routes(listed(laptop({ id: 3, name: 'Tower' }), laptop())))
   first()
   await openMenu()
@@ -243,7 +243,22 @@ test('only the app, and only for the computer it connected, says this computer',
   screen.getByRole('group', { name: 'Tower' })
   expect(screen.queryByRole('menuitem', { name: /Connect this computer/ })).toBeNull()
   browse(BROWSER)
-  expect(hereComputer()).toBeNull()
+  expect(hereComputer([node({ id: 3 }), node(), node({ id: 6 })])).toBeNull()
+})
+
+test('the app’s own word names this computer in the menu, and one that isn’t in the list changes nothing', async () => {
+  browse(APP)
+  const page = document.documentElement
+  onTestFinished(() => page.removeAttribute('data-taskto-computer'))
+  page.setAttribute('data-taskto-computer', '5')
+  fakeFetch(routes(listed(laptop({ id: 3, name: 'Tower' }), laptop())))
+  first()
+  await openMenu()
+  await screen.findByRole('group', { name: 'This computer: Laptop' })
+  expect(screen.queryByRole('menuitem', { name: /Connect this computer/ })).toBeNull()
+  act(() => page.setAttribute('data-taskto-computer', '9'))
+  await screen.findByRole('group', { name: 'Laptop' })
+  screen.getByRole('menuitem', { name: /Connect this computer/ })
 })
 
 test.each([
@@ -253,9 +268,9 @@ test.each([
   browse(APP)
   expectHere([], Date.now() + 60_000)
   settleHere(nodes)
-  expect(hereComputer()).toBeNull()
+  expect(hereComputer([node({ id: 3 }), node(), node({ id: 6 })])).toBeNull()
   settleHere([node()])
-  expect(hereComputer()).toBeNull()
+  expect(hereComputer([node({ id: 3 }), node(), node({ id: 6 })])).toBeNull()
 })
 
 test('the computer remembered belongs to the person who connected it', () => {
@@ -263,7 +278,7 @@ test('the computer remembered belongs to the person who connected it', () => {
   expectHere([], Date.now() + 60_000)
   settleHere([node()])
   claimDrafts(2)
-  expect(hereComputer()).toBeNull()
+  expect(hereComputer([node({ id: 3 }), node(), node({ id: 6 })])).toBeNull()
 })
 
 test('the model menu of a conversation saves the login that was picked, not the account it had', async () => {

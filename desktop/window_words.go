@@ -56,4 +56,6 @@ type frameControl struct {
 	signIn      func()
 
 	pair func(pairLink)
+
+	loaded func()
 }

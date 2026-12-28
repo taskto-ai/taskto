@@ -327,7 +327,7 @@ func TestTheWindowOpensPathsOfItsOwnServerOnly(t *testing.T) {
 		"show",
 	}
 	shows, ends := 0, 0
-	followOrders(strings.NewReader(strings.Join(orders, "\n")), func() { shows++ }, order, func() { ends++ })
+	followOrders(strings.NewReader(strings.Join(orders, "\n")), func() { shows++ }, order, func(string) {}, func() { ends++ })
 	if want := []string{signInServer + "/desktop/exchange#code=a&verifier=b", signInServer + "/"}; !slices.Equal(opened, want) || shows != 1 || ends != 1 {
 		t.Fatalf("%q %d %d", opened, shows, ends)
 	}

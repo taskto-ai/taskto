@@ -1093,9 +1093,10 @@ The menu comes back when a step is done. Only the person's own conversations hav
 the workspace's switch, account mode and agent policy decide before any computer is asked.
 
 **This computer.** A browser shows a computer by its name. The [desktop app](desktop-app.md)'s window also offers
-**Connect this computer**, and says *This computer* for the one it connected: the page remembers, for that person in that
-window, the only computer that appeared after they pressed **Ask the app to connect**, if it runs the same system. When two
-appeared, or the computer was paired some other way, the page can't tell which one it is on and shows names only.
+**Connect this computer**, and says *This computer*, first in the list, for the one it runs on: [the app tells it
+which](desktop-app.md#which-computer-the-page-is-on). While the app can't tell, as before the computer is accepted or with an older version, the page
+goes by what it remembers for that person in that window: the only computer that appeared after they pressed **Ask the app to connect**, if it runs the same
+system. When neither says, the page shows names only.
 
 ### Signing in on the computer itself
 

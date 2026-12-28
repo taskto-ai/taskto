@@ -39,7 +39,17 @@ for (const target of ["_self", "_top"]) {
 document.body.appendChild(document.createElement("iframe")).src = link.href
 setTimeout(() => { location.href = link.href }, 500)
 setTimeout(() => { location.href = "/sent-on" }, 1000)
-setTimeout(() => fetch("/ran", { method: "POST" }), 1500)</script>`
+setTimeout(() => fetch("/ran", { method: "POST" }), 1500)
+const told = setInterval(() => {
+  const value = document.documentElement.getAttribute("data-taskto-computer")
+  if (value === null) return
+  clearInterval(told)
+  const framed = [...document.querySelectorAll("iframe")].some((frame) => frame.contentDocument?.documentElement.hasAttribute("data-taskto-computer"))
+  const again = sessionStorage.getItem("again") !== null
+  sessionStorage.setItem("again", "1")
+  if (again) fetch("/computer?" + new URLSearchParams({ value, framed }), { method: "POST" })
+  else location.reload()
+}, 100)</script>`
 
 const pressPage = `<!doctype html><title>check</title><style>*{position:fixed;inset:0;margin:0;border:0;width:100vw;height:100vh}</style><body><script>
 const asked = "%s"
@@ -202,15 +212,38 @@ func runDuring(during string) error {
 	return nil
 }
 
+func checkComputer(p *program, computer <-chan string) error {
+	if _, err := io.WriteString(p.stdin, "computer 12\n"); err != nil {
+		return err
+	}
+	select {
+	case got := <-computer:
+		if got != "value=12&framed=false" {
+			return fmt.Errorf("the page was told %q about its computer", got)
+		}
+		fmt.Println("the page was told its computer, also after a reload, and its frames were not")
+		return nil
+	case err := <-p.ended:
+		return fmt.Errorf("the window ended by itself: %v", err)
+	case <-time.After(30 * time.Second):
+		return fmt.Errorf("the page was not told its computer in 30 seconds")
+	}
+}
+
 func checkWindow(app string, refused bool, press, during string, stays time.Duration) error {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
+	computer := make(chan string, 100)
 	asked, ran, pressed := make(chan struct{}, 100), make(chan struct{}, 100), make(chan struct{}, 100)
 	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == "/ran" {
 			ran <- struct{}{}
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/computer" {
+			computer <- r.URL.RawQuery
 			return
 		}
 		if r.Method == http.MethodPost && r.URL.Path == "/pressed" {
@@ -254,6 +287,11 @@ func checkWindow(app string, refused bool, press, during string, stays time.Dura
 		return fmt.Errorf("the window ended by itself: %v", err)
 	case <-time.After(45 * time.Second):
 		return fmt.Errorf("the window's page did not run in 45 seconds")
+	}
+	if press == "" {
+		if err := checkComputer(p, computer); err != nil {
+			return err
+		}
 	}
 	if err := runDuring(during); err != nil {
 		return err

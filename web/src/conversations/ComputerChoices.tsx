@@ -13,7 +13,7 @@ import { useComputers } from '../browser/computers'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { inDesktopApp } from '../settings/desktopApp'
-import { hereComputer } from '../settings/hereComputer'
+import { useComputersHere } from '../settings/hereComputer'
 import { MenuGroup, MenuItem } from '../ui/Menu'
 import { ComputerStep, computerAgentsPath, type PickedAccount, type Step } from './ComputerStep'
 
@@ -87,6 +87,7 @@ function ComputerItems({
   const t = useT()
   const inApp = inDesktopApp()
   const list = useLoad(() => api<ComputerAgents>(computerAgentsPath(workspace)), [workspace])
+  const { here, computers, nameOf } = useComputersHere(list.data?.computers ?? [])
   const reload = list.reload
   const held = list.data?.computers.some((c) => c.state !== 'ready') === true
   useEffect(() => {
@@ -115,9 +116,6 @@ function ComputerItems({
       </MenuGroup>
     )
   }
-  const here = hereComputer()
-  const computers = [...list.data.computers].sort((a, b) => Number(b.id === here) - Number(a.id === here))
-  const known = computers.some((c) => c.id === here)
   return (
     <>
       {computers.map((c) => (
@@ -125,13 +123,14 @@ function ComputerItems({
           key={c.id}
           computer={c}
           here={c.id === here}
+          label={nameOf(c)}
           selected={selected}
           detail={detail}
           onStep={onStep}
           onPick={onPick}
         />
       ))}
-      {inApp && !known && (
+      {inApp && here === null && (
         <MenuGroup label={t('conversations.computers.menu')}>
           <MenuItem
             icon="plus"
@@ -151,6 +150,7 @@ function ComputerItems({
 function ComputerGroup({
   computer: c,
   here,
+  label,
   selected,
   detail,
   onStep,
@@ -158,13 +158,13 @@ function ComputerGroup({
 }: {
   computer: AgentComputer
   here: boolean
+  label: string
   selected?: string
   detail?: (selection: string) => ReactNode
   onStep: (s: Step) => void
   onPick: (a: PickedAccount) => void
 }) {
   const t = useT()
-  const label = here ? t('conversations.computers.here', { name: c.name }) : c.name
   if (c.state !== 'ready') {
     const state = c.state
     return (

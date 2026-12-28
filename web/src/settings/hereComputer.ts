@@ -1,4 +1,6 @@
+import { useSyncExternalStore } from 'react'
 import type { ComputerNode } from '../api'
+import { useT } from '../i18n'
 import { draftKey, readJson, writeState } from '../uiState'
 import { inDesktopApp } from './desktopApp'
 
@@ -32,8 +34,36 @@ export function settleHere(nodes: Pick<ComputerNode, 'id' | 'os'>[]): void {
   writeState(at, sure ? JSON.stringify({ id: only.id } satisfies Here) : null)
 }
 
-export function hereComputer(): number | null {
+const TOLD = 'data-taskto-computer'
+
+const told = (): string | null => (inDesktopApp() ? document.documentElement.getAttribute(TOLD) : null)
+
+function watchTold(changed: () => void): () => void {
+  const watch = new MutationObserver(changed)
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: [TOLD] })
+  return () => watch.disconnect()
+}
+
+function remembered(): number | null {
   const at = key()
   const saved = at && readJson<Here>(at)
   return saved && 'id' in saved && typeof saved.id === 'number' ? saved.id : null
+}
+
+export function hereComputer(mine: { id: number }[]): number | null {
+  const app = told()
+  const id = app === null ? remembered() : /^[1-9]\d*$/.test(app) ? Number(app) : null
+  return mine.some((c) => c.id === id) ? id : null
+}
+
+export function useComputersHere<T extends { id: number; name: string }>(mine: T[]) {
+  const t = useT()
+  useSyncExternalStore(watchTold, told)
+  const here = hereComputer(mine)
+  return {
+    here,
+    computers: here === null ? mine : [...mine].sort((a, b) => Number(b.id === here) - Number(a.id === here)),
+    nameOf: (c: { id: number; name: string }) =>
+      c.id === here ? t('conversations.computers.here', { name: c.name }) : c.name,
+  }
 }

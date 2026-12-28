@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -77,45 +78,50 @@ func (e tunnelEndpoint) dial(ctx context.Context, record gateRecord) (net.Conn, 
 	if target.Scheme == "http" {
 		client, dialer = e.loopback, e.loopDialer
 	}
-	ticket, err := registerTunnel(ctx, client, record)
+	ticket, node, err := registerTunnel(ctx, client, record)
 	if err != nil {
 		return nil, err
 	}
-	return e.upgrade(ctx, dialer, target, record.credential, ticket)
+	tunnel, err := e.upgrade(ctx, dialer, target, record.credential, ticket)
+	if err != nil {
+		return nil, err
+	}
+	tunnel.node = node
+	return tunnel, nil
 }
 
-func registerTunnel(ctx context.Context, client *http.Client, record gateRecord) (string, error) {
+func registerTunnel(ctx context.Context, client *http.Client, record gateRecord) (string, int64, error) {
 	body, err := json.Marshal(map[string]any{"protocol": pairProtocol, "version": GateVersion})
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(record.server, "/")+"/node/connect", bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+record.credential)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", errors.New("the server could not be reached")
+		return "", 0, errors.New("the server could not be reached")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusUpgradeRequired {
-		return "", errTunnelProtocol
+		return "", 0, errTunnelProtocol
 	}
 	if resp.StatusCode == http.StatusForbidden {
-		return "", typedRefusal(resp)
+		return "", 0, typedRefusal(resp)
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		return "", errTunnelUnknown
+		return "", 0, errTunnelUnknown
 	}
 	if resp.StatusCode != http.StatusCreated {
-		return "", errTunnelRefused
+		return "", 0, errTunnelRefused
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, tunnelReplyLimit+1))
 	if err != nil || len(data) > tunnelReplyLimit {
-		return "", errTunnelReply
+		return "", 0, errTunnelReply
 	}
 	var reply struct {
 		Ticket string `json:"ticket"`
@@ -123,12 +129,31 @@ func registerTunnel(ctx context.Context, client *http.Client, record gateRecord)
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	if d.Decode(&reply) != nil || len(reply.Ticket) != tunnelTicketLength {
-		return "", errTunnelReply
+		return "", 0, errTunnelReply
 	}
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
-		return "", errTunnelReply
+		return "", 0, errTunnelReply
 	}
-	return reply.Ticket, nil
+	return reply.Ticket, namedNode(resp.Header), nil
+}
+
+func namedNode(header http.Header) int64 {
+	given := header.Values(nodeHeader)
+	if len(given) != 1 {
+		return 0
+	}
+	node, err := strconv.ParseInt(given[0], 10, 64)
+	if err != nil || node <= 0 || strconv.FormatInt(node, 10) != given[0] {
+		return 0
+	}
+	return node
+}
+
+func nodeOf(tunnel net.Conn) int64 {
+	if conn, ok := tunnel.(*tunnelConn); ok {
+		return conn.node
+	}
+	return 0
 }
 
 func typedRefusal(resp *http.Response) error {
@@ -204,7 +229,7 @@ func refusalCode(data []byte) (string, bool) {
 	return code, true
 }
 
-func (e tunnelEndpoint) upgrade(ctx context.Context, dialer *egress.Dialer, target *url.URL, credential, ticket string) (net.Conn, error) {
+func (e tunnelEndpoint) upgrade(ctx context.Context, dialer *egress.Dialer, target *url.URL, credential, ticket string) (*tunnelConn, error) {
 	address := target.Host
 	scheme := "ws"
 	if target.Port() == "" {
@@ -410,7 +435,7 @@ func (g gateTunnel) loop(ctx context.Context, link *gateLink) error {
 		}
 		clear(told)
 		waiting = false
-		g.status.note(record.server, TunnelConnected)
+		g.status.connected(record.server, nodeOf(tunnel))
 		if pinned == nil {
 			pin := pinOf(record)
 			if err := link.sendPin(pin); err != nil {

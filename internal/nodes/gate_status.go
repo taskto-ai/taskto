@@ -47,6 +47,7 @@ type GateStatus struct {
 	Server  string
 	Tunnel  TunnelCode
 	Written time.Time
+	Node    int64
 }
 
 type gateStatusKeeper struct {
@@ -58,6 +59,7 @@ type gateStatusKeeper struct {
 	mu     sync.Mutex
 	server string
 	code   TunnelCode
+	node   int64
 }
 
 func newGateStatusKeeper(write func(GateStatus) error, report func(string), now func() time.Time) *gateStatusKeeper {
@@ -73,12 +75,25 @@ func (k *gateStatusKeeper) note(server string, code TunnelCode) {
 	if k.code == code && k.server == server {
 		return
 	}
+	if k.server != server {
+		k.node = 0
+	}
 	k.server, k.code = server, code
 	k.publish()
 }
 
+func (k *gateStatusKeeper) connected(server string, node int64) {
+	if k == nil {
+		return
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.server, k.code, k.node = server, TunnelConnected, node
+	k.publish()
+}
+
 func (k *gateStatusKeeper) publish() {
-	if err := k.write(GateStatus{Server: k.server, Tunnel: k.code, Written: k.now()}); err != nil {
+	if err := k.write(GateStatus{Server: k.server, Tunnel: k.code, Written: k.now(), Node: k.node}); err != nil {
 		k.report("the status file could not be written")
 	}
 }

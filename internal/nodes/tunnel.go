@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,6 +42,8 @@ const (
 const nodeLive = `confirmed_at IS NOT NULL AND removed_at IS NULL AND identity=(SELECT u.cli_identity FROM users u WHERE u.id=nodes.user_id AND u.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id)) AND EXISTS (SELECT 1 FROM node_workspaces w WHERE w.node_id=nodes.id AND w.user_id=nodes.user_id)`
 
 var errBadHealth = errors.New("nodes: the node's reply is not a health answer")
+
+const nodeHeader = "X-Taskto-Node"
 
 type TunnelTicket struct {
 	Ticket string `json:"ticket"`
@@ -400,6 +403,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 		}
 		s.work.Add(1)
 		go s.serve(context.WithoutCancel(r.Context()), entry)
+		w.Header().Set(nodeHeader, strconv.FormatInt(peer.node, 10))
 		nodeJSON(w, http.StatusCreated, TunnelTicket{Ticket: ticket})
 	})
 	mux.HandleFunc("GET /node/tunnel", func(w http.ResponseWriter, r *http.Request) {

@@ -119,6 +119,7 @@ func run(program, data string, open bool, args []string) error {
 	d.endings(d.askTo)
 	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, hide: d.hidePanel, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks), pairingOff: pairingIsOff, askFolder: d.chooseFolder}
 	d.panel.serverKept = d.signIn.keepOnly
+	d.taskto.here = d.panel.computerOn
 	hidden, server := d.prepareUpdates(data, at, outcome), d.panel.Overview().Server
 	first := atStart(hidden, d.trial, open, server, linkIn(args) != nil)
 	title := d.tray.words.say("this_computer")

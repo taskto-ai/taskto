@@ -832,8 +832,8 @@ Four uses of a local channel in the node, each with a different need:
 
 **Windows gate state and tunnel.** The gate checks that its current SID is the expected local
 `taskto-node` account in session zero before opening state. It creates a lock during redemption
-and reads, publishes a new credential without replacement, and writes only the tunnel state
-code and time to its private status file. Pairing replies carry a sequence, status and optional
+and reads, publishes a new credential without replacement, and writes only the server's address, the
+tunnel state code, the time and the computer's number on that server to its private status file. Pairing replies carry a sequence, status and optional
 confirmation phrase. The ordinary node verifies its token, the pipe server and the exact build
 version before the existing link protocol begins. The gate uses the same outbound tunnel,
 approval relay, account pin and revocation logic as Linux. Native tests exercise the file and

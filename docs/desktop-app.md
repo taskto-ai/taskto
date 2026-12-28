@@ -152,8 +152,8 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 
 - The process has **no toolkit, no bridge, no bundled page and no message handler**: it is the
   system's webview in a plain window (WebKitGTK, WKWebView, WebView2). There is nothing local to
-  reach, whatever the page does. It takes three orders from the app: *show*, *end*, and *open* with a path of its own server
-  ([below](#signing-in)).
+  reach, whatever the page does. It takes four orders from the app: *show*, *end*, *open* with a path of its own server
+  ([below](#signing-in)), and *computer* with [which paired computer this is](#which-computer-the-page-is-on).
   On Linux the window also runs a script of its own in the page when files are dragged over it
   ([below](#files-and-folders-from-this-computer)); the page gets no way to call back. On every system it asks the page one
   yes-or-no question, on Linux and macOS in a script world apart from the page's own, when a [pairing link](#a-pressed-pairing-link) is pressed.
@@ -533,6 +533,32 @@ with an error, and a page can't ask first. It shows the code and the commands, a
 in the app, in This computer under **Pair with a code**. In the taskto window, **Pair another computer** gives the same code and commands.
 
 An account with no password can't pair, so the page says that and asks for none.
+
+### Which computer the page is on
+
+*Built.* The page lists the computer it runs on first and calls it *This computer*: in Settings → Computers, where a coding login
+runs, in a chat's account and model menus, and where a terminal in a shared folder is opened. The value takes one way, and nothing comes back:
+
+1. The server names the computer to its own node, in the header `X-Taskto-Node` of the answer to `POST /node/connect`. The node keeps
+   the number beside the server's address in `status.json`.
+2. The app reads that file every 5 seconds and writes `computer <id>` to the window's pipe when it changed. It writes `computer none` when this
+   computer isn't paired or is paired with another server than the window's, and `computer` with nothing after it when it can't tell.
+3. The window takes a number or `none` only, and sets the attribute `data-taskto-computer` on the top page's root element, at once and after each load. The
+   script asks for the page's own `location.origin` first, so no other origin gets it, and it never runs in a frame. No message handler or
+   function is added for the page to call.
+4. The page reads it only in the app, and takes it only when it is one of the computers the server lists for the person who is signed in. So a
+   value for another account changes nothing.
+
+**It is a hint for words and order.** No request carries it as a proof and the server never asks for it. A page that sets the attribute itself changes a label.
+
+| Older | What happens |
+|---|---|
+| server, or node | no number is known, so the app says nothing |
+| app | the page sees no attribute |
+| page | it doesn't read the attribute |
+
+In each case the page goes by what it [remembered](paired-computers.md#choosing-a-computers-agent-in-a-chat) when the person connected the computer from it, as before.
+Beside a protected install the app can't read the gate's files, so that computer keeps its name only.
 
 ### From a chat
 
@@ -1033,6 +1059,10 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | Only a press on a link in the server's own top page is passed on | `.github/scripts/windowcheck` with `-press`, which presses for real a link, a link in a frame, one in a frame for the top page, one that redirects and one a script follows: on Linux and macOS in CI, on Linux also with the focus moved to a pairing link. On Windows CI presses the link in the installed app, and that page tries the rest with no press |
 | A pairing link reaches the app only if it is exact, short and for the window's own server | `TestOnlyAPairingLinkToTheWindowsOwnServerReachesTheApp`, `TestTheLongestServerNameStillFitsTheWord`, `TestTheWindowAsksOnlyForItsOwnServersPageAndLink`, `TestTheScriptHoldsTheAddressAsTextOnly` |
 | The window's mark is one the page knows | `TestTheWindowsMarkIsOneThePageKnows` |
+| The app names this computer only to the window of the server it is paired with | `TestTheAppNamesItsComputerOnlyForTheServerItIsPairedWith`, `TestTheWindowIsToldItsComputerOnceAndAgainWhenItChanges` |
+| The window puts only a computer's number, or none, on its own server's top page | `TestOnlyAComputersNumberReachesThePageAndOnlyItsOwnServers`; `.github/scripts/windowcheck` in the real window, also after a reload and not in a frame, on each system in CI |
+| The page takes it only in the app, and only for one of the person's own computers | `web/src/settings/hereComputer.test.tsx`, "nothing changes for…", "what the app says wins…" |
+| A server and a node of other versions still connect | `TestAServerThatNamesTheComputerOrNotIsConnectedToAlike`, `TestOnlyOnePlainNumberNamesTheComputer` |
 | The app looks up an account by itself only on the saved server | `TestALinkToTheSavedServerShowsItsAccountByItself`, `TestALinkToAnotherServerSendsNothingUntilThePersonAgrees`, `TestAPairedComputerAsksNobodyAboutALink` |
 | Dismissing a link sends no pairing request | `TestDismissingALinkNeverPairs`, `TestALinkDismissedWhileTheServerIsAskedSendsNoCode` |
 | Only a link whose account was asked about can be accepted, and the rest is said plainly | `TestOnlyAKnownAnswerAboutALinkCanBeAccepted`, `TestAFailedQuestionAboutALinkCanBeAskedAgain`, `web/src/desktopPanel/Whose.test.tsx` |

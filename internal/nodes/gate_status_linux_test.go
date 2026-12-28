@@ -90,6 +90,21 @@ func TestTheStatusFileHoldsTheServerTheTunnelCodeAndTheTimeAndNothingElse(t *tes
 	}
 }
 
+func TestTheStatusFileMayNameTheComputer(t *testing.T) {
+	dir := statusDir(t)
+	named := validStatus(statusNow)
+	named.Node = 12
+	putStatus(t, dir, named)
+	if status, state := readGateStatusNow(dir, statusNow); state != StatusCurrent || status.Node != 12 {
+		t.Fatalf("%+v %v", status, state)
+	}
+	for _, node := range []string{"0", "-1", "1.5", `"12"`, "null", "[]"} {
+		if _, err := parseGateStatus([]byte(strings.TrimSuffix(validStatusText, "}") + `,"node":` + node + "}")); err == nil {
+			t.Errorf("a computer of %s was taken", node)
+		}
+	}
+}
+
 func TestTheStatusFileIsWrittenThroughANewFileThatIsSyncedAndReplacesTheOldOne(t *testing.T) {
 	dir := statusDir(t)
 	var files, dirs int

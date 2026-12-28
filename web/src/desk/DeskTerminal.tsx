@@ -14,6 +14,7 @@ import type { LocalTerminalList, TerminalList } from '../api.gen'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { onSessionChange, sameLogin } from '../session'
+import { useComputersHere } from '../settings/hereComputer'
 import { IconButton } from '../ui/IconButton'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { ComputerTerminalDialog } from './ComputerTerminalDialog'
@@ -183,8 +184,10 @@ export function useDeskTerminal() {
     hiding.current = false
     launcher.current?.querySelector('button')?.focus()
   }, [target])
+  const { here } = useComputersHere(service?.computers.map((c) => c.node) ?? [])
   if (!service) return {}
-  const { computers, local } = service
+  const { local } = service
+  const computers = [...service.computers].sort((a, b) => Number(b.node.id === here) - Number(a.node.id === here))
   const first = computers.find((c) => blockedBy(c.state) === null) ?? computers[0]
   const hide = () => {
     hiding.current = true

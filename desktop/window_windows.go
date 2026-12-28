@@ -22,6 +22,7 @@ const (
 	wmFinish    = 0x8002
 	wmOffer     = 0x8003
 	wmOpen      = 0x8004
+	wmRun       = 0x8005
 	swRestore   = 9
 	swShow      = 5
 	swHide      = 0
@@ -82,11 +83,13 @@ type message struct {
 var hosted struct {
 	window atomic.Uintptr
 	page   *edge.Chromium
+	view   *comView
 	kept   []*comHandler
 	frame  frameControl
 
 	offered atomic.Bool
 	next    atomic.Pointer[string]
+	script  atomic.Pointer[string]
 }
 
 const (
@@ -203,6 +206,11 @@ func openInWindow(address string) {
 	post(wmOpen)
 }
 
+func runInWindow(script string) {
+	hosted.script.Store(&script)
+	post(wmRun)
+}
+
 func offerSignIn() {
 	hosted.offered.Store(true)
 	post(wmOffer)
@@ -247,6 +255,11 @@ func windowProc(window, id, wParam, lParam uintptr) uintptr {
 	case wmOpen:
 		if address := hosted.next.Swap(nil); address != nil && hosted.page != nil {
 			hosted.page.Navigate(*address)
+		}
+		return 0
+	case wmRun:
+		if script := hosted.script.Swap(nil); script != nil && hosted.view != nil {
+			hosted.view.run(*script, nil)
 		}
 		return 0
 	case wmRaise:
@@ -349,6 +362,7 @@ func hostWindow(policy windowPolicy, dir string, control frameControl) (failure 
 	page := edge.NewChromium()
 	page.SetErrorCallback(webviewFailed(hide, tellPerson, os.Exit))
 	page.DataPath = dir
+	page.NavigationCompletedCallback = func(*edge.ICoreWebView2, *edge.ICoreWebView2NavigationCompletedEventArgs) { control.loaded() }
 	for _, kind := range []edge.CoreWebView2PermissionKind{edge.CoreWebView2PermissionKindUnknownPermission, edge.CoreWebView2PermissionKindCamera, edge.CoreWebView2PermissionKindGeolocation, edge.CoreWebView2PermissionKindOtherSensors} {
 		page.SetPermission(kind, edge.CoreWebView2PermissionStateDeny)
 	}
@@ -392,6 +406,7 @@ func confine(page *edge.Chromium, policy windowPolicy) error {
 		return err
 	}
 	view := (*comView)(unsafe.Pointer(core))
+	hosted.view = view
 	return errors.Join(
 		view.on(viewNavigationStarting, view.orPair(policy, keepInside(policy))),
 		view.on(viewFrameNavigationStarting, keepInside(policy)),

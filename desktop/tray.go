@@ -126,6 +126,7 @@ func (d *desktop) followTray(ctx context.Context) {
 				d.tray.update.show(label)
 			}
 		})
+		d.taskto.sayComputer()
 		if lost.see(d.inReach(shown), time.Now()) {
 			d.local.Show()
 		}

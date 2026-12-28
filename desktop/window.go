@@ -25,10 +25,12 @@ type tasktoWindow struct {
 	words   windowWords
 	pair    func(pairLink)
 	gone    func(failed bool)
+	here    func(server string) string
 
 	mu     sync.Mutex
 	server string
 	child  *child
+	told   string
 	shut   bool
 }
 
@@ -51,7 +53,8 @@ func (w *tasktoWindow) open(server string) error {
 	if err != nil {
 		return err
 	}
-	w.child, w.server = started, server
+	w.child, w.server, w.told = started, server, ""
+	w.tellComputer()
 	go w.follow(started)
 	return nil
 }
@@ -142,19 +145,22 @@ func runWindow(address, data string, orders io.Reader) error {
 		return err
 	}
 	policy := windowPolicy{server}
-	go followOrders(orders, raiseWindow, policy.opens(openInWindow), func() {
+	computer := &pageComputer{policy: policy, run: runInWindow}
+	go followOrders(orders, raiseWindow, policy.opens(openInWindow), computer.set, func() {
 		time.AfterFunc(windowStopWait, func() { os.Exit(0) })
 		closeWindow()
 	})
 	go offerWhenAnswered(context.Background(), signInCheckEvery, func(ctx context.Context) (bool, bool) { return offersBrowserSignIn(ctx, server) }, offerSignIn)
-	return hostWindow(policy, dir, frameControl{systemWords().say("this_computer"), sayTo(app, wordThisComputer), systemWords().say("sign_in"), sayTo(app, wordSignIn), sayPair(app)})
+	return hostWindow(policy, dir, frameControl{systemWords().say("this_computer"), sayTo(app, wordThisComputer), systemWords().say("sign_in"), sayTo(app, wordSignIn), sayPair(app), computer.show})
 }
 
-func followOrders(orders io.Reader, show func(), open func(path string), end func()) {
+func followOrders(orders io.Reader, show func(), open, computer func(string), end func()) {
 	lines := bufio.NewScanner(orders)
 	for lines.Scan() {
 		if path, found := strings.CutPrefix(lines.Text(), windowOpen); found {
 			open(path)
+		} else if value, found := strings.CutPrefix(lines.Text(), windowComputer); found {
+			computer(value)
 		} else if lines.Text() == windowShow {
 			show()
 		}
