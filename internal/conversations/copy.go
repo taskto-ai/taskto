@@ -11,6 +11,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/chatprefs"
 )
 
 const (
@@ -123,7 +124,11 @@ func (s *Service) textHistory(ctx context.Context, rt Runtime, c Conversation, e
 	}
 }
 
-func (s *Service) recordCopy(ctx context.Context, source Conversation, agentID int64) (int64, error) {
+func (s *Service) recordCopy(ctx context.Context, source Conversation, agentID int64, notes []string) (int64, error) {
+	noted, err := encodeNotes(notes)
+	if err != nil {
+		return 0, err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -133,8 +138,8 @@ func (s *Service) recordCopy(ctx context.Context, source Conversation, agentID i
 		return 0, err
 	}
 	var id int64
-	if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, has_messages)
-		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, '', 1) RETURNING id`, source.WorkspaceID, source.viewer, agentID).Scan(&id); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, has_messages, start_notes)
+		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, '', 1, ?) RETURNING id`, source.WorkspaceID, source.viewer, agentID, noted).Scan(&id); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit()
@@ -157,7 +162,12 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, workspace := caller(r)
-	model, err := s.defaultModel(r.Context(), workspace, user)
+	prefs, _, err := chatprefs.Load(r.Context(), s.db, workspace, user)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	model, notes, err := s.preferredModel(r.Context(), workspace, user, prefs.Model)
 	if err != nil {
 		writeModelRefusal(w, r, err)
 		return
@@ -196,7 +206,7 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := context.WithoutCancel(r.Context())
-	id, err := s.recordCopy(ctx, c, agentID)
+	id, err := s.recordCopy(ctx, c, agentID, notes)
 	if err != nil {
 		s.purgeUnowned(ctx, rt, agentID)
 		if errors.Is(err, errNotFound) {

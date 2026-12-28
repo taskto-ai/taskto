@@ -358,6 +358,7 @@ export type Conversation = {
   role: 'owner' | 'viewer' | 'participant'
   owner: { id: number; name: string }
   held_parts_pending?: boolean
+  start_notes?: string[]
 }
 
 export type ConversationDetail = Conversation & { excerpt?: string }

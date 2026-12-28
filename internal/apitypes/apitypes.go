@@ -181,6 +181,7 @@ func Roots() []Root {
 		root[conversations.TrashList]("ConversationTrash"),
 		root[conversations.TrashItem]("ConversationTrashItem"),
 		root[conversations.Conversation]("Conversation"),
+		root[conversations.ChatPreferences]("ChatPreferences"),
 		root[conversations.ConversationDetail]("ConversationDetail"),
 		root[conversations.Family]("ConversationFamily"),
 		root[conversations.ConversationFileReads]("ConversationFileReads"),

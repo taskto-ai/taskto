@@ -70,6 +70,7 @@ const (
 	ConversationHeldPartsShown = "conversation_held_parts_shown"
 
 	ConversationPermissionsChanged = "conversation_permissions_changed"
+	ChatDefaultPermissionChanged   = "chat_default_permission_changed"
 
 	DocumentVersionsRemoved = "document_versions_removed"
 	RecordFieldErased       = "record_field_erased"

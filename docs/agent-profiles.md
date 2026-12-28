@@ -2,6 +2,7 @@
 
 An agent profile saves instructions you want to reuse, such as how to prepare a quote.
 You choose the model separately. Start with **Standard assistant** for a chat without a profile.
+The API can also keep a profile as [your default for new chats](api.md#chat-preferences).
 
 ## Try a starter
 

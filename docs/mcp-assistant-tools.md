@@ -316,7 +316,7 @@ web app, as [AGENTS.md](../AGENTS.md) says. `list_waiting_prompts` says one is w
 
 | Not built | Why |
 |---|---|
-| A tool that turns on `allow_all` | It removes every later prompt. AGENTS.md leaves it to the owner, per conversation. |
+| A tool that turns on `allow_all` | It removes every later prompt. AGENTS.md leaves it to the owner, per conversation or as their own default for new chats, set in the browser. |
 | Answering a class the policy makes mandatory, or a computer's prompt | An admin or the owner asked for a person there. |
 | Changing the switching queue, a mode, a label or a login | Lasting account settings, and the terms ask for the user's own choice. |
 | Reading usage limits | Kept from access tokens on purpose. |

@@ -2012,6 +2012,7 @@ app's button does both: it posts, then goes to the address.
 | `apps/<id>-<name>.json` | Each app of the private space, offline ones too: `{"app": {id, name, icon, archived_at, created_at, updated_at}, "records": […]}`. The records are the live ones (not deleted), as the agent's `list_app_rows` tool gives them (each field by name, with `id` and `revision`). An attachment field holds each photo's metadata, not its bytes; the app's definition isn't included (copy the app, or see [templates](templates.md)). |
 | `collections.json` | The record store's collections of the private space, when it has any: `{"collections": [{"name", "app_id" (an app's collection only), "declaration", "records": [{id, data, created_by, created_at, updated_at, version}]}]}` ([record-store.md](record-store.md#export-backup-and-deleted-accounts)). The manifest counts them as `collections` and `collection_records` (0 when there are none). |
 | `desks/<id>-main.json`, `desks/<id>-<name>.json` | Each [desk](#desks) the caller has in **this workspace** (the main desk once it has been saved, and every named desk, with the name cleaned for a file name): `{"id", "name", "layout", "version", "updated_at"}`, plus `contents` for named desks. Links retain readable targets without item titles. A layout holds only route paths and ids. Each linked page follows its own export rules. Nobody else's desk, and none of the caller's in another workspace. |
+| `chat-preferences.json` | The caller's saved [chat preferences](#chat-preferences) in this workspace, without `effective`. Omitted when nothing was saved. |
 | `agents.json` | The caller’s saved personal [agent profiles](#agent-profiles) in this workspace as `{"agents": [...]}`, including disabled profiles, instructions and ordered skill IDs. Omitted when empty. |
 | `skills/<name>.md` | Each of the caller's own [skills](skills.md) in this workspace, disabled ones too: Markdown with a front matter of `name`, `title`, `description` and `enabled` (the text values quoted), then the instructions byte for byte as stored (a blank line after the front matter, nothing added or removed at the end). Skills of a space or of the workspace are not the caller's and are not in it. |
 | `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, desks, apps, records, collections, collection_records, skills, agents}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
@@ -2332,6 +2333,54 @@ skill removes the live link. A chat stores the selected IDs and grants no access
 `id`, `name`, `title`, `icon`, `description`, `scope` and, for teams, `space_id` and `space_name`.
 Instructions and skill selections stay out of the picker. The [audit log](audit.md) records
 only shared profile changes.
+
+## Chat preferences
+
+A person's defaults for the chats they start, in one workspace. They need a browser session: an access
+token is refused with `403 token_refused`. Nobody reads or changes another person's, an admin included, and
+leaving the workspace removes them. They apply to a new chat only when
+[its request asks](#post-apiworkspacesworkspaceconversations).
+
+### `GET /api/workspaces/{workspace}/chat-preferences`
+
+```json
+{
+  "agent_id": 7,
+  "model": {"provider": "cli-claude", "model_id": "opus"},
+  "effort": "high",
+  "agent_activity": "collapsed",
+  "cli_permissions": "ask",
+  "effective": {
+    "agent_id": null,
+    "model": {"provider": "cli-claude", "model_id": "opus"},
+    "effort": "high",
+    "cli_permissions": "ask",
+    "notes": ["agent_unavailable"]
+  }
+}
+```
+
+The first five are what the person saved, `null` for nothing. `effective` is what a chat with
+`"defaults": "all"` would start with now, from the same rules: a saved choice that can't be used is replaced
+and `notes` says why, with the codes of `start_notes`. `effective.model` is `null` when no model can be
+used or the agent runtime chooses. When the models can't be read just now, `effective` has no model and no
+effort, and `notes` has `model_unreadable`, which is never in `start_notes`: what was saved still shows, and
+creating a chat fails instead. Reading records nothing.
+
+### `PUT /api/workspaces/{workspace}/chat-preferences`
+
+Changes the fields sent and leaves the others; `null` clears one. `200` with the same reply as `GET`.
+
+| Field | Value |
+| --- | --- |
+| `agent_id` | A profile the caller can use (`404 agent_profile_not_found` otherwise). |
+| `model` | `{"provider", "model_id"}` of a model the caller can run now: `400 model_unknown`, `403 agent_policy_model_denied` or `409 model_unavailable` otherwise. It never names one of several CLI logins, so `account` is refused. |
+| `effort` | `"low"`, `"medium"` or `"high"`. |
+| `agent_activity` | `"collapsed"` (the default), `"while_working"` or `"hidden"`: how a chat shows the agent's work. |
+| `cli_permissions` | `"ask"` (the default) or `"allow_all"`, within [these limits](agent-safety.md#a-personal-default). `403 agent_allow_all_denied` under a policy of `never`, `500` when the policy can't be read. A change is [audited](audit.md) as `chat_default_permission_changed`. |
+
+A refused request changes nothing, also when only one of its fields is refused. `400` for an unknown field,
+a value outside the lists or an empty body.
 
 ## Skills
 
@@ -10092,8 +10141,8 @@ What the policy refuses when an agent acts is answered with these codes, each tr
   The same refusal fails an app's `run_agent` entry ([Agent turns](#agent-turns)).
   The skills of a denied space are left out of the agent's index, `list_skills` and `read_skill` (a list, so no refusal is counted
   and `read_skill` answers `404` `skill_not_found`), while the Skills routes for people still list them.
-- `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
-  whose `allow_all` is `never`.
+- `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` or `PUT …/chat-preferences` with
+  `"cli_permissions": "allow_all"` in a workspace whose `allow_all` is `never`.
 - `agent_antigravity_denied` (no HTTP status): not an HTTP status but the `code` of a notice event of a CLI turn, since Antigravity can run
   only with `allow_all`; the turn fails with it under `never`.
 
@@ -11502,7 +11551,8 @@ without querying the agent runtime for live state.
 ### `POST /api/workspaces/{workspace}/conversations`
 
 Creates one with optional `title`, `model` and `agent_id`. Omit `agent_id` for the standard
-assistant. A missing, disabled or inaccessible profile returns `404 agent_profile_not_found`.
+assistant (or, with `"defaults": "all"`, for the caller's default agent). A missing, disabled or
+inaccessible profile returns `404 agent_profile_not_found`.
 The server saves a snapshot of the chosen profile in the same transaction as the conversation.
 Subsequent messages and conversation edits cannot change it. A private child inherits that
 snapshot. A guest's copy of a shared chat starts with the standard assistant.
@@ -11512,6 +11562,23 @@ the caller can run, as `GET …/models` lists it for them: an operator's provide
 first, then a workspace's or their own account; with none, on the agent runtime's default (the
 first model of the operator's providers or of a CLI worker), or with no model, until one is chosen. A `500` when the caller's models can't be read, with nothing created. `201` with the
 conversation; `400` for a bad title or model.
+
+The caller's [chat preferences](#chat-preferences) apply only when `defaults` asks for them:
+
+| Field | Value |
+| --- | --- |
+| `defaults` | Left out: no preference is read. `"all"`: agent, model, effort and permission, for a chat the person starts to talk to the agent. `"model"`: model and effort only, for a chat a screen starts for a task of its own. |
+| `standard_agent` | `true`: the standard assistant on purpose, so the default agent is not used. `400` together with `agent_id`. |
+| `effort` | `"low"`, `"medium"`, `"high"`, or `"default"` for the engine's own even when the person has a default. |
+| `cli_permissions` | Only `"ask"`, to ask in this chat whatever the default is. `"allow_all"` is `400`: change the conversation instead. |
+
+What the request names wins, then the preference, then what happens without one. The effort is saved in
+the transaction that creates the conversation, and only when the model supports it; otherwise it is left
+out. A bad choice in the request is an error, as is a catalog that can't be read or a policy that leaves no
+model. A preference that can't be used falls back instead, and the conversation carries `start_notes`, a
+list of `agent_unavailable`, `model_unavailable`, `model_denied`, `permission_denied` and
+`permission_unreadable`. It is kept with the conversation and only its owner receives it; it is left out
+when nothing fell back.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}`
 
@@ -11723,7 +11790,8 @@ See [what can be published](publishing.md#conversation-snapshots).
 
 A viewer or participant sends `{}` to create a private conversation in the same workspace.
 The response is `201` with the new conversation. The caller owns it and starts with their
-default model, permission prompts on and no other members. The original stays unchanged.
+[default model](#chat-preferences) (with `start_notes` when it can't be used), permission prompts on and
+no other members. The original stays unchanged.
 Leaving or losing access later does not remove an existing copy.
 
 The server reads the saved history, checks access again after each page and verifies the same

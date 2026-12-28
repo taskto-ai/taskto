@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agentpolicy"
-	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -43,6 +42,8 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	const base = "/api/workspaces/{workspace}/conversations"
 
 	mux.Handle("POST /api/workspaces/{workspace}/assistant-requests/{request}", member(s.assistantDecision(a)))
+	mux.Handle("GET /api/workspaces/{workspace}/chat-preferences", member(s.handleChatPreferences))
+	mux.Handle("PUT /api/workspaces/{workspace}/chat-preferences", member(s.saveChatPreferences(a)))
 	mux.Handle("GET "+base, member(s.handleList))
 	mux.Handle("GET "+base+"/trash", member(s.handleTrashList))
 	mux.Handle("POST "+base+"/{conversation}/trash", member(s.handleTrash))
@@ -330,70 +331,6 @@ func (s *Service) userModel(w http.ResponseWriter, r *http.Request, m modelRef) 
 		return agentrt.ModelRef{}, false
 	}
 	return chosen, true
-}
-
-func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		AgentID *int64    `json:"agent_id"`
-		Title   string    `json:"title"`
-		Model   *modelRef `json:"model"`
-	}
-	if !apierr.ReadJSON(w, r, &req, maxBody) {
-		return
-	}
-	title, ok := validTitle(w, req.Title)
-	if !ok {
-		return
-	}
-	user, workspace := caller(r)
-	var profile int64
-	if req.AgentID != nil {
-		profile = *req.AgentID
-		if err := agentprofiles.CheckSelection(r.Context(), s.db, workspace, user, profile); err != nil {
-			if errors.Is(err, agentprofiles.ErrNotFound) {
-				apierr.WriteError(w, agentprofiles.ErrNotFound)
-			} else {
-				serverError(w, r, err)
-			}
-			return
-		}
-	}
-	var model agentrt.ModelRef
-	if req.Model != nil {
-		if model, ok = s.userModel(w, r, *req.Model); !ok {
-			return
-		}
-	} else {
-		var err error
-		if model, err = s.defaultModel(r.Context(), workspace, user); err != nil {
-			writeModelRefusal(w, r, err)
-			return
-		}
-	}
-	rt, ok := s.runtime(w, r)
-	if !ok {
-		return
-	}
-	agentID, err := rt.CreateConversationOn(r.Context(), model)
-	if err != nil {
-		agentError(w, r, err)
-		return
-	}
-	ctx := context.WithoutCancel(r.Context())
-	c, err := s.insert(ctx, workspace, user, agentID, profile, title)
-	if errors.Is(err, agentprofiles.ErrNotFound) {
-		s.purgeUnowned(ctx, rt, agentID)
-		apierr.WriteError(w, agentprofiles.ErrNotFound)
-		return
-	}
-	if err != nil {
-		slog.ErrorContext(r.Context(), "conversations: recording a new conversation failed; the agent runtime's conversation is left unowned",
-			"agent_conversation", agentID, "workspace", workspace, "by", user, "err", err)
-		serverError(w, r, err)
-		return
-	}
-	slog.InfoContext(r.Context(), "conversation created", "conversation", c.ID, "workspace", workspace, "by", user)
-	writeJSON(w, http.StatusCreated, c)
 }
 
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
@@ -919,6 +856,14 @@ func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.
 func offersFirst(c providers.Choice) bool { return providers.OffersFirst(c) }
 
 func (s *Service) catalogDefaults(ctx context.Context, workspace, user int64) (offered, permitted *providers.DefaultModel, err error) {
+	offered, permitted, err = s.readCatalogDefaults(ctx, workspace, user)
+	if denied, ok := agentpolicy.AsDenied(err); ok {
+		agentpolicy.Refused(ctx, s.policy, workspace, user, denied.Reason)
+	}
+	return offered, permitted, err
+}
+
+func (s *Service) readCatalogDefaults(ctx context.Context, workspace, user int64) (offered, permitted *providers.DefaultModel, err error) {
 	if s.models == nil {
 		return nil, nil, nil
 	}
@@ -927,9 +872,6 @@ func (s *Service) catalogDefaults(ctx context.Context, workspace, user int64) (o
 		return nil, nil, err
 	}
 	allowed, err := s.permittedChoices(ctx, user, workspace, choices)
-	if denied, ok := agentpolicy.AsDenied(err); ok {
-		agentpolicy.Refused(ctx, s.policy, workspace, user, denied.Reason)
-	}
 	if err != nil {
 		return nil, nil, err
 	}
