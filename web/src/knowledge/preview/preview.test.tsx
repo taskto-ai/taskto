@@ -739,25 +739,164 @@ test('a small PNG is checked before display, and an unsupported image offers dow
 const MOVING_GIF =
   'R0lGODlhMAAgAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAMAAgAAACJoSPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+l0AACH5BAAKAAAALAAAAAAwACAAgAAA/wAAAAImhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6XQAAOw=='
 
+const FAILED = 'This file can’t be previewed; download it to open it.'
+
+function openMovingGif(startsReduced: boolean) {
+  const gif = Uint8Array.from(atob(MOVING_GIF), (c) => c.charCodeAt(0))
+  let reduced = startsReduced
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      return reduced && query.includes('reduced-motion')
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }))
+  const shown: Blob[] = []
+  const revoke = vi.fn()
+  const createObjectURL = (file: Blob) => `blob:${shown.push(file)}`
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: revoke }))
+  const fetched = vi.fn(async () => new Response(gif))
+  vi.stubGlobal('fetch', fetched)
+  const close = vi.fn()
+  const bitmap = { width: 48, height: 32, close } as unknown as ImageBitmap
+  const decode = vi.fn(async () => bitmap)
+  vi.stubGlobal('createImageBitmap', decode)
+  const drawImage = vi.fn()
+  const context = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue({ drawImage } as unknown as RenderingContext)
+  const encode = vi
+    .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+    .mockImplementation((done) => done(new Blob(['first frame'], { type: 'image/png' })))
+  const open = () =>
+    render(<StoredFilePreview name="moving.gif" size={gif.length} src="/moving" downloadUrl="/moving" />)
+  const setReduced = (next: boolean) =>
+    act(() => {
+      reduced = next
+      for (const listener of listeners) listener()
+    })
+  return { bitmap, close, context, decode, drawImage, encode, fetched, open, revoke, setReduced, shown }
+}
+
+const picture = () => screen.queryByAltText<HTMLImageElement>('Preview of moving.gif')
+const stillNote = () => screen.queryByText(/^Shown still/)
+
 test.each([
   ['plays', false],
   ['is shown still, and the page says so,', true],
 ])('an animated GIF %s when reduced motion is %s', async (_, reduce) => {
-  const gif = Uint8Array.from(atob(MOVING_GIF), (c) => c.charCodeAt(0))
-  const frame = new Blob(['first frame'], { type: 'image/png' })
-  const create = vi.fn().mockReturnValue('blob:shown')
-  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }))
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(gif)))
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduce && query.includes('reduced-motion') }))
-  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 48, height: 32, close: () => {} }))
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(frame))
-  render(<StoredFilePreview name="moving.gif" size={gif.length} src="/moving" downloadUrl="/moving" />)
+  const page = openMovingGif(reduce)
+  page.open()
   fireEvent.load(await screen.findByAltText('Preview of moving.gif'))
-  const shown = create.mock.calls[0][0] as Blob
-  expect(create).toHaveBeenCalledOnce()
-  expect(shown.type).toBe(reduce ? 'image/png' : 'image/gif')
-  expect(screen.queryByText(/^Shown still/) !== null).toBe(reduce)
+  expect(page.shown.map((file) => file.type)).toEqual([reduce ? 'image/png' : 'image/gif'])
+  expect(page.drawImage).toHaveBeenCalledTimes(reduce ? 1 : 0)
+  expect(page.close).toHaveBeenCalledTimes(reduce ? 1 : 0)
+  expect(stillNote() !== null).toBe(reduce)
+})
+
+test('reduced motion turned on takes a moving picture off at once and draws it still from the same bytes', async () => {
+  const page = openMovingGif(false)
+  page.open()
+  fireEvent.load(await screen.findByAltText('Preview of moving.gif'))
+  let decoded = (_: ImageBitmap) => {}
+  page.decode.mockReturnValue(
+    new Promise((resolve) => {
+      decoded = resolve
+    }),
+  )
+  page.setReduced(true)
+  expect(picture()).toBeNull()
+  expect(screen.getByRole('status', { name: 'Loading the preview' })).toBeTruthy()
+  expect(page.revoke.mock.calls).toEqual([['blob:1']])
+  decoded(page.bitmap)
+  const still = await screen.findByAltText<HTMLImageElement>('Preview of moving.gif')
+  fireEvent.load(still)
+  expect(still.getAttribute('src')).toBe('blob:2')
+  expect(page.shown[1].type).toBe('image/png')
+  expect(stillNote()).not.toBeNull()
+  expect(page.fetched).toHaveBeenCalledOnce()
+})
+
+test('reduced motion turned off plays the picture from the same bytes', async () => {
+  const page = openMovingGif(true)
+  page.open()
+  fireEvent.load(await screen.findByAltText('Preview of moving.gif'))
+  page.setReduced(false)
+  expect(picture()?.getAttribute('src')).toBe('blob:2')
+  expect(page.shown[1].type).toBe('image/gif')
+  expect(stillNote()).toBeNull()
+  expect(page.revoke.mock.calls).toEqual([['blob:1']])
+  expect(page.fetched).toHaveBeenCalledOnce()
+})
+
+test.each<[string, (page: ReturnType<typeof openMovingGif>) => void]>([
+  ['has no canvas to draw on', (page) => page.context.mockReturnValue(null)],
+  [
+    'can’t be drawn',
+    (page) =>
+      page.drawImage.mockImplementation(() => {
+        throw new Error('drawing')
+      }),
+  ],
+  ['can’t be encoded', (page) => page.encode.mockImplementation((done) => done(null))],
+])('a first frame that %s shows the notice and Download, and lets go of the bitmap', async (_, spoil) => {
+  const page = openMovingGif(true)
+  spoil(page)
+  page.open()
+  expect(await screen.findByText(FAILED)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Download' })).toBeTruthy()
+  expect(picture()).toBeNull()
+  expect(page.shown).toEqual([])
+  expect(page.close).toHaveBeenCalledOnce()
+})
+
+test('a first frame that can’t be decoded shows the notice', async () => {
+  const page = openMovingGif(true)
+  page.decode.mockRejectedValue(new Error('decoding'))
+  page.open()
+  expect(await screen.findByText(FAILED)).toBeTruthy()
+})
+
+test('a preview closed while its first frame is decoded lets go of the bitmap and makes no address', async () => {
+  const page = openMovingGif(true)
+  let decoded = (_: ImageBitmap) => {}
+  page.decode.mockReturnValue(
+    new Promise((resolve) => {
+      decoded = resolve
+    }),
+  )
+  const { unmount } = page.open()
+  await waitFor(() => expect(page.decode).toHaveBeenCalledOnce())
+  unmount()
+  await act(async () => decoded(page.bitmap))
+  expect(page.close).toHaveBeenCalledOnce()
+  expect(page.shown).toEqual([])
+})
+
+test.each([false, true])('a closed preview lets go of its address (reduced motion: %s)', async (reduce) => {
+  const page = openMovingGif(reduce)
+  const { unmount } = page.open()
+  await screen.findByAltText('Preview of moving.gif')
+  expect(page.revoke).not.toHaveBeenCalled()
+  unmount()
+  expect(page.revoke.mock.calls).toEqual([['blob:1']])
+})
+
+test('a preview closed while its file is fetched stops the fetch and shows nothing', async () => {
+  const page = openMovingGif(false)
+  let answer = (_: Response) => {}
+  page.fetched.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve
+    }),
+  )
+  const { unmount } = page.open()
+  const [, request] = page.fetched.mock.calls[0] as unknown as [string, RequestInit]
+  unmount()
+  expect(request.signal?.aborted).toBe(true)
+  await act(async () => answer(new Response(Uint8Array.from(atob(MOVING_GIF), (c) => c.charCodeAt(0)))))
+  expect(page.shown).toEqual([])
 })
 
 test('native media is pinned to its login and is removed on a session change', () => {
@@ -820,7 +959,6 @@ test('HTML over the text limit stays downloadable without a request or frame', (
 })
 
 const DRAWING = '/api/workspaces/1/spaces/3/docs/penguin.svg?at=abc123'
-const FAILED = 'This file can’t be previewed; download it to open it.'
 const svgBytes = (text: string) => new TextEncoder().encode(text)
 
 test('an SVG of an old version is asked for by its commit, for this account, and drawn as an image', async () => {

@@ -19,9 +19,14 @@ export function readPicture(bytes: ArrayBuffer): Picture | null {
 export async function firstFrame(picture: Blob): Promise<Blob | null> {
   const frame = await createImageBitmap(picture)
   const canvas = document.createElement('canvas')
-  canvas.width = frame.width
-  canvas.height = frame.height
-  canvas.getContext('2d')?.drawImage(frame, 0, 0)
-  frame.close()
+  try {
+    canvas.width = frame.width
+    canvas.height = frame.height
+    const context = canvas.getContext('2d')
+    if (!context) return null
+    context.drawImage(frame, 0, 0)
+  } finally {
+    frame.close()
+  }
   return new Promise((resolve) => canvas.toBlob(resolve))
 }

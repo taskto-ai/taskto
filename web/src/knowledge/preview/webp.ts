@@ -4,6 +4,10 @@ import { drawableSize } from './raster'
 const ANIMATED = 0x02
 const FRAME_HEADER = 16
 const MAX_CHUNKS = 1 << 16
+const SIGNS = new Map(Object.entries({ VP8X: 'X', ICCP: 'I', ANIM: 'N', ANMF: 'F', ALPH: 'A', 'VP8 ': 'V', VP8L: 'L' }))
+const STILL = /^I?(?:A?V|L)$/
+const ANIMATION = /^I?NF+$/
+const FRAME = /^(?:A?V|L)$/
 
 interface Chunk {
   kind: string
@@ -25,21 +29,17 @@ export function webpFrames(bytes: ArrayBuffer): number | null {
   if (first.body.length !== 10) return null
   const canvas: Size = [uint24(first.body, 4) + 1, uint24(first.body, 7) + 1]
   if (!drawableSize(...canvas)) return null
-  if (!(first.body[0] & ANIMATED)) return holdsOnePicture(rest, canvas) ? 1 : null
+  if (!(first.body[0] & ANIMATED)) return holdsPicture(rest, STILL, canvas) ? 1 : null
   const frames = countFrames(rest, canvas)
   return frames && drawableFrames(...canvas, frames) ? frames : null
 }
 
 function countFrames(chunks: Chunk[], canvas: Size): number | null {
-  let started = false
+  if (!ANIMATION.test(layout(chunks))) return null
   let frames = 0
   for (const { kind, body } of chunks) {
-    if (kind === 'ANIM') {
-      if (started || body.length !== 6) return null
-      started = true
-    } else if (kind === 'ANMF') {
-      if (!started || ++frames > MAX_FRAMES || !validFrame(body, canvas)) return null
-    } else if (kind === 'VP8 ' || kind === 'VP8L' || kind === 'ALPH') return null
+    if (kind === 'ANIM' && body.length !== 6) return null
+    if (kind === 'ANMF' && (++frames > MAX_FRAMES || !validFrame(body, canvas))) return null
   }
   return frames
 }
@@ -49,21 +49,18 @@ function validFrame(body: Uint8Array, [width, height]: Size): boolean {
   const size: Size = [uint24(body, 6) + 1, uint24(body, 9) + 1]
   if (2 * uint24(body, 0) + size[0] > width || 2 * uint24(body, 3) + size[1] > height) return false
   const chunks = readChunks(body.subarray(FRAME_HEADER))
-  return chunks !== null && holdsOnePicture(chunks, size)
+  return chunks !== null && holdsPicture(chunks, FRAME, size)
 }
 
-function holdsOnePicture(chunks: Chunk[], [width, height]: Size): boolean {
-  let pictures = 0
-  let alphas = 0
-  for (const chunk of chunks) {
-    if (chunk.kind === 'ANIM' || chunk.kind === 'ANMF') return false
-    if (chunk.kind === 'ALPH') alphas++
-    if (chunk.kind !== 'VP8 ' && chunk.kind !== 'VP8L') continue
-    const size = bitstreamSize(chunk)
-    if (size?.[0] !== width || size[1] !== height) return false
-    pictures++
-  }
-  return pictures === 1 && alphas <= 1
+function holdsPicture(chunks: Chunk[], order: RegExp, [width, height]: Size): boolean {
+  if (!order.test(layout(chunks))) return false
+  const picture = chunks.find(({ kind }) => kind === 'VP8 ' || kind === 'VP8L')
+  const size = picture && bitstreamSize(picture)
+  return size?.[0] === width && size[1] === height
+}
+
+function layout(chunks: Chunk[]): string {
+  return chunks.map(({ kind }) => SIGNS.get(kind) ?? '').join('')
 }
 
 function bitstreamSize({ kind, body }: Chunk): Size | null {

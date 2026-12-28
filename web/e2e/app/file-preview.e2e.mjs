@@ -431,3 +431,32 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     { contextOptions: { reducedMotion } },
   )
 }
+
+scenario('a moving picture stops and starts with the reduced motion setting, from one download', async (s) => {
+  const { page } = s
+  await seed(s, { 'moving.gif': Buffer.from(RED_THEN_BLUE['moving.gif'], 'base64') })
+  await page.goto('/w/1/knowledge')
+  const downloads = []
+  page.on('request', (request) => {
+    if (/moving\.gif\?.*raw=true/.test(request.url())) downloads.push(request.url())
+  })
+  await openFile(page, /^moving\.gif/)
+  const image = page.getByRole('img', { name: 'Preview of moving.gif' })
+  const looks = async (enough) => {
+    const seen = new Set()
+    for (let shot = 0; shot < 12 && seen.size < enough; shot++) {
+      seen.add((await image.screenshot()).toString('base64'))
+      await page.waitForTimeout(60)
+    }
+    return seen.size
+  }
+  assert.equal(await looks(2), 2)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByText(STILL_NOTE).waitFor()
+  assert.equal(await looks(3), 1)
+  assert.deepEqual(await pixel(image, 0.5, 0.5), [255, 0, 0, 255])
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.getByText(STILL_NOTE).waitFor({ state: 'detached' })
+  assert.equal(await looks(2), 2)
+  assert.equal(downloads.length, 1, `the file was asked for ${downloads.length} times`)
+})
