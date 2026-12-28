@@ -319,10 +319,12 @@ try {
     if ((Get-Date) -gt $end) { throw "$([Desk]::Name([Desk]::At($x, $y))) covers the link in the page" }
     [Desk]::Raise($window)
   }
+  Write-Output "$((Get-Date).ToUniversalTime().ToString('HH:mm:ss.fff')) the link is pressed at $x,$y, with $([Desk]::Name([Desk]::GetForegroundWindow())) in front"
   [Desk]::Click($x, $y)
   $null = Wait-For 30 'a press on the pairing link of the page did not bring the question' { Find-Shown $app.Id $question }
   Write-Output 'the pairing link of the page, pressed: This computer asks whether to connect'
 } catch {
+  Get-Content $said -ErrorAction SilentlyContinue | Select-Object -Last 40
   if ($app) { Show-Seen $app.Id }
   throw
 } finally {
