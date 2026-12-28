@@ -12040,15 +12040,16 @@ summaries (one for each pass of the turn, so a switch of account can add more). 
   (`savedVersionUrl` in `web/src/conversations/cliFiles.ts`), however often the file changes later.
   That read is the reader's own, with their access to the space. It never answers with other bytes:
   - `410 doc_not_kept`: the bytes are no longer kept. An unversioned file keeps only its current
-    bytes, so this is the answer once it was replaced or deleted.
+    bytes, so this is the answer once it was replaced or deleted and no other file of the space
+    holds the same bytes.
   - `404`: the commit is no longer in the space's history. That is so after the file's old versions
     were removed, and also for every file of a commit that
     [a history rewrite](#taking-a-files-old-versions-out-of-history) gave a new ID, even when that
     file's own bytes are still there. The same address without `at` then serves the current file
-    if it is still that version, and `409 doc_changed` if not.
+    if it is still that version, `409 doc_changed` if not, and `404` if no file has that path now.
 
   They are absent from a turn kept before they existed, from an older component's summary and for a
-  path over 512 bytes, which the sidecar cuts. A version is made from the file's content alone, so it
+  path the sidecar had to cut (over 1024 bytes, more than the knowledge base takes). A version is made from the file's content alone, so it
   could confirm a guess of what a short file holds: both fields are left out of what anyone but the
   conversation's owner reads (entries and live stream), and a copy or a public page of a conversation
   has text only. The owner's export has them.

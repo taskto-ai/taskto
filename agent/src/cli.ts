@@ -172,6 +172,8 @@ const CHANGE_ACTIONS = new Set(['created', 'edited', 'moved', 'deleted', 'restor
 
 const MAX_CHANGE_PATH = 512
 
+const MAX_FILE_PATH = 1024
+
 const MAX_CHANGE_TITLE = 200
 
 export const MAX_CHANGES = 50
@@ -216,6 +218,10 @@ const FILE_UNAVAILABLE = new Set(['shared', 'disabled', 'computer', 'failed', 'c
 const CODE_PATTERN = /^[a-z0-9_]{1,64}$/
 
 const GIT_ID = /^[0-9a-f]{40}$/
+
+const WRITTEN = new Set(['saved', 'moved', 'copied', 'restored'])
+
+const RENAMED = new Set(['moved', 'copied'])
 
 export const MAX_FILES_SUMMARIES = 10
 
@@ -266,13 +272,14 @@ const objects = (v: unknown): Record<string, unknown>[] =>
     : []
 
 const pathOf = (v: unknown): string | undefined =>
-  typeof v === 'string' ? cutBytes(v, MAX_CHANGE_PATH) || undefined : undefined
+  typeof v === 'string' ? cutBytes(v, MAX_FILE_PATH) || undefined : undefined
 
 function savedVersion(
   v: Record<string, unknown>,
   path: string,
   to?: string,
 ): { commit: string; version: string } | undefined {
+  if (typeof v.outcome !== 'string' || !WRITTEN.has(v.outcome) || (RENAMED.has(v.outcome) && !to)) return undefined
   if (v.path !== path || (v.to !== undefined && v.to !== to)) return undefined
   if (typeof v.commit !== 'string' || !GIT_ID.test(v.commit)) return undefined
   if (typeof v.version !== 'string' || !GIT_ID.test(v.version)) return undefined

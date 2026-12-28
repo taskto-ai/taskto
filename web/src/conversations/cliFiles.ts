@@ -34,13 +34,17 @@ export type TurnFiles = {
 
 const OUTCOMES: readonly string[] = ['saved', 'deleted', 'moved', 'copied', 'kept', 'restored', 'refused']
 
-const MAX_PATH = 512
+const MAX_PATH = 1024
 
 const MAX_ENTRIES = 200
 
 const CODE = /^[a-z0-9_]{1,64}$/
 
 const GIT_ID = /^[0-9a-f]{40}$/
+
+const WRITTEN: ReadonlySet<FileOutcome> = new Set(['saved', 'moved', 'copied', 'restored'])
+
+const RENAMED: ReadonlySet<FileOutcome> = new Set(['moved', 'copied'])
 
 const fields = (v: unknown): Record<string, unknown> | undefined =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
@@ -67,7 +71,8 @@ function changeOf(value: unknown): FilesChange | undefined {
   if (c) out.code = c
   const commit = gitId(v.commit)
   const version = gitId(v.version)
-  if (commit && version && (to || v.to === undefined)) {
+  const named = to || (v.to === undefined && !RENAMED.has(v.outcome))
+  if (commit && version && named && WRITTEN.has(v.outcome)) {
     out.commit = commit
     out.version = version
   }
@@ -136,11 +141,24 @@ function latest<T>(list: T[], next: T[], key: (item: T) => string) {
   }
 }
 
+const savedAt = (c: FilesChange) => c.to ?? c.path
+
+function replaces(next: FilesChange, earlier: FilesChange): boolean {
+  if (next.space !== earlier.space) return false
+  if (savedAt(next) === savedAt(earlier)) return true
+  if (earlier.outcome === 'refused') return next.path === earlier.path
+  return next.outcome !== 'copied' && next.path === savedAt(earlier)
+}
+
+function latestChanges(list: FilesChange[], next: FilesChange[]): FilesChange[] {
+  return [...list.filter((earlier) => !next.some((change) => replaces(change, earlier))), ...next]
+}
+
 export function mergeFiles(summaries: FilesSummary[]): TurnFiles {
   const out: TurnFiles = { unavailable: [], changes: [], skipped: [], leftOut: [], more: 0 }
   for (const s of summaries) {
     if (s.unavailable && !out.unavailable.includes(s.unavailable)) out.unavailable.push(s.unavailable)
-    latest(out.changes, s.changes, (c) => place(c.space, c.path))
+    out.changes = latestChanges(out.changes, s.changes)
     latest(out.skipped, s.skipped, (c) => place(c.space, c.path))
     latest(out.leftOut, s.leftOut, (c) => place(c.space, c.path))
     out.more += s.more

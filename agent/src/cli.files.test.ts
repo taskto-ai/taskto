@@ -49,7 +49,8 @@ describe('what a CLI turn did with the working folder of files', () => {
 
   it('keeps the commit and version of a saved file together, and only when they name exactly that file', () => {
     const ids = { commit: 'a'.repeat(40), version: '0'.repeat(40) }
-    const long = `${'d'.repeat(600)}.md`
+    const long = `${'é'.repeat(510)}.md`
+    const tooLong = `${'é'.repeat(511)}.md`
     const kept = (change: object) => keptFiles({ changes: [change] })?.changes?.[0]
     expect(kept({ ...saved('a.md'), ...ids })).toEqual({ ...saved('a.md'), ...ids })
     expect(kept({ ...saved('a.md'), outcome: 'copied', to: 'a (2).md', ...ids })).toMatchObject({
@@ -65,8 +66,12 @@ describe('what a CLI turn did with the working folder of files', () => {
       { ...ids, commit: 7 },
     ])
       expect(kept({ ...saved('a.md'), ...bad })).toEqual(saved('a.md'))
-    expect(kept({ ...saved(long), ...ids })).not.toHaveProperty('version')
-    expect(kept({ ...saved('a.md'), to: long, ...ids })).not.toHaveProperty('commit')
+    expect(kept({ ...saved(long), ...ids })).toEqual({ ...saved(long), ...ids })
+    expect(kept({ ...saved('a.md'), outcome: 'moved', to: long, ...ids })).toMatchObject({ to: long, ...ids })
+    expect(kept({ ...saved(tooLong), ...ids })).not.toHaveProperty('version')
+    expect(kept({ ...saved('a.md'), outcome: 'moved', to: tooLong, ...ids })).not.toHaveProperty('commit')
+    for (const outcome of ['kept', 'deleted', 'refused', 'moved', 'copied'])
+      expect(kept({ ...saved('a.md'), outcome, ...ids })).toEqual({ ...saved('a.md'), outcome })
   })
 
   it('keeps the last summaries, caps each list, and omits an empty list', () => {
