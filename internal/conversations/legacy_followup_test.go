@@ -42,12 +42,12 @@ func TestAReaderGetsReplyAudioOnlyBeforeTheHold(t *testing.T) {
 }
 
 func TestAnEntryWithNoIdIsWithheldFromAReaderUnderAHold(t *testing.T) {
-	entry := `{"kind":"pi.tool-result","model":[{"role":"toolResult","toolName":"list_cards","content":[{"type":"text","text":"` + quotedPage + `"}]}]}`
-	held, err := redactForReader([]byte(entry), 5)
+	entry := `{"kind":"pi.tool-result","model":[{"role":"toolResult","toolName":"app_catalog","content":[{"type":"text","text":"` + quotedPage + `"}]}]}`
+	held, err := redactForReader([]byte(entry), 5, nil)
 	if err != nil || strings.Contains(string(held), quotedPage) {
 		t.Fatalf("an entry with no id under a hold = %s, %v, want no text", held, err)
 	}
-	free, err := redactForReader([]byte(entry), 0)
+	free, err := redactForReader([]byte(entry), 0, nil)
 	if err != nil || !strings.Contains(string(free), quotedPage) {
 		t.Fatalf("an entry with no id and no hold = %s, %v, want it kept", free, err)
 	}

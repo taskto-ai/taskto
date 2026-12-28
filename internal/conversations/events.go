@@ -138,12 +138,12 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if !s.stillReadable(w, r, c) {
 		return
 	}
-	watch, err := rt.Watch(ctx, c.agentID)
+	source, err := followRuntime(ctx, rt, c.agentID)
 	if err != nil {
 		conversationError(w, r, c, err)
 		return
 	}
-	defer watch.Close()
+	defer func() { source.stop() }()
 	defer s.watchViewer(c, cancel)()
 	if err := s.stillSame(ctx, c); err != nil {
 		if errors.Is(err, errNotFound) {
@@ -165,23 +165,6 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	events := make(chan agentrt.Event)
-	failed := make(chan error, 1)
-	go func() {
-		for {
-			ev, err := watch.Next()
-			if err != nil {
-				failed <- err
-				return
-			}
-			select {
-			case events <- ev:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
 	heartbeat, stopHeartbeat := s.heartbeatClock()
 	defer stopHeartbeat()
 	const maxFailedChecks = 3
@@ -194,11 +177,11 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 			_ = out.event(interrupted)
 			return
 		}
-		filter.hold = hold
+		filter = readerFilter(hold, s.sharedSpaceIn(ctx, c.WorkspaceID))
 	}
 	for {
 		select {
-		case ev := <-events:
+		case ev := <-source.events:
 			if ctx.Err() != nil || (c.Role != RoleOwner && s.stillSame(ctx, c) != nil) {
 				if r.Context().Err() == nil {
 					_ = out.event(interrupted)
@@ -206,6 +189,17 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			data, err := filter.redact([]byte(ev.Raw))
+			if errors.Is(err, errFreshSnapshot) {
+				source.stop()
+				fresh, err := followRuntime(ctx, rt, c.agentID)
+				if err != nil {
+					slog.WarnContext(ctx, "conversations: a reader's fresh snapshot", "conversation", c.ID, "err", err)
+					_ = out.event(interrupted)
+					return
+				}
+				source = fresh
+				continue
+			}
 			if err != nil {
 				slog.WarnContext(ctx, "conversations: an event couldn't be read", "conversation", c.ID, "err", err)
 				_ = out.event(interrupted)
@@ -221,7 +215,7 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if ev.Type == "end" {
 				return
 			}
-		case err := <-failed:
+		case err := <-source.failed:
 			if !errors.Is(err, io.EOF) && ctx.Err() == nil {
 				slog.WarnContext(ctx, "conversations: event stream broke", "conversation", c.ID, "err", err)
 			}
@@ -260,6 +254,40 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+type runtimeEvents struct {
+	events chan agentrt.Event
+	failed chan error
+	stop   func()
+}
+
+func followRuntime(ctx context.Context, rt Runtime, agentID int64) (*runtimeEvents, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	watch, err := rt.Watch(ctx, agentID)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	source := &runtimeEvents{events: make(chan agentrt.Event), failed: make(chan error, 1), stop: func() {
+		cancel()
+		_ = watch.Close()
+	}}
+	go func() {
+		for {
+			ev, err := watch.Next()
+			if err != nil {
+				source.failed <- err
+				return
+			}
+			select {
+			case source.events <- ev:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return source, nil
 }
 
 func (s *Service) heartbeatClock() (<-chan time.Time, func()) {
