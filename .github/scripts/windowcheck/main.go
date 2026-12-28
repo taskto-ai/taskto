@@ -140,6 +140,8 @@ func main() {
 	}
 }
 
+const triesOver = "the page is done following its link by itself"
+
 func servePage() error {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -153,6 +155,10 @@ func servePage() error {
 func servesSeenPage(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost && r.URL.Path == "/seen" {
 		fmt.Println(time.Now().UTC().Format("15:04:05.000"), "the page saw", r.URL.RawQuery)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/computer" {
+		fmt.Println(time.Now().UTC().Format("15:04:05.000"), triesOver)
 		return
 	}
 	if r.URL.Path != "/" {
