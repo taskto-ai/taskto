@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { api, scenario, setUp } from '../support.mjs'
 
 const png = Buffer.from(
@@ -233,3 +235,128 @@ for (const [label, viewport, touch] of [
     { viewport, touch },
   )
 }
+
+const penguin = readFileSync(new URL('../testdata/penguin.svg', import.meta.url), 'utf8')
+
+const openFile = async (page, name) => {
+  const back = page.getByRole('button', { name: 'Back to the documents' })
+  if (await back.isVisible()) await back.click()
+  await page.getByRole('list', { name: 'Documents' }).getByRole('button', { name }).click()
+}
+
+const pixel = (image, x, y) =>
+  image.evaluate(
+    (img, [across, down]) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const context = canvas.getContext('2d')
+      context.drawImage(img, 0, 0)
+      return [...context.getImageData(canvas.width * across, canvas.height * down, 1, 1).data]
+    },
+    [x, y],
+  )
+
+for (const [label, options] of [
+  ['desktop', { viewport: { width: 1440, height: 900 } }],
+  ['phone', { viewport: { width: 390, height: 844 }, touch: true }],
+]) {
+  scenario(
+    `Files & Docs shows an SVG as a picture and keeps Download beside it (${label})`,
+    async (s) => {
+      const { page } = s
+      await seed(s, {
+        'penguin.svg': Buffer.from(penguin),
+        'bare.svg': Buffer.from(penguin.replace(' xmlns="http://www.w3.org/2000/svg"', '')),
+        'broken.svg': Buffer.from(penguin.slice(0, 900)),
+      })
+      await page.goto('/w/1/knowledge')
+      for (const name of ['penguin.svg', 'bare.svg']) {
+        await openFile(page, new RegExp(`^${name.replace('.', '\\.')}`))
+        const image = page.getByRole('img', { name: `Preview of ${name}` })
+        await image.waitFor()
+        assert.match(await image.getAttribute('src'), /^data:image\/svg\+xml;base64,/)
+        assert.deepEqual(await pixel(image, 0.5, 0.625), [255, 255, 255, 255])
+        assert.deepEqual(await pixel(image, 172 / 400, 170 / 480), [16, 21, 31, 255])
+        const box = await image.boundingBox()
+        assert.ok(box.x >= 0 && box.x + box.width <= options.viewport.width, `the picture is ${box.width}px wide`)
+        assert.ok(box.width > 200 && Math.abs(box.width / box.height - 400 / 480) < 0.02)
+      }
+      const downloaded = page.waitForEvent('download')
+      await page.getByRole('link', { name: 'Download', exact: true }).click()
+      assert.equal((await downloaded).suggestedFilename(), 'bare.svg')
+
+      await openFile(page, /^broken\.svg/)
+      await page.getByText('This file can’t be previewed; download it to open it.').waitFor()
+      await page.getByRole('link', { name: 'Download', exact: true }).waitFor()
+    },
+    options,
+  )
+}
+
+scenario(
+  'an SVG with a script, a handler, a foreignObject and remote pictures runs and requests nothing',
+  async (s) => {
+    const { page, context } = s
+    const hits = []
+    const outside = createServer((request, response) => {
+      hits.push(request.url)
+      response.writeHead(204, { 'Access-Control-Allow-Origin': '*' }).end()
+    })
+    await new Promise((resolve) => outside.listen(0, '127.0.0.1', resolve))
+    try {
+      const remote = `http://127.0.0.1:${outside.address().port}`
+      const act = (name) => `top.svgRan = '${name}'; fetch('${remote}/${name}')`
+      const hostile = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 40 20" onload="${act('load')}">
+      <style>@import url(${remote}/import.css); #plain { mask-image: url(${remote}/mask.png) }</style>
+      <script>${act('script')}</script>
+      <rect width="40" height="20" fill="#00ff00"/>
+      <rect id="plain" width="1" height="1"/>
+      <image href="${remote}/image.png" width="5" height="5" onerror="${act('error')}"/>
+      <image xlink:href="${remote}/xlink.png" width="5" height="5"/>
+      <foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">
+        <img src="${remote}/html.png" onerror="${act('html-error')}"/>
+        <iframe src="${remote}/frame"></iframe>
+      </div></foreignObject>
+    </svg>`
+
+      const control = await context.newPage()
+      await control.setContent(hostile)
+      await control.waitForFunction(() => window.svgRan)
+      for (
+        let tries = 0;
+        tries < 100 && !['/image.png', '/html.png', '/frame'].every((url) => hits.includes(url));
+        tries++
+      )
+        await control.waitForTimeout(50)
+      for (const url of ['/load', '/image.png', '/html.png', '/frame'])
+        assert.ok(hits.includes(url), `inline, the fixture asks for ${url}: ${hits}`)
+      await control.close()
+
+      await seed(s, { 'hostile.svg': Buffer.from(hostile) })
+      await page.goto('/w/1/knowledge')
+      hits.length = 0
+      const requested = []
+      const opened = []
+      page.on('request', (request) => requested.push(request.url()))
+      context.on('page', (other) => opened.push(other.url()))
+      await openFile(page, /^hostile\.svg/)
+      const image = page.getByRole('img', { name: 'Preview of hostile.svg' })
+      await image.waitFor()
+      assert.deepEqual(await pixel(image, 0.75, 0.75), [0, 255, 0, 255])
+      await image.click()
+      await page.waitForTimeout(500)
+      assert.deepEqual(hits, [])
+      assert.deepEqual(
+        requested.filter((url) => url.startsWith(remote) || url.startsWith('blob:')),
+        [],
+      )
+      assert.deepEqual(opened, [])
+      assert.equal(await page.evaluate(() => window.svgRan), undefined)
+      assert.equal(await page.locator('#plain, foreignObject, a[href^="blob:"], a[href^="data:"]').count(), 0)
+    } finally {
+      outside.closeAllConnections()
+      await new Promise((resolve) => outside.close(resolve))
+    }
+  },
+)

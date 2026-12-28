@@ -3,12 +3,14 @@ import { useFormat, useT } from '../../i18n'
 import type { LinkHandler } from '../../markdown'
 import { browserLogin } from '../../offline/pendingSignOut'
 import { onSessionChange, sameSession, sessionUser } from '../../session'
+import { MAX_SVG_BYTES } from '../../svg/drawableSvg'
+import { SvgPicture } from '../../svg/SvgPicture'
 import { ButtonLink } from '../../ui/Button'
 import { Details } from '../../ui/Details'
 import { Icon } from '../../ui/Icon'
 import { Notice } from '../../ui/Notice'
 import { Skeleton } from '../../ui/Skeleton'
-import { isAudio, isImage, isSlides, isSpreadsheet, isVideo, isWord } from '../docs'
+import { isAudio, isImage, isSlides, isSpreadsheet, isSvg, isVideo, isWord } from '../docs'
 import { MAX_PREVIEW_BYTES, readPreviewBytes } from './bytes'
 import { FilePreview } from './FilePreview'
 import { HtmlPreview } from './HtmlPreview'
@@ -16,7 +18,7 @@ import { PdfPreview } from './PdfPreview'
 import { rasterType } from './raster'
 import './preview.css'
 
-const MAX_TEXT_BYTES = 512 * 1024
+const BUFFERED_LIMITS = { pdf: MAX_PREVIEW_BYTES, svg: MAX_SVG_BYTES, text: 512 * 1024 }
 const TEXT_FILE = /\.(txt|text|log|csv|tsv|json|jsonl|yaml|yml|toml|ini|xml)$/i
 
 export interface StoredFilePreviewProps {
@@ -37,15 +39,15 @@ export function StoredFilePreview({ name, size, src, downloadUrl, versioned, onL
   const lastDot = name.lastIndexOf('.')
   const extension = lastDot > 0 ? name.slice(lastDot + 1) : ''
   const html = /^html?$/i.test(extension) && onLink ? onLink : undefined
-  const pdf = extension.toLowerCase() === 'pdf'
+  const kind = extension.toLowerCase() === 'pdf' ? 'pdf' : isSvg(name) ? 'svg' : 'text'
   return (
     <section className="kb-file" aria-label={label}>
       {isImage(name) || isAudio(name) || isVideo(name) ? (
         <NativePreview key={key} {...props} name={name} />
       ) : isWord(name) || isSlides(name) || isSpreadsheet(name) ? (
         <FilePreview key={key} src={src} size={size} name={name} />
-      ) : pdf || html || TEXT_FILE.test(name) ? (
-        <BufferedPreview key={key} {...props} pdf={pdf} html={html} />
+      ) : kind !== 'text' || html || TEXT_FILE.test(name) ? (
+        <BufferedPreview key={key} {...props} kind={kind} html={html} />
       ) : (
         <div className="kb-preview-details">
           <Icon name="file" size={24} />
@@ -139,9 +141,11 @@ function NativePreview({ src, size, label, name }: PreviewSource & { name: strin
   )
 }
 
-function BufferedPreview({ src, size, label, pdf, html }: PreviewSource & { pdf: boolean; html?: LinkHandler }) {
+type BufferedKind = keyof typeof BUFFERED_LIMITS
+
+function BufferedPreview({ src, size, label, kind, html }: PreviewSource & { kind: BufferedKind; html?: LinkHandler }) {
   const [result, setResult] = useState<ArrayBuffer | 'loading' | 'failed' | null>('loading')
-  const limit = pdf ? MAX_PREVIEW_BYTES : MAX_TEXT_BYTES
+  const limit = BUFFERED_LIMITS[kind]
   useEffect(() => {
     if (size > limit) return
     const controller = new AbortController()
@@ -159,7 +163,10 @@ function BufferedPreview({ src, size, label, pdf, html }: PreviewSource & { pdf:
   if (size > limit || result === null) return <PreviewTooLarge limit={limit} />
   if (result === 'loading') return <PreviewLoading />
   if (result === 'failed') return <PreviewFailed />
-  if (pdf) return <PdfPreview bytes={result} label={label} loading={<PreviewLoading />} failed={<PreviewFailed />} />
+  if (kind === 'svg')
+    return <SvgPicture source={result} label={label} loading={<PreviewLoading />} failed={<PreviewFailed />} />
+  if (kind === 'pdf')
+    return <PdfPreview bytes={result} label={label} loading={<PreviewLoading />} failed={<PreviewFailed />} />
   return <TextPreview bytes={result} html={html} label={label} onFailed={() => setResult('failed')} />
 }
 

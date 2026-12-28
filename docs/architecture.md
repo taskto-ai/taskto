@@ -625,8 +625,26 @@ sequenceDiagram
 Opening a file in the knowledge base shows an explicit Download link. The browser previews
 static PNGs and single-scan baseline JPEGs up to 20 MB, with at most 8192 pixels on either
 side and 16 million pixels per image. The app checks the stored image structure and dimensions
-before handing it to the browser decoder. Images outside those limits, other raster formats
-and SVG are available to download.
+before handing it to the browser decoder. Images outside those limits and other raster formats
+are available to download.
+
+An SVG is a document that can hold scripts, so its source never enters the app's DOM. The viewer
+(`web/src/svg/`, which takes text or bytes and knows nothing of the knowledge base) reads it in a
+separate document that runs and loads nothing, checks it, and draws it only as the `data:` address
+of an `<img>`, where a browser runs no script and fetches nothing. It never makes a `blob:`
+address of an SVG: opened in a tab, one would run the file's scripts as the app, while a `data:`
+address has an origin of its own. Scripts, event handlers, frames and outside addresses in `href`
+and `src` are also left out of what is drawn; text in a `foreignObject` stays. A missing `xmlns`
+is added, and a picture with a `viewBox` and no size of its own is drawn 640 pixels on its longer
+side, on white in both themes.
+
+An SVG is drawn up to 5 MB and the pixel limits above. Its drawing cost is at most 20,000: one for
+each element, counted again each time a `use`, pattern, mask, clip or marker repeats it, 50 for a
+filter's step and 1000 for an embedded picture, which has to be a PNG or JPEG that passes the
+checks above. Elements nest 256 deep at most, and a file that declares XML entities is refused.
+The cost is an estimate that stops small files that expand into huge drawings; it does not measure
+the time a browser takes. Animations inside an SVG play. A file that is broken or past a limit
+shows the notice and keeps Download.
 
 The document viewer can switch between rendered Markdown and its source. HTML files
 (`.htm` and `.html`, UTF-8 up to 512 KiB) use the sandboxed preview frame. An inert

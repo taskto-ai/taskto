@@ -7,6 +7,7 @@ import { EXPECTED_USER_HEADER } from '../../api'
 import { setPreferences } from '../../i18n'
 import { rememberLogin } from '../../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../../session'
+import { MAX_SVG_BYTES } from '../../svg/drawableSvg'
 import { fakeFetch } from '../../test/fakes'
 import { Content } from '../Content'
 import { isSlides, isWord, resolveDocLink } from '../docs'
@@ -792,4 +793,52 @@ test('HTML over the text limit stays downloadable without a request or frame', (
   expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/download')
   expect(document.querySelector('iframe')).toBeNull()
   expect(calls).toHaveLength(0)
+})
+
+const DRAWING = '/api/workspaces/1/spaces/3/docs/penguin.svg?at=abc123'
+const FAILED = 'This file can’t be previewed; download it to open it.'
+const svgBytes = (text: string) => new TextEncoder().encode(text)
+
+test('an SVG of an old version is asked for by its commit, for this account, and drawn as an image', async () => {
+  beginSession(7)
+  const doc = { path: 'art/penguin.SVG', version: 'a'.repeat(40), size: 60, versioned: true }
+  const raw = `${DRAWING}&raw=true&version=${doc.version}`
+  const net = heldFetch([raw])
+  render(<Content url={DRAWING} doc={doc} onLink={() => null} />)
+  await waitFor(() => expect(net.requested).toEqual([raw]))
+  expect(net.headers[0][EXPECTED_USER_HEADER.toLowerCase()]).toBe('7')
+  await act(async () => net.answer(raw, ...svgBytes('<svg viewBox="0 0 2 1"><rect id="inside"/></svg>')))
+  const image = await screen.findByAltText<HTMLImageElement>('Preview of penguin.SVG')
+  expect(image.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/)
+  expect(document.querySelector('#inside')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Download' })).toBeTruthy()
+})
+
+test('a broken SVG and one past the limit keep the notice and Download', async () => {
+  const src = '/drawing.svg?raw=true'
+  const net = heldFetch([src])
+  const preview = (size: number) => (
+    <StoredFilePreview name="drawing.svg" src={src} downloadUrl="/download" size={size} />
+  )
+  const { rerender } = render(preview(14))
+  await waitFor(() => expect(net.requested).toHaveLength(1))
+  await act(async () => net.answer(src, ...svgBytes('<svg><g></svg>')))
+  expect(await screen.findByText(FAILED)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/download')
+  rerender(preview(MAX_SVG_BYTES + 1))
+  expect(screen.getByText(/^This file is over 5/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/download')
+  expect(net.requested).toHaveLength(1)
+  expect(document.querySelector('img')).toBeNull()
+})
+
+test.each(SIGN_INS)('an SVG that arrives after the person %s is not drawn', async (_, change) => {
+  beginSession(7)
+  const src = '/drawing.svg?raw=true'
+  const net = heldFetch([src])
+  render(<StoredFilePreview name="drawing.svg" src={src} downloadUrl="/download" size={14} />)
+  await waitFor(() => expect(net.requested).toHaveLength(1))
+  change()
+  await act(async () => net.answer(src, ...svgBytes('<svg></svg>')))
+  expect(document.querySelector('img')).toBeNull()
 })
