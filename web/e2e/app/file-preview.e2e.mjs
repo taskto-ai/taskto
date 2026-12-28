@@ -294,6 +294,8 @@ for (const [label, options] of [
   )
 }
 
+const FETCHED = ['/image.png', '/html.png', '/frame', '/import.css', '/set.png', '/srcset.png', '/link.css']
+
 scenario(
   'an SVG with a script, a handler, a foreignObject and remote pictures runs and requests nothing',
   async (s) => {
@@ -308,28 +310,29 @@ scenario(
       const remote = `http://127.0.0.1:${outside.address().port}`
       const act = (name) => `top.svgRan = '${name}'; fetch('${remote}/${name}')`
       const hostile = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 40 20" onload="${act('load')}">
-      <style>@import url(${remote}/import.css); #plain { mask-image: url(${remote}/mask.png) }</style>
+      <style>@import url(${remote}/import.css); @font-face { font-family: far; src: url("${remote}/font.woff2") } text { font-family: far } #plain { mask-image: url(${remote}/mask.png) }</style>
       <script>${act('script')}</script>
       <rect width="40" height="20" fill="#00ff00"/>
       <rect id="plain" width="1" height="1"/>
       <image href="${remote}/image.png" width="5" height="5" onerror="${act('error')}"/>
       <image xlink:href="${remote}/xlink.png" width="5" height="5"/>
+      <image width="5" height="5"><set attributeName="href" to="${remote}/set.png"/></image>
+      <rect width="5" height="5" fill="url(${remote}/paint.svg#a)" style="mask: url('${remote}/style.svg#a')"/>
+      <text y="15">far</text>
       <foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">
         <img src="${remote}/html.png" onerror="${act('html-error')}"/>
         <iframe src="${remote}/frame"></iframe>
+        <img srcset="${remote}/srcset.png 1x"/>
+        <link rel="stylesheet" href="${remote}/link.css"/>
       </div></foreignObject>
     </svg>`
 
       const control = await context.newPage()
       await control.setContent(hostile)
       await control.waitForFunction(() => window.svgRan)
-      for (
-        let tries = 0;
-        tries < 100 && !['/image.png', '/html.png', '/frame'].every((url) => hits.includes(url));
-        tries++
-      )
+      for (let tries = 0; tries < 100 && !FETCHED.every((url) => hits.includes(url)); tries++)
         await control.waitForTimeout(50)
-      for (const url of ['/load', '/image.png', '/html.png', '/frame'])
+      for (const url of ['/load', ...FETCHED])
         assert.ok(hits.includes(url), `inline, the fixture asks for ${url}: ${hits}`)
       await control.close()
 
@@ -353,6 +356,24 @@ scenario(
       )
       assert.deepEqual(opened, [])
       assert.equal(await page.evaluate(() => window.svgRan), undefined)
+
+      const address = await image.getAttribute('src')
+      const picture = Buffer.from(address.slice(address.indexOf(',') + 1), 'base64').toString()
+      assert.ok(!picture.includes(remote), `the picture names an outside address: ${picture}`)
+      const alone = await context.newPage()
+      const asked = []
+      alone.on('request', (request) => asked.push(request.url()))
+      await alone.goto(address)
+      assert.equal(await alone.evaluate(() => document.documentElement.localName), 'svg')
+      await alone.waitForTimeout(500)
+      assert.deepEqual(hits, [])
+      assert.deepEqual(
+        asked.filter((url) => !url.startsWith('data:')),
+        [],
+      )
+      assert.equal(await alone.evaluate(() => window.svgRan), undefined)
+      await alone.close()
+
       assert.equal(await page.locator('#plain, foreignObject, a[href^="blob:"], a[href^="data:"]').count(), 0)
     } finally {
       outside.closeAllConnections()

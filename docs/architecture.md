@@ -629,22 +629,32 @@ before handing it to the browser decoder. Images outside those limits and other 
 are available to download.
 
 An SVG is a document that can hold scripts, so its source never enters the app's DOM. The viewer
-(`web/src/svg/`, which takes text or bytes and knows nothing of the knowledge base) reads it in a
-separate document that runs and loads nothing, checks it, and draws it only as the `data:` address
-of an `<img>`, where a browser runs no script and fetches nothing. It never makes a `blob:`
-address of an SVG: opened in a tab, one would run the file's scripts as the app, while a `data:`
-address has an origin of its own. Scripts, event handlers, frames and outside addresses in `href`
-and `src` are also left out of what is drawn; text in a `foreignObject` stays. A missing `xmlns`
-is added, and a picture with a `viewBox` and no size of its own is drawn 640 pixels on its longer
-side, on white in both themes.
+(`web/src/svg/`, which takes text or bytes and has no session or knowledge base state) reads it in
+a separate document that runs and loads nothing, checks it, and draws it only as the `data:`
+address of an `<img>`. It never makes a `blob:` address of an SVG: opened in a tab, one would run
+the file's scripts as the app, while a `data:` address has an origin of its own.
 
-An SVG is drawn up to 5 MB and the pixel limits above. Its drawing cost is at most 20,000: one for
-each element, counted again each time a `use`, pattern, mask, clip or marker repeats it, 50 for a
-filter's step and 1000 for an embedded picture, which has to be a PNG or JPEG that passes the
-checks above. Elements nest 256 deep at most, and a file that declares XML entities is refused.
-The cost is an estimate that stops small files that expand into huge drawings; it does not measure
-the time a browser takes. Animations inside an SVG play. A file that is broken or past a limit
-shows the notice and keeps Download.
+What is drawn is also cleaned (`inertSvg.ts`), since a browser can open an image in a tab of its
+own: scripts, event handlers, frames, links, comments, animations of anything but plain shapes and
+colours, and every `href`, `src`, `url()` and `@import` that isn't a `#fragment` are left out. A
+checked PNG or JPEG inside the file stays, fonts inside it don't. CSS with a backslash, `image()`,
+`image-set()`, `src()`, `cross-fade()`, `element()` or `path()` is refused. An end to end test
+opens a hostile picture both ways in Chromium and hears no request. Text in a `foreignObject`
+stays. A missing `xmlns` is added, and a picture with a `viewBox` and no size of its own is drawn
+640 pixels on its longer side, on white in both themes.
+
+The checks run on the page's main thread, so an SVG is read up to 1 MB, or less if the caller says
+so, and is refused before it is parsed when its bytes, tags, attributes and CSS rules together are
+too much work: about 3,000 shapes of three attributes each. The pixel limits above apply. Its
+drawing cost (`drawingCost.ts`) is at most 10,000: one for each element, 50 for a filter's step
+and 250 for an embedded picture, counted again each time a `use`, pattern, mask, clip or marker
+repeats it. A pattern counts for each element it may paint, a marker on every point for each
+point, and one at a line's start or end once a line, also when the shape comes through a `use`.
+Where the cost can't be told simply the file is refused: a pattern, marker or mask placed where it
+would inherit another, and declared XML entities. A stylesheet rule counts for every element its
+last part may match. The cost is an estimate that stops small files that expand into huge
+drawings; it does not measure the time a browser takes to paint. Animations of shapes and colours
+play. A file that is broken or past a limit shows the notice and keeps Download.
 
 The document viewer can switch between rendered Markdown and its source. HTML files
 (`.htm` and `.html`, UTF-8 up to 512 KiB) use the sandboxed preview frame. An inert

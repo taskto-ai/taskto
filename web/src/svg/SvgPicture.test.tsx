@@ -35,3 +35,27 @@ test('a source that can’t be drawn, or that the browser refuses, shows what th
   fireEvent.load(screen.getByAltText('A box'))
   expect(screen.queryByText('Failed')).toBeNull()
 })
+
+const DRAFT = '<svg><g>'
+
+test.each([
+  ['failed', (image: HTMLElement) => fireEvent.error(image)],
+  ['was drawn', (image: HTMLElement) => fireEvent.load(image)],
+])('a picture that %s, then a draft, then the same picture is loaded again', (_, settle) => {
+  const { rerender } = render(show(picture('red')))
+  settle(screen.getByAltText('A box'))
+  rerender(show(DRAFT))
+  expect(screen.getByText('Failed')).toBeTruthy()
+  rerender(show(picture('red')))
+  const image = screen.getByAltText<HTMLImageElement>('A box')
+  expect(image.hidden).toBe(true)
+  expect(screen.getByText('Loading')).toBeTruthy()
+  fireEvent.load(image)
+  expect(image.hidden).toBe(false)
+})
+
+test('a caller may ask for a smaller limit', () => {
+  const source = picture('red')
+  render(<SvgPicture source={source} maxBytes={source.length - 1} label="A box" failed={<p>Failed</p>} />)
+  expect(screen.getByText('Failed')).toBeTruthy()
+})

@@ -62,6 +62,13 @@ test.each([
   ['past the pixels', 'width="4001" height="4000"'],
   ['of no width', 'width="0" height="10"'],
   ['with an empty viewBox', 'viewBox="0 0 0 10"'],
+  ['with five numbers in its viewBox', 'viewBox="0 0 10 10 10"'],
+  ['with three numbers in its viewBox', 'viewBox="0 10 10"'],
+  ['with a word in its viewBox', 'viewBox="x 0 10 10"'],
+  ['with an endless viewBox', 'viewBox="0 0 1e999 10"'],
+  ['of a negative width', 'viewBox="0 0 10 10" width="-5"'],
+  ['of a malformed height', 'viewBox="0 0 10 10" height="tall"'],
+  ['of an unknown unit', 'viewBox="0 0 10 10" width="5parsec"'],
   ['with a broken viewBox', 'viewBox="none"'],
 ])('a picture %s is not drawn', (_, attributes) => {
   expect(drawableSvg(svg('', attributes))).toBeNull()
@@ -83,10 +90,13 @@ test('bytes that are not UTF-8 are not drawn', () => {
 
 test('a source past the byte limit is not drawn, counted in bytes for text too', () => {
   const padded = (length: number, fill: string) => svg(`<!--${fill.repeat(length)}-->`)
-  expect(drawableSvg(padded(MAX_SVG_BYTES - 200, 'a'))).not.toBeNull()
+  expect(drawableSvg(padded(MAX_SVG_BYTES - 2000, 'a'))).not.toBeNull()
   expect(drawableSvg(padded(MAX_SVG_BYTES, 'a'))).toBeNull()
   expect(drawableSvg(new TextEncoder().encode(padded(MAX_SVG_BYTES, 'a')))).toBeNull()
   expect(drawableSvg(padded(MAX_SVG_BYTES / 2, 'é'))).toBeNull()
+  expect(drawableSvg(penguin, penguin.length - 1)).toBeNull()
+  expect(drawableSvg(penguin, penguin.length)).not.toBeNull()
+  expect(drawableSvg(padded(MAX_SVG_BYTES, 'a'), 2 * MAX_SVG_BYTES)).toBeNull()
 })
 
 test('scripts, handlers and outside addresses are left out of what is drawn', () => {
@@ -113,6 +123,73 @@ test('an embedded picture is drawn only when it is a PNG or JPEG the raster chec
   expect(drawableSvg(image(`data:image/png;base64,${btoa('no picture')}`))).toBeNull()
   expect(drawableSvg(image(`data:image/svg+xml;base64,${btoa(svg(''))}`))).toBeNull()
   expect(drawableSvg(image('da&#10;ta:image/svg+xml,x'))).toBeNull()
-  expect(drawableSvg(svg('<rect style="mask:url(data:image/svg+xml,x)"/>'))).toBeNull()
-  expect(drawableSvg(svg('<style>rect{mask:url(data:image/svg+xml,x)}</style>'))).toBeNull()
+})
+
+test('words that only look like an address are not one', () => {
+  const words = 'data-label="Data: Image classification \\(a)" class="data:image" id="b"'
+  expect(markup(svg(`<g ${words}><title>see https://example.com</title></g>`))).toContain('Image classification')
+})
+
+const OUTSIDE = 'https://outside.example/x'
+
+test.each([
+  ['an import', `<style>@import url(${OUTSIDE}?a;b); .a{fill:red}</style>`],
+  ['an import by name', `<style>@import "${OUTSIDE}?a;b" screen; .a{fill:red}</style>`],
+  ['a font', `<style>@font-face{font-family:x;src:url('${OUTSIDE}') format("woff2")}</style>`],
+  ['a comment in a sheet', `<style>a{b:"/*"} @import "${OUTSIDE}"; c{d:"*/"}</style>`],
+  ['a fill', `<rect fill="URL( '${OUTSIDE}#a' ) red"/>`],
+  ['a style', `<rect style="mask-image:url(${OUTSIDE})"/>`],
+  ['a cursor', `<rect cursor="url(//outside.example/x)"/>`],
+  ['an address left open', `<rect style="mask:url(${OUTSIDE}"/>`],
+  ['an animated address', `<image href="#a"><set attributeName="href" to="${OUTSIDE}"/></image>`],
+  ['an animated fill', `<rect><animate attributeName="fill" values="url(${OUTSIDE})"/></rect>`],
+  ['a base', `<g xml:base="${OUTSIDE}"/>`],
+  ['a stylesheet instruction', `<?xml-stylesheet href="${OUTSIDE}"?>`],
+  [
+    'HTML',
+    `<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><meta http-equiv="refresh" content="0;url=${OUTSIDE}"/>
+     <link rel="stylesheet" href="${OUTSIDE}"/><img srcset="#a 1x, ${OUTSIDE} 2x"/><video poster="${OUTSIDE}"/>
+     <table background="${OUTSIDE}"/><a ping="#a ${OUTSIDE}">a</a></div></foreignObject>`,
+  ],
+])('the outside address of %s is left out', (_, body) => {
+  const drawn = markup(`<?xml-stylesheet href="${OUTSIDE}"?>${svg(body)}`)
+  expect(drawn).not.toContain('outside.example')
+})
+
+test.each([
+  ['an escape', `<style>.a{fill:\\75rl(${OUTSIDE})}</style>`],
+  ['an escape in an attribute', `<rect fill="\\75rl(${OUTSIDE})"/>`],
+  ['an escaped import', `<style>@\\69mport "${OUTSIDE}";</style>`],
+  ['image()', `<rect style="mask-image:image('${OUTSIDE}')"/>`],
+  ['image-set()', `<style>.a{mask-image:-webkit-image-set("${OUTSIDE}" 1x)}</style>`],
+  ['src()', `<style>.a{mask-image:src("${OUTSIDE}")}</style>`],
+])('a drawing with %s is refused', (_, body) => {
+  expect(drawableSvg(svg(body))).toBeNull()
+})
+
+test('geometry in CSS, whose points are not counted, is refused', () => {
+  expect(drawableSvg(svg('<style>path{d:path("M0 0h1h1")}</style>'))).toBeNull()
+})
+
+test('too much markup is refused before it is read', () => {
+  expect(drawableSvg(svg('<g a="" b="" c=""/>'.repeat(3000)))).not.toBeNull()
+  expect(drawableSvg(svg('<g a="" b="" c=""/>'.repeat(4500)))).toBeNull()
+  expect(drawableSvg(svg(`<style>${'a{b:c()}'.repeat(12000)}</style>`))).toBeNull()
+})
+
+test('notes around the drawing are left out, and anything else after it refuses it', () => {
+  expect(markup(`<!-- a -->${svg('')}\n<!-- b -->\n<?c?>\n`)).toMatch(/^<svg [^>]*\/>$/)
+  expect(drawableSvg(`${svg('<g/>')}<p/>`)).toBeNull()
+})
+
+test('stylesheets have a limit, all of them together', () => {
+  const sheets = (count: number) => svg(`<style>${' '.repeat(100_000)}</style>`.repeat(count))
+  expect(drawableSvg(sheets(2))).not.toBeNull()
+  expect(drawableSvg(sheets(3))).toBeNull()
+})
+
+test('one element has no more attributes than a browser reads quickly', () => {
+  const attributes = (count: number) => Array.from({ length: count }, (_, at) => `a${at}=""`).join(' ')
+  expect(drawableSvg(svg(`<g ${attributes(200)}/>`))).not.toBeNull()
+  expect(drawableSvg(svg(`<g ${attributes(300)}/>`))).toBeNull()
 })

@@ -826,7 +826,7 @@ test('a broken SVG and one past the limit keep the notice and Download', async (
   expect(await screen.findByText(FAILED)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/download')
   rerender(preview(MAX_SVG_BYTES + 1))
-  expect(screen.getByText(/^This file is over 5/)).toBeTruthy()
+  expect(screen.getByText(/^This file is over 1/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe('/download')
   expect(net.requested).toHaveLength(1)
   expect(document.querySelector('img')).toBeNull()
