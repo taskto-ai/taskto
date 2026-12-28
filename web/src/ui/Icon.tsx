@@ -61,6 +61,8 @@ const PATHS = {
   sticky: 'M5 4h14v11h-8l-6 5v-5H5z',
   square: 'M5 5h14v14H5z',
   circle: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
+  download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  expand: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   arrow: 'M5 19L19 5M19 5h-8.5M19 5v8.5',
   pen: 'M4 20l1-4L16.5 4.5l3 3L8 19zM14 7l3 3',
   text: 'M5 6V4h14v2M12 4v16M9 20h6',

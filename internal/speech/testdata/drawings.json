@@ -1,0 +1,497 @@
+[
+  {
+    "name": "a drawing between words",
+    "text": "Here:\n\n<svg viewBox=\"0 0 4 4\">\n  <g/>\n</svg>\n\nDone.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\">\n  <g/>\n</svg>"
+      }
+    ],
+    "spoken": "Here:\n\ndrawing omitted\n\nDone."
+  },
+  {
+    "name": "blank lines and comments inside",
+    "text": "<svg viewBox=\"0 0 4 4\">\n\n<!-- a > b -->\n\n    <g/>\n\n</svg>",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\">\n\n<!-- a > b -->\n\n    <g/>\n\n</svg>"
+      }
+    ],
+    "spoken": "drawing omitted"
+  },
+  {
+    "name": "a prolog",
+    "text": "<?xml version=\"1.0\"?>\n<!-- <svg> -->\n\n<!DOCTYPE svg>\n<svg viewBox=\"0 0 4 4\"><g/></svg>",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<?xml version=\"1.0\"?>\n<!-- <svg> -->\n\n<!DOCTYPE svg>\n<svg viewBox=\"0 0 4 4\"><g/></svg>"
+      }
+    ],
+    "spoken": "drawing omitted"
+  },
+  {
+    "name": "right after a line of words",
+    "text": "Here:\n<svg viewBox=\"0 0 4 4\"><g/></svg>\nDone.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\"><g/></svg>"
+      }
+    ],
+    "spoken": "Here:\n\ndrawing omitted\n\nDone."
+  },
+  {
+    "name": "two drawings",
+    "text": "<svg viewBox=\"0 0 4 4\"><g/></svg>\n<svg viewBox=\"0 0 4 4\"><b/></svg>",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\"><g/></svg>"
+      },
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\"><b/></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\ndrawing omitted"
+  },
+  {
+    "name": "a drawing inside a drawing",
+    "text": "<svg viewBox=\"0 0 4 4\">\n<svg><g/></svg>\n<g/></svg>",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\">\n<svg><g/></svg>\n<g/></svg>"
+      }
+    ],
+    "spoken": "drawing omitted"
+  },
+  {
+    "name": "a closing tag in a comment and CDATA",
+    "text": "<svg viewBox=\"0 0 4 4\"><!-- </svg> --><g a=\">\"/><style><![CDATA[</svg>]]></style></svg>",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\"><!-- </svg> --><g a=\">\"/><style><![CDATA[</svg>]]></style></svg>"
+      }
+    ],
+    "spoken": "drawing omitted"
+  },
+  {
+    "name": "words of the drawing",
+    "text": "<svg viewBox=\"0 0 4 4\"><title>A b</title>\n<text x='1'>one <tspan>two</tspan>\n\n# three</text></svg>",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\"><title>A b</title>\n<text x='1'>one <tspan>two</tspan>\n\n# three</text></svg>"
+      }
+    ],
+    "spoken": "drawing omitted"
+  },
+  {
+    "name": "a cut drawing",
+    "text": "Here:\n\n<svg viewBox=\"0 0 4 4\">\n<g>\n<path d=\"M0 0",
+    "drawings": [
+      {
+        "closed": false,
+        "source": "<svg viewBox=\"0 0 4 4\">\n<g>\n<path d=\"M0 0"
+      }
+    ],
+    "spoken": "Here:\n\ndrawing omitted"
+  },
+  {
+    "name": "a cut opening",
+    "text": "<svg viewBox=\"0 0",
+    "drawings": [
+      {
+        "closed": false,
+        "source": "<svg viewBox=\"0 0"
+      }
+    ],
+    "spoken": "drawing omitted"
+  },
+  {
+    "name": "a cut drawing and words after it",
+    "text": "<svg viewBox=\"0 0 4 4\">\n<g>\n\nIt was cut.\n\nSorry.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\">\n<g>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nIt was cut.\n\nSorry."
+  },
+  {
+    "name": "a mention in a line",
+    "text": "The <svg> element and <svg viewBox=\"0 0 1 1\"><g/></svg> too.",
+    "drawings": [],
+    "spoken": "The element and too."
+  },
+  {
+    "name": "a mention at a line's start",
+    "text": "<svg> is an element.\n\n<svg viewBox> has one.\n\n<svg and more",
+    "drawings": [],
+    "spoken": "is an element.\n\n has one.\n\n<svg and more"
+  },
+  {
+    "name": "words after the closing tag",
+    "text": "<svg viewBox=\"0 0 4 4\"><g/></svg> and words",
+    "drawings": [],
+    "spoken": "and words"
+  },
+  {
+    "name": "an empty one",
+    "text": "<svg></svg>\n\n<svg/>\n\n<svg viewBox=\"0 0 4 4\"></svg>",
+    "drawings": [],
+    "spoken": ""
+  },
+  {
+    "name": "only an opening",
+    "text": "Use\n\n<svg>",
+    "drawings": [],
+    "spoken": "Use"
+  },
+  {
+    "name": "another element",
+    "text": "<svgfoo a=\"b\"><g/></svgfoo>\n\n<section><g/></section>",
+    "drawings": [],
+    "spoken": ""
+  },
+  {
+    "name": "in a quote",
+    "text": "> <svg viewBox=\"0 0 4 4\"><g/></svg>",
+    "drawings": [],
+    "spoken": ""
+  },
+  {
+    "name": "in a list",
+    "text": "- <svg viewBox=\"0 0 4 4\"><g/></svg>",
+    "drawings": [],
+    "spoken": ""
+  },
+  {
+    "name": "in code",
+    "text": "```\n<svg viewBox=\"0 0 4 4\"><g/></svg>\n```\n\n    <svg viewBox=\"0 0 4 4\"><g/></svg>\n\n`<svg viewBox=\"0 0 4 4\"><g/></svg>`",
+    "drawings": [],
+    "spoken": "code omitted\n\ncode omitted"
+  },
+  {
+    "name": "a comment alone",
+    "text": "<!-- a -->\n\nWords.",
+    "drawings": [],
+    "spoken": "<!-- a -->\n\nWords."
+  },
+  {
+    "name": "inside inline code over several lines",
+    "text": "Example `\n<svg><text>penguin</text></svg>\n` here",
+    "drawings": [],
+    "spoken": "Example \npenguin\n here"
+  },
+  {
+    "name": "inside bold words over several lines",
+    "text": "**Example\n<svg><text>penguin</text></svg>\nhere**",
+    "drawings": [],
+    "spoken": "**Example\npenguin\nhere**"
+  },
+  {
+    "name": "inside a link over several lines",
+    "text": "[Example\n<svg><text>penguin</text></svg>\nhere](https://example.com)",
+    "drawings": [],
+    "spoken": "Example\npenguin\nhere"
+  },
+  {
+    "name": "under a line with whole spans",
+    "text": "Here is *your* **big penguin**: `a*b`, _old_ (~~new~~).\n<svg><text>Penguin</text></svg>\nDone.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg><text>Penguin</text></svg>"
+      }
+    ],
+    "spoken": "Here is your big penguin: a*b, _old_ (new).\n\ndrawing omitted\n\nDone."
+  },
+  {
+    "name": "indented code after a comment",
+    "text": "<!-- note -->\n\n    <svg><text>penguin</text></svg>\n\nDone.",
+    "drawings": [],
+    "spoken": "<!-- note -->\n\ncode omitted\n\nDone."
+  },
+  {
+    "name": "indented code after a comment, with a tab",
+    "text": "<?xml?>\n\t<svg><text>penguin</text></svg>",
+    "drawings": [],
+    "spoken": "<?xml?>\n penguin"
+  },
+  {
+    "name": "an svg fence in a quote",
+    "text": "> ```svg\n> <svg><text>penguin</text></svg>\n> ```\n\nAfter.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg><text>penguin</text></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nAfter."
+  },
+  {
+    "name": "an svg fence in a list item",
+    "text": "- ```svg\n  <svg><text>penguin</text></svg>\n  ```\n\nAfter.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg><text>penguin</text></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nAfter."
+  },
+  {
+    "name": "an svg fence in a list in a quote",
+    "text": "> 1. One\n>    ```xml\n>    <svg><text>penguin</text></svg>\n>    ```\n> 2. Two\n\nAfter.",
+    "drawings": [],
+    "spoken": "1. One\n\ndrawing omitted\n\n2. Two\n\nAfter."
+  },
+  {
+    "name": "another fence in a list item",
+    "text": "- ```sh\n  secret\n  ```\n- Two\n\nAfter.",
+    "drawings": [],
+    "spoken": "code omitted\n\nTwo\n\nAfter."
+  },
+  {
+    "name": "a fence that never closes in a quote",
+    "text": "> ```svg\n> <svg><text>penguin</text></svg>\n\nAfter.",
+    "drawings": [
+      {
+        "closed": false,
+        "source": "<svg><text>penguin</text></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nAfter."
+  },
+  {
+    "name": "a drawing on the next line of a list item",
+    "text": "- one\n<svg viewBox=\"0 0 4 4\"><g/></svg>\n\nAfter.",
+    "drawings": [],
+    "spoken": "one\n\nAfter."
+  },
+  {
+    "name": "wide letters in the opening tag",
+    "text": "<svg viewBox=\"0 0 4 4\" aria-label=\"界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界\"><text>penguin</text></svg>",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\" aria-label=\"界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界\"><text>penguin</text></svg>"
+      }
+    ],
+    "spoken": "drawing omitted"
+  },
+  {
+    "name": "letters of two units in the opening tag",
+    "text": "<svg aria-label=\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"><text>penguin</text></svg>",
+    "drawings": [],
+    "spoken": "penguin"
+  },
+  {
+    "name": "cut in its first tag",
+    "text": "Here:\n\n<svg><path d=\"M0",
+    "drawings": [
+      {
+        "closed": false,
+        "source": "<svg><path d=\"M0"
+      }
+    ],
+    "spoken": "Here:\n\ndrawing omitted"
+  },
+  {
+    "name": "a closing tag in an attribute",
+    "text": "<svg viewBox=\"0 0 4 4\"><g id=\"\n</svg>\n\"/><g/></svg>\n\nDone.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\"><g id=\"\n</svg>\n\"/><g/></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nDone."
+  },
+  {
+    "name": "an element in an attribute of the opening tag",
+    "text": "<svg viewBox=\"0 0 4 4\" id=\"<g>\">\n<g/></svg>\n\nDone.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\" id=\"<g>\">\n<g/></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nDone."
+  },
+  {
+    "name": "a quote that never closes keeps the words after it",
+    "text": "<svg viewBox=\"0 0 4 4\"><path d=\"M0 0>\n</svg>\n\nIt was \"cut\" > here.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\"><path d=\"M0 0>\n</svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nIt was \"cut\" > here."
+  },
+  {
+    "name": "a text that never closes keeps the words after it",
+    "text": "<svg viewBox=\"0 0 4 4\">\n<text>Hi\n\nIt was <b>cut</b>.",
+    "drawings": [
+      {
+        "closed": false,
+        "source": "<svg viewBox=\"0 0 4 4\">\n<text>Hi"
+      }
+    ],
+    "spoken": "drawing omitted\n\nIt was cut."
+  },
+  {
+    "name": "a comment that never closes keeps the words after it",
+    "text": "<svg viewBox=\"0 0 4 4\">\n<g/><!-- wings\n\nIt was cut.",
+    "drawings": [
+      {
+        "closed": false,
+        "source": "<svg viewBox=\"0 0 4 4\">\n<g/><!-- wings"
+      }
+    ],
+    "spoken": "drawing omitted\n\nIt was cut."
+  },
+  {
+    "name": "words right after a tag",
+    "text": "<svg> <b>bold</b> is an element.",
+    "drawings": [],
+    "spoken": "bold is an element."
+  },
+  {
+    "name": "spaces after the closing tag",
+    "text": "<svg viewBox=\"0 0 4 4\"><g/></svg>  \t\nDone.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 4 4\"><g/></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nDone."
+  },
+  {
+    "name": "under a comment too long to belong to it",
+    "text": "<!--aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-->\n<svg viewBox=\"0 0 4 4\"><g/></svg>",
+    "drawings": [],
+    "spoken": "<!--aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-->"
+  },
+  {
+    "name": "cut by words on the same line",
+    "text": "<svg width=\"20\"><circle/> Here is why.\nNext line.",
+    "drawings": [],
+    "spoken": "Here is why.\nNext line."
+  },
+  {
+    "name": "cut by words on the next line",
+    "text": "<svg width=\"20\"><circle/>\nHere is why.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg width=\"20\"><circle/>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nHere is why."
+  },
+  {
+    "name": "inside bold words that open like a name",
+    "text": "Try __file__name\n<svg><text>Penguin</text></svg>\nnow__",
+    "drawings": [],
+    "spoken": "Try filename\nPenguin\nnow__"
+  },
+  {
+    "name": "under a line with a link",
+    "text": "See [this](https://example.com):\n<svg><text>Penguin</text></svg>",
+    "drawings": [],
+    "spoken": "See this:\nPenguin"
+  },
+  {
+    "name": "under a line with a star of its own",
+    "text": "It is 2*3\n<svg><text>Penguin</text></svg>",
+    "drawings": [],
+    "spoken": "It is 2*3\nPenguin"
+  },
+  {
+    "name": "under a blank line after an open mark",
+    "text": "Try **this\n\n<svg><text>Penguin</text></svg>",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg><text>Penguin</text></svg>"
+      }
+    ],
+    "spoken": "Try **this\n\ndrawing omitted"
+  },
+  {
+    "name": "right after a table",
+    "text": "Price | Formula\n--- | ---\nItem | 2*3\n<svg><text>Penguin</text></svg>",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg><text>Penguin</text></svg>"
+      }
+    ],
+    "spoken": "Price Formula\n\nItem 2*3\n\ndrawing omitted"
+  },
+  {
+    "name": "a blank line in an attribute",
+    "text": "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0\n\nL20 30\"/></svg>\n\nDone.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0\n\nL20 30\"/></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nDone."
+  },
+  {
+    "name": "a blank line in an attribute of the opening tag",
+    "text": "<svg aria-label=\"a\n\nb\" viewBox=\"0 0 9 9\"><g/></svg>\n\nDone.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg aria-label=\"a\n\nb\" viewBox=\"0 0 9 9\"><g/></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nDone."
+  },
+  {
+    "name": "cut in an attribute before a blank line",
+    "text": "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0\n\nIt was \"cut\" there.",
+    "drawings": [
+      {
+        "closed": false,
+        "source": "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0"
+      }
+    ],
+    "spoken": "drawing omitted\n\nIt was \"cut\" there."
+  },
+  {
+    "name": "cut after an attribute with a blank line",
+    "text": "<svg viewBox=\"0 0 9 9\">\n<path d=\"M0 0\n\nL20 30\"/>\n\nIt was cut.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg viewBox=\"0 0 9 9\">\n<path d=\"M0 0"
+      }
+    ],
+    "spoken": "drawing omitted\n\nL20 30\"/>\n\nIt was cut."
+  },
+  {
+    "name": "cut in an attribute that a quote in the words closes",
+    "text": "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0\n\nIt was cut at 3\" >",
+    "drawings": [
+      {
+        "closed": false,
+        "source": "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0"
+      }
+    ],
+    "spoken": "drawing omitted\n\nIt was cut at 3\" >"
+  }
+]

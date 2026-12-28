@@ -684,6 +684,28 @@ last part may match. The cost is an estimate that stops small files that expand 
 drawings; it does not measure the time a browser takes to paint. Animations of shapes and colours
 play. A file that is broken or past a limit shows the notice and keeps Download.
 
+An agent's reply in the chat draws an SVG through the same checks, up to 200 KB and 8,000 tags and attributes
+each. The second limit is what bounds the time of a check, which grows with the tags and attributes and hardly with
+the bytes. Finding a drawing that isn't in a fence is a step of its own (`rawSvg.ts`, `svgText.ts`) that only
+`ReplyMarkdown` gives to the Markdown parser, so documents, boards, a person's messages and public pages parse as
+before. The step goes on from where it stopped while text is only added, and an unchanged text isn't parsed again.
+Text it has refused isn't read again for another `<svg`, and after eight drawings that never close the rest of the
+reply is plain Markdown. It reads quotes before `<`. A drawing that never closes ends at the first empty line after
+what was read of it, and one that words follow on its own last line is no drawing, so every character of a reply is
+in a block or in the text around it. An empty line inside a quoted value cuts only a drawing that isn't complete.
+A drawing right under a line of words is taken only when no Markdown mark above it could still be open
+(`openSpan.ts`): marks closed word by word on their line are fine, anything else leaves the text as it was. The
+characters scanned grow with the text over a whole stream; each update still parses the rest of the Markdown and
+looks once at each drawing found before. The server's speech follows
+the same rules (`internal/speech/drawing.go`, and `blocks.go` for fences in lists and quotes), with the same limits
+in UTF-16 units; `internal/speech/testdata/drawings.json` has what both must find and what is spoken.
+
+Drawings are checked one at a time with a turn for the page between two (`drawSvg.ts`), only within a screen of
+what is shown, and released when they are further away; the frame keeps its size. With reduced motion set on the
+device they stand still. Download saves the checked picture that is shown, so no script leaves in the file; Copy
+gives the source as the agent wrote it. The file is made as `application/octet-stream`, so its address never opens
+as a page of the app.
+
 The document viewer can switch between rendered Markdown and its source. HTML files
 (`.htm` and `.html`, UTF-8 up to 512 KiB) use the sandboxed preview frame. An inert
 template inside that frame holds the input. The viewer creates fresh elements for

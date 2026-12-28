@@ -1,0 +1,49 @@
+@layer screens {
+  .ui-chat-drawing > .ui-code-head {
+    flex-wrap: wrap;
+    padding-inline-start: var(--space-1);
+  }
+
+  .ui-chat-drawing-actions {
+    display: flex;
+    margin-inline-start: auto;
+  }
+
+  .ui-chat-drawing-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: var(--space-3);
+  }
+
+  .ui-chat-drawing-place {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    inline-size: 100%;
+    min-block-size: 12rem;
+  }
+
+  .ui-chat-drawing-place[data-sized] {
+    inline-size: min(100%, var(--drawing-width), 60dvh * var(--drawing-ratio));
+    aspect-ratio: var(--drawing-ratio);
+    min-block-size: 0;
+  }
+
+  .ui-chat-drawing-place .svg-picture-image {
+    max-block-size: 60dvh;
+  }
+
+  .ui-chat-drawing-waiting {
+    display: grid;
+    block-size: 100%;
+  }
+
+  .ui-chat-drawing-waiting > .ui-skeleton {
+    block-size: 100%;
+  }
+
+  .ui-chat-drawing-large .svg-picture-image {
+    inline-size: 100%;
+    max-block-size: calc(100dvh - 10rem);
+  }
+}

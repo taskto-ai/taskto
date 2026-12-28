@@ -6,7 +6,16 @@
       "important": "Importante",
       "warning": "Aviso",
       "caution": "Cuidado",
-      "table": "Tabela"
+      "table": "Tabela",
+      "drawing": "Desenho",
+      "drawingNamed": "Desenho: {name}",
+      "drawingWaits": "O desenho está a caminho",
+      "view": "Mostrar como",
+      "preview": "Prévia",
+      "code": "Código",
+      "download": "Baixar a imagem",
+      "expand": "Ampliar o desenho",
+      "fileName": "desenho"
     }
   }
 }

@@ -461,6 +461,18 @@ a skill and a public page pass no `drawings`, so they keep their plain code, quo
   the focus, the selection and the scroll of its code stay (`web/src/conversations/identities.ts`). Only the
   first message saved since may take that place, and only if it is a reply that begins with the live
   one's words and has its tools. Otherwise it is drawn as a new message, and so is the next live one.
+- **A drawing** is a closed `svg` fence, a closed `xml` fence whose root is `<svg>`, or a raw `<svg>…</svg>` that
+  stands on lines of its own at the top level of the reply, also right under a line of words when every mark in
+  that paragraph is plainly closed (`Here is your **penguin**:`), and not under a link or an open mark. Indented markup is code as ever. It is a `Drawing`
+  (`web/src/conversations/Drawing.tsx`): Preview or Code, Copy (the source as written), Download (the checked
+  picture that is shown) and Expand, in the code block's frame. The
+  picture is on white in both themes, so dark lines on no background show at night. It is named by its own
+  `<title>`, or its `aria-label`, as plain text of 100 characters at most, the ellipsis included.
+- **While a drawing is written** its frame shows a placeholder, already the size the opening tag asks for, so nothing
+  below it moves when the picture arrives. Raw markup would only be noise that jumps away, and Code shows it to who
+  wants it. The first characters of a possible drawing are held back until they can be told from words. A drawing
+  is drawn once, and stays the same picture when more text arrives, the reply is saved or the stream reconnects.
+- **What can't be drawn** (cut, broken, or past a limit) is a plain `CodeBlock`, with no error.
 - **To draw a language in another way**, change `drawCode` in `ReplyMarkdown.tsx`. It gets the fence with its
   `lang`, its `text` and `closed`, which is `false` while the closing fence is missing.
 - **A quote that starts with** `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` is a

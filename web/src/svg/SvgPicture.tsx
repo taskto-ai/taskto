@@ -12,12 +12,16 @@ export interface SvgPictureProps {
 
 export function SvgPicture({ source, maxBytes, failed, ...shown }: SvgPictureProps) {
   const picture = useMemo(() => drawableSvg(source, maxBytes), [source, maxBytes])
-  return picture ? <Drawn key={picture.src} picture={picture} failed={failed} {...shown} /> : failed
+  return picture ? <DrawnSvg picture={picture} failed={failed} {...shown} /> : failed
 }
 
-type DrawnProps = Pick<SvgPictureProps, 'label' | 'loading' | 'failed'> & { picture: DrawableSvg }
+export type DrawnSvgProps = Pick<SvgPictureProps, 'label' | 'loading' | 'failed'> & { picture: DrawableSvg }
 
-function Drawn({ picture, label, loading = null, failed }: DrawnProps) {
+export function DrawnSvg(props: DrawnSvgProps) {
+  return <Drawn key={props.picture.src} {...props} />
+}
+
+function Drawn({ picture, label, loading = null, failed }: DrawnSvgProps) {
   const [state, setState] = useState<'loading' | 'drawn' | 'failed'>('loading')
   if (state === 'failed') return failed
   return (

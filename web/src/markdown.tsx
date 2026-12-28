@@ -1,4 +1,4 @@
-import { createContext, Fragment, type MouseEvent, type ReactNode, useContext } from 'react'
+import { createContext, Fragment, type MouseEvent, type ReactNode, useContext, useMemo } from 'react'
 import { byPlace } from './byPlace'
 
 function isShownInHref(char: string): boolean {
@@ -104,11 +104,23 @@ const blank = (line: string) => line.trim() === ''
 const startsBlock = (line: string) =>
   FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line)
 
-export function parseBlocks(text: string): Block[] {
-  return blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0)
+export type BlockReader = (line: number, paragraph: readonly string[]) => { block: Block | null; next: number } | null
+
+export function parseBlocks(
+  written: string,
+  topLevel?: (text: string, lines: readonly string[]) => BlockReader,
+): Block[] {
+  const text = written.replace(/\r\n?/g, '\n')
+  const lines = text.split('\n')
+  return blocks(lines, 0, undefined, topLevel?.(text, lines))
 }
 
-function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = new Set()): Block[] {
+function blocks(
+  lines: string[],
+  depth: number,
+  lazyAt: ReadonlySet<number> = new Set(),
+  special?: BlockReader,
+): Block[] {
   if (depth > MAX_DEPTH) return [{ kind: 'code', text: lines.join('\n') }]
   const out: Block[] = []
   let i = 0
@@ -116,6 +128,12 @@ function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = ne
     const line = lines[i]
     if (blank(line)) {
       i++
+      continue
+    }
+    const own = special?.(i, [])
+    if (own) {
+      if (own.block) out.push(own.block)
+      i = own.next
       continue
     }
     if (referenceLine(line)) {
@@ -235,6 +253,7 @@ function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = ne
         break
       }
       if (para.length > 0 && !CODE_INDENT.test(lines[i]) && (startsBlock(lines[i]) || tableAt(lines, i))) break
+      if (para.length > 0 && special?.(i, para)) break
       para.push(lines[i++])
     }
     const text = para.map((l) => l.trim()).join('\n')
@@ -543,6 +562,7 @@ export interface Drawings {
   code: (fence: CodeFence) => ReactNode
   alert: (kind: AlertKind, children: ReactNode) => ReactNode
   table: (table: ReactNode) => ReactNode
+  parse?: (text: string) => Block[]
 }
 
 type Look = { prose: boolean; drawings?: Drawings }
@@ -696,6 +716,8 @@ export function Markdown({
   drawings?: Drawings
 }) {
   const prose = look === 'document'
+  const parse = drawings?.parse ?? parseBlocks
+  const parsed = useMemo(() => parse(text), [parse, text])
   return (
     <HeadingShift.Provider value={headingShift}>
       <HeadingFloor.Provider value={headingFloor}>
@@ -704,7 +726,7 @@ export function Markdown({
             <Prose.Provider value={prose}>
               <Links.Provider value={links}>
                 <div className={prose ? 'ui-prose' : 'tt-markdown'}>
-                  {render(parseBlocks(text), onLink, false, { prose, drawings })}
+                  {render(parsed, onLink, false, { prose, drawings })}
                 </div>
               </Links.Provider>
             </Prose.Provider>
