@@ -545,6 +545,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if switchTo == nil {
+		s.awaitModel(r.Context(), c.ID)
+	}
 	if c.Role == RoleOwner {
 		if err := s.settleTools(r.Context(), rt, c); err != nil {
 			conversationError(w, r, c, err)
@@ -1276,6 +1279,7 @@ func (s *Service) handleSetModel(w http.ResponseWriter, r *http.Request) {
 	}
 	s.afterManualAction(r.Context(), c)
 	user, _ := caller(r)
+	s.modelChosen(r.Context(), c.ID, user, model)
 	slog.InfoContext(r.Context(), "conversation model changed", "conversation", c.ID, "provider", model.Provider, "by", user)
 	req.LastAccount, req.AcceptComputer = "", false
 	writeJSON(w, http.StatusOK, req)

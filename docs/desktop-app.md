@@ -708,7 +708,7 @@ private ranges.
 
 ### Local models
 
-The built-in agent answering with a model that Ollama or LM Studio serves on this computer is described in
+The built-in agent answering with a model that Ollama, LM Studio or another program serves on this computer is described in
 [local-models.md](local-models.md). The computer's and the server's side are built, the panel isn't.
 
 ### Direct link to the server

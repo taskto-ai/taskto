@@ -135,7 +135,7 @@ func TestTheClientRefusesAnUntrustedList(t *testing.T) {
 	model := func(fields string) string { return `{"program":"ollama","models":[{` + fields + `}]}` }
 	good := `"id":"a","name":"a","context":null,"context_max":null,"tools":null,"images":null`
 	for name, body := range map[string]string{
-		"another program":  strings.Replace(model(good), "ollama", "other", 1),
+		"another program":  strings.Replace(model(good), "ollama", "elsewhere", 1),
 		"no list":          `{"program":"ollama","models":null}`,
 		"the same twice":   `{"program":"ollama","models":[{` + good + `},{` + good + `}]}`,
 		"no id":            model(strings.Replace(good, `"id":"a"`, `"id":""`, 1)),
@@ -213,8 +213,17 @@ func TestToolsNeedAModelAndAContextThatFitThem(t *testing.T) {
 
 func TestAContextSeenOnceIsRememberedWhileTheModelIsNotLoaded(t *testing.T) {
 	seen, max, fresh := int64(40_000), int64(20_000), int64(8_000)
-	before := []Model{{ID: "a", Context: &seen}, {ID: "b", Context: &seen}, {ID: "c", Context: &seen}}
+	before := List{Program: Ollama, Models: []Model{{ID: "a", Context: &seen}, {ID: "b", Context: &seen}, {ID: "c", Context: &seen}}}
 	after := List{Program: Ollama, Models: []Model{{ID: "a"}, {ID: "b", ContextMax: &max}, {ID: "c", Context: &fresh}, {ID: "d"}}}.Remembering(before)
+	for _, p := range []Program{LMStudio, Other} {
+		if got := (List{Program: p, Models: []Model{{ID: "a"}}}).Remembering(before); got.Models[0].Context != nil {
+			t.Errorf("%s has the context another program said", p)
+		}
+	}
+	stated := List{Program: Other, Models: []Model{{ID: "a", Context: &seen}}}
+	if got := (List{Program: Other, Models: []Model{{ID: "a"}}}).Remembering(stated); got.Models[0].Context != nil {
+		t.Error("a context the person no longer states is kept")
+	}
 	if *after.Models[0].Context != seen || *after.Models[1].Context != max || *after.Models[2].Context != fresh || after.Models[3].Context != nil {
 		t.Errorf("%+v", after)
 	}

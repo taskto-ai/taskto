@@ -20,8 +20,9 @@ const (
 )
 
 var (
-	errNodeModelProgram = errors.New("the program is ollama or lmstudio")
+	errNodeModelProgram = errors.New("the program is ollama, lmstudio or other")
 	errNodeModelNoKey   = errors.New("ollama takes no key")
+	errNodeModelStated  = errors.New("a context size, tools and images are stated only for other, with a context of at least 1 token")
 	errNodeModelKeyFile = errors.New("model-key is not valid: run taskto node model set again")
 )
 
@@ -70,7 +71,7 @@ func NodeModel(state nodeStateDir) (nodemodels.Declared, bool, error) {
 	if err != nil || !settings.Model.set() {
 		return nodemodels.Declared{}, false, err
 	}
-	declared := nodemodels.Declared{Program: settings.Model.Program, Address: settings.Model.Address}
+	declared := nodemodels.Declared{Program: settings.Model.Program, Address: settings.Model.Address, Stated: settings.Model.Stated}
 	if declared.Program.TakesKey() {
 		declared.Key, err = readNodeModelKey(state, declared.Address)
 	}
@@ -101,6 +102,8 @@ func SetNodeModel(state *NodeState, declared nodemodels.Declared) error {
 		return nodemodels.ErrAddress
 	case declared.Key.Set() && !declared.Program.TakesKey():
 		return errNodeModelNoKey
+	case !declared.Stated.Fits(declared.Program):
+		return errNodeModelStated
 	}
 	dir := state.dir()
 	return changeNodeSettings(dir, func(settings *NodeSettings) error {
@@ -112,7 +115,7 @@ func SetNodeModel(state *NodeState, declared nodemodels.Declared) error {
 				return err
 			}
 		}
-		settings.Model = nodeModelAddress{Program: declared.Program, Address: declared.Address}
+		settings.Model = nodeModelAddress{Program: declared.Program, Address: declared.Address, Stated: declared.Stated}
 		return nil
 	})
 }
@@ -133,5 +136,8 @@ func NodeModelReport(state *NodeState) (nodereport.Model, error) {
 	if err != nil || !on {
 		return nodereport.Model{}, err
 	}
-	return nodereport.Model{On: true, Program: string(declared.Program), Address: declared.Address.String(), Key: declared.Key.Set()}, nil
+	return nodereport.Model{
+		On: true, Program: string(declared.Program), Address: declared.Address.String(), Key: declared.Key.Set(),
+		Context: declared.Stated.Context, Tools: declared.Stated.Tools, Images: declared.Stated.Images,
+	}, nil
 }

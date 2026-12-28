@@ -7682,10 +7682,13 @@ allowed: a CLI turn tells the person to sign in. A routine's model is resolved a
 **A person's own computers.** A choice of scope `computer` is one of the caller's own
 [computers](paired-computers.md#a-model-on-the-computer) that serves this workspace and whose models they
 turned on: `provider` is `u<user>-_computer<node>`, `name` the computer's name, and it has no `account`.
-Nobody else is ever given it. Its state is asked of the computer for this request: `unavailable` with
+`program` is
+`ollama`, `lmstudio` or `other`, and no other scope has it. Nobody else is ever given it. Its state is asked of the computer for this request: `unavailable` with
 `computer_offline`, `computer_paused` or `computer_unsafe`. A model there may carry `tools_off`, why a
 conversation on it has no tools: `unsupported` (the model can't use them), `context_small` (under 32,000
-tokens) or `context_unknown` (it hasn't been loaded yet). `context_window` is left out while unknown.
+tokens) or `context_unknown` (it hasn't been loaded yet, or its program never says).
+Starting a chat on a model with an unknown context, or moving one to it, [loads it](local-models.md#the-first-load)
+in the background; the chat's first message waits for that up to 15 seconds. `context_window` is left out while unknown.
 
 **The agent policy.** A model the workspace's [agent policy](agent-policy.md#where-the-model-rules-are-enforced)
 refuses is not in the list: not by its allow-list, not as a personal provider account when
@@ -11007,7 +11010,7 @@ stored nowhere. Settings → Computers reads it every 10 seconds while its tab i
 [restricted mode](desktop-app.md#restricted-mode), where no conversation can allow everything and agents ask before they run a command or change anything, reading files and simple read-only commands aside.
 `app` says whether the desktop app runs the node, and `version` is the node's. `running` has at most 32
 items and is never `null`: `kind` is `turn`, `job`, `sign_in`, `terminal`, `browser` or `model`, `name` is the CLI,
-the kind of terminal, the browser or the program with the model (`ollama`, `lmstudio`) (empty for a job), and `since` is `null` when the start isn't known.
+the kind of terminal, the browser or the program with the model (`ollama`, `lmstudio`, `other`) (empty for a job), and `since` is `null` when the start isn't known.
 No prompt, title, command or path is in it. Another person's computer is `404 not_found`; the caller's
 own that is pending or serves no workspace is `404 node_not_found`.
 
@@ -11063,11 +11066,13 @@ request. This route and the three below take a browser session only, are `no-sto
     "tools": true, "images": false, "tools_off": "" } ] }
 ```
 
-`on` is the person's switch in Settings. `computer` is what the computer says now: `offered`, `off` (no
+`on` is the person's switch in Settings. `program` is `ollama`, `lmstudio` or `other`
+([another program](local-models.md#another-program), whose missing facts the person states at the computer).
+`computer` is what the computer says now: `offered`, `off` (no
 address set there), `offline`, `unsupported`, `paused`, `unsafe`, `program_unreachable`, `program_key` or
 `unknown`. In every state but `offered`, `program` is empty and `models` is the last list the server kept.
 `context`, `context_max`, `tools` and `images` are `null` when the program didn't say; a context seen before is
-kept while the model isn't loaded. `tools_off` is as in
+kept while the model isn't loaded, except for `other`. `tools_off` is as in
 [the list of models](#get-apiworkspacesworkspacemodels). No address, port or key is in it: the computer never
 sends them. Nothing is written.
 

@@ -17,6 +17,7 @@ const (
 	nodeHost          = "http://node"
 	refusalReplyLimit = 4 << 10
 	listReplyLimit    = 1 << 20
+	loadWord          = "hi"
 )
 
 var (
@@ -60,6 +61,15 @@ type Chat struct{ req chatRequest }
 func ParseChat(body io.Reader) (Chat, error) {
 	req, err := parseChat(body, ClientLimits.Request)
 	return Chat{req}, err
+}
+
+func LoadChat(model string) (Chat, error) {
+	word, one, always := loadWord, int64(1), true
+	req := chatRequest{Model: model, Messages: []message{{Role: "user", Content: content{text: &word}}}, MaxTokens: &one, Stream: &always}
+	if !req.valid() {
+		return Chat{}, errInvalid
+	}
+	return Chat{req}, nil
 }
 
 func (c Chat) Model() string { return c.req.Model }

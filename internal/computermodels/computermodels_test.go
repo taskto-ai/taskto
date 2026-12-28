@@ -44,6 +44,9 @@ type computers struct {
 	err   error
 	chat  func(ctx context.Context, event func([]byte) error) error
 	calls int
+	known map[string]bool
+	load  func(ctx context.Context) error
+	loads []string
 }
 
 func (c *computers) ModelAccess(_ context.Context, user, workspace, node int64) (int64, error) {

@@ -79,21 +79,21 @@ func (s *Service) tellModelsChanged(ctx context.Context) {
 }
 
 type modelSwitch struct {
-	id     int64
-	models []nodemodels.Model
+	id   int64
+	list nodemodels.List
 }
 
 func readModelSwitch(ctx context.Context, q rowQuerier, user, node int64) (modelSwitch, error) {
 	var found modelSwitch
 	var models string
-	err := q.QueryRowContext(ctx, `SELECT m.id,m.models FROM node_models m JOIN nodes n ON n.id=m.node_id AND n.user_id=m.user_id JOIN users u ON u.id=m.user_id WHERE m.node_id=? AND m.user_id=? AND `+routeUsableSQL, node, user).Scan(&found.id, &models)
+	err := q.QueryRowContext(ctx, `SELECT m.id,m.program,m.models FROM node_models m JOIN nodes n ON n.id=m.node_id AND n.user_id=m.user_id JOIN users u ON u.id=m.user_id WHERE m.node_id=? AND m.user_id=? AND `+routeUsableSQL, node, user).Scan(&found.id, &found.list.Program, &models)
 	if errors.Is(err, sql.ErrNoRows) {
 		return modelSwitch{}, nil
 	}
 	if err != nil {
 		return modelSwitch{}, err
 	}
-	return found, json.Unmarshal([]byte(models), &found.models)
+	return found, json.Unmarshal([]byte(models), &found.list.Models)
 }
 
 func (s *Service) ModelAccess(ctx context.Context, user, workspace, node int64) (int64, error) {
@@ -124,7 +124,40 @@ func (s *Service) ModelChat(ctx context.Context, user, node int64, chat nodemode
 	return client.Chat(ctx, chat, event)
 }
 
-const modelComputersSQL = `SELECT n.id,n.user_id,n.name,m.models FROM node_models m JOIN nodes n ON n.id=m.node_id AND n.user_id=m.user_id JOIN users u ON u.id=m.user_id WHERE ` + routeUsableSQL
+func (s *Service) ModelUnread(ctx context.Context, user, node int64, model string) (bool, error) {
+	now, err := readModelSwitch(ctx, s.db, user, node)
+	return err == nil && now.list.Unread(model), err
+}
+
+func (s *Service) LoadModel(ctx context.Context, user, node int64, model string) error {
+	if unread, err := s.readAgain(ctx, user, node, model); err != nil || !unread {
+		return err
+	}
+	chat, err := nodemodels.LoadChat(model)
+	if err != nil {
+		return err
+	}
+	client, err := s.modelClient(user, node)
+	if err != nil {
+		return err
+	}
+	if err := client.Chat(ctx, chat, func([]byte) error { return nil }); err != nil {
+		return err
+	}
+	_, err = s.readAgain(ctx, user, node, model)
+	return err
+}
+
+func (s *Service) readAgain(ctx context.Context, user, node int64, model string) (unread bool, err error) {
+	list, err := s.listModels(ctx, user, node)
+	if err != nil {
+		return false, err
+	}
+	kept, on, err := s.keepModels(ctx, user, node, list)
+	return on && kept.Unread(model), err
+}
+
+const modelComputersSQL = `SELECT n.id,n.user_id,n.name,m.program,m.models FROM node_models m JOIN nodes n ON n.id=m.node_id AND n.user_id=m.user_id JOIN users u ON u.id=m.user_id WHERE ` + routeUsableSQL
 
 const allModelsSQL = modelComputersSQL + ` ORDER BY n.id`
 
@@ -162,7 +195,7 @@ func (s *Service) modelComputers(ctx context.Context, query string, args ...any)
 	for rows.Next() {
 		var c providers.Computer
 		var kept string
-		if err := rows.Scan(&c.Node, &c.User, &c.Name, &kept); err != nil {
+		if err := rows.Scan(&c.Node, &c.User, &c.Name, &c.Program, &kept); err != nil {
 			return nil, err
 		}
 		var models []nodemodels.Model
@@ -203,8 +236,8 @@ func (s *Service) keepModels(ctx context.Context, user, node int64, list nodemod
 			kept = list
 			return err
 		}
-		on, kept = true, list.Remembering(now.models)
-		if reflect.DeepEqual(kept.Models, now.models) {
+		on, kept = true, list.Remembering(now.list)
+		if reflect.DeepEqual(kept, now.list) {
 			return nil
 		}
 		changed = true
@@ -296,9 +329,9 @@ func (s *Service) computerModels(ctx context.Context, user, node int64) (Compute
 	list, err := s.listModels(ctx, user, node)
 	out.Computer = modelsState(err)
 	if err != nil {
-		list = nodemodels.List{Models: saved.models}
+		list = nodemodels.List{Models: saved.list.Models}
 	}
-	list = list.Remembering(saved.models)
+	list = list.Remembering(saved.list)
 	return out.with(list), nil
 }
 
@@ -338,7 +371,7 @@ func (s *Service) turnModelsOnIn(ctx context.Context, tx *sql.Tx, user, node int
 	if err != nil {
 		return err
 	}
-	if err := writeModels(ctx, tx, now.id, list.Remembering(now.models), s.now()); err != nil || added == 0 {
+	if err := writeModels(ctx, tx, now.id, list.Remembering(now.list), s.now()); err != nil || added == 0 {
 		return err
 	}
 	return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodeModelOn, TargetType: audit.TargetNode, Target: node, Details: audit.Details{}})

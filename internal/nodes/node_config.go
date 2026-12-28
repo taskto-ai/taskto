@@ -327,7 +327,7 @@ func (s NodeSettings) document() map[string]any {
 		doc["paused"] = true
 	}
 	if s.Model.set() {
-		doc["model"] = map[string]any{"program": string(s.Model.Program), "address": s.Model.Address.String()}
+		doc["model"] = s.Model.document()
 	}
 	if s.Terminals {
 		terminal := map[string]any{"on": true}

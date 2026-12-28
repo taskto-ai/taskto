@@ -50,7 +50,7 @@ func TestAPersonSeesTheirOwnComputersWithTheirState(t *testing.T) {
 	e.modelsFeed(gatewayWithModels, nil)
 	model := []ModelChoice{{ID: "qwen", Name: "Qwen", ToolsOff: "context_small"}}
 	computer := func(user, node int64, name string, change func(*Computer)) Computer {
-		c := Computer{User: user, Node: node, Name: name, Online: true, Models: model}
+		c := Computer{User: user, Node: node, Name: name, Program: "other", Online: true, Models: model}
 		change(&c)
 		return c
 	}
@@ -63,7 +63,7 @@ func TestAPersonSeesTheirOwnComputersWithTheirState(t *testing.T) {
 	list := decode[ModelsReply](t, owner.do(http.MethodGet, wsPath(ws, "models"), nil))
 	for node, want := range map[int64]Verdict{1: Ready, 2: {State: StateUnavailable, Reason: ReasonComputerOffline}, 3: {State: StateUnavailable, Reason: ReasonComputerPaused}, 4: {State: StateUnavailable, Reason: ReasonComputerUnsafe}} {
 		c := findChoice(t, list, ComputerProvider(owner.id, node))
-		if c.Scope != ScopeComputer || c.State != want.State || c.Reason != want.Reason || c.Models[0].ToolsOff != "context_small" {
+		if c.Scope != ScopeComputer || c.Program != "other" || c.State != want.State || c.Reason != want.Reason || c.Models[0].ToolsOff != "context_small" {
 			t.Errorf("computer %d: %+v", node, c)
 		}
 	}

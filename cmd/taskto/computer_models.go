@@ -2,7 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"net/http"
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
@@ -15,6 +14,6 @@ type computerModelsOf struct {
 	calls computermodels.Computers
 }
 
-func (c computerModelsOf) route(db *sql.DB, tools *agenttools.Service, policy agentpolicy.Admitter) http.Handler {
+func (c computerModelsOf) route(db *sql.DB, tools *agenttools.Service, policy agentpolicy.Admitter) *computermodels.Service {
 	return computermodels.New(computermodels.Options{DB: db, Authorize: tools.Authorize, Policy: policy, Computers: c.calls})
 }

@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -220,7 +221,7 @@ func (p *itProgram) calls() []string {
 	return append([]string(nil), p.asked...)
 }
 
-func pairTestComputer(t *testing.T, a *itAPI, p *itProgram) (node int64) {
+func pairTestComputer(t *testing.T, a *itAPI, declared nodemodels.Declared) (node int64) {
 	t.Helper()
 	state, home := newUserHome(t)
 	host, _ := testUserHost(t, state, home)
@@ -255,12 +256,80 @@ func pairTestComputer(t *testing.T, a *itAPI, p *itProgram) (node int64) {
 	if status, body := a.send("PUT", model, map[string]string{"password": testPassword}); status != 409 || !strings.Contains(body, "node_model_off") {
 		t.Fatalf("Settings alone turned it on: %d %s", status, body)
 	}
-	address := netip.MustParseAddrPort(strings.TrimPrefix(p.URL, "http://"))
-	if err := SetNodeModel(state, nodemodels.Declared{Program: nodemodels.LMStudio, Address: address}); err != nil {
+	if err := SetNodeModel(state, declared); err != nil {
 		t.Fatal(err)
 	}
 	a.want(204, "PUT", model, map[string]string{"password": testPassword})
 	return node
+}
+
+func (p *itProgram) at(t *testing.T) netip.AddrPort {
+	t.Helper()
+	return netip.MustParseAddrPort(strings.TrimPrefix(p.URL, "http://"))
+}
+
+func startRouterProgram(t *testing.T, loads time.Duration) *itProgram {
+	t.Helper()
+	p := startItProgram(t)
+	answer := p.Config.Handler
+	var loaded atomic.Bool
+	router := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			state := `{"id":"resting","status":{"value":"unloaded"},"context_length":131072}`
+			if loaded.Load() {
+				state = `{"id":"resting","status":{"value":"loaded"},"context_length":65536}`
+			}
+			_, _ = fmt.Fprintf(w, `{"data":[%s,{"id":"far-away","owned_by":"remote"}]}`, state)
+		case "POST /v1/chat/completions":
+			if !loaded.Load() {
+				time.Sleep(loads)
+				loaded.Store(true)
+			}
+			answer.ServeHTTP(w, r)
+		default:
+			t.Errorf("the program was asked %s %s", r.Method, r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(router.Close)
+	p.URL = router.URL
+	return p
+}
+
+func TestRealAgentHasToolsFromTheFirstMessageOnAModelThatWasNeverLoaded(t *testing.T) {
+	if os.Getenv("TASKTO_AGENT_IT") != "1" {
+		t.Skip("set TASKTO_AGENT_IT=1 to run the agent sidecar integration tests")
+	}
+	a, p := startRealServer(t), startRouterProgram(t, 2*time.Second)
+	a.want(201, "PUT", "/api/workspaces/1/spaces/1/docs/plan.md", map[string]string{"content": "# Plan\n\n" + planWords})
+	node := pairTestComputer(t, a, nodemodels.Declared{Program: nodemodels.Other, Address: p.at(t), Stated: nodemodels.Stated{Tools: true}})
+	provider := providers.ComputerProvider(1, node)
+	if body := a.want(200, "GET", "/api/workspaces/1/models", nil); !strings.Contains(body, `"tools_off":"context_unknown"`) || !strings.Contains(body, `"program":"other"`) || strings.Contains(body, "far-away") {
+		t.Fatal(body)
+	}
+	var c struct {
+		ID int64 `json:"id"`
+	}
+	a.read(&c, 201, "POST", "/api/workspaces/1/conversations", map[string]any{"model": map[string]string{"provider": provider, "model_id": "resting"}})
+	chat := fmt.Sprintf("/api/workspaces/1/conversations/%d", c.ID)
+	a.want(202, "POST", chat+"/messages", map[string]string{"content": "when is the launch?"})
+	eventuallyWithin(t, 60*time.Second, "the chat to be answered", func() bool {
+		_, body := a.send("GET", chat+"/entries", nil)
+		return strings.Contains(body, "answered at home")
+	})
+	calls := p.calls()
+	if len(calls) < 3 || calls[0] != `{"model":"resting","messages":[{"role":"user","content":"hi"}],"stream":true,"max_tokens":1}` {
+		t.Fatalf("%d calls, the first: %.500s", len(calls), calls[0])
+	}
+	if !strings.Contains(calls[1], `"read_doc"`) || !strings.Contains(calls[1], "when is the launch?") || !strings.Contains(calls[2], planWords) {
+		t.Fatalf("the first message had no tools: %.3000s", calls[1])
+	}
+	a.want(200, "PUT", chat+"/model", map[string]string{"provider": provider, "model_id": "resting"})
+	time.Sleep(500 * time.Millisecond)
+	if again := p.calls(); len(again) != len(calls) {
+		t.Fatalf("a model whose context is known was asked again: %q", again[len(calls):])
+	}
 }
 
 func TestRealAgentAnswersWithAModelOfAPairedComputer(t *testing.T) {
@@ -269,7 +338,7 @@ func TestRealAgentAnswersWithAModelOfAPairedComputer(t *testing.T) {
 	}
 	a, p := startRealServer(t), startItProgram(t)
 	a.want(201, "PUT", "/api/workspaces/1/spaces/1/docs/plan.md", map[string]string{"content": "# Plan\n\n" + planWords})
-	node := pairTestComputer(t, a, p)
+	node := pairTestComputer(t, a, nodemodels.Declared{Program: nodemodels.LMStudio, Address: p.at(t)})
 	provider := providers.ComputerProvider(1, node)
 
 	var models providers.ModelsReply

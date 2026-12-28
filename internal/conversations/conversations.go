@@ -76,6 +76,7 @@ type Service struct {
 	models       Models
 	modelFilter  providers.Filter
 	accounts     AccountSelector
+	loads        ComputerLoads
 	language     func(r *http.Request, browser string) string
 	userLanguage func(ctx context.Context, user int64) string
 	skillIndex   func(ctx context.Context, workspace, user, conversation int64) string

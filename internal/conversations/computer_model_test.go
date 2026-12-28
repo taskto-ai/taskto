@@ -1,10 +1,12 @@
 package conversations
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+	"sync"
 	"testing"
 
 	"taskto.ai/taskto/internal/agentrt"
@@ -126,4 +128,66 @@ func TestAChatOnAComputersModelAndParticipantsExcludeEachOther(t *testing.T) {
 	if e.count(`SELECT count(*) FROM conversation_members WHERE role = 'participant' AND conversation_id = ?`, alone.ID) != 0 || e.modelOf(shared) != defaultModel {
 		t.Fatal("a refused change was made")
 	}
+}
+
+type fakeLoads struct {
+	mu     sync.Mutex
+	events []string
+}
+
+func (f *fakeLoads) add(event string, args ...any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.events = append(f.events, fmt.Sprintf(event, args...))
+}
+
+func (f *fakeLoads) taken() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	events := f.events
+	f.events = nil
+	return events
+}
+
+func (f *fakeLoads) ModelChosen(_ context.Context, conversation, user int64, provider, model string) {
+	f.add("chosen %d %d %s/%s", conversation, user, provider, model)
+}
+
+func (f *fakeLoads) AwaitModel(_ context.Context, conversation int64) {
+	f.add("await %d", conversation)
+}
+
+func TestChoosingAModelAsksForItsLoadAndAMessageWaitsForIt(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	loads := &fakeLoads{}
+	e.svc.SetComputerLoads(loads)
+	mine := onComputerOf(owner.id)
+	wants := func(what string, want ...string) {
+		t.Helper()
+		if got := loads.taken(); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", what, got, want)
+		}
+	}
+	chosen := func(c Conversation, m agentrt.ModelRef) string {
+		return fmt.Sprintf("chosen %d %d %s/%s", c.ID, owner.id, m.Provider, m.ModelID)
+	}
+	c := owner.create(ws, map[string]any{"model": moveTo(mine, false)})
+	wants("a chat started on it", chosen(c, mine))
+	put := path(ws, fmt.Sprintf("/%d/model", c.ID))
+	owner.expect(http.StatusOK, http.MethodPut, put, moveTo(defaultModel, false))
+	wants("a move away", chosen(c, defaultModel))
+	owner.expect(http.StatusOK, http.MethodPut, put, moveTo(mine, true))
+	wants("a move to it", chosen(c, mine))
+	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), map[string]any{"content": "hi"})
+	wants("a message", fmt.Sprintf("await %d", c.ID))
+
+	e.keepASpaceOffDevices(ws)
+	other := owner.create(ws, nil)
+	loads.taken()
+	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", other.ID)), map[string]any{"content": "hi"})
+	loads.taken()
+	owner.expectCode(http.StatusConflict, "computer_model_kept_text", http.MethodPut, path(ws, fmt.Sprintf("/%d/model", other.ID)), moveTo(mine, false))
+	owner.expectCode(http.StatusBadRequest, "model_unknown", http.MethodPut, path(ws, fmt.Sprintf("/%d/model", other.ID)), moveTo(onComputerOf(owner.id+1), true))
+	wants("a refused move")
 }

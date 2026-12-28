@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/nodemodels"
 	"taskto.ai/taskto/internal/nodereport"
 	"taskto.ai/taskto/internal/nodes/update"
 )
@@ -466,7 +467,11 @@ func productionUserDoctorHost(out io.Writer) (userDoctorHost, error) {
 			if err != nil || !on {
 				return "", err
 			}
-			return string(declared.Program) + " at " + declared.Address.String(), nil
+			program := string(declared.Program)
+			if declared.Program == nodemodels.Other {
+				program = "another program"
+			}
+			return program + " at " + declared.Address.String(), nil
 		},
 		clis: func() int { return len(findNodeCLIs(dirs)) },
 		chrome: func() error {
