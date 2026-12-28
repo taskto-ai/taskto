@@ -10,6 +10,7 @@ import cloudSourcesMessages from './cloudSources.json'
 import commonMessages from './common.json'
 import composerMessages from './composer.json'
 import contextMessages from './context.json'
+import defaultsMessages from './defaults.json'
 import dictationMessages from './dictation.json'
 import effortMessages from './effort.json'
 import failedMessages from './failed.json'
@@ -51,6 +52,7 @@ export default merge(
   commonMessages,
   composerMessages,
   contextMessages,
+  defaultsMessages,
   dictationMessages,
   effortMessages,
   failedMessages,

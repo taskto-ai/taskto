@@ -28,6 +28,7 @@ export type Tab =
   | 'connections'
   | 'cli-accounts'
   | 'skills'
+  | 'chat-defaults'
   | 'agent-profiles'
   | 'search'
   | 'dictation'
@@ -151,6 +152,12 @@ export const TABS: readonly TabInfo[] = [
   {
     tab: 'notifications',
     label: 'settings.tabs.notifications',
+    area: 'settings',
+    group: 'settings.groups.yourWorkspace',
+  },
+  {
+    tab: 'chat-defaults',
+    label: 'settings.chatDefaults.title',
     area: 'settings',
     group: 'settings.groups.yourWorkspace',
   },

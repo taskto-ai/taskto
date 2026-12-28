@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { ApiError, api, type Conversation, type ConversationListItem, errorText, forAccount, ws } from '../api'
 import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
+import { onChatPreferencesSaved } from '../chatPreferences'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
@@ -72,6 +73,10 @@ onSessionChange(() => {
   scratch.clear()
   creatingScratch.clear()
   transfers.clear()
+})
+
+onChatPreferencesSaved((workspace) => {
+  for (const key of scratch.keys()) if (key.startsWith(`${workspace}:`)) scratch.delete(key)
 })
 
 function retireScratch(workspace: number, id: number) {
@@ -291,7 +296,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
       let pending = creatingScratch.get(scratchKey)
       if (!pending) {
         const same = sameSession()
-        pending = createConversation(workspace).then((c) => {
+        pending = createConversation(workspace, { defaults: 'all' }).then((c) => {
           if (same()) {
             scratch.set(scratchKey, c)
             transfers.set(`${workspace}:${c.id}`, { pane: paneKey, owner: scratchKey })

@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import { useChanged } from '../memo'
 import { sameLogin } from '../session'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
+import { UseForNewChats } from './NewChatDefaults'
 
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high']
 
@@ -26,8 +27,6 @@ export function EffortChip({
   disabled: boolean
   onChanged: () => void
 }) {
-  const t = useT()
-  const helpId = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmed, setConfirmed] = useState<{ value: Effort | null; at: number } | null>(null)
@@ -58,6 +57,39 @@ export function EffortChip({
       if (alive.current && same()) setBusy(false)
     }
   }
+  return (
+    <div className="ui-chat-effort">
+      <EffortMenu
+        workspace={conversation.workspace_id}
+        current={current}
+        busy={busy}
+        disabled={disabled}
+        onPick={set}
+      />
+      {error && (
+        <span role="alert" className="ui-chat-effort-note" data-tone="danger">
+          {error}
+        </span>
+      )}
+    </div>
+  )
+}
+
+export function EffortMenu({
+  workspace,
+  current,
+  busy = false,
+  disabled,
+  onPick,
+}: {
+  workspace: number
+  current: Effort | null
+  busy?: boolean
+  disabled: boolean
+  onPick: (effort: Effort | null) => void
+}) {
+  const t = useT()
+  const helpId = useId()
   const name = (effort: Effort | null) => {
     switch (effort) {
       case 'low':
@@ -83,39 +115,38 @@ export function EffortChip({
     }
   }
   return (
-    <div className="ui-chat-effort">
-      <Menu align="start">
-        <MenuButton
-          size="sm"
-          className="ui-chat-toolbar-chip"
-          data-effort={current ?? 'default'}
-          label={t('conversations.effort.label')}
-          disabled={disabled}
-          aria-busy={busy || undefined}
-        >
-          {name(current)}
-        </MenuButton>
-        <MenuList>
-          <p id={helpId} className="ui-chat-model-help">
-            {t('conversations.effort.note')}
-          </p>
-          {[null, ...EFFORTS].map((effort) => (
-            <MenuItem
-              key={effort ?? 'default'}
-              describedBy={helpId}
-              checked={effort === current}
-              onSelect={() => set(effort)}
-            >
-              {option(effort)}
-            </MenuItem>
-          ))}
-        </MenuList>
-      </Menu>
-      {error && (
-        <span role="alert" className="ui-chat-effort-note" data-tone="danger">
-          {error}
-        </span>
-      )}
-    </div>
+    <Menu align="start">
+      <MenuButton
+        size="sm"
+        className="ui-chat-toolbar-chip"
+        data-effort={current ?? 'default'}
+        label={t('conversations.effort.label')}
+        disabled={disabled}
+        aria-busy={busy || undefined}
+      >
+        {name(current)}
+      </MenuButton>
+      <MenuList>
+        <p id={helpId} className="ui-chat-model-help">
+          {t('conversations.effort.note')}
+        </p>
+        {[null, ...EFFORTS].map((effort) => (
+          <MenuItem
+            key={effort ?? 'default'}
+            describedBy={helpId}
+            checked={effort === current}
+            onSelect={() => onPick(effort)}
+          >
+            {option(effort)}
+          </MenuItem>
+        ))}
+        <UseForNewChats
+          workspace={workspace}
+          name={name(current)}
+          change={{ effort: current }}
+          used={(preferences) => preferences.effort === current}
+        />
+      </MenuList>
+    </Menu>
   )
 }

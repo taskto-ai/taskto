@@ -213,3 +213,23 @@ test('My Files keeps connected sources and restores a provider folder from its a
   expect(await screen.findByRole('button', { name: 'Plan' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Projects' })).toBeTruthy()
 })
+
+test('sending a file to a new conversation starts it with the person’s defaults', async () => {
+  const calls = fakeFetch({
+    ...sources,
+    [`POST ${base}/files/7/items`]: { body: { items: [item('a', 'Plan', 'doc')], next: '' } },
+    [`POST ${base}/files/7/items/a/content`]: { body: {} },
+    [`GET ${base}/conversations`]: { body: { conversations: [] } },
+    [`POST ${base}/conversations`]: { status: 201, body: { id: 12 } },
+    [`POST ${base}/files/7/items/a/send`]: { status: 202, body: {} },
+  })
+  await openSource('Drive')
+  fireEvent.click(await screen.findByRole('button', { name: 'Plan' }))
+  await screen.findByLabelText('Conversation')
+  fireEvent.change(screen.getByLabelText('Conversation'), { target: { value: 'new' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send to a conversation' }))
+  await screen.findByRole('link', { name: 'Open the conversation' })
+  expect(calls.find((c) => c.method === 'POST' && c.path === `${base}/conversations`)?.body).toEqual({
+    defaults: 'all',
+  })
+})

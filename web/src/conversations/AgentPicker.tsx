@@ -15,38 +15,45 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { readDraftAgent, saveDraftAgent, startAgentDraft } from './agentDraft'
+import { readDraftAgent, STANDARD_AGENT, saveDraftAgent, startAgentDraft } from './agentDraft'
+import { DefaultAgent } from './NewChatDefaults'
+import type { ConversationStartRequest } from './startConversation'
 
 async function choices(workspace: number) {
   return (await api<AvailableAgents>(`${ws(workspace)}/agents/available`)).agents
 }
 
-export function useDraftAgent(workspace: number, base: string | null) {
+export function useDraftAgent(workspace: number, base: string | null, preferred: number | null | undefined) {
   const t = useT()
   const [saved] = useState(() => (base === null ? null : readDraftAgent(base)))
   const [selection, setSelection] = useState<AvailableAgent | null>()
   const [refused, setRefused] = useState(false)
+  const picked = selection !== undefined || Boolean(saved)
+  const wanted = saved === STANDARD_AGENT ? null : (saved ?? preferred ?? null)
   const restored = useLoad(
-    async () => (saved ? (await choices(workspace)).find((agent) => agent.id === saved) : undefined),
-    [workspace, saved],
+    async () => ({ wanted, agent: wanted ? (await choices(workspace)).find((a) => a.id === wanted) : undefined }),
+    [workspace, wanted],
   )
-  const agent = selection === undefined ? restored.data : selection
-  const waiting = Boolean(saved && selection === undefined && restored.loading)
-  const stale = refused || Boolean(saved && selection === undefined && !waiting && !agent)
+  const agent = selection === undefined ? (wanted ? restored.data?.agent : undefined) : selection
+  const reading = restored.loading || (restored.data !== undefined && restored.data.wanted !== wanted)
+  const waiting = selection === undefined && (wanted ? reading : !saved && preferred === undefined)
+  const stale = refused || Boolean(wanted && selection === undefined && !waiting && !agent)
   const choose = (next?: AvailableAgent) => {
     setSelection(next ?? null)
     setRefused(false)
-    if (base !== null) saveDraftAgent(base, next?.id)
+    if (base !== null) saveDraftAgent(base, next?.id ?? STANDARD_AGENT)
   }
   return {
     agent,
     choose,
+    picked,
     waiting,
     stale,
-    id: () => {
-      if (waiting) throw new DisplayError(t('app.loading'))
+    start: (): Pick<ConversationStartRequest, 'agent_id' | 'standard_agent'> => {
+      if (waiting && picked) throw new DisplayError(t('app.loading'))
       if (stale) throw new DisplayError(restored.error ?? t('conversations.profile.stale'))
-      return agent?.id
+      if (!picked) return {}
+      return agent ? { agent_id: agent.id } : { standard_agent: true }
     },
     refuse: () => {
       setRefused(true)
@@ -68,7 +75,7 @@ export function AgentPicker({
   workspace: number
   draft?: ReturnType<typeof useDraftAgent>
   disabled?: boolean
-  current?: { title: string; icon: string }
+  current?: { id?: number; title: string; icon: string }
   retry?: boolean
 }) {
   const t = useT()
@@ -83,7 +90,7 @@ export function AgentPicker({
   const choose = (next?: AvailableAgent) => {
     setOpen(false)
     if (draft) draft.choose(next)
-    else go(startAgentDraft(workspace, next?.id))
+    else go(startAgentDraft(workspace, next?.id ?? STANDARD_AGENT))
   }
   return (
     <>
@@ -99,7 +106,19 @@ export function AgentPicker({
       >
         {retry ? t('conversations.profile.new') : title}
       </Button>
-      {open && <Choices workspace={workspace} draft={draft} choose={choose} close={() => setOpen(false)} />}
+      {open && (
+        <Choices
+          workspace={workspace}
+          draft={draft}
+          shown={
+            retry || draft?.waiting || draft?.stale || (agent && agent.id === undefined)
+              ? undefined
+              : { id: agent?.id ?? null, title }
+          }
+          choose={choose}
+          close={() => setOpen(false)}
+        />
+      )}
     </>
   )
 }
@@ -107,11 +126,13 @@ export function AgentPicker({
 function Choices({
   workspace,
   draft,
+  shown,
   choose,
   close,
 }: {
   workspace: number
   draft?: ReturnType<typeof useDraftAgent>
+  shown?: { id: number | null; title: string }
   choose: (next?: AvailableAgent) => void
   close: () => void
 }) {
@@ -130,6 +151,7 @@ function Choices({
     >
       <div className="ui-chat-profile-body">
         {draft?.stale && <Notice tone="warning">{t('conversations.profile.stale')}</Notice>}
+        {shown && <DefaultAgent workspace={workspace} agent={shown} />}
         <Field label={t('conversations.profile.search')}>
           <Input
             type="search"

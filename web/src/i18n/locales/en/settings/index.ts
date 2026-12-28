@@ -9,6 +9,7 @@ import approvalsMessages from './approvals.json'
 import auditMessages from './audit.json'
 import budgetsMessages from './budgets.json'
 import capacityMessages from './capacity.json'
+import chatDefaultsMessages from './chatDefaults.json'
 import cliAccountsMessages from './cliAccounts.json'
 import commonMessages from './common.json'
 import computersMessages from './computers.json'
@@ -61,6 +62,7 @@ export default merge(
   auditMessages,
   budgetsMessages,
   capacityMessages,
+  chatDefaultsMessages,
   cliAccountsMessages,
   commonMessages,
   computersMessages,

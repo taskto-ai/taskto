@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { api, type Space, ws } from '../api'
+import { type ActivityDisplay, api, type Space, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import type { MentionPerson } from '../mentions'
@@ -40,6 +40,8 @@ export function ChatTranscript({
   sends = 0,
   showToolInput = false,
   showProviderText = false,
+  activity,
+  startNotes,
 }: {
   workspace: number
   jobs?: Child[]
@@ -62,6 +64,8 @@ export function ChatTranscript({
   sends?: number
   showToolInput?: boolean
   showProviderText?: boolean
+  activity?: ActivityDisplay
+  startNotes?: ReactNode
 }) {
   const t = useT()
   const f = useFormat()
@@ -147,6 +151,7 @@ export function ChatTranscript({
             {earlierError && <Notice tone="danger">{earlierError}</Notice>}
           </div>
         )}
+        {started && !truncated && startNotes}
         {noticeAfter === FIRST && told}
         {started && messages.length === 0 && empty}
         {messages.map((m) => {
@@ -168,6 +173,7 @@ export function ChatTranscript({
                 spaces={spaces.data}
                 showToolInput={showToolInput}
                 showProviderText={showProviderText}
+                activity={activity}
                 retrying={
                   running && m.failed === true && (m === last || (last?.pending === true && m === messages.at(-2)))
                 }

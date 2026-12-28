@@ -455,6 +455,6 @@ test('a deleted choice never silently falls back to standard, and the person can
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
   expect(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/conversations')).map((c) => c.body)).toEqual([
     { agent_id: 9 },
-    {},
+    { standard_agent: true },
   ])
 })

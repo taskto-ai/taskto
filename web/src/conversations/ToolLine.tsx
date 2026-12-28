@@ -1,5 +1,5 @@
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
-import { CLI_PRODUCTS } from '../api'
+import { type ActivityDisplay, CLI_PRODUCTS } from '../api'
 import { appPath } from '../apps/route'
 import { has, type Key, type T, useT } from '../i18n'
 import { Link, useOpenBeside } from '../router'
@@ -24,6 +24,9 @@ const stays = (tool: ToolUse) =>
   APP_TOOLS.has(tool.name) ||
   ROUTINE_TOOLS.has(tool.name)
 
+export const shownTools = (tools: ToolUse[], activity: ActivityDisplay) =>
+  activity === 'hidden' ? tools.filter((tool) => stays(tool) || (tool.failed && !tool.running)) : tools
+
 export function toolRuns(tools: ToolUse[]): (ToolUse | ToolUse[])[] {
   const out: (ToolUse | ToolUse[])[] = []
   let run: ToolUse[] = []
@@ -47,15 +50,16 @@ export function ToolRuns({
   workspace,
   apps,
   showToolInput = false,
-  openWhileWorking = true,
+  activity = 'collapsed',
 }: {
   tools: ToolUse[]
   workspace: number
   apps: Set<ToolUse>
   showToolInput?: boolean
-  openWhileWorking?: boolean
+  activity?: ActivityDisplay
 }) {
-  return toolRuns(tools).map((item) =>
+  const openWhileWorking = activity === 'while_working'
+  return toolRuns(shownTools(tools, activity)).map((item) =>
     Array.isArray(item) ? (
       <ToolFold
         key={item[0].id}
@@ -136,7 +140,7 @@ export function ToolLine({
   workspace,
   launched,
   showToolInput = false,
-  openWhileWorking = true,
+  openWhileWorking = false,
 }: {
   tool: ToolUse
   workspace: number

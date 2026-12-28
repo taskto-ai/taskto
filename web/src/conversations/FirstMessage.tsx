@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useRef, useState } from 'react'
-import { ApiError, api, type ModelRef, ws } from '../api'
+import { ApiError, api, type Conversation, cliOfProvider, type Effort, type ModelRef, ws } from '../api'
+import { settledChatPreferences, useChatPreferences, useReloadOnReturn } from '../chatPreferences'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
@@ -8,18 +9,22 @@ import { SessionEnded, sameLogin } from '../session'
 import { FirstUseNotice } from '../settings/AgentActivityNotice'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
+import { Notice } from '../ui/Notice'
 import { draftKey, readDraftJson, writeDraft } from '../uiState'
 import { FirstAccount } from './AccountPicker'
 import { AgentPicker, useDraftAgent } from './AgentPicker'
 import { AgentSetupHint } from './AgentSetupHint'
 import { agentChoices } from './agentMention'
 import type { FileRef } from './attachmentFiles'
+import { CliPermissionsChip, PermissionMenu } from './CliPermissions'
 import { Composer } from './Composer'
+import { EffortMenu, effortSupported } from './EffortChip'
 import { hasModelChoices, ModelPicker, type ModelProvider } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
 import { hasReadyModel } from './modelReadiness'
+import { AGENT_NOTES, DefaultNotes, MODEL_NOTES, PERMISSION_NOTES } from './NewChatDefaults'
 import { sendMessage } from './sendMessage'
-import { createConversation } from './startConversation'
+import { type ConversationStartRequest, createConversation } from './startConversation'
 
 type Pending = { delegate?: boolean; conversation: number; content: string; requestId: string; files?: string }
 type NeedsModel = { conversation: number; chosen?: ModelRef }
@@ -61,7 +66,15 @@ export function FirstMessage({
   const headingId = useId()
   const pendingKey = local ? null : draftKey('message', base, 'pending')
   const pending = useRef<Pending | null>(null)
-  const agent = useDraftAgent(workspace, local ? null : base)
+  const preferences = useChatPreferences(workspace)
+  useReloadOnReturn(preferences.reload)
+  const defaults = preferences.data
+  const readingDefaults = !defaults && preferences.loading
+  const agent = useDraftAgent(
+    workspace,
+    local ? null : base,
+    readingDefaults ? undefined : (defaults?.effective.agent_id ?? null),
+  )
   const retry = pending.current ?? readDraftJson<Pending>(pendingKey)
   const sent = useRef<number | null>(null)
   const [needsModel, setNeedsModel] = useState<NeedsModel | null>(null)
@@ -73,24 +86,52 @@ export function FirstMessage({
   const agents = agentChoices(providers.data ?? [], (provider, model) =>
     t('conversations.model.cliOption', { provider, model }),
   )
-  const [account, setAccount] = useState<ModelRef>()
+  const [picked, setPicked] = useState<ModelRef>()
+  const [pickedEffort, setPickedEffort] = useState<Effort | null>()
+  const [asks, setAsks] = useState(false)
+  const model = picked ?? defaults?.effective.model ?? undefined
+  const effort = pickedEffort === undefined ? (defaults?.effort ?? null) : pickedEffort
+  const allowsAll = !asks && defaults?.effective.cli_permissions === 'allow_all'
+  const cli = cliOfProvider(model?.provider)
+  const notes = defaults?.effective.notes.filter(
+    (note) =>
+      !(agent.picked && AGENT_NOTES.includes(note)) &&
+      !(picked && MODEL_NOTES.includes(note)) &&
+      !(asks && PERMISSION_NOTES.includes(note)),
+  )
+  const startRequest = async (
+    chosen: Pick<ConversationStartRequest, 'agent_id' | 'standard_agent'>,
+  ): Promise<ConversationStartRequest> => {
+    const settled = defaults ?? (await settledChatPreferences(workspace))
+    const start = {
+      ...chosen,
+      ...(picked && { model: picked }),
+      ...(pickedEffort !== undefined && { effort: pickedEffort ?? ('default' as const) }),
+    }
+    if (!settled) return start
+    const fellBack = settled.cli_permissions === 'allow_all' && settled.effective.cli_permissions === 'ask'
+    const shown = allowsAll || (fellBack && !asks)
+    return { defaults: 'all', ...start, ...(!shown && { cli_permissions: 'ask' as const }) }
+  }
   const [creating, setCreating] = useState(false)
   const hasChoices = hasModelChoices(providers.data)
 
   const sendFirstMessage = async (content: string, id: string, delegate = false) => {
     const same = sameLogin()
     const earlier = pending.current ?? readDraftJson<Pending>(pendingKey)
-    const agentId = earlier ? undefined : agent.id()
+    const chosen = earlier ? {} : agent.start()
     setCreating(true)
     try {
       const refs = local ? await local.upload() : undefined
       const files = refs && JSON.stringify(refs)
       local?.check()
+      const start = earlier ? {} : await startRequest(chosen)
+      local?.check()
       const conversation =
         earlier?.conversation ??
         (
-          await createConversation(workspace, account, local?.headers, agentId).catch((error: unknown) => {
-            if (same() && mounted.current && agentId && error instanceof ApiError && error.status === 404)
+          await createConversation(workspace, start, local?.headers).catch((error: unknown) => {
+            if (same() && mounted.current && chosen.agent_id && error instanceof ApiError && error.status === 404)
               throw agent.refuse()
             throw error
           })
@@ -136,6 +177,8 @@ export function FirstMessage({
     }
   }
 
+  const startedUrl = retry && `${ws(workspace)}/conversations/${retry.conversation}`
+  const started = useLoad(() => (startedUrl ? api<Conversation>(startedUrl) : Promise.resolve(undefined)), [startedUrl])
   const recheck = () => providers.reload()
   const claim = () => (chosen: ModelRef) =>
     setNeedsModel((now) => (now && pending.current?.conversation === now.conversation ? { ...now, chosen } : now))
@@ -148,6 +191,19 @@ export function FirstMessage({
       </Heading>
       {intro}
       <FirstUseNotice workspace={workspace} />
+      {!retry && !defaults && preferences.error && (
+        <Notice
+          tone="warning"
+          action={
+            <Button size="sm" onClick={preferences.reload}>
+              {t('app.tryAgain')}
+            </Button>
+          }
+        >
+          {t('conversations.defaults.readFailed')}
+        </Notice>
+      )}
+      <DefaultNotes workspace={workspace} notes={retry ? started.data?.start_notes : notes} />
       {setupHint && !needsModel && providers.data && (
         <AgentSetupHint workspace={workspace} providers={providers.data} />
       )}
@@ -202,13 +258,46 @@ export function FirstMessage({
         }}
       >
         <AgentPicker workspace={workspace} draft={retry ? undefined : agent} disabled={creating} retry={!!retry} />
+        {!retry && !readingDefaults && providers.data && hasChoices && (
+          <ModelPicker
+            workspace={workspace}
+            providers={providers.data}
+            current={model}
+            unset={t('conversations.model.default')}
+            onPick={setPicked}
+            disabled={creating}
+            onOpen={providers.reload}
+          />
+        )}
         {!needsModel && providers.data?.some((p) => p.scope === 'cli') && !retry && (
           <FirstAccount
             workspace={workspace}
             providers={providers.data}
-            current={account}
-            onChange={(m) => setAccount(m.account ? m : undefined)}
+            current={model}
+            onChange={(m) => setPicked(m.provider ? m : undefined)}
             disabled={creating || !!pending.current}
+          />
+        )}
+        {!retry && !readingDefaults && effortSupported(providers.data, model) && (
+          <EffortMenu workspace={workspace} current={effort} disabled={creating} onPick={setPickedEffort} />
+        )}
+        {!retry && !readingDefaults && (cli || allowsAll) && (
+          <PermissionMenu
+            workspace={workspace}
+            cli={cli}
+            allowAll={allowsAll}
+            mayAllow={defaults?.effective.cli_permissions === 'allow_all'}
+            disabled={creating}
+            onPick={(on) => setAsks(!on)}
+          />
+        )}
+        {startedUrl && started.data?.cli_permissions && (
+          <CliPermissionsChip
+            conversation={started.data}
+            url={startedUrl}
+            cli={cliOfProvider(needsModel?.chosen?.provider)}
+            disabled={creating}
+            onChanged={started.reload}
           />
         )}
         {needsModel && providers.data && hasChoices && (

@@ -49,7 +49,7 @@ export function Published({ workspace, admin, onClose }: { workspace: number; ad
   const ask = async (p: Publication, prompt: string) => {
     if (action.busy || !same()) return
     await action.run(async () => {
-      const conversation = await createConversation(workspace)
+      const conversation = await createConversation(workspace, { defaults: 'all' })
       if (!same() || !mounted.current) return
       const base = `${ws(workspace)}/conversations/${conversation.id}`
       writeDraft(

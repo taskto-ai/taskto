@@ -28,6 +28,7 @@ export type Contract = [
   Is<Check<Gen.CardThread, Api.CardWithThread, 'assignee.id'>>,
   Is<Check<Gen.BoardsAuthor, NonNullable<Api.Author>>>,
   Is<Check<Gen.Conversation, Api.Conversation>>,
+  Is<Check<Gen.ChatPreferences, Api.ChatPreferences>>,
   Is<Check<Gen.ConversationDetail, Api.ConversationDetail>>,
   Is<Check<Gen.ConversationFamily, Family>>,
   Is<Check<Gen.ConversationListItem, Api.ConversationListItem>>,

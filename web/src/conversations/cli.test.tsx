@@ -6,6 +6,7 @@ import type { CliAccount, CliAccounts } from '../api'
 import { format } from '../i18n'
 import { parseRoute, usePath } from '../router'
 import { LOGIN_POLL_MS } from '../settings/CliAccountsTab'
+import { chatPreferences, PREFERENCES } from '../test/chatPreferences'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { QUESTIONS_POLL_MS } from './CliPermissions'
 import { ConversationsPage } from './ConversationsPage'
@@ -174,6 +175,7 @@ test('a CLI’s turn shows as that CLI’s work, in steps, with the raw output o
   const output = 'Looking at the tests\n▸ Bash npm test\n<img src=x onerror=alert(1)> **not bold**\n'
   await open(
     {
+      [PREFERENCES]: { body: chatPreferences({ agent_activity: 'while_working' }) },
       'GET /api/workspaces/1/models': MODELS,
       'GET /api/workspaces/1/conversations/7/model': { body: { provider: 'cli-claude', model_id: 'default' } },
       'GET /api/me/cli-accounts': { body: accounts(account('claude', 'Claude Code', 'connected')) },
@@ -699,6 +701,7 @@ const done = (kept: string) => ({
 })
 
 const cliRoutes = {
+  [PREFERENCES]: { body: chatPreferences({ agent_activity: 'while_working' }) },
   'GET /api/workspaces/1/models': MODELS,
   'GET /api/workspaces/1/conversations/7/model': { body: { provider: 'cli-claude', model_id: 'default' } },
   'GET /api/me/cli-accounts': { body: accounts(account('claude', 'Claude Code', 'connected')) },

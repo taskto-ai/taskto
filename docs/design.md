@@ -1095,7 +1095,17 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   work is a list of steps at the reading width: its narration as Markdown, each tool as an icon
   and one line, long input folded. The steps are read from the output's text, so they say what
   the output says and never that something was approved or failed. **Show raw output** has the
-  text as it was written.
+  text as it was written. How this work shows is the person's choice (**Show agent activity** in Settings,
+  Chat defaults), for every chat they open: collapsed (the default), open while working, or hidden. It covers a
+  single output and grouped tools alike, and an area the person opens or closes by hand stays as they left it. Hidden
+  leaves out only that work: answers, questions, approvals, failures, apps, routine proposals and
+  changed files always show. It is not the reasoning effort, which is what the model does.
+- **Defaults of a new chat.** The chips under the message box show the agent, model, effort and permission the
+  next chat really gets, before its first message. Each menu ends with **Use for new chats**, which
+  keeps the choice shown; Settings, Chat defaults has them all on one page. A default that couldn't be used is told in
+  a note there, in the message box's place, and at the top of the chat that started without it. Only the message
+  box and the person's own new chats from the palette, Files, a file's chat and a published document take them
+  all; the app builder, a routine's repair and folder skills take the model alone.
 - **Phone and tablet.** At or below 56.25rem the same desk (one `useDesk`, so nothing is fetched
   again and the saved layout is left as it is) draws `NarrowDesk`: only the page of the focused
   pane's active tab, with no strip, and, from the second tab or the first split, a **Tabs**

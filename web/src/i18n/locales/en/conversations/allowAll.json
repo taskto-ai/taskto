@@ -7,7 +7,11 @@
       "title": "Let {cli} act without asking?",
       "confirmButton": "Allow everything",
       "label": "Let {cli} act without asking in this conversation",
-      "on": "It runs commands, edits files and fetches pages without asking. A change applies from the next message."
+      "on": "It runs commands, edits files and fetches pages without asking. A change applies from the next message.",
+      "anyLabel": "Let coding agents act without asking in this conversation",
+      "anyTitle": "Let coding agents act without asking?",
+      "anyConfirm": "Coding agents will run commands, edit files and fetch pages in this conversation without asking you first. A web page or file they read could then make them do something you didn’t ask for. Allow everything in this conversation?",
+      "anyOn": "If a coding agent answers here, it runs commands, edits files and fetches pages without asking."
     }
   }
 }

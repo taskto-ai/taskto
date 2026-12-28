@@ -8,6 +8,7 @@ import { Details } from '../ui/Details'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui/Menu'
 import { type ModelReason, type ModelState, reasonOf, stateOf } from './modelReadiness'
+import { UseForNewChats } from './NewChatDefaults'
 
 export { hasModelChoices } from './modelReadiness'
 export type { ModelRef }
@@ -42,15 +43,19 @@ export function ModelPicker({
   claim,
   disabled,
   keepAccount = true,
+  onPick,
+  unset,
   onOpen,
 }: {
   workspace: number
-  url: string
+  url?: string
   providers: ModelProvider[]
   current?: ModelRef
-  claim: () => (m: ModelRef) => void
+  claim?: () => (m: ModelRef) => void
   disabled: boolean
   keepAccount?: boolean
+  onPick?: (m: ModelRef) => void
+  unset?: string
   onOpen?: () => void
 }) {
   const t = useT()
@@ -67,10 +72,12 @@ export function ModelPicker({
     p.scope === 'cli' ? t('conversations.model.cliOption', { provider: p.name, model: m.name }) : m.name
   const unavailable = selected
     ? t('conversations.model.unavailable', { model: selected.model_id, provider: selected.provider })
-    : t('conversations.model.choose')
+    : (unset ?? t('conversations.model.choose'))
 
   const choose = async (model: ModelRef) => {
     if (busy || disabled) return
+    if (onPick) return onPick(model)
+    if (!url || !claim) return
     const choose = claim()
     setPending(model)
     setBusy(true)
@@ -110,7 +117,7 @@ export function ModelPicker({
         >
           {owner && entry ? nameOf(owner, entry) : unavailable}
         </MenuButton>
-        <MenuList describedBy={switchHelpId}>
+        <MenuList describedBy={onPick ? undefined : switchHelpId}>
           <ModelMenuItems
             providers={providers}
             selected={selected}
@@ -119,9 +126,19 @@ export function ModelPicker({
             settingsHref={settingsHref}
             onChoose={choose}
           />
-          <p id={switchHelpId} className="ui-chat-model-help">
-            {t('conversations.model.switchHelp')}
-          </p>
+          {!onPick && (
+            <p id={switchHelpId} className="ui-chat-model-help">
+              {t('conversations.model.switchHelp')}
+            </p>
+          )}
+          {selected && owner && entry && (
+            <UseForNewChats
+              workspace={workspace}
+              name={nameOf(owner, entry)}
+              change={{ model: { provider: selected.provider, model_id: selected.model_id } }}
+              used={({ model }) => model?.provider === selected.provider && model.model_id === selected.model_id}
+            />
+          )}
         </MenuList>
       </Menu>
       {error && (

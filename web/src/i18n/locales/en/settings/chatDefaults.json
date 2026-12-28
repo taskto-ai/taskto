@@ -1,0 +1,40 @@
+{
+  "settings": {
+    "chatDefaults": {
+      "title": "Chat defaults",
+      "help": "What the chats you start in this workspace begin with, and how your chats show the agent’s work.",
+      "newChats": "New chats",
+      "everyChat": "Every chat",
+      "saved": "Saved.",
+      "agent": {
+        "label": "Agent",
+        "about": "Who answers in a chat you start. An agent adds its saved instructions and skills. You can choose another before the first message.",
+        "unavailable": "Agent unavailable"
+      },
+      "model": {
+        "label": "Model",
+        "about": "The model a chat you start uses. If it can’t be used at that moment, another one is used and the chat says so. When a coding agent has several accounts, this never picks one of them.",
+        "automatic": "Automatic",
+        "automaticNow": "Automatic: {model}"
+      },
+      "effort": {
+        "label": "Effort",
+        "about": "How much thinking the model puts into an answer. It applies only to models that support it."
+      },
+      "permissions": {
+        "label": "Permissions",
+        "about": "Whether coding agents ask you before they run a command or change a file in a chat you start from Home, Conversations, Files & Docs or a published page. Chats that build an app, repair a routine or use a folder’s skill always start by asking. Only you can change this, and only for yourself in this workspace.",
+        "ask": "Ask before acting",
+        "allowAll": "Act without asking",
+        "on": "Coding agents run commands, edit files and fetch pages in your new chats without asking. Each chat shows this and can be turned back."
+      },
+      "activity": {
+        "label": "Show agent activity",
+        "about": "The steps and tools an agent uses on the way to an answer. This only changes what your screen shows, not how the model thinks. Answers, questions, approvals, failures, apps, routine proposals and changed files always show.",
+        "collapsed": "Collapsed",
+        "while_working": "Open while working",
+        "hidden": "Hidden"
+      }
+    }
+  }
+}

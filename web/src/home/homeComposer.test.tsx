@@ -49,7 +49,6 @@ test('a first message that is accepted opens its conversation, creating it once'
   expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')).toHaveLength(1)
   expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(1)
   expect(calls.some((c) => c.path.endsWith('/model'))).toBe(false)
-  expect(screen.queryByRole('button', { name: /^Model:/ })).toBeNull()
 })
 
 test('a first message refused for lack of a model keeps the draft and conversation, and choosing a model lets the same message through', async () => {

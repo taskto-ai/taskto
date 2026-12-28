@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useEffectEvent, useRef, useStat
 import { ApiError, type App, api, type ConversationDetail, type Space, ws } from '../api'
 import { ConversationView } from '../conversations/ConversationView'
 import type { History } from '../conversations/history'
+import { createConversation } from '../conversations/startConversation'
 import type { AppRef } from '../conversations/transcript'
 import type { EventSourceFactory } from '../conversations/useConversationStream'
 import { browserLocale, useT } from '../i18n'
@@ -170,7 +171,7 @@ function BuilderStart({
       const current = s.check(
         conversation
           ? await api<ConversationDetail>(`${ws(workspace)}/conversations/${conversation}`)
-          : await api<ConversationDetail>(`${ws(workspace)}/conversations`, { method: 'POST', body: {} }),
+          : await createConversation(workspace, { defaults: 'model' }),
       )
       if (conversation && (current.role !== 'owner' || current.archived_at)) {
         setError(t('apps.builder.sessionUnavailable'))

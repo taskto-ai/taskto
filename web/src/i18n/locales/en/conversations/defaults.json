@@ -1,0 +1,25 @@
+{
+  "conversations": {
+    "defaults": {
+      "use": "Use for new chats",
+      "used": "{name} is used for new chats.",
+      "saved": "New chats start with: {name}",
+      "savedAsk": "New chats ask before acting.",
+      "savedAllow": "New chats act without asking.",
+      "newAsk": "New chats ask before acting",
+      "newAllow": "New chats act without asking",
+      "allowTitle": "Let every new chat act without asking?",
+      "allowConfirm": "This covers every new chat you start in this workspace, not only one. Coding agents will run commands, edit files and fetch pages in them without asking you first. A web page or file they read could then make them do something you didn’t ask for. Chats you already have stay as they are.",
+      "allowButton": "Allow everything in new chats",
+      "readFailed": "Your chat defaults couldn’t be read. A chat you start now begins without them and asks before acting.",
+      "notes": {
+        "agent_unavailable": "Your default agent isn’t available. The standard assistant is used instead.",
+        "model_unavailable": "Your default model isn’t available. Another model is used instead.",
+        "model_denied": "This workspace’s agent policy doesn’t allow the default model.",
+        "model_unreadable": "The models can’t be read right now, so the model a new chat gets isn’t shown.",
+        "permission_denied": "This workspace’s agent policy doesn’t let chats act without asking. The agent asks before it acts, whatever your default is.",
+        "permission_unreadable": "This workspace’s agent policy couldn’t be read, so the agent asks before it acts."
+      }
+    }
+  }
+}

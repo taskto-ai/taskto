@@ -12,7 +12,7 @@ const tool = (id: string, extra: Partial<ToolUse> = {}): ToolUse => ({ id, key: 
 const cli = (id: string, extra: Partial<ToolUse> = {}): ToolUse => tool(id, { name: CLI_TOOL, cli: 'codex', ...extra })
 
 const show = (tools: ToolUse[], apps = new Set<ToolUse>()) =>
-  render(<ToolRuns tools={tools} workspace={1} apps={apps} />)
+  render(<ToolRuns tools={tools} workspace={1} apps={apps} activity="while_working" />)
 
 test('one tool stays as the one line it was', () => {
   show([tool('a')])
@@ -43,7 +43,7 @@ test('a tool that is running keeps its fold open, and it stays as the person lea
   const { rerender } = show([tool('a'), tool('b', { running: true })])
   const fold = () => document.querySelector('.ui-chat-fold') as HTMLDetailsElement
   expect(fold().open).toBe(true)
-  rerender(<ToolRuns tools={[tool('a'), tool('b')]} workspace={1} apps={new Set()} />)
+  rerender(<ToolRuns tools={[tool('a'), tool('b')]} workspace={1} apps={new Set()} activity="while_working" />)
   expect(fold().open).toBe(false)
 })
 
@@ -81,7 +81,7 @@ function Probe({ tools, seen }: { tools: ToolUse[]; seen: boolean[] }) {
   }, [seen])
   return (
     <div ref={box}>
-      <ToolRuns tools={tools} workspace={1} apps={new Set()} />
+      <ToolRuns tools={tools} workspace={1} apps={new Set()} activity="while_working" />
     </div>
   )
 }
@@ -100,9 +100,7 @@ test('a fold with a running tool is open in its very first commit, before any ef
 
 test('work that should not open by itself starts folded while it runs, and opening it by hand wins', async () => {
   const tools = (running: boolean) => [cli('a', { running, output: '▸ Bash {"command":"ls"}\n' })]
-  const runs = (running: boolean) => (
-    <ToolRuns tools={tools(running)} workspace={1} apps={new Set()} openWhileWorking={false} />
-  )
+  const runs = (running: boolean) => <ToolRuns tools={tools(running)} workspace={1} apps={new Set()} />
   const { rerender } = render(runs(true))
   const work = () => document.querySelector('.ui-chat-tool-output') as HTMLDetailsElement
   expect(work().open).toBe(false)
@@ -113,14 +111,7 @@ test('work that should not open by itself starts folded while it runs, and openi
 })
 
 test('grouped tools follow the same choice', () => {
-  render(
-    <ToolRuns
-      tools={[tool('a'), tool('b', { running: true })]}
-      workspace={1}
-      apps={new Set()}
-      openWhileWorking={false}
-    />,
-  )
+  render(<ToolRuns tools={[tool('a'), tool('b', { running: true })]} workspace={1} apps={new Set()} />)
   expect((document.querySelector('.ui-chat-fold') as HTMLDetailsElement).open).toBe(false)
 })
 
@@ -154,6 +145,6 @@ test('raw details of a CLI hide its input from anyone but the owner', async () =
   fireEvent.click(screen.getByText('Show raw output'))
   const details = await screen.findByRole('region', { name: 'Details: Codex is working' })
   expect(details.textContent).not.toContain('secret-model')
-  rerender(<ToolRuns tools={[work]} workspace={1} apps={new Set()} showToolInput />)
+  rerender(<ToolRuns tools={[work]} workspace={1} apps={new Set()} activity="while_working" showToolInput />)
   expect(details.textContent).toContain('secret-model')
 })

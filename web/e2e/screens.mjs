@@ -250,6 +250,7 @@ export const SETTINGS_HEADINGS = {
   'settings/tokens': 'Access tokens',
   'settings/data': 'Your data and account',
   'settings/notifications': 'Notification settings',
+  'settings/chat-defaults': 'Chat defaults',
   'settings/providers': 'Your AI services',
   'settings/cli-accounts': 'Your coding agents',
   'settings/keys': 'Personal keys',
@@ -1345,13 +1346,15 @@ export const SCREENS = [
     },
     ready: (s) => [s.page.getByRole('heading', { name: 'Connect an outside service' })],
   })),
-  ...['providers', 'cli-accounts', 'skills', 'agent-profiles', 'search', 'dictation', 'storage'].map((tab) => ({
-    name: `member-settings-${tab}`,
-    phase: 'seeded',
-    member: true,
-    show: (s) => s.go(s.path('settings', tab)),
-    ready: (s) => [heading(s, SETTINGS_HEADINGS[`settings/${tab}`])],
-  })),
+  ...['chat-defaults', 'providers', 'cli-accounts', 'skills', 'agent-profiles', 'search', 'dictation', 'storage'].map(
+    (tab) => ({
+      name: `member-settings-${tab}`,
+      phase: 'seeded',
+      member: true,
+      show: (s) => s.go(s.path('settings', tab)),
+      ready: (s) => [heading(s, SETTINGS_HEADINGS[`settings/${tab}`])],
+    }),
+  ),
   {
     name: 'settings-filter-email',
     phase: 'seeded',

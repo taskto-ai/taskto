@@ -1,5 +1,6 @@
-import { api, type Conversation, type Me, type Workspace, ws } from '../api'
+import type { Me, Workspace } from '../api'
 import { builderPath, templatesPath } from '../apps/route'
+import { createConversation } from '../conversations/startConversation'
 import type { Key, Params } from '../i18n'
 import { navigateWholeApp, routePath, type Section } from '../router'
 import { type Area, areasFor, tabsOf } from '../settings/areas'
@@ -71,7 +72,7 @@ const STATIC: PaletteAction[] = [
     label: 'palette.actions.newConversation',
     keywords: 'palette.keywords.newConversation',
     run: async (ctx) => {
-      const created = await api<Conversation>(`${ws(ctx.workspace)}/conversations`, { method: 'POST', body: {} })
+      const created = await createConversation(ctx.workspace, { defaults: 'all' })
       ctx.open(routePath({ workspace: ctx.workspace, section: 'conversations', item: String(created.id) }))
     },
   },

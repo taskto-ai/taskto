@@ -1,0 +1,32 @@
+@layer screens {
+  .chat-defaults {
+    container: chat-defaults / inline-size;
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .chat-default {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .chat-default-name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    font: var(--type-label);
+  }
+
+  .chat-default-note {
+    grid-column: 1 / -1;
+  }
+
+  @container chat-defaults (max-inline-size: 32rem) {
+    .chat-default {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

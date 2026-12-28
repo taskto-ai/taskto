@@ -149,7 +149,7 @@ test.each([false, true])(
           : undefined,
     })
     await screen.findByText(link)
-    const picker = screen.getByRole('button', { name: /Choose an agent, currently Standard assistant/ })
+    const picker = await screen.findByRole('button', { name: /Choose an agent, currently Standard assistant/ })
     if (choose) {
       fireEvent.click(picker)
       fireEvent.click(await screen.findByRole('button', { name: 'Editor' }))

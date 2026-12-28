@@ -1218,6 +1218,9 @@ test('Fix with chat pins every call to the account and login that clicked and se
     expect(call?.headers['x-taskto-expected-user']).toBe('1')
     expect(call?.headers['x-taskto-expected-session']).toBe('first')
   }
+  expect(calls.find((c) => c.method === 'POST' && c.path === '/api/workspaces/1/conversations')?.body).toEqual({
+    defaults: 'model',
+  })
   const sent = calls.find((c) => c.path === '/api/workspaces/1/conversations/77/messages')?.body as {
     content: string
     private?: boolean
