@@ -102,6 +102,7 @@ function headingText(written: string): string {
 }
 
 const blank = (line: string) => line.trim() === ''
+const indentOf = (line: string) => line.length - line.replace(/^[ \t\r\v\f]+/, '').length
 const startsBlock = (line: string) =>
   FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line)
 
@@ -121,6 +122,7 @@ function blocks(
   depth: number,
   lazyAt: ReadonlySet<number> = new Set(),
   special?: BlockReader,
+  moreCode?: () => boolean,
 ): Block[] {
   if (depth > MAX_DEPTH) return [{ kind: 'code', text: lines.join('\n') }]
   const out: Block[] = []
@@ -148,7 +150,7 @@ function blocks(
       const close = new RegExp(`^ {0,3}${run[0]}{${run.length},}[ \\t]*$`)
       const body: string[] = []
       i++
-      while (i < lines.length && !close.test(lines[i])) body.push(lines[i++])
+      while ((i < lines.length || moreCode?.()) && !close.test(lines[i])) body.push(lines[i++])
       const closed = i < lines.length
       i++
       const text = body.length === 1 ? ownCopy(body[0]) : body.join('\n')
@@ -204,27 +206,35 @@ function blocks(
         const body = [lines[i].slice(width)]
         const lazyBody = new Set<number>()
         i++
-        while (i < lines.length) {
-          const next = lines[i]
-          const inner = ITEM.exec(next)
-          if (blank(next)) {
-            const after = lines[i + 1]
-            if (after !== undefined && !blank(after) && after.length - after.trimStart().length > indent) {
+        const takeLines = () => {
+          for (; i < lines.length; i++) {
+            const next = lines[i]
+            if (blank(next)) {
+              const after = lines[i + 1]
+              if (after === undefined || blank(after) || indentOf(after) <= indent) return
               body.push('')
-              i++
               continue
             }
-            break
+            const nextIndent = indentOf(next)
+            if (nextIndent > indent) body.push(next.slice(Math.min(nextIndent, width)))
+            else if (startsBlock(next)) return
+            else {
+              lazyBody.add(body.length)
+              body.push(next)
+            }
           }
-          const nextIndent = next.length - next.trimStart().length
-          if (nextIndent > indent) body.push(next.slice(Math.min(nextIndent, width)))
-          else if (!inner && !startsBlock(next)) {
-            lazyBody.add(body.length)
-            body.push(next)
-          } else break
-          i++
         }
-        items.push(blocks(body, depth + 1, lazyBody))
+        const takeCodeAfterGap = () => {
+          if (i === lines.length && !moreCode?.()) return false
+          let after = i
+          while (after < lines.length && blank(lines[after])) after++
+          if (after === i || after === lines.length || indentOf(lines[after]) <= indent) return false
+          for (; i < after; i++) body.push('')
+          takeLines()
+          return true
+        }
+        takeLines()
+        items.push(blocks(body, depth + 1, lazyBody, undefined, takeCodeAfterGap))
       }
       out.push({ kind: 'list', ordered, start: ordered ? Number.parseInt(item[2], 10) : 1, items })
       continue

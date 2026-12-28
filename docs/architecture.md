@@ -700,6 +700,12 @@ looks once at each drawing found before. The server's speech follows
 the same rules (`internal/speech/drawing.go`, and `blocks.go` for fences in lists and quotes), with the same limits
 in UTF-16 units; `internal/speech/testdata/drawings.json` has what both must find and what is spoken.
 
+What is a block of Markdown is decided in three places that must agree: the web app (`web/src/markdown.tsx`), the
+reader of mentions (`internal/mention`) and speech (`internal/speech/blocks.go`). Two blank lines end a list item,
+but not a code fence open in it: the fence asks its item for the lines after the gap, and gets them while they are
+indented (spaces and tabs only) past the item's mark. `internal/mention/testdata/blocks.json` has the texts whose
+visible mentions all three are tested with.
+
 Drawings are checked one at a time with a turn for the page between two (`drawSvg.ts`), only within a screen of
 what is shown, and released when they are further away; the frame keeps its size. With reduced motion set on the
 device they stand still. Download saves the checked picture that is shown, so no script leaves in the file; Copy

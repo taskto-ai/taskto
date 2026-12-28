@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { Markdown, safeHref } from './markdown'
+import { Markdown, parseBlocks, safeHref } from './markdown'
 
 afterEach(cleanup)
 
@@ -430,6 +431,43 @@ test.each([
   expect([...container.querySelectorAll('.tt-mention')].map((node) => node.textContent)).toEqual(
     ids.map((id) => `@${names.get(id)}`),
   )
+})
+
+type BlockCase = { name?: string; text: string; mentions: number[] }
+const blockCases: Record<string, BlockCase[]> = JSON.parse(
+  readFileSync('../internal/mention/testdata/blocks.json', 'utf8'),
+)
+
+test.each(Object.entries(blockCases))('shows the mentions the server reads: %s', (_, cases) => {
+  expect(cases.length).toBeGreaterThan(0)
+  const names = new Map(Array.from({ length: 20 }, (_, i) => [`${i + 1}`, `${i + 1}`]))
+  for (const { name, text, mentions } of cases) {
+    const body = text
+      .split('\n')
+      .map((line, i) => line.replaceAll('@', `@[u${i + 1}](user:${i + 1})`))
+      .join('\n')
+    const { container, unmount } = render(<Markdown text={body} mentions={{ names, unknown: 'Unknown' }} />)
+    const shown = [...container.querySelectorAll('.tt-mention')].map((node) => node.textContent)
+    expect(shown, name ?? body).toEqual(mentions.map((line) => `@${line}`))
+    unmount()
+  }
+})
+
+test('a code block with blank lines in a list item is one block, and the list goes on', () => {
+  expect(parseBlocks('- ~~~sh\n  a\n\n\n    b\n  ~~~\n  after\n- two')).toEqual([
+    {
+      kind: 'list',
+      ordered: false,
+      start: 1,
+      items: [
+        [
+          { kind: 'code', lang: 'sh', text: 'a\n\n\n  b', closed: true },
+          { kind: 'paragraph', text: 'after' },
+        ],
+        [{ kind: 'paragraph', text: 'two' }],
+      ],
+    },
+  ])
 })
 
 test.each([

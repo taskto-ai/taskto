@@ -103,6 +103,7 @@ func TestAViewIsFoundWhereAFenceIs(t *testing.T) {
 	for name, c := range map[string]struct{ text, want string }{
 		"tildes and capitals":  {"~~~TASKTO-VIEW wide\n" + salesView + "\n~~~", said},
 		"a list":               {"- one\n\n  ```taskto-view\n  " + salesView + "\n  ```\n- two", "one\n\n" + said + "\n\ntwo"},
+		"a gap in a list":      {"- one\n\n  ```taskto-view\n  " + salesView + "\n\n\n  \n  ```\n- two", "one\n\n" + said + "\n\ntwo"},
 		"a quote":              {"> ```taskto-view\n> " + salesView + "\n> ```", said},
 		"two views":            {fenced(salesView) + "\n" + fenced(stockView), said + "\n\ntable omitted: Estoque"},
 		"no closing fence":     {"```taskto-view\n" + salesView, "code omitted"},
