@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"regexp"
 	"strings"
+
+	"taskto.ai/taskto/internal/mention"
 )
 
 const maxBlockDepth = 16
@@ -16,7 +18,7 @@ var (
 	itemRe    = regexp.MustCompile(`^( *)([-*+]|\d{1,9}[.)])([ \t]+|$)`)
 	setextRe  = regexp.MustCompile(`^ {0,3}(?:=+|-+)[ \t]*$`)
 	indentRe  = regexp.MustCompile(`^(?: {4}| {0,3}\t)`)
-	columnsRe = regexp.MustCompile(`^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$`)
+	columnsRe = regexp.MustCompile(`^[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$`)
 )
 
 const (
@@ -52,7 +54,7 @@ func joinRows(rows []row) string {
 	return strings.Join(lines, "\n")
 }
 
-func isBlank(line string) bool { return strings.TrimSpace(line) == "" }
+func isBlank(line string) bool { return mention.Trim(line) == "" }
 
 func startsBlock(line string) bool {
 	return fenceRe.MatchString(line) || headingRe.MatchString(line) || lineRe.MatchString(line) ||
@@ -284,7 +286,7 @@ func (t *listItem) takeCodeAfterGap() bool {
 }
 
 func columns(line string) int {
-	line = strings.TrimPrefix(strings.TrimSpace(line), "|")
+	line = strings.TrimPrefix(mention.Trim(line), "|")
 	if strings.HasSuffix(line, "|") && !strings.HasSuffix(line, `\|`) {
 		line = line[:len(line)-1]
 	}

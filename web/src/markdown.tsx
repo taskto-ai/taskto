@@ -44,7 +44,7 @@ const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const QUOTE = /^ {0,3}> ?/
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])([ \t]+|$)/
-const TABLE_RULE = /^\s*(?:\|\s*)?:?-+:?\s*(\|\s*:?-+:?\s*)*(?:\|\s*)?$/
+const TABLE_RULE = /^[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
 const CODE_INDENT = /^(?: {4}| {0,3}\t)/
 const SETEXT = /^ {0,3}(=+|-+)[ \t]*$/
 const MAX_TABLE_ROWS = 1000

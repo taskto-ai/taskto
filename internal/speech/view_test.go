@@ -98,6 +98,20 @@ func TestNoTagOrLinkHoldsAPlaceholder(t *testing.T) {
 	}
 }
 
+func TestCodeIsOmittedWhereThePageShowsIt(t *testing.T) {
+	for name, c := range map[string]struct{ text, want string }{
+		"a byte order mark in a block":     {"- ~~~\n  x\n\n\ufeff\n  y\n  ~~~", "code omitted"},
+		"a byte order mark before code":    {"word\n\ufeff\n    x", "word\n\ufeff\n\ncode omitted"},
+		"a table rule after a wide space":  {"a | b\n\u00a0--|--\n    x", "a b\n\u00a0-- --\n x"},
+		"a gap that ends the inner block":  {"- - ~~~\n    x\n\n\n  y\n- z", "code omitted\n\n y\nz"},
+		"a next line character in a block": {"- ~~~\n  x\n\n\u0085\n  y", "code omitted\n\n\u0085\n y"},
+	} {
+		if got := Plain(c.text, "en"); got != c.want {
+			t.Errorf("%s: spoken as %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 func TestAViewIsFoundWhereAFenceIs(t *testing.T) {
 	const said = "chart omitted: Sales"
 	for name, c := range map[string]struct{ text, want string }{

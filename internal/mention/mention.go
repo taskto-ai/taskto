@@ -33,7 +33,7 @@ var (
 	reHeading     = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
 	reQuote       = regexp.MustCompile(`^ {0,3}> ?`)
 	reItem        = regexp.MustCompile(`^( *)([-*+]|[0-9]{1,9}[.)])([ \t]+|$)`)
-	reTable       = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
+	reTable       = regexp.MustCompile(`^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$`)
 	reUnderline   = regexp.MustCompile(`^ {0,3}(?:=+|-+)[ \t]*$`)
 	reDigit       = regexp.MustCompile(`[0-9]`)
 	linkTail      = regexp.MustCompile(`^(?:[ \t\n\r\f\v]+(?:"[^"]*"|'[^']*'))?[ \t\n\r\f\v]*\)`)
@@ -74,7 +74,11 @@ func closesFence(line string, ch byte, n int) bool {
 	return len(t) >= n && strings.Trim(t, string(ch)) == ""
 }
 
-func blankLine(line string) bool { return strings.TrimSpace(line) == "" }
+func pageSpace(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) }
+
+func Trim(line string) string { return strings.TrimFunc(line, pageSpace) }
+
+func blankLine(line string) bool { return Trim(line) == "" }
 
 func isRule(line string) bool {
 	t := strings.TrimLeft(line, " ")
@@ -108,7 +112,7 @@ func startsBlock(line string) bool {
 }
 
 func splitRow(line string) []string {
-	row := strings.TrimSpace(line)
+	row := Trim(line)
 	row = strings.TrimPrefix(row, "|")
 	if strings.HasSuffix(row, "|") && !strings.HasSuffix(row, "\\|") {
 		row = row[:len(row)-1]

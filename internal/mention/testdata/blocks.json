@@ -1,5 +1,10 @@
 {
   "cases": [
+    {"name": "a byte order mark alone is a blank line of a block", "text": "- ~~~\n  x\n\n\ufeff\n  @\n  ~~~", "mentions": []},
+    {"name": "a byte order mark alone ends a paragraph", "text": "word\n\ufeff\n    @", "mentions": []},
+    {"name": "a next line character alone is not a blank line", "text": "words\n\u0085\n    @", "mentions": [3]},
+    {"name": "a next line character alone ends a block of an item", "text": "- ~~~\n  x\n\n\u0085\n  @", "mentions": [5]},
+    {"name": "a table rule is not indented with a non-breaking space", "text": "a | b\n\u00a0--|--\n    @", "mentions": [3]},
     {"name": "two blank lines in a code block of an item", "text": "- ~~~\n  @\n\n\n  @\n  ~~~\n  @\n- @", "mentions": [7, 8]},
     {"name": "many blank lines, and a closing mark after them", "text": "1. Run\n   ```sh\n   @\n\n\n\n\n   ```\n   @\n2. @", "mentions": [9, 10]},
     {"name": "a non-breaking space is not indentation", "text": "- ~~~\n  x\n\n\n\u00a0\u00a0@\n  ~~~\n@", "mentions": [5]},
