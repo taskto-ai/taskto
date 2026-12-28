@@ -62,6 +62,9 @@ func TestARestrictedComputerStartsAJobOnlyWithItsOwnersApproval(t *testing.T) {
 	if _, err := n.client.NodeJobStart(t.Context(), nacct(1), job); err != nil {
 		t.Fatalf("an approved job: %v", err)
 	}
+	if info := waitJob(t, n, job.Job); info.Status != nodejobs.Exited {
+		t.Fatalf("the approved job ended as %s", info.Status)
+	}
 }
 
 func TestAnApprovalOfAJobTravelsInAHeaderThatAnOlderComputerIgnores(t *testing.T) {

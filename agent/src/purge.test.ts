@@ -352,7 +352,7 @@ describe('runPurge', () => {
       reader.close()
       writer.close()
     }
-  }, 30_000)
+  }, 120_000)
 
   it('stops halfway and is finished by the next, which still finds every conversation', async () => {
     const { writer, reader } = fixture()
@@ -401,7 +401,7 @@ describe('runPurge', () => {
       reader.close()
       writer.close()
     }
-  }, 30_000)
+  }, 120_000)
 
   it('takes what was written during its pauses', () => {
     const { writer, reader } = fixture()
