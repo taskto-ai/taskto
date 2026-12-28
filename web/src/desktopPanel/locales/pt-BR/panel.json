@@ -142,7 +142,8 @@
       "refusesTitle": "Este computador recusa trabalho novo",
       "refusesText": "O que está em execução continua. Trabalho novo volta a começar sozinho em até 30 minutos depois que a causa for resolvida. O registro tem o motivo exato.",
       "refuses": {
-        "passwordless": "O comando sudo ou doas funciona aqui sem senha, então um agente poderia agir como administrador. Se você digitou a senha há pouco, sudo -k faz ele pedir de novo.",
+        "passwordless": "Esta conta pode agir como root sem senha, ou as regras dela são amplas demais para aceitar. Limite-as a comandos exatos, que você poderá aceitar aqui, ou use outra conta. Se você digitou a senha há pouco, sudo -k faz ele pedir de novo.",
+        "rules": "Esta conta pode executar alguns comandos como root sem senha, e você ainda não aceitou a lista como ela está agora. Os agentes e os trabalhos em segundo plano pararam. Leia a lista nesta página e aceite-a, ou remova as regras.",
         "uac": "O Controle de Conta de Usuário está desativado ou dá direitos de administrador sem perguntar. Ative-o.",
         "account": "Esta conta tem, ou pode ter, direitos de administrador. Use uma conta comum.",
         "unchecked": "O app não conseguiu verificar se esta conta pode agir como administrador. Ele tenta de novo sozinho.",
@@ -165,6 +166,30 @@
         "testing": "Perfil de testes",
         "sign_in": "Entrando"
       }
+    },
+    "sudo": {
+      "title": "Comandos de administrador",
+      "newTitle": "Leia esta lista antes de os agentes trabalharem aqui",
+      "changedTitle": "A lista mudou, então o trabalho parou aqui",
+      "why": "Esta conta pode executar os comandos abaixo como root, o administrador, sem senha. Um agente aqui roda com esta conta, então também pode executá-los.",
+      "choice": "Você pode remover essas regras, usar outra conta ou aceitar exatamente esta lista. Se aceitar, este computador funciona em modo restrito: cada comando que um agente quer executar pergunta a você antes, e nenhuma conversa pode permitir tudo. Se a lista mudar de qualquer forma, o trabalho para até você aceitar de novo.",
+      "limits": "Aceite só o que você entende. O modo restrito pergunta antes de um comando rodar. Ele não impede que um comando permitido por você use essas regras ou mude arquivos desta conta, inclusive esta resposta.",
+      "rules": "Comandos que rodam sem senha:",
+      "defaults": "As configurações do sudo que valem para eles:",
+      "reasons": "O que foi encontrado:",
+      "dockerTitle": "Esta conta está no grupo docker",
+      "dockerText": "Isso equivale a ser root: quem pode usar o Docker pode ler e mudar todos os arquivos deste computador, sem senha.",
+      "service": "O taskto.ai roda aqui como serviço. Pare o serviço primeiro, aceite a lista e inicie-o de novo.",
+      "accept": "Aceitar esta lista",
+      "acceptGone": "Sair do modo restrito",
+      "gone": "Esta conta não tem mais nenhum comando que possa executar como root sem senha. Confirme isso para sair do modo restrito e voltar a trabalhar.",
+      "restricted": "Modo restrito",
+      "restrictedText": "Você aceitou os comandos que esta conta pode executar como root sem senha. Cada comando de um agente pergunta a você antes, e nenhuma conversa pode permitir tudo aqui.",
+      "show": "Mostrar a lista aceita",
+      "refusedTitle": "Os agentes não podem trabalhar com esta conta",
+      "refused": "Esta conta pode agir como root sem senha, ou as regras dela são amplas demais para aceitar. Limite-as a comandos exatos, que você poderá aceitar aqui, ou use outra conta. Se você digitou a senha há pouco, sudo -k faz ele pedir de novo.",
+      "uncheckedTitle": "Não foi possível verificar esta conta",
+      "unchecked": "O app não conseguiu ler com certeza o que esta conta pode executar como root, então os agentes não trabalham aqui. Tente de novo daqui a pouco."
     },
     "agents": {
       "title": "Usar o taskto.ai nos seus próprios agentes",
@@ -440,6 +465,7 @@
       "service_unknown": "O app não conseguiu saber se o taskto.ai já roda aqui como serviço. Tente de novo.",
       "service_stopped": "O serviço em segundo plano ainda está instalado aqui, mas não roda. Conclua primeiro a mudança para este app.",
       "work_running": "Algo está em execução neste computador, como um agente ou uma tarefa em segundo plano, então nada foi movido. Espere terminar e tente de novo.",
+      "sudo_rules": "Esta conta pode executar alguns comandos como root sem senha. Leia a lista nesta página e aceite-a, depois conecte de novo.",
       "agent_changed": "A entrada ou o servidor mudou depois de ser mostrado. Nada foi alterado. Confira e repita.",
       "agent_busy": "Outro agente está sendo conectado ou removido. Termine isso primeiro.",
       "agent_missing": "O agente não está mais instalado aqui.",

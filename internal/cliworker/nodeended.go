@@ -111,7 +111,23 @@ func (ns *nodeState) keepEnded(turns []*Turn) error {
 	return ns.store.write(data)
 }
 
-func (w *Worker) EndTurns() {
+func (w *Worker) EndTurns() { w.endTurns() }
+
+func (w *Worker) HaltWork() {
+	if w.node == nil {
+		return
+	}
+	w.StopJobs()
+	w.mu.Lock()
+	leaving := w.ending
+	w.mu.Unlock()
+	w.endTurns()
+	w.mu.Lock()
+	w.ending = leaving
+	w.mu.Unlock()
+}
+
+func (w *Worker) endTurns() {
 	if w.node == nil {
 		return
 	}

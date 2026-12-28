@@ -27,6 +27,7 @@ export const CODES = [
   'service_unknown',
   'service_stopped',
   'work_running',
+  'sudo_rules',
   'agent_changed',
   'agent_busy',
   'agent_missing',

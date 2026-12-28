@@ -86,6 +86,7 @@ export function useStop(bridge: Bridge, view: Overview) {
   }
   return {
     dialog,
+    ends: ending > 0,
     mayStop: () => ask(t('panel.connection.stopTitle'), t('panel.connection.stop'), [ends, goesOn]),
     mayRestart: () => ask(t('panel.settings.restartTitle'), t('panel.settings.restartNow'), [ends]),
     stop: () => bridge.stop(ending > 0),
@@ -286,7 +287,7 @@ export function Connection({
   )
 }
 
-const REFUSALS = ['passwordless', 'uac', 'account', 'unchecked'] as const
+const REFUSALS = ['passwordless', 'rules', 'uac', 'account', 'unchecked'] as const
 
 const KINDS = ['turn', 'job', 'sign_in', 'terminal', 'browser'] as const
 const NAMES = ['claude', 'codex', 'grok', 'opencode', 'personal', 'testing', 'sign_in'] as const
@@ -342,7 +343,7 @@ export function Work({ bridge, view, refresh }: { bridge: Bridge; view: Overview
       {view.refuses !== '' && (
         <Notice tone="danger" title={t('panel.work.refusesTitle')}>
           <p className="desktop-panel-text">{t(`panel.work.refuses.${why}`)}</p>
-          <p className="desktop-panel-text">{t('panel.work.refusesText')}</p>
+          {why !== 'rules' && <p className="desktop-panel-text">{t('panel.work.refusesText')}</p>}
         </Notice>
       )}
       {doing?.paused && <Notice tone="warning">{t('panel.work.paused')}</Notice>}

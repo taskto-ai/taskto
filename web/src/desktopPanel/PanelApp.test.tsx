@@ -272,12 +272,14 @@ test('running work is listed, and Pause and Resume ask for the other state', asy
 })
 
 test.each([
-  ['en', 'passwordless', 'This computer refuses new work', 'works here without a password'],
+  ['en', 'passwordless', 'This computer refuses new work', 'too broad to accept'],
+  ['en', 'rules', 'This computer refuses new work', 'Read the list on this page and accept it'],
   ['en', 'uac', 'This computer refuses new work', 'User Account Control is off'],
   ['en', 'account', 'This computer refuses new work', 'has administrator rights, or may have'],
   ['en', 'unchecked', 'This computer refuses new work', 'couldn’t check'],
   ['en', 'something_new', 'This computer refuses new work', 'may be able to act as an administrator'],
-  ['pt-BR', 'passwordless', 'Este computador recusa trabalho novo', 'funciona aqui sem senha'],
+  ['pt-BR', 'passwordless', 'Este computador recusa trabalho novo', 'amplas demais para aceitar'],
+  ['pt-BR', 'rules', 'Este computador recusa trabalho novo', 'Leia a lista nesta página e aceite-a'],
 ])('in %s, a refusal for %s says so and why, and is not a pause', async (language, refuses, title, why) => {
   await act(() => setPreferences({ user: language }))
   seeing({ refuses })

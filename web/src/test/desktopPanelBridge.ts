@@ -47,6 +47,8 @@ export function fakeBridge(change: Partial<Bridge> = {}): Bridge {
     connectAgent: done,
     removeAgent: done,
     cancelAgent: done,
+    sudoRules: async () => ({ state: 'none', list: '', rules: [], defaults: [], docker: false, reasons: [] }),
+    acceptSudoRules: done,
     service: async () => ({ state: 'none', active: false }),
     moveFromService: done,
     hasTray: async () => true,

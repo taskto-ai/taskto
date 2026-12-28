@@ -37,6 +37,7 @@ func TestEveryReplyHoldsOnlyTheFieldsOfItsList(t *testing.T) {
 		{SignIns{}, "clis"},
 		{SignIn{}, "cli installed state"},
 		{Service{}, "state active running"},
+		{SudoRules{}, "state list rules defaults docker reasons"},
 	} {
 		if got := names(c.shape); !slices.Equal(got, strings.Fields(c.want)) {
 			t.Errorf("%T holds %q, want %q", c.shape, got, c.want)
@@ -112,5 +113,26 @@ func TestAReplyTheAppWouldRefuseIsNotWritten(t *testing.T) {
 	var out bytes.Buffer
 	if err := Write(&out, Pairing{}); !errors.Is(err, ErrReply) || out.Len() != 0 {
 		t.Fatalf("%v %q", err, out.String())
+	}
+}
+
+func TestAListOfSudoRulesIsWholeOrRefused(t *testing.T) {
+	mark := strings.Repeat("0a", 32)
+	none := []string{}
+	same(t, SudoRules{State: SudoNew, List: mark, Rules: []string{"(root) NOPASSWD: /usr/bin/x"}, Defaults: none, Docker: true, Reasons: none},
+		`{"state":"new","list":"`+mark+`","rules":["(root) NOPASSWD: /usr/bin/x"],"defaults":[],"docker":true,"reasons":[]}`)
+	for name, reply := range map[string]SudoRules{
+		"new with no rules":       {State: SudoNew, List: mark, Rules: none, Defaults: none, Reasons: none},
+		"new with no mark":        {State: SudoNew, Rules: []string{"x"}, Defaults: none, Reasons: none},
+		"refused with a mark":     {State: SudoRefused, List: mark, Rules: none, Defaults: none, Reasons: []string{"wide"}},
+		"refused without a cause": {State: SudoRefused, Rules: none, Defaults: none, Reasons: none},
+		"none with docker":        {State: SudoNone, Rules: none, Defaults: none, Reasons: none, Docker: true},
+		"a rule on two lines":     {State: SudoNew, List: mark, Rules: []string{"x\ny"}, Defaults: none, Reasons: none},
+		"no list of rules":        {State: SudoNone, Defaults: none, Reasons: none},
+		"another state":           {State: "fine", Rules: none, Defaults: none, Reasons: none},
+	} {
+		if err := Write(&bytes.Buffer{}, reply); err == nil {
+			t.Errorf("%s was written", name)
+		}
 	}
 }

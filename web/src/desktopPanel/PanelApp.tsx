@@ -17,6 +17,7 @@ import { usePanelT } from './i18n'
 import { LocalAgents } from './LocalAgents'
 import { ActionError, Loaded, useAct, useReply } from './parts'
 import { Settings } from './Settings'
+import { SudoRules } from './SudoRules'
 import { Updates } from './Updates'
 import { answerable, OfferAnswer, Whose } from './Whose'
 import './DesktopPanel.css'
@@ -347,7 +348,20 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
     lastAbout.current = about
     readService()
   }, [about, readService])
-  useShownAgain(refresh, readService)
+  const rules = useReply(bridge.sudoRules)
+  const readRules = rules.reload
+  const cause = view && `${view.client} ${view.refuses}`
+  const lastCause = useRef(cause)
+  useEffect(() => {
+    if (cause === lastCause.current) return
+    const first = lastCause.current === null
+    lastCause.current = cause
+    if (!first) readRules()
+  }, [cause, readRules])
+  useShownAgain(refresh, readService, readRules)
+  const refreshAll = async () => {
+    await Promise.all([refresh(), readRules()])
+  }
   const connected = view?.tunnel === 'connected'
   useEffect(() => {
     if (connected) setPhrase('')
@@ -433,7 +447,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
             connecting={connecting}
             onConnecting={setConnecting}
             onPaired={setPhrase}
-            refresh={refresh}
+            refresh={refreshAll}
           />
         )}
         <ServiceNotice
@@ -460,6 +474,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
               items={TABS.map((id) => ({ id, label: t(`panel.tabs.${id}`) }))}
             />
             <div {...panel('status')}>
+              <SudoRules bridge={bridge} view={now} service={service} reply={rules} refresh={refresh} />
               <Connection
                 bridge={bridge}
                 view={now}
@@ -468,7 +483,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
                 connecting={connecting}
                 onConnecting={setConnecting}
                 onPaired={setPhrase}
-                refresh={refresh}
+                refresh={refreshAll}
               />
               {service !== 'user' && service !== 'protected' && now.paired && (
                 <Work bridge={bridge} view={now} refresh={refresh} />

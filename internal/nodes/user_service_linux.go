@@ -29,7 +29,7 @@ func newProductionUserHost(uid int, home string, out io.Writer) userServiceHost 
 	return userServiceHost{
 		euid:       os.Geteuid,
 		terminal:   func() bool { return isTerminal(0) && isTerminal(1) },
-		privileges: checkNodePrivileges,
+		privileges: productionAccountRules(nodeStatePath(home)).check,
 		marker:     filepath.Dir(supervisorMetadataPath),
 		home:       home,
 		backend:    backend,

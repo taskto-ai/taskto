@@ -16,6 +16,15 @@ func (r *Registry) Live(node int64) bool {
 	return e != nil && !e.closing && e.client != nil
 }
 
+func (r *Registry) AsksAlways(node int64) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e := r.entries[node]
+	return e == nil || e.client == nil || e.traits.restricted
+}
+
+func (s *Service) AsksAlways(node int64) bool { return s.reg.AsksAlways(node) }
+
 func (s *Service) Online(node int64) bool { return s.reg.Live(node) }
 
 func (s *Service) Remote(user, node int64) (*cliworker.Remote, error) {

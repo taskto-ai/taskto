@@ -135,7 +135,7 @@ type changeCheck struct {
 }
 
 func (k *changeCheck) Recheck(ctx context.Context) error {
-	capped := k.s.allowAllCapped(ctx, k.c.Workspace)
+	capped := k.s.nodeAsksAlways(k.c.Node) || k.s.allowAllCapped(ctx, k.c.Workspace)
 	tx, err := k.s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return err

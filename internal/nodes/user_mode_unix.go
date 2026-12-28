@@ -33,16 +33,19 @@ type userHost struct {
 	privileges func() error
 	identity   func() error
 	probeAfter func(time.Duration) <-chan time.Time
+	rules      *accountRules
 	endpoint   tunnelEndpoint
 	report     func(string)
 	updater    func(quiesce func() (func(), bool)) *nodeUpdater
 }
 
 func productionUserHost(state *NodeState) userHost {
+	rules := productionAccountRules(state.Path)
 	return userHost{
 		state:      state,
 		marker:     filepath.Dir(supervisorMetadataPath),
-		privileges: checkNodePrivileges,
+		privileges: rules.check,
+		rules:      rules,
 		identity:   checkNodeIdentity,
 		probeAfter: time.After,
 		endpoint:   productionTunnelEndpoint(),
@@ -60,6 +63,20 @@ func (h userHost) admit() (*os.File, error) {
 	if err := h.privileges(); err != nil {
 		return nil, err
 	}
+	return h.openOwnState()
+}
+
+func (h userHost) admitLeaving() (*os.File, error) {
+	if err := h.identity(); err != nil {
+		return nil, err
+	}
+	if err := h.privileges(); err != nil && !errors.Is(err, errRulesUnaccepted) {
+		return nil, err
+	}
+	return h.openOwnState()
+}
+
+func (h userHost) openOwnState() (*os.File, error) {
 	if err := refuseProtectedInstall(h.marker); err != nil {
 		return nil, err
 	}
@@ -187,7 +204,20 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	go host.state.work.use(host.identity, host.report).keepProbing(ctx, host.privileges, host.probeAfter)
+	if opts.activity == nil {
+		opts.activity = &activityBoard{}
+	}
+	if opts.halt == nil {
+		opts.halt = &workHalt{}
+	}
+	check := host.state.work.use(host.identity, host.report)
+	if host.rules != nil {
+		restricted := host.rules.restricted
+		host.state.work.restricted.Store(&restricted)
+		check.watch(host.rules.moved, host.privileges)
+	}
+	go check.keepProbing(ctx, host.privileges, host.probeAfter)
+	go watchAccount(ctx, check, opts.halt.run)
 	if host.updater != nil {
 		probe, stopUpdater := startUpdater(ctx, cancel, host.updater)
 		opts.Idle = probe
@@ -236,7 +266,7 @@ func UnpairUser(state *NodeState, out func(string)) error {
 }
 
 func unpairUserOn(host userHost, out func(string)) error {
-	dir, err := host.admit()
+	dir, err := host.admitLeaving()
 	if err != nil {
 		return err
 	}
@@ -258,6 +288,7 @@ func unpairUserOn(host userHost, out func(string)) error {
 		}
 	}
 	host.forgetTerminals()
+	host.forgetSudoRules()
 	out(unpairedMessage)
 	return nil
 }

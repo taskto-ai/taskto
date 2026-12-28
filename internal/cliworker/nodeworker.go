@@ -119,6 +119,10 @@ func (w *Worker) startNodeAt(ctx context.Context, arrived time.Time, spec NodeTu
 		opts.work, opts.dir = f, dir
 	}
 	ts := spec.TurnSpec()
+	if ts.Permissions == AllowAll && ns.refuse.Restricted() {
+		closeFile(opts)
+		return false, ErrAsksAlways
+	}
 	if ts.Permissions == AllowAll && !ns.allow {
 		ts.Permissions, opts.notice = Ask, downgradeNotice
 	}

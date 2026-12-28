@@ -187,6 +187,8 @@ func (s *Service) endNodeTurn(ctx context.Context, execution string, e nodeEnd) 
 
 func (s *Service) nodeOnline(node int64) bool { return s.nodes != nil && s.nodes.Online(node) }
 
+func (s *Service) nodeAsksAlways(node int64) bool { return s.nodes == nil || s.nodes.AsksAlways(node) }
+
 const placeableNode = ` AND EXISTS (SELECT 1 FROM node_workspaces w WHERE w.node_id = n.id AND w.workspace_id = ?)`
 
 func (s *Service) placeable(ctx context.Context, user, workspace, node int64) bool {

@@ -108,7 +108,7 @@ func (s *Service) admitNodeRead(ctx context.Context, c nodeToolsClaims, now int6
 	if err != nil {
 		return a, err
 	}
-	if a.permissions == "allow_all" && s.allowAllCapped(ctx, c.Workspace) {
+	if a.permissions == "allow_all" && (s.nodeAsksAlways(c.Node) || s.allowAllCapped(ctx, c.Workspace)) {
 		a.permissions = "ask"
 	}
 	return a, nil

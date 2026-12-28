@@ -25,6 +25,8 @@ type fakeNodes map[int64]bool
 
 func (f fakeNodes) Online(node int64) bool { return f[node] }
 
+func (f fakeNodes) AsksAlways(int64) bool { return false }
+
 type hookWorker struct {
 	userWorker
 	onLogout func()
@@ -612,7 +614,7 @@ func TestNodeOfflineIs503(t *testing.T) {
 }
 
 func TestASignInOnAPausedComputerSaysThatItIsPaused(t *testing.T) {
-	for refusal, code := range map[error]apierr.Code{cliworker.ErrHeld: apierr.CodeNodePaused, cliworker.ErrUnsafeAccount: apierr.CodeNodeAccountUnsafe} {
+	for refusal, code := range map[error]apierr.Code{cliworker.ErrHeld: apierr.CodeNodePaused, cliworker.ErrUnsafeAccount: apierr.CodeNodeAccountUnsafe, cliworker.ErrAsksAlways: apierr.CodeNodeAsksAlways} {
 		rec := httptest.NewRecorder()
 		workerError(rec, httptest.NewRequest(http.MethodGet, "/", nil), ref{cli: cliworker.Claude}, fmt.Errorf("start: %w", refusal))
 		expect(t, rec, http.StatusConflict)

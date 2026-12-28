@@ -45,6 +45,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "terminal" {
 		return runNodeTerminal(args[1:], nodeTerminalOut, openNodeState)
 	}
+	if len(args) > 0 && args[0] == "sudo-rules" {
+		return runNodeSudoRules(args[1:])
+	}
 	if len(args) > 0 && isNodePause(args[0]) {
 		return runNodePause(args, nodePauseOut, openNodeState)
 	}

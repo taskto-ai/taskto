@@ -77,6 +77,9 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 		}
 		return nil, false, offline(err)
 	}
+	if spec.Permissions == cliworker.AllowAll && s.nodeAsksAlways(c.row.node) {
+		return nil, false, cliworker.ErrAsksAlways
+	}
 	endSending := s.beginSending(executionOf(id, nextAttempt(c)))
 	defer endSending()
 	row, err := s.insertNodeTurn(ctx, p, c, id, health.Boot, spec.Model)

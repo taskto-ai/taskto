@@ -173,7 +173,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_folder_not_found` | 404 | The folder isn't one the caller's own confirmed computer offers or shares, or doesn't exist: the same answer for each. |
 | `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
 | `node_paused` | 409 | The person paused this computer (`taskto node pause`, or the desktop app), so it starts no turn, job, sign-in, terminal, browser or folder work until they resume it there. What runs goes on. |
-| `node_account_unsafe` | 409 | The account this computer runs taskto with can act as an administrator, or that could not be checked, so it starts no turn, job, sign-in, terminal, browser or folder work until the check passes there again ([desktop-app.md](desktop-app.md#checks-before-work)). What runs goes on. |
+| `node_account_unsafe` | 409 | The account this computer runs taskto with can act as an administrator, or that could not be checked, or a list of passwordless `sudo` rules waits for the person to accept it there, so it starts no turn, job, sign-in, terminal, browser or folder work until the check passes there again ([desktop-app.md](desktop-app.md#checks-before-work)). What runs goes on, except that a changed list also ends turns and jobs. |
+| `node_asks_always` | 409 | The computer is in [restricted mode](desktop-app.md#restricted-mode), where every command asks, so a turn of a conversation that allows everything is refused, and so is a background job nobody approved. No route changes that: it follows from what the person accepted at the computer. |
 | `node_terminal_server_off` | 403 | The server runs without `-computer-terminals`. |
 | `node_terminal_off` | 409 | The person hasn't turned the terminal on for this computer in Settings, or turned it off meanwhile. |
 | `node_terminal_computer_off` | 409 | Terminals aren't turned on at the computer itself (`taskto node terminal on`). |
@@ -10883,7 +10884,7 @@ stored nowhere. Settings → Computers reads it every 10 seconds while its tab i
 
 ```json
 { "state": "reported", "report": {
-  "paused": false, "refuses": false, "app": true, "version": "1.4.0", "running": [
+  "paused": false, "refuses": false, "restricted": false, "app": true, "version": "1.4.0", "running": [
     { "kind": "turn", "name": "claude", "since": "2026-12-09T00:18:00Z" } ] } }
 ```
 
@@ -10897,7 +10898,8 @@ stored nowhere. Settings → Computers reads it every 10 seconds while its tab i
 `report` is `null` in every state but `reported`, so a computer that said nothing never reads as idle.
 `paused` can be changed only at the computer ([desktop-app.md](desktop-app.md#pause-and-running-work)). It is
 `false` on a computer that refuses new work with `node_account_unsafe` and isn't paused too: `refuses` is
-`true` there, and `false` also for an older computer, which doesn't say.
+`true` there, and `false` also for an older computer, which doesn't say. `restricted` is `true` on a computer in
+[restricted mode](desktop-app.md#restricted-mode), where every command of an agent asks.
 `app` says whether the desktop app runs the node, and `version` is the node's. `running` has at most 32
 items and is never `null`: `kind` is `turn`, `job`, `sign_in`, `terminal` or `browser`, `name` is the CLI,
 the kind of terminal or the browser (empty for a job), and `since` is `null` when the start isn't known.

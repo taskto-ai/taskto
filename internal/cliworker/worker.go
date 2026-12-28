@@ -124,6 +124,8 @@ var (
 	ErrPaused      = errors.New("this computer is installing an update: try again in a minute")
 	ErrHeld        = errors.New("this computer is paused: resume it in the taskto app there, or with taskto node resume, then try again")
 
+	ErrAsksAlways = errors.New("this computer always asks before it acts: its account may run some commands as root without a password, so nothing there runs without asking. Set the conversation to ask, or run it somewhere else")
+
 	ErrUnsafeAccount = errors.New("this computer starts nothing new: its account can act as an administrator, or that could not be checked. The taskto app there says why, or run taskto node doctor there")
 )
 

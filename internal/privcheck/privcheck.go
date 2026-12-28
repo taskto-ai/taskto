@@ -21,6 +21,9 @@ type Process struct {
 	UID, EUID func() int
 	Path      string
 	Timeout   time.Duration
+
+	Docker      func() (bool, error)
+	OwnedByRoot func(string) error
 }
 
 var escalators = []string{"sudo", "doas"}
@@ -43,6 +46,15 @@ func (p Process) Problems(ctx context.Context) []string {
 }
 
 func (p Process) Check(ctx context.Context) (problems []string, unfinished error) {
+	return p.probe(ctx, func(bin, listing string) string {
+		if !passwordlessSudoListing(listing) {
+			return ""
+		}
+		return fmt.Sprintf("`sudo -n -l` lists rules without a password (%s): some command runs as root without one; remove the NOPASSWD rules for this user", bin)
+	})
+}
+
+func (p Process) probe(ctx context.Context, judge func(bin, listing string) string) (problems []string, unfinished error) {
 	uid, euid := os.Getuid, os.Geteuid
 	if p.UID != nil {
 		uid = p.UID
@@ -75,9 +87,11 @@ func (p Process) Check(ctx context.Context) (problems []string, unfinished error
 				break
 			}
 			if name == "sudo" {
-				if listing, ok := ask(bin, "-n", "-l"); ok && passwordlessSudoListing(listing) {
-					problems = append(problems, fmt.Sprintf("`sudo -n -l` lists rules without a password (%s): some command runs as root without one; remove the NOPASSWD rules for this user", bin))
-					break
+				if listing, ok := ask(bin, "-n", "-l"); ok {
+					if problem := judge(bin, listing); problem != "" {
+						problems = append(problems, problem)
+						break
+					}
 				}
 			}
 			if name == "doas" && passwordlessDoas(accountNames()) {

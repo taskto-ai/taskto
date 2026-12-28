@@ -139,7 +139,8 @@
       "refusesTitle": "This computer refuses new work",
       "refusesText": "What runs goes on. New work starts by itself within 30 minutes of the cause being gone. The log has the exact reason.",
       "refuses": {
-        "passwordless": "The sudo or doas command works here without a password, so an agent could act as an administrator. If you typed the password a short while ago, sudo -k makes it ask again.",
+        "passwordless": "This account can act as root without a password, or its rules are too broad to accept. Limit them to exact commands, which you can then accept here, or use another account. If you typed the password a short while ago, sudo -k makes it ask again.",
+        "rules": "This account can run some commands as root without a password, and you haven’t accepted the list as it is now. Agents and background jobs stopped. Read the list on this page and accept it, or remove the rules.",
         "uac": "User Account Control is off or gives administrator rights without asking. Turn it on.",
         "account": "This account has administrator rights, or may have. Use an ordinary account.",
         "unchecked": "The app couldn’t check whether this account can act as an administrator. It tries again by itself.",
@@ -162,6 +163,30 @@
         "testing": "Testing profile",
         "sign_in": "Signing in"
       }
+    },
+    "sudo": {
+      "title": "Administrator commands",
+      "newTitle": "Read this list before agents work here",
+      "changedTitle": "The list changed, so work stopped here",
+      "why": "This account can run the commands below as root, the administrator, without a password. An agent here runs as this account, so it can run them too.",
+      "choice": "You can remove these rules, use another account, or accept exactly this list. If you accept it, this computer works in restricted mode: every command an agent wants to run asks you first, and no conversation can allow everything. If the list changes in any way, work stops until you accept it again.",
+      "limits": "Accept only what you understand. Restricted mode asks before a command runs. It can’t stop a command you allowed from using these rules, or from changing files of this account, this answer included.",
+      "rules": "Commands that run without a password:",
+      "defaults": "The sudo settings that apply to them:",
+      "reasons": "What was found:",
+      "dockerTitle": "This account is in the docker group",
+      "dockerText": "That is the same as being root: whoever can use Docker can read and change every file on this computer, with no password.",
+      "service": "taskto.ai runs here as a service. Stop the service first, accept the list, then start it again.",
+      "accept": "Accept this list",
+      "acceptGone": "Leave restricted mode",
+      "gone": "This account no longer has a command it can run as root without a password. Confirm that to leave restricted mode and start work again.",
+      "restricted": "Restricted mode",
+      "restrictedText": "You accepted the commands this account can run as root without a password. Every command of an agent asks you first, and no conversation can allow everything here.",
+      "show": "Show the accepted list",
+      "refusedTitle": "Agents can’t work with this account",
+      "refused": "This account can act as root without a password, or its rules are too broad to accept. Limit them to exact commands, which you can then accept here, or use another account. If you typed the password a short while ago, sudo -k makes it ask again.",
+      "uncheckedTitle": "This account couldn’t be checked",
+      "unchecked": "The app couldn’t read with certainty what this account can run as root, so agents don’t work here. Try again in a moment."
     },
     "agents": {
       "title": "Use taskto.ai from your own agents",
@@ -436,6 +461,7 @@
       "service_unknown": "The app couldn’t tell whether taskto.ai already runs here as a service. Try again.",
       "service_stopped": "The background service is still installed here but doesn’t run. Finish the move to this app first.",
       "work_running": "Something is running on this computer, such as an agent or a background job, so nothing was moved. Wait until it ends, then try again.",
+      "sudo_rules": "This account can run some commands as root without a password. Read the list on this page and accept it, then connect again.",
       "agent_changed": "The entry or the server changed since it was shown. Nothing was changed. Look again, then repeat it.",
       "agent_busy": "Another agent is being connected or removed. Finish that first.",
       "agent_missing": "The agent isn’t installed here any more.",

@@ -36,7 +36,7 @@ func TestOnlyTheExactHeaderMakesANodeReportTheHomeConnection(t *testing.T) {
 		"empty":                    {http.Header{HomeConnectionHeader: {""}}, false},
 	} {
 		got, err := fetchNodeHealth(t.Context(), cannedHealth{body: body, headers: tc.headers}, time.Second)
-		if err != nil || got != tc.want {
+		if err != nil || got.home != tc.want || got.restricted {
 			t.Errorf("%s: %v %v", name, got, err)
 		}
 	}
@@ -324,5 +324,35 @@ func TestAHomeConnectionLeavesThePendingSetWhenItsPrefaceEndsAndTheServiceKeepsR
 		eventually(t, finish.name+": the connection to be waited on", func() bool { return e.s.home.pendingCount() == 1 })
 		finish.do(c)
 		eventually(t, finish.name+": the connection to leave the pending set", func() bool { return e.s.home.pendingCount() == 0 })
+	}
+}
+
+func TestAComputerThatSaysItIsRestrictedInAnyWayAsksAlways(t *testing.T) {
+	body := healthBody(t, nil)
+	for value, want := range map[string]bool{"": false, "1": true, "0": true, "yes": true} {
+		headers := http.Header{}
+		if value != "" {
+			headers.Set(RestrictedHeader, value)
+		}
+		if got, err := fetchNodeHealth(t.Context(), cannedHealth{body: body, headers: headers}, time.Second); err != nil || got.restricted != want || got.home {
+			t.Errorf("%q: %+v %v", value, got, err)
+		}
+	}
+	reg := NewRegistry()
+	if !reg.AsksAlways(1) {
+		t.Error("a computer with no tunnel may allow everything")
+	}
+	entry := &Reservation{registry: reg, node: 1, traits: nodeTraits{}}
+	reg.entries[1] = entry
+	if !reg.AsksAlways(1) {
+		t.Error("a computer that has not said yet may allow everything")
+	}
+	entry.client = &http.ClientConn{}
+	if reg.AsksAlways(1) {
+		t.Error("an ordinary computer always asks")
+	}
+	entry.traits.restricted = true
+	if !reg.AsksAlways(1) {
+		t.Error("a restricted computer may allow everything")
 	}
 }

@@ -64,6 +64,7 @@ type NodeOptions struct {
 	terminals    http.Handler
 	pairing      pairingMark
 	activity     *activityBoard
+	halt         *workHalt
 }
 
 func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
@@ -90,6 +91,9 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		o.Turns, o.Health, o.attach = cli.Handler, cli.Health, cli.Attach
 		o.activity.set("turns", cli.activity)
 		o.activity.endWith(cli.End)
+		if o.halt != nil {
+			o.halt.set(cli.Halt)
+		}
 		if o.Idle != nil && cli.Quiesce != nil {
 			o.Idle.Set(cli.Quiesce)
 		}
@@ -109,7 +113,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 			_ = link.Close()
 			return errNodeBrowserHost
 		}
-		return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, mounts...))), nil)
+		return o.serveTunnels(ctx, link, o.workerAPI(home, mounts), nil)
 	}
 	display := o.Display
 	if display == nil {
@@ -142,7 +146,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		_ = link.Close()
 		return err
 	}
-	return o.serveTunnels(ctx, link, requireIdentity(o.Account, home.wrap(nodeWorkerAPI(o.Health, append(mounts, func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })...))), cleanup)
+	return o.serveTunnels(ctx, link, o.workerAPI(home, append(mounts, func(mux *http.ServeMux) { mux.Handle("/browser/", handler) })), cleanup)
 }
 
 func (o NodeOptions) workerMounts() ([]nodeMount, error) {

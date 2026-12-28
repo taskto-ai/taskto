@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ type fakeJobs struct {
 	mu          sync.Mutex
 	jobs        map[string]*nodejobs.Info
 	starts      map[string]cliworker.NodeJobStart
+	approved    []bool
 	stops       []string
 	refuse      string
 	started     int
@@ -70,6 +72,7 @@ func (f *fakeJobs) handler() http.Handler {
 			return
 		}
 		f.started++
+		f.approved = append(f.approved, r.Header.Get("X-Taskto-Approved") == "1")
 		if f.jobs == nil {
 			f.jobs, f.starts = map[string]*nodejobs.Info{}, map[string]cliworker.NodeJobStart{}
 		}
@@ -542,5 +545,26 @@ func TestAJobsEndIsNotSentWhenTheConversationWouldRunOnAnotherCLI(t *testing.T) 
 	w.run()
 	if _, wait, reason, _ := w.row(job.ID); wait != "refused" || reason != reasonPlacement || w.sender.delivered() != 0 {
 		t.Fatalf("the wait is %q for %q, %d sent", wait, reason, w.sender.delivered())
+	}
+}
+
+func TestAComputerIsToldWhichJobsTheirOwnerApproved(t *testing.T) {
+	w := newJobWorld(t)
+	for _, approval := range []string{"", "allow-1"} {
+		if _, err := w.s.StartJob(context.Background(), 1, JobRequest{Workspace: 1, Conversation: w.conv, Command: "make build", Approval: approval}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(w.node.approved, []bool{false, true}) {
+		t.Fatalf("approved %v", w.node.approved)
+	}
+}
+
+func TestAJobThatAComputerNeedsApprovedFails(t *testing.T) {
+	w := newJobWorld(t)
+	w.node.refuse = "asks_always"
+	job, err := w.s.StartJob(context.Background(), 1, JobRequest{Workspace: 1, Conversation: w.conv, Command: "make build"})
+	if err != nil || job.State != "failed" {
+		t.Fatalf("%+v %v", job, err)
 	}
 }

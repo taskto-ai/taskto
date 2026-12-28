@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	fakeMode = "TASKTO_DESKTOP_FAKE"
-	fakeSeen = "TASKTO_DESKTOP_SEEN"
-	fakeSays = "TASKTO_DESKTOP_SAYS"
-	fakeFail = "TASKTO_DESKTOP_FAIL"
-	fakeCode = "TASKTO_DESKTOP_CODE"
+	fakeMode  = "TASKTO_DESKTOP_FAKE"
+	fakeSeen  = "TASKTO_DESKTOP_SEEN"
+	fakeSays  = "TASKTO_DESKTOP_SAYS"
+	fakeFail  = "TASKTO_DESKTOP_FAIL"
+	fakeCode  = "TASKTO_DESKTOP_CODE"
+	fakeRules = "TASKTO_DESKTOP_RULES"
 )
 
 func TestMain(m *testing.M) {
@@ -50,6 +51,9 @@ func fake(mode string, args []string) int {
 	}
 	if len(args) > 2 && args[1] == "service" {
 		return fakeServiceCommand(args[2], note)
+	}
+	if len(args) > 1 && args[1] == "sudo-rules" {
+		return fakeSudoRules(args[2:], note)
 	}
 	if mode == "client" && args[1] != "serve" {
 		note(strings.Join(args, " "))

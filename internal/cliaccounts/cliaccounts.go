@@ -564,6 +564,7 @@ func (r row) pin() pin { return pin{r.id, r.generation} }
 
 type NodeDirectory interface {
 	Online(node int64) bool
+	AsksAlways(node int64) bool
 }
 
 func (s *Service) SetNodes(d NodeDirectory) { s.nodes = d }

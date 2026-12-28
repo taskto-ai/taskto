@@ -274,7 +274,8 @@ What can survive:
 | Windows | a program another part of Windows started when asked: Task Scheduler, WMI (`Win32_Process.Create`), a service, or one the person let through the elevation prompt |
 
 **Never root.** The node refuses root and a passwordless `sudo` or `doas` at start
-(`internal/privcheck`). The helper checks the user again before it starts the shell and sets
+(`internal/privcheck`), but for exact `sudo` rules the person
+[accepted at the computer](desktop-app.md#restricted-mode), which a terminal doesn't need to ask about: the person types there. The helper checks the user again before it starts the shell and sets
 `no_new_privs` on Linux. There is no override. On macOS, a person who types their password at `sudo`
 gets root in that shell. taskto can't prevent that, and the consent text there says so. A person in a
 group that amounts to root, such as Docker's, has that power in the shell too. On Windows a node that

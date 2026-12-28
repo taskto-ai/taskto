@@ -121,6 +121,12 @@ export function ComputerActivity({
           {t('settings.computers.activity.refusesHelp')}
         </p>
       )}
+      {report.restricted && (
+        <p className="settings-text">
+          <Badge tone="warning">{t('settings.computers.activity.restricted')}</Badge>{' '}
+          {t('settings.computers.activity.restrictedHelp')}
+        </p>
+      )}
       {report.paused && (
         <p className="settings-text">
           <Badge tone="warning">{t('settings.computers.activity.paused')}</Badge>{' '}

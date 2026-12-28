@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -160,7 +161,10 @@ type fakeLink struct {
 	mu      sync.Mutex
 	remotes map[int64]*cliworker.Remote
 	resolve func()
+	limited atomic.Bool
 }
+
+func (f *fakeLink) AsksAlways(int64) bool { return f.limited.Load() }
 
 func (f *fakeLink) Online(node int64) bool {
 	f.mu.Lock()
@@ -916,6 +920,8 @@ func TestNodeLoginIsOffWhenCLIWorkersAre(t *testing.T) {
 type nilLink struct{}
 
 func (nilLink) Online(int64) bool { return true }
+
+func (nilLink) AsksAlways(int64) bool { return false }
 
 func (nilLink) Remote(int64, int64) (*cliworker.Remote, error) { return nil, nil }
 

@@ -28,7 +28,7 @@ func (w *Worker) NodeHealth() (NodeHealth, error) {
 	if ns == nil {
 		return NodeHealth{}, ErrNotNode
 	}
-	return NodeHealth{Boot: ns.boot, AllowUnprompted: ns.allow, CLIs: w.cliVersions()}, nil
+	return NodeHealth{Boot: ns.boot, AllowUnprompted: ns.allow && !ns.refuse.Restricted(), CLIs: w.cliVersions()}, nil
 }
 
 func (w *Worker) cliVersions() map[CLI]NodeCLI {

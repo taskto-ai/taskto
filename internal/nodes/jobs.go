@@ -350,7 +350,7 @@ func (s *Service) syncJob(ctx context.Context, row jobRow, claim *schedule.Job) 
 	case row.stopAsked:
 		info, err = remote.NodeJobStop(ctx, account, row.token)
 	case row.state == "starting":
-		info, err = remote.NodeJobStart(ctx, account, cliworker.NodeJobStart{User: row.user, Job: row.token, Conversation: row.conversation, Command: row.command, Deadline: row.deadline})
+		info, err = remote.NodeJobStart(ctx, account, cliworker.NodeJobStart{User: row.user, Job: row.token, Conversation: row.conversation, Command: row.command, Deadline: row.deadline, Approved: row.approval != ""})
 		if errors.Is(err, nodejobs.ErrExists) {
 			info, err = remote.NodeJob(ctx, account, row.token, nodejobs.TailMax)
 		}
@@ -372,7 +372,7 @@ func (s *Service) syncJob(ctx context.Context, row jobRow, claim *schedule.Job) 
 		return jobSync{gone: true}, nil
 	case errors.Is(err, nodejobs.ErrStopped):
 		return jobSync{stopped: true}, nil
-	case errors.Is(err, cliworker.ErrHeld), errors.Is(err, cliworker.ErrUnsafeAccount), errors.Is(err, nodejobs.ErrLimit), errors.Is(err, nodejobs.ErrStart), errors.Is(err, nodejobs.ErrInvalid):
+	case errors.Is(err, cliworker.ErrHeld), errors.Is(err, cliworker.ErrUnsafeAccount), errors.Is(err, cliworker.ErrAsksAlways), errors.Is(err, nodejobs.ErrLimit), errors.Is(err, nodejobs.ErrStart), errors.Is(err, nodejobs.ErrInvalid):
 		return jobSync{refused: true}, nil
 	}
 	return jobSync{}, nil

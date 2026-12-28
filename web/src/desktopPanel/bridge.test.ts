@@ -108,3 +108,21 @@ test('a reply of another shape is refused, never shown as if it were good', asyn
   await expect(answering([{ key: 'updates', value: 1 }]).bridge.settings()).rejects.toThrow(UnexpectedReply)
   await expect(answering({ phrase: '' }).bridge.pair('a', 'b')).rejects.toThrow('phrase_missing')
 })
+
+const rules = {
+  state: 'new',
+  list: 'a1',
+  rules: ['(root) NOPASSWD: /usr/bin/example'],
+  defaults: ['env_reset'],
+  docker: true,
+  reasons: [],
+}
+
+test('the sudo rules are read whole, and accepting names the list that was shown', async () => {
+  const { call, bridge } = answering(rules)
+  await expect(bridge.sudoRules()).resolves.toEqual(rules)
+  await bridge.acceptSudoRules('a1', true)
+  expect(call.mock.calls).toEqual([['SudoRules'], ['AcceptSudoRules', 'a1', true]])
+  await expect(answering({ ...rules, state: 'fine' }).bridge.sudoRules()).rejects.toThrow(UnexpectedReply)
+  await expect(answering({ ...rules, docker: undefined }).bridge.sudoRules()).rejects.toThrow(UnexpectedReply)
+})
