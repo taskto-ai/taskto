@@ -1,6 +1,8 @@
+import { useId } from 'react'
 import type { Token } from '../api'
 import { useT } from '../i18n'
 import { Field } from '../ui/Field'
+import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
@@ -20,7 +22,12 @@ export const restricted: Grant = {
   attach: false,
   waiting: false,
   load: false,
+  write_docs: false,
+  boards: false,
+  apps: false,
 }
+
+const choices = ['write_docs', 'boards', 'apps'] as const
 
 const switches = [
   'change',
@@ -39,6 +46,41 @@ function withSwitch(value: Grant, key: (typeof switches)[number], on: boolean): 
   if (!next.files && next.turn_files) next.turn_files = false
   if (!next.turn_files && next.attach) next.attach = false
   return next
+}
+
+function Choices({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: Grant
+  onChange: (grant: Grant) => void
+  disabled?: boolean
+}) {
+  const t = useT()
+  const id = useId()
+  return (
+    <section className="settings-form" aria-labelledby={`${id}-title`}>
+      <Heading level={3} size="subsection" id={`${id}-title`}>
+        {t('settings.tokens.choices')}
+      </Heading>
+      <p className="settings-muted">{t('settings.tokens.choicesHint')}</p>
+      {choices.map((key) => (
+        <div key={key} className="settings-choice">
+          <Switch
+            label={t(`settings.tokens.${key}`)}
+            aria-describedby={`${id}-${key}`}
+            checked={value[key] ?? false}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...value, [key]: e.target.checked })}
+          />
+          <p id={`${id}-${key}`} className="settings-muted">
+            {t(`settings.tokens.${key}Hint`)}
+          </p>
+        </div>
+      ))}
+    </section>
+  )
 }
 
 export function AssistantGrant({
@@ -70,6 +112,7 @@ export function AssistantGrant({
           />
         </Field>
       )}
+      <Choices value={value} onChange={onChange} disabled={disabled} />
       <Field label={t('settings.tokens.open')} hint={t('settings.tokens.modeHint')}>
         <Select value={value.open} disabled={disabled} onChange={(e) => onChange({ ...value, open: e.target.value })}>
           <option value="blocked">{t('settings.tokens.blocked')}</option>

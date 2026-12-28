@@ -258,14 +258,18 @@ for that turn ([cli-tools.md](cli-tools.md)). This page is for agents you run yo
 
 On a server configured with a public HTTPS origin, point a compatible MCP client at
 `/mcp`. Sign in to taskto, check the callback host, select a workspace and choose
-permissions. The client supplies its name. Only continue if you recognize the
+permissions. [Writing documents, boards and apps](#what-a-connection-may-change) are three
+separate choices there, each off until you turn it on. The client supplies its name. Only continue if you recognize the
 destination and started this connection. Changing workspaces clears the choices.
 Each approval creates a separate restricted token for 30 days. Review or revoke
 it under **Settings → Access tokens → Connected assistants**.
 
 Clients need dynamic registration, authorization code with S256 PKCE, and the exact
 MCP resource URL on authorization and exchange. Only public clients are supported.
-There are no refresh tokens. Reconnect after expiry. A one-minute code is single use
+There are no refresh tokens: a token keeps exactly what its approval chose until it ends, and
+reconnecting after expiry is a new approval with every choice off again. The only scope is `mcp`;
+any other is refused, and nothing else a client puts in its requests changes what you are asked or
+what the token holds. A one-minute code is single use
 and ends at restart. If the client never exchanges it, the unused token is still
 listed and can be revoked. For clients without this flow, use **Connect assistant**
 in Access tokens and paste its restricted token into the client.
@@ -303,7 +307,7 @@ Use a separate [assistant grant](api.md#access-tokens) for each destination. The
 a reminder of where you intend to paste the bearer token. Anyone holding it can use it.
 These tokens work only on MCP. General tokens keep their existing REST and MCP access.
 
-An assistant can list spaces. Files enables knowledge base search, listing, history and
+An assistant can list spaces. What it may change is [chosen apart](#what-a-connection-may-change). Files enables knowledge base search, listing, history and
 reads within your current space permissions. Skills enables `list_skills` and `read_skill` for
 the [skills](skills.md) your own agents can use now, up to 60 calls a minute per token; it adds
 no skill to the conversations the assistant starts, unless [Turn files](#reading-on-a-turn) is on too. Questions enables answering the
@@ -315,6 +319,32 @@ Conversation reads cover only conversations you own. Shared reads separately all
 `list_shared_conversations` and `read_shared_conversation` for conversations another
 person currently shares with you. These tools return titles or message text. They
 cannot search someone else's history or send messages in shared conversations.
+
+### What a connection may change
+
+Three switches, for an approval in the browser and for a token made with **Connect assistant**. Each is
+off unless you turn it on, and gives its own tools and no others:
+
+| Switch | What it gives | Tools |
+|---|---|---|
+| **Write documents** (`write_docs`) | Create, edit, move, delete and restore documents in the spaces you can edit. It reads nothing: to see what is there, or to change a document that exists, the agent also needs Files | `write_doc`, `move_doc`, `delete_doc`, `restore_doc` |
+| **Use boards** (`boards`) | Read and search boards and cards, create and change them, comment, and see the names and email addresses of the people a card can be assigned to | `list_boards`, `list_cards`, `show_card`, `search_cards`, `list_members`, `create_board`, `update_board`, `create_card`, `update_card`, `move_card`, `comment_card`, `set_blocked`, `archive_card`, `restore_card` |
+| **Use apps** (`apps`) | Read apps and their data, build, change and publish apps, and run their actions. An action does what the app is set up to do, which can include adding a card or a document | `app_catalog`, `list_apps`, `show_app`, `list_app_rows`, `query_app_rows`, `search_records`, `list_app_actions`, `run_app_action`, `create_app`, `update_app`, `publish_app`, `duplicate_app`, `list_app_templates`, `install_app_template`, `list_gallery_apps`, `install_gallery_app`, `list_app_effects`, `list_app_releases`, `show_app_roles`, `list_integrations` |
+
+- **Checked on every call.** A tool belongs to a switch by its `grant` in
+  [`tools.json`](../internal/agenttools/tools.json). A tool of a switch that is off is left out of
+  `tools/list` and a call to it is refused. A tool with no `grant` is refused to every assistant unless
+  another switch of this page names it, so a tool added later is never given by accident. The record
+  store, cloud files, computers and [the app itself](#the-app-itself) stay out.
+- **Never more than you.** Your access to each space, board and app is checked at the call, and the
+  workspace's [agent policy](agent-policy.md) still applies: a denied class isn't listed and is refused, a
+  class that needs approval is refused, since `/mcp` can't ask, and a denied space is refused.
+- **Only the connection itself.** The conversations an assistant opens never get these tools.
+- **Connections made before the switches existed have all three off.**
+- **Shown and changed in Settings.** **Settings → Access tokens** says for each connection what it may
+  change. Its owner can change it there with **Edit permissions**, in their own browser session, which
+  applies from the client's next request. A client can't change it. The approval and each change are on
+  the [audit log](audit.md) with the three switches.
 
 ### Waiting prompts
 

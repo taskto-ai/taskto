@@ -1819,6 +1819,9 @@ test('a member consents to a restricted assistant with no automatic mode', async
           cli_accounts: true,
           waiting: true,
           load: false,
+          write_docs: false,
+          boards: false,
+          apps: false,
         },
       }),
     ]),
@@ -1966,8 +1969,65 @@ test('OAuth shows the server-checked destination and clears permissions when cha
           attach: false,
           waiting: false,
           load: false,
+          write_docs: false,
+          boards: false,
+          apps: false,
         },
       },
     ]),
   )
+})
+
+test('the approval page offers documents, boards and apps apart, each off, and sends only what was ticked', async () => {
+  window.history.replaceState(null, '', '/oauth/authorize?client_id=test&boards=true&apps=true')
+  const calls = fakeFetch({
+    'POST /api/me/assistant-consent': { body: { name: 'Studio', host: 'assistant.example' } },
+    'POST /api/workspaces/1/assistant-consent': { status: 400, body: { code: 'bad_request', error: 'expired' } },
+  })
+  render(<AssistantConsentPage me={me} />)
+  const group = within(await screen.findByRole('region', { name: 'Documents, boards and apps' }))
+  const names = ['Write documents', 'Use boards', 'Use apps']
+  const choices = names.map((name) => group.getByRole('switch', { name }) as HTMLInputElement)
+  expect(group.getAllByRole('switch')).toHaveLength(names.length)
+  for (const choice of choices) {
+    expect(choice.checked).toBe(false)
+    const hint = document.getElementById(choice.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toBeTruthy()
+  }
+  fireEvent.click(choices[1])
+  expect(choices.map((x) => x.checked)).toEqual([false, true, false])
+  fireEvent.click(screen.getByRole('button', { name: 'Allow access' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/workspaces/1/assistant-consent')).toEqual([
+      expect.objectContaining({
+        assistant: expect.objectContaining({ write_docs: false, boards: true, apps: false, files: false }),
+      }),
+    ]),
+  )
+})
+
+test('the list says what each connection may change', async () => {
+  const assistant = { open: 'blocked', host: '', files: true, change: false, shared: false, routines: false }
+  fakeFetch({
+    'GET /api/workspaces/1/tokens': {
+      body: {
+        tokens: [
+          token({ id: 3, name: 'Reader', assistant }),
+          token({ id: 4, name: 'Writer', assistant: { ...assistant, write_docs: true, apps: true } }),
+          token({ id: 5, name: 'Planner', assistant: { ...assistant, boards: true } }),
+        ],
+      },
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="tokens" />)
+  const row = async (name: string) => (await screen.findByText(name)).closest('li')?.textContent ?? ''
+  const reader = await row('Reader')
+  expect(reader).toContain('can’t write documents or use boards or apps')
+  const writer = await row('Writer')
+  expect(writer).toContain('may write documents')
+  expect(writer).toContain('may use apps')
+  expect(writer).not.toContain('may use boards')
+  const planner = await row('Planner')
+  expect(planner).toContain('may use boards')
+  expect(planner).not.toContain('may use apps')
 })

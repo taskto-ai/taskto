@@ -73,7 +73,8 @@ func (a *Assistant) Allows(name string) bool {
 	case "list_routines", "propose_routine", "update_routine", "pause_routine":
 		return g.Routines
 	}
-	return false
+	d, ok := definitionOf(name)
+	return ok && d.Grant.Held(g)
 }
 
 const (

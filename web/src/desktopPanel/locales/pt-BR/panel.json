@@ -201,7 +201,7 @@
     },
     "agents": {
       "title": "Usar o taskto.ai nos seus próprios agentes",
-      "intro": "Adicione o taskto.ai ao Claude Code e ao Codex instalados aqui, para que leiam seus documentos, e façam o que mais você permitir ao aprovar, quando você mesmo os usa. Funciona sem parear este computador.",
+      "intro": "Adicione o taskto.ai ao Claude Code e ao Codex instalados aqui, para quando você mesmo os usa. Ao aprovar um deles, você escolhe se ele pode ler documentos, escrevê-los, usar quadros e usar apps. Funciona sem parear este computador.",
       "connect": "Conectar",
       "replace": "Substituir",
       "signIn": "Entrar",
@@ -211,7 +211,7 @@
       "replaceTitle": "Substituir a entrada taskto do {name}?",
       "replaceText": "Já existe uma entrada chamada taskto, que aponta para {found}. Ela é removida e uma nova é adicionada.",
       "runs": "O app executa isto, que altera {file}:",
-      "browser": "Depois, o navegador abre {server}. Lá você escolhe o que o agente pode usar. A aprovação vale por 30 dias; depois, entre de novo.",
+      "browser": "Depois, o navegador abre {server}. Lá você escolhe o que o agente pode ler e alterar. Escrever documentos, quadros e apps ficam desativados até você ativar cada um. A aprovação vale por 30 dias; depois, entre de novo.",
       "model": "O que o agente lê no taskto.ai vai para o modelo que o {name} usa. Nenhum token é digitado nem mostrado aqui: o próprio {name} guarda o acesso.",
       "removeTitle": "Remover o taskto.ai do {name}?",
       "removeText": "A aprovação continua no servidor até expirar. Para encerrá-la agora, revogue-a em Configurações → Tokens de acesso no servidor.",

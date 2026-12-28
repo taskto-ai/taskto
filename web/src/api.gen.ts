@@ -958,6 +958,9 @@ export type AuthAssistantGrant = {
   cli_accounts?: boolean
   waiting?: boolean
   load?: boolean
+  write_docs?: boolean
+  boards?: boolean
+  apps?: boolean
 }
 
 export type AuthDeletionBlocker = {

@@ -23,4 +23,4 @@ A token can never sign in, manage members, team spaces, provider accounts or tok
 
 ## Connected assistants
 
-A restricted token for one assistant, with only the permissions the person picks, is made under **Connected assistants** on the same page, or by the assistant's own OAuth connection.
+A restricted token for one assistant, with only the permissions the person picks, is made under **Connected assistants** on the same page, or by the assistant's own OAuth connection, which the person approves in the browser. **Write documents**, **Use boards** and **Use apps** are separate switches, each off until the person turns it on, and reading documents is another. The page says for each connection what it may do, and **Edit permissions** changes it.

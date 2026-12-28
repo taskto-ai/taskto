@@ -397,6 +397,7 @@
         "access": "Quem pode abrir",
         "open": "Abrir conversas",
         "files": "Ler documentos",
+        "write_docs": "Escrever documentos",
         "change": "Alterar conversas que iniciou",
         "shared": "Ler conversas compartilhadas comigo",
         "waiting": "Ver pedidos de permissão pendentes",

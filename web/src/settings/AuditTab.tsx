@@ -224,6 +224,7 @@ export const AUDIT_DETAILS = [
   'org_admin',
   'open',
   'files',
+  'write_docs',
   'change',
   'shared',
   'routines',

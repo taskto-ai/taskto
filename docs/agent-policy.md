@@ -199,6 +199,9 @@ not on its class.
 
 ## Assistant tokens
 
+The tools of `tools.json` with a `grant` (`write_docs`, `boards` or `apps`) are offered to an assistant whose
+owner turned that switch on ([mcp.md](mcp.md#what-a-connection-may-change)), with the class of the table above.
+
 An assistant's access token ([mcp.md](mcp.md)) is offered these registrations
 (`internal/mcpserver/conversations.go`). For a name that `tools.json` also has, this is its
 class for an assistant: the table above says what the sidecar's tool of that name is.

@@ -1934,7 +1934,7 @@ app's turn, a delegated conversation or a connected assistant's they are refused
 `app_control_unattended`. The creation's event records `app_control`.
 
 For a restricted MCP client include an `assistant` object on creation or scope change.
-For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false,"attach":false,"cli":"off","cli_accounts":false,"waiting":false,"load":false}`.
+For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false,"attach":false,"cli":"off","cli_accounts":false,"waiting":false,"load":false,"write_docs":false,"boards":false,"apps":false}`.
 The optional host is a DNS name supplied for display, with an optional `:port`; an OAuth approval stores the callback's host and any non-default port exactly as the consent screen shows them. A restricted token's `last_used_at` and `access_token_used` event are written only when a `POST` to `/mcp` is accepted, never for a `GET` or a refused call. Open mode must be `blocked`, `ask` or
 `automatic`. Only workspace admins may select automatic. Demotion blocks it and changes the
 revision. The other switches default to false. `skills` gives `list_skills` and `read_skill`
@@ -1946,7 +1946,8 @@ token opened read the documents the token may read ([reading on a turn](mcp.md#r
 ([attaching files](mcp.md#attaching-files)); without `turn_files` it is `400 bad_request`. `waiting` gives
 [`list_waiting_prompts`](mcp.md#waiting-prompts) and `load` gives [`read_server_load`](mcp.md#the-servers-load); only the
 server's operator may turn `load` on, for a token of the setup workspace (`403 operator_only` otherwise), and never
-on the OAuth consent route (`400 bad_request`). `skills`, `questions`, `turn_files`, `attach`, `waiting` and `load` are left out of the token list's assistant
+on the OAuth consent route (`400 bad_request`). `write_docs`, `boards` and `apps` each give
+[their own tools](mcp.md#what-a-connection-may-change) and no others. `skills`, `questions`, `turn_files`, `attach`, `waiting`, `load`, `write_docs`, `boards` and `apps` are left out of the token list's assistant
 object while they are off, as in a token made before the switch existed. `cli` is `off` or `ask`, and
 `ask` lets the assistant [ask for a conversation on a coding CLI](mcp.md#asking-for-a-coding-cli); any other value is
 `400 bad_request`, `off` is stored and listed as if left out, and it does nothing while `open` is `blocked`. `cli_accounts` lets it
@@ -12640,12 +12641,15 @@ Open `/oauth/authorize` with the client ID, exact redirect URI, response type
 session can then send the same query with `allow`, `assistant` and
 `read_conversations` to `POST /api/workspaces/{workspace}/assistant-consent`.
 An `assistant` with `cli` `ask` is `400 bad_request` there: only Settings turns it on.
+What the token may do comes from that `assistant` alone: a scope other than `mcp` is
+`400 bad_request`, and any other parameter in the query or the token request changes nothing.
 The callback host comes from the registration. A refusal returns a redirect
 with `access_denied` and issues nothing. Approval creates an audited restricted
 token and returns a redirect containing a one-time code. Both include the issuer
 and any state. The client sends an authorization code form to `POST /oauth/token`
 with client ID, exact redirect URI, resource and code verifier within one minute.
-The exchange checks the grant again and returns a 30-day bearer token.
+The exchange checks the grant again and returns a 30-day bearer token. There is no refresh
+token: `grant_type=refresh_token` is `400 invalid_grant`.
 
 ### Private key requests
 
