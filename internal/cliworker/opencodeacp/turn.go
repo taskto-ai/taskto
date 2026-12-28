@@ -43,6 +43,7 @@ type Header struct {
 
 type ToolCall struct {
 	ID        string          `json:"toolCallId"`
+	Name      string          `json:"name"`
 	Title     string          `json:"title"`
 	Status    string          `json:"status"`
 	ToolKind  string          `json:"kind"`
@@ -51,8 +52,9 @@ type ToolCall struct {
 }
 
 type Update struct {
-	Kind    string          `json:"sessionUpdate"`
-	Content json.RawMessage `json:"content"`
+	Kind      string          `json:"sessionUpdate"`
+	MessageID string          `json:"messageId"`
+	Content   json.RawMessage `json:"content"`
 	ToolCall
 }
 

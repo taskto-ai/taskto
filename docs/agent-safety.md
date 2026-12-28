@@ -159,7 +159,7 @@ program asks the worker, and the worker asks the user:
 
 - **OpenCode** has no hook: it asks through ACP, and its own settings can switch that off,
   so the worker sets the rules in the CLI's environment (denying its `execute` tool, which
-  asks nothing, on turns that ask), turns off project settings, empties the settings the
+  asks nothing), turns off project settings, empties the settings the
   CLI user can write and deletes its saved approvals before each turn. A second
   layer watches the stream and stops the turn when a shell, edit, delete, move or fetch tool
   completes without the owner's recorded approval; it detects after the action, so the first

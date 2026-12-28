@@ -165,9 +165,11 @@ Prevention:
   `OPENCODE_DISABLE_AUTOUPDATE`. The set is closed: an operator override of `HOME`, `TMPDIR`,
   `XDG_*` or any `OPENCODE_*` variable (such as `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or
   `OPENCODE_TEST_HOME`) is ignored for OpenCode.
-- On a turn that asks, the rules also deny OpenCode's `execute` tool (Code Mode, which runs
-  JavaScript and asks nothing for the code itself): it fails without running, and what it
-  would call (`fetch`, an MCP tool) is never reached. An `allow_all` turn has no deny rule.
+- The rules also deny OpenCode's `execute` tool (Code Mode, which runs JavaScript and asks nothing
+  for the code itself) on every turn: it fails without running, and what it would call (`fetch`, an
+  MCP tool) is never reached. On an `allow_all` turn that takes no action away, since the CLI calls
+  the same tools itself. With `execute`, the CLI reports a call of taskto's tools only inside
+  the script's own result, so the hand-over card, a saved app and the list of changes would be missing.
 - Before each turn the helper deletes every saved approval of the slot: the rows of the
   `permission` table in `data/opencode/opencode.db`, in one transaction, under the slot's lock
   and before the CLI starts, so an "allow always" saved earlier can't make a later turn,
@@ -296,7 +298,7 @@ with allow rules of its own and without the worker's environment, so it runs the
 question, and checks that the watch ends that turn (and that without the watch it completes),
 with 2.4.3. `TestRealOpenCodeRefusesExecuteAndAsksAgainAfterASavedApproval` (same variable)
 runs the real binary with the worker's settings: code in `execute` is refused on a turn that
-asks and runs on an `allow_all` turn, and a saved "allow always" row is deleted before the
+asks and on an `allow_all` turn, and a saved "allow always" row is deleted before the
 next turn, which then asks again, in a new session and in a resumed one.
 
 See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire
@@ -1734,7 +1736,7 @@ OpenCode is pinned like the others (2.4.1, `deploy/cli-workers.json`), and what 
 is account setup ([account setup](#opencode-accounts)) and conversations: with the binary
 installed, a person with a connected OpenCode account can choose OpenCode in a conversation.
 The worker makes OpenCode ask for every tool call, independently of the CLI's own settings,
-denies its `execute` tool on turns that ask, deletes its saved approvals before each turn and
+denies its `execute` tool, deletes its saved approvals before each turn and
 watches the stream ([above](#how-opencodes-approvals-are-enforced)).
 
 - **Container mode:** nothing to do. The worker image installs the pinned OpenCode from

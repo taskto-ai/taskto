@@ -36,10 +36,7 @@ func openCodeSettingsFor(p Permissions) string {
 	if p == AllowAll {
 		effect = "allow"
 	}
-	rules := []openCodeRule{{Action: "*", Resource: "*", Effect: effect}}
-	if p != AllowAll {
-		rules = append(rules, openCodeRule{Action: "execute", Resource: "*", Effect: "deny"})
-	}
+	rules := []openCodeRule{{Action: "*", Resource: "*", Effect: effect}, {Action: "execute", Resource: "*", Effect: "deny"}}
 	s := openCodeSettings{Permissions: rules, Agents: make(map[string]openCodeAgent, len(openCodeAgents))}
 	for _, name := range openCodeAgents {
 		s.Agents[name] = openCodeAgent{Permissions: rules}

@@ -479,7 +479,7 @@ builds and runs the Compose stack and calls a model.
   - it asks the agent for the access code, saying nothing about signing in;
   - it waits for `browser_help`'s card, and checks the agent hasn't tried to sign in;
   - it presses Take over and signs in through noVNC: a click on the username field, then keys;
-  - it presses Done and waits for the agent's answer, which must hold the code.
+  - it presses Done, says it signed in, and waits for the agent's answer, which must hold the code.
   The site's log must show exactly one sign-in, the user's.
 - **Teardown.** The containers, volumes, network and built images all go, unless
   `TASKTO_HANDOVER_E2E_KEEP_IMAGES=1`.
@@ -491,6 +491,11 @@ Results on 2026-11-19/20, arm64 (Docker in a VM), with a gateway to providers' f
 | `auto` (the gateway's router) | Passed four times in a row, in 16 to 47 s, the last two with the worker on its own network. The model opened the site, took a snapshot, called `browser_help` (reason login), and ended its turn. After Done it took a new snapshot and answered with the code |
 | `gpt-oss-120b` | Passed once in an earlier manual run of the same flow. In the next run, before the note below, it pressed Sign in on the empty form and then asked for the password in the chat. A later run hit the gateway's daily quota (429) |
 | `llama-3.3-70b`, `mistral-small-3.2-24b`, `deepseek-v4-flash` | The gateway answered 429 after one or two calls. This is the free tiers' quota, not the code |
+
+On 2026-12-28, amd64, the same flow with OpenCode 2.4.1 on its free default model instead of a gateway's, behind the
+Compose install's Caddy over HTTPS: passed. The card showed, the live view ran over `wss`, the sign-in through it
+worked, and after the reply OpenCode answered with the code. Before that day an OpenCode turn showed no card
+([cli-tools.md](cli-tools.md#permissions)).
 
 What it changed:
 
@@ -543,8 +548,16 @@ Chromium is used rather than Google Chrome:
 
 - Chrome's terms don't let us ship it in our image;
 - Debian builds Chromium for amd64 and arm64 with security updates;
-- the cost is that Chromium has no proprietary codecs or Widevine, so some media and DRM sites
-  won't play, and a few sites treat it differently from Chrome.
+- the cost is what Debian's build leaves out. Measured on 2026-12-28 in the worker image (Chromium 156,
+  amd64):
+
+  | Plays | Doesn't |
+  |---|---|
+  | H.264 with AAC (a clip was decoded), MP3, VP8, VP9, AV1 and Opus | HEVC (H.265): the sound plays, with no picture |
+  | Encrypted media with the open Clear Key | Widevine and PlayReady, so no video of the streaming services that need DRM |
+
+  So ordinary video sites work. Paid film, series and music streaming that protects its media doesn't,
+  and a few sites treat Chromium differently from Chrome.
 
 ## Slices
 

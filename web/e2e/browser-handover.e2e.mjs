@@ -230,6 +230,8 @@ test('a real model asks for help, the user signs in in the live view, and the ag
     await shot('3-signed-in')
 
     await card.getByRole('button', { name: 'Done' }).click()
+    await card.getByRole('textbox', { name: 'What did you do?' }).fill('I signed in.')
+    await card.getByRole('button', { name: 'Send reply' }).click()
     await card.waitFor({ state: 'detached', timeout: minute })
     let answer
     await until(

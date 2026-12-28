@@ -173,6 +173,10 @@ cover taskto's tools, with no setting of their own:
   CLI's form: `mcp__taskto__<tool>` (Claude Code, Codex), `taskto__<tool>` (Grok Build), and
   Grok Build's `use_tool` with `tool_name` `taskto__<tool>` and its input inline. Its
   `search_tool`, which only lists the tools, is read-only too. Anything else asks.
+- **OpenCode** has no hook: it asks for each call itself, so its turns ask for every one of taskto's tools,
+  the read-only ones and `browser_help` too. It names them `taskto_<tool>`, in the `name` of the call, which is the
+  tool's own and never the model's text (the `title` can be, such as a command). The worker gives them on as
+  `taskto__<tool>`, so the parts below know them.
 - This holds for both hook events: Claude Code asks about every MCP tool, read-only or not
   (checked), so its `PermissionRequest` for a read-only taskto tool is answered at once.
 
@@ -183,7 +187,7 @@ now). A CLI turn is one `cli_turn` call, so the card needs to come from it:
 
 - the sidecar sees the CLI's `browser_help` call in the turn's tool events (each CLI's form, as
   above: `mcp__taskto__browser_help`, Codex's `taskto.browser_help` with its arguments, which
-  the worker now passes on, and Grok Build's `use_tool`), and keeps the latest one's reason and
+  the worker now passes on, Grok Build's `use_tool`, and OpenCode's as the worker gives it on), and keeps the latest one's reason and
   message in the `cli_turn` result's details, as `help`;
 - the web app shows the card from there, as from the built-in agent's call: from what the model
   asked, whatever the call's result;
