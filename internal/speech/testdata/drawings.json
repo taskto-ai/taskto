@@ -510,5 +510,50 @@
       }
     ],
     "spoken": "drawing omitted\n\nTwo"
+  },
+  {
+    "name": "right under a link reference",
+    "text": "[1]: https://example.com\n<svg><style>.a{fill:red}</style><text>HELLO</text></svg>\nDone.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<svg><style>.a{fill:red}</style><text>HELLO</text></svg>"
+      }
+    ],
+    "spoken": "drawing omitted\n\nDone."
+  },
+  {
+    "name": "under a line that only looks like a link reference",
+    "text": "[1]: see *this\n<svg><text>Penguin</text></svg>",
+    "drawings": [],
+    "spoken": "[1]: see *this\nPenguin"
+  },
+  {
+    "name": "a link reference inside a paragraph",
+    "text": "Words\n[1]: https://example.com\n<svg><text>Penguin</text></svg>",
+    "drawings": [],
+    "spoken": "Words\n[1]: https://example.com\nPenguin"
+  },
+  {
+    "name": "a prolog and an opening cut in an attribute",
+    "text": "<?xml version=\"1.0\"?>\n\n<svg viewBox=\"0 0\n\nIt was cut.",
+    "drawings": [
+      {
+        "closed": false,
+        "source": "<?xml version=\"1.0\"?>\n\n<svg viewBox=\"0 0"
+      }
+    ],
+    "spoken": "drawing omitted\n\nIt was cut."
+  },
+  {
+    "name": "a prolog and an opening cut between attributes",
+    "text": "<!-- a -->\n\n<svg viewBox=\"0 0 9 9\"\n\nIt was cut.",
+    "drawings": [
+      {
+        "closed": true,
+        "source": "<!-- a -->\n\n<svg viewBox=\"0 0 9 9\""
+      }
+    ],
+    "spoken": "drawing omitted\n\nIt was cut."
   }
 ]

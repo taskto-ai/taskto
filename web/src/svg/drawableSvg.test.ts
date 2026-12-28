@@ -157,6 +157,12 @@ test.each([
   expect(drawn).not.toContain('outside.example')
 })
 
+test('an import left out joins nothing around it into a comment', () => {
+  const drawn = markup(svg('<style>/@import none;*{fill:red} .a{fill:blue}</style><rect class="a"/>'))
+  expect(drawn).not.toContain('/*')
+  expect(drawn).toContain('.a{fill:blue}')
+})
+
 test.each([
   ['an escape', `<style>.a{fill:\\75rl(${OUTSIDE})}</style>`],
   ['an escape in an attribute', `<rect fill="\\75rl(${OUTSIDE})"/>`],

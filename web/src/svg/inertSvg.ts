@@ -23,7 +23,7 @@ export function cleanStyle(css: string): string | null {
   const clean = css
     .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ')
     .replace(OUTSIDE_ADDRESS, 'none')
-    .replace(OUTSIDE_IMPORT, '')
+    .replace(OUTSIDE_IMPORT, ' ')
   return UNCHECKED.test(clean) ? null : clean
 }
 
