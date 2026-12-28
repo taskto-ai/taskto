@@ -160,6 +160,38 @@ const cliView = {
   },
 }
 
+const find = 'find files -maxdepth 3 -type f | head -100'
+const workOutput = [
+  'I will start by exploring the knowledge',
+  ' base structure, then ask you about the goal, team, and deadline before creating any cards.',
+  '▸ shell {"cwd":"/homes/work"}',
+  `▸ ${find} ${find}`,
+  `? OpenCode asks to use ${find}: ${find}`,
+  '  ✓ allowed',
+  `▸ ${find} ${find}`,
+  '▸ mcp__taskto__search_docs {"query":"launch plan"}',
+  '▸ Read {"file_path":"/homes/work/files/launch/plan.md"}',
+  `▸ go test ./internal/importer/... -run 'TestDates|TestAmounts|TestCurrencies' -count=1 -race -timeout 5m -tags integration`,
+  '  ✗ go test: Exit code 1',
+  '# example/importer',
+  'dates_test.go:41: got 2026-12-01',
+  '',
+  '· waiting for another turn to finish',
+  'Before I create any cards, I need a few details:',
+  '',
+  '1. **Goal**: What is the project about, and what outcome do you want to achieve?',
+  '2. **Team**: Who is involved (',
+  'names/roles), and who will own which parts if you already know?',
+  '',
+  '```sh',
+  'go test ./...',
+  '```',
+  '',
+].join('\n')
+const workCall = said('', [{ name: 'cli_turn', args: { cli: 'opencode', model: 'default' } }])
+const workCallId = (workCall.model[0].content[0] as { id: string }).id
+const workAsked = user('Plan the launch project with me.')
+
 function longEntries() {
   const out: unknown[] = []
   for (let i = 1; i <= 8; i++) {
@@ -235,6 +267,23 @@ const views: Record<string, View | undefined> = {
         },
       ),
       said('The report is ready.'),
+    ],
+  },
+  'steps-live': {
+    entries: [workAsked, workCall],
+    docs: {
+      'pi.live': {
+        run: { taskId: 4 },
+        tools: [{ callId: workCallId, name: 'cli_turn', status: 'running', output: workOutput }],
+      },
+    },
+  },
+  steps: {
+    entries: [
+      workAsked,
+      workCall,
+      result(workCallId, 'cli_turn', 'Done', { transcript: workOutput }),
+      said('Tell me the goal, the team and the deadline, and I will create the cards.'),
     ],
   },
   'cli-allow': cliView,

@@ -8,6 +8,8 @@ import { Icon } from '../ui/Icon'
 import { Skeleton } from '../ui/Skeleton'
 import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { CliWork } from './CliWork'
+import { useDisclosure } from './disclosure'
 import { RoutineProposal } from './RoutineProposal'
 import { APP_TOOLS, type AppRef, CLI_TOOL, HELP_TOOL, ROUTINE_TOOLS, type ToolUse } from './transcript'
 
@@ -45,15 +47,24 @@ export function ToolRuns({
   workspace,
   apps,
   showToolInput = false,
+  openWhileWorking = true,
 }: {
   tools: ToolUse[]
   workspace: number
   apps: Set<ToolUse>
   showToolInput?: boolean
+  openWhileWorking?: boolean
 }) {
   return toolRuns(tools).map((item) =>
     Array.isArray(item) ? (
-      <ToolFold key={item[0].id} tools={item} workspace={workspace} apps={apps} showToolInput={showToolInput} />
+      <ToolFold
+        key={item[0].id}
+        tools={item}
+        workspace={workspace}
+        apps={apps}
+        showToolInput={showToolInput}
+        openWhileWorking={openWhileWorking}
+      />
     ) : (
       <ToolLine
         key={item.id}
@@ -61,6 +72,7 @@ export function ToolRuns({
         workspace={workspace}
         launched={apps.has(item)}
         showToolInput={showToolInput}
+        openWhileWorking={openWhileWorking}
       />
     ),
   )
@@ -71,19 +83,17 @@ function ToolFold({
   workspace,
   apps,
   showToolInput,
+  openWhileWorking,
 }: {
   tools: ToolUse[]
   workspace: number
   apps: Set<ToolUse>
   showToolInput: boolean
+  openWhileWorking: boolean
 }) {
   const t = useT()
   const running = tools.some((tool) => tool.running)
-  const [open, setOpen] = useState(running)
-  const touched = useRef(false)
-  useEffect(() => {
-    if (!touched.current) setOpen(running)
-  }, [running])
+  const { open, onToggle } = useDisclosure(openWhileWorking && running)
   const count = tools.every((tool) => tool.name === CLI_TOOL)
     ? t('conversations.fold.commands', { count: tools.length })
     : t('conversations.fold.tools', { count: tools.length })
@@ -91,17 +101,7 @@ function ToolFold({
   const activity = toolLabel(t, tools[0], showToolInput)
   const sharedActivity = tools.every((tool) => toolLabel(t, tool, showToolInput) === activity)
   return (
-    <details
-      className="ui-chat-fold"
-      open={open}
-      onToggle={(e) => {
-        const now = e.currentTarget.open
-        if (now !== open) {
-          touched.current = true
-          setOpen(now)
-        }
-      }}
-    >
+    <details className="ui-chat-fold" open={open} onToggle={onToggle}>
       <summary className="ui-chat-fold-summary">
         {running && <Spinner size="sm" />}
         <Details
@@ -123,6 +123,7 @@ function ToolFold({
             workspace={workspace}
             launched={apps.has(tool)}
             showToolInput={showToolInput}
+            openWhileWorking={openWhileWorking}
           />
         ))}
       </div>
@@ -135,15 +136,16 @@ export function ToolLine({
   workspace,
   launched,
   showToolInput = false,
+  openWhileWorking = true,
 }: {
   tool: ToolUse
   workspace: number
   launched: boolean
   showToolInput?: boolean
+  openWhileWorking?: boolean
 }) {
   const t = useT()
   const { beside } = useOpenBeside()
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const label = toolLabel(t, tool, showToolInput)
   const failed = Boolean(tool.failed) && !tool.running
   const line = (
@@ -159,10 +161,31 @@ export function ToolLine({
       {failed && <span className="ui-chat-tool-failed">{t('conversations.tool.failed')}</span>}
     </>
   )
+  const detailsLabel = t('conversations.tool.detailsFor', { activity: label })
+  const callDetails = (
+    <ToolOutput label={detailsLabel}>
+      {tool.name}
+      {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
+      {failed && showToolInput && tool.reason ? `\n\n${tool.reason}` : ''}
+    </ToolOutput>
+  )
+  const details = (
+    <Disclosed label={detailsLabel} title={() => t('conversations.tool.details')}>
+      {callDetails}
+    </Disclosed>
+  )
   return (
     <div className="ui-chat-tool">
       {tool.output ? (
-        <CliOutput running={Boolean(tool.running)} output={tool.output} line={line} label={label} />
+        <CliOutput
+          opensByItself={openWhileWorking && Boolean(tool.running)}
+          output={tool.output}
+          line={line}
+          label={label}
+          workspace={workspace}
+        >
+          {callDetails}
+        </CliOutput>
       ) : (
         <p className="ui-chat-tool-line">
           {line}
@@ -181,103 +204,89 @@ export function ToolLine({
           )}
         </p>
       )}
-      <details className="ui-chat-tool-output" onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
-        <summary className="ui-chat-tool-line" aria-label={t('conversations.tool.detailsFor', { activity: label })}>
-          {t('conversations.tool.details')}
-          <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
-        </summary>
-        {detailsOpen && (
-          <ToolOutput label={t('conversations.tool.detailsFor', { activity: label })}>
-            {tool.name}
-            {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
-            {failed && showToolInput && tool.reason ? `\n\n${tool.reason}` : ''}
-          </ToolOutput>
-        )}
-      </details>
+      {!tool.output && details}
       {tool.app && launched && <InlineApp workspace={workspace} app={tool.app} />}
       {tool.routine && <RoutineProposal workspace={workspace} routine={tool.routine.id} />}
     </div>
   )
 }
 
-function CliOutput({
-  running,
-  output,
-  line,
+function Disclosed({
   label,
+  title,
+  children,
 }: {
-  running: boolean
-  output: string
-  line: ReactNode
-  label: string
+  label?: string
+  title: (open: boolean) => string
+  children: ReactNode
 }) {
-  const t = useT()
-  const [open, setOpen] = useState(running)
-  const touched = useRef(false)
-  useEffect(() => {
-    if (!touched.current) setOpen(running)
-  }, [running])
+  const { open, onToggle } = useDisclosure(false)
   return (
-    <details
-      className="ui-chat-tool-output"
-      open={open}
-      onToggle={(e) => {
-        const now = e.currentTarget.open
-        if (now !== open) {
-          touched.current = true
-          setOpen(now)
-        }
-      }}
-    >
-      <summary className="ui-chat-tool-line">
-        {line}
+    <details className="ui-chat-tool-output" open={open} onToggle={onToggle}>
+      <summary className="ui-chat-tool-line" aria-label={label}>
+        {title(open)}
         <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
       </summary>
-      <ToolOutput
-        label={t('conversations.tool.outputFor', { activity: label })}
-        open={open}
-        onInteract={() => {
-          touched.current = true
-        }}
-      >
-        {output}
-      </ToolOutput>
+      {open && children}
     </details>
   )
 }
 
-function ToolOutput({
+function CliOutput({
+  opensByItself,
+  output,
+  line,
   label,
-  open = true,
-  onInteract,
+  workspace,
   children,
 }: {
+  opensByItself: boolean
+  output: string
+  line: ReactNode
   label: string
-  open?: boolean
-  onInteract?: () => void
+  workspace: number
   children: ReactNode
 }) {
+  const t = useT()
+  const { open, onToggle, keep } = useDisclosure(opensByItself)
+  return (
+    <details className="ui-chat-tool-output" open={open} onToggle={onToggle}>
+      <summary className="ui-chat-tool-line">
+        {line}
+        <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
+      </summary>
+      {open && (
+        <section
+          className="ui-chat-work"
+          aria-label={t('conversations.steps.label', { activity: label })}
+          onPointerDown={keep}
+          onWheel={keep}
+          onKeyDown={keep}
+        >
+          <CliWork output={output} workspace={workspace} />
+          <Disclosed title={(shown) => t(shown ? 'conversations.steps.hideRaw' : 'conversations.steps.showRaw')}>
+            <ToolOutput label={t('conversations.tool.outputFor', { activity: label })}>{output}</ToolOutput>
+            {children}
+          </Disclosed>
+        </section>
+      )}
+    </details>
+  )
+}
+
+function ToolOutput({ label, children }: { label: string; children: ReactNode }) {
   const box = useRef<HTMLElement>(null)
   const [scrollable, setScrollable] = useState(false)
   useEffect(() => {
     const el = box.current
-    if (!open || !el || typeof ResizeObserver === 'undefined') return
-    // Streaming can grow the text even while the scroll box stays capped.
+    if (!el || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => setScrollable(el.scrollHeight > el.clientHeight))
     observer.observe(el)
     if (el.firstElementChild) observer.observe(el.firstElementChild)
     return () => observer.disconnect()
-  }, [open])
+  }, [])
   return (
-    <section
-      ref={box}
-      className="ui-chat-output"
-      dir="ltr"
-      aria-label={label}
-      tabIndex={scrollable ? 0 : undefined}
-      onScroll={onInteract}
-      onPointerDown={onInteract}
-    >
+    <section ref={box} className="ui-chat-output" dir="ltr" aria-label={label} tabIndex={scrollable ? 0 : undefined}>
       <pre>{children}</pre>
     </section>
   )

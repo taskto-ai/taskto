@@ -11,9 +11,11 @@ const coarseRule = (selector: string) => {
   return css.slice(open, css.indexOf('}', open))
 }
 
-test.each(['.ui-chat-tool-output > summary', '.ui-chat-changes-title', '.ui-chat-fold-summary'])(
-  'on a touch screen the disclosure %s is at least the touch size high',
-  (selector) => {
-    expect(coarseRule(selector)).toContain('min-block-size: var(--control-touch)')
-  },
-)
+test.each([
+  '.ui-chat-step-summary',
+  '.ui-chat-tool-output > summary',
+  '.ui-chat-changes-title',
+  '.ui-chat-fold-summary',
+])('on a touch screen the disclosure %s is at least the touch size high', (selector) => {
+  expect(coarseRule(selector)).toContain('min-block-size: var(--control-touch)')
+})

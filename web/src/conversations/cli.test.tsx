@@ -170,7 +170,7 @@ test('no banner while another of the user’s accounts for the CLI is connected:
   expect(reconnectAccount({ provider: 'cli-claude', model_id: 'default' }, neither)?.id).toBe('claude')
 })
 
-test('a CLI’s turn shows as that CLI’s work, its output as plain text', async () => {
+test('a CLI’s turn shows as that CLI’s work, in steps, with the raw output one step away', async () => {
   const output = 'Looking at the tests\n▸ Bash npm test\n<img src=x onerror=alert(1)> **not bold**\n'
   await open(
     {
@@ -182,11 +182,22 @@ test('a CLI’s turn shows as that CLI’s work, its output as plain text', asyn
   )
   expect(screen.getByText('Claude Code is working')).toBeTruthy()
   expect(screen.queryByText(/Used cli_turn/)).toBeNull()
-  const pre = document.querySelector('pre')
-  expect(pre?.textContent).toBe(output)
-  expect(pre?.querySelector('img, strong')).toBeNull()
-  expect(pre?.closest('details')?.open).toBe(true)
+  const work = screen.getByRole('region', { name: 'Steps: Claude Code is working' })
+  expect(work.closest('details')?.open).toBe(true)
+  expect([...work.querySelectorAll('.ui-chat-step')].map((step) => step.textContent)).toEqual([
+    'Looking at the tests',
+    'npm test',
+    '<img src=x onerror=alert(1)> not bold',
+  ])
+  expect(work.querySelector('strong')?.textContent).toBe('not bold')
   expect(document.querySelector('img')).toBeNull()
+  expect(screen.queryByRole('region', { name: /^Output:/ })).toBeNull()
+  fireEvent.click(screen.getByText('Show raw output'))
+  const raw = await screen.findByRole('region', { name: 'Output: Claude Code is working' })
+  expect(raw.textContent).toBe(output)
+  expect(raw.querySelector('img, strong')).toBeNull()
+  expect(screen.getByRole('region', { name: 'Details: Claude Code is working' }).textContent).toContain('cli_turn')
+  expect(screen.queryByText('Details')).toBeNull()
   expect(screen.queryByRole('region', { name: /Reconnect/ })).toBeNull()
 })
 
@@ -693,23 +704,36 @@ const cliRoutes = {
   'GET /api/me/cli-accounts': { body: accounts(account('claude', 'Claude Code', 'connected')) },
 }
 
-test('a CLI’s output is open while it works and folds once it is done', async () => {
-  const { es } = await open(cliRoutes, running('$ go test\n'))
-  const details = () => document.querySelector('pre')?.closest('details') as HTMLDetailsElement
-  expect(details().open).toBe(true)
-  act(() => es.send(done('$ go test\nok')))
+const workFold = () => document.querySelector('.ui-chat-tool-output') as HTMLDetailsElement
+
+test('a CLI’s work is open while it works and folds once it is done', async () => {
+  const { es } = await open(cliRoutes, running('Testing\n'))
+  expect(workFold().open).toBe(true)
+  act(() => es.send(done('Testing\nok')))
   await waitFor(() => expect(screen.getByText('Claude Code worked')).toBeTruthy())
-  expect(details().open).toBe(false)
-  expect(document.querySelector('pre')?.textContent).toBe('$ go test\nok')
+  expect(workFold().open).toBe(false)
+  fireEvent.click(screen.getByText('Claude Code worked'))
+  expect((await screen.findByRole('region', { name: 'Steps: Claude Code worked' })).textContent).toContain('ok')
 })
 
-test('output the person scrolled in stays open when the CLI is done', async () => {
-  const { es } = await open(cliRoutes, running('$ go test\n'))
-  const output = screen.getByRole('region', { name: 'Output: Claude Code is working' })
-  fireEvent.scroll(output)
-  act(() => es.send(done('$ go test\nok')))
+test.each([
+  ['pointer', (el: HTMLElement) => fireEvent.pointerDown(el)],
+  ['wheel', (el: HTMLElement) => fireEvent.wheel(el)],
+  ['keyboard', (el: HTMLElement) => fireEvent.keyDown(el, { key: 'Tab' })],
+])('work the person reads with the %s stays open when the CLI is done', async (_, touch) => {
+  const { es } = await open(cliRoutes, running('Testing\n'))
+  touch(screen.getByRole('region', { name: 'Steps: Claude Code is working' }))
+  act(() => es.send(done('Testing\nok')))
   await waitFor(() => expect(screen.getByText('Claude Code worked')).toBeTruthy())
-  expect(output.closest('details')?.open).toBe(true)
+  expect(workFold().open).toBe(true)
+})
+
+test('work the person closed stays closed while the CLI goes on', async () => {
+  const { es } = await open(cliRoutes, running('Testing\n'))
+  fireEvent.click(screen.getByText('Claude Code is working'))
+  await waitFor(() => expect(screen.queryByRole('region', { name: /^Steps:/ })).toBeNull())
+  act(() => es.send(running('Testing\nmore\n')))
+  expect(workFold().open).toBe(false)
 })
 
 test('the answer on its way shows on its own button', async () => {

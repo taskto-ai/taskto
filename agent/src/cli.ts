@@ -692,6 +692,13 @@ function unreachable(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'EPIPE'
 }
 
+function called(name: string, input: string | undefined, separator: string): string {
+  if (!input || input === name) return name
+  const shown = input.slice(0, 300)
+  const cutTitle = name.length > 1 && name.endsWith('…') && input.startsWith(name.slice(0, -1))
+  return cutTitle ? shown : `${name}${separator}${shown}`
+}
+
 function show(api: ToolExecutionApi, cli: CliName, e: CliEvent, helps: Helps, language: string): void {
   switch (e.type) {
     case 'text':
@@ -701,7 +708,7 @@ function show(api: ToolExecutionApi, cli: CliName, e: CliEvent, helps: Helps, la
       if (!e.tool) break
       helps.see(e.tool)
       if (e.tool.status === 'in_progress') {
-        api.output(`▸ ${e.tool.name}${e.tool.input ? ` ${e.tool.input.slice(0, 300)}` : ''}\n`)
+        api.output(`▸ ${called(e.tool.name, e.tool.input, ' ')}\n`)
       } else if (e.tool.status === 'failed') {
         api.output(`  ✗ ${e.tool.name}${e.tool.output ? `: ${e.tool.output.slice(0, 300)}` : ''}\n`)
       }
@@ -722,7 +729,7 @@ function show(api: ToolExecutionApi, cli: CliName, e: CliEvent, helps: Helps, la
       const p = e.permission
       if (!p) break
       if (p.status === 'asked') {
-        api.output(`? ${PRODUCT[cli]} asks to use ${p.tool}${p.input ? `: ${p.input.slice(0, 300)}` : ''}\n`)
+        api.output(`? ${PRODUCT[cli]} asks to use ${called(p.tool, p.input, ': ')}\n`)
       } else if (p.status === 'allowed') {
         api.output(`  ✓ allowed\n`)
       } else {

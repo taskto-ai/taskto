@@ -5,6 +5,7 @@ import en from './locales/en'
 import ptBR from './locales/pt-BR'
 
 const KEY_LISTS = ['palette.hint', 'palette.hintInPlace']
+const READS_THE_MARK = ['conversations/cliSteps.ts']
 
 function strings(value: unknown, path: string): [string, string][] {
   if (typeof value === 'string') return [[path, value]]
@@ -32,7 +33,10 @@ test.each([
   expect(offenders).toEqual([])
 })
 
-test('no component joins or draws a middle dot', () => {
-  const offenders = sources(join(import.meta.dirname, '..')).filter((file) => readFileSync(file, 'utf8').includes('·'))
-  expect(offenders.map((file) => file.slice(join(import.meta.dirname, '..').length + 1))).toEqual([])
+test('no component joins or draws a middle dot, except the parser that reads it in a CLI’s output', () => {
+  const root = join(import.meta.dirname, '..')
+  const offenders = sources(root)
+    .filter((file) => readFileSync(file, 'utf8').includes('·'))
+    .map((file) => file.slice(root.length + 1))
+  expect(offenders.filter((file) => !READS_THE_MARK.includes(file))).toEqual([])
 })
