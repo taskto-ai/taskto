@@ -22,7 +22,7 @@ import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
 import { FolderSkills } from './FolderSkills'
-import { Alert, FormActions, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
+import { AboutTip, Alert, FormActions, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
 import { SkillReviews, SubmitSkill } from './queuedSkills'
 import { followsRelease, RecommendedSkills } from './RecommendedSkills'
 import { SkillMentions } from './SkillMentions'
@@ -40,7 +40,15 @@ export function SkillsTab({ workspace, scope, operator }: SkillsProps) {
   ]
   if (operator) tabs.push({ id: 'review', label: t('settings.skills.review.queue') })
   return (
-    <SettingsTab title={t('settings.skills.title')} help={t('settings.help.skills')}>
+    <SettingsTab
+      title={t('settings.skills.title')}
+      titleAction={
+        <AboutTip size="md" name={t('settings.skills.title')}>
+          <p>{t('settings.skills.intro')}</p>
+        </AboutTip>
+      }
+      help={t('settings.help.skills')}
+    >
       {scope !== 'workspace' && (
         <Tabs label={t('settings.skills.title')} id={id} items={tabs} value={tab} onChange={setTab} />
       )}
@@ -94,11 +102,6 @@ function Library({
         <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
         {!admin && <FolderSkills key={workspace} workspace={workspace} spaces={spaces.data ?? []} />}
       </FormActions>
-      {!admin && (
-        <MoreAbout label={t('settings.skills.about')}>
-          <p>{t('settings.skills.intro')}</p>
-        </MoreAbout>
-      )}
       <Field label={t('settings.skills.search')}>
         <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
       </Field>

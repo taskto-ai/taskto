@@ -73,6 +73,7 @@ const ALSO_INDEXED: Partial<Record<Tab, { key: Key; params?: Params }[]>> = {
   data: [{ key: 'settings.data.never' }, { key: 'settings.data.scope' }],
   export: [{ key: 'settings.data.workspace.contents' }],
   spaces: [{ key: 'settings.spaces.privateNote' }],
+  audit: [{ key: 'settings.audit.help' }],
   connections: [{ key: 'settings.connections.aboutText' }],
   'agent-profiles': [{ key: 'settings.agents.help' }],
   skills: [{ key: 'settings.skills.intro' }],

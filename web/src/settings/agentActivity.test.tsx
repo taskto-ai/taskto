@@ -164,7 +164,10 @@ test('approvals are counted by member and kind of tool, and the unavailable ones
         .getAllByRole('cell')
         .map((c) => c.textContent),
     ).toEqual(['Write', '4', '2', '1', '1', '4', '7'])
-  expect(screen.getByText(/while nobody was there to answer/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'About Approvals' }))
+  const about = within(screen.getByRole('region', { name: 'About Approvals' }))
+  expect(about.getByText(/while nobody was there to answer/)).toBeTruthy()
+  expect(about.getByText(/as many questions waiting as are allowed/)).toBeTruthy()
 })
 
 test('cloud file use is counted by member and source, with the sources’ names and no file', async () => {

@@ -268,6 +268,58 @@ for (const [width, dir, touch] of [
   )
 }
 
+for (const [width, dir, touch] of [
+  [1440, 'ltr', false],
+  [390, 'ltr', true],
+  [320, 'rtl', true],
+]) {
+  scenario(
+    `the pages that explain themselves keep it in info buttons that open inside the screen at ${width}px, ${dir}`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await page.setViewportSize({ width, height: 844 })
+      for (const [path, names] of [
+        ['/w/1/settings/dictation', ['About Dictation']],
+        ['/w/1/settings/connections', ['About Cloud files']],
+        ['/w/1/settings/skills', ['About Skills']],
+        ['/w/1/admin/audit', ['About Audit log']],
+        ['/w/1/admin/agent-activity', ['About Approvals']],
+        [
+          '/w/1/server/capacity',
+          ['About Data disk', 'About Storage in this workspace', 'About Load', 'About By area', 'About Chats'],
+        ],
+      ]) {
+        await page.goto(path)
+        await page.evaluate((d) => {
+          document.documentElement.dir = d
+        }, dir)
+        for (const name of names) {
+          const button = page.getByRole('button', { name, exact: true })
+          const panel = page.getByRole('region', { name, exact: true })
+          await button.waitFor()
+          assert.equal(await panel.isVisible(), false, `${name} starts closed`)
+          if (touch) await button.tap()
+          else await button.click()
+          await panel.waitFor()
+          const box = await panel.boundingBox()
+          assert.ok(box && box.x >= 0 && box.x + box.width <= width + 0.5, `${name}: ${JSON.stringify(box)}`)
+          assert.ok(box.y >= 0 && box.y + box.height <= 844.5, `${name}: ${JSON.stringify(box)}`)
+          await page.keyboard.press('Escape')
+          await panel.waitFor({ state: 'hidden' })
+        }
+        if (touch) assert.deepEqual(await smallTargets(page, '.ui-info-tip .ui-icon-button'), [], path)
+        const [scroll, client] = await page.evaluate(() => [
+          document.documentElement.scrollWidth,
+          document.documentElement.clientWidth,
+        ])
+        assert.ok(scroll <= client, `${path} scrolls sideways at ${width}`)
+      }
+    },
+    { touch },
+  )
+}
+
 for (const [width, dir] of [
   [1440, 'ltr'],
   [390, 'ltr'],

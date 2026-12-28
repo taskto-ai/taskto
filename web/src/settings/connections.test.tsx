@@ -1021,6 +1021,6 @@ test('the introduction says files are browsed in Files & Docs and sent to a conv
   const intro = await screen.findByText(/browse its files in Files & Docs/)
   expect(intro.textContent).not.toMatch(/attach/i)
   const more = screen.getByText(/send a file reference to a conversation/)
-  expect(more.closest('details')?.hasAttribute('open')).toBe(false)
+  expect(more.closest('.ui-info-tip-panel')?.hasAttribute('data-open')).toBe(false)
   expect(more.textContent).not.toMatch(/attach/i)
 })

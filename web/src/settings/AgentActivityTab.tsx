@@ -22,7 +22,7 @@ import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { type Column, Table } from '../ui/Table'
 import './AgentActivity.css'
-import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
+import { AboutTip, Alert, Loading, Section, SettingsTab, useAction } from './parts'
 
 const RANGES = [7, 30, 90] as const
 const DAY = 86_400_000
@@ -273,7 +273,16 @@ export function Figures({
           <Notice tone="neutral">{t('settings.agentActivity.refused.notRecorded')}</Notice>
         )}
       </Section>
-      <Section title={t('settings.agentActivity.approvals.title')} help={help('approvals')}>
+      <Section
+        title={t('settings.agentActivity.approvals.title')}
+        titleAction={
+          <AboutTip name={t('settings.agentActivity.approvals.title')}>
+            <p>{t('settings.agentActivity.approvals.unavailableHelp')}</p>
+            <p>{t('settings.agentActivity.approvals.busyHelp')}</p>
+          </AboutTip>
+        }
+        help={help('approvals')}
+      >
         <Approvals members={members} />
       </Section>
       <Section title={t('settings.agentActivity.cloudFiles.title')} help={help('cloudFiles')}>
@@ -418,8 +427,6 @@ function Approvals({ members }: { members: AgentActivityMember[] }) {
   ]
   return (
     <>
-      <p className="settings-muted">{t('settings.agentActivity.approvals.unavailableHelp')}</p>
-      <p className="settings-muted">{t('settings.agentActivity.approvals.busyHelp')}</p>
       <Table
         caption={t('settings.agentActivity.approvals.title')}
         columns={columns}

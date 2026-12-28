@@ -20,7 +20,7 @@ import {
   requestsPerSecond,
   slowestBound,
 } from './capacityLoadFigures'
-import { Facts, Section } from './parts'
+import { AboutTip, Facts, Section } from './parts'
 
 const GROUPS_SHOWN = 8
 const JOB_KINDS_SHOWN = 10
@@ -160,7 +160,15 @@ export function LoadPanel({ report, stale }: { report: LoadReport; stale: boolea
   const shown = areas.slice(0, GROUPS_SHOWN)
   const perSecond = (n: number) => f.number(n, { maximumFractionDigits: n < 10 ? 2 : 1 })
   return (
-    <Section title={t('settings.capacity.load.title')} help={t('settings.capacity.load.help')}>
+    <Section
+      title={t('settings.capacity.load.title')}
+      titleAction={
+        <AboutTip name={t('settings.capacity.load.title')}>
+          <p>{t('settings.capacity.load.busyHelp')}</p>
+        </AboutTip>
+      }
+      help={t('settings.capacity.load.help')}
+    >
       <Panel plain className="settings-panel-body">
         <Readings
           stale={stale}
@@ -180,9 +188,13 @@ export function LoadPanel({ report, stale }: { report: LoadReport; stale: boolea
             { key: 'busy', label: t('settings.capacity.load.busy'), value: count(f, report.sqlite.busy_returns) },
           ]}
         />
-        <p className="settings-muted">{t('settings.capacity.load.busyHelp')}</p>
         <p className="settings-muted">{t('settings.capacity.load.since', { time: f.dateTime(report.since) })}</p>
-        <h3 className="capacity-subtitle">{t('settings.capacity.load.groups.title')}</h3>
+        <div className="settings-title-row">
+          <h3 className="capacity-subtitle">{t('settings.capacity.load.groups.title')}</h3>
+          <AboutTip name={t('settings.capacity.load.groups.title')}>
+            <p>{t('settings.capacity.load.groups.help')}</p>
+          </AboutTip>
+        </div>
         {shown.length === 0 ? (
           <p className="settings-muted">{t('settings.capacity.load.groups.none')}</p>
         ) : (
@@ -197,7 +209,6 @@ export function LoadPanel({ report, stale }: { report: LoadReport; stale: boolea
             {t('settings.capacity.load.groups.more', { count: f.number(areas.length - shown.length) })}
           </p>
         )}
-        <p className="settings-muted">{t('settings.capacity.load.groups.help')}</p>
         {(refused.length > 0 || otherLabels.length > 0) && (
           <>
             <h3 className="capacity-subtitle">{t('settings.capacity.load.groups.refused.title')}</h3>
@@ -302,7 +313,15 @@ export function ChatsPanel({ gauges, stale }: { gauges: LoadReport['gauges']; st
   const of = (value: number, max: number) =>
     t('settings.capacity.chats.of', { value: f.number(value), max: f.number(max) })
   return (
-    <Section title={t('settings.capacity.chats.title')} help={t('settings.capacity.chats.help')}>
+    <Section
+      title={t('settings.capacity.chats.title')}
+      titleAction={
+        <AboutTip name={t('settings.capacity.chats.title')}>
+          <p>{t('settings.capacity.chats.streamsHelp')}</p>
+        </AboutTip>
+      }
+      help={t('settings.capacity.chats.help')}
+    >
       <Panel plain className="settings-panel-body">
         <Readings
           stale={stale}
@@ -335,7 +354,6 @@ export function ChatsPanel({ gauges, stale }: { gauges: LoadReport['gauges']; st
             },
           ]}
         />
-        <p className="settings-muted">{t('settings.capacity.chats.streamsHelp')}</p>
         <p className="settings-muted">{t('settings.capacity.chats.cliHelp')}</p>
       </Panel>
     </Section>

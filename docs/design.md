@@ -654,7 +654,17 @@ one **Try again** (`liveStates.test.tsx`, `web/src/conversations/turnFooter.test
 - **A row shows its name, its value, its state and its action.** What explains it goes behind one
   `InfoTip` right after the name: an info button named for its subject (`common.aboutNamed`, "About
   CLI workers"). What applies to the whole page goes in one beside the title (`PageHeader`'s
-  `titleAction`). Server admin's settings are the example (`web/src/settings/ServerTab.tsx`).
+  `titleAction`), and what applies to a section beside the section's title (`Section`'s). Server
+  admin's settings are the example (`web/src/settings/ServerTab.tsx`); in the settings, `AboutTip`
+  (`web/src/settings/parts.tsx`) is an `InfoTip` named that way
+  (`web/src/settings/infoButtons.test.tsx`).
+- **The one line under a title stays in view**: it says what the page or section is for. What a figure
+  means goes behind the info button; why a figure is missing doesn't.
+- **A disclosure (`MoreAbout`, `<details>`) is for content, not for explaining**: a skill's
+  instructions, what an export leaves out, how to recover a password, setup steps, filters.
+- **A property with no value keeps its row where the absence says something**: a computer that serves no
+  workspace, a routine that never ran, an empty field of an app's record. Only an optional property
+  that a person adds, as on a card, takes no row until it has a value.
 - **`InfoTip` is a disclosure, not a tooltip.** It takes a `label`, its content and a `size`. Click, tap,
   Enter or Space toggles it, and resting the mouse on it opens it. It stays while the pointer or the
   focus is in the button or the panel, so it can hold links and copy buttons, and closes on Escape,
@@ -667,7 +677,7 @@ one **Try again** (`liveStates.test.tsx`, `web/src/conversations/turnFooter.test
   server is started.
 - **Never behind an info button:** an error, a warning, a change that waits for a restart, why a saved
   value is ignored, "Not installed" and how to fix it, the words of a consent, and a list of what is
-  shared, approved or lost (`web/src/settings/server.test.tsx`).
+  shared, approved or lost (`web/src/settings/server.test.tsx`, `web/src/settings/movedHelp.test.tsx`).
 
 ### Dragging
 

@@ -538,7 +538,6 @@
       },
       "event": "Evento",
       "when": "Quando",
-      "about": "Sobre este registro",
       "clientAddress": "De {address}",
       "never": "nunca",
       "retention": {
