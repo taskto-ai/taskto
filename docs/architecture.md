@@ -623,10 +623,38 @@ sequenceDiagram
 ## Previews of uploaded files
 
 Opening a file in the knowledge base shows an explicit Download link. The browser previews
-static PNGs and single-scan baseline JPEGs up to 20 MB, with at most 8192 pixels on either
-side and 16 million pixels per image. The app checks the stored image structure and dimensions
-before handing it to the browser decoder. Images outside those limits and other raster formats
-are available to download.
+static PNGs, single-scan baseline JPEGs, GIFs and WebPs up to 20 MB, with at most 8192 pixels on
+either side and 16 million pixels per image. The app checks the stored image structure and
+dimensions before handing it to the browser decoder, and goes by the bytes, never by the name.
+Images outside those limits, cut or malformed ones and other raster formats are available to
+download.
+
+An animated GIF or WebP (`gif.ts`, `webp.ts`, `animation.ts` in `web/src/knowledge/preview/`) may
+have 1000 frames and 100 million pixels in all, where every frame counts as the whole canvas: a
+browser composes the whole canvas for a frame that paints one pixel, so a file of 2 KB could
+otherwise ask for gigabytes. For a person whose device is set to reduce motion, the first frame is
+shown still, with a line that says so. If the setting changes while the picture is open, the picture
+on screen goes at once and the other one is made from the bytes already checked. An animated PNG is
+refused.
+
+The checks read the structure, not the compressed pixels: a file whose blocks are whole but whose
+pixel data is damaged is left to the browser. They differ from the server's checks of uploaded
+photos and whiteboard images (`internal/picture`) where a preview needs more or less:
+
+| | Preview | `internal/picture` |
+|---|---|---|
+| Pixels of a GIF, of a WebP | 16 million, 8192 on a side | 24 million, 50 million |
+| Frames | 1000, and 100 million pixels in all | No limit of its own |
+| Bytes after the picture's end | Refused | Left out of the stored copy |
+| A WebP's chunks | Canvas, profile, `ANIM`, frames or transparency and picture, each in that order, once where only one makes sense, and no `ALPH` beside a lossless picture; metadata and unknown chunks anywhere | Repeats refused, any order, a second canvas and a missing `ANIM` let through |
+| A lossy WebP's frame tag | Must be a shown key frame whose first partition is inside the file | Must be a key frame |
+
+An AVIF stays a download. Its size is written in an `ispe` box and again in the AV1 data, and the two
+need not agree: a 2048 × 2048 picture relabelled as 16 × 16 is decoded and drawn by Chromium as
+16 × 16, so the box bounds nothing. A check worth having would have to follow the item, grid and
+track boxes to every piece of AV1 data and read its sequence and frame headers.
+
+A picture embedded in an SVG goes through `raster.ts` alone, so it can still be a PNG or JPEG only.
 
 An SVG is a document that can hold scripts, so its source never enters the app's DOM. The viewer
 (`web/src/svg/`, which takes text or bytes and has no session or knowledge base state) reads it in

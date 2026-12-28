@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useFormat, useT } from '../../i18n'
 import type { LinkHandler } from '../../markdown'
+import { REDUCED_MOTION, useMediaQuery } from '../../media'
 import { browserLogin } from '../../offline/pendingSignOut'
 import { onSessionChange, sameSession, sessionUser } from '../../session'
 import { MAX_SVG_BYTES } from '../../svg/drawableSvg'
@@ -15,7 +16,7 @@ import { MAX_PREVIEW_BYTES, readPreviewBytes } from './bytes'
 import { FilePreview } from './FilePreview'
 import { HtmlPreview } from './HtmlPreview'
 import { PdfPreview } from './PdfPreview'
-import { rasterType } from './raster'
+import { firstFrame, readPicture } from './picture'
 import './preview.css'
 
 const BUFFERED_LIMITS = { pdf: MAX_PREVIEW_BYTES, svg: MAX_SVG_BYTES, text: 512 * 1024 }
@@ -72,9 +73,9 @@ type PreviewSource = { src: string; size: number; label: string }
 
 function NativePreview({ src, size, label, name }: PreviewSource & { name: string }) {
   const [failed, setFailed] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  const [imageURL, setImageURL] = useState<string | null>(null)
+  const [picture, setPicture] = useState<{ file: Blob; animated: boolean } | null>(null)
   const [ended, setEnded] = useState(false)
+  const reduced = useMediaQuery(REDUCED_MOTION)
   const [login] = useState(() => {
     const current = browserLogin()
     return current && current.user === sessionUser() ? current : null
@@ -83,7 +84,6 @@ function NativePreview({ src, size, label, name }: PreviewSource & { name: strin
   useEffect(() => {
     const controller = new AbortController()
     const same = sameSession()
-    let url: string | null = null
     const unsubscribe = onSessionChange(() => {
       controller.abort()
       setEnded(true)
@@ -92,13 +92,10 @@ function NativePreview({ src, size, label, name }: PreviewSource & { name: strin
       readPreviewBytes(src, controller.signal, MAX_PREVIEW_BYTES).then(
         (bytes) => {
           if (controller.signal.aborted || !same()) return
-          const type = bytes && rasterType(bytes)
-          if (!bytes || !type) {
-            setFailed(true)
-            return
-          }
-          url = URL.createObjectURL(new Blob([bytes], { type }))
-          setImageURL(url)
+          const checked = bytes && readPicture(bytes)
+          if (bytes && checked)
+            setPicture({ file: new Blob([bytes], { type: checked.type }), animated: checked.animated })
+          else setFailed(true)
         },
         () => {
           if (!controller.signal.aborted && same()) setFailed(true)
@@ -108,27 +105,14 @@ function NativePreview({ src, size, label, name }: PreviewSource & { name: strin
     return () => {
       unsubscribe()
       controller.abort()
-      if (url) URL.revokeObjectURL(url)
     }
   }, [src, size, image])
   if (failed || ended) return <PreviewFailed />
   if (image) {
     if (size > MAX_PREVIEW_BYTES) return <PreviewTooLarge limit={MAX_PREVIEW_BYTES} />
-    return (
-      <div className="kb-preview-image-box" aria-busy={!loaded}>
-        {!loaded && <PreviewLoading />}
-        {imageURL && (
-          <img
-            className="kb-preview-image"
-            alt={label}
-            hidden={!loaded}
-            onLoad={() => setLoaded(true)}
-            onError={() => setFailed(true)}
-            src={imageURL}
-          />
-        )}
-      </div>
-    )
+    if (!picture) return <PictureBox />
+    const still = picture.animated && reduced
+    return <CheckedPicture key={String(still)} file={picture.file} still={still} label={label} />
   }
   if (!login) return <PreviewFailed />
   const separator = src.includes('?') ? '&' : '?'
@@ -138,6 +122,59 @@ function NativePreview({ src, size, label, name }: PreviewSource & { name: strin
     <video className="kb-media" controls preload="metadata" aria-label={label} {...props} />
   ) : (
     <audio className="kb-media" controls preload="metadata" aria-label={label} {...props} />
+  )
+}
+
+function CheckedPicture({ file, still, label }: { file: Blob; still: boolean; label: string }) {
+  const t = useT()
+  const [address, setAddress] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let open = true
+    let url: string | null = null
+    const show = (shown: Blob | null) => {
+      if (!open) return
+      if (!shown) {
+        setFailed(true)
+        return
+      }
+      url = URL.createObjectURL(shown)
+      setAddress(url)
+    }
+    if (still) firstFrame(file).then(show, () => show(null))
+    else show(file)
+    return () => {
+      open = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [file, still])
+  if (failed) return <PreviewFailed />
+  return (
+    <>
+      <PictureBox loaded={loaded}>
+        {address && (
+          <img
+            className="kb-preview-image"
+            alt={label}
+            hidden={!loaded}
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+            src={address}
+          />
+        )}
+      </PictureBox>
+      {still && loaded && <p className="kb-preview-note">{t('knowledge.preview.still')}</p>}
+    </>
+  )
+}
+
+function PictureBox({ loaded = false, children }: { loaded?: boolean; children?: ReactNode }) {
+  return (
+    <div className="kb-preview-image-box" aria-busy={!loaded}>
+      {!loaded && <PreviewLoading />}
+      {children}
+    </div>
   )
 }
 

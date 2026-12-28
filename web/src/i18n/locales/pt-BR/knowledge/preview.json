@@ -5,6 +5,7 @@
       "tooLarge": "Este arquivo passa de {size} e não tem prévia. Baixe-o para abri-lo.",
       "failed": "Não foi possível mostrar a prévia deste arquivo; baixe-o para abri-lo.",
       "label": "Prévia de {name}",
+      "still": "Mostrada parada porque seu dispositivo está configurado para reduzir movimento. Baixe-a para ver a animação.",
       "unavailable": "Não há prévia para este tipo de arquivo.",
       "empty": "Este arquivo não tem texto para mostrar na prévia.",
       "pageOf": "Página {page} de {total}",

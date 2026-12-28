@@ -1,6 +1,10 @@
 const MAX_PIXELS = 16_000_000
 const MAX_DIMENSION = 8192
 
+export function drawableSize(width: number, height: number): boolean {
+  return width > 0 && height > 0 && width <= MAX_DIMENSION && height <= MAX_DIMENSION && width * height <= MAX_PIXELS
+}
+
 function safePNG(bytes: ArrayBuffer): boolean {
   const b = new Uint8Array(bytes)
   const signature = [137, 80, 78, 71, 13, 10, 26, 10]
@@ -17,8 +21,7 @@ function safePNG(bytes: ArrayBuffer): boolean {
       if (type !== 'IHDR' || length !== 13) return false
       const width = view.getUint32(offset + 8)
       const height = view.getUint32(offset + 12)
-      if (!width || !height || width > MAX_DIMENSION || height > MAX_DIMENSION || width * height > MAX_PIXELS)
-        return false
+      if (!drawableSize(width, height)) return false
       first = false
     } else if (type === 'IHDR' || type === 'acTL' || type === 'fcTL' || type === 'fdAT') return false
     if (type === 'IDAT') data = true
@@ -45,8 +48,7 @@ function safeJPEG(bytes: ArrayBuffer): boolean {
       if (frame || length < 11) return false
       const height = b[pos + 3] * 256 + b[pos + 4]
       const width = b[pos + 5] * 256 + b[pos + 6]
-      if (!width || !height || width > MAX_DIMENSION || height > MAX_DIMENSION || width * height > MAX_PIXELS)
-        return false
+      if (!drawableSize(width, height)) return false
       frame = true
     } else if ((marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) || marker === 0xdc)
       return false

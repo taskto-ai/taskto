@@ -5,6 +5,7 @@
       "tooLarge": "This file is over {size}, so it isn’t previewed. Download it to open it.",
       "failed": "This file can’t be previewed; download it to open it.",
       "label": "Preview of {name}",
+      "still": "Shown still because your device is set to reduce motion. Download it to see it move.",
       "unavailable": "A preview isn’t available for this file type.",
       "empty": "This file has no text to preview.",
       "pageOf": "Page {page} of {total}",
