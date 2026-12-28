@@ -24,10 +24,12 @@ const external = (href: string) => /^(https?:)?[\\/]{2}/i.test(href) || /^mailto
 
 const MAX_DEPTH = 16
 
+export type CodeFence = { kind: 'code'; text: string; lang?: string; closed?: boolean }
+
 export type Block =
   | { kind: 'heading'; level: number; text: string }
   | { kind: 'paragraph'; text: string }
-  | { kind: 'code'; text: string; lang?: string }
+  | CodeFence
   | { kind: 'quote'; blocks: Block[] }
   | { kind: 'list'; ordered: boolean; start: number; items: Block[][] }
   | { kind: 'rule' }
@@ -128,8 +130,9 @@ function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = ne
       const body: string[] = []
       i++
       while (i < lines.length && !close.test(lines[i])) body.push(lines[i++])
+      const closed = i < lines.length
       i++
-      out.push({ kind: 'code', text: body.join('\n'), lang: info || undefined })
+      out.push({ kind: 'code', text: body.join('\n'), lang: info || undefined, closed })
       continue
     }
     const heading = HEADING.exec(line)
@@ -523,8 +526,29 @@ function A({
   )
 }
 
-function render(list: Block[], onLink?: LinkHandler, tight = false, prose = false): ReactNode[] {
-  return byPlace(list).map(({ key, item }) => <Fragment key={key}>{block(item, onLink, tight, prose)}</Fragment>)
+const ALERT = /^\[!(note|tip|important|warning|caution)\](?:[ \t]+|\n|$)/i
+
+export type AlertKind = 'note' | 'tip' | 'important' | 'warning' | 'caution'
+
+export function alertOf(quote: Block[]): { kind: AlertKind; blocks: Block[] } | null {
+  const first = quote[0]
+  const mark = first?.kind === 'paragraph' ? ALERT.exec(first.text) : null
+  if (first?.kind !== 'paragraph' || !mark) return null
+  const text = first.text.slice(mark[0].length).trimStart()
+  const rest = quote.slice(1)
+  return { kind: mark[1].toLowerCase() as AlertKind, blocks: text ? [{ kind: 'paragraph', text }, ...rest] : rest }
+}
+
+export interface Drawings {
+  code: (fence: CodeFence) => ReactNode
+  alert: (kind: AlertKind, children: ReactNode) => ReactNode
+  table: (table: ReactNode) => ReactNode
+}
+
+type Look = { prose: boolean; drawings?: Drawings }
+
+function render(list: Block[], onLink: LinkHandler | undefined, tight: boolean, look: Look): ReactNode[] {
+  return byPlace(list).map(({ key, item }) => <Fragment key={key}>{block(item, onLink, tight, look)}</Fragment>)
 }
 
 const NUMBER = /^[-+−]?[$€£¥]?\s?\d[\d\s.,]*\s?(%|[$€£¥])?$/
@@ -537,7 +561,8 @@ function numericColumns(b: Extract<Block, { kind: 'table' }>): boolean[] {
   })
 }
 
-function block(b: Block, onLink: LinkHandler | undefined, tight: boolean, prose: boolean): ReactNode {
+function block(b: Block, onLink: LinkHandler | undefined, tight: boolean, look: Look): ReactNode {
+  const { prose, drawings } = look
   const cls = (name: string) => (prose ? `ui-prose-${name}` : undefined)
   switch (b.kind) {
     case 'heading':
@@ -545,6 +570,7 @@ function block(b: Block, onLink: LinkHandler | undefined, tight: boolean, prose:
     case 'paragraph':
       return <Paragraph text={b.text} onLink={onLink} tight={tight} />
     case 'code':
+      if (drawings) return drawings.code(b)
       return (
         <pre className={cls('pre')}>
           <code className={cls('code')} data-lang={b.lang}>
@@ -552,8 +578,11 @@ function block(b: Block, onLink: LinkHandler | undefined, tight: boolean, prose:
           </code>
         </pre>
       )
-    case 'quote':
-      return <blockquote className={cls('quote')}>{render(b.blocks, onLink, false, prose)}</blockquote>
+    case 'quote': {
+      const alert = drawings ? alertOf(b.blocks) : null
+      if (drawings && alert) return drawings.alert(alert.kind, render(alert.blocks, onLink, false, look))
+      return <blockquote className={cls('quote')}>{render(b.blocks, onLink, false, look)}</blockquote>
+    }
     case 'rule':
       return <hr className={cls('rule')} />
     case 'table': {
@@ -564,20 +593,19 @@ function block(b: Block, onLink: LinkHandler | undefined, tight: boolean, prose:
             {inline(cells[j] ?? '', onLink)}
           </Cell>
         ))
-      return (
-        <div className={prose ? 'ui-prose-table' : 'tt-md-table'}>
-          <table>
-            <thead>
-              <tr>{row(b.head, 'th')}</tr>
-            </thead>
-            <tbody>
-              {byPlace(b.rows).map(({ key, item: r }) => (
-                <tr key={key}>{row(r, 'td')}</tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      const table = (
+        <table>
+          <thead>
+            <tr>{row(b.head, 'th')}</tr>
+          </thead>
+          <tbody>
+            {byPlace(b.rows).map(({ key, item: r }) => (
+              <tr key={key}>{row(r, 'td')}</tr>
+            ))}
+          </tbody>
+        </table>
       )
+      return drawings ? drawings.table(table) : <div className={prose ? 'ui-prose-table' : 'tt-md-table'}>{table}</div>
     }
     case 'list': {
       const items = byPlace(b.items).map(({ key, item }) => {
@@ -589,10 +617,10 @@ function block(b: Block, onLink: LinkHandler | undefined, tight: boolean, prose:
               <input className={cls('check')} type="checkbox" checked={task.checked} disabled />
               <Paragraph text={task.text} onLink={onLink} tight />
             </label>
-            {render(task.rest, onLink, tight, prose)}
+            {render(task.rest, onLink, tight, look)}
           </li>
         ) : (
-          <li key={key}>{render(item, onLink, tight, prose)}</li>
+          <li key={key}>{render(item, onLink, tight, look)}</li>
         )
       })
       return b.ordered ? (
@@ -655,6 +683,7 @@ export function Markdown({
   mentions,
   look,
   links = 'open',
+  drawings,
 }: {
   text: string
   onLink?: LinkHandler
@@ -664,6 +693,7 @@ export function Markdown({
   mentions?: MentionNames
   look?: 'document'
   links?: 'open' | 'text'
+  drawings?: Drawings
 }) {
   const prose = look === 'document'
   return (
@@ -674,7 +704,7 @@ export function Markdown({
             <Prose.Provider value={prose}>
               <Links.Provider value={links}>
                 <div className={prose ? 'ui-prose' : 'tt-markdown'}>
-                  {render(parseBlocks(text), onLink, false, prose)}
+                  {render(parseBlocks(text), onLink, false, { prose, drawings })}
                 </div>
               </Links.Provider>
             </Prose.Provider>

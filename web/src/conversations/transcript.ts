@@ -51,6 +51,8 @@ export type ToolUse = {
   help?: { reason: string; message: string }
 }
 
+export const LIVE_KEY = 'live'
+
 export const NOTE_KIND = 'taskto.note'
 
 export const HELP_TOOL = 'browser_help'
@@ -410,7 +412,7 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
     | undefined
   const partial = live?.generation?.message
   if (partial) {
-    const m = toMessage('live', partial, results, true)
+    const m = toMessage(LIVE_KEY, partial, results, true)
     if (m) messages.push(m)
   }
   const shown = collapseRetries(messages)

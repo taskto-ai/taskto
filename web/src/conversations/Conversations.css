@@ -789,18 +789,6 @@
     overflow-wrap: anywhere;
   }
 
-  .ui-chat-markdown .tt-markdown > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
-    max-inline-size: var(--width-reading);
-  }
-
-  .ui-chat-msg[data-role="assistant"]
-    .ui-chat-markdown
-    .tt-markdown
-    > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
-    position: relative;
-    inset-inline-start: var(--ui-chat-inset);
-  }
-
   .ui-chat-msg-body > :not(.ui-chat-markdown, .ui-chat-tool, .ui-chat-fold, .ui-visually-hidden),
   .ui-chat-column :is(.ui-chat-tool-line, .ui-chat-fold-summary) {
     margin-inline-start: var(--ui-chat-inset);

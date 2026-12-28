@@ -10,6 +10,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { type Child, ChildResults, groupChildren } from './Children'
 import { turnChanges } from './changes'
 import { turnFiles } from './cliFiles'
+import { follow, identityOf, NO_IDENTITIES } from './identities'
 import { Message } from './Message'
 import { TurnFooter } from './TurnFooter'
 import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
@@ -69,6 +70,9 @@ export function ChatTranscript({
 }) {
   const t = useT()
   const f = useFormat()
+  const [followed, setFollowed] = useState(NO_IDENTITIES)
+  const identities = follow(followed, messages)
+  if (identities !== followed) setFollowed(identities)
   const groups = groupChildren(jobs, (j) => j.answer_entry ?? 0)
   const placed = placeTurns(messages, turns, running)
   const scroller = useRef<HTMLDivElement>(null)
@@ -157,7 +161,7 @@ export function ChatTranscript({
         {messages.map((m) => {
           const place = placed.get(m.key)
           return (
-            <Fragment key={m.key}>
+            <Fragment key={identityOf(identities, m.key)}>
               {place?.day && (
                 <p className="ui-chat-day">
                   <time dateTime={place.day}>{f.date(place.day)}</time>

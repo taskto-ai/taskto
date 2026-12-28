@@ -1,0 +1,12 @@
+{
+  "conversations": {
+    "reply": {
+      "note": "Nota",
+      "tip": "Dica",
+      "important": "Importante",
+      "warning": "Aviso",
+      "caution": "Cuidado",
+      "table": "Tabela"
+    }
+  }
+}

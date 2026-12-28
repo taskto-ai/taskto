@@ -119,7 +119,7 @@ below assume a 16px root. Dense sections, lists and fields keep their own fixed 
 | `--type-code` | JetBrains Mono | 13 / 20 | 400 | code, paths |
 
 Every screen in the shell sets its text by these roles. The old base's 15px text and heavy
-display-face headings reach only Markdown outside the knowledge base (a message, a card's
+display-face headings reach only the older Markdown (a coding agent's steps, a note in a chat, a card's
 description and comments) and a bare element a screen writes itself, which is why a screen's heading is `Heading`.
 
 ### The colour roles
@@ -266,7 +266,7 @@ dark-mode badge ended up white on salmon.
 | `web/src/ui/base.css` | `base`, and two parts in none | the elements (the page, headings, links, the focus ring, form fields) and three utilities (`tt-muted`, `tt-small`, `tt-error`); in no layer, what reaches every element on purpose and the touch screen's checkbox rules (below) |
 | `web/src/ui/<Name>.css` | `components` | a component's rules, beside `<Name>.tsx`, which imports it |
 | `web/src/<screen>/<Name>.css` | `screens` | a screen's own layout, beside the screen's components, which import it (`boards/boards.css`, `settings/Settings.css`) |
-| `web/src/legacy-shared.css`, `web/src/markdown.legacy.css` | none | the old stylesheet's rules that something still uses: the logo's proportions (`BrandLogo.tsx`), and the Markdown of a message, a card's description and its comments (the knowledge base's documents use the components' `ui-prose`). Nothing new goes in; each goes when its last user moves onto the components |
+| `web/src/legacy-shared.css`, `web/src/markdown.legacy.css` | none | the old stylesheet's rules that something still uses: the logo's proportions (`BrandLogo.tsx`), and the Markdown of a coding agent's steps, a note in a chat, a card's description and its comments (documents and the agent's replies use `ui-prose`). Nothing new goes in; each goes when its last user moves onto the components |
 | `web/src/styles.css` | | the list of `@import`s of the old stylesheets, in the order of the cascade, and nothing else |
 
 `web/src/main.tsx` imports `ui/index.css` first and `styles.css` after the fonts; components and
@@ -361,7 +361,7 @@ menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet
   `labelHue`, the hue a label's name picks), `Avatar`, `AgentDot`, `Skeleton`, `Spinner` and
   `VisuallyHidden`.
 - Structure: `Page`, `PageHeader`, `Heading`, `GroupLabel`, `Details`, `Toolbar`, `Panel`, `Rows` and
-  `Row`, `Table`, `Tabs`, `EmptyState` and `Notice`.
+  `Row`, `Table`, `ScrollRegion`, `CodeBlock`, `Tabs`, `EmptyState` and `Notice`.
 - Overlays: `Menu`, `MenuButton` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
   `Drawer`, and `toast()` with its `Toaster`.
 
@@ -434,6 +434,39 @@ that opens it.
   its parts with an en dash. `web/src/i18n/middleDots.test.ts` fails on a `·` in a locale string
   (except those two keys) or in any component, and `web/src/ui/Details.test.tsx` checks the items,
   the hidden separator and the stylesheet.
+
+### The agent's replies
+
+A reply is `ReplyMarkdown` (`web/src/conversations/ReplyMarkdown.tsx`): `Markdown` with the `document`
+look, set closer for a chat, and with `drawings`, the parts only a reply has. A document, a card, an app,
+a skill and a public page pass no `drawings`, so they keep their plain code, quotes and tables.
+
+- **Code** is a `CodeBlock`: the language's name, a Copy button and highlighting. The highlighter
+  (`web/src/ui/highlight.ts`) and each language are chunks of their own, loaded when a block names a
+  language. Until they arrive, and for a language nobody knows, the code is plain. It also stays plain past
+  20,000 characters, 2,000 characters in a line, 2,000 parts (some 250 dense lines) or about 25 ms of
+  reading. The time is approximate: the clock is read between the parser's steps, and never in the first
+  500 characters. One block then costs about 50 ms on a desktop, and 82 ms for the worst text tried. The
+  coloured code goes in as one new element: React takes seconds to put thousands of parts in place of a
+  text inside the same one.
+  It draws elements from the parsed code, never HTML. The tags and colours are the code editor's
+  (`web/src/ui/syntax.ts`), and added and removed lines of a diff take `success` and `danger`.
+- **While a reply streams**, the block still being written stays plain and is highlighted when its
+  closing fence arrives or the reply ends. A finished block is not drawn again
+  (`web/src/conversations/replyMarkdown.test.tsx`).
+- **A selection in code stays** while more code arrives and when its fence closes: the plain text on the page
+  is edited only where it differs, since writing it whole clears the selection. Colour waits until
+  the selection leaves the block.
+- **When a reply is saved** its message changes key, from `live` to its entry's, but keeps its place on the page:
+  the focus, the selection and the scroll of its code stay (`web/src/conversations/identities.ts`). Only the
+  first message saved since may take that place, and only if it is a reply that begins with the live
+  one's words and has its tools. Otherwise it is drawn as a new message, and so is the next live one.
+- **To draw a language in another way**, change `drawCode` in `ReplyMarkdown.tsx`. It gets the fence with its
+  `lang`, its `text` and `closed`, which is `false` while the closing fence is missing.
+- **A quote that starts with** `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` is a
+  `Notice` that isn't announced on its own.
+- **What is wider than its place** scrolls in a `ScrollRegion`, which takes a name and a tab stop only
+  while it overflows. Code reads left to right in every language.
 
 ### The gallery
 
@@ -1091,7 +1124,8 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   near the composer. Once the conversation starts the composer stays at the bottom and
   messages start at the top so a growing reply leaves the question in place. Centre the
   header and composer in the pane at up to 1,040px. Align prose with their start at up to
-  760px. Code, tables and a tool's details can use the full transcript width. A coding agent's
+  760px. A reply's code and tables start there too: code is as wide as the composer, and a table can
+  reach the end of the transcript. A tool's details can use the full transcript width. A coding agent's
   work is a list of steps at the reading width: its narration as Markdown, each tool as an icon
   and one line, long input folded. The steps are read from the output's text, so they say what
   the output says and never that something was approved or failed. **Show raw output** has the

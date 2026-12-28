@@ -22,18 +22,9 @@ import {
 import { tags } from '@lezer/highlight'
 import { useEffect, useRef } from 'react'
 import { type Key, useT } from '../i18n'
+import { SYNTAX_COLORS, SYNTAX_TAGS } from '../ui/syntax'
 import { lineEnding } from './docs'
 import './CodeEditor.css'
-
-export const SYNTAX_COLORS = {
-  link: '--color-link',
-  keyword: '--color-info',
-  string: '--color-text-soft',
-  number: '--color-danger',
-  comment: '--color-text-muted',
-  property: '--color-text-soft',
-  meta: '--color-text-muted',
-} as const
 
 const separatorOf = (text: string) => (lineEnding(text) === 'crlf' ? '\r\n' : '\n')
 
@@ -43,13 +34,13 @@ const highlightStyle = HighlightStyle.define([
   { tag: tags.heading, fontWeight: '600' },
   { tag: tags.strong, fontWeight: '600' },
   { tag: tags.emphasis, fontStyle: 'italic' },
-  { tag: [tags.link, tags.url], color: syntax('link'), textDecoration: 'underline' },
-  { tag: [tags.keyword, tags.operatorKeyword, tags.modifier], color: syntax('keyword'), fontWeight: '600' },
-  { tag: [tags.string, tags.regexp], color: syntax('string') },
-  { tag: [tags.number, tags.bool, tags.null], color: syntax('number') },
-  { tag: [tags.comment, tags.quote], color: syntax('comment'), fontStyle: 'italic' },
-  { tag: [tags.propertyName, tags.attributeName, tags.typeName], color: syntax('property') },
-  { tag: [tags.meta, tags.labelName], color: syntax('meta') },
+  { tag: SYNTAX_TAGS.link, color: syntax('link'), textDecoration: 'underline' },
+  { tag: SYNTAX_TAGS.keyword, color: syntax('keyword'), fontWeight: '600' },
+  { tag: SYNTAX_TAGS.string, color: syntax('string') },
+  { tag: SYNTAX_TAGS.number, color: syntax('number') },
+  { tag: SYNTAX_TAGS.comment, color: syntax('comment'), fontStyle: 'italic' },
+  { tag: SYNTAX_TAGS.property, color: syntax('property') },
+  { tag: SYNTAX_TAGS.meta, color: syntax('meta') },
 ])
 
 const PHRASES = {

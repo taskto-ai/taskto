@@ -13,6 +13,12 @@
       "drop": "or drop it here",
       "dropMany": "or drop them here",
       "chosen": "Chosen files"
+    },
+    "codeBlock": {
+      "plain": "Code",
+      "named": "{language} code",
+      "copy": "Copy code",
+      "copyFailed": "Couldn’t copy the code. Select it and copy it by hand."
     }
   }
 }

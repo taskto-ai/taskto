@@ -1,0 +1,14 @@
+@layer components {
+  .ui-scroll-region {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .ui-scroll-region:focus-visible {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--line-focus));
+    border-radius: var(--radius-sm);
+  }
+}

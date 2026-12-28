@@ -1,0 +1,44 @@
+@layer screens {
+  .ui-chat-markdown > .ui-prose {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .ui-chat-markdown > .ui-prose > * {
+    box-sizing: border-box;
+    margin-inline-start: var(--ui-chat-inset, 0px);
+    max-inline-size: min(100%, var(--width-reading));
+  }
+
+  .ui-chat-markdown > .ui-prose > .ui-code {
+    inline-size: min(100%, var(--ui-chat-width, var(--width-reading)));
+    max-inline-size: none;
+  }
+
+  .ui-chat-markdown > .ui-prose > .ui-prose-table {
+    max-inline-size: calc(100% - var(--ui-chat-inset, 0px));
+  }
+
+  .ui-chat-markdown h3.ui-prose-heading {
+    font: var(--type-title);
+    letter-spacing: var(--tracking-display);
+  }
+
+  .ui-chat-markdown :is(h4, h5, h6).ui-prose-heading {
+    font: var(--type-section);
+  }
+
+  .ui-chat-markdown :is(h5, h6).ui-prose-heading {
+    color: var(--color-text-soft);
+  }
+
+  .ui-chat-markdown .ui-prose-list > li {
+    min-inline-size: 0;
+  }
+
+  .ui-chat-alert {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+}
