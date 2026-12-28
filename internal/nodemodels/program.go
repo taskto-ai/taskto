@@ -176,11 +176,12 @@ func (d Declared) offers(ctx context.Context, model string) error {
 	if d.Program != Ollama {
 		return nil
 	}
-	answers, err := d.ollamaShow(ctx, &models[at])
-	if err != nil && ctx.Err() != nil {
+	switch answers, err := d.ollamaShow(ctx, &models[at]); {
+	case errors.Is(err, errNoSuchPath):
+		return errMissing
+	case err != nil:
 		return err
-	}
-	if !answers {
+	case !answers:
 		return errMissing
 	}
 	return nil

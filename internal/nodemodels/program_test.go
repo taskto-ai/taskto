@@ -135,6 +135,27 @@ func TestACloudModelIsNeitherListedNorCalled(t *testing.T) {
 	}
 }
 
+func TestAModelThatCannotBeCheckedForACloudIsNotCalled(t *testing.T) {
+	f, r := ollamaRig(t)
+	for name, tc := range map[string]struct {
+		reply  http.HandlerFunc
+		status int
+		code   string
+	}{
+		"404":      {http.NotFound, 404, "model_unknown"},
+		"500":      {say(500, "text/plain", "no"), 502, "program_failed"},
+		"not JSON": {say(200, "application/json", "no"), 502, "program_reply"},
+	} {
+		f.on("POST /api/show", tc.reply)
+		r.refuses(name, r.chat(hello), tc.status, tc.code)
+	}
+	for _, call := range f.saw() {
+		if call.path == chatPath {
+			t.Fatalf("the program was asked to answer: %+v", call)
+		}
+	}
+}
+
 func TestAListKeepsAHundredModelsAndNoStrangeName(t *testing.T) {
 	f, r := studioRig(t)
 	entries := []string{`{"type":"llm","key":"with space"}`, `{"type":"llm","key":""}`, `{"type":"llm","key":"` + strings.Repeat("a", maxModelName+1) + `"}`, `{"type":"llm","key":"new\nline"}`}

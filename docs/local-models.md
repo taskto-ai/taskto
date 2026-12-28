@@ -203,7 +203,8 @@ servers, and that `/v1/chat/completions` can't.
 local address, and [they run in Ollama's cloud](https://docs.ollama.com/cloud/models). "The model
 runs on this computer" would then be false. `GET /api/tags` and `POST /api/show` mark them with
 `remote_host` and `remote_model`; the node leaves those out, and every name that ends in `cloud` after
-a colon or a dash, and refuses a call to one. LM Studio has a feature with the same effect and no
+a colon or a dash, and refuses a call to one. A call is also refused when `POST /api/show` can't be
+read, since for some models it is the only mark. LM Studio has a feature with the same effect and no
 documented mark ([open question](#open-question-for-the-owner)).
 
 ### Limits
