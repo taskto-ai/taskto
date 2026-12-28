@@ -31,14 +31,15 @@
     min-inline-size: 0;
   }
 
-  .ui-chat-pictures-list[data-single] .ui-chat-picture,
   .ui-chat-markdown .ui-chat-picture {
     --ui-chat-picture-height: min(22rem, 60dvh);
-  }
 
-  .ui-chat-markdown .ui-chat-picture {
     max-inline-size: 30rem;
     margin-block: var(--space-2);
+  }
+
+  .ui-chat-pictures-list[data-single] .ui-chat-picture {
+    --ui-chat-picture-height: min(22rem, 60dvh);
   }
 
   .ui-chat-picture-box {

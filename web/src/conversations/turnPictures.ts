@@ -4,7 +4,7 @@ import { type FilesChange, savedVersionUrl, type TurnFiles } from './cliFiles'
 import { canBePicture } from './pictureFile'
 import type { ChatMessage } from './transcript'
 
-export type SavedPicture = {
+export type TurnPicture = {
   key: string
   name: string
   space: number
@@ -19,7 +19,7 @@ const savedAt = (c: FilesChange) => c.to ?? c.path
 
 const lastPart = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
-function pictureOf(c: FilesChange, workspaceBase: string): SavedPicture | undefined {
+function pictureOf(c: FilesChange, workspaceBase: string): TurnPicture | undefined {
   const saved = savedVersionUrl(workspaceBase, c)
   const path = savedAt(c)
   if (!saved || c.space === undefined || !canBePicture(path)) return undefined
@@ -33,7 +33,7 @@ function pictureOf(c: FilesChange, workspaceBase: string): SavedPicture | undefi
   }
 }
 
-export function savedPictures(files: TurnFiles, workspaceBase: string): SavedPicture[] {
+export function savedPictures(files: TurnFiles, workspaceBase: string): TurnPicture[] {
   return files.changes.flatMap((c) => pictureOf(c, workspaceBase) ?? [])
 }
 
@@ -45,8 +45,8 @@ function writtenNames(href: string): string[] {
   return names.map((name) => name.replace(/^\.\//, ''))
 }
 
-function folderOf(space: Space | undefined): string | undefined {
-  return space?.kind === 'private' ? PRIVATE_FOLDER : space?.name
+function certainFolder(space: Space | undefined): string | undefined {
+  return space?.kind === 'private' ? PRIVATE_FOLDER : undefined
 }
 
 export function pictureNamed(
@@ -54,12 +54,12 @@ export function pictureNamed(
   files: TurnFiles,
   workspaceBase: string,
   spaces: ReadonlyMap<number, Space> | undefined,
-): SavedPicture | undefined {
+): TurnPicture | undefined {
   const written = writtenNames(href)
   const names = (path: string, folder?: string) =>
     written.some((name) => name === path || name === lastPart(path) || (folder && name === `files/${folder}/${path}`))
   const named = files.changes.filter((c) => {
-    const folder = folderOf(c.space === undefined ? undefined : spaces?.get(c.space))
+    const folder = certainFolder(c.space === undefined ? undefined : spaces?.get(c.space))
     return names(savedAt(c), folder) || (c.outcome !== 'moved' && names(c.path, folder))
   })
   if (named.length !== 1 || files.more > 0 || files.skipped.some((s) => names(s.path))) return undefined

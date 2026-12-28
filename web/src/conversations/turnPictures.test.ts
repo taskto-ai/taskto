@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import type { Space } from '../api'
 import { checkFiles, mergeFiles } from './cliFiles'
-import { filesOfTurns, pictureNamed, savedPictures } from './savedPictures'
 import type { ChatMessage } from './transcript'
+import { filesOfTurns, pictureNamed, savedPictures } from './turnPictures'
 
 const base = '/api/workspaces/1'
 const commit = 'c'.repeat(40)
@@ -31,12 +31,15 @@ const spaces = new Map([
 const named = (href: string, changes: unknown[], more?: object) =>
   pictureNamed(href, files(changes, more), base, spaces)?.path
 
-test('SVG, PNG and JPEG files with a saved version are pictures, and nothing else is', () => {
+test('SVG, PNG, JPEG, GIF and WebP files with a saved version are pictures, and nothing else is', () => {
   const found = savedPictures(
     files([
       saved('art/penguin.svg'),
       saved('a.PNG'),
       saved('b.jpeg', { outcome: 'copied', to: 'b (2).jpeg' }),
+      saved('c.gif'),
+      saved('d.webp'),
+      saved('e.avif'),
       saved('notes.md'),
       saved('page.html'),
       { space: 1, path: 'a-reader-sees-no-version.svg', outcome: 'saved' },
@@ -45,7 +48,7 @@ test('SVG, PNG and JPEG files with a saved version are pictures, and nothing els
     ]),
     base,
   )
-  expect(found.map((p) => p.path)).toEqual(['art/penguin.svg', 'a.PNG', 'b (2).jpeg'])
+  expect(found.map((p) => p.path)).toEqual(['art/penguin.svg', 'a.PNG', 'b (2).jpeg', 'c.gif', 'd.webp'])
   expect(found[0]).toMatchObject({
     name: 'penguin.svg',
     saved: `${base}/spaces/1/docs/art/penguin.svg?raw=true&at=${commit}&version=${version}`,
@@ -64,11 +67,13 @@ test('an image is matched by its name, its path or its place in the agent’s fo
     './files/My%20files/art/my%20penguin.svg',
   ])
     expect(named(href, one), href).toBe('art/my penguin.svg')
-  expect(named('files/Plans/plan.png', one)).toBe('plan.png')
+  expect(named('plan.png', one)).toBe('plan.png')
   for (const href of [
     'penguin.svg',
     'My penguin.svg',
     'other/my penguin.svg',
+    'files/Plans/plan.png',
+    'files/My files/plan.png',
     'files/Plans/art/my penguin.svg',
     'files/ana/art/my penguin.svg',
     'my penguin.svg?x=1',
@@ -78,6 +83,19 @@ test('an image is matched by its name, its path or its place in the agent’s fo
     '',
   ])
     expect(named(href, one), href).toBeUndefined()
+})
+
+test('the folder My files is the private space’s, never a shared space’s of that name', () => {
+  const both = new Map([
+    [1, space(1, 'private', 'ana')],
+    [4, space(4, 'shared', 'My files')],
+  ])
+  const find = (href: string, ...changes: unknown[]) => pictureNamed(href, files(changes), base, both)?.space
+  const [own, shared] = [saved('x.png'), saved('x.png', { space: 4 })]
+  expect(find('files/My%20files/x.png', shared)).toBeUndefined()
+  expect(find('files/My%20files%20(2)/x.png', shared)).toBeUndefined()
+  expect(find('files/My%20files/x.png', own, shared)).toBe(1)
+  expect(find('files/My%20files/x.png', own)).toBe(1)
 })
 
 test('a name that fits two files matches none, whatever became of the other', () => {

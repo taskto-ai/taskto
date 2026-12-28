@@ -12,10 +12,10 @@ import { turnChanges } from './changes'
 import { turnFiles } from './cliFiles'
 import { follow, identityOf, NO_IDENTITIES } from './identities'
 import { Message } from './Message'
-import { filesOfTurns } from './savedPictures'
 import { TurnFooter } from './TurnFooter'
 import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
 import { entryOf, HELD_TURN, placeTurns, type TurnGroup } from './turnGroups'
+import { filesOfTurns } from './turnPictures'
 
 const FOLLOW_PX = 48
 const FIRST = ''

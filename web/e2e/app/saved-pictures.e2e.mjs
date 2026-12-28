@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url'
 import { api, holdReply, owner, scenario, setUp } from '../support.mjs'
 
 const penguin = fileURLToPath(new URL('../testdata/penguin.svg', import.meta.url))
+const tools = mkdtempSync(join(tmpdir(), 'tt-fake-cli-'))
+const MOVING_GIF =
+  'R0lGODlhMAAgAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAMAAgAAACJoSPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+l0AACH5BAAKAAAALAAAAAAwACAAgAAA/wAAAAImhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6XQAAOw=='
+const MOVING_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32"><style>@keyframes blink{50%{fill:#00f}}</style><rect style="animation:blink .2s steps(1) infinite!important" fill="#f00" width="48" height="32"/></svg>'
 const claude = `#!/bin/sh
 if [ "$1" = auth ]; then echo '{"loggedIn":true,"authMethod":"claude.ai"}'; exit 0; fi
 session=
@@ -23,17 +28,30 @@ mkdir -p 'files/My files/drawings'
 name=penguin
 text='I drew a penguin.'
 case "$asked" in *'in your answer'*) name=second; text='Here: ![A happy penguin](drawings/second.svg) Done.' ;; esac
-cp '${penguin}' "files/My files/drawings/$name.svg"
+case "$asked" in
+  *'that move'*) cp '${tools}'/moving.* 'files/My files/drawings/' ;;
+  *) cp '${penguin}' "files/My files/drawings/$name.svg" ;;
+esac
 echo '{"type":"system","subtype":"init","session_id":"'"$session"'","model":"fake"}'
 echo '{"type":"assistant","session_id":"'"$session"'","parent_tool_use_id":null,"message":{"role":"assistant","model":"fake","content":[{"type":"text","text":"'"$text"'"}]}}'
 echo '{"type":"result","subtype":"success","is_error":false,"result":"'"$text"'","session_id":"'"$session"'","usage":{"input_tokens":1,"output_tokens":1}}'
 `
 
-const tools = mkdtempSync(join(tmpdir(), 'tt-fake-cli-'))
+writeFileSync(join(tools, 'moving.gif'), Buffer.from(MOVING_GIF, 'base64'))
+writeFileSync(join(tools, 'moving.svg'), MOVING_SVG)
 writeFileSync(join(tools, 'claude'), claude, { mode: 0o755 })
 after(() => rmSync(tools, { recursive: true, force: true }))
 
 const workspace = '/api/workspaces/1'
+
+async function looks(page, image, enough) {
+  const seen = new Set()
+  for (let shot = 0; shot < 12 && seen.size < enough; shot++) {
+    seen.add((await image.screenshot()).toString('base64'))
+    await page.waitForTimeout(60)
+  }
+  return seen.size
+}
 
 scenario(
   'saved pictures: a drawing the coding agent saves is shown under its reply, as it was saved, to its owner alone',
@@ -85,6 +103,35 @@ scenario(
     const inline = page.locator('.ui-chat-markdown').getByRole('img', { name: 'A happy penguin' })
     await inline.waitFor({ timeout: 60_000 })
     assert.equal(await page.locator('.ui-chat-picture').count(), 2)
+
+    await page.getByLabel('Message', { exact: true }).fill('Now two that move')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const moving = ['moving.gif', 'moving.svg'].map((name) => page.getByRole('img', { name: `Picture ${name}` }))
+    for (const image of moving) {
+      await image.waitFor({ timeout: 60_000 })
+      assert.equal(await looks(page, image, 2), 2)
+    }
+    const before = await moving[1].getAttribute('src')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.locator(`img[alt="Picture moving.svg"][src="${before}"]`).waitFor({ state: 'detached' })
+    for (const image of moving) {
+      await image.waitFor()
+      assert.equal(await looks(page, image, 2), 1)
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+
+    const size = page.viewportSize()
+    await page.setViewportSize({ width: size.width, height: 400 })
+    const first = frame.first()
+    const drawings = first.locator('img')
+    await moving[1].scrollIntoViewIfNeeded()
+    await drawings.waitFor({ state: 'detached' })
+    const away = await first.boundingBox()
+    await first.scrollIntoViewIfNeeded()
+    await drawings.waitFor()
+    const back = await first.boundingBox()
+    assert.deepEqual([away.width, away.height], [back.width, back.height])
+    await page.setViewportSize(size)
 
     const invite = await api(context, 'POST', `${workspace}/invites`, { email: 'bob@example.com', role: 'member' })
     const bob = await s.browser.newContext({ baseURL: s.base })

@@ -8,7 +8,7 @@ import { Button } from '../ui/Button'
 import type { TurnFiles } from './cliFiles'
 import { useDrawnInline, useMarkDrawnInline } from './drawnInline'
 import { SavedPicture } from './SavedPicture'
-import { type SavedPicture as Picture, pictureNamed, savedPictures } from './savedPictures'
+import { pictureNamed, savedPictures, type TurnPicture } from './turnPictures'
 
 const FIRST_SHOWN = 4
 
@@ -18,9 +18,11 @@ export function SavedPictures({ files, workspace }: { files: TurnFiles; workspac
   const [all, setAll] = useState(false)
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   const pictures = savedPictures(files, ws(workspace)).filter((p) => !inline.has(p.key))
-  const more = pictures.length - FIRST_SHOWN
-  const shown = (all ? pictures : pictures.slice(0, FIRST_SHOWN)).filter((p) => !failed.has(p.key))
-  if (shown.length === 0 && more <= 0) return null
+  const canShow = (p: TurnPicture) => !failed.has(p.key)
+  const first = pictures.slice(0, FIRST_SHOWN).filter(canShow)
+  const rest = pictures.slice(FIRST_SHOWN).filter(canShow)
+  const shown = all ? [...first, ...rest] : first
+  if (first.length + rest.length === 0) return null
   return (
     <section className="ui-chat-pictures" aria-label={t('conversations.pictures.label')}>
       {shown.length > 0 && (
@@ -41,9 +43,9 @@ export function SavedPictures({ files, workspace }: { files: TurnFiles; workspac
           ))}
         </ul>
       )}
-      {more > 0 && (
+      {rest.length > 0 && (!all || first.length > 0) && (
         <Button size="sm" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? t('conversations.pictures.fewer') : t('conversations.pictures.more', { count: more })}
+          {all ? t('conversations.pictures.fewer') : t('conversations.pictures.more', { count: rest.length })}
         </Button>
       )}
     </section>
@@ -56,7 +58,7 @@ function InlinePicture({
   label,
   written,
 }: {
-  picture: Picture
+  picture: TurnPicture
   workspace: number
   label: string
   written: ReactNode
