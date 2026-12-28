@@ -1,9 +1,18 @@
+import { documentUrl } from './attachmentFiles'
 import { isId } from './changes'
 import type { ChatMessage } from './transcript'
 
 export type FileOutcome = 'saved' | 'deleted' | 'moved' | 'copied' | 'kept' | 'restored' | 'refused'
 
-export type FilesChange = { space: number; path: string; outcome: FileOutcome; to?: string; code?: string }
+export type FilesChange = {
+  space: number
+  path: string
+  outcome: FileOutcome
+  to?: string
+  code?: string
+  commit?: string
+  version?: string
+}
 
 export type FilesSkip = { space?: number; path: string; reason: string }
 
@@ -31,6 +40,8 @@ const MAX_ENTRIES = 200
 
 const CODE = /^[a-z0-9_]{1,64}$/
 
+const GIT_ID = /^[0-9a-f]{40}$/
+
 const fields = (v: unknown): Record<string, unknown> | undefined =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
 
@@ -40,6 +51,8 @@ const path = (v: unknown): string | undefined =>
   typeof v === 'string' && v !== '' && pathBytes(v) <= MAX_PATH ? v : undefined
 
 const code = (v: unknown): string | undefined => (typeof v === 'string' && CODE.test(v) ? v : undefined)
+
+const gitId = (v: unknown): string | undefined => (typeof v === 'string' && GIT_ID.test(v) ? v : undefined)
 
 const isOutcome = (v: unknown): v is FileOutcome => typeof v === 'string' && OUTCOMES.includes(v)
 
@@ -52,7 +65,19 @@ function changeOf(value: unknown): FilesChange | undefined {
   if (to) out.to = to
   const c = code(v.code)
   if (c) out.code = c
+  const commit = gitId(v.commit)
+  const version = gitId(v.version)
+  if (commit && version && (to || v.to === undefined)) {
+    out.commit = commit
+    out.version = version
+  }
   return out
+}
+
+export function savedVersionUrl(workspaceBase: string, c: FilesChange): string | undefined {
+  if (!c.commit || !c.version) return undefined
+  const saved = documentUrl(`${workspaceBase}/spaces/${c.space}`, c.to ?? c.path)
+  return `${saved}?raw=true&at=${c.commit}&version=${c.version}`
 }
 
 function skipOf(value: unknown): FilesSkip | undefined {

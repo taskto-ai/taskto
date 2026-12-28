@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { checkFiles, filesEmpty, mergeFiles, turnFiles } from './cliFiles'
+import { checkFiles, filesEmpty, mergeFiles, savedVersionUrl, turnFiles } from './cliFiles'
 import { transcript } from './transcript'
 
 const entry = (details: unknown) => [
@@ -181,4 +181,54 @@ test('the files of a call that is not a CLI turn are not read', () => {
     ],
   })
   expect(turnFiles(t.messages).size).toBe(0)
+})
+
+const V1 = { commit: '1'.repeat(40), version: 'a'.repeat(40) }
+const V2 = { commit: '2'.repeat(40), version: 'b'.repeat(40) }
+
+const only = (change: object) => {
+  const kept = checkFiles({ changes: [{ space: 4, path: 'a.md', outcome: 'saved', ...change }] })?.changes[0]
+  if (!kept) throw new Error('a change expected')
+  return kept
+}
+
+test('the raw address of a saved file names its commit and version, at the name it was saved under', () => {
+  const base = '/api/workspaces/1'
+  const query = `?raw=true&at=${V1.commit}&version=${V1.version}`
+  expect(savedVersionUrl(base, only({ path: 'Plans/é #1.md', ...V1 }))).toBe(
+    `${base}/spaces/4/docs/Plans/%C3%A9%20%231.md${query}`,
+  )
+  for (const outcome of ['copied', 'moved'])
+    expect(savedVersionUrl(base, only({ outcome, to: 'a (2).md', ...V1 }))).toBe(
+      `${base}/spaces/4/docs/a%20(2).md${query}`,
+    )
+})
+
+test('a change with no whole version has no address, and is still shown', () => {
+  for (const change of [
+    {},
+    { commit: V1.commit },
+    { version: V1.version },
+    { ...V1, commit: 'main' },
+    { ...V1, version: `${V1.version}&at=` },
+    { ...V1, version: 'A'.repeat(40) },
+    { ...V1, to: 'x'.repeat(513) },
+  ]) {
+    const kept = only(change)
+    expect(kept).toEqual({ space: 4, path: 'a.md', outcome: 'saved' })
+    expect(savedVersionUrl('/api/workspaces/1', kept)).toBeUndefined()
+  }
+})
+
+test("merging a turn's summaries keeps the last version of a path, never an earlier one", () => {
+  const summary = (change: object) => ({ changes: [only(change)], skipped: [], leftOut: [], more: 0 })
+  expect(mergeFiles([summary(V1), summary(V2)]).changes).toEqual([only(V2)])
+  expect(mergeFiles([summary(V1), summary({})]).changes).toEqual([only({})])
+})
+
+test('the version reaches the turn from the stored transcript', () => {
+  const t = transcript({
+    entries: entry({ files: [{ changes: [{ space: 4, path: 'a.md', outcome: 'saved', ...V1 }] }] }),
+  })
+  expect([...turnFiles(t.messages).values()][0].changes).toEqual([only(V1)])
 })

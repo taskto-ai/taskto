@@ -189,7 +189,15 @@ export type CliChange = {
   from?: string
 }
 
-export type CliFilesChange = { space: number; path: string; outcome: string; to?: string; code?: string }
+export type CliFilesChange = {
+  space: number
+  path: string
+  outcome: string
+  to?: string
+  code?: string
+  commit?: string
+  version?: string
+}
 
 export type CliFilesSkip = { space?: number; path: string; reason: string }
 
@@ -206,6 +214,8 @@ const FILE_OUTCOMES = new Set(['saved', 'deleted', 'moved', 'copied', 'kept', 'r
 const FILE_UNAVAILABLE = new Set(['shared', 'disabled', 'computer', 'failed', 'collect_failed', 'unsaved'])
 
 const CODE_PATTERN = /^[a-z0-9_]{1,64}$/
+
+const GIT_ID = /^[0-9a-f]{40}$/
 
 export const MAX_FILES_SUMMARIES = 10
 
@@ -258,6 +268,17 @@ const objects = (v: unknown): Record<string, unknown>[] =>
 const pathOf = (v: unknown): string | undefined =>
   typeof v === 'string' ? cutBytes(v, MAX_CHANGE_PATH) || undefined : undefined
 
+function savedVersion(
+  v: Record<string, unknown>,
+  path: string,
+  to?: string,
+): { commit: string; version: string } | undefined {
+  if (v.path !== path || (v.to !== undefined && v.to !== to)) return undefined
+  if (typeof v.commit !== 'string' || !GIT_ID.test(v.commit)) return undefined
+  if (typeof v.version !== 'string' || !GIT_ID.test(v.version)) return undefined
+  return { commit: v.commit, version: v.version }
+}
+
 function keptFilesChange(v: Record<string, unknown>): CliFilesChange | undefined {
   const path = pathOf(v.path)
   if (!path || !safeId(v.space) || typeof v.outcome !== 'string' || !FILE_OUTCOMES.has(v.outcome)) return undefined
@@ -265,7 +286,7 @@ function keptFilesChange(v: Record<string, unknown>): CliFilesChange | undefined
   const to = pathOf(v.to)
   if (to) out.to = to
   if (typeof v.code === 'string' && CODE_PATTERN.test(v.code)) out.code = v.code
-  return out
+  return Object.assign(out, savedVersion(v, path, to))
 }
 
 function keptFilesSkip(v: Record<string, unknown>): CliFilesSkip | undefined {

@@ -47,6 +47,28 @@ describe('what a CLI turn did with the working folder of files', () => {
     ).toEqual({ changes: [saved('c.md'), saved('d.md')] })
   })
 
+  it('keeps the commit and version of a saved file together, and only when they name exactly that file', () => {
+    const ids = { commit: 'a'.repeat(40), version: '0'.repeat(40) }
+    const long = `${'d'.repeat(600)}.md`
+    const kept = (change: object) => keptFiles({ changes: [change] })?.changes?.[0]
+    expect(kept({ ...saved('a.md'), ...ids })).toEqual({ ...saved('a.md'), ...ids })
+    expect(kept({ ...saved('a.md'), outcome: 'copied', to: 'a (2).md', ...ids })).toMatchObject({
+      to: 'a (2).md',
+      ...ids,
+    })
+    for (const bad of [
+      { commit: ids.commit },
+      { version: ids.version },
+      { ...ids, commit: 'A'.repeat(40) },
+      { ...ids, version: `${ids.version}0` },
+      { ...ids, version: `${ids.version}\n` },
+      { ...ids, commit: 7 },
+    ])
+      expect(kept({ ...saved('a.md'), ...bad })).toEqual(saved('a.md'))
+    expect(kept({ ...saved(long), ...ids })).not.toHaveProperty('version')
+    expect(kept({ ...saved('a.md'), to: long, ...ids })).not.toHaveProperty('commit')
+  })
+
   it('keeps the last summaries, caps each list, and omits an empty list', () => {
     const helps = new Helps()
     for (let i = 0; i < MAX_FILES_SUMMARIES + 2; i++) helps.seeFiles({ changes: [saved(`n${i}.md`)] })

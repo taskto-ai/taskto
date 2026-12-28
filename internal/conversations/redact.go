@@ -290,6 +290,9 @@ func scrub(v any, diagnostics []any, hold int64) bool {
 			changed = withholdFromHold(v, hold) || changed
 		}
 		changed = readerInput(v) || changed
+		if details, ok := v["details"].(map[string]any); ok {
+			changed = withholdSavedVersions(details["files"]) || changed
+		}
 		if v["role"] == "toolResult" && v["toolName"] == cliTool {
 			changed = keepHarnessDiagnostics(v, diagnostics) || changed
 			if details, ok := v["details"].(map[string]any); ok {
@@ -324,6 +327,27 @@ func scrub(v any, diagnostics []any, hold int64) bool {
 	case []any:
 		for _, child := range v {
 			changed = scrub(child, diagnostics, hold) || changed
+		}
+	}
+	return changed
+}
+
+func withholdSavedVersions(files any) bool {
+	changed := false
+	switch files := files.(type) {
+	case map[string]any:
+		for _, key := range []string{"commit", "version"} {
+			if _, kept := files[key]; kept {
+				delete(files, key)
+				changed = true
+			}
+		}
+		for _, child := range files {
+			changed = withholdSavedVersions(child) || changed
+		}
+	case []any:
+		for _, child := range files {
+			changed = withholdSavedVersions(child) || changed
 		}
 	}
 	return changed

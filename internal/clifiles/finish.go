@@ -435,7 +435,11 @@ func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.Files
 	}
 	for _, fr := range res.Files {
 		if fr.Outcome != knowledge.OutcomeUnchanged {
-			summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: fr.Path, Outcome: string(fr.Outcome), To: fr.To, Code: string(fr.Code)})
+			told := cliworker.FilesChange{Space: st.sp.ID, Path: fr.Path, Outcome: string(fr.Outcome), To: fr.To, Code: string(fr.Code)}
+			if res.Commit != "" && fr.Version != "" {
+				told.Commit, told.Version = res.Commit, fr.Version
+			}
+			summary.Changes = append(summary.Changes, told)
 		}
 		_, put := st.files[fr.Path]
 		switch fr.Outcome {
