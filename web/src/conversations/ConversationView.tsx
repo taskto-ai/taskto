@@ -590,6 +590,8 @@ export function ConversationView({
                 claim={claimModel}
                 disabled={archived || unreadable || continuing}
                 keepAccount={accountUsable}
+                ownLogins={meta.data?.role === 'owner'}
+                onAccounts={cli.reload}
                 onOpen={providers.reload}
               />
             )}

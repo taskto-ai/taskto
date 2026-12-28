@@ -7,6 +7,7 @@ import { Link, routePath } from '../router'
 import { Details } from '../ui/Details'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui/Menu'
+import { useComputerChoice } from './ComputerChoices'
 import { type ModelReason, type ModelState, reasonOf, stateOf } from './modelReadiness'
 import { UseForNewChats } from './NewChatDefaults'
 
@@ -45,6 +46,8 @@ export function ModelPicker({
   keepAccount = true,
   onPick,
   unset,
+  ownLogins = false,
+  onAccounts,
   onOpen,
 }: {
   workspace: number
@@ -56,6 +59,8 @@ export function ModelPicker({
   keepAccount?: boolean
   onPick?: (m: ModelRef) => void
   unset?: string
+  ownLogins?: boolean
+  onAccounts?: () => void
   onOpen?: () => void
 }) {
   const t = useT()
@@ -76,17 +81,17 @@ export function ModelPicker({
 
   const choose = async (model: ModelRef) => {
     if (busy || disabled) return
-    if (onPick) return onPick(model)
+    const body =
+      !model.account && keepAccount && current?.account && current.provider === model.provider
+        ? { ...model, account: current.account }
+        : model
+    if (onPick) return onPick(body)
     if (!url || !claim) return
     const choose = claim()
     setPending(model)
     setBusy(true)
     setError(null)
     try {
-      const body =
-        keepAccount && current?.account && current.provider === model.provider
-          ? { ...model, account: current.account }
-          : model
       choose(await api<ModelRef>(url, { method: 'PUT', body }))
     } catch (e) {
       setError(errorText(e))
@@ -96,6 +101,15 @@ export function ModelPicker({
     }
   }
 
+  const computers = useComputerChoice({
+    workspace,
+    enabled: ownLogins && !disabled,
+    current: selected,
+    onPick: (model) => {
+      onAccounts?.()
+      void choose(model)
+    },
+  })
   const selectedCli = cliOfProvider(selected?.provider)
   const selectedReason = owner && entry ? reasonOf(owner, entry) : undefined
   const settingsHref = routePath({ workspace, section: 'settings', item: 'cli-accounts' })
@@ -107,7 +121,7 @@ export function ModelPicker({
 
   return (
     <div className="ui-chat-model">
-      <Menu align="start" onOpen={onOpen}>
+      <Menu align="start" onOpen={onOpen} reopen={computers.reopen}>
         <MenuButton
           size="sm"
           className="ui-chat-toolbar-chip"
@@ -125,6 +139,7 @@ export function ModelPicker({
             unavailable={unavailable}
             settingsHref={settingsHref}
             onChoose={choose}
+            computers={computers.items}
           />
           {!onPick && (
             <p id={switchHelpId} className="ui-chat-model-help">
@@ -141,6 +156,7 @@ export function ModelPicker({
           )}
         </MenuList>
       </Menu>
+      {computers.dialog}
       {error && (
         <span role="alert" className="ui-chat-model-note" data-tone="danger">
           {error}
@@ -165,6 +181,7 @@ function ModelMenuItems({
   unavailable,
   settingsHref,
   onChoose,
+  computers,
 }: {
   providers: ModelProvider[]
   selected: ModelRef | undefined
@@ -172,6 +189,7 @@ function ModelMenuItems({
   unavailable: string
   settingsHref: string
   onChoose: (m: ModelRef) => void
+  computers: ReactNode
 }) {
   const t = useT()
   const format = useFormat()
@@ -240,6 +258,7 @@ function ModelMenuItems({
           />
         </div>
       )}
+      {!needle && computers}
       {!known && !needle && (
         <MenuItem checked disabled onSelect={() => {}}>
           {unavailable}

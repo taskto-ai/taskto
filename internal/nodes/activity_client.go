@@ -127,6 +127,19 @@ func (s *Service) Activity(ctx context.Context, user, node int64) (NodeActivity,
 	return NodeActivity{State: ActivityUnanswered}, nil
 }
 
+func (s *Service) Holding(ctx context.Context, user, node int64) (paused, refuses bool, err error) {
+	activity, err := s.Activity(ctx, user, node)
+	switch {
+	case err != nil:
+		return false, false, err
+	case activity.State == ActivityReported:
+		return activity.Report.Paused, activity.Report.Refuses, nil
+	case activity.State == ActivityNotReported:
+		return false, false, nil
+	}
+	return false, false, cliworker.ErrUnreachable
+}
+
 func (s *Service) activityRoute(mux *http.ServeMux, manage func(http.HandlerFunc) http.Handler) {
 	mux.Handle("GET /api/me/nodes/{node}/activity", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())

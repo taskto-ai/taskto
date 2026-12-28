@@ -216,24 +216,29 @@ func (n nodeLogins) statusIn(ctx context.Context, user int64, cli cliworker.CLI,
 }
 
 func (n nodeLogins) available(ctx context.Context, user int64, cli cliworker.CLI) (bool, error) {
+	clis, err := n.installed(ctx, user, false)
+	return clis[cli].Found, err
+}
+
+func (n nodeLogins) installed(ctx context.Context, user int64, fresh bool) (map[cliworker.CLI]cliworker.NodeCLI, error) {
 	remote, _, err := n.remote(ctx, user)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	n.s.mu.Lock()
 	cached, ok := n.s.health[n.node]
 	n.s.mu.Unlock()
-	if ok && n.s.clock().Sub(cached.at) < healthTTL {
-		return cached.clis[cli].Found, nil
+	if ok && !fresh && n.s.clock().Sub(cached.at) < healthTTL {
+		return cached.clis, nil
 	}
 	h, err := remote.NodeHealth(ctx)
 	if err != nil {
-		return false, offline(err)
+		return nil, offline(err)
 	}
 	n.s.mu.Lock()
 	n.s.health[n.node] = healthEntry{at: n.s.clock(), clis: h.CLIs}
 	n.s.mu.Unlock()
-	return h.CLIs[cli].Found, nil
+	return h.CLIs, nil
 }
 
 type rowQuerier interface {

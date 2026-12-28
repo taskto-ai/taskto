@@ -2,7 +2,8 @@
   "conversations": {
     "agentSetup": {
       "admin": "No agent is available yet. <services>Connect an AI service</services> in Workspace admin → AI services, or set up a <coding>coding agent</coding>.",
-      "member": "No agent is available yet. Ask a workspace admin to connect one."
+      "member": "No agent is available yet. Ask a workspace admin to connect one.",
+      "here": "Or use the coding agent of this computer: choose it under Account."
     }
   }
 }

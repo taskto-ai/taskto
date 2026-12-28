@@ -30,6 +30,7 @@ import { ComputerFolders } from './ComputerFolders'
 import { ComputerJobs } from './ComputerJobs'
 import { ComputerTerminal } from './ComputerTerminal'
 import { inDesktopApp, pairLink } from './desktopApp'
+import { expectHere, settleHere } from './hereComputer'
 import { Alert, CopyButton, FormError, Loading, SettingsTab, useAction } from './parts'
 import { useReauth } from './useReauth'
 import './Computers.css'
@@ -121,6 +122,10 @@ export function ComputersTab({
   const names = new Map(workspaces.map((w) => [w.id, w.name]))
   const off = nodes.data?.workspaces_off ?? []
   const connection = useConnection()
+
+  useEffect(() => {
+    if (rows) settleHere(rows)
+  }, [rows])
 
   useEffect(() => {
     if (!pairingUntil) return
@@ -287,7 +292,7 @@ export function ComputersTab({
       {rows?.some((node) => node.confirmed) && <ComputerJobs user={user} />}
       {open?.kind === 'pair' &&
         (hasPassword ? (
-          <PairDialog here={open.here} onClose={close} onMade={setPairingUntil} />
+          <PairDialog here={open.here} known={rows} onClose={close} onMade={setPairingUntil} />
         ) : (
           <NoPasswordDialog onClose={close} />
         ))}
@@ -421,7 +426,7 @@ function SetupGuide() {
   )
 }
 
-function NoPasswordDialog({ onClose }: { onClose: () => void }) {
+export function NoPasswordDialog({ onClose }: { onClose: () => void }) {
   const t = useT()
   return (
     <Dialog
@@ -435,7 +440,7 @@ function NoPasswordDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function ConnectHere({ made, onClose }: { made: NodePairing; onClose: () => void }) {
+function ConnectHere({ made, onAsk, onClose }: { made: NodePairing; onAsk: () => void; onClose: () => void }) {
   const t = useT()
   const f = useFormat()
   const [asked, setAsked] = useState(false)
@@ -453,7 +458,10 @@ function ConnectHere({ made, onClose }: { made: NodePairing; onClose: () => void
             plain
             variant="primary"
             href={pairLink(window.location.origin, made.code)}
-            onClick={() => setAsked(true)}
+            onClick={() => {
+              onAsk()
+              setAsked(true)
+            }}
           >
             {t('settings.computers.connect.open')}
           </ButtonLink>
@@ -474,12 +482,14 @@ function ConnectHere({ made, onClose }: { made: NodePairing; onClose: () => void
   )
 }
 
-function PairDialog({
+export function PairDialog({
   here,
+  known,
   onClose,
   onMade,
 }: {
   here: boolean
+  known?: ComputerNode[]
   onClose: () => void
   onMade: (until: number) => void
 }) {
@@ -501,7 +511,12 @@ function PairDialog({
     return () => clearTimeout(timer)
   }, [made])
 
-  if (made && here) return <ConnectHere made={made} onClose={onClose} />
+  if (made && here) {
+    const ask = () => {
+      if (known) expectHere(known, new Date(made.expires_at).getTime())
+    }
+    return <ConnectHere made={made} onAsk={ask} onClose={onClose} />
+  }
   if (made) {
     const server = `--server ${window.location.origin} --code ${made.code}`
     const pair = `sudo taskto node pair ${server}`
@@ -613,13 +628,24 @@ function Picker({
   )
 }
 
-type DialogProps = { node: ComputerNode; all: Workspace[]; off: number[]; refresh: () => void; onClose: () => void }
+type DialogProps = {
+  node: ComputerNode
+  all: Workspace[]
+  off: number[]
+  asked?: number
+  refresh: () => void
+  onClose: () => void
+  onDone?: () => void
+}
 
-function ReviewDialog({ node, all, off, refresh, onClose }: DialogProps) {
+const withAsked = (chosen: number[], asked: number | undefined, off: number[]) =>
+  asked === undefined || chosen.includes(asked) || off.includes(asked) ? chosen : [...chosen, asked]
+
+export function ReviewDialog({ node, all, off, asked, refresh, onClose, onDone = onClose }: DialogProps) {
   const t = useT()
   const reauth = useReauth()
   const action = useSubmit(refresh)
-  const [chosen, setChosen] = useState<number[]>([])
+  const [chosen, setChosen] = useState<number[]>(() => withAsked([], asked, off))
   return (
     <FormDialog
       title={t('settings.computers.reviewTitle', { name: node.name })}
@@ -630,7 +656,7 @@ function ReviewDialog({ node, all, off, refresh, onClose }: DialogProps) {
       onClose={onClose}
       onSubmit={async () => {
         const body = { ...reauth.take(), workspaces: chosen.filter((id) => !off.includes(id)) }
-        if (await action.submit(() => api(`/api/me/nodes/${node.id}/confirm`, { method: 'POST', body }))) onClose()
+        if (await action.submit(() => api(`/api/me/nodes/${node.id}/confirm`, { method: 'POST', body }))) onDone()
       }}
     >
       <p className="settings-text">
@@ -658,12 +684,12 @@ function ReviewDialog({ node, all, off, refresh, onClose }: DialogProps) {
   )
 }
 
-function WorkspacesDialog({ node, all, off, refresh, onClose }: DialogProps) {
+export function WorkspacesDialog({ node, all, off, asked: wanted, refresh, onClose, onDone = onClose }: DialogProps) {
   const t = useT()
   const connection = useConnection()
   const reauth = useReauth()
   const action = useSubmit(refresh)
-  const [chosen, setChosen] = useState(node.workspaces)
+  const [chosen, setChosen] = useState(() => withAsked(node.workspaces, wanted, off))
   const [asked, setAsked] = useState(false)
   const sent = chosen.filter((id) => !off.includes(id))
   const adds = asked || sent.some((id) => !node.workspaces.includes(id))
@@ -691,7 +717,7 @@ function WorkspacesDialog({ node, all, off, refresh, onClose }: DialogProps) {
             challengeFor(chosen),
           )
         )
-          onClose()
+          onDone()
       }}
     >
       <p className="settings-muted">

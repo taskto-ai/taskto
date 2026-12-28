@@ -1334,6 +1334,25 @@ export type CliQuestions = {
   requests: CliworkerPermissionRequest[]
 }
 
+export type CliaccountsAgentComputer = {
+  id: number
+  name: string
+  state: string
+  restricted: boolean
+  agents: CliaccountsComputerAgent[]
+}
+
+export type CliaccountsComputerAgent = {
+  cli: string
+  name: string
+  state: string
+  account: string
+  slot: number
+  label: string
+  selection: string
+  model: string
+}
+
 export type CliaccountsQueueAccount = {
   limits?: CliworkerLimit[]
   connected?: boolean
@@ -1413,6 +1432,11 @@ export type Comment = {
   body: string
   created_at: string
   mentions: BoardsMentionedPerson[]
+}
+
+export type ComputerAgents = {
+  blocked: string
+  computers: CliaccountsAgentComputer[]
 }
 
 export type ComputerDoctor = {

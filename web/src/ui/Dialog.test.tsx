@@ -492,3 +492,18 @@ describe('the focus when a dialog opens', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
   })
 })
+
+test('a dialog that gives way to another one doesn’t report that it was closed', () => {
+  const closed = vi.fn()
+  const { rerender } = render(<Dialog key="a" open onClose={closed} title="Loading" />)
+  const close = HTMLDialogElement.prototype.close
+  const early = vi.spyOn(HTMLDialogElement.prototype, 'close').mockImplementation(function (this: HTMLDialogElement) {
+    close.call(this)
+    this.dispatchEvent(new Event('close'))
+  })
+  rerender(<Dialog key="b" open onClose={closed} title="Ready" />)
+  screen.getByRole('dialog', { name: 'Ready' })
+  expect(early).toHaveBeenCalledTimes(1)
+  expect(closed).not.toHaveBeenCalled()
+  early.mockRestore()
+})

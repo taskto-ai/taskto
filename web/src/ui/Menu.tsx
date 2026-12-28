@@ -47,9 +47,10 @@ export interface MenuProps {
   children: ReactNode
   align?: 'start' | 'end'
   onOpen?: () => void
+  reopen?: number
 }
 
-export function Menu({ children, align = 'end', onOpen }: MenuProps) {
+export function Menu({ children, align = 'end', onOpen, reopen = 0 }: MenuProps) {
   const [open, setOpen] = useState(false)
   const [start, setStart] = useState<'first' | 'last'>('first')
   const button = useRef<HTMLButtonElement>(null)
@@ -63,6 +64,9 @@ export function Menu({ children, align = 'end', onOpen }: MenuProps) {
     setOpen(true)
     opened.current?.()
   }, [])
+  useEffect(() => {
+    if (reopen > 0) openMenu('first')
+  }, [reopen, openMenu])
   const closeMenu = useCallback((refocus: boolean) => {
     setOpen(false)
     if (refocus) button.current?.focus()
@@ -223,10 +227,13 @@ export function MenuList({
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(follow)
     }
+    const grown = new MutationObserver(later)
+    grown.observe(el, { childList: true, subtree: true })
     window.addEventListener('resize', later)
     window.addEventListener('scroll', scrolled, true)
     return () => {
       cancelAnimationFrame(frame)
+      grown.disconnect()
       window.removeEventListener('resize', later)
       window.removeEventListener('scroll', scrolled, true)
       el.hidePopover()

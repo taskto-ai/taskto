@@ -533,6 +533,13 @@ in the app, in This computer under **Pair with a code**. In the taskto window, *
 
 An account with no password can't pair, so the page says that and asks for none.
 
+### From a chat
+
+**Connect this computer** is also in the account menu of a new chat and in the model menu of a conversation. When the
+computer is accepted the menu comes back with its coding agents, and one that isn't signed in is signed in from there
+([paired-computers.md](paired-computers.md#choosing-a-computers-agent-in-a-chat)). This is the person's own login doing
+the chat's work; [Your own agents](#your-own-agents) is the other direction, their agents reading taskto.
+
 ### Whose code it is
 
 A hostile page could offer a code of someone else's account on the right server, and the computer would then serve

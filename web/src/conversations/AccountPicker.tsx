@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import {
   api,
   CLI_ACCOUNTS,
@@ -9,16 +9,20 @@ import {
   cliOfProvider,
   errorText,
   type ModelRef,
+  type NodeList,
   type SharedCliAccounts,
   ws,
 } from '../api'
+import { useComputers } from '../browser/computers'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { windowLabel } from '../settings/CliAccountsTab'
+import { inDesktopApp } from '../settings/desktopApp'
 import { Details } from '../ui/Details'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Meter } from '../ui/Meter'
+import { useComputerChoice } from './ComputerChoices'
 import type { ModelProvider } from './ModelPicker'
 
 export function usePersonalAccounts(workspace: number, enabled: boolean) {
@@ -98,7 +102,6 @@ function Choices({
   selected?: string
   onPick: (a: CliAccount) => void
 }) {
-  const t = useT()
   useEffect(() => {
     const refresh = () => {
       if (!document.hidden) reload()
@@ -114,13 +117,16 @@ function Choices({
     <MenuItem key={a.selection} checked={selected === a.selection} onSelect={() => onPick(a)}>
       <span className="ui-chat-model-item">
         {cliAccountTitle(a)}
-        {!a.limits.length && <span className="ui-chat-model-meta">{t('settings.cliAccounts.limits.none')}</span>}
-        {a.limits.map((l) => (
-          <WindowReport key={l.window} window={l} fallback={a.limits_at} />
-        ))}
+        <Limits account={a} />
       </span>
     </MenuItem>
   ))
+}
+
+function Limits({ account: a }: { account: CliAccount }) {
+  const t = useT()
+  if (!a.limits.length) return <span className="ui-chat-model-meta">{t('settings.cliAccounts.limits.none')}</span>
+  return a.limits.map((l) => <WindowReport key={l.window} window={l} fallback={a.limits_at} />)
 }
 
 type PickerProps = {
@@ -130,26 +136,27 @@ type PickerProps = {
   disabled?: boolean
   continuation?: boolean
   onChange: (m: ModelRef) => void
+  computers?: { items: ReactNode; reopen: number; title: string | null }
 }
-export function AccountPicker({ accounts, reload, current, disabled, continuation, onChange }: PickerProps) {
+export function AccountPicker({ accounts, reload, current, disabled, continuation, onChange, computers }: PickerProps) {
   const t = useT()
   const selected = accounts.find((a) => a.selection === current?.account)
   const last = accounts.find((a) => a.selection === current?.last_account)
   const choices = continuation
     ? accounts.filter((a) => a.selection !== (current?.last_account ?? current?.account))
     : accounts
-  if (!choices.length && (continuation || !current?.account)) return null
+  if (!choices.length && !computers?.items && (continuation || !current?.account)) return null
   const label = t('conversations.account.label')
   const automatic = t('conversations.account.auto')
   const shown = selected
     ? cliAccountTitle(selected)
     : current?.account
-      ? t('conversations.account.unavailable')
+      ? (computers?.title ?? t('conversations.account.unavailable'))
       : last
         ? t('conversations.account.last', { name: cliAccountTitle(last) })
         : automatic
   return (
-    <Menu align="start" onOpen={reload}>
+    <Menu align="start" onOpen={reload} reopen={computers?.reopen}>
       <MenuButton className="ui-chat-toolbar-chip" label={label} disabled={disabled}>
         {continuation ? t('conversations.account.continue') : shown}
       </MenuButton>
@@ -174,6 +181,7 @@ export function AccountPicker({ accounts, reload, current, disabled, continuatio
             })
           }
         />
+        {computers?.items}
       </MenuList>
     </Menu>
   )
@@ -194,14 +202,44 @@ export function FirstAccount({
 }) {
   const allowed = usePersonalAccounts(workspace, true)
   const list = useLoad(() => (allowed ? api<CliAccounts>(CLI_ACCOUNTS) : Promise.resolve(null)), [workspace, allowed])
+  const paired = useComputers()
+  const inApp = inDesktopApp()
+  const nodes = useLoad(
+    () => (paired && !inApp ? api<NodeList>('/api/me/nodes') : Promise.resolve(null)),
+    [paired, inApp],
+  )
+  const [title, setTitle] = useState<string | null>(null)
+  const all = list.data?.accounts ?? []
+  const computers = useComputerChoice({
+    workspace,
+    enabled: inApp || (allowed && (nodes.data?.nodes.length ?? 0) > 0),
+    current,
+    onPick: (model, name) => {
+      setTitle(name)
+      list.reload()
+      onChange(model)
+    },
+    detail: (selection) => {
+      const account = all.find((a) => a.selection === selection)
+      return account && <Limits account={account} />
+    },
+  })
+  const usable = allowed && !list.error ? availableAccounts(list.data, providers) : []
   return (
-    <AccountPicker
-      accounts={allowed && !list.error ? availableAccounts(list.data, providers) : []}
-      current={current}
-      reload={list.reload}
-      onChange={onChange}
-      disabled={disabled}
-    />
+    <>
+      <AccountPicker
+        accounts={computers.on ? usable.filter((a) => !a.node_id) : usable}
+        current={current}
+        reload={list.reload}
+        onChange={(m) => {
+          setTitle(null)
+          onChange(m)
+        }}
+        disabled={disabled}
+        computers={{ items: computers.items, reopen: computers.reopen, title }}
+      />
+      {computers.dialog}
+    </>
   )
 }
 

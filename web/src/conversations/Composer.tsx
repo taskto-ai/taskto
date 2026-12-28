@@ -436,6 +436,7 @@ export function Composer({
     }
   }
   const submit = (e: FormEvent) => {
+    if (e.target !== e.currentTarget) return
     e.preventDefault()
     send(running && !noting ? 'steer' : undefined)
   }

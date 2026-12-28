@@ -231,7 +231,7 @@ export function FirstMessage({
         </Notice>
       )}
       <DefaultNotes workspace={workspace} notes={retry ? notesOf(started.data) : notes} />
-      {setupHint && !needsModel && providers.data && (
+      {setupHint && !needsModel && !picked?.account && providers.data && (
         <AgentSetupHint workspace={workspace} providers={providers.data} />
       )}
       {needsModel && (
@@ -336,6 +336,7 @@ export function FirstMessage({
             current={needsModel.chosen}
             claim={claim}
             disabled={false}
+            ownLogins
             onOpen={providers.reload}
           />
         )}

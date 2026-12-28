@@ -1,0 +1,71 @@
+{
+  "conversations": {
+    "computers": {
+      "menu": "Your computers",
+      "here": "This computer: {name}",
+      "reading": "Looking at your computers…",
+      "readFailed": "Couldn’t read your computers. Close this menu and open it again.",
+      "connect": "Connect this computer",
+      "connectHelp": "Use your own Claude Code, Codex or Grok Build account here.",
+      "connectMore": "If it isn’t one of the computers above.",
+      "restricted": "Restricted: agents ask before they act",
+      "blocked": {
+        "off": "Coding agents on computers are turned off on this server.",
+        "workspace_off": "This workspace doesn’t allow computers. An admin can change that.",
+        "shared_only": "This workspace uses its shared accounts only. An admin can change that.",
+        "policy": "This workspace’s agent policy doesn’t allow coding agents."
+      },
+      "agent": {
+        "connected": "Signed in",
+        "reconnect": "Signed out: sign in again",
+        "signed_in": "Signed in on the computer",
+        "signed_out": "Not signed in: sign in",
+        "not_installed": "Not installed",
+        "not_allowed": "Not allowed by this workspace’s agent policy",
+        "no_room": "You have the most accounts allowed. Disconnect one in Settings → Coding agents.",
+        "unknown": "Couldn’t read whether it is signed in"
+      },
+      "state": {
+        "waiting": "Waiting for you to accept it",
+        "not_here": "Not used in this workspace",
+        "offline": "Offline",
+        "paused": "Paused",
+        "unsafe": "Refuses new work",
+        "unanswered": "Not answering"
+      },
+      "stateHelp": {
+        "waiting": "Check it and accept it",
+        "not_here": "Choose where it is used",
+        "offline": "See how to bring it back",
+        "paused": "See how to resume it",
+        "unsafe": "See what it waits for",
+        "unanswered": "Check again"
+      },
+      "step": {
+        "waiting": "{name} waits for you",
+        "not_here": "{name} isn’t used here",
+        "offline": "{name} is offline",
+        "paused": "{name} is paused",
+        "unsafe": "{name} refuses new work",
+        "unanswered": "{name} doesn’t answer"
+      },
+      "help": {
+        "offline": "Turn it on and open the taskto.ai app on it. It connects by itself, and you can choose its coding agents then.",
+        "offlineHere": "This computer’s connection isn’t running. Open This computer in the taskto.ai app: it shows why and how to start it.",
+        "paused": "A pause starts and ends only at the computer. Open This computer in the taskto.ai app on it and press Resume, or run {command} there.",
+        "unsafe": "Its account can act as an administrator without a password, or that couldn’t be checked. Only you can accept that, at the computer: open This computer in the taskto.ai app on it, which lists what waits for you, or run {command} there.",
+        "unanswered": "It is connected but didn’t answer in time. It may be busy or waking up."
+      },
+      "installTitle": "{cli} isn’t installed on {name}",
+      "installHelp": "Install {cli} on {name} for the same user account that runs taskto.ai there, as {cli}’s own guide says. Then check again.",
+      "checkAgain": "Check again",
+      "still": "Nothing has changed yet.",
+      "settings": "Open Settings → Your computers",
+      "signInTitle": "{cli} on {name}",
+      "checking": "Checking the sign-in on {name}…",
+      "signInHelp": "Sign in with your own account. The sign-in is kept on {name}: taskto.ai’s server never receives your password or its credentials.",
+      "signIn": "Sign in to {cli}",
+      "loading": "Loading…"
+    }
+  }
+}

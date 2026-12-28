@@ -207,6 +207,7 @@ func Roots() []Root {
 		root[conversations.NoteReply]("NoteReply"),
 		root[cliaccounts.SwitchingState]("SwitchingState"),
 		root[cliaccounts.Account]("CLIAccount"),
+		root[cliaccounts.ComputerAgents]("ComputerAgents"),
 		root[cliaccounts.TerminalList]("TerminalList"),
 		root[localterm.List]("LocalTerminalList"),
 		root[localterm.Folder]("LocalTerminalFolder"),

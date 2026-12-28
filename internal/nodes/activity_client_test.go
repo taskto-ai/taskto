@@ -155,3 +155,26 @@ func TestAnotherPersonNeverSeesWhatMyComputerRuns(t *testing.T) {
 		t.Errorf("a computer that serves no workspace: %d %s", w.Code, w.Body)
 	}
 }
+
+func TestWhatHoldsAComputersWorkIsToldApartFromSilence(t *testing.T) {
+	c := newWatchedComputer(t)
+	holding := func(wantPaused, wantRefuses, wantErr bool) {
+		t.Helper()
+		paused, refuses, err := c.s.Holding(t.Context(), 1, c.node)
+		if paused != wantPaused || refuses != wantRefuses || (err != nil) != wantErr {
+			t.Fatalf("holding = %v, %v, %v", paused, refuses, err)
+		}
+	}
+	holding(false, false, true)
+	c.replies(http.StatusOK, `{"paused":true,"running":[],"app":true,"version":"1.2.3"}`)
+	holding(true, false, false)
+	c.replies(http.StatusOK, `{"paused":false,"refuses":true,"running":[],"app":true,"version":"1.2.3"}`)
+	holding(false, true, false)
+	c.replies(http.StatusNotFound, `{}`)
+	holding(false, false, false)
+	c.replies(http.StatusOK, `{"paused":"yes"}`)
+	holding(false, false, true)
+	if _, _, err := c.s.Holding(t.Context(), 2, c.node); err == nil {
+		t.Fatal("another person was told what holds my computer")
+	}
+}
