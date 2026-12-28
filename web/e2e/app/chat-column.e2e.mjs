@@ -25,7 +25,8 @@ const entry = (id, role, text) => ({
 
 const PROSE = 'A long line of words that goes on and on without any break. '.repeat(40)
 const CODE = `\`\`\`\n${'const longLine = "a line of code that is wider than the reading measure of the prose" + more\n'.repeat(3)}\`\`\``
-const TABLE = '| one | two | three |\n| --- | --- | --- |\n| a | b | c |'
+const WIDE = Array.from({ length: 12 }, (_, i) => `a_long_column_name_${i}`)
+const TABLE = [WIDE, WIDE.map(() => '---'), WIDE].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
 async function mockConversation(page, { title = 'Plans', role = 'owner', gone = false, stream = true } = {}) {
   let metaReads = 0
@@ -71,7 +72,7 @@ const widths = (page) =>
     const transcript = document.querySelector('.ui-chat-transcript')
     const style = getComputedStyle(transcript)
     const inner = transcript.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
-    const cell = document.querySelector('.ui-chat-markdown .tt-markdown')
+    const cell = document.querySelector('.ui-chat-markdown .ui-prose')
     const widest = (selector) =>
       Math.max(...[...cell.querySelectorAll(selector)].map((el) => el.getBoundingClientRect().width))
     return {
@@ -81,11 +82,13 @@ const widths = (page) =>
       columnStart: document.querySelector('.ui-chat-column').getBoundingClientRect().left,
       composerStart: document.querySelector('.ui-chat-composer-column').getBoundingClientRect().left,
       proseStart: cell.querySelector('p').getBoundingClientRect().left,
+      codeStart: cell.querySelector('.ui-code').getBoundingClientRect().left,
+      tableStart: cell.querySelector('.ui-prose-table').getBoundingClientRect().left,
       composerEnd: document.querySelector('.ui-chat-composer-column')?.getBoundingClientRect().right,
       questionEnd: document.querySelector('.ui-chat-msg[data-role="user"]')?.getBoundingClientRect().right,
       prose: widest(':scope > p'),
-      pre: widest(':scope > pre'),
-      table: widest(':scope > .tt-md-table'),
+      pre: widest(':scope > .ui-code'),
+      table: widest(':scope > .ui-prose-table'),
     }
   })
 
@@ -107,7 +110,8 @@ for (const width of [1500, 1920, 3440]) {
       )
       if (width === 1920) assert.ok(m.column > 1000, `column ${m.column}px at ${width}px`)
       assert.ok(m.prose <= 760.5, `prose ${m.prose}px is wider than the reading measure`)
-      assert.ok(m.pre > 760.5, `code ${m.pre}px does not use the column`)
+      assert.ok(Math.abs(m.codeStart - m.proseStart) < 1.5 && Math.abs(m.tableStart - m.proseStart) < 1.5)
+      assert.ok(Math.abs(m.pre - m.composer) < 1.5, `code ${m.pre}px is not as wide as the chat box`)
       assert.ok(m.table > 760.5, `table ${m.table}px does not use the column`)
     },
   )

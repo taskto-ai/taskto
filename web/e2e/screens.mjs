@@ -344,6 +344,13 @@ async function showComputers(s, paired = false) {
   await s.go(s.path('settings', 'computers'))
 }
 
+const SAMPLE_REPLY = [
+  'The launch plan is ready for review.',
+  '| Step | Owner | Days |\n| --- | --- | --- |\n| Write the page | Ana | 3 |\n| Check the links | Bo | 1 |',
+  '```ts\n// Days left before the launch\nconst daysLeft = (due: Date) => Math.ceil((+due - Date.now()) / 86_400_000)\n```',
+  '> [!NOTE]\n> The page goes live at 09:00.',
+].join('\n\n')
+
 export const SCREENS = [
   ...['hosted', 'local', 'preset'].map((kind) => ({
     name: `provider-form-${kind}`,
@@ -2612,7 +2619,7 @@ async function main() {
           {
             id: 4,
             kind: 'pi.assistant',
-            model: [{ role: 'assistant', content: [{ type: 'text', text: 'The launch plan is ready for review.' }] }],
+            model: [{ role: 'assistant', content: [{ type: 'text', text: SAMPLE_REPLY }] }],
           },
         ]
         const entries =

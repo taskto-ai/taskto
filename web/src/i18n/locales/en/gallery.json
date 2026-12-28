@@ -248,7 +248,10 @@
       "focusIt": "Send the keyboard to the title",
       "openPage": "Open a page (a link)",
       "menuChoices": "One choice of several, in a named group",
-      "switchBoard": "Switch board"
+      "switchBoard": "Switch board",
+      "codeBlocks": "Code with its language, a copy button and highlighting; an unknown language stays plain",
+      "scrollRegions": "What is wider than its place scrolls, with the keyboard too",
+      "scrollLabel": "A wide line"
     },
     "detailsCaption": "Details: facts set apart by spacing, wrapping between them",
     "fileDrop": {

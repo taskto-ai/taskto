@@ -25,6 +25,14 @@
     mask-image: linear-gradient(to right, var(--color-text) calc(100% - var(--space-8)), transparent);
   }
 
+  .ui-scroll-cue[dir="ltr"][data-more="end"] {
+    mask-image: linear-gradient(to right, var(--color-text) calc(100% - var(--space-8)), transparent);
+  }
+
+  .ui-scroll-cue[dir="ltr"][data-more="start"] {
+    mask-image: linear-gradient(to left, var(--color-text) calc(100% - var(--space-8)), transparent);
+  }
+
   .ui-scroll-cue[data-more]:focus-visible {
     mask-image: none;
   }

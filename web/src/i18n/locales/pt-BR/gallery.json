@@ -248,7 +248,10 @@
       "focusIt": "Levar o teclado ao título",
       "openPage": "Abrir uma página (um link)",
       "menuChoices": "Uma escolha entre várias, num grupo com nome",
-      "switchBoard": "Trocar de quadro"
+      "switchBoard": "Trocar de quadro",
+      "codeBlocks": "Código com a linguagem, um botão de copiar e cores; uma linguagem desconhecida fica sem cores",
+      "scrollRegions": "O que é mais largo que o espaço rola, também pelo teclado",
+      "scrollLabel": "Uma linha larga"
     },
     "detailsCaption": "Detalhes: fatos separados por espaço, quebrando entre eles",
     "fileDrop": {

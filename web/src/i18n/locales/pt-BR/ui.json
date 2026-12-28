@@ -13,6 +13,12 @@
       "drop": "ou solte-o aqui",
       "dropMany": "ou solte-os aqui",
       "chosen": "Arquivos escolhidos"
+    },
+    "codeBlock": {
+      "plain": "Código",
+      "named": "Código {language}",
+      "copy": "Copiar código",
+      "copyFailed": "Não foi possível copiar o código. Selecione e copie manualmente."
     }
   }
 }

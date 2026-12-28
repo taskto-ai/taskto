@@ -15,6 +15,7 @@ import { CHIP_ICONS } from './ChipMirror'
 import type { Changed } from './changes'
 import { type Chip, chipView, sentChipPath } from './chips'
 import type { TurnFiles } from './cliFiles'
+import { ReplyMarkdown } from './ReplyMarkdown'
 import { shownTools, ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
 import { TurnFilesLine } from './TurnFiles'
@@ -178,11 +179,7 @@ export function Message({
     <article className="ui-chat-msg" data-role="assistant" aria-busy={message.pending || undefined}>
       <div className="ui-chat-msg-body">
         {byline ?? <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>}
-        {message.text && (
-          <div className="ui-chat-markdown">
-            <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
-          </div>
-        )}
+        {message.text && <ReplyMarkdown text={message.text} streaming={message.pending} onLink={onLink} />}
         <ToolRuns
           tools={message.tools}
           workspace={workspace}
