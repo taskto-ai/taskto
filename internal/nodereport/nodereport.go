@@ -182,7 +182,7 @@ func (r SudoRules) valid() bool {
 	case SudoRefused, SudoUnchecked:
 		return bare && some(r.Reasons)
 	case SudoNew, SudoAccepted:
-		return markShape.MatchString(r.List) && some(r.Rules) && len(r.Reasons) == 0
+		return markShape.MatchString(r.List) && (r.Docker || some(r.Rules)) && len(r.Reasons) == 0
 	case SudoChanged:
 		return markShape.MatchString(r.List) && len(r.Reasons) == 0
 	}

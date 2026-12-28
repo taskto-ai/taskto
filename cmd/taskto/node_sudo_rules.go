@@ -19,14 +19,15 @@ const (
 
 	sudoRulesIntro = `This account can run the commands below as root without a password.
 An agent that works on this computer runs as this account, so it can run them too.
-If you accept them, taskto works here in a restricted mode: agents ask you before they run a command
+`
+	sudoRulesChoice = `If you accept this, taskto works here in a restricted mode: agents ask you before they run a command
 or change anything, except for reading files and simple read-only commands, and no conversation can allow everything. If the list changes in any way, work stops until you accept it again.
 `
 	sudoRulesDocker = `
-This account is also in the docker group. That is root in effect: whoever can use Docker can read and
-change every file of this computer.
+This account is in the docker group. That is root in effect: whoever can use Docker can read and
+change every file of this computer. An agent that works here can use Docker too.
 `
-	sudoRulesGone     = "This account no longer has a command it can run as root without a password.\nAccept that, and this computer leaves the restricted mode.\n"
+	sudoRulesGone     = "This account no longer has a command it can run as root without a password, and isn't in the docker group.\nAccept that, and this computer leaves the restricted mode.\n"
 	sudoRulesAccepted = "Accepted. Start the node again if you stopped it: taskto node serve, the taskto app or its service.\n"
 	sudoRulesAsk      = "\nTo accept exactly this list, type accept: "
 )
@@ -113,7 +114,7 @@ func describeSudoRules(report nodereport.SudoRules) string {
 	var text strings.Builder
 	switch report.State {
 	case nodereport.SudoNone:
-		return "This account has no command it can run as root without a password. Nothing to accept.\n"
+		return "This account has no command it can run as root without a password, and isn't in the docker group. Nothing to accept.\n"
 	case nodereport.SudoRefused, nodereport.SudoUnchecked:
 		text.WriteString("taskto does not run here, and this can't be accepted:\n")
 		for _, reason := range report.Reasons {
@@ -121,10 +122,12 @@ func describeSudoRules(report nodereport.SudoRules) string {
 		}
 		return text.String()
 	}
-	if len(report.Rules) == 0 {
+	if len(report.Rules) == 0 && !report.Docker {
 		return sudoRulesGone
 	}
-	text.WriteString(sudoRulesIntro + "\n")
+	if len(report.Rules) > 0 {
+		text.WriteString(sudoRulesIntro + "\n")
+	}
 	for _, rule := range report.Rules {
 		_, _ = fmt.Fprintf(&text, "  %s\n", rule)
 	}
@@ -137,6 +140,7 @@ func describeSudoRules(report nodereport.SudoRules) string {
 	if report.Docker {
 		text.WriteString(sudoRulesDocker)
 	}
+	text.WriteString("\n" + sudoRulesChoice)
 	switch report.State {
 	case nodereport.SudoAccepted:
 		text.WriteString("\nYou accepted this list on this computer.\n")

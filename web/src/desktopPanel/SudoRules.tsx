@@ -60,13 +60,18 @@ function Question({
     await act.run(() => bridge.acceptSudoRules(rules.list, ends))
     await onAnswered()
   }
-  const gone = rules.rules.length === 0
+  const onlyDocker = rules.docker && rules.rules.length === 0
+  const gone = !rules.docker && rules.rules.length === 0
   return (
     <>
       {dialog}
       <Notice tone="warning" title={t(rules.state === 'changed' ? 'panel.sudo.changedTitle' : 'panel.sudo.newTitle')}>
-        <p className="desktop-panel-text">{t(gone ? 'panel.sudo.gone' : 'panel.sudo.why')}</p>
-        {!gone && <p className="desktop-panel-text">{t('panel.sudo.choice')}</p>}
+        <p className="desktop-panel-text">
+          {t(gone ? 'panel.sudo.gone' : onlyDocker ? 'panel.sudo.whyDocker' : 'panel.sudo.why')}
+        </p>
+        {!gone && (
+          <p className="desktop-panel-text">{t(onlyDocker ? 'panel.sudo.choiceDocker' : 'panel.sudo.choice')}</p>
+        )}
       </Notice>
       <List rules={rules} />
       {!gone && <p className="desktop-panel-text">{t('panel.sudo.limits')}</p>}
@@ -74,7 +79,7 @@ function Question({
       <ActionError error={act.error} />
       <span className="desktop-panel-actions">
         <Button loading={act.busy} onClick={accept}>
-          {t(gone ? 'panel.sudo.acceptGone' : 'panel.sudo.accept')}
+          {t(gone ? 'panel.sudo.acceptGone' : onlyDocker ? 'panel.sudo.acceptDocker' : 'panel.sudo.accept')}
         </Button>
       </span>
     </>

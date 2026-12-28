@@ -35,7 +35,7 @@ var (
 	errSudoRulesMoved    = errors.New("the list changed while you read it: read it again")
 	errSudoRulesRunning  = errors.New("the node is running: stop it first, so nothing an agent started can answer for you, then accept the list and start it again")
 	errSudoRulesByAgent  = errors.New("this program was started by something that may not gain privileges, such as an agent's command or a terminal opened from taskto: accept the list in the taskto app or in a terminal of this computer")
-	errNoSudoRules       = errors.New("this account has no command it may run as root without a password, so there is nothing to accept")
+	errNoSudoRules       = errors.New("this account has no command it may run as root without a password and isn't in the docker group, so there is nothing to accept")
 	errSudoRulesTerminal = errors.New("accept the list in a terminal of this computer, or in the taskto app")
 
 	sudoMarkShape = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -155,10 +155,10 @@ func (r *accountRules) judge(seen privcheck.Inspection) error {
 }
 
 func (r *accountRules) compare(rules privcheck.SudoRules) error {
-	switch narrow := len(rules.Passwordless()) > 0; {
+	switch {
 	case r.err != nil:
 		return fmt.Errorf("%w: %w", errSudoRulesNew, r.err)
-	case narrow && !r.found:
+	case rules.NeedAccepting() && !r.found:
 		return errSudoRulesNew
 	case r.found && rules.Mark() != r.mark:
 		return errSudoRulesChanged
@@ -226,7 +226,7 @@ func sudoRulesReport(r *accountRules) (nodereport.SudoRules, error) {
 		report.State = nodereport.SudoNone
 		return report, nil
 	}
-	if len(seen.Rules.Passwordless()) == 0 {
+	if !seen.Rules.NeedAccepting() {
 		report.State = nodereport.SudoChanged
 	}
 	report.List, report.Docker = seen.Rules.Mark(), seen.Rules.Docker
@@ -270,7 +270,7 @@ func acceptSudoRules(state *NodeState, list string, host sudoAcceptHost) error {
 	if seen.Rules.Mark() != list {
 		return errSudoRulesMoved
 	}
-	if len(seen.Rules.Passwordless()) == 0 {
+	if !seen.Rules.NeedAccepting() {
 		host.rules.load()
 		if !host.rules.found {
 			return errNoSudoRules

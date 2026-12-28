@@ -68,7 +68,7 @@ A node can run with no root, as the person's own account. What is built of it:
   an in-process pipe. It holds `<state>/serve.lock` for its whole life, before it sweeps leftovers or
   dials, so a second `serve` exits and leaves the first one's turns alone. It never runs as root or
   with passwordless `sudo`/`doas` (the agent safety rule): on a machine that has it, remove it first, or, for
-  exact `sudo` rules only, accept the list there with `taskto node sudo-rules`, which puts the computer in
+  exact `sudo` rules or membership of the `docker` group only, accept it there with `taskto node sudo-rules`, which puts the computer in
   [restricted mode](desktop-app.md#restricted-mode).
   It refuses to start where the protected install's marker is present, so one computer is one kind.
 - The credential reader of this mode checks the owner and the modes only (no group), so an account

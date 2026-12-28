@@ -366,6 +366,37 @@ func TestTheStrictCheckKeepsRefusingNarrowRules(t *testing.T) {
 	}
 }
 
+func TestTheDockerGroupAloneNeedsAccepting(t *testing.T) {
+	privcheck.SetStandardDirsForTest(t, nil)
+	for name, path := range map[string]string{
+		"no sudo at all":       t.TempDir(),
+		"rules that ask":       sudoThatLists(t, listed(""), "1"),
+		"sudo with no listing": fakeSudo(t, "#!/bin/sh\nexit 1\n", 0o755),
+	} {
+		account := inspecting(path)
+		outside, problems, err := seen(t, account)
+		if len(problems) != 0 || err != nil || outside.NeedAccepting() {
+			t.Fatalf("%s, outside the group: %q %v %+v", name, problems, err, outside)
+		}
+		account.Docker = func() (bool, error) { return true, nil }
+		inside, problems, err := seen(t, account)
+		if len(problems) != 0 || err != nil || !inside.NeedAccepting() || inside.Mark() == outside.Mark() {
+			t.Fatalf("%s, in the group: %q %v %+v", name, problems, err, inside)
+		}
+		account.Docker = func() (bool, error) { return false, errors.New("no groups") }
+		if _, _, err := seen(t, account); err == nil {
+			t.Fatalf("%s: groups that can't be read passed", name)
+		}
+	}
+	cached := inspecting(sudoThatLists(t, listed(""), "0"))
+	cached.Docker = func() (bool, error) { return true, nil }
+	dir, _ := sudoThatAnswers(t, sudoAnswers{now: "exit 0", withoutCache: "exit 1", listing: listed("")})
+	cached.Path = dir
+	if found := cached.Inspect(t.Context()); found.BehindCache == nil || !found.BehindCache.Docker {
+		t.Fatalf("behind a cached password: %+v", found)
+	}
+}
+
 func TestTheDockerGroupIsPartOfTheList(t *testing.T) {
 	privcheck.SetStandardDirsForTest(t, nil)
 	account := inspecting(sudoThatLists(t, listed(narrowRule), "1"))

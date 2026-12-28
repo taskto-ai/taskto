@@ -355,6 +355,12 @@ its order with its run-as user, tags, command and arguments, negations and rules
 included, and whether the account is in the `docker` group. Any difference is a changed list, also when rules
 went away.
 
+**The `docker` group alone** is accepted the same way. Whoever can use Docker is root in effect, so an account in the
+group with no passwordless rule isn't refused, but it is shown in this step and nothing pairs or runs until the
+person accepts it. The computer then works in restricted mode too. This holds for a computer that was paired before
+the check existed: it takes no new work until its person accepts. Groups that can't be read count as a check that
+didn't finish. Rootless Docker and Podman need no such group and aren't looked for.
+
 **How it is accepted.** The panel shows the rules, the defaults and the docker group, and **Accept this
 list**; in a terminal it is `taskto node sudo-rules accept`, which shows the same and asks for the word
 `accept`. Both name the list that was shown, and the node inspects the account again and refuses if it isn't that
@@ -400,8 +406,7 @@ is a safeguard of an intact node and no wall ([what is weaker](paired-computers-
 - An edit inside a file of `/etc/sudoers.d` changes no time the 30-second look sees, so it can take the
   30-minute probe. With `listpw=always` in the sudoers file, `sudo -n -l` asks for a password and shows no rule, which
   reads as an account without any; it was so before restricted mode.
-- Membership of the `docker` group alone, with no passwordless rule, is neither refused nor shown. It is root in
-  effect all the same.
+- Only the `docker` group is looked for. Other groups that amount to root, such as `lxd`, `incus` or `disk`, are not.
 
 ### Checks before work
 

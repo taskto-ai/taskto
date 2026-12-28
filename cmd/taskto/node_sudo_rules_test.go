@@ -15,6 +15,7 @@ import (
 func TestAPersonReadsTheWholeListBeforeTheyAcceptIt(t *testing.T) {
 	mark := strings.Repeat("0a", 32)
 	unaccepted := nodereport.SudoRules{State: nodereport.SudoNew, List: mark, Rules: []string{"(root) NOPASSWD: /usr/bin/set-dns Google", "(root) NOPASSWD: /usr/bin/set-theme"}, Defaults: []string{"secure_path=/usr/bin"}, Docker: true, Reasons: []string{}}
+	docker := nodereport.SudoRules{State: nodereport.SudoNew, List: mark, Rules: []string{}, Defaults: []string{}, Docker: true, Reasons: []string{}}
 	refused := nodereport.SudoRules{State: nodereport.SudoRefused, Rules: []string{}, Defaults: []string{}, Reasons: []string{"NOPASSWD: ALL"}}
 	for name, tc := range map[string]struct {
 		report   nodereport.SudoRules
@@ -25,6 +26,7 @@ func TestAPersonReadsTheWholeListBeforeTheyAcceptIt(t *testing.T) {
 		fails    bool
 	}{
 		"yes":                      {report: unaccepted, args: "accept", answer: "accept\n", accepted: mark},
+		"the docker group alone":   {report: docker, args: "accept", answer: "accept\n", accepted: mark},
 		"another word":             {report: unaccepted, args: "accept", answer: "yes\n", fails: true},
 		"no answer":                {report: unaccepted, args: "accept", fails: true},
 		"half an answer":           {report: unaccepted, args: "accept", answer: "accept", fails: true},
@@ -59,6 +61,12 @@ func TestAPersonReadsTheWholeListBeforeTheyAcceptIt(t *testing.T) {
 			}
 			if strings.Contains(out.String(), "docker group") != tc.report.Docker {
 				t.Errorf("the docker group: %s", out.String())
+			}
+			if tc.report.List != "" && !strings.Contains(out.String(), "restricted mode") {
+				t.Errorf("what accepting does was not said: %s", out.String())
+			}
+			if strings.Contains(out.String(), "commands below") != (len(tc.report.Rules) > 0) {
+				t.Errorf("the commands: %s", out.String())
 			}
 		})
 	}

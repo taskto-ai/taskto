@@ -94,7 +94,9 @@ test('a paused computer says so, says the pause is changed only at the computer,
 test('a computer that refuses new work says so, and is not shown as paused', async () => {
   show(() => ({ body: reported({ refuses: true }) }))
   await screen.findByText('Refuses new work')
-  expect(screen.getByText(/can act as an administrator, that couldn’t be checked, or a list of commands/)).toBeTruthy()
+  expect(
+    screen.getByText(/can act as an administrator, that couldn’t be checked, or what it can do as root/),
+  ).toBeTruthy()
   expect(screen.queryByText('Paused')).toBeNull()
 })
 

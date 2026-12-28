@@ -5,6 +5,7 @@ package nodes
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -100,6 +101,40 @@ func TestAnAcceptedListIsAskedAgainWhenItChangesInAnyWay(t *testing.T) {
 		if err := account.accept(state, first.Rules.Mark()); !errors.Is(err, errSudoRulesMoved) {
 			t.Errorf("%s: the old list was accepted again: %v", name, err)
 		}
+	}
+}
+
+func TestTheDockerGroupAloneIsAcceptedBeforeAnythingRuns(t *testing.T) {
+	state, _ := newUserHome(t)
+	inGroup := privcheck.Inspection{Rules: privcheck.SudoRules{Docker: true}}
+	account := accountWith(inGroup)
+	if err := account.rules(state).check(); !errors.Is(err, errSudoRulesNew) || whyRefused(err) != nodeactivity.RefusesRules {
+		t.Fatalf("a group nobody accepted: %v", err)
+	}
+	report, err := sudoRulesReport(account.rules(state))
+	if err != nil || report.State != nodereport.SudoNew || !report.Docker || len(report.Rules) != 0 {
+		t.Fatalf("%+v %v", report, err)
+	}
+	if err := nodereport.Write(io.Discard, report); err != nil {
+		t.Fatalf("the report can't be told: %v", err)
+	}
+	if err := account.accept(state, report.List); err != nil {
+		t.Fatal(err)
+	}
+	accepted := account.rules(state)
+	if err := accepted.check(); err != nil || !accepted.restricted() {
+		t.Fatalf("the accepted group: %v, restricted %v", err, accepted.restricted())
+	}
+	if report, err := sudoRulesReport(account.rules(state)); err != nil || report.State != nodereport.SudoAccepted {
+		t.Fatalf("%+v %v", report, err)
+	}
+	account.set(privcheck.Inspection{Problems: []string{"sudo -k"}, BehindCache: &inGroup.Rules}, "")
+	if err := account.rules(state).check(); err == nil || listChanged(err) {
+		t.Fatalf("a cached password beside the accepted group: %v", err)
+	}
+	account.set(privcheck.Inspection{}, "")
+	if err := account.rules(state).check(); !errors.Is(err, errSudoRulesChanged) {
+		t.Fatalf("out of the group: %v", err)
 	}
 }
 

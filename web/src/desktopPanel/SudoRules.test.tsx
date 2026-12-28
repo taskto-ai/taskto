@@ -51,6 +51,20 @@ test.each([
   },
 )
 
+test.each([
+  ['en', 'Accept the docker group', /can use Docker too/],
+  ['pt-BR', 'Aceitar o grupo docker', /também pode usar o Docker/],
+])('in %s the docker group alone is shown and accepted, with no word of commands', async (user, accept, why) => {
+  await act(() => setPreferences({ user }))
+  const acceptSudoRules = vi.fn(async () => {})
+  show({ ...waiting, rules: [], defaults: [], docker: true }, unpaired, { acceptSudoRules })
+  const button = await screen.findByRole('button', { name: accept })
+  expect(screen.getByText(why)).toBeTruthy()
+  expect(screen.queryByText(/commands below|comandos abaixo|no longer|não tem mais/)).toBeNull()
+  fireEvent.click(button)
+  await waitFor(() => expect(acceptSudoRules).toHaveBeenCalledWith('mark-one', false))
+})
+
 test('accepting names the list on screen, and then the computer is shown as restricted', async () => {
   let found = waiting
   const acceptSudoRules = vi.fn(async () => {

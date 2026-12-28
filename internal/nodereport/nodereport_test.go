@@ -121,6 +121,8 @@ func TestAListOfSudoRulesIsWholeOrRefused(t *testing.T) {
 	none := []string{}
 	same(t, SudoRules{State: SudoNew, List: mark, Rules: []string{"(root) NOPASSWD: /usr/bin/x"}, Defaults: none, Docker: true, Reasons: none},
 		`{"state":"new","list":"`+mark+`","rules":["(root) NOPASSWD: /usr/bin/x"],"defaults":[],"docker":true,"reasons":[]}`)
+	same(t, SudoRules{State: SudoNew, List: mark, Rules: none, Defaults: none, Docker: true, Reasons: none},
+		`{"state":"new","list":"`+mark+`","rules":[],"defaults":[],"docker":true,"reasons":[]}`)
 	for name, reply := range map[string]SudoRules{
 		"new with no rules":       {State: SudoNew, List: mark, Rules: none, Defaults: none, Reasons: none},
 		"new with no mark":        {State: SudoNew, Rules: []string{"x"}, Defaults: none, Reasons: none},

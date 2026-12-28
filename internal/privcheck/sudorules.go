@@ -37,6 +37,8 @@ func (r SudoRules) Passwordless() []SudoRule {
 	return rules
 }
 
+func (r SudoRules) NeedAccepting() bool { return r.Docker || len(r.Passwordless()) > 0 }
+
 func (r SudoRules) Defaults() []string {
 	defaults := []string{}
 	for _, listing := range r.Listings {
@@ -112,7 +114,7 @@ func (p Process) Inspect(ctx context.Context) Inspection {
 		return ""
 	})
 	seen := Inspection{Problems: problems, Unfinished: unfinished, Wide: wide}
-	if wide || unfinished != nil || len(problems) == 0 && len(listings) == 0 {
+	if wide || unfinished != nil {
 		return seen
 	}
 	rules, err := p.listed(listings)
@@ -128,9 +130,6 @@ func (p Process) Inspect(ctx context.Context) Inspection {
 }
 
 func (p Process) listed(listings []SudoListing) (SudoRules, error) {
-	if len(listings) == 0 {
-		return SudoRules{}, nil
-	}
 	docker, err := p.dockerMember()
 	if err != nil {
 		return SudoRules{}, fmt.Errorf("the account's groups could not be read: %w", err)
