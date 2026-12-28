@@ -125,6 +125,10 @@ test.each([
   ['too many marks', '<b></b>'.repeat(PAGE_LIMITS.maxMarks / 2 + 1)],
   ['too many elements', `b${'<br>'.repeat(3000)}`],
   ['elements too deep', `${'<div>'.repeat(PAGE_LIMITS.maxDepth + 2)}b`],
+  [
+    'too many attributes on a mark',
+    `<p ${Array.from({ length: PAGE_LIMITS.maxAttributes + 1 }, (_, at) => `a${at}`).join(' ')}>b</p>`,
+  ],
   ['too much style', `<style>${' '.repeat(PAGE_LIMITS.maxCss + 1)}</style>b`],
   ['too many declarations', `<style>a{${'top:0;'.repeat(PAGE_LIMITS.maxCssItems + 1)}}</style>b`],
   ['frames', '<frameset><frame src="//a.example"></frameset>'],

@@ -760,8 +760,9 @@ The browser's parser can make thousands of elements of one tag: a formatting tag
 its paragraph ends is built again, attributes included, in each one after it. So before a page is parsed, one pass over
 its source (`growth.ts`) adds up, at every later tag and text, the length of the formatting tags still open. It reads
 tags as the browser does and counts too much rather than too little: an end tag closes only what is properly nested.
-Where the source could be read in two ways (tags inside a `<title>` in a drawing, for instance), every tag counts as
-open at every mark. Past 1,000,000 the code is shown.
+Where the source could be read in two ways (tags inside a `<title>` in a drawing or in a template, for instance), every
+tag counts as open at every mark. Past 1,000,000 the code is shown, and so it is when one element has more than 256
+attributes.
 
 Everything that costs time draws from one budget for the whole page (`budget.ts`): each element, shadow, gradient,
 effect, animated element, line with dashes, point of a cut shape and spanned cell, the widest table row times the rows,

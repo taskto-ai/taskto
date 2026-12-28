@@ -13,6 +13,7 @@ export const PAGE_LIMITS = {
   maxGrown: 1_000_000,
   maxMarks: 12_000,
   maxDepth: 64,
+  maxAttributes: 256,
   maxCss: 100_000,
   maxCssItems: 6000,
   maxPictures: 6,
@@ -212,6 +213,7 @@ function shapeOf(doc: Document, budget: Budget): Shape {
   const all = Array.from(doc.querySelectorAll('*'))
   for (const element of all) {
     budget.spend(COST.element)
+    if (element.attributes.length > PAGE_LIMITS.maxAttributes) throw new NoPage()
     withoutLongWords(element)
     const own = element.parentElement ? (depths.get(element.parentElement) ?? 0) + 1 : 1
     depths.set(element, own)

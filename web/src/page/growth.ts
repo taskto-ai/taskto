@@ -1,3 +1,4 @@
+const lowerCase = (name: string) => name.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
 const names = (text: string) => new Set(text.trim().split(/\s+/))
 const REBUILT = names('a b big code em font i nobr s small strike strong tt u')
 const BLOCKS = names(`address applet area article aside base basefont bgsound blockquote body button caption center
@@ -12,7 +13,7 @@ const RAW = new Map(
     new RegExp(`</${name}(?=[\\t\\n\\f\\r />])`, 'gi'),
   ]),
 )
-const MAY_NOT_BE_RAW = names('math select svg')
+const MAY_NOT_BE_RAW = names('math select svg template')
 const MOST_ENDED = 10
 const MOST_ALIKE = 3
 const REBUILT_AT_A_WRONG_END = 8
@@ -140,7 +141,7 @@ export function grownSize(source: string): number {
       continue
     }
     const nameEnd = endOf(NAME_END, source, start)
-    const name = source.slice(start, nameEnd).toLowerCase()
+    const name = lowerCase(source.slice(start, nameEnd))
     at = endOfTag(source, nameEnd)
     size += open.size
     if (isEnd) {

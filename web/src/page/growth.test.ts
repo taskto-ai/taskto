@@ -31,6 +31,7 @@ test.each([
   ['a quote in a name', `<i a"b>${OPEN}<i a"b>`],
   ['a quote in a value with no quotes', `<i a=b"c>${OPEN}<i a=b"c>`],
   ['a mark that opens nothing', `a < b <3 </>${OPEN}`],
+  ['an end whose letter only looks like one of ours', `<p><strike id="${LONG}"></stri\u212Ae>`],
   ['tags in capitals', `${OPEN.replace('<b', '<B')}<SPAN></SPAN>`],
 ])('a long tag still open after %s counts at least as often as it is rebuilt', (_, start) => {
   const real = copies(start + AFTER)
@@ -41,6 +42,7 @@ test.each([
 test.each([
   ['a drawing whose title holds tags', `<svg><title>${OPEN}</title></svg>`],
   ['a list of choices with a style that holds tags', `<select><style>${OPEN}</style></select>`],
+  ['a template with a text field that holds tags', `<template><col><textarea>${OPEN}</textarea></template>`],
   ['a script that holds a script', `<script><!--<script></script>${OPEN}--></script>`],
   ['raw marks in a drawing', '<svg><![CDATA[<b>]]></svg>'],
   ['frames', '<frameset></frameset>'],
