@@ -294,10 +294,13 @@ sequenceDiagram
   S->>S: Check the owner's access
   opt The policy asks for approval
     S-->>A: Not yet: question id
-    loop Until answered
-      A->>S: Answered?
+    par The sidecar waits
+      loop Until answered
+        A->>S: Answered?
+      end
+    and The owner answers
+      B->>S: Fetch questions, answer yes
     end
-    B->>S: Fetch questions, answer yes
     A->>S: The same tool call again
   end
   S-->>A: Result
@@ -610,9 +613,10 @@ sequenceDiagram
   home connection serve their own conversations. The server is the HTTP/2 client over that
   tunnel; a node is less trusted than the CLI worker and gets no secret and no other person's
   data ([paired-computers.md](paired-computers.md)).
-- **Terminal on a person's own computer** (off unless the operator, the computer and the person
-  each turn it on)**:** a shell for the person, never the agent, on their paired computer or in local mode, and the way forward when a CLI's sign-in fails
-  ([terminal.md](terminal.md)).
+- **Terminal on a person's own computer:** a shell for the person, never the agent, and the way
+  forward when a CLI's sign-in fails ([terminal.md](terminal.md)). On a paired computer it is off
+  unless the operator, the computer and the person each turn it on. In local mode the
+  operator's `-local-terminals` turns it on ([cli-workers.md](cli-workers.md#terminals-in-local-mode)).
 - **Install:** `docker compose up` starts one container, the Go server with the agent sidecar;
   everything else is an optional profile ([above](#the-containers-and-their-networks)). See [install.md](install.md).
 
