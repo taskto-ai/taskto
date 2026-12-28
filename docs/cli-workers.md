@@ -422,19 +422,23 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
 - It runs as the computer's own OS user, never as root and never with `UnsafePrivileged`, with no
   Unix user per account. Its homes and the CLIs' logins are under `<state>/cli/`, and the state
   folder owns the worker's one lock, so a second worker on the same state is refused.
-- It serves one account. The first start that passes every admission check (a known CLI, an
-  openable working folder) stores the account's user number and identity in `<state>/identity`,
-  created exclusively and synced to disk (every state file is written whole to a temporary file and
-  linked into place, so a crash leaves it complete or absent), then marked by `<state>/paired`; the
-  account is stored only once the turn has been admitted. Every later start, read, stop and answer
+- It serves one account at a time, the one the computer is paired with (`NodeMode.Paired`, from the
+  server's pairing): opening the state stores its user number and identity in `<state>/identity`,
+  synced to disk (every state file is written whole to a temporary file and put into place, so a
+  crash leaves it complete or as it was), then marked by `<state>/paired`. When the computer is
+  unpaired and paired with another account, on this server or another, opening the state replaces
+  that file in one step: the new account gets a pairing id of its own, kept in the file, so it never
+  sees the earlier one's working folders, and homes are per identity, so it never sees its logins.
+  The file also remembers the earlier accounts' pairing ids, so an account that comes back finds its
+  folders and logins again; the turns a person ended there are forgotten with the change. A worker
+  built without the account stores the first one whose turn is admitted. Every later start, read, stop and answer
   for another user number or identity is `unknown_account`, and the account is checked before the
   CLI. A damaged file refuses everything, and so does a state that has lost its identity file (the
-  marker is still there) or its pairing id (an identity is still there). Until the
-  server's pairing carries the expected account to the worker, "first" is the trust the node
-  gives its server.
+  marker is still there) or its pairing id (an identity is still there); a new pairing doesn't replace a damaged file.
 - A turn starts only through `StartNode`, from a `NodeTurnSpec` (the container worker's start is
   refused). The working folder is never in the spec: it is `<chosen folder>/<pairing id>/c<conversation>`,
-  where the pairing id is 16 random hex characters in `<state>/pairing-id` that never leave the
+  where the pairing id is 16 random hex characters, in `<state>/pairing-id` for the first account and
+  in `<state>/identity` for a later one, that never leave the
   computer, so two pairings of one folder don't share files. The folder is made and opened through an
   `os.Root`, checked to be a plain directory of this pairing, and handed to the helper as an open
   descriptor that it `fchdir`s into and closes before the CLI starts, so a link put in its place

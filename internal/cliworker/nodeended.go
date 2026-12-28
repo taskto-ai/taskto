@@ -77,6 +77,14 @@ func (ns *nodeState) loadEnded(store endedStore) {
 	}
 }
 
+func (ns *nodeState) forgetEnded() error {
+	if err := ns.store.write([]byte(`{"turns":[]}`)); err != nil {
+		return err
+	}
+	clear(ns.ended)
+	return nil
+}
+
 func (ns *nodeState) endedByPerson(k tombKey) bool {
 	until, ok := ns.ended[k]
 	return ok && ns.now().Before(until)
