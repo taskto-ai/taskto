@@ -118,8 +118,9 @@ the job fails.
   (`reopenInWindow` in `apps.e2e.mjs`).
 - Check what the server stored through the API (`api(context, …)` uses the browser's own session),
   not only what the screen shows.
-- Keep one scenario to a few seconds: they run on most pull requests, and the CI job's budget is
-  15 minutes, browser download included.
+- Keep one scenario to a few seconds: they run on most pull requests, and the CI job's limit is
+  35 minutes, the build and the browser's install included. CI keeps Chromium and its system
+  packages between runs.
 - Nothing here may reach the network or need a secret.
 
 ### Delegating work to conversations
