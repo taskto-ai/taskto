@@ -11892,8 +11892,9 @@ step from before, or one with no time, is withheld.
   (`/w/<number>/…`) and the API's (`/api/workspaces/…`, `/api/me/…` and `/api/organization/…`), relative
   or with any host. What carries one shows only if each is of a known form and names this workspace
   and a space that is shared now. An unknown form, another workspace, a number that can't be read, a
-  conversation, a routine, a file of the owner's and a path that goes up (`/../`) are withheld. An
-  address that names no space (Home, a settings page, the list of apps) stays. The search reads a
+  conversation, a routine, a file of the owner's and a path that goes up (`/../`) are withheld. A
+  relative Markdown link of its own (`[Guide](../guide.md)`) doesn't count as going up from a taskto
+  link before it; a relative path written any other way after one does. An address that names no space (Home, a settings page, the list of apps) stays. The search reads a
   copy with percent-encoding, HTML entities and JSON's `\u` escapes undone, invisible characters left
   out, and line breaks and spaces both kept and left out; a text still encoded after five steps is
   withheld. `internal/conversations/testdata/step_links.json` lists the forms, and tests of the server

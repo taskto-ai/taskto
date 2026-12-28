@@ -15,6 +15,7 @@ func (f *stepFilter) linksOnlyShared(text string) bool {
 	if !strings.ContainsAny(text, `/\%&`) {
 		return true
 	}
+	text = climbingLink.ReplaceAllString(text, "$1$2$3")
 	readings := []linkReading{{}, {joined: true}}
 	if strings.ContainsAny(text, `\%&`) {
 		readings = append(readings, linkReading{pairs: true}, linkReading{joined: true, pairs: true})
@@ -29,6 +30,8 @@ func (f *stepFilter) linksOnlyShared(text string) bool {
 }
 
 var wholeEntity = regexp.MustCompile(`&(?:#[0-9]{1,10}|#[xX][0-9a-fA-F]{1,8}|[a-zA-Z][a-zA-Z0-9]{1,31});`)
+
+var climbingLink = regexp.MustCompile(`([<=&\\][^\n]*)|((?:^|\s)\[[^\[\]]*\]\()\.\.?(?:/\.\.?)*(/)`)
 
 type linkReading struct{ joined, pairs bool }
 
@@ -228,10 +231,11 @@ func (f *stepFilter) addressesShared(text string, strict bool) bool {
 		if root == "" {
 			continue
 		}
-		found, shown := f.webAddress(rest, strict && rooted)
+		address := f.webAddress
 		if root == "api" {
-			found, shown = f.apiAddress(rest, strict && rooted)
+			address = f.apiAddress
 		}
+		found, shown := address(rest, strict && rooted)
 		if !shown {
 			return false
 		}
@@ -249,30 +253,18 @@ func leadingWord(text string) (word, rest string) {
 }
 
 func leadingNumber(text string) (n int64, rest string, found bool) {
-	digits, rest := leadingDigits(text)
-	if digits == "" {
-		return 0, text, false
-	}
-	for strings.HasPrefix(rest, " ") {
-		more, after := leadingDigits(rest[1:])
-		if more == "" || after != "" && after[0] >= 'a' && after[0] <= 'z' {
-			break
-		}
-		digits, rest = digits+more, after
-	}
-	n, err := strconv.ParseInt(digits, 10, 64)
-	if err != nil {
-		n = -1
-	}
-	return n, rest, true
-}
-
-func leadingDigits(text string) (digits, rest string) {
 	end := 0
 	for end < len(text) && isDigit(text[end]) {
 		end++
 	}
-	return text[:end], text[end:]
+	if end == 0 {
+		return 0, text, false
+	}
+	n, err := strconv.ParseInt(text[:end], 10, 64)
+	if err != nil {
+		n = -1
+	}
+	return n, text[end:], true
 }
 
 func (f *stepFilter) webAddress(text string, strict bool) (ours, shown bool) {
@@ -343,11 +335,11 @@ func (f *stepFilter) documentItem(item string, strict bool) bool {
 func (f *stepFilter) boardItem(item string, strict bool) bool { return f.spaceThen(item, ":", strict) }
 
 func (f *stepFilter) runItem(item string, strict bool) bool {
-	_, rest, found := leadingNumber(item)
-	if found && !strings.HasPrefix(rest, "-") && strict {
-		return false
+	space, rest, found := leadingNumber(item)
+	if !found {
+		return !strict
 	}
-	return f.spaceThen(item, "-", strict)
+	return (strings.HasPrefix(rest, "-") || !strict) && f.isShared(space)
 }
 
 func (f *stepFilter) appItem(item string, strict bool) bool {
@@ -384,9 +376,13 @@ func (f *stepFilter) fileItem(item string, strict bool) bool {
 	return !strict && !isDigit(item[0]) && !strings.HasPrefix(item, "folder:") && !strings.HasPrefix(item, "source:")
 }
 
+func goesDeeper(page string) bool {
+	return !closes(page) && !strings.HasPrefix(page, "w/") && !strings.HasPrefix(page, "api/")
+}
+
 func carriesMore(rest string) bool {
-	if deeper, ok := strings.CutPrefix(rest, "/"); ok {
-		return !closes(deeper) && !strings.HasPrefix(deeper, "w/") && !strings.HasPrefix(deeper, "api/")
+	if page, ok := strings.CutPrefix(rest, "/"); ok {
+		return goesDeeper(page)
 	}
 	query, ok := strings.CutPrefix(rest, "?")
 	field, value := leadingWord(query)
@@ -399,9 +395,12 @@ func (f *stepFilter) apiAddress(text string, strict bool) (ours, shown bool) {
 	case "workspaces":
 		return true, f.workspaceAddress(rest, strict)
 	case "me", "organization":
-		for strings.HasPrefix(rest, "/") && !strings.HasPrefix(rest, "/w/") && !strings.HasPrefix(rest, "/api/") {
-			var page string
-			if page, rest = leadingWord(rest[1:]); page == "" || isDigit(page[0]) {
+		for strings.HasPrefix(rest, "/") {
+			page, after := leadingWord(rest[1:])
+			if next, _ := rootBefore(page); next != "" {
+				break
+			}
+			if rest = after; page == "" || isDigit(page[0]) {
 				break
 			}
 		}
@@ -441,5 +440,5 @@ func (f *stepFilter) workspaceAddress(text string, strict bool) bool {
 	case kind == "conversations":
 		return !strict && !isDigit(rest[0])
 	}
-	return !strict && !carriesMore("/"+rest)
+	return !strict && !goesDeeper(rest)
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -167,6 +168,16 @@ func TestAnAddressWrittenAnyWayIsReadAsTheOneItOpens(t *testing.T) {
 		"dots up from a shared one":   "/w/1/knowledge/3:a/../1:" + hush,
 		"dots up from a page":         "/w/1/home/../knowledge/1:" + hush,
 		"dots with a space before":    "/w/1/knowledge/3:a%20b/../../knowledge/1:" + hush,
+		"dots after a quote":          "/w/1/knowledge/3:a%22b/../../knowledge/1:" + hush,
+		"dots after parentheses":      "[a](/w/1/knowledge/3:a(b)/../../knowledge/1:" + hush + ")",
+		"dots after an apostrophe":    "/w/1/knowledge/3:a'b/../../knowledge/1:" + hush,
+		"dots after a real space":     "[a](</w/1/knowledge/3:a b/../1:" + hush + ">)",
+		"dots after a line break":     "/w/1/knowledge/3:a/\n../1:" + hush,
+		"dots after brackets inside":  "[a](/w/1/knowledge/3:a[b](../../1:" + hush + "))",
+		"dots after a link's text":    "[a](</w/1/knowledge/3:a [b](../../1:" + hush + ">)",
+		"the same, as entities":       "[a](&lt;/w/1/knowledge/3:a [b](../../1:" + hush + "&gt;)",
+		"dots before a root":          shared + "\n\n[a](../.." + private + ")",
+		"dots before no known form":   shared + "\n\n[a](../../w/1/archive/3:" + hush + ")",
 		"dots in the root":            "/w/./1/knowledge/1:" + hush,
 		"dots after another API":      "/api/v1/../workspaces/1/spaces/1/docs/" + hush,
 		"backslashes":                 `\w\1\knowledge\1:` + hush,
@@ -210,6 +221,10 @@ func TestAnAddressWrittenAnyWayIsReadAsTheOneItOpens(t *testing.T) {
 		"the download address":    "/api/workspaces/1/spaces/3/docs/plans/my%20plan.md?raw=true&v=2",
 		"a sentence":              "Open /w/1/settings/profile, or /w/1/files. Then /w/1/knowledge/3!",
 		"a line that goes on":     "Open /w/1/home\nthen /w/1/conversations\nand 5 more",
+		"a number after a link":   "See /w/1/boards/3 2 days before launch.",
+		"a relative link after":   "[Plan](" + shared + ")\n\nThen read the [Guide](../../docs/guide.md) and [it](./b.md).",
+		"a relative link before":  "Read the [Guide](../../docs/guide.md)\n\n[Plan](" + shared + ")",
+		"one on the same line":    "[My plan](/w/1/knowledge/3:my%20plan.md) and [Guide](../guide.md)",
 		"a name with other marks": "/w/1/knowledge/3:Ação & plano (v2) – 100%.md",
 	} {
 		if !newLinkFilter().linksOnlyShared(text) {
@@ -219,16 +234,32 @@ func TestAnAddressWrittenAnyWayIsReadAsTheOneItOpens(t *testing.T) {
 }
 
 func TestALongTextIsReadInLinearTime(t *testing.T) {
-	for name, unit := range map[string]string{
-		"shared links": "/w/1/knowledge/3:a ", "roots": "/w/1/", "apis": "/api/x", "dots": "/w/x....", "slashes": "/", "percents": "%25",
-		"pages": "/w/1/home.....", "entities": "&amp;", "digits": "/w/1/knowledge/3", "breaks": "\n1 ", "backslashes": `\u002f`,
-	} {
-		text := strings.Repeat(unit, (1<<20)/len(unit))
-		start := time.Now()
+	allocated := func(text string) uint64 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
 		newLinkFilter().linksOnlyShared(text)
-		if took := time.Since(start); took > 5*time.Second {
-			t.Errorf("%s: %d bytes took %s", name, len(text), took)
-		}
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	for name, text := range map[string]struct{ start, unit string }{
+		"shared links": {"", "/w/1/knowledge/3:a "}, "roots": {"", "/w/1/"}, "apis": {"", "/api/x"}, "dots": {"", "/w/x...."},
+		"slashes": {"", "/"}, "percents": {"", "%25"}, "pages": {"", "/w/1/home....."}, "entities": {"", "&amp;"},
+		"digits": {"", "/w/1/knowledge/3"}, "breaks": {"", "\n1 "}, "backslashes": {"", `\u002f`},
+		"one long number": {"/w/", "1"}, "digits and spaces": {"/w/1", " 1"}, "a space's digits and spaces": {"/w/1/knowledge/3", " 1"},
+		"encoded digits and spaces": {"/w/1", "%201"}, "API paths": {"", "/api/workspaces/1/members"}, "API paths with more": {"", "api/workspaces/1/members/w/ "}, "API paths of a person": {"", "/api/me/tokens"},
+		"API paths in one": {"/api/me", "/x-api/me"}, "relative links": {"", " [a](../../b)"}, "unfinished relative links": {"", " [a](../.."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			whole := func(size int) string { return text.start + strings.Repeat(text.unit, size/len(text.unit)) }
+			if used := allocated(whole(1 << 18)); used > 200<<18 {
+				t.Fatalf("%d bytes of text allocated %d", 1<<18, used)
+			}
+			start := time.Now()
+			newLinkFilter().linksOnlyShared(whole(1 << 20))
+			if took := time.Since(start); took > 5*time.Second {
+				t.Errorf("a text of %d bytes took %s", 1<<20, took)
+			}
+		})
 	}
 }
 
@@ -332,9 +363,10 @@ func (r linkWriter) ordinary(link string) string {
 
 func (r linkWriter) around(link string) string {
 	shared := "/w/1/knowledge/3:plan.md"
-	return r.one("", "see ", "50% & more\n\n", "[plan]("+shared+") and ", "- "+shared+"\n- ", "/w/1/home, ", "a/b ", "é – ") +
+	return r.one("", "see ", "50% & more\n\n", "[plan]("+shared+") and ", "- "+shared+"\n- ", "/w/1/home, ", "a/b ", "é – ",
+		"["+shared+"]("+shared+")\n\nthe [guide](../../docs/guide.md), ", "/w/1/boards/3 2 days before ") +
 		r.one("%s", "[a name](%s)", "<%s>", `"%s"`, "**%s**", "(%s)", "`%s`", `<a href="%s">it</a>`, "| %s |") +
-		r.one("", ".", " and more", "\nthen 5 things", "\n- "+shared, ", or /w/1/settings/profile")
+		r.one("", ".", " and more", "\nthen 5 things", "\n- "+shared, ", or /w/1/settings/profile", "\n\nThe [guide](../../docs/guide.md)", " 2 days before")
 }
 
 func readLinks(text string) []string {
