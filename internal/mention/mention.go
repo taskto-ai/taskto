@@ -73,31 +73,6 @@ func closesFence(line string, ch byte, n int) bool {
 	return len(t) >= n && strings.Trim(t, string(ch)) == ""
 }
 
-var reMarkers = regexp.MustCompile(`^(?: *(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)+`)
-
-type openFence struct {
-	indent int
-	run    string
-}
-
-func fenceAfter(open openFence, line string) openFence {
-	if blankLine(line) {
-		return open
-	}
-	spaces := len(line) - len(strings.TrimLeft(line, " "))
-	if open.run != "" && spaces >= open.indent {
-		if closesFence(line[open.indent:], open.run[0], len(open.run)) {
-			return openFence{}
-		}
-		return open
-	}
-	indent := len(reMarkers.FindString(line))
-	if indent == 0 && spaces > 3 {
-		indent = spaces
-	}
-	return openFence{indent: indent, run: fenceRun(line[indent:])}
-}
-
 func blankLine(line string) bool { return strings.TrimSpace(line) == "" }
 
 func isRule(line string) bool {
@@ -233,25 +208,11 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 				}
 				width := len(m[0])
 				body := []string{lines[i][width:]}
-				open := fenceAfter(openFence{}, body[0])
 				i++
 				for i < len(lines) {
 					next := lines[i]
 					inner := reItem.MatchString(next)
 					if blankLine(next) {
-						if open.run != "" {
-							end := i
-							for end < len(lines) && blankLine(lines[end]) {
-								end++
-							}
-							if end == len(lines) || indentOf(lines[end]) <= indent {
-								break
-							}
-							for ; i < end; i++ {
-								body = append(body, "")
-							}
-							continue
-						}
 						if i+1 < len(lines) && !blankLine(lines[i+1]) && indentOf(lines[i+1]) > indent {
 							body = append(body, "")
 							i++
@@ -268,7 +229,6 @@ func inlineTexts(lines []string, depth int, out *[]string) {
 					default:
 						goto itemDone
 					}
-					open = fenceAfter(open, body[len(body)-1])
 					i++
 				}
 			itemDone:

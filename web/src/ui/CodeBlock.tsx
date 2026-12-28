@@ -1,4 +1,4 @@
-import { memo, startTransition, useEffect, useReducer, useRef, useState } from 'react'
+import { memo, type RefObject, startTransition, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { byPlace } from '../byPlace'
 import { useT } from '../i18n'
 import type { Part } from './highlight'
@@ -39,6 +39,23 @@ function selectsIn(el: Element | null): boolean {
   )
 }
 
+function rewrite(node: Text, text: string) {
+  const old = node.data
+  let same = 0
+  while (same < old.length && old[same] === text[same]) same++
+  if (same < old.length || same < text.length) node.replaceData(same, old.length - same, text.slice(same))
+}
+
+function Plain({ code, ref }: { code: string; ref: RefObject<HTMLSpanElement | null> }) {
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (!el.firstChild) el.append(document.createTextNode(''))
+    rewrite(el.firstChild as Text, code)
+  }, [code, ref])
+  return <span ref={ref} className="ui-code-lines" />
+}
+
 function Code({ code, parts }: { code: string; parts: Part[] | null | undefined }) {
   const plain = useRef<HTMLSpanElement>(null)
   const [, redraw] = useReducer((n: number) => n + 1, 0)
@@ -51,15 +68,9 @@ function Code({ code, parts }: { code: string; parts: Part[] | null | undefined 
     document.addEventListener('selectionchange', check)
     return () => document.removeEventListener('selectionchange', check)
   }, [waits])
-  if (!parts || waits) {
-    return (
-      <span key="plain" ref={plain} className="ui-code-lines">
-        {code}
-      </span>
-    )
-  }
+  if (!parts || waits) return <Plain ref={plain} code={code} />
   return (
-    <span key="parts" className="ui-code-lines">
+    <span className="ui-code-lines">
       {byPlace(parts).map(({ key, item: { text, look } }) =>
         look ? (
           <span key={key} className="ui-code-part" data-look={look}>

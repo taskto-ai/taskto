@@ -123,7 +123,7 @@ scenario('in a right-to-left language code still reads and fades from the left',
   assert.ok(m.copy < m.language, 'the copy button is at the inline end')
 })
 
-scenario('a reply that is saved keeps the focus, the selection and the scroll of its code', async (s) => {
+async function stream(s) {
   const { page } = s
   await setUp(s)
   await page.addInitScript(() => {
@@ -149,11 +149,22 @@ scenario('a reply that is saved keeps the focus, the selection and the scroll of
   const asked = { id: 1, kind: 'pi.user', model: [{ role: 'user', content: 'Plan it' }] }
   const message = (text) => ({ role: 'assistant', content: [{ type: 'text', text }] })
   const emit = (value) => page.evaluate((v) => window.__emit(v), value)
+  return {
+    write: (text) =>
+      emit({
+        entries: [asked],
+        docs: { 'pi.live': { run: { taskId: 3 }, generation: { message: message(text) } } },
+      }),
+    save: (text) =>
+      emit({ entries: [asked, { id: 2, kind: 'pi.assistant', model: [message(text)] }], docs: { 'pi.live': {} } }),
+  }
+}
+
+scenario('a reply that is saved keeps the focus, the selection and the scroll of its code', async (s) => {
+  const { page } = s
+  const reply = await stream(s)
   const text = `Some words to select.\n\n${REPLY}`
-  await emit({
-    entries: [asked],
-    docs: { 'pi.live': { run: { taskId: 3 }, generation: { message: message(text) } } },
-  })
+  await reply.write(text)
   await page.locator('[data-look="keyword"]').waitFor()
   await page.evaluate(() => {
     const code = document.querySelector('.ui-code-body')
@@ -162,7 +173,7 @@ scenario('a reply that is saved keeps the focus, the selection and the scroll of
     document.getSelection().selectAllChildren(document.querySelector('.ui-chat-markdown p'))
     window.__code = code
   })
-  await emit({ entries: [asked, { id: 2, kind: 'pi.assistant', model: [message(text)] }], docs: { 'pi.live': {} } })
+  await reply.save(text)
   await page.locator('.ui-chat-msg[data-role="assistant"]:not([aria-busy])').waitFor()
   const kept = await page.evaluate(() => ({
     same: document.querySelector('.ui-code-body') === window.__code,
@@ -172,3 +183,49 @@ scenario('a reply that is saved keeps the focus, the selection and the scroll of
   }))
   assert.deepEqual(kept, { same: true, focused: true, scroll: 120, selected: 'Some words to select.' })
 })
+
+scenario(
+  'a selection in code stays while the code grows and its fence closes, and colour comes after it',
+  async (s) => {
+    const { page } = s
+    const reply = await stream(s)
+    const start = '~~~js\nlet held = 1\n'
+    const all = `${start}let more = 2\n`
+    await reply.write(`~~~js\nlet first = 1\n~~~\n\n${start}`)
+    await page.locator('[data-look="keyword"]').waitFor()
+    await page.evaluate(() => {
+      const text = document.querySelectorAll('.ui-code-lines')[1].firstChild
+      document.getSelection().setBaseAndExtent(text, 4, text, 8)
+    })
+    const now = () =>
+      page.evaluate(() => {
+        const code = document.querySelectorAll('.ui-code-lines')[1]
+        return {
+          selected: document.getSelection().toString(),
+          code: code.textContent,
+          coloured: code.querySelector('.ui-code-part') !== null,
+        }
+      })
+    const settle = () =>
+      page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+    const code = 'let held = 1\nlet more = 2'
+    for (const [text, shown] of [
+      [`${start}let mo`, 'let held = 1\nlet mo'],
+      [all, `${code}\n`],
+      [`${all}~`, `${code}\n~`],
+      [`${all}~~`, `${code}\n~~`],
+      [`${all}~~~`, code],
+      [`${all}~~~\n\nDone.`, code],
+    ]) {
+      await reply.write(`~~~js\nlet first = 1\n~~~\n\n${text}`)
+      await settle()
+      assert.deepEqual(await now(), { selected: 'held', code: shown, coloured: false })
+    }
+    await reply.save(`~~~js\nlet first = 1\n~~~\n\n${all}~~~\n\nDone.`)
+    await settle()
+    assert.deepEqual(await now(), { selected: 'held', code, coloured: false })
+    await page.evaluate(() => document.getSelection().removeAllRanges())
+    await page.waitForFunction(() => document.querySelectorAll('.ui-code-lines')[1].querySelector('.ui-code-part'))
+    assert.deepEqual(await now(), { selected: '', code, coloured: true })
+  },
+)

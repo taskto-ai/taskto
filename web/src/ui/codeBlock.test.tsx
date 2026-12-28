@@ -17,6 +17,8 @@ afterEach(() => {
   endSession()
 })
 
+const stillClock = () => vi.spyOn(performance, 'now').mockReturnValue(0)
+
 const looks = () =>
   [...document.querySelectorAll('.ui-code-part')].map((el) => [el.getAttribute('data-look'), el.textContent])
 const shown = () => document.querySelector('.ui-code-text')?.textContent
@@ -60,18 +62,24 @@ test('code that is still arriving, or is very long, stays plain', async () => {
   expect(looks()).toEqual([])
   rerender(<CodeBlock code="const a = 1" lang="js" />)
   await waitFor(() => expect(looks()).toContainEqual(['keyword', 'const']))
-  expect(highlighter.highlight('let a = 1\n'.repeat(highlighter.MAX_CHARS / 10 + 1), 'js')).toBeNull()
+  const clock = stillClock()
+  const comment = (length: number) => `/*${'words\n'.repeat(highlighter.MAX_CHARS).slice(0, length - 4)}*/`
+  expect(highlighter.highlight(comment(highlighter.MAX_CHARS), 'js')).toHaveLength(1)
+  expect(highlighter.highlight(comment(highlighter.MAX_CHARS + 1), 'js')).toBeNull()
   expect(highlighter.highlight('a'.repeat(highlighter.MAX_LINE), 'js')).not.toBeNull()
   expect(highlighter.highlight('a'.repeat(highlighter.MAX_LINE + 1), 'js')).toBeNull()
+  clock.mockRestore()
 })
 
 test('dense code stays plain once it has too many parts, or takes too long to read', async () => {
   await highlighter.loadLanguage('json')
   const numbers = (n: number) => `[${Array(n).fill('1').join(',\n')}]`
+  const still = stillClock()
   expect(highlighter.highlight(numbers(highlighter.MAX_PARTS / 2 - 1), 'json')).not.toBeNull()
   const dense = numbers(highlighter.MAX_PARTS)
   expect(dense.length).toBeLessThan(highlighter.MAX_CHARS)
   expect(highlighter.highlight(dense, 'json')).toBeNull()
+  still.mockRestore()
   render(<CodeBlock code={dense} lang="json" />)
   await act(async () => {})
   expect(shown()).toBe(dense)
@@ -85,27 +93,47 @@ test('dense code stays plain once it has too many parts, or takes too long to re
   clock.mockRestore()
 })
 
+test('coloured code comes in as a new element, never in place of the plain text inside the old one', async () => {
+  await highlighter.loadLanguage('js')
+  const { rerender } = render(<CodeBlock code="let a = 1" lang="js" settled={false} />)
+  await act(async () => {})
+  const plain = document.querySelector('.ui-code-lines')
+  rerender(<CodeBlock code="let a = 1" lang="js" />)
+  await waitFor(() => expect(looks()).toContainEqual(['keyword', 'let']))
+  expect(document.querySelectorAll('.ui-code-lines')).toHaveLength(1)
+  expect(document.querySelector('.ui-code-lines')).not.toBe(plain)
+  expect(plain?.isConnected).toBe(false)
+})
+
 test('code that settles under a selection turns to colour when the selection leaves it', async () => {
   await highlighter.loadLanguage('js')
-  const block = (settled: boolean) => (
+  const block = (code: string, settled = false) => (
     <>
       <p>beside</p>
-      <CodeBlock code="let held = 1" lang="js" settled={settled} />
+      <CodeBlock code={code} lang="js" settled={settled} />
     </>
   )
-  const { rerender } = render(block(false))
+  const { rerender } = render(block('let held = 1\n'))
   await act(async () => {})
   const text = document.querySelector('.ui-code-lines')?.firstChild as Text
   const selection = document.getSelection() as Selection
   selection.setBaseAndExtent(text, 4, text, 8)
-  rerender(block(true))
+  const grown = 'let held = 1\nlet more = 2'
+  for (const code of ['let held = 1\nlet', `${grown}\n`, `${grown}\n~`, grown]) {
+    rerender(block(code))
+    expect(shown()).toBe(code)
+    expect(selection.toString()).toBe('held')
+  }
+  rerender(block(grown, true))
   expect(looks()).toEqual([])
+  expect(shown()).toBe(grown)
   expect(selection.toString()).toBe('held')
   act(() => {
     selection.selectAllChildren(screen.getByText('beside'))
     document.dispatchEvent(new Event('selectionchange'))
   })
   expect(looks()).toContainEqual(['keyword', 'let'])
+  expect(shown()).toBe(grown)
   selection.removeAllRanges()
 })
 

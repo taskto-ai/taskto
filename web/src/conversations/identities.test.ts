@@ -89,6 +89,32 @@ test('a snapshot after a reconnect finds the reply among what else was saved, by
   expect(got[1]).toEqual(['1.0', 'live.0', '4.0', '5.0', 'live.1'])
 })
 
+test('a later reply with the same first words never takes the place of one that was saved differently', () => {
+  const open = '~~~js\nlet a'
+  const saved = [user(1), ended(2, '~~~js\nlet b', 'error'), user(3)]
+  const got = walk(
+    view([user(1)], said(open)),
+    view([...saved, reply(4, `${open} = 42`)]),
+    view([...saved, reply(4, `${open} = 42`), user(5)], said(open)),
+  )
+  expect(got[0]).toEqual(['1.0', 'live.0'])
+  expect(got[1]).toEqual(['1.0', '2.0', '3.0', '4.0'])
+  expect(got[2]).toEqual(['1.0', '2.0', '3.0', '4.0', '5.0', 'live.1'])
+  expect(walk(view([user(1)], said(open)), view(saved, said(`${open} = 42`)))[1].at(-1)).toBe('live.1')
+  expect(walk(view([user(1)], said(open)), view([user(1), user(3), reply(4, open)]))[1]).toEqual(['1.0', '3.0', '4.0'])
+})
+
+test('a live message that is replaced or goes away, with nothing saved for it, leaves its name unused', () => {
+  const got = walk(
+    view([user(1)], said('One')),
+    view([user(1)], said('Two')),
+    view([user(1)]),
+    view([user(1)], said('Two')),
+    view([user(1), reply(2, 'Two')]),
+  )
+  expect(got.map((keys) => keys[1])).toEqual(['live.0', 'live.1', undefined, 'live.2', 'live.2'])
+})
+
 test('history loaded above, a message sent meanwhile and a reply with other words take no identity', () => {
   const got = walk(
     view([user(5)], said('He')),
