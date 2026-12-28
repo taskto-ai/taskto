@@ -37,8 +37,8 @@ test('a refusal is shown and focused inside the open modal, and stays on the scr
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   const alert = await screen.findByRole('alert')
   expect(dialog.contains(alert)).toBe(true)
+  await waitFor(() => expect(document.activeElement?.contains(alert)).toBe(true))
   expect(dialog.contains(document.activeElement)).toBe(true)
-  expect(document.activeElement?.contains(alert)).toBe(true)
 
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))
   await waitFor(() => expect(modalOpen()).toBe(false))
