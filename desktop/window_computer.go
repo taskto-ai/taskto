@@ -63,7 +63,11 @@ func (p windowPolicy) computerScript(value string) string {
 	if value != computerUnknown {
 		change = `setAttribute("` + computerAttribute + `", "` + value + `")`
 	}
-	return "if (location.origin === " + string(server) + ") document.documentElement." + change
+	return withoutGesture("if (location.origin === " + string(server) + ") document.documentElement." + change)
+}
+
+func withoutGesture(script string) string {
+	return "(() => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); " + script + " }; port2.postMessage(0) })()"
 }
 
 type pageComputer struct {

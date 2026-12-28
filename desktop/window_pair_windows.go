@@ -10,7 +10,7 @@ import (
 
 const (
 	viewSource           = 4
-	viewExecuteScript    = 29
+	viewCallDevTools     = 36
 	navigationRedirected = 5
 	settingsUserAgent    = 21
 )
@@ -54,7 +54,7 @@ func (a *comArgs) redirected() bool {
 func (v *comView) orPair(policy windowPolicy, keep func(*comArgs)) func(*comArgs) {
 	next := ""
 	answered := &comHandler{methods: &comHandlerMethods, handle: func(said *comArgs) {
-		if said != nil && windows.UTF16PtrToString((*uint16)(unsafe.Pointer(said))) == "true" {
+		if said != nil && answeredYes(windows.UTF16PtrToString((*uint16)(unsafe.Pointer(said)))) {
 			policy.pressed(next, v.page(), hosted.frame.pair)
 		}
 		next = ""
@@ -72,7 +72,13 @@ func (v *comView) orPair(policy windowPolicy, keep func(*comArgs)) func(*comArgs
 }
 
 func (v *comView) run(script string, answered *comHandler) {
-	if text, err := windows.UTF16PtrFromString(script); err == nil {
-		_, _, _ = syscall.SyscallN(v.methods[viewExecuteScript], uintptr(unsafe.Pointer(v)), uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(answered)))
+	call, err := evaluated(script)
+	if err != nil {
+		return
+	}
+	method, noMethod := windows.UTF16PtrFromString(evaluateMethod)
+	given, noText := windows.UTF16PtrFromString(call)
+	if noMethod == nil && noText == nil {
+		_, _, _ = syscall.SyscallN(v.methods[viewCallDevTools], uintptr(unsafe.Pointer(v)), uintptr(unsafe.Pointer(method)), uintptr(unsafe.Pointer(given)), uintptr(unsafe.Pointer(answered)))
 	}
 }

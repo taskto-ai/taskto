@@ -85,8 +85,10 @@ func TestOnlyAComputersNumberReachesThePageAndOnlyItsOwnServers(t *testing.T) {
 	}
 	followOrders(strings.NewReader(orders+"computers 3\ncomputer\n"), func() { t.Error("shown") }, func(path string) { t.Errorf("opened %q", path) }, computer.set, func() {})
 	computer.show()
-	own := `if (location.origin === "https://a.example") document.documentElement.`
-	want := []string{own + `setAttribute("data-taskto-computer", "12")`, own + `setAttribute("data-taskto-computer", "none")`, own + `removeAttribute("data-taskto-computer")`, own + `removeAttribute("data-taskto-computer")`}
+	own := func(change string) string {
+		return `(() => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); if (location.origin === "https://a.example") document.documentElement.` + change + ` }; port2.postMessage(0) })()`
+	}
+	want := []string{own(`setAttribute("data-taskto-computer", "12")`), own(`setAttribute("data-taskto-computer", "none")`), own(`removeAttribute("data-taskto-computer")`), own(`removeAttribute("data-taskto-computer")`)}
 	if !slices.Equal(ran, want) {
 		t.Fatalf("%q", ran)
 	}

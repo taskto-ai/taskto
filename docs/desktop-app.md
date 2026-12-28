@@ -219,6 +219,16 @@ routes under `/node/` only. The web session is an ordinary session, listed and e
 | macOS | an activated link from the main frame to the main frame, with a mouse button or Return | the app's world |
 | Windows | a navigation the user started, not redirected; frames have an event of their own, which passes nothing on | the page's own world: WebView2 offers no other here, so a hostile page of the server could answer yes, but only after a real press in it |
 
+**The window's own scripts must not count as a press.** A webview runs a script that its program gives it as if the person had just acted, and
+a page can wait for what that script changes and follow its own link in that moment. So no script of the window hands the page a gesture:
+
+| System | What a plain call does | What the window does |
+|---|---|---|
+| Linux, macOS | WebKit passes the gesture on to what the script causes: the page's observers, their promises, and timers of up to a second | [the computer's number](#which-computer-the-page-is-on) is set in the task of a `MessageChannel` message, which has no gesture. The yes-or-no question changes nothing a page can see |
+| Windows | `ExecuteScript` makes the whole page count as just used for some seconds, so a question after one press could also have kept that alive | both scripts go through DevTools' `Runtime.evaluate` with `userGesture: false`; `ExecuteScript` isn't used |
+
+The script for [dragged files](#files-and-folders-from-this-computer) on Linux is apart from this: it runs only while the person drags files over the window.
+
 A page of the person's own server can still draw such a link itself and get it pressed. That is why the app then asks, with the
 server and the account, in a window no page can draw in.
 
@@ -543,7 +553,7 @@ runs, in a chat's account and model menus, and where a terminal in a shared fold
    the number beside the server's address in `status.json`.
 2. The app reads that file every 5 seconds and writes `computer <id>` to the window's pipe when it changed. It writes `computer none` when this
    computer isn't paired or is paired with another server than the window's, and `computer` with nothing after it when it can't tell.
-3. The window takes a number or `none` only, and sets the attribute `data-taskto-computer` on the top page's root element, at once and after each load. The
+3. The window takes a number or `none` only, and sets the attribute `data-taskto-computer` on the top page's root element, at once and after each load, in a way that [gives the page no gesture](#a-pressed-pairing-link). The
    script asks for the page's own `location.origin` first, so no other origin gets it, and it never runs in a frame. No message handler or
    function is added for the page to call.
 4. The page reads it only in the app, and takes it only when it is one of the computers the server lists for the person who is signed in. So a
@@ -1056,7 +1066,7 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | A start with a saved server shows taskto and keeps This computer hidden; with none it asks for the address only | `TestTheAppStartsWithTasktoAndKeepsThisComputerHidden`, `TestTheFirstAddressIsSavedThenOpenedAndThePageGoes`; `web/src/desktopPanel/PanelApp.test.tsx`, "with no server…"; on Windows `desktop/packaging/check/windows-open.ps1` |
 | The app takes only the closed words from the window | `TestOnlyTheClosedWordsReachTheApp` |
 | The page and its processes can't say a word | `TestOnlyTheFramesControlCanSpeakToTheApp`; a page that tries, in `.github/scripts/windowcheck`, on each system in CI |
-| Only a press on a link in the server's own top page is passed on | `.github/scripts/windowcheck` with `-press`, which presses for real a link, a link in a frame, one in a frame for the top page, one that redirects and one a script follows: on Linux and macOS in CI, on Linux also with the focus moved to a pairing link. On Windows CI presses the link in the installed app, and that page tries the rest with no press |
+| Only a press on a link in the server's own top page is passed on | `.github/scripts/windowcheck` with `-press`, which presses for real a link, a link in a frame, one in a frame for the top page, one that redirects and one a script follows: on Linux and macOS in CI, on Linux also with the focus moved to a pairing link. On Windows CI presses the link in the installed app, and that page tries the rest with no press. With no press, on each system: a page that follows its link, under the pointer or focused, the moment the window sets its attribute, in a microtask and up to 1.2 seconds later, before and after a reload. `TestTheAppsScriptGivesThePageNoGesture`, `TestOnlyAYesAnswersThePairingQuestion` (Windows) |
 | A pairing link reaches the app only if it is exact, short and for the window's own server | `TestOnlyAPairingLinkToTheWindowsOwnServerReachesTheApp`, `TestTheLongestServerNameStillFitsTheWord`, `TestTheWindowAsksOnlyForItsOwnServersPageAndLink`, `TestTheScriptHoldsTheAddressAsTextOnly` |
 | The window's mark is one the page knows | `TestTheWindowsMarkIsOneThePageKnows` |
 | The app names this computer only to the window of the server it is paired with | `TestTheAppNamesItsComputerOnlyForTheServerItIsPairedWith`, `TestTheWindowIsToldItsComputerOnceAndAgainWhenItChanges` |

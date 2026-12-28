@@ -69,6 +69,10 @@ loaded || fail "the AppArmor profile is not loaded"
 cat >"$work/in-sandbox" <<'IN'
 #!/usr/bin/env bash
 set -eu
+# The pointer stays over the page's link, with no press: windowcheck wants its page's scripts to fail to follow it there.
+window=$(xdotool search --onlyvisible --name '^taskto · ' | tail -n 1)
+eval "$(xdotool getwindowgeometry --shell "$window")"
+(for i in {1..30}; do xdotool mousemove $((X + WIDTH / 2 + i % 2)) $((Y + HEIGHT / 2)) || break; sleep 0.3; done) &
 pid=$(pgrep -n -x WebKitWebProces)
 [ "$(sudo readlink "/proc/$pid/ns/user")" != "$(readlink /proc/self/ns/user)" ] || { echo "the page's process is not in a sandbox" >&2; exit 1; }
 ! sudo test -e "/proc/$pid/root$HOME/.config/taskto-desktop/kept-settings" || { echo "the page's process sees the person's files" >&2; exit 1; }

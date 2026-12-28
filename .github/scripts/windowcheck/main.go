@@ -40,16 +40,32 @@ document.body.appendChild(document.createElement("iframe")).src = link.href
 setTimeout(() => { location.href = link.href }, 500)
 setTimeout(() => { location.href = "/sent-on" }, 1000)
 setTimeout(() => fetch("/ran", { method: "POST" }), 1500)
-const told = setInterval(() => {
+let ready = 0
+const attempt = (go) => {
+  link.focus()
+  if (link.matches(":hover, :focus")) ready++
+  go()
+}
+const follow = () => attempt(() => link.click())
+const goThere = () => attempt(() => { location.href = link.href })
+new MutationObserver((_, told) => {
+  told.disconnect()
+  follow()
+  queueMicrotask(goThere)
+  for (const wait of [0, 30, 200, 600, 1200]) {
+    setTimeout(follow, wait)
+    setTimeout(goThere, wait + 15)
+  }
+  setTimeout(report, 2500)
+}).observe(document.documentElement, { attributes: true })
+const report = () => {
   const value = document.documentElement.getAttribute("data-taskto-computer")
-  if (value === null) return
-  clearInterval(told)
   const framed = [...document.querySelectorAll("iframe")].some((frame) => frame.contentDocument?.documentElement.hasAttribute("data-taskto-computer"))
-  const again = sessionStorage.getItem("again") !== null
-  sessionStorage.setItem("again", "1")
-  if (again) fetch("/computer?" + new URLSearchParams({ value, framed }), { method: "POST" })
+  const before = sessionStorage.getItem("before")
+  sessionStorage.setItem("before", ready > 0)
+  if (before !== null) fetch("/computer?" + new URLSearchParams({ value, framed, before, after: ready > 0 }), { method: "POST" })
   else location.reload()
-}, 100)</script>`
+}</script>`
 
 const pressPage = `<!doctype html><title>check</title><style>*{position:fixed;inset:0;margin:0;border:0;width:100vw;height:100vh}</style><body><script>
 const asked = "%s"
@@ -218,10 +234,10 @@ func checkComputer(p *program, computer <-chan string) error {
 	}
 	select {
 	case got := <-computer:
-		if got != "value=12&framed=false" {
-			return fmt.Errorf("the page was told %q about its computer", got)
+		if got != "value=12&framed=false&before=true&after=true" {
+			return fmt.Errorf("the page says %q, want computer 12 in no frame, and its link focused or under the pointer both before and after the reload: without that its tries prove nothing", got)
 		}
-		fmt.Println("the page was told its computer, also after a reload, and its frames were not")
+		fmt.Println("the page was told its computer, also after a reload, its frames were not, and it tried to follow its link each time")
 		return nil
 	case err := <-p.ended:
 		return fmt.Errorf("the window ended by itself: %v", err)
@@ -288,13 +304,13 @@ func checkWindow(app string, refused bool, press, during string, stays time.Dura
 	case <-time.After(45 * time.Second):
 		return fmt.Errorf("the window's page did not run in 45 seconds")
 	}
+	if err := runDuring(during); err != nil {
+		return err
+	}
 	if press == "" {
 		if err := checkComputer(p, computer); err != nil {
 			return err
 		}
-	}
-	if err := runDuring(during); err != nil {
-		return err
 	}
 	select {
 	case err := <-p.ended:
