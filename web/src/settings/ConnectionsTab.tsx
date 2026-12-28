@@ -15,7 +15,7 @@ import { Button, ButtonLink } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
-import { Loading, MoreAbout, SettingsTab } from './parts'
+import { AboutTip, Loading, SettingsTab } from './parts'
 import './Connections.css'
 
 function guard(alive: { readonly current: boolean }): () => boolean {
@@ -40,7 +40,15 @@ export function ConnectionsTab({ workspace, admin = false }: { workspace: number
   const t = useT()
   const { sources, error } = useFileSources(workspace)
   return (
-    <SettingsTab title={t('settings.connections.title')} help={t('settings.connections.intro')}>
+    <SettingsTab
+      title={t('settings.connections.title')}
+      titleAction={
+        <AboutTip size="md" name={t('settings.connections.title')}>
+          <p>{t('settings.connections.aboutText')}</p>
+        </AboutTip>
+      }
+      help={t('settings.connections.intro')}
+    >
       {!sources && !error && <Loading />}
       {error && <Notice tone="danger">{t('files.sourcesError')}</Notice>}
       {sources?.length === 0 && (
@@ -69,9 +77,6 @@ export function ConnectionsTab({ workspace, admin = false }: { workspace: number
           ))}
         </Rows>
       )}
-      <MoreAbout label={t('settings.connections.about')}>
-        <p>{t('settings.connections.aboutText')}</p>
-      </MoreAbout>
     </SettingsTab>
   )
 }

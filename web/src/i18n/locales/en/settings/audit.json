@@ -536,7 +536,6 @@
       },
       "event": "Event",
       "when": "When",
-      "about": "About this log",
       "clientAddress": "From {address}",
       "never": "never",
       "retention": {

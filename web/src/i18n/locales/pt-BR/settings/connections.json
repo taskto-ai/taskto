@@ -26,7 +26,6 @@
       "managedWaiting": "O Google ainda não respondeu. Termine de entrar na outra aba e confirme de novo.",
       "badAddress": "O endereço para entrar não era um endereço web seguro, então não foi aberto. Tente de novo.",
       "unavailable": "Não é possível fazer esta conexão daqui. Peça a uma pessoa administradora para configurar entrar com o Google.",
-      "about": "Mais sobre arquivos na nuvem",
       "aboutText": "Você também pode enviar a referência de um arquivo a uma conversa, nos espaços em que uma pessoa administradora ativou o acesso. O taskto.ai solicita acesso somente para leitura ao Google Drive. Só você pode usar sua conexão."
     }
   }

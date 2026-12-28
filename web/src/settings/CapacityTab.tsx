@@ -21,7 +21,7 @@ import './Capacity.css'
 import { ChatsPanel, LoadNotice, LoadPanel, QueuesPanel, RecoveryPanel } from './CapacityLoad'
 import { hostStaleAt, settleHost } from './capacityFreshness'
 import { isLoadStale, loadStaleAt, useWakeAt } from './capacityLoadFigures'
-import { Alert, Facts, Loading, Section, SettingsTab } from './parts'
+import { AboutTip, Alert, Facts, Loading, Section, SettingsTab } from './parts'
 
 export function CapacityTab({ workspace }: { workspace: number }) {
   const t = useT()
@@ -142,7 +142,15 @@ function DataDisk({ report }: { report: CapacityReport }) {
   const known = total.state === 'measured' && total.bytes !== null
   const percent = (n: number) => f.number(n / 100, { style: 'percent' })
   return (
-    <Section title={t('settings.capacity.disk.title')} help={t('settings.capacity.disk.help')}>
+    <Section
+      title={t('settings.capacity.disk.title')}
+      titleAction={
+        <AboutTip name={t('settings.capacity.disk.title')}>
+          <p>{t('settings.capacity.disk.freeHelp')}</p>
+        </AboutTip>
+      }
+      help={t('settings.capacity.disk.help')}
+    >
       {low && available.bytes !== null && total.bytes !== null && (
         <Notice tone="warning" title={t('settings.capacity.warning.title')}>
           {t('settings.capacity.warning.text', {
@@ -190,7 +198,6 @@ function DataDisk({ report }: { report: CapacityReport }) {
               },
             ]}
           />
-          <p className="settings-muted">{t('settings.capacity.disk.freeHelp')}</p>
           <Measured at={measuredAt(total, used, free, available)} />
         </Panel>
       )}
@@ -209,12 +216,19 @@ function LibraryStorage({ report }: { report: CapacityReport }) {
   const t = useT()
   const lib = report.library
   return (
-    <Section title={t('settings.capacity.library.title')} help={t('settings.capacity.library.help')}>
+    <Section
+      title={t('settings.capacity.library.title')}
+      titleAction={
+        <AboutTip name={t('settings.capacity.library.title')}>
+          <p>{t('settings.capacity.library.note')}</p>
+        </AboutTip>
+      }
+      help={t('settings.capacity.library.help')}
+    >
       <Panel plain className="settings-panel-body">
         <Facts
           items={LIBRARY_ROWS.map(([key, label]) => ({ key, term: t(label), value: <Amount figure={lib[key]} /> }))}
         />
-        <p className="settings-muted">{t('settings.capacity.library.note')}</p>
         <Measured at={measuredAt(lib.versioned, lib.unversioned, lib.photos, lib.total)} />
       </Panel>
     </Section>

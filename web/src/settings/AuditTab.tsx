@@ -10,7 +10,7 @@ import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { Table } from '../ui/Table'
 import { AuditRetention } from './AuditRetention'
-import { Alert, FormActions, Loading, SettingsTab, useAction } from './parts'
+import { AboutTip, Alert, FormActions, Loading, SettingsTab, useAction } from './parts'
 
 export const AUDIT_ACTIONS = [
   'setup_completed',
@@ -454,7 +454,15 @@ export function AuditTab({ workspace }: { workspace: number }) {
   const filtered = activeFilters > 0
 
   return (
-    <SettingsTab title={t('settings.audit.title')} help={t('settings.help.audit')}>
+    <SettingsTab
+      title={t('settings.audit.title')}
+      titleAction={
+        <AboutTip size="md" name={t('settings.audit.title')}>
+          <p>{t('settings.audit.help')}</p>
+        </AboutTip>
+      }
+      help={t('settings.help.audit')}
+    >
       <AuditRetention workspace={workspace} />
       <Panel plain>
         <details
@@ -530,10 +538,6 @@ export function AuditTab({ workspace }: { workspace: number }) {
           </form>
         </details>
       </Panel>
-      <details className="settings-audit-about">
-        <summary>{t('settings.audit.about')}</summary>
-        <p className="settings-muted">{t('settings.audit.help')}</p>
-      </details>
       <Alert error={first.error ?? members.error ?? action.error} />
       {!first.data && !first.error && <Loading lines={5} />}
       {first.data && events.length === 0 && (

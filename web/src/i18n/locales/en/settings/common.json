@@ -4,7 +4,6 @@
     "choose": "Settings page",
     "moreFor": "More actions for {name}",
     "actionsColumn": "Actions",
-    "chooseArea": "{area} page",
-    "more": "More about this"
+    "chooseArea": "{area} page"
   }
 }

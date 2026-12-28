@@ -183,8 +183,7 @@
 
     .settings-more > summary,
     .settings-token-setup > summary,
-    .settings-audit-filters > summary,
-    .settings-audit-about > summary {
+    .settings-audit-filters > summary {
       align-content: center;
       min-block-size: var(--control-touch);
       min-inline-size: var(--control-touch);
@@ -249,6 +248,13 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: calc(var(--space-1) / 2);
+  }
+
+  .settings-title-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
   }
 
   .settings-section-help {
@@ -585,18 +591,13 @@
     gap: var(--space-3);
   }
 
-  .settings-audit-filters > summary,
-  .settings-audit-about > summary {
+  .settings-audit-filters > summary {
     cursor: pointer;
     font: var(--type-ui-strong);
   }
 
   .settings-audit-filters > form {
     margin-block-start: var(--space-3);
-  }
-
-  .settings-audit-about p {
-    margin-block: var(--space-2) 0;
   }
 
   .settings-audit-event {

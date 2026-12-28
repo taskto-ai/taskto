@@ -17,6 +17,7 @@ import { sameSession } from '../session'
 import { SECTION_LABEL } from '../shell/nav'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
+import { InfoTip } from '../ui/InfoTip'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
@@ -208,6 +209,7 @@ export function SettingsTab({
 
 export function Section({
   title,
+  titleAction,
   help,
   actions,
   label,
@@ -216,6 +218,7 @@ export function Section({
   children,
 }: {
   title?: ReactNode
+  titleAction?: ReactNode
   help?: ReactNode
   actions?: ReactNode
   label?: string
@@ -224,6 +227,17 @@ export function Section({
   children?: ReactNode
 }) {
   const id = useId()
+  const heading = title && (
+    <Heading
+      level={level}
+      size={level === 2 ? 'section' : 'subsection'}
+      id={`${id}-title`}
+      ref={headingRef}
+      tabIndex={headingRef ? -1 : undefined}
+    >
+      {title}
+    </Heading>
+  )
   return (
     <section
       className="settings-section"
@@ -234,16 +248,13 @@ export function Section({
       {(title || actions) && (
         <header className="settings-section-head">
           <div className="settings-section-titles">
-            {title && (
-              <Heading
-                level={level}
-                size={level === 2 ? 'section' : 'subsection'}
-                id={`${id}-title`}
-                ref={headingRef}
-                tabIndex={headingRef ? -1 : undefined}
-              >
-                {title}
-              </Heading>
+            {titleAction ? (
+              <div className="settings-title-row">
+                {heading}
+                {titleAction}
+              </div>
+            ) : (
+              heading
             )}
             {help && <p className="settings-section-help">{help}</p>}
           </div>
@@ -256,11 +267,19 @@ export function Section({
   )
 }
 
-export function MoreAbout({ children, label }: { children: ReactNode; label?: string }) {
+export function AboutTip({ name, size, children }: { name: string; size?: 'md' | 'sm'; children: ReactNode }) {
   const t = useT()
   return (
+    <InfoTip size={size} label={t('common.aboutNamed', { name })}>
+      {children}
+    </InfoTip>
+  )
+}
+
+export function MoreAbout({ children, label }: { children: ReactNode; label: string }) {
+  return (
     <details className="settings-more">
-      <summary>{label ?? t('settings.more')}</summary>
+      <summary>{label}</summary>
       <div className="settings-more-body">{children}</div>
     </details>
   )

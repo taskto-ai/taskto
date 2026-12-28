@@ -47,8 +47,7 @@
       "notReadyBadge": "Modelo ainda não está pronto",
       "unavailableBadge": "Indisponível neste servidor",
       "offBadge": "Desativado",
-      "downloadSize": "Tamanho do download: {size}. O ditado aguarda a conclusão do download.",
-      "about": "Como funciona o ditado"
+      "downloadSize": "Tamanho do download: {size}. O ditado aguarda a conclusão do download."
     }
   }
 }

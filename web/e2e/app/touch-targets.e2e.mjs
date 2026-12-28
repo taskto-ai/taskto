@@ -22,7 +22,7 @@ const tooSmall = (page, selector, both) =>
   )
 
 for (const [path, heading] of [
-  ['/w/1/settings/skills', 'Your skills'],
+  ['/w/1/settings/data', 'Your data and account'],
   ['/w/1/settings/tokens', 'Access tokens'],
   ['/w/1/admin/audit', 'Audit log'],
 ]) {
