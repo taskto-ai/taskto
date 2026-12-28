@@ -1,0 +1,20 @@
+@layer screens {
+  .svg-picture {
+    min-inline-size: 0;
+  }
+
+  .svg-picture-image {
+    display: block;
+    max-inline-size: 100%;
+    max-block-size: 72dvh;
+    inline-size: auto;
+    block-size: auto;
+    object-fit: contain;
+    border-radius: var(--radius-md);
+    background: var(--color-paper);
+  }
+
+  .svg-picture-image[hidden] {
+    display: none;
+  }
+}

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A cartoon penguin -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 480" role="img" aria-label="A penguin">
+
+  <defs>
+    <!-- Sky, coat and belly -->
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfe6ff"/>
+      <stop offset="1" stop-color="#f4fbff"/>
+    </linearGradient>
+    <radialGradient id="coat" cx="0.4" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#46546b"/>
+      <stop offset="1" stop-color="#141b28"/>
+    </radialGradient>
+
+    <linearGradient id="beak" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc04d"/>
+      <stop offset="1" stop-color="#f08a00"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="400" height="480" fill="url(#sky)"/>
+  <ellipse cx="200" cy="440" rx="150" ry="22" fill="#cfe3ee"/>
+
+  <!-- Feet -->
+  <ellipse cx="155" cy="428" rx="42" ry="16" fill="url(#beak)"/>
+  <ellipse cx="245" cy="428" rx="42" ry="16" fill="url(#beak)"/>
+
+  <!-- Wings -->
+  <path d="M95 210 C40 260 40 330 70 350 C95 335 105 290 112 250 Z" fill="#141b28"/>
+  <path d="M305 210 C360 260 360 330 330 350 C305 335 295 290 288 250 Z" fill="#141b28"/>
+
+  <!-- Body -->
+  <ellipse cx="200" cy="255" rx="118" ry="172" fill="url(#coat)"/>
+  <ellipse cx="200" cy="300" rx="82" ry="118" fill="#ffffff"/>
+
+  <!-- Face -->
+  <ellipse cx="165" cy="165" rx="38" ry="44" fill="#ffffff"/>
+  <ellipse cx="235" cy="165" rx="38" ry="44" fill="#ffffff"/>
+  <circle cx="172" cy="168" r="13" fill="#10151f"/>
+  <circle cx="228" cy="168" r="13" fill="#10151f"/>
+  <circle cx="177" cy="163" r="4" fill="#ffffff"/>
+  <circle cx="233" cy="163" r="4" fill="#ffffff"/>
+
+  <path d="M172 200 Q200 184 228 200 Q200 240 172 200 Z" fill="url(#beak)"/>
+</svg>
