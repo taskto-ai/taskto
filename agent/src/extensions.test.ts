@@ -34,6 +34,15 @@ function toolsOf(extensions: Installed[]) {
   return extensions.flatMap((extension) => (extension.tools ?? []).map((tool) => ({ extension: extension.name, tool })))
 }
 
+describe('the prompt the production registry builds', () => {
+  it('tells the agent to draw in the reply, in an svg fence', async () => {
+    const reply = installed({ toolsSocket: undefined })
+      .flatMap((e) => e.sections ?? [])
+      .find((s) => s.key === 'reply')
+    expect(reply?.render({} as never, {} as never)).toContain('`svg` code fence')
+  })
+})
+
 describe('the tools the production registry installs', () => {
   it.each([
     { spikeTools: true, browser: true },

@@ -22,6 +22,8 @@ const LINKED: ReadonlySet<FileOutcome> = new Set(['saved', 'moved', 'copied', 'r
 
 const SAVED: ReadonlySet<FileOutcome> = new Set(['saved', 'deleted', 'moved', 'copied', 'restored'])
 
+const MAX_SAID = 3
+
 type Row = {
   key: string
   name: string
@@ -77,7 +79,7 @@ function changeRow(
     tone: TONES[c.outcome],
     badge: t(`conversations.files.outcome.${c.outcome}`),
   }
-  if (LINKED.has(c.outcome)) {
+  if (LINKED.has(c.outcome) && c.space !== undefined) {
     row.href = routePath({ workspace, section: 'knowledge', item: documentItem(c.space, shown) })
   }
   switch (c.outcome) {
@@ -142,45 +144,55 @@ export function TurnFilesLine({
 }) {
   const t = useT()
   const f = useFormat()
-  const rows = [
-    ...files.changes.map((c, i) => changeRow(t, workspace, spaces, c, i)),
-    ...files.skipped.map((s, i) => skipRow(t, spaces, s, 'skipped', i)),
-    ...files.leftOut.map((s, i) => skipRow(t, spaces, s, 'leftOut', i)),
-  ]
+  const changes = files.changes.map((c, i) => changeRow(t, workspace, spaces, c, i))
+  const skipped = files.skipped.map((s, i) => skipRow(t, spaces, s, 'skipped', i))
+  const unsaved = [...changes.filter((_, i) => files.changes[i].outcome === 'refused'), ...skipped]
+  const said = new Set(unsaved.slice(0, MAX_SAID))
+  const rows = [...changes, ...skipped, ...files.leftOut.map((s, i) => skipRow(t, spaces, s, 'leftOut', i))].filter(
+    (row) => !said.has(row),
+  )
   return (
-    <details className="ui-chat-changes">
-      <summary className="ui-chat-changes-title">{filesTitle(t, (items) => f.list(items, 'unit'), files)}</summary>
-      <p className="ui-chat-files-more">{t('conversations.files.explanation')}</p>
-      {files.unavailable.length > 0 && (
-        <ul className="ui-chat-files-notes">
-          {files.unavailable.map((reason) => (
-            <li key={reason}>{unavailableText(t, reason)}</li>
-          ))}
-        </ul>
-      )}
-      {rows.length > 0 && (
-        <ul className="ui-chat-changes-list">
-          {rows.map((row) => (
-            <li key={row.key} className="ui-chat-changes-row ui-chat-files-row">
-              <Icon name="file" size={14} className="ui-chat-changes-icon" />
-              <span className="ui-chat-changes-name">
-                {row.href ? (
-                  <Link className="ui-chat-tool-link" href={row.href}>
-                    {row.name}
-                  </Link>
-                ) : (
-                  row.name
-                )}
-                {row.where.length > 0 && <Details className="ui-chat-changes-folder" items={row.where} />}
-                {row.note && <span className="ui-chat-files-note">{row.note}</span>}
-              </span>
-              {row.href && <OpenBesideButton href={row.href} name={row.name} />}
-              <Badge tone={row.tone}>{row.badge}</Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-      {files.more > 0 && <p className="ui-chat-files-more">{t('conversations.files.more', { count: files.more })}</p>}
-    </details>
+    <div className="ui-chat-changes">
+      <details className="ui-chat-files">
+        <summary className="ui-chat-changes-title">{filesTitle(t, (items) => f.list(items, 'unit'), files)}</summary>
+        <p className="ui-chat-files-more">{t('conversations.files.explanation')}</p>
+        {files.unavailable.length > 0 && (
+          <ul className="ui-chat-files-notes">
+            {files.unavailable.map((reason) => (
+              <li key={reason}>{unavailableText(t, reason)}</li>
+            ))}
+          </ul>
+        )}
+        <Rows rows={rows} />
+        {files.more > 0 && <p className="ui-chat-files-more">{t('conversations.files.more', { count: files.more })}</p>}
+      </details>
+      <Rows rows={[...said]} />
+    </div>
+  )
+}
+
+function Rows({ rows }: { rows: Row[] }) {
+  if (rows.length === 0) return null
+  return (
+    <ul className="ui-chat-changes-list">
+      {rows.map((row) => (
+        <li key={row.key} className="ui-chat-changes-row ui-chat-files-row">
+          <Icon name="file" size={14} className="ui-chat-changes-icon" />
+          <span className="ui-chat-changes-name">
+            {row.href ? (
+              <Link className="ui-chat-tool-link" href={row.href}>
+                {row.name}
+              </Link>
+            ) : (
+              row.name
+            )}
+            {row.where.length > 0 && <Details className="ui-chat-changes-folder" items={row.where} />}
+            {row.note && <span className="ui-chat-files-note">{row.note}</span>}
+          </span>
+          {row.href && <OpenBesideButton href={row.href} name={row.name} />}
+          <Badge tone={row.tone}>{row.badge}</Badge>
+        </li>
+      ))}
+    </ul>
   )
 }

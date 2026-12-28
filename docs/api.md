@@ -11782,7 +11782,9 @@ and the owner's export holds only the owner's own conversations. What a CLI turn
 alone never reaches a viewer: the transcript of a `cli_turn` (its permission questions and the
 owner's answers, and the notices of an account switch with the accounts' labels) is left out of the
 viewer's `…/entries`, of the snapshot and of every change the stream carries, and so are the
-`commit` and `version` of [the files it saved](#files-saved-by-a-cli-turn); the turn's answer and
+`commit` and `version` of [the files it saved](#files-saved-by-a-cli-turn). So is each of its file
+changes that names no space, whose path is of the owner's own working folder: an empty object stands
+in its place, so the positions in the list stay. The turn's answer and
 the apps it saved stay. The text a model provider gave for a failed reply is kept as the provider said it, and the
 server decides who reads it and how, on every read: the `errorMessage` of an assistant message,
 and in the live document (`docs["pi.live"]`) a run failure's fields, the `error` of a generation's
@@ -12036,7 +12038,9 @@ summaries (one for each pass of the turn, so a switch of account can add more). 
 - `changes`: what was done with each file the agent changed, at most 200: `outcome` is `saved`,
   `deleted`, `moved` (with `to`), `copied` (the person changed the file meanwhile, so the agent's is
   saved beside it, `to` being its name), `kept`, `restored` or `refused`, with a `code` for `refused`:
-  `space_read_only`, `outside_space`, `agent_private`, `save_failed`, `not_saved` (given up, and the folder
+  `space_read_only`, `outside_space` (the file was in no space's folder, so `space` is `0` in the event
+  and left out of `details.files`; said by every turn that ends with the file still there, and an empty
+  object in its place for anyone but the owner), `agent_private`, `save_failed`, `not_saved` (given up, and the folder
   removed) or one of the knowledge base's own.
   A file that was written (`saved`, `moved`, `copied`, `restored`) also has the `commit` of the save
   and the file's `version`, always both or neither. They name exactly the bytes the turn saved, at

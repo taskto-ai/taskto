@@ -82,10 +82,24 @@ Marks follow a move and are never left to chance:
   still open the file or folder. My files explains conversation access through attachments.
 - A CLI turn: its CLI is told the files are in `files/` in its working directory (`files/My
   files/` and `files/<space name>/` for each shared space) and that changes are saved after
-  the turn.
+  the turn where the person may write, with the names of the folders that are read-only. It is also
+  told the name the private space's folder has in that turn (it may be numbered), that the person
+  finds it in Files & Docs, Personal, that a file directly in `files/` or anywhere else is not
+  delivered, that it says where it put a file and not that it was saved (saving happens after it
+  answers), and that a drawing goes in the reply, in an `svg` code fence. The built-in agent has the
+  same rule for drawings in its system prompt (`agent/src/reply.ts`).
+- A file left directly in `files/`, or in a folder there that is no space's, is refused as
+  `outside_space`, with no space, at the end of every turn that still finds it. The next turn's note
+  names up to 10 of them, quoted, and tells the agent to move what was meant for the person into the
+  private folder and the rest out of `files/`; the start of a turn reports none to the person, unless
+  the folder that held them was removed. Such a report is given back when the turn doesn't start or
+  its event can't be written, and the next turn says it. A new space's folder never takes a name
+  that is in use there. Only the conversation's owner receives their names
+  ([api.md](api.md#sharing-a-conversation)).
 - A change in a space the person can only read is not saved, and the turn says so.
 - After a CLI turn, the conversation shows what was saved: changed, added, moved and deleted
-  files, each linked, and anything that wasn't saved, with the reason. Every saved change is
+  files, each linked, and anything that wasn't saved, with the reason. The list starts closed, but
+  up to three files that weren't saved show under it at once. Every saved change is
   one commit, so the file's history shows it and can restore the version before.
 - Permission prompts are unchanged: with `ask`, an edit or a command asks the owner as it does
   today.
@@ -318,7 +332,7 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   holds ids, paths, versions and codes only, never text for people.
 
 - **In a turn** (`internal/cliaccounts/files.go`): `start` calls `Prepare` for a turn on the server's
-  worker and adds its note to the prompt (`The person's files are in files/ in your working directory…`, with
+  worker and adds its note to the prompt (`Knowledge base documents are in files/ in your working directory…`, with
   the files left out over a limit named, or `…are not in files/ in this turn.`); a turn on a paired
   computer prepares through the node's worker, and only a computer that is offline, unpaired meanwhile
   or too old to serve the routes says `unavailable: computer` (the turn runs without files and says so). The summary of the preparation is

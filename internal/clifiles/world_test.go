@@ -132,6 +132,9 @@ func (f *fakeWorker) FilesCollect(ctx context.Context, a cliowner.Account, conve
 	}
 	tw := tar.NewWriter(out)
 	for _, name := range slices.Sorted(keys(files)) {
+		if slices.ContainsFunc(f.skipped, func(s cliworker.Skipped) bool { return s.Path == name }) {
+			continue
+		}
 		file := files[name]
 		if m, ok := known[name]; ok && m.SHA256 == sum(file.body) {
 			continue

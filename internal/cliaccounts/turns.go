@@ -362,6 +362,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		next, wrote, err := s.switchModel(r.Context(), p, req.CLI, c.cli(), rev)
 		if err != nil {
 			_ = s.placed().StopTurn(r.Context(), p.User, id)
+			s.returnFiles(p.Conversation, id)
 			fail(cliworker.StatusFailed, modelRefusal(err))
 			return
 		}
@@ -651,7 +652,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		if known {
 			tried[before.key()] = true
 		}
-		s.emitFiles(out, t.Spec().ID)
+		s.emitFiles(ctx, out, p.Conversation, t.Spec().ID)
 		res, ok := s.pass(ctx, out, p, t, req, offset)
 		if !ok {
 			return
@@ -1009,6 +1010,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		written, wrote, err := s.switchModel(ctx, p, t.Spec().CLI, next.cli(), *rev)
 		if err != nil {
 			_ = s.placed().StopTurn(ctx, p.User, nextID)
+			s.returnFiles(p.Conversation, nextID)
 			slog.WarnContext(ctx, "cli turn: not switching, the model changed while the next account started", "conversation", p.Conversation, "err", err)
 			return nil, ""
 		}

@@ -3,6 +3,7 @@ package conversations
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -292,6 +293,7 @@ func scrub(v any, diagnostics []any, hold int64) bool {
 		changed = readerInput(v) || changed
 		if details, ok := v["details"].(map[string]any); ok {
 			changed = withholdSavedVersions(details["files"]) || changed
+			changed = withholdFilesInNoSpace(details["files"]) || changed
 		}
 		if v["role"] == "toolResult" && v["toolName"] == cliTool {
 			changed = keepHarnessDiagnostics(v, diagnostics) || changed
@@ -351,6 +353,42 @@ func withholdSavedVersions(files any) bool {
 		}
 	}
 	return changed
+}
+
+func withholdFilesInNoSpace(files any) bool {
+	changed := false
+	for _, item := range childrenOf(files) {
+		summary, _ := item.(map[string]any)
+		for _, item := range childrenOf(summary["changes"]) {
+			change, _ := item.(map[string]any)
+			_, path := change["path"]
+			_, to := change["to"]
+			if (path || to) && !inSpace(change["space"]) {
+				clear(change)
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+func childrenOf(v any) []any {
+	switch v := v.(type) {
+	case []any:
+		return v
+	case map[string]any:
+		return slices.Collect(maps.Values(v))
+	}
+	return nil
+}
+
+func inSpace(v any) bool {
+	n, ok := v.(json.Number)
+	if !ok {
+		return false
+	}
+	id, err := n.Int64()
+	return err == nil && id > 0
 }
 
 func withholdFromHold(entry map[string]any, hold int64) bool {

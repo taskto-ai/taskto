@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/access"
@@ -181,19 +182,42 @@ func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow, out
 		return retryLater(ctx, t, err)
 	}
 	summary.Changes = got.refused
+	if !out.goesOn {
+		summary.Changes = append(summary.Changes, refusedLoose(got.loose)...)
+	}
 	summary.Skipped = got.skipped
 	out.unsaved = unsaved{}
 	if err := s.save(ctx, t, states, got, &summary, out.unsaved); err != nil {
 		return summary, err
 	}
-	out.stray = got.stray
+	out.stray, out.loose, out.skipped = got.stray, got.loose, got.skipped
 	return summary, nil
 }
 
 type finished struct {
+	goesOn  bool
 	stray   []string
+	loose   []string
+	skipped []cliworker.FilesSkip
 	cause   error
 	unsaved unsaved
+}
+
+func (f finished) occupied() map[string]bool {
+	names := map[string]bool{}
+	add := func(p string) {
+		top, _, _ := strings.Cut(p, "/")
+		names[strings.ToLower(top)] = true
+	}
+	for _, p := range f.loose {
+		add(p)
+	}
+	for _, sk := range f.skipped {
+		if sk.Space == 0 {
+			add(sk.Path)
+		}
+	}
+	return names
 }
 
 type unsaved map[int64]map[string]bool
@@ -203,6 +227,24 @@ func (u unsaved) add(space int64, path string) {
 		u[space] = map[string]bool{}
 	}
 	u[space][path] = true
+}
+
+func refusedLoose(paths []string) []cliworker.FilesChange {
+	out := make([]cliworker.FilesChange, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, cliworker.FilesChange{Path: p, Outcome: string(knowledge.OutcomeRefused), Code: CodeOutside})
+	}
+	return out
+}
+
+func capChanges(summary *cliworker.FilesSummary) {
+	over := len(summary.Changes) - maxChanges
+	if over <= 0 {
+		return
+	}
+	slices.SortStableFunc(summary.Changes, func(a, b cliworker.FilesChange) int { return cutLast(a) - cutLast(b) })
+	summary.Changes = summary.Changes[:maxChanges]
+	summary.More += over
 }
 
 func cutLast(c cliworker.FilesChange) int {
@@ -233,6 +275,7 @@ type collected struct {
 	refused []cliworker.FilesChange
 	skipped []cliworker.FilesSkip
 	stray   []string
+	loose   []string
 }
 
 func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliowner.Account, states []*folderState, rows []*copyRow, dir string) (collected, error) {
@@ -266,7 +309,7 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 		case ignored[folder]:
 			return nil
 		case !ok || st == nil:
-			got.refused = append(got.refused, cliworker.FilesChange{Path: f.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeOutside})
+			got.loose = append(got.loose, f.Path)
 			return nil
 		case nativeSkill(rel) || st.marks.Hidden(rel) || knowledge.IsPersonalFile(st.sp, rel):
 			if nativeSkill(rel) {
@@ -416,11 +459,7 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 			base[st.row.id] = head
 		}
 	}
-	if len(summary.Changes) > maxChanges {
-		summary.More = len(summary.Changes) - maxChanges
-		slices.SortStableFunc(summary.Changes, func(a, b cliworker.FilesChange) int { return cutLast(a) - cutLast(b) })
-		summary.Changes = summary.Changes[:maxChanges]
-	}
+	capChanges(summary)
 	settled, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTime)
 	defer cancel()
 	return errors.Join(failed, s.store(settled, base, changes, nil, false))

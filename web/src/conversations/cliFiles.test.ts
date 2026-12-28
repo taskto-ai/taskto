@@ -54,6 +54,16 @@ test('a summary is read field by field, and what is not well formed is dropped',
   })
 })
 
+test('a refused file in no space is kept without one, and any other outcome needs its space', () => {
+  const loose = { path: 'penguin.svg', outcome: 'refused', code: 'outside_space' }
+  expect(checkFiles({ changes: [{ ...loose, space: 0 }, loose] })?.changes).toEqual([loose, loose])
+  for (const space of [-1, 1.5, '4', null]) expect(checkFiles({ changes: [{ ...loose, space }] })).toBeNull()
+  for (const outcome of ['saved', 'deleted', 'moved', 'copied', 'kept', 'restored']) {
+    expect(checkFiles({ changes: [{ space: 0, path: 'a.md', outcome }] })).toBeNull()
+    expect(checkFiles({ changes: [{ path: 'a.md', outcome }] })).toBeNull()
+  }
+})
+
 test('a summary with nothing to say is nothing', () => {
   expect(checkFiles({})).toBeNull()
   expect(checkFiles({ changes: [], skipped: [], left_out: [], more: 0 })).toBeNull()
@@ -109,6 +119,16 @@ test("a turn's summaries are merged in order: the later word on a path wins, and
     leftOut: [{ space: 1, path: 'z.zip', reason: 'over_count' }],
     more: 3,
   })
+})
+
+test('a file in no space stays refused when another file of its name is saved later in the turn', () => {
+  const loose = (path: string) => ({ path, outcome: 'refused', code: 'outside_space' })
+  const first = checkFiles({ changes: [loose('drafts/report.md'), loose('out/report.md')] })
+  for (const outcome of ['saved', 'moved']) {
+    const second = checkFiles({ changes: [{ space: 4, path: 'team/report.md', outcome, to: 'team/report.md' }] })
+    if (!first || !second) throw new Error('summaries expected')
+    expect(mergeFiles([first, second]).changes).toEqual([...first.changes, ...second.changes])
+  }
 })
 
 test('the same path in two spaces is two files', () => {
@@ -204,6 +224,13 @@ test('the raw address of a saved file names its commit and version, at the name 
     expect(savedVersionUrl(base, only({ outcome, to: 'a (2).md', ...V1 }))).toBe(
       `${base}/spaces/4/docs/a%20(2).md${query}`,
     )
+})
+
+test('a file in no space never has a version or an address', () => {
+  const loose = { path: 'penguin.svg', outcome: 'refused' as const, code: 'outside_space' }
+  expect(checkFiles({ changes: [{ ...loose, ...V1 }] })?.changes).toEqual([loose])
+  expect(checkFiles({ changes: [{ path: 'a.md', outcome: 'saved', ...V1 }] })).toBeNull()
+  expect(savedVersionUrl('/api/workspaces/1', { ...loose, ...V1 })).toBeUndefined()
 })
 
 test('a change with no whole version has no address, and is still shown', () => {

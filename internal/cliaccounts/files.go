@@ -5,19 +5,25 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 )
 
-const maxNotedLeftOut = 10
+const (
+	maxNoted     = 10
+	maxNotedName = 200
+	drawingNote  = "Put a drawing in the reply itself, as SVG in an `svg` code fence."
+)
 
 type Files interface {
 	Prepare(ctx context.Context, t clifiles.Turn) clifiles.Prepared
 	Finish(ctx context.Context, t clifiles.Turn) cliworker.FilesSummary
 	Release(ctx context.Context, conversation int64, save bool) error
 	ReleaseAsync(conversation int64)
+	GiveBack(conversation int64, summary cliworker.FilesSummary)
 }
 
 func (s *Service) SetFiles(f Files) { s.files = f }
@@ -41,10 +47,22 @@ func (s *Service) leaveFiles(conversation int64) bool {
 }
 
 func (s *Service) forgetFiles(conversation int64, id string) {
-	s.mu.Lock()
-	delete(s.preparedFiles, id)
-	s.mu.Unlock()
+	s.returnFiles(conversation, id)
 	s.endFiles(conversation)
+}
+
+func (s *Service) takePrepared(id string) (cliworker.FilesSummary, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sum, ok := s.preparedFiles[id]
+	delete(s.preparedFiles, id)
+	return sum, ok
+}
+
+func (s *Service) returnFiles(conversation int64, id string) {
+	if sum, ok := s.takePrepared(id); ok && !sum.Empty() {
+		s.files.GiveBack(conversation, sum)
+	}
 }
 
 func (s *Service) endFiles(conversation int64) {
@@ -98,13 +116,13 @@ func (s *Service) prepareFiles(ctx context.Context, p conversations.Principal, i
 	return filesNote(prepared)
 }
 
-func (s *Service) emitFiles(out *eventWriter, id string) {
-	s.mu.Lock()
-	sum, ok := s.preparedFiles[id]
-	delete(s.preparedFiles, id)
-	s.mu.Unlock()
-	if ok && !sum.Empty() {
-		out.write(cliworker.Event{Type: cliworker.EventFiles, Files: &sum})
+func (s *Service) emitFiles(ctx context.Context, out *eventWriter, conversation int64, id string) {
+	sum, ok := s.takePrepared(id)
+	if !ok || sum.Empty() {
+		return
+	}
+	if ctx.Err() != nil || !out.write(cliworker.Event{Type: cliworker.EventFiles, Files: &sum}) {
+		s.files.GiveBack(conversation, sum)
 	}
 }
 
@@ -124,21 +142,58 @@ func (s *Service) finishFiles(ctx context.Context, p conversations.Principal, sp
 
 func filesNote(p clifiles.Prepared) string {
 	if !p.Available {
-		return "The person's files are not in files/ in this turn.\n\n"
+		return "The person's files are not in files/ in this turn, and a file you make in your working directory is not delivered: answer in the reply and don't call such a file saved. " + drawingNote + "\n\n"
 	}
 	var b strings.Builder
-	b.WriteString("Knowledge base documents are in files/ in your working directory, grouped by space. Edits there are saved back to the corresponding space after this turn.")
-	if left := p.Summary.LeftOut; len(left) > 0 {
-		b.WriteString(" Not copied, over a limit:")
-		for i, f := range left {
-			if i == maxNotedLeftOut {
-				b.WriteString(" and more")
-				break
-			}
-			b.WriteString(" " + strconv.Quote(f.Path))
-		}
-		b.WriteString(".")
+	b.WriteString("Knowledge base documents are in files/ in your working directory, grouped by space. After this turn, your changes there are saved to the spaces the person may write in.")
+	noteNames(&b, " Read-only, so nothing is saved there:", p.ReadOnly)
+	place := "a space's folder there"
+	if p.PrivateFolder != "" {
+		place = quoteName("files/" + p.PrivateFolder + "/")
+		b.WriteString(" Put files made for the person in " + place + ", which they find in Files & Docs, Personal, or in a team space's folder if they ask; make the folder if it is missing.")
+	} else {
+		b.WriteString(" Put files made for the person in " + place + ".")
 	}
+	b.WriteString(" A file directly in files/ or anywhere else is not delivered. Saving happens after you answer, so say where you put a file, not that it was saved. " + drawingNote)
+	if len(p.Undelivered) > 0 {
+		loose := make([]string, 0, maxNoted+1)
+		for _, name := range p.Undelivered[:min(len(p.Undelivered), maxNoted+1)] {
+			loose = append(loose, "files/"+name)
+		}
+		noteNames(&b, " Left by an earlier turn and not delivered:", loose)
+		b.WriteString(" Move what was meant for the person into " + place + " and the rest out of files/.")
+	}
+	leftOut := make([]string, 0, len(p.Summary.LeftOut))
+	for _, f := range p.Summary.LeftOut {
+		leftOut = append(leftOut, f.Path)
+	}
+	noteNames(&b, " Not copied, over a limit:", leftOut)
 	b.WriteString("\n\n")
 	return b.String()
+}
+
+func noteNames(b *strings.Builder, what string, names []string) {
+	if len(names) == 0 {
+		return
+	}
+	b.WriteString(what)
+	for i, name := range names {
+		if i == maxNoted {
+			b.WriteString(" and more")
+			break
+		}
+		b.WriteString(" " + quoteName(name))
+	}
+	b.WriteString(".")
+}
+
+func quoteName(name string) string {
+	if len(name) <= maxNotedName {
+		return strconv.Quote(name)
+	}
+	end := maxNotedName
+	for end > 0 && !utf8.RuneStart(name[end]) {
+		end--
+	}
+	return strconv.Quote(name[:end]) + "…"
 }
