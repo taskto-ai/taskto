@@ -295,6 +295,7 @@ func TestARowWhoseIdentityChangedWhileItsStateIsReadKeepsNothingOfTheOldOne(t *t
 	e.rt.busyHook = func() {
 		once.Do(func() {
 			agent := e.agentID(conv.ID)
+			e.allowReusedConversationIDs()
 			if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv.ID); err != nil {
 				t.Error(err)
 			}

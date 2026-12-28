@@ -170,6 +170,7 @@ func TestStartChecksTheOwnerAndTheRowAgainJustBeforeTheSubmit(t *testing.T) {
 				if err := e.db.QueryRow(`SELECT id FROM conversations WHERE origin = 'app-effect:50'`).Scan(&id); err != nil {
 					t.Fatal(err)
 				}
+				e.allowReusedConversationIDs()
 				if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, id); err != nil {
 					t.Fatal(err)
 				}
@@ -185,6 +186,7 @@ func TestStartChecksTheOwnerAndTheRowAgainJustBeforeTheSubmit(t *testing.T) {
 				if err := e.db.QueryRow(`SELECT id FROM conversations WHERE origin = 'app-effect:50'`).Scan(&id); err != nil {
 					t.Fatal(err)
 				}
+				e.allowReusedConversationIDs()
 				if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, id); err != nil {
 					t.Fatal(err)
 				}
@@ -587,6 +589,7 @@ func TestStopAndOutcomeOfAReusedConversationIDTouchNothingOfTheNewConversation(t
 		t.Fatal(err)
 	}
 	oldRef := refOf(owner, workspace, "app-effect:300", old.Conversation)
+	e.allowReusedConversationIDs()
 	if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, old.Conversation.ID); err != nil {
 		t.Fatal(err)
 	}

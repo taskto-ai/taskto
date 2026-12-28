@@ -184,6 +184,7 @@ func TestARosterReadBelongsToTheConversationThatWasAuthorized(t *testing.T) {
 			if tc.otherAgentConversation {
 				agent = 9999
 			}
+			e.allowReusedConversationIDs()
 			if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv.ID); err != nil {
 				t.Fatal(err)
 			}

@@ -716,6 +716,23 @@ func TestARestoreDoesNotTrustTheWorkersFoldersItWasMadeWith(t *testing.T) {
 	}
 }
 
+func TestARestoreKeepsTheIDsOfDeletedConversationsRetired(t *testing.T) {
+	f := newFixture(t)
+	for _, q := range []string{
+		`INSERT INTO workspaces (name) VALUES ('Home')`,
+		`INSERT INTO conversations (id, workspace_id, owner_id, agent_id) VALUES (1, 1, 1, 1), (9, 1, 1, 2)`,
+		`DELETE FROM conversations WHERE id = 9`,
+	} {
+		if _, err := f.server.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive, _ := backup(t, f.dir)
+	if next := count(t, restoredServer(t, archive), `SELECT id FROM next_conversation`); next != 10 {
+		t.Fatalf("after a restore the next conversation gets id %d, want 10", next)
+	}
+}
+
 func restoredServer(t *testing.T, archive io.Reader) *sql.DB {
 	t.Helper()
 	ctx := context.Background()

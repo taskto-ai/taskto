@@ -220,6 +220,7 @@ func TestAStaleSendCannotAnswerARequestInAReplacementConversation(t *testing.T) 
 	member := l.invite(owner, l.ws, "member@example.com")
 	earlier := l.withTranscript(owner, "Earlier", "a line of the earlier one")
 	leaving := member.create(l.ws, nil)
+	l.allowReusedConversationIDs()
 	body := map[string]any{"content": "from " + l.link(earlier.ID), "request_id": "send-1"}
 	var replacement Conversation
 	l.rt.mu.Lock()

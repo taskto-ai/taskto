@@ -417,6 +417,9 @@ func (h *holdingSource) Transcript(_ context.Context, _ int64) (string, error) {
 
 func (w *world) reuseID(c int64, src *fakeTranscripts, text string) int64 {
 	w.e.t.Helper()
+	if _, err := w.e.db.Exec(`DROP TRIGGER conversations_keep_purged_id`); err != nil {
+		w.e.t.Fatal(err)
+	}
 	if _, err := w.e.db.Exec(`DELETE FROM conversations WHERE id = ?`, c); err != nil {
 		w.e.t.Fatal(err)
 	}

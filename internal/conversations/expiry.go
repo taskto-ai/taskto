@@ -60,6 +60,9 @@ func (s *Service) sweepTrash(ctx context.Context, now time.Time) error {
 		if _, err := s.db.ExecContext(ctx, `DELETE FROM conversations WHERE id = ? AND agent_id = ? AND purge_retry_at = ? AND trashed_at IS NOT NULL`, c.ID, c.AgentID, retry); err != nil {
 			return err
 		}
+		if s.onArchive != nil {
+			s.onArchive(c.ID)
+		}
 	}
 	if failed {
 		return errors.New("conversation cleanup pending")

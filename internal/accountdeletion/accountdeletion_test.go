@@ -433,6 +433,21 @@ func TestPurgeDeletesWhatWasTheirsAndKeepsWhatWasShared(t *testing.T) {
 	}
 }
 
+func TestAPurgedAccountsConversationIDsAreNeverGivenAgain(t *testing.T) {
+	w := newWorld(t)
+	last := exec(t, w.db, `INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 103, 'the newest')`, w.ws, w.leaver)
+	w.deleteAccount()
+	if err := w.svc.Purge(context.Background(), w.leaver); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.count(`SELECT count(*) FROM conversations WHERE id = ?`, last); n != 0 {
+		t.Fatal("the purge kept the conversation")
+	}
+	if next := w.count(`SELECT id FROM next_conversation`); int64(next) != last+1 {
+		t.Fatalf("the next conversation gets id %d, want %d", next, last+1)
+	}
+}
+
 func TestPurgeIsIdempotentAndResumesAfterAFailure(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)

@@ -113,7 +113,7 @@ func TestTrashRechecksAtWrite(t *testing.T) {
 		{"removed", `DELETE FROM memberships WHERE user_id=?1`, 404},
 		{"share", `INSERT INTO conversation_members (conversation_id,user_id,role,added_by) VALUES (?2,?3,'viewer',?1)`, 409},
 		{"turn", `INSERT INTO continue_attempts(id,conversation_id,after_entry,expect_revision,provider,model_id,admit_by,created_at) VALUES (lower(hex(randomblob(16))),?2,1,1,'a','b',1,1)`, 409},
-		{"replaced", `DELETE FROM conversations WHERE id=?2; INSERT INTO conversations (id, workspace_id,owner_id,agent_id) VALUES (?2,?4,?1,888)`, 404},
+		{"replaced", `DROP TRIGGER conversations_keep_purged_id; DELETE FROM conversations WHERE id=?2; INSERT INTO conversations (id, workspace_id,owner_id,agent_id) VALUES (?2,?4,?1,888)`, 404},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t, false)
@@ -205,6 +205,8 @@ func TestTrashExpiryClaimRetryAndIdentity(t *testing.T) {
 	rt := &trashRuntime{fakeRuntime: e.rt, fail: errors.New("private transcript")}
 	e.svc.agent = func(context.Context) (Runtime, error) { return rt, nil }
 	owner.expect(204, "POST", one+"/trash", map[string]any{})
+	var hooked []int64
+	e.svc.OnArchive(func(id int64) { hooked = append(hooked, id) })
 	at := time.UnixMilli(int64(e.count("SELECT trashed_at FROM conversations WHERE id=?", c.ID)))
 	expires := at.Add(trashWindow)
 	if err := e.svc.sweepTrash(t.Context(), expires.Add(-time.Millisecond)); err != nil || len(rt.retired) != 0 {
@@ -234,6 +236,9 @@ func TestTrashExpiryClaimRetryAndIdentity(t *testing.T) {
 	}
 	if !slices.Equal(rt.retired, []int64{id, id}) || !slices.Equal(rt.purged, rt.retired) {
 		t.Fatalf("retired %v purged %v", rt.retired, rt.purged)
+	}
+	if !slices.Equal(hooked, []int64{c.ID}) {
+		t.Fatalf("the hook was told of %v, want the deleted conversation once", hooked)
 	}
 	if e.count("SELECT count(*) FROM conversations") != 1 {
 		t.Fatal("purge did not remove just one conversation")
