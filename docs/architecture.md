@@ -27,21 +27,333 @@ inputs identify their author, while server-started turns omit one.
 
 ## Components
 
+Every drawing uses the same marks: a dashed box is optional and off until somebody turns it
+on. An arrow points from the side that opens the connection or writes the file. A plain line
+joins a program to what it mounts or reads, and a line that ends in crosses is a path that
+doesn't exist.
+
+### The whole system
+
+Notice that everyone comes in through the Go server. It is the only part with a public
+listener, and the only one that decides who may do what. The agent sidecar and the CLI worker
+never talk to each other, and a paired computer calls the server, never the other way round.
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 28}}}%%
+flowchart TB
+  subgraph people["People"]
+    browser["<b>Browser</b><br/>or installed app,<br/>computer, phone"]
+    mcp["<b>Own agents</b><br/>MCP clients"]
+    subgraph computer["A person's computer"]
+      desktop["<b>Desktop app</b>"]
+      node["<b>taskto node</b><br/>CLIs, Chrome,<br/>folders"]
+    end
+  end
+  subgraph host["Server machine"]
+    server["<b>Go server</b><br/>web app, API, permissions,<br/>docs, boards, apps"]
+    sidecar["<b>Agent sidecar</b><br/>Node.js, no<br/>public listener"]
+    worker["<b>CLI worker</b><br/>coding CLIs,<br/>agent browser"]
+    log[("<b>Removals<br/>log</b>")]
+    data[("<b>Data</b><br/>SQLite, git")]
+    backup["<b>Backup job</b>"]
+  end
+  subgraph outside["Outside"]
+    models["<b>Model APIs</b><br/>or a local<br/>model"]
+    web["<b>Internet</b><br/>CLI providers,<br/>web pages"]
+    services["<b>Integrations</b><br/>payments, files,<br/>mail, sign-in"]
+    broker["<b>OAuth broker</b><br/>Google sign-in"]
+    vault[("<b>Backup host</b><br/>append-only")]
+  end
+
+  browser -->|HTTPS| server
+  mcp -->|/mcp| server
+  desktop -->|HTTPS| server
+  desktop -->|starts| node
+  node -->|tunnel| server
+  server <-->|sockets| sidecar
+  server <-->|sockets| worker
+  server --> data
+  server --> log
+  server <--> services
+  server --> broker
+  sidecar --> models
+  worker --> web
+  data --- backup
+  log --- backup
+  backup --> vault
+
+  classDef optional stroke-dasharray: 6 4
+  class desktop,node,mcp,worker,backup,vault,services,broker optional
 ```
-browser ── React app: conversations chat + A2UI renderer
-   │
-   ▼
-Go server (single binary) ── auth, workspaces, permissions, knowledge base,
-   │                         boards, app registry + app data, MCP + REST,
-   │                         serves the built frontend
-   ▼
-agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
-   │
-   ├─ model API worker ── API keys, OpenAI-compatible endpoints, local models
-   │                      (Ollama, vLLM), subscription logins the provider allows
-   └─ CLI worker ──────── official Claude Code / Codex / Grok CLIs on the user's
-                          own login
+
+- **Integrations** stands for every service the server itself calls: payment and messaging
+  providers (which also call back, on `/hooks/`), file sources, sign-in providers, the mail
+  server, browsers' push services and the app gallery. It also calls model APIs for embeddings,
+  dictation and speech.
+- **The OAuth broker** is a separate deployment on another machine. It holds the shared Google
+  client secret for the managed Google sign-in ([oauth-broker.md](oauth-broker.md)).
+- **The removals log** records access taken away, outside the data, so that restoring an older
+  backup can't give it back ([install.md](install.md#the-removals-log)).
+
+### Inside the Go server
+
+Notice the three doors. People and computers come in through the public listener. The sidecar
+and the CLIs have a door each, where the only credential is one the server made for that
+conversation or turn. All three lead to the same access check, so an agent never reaches more
+than the person it works for.
+
+```mermaid
+flowchart TB
+  public["<b>Public listener</b><br/>web app, /api, /mcp,<br/>/node, port 8080<br/><i>session, token or<br/>computer credential</i>"]
+  tools["<b>tools.sock</b><br/>the sidecar's calls<br/><i>conversation's<br/>capability</i>"]
+  proxy["<b>Per-turn proxy</b><br/>the CLIs' calls<br/><i>turn's token</i>"]
+  access{{"<b>Access</b><br/>who is calling,<br/>what they may reach,<br/>what the policy denies"}}
+  chat["<b>Conversations</b><br/>messages, live streams,<br/>approvals, routines"]
+  work["<b>Work</b><br/>knowledge base,<br/>whiteboards, boards,<br/>apps, search"]
+  jobs["<b>Background work</b><br/>scheduler, effects,<br/>notifications"]
+  runtime["<b>Agent sidecar</b><br/>over agent.sock"]
+  places["<b>CLI worker</b> or<br/><b>paired computer</b>"]
+  db[("<b>taskto.db</b><br/>SQLite")]
+  git[("<b>Spaces</b><br/>a git repository each")]
+  log[("<b>Removals log</b><br/>outside the data")]
+
+  public --> access
+  tools --> access
+  proxy --> access
+  access --> chat
+  access --> work
+  jobs -->|"checks again<br/>when it runs"| access
+  chat --> runtime
+  chat --> places
+  chat --> db
+  work --> db
+  work --> git
+  access -->|"access taken away,<br/>before it counts"| log
+
+  classDef optional stroke-dasharray: 6 4
+  class proxy,places optional
 ```
+
+- `agent.sock` and `tools.sock` are owner-only files in `<data>/agent/run/`, so nothing outside
+  the server's own user reaches the sidecar or its door.
+- Webhooks come in on the public listener too, under `/hooks/`. The provider's signature is
+  their only proof, and they are queued for the background workers.
+- Without the worker container, on a one-user install, the CLIs run as processes of the server
+  itself (`-cli-workers local`) and the proxy listens on loopback.
+
+### The containers and their networks
+
+Notice the two walls. The CLI worker, where programs steered by a model run, is alone on a
+network of its own, and the terminal worker has no network at all. Only Caddy is published to
+the outside; the server's port is published on the machine's loopback.
+
+```mermaid
+flowchart TB
+  internet(("Internet"))
+  loop["This machine,<br/>127.0.0.1:8080"]
+  subgraph shared["Network: default"]
+    caddy["<b>caddy</b><br/>profile https"]
+    taskto["<b>taskto</b><br/>server and sidecar<br/>always on"]
+    ollama["<b>ollama</b><br/>profile ollama"]
+    backup["<b>backup</b> and<br/><b>backup-schedule</b><br/>profiles of the<br/>same names"]
+  end
+  subgraph workernet["Network: worker"]
+    cli["<b>cli-worker</b><br/>profile cli"]
+  end
+  subgraph none["No network"]
+    terminal["<b>terminal-worker</b><br/>profiles cli, terminals"]
+  end
+  lan["The machine itself,<br/>its LAN, cloud metadata"]
+  out(("Internet"))
+  repo[("restic repository")]
+
+  internet -->|"80, 443"| caddy
+  caddy -->|8080| taskto
+  loop --> taskto
+  taskto -->|"models, 11434"| ollama
+  taskto -->|"providers, mail,<br/>integrations"| out
+  backup --> repo
+  cli -->|"providers,<br/>web pages"| out
+  taskto x-. "no route" .-x cli
+  cli x-. "firewall" .-x lan
+
+  classDef optional stroke-dasharray: 6 4
+  class caddy,ollama,backup,cli,terminal optional
+```
+
+- Docker keeps the worker's network apart from the default one. Closing the machine, its LAN
+  and every other private address to it takes `deploy/worker-firewall.sh` on the host, which
+  the [step-by-step install](../deploy/INSTALL.md) sets up and Compose alone does not ([cli-workers.md](cli-workers.md#the-workers-network)).
+- The worker can still open the server's public address, as anyone on the internet can.
+- The images are the Dockerfile's targets: the server (the last stage), `cli-worker`,
+  `terminal`, `backup` and, for the broker's own deployment, `oauth-broker`.
+
+### The containers' volumes and sockets
+
+Notice how the walls are crossed: by a socket in a shared volume, never by the network. The CLI
+worker shares only `cli-run` with the server, so it never sees `data`, the server's key or
+another service.
+
+```mermaid
+flowchart LR
+  cli["<b>cli-worker</b>"]
+  terminal["<b>terminal-worker</b>"]
+  backup["<b>backup</b>,<br/><b>backup-schedule</b>"]
+  taskto["<b>taskto</b><br/>server and<br/>sidecar"]
+  homes[("<b>cli-homes</b><br/>people's CLI logins")]
+  clirun[("<b>cli-run</b><br/>worker.sock, proxy.sock,<br/>home.sock")]
+  termrun[("<b>terminal-run</b><br/>worker.sock")]
+  data[("<b>data</b><br/>databases, spaces,<br/>server.key")]
+  removals[("<b>removals-log</b>")]
+
+  cli --- homes
+  cli --- clirun
+  terminal --- termrun
+  backup --- data
+  backup ---|read-only| removals
+  clirun --- taskto
+  termrun ---|read-only| taskto
+  data --- taskto
+  removals --- taskto
+
+  classDef optional stroke-dasharray: 6 4
+  class cli,terminal,backup optional
+```
+
+| Socket | Listens | Connects | Carries |
+|---|---|---|---|
+| `cli-run`: `worker.sock` | CLI worker | server | turns, sign-ins, permission questions, the agent browser |
+| `cli-run`: `proxy/proxy.sock` | server | CLI worker, for its CLIs | taskto's tools, and model calls on a workspace's shared account |
+| `cli-run`: `proxy/home.sock` | server | CLI worker, for a person's browser | the [home connection](paired-computers.md#the-home-connection) through a paired computer |
+| `terminal-run`: `worker.sock` | terminal worker | server | desktop terminals |
+| `data`: `agent/run/agent.sock` | sidecar | server | conversations |
+| `data`: `agent/run/tools.sock` | server | sidecar | tool calls, CLI turns, waiting for approvals |
+
+`caddy` keeps its certificates in `caddy-data` and `caddy-config`, and `ollama` its models in
+`ollama`. The backup services read the repository's address and password from `./backup`.
+
+### The host's own programs
+
+Notice that the server can't run anything on its machine. It has no Docker socket: it reads
+small status files that the host's timers write, and leaves one request file that asks for an
+update.
+
+```mermaid
+flowchart LR
+  subgraph timers["Host, as root: systemd timers, optional"]
+    updater["<b>taskto-update</b><br/>every night"]
+    capacity["<b>taskto-capacity</b><br/>every 15 minutes"]
+    drill["<b>taskto-restore-drill</b><br/>every month"]
+  end
+  taskto["<b>taskto</b><br/>container"]
+  subgraph far["Another machine"]
+    rest["<b>rest-server</b><br/>append-only"]
+    prune["<b>prune</b><br/>weekly timer"]
+    repo[("restic<br/>repository")]
+  end
+  job["<b>backup-schedule</b><br/>container"]
+
+  updater -->|"status, read-only"| taskto
+  capacity -->|"report, read-only"| taskto
+  drill -->|"result, read-only"| taskto
+  taskto -->|"update request"| updater
+  job -->|"adds snapshots"| rest
+  drill -->|"reads the latest"| rest
+  rest --> repo
+  prune -->|"deletes old ones"| repo
+
+  classDef optional stroke-dasharray: 6 4
+  class updater,capacity,drill,job,rest,prune optional
+```
+
+The updater takes releases from GitHub and their images from the registry, and starts the new
+containers itself ([install.md](install.md#automatic-updates)). The server's side can add
+backups and never delete one; only the backup host prunes
+([install.md](install.md#backups-the-server-cant-delete)).
+
+### One chat turn, on a model API
+
+Notice that the model's tool calls come back to the server, which does the work with the
+owner's access. When the workspace's policy asks for approval of that class of tool, the call
+is refused with a question, and runs only when it is repeated after the owner's yes.
+
+```mermaid
+sequenceDiagram
+  actor B as Browser
+  participant S as Go server
+  participant A as Agent sidecar
+  participant M as Model API
+  B->>S: Send a message
+  S->>S: Check access, policy, spending cap
+  S->>A: Submit, with a capability<br/>for this conversation
+  B->>S: Open the event stream
+  S->>A: Watch the conversation
+  A->>M: Prompt and tools
+  M-->>A: Call a tool
+  A->>S: Tool call on tools.sock
+  S->>S: Check the owner's access
+  opt The policy asks for approval
+    S-->>A: Not yet: question id
+    loop Until answered
+      A->>S: Answered?
+    end
+    B->>S: Fetch questions, answer yes
+    A->>S: The same tool call again
+  end
+  S-->>A: Result
+  A->>M: Result
+  M-->>A: Reply
+  A->>A: Save to agent.db
+  A-->>S: Entries, as they are written
+  S-->>B: Server-sent events
+```
+
+### One chat turn, on a coding CLI
+
+Notice that the sidecar still records the conversation, but the server starts the CLI: the
+sidecar asks for the turn on the same socket as its tools. The CLI talks to its own provider
+with the person's own login, and to the server only through the per-turn proxy.
+
+```mermaid
+sequenceDiagram
+  actor B as Browser
+  participant S as Go server
+  participant A as Agent sidecar
+  participant W as CLI worker
+  B->>S: Send a message
+  S->>S: Check access and policy
+  S->>A: Submit, with a capability
+  B->>S: Open the event stream
+  S->>A: Watch the conversation
+  A->>S: Run a CLI turn, on tools.sock
+  S->>S: Check policy, account,<br/>spending cap
+  S->>W: Start the turn, on worker.sock,<br/>with a token for this turn
+  W->>W: Run the CLI as the<br/>person's own Unix user
+  Note over W: The CLI calls its provider<br/>over the worker's network
+  opt The CLI uses a taskto tool
+    W->>S: MCP call, on proxy.sock
+    S-->>W: Result, with the owner's access
+  end
+  opt The CLI asks to run a command
+    W->>W: Hook holds the command
+    B->>S: Fetch questions, answer
+    S->>W: Allow or deny
+  end
+  W-->>S: Events, then the answer
+  S-->>A: Events, then the answer
+  A->>A: Save to agent.db
+  A-->>S: Entries, as they are written
+  S-->>B: Server-sent events
+```
+
+- On a workspace's shared account the CLI's model calls go through the per-turn proxy too, which
+  swaps the turn's token for the workspace's key ([account-switching.md](account-switching.md#the-proxy)).
+- On a paired computer the server starts the same turn through the tunnel, and the computer
+  sends the CLI's tool calls to `/node/mcp` over HTTPS ([paired-computers.md](paired-computers.md#tools-back-to-the-server)).
+- OpenCode asks over its own protocol instead of a hook. Antigravity can't ask, so it runs only in
+  a conversation whose owner allowed everything, and it gets none of taskto's tools.
+
+### The parts
 
 - **Go server:** one binary with the frontend embedded. SQLite (no cgo); there is no other database.
 - **Agent runtime:** [Pi Durable](https://earendil.com/posts/pi-durable/) in a Node sidecar
@@ -280,25 +592,29 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   appends it at once, even in the middle of a run; the messages view, the CLI hand-off and the
   conversation search, which read the model's context, never contain it
   ([api.md](api.md#post-apiworkspacesworkspaceconversationsconversationnotes)).
-- **CLI workers:** a conversation can run on the official Claude Code, Codex or Grok Build
-  CLI, signed in with the user's own subscription. Go runs the CLIs: in a worker container
-  where each user is a Unix user of their own, or, on a one-user install, in the server
-  itself. The sidecar records each turn in the conversation through a replay-safe tool
+- **CLI workers:** a conversation can run on an official coding CLI (Claude Code, Codex, Grok Build,
+  OpenCode or Antigravity), on the user's own login or, for the first three, a workspace's shared
+  account. Go runs the CLIs: in a worker container where each user is a Unix user of their own, on
+  a one-user install in the server itself, or on the user's paired computer. Antigravity runs only
+  in the container. The sidecar records each turn in the conversation through a replay-safe tool
   ([cli-workers.md](cli-workers.md)).
-- **Agent browser:** a Chromium per user, run in the CLI worker as the user's own Unix user,
-  with a profile kept between runs. The agent drives it over a DevTools pipe only the worker
-  holds. The user watches it, or takes over for a login, in a live view in the page (VNC
-  through the Go server). A clean, profile-less headless browser is for testing apps
-  ([agent-browser.md](agent-browser.md)).
+- **Agent browser:** a Chromium per user, with a profile kept between runs. It runs in the CLI worker
+  as the user's own Unix user, in the server itself when there is no worker container, or on the
+  user's paired computer when they choose that. The agent drives it over a DevTools pipe that only
+  the program that started it holds. The user watches
+  it, or takes over for a login, in a live view in the page (VNC through the Go server), or in the
+  browser's own window on a paired computer. A clean, profile-less headless browser is for
+  testing apps ([agent-browser.md](agent-browser.md)).
 - **Paired computers** (off unless the operator turns on `-paired-computers`): a person can pair their own computer, which runs `taskto node` and keeps
-  one outgoing connection to the server, so their CLI turns, a real Chrome and optionally their
+  one tunnel open to the server, so their CLI turns, a real Chrome and optionally their
   home connection serve their own conversations. The server is the HTTP/2 client over that
   tunnel; a node is less trusted than the CLI worker and gets no secret and no other person's
   data ([paired-computers.md](paired-computers.md)).
-- **Terminal on a person's own computer (the computer's side is built, the server's is not):** a shell for the person, never the agent,
-  on their paired computer or in local mode, and the way forward when a CLI's sign-in fails
+- **Terminal on a person's own computer** (off unless the operator, the computer and the person
+  each turn it on)**:** a shell for the person, never the agent, on their paired computer or in local mode, and the way forward when a CLI's sign-in fails
   ([terminal.md](terminal.md)).
-- **Install:** `docker compose up` (Go binary + agent sidecar + optional Ollama); see [install.md](install.md).
+- **Install:** `docker compose up` starts one container, the Go server with the agent sidecar;
+  everything else is an optional profile ([above](#the-containers-and-their-networks)). See [install.md](install.md).
 
 ## Previews of uploaded files
 
@@ -693,9 +1009,9 @@ injection must not become root, or read every secret of a team
 - **No secrets in agents' environments.** A CLI gets a clean environment and only its user's
   own login. Secrets stay with the server, which uses them in tools it runs for the
   conversation's owner.
-- **Permission prompts.** A CLI asks before it runs a command or edits a file, through a
-  hook that reaches the conversation's owner in the web app. Only the owner turns this off,
-  for one conversation.
+- **Permission prompts.** A CLI asks before it runs a command or edits a file, and the question
+  reaches the conversation's owner in the web app. Only the owner turns this off, for one
+  conversation. Antigravity can't ask, so it runs only where the owner did.
 
 ### Approvals of tool calls
 
