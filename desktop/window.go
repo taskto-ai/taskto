@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 
 const (
 	windowShow     = "show"
+	windowOpen     = "open "
 	windowStopWait = 5 * time.Second
 )
 
@@ -138,17 +140,21 @@ func runWindow(address, data string, orders io.Reader) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	go followOrders(orders, raiseWindow, func() {
+	policy := windowPolicy{server}
+	go followOrders(orders, raiseWindow, policy.opens(openInWindow), func() {
 		time.AfterFunc(windowStopWait, func() { os.Exit(0) })
 		closeWindow()
 	})
-	return hostWindow(windowPolicy{server}, dir, frameControl{systemWords().say("this_computer"), sayTo(app, wordThisComputer)})
+	go offerWhenAnswered(context.Background(), signInCheckEvery, func(ctx context.Context) (bool, bool) { return offersBrowserSignIn(ctx, server) }, offerSignIn)
+	return hostWindow(policy, dir, frameControl{systemWords().say("this_computer"), sayTo(app, wordThisComputer), systemWords().say("sign_in"), sayTo(app, wordSignIn)})
 }
 
-func followOrders(orders io.Reader, show, end func()) {
+func followOrders(orders io.Reader, show func(), open func(path string), end func()) {
 	lines := bufio.NewScanner(orders)
 	for lines.Scan() {
-		if lines.Text() == windowShow {
+		if path, found := strings.CutPrefix(lines.Text(), windowOpen); found {
+			open(path)
+		} else if lines.Text() == windowShow {
 			show()
 		}
 	}

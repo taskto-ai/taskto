@@ -89,6 +89,7 @@ type desktop struct {
 	quit   *ending
 	stop   *ending
 	trial  *trial
+	signIn browserSignIn
 
 	updating sync.WaitGroup
 }
@@ -113,9 +114,11 @@ func run(program, data string, open bool, args []string) error {
 	}
 	d := &desktop{gate: &panelGate{}, tray: newTray(systemWords()), trial: onTrial}
 	d.client = newLocalClient(program, d.clientChanged)
-	d.taskto = &tasktoWindow{program: self, output: os.Stderr, words: windowWords{wordThisComputer: d.showPanel}, gone: d.tasktoGone}
+	d.taskto = &tasktoWindow{program: self, output: os.Stderr, words: windowWords{wordThisComputer: d.showPanel, wordSignIn: d.signInWithBrowser}, gone: d.tasktoGone}
+	d.signIn = browserSignIn{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, openWindow: d.taskto.openAt, limit: signInLimit}
 	d.endings(d.askTo)
 	d.panel = &Panel{openPage: func(address string) error { return d.app.Browser.OpenURL(address) }, client: d.client, stateDir: stateDir, settings: settingsFile{filepath.Join(data, "settings.json")}, openTaskto: d.openTaskto, hide: d.hidePanel, quit: d.quit.request, hasTray: saidOnce(panelShows, d.panelAsks), pairingOff: pairingIsOff, askFolder: d.chooseFolder}
+	d.panel.serverKept = d.signIn.keepOnly
 	hidden, server := d.prepareUpdates(data, at, outcome), d.panel.Overview().Server
 	first := atStart(hidden, d.trial, open, server, linkIn(args) != nil)
 	title := d.tray.words.say("this_computer")
@@ -265,6 +268,7 @@ func (d *desktop) showTaskto() {
 }
 
 func (d *desktop) tasktoGone(failed bool) {
+	d.signIn.end()
 	if failed || !d.inReach(trayShown()) {
 		d.showPanel()
 	}
@@ -299,11 +303,13 @@ func (d *desktop) openTaskto(server string) error {
 		d.showPanel()
 		return nil
 	}
+	d.signIn.keepOnly(server)
 	return d.taskto.open(server)
 }
 
 func (d *desktop) shutdown() {
 	var ending sync.WaitGroup
+	ending.Go(d.signIn.end)
 	ending.Go(d.taskto.close)
 	ending.Go(d.client.stop)
 	ending.Go(func() { waitAtMost(&d.updating, updateStopWait) })

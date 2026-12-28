@@ -323,7 +323,7 @@ func (s *Service) handleLoginMethods(w http.ResponseWriter, _ *http.Request) {
 		list = append(list, method{c.cfg.ID, c.cfg.Name})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"password": !s.opts.DisablePasswordLogin, "sso": list, "reset_by_email": s.ResetByEmail()})
+		"password": !s.opts.DisablePasswordLogin, "sso": list, "reset_by_email": s.ResetByEmail(), "desktop_sign_in": s.key != nil})
 }
 
 func (s *Service) ssoCookiePrefix() string {

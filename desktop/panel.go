@@ -37,6 +37,7 @@ type Panel struct {
 	openPage   func(address string) error
 	pairingOff func(server string) bool
 	askFolder  func() (string, error)
+	serverKept func(server string)
 
 	starting sync.Mutex
 
@@ -147,7 +148,11 @@ func (p *Panel) SetServer(address string) error {
 }
 
 func (p *Panel) keepServer(server string) error {
-	return p.changeSettings(func(s *settings) { s.Server = server })
+	err := p.changeSettings(func(s *settings) { s.Server = server })
+	if err == nil && p.serverKept != nil {
+		p.serverKept(server)
+	}
+	return err
 }
 
 func (p *Panel) changeSettings(change func(*settings)) error {

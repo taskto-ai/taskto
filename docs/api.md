@@ -950,12 +950,13 @@ alone. The login finishes at [`POST /api/login/two-factor`](#post-apilogintwo-fa
 No login needed. How people can sign in here, for the login screen:
 
 ```json
-{"password": true, "sso": [{"id": "google", "name": "Google"}, {"id": "authentik", "name": "Authentik"}], "reset_by_email": false}
+{"password": true, "sso": [{"id": "google", "name": "Google"}, {"id": "authentik", "name": "Authentik"}], "reset_by_email": false, "desktop_sign_in": true}
 ```
 
 `password` is `false` when the operator turned passwords off; `sso` is `[]` without providers;
 `reset_by_email` is `true` when a person can ask for a reset link by email
-([below](#post-apipassword-resetrequest)).
+([below](#post-apipassword-resetrequest)); `desktop_sign_in` is `true` when the server has the
+[desktop app's sign-in](#signing-in-to-the-desktop-app). An older server leaves it out, and the app then doesn't offer it.
 
 ## Single sign-on
 

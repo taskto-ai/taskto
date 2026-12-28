@@ -700,6 +700,27 @@ func TestLoginMethods(t *testing.T) {
 	}
 }
 
+func TestLoginMethodsOfferTheDesktopSignInOnlyWhereItsRoutesAre(t *testing.T) {
+	for _, keyed := range []bool{true, false} {
+		e := newEnv(t, Options{})
+		if !keyed {
+			e.svc.key = nil
+		}
+		mux := http.NewServeMux()
+		e.svc.Routes(mux)
+		ask := func(method, path string) *httptest.ResponseRecorder {
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader("{}")))
+			return rec
+		}
+		got := decode[map[string]any](t, ask(http.MethodGet, "/api/login/methods"))
+		mounted := ask(http.MethodPost, "/api/desktop/sign-in/check").Code != http.StatusNotFound
+		if got["desktop_sign_in"] != keyed || mounted != keyed {
+			t.Errorf("with a key %v: offered %v, mounted %v", keyed, got["desktop_sign_in"], mounted)
+		}
+	}
+}
+
 func TestPasswordLoginDisabled(t *testing.T) {
 	s := newSSOEnv(t)
 	owner, ws := s.setup()

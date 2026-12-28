@@ -17,12 +17,21 @@ static void openOutside(NSURL *url) {
 
 @implementation TasktoHost
 
-- (void)pressControl:(id)sender {
+- (void)yieldToApp {
 	if (@available(macOS 14.0, *)) {
 		NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:getppid()];
 		if (app) [NSApplication.sharedApplication yieldActivationToApplication:app];
 	}
+}
+
+- (void)pressControl:(id)sender {
+	[self yieldToApp];
 	tasktoControl();
+}
+
+- (void)pressSignIn:(id)sender {
+	[self yieldToApp];
+	tasktoSignIn();
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }
@@ -119,8 +128,8 @@ static NSMenu *menuBar(NSString *control) {
 	return bar;
 }
 
-static NSTitlebarAccessoryViewController *frameControl(NSString *control) {
-	NSButton *button = [NSButton buttonWithTitle:control target:host action:@selector(pressControl:)];
+static NSTitlebarAccessoryViewController *frameControl(NSString *control, SEL action) {
+	NSButton *button = [NSButton buttonWithTitle:control target:host action:action];
 	button.controlSize = NSControlSizeSmall;
 	button.font = [NSFont systemFontOfSize:[NSFont systemFontSizeForControlSize:NSControlSizeSmall]];
 	button.refusesFirstResponder = YES;
@@ -145,7 +154,7 @@ void tasktoHost(const char *server, const char *title, const char *label) {
 		host.window = [[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
 		host.window.releasedWhenClosed = NO;
 		host.window.title = [NSString stringWithUTF8String:title];
-		[host.window addTitlebarAccessoryViewController:frameControl(control)];
+		[host.window addTitlebarAccessoryViewController:frameControl(control, @selector(pressControl:))];
 		WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
 		configuration.preferences.javaScriptCanOpenWindowsAutomatically = NO;
 		host.view = [[WKWebView alloc] initWithFrame:frame configuration:configuration];
@@ -168,5 +177,22 @@ void tasktoPost(int raise) {
 		}
 		[host.window makeKeyAndOrderFront:nil];
 		[NSApplication.sharedApplication activateIgnoringOtherApps:YES];
+	});
+}
+
+void tasktoOpen(const char *address) {
+	NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:address]];
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (url) [host.view loadRequest:[NSURLRequest requestWithURL:url]];
+	});
+}
+
+void tasktoOffer(const char *label) {
+	NSString *signIn = [NSString stringWithUTF8String:label];
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (!host.window) return;
+		[host.window addTitlebarAccessoryViewController:frameControl(signIn, @selector(pressSignIn:))];
+		NSMenu *menu = [NSApplication.sharedApplication.mainMenu itemAtIndex:0].submenu;
+		[menu insertItemWithTitle:signIn action:@selector(pressSignIn:) keyEquivalent:@"" atIndex:1].target = host;
 	});
 }

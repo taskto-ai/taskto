@@ -130,7 +130,7 @@ func TestBothLanguagesHaveEveryWord(t *testing.T) {
 	}
 	used := append([]string{
 		"running", "open_taskto", "this_computer", "start_client", "stop_client", "pause", "resume", "quit", "quit_taskto", "cancel",
-		"updates", "update_restart", "update_there", "quit_title", "quit_one", "quit_many", "quit_job", "quit_jobs", "quit_also_job", "quit_also_jobs", "elevated", "window_failure", "window_address", "choose_folder", reasonRefused, reasonOffered,
+		"updates", "update_restart", "update_there", "quit_title", "quit_one", "quit_many", "quit_job", "quit_jobs", "quit_also_job", "quit_also_jobs", "elevated", "window_failure", "window_address", "choose_folder", "sign_in", "sign_in_title", "sign_in_failed", "try_again", reasonRefused, reasonOffered,
 		"stop", "stop_title", "stop_one", "stop_many", "stop_job", "stop_jobs", "stop_also_job", "stop_also_jobs",
 		reasonService, reasonServiceOffline, reasonServiceStopped, reasonProtected, reasonUnstarted,
 	}, tunnelReasons...)

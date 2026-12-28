@@ -7,7 +7,10 @@ import (
 
 type windowWord string
 
-const wordThisComputer windowWord = "this_computer"
+const (
+	wordThisComputer windowWord = "this_computer"
+	wordSignIn       windowWord = "sign_in"
+)
 
 const longestWord = 64
 
@@ -44,4 +47,7 @@ func sayTo(app io.Writer, word windowWord) func() {
 type frameControl struct {
 	label string
 	press func()
+
+	signInLabel string
+	signIn      func()
 }

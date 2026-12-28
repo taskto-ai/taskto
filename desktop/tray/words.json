@@ -53,6 +53,10 @@
     "stop_also_jobs": "{count} background jobs keep running, and taskto can't stop them while this computer is offline. If they shouldn't go on, stop them first.",
     "elevated": "taskto doesn't run as an administrator, as root or with sudo: agents it starts would have the same rights. Close this and open taskto normally, from your own account.",
     "choose_folder": "Choose a folder to share",
+    "sign_in": "Sign in with your browser",
+    "sign_in_title": "The sign-in didn't start",
+    "sign_in_failed": "The app couldn't open your browser. Try again?",
+    "try_again": "Try again",
     "window_failure": "taskto can't show its window: {reason}",
     "window_address": "the address must be https, or http on this computer"
   },
@@ -110,6 +114,10 @@
     "stop_also_jobs": "{count} tarefas em segundo plano continuam em execução, e o taskto não consegue pará-las enquanto este computador estiver offline. Se elas não devem continuar, pare-as antes.",
     "elevated": "O taskto não roda como administrador, como root nem com sudo: os agentes que ele inicia teriam os mesmos direitos. Feche esta mensagem e abra o taskto normalmente, na sua própria conta.",
     "choose_folder": "Escolha uma pasta para compartilhar",
+    "sign_in": "Entrar pelo navegador",
+    "sign_in_title": "Não foi possível começar a entrar",
+    "sign_in_failed": "O app não conseguiu abrir o seu navegador. Tentar de novo?",
+    "try_again": "Tentar de novo",
     "window_failure": "O taskto não consegue mostrar a janela: {reason}",
     "window_address": "o endereço deve usar https, ou http neste computador"
   }
