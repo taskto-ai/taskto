@@ -119,9 +119,11 @@ function lengthOf(value: string | null): Length {
   const length = /^\+?(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(text)
   if (!length) return null
   const unit = length[2].toLowerCase()
+  const amount = Number(length[1])
+  if (!Number.isFinite(amount)) return null
   if (RELATIVE.has(unit)) return 'unsized'
   const pixels = PIXELS_PER_UNIT[unit]
-  return pixels ? Number(length[1]) * pixels : null
+  return pixels ? amount * pixels : null
 }
 
 function boxOf(value: string): number[] | null {

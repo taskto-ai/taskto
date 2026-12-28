@@ -43,12 +43,14 @@ export function drawingCost(root: Element, limit: number): number {
   const references = new Map<Element, Reference[]>()
   if (!addStyled(root, elements, references, limit)) return over
   const named = new Map<string, Element>()
+  for (const element of elements) if (element.id && !named.has(element.id)) named.set(element.id, element)
+  const isGradient = (id: string | undefined) =>
+    id !== undefined && GRADIENTS.has(named.get(decoded(id))?.localName ?? '')
   const inherits = new Set<Element>()
   let countsPoints = false
   let patterns = false
   let borrowed = false
   for (const element of elements) {
-    if (element.id && !named.has(element.id)) named.set(element.id, element)
     patterns ||= element.localName === 'pattern'
     if (element.localName === 'style') borrowed ||= BORROWED.test(element.textContent ?? '')
     const own = references.get(element) ?? []
@@ -63,7 +65,7 @@ export function drawingCost(root: Element, limit: number): number {
     if (parent && inherits.has(parent)) {
       if (HOLDERS.has(element.localName)) return over
       inherits.add(element)
-    } else if (own.some(({ use }) => use !== 'once')) inherits.add(element)
+    } else if (own.some(({ id, use }) => use !== 'once' && !isGradient(id))) inherits.add(element)
   }
   if (borrowed && patterns) return over
 

@@ -92,6 +92,7 @@ test.each([
 
 test('a pattern, marker or mask that would inherit another is refused', () => {
   expect(cost(`${pattern}<g fill="url(#p)"><marker id="m"/></g>`)).toBe(Number.POSITIVE_INFINITY)
+  expect(cost(`${pattern}<g fill="url(#p)"><mask id="m"/></g>`)).toBe(Number.POSITIVE_INFINITY)
   expect(cost(pattern, 'fill="url(#p)"')).toBe(Number.POSITIVE_INFINITY)
   expect(cost(`${pattern}<marker id="m"><path fill="context-fill"/></marker>`)).toBe(Number.POSITIVE_INFINITY)
 })
@@ -99,6 +100,11 @@ test('a pattern, marker or mask that would inherit another is refused', () => {
 test('gradients cost nothing more per shape', () => {
   const stops = '<stop offset="0"/>'.repeat(20)
   expect(cost(`<linearGradient id="g">${stops}</linearGradient>${shapes(500, 'fill="url(#g)"')}`)).toBe(522)
+})
+
+test('a pattern, marker or mask may inherit a gradient', () => {
+  const holders = '<pattern id="p"/><marker id="m"/><mask id="k"><circle r="1"/></mask>'
+  expect(cost(`${holders}<linearGradient id="g"/><rect mask="url(#k)"/>`, 'fill="url(#g)"')).toBeLessThan(20)
 })
 
 test('steps of a filter are dear, once for each use', () => {
@@ -123,6 +129,11 @@ test.each([
     'a chart of 30 lines of 365 points with an arrow at the end',
     ARROW +
       times(30, (at) => `<path fill="none" marker-end="url(#arrow)" d="M0 0${times(364, (x) => `L${x} ${at}.5`)}"/>`),
+  ],
+  [
+    'a chart of 30 lines of 365 points with an arrow at the start',
+    ARROW +
+      times(30, (at) => `<path fill="none" marker-start="url(#arrow)" d="M0 0${times(364, (x) => `L${x} ${at}.5`)}"/>`),
   ],
   [
     'a chart with a dot at each point',

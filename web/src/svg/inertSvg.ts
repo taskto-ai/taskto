@@ -11,7 +11,7 @@ const ADDRESSES = new Set(
   'href src srcset background poster action formaction data ping cite longdesc lowsrc dynsrc manifest base'.split(' '),
 )
 const WORDS = /^(?:id|class|title|alt|label|lang|name|role|(?:data|aria)-.*)$/
-const OUTSIDE_ADDRESS = /url\(\s*(?!["']?#)(?:"[^"]*"|'[^']*'|[^)"']*)\s*\)?/gi
+const OUTSIDE_ADDRESS = /url\((?!\s*["']?#)\s*(?:"[^"]*"|'[^']*'|[^)"']*)\s*\)?/gi
 const OUTSIDE_IMPORT = /@import\s*(?:none|"[^"]*"|'[^']*')[^;}]*;?/gi
 const UNCHECKED =
   /\\|@import|url\((?!\s*["']?#)|(?:path|image|image-set|src|cross-fade|element)\(|(?:filter|mask[\w-]*|clip-path|all)\s*:\s*inherit/i

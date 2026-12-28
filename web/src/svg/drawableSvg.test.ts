@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { drawableSvg, MAX_SVG_BYTES } from './drawableSvg'
 
 const penguin = readFileSync(join(__dirname, '../../e2e/testdata/penguin.svg'), 'utf8')
@@ -69,6 +69,7 @@ test.each([
   ['of a negative width', 'viewBox="0 0 10 10" width="-5"'],
   ['of a malformed height', 'viewBox="0 0 10 10" height="tall"'],
   ['of an unknown unit', 'viewBox="0 0 10 10" width="5parsec"'],
+  ['of an endless relative width', 'viewBox="0 0 10 10" width="1e999%"'],
   ['with a broken viewBox', 'viewBox="none"'],
 ])('a picture %s is not drawn', (_, attributes) => {
   expect(drawableSvg(svg('', attributes))).toBeNull()
@@ -167,14 +168,28 @@ test.each([
   expect(drawableSvg(svg(body))).toBeNull()
 })
 
+test.each(['url(#g)', 'url( #g )', "url( '#g' )", 'URL(\n"#g"\n)'])(
+  'a gradient of the drawing itself is kept as %j',
+  (fill) => {
+    const gradient = '<linearGradient id="g"><stop/></linearGradient>'
+    const byAttribute = markup(svg(`${gradient}<rect fill='${fill.replaceAll("'", '&apos;')}'/>`))
+    const bySheet = markup(svg(`<style>.a{fill:${fill}}</style>${gradient}<rect class="a"/>`))
+    expect(byAttribute).toMatch(/fill="url\([^)]*#g/i)
+    expect(bySheet).toContain(`.a{fill:${fill}}`)
+  },
+)
+
 test('geometry in CSS, whose points are not counted, is refused', () => {
   expect(drawableSvg(svg('<style>path{d:path("M0 0h1h1")}</style>'))).toBeNull()
 })
 
 test('too much markup is refused before it is read', () => {
   expect(drawableSvg(svg('<g a="" b="" c=""/>'.repeat(3000)))).not.toBeNull()
+  const read = vi.spyOn(DOMParser.prototype, 'parseFromString')
   expect(drawableSvg(svg('<g a="" b="" c=""/>'.repeat(4500)))).toBeNull()
   expect(drawableSvg(svg(`<style>${'a{b:c()}'.repeat(12000)}</style>`))).toBeNull()
+  expect(read).not.toHaveBeenCalled()
+  read.mockRestore()
 })
 
 test('notes around the drawing are left out, and anything else after it refuses it', () => {
