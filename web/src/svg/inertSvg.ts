@@ -56,7 +56,7 @@ export function makeInert(root: Element): boolean {
 }
 
 function stillStyle(css: string): string {
-  return css.replace(KEYFRAMES, '').replace(MOVING_DECLARATION, '')
+  return css.replace(KEYFRAMES, ' ').replace(MOVING_DECLARATION, ' ')
 }
 
 export function holdStill(root: Element): void {

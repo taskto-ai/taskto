@@ -234,5 +234,12 @@ test('a picture asked for still keeps its shapes and nothing that could move the
   const kept = inert(
     `<style>rect{fill:red;animation:fade 1s;stroke:blue}.b{opacity:.5}${frames}g{x:1px}</style>${rect}`,
   )
-  expect(kept).toContain('rect{fill:red;;stroke:blue}.b{opacity:.5}g{x:1px}')
+  expect(kept).toContain('rect{fill:red; ;stroke:blue}.b{opacity:.5} g{x:1px}')
+})
+
+test('what is taken out of a still picture never joins the text around it', () => {
+  const split = '<style>.a{fill:u@keyframes x{}rl(https://outside.example/x)}</style><rect class="a"/>'
+  const drawn = atob(drawableSvg(svg(split), MAX_SVG_BYTES, true)?.src.split(',')[1] ?? '')
+  expect(drawn).toContain('rl(https:')
+  expect(drawn).not.toMatch(/url\(/i)
 })
