@@ -1,0 +1,31 @@
+@layer components {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .ui-shimmer-text {
+      color: transparent;
+      background: linear-gradient(
+        100deg,
+        var(--color-text-muted) 40%,
+        var(--color-accent-edge) 48%,
+        var(--color-text) 52%,
+        var(--color-text-muted) 60%
+      );
+      background-size: 300% 100%;
+      background-clip: text;
+      animation: ui-text-shimmer calc(var(--duration-slow) * 10) linear infinite;
+    }
+
+    .ui-shimmer-text:dir(rtl) {
+      animation-direction: reverse;
+    }
+  }
+
+  @keyframes ui-text-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+
+    to {
+      background-position: 0 0;
+    }
+  }
+}

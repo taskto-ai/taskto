@@ -812,6 +812,19 @@
     font: var(--type-small);
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-chat-phrase {
+      animation: ui-chat-phrase-in var(--duration-slow) var(--ease-out);
+    }
+  }
+
+  @keyframes ui-chat-phrase-in {
+    from {
+      opacity: 0;
+      translate: 0 var(--space-1);
+    }
+  }
+
   .ui-chat-hold {
     display: grid;
     margin-block-start: calc(var(--space-2) - var(--ui-chat-turn-gap));

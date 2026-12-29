@@ -765,7 +765,10 @@ never the only way: the card's Move menu and the tab menus do the same with a ke
   `--duration-fast`, `-base` or `-slow` (120 to 240ms) with an `--ease-*` curve, and `css-check` fails
   on a literal duration under `web/src/ui/`. What loops is longer on purpose: the spinner and the
   skeleton's shimmer take multiples of `--duration-slow`, and the dot that shows the agent is running
-  pulses every 1.6s. Whatever moves stops under `prefers-reduced-motion: reduce`, with a rule in the
+  pulses every 1.6s. While a reply is on its way the chat shows `PaperPlane`, one flight of 14 times
+  `--duration-slow`, beside a `ShimmerText` phrase that changes every five seconds
+  (`web/src/conversations/WorkingLine.tsx`); a screen reader gets one sentence that doesn't change, and
+  with reduced motion the plane, the shimmer and the phrase stay still. Whatever moves stops under `prefers-reduced-motion: reduce`, with a rule in the
   stylesheet that moves it (`web/src/boards/dropCues.test.ts` checks it for the board's drop line).
 
 ## Adding a screen

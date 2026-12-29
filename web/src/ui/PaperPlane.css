@@ -1,0 +1,95 @@
+@layer components {
+  .ui-plane {
+    --ui-plane-flight: calc(var(--duration-slow) * 14);
+    flex: none;
+    inline-size: calc(var(--space-6) * 3);
+    block-size: var(--space-6);
+    overflow: visible;
+  }
+
+  .ui-plane:dir(rtl) {
+    scale: -1 1;
+  }
+
+  .ui-plane-trail {
+    stroke: var(--color-text-muted);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-dasharray: 0.1 4;
+  }
+
+  .ui-plane mask {
+    mask-type: alpha;
+  }
+
+  .ui-plane-flown {
+    stroke: var(--color-text);
+    stroke-width: 4;
+    stroke-dasharray: 100 200;
+  }
+
+  .ui-plane-body {
+    offset-path: path("M4 19C16 22 25 20 32 15C40 9 36 3 31 5C25 8 31 17 42 16C53 15 60 10 68 6");
+    offset-distance: 100%;
+    offset-rotate: auto;
+    stroke: var(--color-accent-edge);
+    stroke-width: 1;
+    stroke-linejoin: round;
+  }
+
+  .ui-plane-wing {
+    fill: var(--color-accent);
+  }
+
+  .ui-plane-fold {
+    fill: var(--color-node-edge);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-plane {
+      animation: ui-plane-fade var(--ui-plane-flight) linear infinite;
+    }
+
+    .ui-plane-body {
+      animation: ui-plane-fly var(--ui-plane-flight) linear infinite;
+    }
+
+    .ui-plane-flown {
+      animation: ui-plane-draw var(--ui-plane-flight) linear infinite;
+    }
+  }
+
+  @keyframes ui-plane-fly {
+    from {
+      offset-distance: 0%;
+    }
+
+    85%,
+    to {
+      offset-distance: 100%;
+    }
+  }
+
+  @keyframes ui-plane-draw {
+    from {
+      stroke-dashoffset: 100;
+    }
+
+    85%,
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes ui-plane-fade {
+    from,
+    to {
+      opacity: 0;
+    }
+
+    8%,
+    88% {
+      opacity: 1;
+    }
+  }
+}
