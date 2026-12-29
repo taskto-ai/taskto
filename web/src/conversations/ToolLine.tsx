@@ -5,6 +5,7 @@ import { has, type Key, type T, useT } from '../i18n'
 import { Link, useOpenBeside } from '../router'
 import { Details } from '../ui/Details'
 import { Icon } from '../ui/Icon'
+import { ShimmerText } from '../ui/ShimmerText'
 import { Skeleton } from '../ui/Skeleton'
 import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -171,7 +172,7 @@ export function ToolLine({
       ) : (
         <Icon name="check" size={14} className="ui-chat-tool-check" />
       )}
-      <span className="ui-chat-tool-label">{label}</span>
+      <span className="ui-chat-tool-label">{tool.running ? <ShimmerText>{label}</ShimmerText> : label}</span>
       {failed && <span className="ui-chat-tool-failed">{t('conversations.tool.failed')}</span>}
     </>
   )

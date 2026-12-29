@@ -1,0 +1,12 @@
+{
+  "conversations": {
+    "flight": {
+      "course": "Traçando a rota…",
+      "tailwind": "Pegando vento a favor…",
+      "altitude": "Ganhando altitude…",
+      "clouds": "Atravessando as nuvens…",
+      "circling": "Sobrevoando a ideia…",
+      "landing": "Preparando o pouso…"
+    }
+  }
+}

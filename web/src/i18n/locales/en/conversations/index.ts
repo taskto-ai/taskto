@@ -17,6 +17,7 @@ import effortMessages from './effort.json'
 import failedMessages from './failed.json'
 import filesMessages from './files.json'
 import findMessages from './find.json'
+import flightMessages from './flight.json'
 import foldMessages from './fold.json'
 import footerMessages from './footer.json'
 import linkSkippedMessages from './linkSkipped.json'
@@ -65,6 +66,7 @@ export default merge(
   failedMessages,
   filesMessages,
   findMessages,
+  flightMessages,
   foldMessages,
   footerMessages,
   linkSkippedMessages,

@@ -3,7 +3,6 @@ import { type ActivityDisplay, api, type Space, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import type { MentionPerson } from '../mentions'
-import { AgentDot } from '../ui/AgentDot'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -16,6 +15,7 @@ import { TurnFooter } from './TurnFooter'
 import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
 import { entryOf, HELD_TURN, placeTurns, type TurnGroup } from './turnGroups'
 import { filesOfTurns } from './turnPictures'
+import { WorkingLine } from './WorkingLine'
 
 const FOLLOW_PX = 48
 const FIRST = ''
@@ -211,14 +211,7 @@ export function ChatTranscript({
         />
         {running && (
           <div className="ui-chat-hold">
-            <p className="ui-chat-working">
-              {!last?.pending && !last?.failed && (
-                <>
-                  <AgentDot />
-                  {t('conversations.agentWorkingLive')}
-                </>
-              )}
-            </p>
+            <p className="ui-chat-working">{!last?.pending && !last?.failed && <WorkingLine />}</p>
             <div className="ui-chat-hold-shape" inert aria-hidden="true">
               <TurnFooter group={heldFooter(messages)} base={base} canRetry={canRetry} onSent={onSent} />
             </div>
