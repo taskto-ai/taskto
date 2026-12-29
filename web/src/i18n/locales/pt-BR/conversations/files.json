@@ -36,6 +36,7 @@
         "copied": "{path} mudou enquanto o agente trabalhava, então a versão do agente foi salva ao lado dele.",
         "kept": "Não excluído: ele mudou enquanto o agente trabalhava.",
         "restored": "Ele foi excluído enquanto o agente trabalhava, então a versão do agente foi salva de novo.",
+        "keptAs": "Este arquivo foi mantido como {path}, porque outra alteração desta mensagem não pôde ser salva.",
         "renamed": "{path} foi ocupado enquanto o agente trabalhava, então foi salvo com outro nome."
       },
       "unavailable": {
@@ -61,6 +62,7 @@
         "doc_changed": "O arquivo mudou enquanto o agente trabalhava.",
         "doc_deleted": "O arquivo foi excluído enquanto o agente trabalhava.",
         "doc_exists": "Já existe um arquivo com este nome.",
+        "doc_kept": "Este arquivo foi mantido, porque outra alteração desta mensagem não pôde ser salva.",
         "doc_move_into_itself": "Uma pasta não pode ser movida para dentro dela mesma.",
         "doc_move_kind": "Um arquivo não pode passar de documento Markdown a arquivo sem versões, ou o contrário, ao ser movido.",
         "doc_delete_folder": "Uma pasta não pode ser excluída assim.",

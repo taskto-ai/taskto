@@ -821,6 +821,7 @@ const (
 	CodeWorkspaceDeletionPurging  Code = "workspace_deletion_purging"
 
 	CodeUploadSecretFound Code = "upload_secret_found"
+	CodeDocKept           Code = "doc_kept"
 	CodeUploadScanInvalid Code = "upload_scan_invalid"
 
 	CodeAgentToolDenied          Code = "agent_tool_denied"

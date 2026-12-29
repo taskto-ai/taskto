@@ -282,6 +282,12 @@ type collected struct {
 	loose   []string
 }
 
+func (c collected) leftSomething() bool {
+	return len(c.refused)+len(c.loose) > 0 || slices.ContainsFunc(c.skipped, func(k cliworker.FilesSkip) bool {
+		return k.Reason != string(cliworker.SkipLink) && k.Reason != string(cliworker.SkipNotRegular)
+	})
+}
+
 func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliowner.Account, states []*folderState, rows []*copyRow, dir string) (collected, error) {
 	byFolder := map[string]*folderState{}
 	var manifest []cliworker.FileState
@@ -413,12 +419,17 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 	var changes []change
 	var failed error
 	base := map[int64]string{}
+	careful := got.leftSomething()
+	slices.SortStableFunc(states, func(a, b *folderState) int { return len(a.deletions()) - len(b.deletions()) })
 	for _, st := range states {
 		for _, rel := range slices.Sorted(maps.Keys(st.files)) {
 			f := st.files[rel]
 			l := &lazyFile{name: f.name}
 			lazies = append(lazies, l)
 			st.ops = append(st.ops, knowledge.Op{Kind: knowledge.OpPut, Path: rel, Base: st.manifest[rel].version, Content: l, SHA256: f.sha})
+		}
+		for i := range st.ops {
+			st.ops[i].Careful = careful
 		}
 		if len(st.ops) == 0 {
 			changes = append(changes, change{copyID: st.row.id})
@@ -430,10 +441,12 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 			break
 		}
 		if !live {
+			careful = true
 			continue
 		}
 		st.sp = sp
 		if !sp.Access.Allows(access.Write) {
+			careful = true
 			for _, op := range st.ops {
 				summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: op.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeReadOnly})
 			}
@@ -450,6 +463,7 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 		res, err := s.o.Knowledge.Apply(ctx, st.sp, st.ops, author, "")
 		if err != nil {
 			slog.WarnContext(ctx, "cli files: a space's changes could not be saved", "conversation", t.Conversation, "space", st.sp.ID, "err", err)
+			careful = true
 			for _, op := range st.ops {
 				left.add(st.sp.ID, op.Path)
 				summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: op.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeSaveFailed})
@@ -457,6 +471,7 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 			changes = append(changes, change{copyID: st.row.id})
 			continue
 		}
+		careful = careful || slices.ContainsFunc(res.Files, func(f knowledge.FileResult) bool { return f.Outcome == knowledge.OutcomeRefused })
 		c := settle(st, res, summary)
 		changes = append(changes, c)
 		if head, err := s.o.Knowledge.Head(ctx, st.sp); err == nil {
@@ -502,8 +517,11 @@ func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.Files
 		case knowledge.OutcomeDeleted, knowledge.OutcomeKept:
 			c.deletes = append(c.deletes, fr.Path)
 		case knowledge.OutcomeRefused:
-			if !put {
+			switch {
+			case !put:
 				c.deletes = append(c.deletes, fr.Path)
+			case fr.Code == apierr.CodeDocKept:
+				upsert(fr.Path, st.manifest[fr.Path].version)
 			}
 		}
 	}

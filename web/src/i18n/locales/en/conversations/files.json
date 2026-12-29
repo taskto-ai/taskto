@@ -31,6 +31,7 @@
         "copied": "{path} changed while the agent worked, so the agent’s version was saved beside it.",
         "kept": "Not deleted: it changed while the agent worked.",
         "restored": "It was deleted while the agent worked, so the agent’s version was saved again.",
+        "keptAs": "This file was kept as {path}, because another change of this message could not be saved.",
         "renamed": "{path} was taken while the agent worked, so it was saved under another name."
       },
       "unavailable": {
@@ -56,6 +57,7 @@
         "doc_changed": "The file changed while the agent worked.",
         "doc_deleted": "The file was deleted while the agent worked.",
         "doc_exists": "A file with this name already exists.",
+        "doc_kept": "This file was kept, because another change of this message could not be saved.",
         "doc_move_into_itself": "A folder can’t be moved into itself.",
         "doc_move_kind": "A file can’t change between a Markdown document and an unversioned file by moving.",
         "doc_delete_folder": "A folder can’t be deleted this way.",

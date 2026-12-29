@@ -42,6 +42,7 @@ type Op struct {
 	Base    string
 	Content io.Reader
 	SHA256  string
+	Careful bool
 }
 
 type Outcome string
@@ -325,6 +326,9 @@ func (b *batch) run(r *repo) (string, error) {
 		if err := x.try(st); err != nil {
 			return "", err
 		}
+	}
+	if err := x.keepWhatWasNotSaved(steps); err != nil {
+		return "", err
 	}
 	if len(x.edits) == 0 {
 		return "", nil

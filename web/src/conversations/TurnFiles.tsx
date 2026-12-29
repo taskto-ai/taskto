@@ -79,6 +79,7 @@ function warningsOf(t: T, name: string, c: FilesChange): string[] | undefined {
 }
 
 function refusalText(t: T, name: string, c: FilesChange): string {
+  if (c.code === 'doc_kept' && c.to) return t('conversations.files.note.keptAs', { path: c.to })
   const found = c.code === 'upload_secret_found' ? c.secretFindings?.[0] : undefined
   return found ? secretText(t, 'errors.upload_secret_found', name, found) : reasonText(t, c.code)
 }

@@ -389,6 +389,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `doc_conflict` | 409 | The change conflicts with the space's documents as they are now. |
 | `doc_changed` | 409 | `path` has changed since the version the change was based on. |
 | `doc_deleted` | 409 | `path` was deleted since the version the change was based on. |
+| `doc_kept` | — | In the summary of a [turn's files](#files-saved-by-a-cli-turn) only: `path` was not deleted or replaced, because another change of the turn was refused and the file's bytes would have been lost. |
 | `doc_exists` | 409 | `path` already exists: to replace it, send the version you edited as `base_version`. |
 | `doc_case_conflict` | 409 | `name` differs only by case, or by how an accent is written, from `other`, which exists. |
 | `doc_path_taken` | 409 | A folder is at `path`, or a file is where one of its folders would be. |
@@ -12133,7 +12134,8 @@ summaries (one for each pass of the turn, so a switch of account can add more). 
   saved beside it, `to` being its name), `kept`, `restored` or `refused`, with a `code` for `refused`:
   `space_read_only`, `outside_space` (the file was in no space's folder, so `space` is `0` in the event
   and left out of `details.files`; said by every turn that ends with the file still there), `agent_private`, `save_failed`, `not_saved` (given up, and the folder
-  removed) or one of the knowledge base's own.
+  removed) or one of the knowledge base's own, `doc_kept` among them (the file was kept because another
+  change of the turn was refused; `to` is its name when another file took its path).
   A file that was written (`saved`, `moved`, `copied`, `restored`) also has the `commit` of the save
   and the file's `version`, always both or neither. They name exactly the bytes the turn saved, at
   `to` when there is one and at `path` otherwise:

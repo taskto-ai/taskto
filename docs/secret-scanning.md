@@ -37,8 +37,9 @@ but on `warn` a warning about them isn't shown in the chat. A refusal there may 
 without the kind and line.
 
 A coding agent's rename reaches the save as a deleted file and a new one. On `block`, renaming a file
-that already holds a secret removes the old name and refuses the new one. A versioned file can be
-restored from the space's deleted documents; a file kept outside git can't.
+that already holds a secret refuses the new name. A versioned file's old name is removed, and can be
+restored from the space's deleted documents. A file kept outside git can't be restored, so it stays under its
+old name, and the chat says so ([what a refusal keeps](cli-files.md#saving-three-versions-of-each-file)).
 
 Not scanned, and said so here rather than reported as clean:
 
