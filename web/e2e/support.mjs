@@ -30,8 +30,21 @@ function freePort() {
   })
 }
 
-export async function startServer({ publicUrl = false, serverArgs = [], serverEnv = {} } = {}) {
-  const addr = publicUrl ? `127.0.0.1:${await freePort()}` : '127.0.0.1:0'
+const PORT_TRIES = 5
+
+export async function startServer({ pickPort = freePort, ...options } = {}) {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await launchServer({ pickPort, ...options })
+    } catch (err) {
+      const portTaken = options.publicUrl && err.message.includes('bind: address already in use')
+      if (!portTaken || tries === PORT_TRIES) throw err
+    }
+  }
+}
+
+async function launchServer({ pickPort, publicUrl = false, serverArgs = [], serverEnv = {} }) {
+  const addr = publicUrl ? `127.0.0.1:${await pickPort()}` : '127.0.0.1:0'
   const dir = mkdtempSync(join(tmpdir(), 'tt-web-e2e-'))
   const bin = process.env.TASKTO_WEB_E2E_BIN || join(repo, 'bin/taskto')
   const env = {
@@ -71,10 +84,10 @@ export async function startServer({ publicUrl = false, serverArgs = [], serverEn
       reject(e)
     }
     server.on('error', (e) => fail(new Error(`the server didn't start: ${e.message}`)))
-    server.on('exit', (code) => fail(new Error(`the server exited (${code}):\n${logs}`)))
+    server.on('close', (code) => fail(new Error(`the server exited (${code}):\n${logs}`)))
   })
   const stop = async () => {
-    server.removeAllListeners('exit')
+    server.removeAllListeners('close')
     if (server.exitCode === null && server.signalCode === null) {
       await new Promise((resolve) => {
         const kill = setTimeout(() => server.kill('SIGKILL'), 10_000)

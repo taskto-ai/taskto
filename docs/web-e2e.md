@@ -28,6 +28,7 @@ share nothing and can run in any order and in parallel.
 | File | Scenario |
 |---|---|
 | `auth.e2e.mjs` | First-run setup with the setup token from the server's log (a wrong token is refused), the owner's session across a reload, logging out, a wrong password refused, logging back in; and setup closed once the owner exists; and the same setup on a 390 px and a 320 px touch phone, where `setUp` ends on the app bar because the sections are in the closed drawer |
+| `server-start.e2e.mjs` | A scenario's server with a public address, whose port another program took before it could listen, starts on another port |
 | `desktop-sign-in.e2e.mjs` | A sign-in in the browser handed to the desktop app, with a loopback listener in the test as the app: signing in on the approval page, the approval, the code at the listener, the exchange in another browser context after a yes, that session across a reload, and the same link refused a second time |
 | `home.e2e.mjs` | At 320 px, add a built-in Home shortcut without any apps, see the choice after a reload, and remove it while a placed app widget stays. On a desk, preserve a first-message draft after errors and a reload, retry with the same request ID, open the new conversation, and find it from Recent conversations on Home. |
 | `knowledge.e2e.mjs` | With the new document's reply and the visual editor's code held back, the first words typed in a new document stay in the field and are saved, text selected there is what the next words replace, words undone there can be redone, and a new document nobody has typed in opens in the visual editor when it arrives; create a document, edit it, see both changes (and the creation) in its history, open a change as a highlighted diff and compare the first version with the current one, restore the first version; and a Word file built in the test with `jszip`, uploaded through the API and shown in its sandboxed preview frame (current and an older version), with no console errors besides Chromium's note about the blocked script that Playwright's own tracing injects; and, on a 390 px touch screen, a document’s history keeps each version’s View, Changes, Compare with current and Restore buttons inside its row and the screen, each 44 px high; and, on a 320 px touch phone, the editor’s save-conflict notice keeps both of its buttons inside the screen; and Files & Docs header's New menu opens its document, whiteboard and upload forms by keyboard, with the title unclipped from 1000 px down to 320 px, and its title, New menu and More menu on one row at 390 px |
@@ -119,6 +120,8 @@ the job fails.
   `getByLabel`), which the `t()` keys in `web/src/i18n/locales/en/` give. The browser's
   language is English. Don't use CSS classes where a role or a label exists.
 - Wait for what the person would see (`waitFor()`, a `getByText`), never for a fixed time.
+- Before pressing Tab and Enter through a page, close the notices on it and wait for them to go:
+  a key pressed while one is still closing can open its link.
 - A click that makes a page navigate again, to the address it is already at, is a navigation
   `waitForURL` has already seen: it returns at once on the old document, and the next
   `evaluate` fails with "Execution context was destroyed" when the new one commits. Start
