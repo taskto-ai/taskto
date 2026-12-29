@@ -263,6 +263,16 @@ test('an image on another site waits for a click, and one inside a link stays te
   expect(paths()).toEqual([at('penguin.svg')])
 })
 
+test('a link alone on a line of what a person wrote offers a card, and nothing is asked before the click', () => {
+  chat({ ...reply('a', 'Look:\nhttps://example.com/goose\nand https://example.net/x too'), role: 'user' })
+  const buttons = screen.getAllByRole('button', { name: /example\./ })
+  expect(buttons).toHaveLength(1)
+  expect(buttons[0].textContent).toContain('example.com')
+  expect(paths()).toEqual([])
+  fireEvent.click(buttons[0])
+  expect(paths()).toEqual([`/api/workspaces/1/link-preview?url=${encodeURIComponent('https://example.com/goose')}`])
+})
+
 test('signing out takes the picture away', async () => {
   served[at('a.svg')] = { body: penguin }
   chat(reply('a', '', [saved('a.svg')]))

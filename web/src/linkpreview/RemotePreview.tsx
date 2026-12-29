@@ -1,15 +1,14 @@
 import { createContext, useContext, useState } from 'react'
-import { ApiError, api, type LinkPreview, linkPreviewImagePath, linkPreviewPath } from '../api'
+import { api, type LinkPreview, linkPreviewImagePath, linkPreviewPath } from '../api'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
+import { VisuallyHidden } from '../ui/VisuallyHidden'
 import './RemotePreview.css'
 
 export type RemoteMedia = { workspace: number }
 
 export const RemoteMediaContext = createContext<RemoteMedia | null>(null)
-
-const opened = new Set<string>()
 
 export function webHost(url: string): string {
   try {
@@ -28,27 +27,20 @@ export function isWebUrl(raw: string): boolean {
   }
 }
 
-function useOpened(url: string): [boolean, () => void] {
-  const [open, setOpen] = useState(() => opened.has(url))
-  return [
-    open,
-    () => {
-      opened.add(url)
-      setOpen(true)
-    },
-  ]
+export function RemoteImage({ url, alt }: { url: string; alt: string }) {
+  const media = useContext(RemoteMediaContext)
+  if (!media) return null
+  return <AskedImage key={`${media.workspace} ${url}`} workspace={media.workspace} url={url} alt={alt} />
 }
 
-export function RemoteImage({ url, alt }: { url: string; alt: string }) {
+function AskedImage({ workspace, url, alt }: { workspace: number; url: string; alt: string }) {
   const t = useT()
-  const media = useContext(RemoteMediaContext)
-  const [open, show] = useOpened(url)
+  const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
-  if (!media) return null
   const host = webHost(url)
   if (failed) {
     return (
-      <span className="ui-remote-note">
+      <span className="ui-remote-note" role="status">
         <Icon name="image" size={16} />
         <span>{t('conversations.preview.failed')}</span>{' '}
         <a href={url} target="_blank" rel="noopener noreferrer">
@@ -60,7 +52,7 @@ export function RemoteImage({ url, alt }: { url: string; alt: string }) {
   if (!open) {
     return (
       <span className="ui-remote-ask">
-        <Button size="sm" icon="image" onClick={show} title={url}>
+        <Button size="sm" icon="image" onClick={() => setOpen(true)} title={url}>
           {t('conversations.preview.loadImage', { host })}
         </Button>
         {alt.trim() !== '' && <span className="ui-remote-alt">{alt}</span>}
@@ -70,7 +62,7 @@ export function RemoteImage({ url, alt }: { url: string; alt: string }) {
   return (
     <img
       className="ui-remote-image"
-      src={linkPreviewImagePath(media.workspace, url)}
+      src={linkPreviewImagePath(workspace, url)}
       alt={alt || t('conversations.preview.imageFrom', { host })}
       loading="lazy"
       referrerPolicy="no-referrer"
@@ -79,48 +71,59 @@ export function RemoteImage({ url, alt }: { url: string; alt: string }) {
   )
 }
 
-type CardState = { phase: 'loading' } | { phase: 'ready'; card: LinkPreview } | { phase: 'failed'; code?: string }
+type CardState = { phase: 'loading' } | { phase: 'ready'; card: LinkPreview } | { phase: 'failed' }
 
 export function LinkCard({ url }: { url: string }) {
-  const t = useT()
   const media = useContext(RemoteMediaContext)
-  const [open, show] = useOpened(url)
-  const [state, setState] = useState<CardState | null>(null)
-  const [started, setStarted] = useState(false)
   if (!media) return null
-  const host = webHost(url)
+  return <AskedCard key={`${media.workspace} ${url}`} workspace={media.workspace} url={url} />
+}
+
+function AskedCard({ workspace, url }: { workspace: number; url: string }) {
+  const t = useT()
+  const [state, setState] = useState<CardState | null>(null)
   const load = () => {
-    show()
-    setStarted(true)
     setState({ phase: 'loading' })
-    api<LinkPreview>(linkPreviewPath(media.workspace, url)).then(
+    api<LinkPreview>(linkPreviewPath(workspace, url)).then(
       (card) => setState({ phase: 'ready', card }),
-      (e: unknown) => setState({ phase: 'failed', code: e instanceof ApiError ? e.code : undefined }),
+      () => setState({ phase: 'failed' }),
     )
   }
-  if (open && !started) queueMicrotask(load)
-  if (!open) {
-    return (
-      <span className="ui-remote-ask">
-        <Button size="sm" icon="arrow" onClick={load} title={url}>
-          {t('conversations.preview.loadCard', { host })}
-        </Button>
-      </span>
-    )
-  }
-  if (!state || state.phase === 'loading') {
-    return <span className="ui-remote-note">{t('conversations.preview.loading')}</span>
-  }
-  if (state.phase === 'failed') {
-    return <span className="ui-remote-note">{t('conversations.preview.failed')}</span>
-  }
-  const { card } = state
+  const said =
+    state?.phase === 'loading'
+      ? t('conversations.preview.loading')
+      : state?.phase === 'failed'
+        ? t('conversations.preview.failed')
+        : state?.phase === 'ready'
+          ? state.card.title
+          : ''
+  return (
+    <>
+      <VisuallyHidden status>{said}</VisuallyHidden>
+      {!state && (
+        <span className="ui-remote-ask">
+          <Button size="sm" icon="arrow" onClick={load} title={url}>
+            {t('conversations.preview.loadCard', { host: webHost(url) })}
+          </Button>
+        </span>
+      )}
+      {state && state.phase !== 'ready' && (
+        <span className="ui-remote-note" aria-hidden="true">
+          {said}
+        </span>
+      )}
+      {state?.phase === 'ready' && <Card card={state.card} workspace={workspace} />}
+    </>
+  )
+}
+
+function Card({ card, workspace }: { card: LinkPreview; workspace: number }) {
   return (
     <a className="ui-remote-card" href={card.url} target="_blank" rel="noopener noreferrer">
       {card.image !== '' && (
         <img
           className="ui-remote-card-image"
-          src={linkPreviewImagePath(media.workspace, card.image)}
+          src={linkPreviewImagePath(workspace, card.image)}
           alt=""
           loading="lazy"
           referrerPolicy="no-referrer"

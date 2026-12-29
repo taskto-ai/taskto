@@ -323,17 +323,11 @@ export function inline(text: string, onLink?: LinkHandler, depth = 0): ReactNode
       }
     }
     if ((c === 'h' || c === 'H') && !/[\p{L}\p{N}_]/u.test(text[i - 1] ?? '')) {
-      const bare = /^https?:\/\/[^\s<>"'`]+/i.exec(text.slice(i, i + MAX_TARGET))
-      if (bare) {
-        let url = bare[0].replace(/[.,;:!?*_~]+$/, '')
-        while (url.endsWith(')') && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) {
-          url = url.slice(0, -1).replace(/[.,;:!?*_~]+$/, '')
-        }
-        if (/^https?:\/\/[^/?#]/i.test(url)) {
-          push(<A key={out.length} href={url} onLink={onLink} label={url} />)
-          i += url.length
-          continue
-        }
+      const url = bareUrl(text.slice(i, i + MAX_TARGET))
+      if (url) {
+        push(<A key={out.length} href={url} onLink={onLink} label={url} />)
+        i += url.length
+        continue
       }
     }
     if (c === '[' || (c === '!' && text[i + 1] === '[')) {
@@ -706,19 +700,27 @@ function InlineCode({ children }: { children: ReactNode }) {
   return <code className={useContext(Prose) ? 'ui-prose-code' : undefined}>{children}</code>
 }
 
-const SOLE_LINK = [
-  /^<(https?:\/\/[^\s<>]+)>$/i,
-  /^(https?:\/\/[^\s<>"'`]+)$/i,
-  /^\[[^\]\n]*\]\((https?:\/\/[^\s()<>]+)\)$/i,
-]
+const SOLE_LINK = [/^<(https?:\/\/[^\s<>]+)>$/i, /^\[[^\]\n]*\]\((https?:\/\/[^\s()<>]+)\)$/i]
+
+function bareUrl(text: string): string | null {
+  const bare = /^https?:\/\/[^\s<>"'`]+/i.exec(text)
+  if (!bare) return null
+  let url = bare[0].replace(/[.,;:!?*_~]+$/, '')
+  while (url.endsWith(')') && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) {
+    url = url.slice(0, -1).replace(/[.,;:!?*_~]+$/, '')
+  }
+  return /^https?:\/\/[^/?#]/i.test(url) ? url : null
+}
+
+function soleBareUrl(text: string): string | null {
+  const url = bareUrl(text)
+  return url && /^[.,;:!?*_~)]*$/.test(text.slice(url.length)) ? url : null
+}
 
 export function soleLink(text: string): string | null {
   const t = text.trim()
-  for (const pattern of SOLE_LINK) {
-    const url = pattern.exec(t)?.[1]
-    if (url && isWebUrl(url)) return url
-  }
-  return null
+  const url = SOLE_LINK.map((pattern) => pattern.exec(t)?.[1]).find(Boolean) ?? soleBareUrl(t)
+  return url && isWebUrl(url) && new URL(url).origin !== window.location.origin ? url : null
 }
 
 function Paragraph({ text, onLink, tight }: { text: string; onLink?: LinkHandler; tight: boolean }) {

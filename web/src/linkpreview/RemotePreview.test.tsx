@@ -31,12 +31,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function chat(text: string) {
-  return render(
-    <RemoteMediaContext.Provider value={{ workspace: 7 }}>
+function inChat(text: string, workspace = 7) {
+  return (
+    <RemoteMediaContext.Provider value={{ workspace }}>
       <Markdown text={text} />
-    </RemoteMediaContext.Provider>,
+    </RemoteMediaContext.Provider>
   )
+}
+
+function chat(text: string) {
+  return render(inChat(text))
 }
 
 test('a remote image is not requested until the person asks, and then comes through the server', () => {
@@ -70,7 +74,7 @@ test('a link on its own line offers a card, which is fetched only on a click', a
   const { container } = chat('Look:\n\nhttps://example.org/goose')
   expect(requests).toEqual([])
   fireEvent.click(screen.getByRole('button', { name: /example\.org/ }))
-  await waitFor(() => expect(screen.getByText('Canada goose')).toBeTruthy())
+  await waitFor(() => expect(container.querySelector('a.ui-remote-card')?.textContent).toContain('Canada goose'))
   expect(requests).toEqual([`/api/workspaces/7/link-preview?url=${encodeURIComponent('https://example.org/goose')}`])
   const card = container.querySelector('a.ui-remote-card')
   expect(card?.getAttribute('href')).toBe('https://example.org/goose')
@@ -99,4 +103,52 @@ test('only a whole paragraph that is one web link gets a card', () => {
 test('a picture inside a link’s text is not offered as a button inside the link', () => {
   chat('[![x](https://example.net/a.png)](https://example.org/page)')
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+test('a click counts for one preview only, not for the same link elsewhere', async () => {
+  const first = chat('https://example.org/goose')
+  fireEvent.click(screen.getByRole('button'))
+  await waitFor(() => expect(first.container.querySelector('a.ui-remote-card')).toBeTruthy())
+  first.unmount()
+  requests.length = 0
+  render(inChat('https://example.org/goose', 8))
+  await Promise.resolve()
+  expect(screen.getByRole('button', { name: /example\.org/ })).toBeTruthy()
+  expect(requests).toEqual([])
+})
+
+test('a picture whose address changes waits for a new click', () => {
+  const { container, rerender } = chat('![x](https://example.net/first.png)')
+  fireEvent.click(screen.getByRole('button'))
+  expect(container.querySelector('img')).toBeTruthy()
+  rerender(inChat('![x](https://example.net/next.png)'))
+  expect(container.querySelector('img')).toBeNull()
+  expect(screen.getByRole('button')).toBeTruthy()
+})
+
+test('a link whose address changes drops the old card and waits for a new click', async () => {
+  const { container, rerender } = chat('https://example.org/goose')
+  fireEvent.click(screen.getByRole('button'))
+  await waitFor(() => expect(container.querySelector('a.ui-remote-card')).toBeTruthy())
+  rerender(inChat('https://example.org/goose-two'))
+  expect(container.querySelector('a.ui-remote-card')).toBeNull()
+  expect(screen.getByRole('button')).toBeTruthy()
+  expect(requests).toHaveLength(1)
+})
+
+test('the card is of the very address the link shows', () => {
+  expect(soleLink('https://example.org/article.')).toBe('https://example.org/article')
+  expect(soleLink('https://example.org/a_(b)')).toBe('https://example.org/a_(b)')
+})
+
+test('a link to this server gets no card', () => {
+  expect(soleLink(`${window.location.origin}/w/7/boards`)).toBeNull()
+})
+
+test('a screen reader hears the card load', async () => {
+  chat('https://example.org/goose')
+  const status = screen.getByRole('status')
+  fireEvent.click(screen.getByRole('button'))
+  expect(status.textContent).not.toBe('')
+  await waitFor(() => expect(status.textContent).toBe('Canada goose'))
 })

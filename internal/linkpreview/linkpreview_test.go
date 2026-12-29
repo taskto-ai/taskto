@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -283,5 +284,91 @@ func TestOnlyAFewFetchesRunAtOnce(t *testing.T) {
 	}
 	if _, err := s.Image(context.Background(), "https://example.org/extra"); err != nil {
 		t.Fatalf("after the others ended: %v", err)
+	}
+}
+
+func TestABusyCardIsNotRemembered(t *testing.T) {
+	s := serviceOver(func(*http.Request) (*http.Response, error) {
+		return reply(200, "text/html", []byte(page)), nil
+	})
+	for range concurrentFetchs {
+		s.slots <- struct{}{}
+	}
+	if _, err := s.Card(context.Background(), "https://example.org/goose"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("err = %v", err)
+	}
+	<-s.slots
+	card, err := s.Card(context.Background(), "https://example.org/goose")
+	if err != nil || card.Title != "Canada goose plate" {
+		t.Fatalf("card = %+v, err = %v", card, err)
+	}
+}
+
+func TestAnotherPersonsCancelledRequestIsNotRemembered(t *testing.T) {
+	s := serviceOver(func(r *http.Request) (*http.Response, error) {
+		if err := r.Context().Err(); err != nil {
+			return nil, err
+		}
+		return reply(200, "image/png", samplePNG(t)), nil
+	})
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.Image(gone, "https://example.org/x.png"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := s.Image(context.Background(), "https://example.org/x.png"); err != nil {
+		t.Fatalf("the next person: %v", err)
+	}
+}
+
+func TestFailuresCountTowardsTheCacheBudget(t *testing.T) {
+	s := serviceOver(nil)
+	long := strings.Repeat("a", MaxURLLength)
+	few := cacheBudget / (2 * MaxURLLength)
+	for i := range few + 100 {
+		s.remember(strconv.Itoa(i)+long, &entry{failure: ErrUnavailable}, imageTTL)
+	}
+	if s.size > cacheBudget || len(s.entries) >= few || len(s.order) != len(s.entries) {
+		t.Fatalf("%d entries of %d bytes, %d in order", len(s.entries), s.size, len(s.order))
+	}
+}
+
+func TestALongPageIsReadUpToTheLimit(t *testing.T) {
+	s := serviceOver(func(*http.Request) (*http.Response, error) {
+		return reply(200, "text/html", append([]byte(page), make([]byte, MaxPageBytes)...)), nil
+	})
+	card, err := s.Card(context.Background(), "https://example.org/long")
+	if err != nil || card.Title != "Canada goose plate" {
+		t.Fatalf("card = %+v, err = %v", card, err)
+	}
+}
+
+func TestARedirectOrANameThatLeadsToAPrivateAddressIsRefused(t *testing.T) {
+	policy := egress.MustParse("public")
+	real := policy.Transport(func(_ context.Context, _, host string) ([]netip.Addr, error) {
+		if host != "inside.example" {
+			return nil, errors.New("unexpected name " + host)
+		}
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+	})
+	targets := map[string]string{
+		"/loopback": "http://127.0.0.1/x",
+		"/mapped":   "http://[::ffff:127.0.0.1]/x",
+		"/metadata": "http://169.254.169.254/latest",
+		"/name":     "http://inside.example/x",
+	}
+	s := New(Options{Policy: policy, Transport: route(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "example.org" {
+			return reply(302, "", nil, "Location", targets[r.URL.Path]), nil
+		}
+		return real.RoundTrip(r)
+	})})
+	for path := range targets {
+		if _, err := s.Image(context.Background(), "https://example.org"+path); !errors.Is(err, ErrRefused) {
+			t.Errorf("%s: err = %v", path, err)
+		}
+	}
+	if _, err := s.Card(context.Background(), "http://inside.example/x"); !errors.Is(err, ErrRefused) {
+		t.Errorf("a name: err = %v", err)
 	}
 }

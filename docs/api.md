@@ -7937,7 +7937,8 @@ header in seconds, and nothing is sent.
 
 ## Link previews
 
-What the chat shows for a web link or a picture that the agent (or a person) put in a message, without
+What the chat shows for a web link that the agent or a person put alone on a line of a message, or a
+picture in an agent's reply, without
 the browser ever contacting that site: the server fetches it, and the page gets it from its own origin.
 Both routes are `GET /api/workspaces/{workspace}/link-preview…`, behind `RequireMember`, take the
 address in `?url=` and are limited to 120 a minute per person (`429` `link_preview_rate_limited` with a
@@ -7952,8 +7953,8 @@ fetch goes through the egress policy for **public addresses** (`internal/egress`
 checked on every connection, so a name that resolves to a loopback, private or link-local address
 (the host's own services, a cloud's metadata address) is refused, whatever the name is, and so is
 every redirect's target (at most 3 are followed, each checked as a new address): `422` `link_preview_refused`. It sends no cookie, referrer or `Authorization`, only a fixed
-`User-Agent`, waits 10 seconds, and reads at most 10 MiB of a picture and 512 KiB of a page; more
-is `413` `link_preview_too_large`. At most 8 fetches run at once on the whole server (`503` `link_preview_busy` with `Retry-After`); a page or picture that can't be read, answers with an error
+`User-Agent`, waits 10 seconds, and takes a picture of at most 10 MiB (more is `413` `link_preview_too_large`); of a
+page it reads the first 512 KiB and leaves the rest. At most 8 fetches run at once on the whole server (`503` `link_preview_busy` with `Retry-After`); a page or picture that can't be read, answers with an error
 or is not what it said is `502` `link_preview_unavailable`.
 
 ### `GET /api/workspaces/{workspace}/link-preview?url=…`

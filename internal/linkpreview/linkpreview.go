@@ -24,6 +24,7 @@ const (
 	cardTTL          = time.Hour
 	failureTTL       = 2 * time.Minute
 	cacheBudget      = 48 << 20
+	entryOverhead    = 512
 	concurrentFetchs = 8
 	userAgent        = "taskto-link-preview/1"
 )
@@ -131,7 +132,9 @@ func (s *Service) Image(ctx context.Context, raw string) (Image, error) {
 		return e.image, e.failure
 	}
 	image, err := s.loadImage(ctx, u)
-	s.remember(key, &entry{image: image, failure: cacheable(err)}, imageTTL, len(image.Data))
+	if cacheable(err) {
+		s.remember(key, &entry{image: image, failure: err}, imageTTL)
+	}
 	return image, err
 }
 
@@ -145,15 +148,20 @@ func (s *Service) Card(ctx context.Context, raw string) (Card, error) {
 		return e.card, e.failure
 	}
 	card, err := s.loadCard(ctx, u)
-	s.remember(key, &entry{card: card, failure: cacheable(err)}, cardTTL, 2048)
+	if cacheable(err) {
+		s.remember(key, &entry{card: card, failure: err}, cardTTL)
+	}
 	return card, err
 }
 
-func cacheable(err error) error {
-	if errors.Is(err, ErrBusy) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return nil
-	}
-	return err
+func cacheable(err error) bool {
+	return !errors.Is(err, ErrBusy) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+}
+
+func (e *entry) size(key string) int {
+	c := e.card
+	return entryOverhead + 2*len(key) + len(e.image.Data) +
+		len(c.URL) + len(c.Host) + len(c.Title) + len(c.Description) + len(c.Site) + len(c.Image)
 }
 
 func (s *Service) lookup(key string) (*entry, bool) {
@@ -170,14 +178,11 @@ func (s *Service) lookup(key string) (*entry, bool) {
 	return e, true
 }
 
-func (s *Service) remember(key string, e *entry, ttl time.Duration, bytes int) {
-	if e.failure == nil && bytes == 0 && e.card.URL == "" {
-		return
-	}
+func (s *Service) remember(key string, e *entry, ttl time.Duration) {
 	if e.failure != nil {
 		ttl = failureTTL
-		bytes = 0
 	}
+	bytes := e.size(key)
 	if bytes > cacheBudget/4 {
 		return
 	}
@@ -215,7 +220,7 @@ type fetched struct {
 	body        []byte
 }
 
-func (s *Service) fetch(ctx context.Context, u *url.URL, accept string, limit int) (fetched, error) {
+func (s *Service) fetch(ctx context.Context, u *url.URL, accept string, limit int, cut bool) (fetched, error) {
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
@@ -235,7 +240,7 @@ func (s *Service) fetch(ctx context.Context, u *url.URL, accept string, limit in
 			if egress.Refusal(err) != nil {
 				return fetched{}, ErrRefused
 			}
-			return fetched{}, ErrUnavailable
+			return fetched{}, unread(ctx)
 		}
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 			next, err := redirect(u, resp)
@@ -252,13 +257,23 @@ func (s *Service) fetch(ctx context.Context, u *url.URL, accept string, limit in
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 		if err != nil {
-			return fetched{}, ErrUnavailable
+			return fetched{}, unread(ctx)
 		}
 		if len(body) > limit {
-			return fetched{}, ErrTooLarge
+			if !cut {
+				return fetched{}, ErrTooLarge
+			}
+			body = body[:limit]
 		}
 		return fetched{url: u, contentType: resp.Header.Get("Content-Type"), body: body}, nil
 	}
+}
+
+func unread(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return ErrUnavailable
 }
 
 func redirect(from *url.URL, resp *http.Response) (*url.URL, error) {
@@ -270,7 +285,7 @@ func redirect(from *url.URL, resp *http.Response) (*url.URL, error) {
 }
 
 func (s *Service) loadImage(ctx context.Context, u *url.URL) (Image, error) {
-	got, err := s.fetch(ctx, u, "image/png,image/jpeg,image/gif,image/webp", MaxImageBytes)
+	got, err := s.fetch(ctx, u, "image/png,image/jpeg,image/gif,image/webp", MaxImageBytes, false)
 	if err != nil {
 		return Image{}, err
 	}
@@ -286,7 +301,7 @@ func (s *Service) loadImage(ctx context.Context, u *url.URL) (Image, error) {
 }
 
 func (s *Service) loadCard(ctx context.Context, u *url.URL) (Card, error) {
-	got, err := s.fetch(ctx, u, "text/html,application/xhtml+xml", MaxPageBytes)
+	got, err := s.fetch(ctx, u, "text/html,application/xhtml+xml", MaxPageBytes, true)
 	if err != nil {
 		return Card{}, err
 	}
