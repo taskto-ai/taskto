@@ -40,20 +40,20 @@ function chat(text: string) {
 }
 
 test('a remote image is not requested until the person asks, and then comes through the server', () => {
-  const { container } = chat('![A goose](https://upload.example.org/goose.png)')
+  const { container } = chat('![A goose](https://example.net/goose.png)')
   expect(container.querySelector('img')).toBeNull()
   expect(requests).toEqual([])
-  fireEvent.click(screen.getByRole('button', { name: /upload\.example\.org/ }))
+  fireEvent.click(screen.getByRole('button', { name: /example\.net/ }))
   const img = container.querySelector('img')
   expect(img?.getAttribute('src')).toBe(
-    `/api/workspaces/7/link-preview/image?url=${encodeURIComponent('https://upload.example.org/goose.png')}`,
+    `/api/workspaces/7/link-preview/image?url=${encodeURIComponent('https://example.net/goose.png')}`,
   )
   expect(img?.getAttribute('alt')).toBe('A goose')
   expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer')
 })
 
 test('a remote image never points at the remote host from the page', () => {
-  const { container } = chat('![x](https://upload.example.org/a.png)')
+  const { container } = chat('![x](https://example.net/a.png)')
   fireEvent.click(screen.getByRole('button'))
   for (const el of container.querySelectorAll('[src]')) {
     expect(el.getAttribute('src')?.startsWith('/api/')).toBe(true)
@@ -61,7 +61,7 @@ test('a remote image never points at the remote host from the page', () => {
 })
 
 test('without the chat context an image stays a link and nothing is offered', () => {
-  const { container } = render(<Markdown text="![x](https://upload.example.org/a.png)" />)
+  const { container } = render(<Markdown text="![x](https://example.net/a.png)" />)
   expect(container.querySelector('img')).toBeNull()
   expect(screen.queryByRole('button')).toBeNull()
 })
@@ -97,6 +97,6 @@ test('only a whole paragraph that is one web link gets a card', () => {
 })
 
 test('a picture inside a link’s text is not offered as a button inside the link', () => {
-  chat('[![x](https://upload.example.org/a.png)](https://example.org/page)')
+  chat('[![x](https://example.net/a.png)](https://example.org/page)')
   expect(screen.queryByRole('button')).toBeNull()
 })
