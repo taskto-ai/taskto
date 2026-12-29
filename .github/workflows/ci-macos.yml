@@ -21,6 +21,12 @@
 # queue for the few arm64 runners. The last job reads which macOS jobs GitHub gave no runner
 # (.github/scripts/macos-runner-report.sh) and says so in the run's summary and as a warning, so a
 # run with no runner is not read as a failed test.
+#
+# A pull request runs these jobs only when it touches code they cover: the packages they test, the
+# packages with code of their own for macOS and the ones a paired computer's program is made of. A
+# push to main runs them for every Go change, so a break that comes through a shared package is still
+# seen, after the merge. A test (cmd/taskto/ci_macos_paths_test.go) fails when a package these jobs
+# test, or one with macOS code, is missing from the pull requests' list.
 name: CI macOS
 
 on:
@@ -29,7 +35,7 @@ on:
     paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
   pull_request:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
+    paths: ['cmd/taskto/**', 'internal/browser/**', 'internal/cliowner/**', 'internal/cliworker/**', 'internal/darwinsign/**', 'internal/deskterm/**', 'internal/egress/**', 'internal/homewire/**', 'internal/hostmetrics/**', 'internal/lockfile/**', 'internal/nodeactivity/**', 'internal/nodefolders/**', 'internal/nodejobs/**', 'internal/nodemodels/**', 'internal/nodereport/**', 'internal/nodes/**', 'internal/nodeterminals/**', 'internal/ownport/**', 'internal/privcheck/**', 'internal/ptyio/**', 'internal/shellterm/**', 'internal/speech/**', 'go.mod', 'go.sum', '.github/scripts/gotest-report.go', '.github/scripts/nodepack/**', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
 
 permissions:
   contents: read
