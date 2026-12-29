@@ -230,9 +230,10 @@ a page can wait for what that script changes and follow its own link in that mom
 | Linux, macOS | WebKit passes the gesture on to what the script causes: the page's observers, their promises, and timers of up to a second | [the computer's number](#which-computer-the-page-is-on) is set in the task of a `MessageChannel` message, which has no gesture. The yes-or-no question changes nothing a page can see |
 | Windows | `ExecuteScript` makes the whole page count as just used for some seconds, so a question after one press could also have kept that alive | both scripts go through DevTools' `Runtime.evaluate` with `userGesture: false`; `ExecuteScript` isn't used |
 
-The script for [dragged and pasted files](#files-and-folders-from-this-computer) on Linux tells the page of a drag and of the drop in such a task
-too, so dragging a file across the window lets the page do nothing as the person. Two calls keep the gesture: the click that opens the script's own file input
-after a drop that the page takes, which needs one, and a paste, which the person's own keys began.
+The script for [dragged and pasted files](#files-and-folders-from-this-computer) on Linux runs in the window's own world and tells the page of a drag and of
+the drop in such a task too, so dragging a file across the window lets the page do nothing as the person. It can't run in the page's world: a page could
+put a `MessageChannel` or an `elementFromPoint` of its own in place there, and be called with the gesture. Two calls keep the gesture: the click that opens the
+script's own file input after a drop that the page takes, which needs one and which the page doesn't see, and a paste, which the person's own keys began.
 
 A page of the person's own server can still draw such a link itself and get it pressed. That is why the app then asks, with the
 server and the account, in a window no page can draw in. `taskto://folders` only brings This computer forward: choosing and sharing
@@ -258,7 +259,9 @@ no dropped file at all: it turned that off, in the sandbox and out of it, until 
 
 1. It takes a drag only when it comes from another program and holds only this computer's files. A drag that began in the page, or in another
    WebKit page, and a dragged link go to WebKit as before, so a page can't name a file and have the person "drop" it.
-2. While the drag is over the window, a script tells the page's elements, as a browser would, and the pointer shows whether they take it.
+2. While the drag is over the window, two scripts tell the page's elements, as a browser would, and the pointer shows whether they take it.
+   `drop_linux.js` runs in the window's own world, takes the gesture away and opens the file input. `drop_page_linux.js` is in every page from its start
+   and makes the page's drag, drop and paste events, which another world can't fill in. A page can call or change that second one: it gets no gesture there, and no file but those it is given.
 3. On the drop, the window lists what was dropped: at most 1000 files and folders, and never through a link inside a folder, into a
    hidden folder or into `node_modules`, `vendor`, `venv` or `__pycache__`. What is left out is still named, so the web app can say so.
 4. The script opens a file input, and the window answers that one request with the listed files instead of a dialog. This is
@@ -871,7 +874,8 @@ The taskto window is normally open, so an update that is ready doesn't wait for 
 - **What fails on quit** opens nothing. The earlier version stays, and the next start says why.
 - **A start while the update is being installed** leaves a mark and ends, and the app opens when the installation is over.
 - **A start while the app is quitting**, up to those 10 seconds, isn't lost: the app remembers it, with its pairing link, opens no window
-  while it ends, and starts itself again once it has ended. If an update was handed over by then, that start is the one of the line above.
+  while it ends, and starts itself again once it has ended. If an update was handed over by then, that start is the one of the line above, and
+  a pairing link that came with it is lost: the person presses it again in the browser, since the app writes its one-time code to no file.
 - **An update is begun once at a start.** If that fails, the app opens and tries again after its usual wait, never at every start.
 - A node that refuses new work doesn't hold these two back: the node ends with the app or doesn't run yet, so the update restarts nothing. The new version is not judged by that node.
 
@@ -1137,7 +1141,8 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | On Windows **Open taskto.ai** shows a painted window, a second press brings it to the front, and the node has no console | `desktop/packaging/check/windows-open.ps1`, on the installed package; `TestAChildHasNoConsoleAndItsWindowIsNotHidden` (Windows) |
 | A drop on Linux gives the page only what was dropped | `TestADropListsOnlyWhatWasDropped`, `TestADroppedFolderNeverLeadsOutOfItself`, `TestADropThatIsTooLargeStopsJustPastTheLimit`, `TestADroppedFileThatCannotBeReadIsNamedAndNotGiven`; CI drops a file on the installed app's window |
 | A page can't make up a drop or a paste, and a grant is used once | `.github/scripts/windowcheck` with `-files`, on Linux in CI: a page that drags or copies a `file://` address of its own, one pasted from a copied link, and a page that makes the events itself and asks for files again after a real one, and five pastes in quick succession, which each arrive |
-| A drag over the window lets the page do nothing as the person | `.github/scripts/windowcheck` with `-files drop`, on Linux in CI: the page tries to copy at each event of the drag and of the drop, which WebKit allows only with a gesture |
+| A drag over the window lets the page do nothing as the person | `.github/scripts/windowcheck` with `-files drop`, on Linux in CI: the page has text selected and tries to copy it, which WebKit allows only with a gesture, at each event of the drag and of the drop and from built-in functions it has replaced |
+| A page that takes no drop gets no file | `.github/scripts/windowcheck` with `-files drop_refused`, on Linux in CI |
 | Choosing a folder shares nothing by itself | `TestTheFolderPickerSharesNothingByItself`, `web/src/desktopPanel/PanelApp.test.tsx`, "folders: empty…" |
 | Nothing starts elevated | `TestAnElevatedStartIsRefusedAndExplained`, `TestElevatedIDs`, `TestWindowsRunnerToken` |
 | The tray says one of five states, in words and in shape | `TestTheTrayShowsOneOfFiveStates`, `TestTheTrayTextSaysTheStateAndHowMuchRuns`, `TestEveryTrayStateHasAShapeOfItsOwn`, `TestTheTrayIsReadAgainOnAnEventAndByItself` |

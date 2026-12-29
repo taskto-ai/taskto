@@ -23,6 +23,9 @@ import (
 //go:embed drop_linux.js
 var dropScript string
 
+//go:embed drop_page_linux.js
+var dropPageScript string
+
 const maxDropped = 1001
 
 type droppedEntry struct {

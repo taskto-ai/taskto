@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -76,5 +77,22 @@ func TestAProgramInUseIsNotReplaced(t *testing.T) {
 func TestADiskWithNoRoomForTheInstallerIsNoticed(t *testing.T) {
 	if dir := t.TempDir(); lacksRoom(dir, 1) || !lacksRoom(dir, 1<<62) {
 		t.Error("the free room isn't read")
+	}
+}
+
+func TestTheWindowsAppStartsAgainAsTheProgramThePersonStarted(t *testing.T) {
+	const link = "taskto://pair"
+	for _, tc := range []struct {
+		kind update.AppKind
+		link string
+		want []string
+	}{
+		{update.AppSetup, link, []string{"self", "--", link}},
+		{update.AppSetup, "", []string{"self"}},
+		{"", link, []string{"self", "-taskto", "client", "--", link}},
+	} {
+		if program, args := commandAgain(place{kind: tc.kind}, "self", "client", tc.link); !slices.Equal(append([]string{program}, args...), tc.want) {
+			t.Errorf("%s %q, want %q", program, args, tc.want)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -129,25 +130,7 @@ func run(program, data string, open bool, args []string) error {
 	}
 	following, stopFollowing := context.WithCancel(context.Background())
 	defer stopFollowing()
-	d.app = application.New(application.Options{
-		Name:        "taskto",
-		Description: "taskto on this computer",
-		Services:    []application.Service{application.NewService(d.panel)},
-		Assets:      application.AssetOptions{Handler: application.BundledAssetFileServer(assets), Middleware: d.gate.middleware},
-		Linux:       application.LinuxOptions{DisableQuitOnLastWindowClosed: true, ProgramName: "ai.taskto.desktop"},
-		Windows:     application.WindowsOptions{DisableQuitOnLastWindowClosed: true, WebviewUserDataPath: filepath.Join(data, "panel")},
-		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID:               "ai.taskto.desktop",
-			OnSecondInstanceLaunch: func(second application.SecondInstanceData) { d.launched(second.Args) },
-		},
-		ShouldQuit: func() bool { return d.quit.allows(personQuits()) },
-		OnShutdown: func() {
-			d.trial.quits()
-			stopFollowing()
-			d.shutdown()
-		},
-		PostShutdown: func() { d.late.again(startsAgain(at, self, program)) },
-	})
+	d.app = application.New(d.options(data, assets, stopFollowing, startsAgain(at, self, program)))
 	if linkIn(args) == nil && d.installsAtStart() {
 		return nil
 	}
@@ -170,6 +153,28 @@ func run(program, data string, open bool, args []string) error {
 		quitWhenTold(data, d.quit.request)
 	})
 	return d.app.Run()
+}
+
+func (d *desktop) options(data string, assets fs.FS, stopFollowing func(), startAgain func(link string) error) application.Options {
+	return application.Options{
+		Name:        "taskto",
+		Description: "taskto on this computer",
+		Services:    []application.Service{application.NewService(d.panel)},
+		Assets:      application.AssetOptions{Handler: application.BundledAssetFileServer(assets), Middleware: d.gate.middleware},
+		Linux:       application.LinuxOptions{DisableQuitOnLastWindowClosed: true, ProgramName: "ai.taskto.desktop"},
+		Windows:     application.WindowsOptions{DisableQuitOnLastWindowClosed: true, WebviewUserDataPath: filepath.Join(data, "panel")},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID:               "ai.taskto.desktop",
+			OnSecondInstanceLaunch: func(second application.SecondInstanceData) { d.launched(second.Args) },
+		},
+		ShouldQuit: func() bool { return d.quit.allows(personQuits()) },
+		OnShutdown: func() {
+			d.trial.quits()
+			stopFollowing()
+			d.shutdown()
+		},
+		PostShutdown: func() { d.late.again(startAgain) },
+	}
 }
 
 const panelShows = "the panel shows this computer"

@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+
+	"taskto.ai/taskto/internal/nodes/update"
 )
 
 type lateStart struct {
@@ -49,16 +51,24 @@ func (l *lateStart) again(start func(link string) error) {
 
 func startsAgain(at place, self, client string) func(link string) error {
 	return func(link string) error {
-		program, args := startCommand(at, self)
-		if at.kind == "" {
-			args = append(args, "-taskto", client)
-		}
-		if link != "" {
-			args = append(args, link)
-		}
+		program, args := commandAgain(at, self, client, link)
 		cmd := exec.CommandContext(context.Background(), program, args...)
 		cmd.Env, cmd.Stdout, cmd.Stderr = cleanEnvironment(os.Environ()), os.Stdout, os.Stderr
 		detach(cmd)
 		return startDetached(cmd)
 	}
+}
+
+func commandAgain(at place, self, client, link string) (string, []string) {
+	program, args := startCommand(at, self)
+	if at.kind == "" {
+		args = append(args, "-taskto", client)
+	}
+	switch {
+	case link == "":
+		return program, args
+	case at.kind == update.AppDmg:
+		return program, append(args, link)
+	}
+	return program, append(args, "--", link)
 }

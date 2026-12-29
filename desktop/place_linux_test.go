@@ -115,9 +115,9 @@ func TestTheAppStartsAgainAsTheProgramThePersonStarted(t *testing.T) {
 		link string
 		want string
 	}{
-		{place{kind: update.AppImage, target: image}, "taskto://pair", image + " taskto://pair []"},
+		{place{kind: update.AppImage, target: image}, "taskto://pair", image + " -- taskto://pair []"},
 		{place{kind: update.AppDeb, target: self}, "", self + "  []"},
-		{place{}, "taskto://pair", self + " -taskto client taskto://pair []"},
+		{place{}, "taskto://pair", self + " -taskto client -- taskto://pair []"},
 	} {
 		if err := startsAgain(tc.at, self, "client")(tc.link); err != nil {
 			t.Fatal(err)

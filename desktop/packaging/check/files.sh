@@ -28,7 +28,7 @@ paste() {
 }
 
 case $kind in
-drop) from_another_program drag || exit 1; drag 100 950 ;;
+drop | drop_refused) from_another_program drag || exit 1; drag 100 950 ;;
 page_drag) drag $((X + 200)) $((Y + 200)) ;;
 paste) from_another_program copy || exit 1; paste ;;
 paste_fast) from_another_program copy || exit 1; paste ctrl+v ctrl+v ctrl+v ctrl+v ;;

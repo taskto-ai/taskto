@@ -8,7 +8,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"taskto.ai/taskto/internal/lockfile"
 	"taskto.ai/taskto/internal/nodes/update"
@@ -196,22 +199,22 @@ func TestAStartWhileTheAppQuitsOpensItAgainOnceItHasEnded(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := readyTest(t)
-			d := &desktop{panel: &Panel{updates: f.updater}}
+			d := &desktop{panel: &Panel{updates: f.updater}, gate: &panelGate{}}
+			var began []string
+			app := d.options(t.TempDir(), fstest.MapFS{}, func() {}, func(link string) error { began = append(began, link); return nil })
 			if d.late.takes([]string{"taskto-desktop"}) {
 				t.Fatal("a start was kept while the app runs")
 			}
-			var began []string
-			start := func(link string) error { began = append(began, link); return nil }
 			d.quitsNow(time.Hour, func() {
 				for _, args := range tc.starts {
-					d.launched(args)
+					app.SingleInstance.OnSecondInstanceLaunch(application.SecondInstanceData{Args: args})
 				}
 				if len(began) != 0 {
 					t.Error("it started again before it ended")
 				}
 			})
-			d.late.again(start)
-			d.late.again(start)
+			app.PostShutdown()
+			app.PostShutdown()
 			if !slices.Equal(began, tc.want) {
 				t.Fatalf("it started again with %q, want %q", began, tc.want)
 			}

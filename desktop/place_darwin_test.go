@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,5 +160,22 @@ func TestAnImageIsDetachedWhenThePreparationIsCutOff(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) || mounted(folder.path("mount")) {
 		t.Fatalf("%v, still mounted: %v", err, mounted(folder.path("mount")))
+	}
+}
+
+func TestTheMacAppStartsAgainAsTheBundleThePersonStarted(t *testing.T) {
+	const link = "taskto://pair"
+	for _, tc := range []struct {
+		at   place
+		link string
+		want []string
+	}{
+		{place{kind: update.AppDmg, target: "/Applications/taskto.app"}, link, []string{"/usr/bin/open", "-n", "-a", "/Applications/taskto.app", link}},
+		{place{kind: update.AppDmg, target: "/Applications/taskto.app"}, "", []string{"/usr/bin/open", "-n", "-a", "/Applications/taskto.app"}},
+		{place{}, link, []string{"self", "-taskto", "client", "--", link}},
+	} {
+		if program, args := commandAgain(tc.at, "self", "client", tc.link); !slices.Equal(append([]string{program}, args...), tc.want) {
+			t.Errorf("%s %q, want %q", program, args, tc.want)
+		}
 	}
 }

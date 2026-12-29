@@ -95,7 +95,7 @@ chmod 755 "$work/press"
 for press in link folders frame frame_top redirect script redirect_focused script_focused; do session "$check" -app taskto-desktop -stays 3s -press "$press" -during "$work/press"; done
 
 step "the page gets a file that is dropped or pasted from another program, once, and none it made up"
-for given in drop paste paste_fast page_drag page_copy link_paste; do session "$check" -app taskto-desktop -files "$given" -during "$here/files.sh"; done
+for given in drop drop_refused paste paste_fast page_drag page_copy link_paste; do session "$check" -app taskto-desktop -files "$given" -during "$here/files.sh"; done
 
 step "what the node starts gets no user namespace, whoever starts the node"
 sudo cp -p "$lib/taskto" "$work/node"

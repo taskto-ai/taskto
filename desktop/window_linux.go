@@ -109,7 +109,7 @@ static void taskto_frame(const char *title, const char *control) {
 	gtk_window_set_titlebar(GTK_WINDOW(taskto_window), bar);
 }
 
-static int taskto_host(const char *server, const char *title, const char *data, const char *cache, const char *cookies, const char *control, const char *drops) {
+static int taskto_host(const char *server, const char *title, const char *data, const char *cache, const char *cookies, const char *control, const char *drops, const char *page_drops) {
 	if (!gtk_init_check(NULL, NULL)) return 0;
 	WebKitWebsiteDataManager *store = webkit_website_data_manager_new("base-data-directory", data, "base-cache-directory", cache, NULL);
 	WebKitWebContext *context = webkit_web_context_new_with_website_data_manager(store);
@@ -121,7 +121,7 @@ static int taskto_host(const char *server, const char *title, const char *data, 
 	g_signal_connect(view, "load-changed", G_CALLBACK(taskto_changed), NULL);
 	g_signal_connect(view, "create", G_CALLBACK(taskto_create), NULL);
 	g_signal_connect(view, "permission-request", G_CALLBACK(taskto_permission), NULL);
-	taskto_take_drops(view, drops);
+	taskto_take_drops(view, drops, page_drops);
 	taskto_take_pastes(view);
 	taskto_ready_to_pair(view);
 	taskto_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -178,13 +178,13 @@ func hostWindow(policy windowPolicy, dir string, control frameControl) error {
 		return err
 	}
 	shown, frame = policy, control
-	given := []string{policy.server, policy.title(), filepath.Join(dir, "data"), filepath.Join(dir, "cache"), filepath.Join(dir, "cookies.sqlite"), control.label, dropScript}
+	given := []string{policy.server, policy.title(), filepath.Join(dir, "data"), filepath.Join(dir, "cache"), filepath.Join(dir, "cookies.sqlite"), control.label, dropScript, dropPageScript}
 	text := make([]*C.char, len(given))
 	for i, s := range given {
 		text[i] = C.CString(s)
 		defer C.free(unsafe.Pointer(text[i]))
 	}
-	if C.taskto_host(text[0], text[1], text[2], text[3], text[4], text[5], text[6]) == 0 {
+	if C.taskto_host(text[0], text[1], text[2], text[3], text[4], text[5], text[6], text[7]) == 0 {
 		return errors.New("there is no display to open the taskto window on")
 	}
 	return nil

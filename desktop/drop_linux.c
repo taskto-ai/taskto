@@ -4,6 +4,8 @@
 #include "_cgo_export.h"
 #include "drop_linux.h"
 
+#define OWN_WORLD "taskto-app"
+
 static struct {
 	WebKitWebView *view;
 	char *script;
@@ -37,7 +39,7 @@ static void run_script(const char *step, int x, int y, const char *tree, GAsyncR
 	g_variant_builder_add(&given, "{sv}", "x", g_variant_new_double(x));
 	g_variant_builder_add(&given, "{sv}", "y", g_variant_new_double(y));
 	g_variant_builder_add(&given, "{sv}", "tree", g_variant_new_string(tree));
-	webkit_web_view_call_async_javascript_function(drop.view, drop.script, -1, g_variant_builder_end(&given), NULL, NULL, NULL, done, data);
+	webkit_web_view_call_async_javascript_function(drop.view, drop.script, -1, g_variant_builder_end(&given), OWN_WORLD, NULL, NULL, done, data);
 }
 
 static gboolean script_agreed(GObject *view, GAsyncResult *result) {
@@ -235,9 +237,22 @@ static void on_destroy(GtkWidget *view, gpointer data) {
 	drop.view = NULL;
 }
 
-void taskto_take_drops(WebKitWebView *view, const char *script) {
+static void in_every_page(WebKitWebView *view, WebKitUserScript *script) {
+	webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), script);
+	webkit_user_script_unref(script);
+}
+
+static void prepare_pages(WebKitWebView *view, const char *source) {
+	const WebKitUserContentInjectedFrames where = WEBKIT_USER_CONTENT_INJECT_TOP_FRAME;
+	const WebKitUserScriptInjectionTime when = WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START;
+	in_every_page(view, webkit_user_script_new(source, where, when, NULL, NULL));
+	in_every_page(view, webkit_user_script_new_for_world("globalThis.takes = false", where, when, OWN_WORLD, NULL, NULL));
+}
+
+void taskto_take_drops(WebKitWebView *view, const char *script, const char *page_script) {
 	drop.view = view;
 	drop.script = g_strdup(script);
+	prepare_pages(view, page_script);
 	g_signal_connect(view, "drag-motion", G_CALLBACK(on_motion), NULL);
 	g_signal_connect(view, "drag-leave", G_CALLBACK(on_leave), NULL);
 	g_signal_connect(view, "drag-drop", G_CALLBACK(on_drop), NULL);
