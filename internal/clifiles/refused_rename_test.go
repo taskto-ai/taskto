@@ -762,7 +762,7 @@ func TestAFileMovedToASpaceThatClosesWhileTheAgentWorksStaysInItsOwn(t *testing.
 	}
 }
 
-func TestAFileSwappedWithOneOfASpaceThatIsOnlyReadStaysInItsOwn(t *testing.T) {
+func TestAFileMovedToASpaceThatIsOnlyReadAndEditedStaysInItsOwn(t *testing.T) {
 	t.Parallel()
 	r := newRenames(t)
 	r.upload(r.team, "a.zip", "a")
@@ -770,13 +770,14 @@ func TestAFileSwappedWithOneOfASpaceThatIsOnlyReadStaysInItsOwn(t *testing.T) {
 		r.put(r.bob, r.reports, name, name)
 	}
 	r.prepare()
-	r.rename("Team/a.zip", "Reports/a.zip")
-	r.rename("Reports/b.md", "Team/b.md")
+	r.fw.drop(r.conv, "Team/a.zip")
+	r.fw.edit(r.conv, "Reports/a.zip", "edited")
+	r.fw.drop(r.conv, "Reports/b.md")
 	r.fw.drop(r.conv, "Reports/c.md")
 
 	r.finish()
 
-	if got, want := r.files(r.team), (map[string]string{"a.zip": "a", "b.md": "b.md"}); !maps.Equal(got, want) {
+	if got, want := r.files(r.team), (map[string]string{"a.zip": "a"}); !maps.Equal(got, want) {
 		t.Fatalf("the space has %q, want %q", got, want)
 	}
 }
@@ -812,6 +813,133 @@ func TestAFullSpaceIsAskedBeforeTheOneThatLosesTheFile(t *testing.T) {
 
 				if got := r.files(from); !maps.Equal(got, c.want) {
 					t.Fatalf("its space has %q, want %q", got, c.want)
+				}
+			})
+		}
+	}
+}
+
+func TestFilesSwappedBetweenSpacesAreNeverLost(t *testing.T) {
+	t.Parallel()
+	for _, refuses := range []string{"Team", "My files", "neither"} {
+		for _, inPlace := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s refuses, in place %v", refuses, inPlace), func(t *testing.T) {
+				t.Parallel()
+				r := newRenames(t)
+				mine := r.private(r.alice)
+				r.upload(mine, "m.zip", "MINE")
+				r.upload(r.team, "t.zip", "TEAM")
+				r.prepare()
+				if space, ok := map[string]int64{"Team": r.team, "My files": mine}[refuses]; ok {
+					r.fullIn(space)
+				}
+				if inPlace {
+					r.fw.edit(r.conv, "My files/m.zip", "TEAM")
+					r.fw.edit(r.conv, "Team/t.zip", "MINE")
+				} else {
+					r.rename("My files/m.zip", "Team/m.zip")
+					r.rename("Team/t.zip", "My files/t.zip")
+				}
+
+				told := r.finish()
+
+				r.holds(told, "MINE", "TEAM")
+			})
+		}
+	}
+}
+
+func TestAFileMovedIntoASpaceThatSwapsWithAnotherIsNeverLost(t *testing.T) {
+	t.Parallel()
+	for _, private := range []bool{false, true} {
+		t.Run(fmt.Sprintf("from the personal space %v", private), func(t *testing.T) {
+			t.Parallel()
+			r := newRenames(t)
+			r.exec(`UPDATE space_members SET role = 'editor' WHERE space_id = ? AND user_id = ?`, r.reports, r.alice)
+			spaces := map[string]int64{"Reports": r.reports, "My files": r.private(r.alice)}
+			loser, other := "Reports", "My files"
+			if private {
+				loser, other = other, loser
+			}
+			r.upload(spaces[loser], "c.zip", "C")
+			r.upload(spaces[other], "b.zip", "B")
+			r.upload(r.team, "a.zip", "A")
+			r.prepare()
+			r.fullIn(r.team)
+			r.rename(loser+"/c.zip", "Team/c.zip")
+			r.rename("Team/a.zip", other+"/a.zip")
+			r.rename(other+"/b.zip", "Team/b.zip")
+
+			told := r.finish()
+
+			r.holds(told, "A", "B", "C")
+		})
+	}
+}
+
+func (r *renames) holds(told []string, bodies ...string) {
+	r.t.Helper()
+	held := []string{}
+	for _, space := range []int64{r.team, r.reports, r.private(r.alice)} {
+		held = slices.AppendSeq(held, maps.Values(r.files(space)))
+	}
+	for _, body := range bodies {
+		if !slices.Contains(held, body) {
+			r.t.Errorf("%s is in no space: told %q", body, told)
+		}
+	}
+}
+
+func TestTheSameVersionIsSavedBesideAFileOnce(t *testing.T) {
+	t.Parallel()
+	r := newRenames(t)
+	r.upload(r.team, "b.zip", "original")
+	r.prepare()
+	r.fw.edit(r.conv, "backup.zip", "original")
+	for range 3 {
+		r.fw.edit(r.conv, "Team/b.zip", "a build")
+		if told := r.finish(); !slices.Contains(told, "b.zip copied b (2).zip doc_kept") {
+			t.Fatalf("told %q", told)
+		}
+		r.prepare()
+	}
+	if got, want := r.files(r.team), (map[string]string{"b.zip": "original", "b (2).zip": "a build"}); !maps.Equal(got, want) {
+		t.Fatalf("the space has %q, want %q", got, want)
+	}
+}
+
+func TestAMoveBetweenSpacesThatIsSavedLeavesNoCopyBehind(t *testing.T) {
+	t.Parallel()
+	for _, over := range []string{"", "new"} {
+		for _, toTeam := range []bool{false, true} {
+			t.Run(fmt.Sprintf("in its old place %q, to the team space %v", over, toTeam), func(t *testing.T) {
+				t.Parallel()
+				r := newRenames(t)
+				from, to, folder, other := r.team, r.private(r.alice), "Team", "My files"
+				if toTeam {
+					from, to, folder, other = to, from, other, folder
+				}
+				r.upload(from, "a.zip", "a")
+				for _, name := range []string{"n.md", "o.md"} {
+					r.put(r.alice, to, name, name)
+				}
+				r.prepare()
+				r.rename(folder+"/a.zip", other+"/a.zip")
+				r.fw.drop(r.conv, other+"/n.md")
+				r.fw.drop(r.conv, other+"/o.md")
+				want := map[string]string{}
+				if over != "" {
+					r.fw.edit(r.conv, folder+"/a.zip", over)
+					want["a.zip"] = over
+				}
+
+				told := r.finish()
+
+				if got := r.files(from); !maps.Equal(got, want) {
+					t.Errorf("its old space has %q, want %q: told %q", got, want, told)
+				}
+				if got := r.files(to); !maps.Equal(got, map[string]string{"a.zip": "a"}) {
+					t.Errorf("its new space has %q", got)
 				}
 			})
 		}

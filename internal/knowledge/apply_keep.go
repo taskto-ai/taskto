@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"errors"
+	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -13,12 +14,11 @@ import (
 
 func (x *applying) keepWhatWasNotSaved(steps []*step) error {
 	refused := x.b.refusedSums()
-	if x.b.unsaved.Any || len(refused) > 0 {
-		if err := x.keepDeleted(steps); err != nil {
-			return err
-		}
+	unsaved := Unsaved{Any: x.b.unsaved.Any || len(refused) > 0, Sums: slices.Concat(x.b.unsaved.Sums, refused)}
+	if err := x.keepDeleted(steps, unsaved); err != nil {
+		return err
 	}
-	return x.keepReplaced(steps, slices.Concat(x.b.unsaved.Sums, refused))
+	return x.keepReplaced(steps, unsaved.Sums)
 }
 
 func (b *batch) refusedSums() []string {
@@ -36,7 +36,10 @@ func (b *batch) refusedSums() []string {
 	return sums
 }
 
-func (x *applying) keepDeleted(steps []*step) error {
+func (x *applying) keepDeleted(steps []*step, unsaved Unsaved) error {
+	if !unsaved.Any && len(unsaved.Sums) == 0 {
+		return nil
+	}
 	for _, st := range steps {
 		if x.b.results[st.op].Outcome != OutcomeDeleted {
 			continue
@@ -45,7 +48,7 @@ func (x *applying) keepDeleted(steps []*step) error {
 		if err != nil {
 			return err
 		}
-		if p == nil {
+		if p == nil || (!unsaved.Any && !slices.Contains(unsaved.Sums, p.oid)) {
 			continue
 		}
 		res := &x.b.results[st.op]
@@ -108,17 +111,48 @@ func (x *applying) saveBeside(st *step) (bool, error) {
 	if _, err := x.putBack(st.add, st.replace.Hash); err != nil {
 		return false, err
 	}
-	res.Code, res.Params = apierr.CodeDocKept, pathParams(st.add)
-	to, err := x.place(&step{add: st.add, beside: true}, hash)
-	switch {
-	case err == nil:
-		res.Outcome, res.To = OutcomeCopied, to
+	to, err := x.beside(st, hash)
+	if err == nil {
+		res.Outcome, res.To, res.Code, res.Params = OutcomeCopied, to, apierr.CodeDocKept, pathParams(st.add)
 		return true, nil
-	case cannotStandThere(err):
-		res.Outcome, res.Version, res.Secrets = OutcomeRefused, "", nil
-		return false, nil
 	}
-	return false, err
+	if cannotStandThere(err) {
+		err = errorf(apierr.CodeDocKept, pathParams(st.add), "%w: %s holds what another change could not save", ErrConflict, st.add)
+	}
+	res.Version, res.Secrets = "", nil
+	return false, x.b.refuse(st.op, err)
+}
+
+func (x *applying) beside(st *step, hash plumbing.Hash) (string, error) {
+	if name, err := x.sameBeside(st.add, hash); name != "" || err != nil {
+		return name, err
+	}
+	if st.lfs {
+		limit := x.b.s.limits().MaxUnversionedSize
+		if used, err := x.r.unversionedSize(); err != nil {
+			return "", err
+		} else if used > limit {
+			return "", fmt.Errorf("%w: its unversioned files would be over %d bytes", ErrRepoFull, limit)
+		}
+	}
+	if err := x.b.s.reserveQuota(x.r, x.b.sp, changeOverhead); err != nil {
+		return "", err
+	}
+	return x.place(&step{add: st.add, beside: true}, hash)
+}
+
+func (x *applying) sameBeside(name string, hash plumbing.Hash) (string, error) {
+	for n := 2; n <= maxNumberedTries; n++ {
+		numbered := numberedName(name, n)
+		cur, err := x.r.lookup(x.root, numbered)
+		if err != nil || cur == nil {
+			return "", err
+		}
+		if cur.Hash == hash && !x.b.claimed[numbered] {
+			return numbered, nil
+		}
+	}
+	return "", nil
 }
 
 func (x *applying) putBack(name string, h plumbing.Hash) (string, error) {

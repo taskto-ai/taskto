@@ -432,7 +432,8 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 			unsaved.addAll(st)
 		}
 	}
-	for _, st := range receiversFirst(states) {
+	order := receiversFirst(states)
+	for i, st := range order {
 		for _, rel := range slices.Sorted(maps.Keys(st.files)) {
 			f := st.files[rel]
 			l := &lazyFile{name: f.name}
@@ -468,7 +469,7 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 			}
 			author.Agent = t.Agent
 		}
-		res, err := s.o.Knowledge.ApplyKeeping(ctx, st.sp, st.ops, unsaved.Unsaved, author, "")
+		res, err := s.o.Knowledge.ApplyKeeping(ctx, st.sp, st.ops, unsaved.until(order[i+1:]), author, "")
 		if err != nil {
 			slog.WarnContext(ctx, "cli files: a space's changes could not be saved", "conversation", t.Conversation, "space", st.sp.ID, "err", err)
 			unsaved.addAll(st)

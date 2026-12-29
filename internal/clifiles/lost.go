@@ -22,6 +22,16 @@ func (l *lost) addAll(st *folderState) {
 	}
 }
 
+func (l *lost) until(saved []*folderState) knowledge.Unsaved {
+	all := knowledge.Unsaved{Any: l.Any, Sums: slices.Clone(l.Sums)}
+	for _, st := range saved {
+		for _, f := range st.files {
+			all.Sums = append(all.Sums, f.sha)
+		}
+	}
+	return all
+}
+
 func (l *lost) read(r io.Reader) error {
 	sum, err := sumOf(r)
 	if err == nil {

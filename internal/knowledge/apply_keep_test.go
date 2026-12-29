@@ -161,16 +161,18 @@ func TestApplyKeepsAFileInAFolderAboveWhenItsNumberedNameIsTooLong(t *testing.T)
 func TestApplyLeavesTheReasonOfAWriteThatWasRefusedByItself(t *testing.T) {
 	s, _ := newStore(t, Options{})
 	sp := writable(1)
-	apply(t, s, sp, putOp("a.zip", "", "a"), putOp("b.zip", "", "b"))
-	ops := []Op{putOp("a.zip", versionIn(t, s, sp, "a.zip"), "b"), putOp("b.zip", versionIn(t, s, sp, "b.zip"), "a")}
-	s.SetQuota(func(access.Space, int64) (func(), error) {
-		return nil, &quota.Error{Scope: quota.ScopeWorkspace, Limit: 1, Used: 1}
+	apply(t, s, sp, putOp("a.zip", "", "a"))
+	s.SetQuota(func(_ access.Space, n int64) (func(), error) {
+		if n > 2*changeOverhead {
+			return nil, &quota.Error{Scope: quota.ScopeWorkspace, Limit: 1, Used: 1}
+		}
+		return nil, nil
 	})
 
-	res := apply(t, s, sp, ops...)
+	res := must[ApplyResult](t)(s.ApplyKeeping(ctx, sp, []Op{putOp("a.zip", versionIn(t, s, sp, "a.zip"), string(bytesOf(4*changeOverhead, 'n')))}, Unsaved{Any: true, Sums: []string{oidOf([]byte("a"))}}, cli, ""))
 
 	wantRefused(t, res, "a.zip", apierr.CodeQuotaWorkspace)
-	wantRefused(t, res, "b.zip", apierr.CodeQuotaWorkspace)
+	wantBytes(t, s, sp, "a.zip", "a")
 }
 
 func TestApplyKeepsTheOldVersionsThatOnlyARefusedFileHolds(t *testing.T) {
@@ -263,4 +265,72 @@ func TestApplyKeepsAFileWhoseNewNameIsRefusedBeforeItIsRead(t *testing.T) {
 	wantRefused(t, res, "new.zip", apierr.CodeFileTooLarge)
 	wantRefused(t, res, "old.zip", apierr.CodeDocKept)
 	wantBytes(t, s, sp, "old.zip", "zip")
+}
+
+func TestAFileKeptBesideANewVersionCountsAgainstTheLimits(t *testing.T) {
+	old, fresh := bytesOf(100000, 'B'), bytesOf(100000, 'n')
+	for name, limits := range map[string]struct {
+		cap, quota int64
+		code       apierr.Code
+	}{
+		"room for both":      {1 << 20, 1 << 20, ""},
+		"a full quota":       {1 << 20, 130000, apierr.CodeQuotaWorkspace},
+		"a full unversioned": {130000, 1 << 20, apierr.CodeKnowledgeFull},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, dataDir := newStore(t, Options{MaxUnversionedSize: limits.cap})
+			sp := writable(1)
+			apply(t, s, sp, putOp("b.zip", "", string(old)))
+			s.SetQuota(func(_ access.Space, n int64) (func(), error) {
+				if _, stored, _, _, _ := s.Kept(sp); stored+n > limits.quota {
+					return nil, &quota.Error{Scope: quota.ScopeWorkspace, Limit: limits.quota, Used: stored}
+				}
+				return nil, nil
+			})
+
+			res := must[ApplyResult](t)(s.ApplyKeeping(ctx, sp, []Op{putOp("b.zip", versionIn(t, s, sp, "b.zip"), string(fresh))}, Unsaved{Any: true, Sums: []string{oidOf(old)}}, cli, ""))
+
+			wantBytes(t, s, sp, "b.zip", string(old))
+			objects := 1
+			if limits.code == "" {
+				wantOutcome(t, res, "b.zip", OutcomeCopied)
+				objects = 2
+			} else {
+				wantRefused(t, res, "b.zip", limits.code)
+			}
+			if got := len(objectsOnDisk(t, dataDir, sp)); got != objects {
+				t.Fatalf("%d files outside git, want %d", got, objects)
+			}
+		})
+	}
+}
+
+func TestApplyDeletesAFileOutsideGitWhenOnlyOtherBytesWait(t *testing.T) {
+	for name, tc := range map[string]struct {
+		waits string
+		want  Outcome
+	}{"its own bytes": {"a", OutcomeRefused}, "other bytes": {"b", OutcomeDeleted}} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := newStore(t, Options{})
+			sp := writable(1)
+			apply(t, s, sp, putOp("a.zip", "", "a"))
+			res := must[ApplyResult](t)(s.ApplyKeeping(ctx, sp, []Op{delOp("a.zip", versionIn(t, s, sp, "a.zip"))}, Unsaved{Sums: []string{oidOf([]byte(tc.waits))}}, cli, ""))
+			wantOutcome(t, res, "a.zip", tc.want)
+		})
+	}
+}
+
+func TestANumberedCopyThatTheSameSaveChangesIsNotTakenForTheVersionBeside(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	apply(t, s, sp, putOp("b.zip", "", "one"), putOp("b (2).zip", "", "two"))
+	apply := must[ApplyResult](t)
+	res := apply(s.ApplyKeeping(ctx, sp, []Op{
+		putOp("b.zip", versionIn(t, s, sp, "b.zip"), "new"), putOp("b (2).zip", versionIn(t, s, sp, "b (2).zip"), "new"),
+	}, Unsaved{Any: true, Sums: []string{oidOf([]byte("one")), oidOf([]byte("two"))}}, cli, ""))
+	wantBytes(t, s, sp, "b.zip", "one")
+	wantBytes(t, s, sp, "b (2).zip", "two")
+	for _, f := range res.Files {
+		wantBytes(t, s, sp, f.To, "new")
+	}
 }

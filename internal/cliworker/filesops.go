@@ -528,12 +528,12 @@ func (c *collector) file(dir *os.Root, name, rel string, info fs.FileInfo) error
 		c.skip(rel, SkipOverCount)
 		return errTruncated
 	}
-	if info.Size() > c.lim.File {
-		c.skip(rel, SkipTooLarge)
-		return nil
-	}
 	want, known := c.manifest[rel]
 	if known && want.MTime != 0 && want.Size == info.Size() && want.MTime == info.ModTime().UnixNano() {
+		return nil
+	}
+	if info.Size() > c.lim.File {
+		c.skip(rel, SkipTooLarge)
 		return nil
 	}
 	f, err := dir.OpenFile(name, readFlags, 0)
