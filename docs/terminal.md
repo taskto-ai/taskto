@@ -230,7 +230,7 @@ starts a request on the tunnel.
 - **Back-pressure.** The server asks for output only when the browser took the last piece, so a
   runaway `yes` can't crowd out turns on the shared tunnel. The node keeps the last 256 KiB
   (the ring in `terminal.go`) and a slow reader sees a marked gap. One input request is in flight
-  per terminal, which keeps input far from the link's 256 KiB queue.
+  per terminal, which keeps input far from the link's queue, 256 KiB in older nodes.
 - **Resize.** 1 to 1000 columns and rows, and the five-second hold of `holdSize`.
 - **Reconnect.** Closing the page detaches. The same login can attach again and replays from its last
   byte. Another login of the same person can't, as today.

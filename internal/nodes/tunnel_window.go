@@ -3,20 +3,35 @@ package nodes
 import (
 	"encoding/binary"
 	"net"
+	"strconv"
 	"sync"
 	"sync/atomic"
 )
 
 const (
-	tunnelWindow       = linkInboxLimit - linkInboxLimit/4
-	tunnelWindowReturn = tunnelWindow / 16
+	quietQueue       = 256 << 10
+	serverQueueLimit = 2 << 20
 
 	h2Preface            = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 	h2HeaderLen          = 9
 	h2Data          byte = 0
 	h2WindowUpdate  byte = 8
 	h2InitialWindow      = 64<<10 - 1
+	h2UpdateLen          = 4
 )
+
+func windowIn(queue int) int { return queue - queue/4 }
+
+func windowFor(announced []string) int {
+	if len(announced) != 1 {
+		return windowIn(quietQueue)
+	}
+	queue, err := strconv.Atoi(announced[0])
+	if err != nil || strconv.Itoa(queue) != announced[0] {
+		return windowIn(quietQueue)
+	}
+	return windowIn(min(max(queue, quietQueue), serverQueueLimit))
+}
 
 type h2Frames struct {
 	head [h2HeaderLen]byte
@@ -27,6 +42,10 @@ type h2Frames struct {
 func (f *h2Frames) atBoundary() bool { return f.have == 0 && f.left == 0 }
 
 func (f *h2Frames) kind() byte { return f.head[3] }
+
+func (f *h2Frames) size() int {
+	return int(f.head[0])<<16 | int(f.head[1])<<8 | int(f.head[2])
+}
 
 func (f *h2Frames) forConnection() bool {
 	return binary.BigEndian.Uint32(f.head[5:])&(1<<31-1) == 0
@@ -39,7 +58,7 @@ func (f *h2Frames) header(p []byte) (n int, complete bool) {
 		return n, false
 	}
 	f.have = 0
-	f.left = int(f.head[0])<<16 | int(f.head[1])<<8 | int(f.head[2])
+	f.left = f.size()
 	return n, true
 }
 
@@ -49,51 +68,110 @@ func (f *h2Frames) payload(p []byte) int {
 	return n
 }
 
-type windowConn struct {
-	net.Conn
-
-	in     h2Frames
-	credit atomic.Int64
-
-	writing sync.Mutex
-	preface int
-	out     h2Frames
-	drop    bool
+type h2Filter struct {
+	frames h2Frames
+	update []byte
+	data   func(n int)
+	grant  func(n int) int
 }
 
-func newWindowConn(conn net.Conn) *windowConn {
-	c := &windowConn{Conn: conn, preface: len(h2Preface)}
-	c.credit.Store(tunnelWindow - h2InitialWindow)
-	return c
-}
-
-func (c *windowConn) Read(p []byte) (int, error) {
-	n, err := c.Conn.Read(p)
-	if arrived := c.arrivedData(p[:n]); arrived > 0 && c.credit.Add(int64(arrived)) >= tunnelWindowReturn {
-		c.returnCredit()
-	}
-	return n, err
-}
-
-func (c *windowConn) arrivedData(p []byte) int {
-	arrived := 0
+func (f *h2Filter) pass(out, p []byte) []byte {
 	for len(p) > 0 {
-		if c.in.left == 0 {
-			n, _ := c.in.header(p)
+		if f.frames.left == 0 {
+			n, complete := f.frames.header(p)
 			p = p[n:]
+			if complete && !f.windowUpdate() {
+				out = append(out, f.frames.head[:]...)
+			}
 			continue
 		}
-		n := c.in.payload(p)
-		if c.in.kind() == h2Data {
-			arrived += n
+		n := f.frames.payload(p)
+		switch {
+		case f.windowUpdate():
+			f.update = append(f.update, p[:n]...)
+			if f.frames.left == 0 {
+				out = f.passUpdate(out)
+			}
+		case f.frames.kind() == h2Data:
+			f.data(n)
+			out = append(out, p[:n]...)
+		default:
+			out = append(out, p[:n]...)
 		}
 		p = p[n:]
 	}
-	return arrived
+	return out
+}
+
+func (f *h2Filter) windowUpdate() bool {
+	return f.frames.kind() == h2WindowUpdate && f.frames.forConnection() && f.frames.size() == h2UpdateLen
+}
+
+func (f *h2Filter) passUpdate(out []byte) []byte {
+	n := f.grant(int(binary.BigEndian.Uint32(f.update) & (1<<31 - 1)))
+	f.update = f.update[:0]
+	if n <= 0 {
+		return out
+	}
+	return appendUpdate(out, n)
+}
+
+func appendUpdate(b []byte, n int) []byte {
+	b = append(b, 0, 0, h2UpdateLen, h2WindowUpdate, 0, 0, 0, 0, 0)
+	return binary.BigEndian.AppendUint32(b, uint32(int64(n)&(1<<31-1)))
+}
+
+type windowConn struct {
+	net.Conn
+	window int
+
+	in      h2Filter
+	arrived []byte
+	credit  atomic.Int64
+	upload  atomic.Int64
+
+	writing sync.Mutex
+	preface int
+	out     h2Filter
+}
+
+func newWindowConn(conn net.Conn, window int) *windowConn {
+	c := &windowConn{Conn: conn, window: window, preface: len(h2Preface)}
+	c.in = h2Filter{data: func(n int) { c.credit.Add(int64(n)) }, grant: c.uploadGrant}
+	c.out = h2Filter{data: func(n int) { c.upload.Add(-int64(n)) }, grant: func(int) int { return 0 }}
+	c.credit.Store(int64(window - h2InitialWindow))
+	c.upload.Store(h2InitialWindow)
+	return c
+}
+
+func (c *windowConn) uploadGrant(n int) int {
+	room := int64(c.window) - c.upload.Load()
+	granted := max(0, min(int64(n), room))
+	c.upload.Add(granted)
+	return int(granted)
+}
+
+func (c *windowConn) creditDue() bool { return c.credit.Load() >= int64(c.window/16) }
+
+func (c *windowConn) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	for len(c.arrived) == 0 {
+		n, err := c.Conn.Read(p)
+		c.arrived = c.in.pass(c.arrived, p[:n])
+		c.returnCredit()
+		if err != nil && len(c.arrived) == 0 {
+			return 0, err
+		}
+	}
+	n := copy(p, c.arrived)
+	c.arrived = c.arrived[:copy(c.arrived, c.arrived[n:])]
+	return n, nil
 }
 
 func (c *windowConn) returnCredit() {
-	for c.credit.Load() >= tunnelWindowReturn && c.writing.TryLock() {
+	for c.creditDue() && c.writing.TryLock() {
 		update := c.appendCredit(nil)
 		var err error
 		if len(update) > 0 {
@@ -107,11 +185,10 @@ func (c *windowConn) returnCredit() {
 }
 
 func (c *windowConn) appendCredit(b []byte) []byte {
-	if c.preface > 0 || !c.out.atBoundary() || c.credit.Load() < tunnelWindowReturn {
+	if c.preface > 0 || !c.out.frames.atBoundary() || !c.creditDue() {
 		return b
 	}
-	b = append(b, 0, 0, 4, h2WindowUpdate, 0, 0, 0, 0, 0)
-	return binary.BigEndian.AppendUint32(b, uint32(c.credit.Swap(0)&(1<<31-1)))
+	return appendUpdate(b, int(c.credit.Swap(0)))
 }
 
 func (c *windowConn) Write(p []byte) (int, error) {
@@ -133,25 +210,5 @@ func (c *windowConn) rewrite(p []byte) []byte {
 	out := make([]byte, 0, len(p))
 	n := min(c.preface, len(p))
 	c.preface -= n
-	out, p = append(out, p[:n]...), p[n:]
-	for len(p) > 0 {
-		if c.out.left == 0 {
-			n, complete := c.out.header(p)
-			p = p[n:]
-			if !complete {
-				break
-			}
-			c.drop = c.out.kind() == h2WindowUpdate && c.out.forConnection()
-			if !c.drop {
-				out = append(out, c.out.head[:]...)
-			}
-			continue
-		}
-		n := c.out.payload(p)
-		if !c.drop {
-			out = append(out, p[:n]...)
-		}
-		p = p[n:]
-	}
-	return out
+	return c.out.pass(append(out, p[:n]...), p[n:])
 }

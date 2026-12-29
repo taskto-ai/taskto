@@ -11271,7 +11271,11 @@ count of the `POST` above (`429 bad_request` past it) and refuses a request with
 before it is counted; at most 64 upgrades are handed over at a time, and one more is
 `429 bad_request`, before its ticket is looked at and leaving it usable; `503` while the server
 shuts down. The WebSocket carries binary
-frames of at most 32 KiB holding one HTTP/2 connection with the server as its client; the server
+frames of at most 32 KiB holding one HTTP/2 connection with the server as its client. The optional
+`X-Taskto-Tunnel-Queue: <bytes>` is the size of the computer's queue, from which the server sizes how
+much may be on the way at once: 192 KiB in each direction without it or with a value that is not a plain
+decimal number of 262144 or more, and 1.5 MiB at most
+([paired-computers.md](paired-computers.md#the-tunnel)). The server
 asks `GET /health` of the computer, with the computer's own `X-Taskto-Identity` on every request it makes (the node answers `404` to a request without exactly that one value), which answers exactly seven keys, all present and none null:
 `protocol` (1), `version`, `os` and `arch` (text of at most 64 bytes, `version` not empty), `boot` (the
 node process's boot id, 1 to 64 letters, digits, `_` or `-`), `clis` (an object keyed by `claude`, `codex` and

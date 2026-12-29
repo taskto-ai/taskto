@@ -260,6 +260,7 @@ func (e tunnelEndpoint) upgrade(ctx context.Context, dialer *egress.Dialer, targ
 	header := http.Header{}
 	header.Set("Authorization", "Bearer "+credential)
 	header.Set("X-Taskto-Tunnel-Ticket", ticket)
+	header.Set(queueHeader, strconv.Itoa(linkInboxLimit))
 	config := &websocket.Config{
 		Location: &url.URL{Scheme: scheme, Host: target.Host, Path: "/node/tunnel"},
 		Origin:   &url.URL{},

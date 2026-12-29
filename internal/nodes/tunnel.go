@@ -43,7 +43,10 @@ const nodeLive = `confirmed_at IS NOT NULL AND removed_at IS NULL AND identity=(
 
 var errBadHealth = errors.New("nodes: the node's reply is not a health answer")
 
-const nodeHeader = "X-Taskto-Node"
+const (
+	nodeHeader  = "X-Taskto-Node"
+	queueHeader = "X-Taskto-Tunnel-Queue"
+)
 
 type TunnelTicket struct {
 	Ticket string `json:"ticket"`
@@ -465,6 +468,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 				return
 			}
 			conn := newTunnelConn(ws)
+			conn.window = windowFor(r.Header.Values(queueHeader))
 			ok := s.holds(r.Context(), entry.node, entry.user, entry.epochs) && entry.Join(conn)
 			release()
 			if !ok {
@@ -586,13 +590,13 @@ func (s *Service) reserve(ctx context.Context, peer nodePeer) (*Reservation, str
 	return s.reg.reserveAt(peer.node, peer.user, peer.identity, peer.epochs, replace)
 }
 
-func tunnelClient(ctx context.Context, conn net.Conn) (*http.ClientConn, error) {
+func tunnelClient(ctx context.Context, conn net.Conn, window int) (*http.ClientConn, error) {
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
 	transport := &http.Transport{
 		Protocols:   protocols,
 		HTTP2:       &http.HTTP2Config{SendPingTimeout: tunnelPingAfter, PingTimeout: tunnelPingWait},
-		DialContext: func(context.Context, string, string) (net.Conn, error) { return newWindowConn(conn), nil },
+		DialContext: func(context.Context, string, string) (net.Conn, error) { return newWindowConn(conn, window), nil },
 	}
 	return transport.NewClientConn(ctx, "http", "node:80")
 }
@@ -618,7 +622,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 		case <-ctx.Done():
 		}
 	}()
-	cc, err := tunnelClient(ctx, conn)
+	cc, err := tunnelClient(ctx, conn, conn.window)
 	if err != nil {
 		return
 	}

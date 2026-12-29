@@ -26,7 +26,7 @@ const (
 	linkPayloadLimit = tunnelFrameLimit
 	linkWriteLimit   = tunnelIdleLimit
 	linkFrameWithin  = 20 * time.Second
-	linkInboxLimit   = 256 << 10
+	linkInboxLimit   = 2 << 20
 )
 
 const (
@@ -236,26 +236,39 @@ func (b *inbox) signal() {
 	}
 }
 
+func (b *inbox) next() (p []byte, over, closed bool) {
+	for {
+		b.mu.Lock()
+		over, closed = b.over, b.closed
+		if len(b.queue) > 0 {
+			p, b.queue[0] = b.queue[0], nil
+			b.queue = b.queue[1:]
+		}
+		b.mu.Unlock()
+		if p != nil || over || closed {
+			return p, over, closed
+		}
+		<-b.wake
+	}
+}
+
+func (b *inbox) delivered(n int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.size = max(0, b.size-n)
+}
+
 func (b *inbox) run(deliver func([]byte) error, fail func()) {
 	defer close(b.done)
 	for {
-		<-b.wake
-		b.mu.Lock()
-		batch, over, closed := b.queue, b.over, b.closed
-		b.queue, b.size = nil, 0
-		b.mu.Unlock()
+		p, over, closed := b.next()
 		if closed {
 			return
 		}
-		for _, p := range batch {
-			if deliver(p) != nil {
-				fail()
-				return
-			}
-		}
-		if over {
+		if over || deliver(p) != nil {
 			fail()
 			return
 		}
+		b.delivered(len(p))
 	}
 }
