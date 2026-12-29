@@ -691,8 +691,9 @@ the bytes. Finding a drawing that isn't in a fence is a step of its own (`rawSvg
 before. The step goes on from where it stopped while text is only added, and an unchanged text isn't parsed again.
 Text it has refused isn't read again for another `<svg`, and after eight drawings that never close the rest of the
 reply is plain Markdown. It reads quotes before `<`. A drawing that never closes ends at the first empty line after
-what was read of it, and one that words follow on its own last line is no drawing, so every character of a reply is
-in a block or in the text around it. An empty line inside a quoted value cuts only a drawing that isn't complete.
+what was read of it, never at one between its prolog and its `<svg`, and one that words follow on its own last line
+is no drawing, so every character of a reply is in a block or in the text around it. An empty line inside a quoted
+value cuts only a drawing that isn't complete.
 A drawing right under a line of words is taken only when no Markdown mark above it could still be open
 (`openSpan.ts`): marks closed word by word on their line are fine, anything else leaves the text as it was. The
 characters scanned grow with the text over a whole stream; each update still parses the rest of the Markdown and

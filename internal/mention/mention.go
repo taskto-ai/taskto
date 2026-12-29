@@ -98,7 +98,7 @@ func isRule(line string) bool {
 	return n >= 3
 }
 
-func referenceLine(line string) bool {
+func ReferenceLine(line string) bool {
 	prefix := reReference.FindString(line)
 	if prefix == "" || len(prefix) == len(line) {
 		return false
@@ -164,7 +164,7 @@ func inlineTexts(lines *markdownLines, depth int, out *[]string) {
 	i := 0
 	for i < len(lines.text) {
 		line := lines.text[i]
-		if blankLine(line) || referenceLine(line) || isRule(line) {
+		if blankLine(line) || ReferenceLine(line) || isRule(line) {
 			i++
 			continue
 		}

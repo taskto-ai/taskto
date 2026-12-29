@@ -321,7 +321,7 @@ func findDrawing(s string, from int) found {
 	open := openingOf(s, at)
 	switch {
 	case open.cut && open.end == len(s):
-		return found{end: emptyLineAfter(s, from), isDrawing: open.hasAttributes, cut: true}
+		return found{end: emptyLineAfter(s, at), isDrawing: open.hasAttributes, cut: true}
 	case !open.whole:
 		return found{end: open.end, isDrawing: open.cut && open.hasAttributes}
 	}

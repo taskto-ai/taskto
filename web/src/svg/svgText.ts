@@ -207,6 +207,7 @@ export function svgScan(from: number): SvgScan {
     charactersRead += root.at - from
     if (root.root === 'unknown') return unfinished(text, false)
     if (root.root === 'other') return ends('text', Math.max(root.at, from + 1))
+    written = root.at
     const opening = openingOf(text, root.at)
     charactersRead += opening.end - root.at
     hasAttributes = opening.attributes > 0

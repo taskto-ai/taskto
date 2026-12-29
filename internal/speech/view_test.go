@@ -146,3 +146,10 @@ func TestManyViewsAreReadInATimeThatGrowsWithTheText(t *testing.T) {
 		}
 	}
 }
+
+func TestALeftOutLinkReferenceStillEndsWhatIsBeforeIt(t *testing.T) {
+	const want = "Goal <USD 50\nPlan\n\nKeep this\nx > 2"
+	if got := Plain("Goal <USD 50\n# Plan\n[1]: <a>\nKeep this\n- x > 2", "en"); got != want {
+		t.Errorf("spoken as %q, want %q", got, want)
+	}
+}
