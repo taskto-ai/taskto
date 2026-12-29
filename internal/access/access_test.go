@@ -313,6 +313,36 @@ func TestListShowsOnlyMySpaces(t *testing.T) {
 	}
 }
 
+func TestReadableAmongIsWhatThePersonReadsOfTheSpacesAskedFor(t *testing.T) {
+	w := newWorld(t)
+	asked := []int64{w.shared.ID, w.archived.ID, w.alicePrivate.ID, 999}
+	for _, tc := range []struct {
+		name string
+		who  *user
+		ws   int64
+		want []int64
+	}{
+		{"a member of all", w.alice, w.ws, []int64{w.alicePrivate.ID, w.archived.ID, w.shared.ID}},
+		{"a member of one", w.bob, w.ws, []int64{w.shared.ID}},
+		{"a member of none", w.mallory, w.ws, nil},
+		{"an admin who is in none", w.admin2, w.ws, nil},
+		{"someone who left the workspace", w.gone, w.ws, nil},
+		{"another workspace", w.alice, w.ws + 1000, nil},
+	} {
+		spaces, err := w.e.c.ReadableAmong(t.Context(), tc.who.id, tc.ws, asked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int64
+		for _, s := range spaces {
+			got = append(got, s.ID)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s reads %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestAccessFunctions(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()

@@ -61,7 +61,7 @@ func linkForms(t testing.TB) []linkForm {
 }
 
 func newLinkFilter() *stepFilter {
-	return &stepFilter{shared: onlyTeamSpace(), known: map[int64]sharedSpace{}, at: later}
+	return &stepFilter{reader: onlyTeamSpace(), known: map[int64]readerSpace{}, at: later}
 }
 
 func TestEveryFormOfAddressIsDecidedByTheSpaceItNames(t *testing.T) {
@@ -79,7 +79,7 @@ func TestEveryFormOfAddressIsDecidedByTheSpaceItNames(t *testing.T) {
 				{2, teamSpace, form.Section == "" && !strings.Contains(form.Path, "{workspace}")},
 			} {
 				link := form.address(c.workspace, c.space, "plan.md", whole)
-				if got := newLinkFilter().linksOnlyShared("see [it](" + link + "), please"); got != c.want {
+				if got := newLinkFilter().linksOnlyReadable("see [it](" + link + "), please"); got != c.want {
 					t.Errorf("%s shows = %v, want %v", link, got, c.want)
 				}
 			}
@@ -99,7 +99,7 @@ func TestEveryFormOfAddressIsDecidedByTheSpaceItNames(t *testing.T) {
 
 func TestEveryScreenOfTheAppStaysInAStep(t *testing.T) {
 	for _, screen := range appguide.Screens() {
-		if path := screen.Path(1); !newLinkFilter().linksOnlyShared(path) {
+		if path := screen.Path(1); !newLinkFilter().linksOnlyReadable(path) {
 			t.Errorf("%s is withheld", path)
 		}
 	}
@@ -205,7 +205,7 @@ func TestAnAddressWrittenAnyWayIsReadAsTheOneItOpens(t *testing.T) {
 		"a broken API search":         "/api/work\nspaces/1/search/cards?q=" + hush,
 		"a conversation":              "[" + hush + "](/w/1/conversations/5)",
 	} {
-		if newLinkFilter().linksOnlyShared(text) {
+		if newLinkFilter().linksOnlyReadable(text) {
 			t.Errorf("%s shows: %s", name, text)
 		}
 	}
@@ -227,7 +227,7 @@ func TestAnAddressWrittenAnyWayIsReadAsTheOneItOpens(t *testing.T) {
 		"one on the same line":    "[My plan](/w/1/knowledge/3:my%20plan.md) and [Guide](../guide.md)",
 		"a name with other marks": "/w/1/knowledge/3:Ação & plano (v2) – 100%.md",
 	} {
-		if !newLinkFilter().linksOnlyShared(text) {
+		if !newLinkFilter().linksOnlyReadable(text) {
 			t.Errorf("%s is withheld: %s", name, text)
 		}
 	}
@@ -237,13 +237,13 @@ func TestALongTextIsReadInLinearTime(t *testing.T) {
 	allocated := func(text string) uint64 {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		newLinkFilter().linksOnlyShared(text)
+		newLinkFilter().linksOnlyReadable(text)
 		runtime.ReadMemStats(&after)
 		return after.TotalAlloc - before.TotalAlloc
 	}
 	took := func(text string) time.Duration {
 		start := time.Now()
-		newLinkFilter().linksOnlyShared(text)
+		newLinkFilter().linksOnlyReadable(text)
 		return time.Since(start)
 	}
 	for name, text := range map[string]struct{ start, unit string }{
@@ -391,14 +391,14 @@ func attackLinks(t *testing.T, seed uint64, forms []linkForm, rounds int) {
 			}
 			planted := r.disguised(form.address(workspace, space, r.one("", "a/", "a%20b/")+hush+".md", r.chance(2)))
 			text := strings.Replace(r.around(planted), "%s", planted, 1)
-			if newLinkFilter().linksOnlyShared(text) {
+			if newLinkFilter().linksOnlyReadable(text) {
 				t.Fatalf("seed %d: a private %s%s link shows: %q, read as %q", seed, form.Section, form.Path, text, readLinks(text))
 			}
 		}
 		if form.Names != "private" {
 			plain := r.ordinary(form.address(1, teamSpace, r.one("plan.md", "a/plan.md", "Plans 2030/a.md", "ação.md"), form.Section != ""))
 			text := strings.Replace(r.around(plain), "%s", plain, 1)
-			if !newLinkFilter().linksOnlyShared(text) {
+			if !newLinkFilter().linksOnlyReadable(text) {
 				t.Fatalf("seed %d: an ordinary shared %s%s link is withheld: %q, read as %q", seed, form.Section, form.Path, text, readLinks(text))
 			}
 		}

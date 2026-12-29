@@ -78,7 +78,11 @@ func (c *Checker) handleList(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `all must be "true" or "false"`)
 		return
 	}
-	spaces, err := c.list(r.Context(), u.ID, m.WorkspaceID, all)
+	list := c.Readable
+	if all {
+		list = c.Manageable
+	}
+	spaces, err := list(r.Context(), u.ID, m.WorkspaceID)
 	if err != nil {
 		serverError(w, r, err)
 		return

@@ -35,7 +35,7 @@ func newSCIMStack(t *testing.T) *scimStack {
 	return newSCIMStackWith(t, []auth.SSOProvider{{ID: "idp", Name: "IdP", Issuer: scimIdP, ClientID: "client", ClientSecret: "secret"}})
 }
 
-func newSCIMStackWith(t *testing.T, providers []auth.SSOProvider) *scimStack {
+func newSCIMStackWith(t *testing.T, providers []auth.SSOProvider, more ...func(*Options, *sql.DB)) *scimStack {
 	t.Helper()
 	ss := &scimStack{now: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)}
 	ss.stack = newStackDB(t, func(o *Options, sqlDB *sql.DB) {
@@ -54,6 +54,9 @@ func newSCIMStackWith(t *testing.T, providers []auth.SSOProvider) *scimStack {
 		}
 		o.SCIMClock = func() time.Time { return ss.now }
 		ss.store = scim.NewStore(sqlDB, key)
+		for _, set := range more {
+			set(o, sqlDB)
+		}
 	})
 	return ss
 }

@@ -19,23 +19,42 @@ var interrupted = []byte(`{"type":"end","kind":"interrupted"}`)
 
 type streamViewer struct{ workspace, conversation, agent, user int64 }
 
-type viewerStream struct{ cancel context.CancelFunc }
+type viewerStream struct {
+	cancel context.CancelFunc
+	spaces chan struct{}
+}
 
-func (s *Service) watchViewer(c Conversation, cancel context.CancelFunc) func() {
+func (s *Service) watchViewer(c Conversation, cancel context.CancelFunc) (spaces <-chan struct{}, stop func()) {
 	key := streamViewer{c.WorkspaceID, c.ID, c.agentID, c.viewer}
-	stream := &viewerStream{cancel: cancel}
+	stream := &viewerStream{cancel: cancel, spaces: make(chan struct{}, 1)}
 	s.mu.Lock()
 	if s.viewing[key] == nil {
 		s.viewing[key] = map[*viewerStream]struct{}{}
 	}
 	s.viewing[key][stream] = struct{}{}
 	s.mu.Unlock()
-	return func() {
+	return stream.spaces, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.viewing[key], stream)
 		if len(s.viewing[key]) == 0 {
 			delete(s.viewing, key)
+		}
+	}
+}
+
+func (s *Service) LeftSpace(_, user int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, streams := range s.viewing {
+		if key.user != user {
+			continue
+		}
+		for stream := range streams {
+			select {
+			case stream.spaces <- struct{}{}:
+			default:
+			}
 		}
 	}
 }
@@ -144,7 +163,8 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { source.stop() }()
-	defer s.watchViewer(c, cancel)()
+	spacesChanged, stopViewing := s.watchViewer(c, cancel)
+	defer stopViewing()
 	if err := s.stillSame(ctx, c); err != nil {
 		if errors.Is(err, errNotFound) {
 			apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
@@ -177,7 +197,48 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 			_ = out.event(interrupted)
 			return
 		}
-		filter = readerFilter(hold, s.sharedSpacesIn(ctx, c.WorkspaceID))
+		filter = readerFilter(hold, s.spacesReadBy(ctx, c.WorkspaceID, c.viewer))
+	}
+	again := func() bool {
+		source.stop()
+		fresh, err := followRuntime(ctx, rt, c.agentID)
+		if err != nil {
+			slog.WarnContext(ctx, "conversations: a reader's fresh snapshot", "conversation", c.ID, "err", err)
+			_ = out.event(interrupted)
+			return false
+		}
+		source = fresh
+		filter.steps.forget()
+		return true
+	}
+	current := func() bool {
+		err := s.stillSame(ctx, c)
+		if err == nil && c.Role != RoleOwner {
+			err = filter.steps.stillCurrent()
+		}
+		switch {
+		case err == nil:
+			failedChecks = 0
+			return true
+		case errors.Is(err, errFreshSnapshot):
+			failedChecks = 0
+			return again()
+		case errors.Is(err, errNotFound):
+			_ = out.event(interrupted)
+			return false
+		case ctx.Err() != nil:
+			if r.Context().Err() == nil {
+				_ = out.event(interrupted)
+			}
+			return false
+		}
+		failedChecks++
+		slog.WarnContext(ctx, "conversations: checking a stream's access", "conversation", c.ID, "err", err, "failed_checks", failedChecks)
+		if failedChecks >= maxFailedChecks {
+			_ = out.event(interrupted)
+			return false
+		}
+		return true
 	}
 	for {
 		select {
@@ -190,14 +251,9 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			data, err := filter.redact([]byte(ev.Raw))
 			if errors.Is(err, errFreshSnapshot) {
-				source.stop()
-				fresh, err := followRuntime(ctx, rt, c.agentID)
-				if err != nil {
-					slog.WarnContext(ctx, "conversations: a reader's fresh snapshot", "conversation", c.ID, "err", err)
-					_ = out.event(interrupted)
+				if !again() {
 					return
 				}
-				source = fresh
 				continue
 			}
 			if err != nil {
@@ -224,27 +280,14 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		case <-heartbeat:
-			switch err := s.stillSame(ctx, c); {
-			case errors.Is(err, errNotFound):
-				_ = out.event(interrupted)
+			if !current() {
 				return
-			case err != nil:
-				if ctx.Err() != nil {
-					if r.Context().Err() == nil {
-						_ = out.event(interrupted)
-					}
-					return
-				}
-				failedChecks++
-				slog.WarnContext(ctx, "conversations: checking a stream's access", "conversation", c.ID, "err", err, "failed_checks", failedChecks)
-				if failedChecks >= maxFailedChecks {
-					_ = out.event(interrupted)
-					return
-				}
-			default:
-				failedChecks = 0
 			}
 			if out.write([]byte(": heartbeat\n\n")) != nil {
+				return
+			}
+		case <-spacesChanged:
+			if !current() {
 				return
 			}
 		case <-ctx.Done():

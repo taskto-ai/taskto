@@ -74,7 +74,7 @@ func eachReader(t *testing.T, check func(t *testing.T, r *sharedReading)) {
 			e, srv, owner, ws, conv := newStreamEnv(t)
 			reader := e.invite(owner, ws, "reader@example.com")
 			owner.expect(http.StatusOK, http.MethodPut, path(ws, fmt.Sprintf("/%d/members/%d", conv.ID, reader.id)), map[string]any{"role": role})
-			e.addTeamSpace(ws)
+			e.addTeamSpace(ws, reader.id)
 			e.svc.heartbeat = time.Hour
 			e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
 			check(t, &sharedReading{t: t, e: e, srv: srv, owner: owner, reader: reader, ws: ws, conv: conv})
@@ -164,6 +164,7 @@ func TestAnOpenStreamDecidesAgainWhenASpaceChanges(t *testing.T) {
 		"deleted, its id a new shared space's": func(r *sharedReading) {
 			removed(r)
 			r.exec("INSERT INTO spaces (id, workspace_id, kind, name, created_at) VALUES (?, ?, 'shared', 'New', '2200-01-01T00:00:00.000Z')", teamSpace, r.ws)
+			r.e.joinsTeamSpace(r.reader.id)
 		},
 	}
 	for name, change := range changes {
@@ -192,6 +193,7 @@ func TestASharedSpaceWithAnEarlierSpacesIdShowsOnlyWhatIsNewerThanItself(t *test
 	eachReader(t, func(t *testing.T, r *sharedReading) {
 		r.exec("DELETE FROM spaces WHERE id = ?", teamSpace)
 		r.exec("INSERT INTO spaces (id, workspace_id, kind, name, created_at) VALUES (?, ?, 'shared', 'New', '2030-01-01T00:00:00.000Z')", teamSpace, r.ws)
+		r.e.joinsTeamSpace(r.reader.id)
 		at := func(entry map[string]any, when any) map[string]any {
 			message := entry["model"].([]any)[0].(map[string]any)
 			message["timestamp"] = when
@@ -290,6 +292,7 @@ func TestAnOpenStreamTellsASpaceFromALaterOneWithTheSameIdAndTime(t *testing.T) 
 		r.sends(valueLine(call))
 		r.exec("DELETE FROM spaces WHERE id = ?", teamSpace)
 		r.exec("INSERT INTO spaces (id, workspace_id, kind, name, created_at) VALUES (?, ?, 'shared', 'New', ?)", teamSpace, r.ws, made)
+		r.e.joinsTeamSpace(r.reader.id)
 		if got := r.sendsAfresh(opsLine([]any{"s", []any{"before"}, 1}), call); !strings.HasPrefix(got, `{"type":"value"`) {
 			t.Fatalf("the stream sent %s, want a fresh snapshot", got)
 		}

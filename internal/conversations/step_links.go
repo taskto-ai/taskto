@@ -11,7 +11,7 @@ import (
 
 const linkRounds = 6
 
-func (f *stepFilter) linksOnlyShared(text string) bool {
+func (f *stepFilter) linksOnlyReadable(text string) bool {
 	if !strings.ContainsAny(text, `/\%&`) {
 		return true
 	}
@@ -22,7 +22,7 @@ func (f *stepFilter) linksOnlyShared(text string) bool {
 	}
 	for _, reading := range readings {
 		plain, settled := reading.plain(text)
-		if !settled || !f.addressesShared(plain, !reading.joined) {
+		if !settled || !f.addressesReadable(plain, !reading.joined) {
 			return false
 		}
 	}
@@ -214,7 +214,7 @@ func rootBefore(text string) (root string, rooted bool) {
 	return "", false
 }
 
-func (f *stepFilter) addressesShared(text string, strict bool) bool {
+func (f *stepFilter) addressesReadable(text string, strict bool) bool {
 	ours, near := false, false
 	for i := range len(text) {
 		if endsLink(rune(text[i])) {
@@ -281,7 +281,7 @@ func (f *stepFilter) webAddress(text string, strict bool) (ours, shown bool) {
 	if !known {
 		return strict, section == "" && closes(rest) || !strict
 	}
-	if workspace != f.shared.workspace {
+	if workspace != f.reader.workspace {
 		return true, false
 	}
 	named, deeper := strings.CutPrefix(rest, "/")
@@ -316,7 +316,7 @@ func (f *stepFilter) spaceThen(item, separators string, strict bool) bool {
 		return !strict
 	}
 	known := closes(rest) || strings.IndexByte(separators, rest[0]) >= 0
-	return (known || !strict) && f.isShared(space)
+	return (known || !strict) && f.isReadable(space)
 }
 
 func (f *stepFilter) pageItem(item string, strict bool) bool {
@@ -339,7 +339,7 @@ func (f *stepFilter) runItem(item string, strict bool) bool {
 	if !found {
 		return !strict
 	}
-	return (strings.HasPrefix(rest, "-") || !strict) && f.isShared(space)
+	return (strings.HasPrefix(rest, "-") || !strict) && f.isReadable(space)
 }
 
 func (f *stepFilter) appItem(item string, strict bool) bool {
@@ -418,7 +418,7 @@ func (f *stepFilter) workspaceAddress(text string, strict bool) bool {
 	if !deeper || !found {
 		return !strict
 	}
-	if workspace != f.shared.workspace {
+	if workspace != f.reader.workspace {
 		return false
 	}
 	rest, deeper = strings.CutPrefix(rest, "/")

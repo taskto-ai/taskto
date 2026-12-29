@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -314,18 +315,27 @@ func (c *Checker) can(ctx context.Context, userID, spaceID int64, need Access) (
 }
 
 func (c *Checker) Readable(ctx context.Context, userID, workspaceID int64) ([]Space, error) {
-	return c.list(ctx, userID, workspaceID, false)
+	return c.list(ctx, userID, workspaceID, readableSQL)
+}
+
+func (c *Checker) ReadableAmong(ctx context.Context, userID, workspaceID int64, ids []int64) ([]Space, error) {
+	asked, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	return c.list(ctx, userID, workspaceID, readableSQL+` AND s.id IN (SELECT value FROM json_each(?))`, string(asked))
 }
 
 func (c *Checker) Manageable(ctx context.Context, userID, workspaceID int64) ([]Space, error) {
-	return c.list(ctx, userID, workspaceID, true)
+	return c.list(ctx, userID, workspaceID, `(`+readableSQL+` OR s.kind = 'shared')`)
 }
 
-func (c *Checker) list(ctx context.Context, userID, workspaceID int64, everyShared bool) ([]Space, error) {
+const readableSQL = `((s.kind = 'private' AND s.owner_id = m.user_id) OR sm.role IS NOT NULL)`
+
+func (c *Checker) list(ctx context.Context, userID, workspaceID int64, which string, args ...any) ([]Space, error) {
 	rows, err := c.reads.QueryContext(ctx, `SELECT `+spaceColumns+fromSpaceFor+`
-		WHERE s.workspace_id = ?
-		  AND ((s.kind = 'private' AND s.owner_id = m.user_id) OR sm.role IS NOT NULL OR (? AND s.kind = 'shared'))
-		ORDER BY s.kind = 'shared', s.name, s.id`, userID, workspaceID, everyShared)
+		WHERE s.workspace_id = ? AND `+which+`
+		ORDER BY s.kind = 'shared', s.name, s.id`, append([]any{userID, workspaceID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
