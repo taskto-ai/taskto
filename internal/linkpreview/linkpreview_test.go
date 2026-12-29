@@ -393,3 +393,23 @@ func TestTheTimeLimitCoversTheRedirectsTogether(t *testing.T) {
 		t.Fatalf("one request inside the limit: %v", err)
 	}
 }
+
+func TestALinkToAPictureIsACardOfThePictureAlone(t *testing.T) {
+	s := serviceOver(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/goose":
+			return reply(302, "", nil, "Location", "/files/goose"), nil
+		case "/files/goose":
+			return reply(200, "image/png; charset=binary", samplePNG(t)), nil
+		}
+		return reply(200, "image/svg+xml", []byte("<svg/>")), nil
+	})
+	card, err := s.Card(context.Background(), "https://www.example.org/goose")
+	want := Card{URL: "https://www.example.org/files/goose", Host: "example.org", Image: "https://www.example.org/files/goose"}
+	if err != nil || card != want {
+		t.Fatalf("card = %+v, err = %v", card, err)
+	}
+	if _, err := s.Card(context.Background(), "https://www.example.org/x.svg"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("an SVG: err = %v", err)
+	}
+}

@@ -36,6 +36,19 @@ export function RemoteImage({ url, alt }: { url: string; alt: string }) {
 function AskedImage({ workspace, url, alt }: { workspace: number; url: string; alt: string }) {
   const t = useT()
   const [open, setOpen] = useState(false)
+  if (open) return <Picture workspace={workspace} url={url} alt={alt} />
+  return (
+    <span className="ui-remote-ask">
+      <Button size="sm" icon="image" onClick={() => setOpen(true)} title={url}>
+        {t('conversations.preview.loadImage', { host: webHost(url) })}
+      </Button>
+      {alt.trim() !== '' && <span className="ui-remote-alt">{alt}</span>}
+    </span>
+  )
+}
+
+function Picture({ workspace, url, alt }: { workspace: number; url: string; alt: string }) {
+  const t = useT()
   const [failed, setFailed] = useState(false)
   const host = webHost(url)
   if (failed) {
@@ -46,16 +59,6 @@ function AskedImage({ workspace, url, alt }: { workspace: number; url: string; a
         <a href={url} target="_blank" rel="noopener noreferrer">
           {alt || host}
         </a>
-      </span>
-    )
-  }
-  if (!open) {
-    return (
-      <span className="ui-remote-ask">
-        <Button size="sm" icon="image" onClick={() => setOpen(true)} title={url}>
-          {t('conversations.preview.loadImage', { host })}
-        </Button>
-        {alt.trim() !== '' && <span className="ui-remote-alt">{alt}</span>}
       </span>
     )
   }
@@ -79,6 +82,10 @@ export function LinkCard({ url }: { url: string }) {
   return <AskedCard key={`${media.workspace} ${url}`} workspace={media.workspace} url={url} />
 }
 
+function isPicture(card: LinkPreview): boolean {
+  return card.image !== '' && card.title === '' && card.description === ''
+}
+
 function AskedCard({ workspace, url }: { workspace: number; url: string }) {
   const t = useT()
   const [state, setState] = useState<CardState | null>(null)
@@ -95,7 +102,8 @@ function AskedCard({ workspace, url }: { workspace: number; url: string }) {
       : state?.phase === 'failed'
         ? t('conversations.preview.failed')
         : state?.phase === 'ready'
-          ? state.card.title
+          ? state.card.title ||
+            (isPicture(state.card) ? t('conversations.preview.imageFrom', { host: state.card.host }) : '')
           : ''
   return (
     <>
@@ -112,7 +120,12 @@ function AskedCard({ workspace, url }: { workspace: number; url: string }) {
           {said}
         </span>
       )}
-      {state?.phase === 'ready' && <Card card={state.card} workspace={workspace} />}
+      {state?.phase === 'ready' &&
+        (isPicture(state.card) ? (
+          <Picture workspace={workspace} url={state.card.image} alt="" />
+        ) : (
+          <Card card={state.card} workspace={workspace} />
+        ))}
     </>
   )
 }

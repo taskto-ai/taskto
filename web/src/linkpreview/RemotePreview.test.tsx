@@ -155,3 +155,22 @@ test('a screen reader hears the card load', async () => {
   expect(status.textContent).not.toBe('')
   await waitFor(() => expect(status.textContent).toBe('Canada goose'))
 })
+
+test('a link straight to a picture shows the picture after one click, through the server', async () => {
+  const picture = 'https://example.org/files/goose'
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    requests.push(String(input))
+    return Response.json({ url: picture, host: 'example.org', title: '', description: '', site: '', image: picture })
+  })
+  const { container } = chat('[goose.png](https://example.org/goose.png)')
+  expect(requests).toEqual([])
+  fireEvent.click(screen.getByRole('button'))
+  await waitFor(() => expect(container.querySelector('img.ui-remote-image')).toBeTruthy())
+  const img = container.querySelector('img.ui-remote-image') as HTMLImageElement
+  expect(img.getAttribute('src')).toBe(`/api/workspaces/7/link-preview/image?url=${encodeURIComponent(picture)}`)
+  expect(img.getAttribute('alt')).toContain('example.org')
+  expect(container.querySelector('a.ui-remote-card')).toBeNull()
+  fireEvent.error(img)
+  expect(container.querySelector('img')).toBeNull()
+  expect(container.querySelector('.ui-remote-note a')?.getAttribute('href')).toBe(picture)
+})

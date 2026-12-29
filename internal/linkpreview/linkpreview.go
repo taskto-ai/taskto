@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,7 @@ const (
 	entryOverhead    = 512
 	concurrentFetchs = 8
 	userAgent        = "taskto-link-preview/1"
+	pictureTypes     = "image/png,image/jpeg,image/gif,image/webp"
 )
 
 var (
@@ -289,7 +291,7 @@ func redirect(from *url.URL, resp *http.Response) (*url.URL, error) {
 }
 
 func (s *Service) loadImage(ctx context.Context, u *url.URL) (Image, error) {
-	got, err := s.fetch(ctx, u, "image/png,image/jpeg,image/gif,image/webp", MaxImageBytes, false)
+	got, err := s.fetch(ctx, u, pictureTypes, MaxImageBytes, false)
 	if err != nil {
 		return Image{}, err
 	}
@@ -305,11 +307,14 @@ func (s *Service) loadImage(ctx context.Context, u *url.URL) (Image, error) {
 }
 
 func (s *Service) loadCard(ctx context.Context, u *url.URL) (Card, error) {
-	got, err := s.fetch(ctx, u, "text/html,application/xhtml+xml", MaxPageBytes, true)
+	got, err := s.fetch(ctx, u, "text/html,application/xhtml+xml,"+pictureTypes, MaxPageBytes, true)
 	if err != nil {
 		return Card{}, err
 	}
 	mediaType := strings.ToLower(strings.TrimSpace(strings.SplitN(got.contentType, ";", 2)[0]))
+	if slices.Contains(strings.Split(pictureTypes, ","), mediaType) {
+		return Card{URL: got.url.String(), Host: hostOf(got.url), Image: got.url.String()}, nil
+	}
 	if mediaType != "text/html" && mediaType != "application/xhtml+xml" {
 		return Card{}, ErrUnavailable
 	}
@@ -318,6 +323,10 @@ func (s *Service) loadCard(ctx context.Context, u *url.URL) (Card, error) {
 		return Card{}, ErrUnavailable
 	}
 	card.URL = got.url.String()
-	card.Host = strings.TrimPrefix(strings.ToLower(got.url.Hostname()), "www.")
+	card.Host = hostOf(got.url)
 	return card, nil
+}
+
+func hostOf(u *url.URL) string {
+	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 }

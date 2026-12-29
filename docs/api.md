@@ -7982,6 +7982,10 @@ redirects, without a fragment; `host` is its name without a leading `www.`; `ima
 picture as an absolute address that passed the same rules (or `""`), to be shown through the route
 below, never directly. A page with neither a title nor a description is `502` `link_preview_unavailable`.
 
+An address that answers with a PNG, JPEG, GIF or WebP instead of a page is a card of that picture
+alone: `image` is its address and `title`, `description` and `site` are empty. The web app then shows
+the picture itself, through the route below.
+
 ### `GET /api/workspaces/{workspace}/link-preview/image?url=…`
 
 A picture, as a picture only: the bytes must be a PNG, JPEG, GIF or WebP that `internal/picture`
