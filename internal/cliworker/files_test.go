@@ -512,6 +512,24 @@ func TestFilesCollectLimits(t *testing.T) {
 	}
 }
 
+func TestAnUnchangedFileOverTheLimitIsNotSkipped(t *testing.T) {
+	f := newFiles(t)
+	sent := manifestOf(f.put(t, nil, map[string]string{"big.zip": "0123456789"}), true)
+	small := cliworker.FileLimits{Files: 10, Bytes: 100, File: 5, Seconds: 30}
+
+	got, err := f.collectWith(t, small, sent)
+	if err != nil || len(got.report.Skipped) != 0 || len(got.report.Gone) != 0 || len(got.files) != 0 {
+		t.Fatalf("unchanged: %+v, %v", got.report, err)
+	}
+	if err := os.WriteFile(filepath.Join(f.files, "big.zip"), []byte("9876543210+"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err = f.collectWith(t, small, sent)
+	if err != nil || skippedReasons(got)["big.zip"] != cliworker.SkipTooLarge {
+		t.Fatalf("changed: %+v, %v", got.report, err)
+	}
+}
+
 func TestFilesCollectSkipsNamesTheKnowledgeBaseRefuses(t *testing.T) {
 	f := newFiles(t)
 	res := f.put(t, nil, map[string]string{"seed": "x"})

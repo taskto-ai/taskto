@@ -343,6 +343,7 @@
     "doc_conflict": "That change conflicts with the documents as they are now. Reload and try again.",
     "doc_changed": "{path} has changed since you opened it.",
     "doc_deleted": "{path} was deleted since you opened it.",
+    "doc_kept": "{path} was kept, because another change of the same save could not be saved.",
     "doc_exists": "{path} already exists.",
     "doc_case_conflict": "“{name}” differs from “{other}”, which already exists, only in case or in how an accent is written.",
     "doc_path_taken": "{path} can’t be saved there: a folder has that name, or a file is in the way.",

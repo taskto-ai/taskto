@@ -280,6 +280,7 @@ type collected struct {
 	skipped []cliworker.FilesSkip
 	stray   []string
 	loose   []string
+	unsaved lost
 }
 
 func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliowner.Account, states []*folderState, rows []*copyRow, dir string) (collected, error) {
@@ -291,10 +292,14 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 			manifest = append(manifest, cliworker.FileState{Path: joinPath(st.row.folder, f.path), Size: f.size, SHA256: f.sha256, MTime: f.mtime})
 		}
 	}
-	ignored := map[string]bool{}
+	ignored := map[string]map[string]fileRow{}
 	for _, r := range rows {
 		if byFolder[r.folder] == nil {
-			ignored[r.folder] = true
+			sent, err := s.manifest(ctx, r.id)
+			if err != nil {
+				return collected{}, err
+			}
+			ignored[r.folder] = sent
 		}
 	}
 	var got collected
@@ -309,18 +314,23 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 	report, rerr := cliworker.ReadCollected(pr, lim, func(f cliworker.CollectedFile, r io.Reader) error {
 		folder, rel, ok := splitFolder(f.Path)
 		st := byFolder[folder]
+		sent, left := ignored[folder]
 		switch {
-		case ignored[folder]:
-			return nil
+		case left:
+			sum, err := sumOf(r)
+			if err == nil && sent[rel].sha256 != sum {
+				got.unsaved.add(sum)
+			}
+			return err
 		case !ok || st == nil:
 			got.loose = append(got.loose, f.Path)
-			return nil
+			return got.unsaved.read(r)
 		case nativeSkill(rel) || st.marks.Hidden(rel) || knowledge.IsPersonalFile(st.sp, rel):
 			if nativeSkill(rel) {
 				got.stray = append(got.stray, f.Path)
 			}
 			got.refused = append(got.refused, cliworker.FilesChange{Space: st.sp.ID, Path: rel, Outcome: string(knowledge.OutcomeRefused), Code: CodePrivate})
-			return nil
+			return got.unsaved.read(r)
 		}
 		sp, err := spool(dir, r)
 		if err != nil {
@@ -346,13 +356,16 @@ func (s *Service) collect(ctx context.Context, t Turn, worker Worker, acct cliow
 	}
 	got.report = report
 	for _, sk := range report.Skipped {
+		if sk.Reason != cliworker.SkipLink && sk.Reason != cliworker.SkipNotRegular {
+			got.unsaved.Any = true
+		}
 		folder, rel, ok := splitFolder(sk.Path)
 		if st := byFolder[folder]; ok && st != nil {
 			if nativeSkill(rel) {
 				got.stray = append(got.stray, sk.Path)
 			}
 			got.skipped = append(got.skipped, cliworker.FilesSkip{Space: st.sp.ID, Path: rel, Reason: string(sk.Reason)})
-		} else if !ignored[folder] {
+		} else if ignored[folder] == nil {
 			got.skipped = append(got.skipped, cliworker.FilesSkip{Path: sk.Path, Reason: string(sk.Reason)})
 		}
 	}
@@ -413,7 +426,14 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 	var changes []change
 	var failed error
 	base := map[int64]string{}
+	unsaved := got.unsaved
 	for _, st := range states {
+		if !st.sp.Access.Allows(access.Write) {
+			unsaved.addAll(st)
+		}
+	}
+	order := receiversFirst(states)
+	for i, st := range order {
 		for _, rel := range slices.Sorted(maps.Keys(st.files)) {
 			f := st.files[rel]
 			l := &lazyFile{name: f.name}
@@ -430,10 +450,12 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 			break
 		}
 		if !live {
+			unsaved.addAll(st)
 			continue
 		}
 		st.sp = sp
 		if !sp.Access.Allows(access.Write) {
+			unsaved.addAll(st)
 			for _, op := range st.ops {
 				summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: op.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeReadOnly})
 			}
@@ -447,15 +469,21 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 			}
 			author.Agent = t.Agent
 		}
-		res, err := s.o.Knowledge.Apply(ctx, st.sp, st.ops, author, "")
+		res, err := s.o.Knowledge.ApplyKeeping(ctx, st.sp, st.ops, unsaved.until(order[i+1:]), author, "")
 		if err != nil {
 			slog.WarnContext(ctx, "cli files: a space's changes could not be saved", "conversation", t.Conversation, "space", st.sp.ID, "err", err)
+			unsaved.addAll(st)
 			for _, op := range st.ops {
 				left.add(st.sp.ID, op.Path)
 				summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: op.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeSaveFailed})
 			}
 			changes = append(changes, change{copyID: st.row.id})
 			continue
+		}
+		for _, f := range res.Files {
+			if put, ok := st.files[f.Path]; ok && f.Outcome == knowledge.OutcomeRefused {
+				unsaved.add(put.sha)
+			}
 		}
 		c := settle(st, res, summary)
 		changes = append(changes, c)
@@ -492,7 +520,11 @@ func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.Files
 			c.deletes = append(c.deletes, fr.Path)
 			upsert(fr.To, fr.Version)
 		case knowledge.OutcomeCopied:
-			upsert(fr.Path, st.manifest[fr.Path].version)
+			held := st.manifest[fr.Path].version
+			if fr.Code == apierr.CodeDocKept {
+				held = fr.Version
+			}
+			upsert(fr.Path, held)
 		case knowledge.OutcomeUnchanged:
 			if put {
 				upsert(fr.Path, st.manifest[fr.Path].version)

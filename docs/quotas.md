@@ -110,6 +110,10 @@ A change that adds no content is never refused for a quota: deleting, moving and
 a document. A full space can always make room. (A document delete frees the bytes of an
 unversioned file at once, but not a versioned one's, whose history stays.)
 
+A coding agent's rename is the exception that keeps files: when the new name is refused for a quota, the
+deletion of an unversioned file made in the same turn is refused too, so the file isn't lost
+([what a refusal keeps](cli-files.md#saving-three-versions-of-each-file)).
+
 Lowering a quota or the knowledge base's repository cap below what a space already stores, by the flag or from
 the screen, refuses new content there until it is under, and never removes or blocks anything it holds: reading
 and deleting always work. A deletion is admitted over the repository cap too (a document or an unversioned

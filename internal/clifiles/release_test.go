@@ -24,11 +24,11 @@ type failingSaves struct {
 	fails bool
 }
 
-func (f *failingSaves) Apply(ctx context.Context, sp access.Space, ops []knowledge.Op, by knowledge.Author, message string) (knowledge.ApplyResult, error) {
+func (f *failingSaves) ApplyKeeping(ctx context.Context, sp access.Space, ops []knowledge.Op, unsaved knowledge.Unsaved, by knowledge.Author, message string) (knowledge.ApplyResult, error) {
 	if f.fails {
 		return knowledge.ApplyResult{}, errors.New("the disk answered with an error")
 	}
-	return f.Knowledge.Apply(ctx, sp, ops, by, message)
+	return f.Knowledge.ApplyKeeping(ctx, sp, ops, unsaved, by, message)
 }
 
 func newSavesWorld(t *testing.T) (*world, *failingSaves, *schedule.Service) {

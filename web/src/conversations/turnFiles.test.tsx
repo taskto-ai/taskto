@@ -150,12 +150,27 @@ test.each([
   ['quota_workspace', 'This workspace has used its storage.'],
   ['quota_user', 'Your personal space has used its storage.'],
   ['doc_changed', 'The file changed while the agent worked.'],
+  ['doc_kept', 'This file was kept, because another change of this message could not be saved.'],
 ])('a refusal as %s says why, and has no link', (code, text) => {
   line({ changes: [{ space: 4, path: 'x/r.md', outcome: 'refused', code }] })
   expect(screen.getByText('1 change not saved')).toBeTruthy()
   expect(rows()[0].textContent).toContain(text)
   expect(rows()[0].textContent).toContain('Not saved')
   expect(screen.queryByRole('link')).toBeNull()
+})
+
+test('a version saved beside a file that was kept says why', () => {
+  line({ changes: [{ space: 4, path: 'b.zip', outcome: 'copied', to: 'b (2).zip', code: 'doc_kept' }] })
+  expect(rows()[0].textContent).toContain(
+    'b.zip was kept, because another change of this message could not be saved. The agent’s version was saved beside it.',
+  )
+})
+
+test('a file kept under another name says which', () => {
+  line({ changes: [{ space: 4, path: 'x/a.zip', outcome: 'refused', to: 'x/a (2).zip', code: 'doc_kept' }] })
+  expect(rows()[0].textContent).toContain(
+    'This file was kept as x/a (2).zip, because another change of this message could not be saved.',
+  )
 })
 
 test('a file left in no space is said with its reason while the list is closed', () => {

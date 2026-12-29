@@ -274,6 +274,35 @@ checked against the bytes read. Each path gets one outcome: `saved`, `deleted`, 
 its code); a path listed twice is refused (`doc_conflict`) after the first, and an op refused
 before it is looked at (no content, no base) doesn't count as listing its path.
 
+**What a refusal keeps.** A rename reaches a save as a deletion and an added file, so refusing the added one
+(a full quota, the upload scan) must not cost the old one. A file kept in git stays restorable from the
+deleted documents, and its deletion is made as usual. The bytes of a file kept outside git (an archive, media, a
+large file) go when it is deleted or replaced, so, in a save where a put was refused:
+
+- a deletion of such a file is refused (`doc_kept`) and the file stays, whatever was refused: a renamed file may have been edited too;
+- a put over a file is saved beside it, as a numbered copy (`copied`, with the code `doc_kept`), when a refused put
+  holds the exact bytes it would erase: the bytes of a file kept outside git, or the old versions of a git file that
+  becomes too large for git. If no numbered name fits, the put is refused with `doc_kept`, and its own bytes count as
+  refused too, so a chain of renames (`b` to `c`, `a` to `b`) keeps every file. A numbered copy that has the same content already is
+  used again. A copy that is not within the quota or the space's limit for files outside git is refused with that reason: both files count. A put refused for a reason of its own
+  keeps that reason, and is tried again like any other;
+- a kept file whose path another change of the save took is kept under a numbered name, in its folder or the
+  nearest one above it that can have it, and the outcome has the new path.
+
+The caller tells `Store.ApplyKeeping` what was not saved outside that save (`Unsaved`: whether there was anything,
+and the SHA-256 of each file whose bytes are known), and the same holds for it. With hashes alone, only the files that
+have those bytes are kept: the caller names so what a later save has yet to take.
+
+Nothing is remembered between saves: each one decides from what it was given. So while a refused file sits in the
+folder, the deletion of an archive is refused at each turn, and each new version of the file it protects is saved as one more
+copy; the person is told, and can delete it in the app.
+Not covered:
+
+- a file renamed **and edited**, then refused, while another is written over its old name;
+- a file moved to another space **and edited**, when that space refuses it and has as many deletions as the file's own, or more;
+- a file written over the old name of one that the worker skipped (too large, over a limit), whose bytes the server never saw;
+- a refused file that goes with its folder (its space was left, the folder was released): what it protected is no longer known.
+
 A put is only for a file that differs from the manifest: a put whose content equals its base,
 while the space has moved on, is a different change from the space's and is saved beside it as a
 numbered copy. A numbered name never takes a path another op of the same save names, and a
@@ -347,7 +376,14 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   The manifest then takes what the folder holds: the saved version for a save, a move or a restore, and
   the old base version for a numbered copy, so the next turn sends the newer file over the agent's. A
   deletion that was refused (a space only read, a legal hold) leaves the manifest, so the file is sent
-  again and the deletion is not made later, when nothing refuses it any more. A deletion whose save
+  again and the deletion is not made later, when nothing refuses it any more. A
+  copy saved beside a kept file is recorded over the file's own path too, by the copy's version, so the next turn sends the
+  kept file there and doesn't save the agent's again. What a save is told was not saved: the files under a private mark or outside
+  every space, the new or changed ones of a space the turn no longer saves, what the worker skipped (but not links and special
+  files), and the files of a space that is only read or whose save was refused. A space that receives a file is saved before the
+  one that would lose it, found by the SHA-256 in the manifest, and otherwise the one with fewer deletions first. When files go both
+  ways between spaces, what the later ones have yet to take counts as not saved for the earlier one, so a swap between two
+  spaces can leave a second copy, and never loses a file. A deletion whose save
   failed stays in it and is tried again, like an edit. The manifest is stored even when the turn was
   cancelled, for the spaces saved by then, so a saved deletion isn't made again after the person brings
   the document back.

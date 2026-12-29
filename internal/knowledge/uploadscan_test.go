@@ -283,10 +283,7 @@ func TestTheScanReadsAFileOnlyWhenItIsOn(t *testing.T) {
 }
 
 func TestApplyOnBlockRemovesTheOldNameOfARenamedFileThatHoldsASecret(t *testing.T) {
-	for _, c := range []struct {
-		from, to   string
-		restorable bool
-	}{{"old.md", "new.md", true}, {"old.py", "new.py", true}, {"old.zip", "new.py", false}} {
+	for _, c := range []struct{ from, to string }{{"old.md", "new.md"}, {"old.py", "new.py"}} {
 		t.Run(c.from, func(t *testing.T) {
 			s, sp := scanning(t, secretscan.Off, Options{})
 			apply(t, s, sp, putOp(c.from, "", longText()))
@@ -299,15 +296,10 @@ func TestApplyOnBlockRemovesTheOldNameOfARenamedFileThatHoldsASecret(t *testing.
 				t.Fatalf("left = %+v", left)
 			}
 			deleted := must[DeletedDocumentList](t)(s.DeletedDocuments(ctx, sp, "", 10)).Documents
-			if len(deleted) != 1 || deleted[0].Path != c.from || deleted[0].Restorable != c.restorable {
+			if len(deleted) != 1 || deleted[0].Path != c.from || !deleted[0].Restorable {
 				t.Fatalf("deleted = %+v", deleted)
 			}
-			_, err := s.RestoreAbsent(ctx, sp, c.from, deleted[0].Commit, alice, "")
-			if !c.restorable {
-				wantErr(t, err, ErrNotKept)
-				return
-			}
-			if err != nil {
+			if _, err := s.RestoreAbsent(ctx, sp, c.from, deleted[0].Commit, alice, ""); err != nil {
 				t.Fatal(err)
 			}
 			if got := readText(t, s, sp, c.from, ""); got != longText() {

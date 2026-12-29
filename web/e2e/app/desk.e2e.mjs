@@ -22,6 +22,15 @@ async function savedTabs(context, count) {
   assert.fail(`the desk never held ${count} tabs`)
 }
 
+async function savedFocusOnFirstPane(context) {
+  for (let i = 0; i < 40; i++) {
+    const { layout } = await api(context, 'GET', '/api/workspaces/1/desks/main')
+    if (layout?.focus && layout.focus === layout.root?.children?.[0].group) return
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  assert.fail('the desk never saved the focus on its first pane')
+}
+
 async function savedSplit(context) {
   for (let i = 0; i < 40; i++) {
     const { layout } = await api(context, 'GET', '/api/workspaces/1/desks/main')
@@ -128,6 +137,7 @@ scenario('a collapsed pane stays mounted and can be restored after reloading the
   const box = await expand.boundingBox()
   assert.ok(box.width >= 32 && box.width < 90)
   await savedTabs(context, 2)
+  await savedFocusOnFirstPane(context)
   await page.reload()
   await expand.click()
   await menu.first().click()

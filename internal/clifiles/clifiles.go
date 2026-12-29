@@ -69,7 +69,7 @@ type Knowledge interface {
 	Head(ctx context.Context, sp access.Space) (string, error)
 	ListAt(ctx context.Context, sp access.Space, at, prefix, after string, limit int) (knowledge.Page, error)
 	Stream(ctx context.Context, sp access.Space, name, at string) (knowledge.Entry, io.ReadCloser, error)
-	Apply(ctx context.Context, sp access.Space, ops []knowledge.Op, by knowledge.Author, message string) (knowledge.ApplyResult, error)
+	ApplyKeeping(ctx context.Context, sp access.Space, ops []knowledge.Op, unsaved knowledge.Unsaved, by knowledge.Author, message string) (knowledge.ApplyResult, error)
 	MaxFileSize() int64
 }
 
