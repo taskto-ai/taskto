@@ -1,37 +1,23 @@
-const key = Symbol.for('taskto.drop')
-document[key] ??= { over: null }
-const state = document[key]
-const here = document.elementFromPoint(x, y) ?? document.body
+const withoutGesture = (work) =>
+  new Promise((resolve, reject) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      try {
+        resolve(work())
+      } catch (e) {
+        reject(e)
+      }
+    }
+    port2.postMessage(0)
+  })
 
-const transfer = (files, items) => {
+const tell = (said, nodes = [], files = []) => {
   const data = new DataTransfer()
   for (const file of files) data.items.add(file)
-  const fixed = { types: ['Files'], items, dropEffect: 'copy', effectAllowed: 'all' }
-  for (const [name, value] of Object.entries(fixed)) Object.defineProperty(data, name, { value, writable: true })
-  return data
-}
-
-const send = (type, target, data, relatedTarget = null) => {
-  const at = { clientX: x, clientY: y, screenX: x, screenY: y }
-  const event = new DragEvent(type, { bubbles: true, composed: true, cancelable: type !== 'dragleave', relatedTarget, ...at })
-  Object.defineProperty(event, 'dataTransfer', { value: data })
-  return !target.dispatchEvent(event)
-}
-
-const leave = (to) => {
-  if (state.over?.isConnected) send('dragleave', state.over, transfer([], []), to)
-  state.over = null
-}
-
-const over = () => {
-  if (state.over !== here) {
-    const from = state.over
-    send('dragenter', here, transfer([], []), from)
-    leave(here)
-    state.over = here
-  }
-  const data = transfer([], [])
-  return send('dragover', here, data) && data.dropEffect !== 'none'
+  data.setData('text/plain', JSON.stringify({ step: said, nodes }))
+  const event = new DragEvent('taskto-files', { cancelable: true, clientX: x, clientY: y, dataTransfer: data })
+  return !window.dispatchEvent(event)
 }
 
 const chosen = (count) =>
@@ -46,70 +32,32 @@ const chosen = (count) =>
     else input.click()
   })
 
-const entry = (node, files, parent) => {
-  const known = { name: node.name, fullPath: `${parent}/${node.name}`, isDirectory: node.dir, isFile: !node.dir }
-  if (!node.dir) {
-    return {
-      ...known,
-      file: (found, failed) =>
-        files[node.file] ? found(files[node.file]) : failed?.(new DOMException('unreadable', 'NotReadableError')),
-    }
-  }
-  const createReader = () => {
-    let left = (node.items ?? []).map((item) => entry(item, files, known.fullPath))
-    return {
-      readEntries: (found) => {
-        const batch = left
-        left = []
-        queueMicrotask(() => found(batch))
-      },
-    }
-  }
-  return { ...known, createReader }
-}
-
 const names = (nodes) => nodes.flatMap((node) => (node.dir ? names(node.items ?? []) : node.file < 0 ? [] : [node.name]))
 
-const given = async () => {
-  const nodes = JSON.parse(tree)
+const given = async (nodes) => {
   const expected = names(nodes)
   const files = await chosen(expected.length)
-  if (files.length !== expected.length || files.some((file, i) => file.name !== expected[i])) return null
-  const items = nodes.map((node) => ({
-    kind: 'file',
-    type: files[node.file]?.type ?? '',
-    getAsFile: () => files[node.file] ?? null,
-    webkitGetAsEntry: () => entry(node, files, ''),
-    getAsString: () => {},
-  }))
-  return transfer(
-    nodes.flatMap((node) => files[node.file] ?? []),
-    items,
-  )
+  return files.length === expected.length && files.every((file, i) => file.name === expected[i]) ? files : null
+}
+
+const ask = () => {
+  globalThis.takes = tell(step)
+  return globalThis.takes
 }
 
 const drop = async () => {
-  const data = over() ? await given() : null
-  if (!data) {
-    leave(null)
-    return false
-  }
-  const target = state.over?.isConnected ? state.over : (document.elementFromPoint(x, y) ?? document.body)
-  state.over = null
-  send('drop', target, data)
-  return true
+  const nodes = JSON.parse(tree)
+  const files = globalThis.takes ? await given(nodes) : null
+  globalThis.takes = false
+  return withoutGesture(() => (files ? tell(step, nodes, files) : tell('leave')))
 }
 
 const paste = async () => {
-  const target = document.activeElement ?? document.body
-  const data = await given()
-  if (!data) return false
-  const event = new ClipboardEvent('paste', { bubbles: true, composed: true, cancelable: true })
-  Object.defineProperty(event, 'clipboardData', { value: data })
-  return !(target.isConnected ? target : document.body).dispatchEvent(event)
+  const nodes = JSON.parse(tree)
+  const files = await given(nodes)
+  return files !== null && tell(step, nodes, files)
 }
 
-if (step === 'over') return over()
-if (step === 'leave') return leave(null)
+if (step === 'drop') return drop()
 if (step === 'paste') return paste()
-return drop()
+return withoutGesture(ask)

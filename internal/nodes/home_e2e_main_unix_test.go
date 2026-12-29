@@ -4,6 +4,7 @@ package nodes
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -35,6 +36,7 @@ func TestMain(m *testing.M) {
 		os.Exit(runTestSignIn(os.Args[3:]))
 	}
 	clitest.Main()
+	localDoctor = func(context.Context) []DoctorLine { return nil }
 	os.Exit(m.Run())
 }
 

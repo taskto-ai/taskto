@@ -975,10 +975,10 @@ linters:
       # An update starts the verified copy of the app, or the package whose signed hash it checked, from
       # the app's own folder, and compares, writes and waits for files of that folder and of the app's
       # own place. The check of the job object takes a pointer to its answer.
-      - path: '^desktop/(place_linux|place_darwin|place_windows|update_helper)\.go$'
+      - path: '^desktop/(place_linux|place_darwin|place_windows|update_helper|late_start)\.go$'
         linters: [gosec]
         text: 'G204'
-        source: 'CommandContext\(context\.Background\(\), (j\.Target|filepath\.Join\(j\.Target, |program, "-apply-update"\))|CommandContext\(context\.Background\(\), "/usr/bin/open"|CommandContext\(ctx, program, args\.\.\.\)|CommandContext\(ctx, folder\.pack\(j\.Kind\), "/S"\)'
+        source: 'CommandContext\(context\.Background\(\), (j\.Target|filepath\.Join\(j\.Target, |program, "-apply-update"\))|CommandContext\(context\.Background\(\), "/usr/bin/open"|CommandContext\((ctx|context\.Background\(\)), program, args\.\.\.\)|CommandContext\(ctx, folder\.pack\(j\.Kind\), "/S"\)'
       - path: '^desktop/(update_files|update_journal|place_windows)\.go$'
         linters: [gosec]
         text: 'G304'

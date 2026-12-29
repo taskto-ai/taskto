@@ -24,6 +24,8 @@ func (systemPlatform) launch(journal, io.Writer) (launched, error) {
 	return launched{}, errNoPlatform
 }
 
+func startCommand(_ place, self string) (string, []string) { return self, nil }
+
 func (systemPlatform) settled(journal, updateFolder) {}
 
 func (systemPlatform) left() {}

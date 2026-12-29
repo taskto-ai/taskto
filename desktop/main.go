@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -90,6 +91,7 @@ type desktop struct {
 	stop   *ending
 	trial  *trial
 	signIn browserSignIn
+	late   lateStart
 
 	updating sync.WaitGroup
 }
@@ -128,7 +130,33 @@ func run(program, data string, open bool, args []string) error {
 	}
 	following, stopFollowing := context.WithCancel(context.Background())
 	defer stopFollowing()
-	d.app = application.New(application.Options{
+	d.app = application.New(d.options(data, assets, stopFollowing, startsAgain(at, self, program)))
+	if linkIn(args) == nil && d.installsAtStart() {
+		return nil
+	}
+	d.local = d.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "panel", Title: title, Width: 760, Height: 720, URL: "/", Hidden: !first.panel})
+	d.gate.allow(d.local.ID())
+	d.onClose()
+	d.askFromAppMenu()
+	d.buildTray()
+	d.app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) { d.launched([]string{e.Context().URL()}) })
+	d.app.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(e *application.ApplicationEvent) {
+		e.Cancel()
+		go d.launched(nil)
+	})
+	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		d.begin(first, args)
+		go orShow(d.beginClient, d.showPanelUnlessTaskto)
+		d.updating.Go(func() { d.followUpdates(following) })
+		go d.panel.followService(following, serviceEvery)
+		go d.followTray(following)
+		quitWhenTold(data, d.quit.request)
+	})
+	return d.app.Run()
+}
+
+func (d *desktop) options(data string, assets fs.FS, stopFollowing func(), startAgain func(link string) error) application.Options {
+	return application.Options{
 		Name:        "taskto",
 		Description: "taskto on this computer",
 		Services:    []application.Service{application.NewService(d.panel)},
@@ -145,29 +173,8 @@ func run(program, data string, open bool, args []string) error {
 			stopFollowing()
 			d.shutdown()
 		},
-	})
-	if linkIn(args) == nil && d.installsAtStart() {
-		return nil
+		PostShutdown: func() { d.late.again(startAgain) },
 	}
-	d.local = d.app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "panel", Title: title, Width: 760, Height: 720, URL: "/", Hidden: !first.panel})
-	d.gate.allow(d.local.ID())
-	d.onClose()
-	d.askFromAppMenu()
-	d.buildTray()
-	d.app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) { d.launched([]string{e.Context().URL()}) })
-	d.app.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(e *application.ApplicationEvent) {
-		e.Cancel()
-		go d.showTaskto()
-	})
-	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		d.begin(first, args)
-		go orShow(d.beginClient, d.showPanelUnlessTaskto)
-		d.updating.Go(func() { d.followUpdates(following) })
-		go d.panel.followService(following, serviceEvery)
-		go d.followTray(following)
-		quitWhenTold(data, d.quit.request)
-	})
-	return d.app.Run()
 }
 
 const panelShows = "the panel shows this computer"
@@ -240,15 +247,25 @@ func (d *desktop) togglePause() {
 }
 
 func linkIn(args []string) *pairLink {
-	for _, arg := range args {
-		if link, err := parsePairLink(arg); err == nil {
-			return &link
-		}
+	if link, err := parsePairLink(linkArgument(args)); err == nil {
+		return &link
 	}
 	return nil
 }
 
+func linkArgument(args []string) string {
+	for _, arg := range args {
+		if _, err := parsePairLink(arg); err == nil {
+			return arg
+		}
+	}
+	return ""
+}
+
 func (d *desktop) launched(args []string) {
+	if d.late.takes(args) {
+		return
+	}
 	link := linkIn(args)
 	if link == nil {
 		d.showTaskto()
