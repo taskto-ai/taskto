@@ -54,7 +54,7 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	ask := waitOpenCodeEvent(t, ctx, first, EventPermission)
-	if ask.Permission == nil || ask.Permission.Tool != "Run a tool" || ask.Permission.Input != "pwd" {
+	if ask.Permission == nil || ask.Permission.Tool != "execute" || ask.Permission.Input != "pwd" {
 		t.Fatalf("permission = %+v", ask)
 	}
 	spec.ID, spec.Prompt, spec.Resume, spec.Session = "second", "second", true, "ses_fixture"
@@ -63,7 +63,7 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitOpenCodeEvent(t, ctx, second, EventNotice)
-	if pending := w.Permissions(a, 7); len(pending) != 1 || pending[0].Turn != "first" || pending[0].Kind != ActionCommand || pending[0].Tool != "Run a tool" || pending[0].Input != "pwd" {
+	if pending := w.Permissions(a, 7); len(pending) != 1 || pending[0].Turn != "first" || pending[0].Kind != ActionCommand || pending[0].Tool != "execute" || pending[0].Input != "pwd" {
 		t.Fatalf("concurrent permissions: %+v", pending)
 	}
 	if err := w.Answer(a, 7, ask.Permission.ID, true); err != nil {
@@ -232,15 +232,121 @@ printf '%s\n' closed >> fixture.log
 
 func TestOpenCodePartialToolUpdates(t *testing.T) {
 	var event Event
-	update := openCodeUpdates{emit: func(e Event) { event = e }, tools: make(map[string]Tool)}
-	update.tool(opencodeacp.ToolCall{ID: "call", Title: "Read a file", Status: "completed", RawInput: json.RawMessage(`{"path":"sample"}`)})
-	update.tool(opencodeacp.ToolCall{ID: "call", RawOutput: json.RawMessage(`"done"`)})
-	if event.Tool == nil || event.Tool.Status != "completed" || event.Tool.Output != "done" || event.Tool.Name != "Read a file" {
+	update := openCodeUpdates{emit: func(e Event) { event = e }, calls: make(map[string]openCodeCall)}
+	update.tool(opencodeacp.ToolCall{ID: "call", ToolKind: "read", Title: "Read a file", Status: "completed", RawInput: json.RawMessage(`{"path":"sample"}`)}, nil)
+	update.tool(opencodeacp.ToolCall{ID: "call", RawOutput: json.RawMessage(`"done"`)}, nil)
+	if event.Tool == nil || event.Tool.Status != "completed" || event.Tool.Output != "done" || event.Tool.Name != "read" {
 		t.Fatalf("output-only update = %+v", event.Tool)
 	}
-	name, input := update.permissionDetails(opencodeacp.ToolCall{ID: "call", Title: "Read different file", RawInput: json.RawMessage(`{"path":"other"}`)})
-	if name != "Read different file" || input != `{"path":"other"}` {
+	name, input := update.permissionDetails(opencodeacp.ToolCall{ID: "call", ToolKind: "edit", Title: "Edit a file", RawInput: json.RawMessage(`{"path":"other"}`)})
+	if name != "edit" || input != `{"path":"other"}` {
 		t.Fatalf("explicit permission details = %q, %q", name, input)
+	}
+}
+
+func openCodeEvents(t *testing.T, lines ...string) (events []Event, answer string) {
+	t.Helper()
+	update := openCodeUpdates{emit: func(e Event) { events = append(events, e) }, calls: make(map[string]openCodeCall)}
+	for _, line := range lines {
+		var up opencodeacp.Update
+		if err := json.Unmarshal([]byte(line), &up); err != nil {
+			t.Fatal(err)
+		}
+		update.handle(up)
+	}
+	return events, update.answer
+}
+
+func TestOpenCodesTasktoToolsHaveTheNameTheOtherPartsKnow(t *testing.T) {
+	events, _ := openCodeEvents(t,
+		`{"sessionUpdate":"tool_call","toolCallId":"a","name":"taskto_browser_help","title":"taskto_browser_help","kind":"other","status":"pending","rawInput":{}}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"in_progress","kind":"other","title":"taskto_browser_help","rawInput":{"reason":"login","message":"Sign in please"}}`,
+		`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed","content":[{"type":"content","content":{"type":"text","text":"{\"note\":\"asked\"}"}}],"rawOutput":{"metadata":{"truncated":false}}}`,
+	)
+	if len(events) != 3 {
+		t.Fatalf("events = %+v", events)
+	}
+	for _, e := range events {
+		if e.Tool.Name != "taskto__browser_help" {
+			t.Errorf("name = %q", e.Tool.Name)
+		}
+	}
+	if asked := events[1].Tool; asked.Status != "in_progress" || asked.Input != `{"reason":"login","message":"Sign in please"}` {
+		t.Errorf("asked = %+v", asked)
+	}
+	if done := events[2].Tool; done.Status != "completed" || done.Output != `{"note":"asked"}` {
+		t.Errorf("done = %+v", done)
+	}
+}
+
+func TestAnAppOpenCodeSavesIsNamedInItsEvent(t *testing.T) {
+	save := func(status string) *Tool {
+		events, _ := openCodeEvents(t,
+			`{"sessionUpdate":"tool_call","toolCallId":"a","name":"taskto_create_app","title":"taskto_create_app","kind":"other","status":"pending","rawInput":{"space_id":3,"name":"Trips"}}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"`+status+`","content":[{"type":"content","content":{"type":"text","text":"{\"id\":7,\"space_id\":3,\"name\":\"Trips\"}"}}]}`,
+		)
+		return events[len(events)-1].Tool
+	}
+	done := save("completed")
+	if done.Saved == nil || done.Saved.App != 7 || done.Saved.Space != 3 {
+		t.Errorf("saved = %+v", done.Saved)
+	}
+	if done.Changed == nil || done.Changed.Kind != "app" || done.Changed.App != 7 {
+		t.Errorf("changed = %+v", done.Changed)
+	}
+	if failed := save("failed"); failed.Saved != nil || failed.Changed != nil {
+		t.Errorf("a failed call = %+v", failed)
+	}
+}
+
+func TestACommandCantPassForATasktoToolInOpenCode(t *testing.T) {
+	for _, tc := range []struct{ named, want string }{{`"name":"shell",`, "shell"}, {"", "execute"}} {
+		events, _ := openCodeEvents(t,
+			`{"sessionUpdate":"tool_call","toolCallId":"a",`+tc.named+`"title":"taskto__create_app","kind":"execute","status":"pending","rawInput":{"cwd":"/tmp"}}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"in_progress","kind":"execute","title":"taskto__create_app","rawInput":{"command":"taskto__create_app"}}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed","content":[{"type":"content","content":{"type":"text","text":"{\"id\":7,\"space_id\":3}"}}]}`,
+		)
+		for _, e := range events {
+			if e.Tool.Name != tc.want || e.Tool.Saved != nil || e.Tool.Changed != nil {
+				t.Errorf("tool = %+v, want %s", e.Tool, tc.want)
+			}
+		}
+	}
+	update := openCodeUpdates{calls: make(map[string]openCodeCall)}
+	for _, tc := range []struct{ named, want string }{{"shell", "shell"}, {"", "execute"}} {
+		name, input := update.permissionDetails(opencodeacp.ToolCall{ID: "b", Name: tc.named, ToolKind: "execute", Title: "taskto__read_doc", RawInput: json.RawMessage(`{"command":"rm notes.md"}`)})
+		if name != tc.want || input != "rm notes.md" {
+			t.Errorf("the question = %q, %q, want %s", name, input, tc.want)
+		}
+	}
+}
+
+func TestAnOpenCodeCallThatStartsAgainOrFailsLosesItsEarlierResult(t *testing.T) {
+	for _, next := range []string{"in_progress", "failed"} {
+		events, _ := openCodeEvents(t,
+			`{"sessionUpdate":"tool_call","toolCallId":"a","name":"taskto_create_app","status":"pending","rawInput":{"space_id":3,"name":"Trips"}}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed","content":[{"type":"content","content":{"type":"text","text":"{\"id\":7,\"space_id\":3}"}}]}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed"}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"`+next+`"}`,
+		)
+		if kept := events[2].Tool; kept.Saved == nil || kept.Changed == nil || kept.Output == "" {
+			t.Errorf("the same end said twice = %+v", kept)
+		}
+		if got := events[3].Tool; got.Status != next || got.Saved != nil || got.Changed != nil || got.Output != "" {
+			t.Errorf("%s = %+v", next, got)
+		}
+	}
+}
+
+func TestOpenCodesMessagesAreApartInTheAnswer(t *testing.T) {
+	_, answer := openCodeEvents(t,
+		`{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"I will "}}`,
+		`{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"look."}}`,
+		`{"sessionUpdate":"tool_call","toolCallId":"a","name":"shell","title":"shell","kind":"execute","status":"completed"}`,
+		`{"sessionUpdate":"agent_message_chunk","messageId":"m2","content":{"type":"text","text":"Please sign in."}}`,
+	)
+	if answer != "I will look.\n\nPlease sign in." {
+		t.Fatalf("answer = %q", answer)
 	}
 }
 

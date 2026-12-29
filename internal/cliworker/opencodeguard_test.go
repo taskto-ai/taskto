@@ -41,10 +41,7 @@ func ruleEffects(t *testing.T, raw string) map[string]string {
 	}
 	effects := map[string]string{}
 	one := func(name string, rules []openCodeRule) {
-		if len(rules) == 0 || len(rules) > 2 || rules[0].Action != "*" || rules[0].Resource != "*" {
-			t.Fatalf("%s rules = %+v", name, rules)
-		}
-		if len(rules) == 2 && (rules[0].Effect != "ask" || rules[1] != (openCodeRule{Action: "execute", Resource: "*", Effect: "deny"})) {
+		if len(rules) != 2 || rules[0].Action != "*" || rules[0].Resource != "*" || rules[1] != (openCodeRule{Action: "execute", Resource: "*", Effect: "deny"}) {
 			t.Fatalf("%s rules = %+v", name, rules)
 		}
 		effects[name] = rules[0].Effect

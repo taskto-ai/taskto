@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 
 	"taskto.ai/taskto/internal/cliworker/opencodeacp"
 )
@@ -33,7 +34,7 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 			Headers: []opencodeacp.Header{{Name: "Authorization", Value: "Bearer " + spec.Tools.Token}},
 		}}
 	}
-	update := openCodeUpdates{emit: emit, tools: make(map[string]Tool)}
+	update := openCodeUpdates{emit: emit, calls: make(map[string]openCodeCall)}
 	result, err := opencodeacp.Run(ctx, stdout, stdin, turn, opencodeacp.Handler{
 		Session: func(id string) { emit(Event{Type: EventSession, Session: id}) },
 		Update:  update.handle,
@@ -70,10 +71,17 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 	return Event{Status: StatusOK, Text: update.answer}
 }
 
+type openCodeCall struct {
+	Tool
+	named bool
+	args  string
+}
+
 type openCodeUpdates struct {
-	emit   func(Event)
-	answer string
-	tools  map[string]Tool
+	emit    func(Event)
+	answer  string
+	message string
+	calls   map[string]openCodeCall
 }
 
 func (a *openCodeUpdates) handle(up opencodeacp.Update) {
@@ -90,59 +98,107 @@ func (a *openCodeUpdates) handle(up opencodeacp.Update) {
 		typ := EventThinking
 		if up.Kind == "agent_message_chunk" {
 			typ = EventText
-			if remaining := maxEventText - len(a.answer); remaining >= len("…") {
-				a.answer += cut(text, remaining)
-			}
+			a.say(up.MessageID, text)
 		}
 		a.emit(Event{Type: typ, Text: text})
 	case "tool_call", "tool_call_update":
-		a.tool(up.ToolCall)
+		a.tool(up.ToolCall, up.Content)
 	}
 }
 
-func (a *openCodeUpdates) permissionDetails(call opencodeacp.ToolCall) (name, input string) {
-	cached := a.tools[call.ID]
-	name, input = cached.Name, cached.Input
-	if call.Title != "" {
-		name = call.Title
+func (a *openCodeUpdates) say(message, text string) {
+	if message != a.message && a.answer != "" && !strings.HasSuffix(a.answer, "\n") {
+		text = "\n\n" + text
 	}
-	if call.RawInput != nil {
-		input = describeInput(call.RawInput)
+	a.message = message
+	if remaining := maxEventText - len(a.answer); remaining >= len("…") {
+		a.answer += cut(text, remaining)
 	}
-	return name, input
 }
 
-func (a *openCodeUpdates) tool(up opencodeacp.ToolCall) {
+func openCodeToolName(name string) string {
+	if tool, found := strings.CutPrefix(name, toolsServer+"_"); found && !strings.HasPrefix(tool, "_") {
+		return toolsServer + "__" + tool
+	}
+	return name
+}
+
+func (c *openCodeCall) name(up opencodeacp.ToolCall) {
+	switch {
+	case up.Name != "":
+		c.Name, c.named = cut(openCodeToolName(up.Name), 200), true
+	case up.ToolKind != "" && !c.named:
+		c.Name = cut(up.ToolKind, 200)
+	}
+}
+
+func (c *openCodeCall) ended() bool { return c.Status == "completed" || c.Status == "failed" }
+
+func (a *openCodeUpdates) permissionDetails(up opencodeacp.ToolCall) (name, input string) {
+	call := a.calls[up.ID]
+	call.name(up)
+	if up.RawInput != nil {
+		return call.Name, describeInput(up.RawInput)
+	}
+	return call.Name, call.Input
+}
+
+func openCodeOutput(content, raw json.RawMessage) string {
+	var parts []struct {
+		Content json.RawMessage `json:"content"`
+	}
+	if json.Unmarshal(content, &parts) != nil {
+		return contentText(raw)
+	}
+	blocks := make([]json.RawMessage, 0, len(parts))
+	for _, part := range parts {
+		blocks = append(blocks, part.Content)
+	}
+	if text := contentTextOf(blocks); text != "" {
+		return text
+	}
+	return contentText(raw)
+}
+
+func (a *openCodeUpdates) tool(up opencodeacp.ToolCall, content json.RawMessage) {
 	if up.ID == "" || len(up.ID) > 256 {
 		return
 	}
-	tool, exists := a.tools[up.ID]
-	if !exists && len(a.tools) >= 1024 {
+	call, exists := a.calls[up.ID]
+	if !exists && len(a.calls) >= 1024 {
 		return
 	}
-	tool.ID = up.ID
-	if up.Title != "" {
-		tool.Name = cut(up.Title, 200)
+	call.ID = up.ID
+	call.name(up)
+	if up.Status != "" && up.Status != call.Status && call.ended() {
+		call.Output, call.Saved, call.Changed = "", nil, nil
 	}
 	if up.RawInput != nil {
-		tool.Input = cut(describeInput(up.RawInput), maxToolText)
+		if _, ours := taskTool(call.Name, ""); ours {
+			call.args = string(up.RawInput)
+		}
+		call.Input = cut(describeInput(up.RawInput), maxToolText)
 	}
 	switch up.Status {
 	case "":
-		if tool.Status == "" {
-			tool.Status = "in_progress"
+		if call.Status == "" {
+			call.Status = "in_progress"
 		}
 	case "pending", "in_progress":
-		tool.Status = "in_progress"
+		call.Status = "in_progress"
 	case "completed", "failed":
-		tool.Status = up.Status
+		call.Status = up.Status
 	default:
 		return
 	}
-	if up.RawOutput != nil {
-		tool.Output = cut(contentText(up.RawOutput), maxToolText)
+	if output := openCodeOutput(content, up.RawOutput); output != "" {
+		ok := call.Status == "completed"
+		call.Output = cut(output, maxToolText)
+		call.Saved = savedApp(call.Name, call.args, output, ok)
+		call.Changed = changedOf(call.Name, call.args, output, ok)
 	}
-	a.tools[up.ID] = tool
+	a.calls[up.ID] = call
+	tool := call.Tool
 	a.emit(Event{Type: EventTool, Tool: &tool})
 }
 

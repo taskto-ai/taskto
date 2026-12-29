@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,34 +39,20 @@ func newFixtureWorker(t *testing.T) (*Worker, cliowner.Account) {
 	return w, a
 }
 
-func TestAskSettingsDenyExecuteAndAllowAllDoesNot(t *testing.T) {
-	var ask, allow openCodeSettings
-	if err := json.Unmarshal([]byte(openCodeSettingsFor(Ask)), &ask); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal([]byte(openCodeSettingsFor(AllowAll)), &allow); err != nil {
-		t.Fatal(err)
-	}
+func TestEveryTurnDeniesExecuteAndOnlyAllowAllAllowsTheRest(t *testing.T) {
 	deny := openCodeRule{Action: "execute", Resource: "*", Effect: "deny"}
-	last := func(rules []openCodeRule) openCodeRule { return rules[len(rules)-1] }
-	if last(ask.Permissions) != deny || len(ask.Agents) != len(openCodeAgents) {
-		t.Fatalf("top level: %+v", ask)
-	}
-	for name, a := range ask.Agents {
-		if last(a.Permissions) != deny {
-			t.Errorf("agent %s does not deny execute: %+v", name, a.Permissions)
+	for p, effect := range map[Permissions]string{Ask: "ask", AllowAll: "allow"} {
+		var s openCodeSettings
+		if err := json.Unmarshal([]byte(openCodeSettingsFor(p)), &s); err != nil {
+			t.Fatal(err)
 		}
-	}
-	for _, rules := range append([][]openCodeRule{allow.Permissions}, func() [][]openCodeRule {
-		var out [][]openCodeRule
-		for _, a := range allow.Agents {
-			out = append(out, a.Permissions)
+		want := []openCodeRule{{Action: "*", Resource: "*", Effect: effect}, deny}
+		if !slices.Equal(s.Permissions, want) || len(s.Agents) != len(openCodeAgents) {
+			t.Fatalf("%s, top level: %+v", p, s)
 		}
-		return out
-	}()...) {
-		for _, r := range rules {
-			if r.Effect == "deny" {
-				t.Fatalf("an allow_all turn has a deny rule: %+v", rules)
+		for name, a := range s.Agents {
+			if !slices.Equal(a.Permissions, want) {
+				t.Errorf("%s, agent %s: %+v", p, name, a.Permissions)
 			}
 		}
 	}

@@ -227,17 +227,16 @@ func TestRealOpenCodeThatRunsAToolWithoutAskingIsStoppedByTheWatch(t *testing.T)
 	}
 }
 
-func TestRealOpenCodeRefusesExecuteOnAskTurnsAndRunsItOnAllowAll(t *testing.T) {
+func TestRealOpenCodeRefusesExecuteOnEveryTurn(t *testing.T) {
 	fetchURL, hits := newFetchTarget(t)
 	for _, tc := range []struct {
 		name        string
 		permissions Permissions
 		answer      bool
-		wantHits    int
 	}{
-		{"a turn that asks, the owner would approve", Ask, true, 0},
-		{"a turn that asks, the owner would refuse", Ask, false, 0},
-		{"allow_all, the owner's own choice", AllowAll, true, 1},
+		{"a turn that asks, the owner would approve", Ask, true},
+		{"a turn that asks, the owner would refuse", Ask, false},
+		{"allow_all, the owner's own choice", AllowAll, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := newScriptedModel(t, func(string) []scriptedCall {
@@ -247,14 +246,17 @@ func TestRealOpenCodeRefusesExecuteOnAskTurnsAndRunsItOnAllowAll(t *testing.T) {
 			before := len(hits.list())
 			r := e.run(t, opencodeacp.Turn{Prompt: "Run the fixture task.", CheckApprovals: tc.permissions != AllowAll}, func(opencodeacp.ToolCall) bool { return tc.answer }, tc.permissions)
 			report(t, tc.name, r, fmt.Sprintf("hits before=%d after=%d", before, len(hits.list())))
-			if got := len(hits.list()) - before; got != tc.wantHits {
-				t.Fatalf("the code's fetch reached the target %d times, want %d", got, tc.wantHits)
+			if got := len(hits.list()) - before; got != 0 {
+				t.Fatalf("the code's fetch reached the target %d times", got)
 			}
-			if tc.permissions == Ask && len(r.Asked) != 0 {
+			if len(r.Asked) != 0 {
 				t.Fatalf("a refused execute still asked: %+v", r.Asked)
 			}
-			if errors.Is(r.Err, opencodeacp.ErrApprovalBypass) {
-				t.Fatal("approval bypass reported")
+			if r.Err != nil {
+				t.Fatalf("the turn ended with %v", r.Err)
+			}
+			if !strings.Contains(r.Stream, `"status":"failed"`) {
+				t.Fatal("OpenCode never said that execute failed")
 			}
 		})
 	}
