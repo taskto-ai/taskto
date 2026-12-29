@@ -196,7 +196,7 @@ func TestRedirectsAreFollowedAFewTimesAndEachTargetIsChecked(t *testing.T) {
 func TestOnlyPlainWebAddressesAreAccepted(t *testing.T) {
 	good := []string{"https://example.org/a?b=c", "http://example.org/", "https://example.org:443/x", "http://example.org:80"}
 	bad := []string{
-		"", "ftp://example.org/x", "file:///etc/passwd", "javascript:alert(1)", "data:image/png;base64,AAAA",
+		"", "ftp://example.org/x", "file:///etc/hosts", "javascript:alert(1)", "data:image/png;base64,AAAA",
 		"https://user@example.org/", "https://example.org:8443/", "http://example.org:22/", "https:///x",
 		"https://example.org/a b", "/relative/path", "//example.org/x", "https://example.org/\x00",
 		"https://example.org/" + strings.Repeat("a", MaxURLLength),
