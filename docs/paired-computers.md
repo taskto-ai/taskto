@@ -672,7 +672,9 @@ ends it when:
   admins turn nodes off in it.
 
 **How the server holds to it (what is built).** Removal closes the node's reservation after its
-commit and returns when the connection is closed. Every other way in is fenced against it by
+commit and returns when the connection is closed. The connection itself is ended, not only the
+server's descriptor of it: on macOS a program started in the moment a connection is accepted can
+inherit a copy, and closing alone would leave the gate waiting for its 90 seconds. Every other way in is fenced against it by
 order: a `POST /node/connect` reserves its slot **first** and only then writes the connection's
 time and address, in one `UPDATE` that carries the whole *live* predicate (a confirmed, not
 removed node whose owner is active with the node's identity, and at least one workspace), so a

@@ -514,6 +514,13 @@ func (c *refusalConn) Write(p []byte) (int, error) {
 	return c.Conn.Write(p)
 }
 
+func (c *refusalConn) Close() error {
+	if half, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		_ = half.CloseWrite()
+	}
+	return c.Conn.Close()
+}
+
 func (h deadlineHijacker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	hijacked, rw, err := h.ResponseWriter.(http.Hijacker).Hijack()
 	if err != nil {
