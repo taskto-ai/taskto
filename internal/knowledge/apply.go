@@ -524,6 +524,7 @@ func (b *batch) pair(r *repo, steps []*step) ([]*step, error) {
 			d.add, d.hash, d.outcome, d.twin, f.paired = f.add, d.held.Hash, OutcomeMoved, f.op+1, true
 			b.results[f.op].skip = true
 			b.results[d.op].To = f.add
+			b.results[d.op].Secrets = b.results[f.op].Secrets
 			break
 		}
 	}

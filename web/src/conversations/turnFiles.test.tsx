@@ -349,3 +349,115 @@ test('in Portuguese the line and its reasons are translated, the plural too', as
     await act(() => setPreferences({ user: null }))
   }
 })
+
+const aws = { kind: 'aws_access_key', line: 4 }
+
+test('a saved file that may hold a secret says its line and kind while the list is closed, and still links', () => {
+  const { container } = line({
+    changes: [
+      { space: 1, path: 'clean.md', outcome: 'saved' },
+      {
+        space: 1,
+        path: 'keys.py',
+        outcome: 'saved',
+        secret_findings: [
+          { ...aws, match: 'matched-text' },
+          { kind: 'npm_token', line: 9 },
+        ],
+      },
+    ],
+  })
+  const details = container.querySelector('details')
+  expect(details?.open).toBe(false)
+  expect(screen.getByText('2 changes saved to your files, 1 saved file may hold a secret')).toBeTruthy()
+  const said = rows().filter((row) => !details?.contains(row))
+  expect(said).toHaveLength(1)
+  expect(said[0].textContent).toContain(
+    'keys.py was saved, but line 4 looks like an AWS access key. Consider removing it and rotating it.',
+  )
+  expect(said[0].textContent).toContain('Line 9 also looks like an npm token.')
+  expect(said[0].textContent).toMatch(/Saved$/)
+  expect(href('keys.py')).toBe(docHref(1, 'keys.py'))
+  expect(document.body.innerHTML).not.toContain('matched-text')
+})
+
+test('a warned file is outside the closed list however many files were not saved', () => {
+  const { container } = line({
+    changes: [
+      ...Array.from({ length: 5 }, (_, i) => ({ space: 4, path: `${i}.md`, outcome: 'refused' })),
+      { space: 1, path: 'keys.py', outcome: 'saved', secret_findings: [aws] },
+    ],
+  })
+  expect(container.querySelector('details')?.contains(screen.getByText(/keys.py was saved/))).toBe(false)
+})
+
+test('three warned files are outside the closed list, the rest are in it, and the title counts them all', () => {
+  const { container } = line({
+    changes: Array.from({ length: 5 }, (_, i) => ({
+      space: 1,
+      path: `${i}.py`,
+      outcome: 'saved',
+      secret_findings: [aws],
+    })),
+  })
+  const details = container.querySelector('details')
+  expect(screen.getByText('5 changes saved to your files, 5 saved files may hold a secret')).toBeTruthy()
+  expect(rows()).toHaveLength(5)
+  expect(rows().filter((row) => !details?.contains(row))).toHaveLength(3)
+  expect(screen.getAllByText(/was saved, but line 4/)).toHaveLength(5)
+})
+
+test('a file refused for a secret says its line and kind', () => {
+  line({
+    changes: [{ space: 4, path: 'x/r.md', outcome: 'refused', code: 'upload_secret_found', secret_findings: [aws] }],
+  })
+  expect(screen.getByText('1 change not saved')).toBeTruthy()
+  expect(rows()[0].textContent).toContain('r.md wasn’t saved: line 4 looks like an AWS access key.')
+})
+
+test('a kind nobody here knows is a secret, and findings that are not well formed leave the file alone', () => {
+  line({
+    changes: [
+      { space: 1, path: 'a.md', outcome: 'saved', secret_findings: [{ kind: 'from_the_future', line: 2 }] },
+      { space: 1, path: 'b.md', outcome: 'saved', secret_findings: [{ kind: 'constructor', line: 3 }] },
+      { space: 1, path: 'c.md', outcome: 'saved', secret_findings: [{ kind: 'npm_token', line: '1' }, null, 7] },
+      { space: 1, path: 'd.md', outcome: 'saved', secret_findings: { kind: 'npm_token' } },
+      { space: 1, path: 'e.md', outcome: 'deleted', secret_findings: [aws] },
+    ],
+  })
+  const text = document.body.textContent
+  expect(text).toContain('a.md was saved, but line 2 looks like a secret.')
+  expect(text).toContain('b.md was saved, but line 3 looks like a secret.')
+  expect(text).not.toContain('from_the_future')
+  for (const name of ['c.md', 'd.md', 'e.md']) expect(text).not.toContain(`${name} was saved, but`)
+  expect(rows()).toHaveLength(5)
+})
+
+test('a file with as many findings as are kept says there may be more', () => {
+  const found = Array.from({ length: 9 }, (_, i) => ({ ...aws, line: i + 1 }))
+  line({ changes: [{ space: 1, path: 'a.md', outcome: 'saved', secret_findings: found }] })
+  expect(rows()[0].textContent).toContain('Line 5 also')
+  expect(rows()[0].textContent).not.toContain('Line 6 also')
+  expect(rows()[0].textContent).toContain('Other lines may hold secrets too.')
+})
+
+test('in Portuguese the warning and the refusal name the line and kind', async () => {
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  try {
+    line({
+      changes: [
+        { space: 1, path: 'a.md', outcome: 'saved', secret_findings: [aws] },
+        { space: 1, path: 'b.md', outcome: 'refused', code: 'upload_secret_found', secret_findings: [aws] },
+      ],
+    })
+    expect(document.body.textContent).toContain('1 arquivo salvo pode conter um segredo')
+    expect(document.body.textContent).toContain(
+      'a.md foi salvo, mas a linha 4 parece conter uma chave de acesso da AWS.',
+    )
+    expect(document.body.textContent).toContain(
+      'b.md não foi salvo: a linha 4 parece conter uma chave de acesso da AWS.',
+    )
+  } finally {
+    await act(() => setPreferences({ user: null }))
+  }
+})

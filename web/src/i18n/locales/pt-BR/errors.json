@@ -210,7 +210,8 @@
       "google_api_key": "uma chave de API do Google",
       "ai_provider_key": "uma chave de provedor de IA",
       "npm_token": "um token do npm",
-      "sendgrid_key": "uma chave do SendGrid"
+      "sendgrid_key": "uma chave do SendGrid",
+      "unknown": "um segredo"
     },
     "budget_exceeded": "Você atingiu seu limite mensal de gastos com IA de {cap} {currency}. Ele é renovado em {resets}.",
     "routine_budget_exceeded": "Esta rotina não foi executada: o dono atingiu o limite mensal de gastos com IA.",

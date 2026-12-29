@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { type CliFiles, Helps, keptFiles, MAX_FILE_ENTRIES, MAX_FILES_SUMMARIES, result } from './cli.js'
+import {
+  type CliFiles,
+  Helps,
+  keptFiles,
+  MAX_FILE_ENTRIES,
+  MAX_FILES_SUMMARIES,
+  MAX_SECRET_FINDINGS,
+  result,
+} from './cli.js'
 
 const saved = (path: string) => ({ space: 3, path, outcome: 'saved' })
 
@@ -85,6 +93,39 @@ describe('what a CLI turn did with the working folder of files', () => {
       expect(keptFiles({ changes: [{ path: 'a.md', outcome, space: 0 }] })).toBeUndefined()
       expect(keptFiles({ changes: [{ path: 'a.md', outcome }] })).toBeUndefined()
     }
+  })
+
+  it('keeps the kind and line of each finding, capped, and never the matched text', () => {
+    const helps = new Helps()
+    const finding = { kind: 'aws_access_key', line: 4 }
+    helps.seeFiles({
+      changes: [
+        {
+          ...saved('a.md'),
+          secret_findings: [
+            { ...finding, match: 'matched-text' },
+            { kind: 'from_the_future', line: 9 },
+          ],
+        },
+        {
+          ...saved('b.md'),
+          secret_findings: [{ kind: 'matched-text here', line: 1 }, { kind: 'npm_token', line: 0 }, 'matched-text'],
+        },
+        { ...saved('c.md'), secret_findings: 'matched-text' },
+        { ...saved('d.md'), secret_findings: Array.from({ length: 9 }, (_, i) => ({ ...finding, line: i + 1 })) },
+        { ...saved('e.md'), outcome: 'refused', code: 'upload_secret_found', secret_findings: [finding] },
+        { ...saved('f.md'), outcome: 'deleted', secret_findings: [finding] },
+      ],
+    })
+    const message = result('ok', '', false, undefined, [], [], undefined, helps.files())
+    const changes = (message.details as { files: CliFiles[] }).files[0]?.changes ?? []
+    expect(changes[0]).toEqual({ ...saved('a.md'), secret_findings: [finding, { kind: 'from_the_future', line: 9 }] })
+    expect(changes[1]).toEqual(saved('b.md'))
+    expect(changes[2]).toEqual(saved('c.md'))
+    expect(changes[3]?.secret_findings).toHaveLength(MAX_SECRET_FINDINGS)
+    expect(changes[4]?.secret_findings).toEqual([finding])
+    expect(changes[5]).not.toHaveProperty('secret_findings')
+    expect(JSON.stringify(message)).not.toContain('matched-text')
   })
 
   it('keeps the last summaries, caps each list, and omits an empty list', () => {

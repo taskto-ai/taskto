@@ -210,7 +210,8 @@
       "google_api_key": "a Google API key",
       "ai_provider_key": "an AI provider key",
       "npm_token": "an npm token",
-      "sendgrid_key": "a SendGrid key"
+      "sendgrid_key": "a SendGrid key",
+      "unknown": "a secret"
     },
     "budget_exceeded": "You’ve reached your monthly AI spending limit of {cap} {currency}. It resets on {resets}.",
     "routine_budget_exceeded": "This routine didn’t run: its owner reached their monthly AI spending limit.",

@@ -1,3 +1,4 @@
+import type { SecretFinding } from '../knowledge/secretFindings'
 import { documentUrl } from './attachmentFiles'
 import { isId } from './changes'
 import type { ChatMessage } from './transcript'
@@ -12,6 +13,7 @@ export type FilesChange = {
   code?: string
   commit?: string
   version?: string
+  secretFindings?: SecretFinding[]
 }
 
 export type FilesSkip = { space?: number; path: string; reason: string }
@@ -38,6 +40,8 @@ const MAX_PATH = 1024
 
 const MAX_ENTRIES = 200
 
+export const MAX_SECRET_FINDINGS = 5
+
 const CODE = /^[a-z0-9_]{1,64}$/
 
 const GIT_ID = /^[0-9a-f]{40}$/
@@ -60,6 +64,12 @@ const gitId = (v: unknown): string | undefined => (typeof v === 'string' && GIT_
 
 const isOutcome = (v: unknown): v is FileOutcome => typeof v === 'string' && OUTCOMES.includes(v)
 
+function findingOf(value: unknown): SecretFinding | undefined {
+  const v = fields(value)
+  const kind = code(v?.kind)
+  return v && kind && isId(v.line) ? { kind, line: v.line } : undefined
+}
+
 function changeOf(value: unknown): FilesChange | undefined {
   const v = fields(value)
   const p = path(v?.path)
@@ -71,6 +81,8 @@ function changeOf(value: unknown): FilesChange | undefined {
   if (to) out.to = to
   const c = code(v.code)
   if (c) out.code = c
+  const findings = listOf(v.secret_findings, findingOf).slice(0, MAX_SECRET_FINDINGS)
+  if (findings.length > 0 && (WRITTEN.has(v.outcome) || v.outcome === 'refused')) out.secretFindings = findings
   const commit = gitId(v.commit)
   const version = gitId(v.version)
   const named = to || (v.to === undefined && !RENAMED.has(v.outcome))

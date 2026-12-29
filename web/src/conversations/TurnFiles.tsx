@@ -2,11 +2,12 @@ import type { Space } from '../api'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { isPersonalPath } from '../files/personalPaths'
 import { has, type Key, type T, useFormat, useT } from '../i18n'
+import { secretText } from '../knowledge/secretFindings'
 import { documentItem, Link, routePath } from '../router'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Details } from '../ui/Details'
 import { Icon } from '../ui/Icon'
-import type { FileOutcome, FilesChange, FilesSkip, TurnFiles } from './cliFiles'
+import { type FileOutcome, type FilesChange, type FilesSkip, MAX_SECRET_FINDINGS, type TurnFiles } from './cliFiles'
 
 const TONES: Record<FileOutcome, BadgeTone> = {
   saved: 'success',
@@ -32,6 +33,7 @@ type Row = {
   tone: BadgeTone
   badge: string
   note?: string
+  warnings?: string[]
 }
 
 const nameOf = (p: string) => {
@@ -64,6 +66,23 @@ function unavailableText(t: T, reason: string): string {
   return has(key) ? t(key as Key) : t('conversations.files.unavailable.unknown')
 }
 
+const warned = (c: FilesChange) => c.outcome !== 'refused' && !!c.secretFindings
+
+function warningsOf(t: T, name: string, c: FilesChange): string[] | undefined {
+  const [first, ...others] = c.secretFindings ?? []
+  if (!warned(c) || !first) return undefined
+  return [
+    secretText(t, 'errors.upload_secret_warned', name, first),
+    ...others.map((found) => secretText(t, 'conversations.files.alsoSecret', name, found)),
+    ...(others.length + 1 === MAX_SECRET_FINDINGS ? [t('conversations.files.moreSecrets')] : []),
+  ]
+}
+
+function refusalText(t: T, name: string, c: FilesChange): string {
+  const found = c.code === 'upload_secret_found' ? c.secretFindings?.[0] : undefined
+  return found ? secretText(t, 'errors.upload_secret_found', name, found) : reasonText(t, c.code)
+}
+
 function changeRow(
   t: T,
   workspace: number,
@@ -78,6 +97,7 @@ function changeRow(
     where: whereOf(t, spaces, c.space, shown),
     tone: TONES[c.outcome],
     badge: t(`conversations.files.outcome.${c.outcome}`),
+    warnings: warningsOf(t, nameOf(shown), c),
   }
   if (LINKED.has(c.outcome) && c.space !== undefined) {
     row.href = routePath({ workspace, section: 'knowledge', item: documentItem(c.space, shown) })
@@ -99,7 +119,7 @@ function changeRow(
       if (c.to && c.to !== c.path) row.note = t('conversations.files.note.renamed', { path: c.path })
       break
     case 'refused':
-      row.note = reasonText(t, c.code)
+      row.note = refusalText(t, row.name, c)
       break
   }
   return row
@@ -125,9 +145,11 @@ function skipRow(
 export function filesTitle(t: T, list: (items: readonly string[]) => string, files: TurnFiles): string {
   const saved = files.changes.filter((c) => SAVED.has(c.outcome)).length
   const unsaved = files.changes.length - saved + files.skipped.length
+  const secrets = files.changes.filter(warned).length
   const parts = [
     saved > 0 ? t('conversations.files.saved', { count: saved }) : '',
     unsaved > 0 ? t('conversations.files.unsaved', { count: unsaved }) : '',
+    secrets > 0 ? t('conversations.files.secrets', { count: secrets }) : '',
     files.leftOut.length > 0 ? t('conversations.files.leftOut', { count: files.leftOut.length }) : '',
   ].filter(Boolean)
   return parts.length > 0 ? list(parts) : t('conversations.files.titleOther')
@@ -147,7 +169,8 @@ export function TurnFilesLine({
   const changes = files.changes.map((c, i) => changeRow(t, workspace, spaces, c, i))
   const skipped = files.skipped.map((s, i) => skipRow(t, spaces, s, 'skipped', i))
   const unsaved = [...changes.filter((_, i) => files.changes[i].outcome === 'refused'), ...skipped]
-  const said = new Set(unsaved.slice(0, MAX_SAID))
+  const risky = changes.filter((row) => row.warnings)
+  const said = new Set([...risky.slice(0, MAX_SAID), ...unsaved.slice(0, MAX_SAID)])
   const rows = [...changes, ...skipped, ...files.leftOut.map((s, i) => skipRow(t, spaces, s, 'leftOut', i))].filter(
     (row) => !said.has(row),
   )
@@ -188,6 +211,11 @@ function Rows({ rows }: { rows: Row[] }) {
             )}
             {row.where.length > 0 && <Details className="ui-chat-changes-folder" items={row.where} />}
             {row.note && <span className="ui-chat-files-note">{row.note}</span>}
+            {row.warnings?.map((warning) => (
+              <span key={warning} className="ui-chat-files-warning">
+                {warning}
+              </span>
+            ))}
           </span>
           {row.href && <OpenBesideButton href={row.href} name={row.name} />}
           <Badge tone={row.tone}>{row.badge}</Badge>

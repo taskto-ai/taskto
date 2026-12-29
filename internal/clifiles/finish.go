@@ -16,9 +16,11 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentprivate"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/secretscan"
 )
 
 const (
@@ -253,8 +255,10 @@ func cutLast(c cliworker.FilesChange) int {
 		return 0
 	case c.Outcome == string(knowledge.OutcomeRefused):
 		return 1
+	case len(c.SecretFindings) > 0:
+		return 2
 	}
-	return 2
+	return 3
 }
 
 func retryLater(ctx context.Context, t Turn, cause error) (cliworker.FilesSummary, error) {
@@ -474,7 +478,7 @@ func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.Files
 	}
 	for _, fr := range res.Files {
 		if fr.Outcome != knowledge.OutcomeUnchanged {
-			told := cliworker.FilesChange{Space: st.sp.ID, Path: fr.Path, Outcome: string(fr.Outcome), To: fr.To, Code: string(fr.Code)}
+			told := cliworker.FilesChange{Space: st.sp.ID, Path: fr.Path, Outcome: string(fr.Outcome), To: fr.To, Code: string(fr.Code), SecretFindings: secretFindings(fr)}
 			if res.Commit != "" && fr.Version != "" {
 				told.Commit, told.Version = res.Commit, fr.Version
 			}
@@ -504,6 +508,21 @@ func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.Files
 		}
 	}
 	return c
+}
+
+func secretFindings(fr knowledge.FileResult) []secretscan.Finding {
+	if fr.Outcome != knowledge.OutcomeRefused {
+		return slices.Clone(fr.Secrets[:min(len(fr.Secrets), cliworker.MaxSecretFindings)])
+	}
+	if fr.Code != apierr.CodeUploadSecretFound {
+		return nil
+	}
+	kind, _ := fr.Params["kind"].(string)
+	line, _ := fr.Params["line"].(int)
+	if kind == "" || line < 1 {
+		return nil
+	}
+	return []secretscan.Finding{{Kind: secretscan.Kind(kind), Line: line}}
 }
 
 func (st *folderState) deletions() []string {

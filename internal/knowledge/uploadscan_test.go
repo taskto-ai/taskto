@@ -337,3 +337,13 @@ func TestApplyFailsAsTheErrorOfReadingTheStagedContent(t *testing.T) {
 		t.Fatal("the space changed")
 	}
 }
+
+func TestApplyReportsWhatARenamedFileHoldsInWarnMode(t *testing.T) {
+	s, sp := scanning(t, secretscan.Warn, Options{})
+	apply(t, s, sp, putOp("old.md", "", longText()))
+	res := apply(t, s, sp, delOp("old.md", versionIn(t, s, sp, "old.md")), putOp("new.md", "", longText()))
+	moved := wantOutcome(t, res, "old.md", OutcomeMoved)
+	if moved.To != "new.md" || len(moved.Secrets) != 1 || moved.Secrets[0].Line != longTextSecretLine {
+		t.Fatalf("moved = %+v", moved)
+	}
+}

@@ -27,7 +27,14 @@ private space), documents the agent writes, and a CLI working folder's save. A f
 is saved, and only that version.
 
 In a CLI working folder's save, `block` refuses only the files that hold a secret, and the others are
-saved. In `warn` mode the files are saved and the turn's summary doesn't list the findings.
+saved. In `warn` mode the files are saved. Either way the turn's file summary carries the kind and line
+of what was found, at most five for each file (the first one for a refused file), and never the matched
+text ([API](api.md#files-saved-by-a-cli-turn)). The chat says it on the file's row under the reply, to
+the conversation's owner only.
+
+Files saved by the clean-up of a working folder between turns are scanned too, and refused on `block`,
+but on `warn` a warning about them isn't shown in the chat. A refusal there may be said by the next turn,
+without the kind and line.
 
 A coding agent's rename reaches the save as a deleted file and a new one. On `block`, renaming a file
 that already holds a secret removes the old name and refuses the new one. A versioned file can be

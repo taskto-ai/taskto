@@ -1,5 +1,9 @@
 package cliworker
 
+import "taskto.ai/taskto/internal/secretscan"
+
+const MaxSecretFindings = 5
+
 type FilesChange struct {
 	Space   int64  `json:"space"`
 	Path    string `json:"path"`
@@ -8,6 +12,8 @@ type FilesChange struct {
 	Code    string `json:"code,omitempty"`
 	Commit  string `json:"commit,omitempty"`
 	Version string `json:"version,omitempty"`
+
+	SecretFindings []secretscan.Finding `json:"secret_findings,omitempty"`
 }
 
 type FilesSkip struct {

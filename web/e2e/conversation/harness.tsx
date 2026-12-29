@@ -260,6 +260,22 @@ const views: Record<string, View | undefined> = {
             {
               changes: [
                 { space: 2, path: 'report.md', outcome: 'saved' },
+                {
+                  space: 2,
+                  path: 'deploy.py',
+                  outcome: 'saved',
+                  secret_findings: [
+                    { kind: 'aws_access_key', line: 12 },
+                    { kind: 'github_token', line: 40 },
+                  ],
+                },
+                {
+                  space: 2,
+                  path: 'notes.md',
+                  outcome: 'refused',
+                  code: 'upload_secret_found',
+                  secret_findings: [{ kind: 'private_key', line: 3 }],
+                },
                 { space: 2, path: 'draft.md', outcome: 'refused', code: 'save_failed' },
                 { space: 0, path: 'penguin.svg', outcome: 'refused', code: 'outside_space' },
               ],

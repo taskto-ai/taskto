@@ -1144,6 +1144,11 @@
     color: var(--color-text-soft);
   }
 
+  .ui-chat-files-warning {
+    display: block;
+    color: var(--color-warning);
+  }
+
   .ui-chat-files-more {
     margin: 0;
     color: var(--color-text-soft);

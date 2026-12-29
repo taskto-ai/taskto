@@ -19,12 +19,13 @@ const (
 )
 
 var fileSummarySecrets = []string{privateSaved, privateSkipped, privateLeftOut, privateLoose,
-	strings.Repeat("c", 40), strings.Repeat("d", 40), "too_large", "over_total", "outside_space"}
+	strings.Repeat("c", 40), strings.Repeat("d", 40), "too_large", "over_total", "outside_space", "secret_findings", "aws_access_key"}
 
 func fileSummary() map[string]any {
 	return map[string]any{
 		"changes": []any{
-			map[string]any{"space": 3, "path": privateSaved, "outcome": "saved", "commit": strings.Repeat("c", 40), "version": strings.Repeat("d", 40)},
+			map[string]any{"space": 3, "path": privateSaved, "outcome": "saved", "commit": strings.Repeat("c", 40), "version": strings.Repeat("d", 40),
+				"secret_findings": []any{map[string]any{"kind": "aws_access_key", "line": 41}}},
 			map[string]any{"path": privateLoose, "outcome": "refused", "code": "outside_space"},
 		},
 		"skipped":  []any{map[string]any{"space": 3, "path": privateSkipped, "reason": "too_large"}},
