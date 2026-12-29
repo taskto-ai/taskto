@@ -1,7 +1,6 @@
 package main
 
 import (
-	"go/build/constraint"
 	"io/fs"
 	"os"
 	"path"
@@ -13,6 +12,20 @@ import (
 
 	"gopkg.in/yaml.v3"
 )
+
+var nodeProgramCode = []string{
+	"deploy/install-node.sh",
+	"internal/cliowner",
+	"internal/darwinsign",
+	"internal/egress",
+	"internal/lockfile",
+	"internal/nodeactivity",
+	"internal/nodefolders",
+	"internal/nodemodels",
+	"internal/nodereport",
+	"internal/ownport",
+	"internal/privcheck",
+}
 
 type macosTriggers struct {
 	On struct {
@@ -41,43 +54,18 @@ func coveredByPaths(paths []string, name string) bool {
 	})
 }
 
-func namesDarwin(t *testing.T, file string) bool {
-	t.Helper()
-	if strings.HasSuffix(file, "_darwin.go") || strings.HasSuffix(file, "_darwin_arm64.go") {
-		return true
-	}
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for line := range strings.Lines(string(raw)) {
-		if strings.HasPrefix(line, "package ") {
-			return false
-		}
-		if constraint.IsGoBuild(line) {
-			return strings.Contains(line, "darwin")
-		}
-	}
-	return false
-}
-
 func packagesWithMacosCode(t *testing.T) []string {
 	t.Helper()
 	root := filepath.Join("..", "..")
 	var found []string
 	for _, top := range []string{"cmd", "internal"} {
 		err := filepath.WalkDir(filepath.Join(root, top), func(name string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			if err != nil || d.IsDir() || !strings.HasSuffix(name, "_darwin.go") {
 				return err
 			}
-			if namesDarwin(t, name) {
-				dir, err := filepath.Rel(root, filepath.Dir(name))
-				if err != nil {
-					return err
-				}
-				found = append(found, filepath.ToSlash(dir))
-			}
-			return nil
+			dir, err := filepath.Rel(root, filepath.Dir(name))
+			found = append(found, filepath.ToSlash(dir))
+			return err
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -92,17 +80,22 @@ func TestAPullRequestRunsTheMacosJobsForTheCodeTheyCover(t *testing.T) {
 	paths := readMacosTriggers(t).On.PullRequest.Paths
 	workflow := readRepoFile(t, ".github/workflows/ci-macos.yml")
 
-	command := regexp.MustCompile(`(?m)^ +run: go test (.+) > go-test\.json$`).FindStringSubmatch(workflow)
-	if command == nil {
-		t.Fatal("ci-macos.yml has no go test command")
+	var used []string
+	for _, m := range regexp.MustCompile(`\./((?:cmd|internal)/[a-z/]*[a-z])`).FindAllStringSubmatch(workflow, -1) {
+		used = append(used, m[1])
 	}
-	tested := regexp.MustCompile(`\./([a-z/]+[a-z])`).FindAllStringSubmatch(command[1], -1)
-	if len(tested) < 8 {
-		t.Fatalf("read only %d packages from %q", len(tested), command[1])
+	if !slices.Contains(used, "internal/nodes") || !slices.Contains(used, "cmd/taskto") {
+		t.Fatalf("the packages the macOS jobs use are read wrong: %v", used)
 	}
-	for _, m := range tested {
-		if !coveredByPaths(paths, m[1]) {
-			t.Errorf("the macOS jobs test %s, and a pull request that changes it doesn't run them", m[1])
+	for _, pkg := range used {
+		if !coveredByPaths(paths, pkg) {
+			t.Errorf("the macOS jobs use %s, and a pull request that changes it doesn't run them", pkg)
+		}
+	}
+
+	for _, name := range nodeProgramCode {
+		if !coveredByPaths(paths, name) {
+			t.Errorf("a paired computer runs %s, and a pull request that changes it doesn't run the macOS jobs", name)
 		}
 	}
 
@@ -127,7 +120,13 @@ func TestAPullRequestSkipsTheMacosJobsForOtherCodeAndMainNeverDoes(t *testing.T)
 	t.Parallel()
 	on := readMacosTriggers(t).On
 	if !slices.Contains(on.Push.Paths, "**.go") {
-		t.Error("a push to main no longer runs the macOS jobs for every Go change, which is where a break through a shared package shows")
+		t.Error("a push to main no longer starts the macOS jobs for every Go change, which is where a break through a shared package shows")
+	}
+	if i := slices.IndexFunc(on.Push.Paths, func(p string) bool { return strings.HasPrefix(p, "!") }); i >= 0 {
+		t.Errorf("a push to main leaves out %s", on.Push.Paths[i])
+	}
+	if !slices.Contains(on.Push.Paths, "deploy/install-node.sh") {
+		t.Error("a push to main that changes only the install script doesn't run the macOS jobs, which test it")
 	}
 	for _, name := range []string{"internal/boards", "internal/apps", "internal/knowledge", "web/src/App.tsx", "docs/api.md"} {
 		if coveredByPaths(on.PullRequest.Paths, name) {
