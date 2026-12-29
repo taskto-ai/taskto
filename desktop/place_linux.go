@@ -92,6 +92,13 @@ func (systemPlatform) launch(j journal, output io.Writer) (launched, error) {
 	return launchDetached(cmd)
 }
 
+func startCommand(at place, self string) (string, []string) {
+	if at.kind == update.AppImage {
+		return at.target, nil
+	}
+	return self, nil
+}
+
 func (systemPlatform) settled(journal, updateFolder) {}
 
 func (systemPlatform) left() {}

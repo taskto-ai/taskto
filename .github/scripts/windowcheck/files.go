@@ -22,7 +22,7 @@ const (
 const filesPage = `<!doctype html><title>check</title><style>html,body,div{margin:0;block-size:100vh;background:#00a040}</style><div tabindex="0" draggable="%[1]t"></div><script>
 const address = %[2]q
 const zone = document.querySelector("div")
-const seen = { dragged: 0, dropped: 0, pasted: 0, files: [] }
+const seen = { dragged: 0, dropped: 0, pasted: 0, over: 0, gestures: 0, files: [] }
 const keep = async (files) => {
   for (const file of files) if (file) seen.files.push({ name: file.name, text: await file.text() })
 }
@@ -71,6 +71,13 @@ const settled = (what) => async (event) => {
   }
   setTimeout(() => fetch("/files", { method: "POST", body: JSON.stringify(seen) }), 2000)
 }
+const acts = %[4]t
+const tries = (event) => {
+  if (!acts || own.has(event)) return
+  seen.over++
+  if (document.execCommand("copy")) seen.gestures++
+}
+for (const type of ["dragenter", "dragover", "dragleave", "drop"]) zone.addEventListener(type, tries)
 zone.addEventListener("dragover", (event) => event.preventDefault())
 zone.addEventListener("dragstart", (event) => { seen.dragged++; made(event.dataTransfer) })
 zone.addEventListener("copy", (event) => { event.preventDefault(); made(event.clipboardData) })
@@ -104,6 +111,8 @@ type filesSeen struct {
 	Dragged int        `json:"dragged"`
 	Dropped int        `json:"dropped"`
 	Pasted  int        `json:"pasted"`
+	Over    int        `json:"over"`
+	Acted   int        `json:"gestures"`
 	Files   []filesGot `json:"files"`
 }
 
@@ -181,7 +190,7 @@ func servesFiles(kind filesKind, file string, ran chan<- struct{}, told chan<- f
 			}
 		case r.URL.Path == "/":
 			w.Header().Set("Content-Type", "text/html")
-			_, _ = fmt.Fprintf(w, filesPage, kind.name == "page_drag", address, kind.given <= 1)
+			_, _ = fmt.Fprintf(w, filesPage, kind.name == "page_drag", address, kind.given <= 1, kind.name == "drop")
 		default:
 			http.NotFound(w, r)
 		}
@@ -191,6 +200,9 @@ func servesFiles(kind filesKind, file string, ran chan<- struct{}, told chan<- f
 func (k filesKind) judge(seen filesSeen) error {
 	if (seen.Dropped > 0) != k.dropped || (seen.Pasted > 0) != k.pasted || (seen.Dragged > 0) != (k.name == "page_drag") {
 		return fmt.Errorf("%s: the page saw %+v, so this proves nothing", k.name, seen)
+	}
+	if k.name == "drop" && (seen.Over == 0 || seen.Acted > 0) {
+		return fmt.Errorf("%s: a drag over the page let its scripts act as the person %d of %d times", k.name, seen.Acted, seen.Over)
 	}
 	if k.given == 0 {
 		if len(seen.Files) != 0 {

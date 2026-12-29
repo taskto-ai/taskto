@@ -182,12 +182,29 @@ static void page_done(GObject *view, GAsyncResult *result, gpointer data) {
 	give_next();
 }
 
+static void give(Handover *over) {
+	drop.granted = g_steal_pointer(&over->files);
+	run_script(over->pasted ? "paste" : "drop", over->x, over->y, over->tree, page_done, over);
+}
+
+static void page_asked(GObject *view, GAsyncResult *result, gpointer data) {
+	gboolean takes = script_agreed(view, result);
+	if (takes && drop.view) {
+		give(data);
+		return;
+	}
+	if (drop.view) run_script("leave", 0, 0, "", NULL, NULL);
+	forget_handover(data);
+	drop.giving = FALSE;
+	give_next();
+}
+
 static void give_next(void) {
 	Handover *over = drop.giving || !drop.view ? NULL : g_queue_pop_head(&handovers);
 	if (!over) return;
 	drop.giving = TRUE;
-	drop.granted = g_steal_pointer(&over->files);
-	run_script(over->pasted ? "paste" : "drop", over->x, over->y, over->tree, page_done, over);
+	if (over->pasted) give(over);
+	else run_script("over", over->x, over->y, "", page_asked, over);
 }
 
 static gboolean hand_over(gpointer data) {

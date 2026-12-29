@@ -1,7 +1,17 @@
 const key = Symbol.for('taskto.drop')
-document[key] ??= { over: null }
+document[key] ??= { over: null, takes: false }
 const state = document[key]
 const here = document.elementFromPoint(x, y) ?? document.body
+
+const withoutGesture = (work) =>
+  new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      resolve(work())
+    }
+    port2.postMessage(0)
+  })
 
 const transfer = (files, items) => {
   const data = new DataTransfer()
@@ -21,6 +31,7 @@ const send = (type, target, data, relatedTarget = null) => {
 const leave = (to) => {
   if (state.over?.isConnected) send('dragleave', state.over, transfer([], []), to)
   state.over = null
+  state.takes = false
 }
 
 const over = () => {
@@ -31,7 +42,8 @@ const over = () => {
     state.over = here
   }
   const data = transfer([], [])
-  return send('dragover', here, data) && data.dropEffect !== 'none'
+  state.takes = send('dragover', here, data) && data.dropEffect !== 'none'
+  return state.takes
 }
 
 const chosen = (count) =>
@@ -89,15 +101,18 @@ const given = async () => {
 }
 
 const drop = async () => {
-  const data = over() ? await given() : null
-  if (!data) {
-    leave(null)
-    return false
-  }
-  const target = state.over?.isConnected ? state.over : (document.elementFromPoint(x, y) ?? document.body)
-  state.over = null
-  send('drop', target, data)
-  return true
+  const data = state.takes ? await given() : null
+  return withoutGesture(() => {
+    if (!data) {
+      leave(null)
+      return false
+    }
+    const target = state.over?.isConnected ? state.over : (document.elementFromPoint(x, y) ?? document.body)
+    state.over = null
+    state.takes = false
+    send('drop', target, data)
+    return true
+  })
 }
 
 const paste = async () => {
@@ -109,7 +124,7 @@ const paste = async () => {
   return !(target.isConnected ? target : document.body).dispatchEvent(event)
 }
 
-if (step === 'over') return over()
-if (step === 'leave') return leave(null)
+if (step === 'over') return withoutGesture(over)
+if (step === 'leave') return withoutGesture(() => leave(null))
 if (step === 'paste') return paste()
 return drop()

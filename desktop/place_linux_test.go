@@ -98,6 +98,38 @@ func TestAnExtractedAppImageStaysOne(t *testing.T) {
 	}
 }
 
+func TestTheAppStartsAgainAsTheProgramThePersonStarted(t *testing.T) {
+	dir := t.TempDir()
+	said := filepath.Join(dir, "said")
+	program := func(name string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\necho \"$0 $* [$APPIMAGE]\" >\""+said+".new\"\nmv \""+said+".new\" \""+said+"\"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	image, self := program("taskto.AppImage"), program("taskto-desktop")
+	t.Setenv("APPIMAGE", image)
+	for _, tc := range []struct {
+		at   place
+		link string
+		want string
+	}{
+		{place{kind: update.AppImage, target: image}, "taskto://pair", image + " taskto://pair []"},
+		{place{kind: update.AppDeb, target: self}, "", self + "  []"},
+		{place{}, "taskto://pair", self + " -taskto client taskto://pair []"},
+	} {
+		if err := startsAgain(tc.at, self, "client")(tc.link); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "the program to start", func() bool { _, err := os.Stat(said); return err == nil })
+		if got, _ := os.ReadFile(said); strings.TrimSpace(string(got)) != tc.want {
+			t.Errorf("%q, want %q", got, tc.want)
+		}
+		_ = os.Remove(said)
+	}
+}
+
 func TestAnUpdateThatCantBeUndoneStillStartsTheApp(t *testing.T) {
 	data := t.TempDir()
 	folder := updatesIn(data)

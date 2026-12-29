@@ -90,6 +90,7 @@ type desktop struct {
 	stop   *ending
 	trial  *trial
 	signIn browserSignIn
+	late   lateStart
 
 	updating sync.WaitGroup
 }
@@ -145,6 +146,7 @@ func run(program, data string, open bool, args []string) error {
 			stopFollowing()
 			d.shutdown()
 		},
+		PostShutdown: func() { d.late.again(startsAgain(at, self, program)) },
 	})
 	if linkIn(args) == nil && d.installsAtStart() {
 		return nil
@@ -157,7 +159,7 @@ func run(program, data string, open bool, args []string) error {
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) { d.launched([]string{e.Context().URL()}) })
 	d.app.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(e *application.ApplicationEvent) {
 		e.Cancel()
-		go d.showTaskto()
+		go d.launched(nil)
 	})
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		d.begin(first, args)
@@ -240,15 +242,25 @@ func (d *desktop) togglePause() {
 }
 
 func linkIn(args []string) *pairLink {
-	for _, arg := range args {
-		if link, err := parsePairLink(arg); err == nil {
-			return &link
-		}
+	if link, err := parsePairLink(linkArgument(args)); err == nil {
+		return &link
 	}
 	return nil
 }
 
+func linkArgument(args []string) string {
+	for _, arg := range args {
+		if _, err := parsePairLink(arg); err == nil {
+			return arg
+		}
+	}
+	return ""
+}
+
 func (d *desktop) launched(args []string) {
+	if d.late.takes(args) {
+		return
+	}
 	link := linkIn(args)
 	if link == nil {
 		d.showTaskto()

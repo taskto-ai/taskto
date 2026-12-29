@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -178,6 +179,43 @@ func TestQuitInstallsBeforeTheAppEnds(t *testing.T) {
 	})
 	if f.quits != 1 {
 		t.Fatalf("quit %d times", f.quits)
+	}
+}
+
+func TestAStartWhileTheAppQuitsOpensItAgainOnceItHasEnded(t *testing.T) {
+	const link = "taskto://pair?server=https%3A%2F%2Ftaskto.example&code=" + testCode
+	for name, tc := range map[string]struct {
+		starts [][]string
+		want   []string
+	}{
+		"nobody starts it":       {nil, nil},
+		"a start":                {[][]string{{"taskto-desktop"}}, []string{""}},
+		"a start with a link":    {[][]string{{"taskto-desktop", link}}, []string{link}},
+		"a link, then two more":  {[][]string{{"taskto-desktop", link}, {"taskto-desktop"}, nil}, []string{link}},
+		"what no start may pass": {[][]string{{"taskto-desktop", "-taskto", "/tmp/other"}}, []string{""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := readyTest(t)
+			d := &desktop{panel: &Panel{updates: f.updater}}
+			if d.late.takes([]string{"taskto-desktop"}) {
+				t.Fatal("a start was kept while the app runs")
+			}
+			var began []string
+			start := func(link string) error { began = append(began, link); return nil }
+			d.quitsNow(time.Hour, func() {
+				for _, args := range tc.starts {
+					d.launched(args)
+				}
+				if len(began) != 0 {
+					t.Error("it started again before it ended")
+				}
+			})
+			d.late.again(start)
+			d.late.again(start)
+			if !slices.Equal(began, tc.want) {
+				t.Fatalf("it started again with %q, want %q", began, tc.want)
+			}
+		})
 	}
 }
 

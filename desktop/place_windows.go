@@ -179,6 +179,8 @@ func (systemPlatform) launch(j journal, output io.Writer) (launched, error) {
 	}}, nil
 }
 
+func startCommand(_ place, self string) (string, []string) { return self, nil }
+
 func (systemPlatform) settled(journal, updateFolder) { forgetNextSignIn() }
 
 func (systemPlatform) left() { forgetNextSignIn() }

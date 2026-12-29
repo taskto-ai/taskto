@@ -208,6 +208,13 @@ func (systemPlatform) launch(j journal, _ io.Writer) (launched, error) {
 	return begun, err
 }
 
+func startCommand(at place, self string) (string, []string) {
+	if at.kind == "" {
+		return self, nil
+	}
+	return "/usr/bin/open", []string{"-n", "-a", at.target}
+}
+
 func updateLog(journal) []string {
 	config, err := os.UserConfigDir()
 	if err != nil {

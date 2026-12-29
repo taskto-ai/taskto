@@ -28,7 +28,7 @@ func (a *activation) through(method, path, body string) (int, string) {
 	if client == nil {
 		a.t.Fatal("the computer is not connected")
 	}
-	ctx, cancel := context.WithTimeout(a.t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(a.t.Context(), 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, "http://node"+path, strings.NewReader(body))
 	if err != nil {

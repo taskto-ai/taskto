@@ -120,6 +120,7 @@ func (f updateFolder) holds(kind update.AppKind, hash string) error {
 }
 
 func (d *desktop) quitsNow(within time.Duration, quit func()) {
+	d.late.begin()
 	var work sync.WaitGroup
 	work.Go(d.panel.updates.installOnQuit)
 	waitAtMost(&work, within)
