@@ -127,10 +127,12 @@ func (c *openCodeCall) name(up opencodeacp.ToolCall) {
 	switch {
 	case up.Name != "":
 		c.Name, c.named = cut(openCodeToolName(up.Name), 200), true
-	case up.Title != "" && !c.named:
-		c.Name = cut(up.Title, 200)
+	case up.ToolKind != "" && !c.named:
+		c.Name = cut(up.ToolKind, 200)
 	}
 }
+
+func (c *openCodeCall) ended() bool { return c.Status == "completed" || c.Status == "failed" }
 
 func (a *openCodeUpdates) permissionDetails(up opencodeacp.ToolCall) (name, input string) {
 	call := a.calls[up.ID]
@@ -168,8 +170,13 @@ func (a *openCodeUpdates) tool(up opencodeacp.ToolCall, content json.RawMessage)
 	}
 	call.ID = up.ID
 	call.name(up)
+	if up.Status != "" && up.Status != call.Status && call.ended() {
+		call.Output, call.Saved, call.Changed = "", nil, nil
+	}
 	if up.RawInput != nil {
-		call.args = string(up.RawInput)
+		if _, ours := taskTool(call.Name, ""); ours {
+			call.args = string(up.RawInput)
+		}
 		call.Input = cut(describeInput(up.RawInput), maxToolText)
 	}
 	switch up.Status {

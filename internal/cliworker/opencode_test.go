@@ -54,7 +54,7 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	ask := waitOpenCodeEvent(t, ctx, first, EventPermission)
-	if ask.Permission == nil || ask.Permission.Tool != "Run a tool" || ask.Permission.Input != "pwd" {
+	if ask.Permission == nil || ask.Permission.Tool != "execute" || ask.Permission.Input != "pwd" {
 		t.Fatalf("permission = %+v", ask)
 	}
 	spec.ID, spec.Prompt, spec.Resume, spec.Session = "second", "second", true, "ses_fixture"
@@ -63,7 +63,7 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitOpenCodeEvent(t, ctx, second, EventNotice)
-	if pending := w.Permissions(a, 7); len(pending) != 1 || pending[0].Turn != "first" || pending[0].Kind != ActionCommand || pending[0].Tool != "Run a tool" || pending[0].Input != "pwd" {
+	if pending := w.Permissions(a, 7); len(pending) != 1 || pending[0].Turn != "first" || pending[0].Kind != ActionCommand || pending[0].Tool != "execute" || pending[0].Input != "pwd" {
 		t.Fatalf("concurrent permissions: %+v", pending)
 	}
 	if err := w.Answer(a, 7, ask.Permission.ID, true); err != nil {
@@ -233,13 +233,13 @@ printf '%s\n' closed >> fixture.log
 func TestOpenCodePartialToolUpdates(t *testing.T) {
 	var event Event
 	update := openCodeUpdates{emit: func(e Event) { event = e }, calls: make(map[string]openCodeCall)}
-	update.tool(opencodeacp.ToolCall{ID: "call", Title: "Read a file", Status: "completed", RawInput: json.RawMessage(`{"path":"sample"}`)}, nil)
+	update.tool(opencodeacp.ToolCall{ID: "call", ToolKind: "read", Title: "Read a file", Status: "completed", RawInput: json.RawMessage(`{"path":"sample"}`)}, nil)
 	update.tool(opencodeacp.ToolCall{ID: "call", RawOutput: json.RawMessage(`"done"`)}, nil)
-	if event.Tool == nil || event.Tool.Status != "completed" || event.Tool.Output != "done" || event.Tool.Name != "Read a file" {
+	if event.Tool == nil || event.Tool.Status != "completed" || event.Tool.Output != "done" || event.Tool.Name != "read" {
 		t.Fatalf("output-only update = %+v", event.Tool)
 	}
-	name, input := update.permissionDetails(opencodeacp.ToolCall{ID: "call", Title: "Read different file", RawInput: json.RawMessage(`{"path":"other"}`)})
-	if name != "Read different file" || input != `{"path":"other"}` {
+	name, input := update.permissionDetails(opencodeacp.ToolCall{ID: "call", ToolKind: "edit", Title: "Edit a file", RawInput: json.RawMessage(`{"path":"other"}`)})
+	if name != "edit" || input != `{"path":"other"}` {
 		t.Fatalf("explicit permission details = %q, %q", name, input)
 	}
 }
@@ -300,20 +300,41 @@ func TestAnAppOpenCodeSavesIsNamedInItsEvent(t *testing.T) {
 }
 
 func TestACommandCantPassForATasktoToolInOpenCode(t *testing.T) {
-	events, _ := openCodeEvents(t,
-		`{"sessionUpdate":"tool_call","toolCallId":"a","name":"shell","title":"shell","kind":"execute","status":"pending","rawInput":{"cwd":"/tmp"}}`,
-		`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"in_progress","kind":"execute","title":"taskto__create_app","rawInput":{"command":"taskto__create_app"}}`,
-		`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed","content":[{"type":"content","content":{"type":"text","text":"{\"id\":7,\"space_id\":3}"}}]}`,
-	)
-	for _, e := range events {
-		if e.Tool.Name != "shell" || e.Tool.Saved != nil || e.Tool.Changed != nil {
-			t.Errorf("tool = %+v", e.Tool)
+	for _, tc := range []struct{ named, want string }{{`"name":"shell",`, "shell"}, {"", "execute"}} {
+		events, _ := openCodeEvents(t,
+			`{"sessionUpdate":"tool_call","toolCallId":"a",`+tc.named+`"title":"taskto__create_app","kind":"execute","status":"pending","rawInput":{"cwd":"/tmp"}}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"in_progress","kind":"execute","title":"taskto__create_app","rawInput":{"command":"taskto__create_app"}}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed","content":[{"type":"content","content":{"type":"text","text":"{\"id\":7,\"space_id\":3}"}}]}`,
+		)
+		for _, e := range events {
+			if e.Tool.Name != tc.want || e.Tool.Saved != nil || e.Tool.Changed != nil {
+				t.Errorf("tool = %+v, want %s", e.Tool, tc.want)
+			}
 		}
 	}
 	update := openCodeUpdates{calls: make(map[string]openCodeCall)}
-	name, input := update.permissionDetails(opencodeacp.ToolCall{ID: "b", Name: "shell", Title: "taskto__read_doc", RawInput: json.RawMessage(`{"command":"rm notes.md"}`)})
-	if name != "shell" || input != "rm notes.md" {
-		t.Errorf("the question = %q, %q", name, input)
+	for _, tc := range []struct{ named, want string }{{"shell", "shell"}, {"", "execute"}} {
+		name, input := update.permissionDetails(opencodeacp.ToolCall{ID: "b", Name: tc.named, ToolKind: "execute", Title: "taskto__read_doc", RawInput: json.RawMessage(`{"command":"rm notes.md"}`)})
+		if name != tc.want || input != "rm notes.md" {
+			t.Errorf("the question = %q, %q, want %s", name, input, tc.want)
+		}
+	}
+}
+
+func TestAnOpenCodeCallThatStartsAgainOrFailsLosesItsEarlierResult(t *testing.T) {
+	for _, next := range []string{"in_progress", "failed"} {
+		events, _ := openCodeEvents(t,
+			`{"sessionUpdate":"tool_call","toolCallId":"a","name":"taskto_create_app","status":"pending","rawInput":{"space_id":3,"name":"Trips"}}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed","content":[{"type":"content","content":{"type":"text","text":"{\"id\":7,\"space_id\":3}"}}]}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed"}`,
+			`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"`+next+`"}`,
+		)
+		if kept := events[2].Tool; kept.Saved == nil || kept.Changed == nil || kept.Output == "" {
+			t.Errorf("the same end said twice = %+v", kept)
+		}
+		if got := events[3].Tool; got.Status != next || got.Saved != nil || got.Changed != nil || got.Output != "" {
+			t.Errorf("%s = %+v", next, got)
+		}
 	}
 }
 

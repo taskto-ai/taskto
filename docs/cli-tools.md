@@ -175,8 +175,8 @@ cover taskto's tools, with no setting of their own:
   `search_tool`, which only lists the tools, is read-only too. Anything else asks.
 - **OpenCode** has no hook: it asks for each call itself, so its turns ask for every one of taskto's tools,
   the read-only ones and `browser_help` too. It names them `taskto_<tool>`, in the `name` of the call, which is the
-  tool's own and never the model's text (the `title` can be, such as a command). The worker gives them on as
-  `taskto__<tool>`, so the parts below know them.
+  tool's own and never the model's text (the `title` can be, such as a command, so the worker doesn't use it; a call
+  with no `name` is shown by its kind). The worker gives them on as `taskto__<tool>`, so the parts below know them.
 - This holds for both hook events: Claude Code asks about every MCP tool, read-only or not
   (checked), so its `PermissionRequest` for a read-only taskto tool is answered at once.
 
@@ -212,7 +212,8 @@ app adds those to the turn's change list.
 The CLI is told, by the tool's result and the endpoint's instructions, to end its turn after
 `browser_help`. It doesn't ask the owner's permission first, unlike the other browser tools
 that aren't read-only: it changes nothing but which tab is in front, and asks the user to act,
-so a prompt before it would ask them twice.
+so a prompt before it would ask them twice. OpenCode is the exception: it asks for every one of
+taskto's tools, this one too.
 
 ## Skills
 

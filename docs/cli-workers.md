@@ -296,9 +296,10 @@ arrives and that the action happens only when the owner approves. It passed with
 pin) and 2.4.3. `TestRealOpenCodeThatRunsAToolWithoutAskingIsStoppedByTheWatch` runs it
 with allow rules of its own and without the worker's environment, so it runs the shell with no
 question, and checks that the watch ends that turn (and that without the watch it completes),
-with 2.4.3. `TestRealOpenCodeRefusesExecuteAndAsksAgainAfterASavedApproval` (same variable)
-runs the real binary with the worker's settings: code in `execute` is refused on a turn that
-asks and on an `allow_all` turn, and a saved "allow always" row is deleted before the
+with 2.4.3. `TestRealOpenCodeRefusesExecuteOnEveryTurn` and
+`TestRealOpenCodeAsksAgainAfterASavedApproval` (same variable) run the real binary with the
+worker's settings: code in `execute` is refused on a turn that asks and on an `allow_all`
+turn, and a saved "allow always" row is deleted before the
 next turn, which then asks again, in a new session and in a resumed one.
 
 See [OpenCode's ACP reference](https://opencode.ai/docs/cli/acp/) for the wire

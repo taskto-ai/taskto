@@ -252,8 +252,11 @@ func TestRealOpenCodeRefusesExecuteOnEveryTurn(t *testing.T) {
 			if len(r.Asked) != 0 {
 				t.Fatalf("a refused execute still asked: %+v", r.Asked)
 			}
-			if errors.Is(r.Err, opencodeacp.ErrApprovalBypass) {
-				t.Fatal("approval bypass reported")
+			if r.Err != nil {
+				t.Fatalf("the turn ended with %v", r.Err)
+			}
+			if !strings.Contains(r.Stream, `"status":"failed"`) {
+				t.Fatal("OpenCode never said that execute failed")
 			}
 		})
 	}
