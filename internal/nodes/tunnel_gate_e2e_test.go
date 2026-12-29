@@ -55,7 +55,7 @@ func TestAComputerWithNoWorkspaceKeepsDialingUntilAGrantAndThenConnectsOnTheSame
 	g := startGate(t, always(e.gateRecord()), tunnelIdleLimit, productionTunnelEndpoint())
 	g.serveNode()
 	g.start()
-	awaitGate(t, "the gate to be told", func() bool { return len(g.report.all()) == 1 && len(g.sleeps.durations()) >= 3 })
+	g.awaitTold(t, func() bool { return len(g.report.all()) == 1 && len(g.sleeps.durations()) >= 3 })
 	if e.s.Client(1, id) != nil || !strings.Contains(g.report.all()[0], "no workspace") {
 		t.Fatalf("reports %q", g.report.all())
 	}
@@ -73,7 +73,7 @@ func TestADisabledAccountIsToldAndTheSameGateConnectsWhenItIsEnabledAgain(t *tes
 	g := startGate(t, always(e.gateRecord()), tunnelIdleLimit, productionTunnelEndpoint())
 	g.serveNode()
 	g.start()
-	awaitGate(t, "the gate to be told", func() bool { return len(g.report.all()) == 1 && len(g.sleeps.durations()) >= 3 })
+	g.awaitTold(t, func() bool { return len(g.report.all()) == 1 && len(g.sleeps.durations()) >= 3 })
 	if !strings.Contains(g.report.all()[0], "disabled") {
 		t.Fatalf("reports %q", g.report.all())
 	}
@@ -91,7 +91,7 @@ func TestARemovedComputerEndsItsTunnelAndTheRealGateStopsAtTheServersAnswer(t *t
 	if err := e.s.Revoke(t.Context(), 1, id); err != nil {
 		t.Fatal(err)
 	}
-	awaitGate(t, "the gate to be told", func() bool { return len(g.report.all()) == 1 })
+	g.awaitTold(t, func() bool { return len(g.report.all()) == 1 })
 	waits := len(g.sleeps.durations())
 	time.Sleep(300 * time.Millisecond)
 	if len(g.report.all()) != 1 || len(g.sleeps.durations()) != waits || !strings.Contains(g.report.all()[0], "removed") || e.s.Client(1, id) != nil {

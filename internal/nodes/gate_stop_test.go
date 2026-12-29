@@ -3,8 +3,10 @@ package nodes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +35,29 @@ func awaitGate(t *testing.T, what string, ok func() bool) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+func (g *gateRun) awaitTold(t *testing.T, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for the gate to be told: %s", g.describe())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func (g *gateRun) describe() string {
+	state := "still running"
+	select {
+	case err := <-g.ended:
+		state = fmt.Sprintf("ended with %v", err)
+	default:
+	}
+	stacks := make([]byte, 1<<20)
+	stacks = stacks[:runtime.Stack(stacks, true)]
+	return fmt.Sprintf("reports %q, %d waits, %s\n%s", g.report.all(), len(g.sleeps.durations()), state, stacks)
 }
 
 func (g *gateRun) settled(t *testing.T) {
