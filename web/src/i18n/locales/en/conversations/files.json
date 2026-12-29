@@ -32,6 +32,7 @@
         "kept": "Not deleted: it changed while the agent worked.",
         "restored": "It was deleted while the agent worked, so the agent’s version was saved again.",
         "keptAs": "This file was kept as {path}, because another change of this message could not be saved.",
+        "keptBeside": "{path} was kept, because another change of this message could not be saved. The agent’s version was saved beside it.",
         "renamed": "{path} was taken while the agent worked, so it was saved under another name."
       },
       "unavailable": {

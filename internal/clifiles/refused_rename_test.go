@@ -2,8 +2,10 @@ package clifiles_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -261,23 +263,62 @@ func TestARefusedRenameNeverCostsAFile(t *testing.T) {
 			},
 		},
 		{
-			name:  "a chain whose last name is refused",
+			name:  "a chain that a full quota refuses, saved once there is room",
 			start: files{"a.zip": "a", "b.zip": bigB},
 			agent: func(r *renames) {
-				r.room = 1000
+				r.room = small
 				r.rename("Team/b.zip", "Team/c.zip")
 				r.rename("Team/a.zip", "Team/b.zip")
 			},
 			first: seen{
-				told:   []string{"a.zip refused doc_kept", "b.zip refused doc_kept", "c.zip refused quota_workspace"},
+				told:   []string{"a.zip refused doc_kept", "b.zip refused quota_workspace", "c.zip refused quota_workspace"},
 				space:  files{"a.zip": "a", "b.zip": bigB},
 				folder: files{"b.zip": "a", "c.zip": bigB},
 			},
 			between: func(r *renames) { r.room = 1 << 40 },
 			second: seen{
 				told:   []string{},
-				space:  files{"a.zip": "a", "b.zip": bigB, "c.zip": bigB},
+				space:  files{"a.zip": "a", "b.zip": "a", "c.zip": bigB},
 				folder: files{"a.zip": "a", "b.zip": "a", "c.zip": bigB},
+			},
+		},
+		{
+			name:  "a swap that a full quota refuses, saved once there is room",
+			start: files{"a.zip": bigA, "b.zip": bigB},
+			agent: func(r *renames) {
+				r.room = small
+				r.fw.edit(r.conv, "Team/a.zip", bigB)
+				r.fw.edit(r.conv, "Team/b.zip", bigA)
+			},
+			first: seen{
+				told:   []string{"a.zip refused quota_workspace", "b.zip refused quota_workspace"},
+				space:  files{"a.zip": bigA, "b.zip": bigB},
+				folder: files{"a.zip": bigB, "b.zip": bigA},
+			},
+			between: func(r *renames) { r.room = 1 << 40 },
+			second: seen{
+				told:   []string{},
+				space:  files{"a.zip": bigB, "b.zip": bigA},
+				folder: files{"a.zip": bigB, "b.zip": bigA},
+			},
+		},
+		{
+			name:  "a chain whose last name is refused",
+			start: files{"a.zip": "a", "b.zip": secret},
+			agent: func(r *renames) {
+				r.scan(secretscan.Block)
+				r.rename("Team/b.zip", "Team/c.py")
+				r.rename("Team/a.zip", "Team/b.zip")
+			},
+			first: seen{
+				told:   []string{"a.zip refused doc_kept", "b.zip copied b (2).zip doc_kept", "c.py refused upload_secret_found"},
+				space:  files{"a.zip": "a", "b.zip": secret, "b (2).zip": "a"},
+				folder: files{"b.zip": "a", "c.py": secret},
+			},
+			second: seen{
+				told:   []string{"c.py refused upload_secret_found"},
+				space:  files{"a.zip": "a", "b.zip": secret, "b (2).zip": "a"},
+				folder: files{"a.zip": "a", "b.zip": secret, "b (2).zip": "a", "c.py": secret},
 			},
 		},
 		{
@@ -290,14 +331,34 @@ func TestARefusedRenameNeverCostsAFile(t *testing.T) {
 				r.rename("Team/z.zip", "Team/a.zip")
 			},
 			first: seen{
-				told:   []string{"a.zip refused doc_kept", "b.zip refused doc_kept", "c.py refused upload_secret_found", "z.zip refused doc_kept"},
-				space:  files{"z.zip": "z", "a.zip": "a", "b.zip": secret},
+				told:   []string{"a.zip saved", "b.zip copied b (2).zip doc_kept", "c.py refused upload_secret_found", "z.zip refused doc_kept"},
+				space:  files{"z.zip": "z", "a.zip": "z", "b.zip": secret, "b (2).zip": "a"},
 				folder: files{"a.zip": "z", "b.zip": "a", "c.py": secret},
 			},
 			second: seen{
 				told:   []string{"c.py refused upload_secret_found"},
-				space:  files{"z.zip": "z", "a.zip": "a", "b.zip": secret},
-				folder: files{"z.zip": "z", "a.zip": "z", "b.zip": "a", "c.py": secret},
+				space:  files{"z.zip": "z", "a.zip": "z", "b.zip": secret, "b (2).zip": "a"},
+				folder: files{"z.zip": "z", "a.zip": "z", "b.zip": secret, "b (2).zip": "a", "c.py": secret},
+			},
+		},
+		{
+			name:  "new work over a refused rename, and someone changes the file",
+			start: files{"b.zip": secret},
+			agent: func(r *renames) {
+				r.scan(secretscan.Block)
+				r.rename("Team/b.zip", "Team/c.py")
+				r.fw.edit(r.conv, "Team/b.zip", "new work")
+			},
+			first: seen{
+				told:   []string{"b.zip copied b (2).zip doc_kept", "c.py refused upload_secret_found"},
+				space:  files{"b.zip": secret, "b (2).zip": "new work"},
+				folder: files{"b.zip": "new work", "c.py": secret},
+			},
+			between: func(r *renames) { r.upload(r.team, "b.zip", "theirs") },
+			second: seen{
+				told:   []string{"c.py refused upload_secret_found"},
+				space:  files{"b.zip": "theirs", "b (2).zip": "new work"},
+				folder: files{"b.zip": "theirs", "b (2).zip": "new work", "c.py": secret},
 			},
 		},
 		{
@@ -503,11 +564,16 @@ func TestAFileMovedToAnotherSpaceThatDoesNotTakeItStaysInItsOwn(t *testing.T) {
 		toTeam  bool
 		refusal error
 		code    string
+		also    int
 	}{
-		{"a full team space", true, full, "quota_workspace"},
-		{"a full personal space", false, full, "quota_workspace"},
-		{"a team space that can't be measured", true, quota.ErrUnavailable, "save_failed"},
-		{"a personal space that can't be measured", false, quota.ErrUnavailable, "save_failed"},
+		{"a full team space", true, full, "quota_workspace", 0},
+		{"a full personal space", false, full, "quota_workspace", 0},
+		{"a team space that can't be measured", true, quota.ErrUnavailable, "save_failed", 0},
+		{"a personal space that can't be measured", false, quota.ErrUnavailable, "save_failed", 0},
+		{"a full team space that also loses a file", true, full, "quota_workspace", 1},
+		{"a full personal space that also loses a file", false, full, "quota_workspace", 1},
+		{"a full team space that also loses three files", true, full, "quota_workspace", 3},
+		{"a full personal space that also loses three files", false, full, "quota_workspace", 3},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -518,6 +584,9 @@ func TestAFileMovedToAnotherSpaceThatDoesNotTakeItStaysInItsOwn(t *testing.T) {
 			}
 			r.upload(from, "a.zip", "a")
 			r.upload(to, "m.md", "m")
+			for i := range c.also {
+				r.upload(to, fmt.Sprintf("old%d.md", i), "old")
+			}
 			r.prepare()
 			r.kb.SetQuota(func(sp access.Space, _ int64) (func(), error) {
 				if sp.ID == to {
@@ -526,8 +595,13 @@ func TestAFileMovedToAnotherSpaceThatDoesNotTakeItStaysInItsOwn(t *testing.T) {
 				return nil, nil
 			})
 			r.rename(move[0], move[1])
+			want := []string{"a.zip refused doc_kept", "a.zip refused " + c.code}
+			for i := range c.also {
+				r.fw.drop(r.conv, path.Join(path.Dir(move[1]), fmt.Sprintf("old%d.md", i)))
+				want = append(want, fmt.Sprintf("old%d.md deleted", i))
+			}
 
-			if told, want := r.finish(), []string{"a.zip refused doc_kept", "a.zip refused " + c.code}; !slices.Equal(told, want) {
+			if told := r.finish(); !slices.Equal(told, want) {
 				t.Fatalf("told %q, want %q", told, want)
 			}
 			if got := r.files(from); !maps.Equal(got, map[string]string{"a.zip": "a"}) {
@@ -568,26 +642,72 @@ func TestARefusedFileThatStaysHoldsBackOnlyDeletesOfFilesOutsideGit(t *testing.T
 	}
 }
 
-func TestAFileKeptBackByAChainIsSavedOnceTheAgentEditsItAgain(t *testing.T) {
+func TestAWriteNeverErasesAFileWhoseNewPlaceDidNotTakeIt(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, to string
+		before   func(r *renames)
+		after    func(r *renames)
+	}{
+		{name: "a private folder", to: "Team/hr/c.zip", before: func(r *renames) { r.markFolder("hr") }},
+		{name: "outside every space", to: "c.zip"},
+		{name: "a space that is only read", to: "Reports/c.zip"},
+		{name: "a space with no room", to: "My files/c.zip", before: func(r *renames) { r.fullIn(r.private(r.alice)) }},
+		{name: "a space left while the agent worked", to: "Reports/c.zip", after: func(r *renames) {
+			r.exec(`DELETE FROM space_members WHERE space_id = ?`, r.reports)
+		}},
+		{name: "a space denied while the agent worked", to: "Reports/c.zip", after: func(r *renames) { r.deny(r.reports) }},
+	} {
+		for _, over := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, written over %v", c.name, over), func(t *testing.T) {
+				t.Parallel()
+				r := newRenames(t)
+				r.upload(r.team, "b.zip", "B")
+				r.put(r.alice, r.team, "hr/x.md", "x")
+				r.put(r.bob, r.reports, "r.md", "r")
+				r.put(r.alice, r.private(r.alice), "m.md", "m")
+				if c.before != nil {
+					c.before(r)
+				}
+				r.prepare()
+				r.rename("Team/b.zip", c.to)
+				want := map[string]string{"b.zip": "B", "hr/x.md": "x"}
+				if over {
+					r.fw.edit(r.conv, "Team/b.zip", "new work")
+					want["b (2).zip"] = "new work"
+				}
+				if c.after != nil {
+					c.after(r)
+				}
+				r.finish()
+				if got := r.files(r.team); !maps.Equal(got, want) {
+					t.Fatalf("the space has %q, want %q", got, want)
+				}
+			})
+		}
+	}
+}
+
+func (r *renames) fullIn(space int64) {
+	r.kb.SetQuota(func(sp access.Space, _ int64) (func(), error) {
+		if sp.ID == space {
+			return nil, &quota.Error{Scope: quota.ScopeWorkspace, Limit: 1, Used: 1}
+		}
+		return nil, nil
+	})
+}
+
+func TestTheFilesOfASpaceTheTurnNoLongerSavesHoldNothingBackUnlessTheyAreNew(t *testing.T) {
 	t.Parallel()
 	r := newRenames(t)
 	r.upload(r.team, "a.zip", "a")
-	r.upload(r.team, "b.zip", strings.Repeat("B", 9000))
+	r.put(r.bob, r.reports, "r.md", "r")
 	r.prepare()
-	r.room = 1000
-	r.rename("Team/b.zip", "Team/c.zip")
-	r.rename("Team/a.zip", "Team/b.zip")
-	r.finish()
-	r.room = 1 << 40
-	r.prepare()
-	r.fw.edit(r.conv, "Team/b.zip", "again")
+	r.deny(r.reports)
+	r.fw.drop(r.conv, "Team/a.zip")
 
-	if told := r.finish(); !slices.Equal(told, []string{"b.zip saved"}) {
+	if told := r.finish(); !slices.Equal(told, []string{"a.zip deleted"}) {
 		t.Fatalf("told %q", told)
-	}
-	want := map[string]string{"a.zip": "a", "b.zip": "again", "c.zip": strings.Repeat("B", 9000)}
-	if got := r.files(r.team); !maps.Equal(got, want) {
-		t.Fatalf("the space has %q", got)
 	}
 }
 
@@ -609,5 +729,91 @@ func TestOnlyWhatTheWorkerCouldNotTakeHoldsBackADelete(t *testing.T) {
 				t.Fatalf("told %q, want %q", told, want)
 			}
 		})
+	}
+}
+
+func TestAFileMovedToASpaceThatClosesWhileTheAgentWorksStaysInItsOwn(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ change, told string }{
+		"the person leaves it":        {`DELETE FROM space_members WHERE space_id = ?`, ""},
+		"the person may only read it": {`UPDATE space_members SET role = 'viewer' WHERE space_id = ?`, "a.zip refused space_read_only"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newRenames(t)
+			mine := r.private(r.alice)
+			r.upload(mine, "a.zip", "a")
+			r.put(r.alice, r.team, "n.md", "n")
+			r.prepare()
+			r.rename("My files/a.zip", "Team/a.zip")
+			r.fw.onCollect = func() { r.exec(c.change, r.team) }
+			want := []string{"a.zip refused doc_kept"}
+			if c.told != "" {
+				want = append(want, c.told)
+			}
+
+			if told := r.finish(); !slices.Equal(told, want) {
+				t.Fatalf("told %q, want %q", told, want)
+			}
+			if got := r.files(mine); !maps.Equal(got, map[string]string{"a.zip": "a"}) {
+				t.Fatalf("its space has %q", got)
+			}
+		})
+	}
+}
+
+func TestAFileSwappedWithOneOfASpaceThatIsOnlyReadStaysInItsOwn(t *testing.T) {
+	t.Parallel()
+	r := newRenames(t)
+	r.upload(r.team, "a.zip", "a")
+	for _, name := range []string{"b.md", "c.md"} {
+		r.put(r.bob, r.reports, name, name)
+	}
+	r.prepare()
+	r.rename("Team/a.zip", "Reports/a.zip")
+	r.rename("Reports/b.md", "Team/b.md")
+	r.fw.drop(r.conv, "Reports/c.md")
+
+	r.finish()
+
+	if got, want := r.files(r.team), (map[string]string{"a.zip": "a", "b.md": "b.md"}); !maps.Equal(got, want) {
+		t.Fatalf("the space has %q, want %q", got, want)
+	}
+}
+
+func TestAFullSpaceIsAskedBeforeTheOneThatLosesTheFile(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, moved, over string
+		want              map[string]string
+	}{
+		{name: "edited on the way", moved: "edited", want: map[string]string{"a.zip": "a"}},
+		{name: "another file in its old place", moved: "a", over: "new", want: map[string]string{"a.zip": "a", "a (2).zip": "new"}},
+	} {
+		for _, toTeam := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, to the team space %v", c.name, toTeam), func(t *testing.T) {
+				t.Parallel()
+				r := newRenames(t)
+				from, to, folder, other := r.team, r.private(r.alice), "Team", "My files"
+				if toTeam {
+					from, to, folder, other = to, from, other, folder
+				}
+				r.upload(from, "a.zip", "a")
+				r.put(r.alice, to, "n.md", "n")
+				r.prepare()
+				r.fullIn(to)
+				r.fw.drop(r.conv, folder+"/a.zip")
+				r.fw.edit(r.conv, other+"/a.zip", c.moved)
+				if c.over != "" {
+					r.fw.edit(r.conv, folder+"/a.zip", c.over)
+				}
+
+				r.finish()
+
+				if got := r.files(from); !maps.Equal(got, c.want) {
+					t.Fatalf("its space has %q, want %q", got, c.want)
+				}
+			})
+		}
 	}
 }

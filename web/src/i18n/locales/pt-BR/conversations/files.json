@@ -37,6 +37,7 @@
         "kept": "Não excluído: ele mudou enquanto o agente trabalhava.",
         "restored": "Ele foi excluído enquanto o agente trabalhava, então a versão do agente foi salva de novo.",
         "keptAs": "Este arquivo foi mantido como {path}, porque outra alteração desta mensagem não pôde ser salva.",
+        "keptBeside": "{path} foi mantido, porque outra alteração desta mensagem não pôde ser salva. A versão do agente foi salva ao lado dele.",
         "renamed": "{path} foi ocupado enquanto o agente trabalhava, então foi salvo com outro nome."
       },
       "unavailable": {

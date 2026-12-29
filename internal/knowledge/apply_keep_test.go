@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/secretscan"
 )
 
@@ -84,55 +85,92 @@ func TestApplyKeepsAFileOutsideGitWhenTheCallerSaysSomethingWasNotSaved(t *testi
 	s, _ := newStore(t, Options{})
 	sp := writable(1)
 	apply(t, s, sp, putOp("a.zip", "", "zip"), putOp("a.md", "", "text"))
-	zip, text := delOp("a.zip", versionIn(t, s, sp, "a.zip")), delOp("a.md", versionIn(t, s, sp, "a.md"))
-	zip.Careful, text.Careful = true, true
+	ops := []Op{delOp("a.zip", versionIn(t, s, sp, "a.zip")), delOp("a.md", versionIn(t, s, sp, "a.md"))}
 
-	res := apply(t, s, sp, zip, text)
+	res := must[ApplyResult](t)(s.ApplyKeeping(ctx, sp, ops, Unsaved{Any: true}, cli, ""))
 
 	wantRefused(t, res, "a.zip", apierr.CodeDocKept)
 	wantOutcome(t, res, "a.md", OutcomeDeleted)
 	wantBytes(t, s, sp, "a.zip", "zip")
 }
 
-func TestApplyKeepsEveryFileOfAChainWhoseLastNameIsRefused(t *testing.T) {
+func TestApplySavesAWriteBesideTheFileWhoseBytesWereNotSavedElsewhere(t *testing.T) {
 	s, dataDir := newStore(t, Options{})
 	sp := writable(1)
-	last := longText()
-	names := []string{"e.zip", "d.zip", "c.zip", "b.zip", "a.zip"}
-	content := map[string]string{"e.zip": "e", "d.zip": "d", "c.zip": "c", "b.zip": "b", "a.zip": last}
-	for _, name := range names {
-		apply(t, s, sp, putOp(name, "", content[name]))
-	}
-	apply(t, s, sp, putOp("own.zip", "", "own"))
-	head := headOf(t, s, sp)
+	apply(t, s, sp, putOp("a.zip", "", "a"), putOp("b.zip", "", "b"), putOp("own.zip", "", "own"))
 	logged := loggingRemovals(s)
-	ops := []Op{delOp("e.zip", versionIn(t, s, sp, "e.zip")), putOp("own.zip", versionIn(t, s, sp, "own.zip"), "rebuilt")}
-	for i, name := range names[1:] {
-		ops = append(ops, putOp(name, versionIn(t, s, sp, name), content[names[i]]))
-	}
-	blocking(s)
+	ops := []Op{putOp("b.zip", versionIn(t, s, sp, "b.zip"), "new"), putOp("own.zip", versionIn(t, s, sp, "own.zip"), "rebuilt"), putOp("b (2).zip", "", "taken")}
 
-	res := apply(t, s, sp, append(ops, putOp("z.py", "", last))...)
+	res := must[ApplyResult](t)(s.ApplyKeeping(ctx, sp, ops, Unsaved{Any: true, Sums: []string{oidOf([]byte("b"))}}, cli, ""))
 
-	wantRefused(t, res, "z.py", apierr.CodeUploadSecretFound)
-	for _, name := range names {
-		wantRefused(t, res, name, apierr.CodeDocKept)
-		if f := resultFor(t, res, name); f.Version != "" || f.Params["path"] != name {
-			t.Fatalf("%s = %+v", name, f)
-		}
-		wantBytes(t, s, sp, name, content[name])
-	}
 	wantOutcome(t, res, "own.zip", OutcomeSaved)
-	if headOf(t, s, sp) == head || len(*logged) != 0 {
+	beside := wantOutcome(t, res, "b.zip", OutcomeCopied)
+	if beside.To != "b (3).zip" || beside.Code != apierr.CodeDocKept || beside.Version != versionIn(t, s, sp, "b (3).zip") {
+		t.Fatalf("b.zip = %+v", beside)
+	}
+	for name, want := range map[string]string{"a.zip": "a", "b.zip": "b", "b (2).zip": "taken", "b (3).zip": "new", "own.zip": "rebuilt"} {
+		wantBytes(t, s, sp, name, want)
+	}
+	if len(*logged) != 0 {
 		t.Fatalf("removal log = %v", *logged)
 	}
-	kept := [][]byte{[]byte("rebuilt")}
-	for _, body := range content {
-		kept = append(kept, []byte(body))
+	if got, want := objectsOnDisk(t, dataDir, sp), sortedOIDs([]byte("a"), []byte("b"), []byte("new"), []byte("taken"), []byte("rebuilt")); !slices.Equal(got, want) {
+		t.Fatalf("objects = %v, want %v", got, want)
 	}
-	if got := objectsOnDisk(t, dataDir, sp); !slices.Equal(got, sortedOIDs(kept...)) {
-		t.Fatalf("objects = %v, want %v", got, sortedOIDs(kept...))
+}
+
+func TestApplyKeepsEveryFileOfAChainThatCannotBeSavedBeside(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	deep := strings.Repeat(strings.Repeat("d", 200)+"/", 5)
+	long := func(letter string) string { return deep + strings.Repeat(letter, 1024-len(deep)-4) + ".zip" }
+	a, b, c := long("a"), long("b"), long("c")
+	apply(t, s, sp, putOp(a, "", "a"), putOp(b, "", "b"), putOp(c, "", "c"))
+	head := headOf(t, s, sp)
+	ops := []Op{putOp(b, versionIn(t, s, sp, b), "a"), putOp(c, versionIn(t, s, sp, c), "b"), delOp(a, versionIn(t, s, sp, a))}
+
+	res := must[ApplyResult](t)(s.ApplyKeeping(ctx, sp, ops, Unsaved{Any: true, Sums: []string{oidOf([]byte("c"))}}, cli, ""))
+
+	for name, want := range map[string]string{a: "a", b: "b", c: "c"} {
+		wantRefused(t, res, name, apierr.CodeDocKept)
+		if f := resultFor(t, res, name); f.Version != "" || f.To != "" {
+			t.Fatalf("%+v", f)
+		}
+		wantBytes(t, s, sp, name, want)
 	}
+	if headOf(t, s, sp) != head {
+		t.Fatal("a save that kept everything made a commit")
+	}
+}
+
+func TestApplyKeepsAFileInAFolderAboveWhenItsNumberedNameIsTooLong(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	deep := strings.Repeat(strings.Repeat("d", 200)+"/", 4)
+	old := "Docs/" + deep
+	old += strings.Repeat("f", 1024-len(old)-4) + ".zip"
+	apply(t, s, sp, putOp(old, "", "zip"))
+	blocking(s)
+
+	res := apply(t, s, sp, delOp(old, versionIn(t, s, sp, old)), putOp("docs/"+deep+"n.md", "", "clean"), putOp("k.py", "", longText()))
+
+	wantRefused(t, res, old, apierr.CodeDocKept)
+	wantBytes(t, s, sp, resultFor(t, res, old).To, "zip")
+}
+
+func TestApplyLeavesTheReasonOfAWriteThatWasRefusedByItself(t *testing.T) {
+	s, _ := newStore(t, Options{})
+	sp := writable(1)
+	apply(t, s, sp, putOp("a.zip", "", "a"), putOp("b.zip", "", "b"))
+	ops := []Op{putOp("a.zip", versionIn(t, s, sp, "a.zip"), "b"), putOp("b.zip", versionIn(t, s, sp, "b.zip"), "a")}
+	s.SetQuota(func(access.Space, int64) (func(), error) {
+		return nil, &quota.Error{Scope: quota.ScopeWorkspace, Limit: 1, Used: 1}
+	})
+
+	res := apply(t, s, sp, ops...)
+
+	wantRefused(t, res, "a.zip", apierr.CodeQuotaWorkspace)
+	wantRefused(t, res, "b.zip", apierr.CodeQuotaWorkspace)
 }
 
 func TestApplyKeepsTheOldVersionsThatOnlyARefusedFileHolds(t *testing.T) {
@@ -164,7 +202,9 @@ func TestApplyKeepsTheOldVersionsThatOnlyARefusedFileHolds(t *testing.T) {
 				wantOutcome(t, res, "x.bin", OutcomeSaved)
 				return
 			}
-			wantRefused(t, res, "x.bin", apierr.CodeDocKept)
+			if f := wantOutcome(t, res, "x.bin", OutcomeCopied); f.Code != apierr.CodeDocKept || f.To != "x (2).bin" {
+				t.Fatalf("x.bin = %+v", f)
+			}
 			if versionIn(t, s, sp, "x.bin") != version {
 				t.Fatal("the file was replaced")
 			}

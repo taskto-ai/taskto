@@ -42,7 +42,11 @@ type Op struct {
 	Base    string
 	Content io.Reader
 	SHA256  string
-	Careful bool
+}
+
+type Unsaved struct {
+	Any  bool
+	Sums []string
 }
 
 type Outcome string
@@ -77,6 +81,10 @@ type ApplyResult struct {
 const maxNumberedTries = 100
 
 func (s *Store) Apply(ctx context.Context, sp access.Space, ops []Op, by Author, message string) (ApplyResult, error) {
+	return s.ApplyKeeping(ctx, sp, ops, Unsaved{}, by, message)
+}
+
+func (s *Store) ApplyKeeping(ctx context.Context, sp access.Space, ops []Op, unsaved Unsaved, by Author, message string) (ApplyResult, error) {
 	if err := checkAccess(sp); err != nil {
 		return ApplyResult{}, err
 	}
@@ -84,7 +92,7 @@ func (s *Store) Apply(ctx context.Context, sp access.Space, ops []Op, by Author,
 		return ApplyResult{}, err
 	}
 	b := &batch{
-		ctx: ctx, s: s, sp: sp, by: by, message: message, ops: slices.Clone(ops),
+		ctx: ctx, s: s, sp: sp, by: by, message: message, ops: slices.Clone(ops), unsaved: unsaved,
 		results: make([]FileResult, len(ops)),
 		staged:  make([]*staged, len(ops)),
 		lfs:     make([]bool, len(ops)),
@@ -120,6 +128,7 @@ type batch struct {
 	by      Author
 	message string
 	ops     []Op
+	unsaved Unsaved
 	results []FileResult
 	root    *os.Root
 	staged  []*staged

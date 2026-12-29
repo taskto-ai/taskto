@@ -108,7 +108,9 @@ function changeRow(
       row.note = t('conversations.files.note.moved', { path: c.path })
       break
     case 'copied':
-      row.note = t('conversations.files.note.copied', { path: c.path })
+      row.note = t(c.code === 'doc_kept' ? 'conversations.files.note.keptBeside' : 'conversations.files.note.copied', {
+        path: c.path,
+      })
       break
     case 'kept':
       row.note = t('conversations.files.note.kept')
