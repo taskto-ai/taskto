@@ -123,6 +123,7 @@ export type Contract = [
     >
   >,
   Is<Check<Gen.UploadScanSetting, Api.UploadScanSetting, 'mode'>>,
+  Is<Check<Gen.LinkPreview, Api.LinkPreview>>,
   Is<Check<Gen.StarterPackList, Api.StarterPackList>>,
   Is<Check<Gen.StarterPackPlan, Api.StarterPackPlan>>,
   Is<Check<Gen.StarterPackResult, Api.StarterPackResult>>,

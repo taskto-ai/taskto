@@ -7935,6 +7935,60 @@ test per person every 30 seconds, whichever workspace it is in (a failed one cou
 three at once on the whole server. Past it, `429 mail_test_rate_limited` with a `Retry-After`
 header in seconds, and nothing is sent.
 
+## Link previews
+
+What the chat shows for a web link or a picture that the agent (or a person) put in a message, without
+the browser ever contacting that site: the server fetches it, and the page gets it from its own origin.
+Both routes are `GET /api/workspaces/{workspace}/link-preview…`, behind `RequireMember`, take the
+address in `?url=` and are limited to 120 a minute per person (`429` `link_preview_rate_limited` with a
+`Retry-After`). They change nothing and store nothing on disk: the answers, and a short note of a
+failure, are kept in the server's memory for a while (15 minutes for a picture, an hour for a card,
+two minutes for a failure; 48 MiB in all) and shared by everyone, since the request carries no
+cookie, header or credential of the person's.
+
+The address must be `http` or `https`, at most 2048 characters, with no user name or password, no
+whitespace or control character, and port 80 or 443 only (`400` `link_preview_url`). The server's
+fetch goes through the egress policy for **public addresses** (`internal/egress`): the address is
+checked on every connection, so a name that resolves to a loopback, private or link-local address
+(the host's own services, a cloud's metadata address) is refused, whatever the name is, and so is
+every redirect's target (at most 3 are followed, each checked as a new address): `422` `link_preview_refused`. It sends no cookie, referrer or `Authorization`, only a fixed
+`User-Agent`, waits 10 seconds, and reads at most 10 MiB of a picture and 512 KiB of a page; more
+is `413` `link_preview_too_large`. At most 8 fetches run at once on the whole server (`503` `link_preview_busy` with `Retry-After`); a page or picture that can't be read, answers with an error
+or is not what it said is `502` `link_preview_unavailable`.
+
+### `GET /api/workspaces/{workspace}/link-preview?url=…`
+
+A card for a page, from its Open Graph and Twitter tags, its `description` and its `<title>`
+(only the first 512 KiB, only until the end of `<head>`; only `text/html` and
+`application/xhtml+xml`):
+
+```json
+{"url": "https://example.org/goose", "host": "example.org", "title": "Canada goose",
+ "description": "A 1922 colour plate.", "site": "Wikimedia Commons",
+ "image": "https://example.org/goose.png"}
+```
+
+Every text is plain, with control characters removed and white space folded, and cut at 160
+(`title`), 320 (`description`) and 80 (`site`) characters; `url` is the page's address after
+redirects, without a fragment; `host` is its name without a leading `www.`; `image` is the page's
+picture as an absolute address that passed the same rules (or `""`), to be shown through the route
+below, never directly. A page with neither a title nor a description is `502` `link_preview_unavailable`.
+
+### `GET /api/workspaces/{workspace}/link-preview/image?url=…`
+
+A picture, as a picture only: the bytes must be a PNG, JPEG, GIF or WebP that `internal/picture`
+accepts (a type and size decided from the bytes, never from the server's `Content-Type`; an SVG, HTML
+or anything else is `415` `link_preview_not_picture`), and are sent back with their metadata stripped
+(`picture.Strip`) and the headers `Content-Type` of the detected type, `Content-Security-Policy:
+default-src 'none'; sandbox`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy:
+same-origin`, `Referrer-Policy: no-referrer` and `Cache-Control: private, max-age=3600`.
+
+The web app never loads an address of another site: a remote picture or card is offered as a button
+that names the site (`Load image from example.org`), and nothing is requested until the person
+clicks it, because an address chosen by a model (or put in a message by someone else) could carry
+what the model knows. A link that is the only thing in a paragraph (`https://…`, `<https://…>` or
+`[text](https://…)`) gets the card button; every other link stays a link.
+
 ## Backups
 
 The server's scheduled backups (`taskto backup-schedule`, [install.md](install.md#backups))

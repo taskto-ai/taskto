@@ -1,5 +1,6 @@
 import { createContext, Fragment, type MouseEvent, type ReactNode, useContext, useMemo } from 'react'
 import { byPlace } from './byPlace'
+import { isWebUrl, LinkCard, RemoteImage, RemoteMediaContext } from './linkpreview/RemotePreview'
 import { ownCopy } from './ownCopy'
 
 function isShownInHref(char: string): boolean {
@@ -358,7 +359,11 @@ export function inline(text: string, onLink?: LinkHandler, depth = 0): ReactNode
             href={link.href}
             onLink={onLink}
             label={
-              <MarkdownPicture.Provider value={null}>{inline(link.label, onLink, depth + 1)}</MarkdownPicture.Provider>
+              <MarkdownPicture.Provider value={null}>
+                <RemoteMediaContext.Provider value={null}>
+                  {inline(link.label, onLink, depth + 1)}
+                </RemoteMediaContext.Provider>
+              </MarkdownPicture.Provider>
             }
             showHref={written.trim() !== link.href}
           />,
@@ -507,12 +512,14 @@ function InlineImage({ href, alt, onLink }: { href: string; alt: string; onLink?
   const images = useContext(MarkdownImages)
   const resolve = useContext(MarkdownImageUrl)
   const draw = useContext(MarkdownPicture)
+  const remote = useContext(RemoteMediaContext)
   let name = href
   try {
     name = decodeURIComponent(href.split(/[?#]/)[0].replace(/^\.\//, ''))
   } catch {}
   const src = images.get(name) ?? resolve?.(href) ?? null
   if (src) return <img src={src} alt={alt} className="pub-image" />
+  if (remote && isWebUrl(href)) return <RemoteImage url={href} alt={alt} />
   const written = <A href={href} onLink={onLink} label={alt} showHref={alt.trim() !== href} />
   return draw ? draw(href, alt, written) : written
 }
@@ -699,10 +706,38 @@ function InlineCode({ children }: { children: ReactNode }) {
   return <code className={useContext(Prose) ? 'ui-prose-code' : undefined}>{children}</code>
 }
 
+const SOLE_LINK = [
+  /^<(https?:\/\/[^\s<>]+)>$/i,
+  /^(https?:\/\/[^\s<>"'`]+)$/i,
+  /^\[[^\]\n]*\]\((https?:\/\/[^\s()<>]+)\)$/i,
+]
+
+export function soleLink(text: string): string | null {
+  const t = text.trim()
+  for (const pattern of SOLE_LINK) {
+    const url = pattern.exec(t)?.[1]
+    if (url && isWebUrl(url)) return url
+  }
+  return null
+}
+
 function Paragraph({ text, onLink, tight }: { text: string; onLink?: LinkHandler; tight: boolean }) {
   const shown = useContext(LineBreaks) ? hardBreaks(text) : text
   const className = useContext(Prose) ? 'ui-prose-p' : undefined
-  return tight ? <span>{inline(shown, onLink)}</span> : <p className={className}>{inline(shown, onLink)}</p>
+  const remote = useContext(RemoteMediaContext)
+  const link = remote ? soleLink(text) : null
+  const card = link ? <LinkCard url={link} /> : null
+  return tight ? (
+    <>
+      <span>{inline(shown, onLink)}</span>
+      {card}
+    </>
+  ) : (
+    <>
+      <p className={className}>{inline(shown, onLink)}</p>
+      {card}
+    </>
+  )
 }
 
 function Heading({ level, children }: { level: number; children: ReactNode }) {

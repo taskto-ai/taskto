@@ -851,4 +851,12 @@ const (
 	CodeStarterPackReasonTemplateNotAllowed   Code = "starter_pack_template_not_allowed"
 	CodeStarterPackReasonTemplateWithoutRoles Code = "starter_pack_template_without_roles"
 	CodeStarterPackReasonNeedsBoard           Code = "starter_pack_needs_board"
+
+	CodeLinkPreviewURL         Code = "link_preview_url"
+	CodeLinkPreviewRefused     Code = "link_preview_refused"
+	CodeLinkPreviewUnavailable Code = "link_preview_unavailable"
+	CodeLinkPreviewTooLarge    Code = "link_preview_too_large"
+	CodeLinkPreviewNotPicture  Code = "link_preview_not_picture"
+	CodeLinkPreviewBusy        Code = "link_preview_busy"
+	CodeLinkPreviewRate        Code = "link_preview_rate_limited"
 )

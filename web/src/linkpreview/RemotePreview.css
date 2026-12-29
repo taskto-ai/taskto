@@ -1,0 +1,81 @@
+@layer screens {
+  .ui-remote-ask,
+  .ui-remote-note {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block: var(--space-1);
+    color: var(--color-text-soft);
+  }
+
+  .ui-remote-alt {
+    overflow-wrap: anywhere;
+  }
+
+  .ui-remote-image {
+    display: block;
+    max-inline-size: min(100%, 36rem);
+    max-block-size: 28rem;
+    block-size: auto;
+    margin-block: var(--space-2);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    object-fit: contain;
+  }
+
+  .ui-remote-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: stretch;
+    inline-size: 100%;
+    max-inline-size: 36rem;
+    margin-block: var(--space-2);
+    overflow: hidden;
+    color: inherit;
+    text-decoration: none;
+    background: var(--color-surface);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .ui-remote-card:hover {
+    border-color: var(--color-text-soft);
+  }
+
+  .ui-remote-card-image {
+    inline-size: 7rem;
+    block-size: 100%;
+    min-block-size: 5rem;
+    object-fit: cover;
+  }
+
+  .ui-remote-card-text {
+    display: grid;
+    align-content: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    padding: var(--space-3);
+  }
+
+  .ui-remote-card-site {
+    overflow: hidden;
+    color: var(--color-text-soft);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-remote-card-title {
+    overflow-wrap: anywhere;
+    font: var(--type-ui-strong);
+  }
+
+  .ui-remote-card-description {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    color: var(--color-text-soft);
+  }
+}

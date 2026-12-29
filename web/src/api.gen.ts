@@ -2219,6 +2219,15 @@ export type LimitWaitStatus = {
   at: string
 }
 
+export type LinkPreview = {
+  url: string
+  host: string
+  title: string
+  description: string
+  site: string
+  image: string
+}
+
 export type LoadReport = {
   since: string
   now: string

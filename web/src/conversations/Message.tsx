@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useMemo } from 'react'
 import type { ActivityDisplay, Space } from '../api'
 import { useT } from '../i18n'
+import { RemoteMediaContext } from '../linkpreview/RemotePreview'
 import { type LinkHandler, Markdown } from '../markdown'
 import { type MentionPerson, mentionNames } from '../mentions'
 import { inAppPath, Link, routePath, useOpenBeside } from '../router'
@@ -71,6 +72,11 @@ function renderSentText(
   return parts
 }
 
+function RemoteMedia({ workspace, children }: { workspace: number; children: ReactNode }) {
+  const remote = useMemo(() => ({ workspace }), [workspace])
+  return <RemoteMediaContext.Provider value={remote}>{children}</RemoteMediaContext.Provider>
+}
+
 export function Message({
   message,
   people = [],
@@ -124,7 +130,9 @@ export function Message({
         {byline}
         <p className="ui-chat-note-label">{t('conversations.note.hidden')}</p>
         <div className="ui-chat-markdown">
-          <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
+          <RemoteMedia workspace={workspace}>
+            <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
+          </RemoteMedia>
         </div>
       </article>
     )
@@ -184,7 +192,9 @@ export function Message({
         {byline ?? <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>}
         {message.text && (
           <NamedPictures files={saved} workspace={workspace} spaces={spaces}>
-            <ReplyMarkdown text={message.text} streaming={message.pending} onLink={onLink} />
+            <RemoteMedia workspace={workspace}>
+              <ReplyMarkdown text={message.text} streaming={message.pending} onLink={onLink} />
+            </RemoteMedia>
           </NamedPictures>
         )}
         <ToolRuns

@@ -1,0 +1,286 @@
+package linkpreview
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/egress"
+)
+
+type route func(*http.Request) (*http.Response, error)
+
+func (f route) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func reply(status int, contentType string, body []byte, header ...string) *http.Response {
+	h := http.Header{}
+	if contentType != "" {
+		h.Set("Content-Type", contentType)
+	}
+	for i := 0; i+1 < len(header); i += 2 {
+		h.Set(header[i], header[i+1])
+	}
+	return &http.Response{StatusCode: status, Header: h, Body: io.NopCloser(bytes.NewReader(body))}
+}
+
+func serviceOver(fake route) *Service {
+	s := New(Options{Policy: egress.MustParse("public")})
+	s.client = &http.Client{
+		Transport:     fake,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return s
+}
+
+func samplePNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 4, 3))
+	img.Set(1, 1, color.RGBA{R: 200, A: 255})
+	var out bytes.Buffer
+	if err := png.Encode(&out, img); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+const page = `<!doctype html><html><head><meta charset="utf-8">
+<title>Fallback title</title>
+<meta property="og:title" content="  Canada   goose
+ plate ">
+<meta property="og:description" content="A 1922 colour plate.">
+<meta property="og:site_name" content="Wikimedia Commons">
+<meta property="og:image" content="/img/goose.png">
+<meta name="twitter:title" content="ignored">
+</head><body><meta property="og:title" content="late"></body></html>`
+
+func TestACardIsReadFromOpenGraphTags(t *testing.T) {
+	s := serviceOver(func(r *http.Request) (*http.Response, error) {
+		if got := r.Header.Get("User-Agent"); got != userAgent {
+			t.Errorf("user agent = %q", got)
+		}
+		if r.Header.Get("Cookie") != "" || r.Header.Get("Referer") != "" || r.Header.Get("Authorization") != "" {
+			t.Errorf("the request carried identity: %v", r.Header)
+		}
+		return reply(200, "text/html; charset=utf-8", []byte(page)), nil
+	})
+	card, err := s.Card(context.Background(), "https://www.example.org/wiki/goose#part")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Card{
+		URL:         "https://www.example.org/wiki/goose",
+		Host:        "example.org",
+		Title:       "Canada goose plate",
+		Description: "A 1922 colour plate.",
+		Site:        "Wikimedia Commons",
+		Image:       "https://www.example.org/img/goose.png",
+	}
+	if card != want {
+		t.Fatalf("card = %+v, want %+v", card, want)
+	}
+}
+
+func TestACardFallsBackToTheTitleAndDropsAnImageOnAnotherPort(t *testing.T) {
+	s := serviceOver(func(*http.Request) (*http.Response, error) {
+		return reply(200, "text/html", []byte(`<title>Only a title</title><meta property="og:image" content="http://internal.example:8080/x.png">`)), nil
+	})
+	card, err := s.Card(context.Background(), "https://example.org/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if card.Title != "Only a title" || card.Image != "" {
+		t.Fatalf("card = %+v", card)
+	}
+}
+
+func TestAPageWithNothingToShowIsUnavailable(t *testing.T) {
+	s := serviceOver(func(*http.Request) (*http.Response, error) {
+		return reply(200, "text/html", []byte(`<html><body>hi</body></html>`)), nil
+	})
+	if _, err := s.Card(context.Background(), "https://example.org/"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestACardIsOnlyReadFromHTML(t *testing.T) {
+	s := serviceOver(func(*http.Request) (*http.Response, error) {
+		return reply(200, "application/json", []byte(`{"title":"x"}`)), nil
+	})
+	if _, err := s.Card(context.Background(), "https://example.org/a.json"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAPictureIsCheckedAndStrippedAndKept(t *testing.T) {
+	var calls atomic.Int32
+	s := serviceOver(func(*http.Request) (*http.Response, error) {
+		calls.Add(1)
+		return reply(200, "application/octet-stream", samplePNG(t)), nil
+	})
+	for range 2 {
+		got, err := s.Image(context.Background(), "https://example.org/goose.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ContentType != "image/png" || len(got.Data) == 0 {
+			t.Fatalf("image = %s, %d bytes", got.ContentType, len(got.Data))
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("the picture was fetched %d times", calls.Load())
+	}
+}
+
+func TestWhatIsNotAPictureIsRefusedWhateverItClaims(t *testing.T) {
+	for name, body := range map[string][]byte{
+		"svg":  []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`),
+		"html": []byte(`<html><script>alert(1)</script></html>`),
+		"text": []byte("hello"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := serviceOver(func(*http.Request) (*http.Response, error) {
+				return reply(200, "image/png", body), nil
+			})
+			if _, err := s.Image(context.Background(), "https://example.org/x.png"); !errors.Is(err, ErrNotPicture) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestATooLargeBodyIsRefused(t *testing.T) {
+	s := serviceOver(func(*http.Request) (*http.Response, error) {
+		return reply(200, "image/png", make([]byte, MaxImageBytes+1)), nil
+	})
+	if _, err := s.Image(context.Background(), "https://example.org/x.png"); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRedirectsAreFollowedAFewTimesAndEachTargetIsChecked(t *testing.T) {
+	s := serviceOver(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/a":
+			return reply(302, "", nil, "Location", "/b"), nil
+		case "/b":
+			return reply(200, "image/png", samplePNG(t)), nil
+		case "/loop":
+			return reply(302, "", nil, "Location", "/loop"), nil
+		case "/inside":
+			return reply(302, "", nil, "Location", "ftp://example.org/x"), nil
+		case "/port":
+			return reply(302, "", nil, "Location", "http://example.org:6379/x"), nil
+		}
+		return reply(404, "", nil), nil
+	})
+	if _, err := s.Image(context.Background(), "https://example.org/a"); err != nil {
+		t.Fatalf("a redirect: %v", err)
+	}
+	for _, path := range []string{"/loop", "/inside", "/port", "/missing"} {
+		if _, err := s.Image(context.Background(), "https://example.org"+path); !errors.Is(err, ErrUnavailable) {
+			t.Errorf("%s: err = %v", path, err)
+		}
+	}
+}
+
+func TestOnlyPlainWebAddressesAreAccepted(t *testing.T) {
+	good := []string{"https://example.org/a?b=c", "http://example.org/", "https://example.org:443/x", "http://example.org:80"}
+	bad := []string{
+		"", "ftp://example.org/x", "file:///etc/passwd", "javascript:alert(1)", "data:image/png;base64,AAAA",
+		"https://user:pw@example.org/", "https://example.org:8443/", "http://example.org:22/", "https:///x",
+		"https://example.org/a b", "/relative/path", "//example.org/x", "https://example.org/\x00",
+		"https://example.org/" + strings.Repeat("a", MaxURLLength),
+	}
+	for _, raw := range good {
+		if _, err := Parse(raw); err != nil {
+			t.Errorf("%q refused: %v", raw, err)
+		}
+	}
+	for _, raw := range bad {
+		if _, err := Parse(raw); !errors.Is(err, ErrBadURL) {
+			t.Errorf("%q: err = %v", raw, err)
+		}
+	}
+}
+
+func TestThePublicPolicyRefusesPrivateAddresses(t *testing.T) {
+	s := New(Options{Policy: egress.MustParse("public")})
+	for _, raw := range []string{"http://127.0.0.1/x", "http://[::1]/x", "http://10.0.0.5/x", "http://169.254.169.254/latest", "http://192.168.1.1/"} {
+		if _, err := s.Card(context.Background(), raw); !errors.Is(err, ErrRefused) {
+			t.Errorf("%s: err = %v", raw, err)
+		}
+		if _, err := s.Image(context.Background(), raw); !errors.Is(err, ErrRefused) {
+			t.Errorf("%s: image err = %v", raw, err)
+		}
+	}
+}
+
+func TestAFailureIsRememberedBrieflyAndASuccessAfterItsTime(t *testing.T) {
+	clock := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
+	var calls atomic.Int32
+	fail := true
+	s := serviceOver(func(*http.Request) (*http.Response, error) {
+		calls.Add(1)
+		if fail {
+			return reply(500, "", nil), nil
+		}
+		return reply(200, "image/png", samplePNG(t)), nil
+	})
+	s.now = func() time.Time { return clock }
+	if _, err := s.Image(context.Background(), "https://example.org/x.png"); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if _, err := s.Image(context.Background(), "https://example.org/x.png"); !errors.Is(err, ErrUnavailable) || calls.Load() != 1 {
+		t.Fatalf("err = %v after %d calls", err, calls.Load())
+	}
+	fail = false
+	clock = clock.Add(failureTTL + time.Second)
+	if _, err := s.Image(context.Background(), "https://example.org/x.png"); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(imageTTL + time.Second)
+	if _, err := s.Image(context.Background(), "https://example.org/x.png"); err != nil || calls.Load() != 3 {
+		t.Fatalf("err = %v after %d calls", err, calls.Load())
+	}
+}
+
+func TestOnlyAFewFetchesRunAtOnce(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan struct{}, concurrentFetchs)
+	s := serviceOver(func(*http.Request) (*http.Response, error) {
+		started <- struct{}{}
+		<-release
+		return reply(200, "image/png", samplePNG(t)), nil
+	})
+	done := make(chan error, concurrentFetchs)
+	for i := range concurrentFetchs {
+		go func() {
+			_, err := s.Image(context.Background(), "https://example.org/"+string(rune('a'+i)))
+			done <- err
+		}()
+	}
+	for range concurrentFetchs {
+		<-started
+	}
+	if _, err := s.Image(context.Background(), "https://example.org/extra"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("err = %v", err)
+	}
+	close(release)
+	for range concurrentFetchs {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Image(context.Background(), "https://example.org/extra"); err != nil {
+		t.Fatalf("after the others ended: %v", err)
+	}
+}
