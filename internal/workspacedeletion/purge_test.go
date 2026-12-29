@@ -913,6 +913,22 @@ func TestAPurgeRemovesTheWorkspaceAndLeavesTheLedgerTheOtherWorkspacesAndTheAcco
 	}
 }
 
+func TestAPurgedWorkspacesConversationIDsAreNeverGivenAgain(t *testing.T) {
+	w := newWorld(t, options{})
+	last := w.scalar(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 9100, 'the newest') RETURNING id`, w.target, w.bob)
+	w.requestTarget()
+	w.backupAt(w.now)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if w.scalar(`SELECT count(*) FROM conversations WHERE id = ?`, last) != 0 {
+		t.Fatal("the purge kept the conversation")
+	}
+	if next := w.scalar(`SELECT id FROM next_conversation`); next != last+1 {
+		t.Fatalf("the next conversation gets id %d, want %d", next, last+1)
+	}
+}
+
 func TestAPurgedDeletionOrOneForAGoneWorkspaceEndsTheJobAndTouchesNothing(t *testing.T) {
 	w := newWorld(t, options{})
 	w.requestTarget()

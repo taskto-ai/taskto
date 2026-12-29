@@ -620,6 +620,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		cliAccounts.SetFiles(cliFiles)
 		spacePurges.SetWorkingFolders(cliFiles)
 		convs.OnArchive(cliAccounts.ReleaseFilesOnArchive)
+		convs.StartExpirySweep(cliFiles.ForgetDeleted)
 		defer cliFiles.Close()
 	}
 	if cfg.Agent {

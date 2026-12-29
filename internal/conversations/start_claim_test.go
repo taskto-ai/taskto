@@ -38,6 +38,7 @@ func (e *env) armReplacement(event string, part claimedPart, member, workspace i
 			values[i] = part.other(member, workspace)
 		}
 	}
+	e.allowReusedConversationIDs()
 	trigger := strings.NewReplacer(
 		"{event}", event,
 		"{key}", claimedKey,

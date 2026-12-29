@@ -476,6 +476,7 @@ func TestAStaleOwnerCannotShareOrUnshareAnotherConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.allowReusedConversationIDs()
 	if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -573,6 +574,7 @@ func TestAStaleReadCannotShareAConversationThatChangedItsAgentConversation(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.allowReusedConversationIDs()
 	if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -10,8 +10,16 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 )
 
+func (e *env) allowReusedConversationIDs() {
+	e.t.Helper()
+	if _, err := e.db.Exec(`DROP TRIGGER IF EXISTS conversations_keep_purged_id`); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *env) replaceConversation(id, ws int64, owner, reader *client) {
 	e.t.Helper()
+	e.allowReusedConversationIDs()
 	if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, id); err != nil {
 		e.t.Fatal(err)
 	}

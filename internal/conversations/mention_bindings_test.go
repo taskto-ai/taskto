@@ -45,6 +45,7 @@ func TestMentionBindingConversationReplacement(t *testing.T) {
 	if _, err := e.svc.bindMentions(ctx, id, 71, owner.id, "request", []int64{owner.id}); err != nil {
 		t.Fatal(err)
 	}
+	e.allowReusedConversationIDs()
 	if _, err := e.db.Exec(`DELETE FROM conversations WHERE id = ?`, id); err != nil {
 		t.Fatal(err)
 	}

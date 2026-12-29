@@ -106,6 +106,9 @@ func TestAConversationMentionIsHiddenWhenAccessEnds(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != notifications.KindChanged || len(got[0].Params) != 0 || got[0].Target.Item != "" {
 		t.Fatalf("inbox after unshare = %+v", got)
 	}
+	if _, err := w.db.Exec(`DROP TRIGGER conversations_keep_purged_id`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := w.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv); err != nil {
 		t.Fatal(err)
 	}
@@ -219,6 +222,9 @@ func TestNoteInboxAndPushRecheckAccessAndRuntime(t *testing.T) {
 			case "revoked":
 				_, err = w.db.Exec(`DELETE FROM conversation_members WHERE conversation_id = ?`, conv)
 			case "replaced":
+				if _, err := w.db.Exec(`DROP TRIGGER conversations_keep_purged_id`); err != nil {
+					t.Fatal(err)
+				}
 				if _, err := w.db.Exec(`DELETE FROM conversations WHERE id = ?`, conv); err != nil {
 					t.Fatal(err)
 				}

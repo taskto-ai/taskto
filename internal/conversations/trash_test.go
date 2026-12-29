@@ -113,7 +113,7 @@ func TestTrashRechecksAtWrite(t *testing.T) {
 		{"removed", `DELETE FROM memberships WHERE user_id=?1`, 404},
 		{"share", `INSERT INTO conversation_members (conversation_id,user_id,role,added_by) VALUES (?2,?3,'viewer',?1)`, 409},
 		{"turn", `INSERT INTO continue_attempts(id,conversation_id,after_entry,expect_revision,provider,model_id,admit_by,created_at) VALUES (lower(hex(randomblob(16))),?2,1,1,'a','b',1,1)`, 409},
-		{"replaced", `DELETE FROM conversations WHERE id=?2; INSERT INTO conversations (id, workspace_id,owner_id,agent_id) VALUES (?2,?4,?1,888)`, 404},
+		{"replaced", `DROP TRIGGER conversations_keep_purged_id; DELETE FROM conversations WHERE id=?2; INSERT INTO conversations (id, workspace_id,owner_id,agent_id) VALUES (?2,?4,?1,888)`, 404},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t, false)

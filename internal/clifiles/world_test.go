@@ -303,7 +303,7 @@ func (w *world) insert(q string, args ...any) int64 {
 
 func (w *world) conversation(owner int64) int64 {
 	agentIDs++
-	return w.insert(`INSERT INTO conversations (workspace_id, owner_id, agent_id) VALUES (?, ?, ?) RETURNING id`, w.ws, owner, agentIDs)
+	return w.insert(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id) VALUES ((SELECT id FROM next_conversation), ?, ?, ?) RETURNING id`, w.ws, owner, agentIDs)
 }
 
 func (w *world) space(user, id int64) access.Space {

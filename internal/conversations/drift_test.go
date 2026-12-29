@@ -36,7 +36,7 @@ func TestDrift(t *testing.T) {
 	record := func(agentID int64) int64 {
 		t.Helper()
 		var id int64
-		if err := e.db.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id) VALUES (?, ?, ?) RETURNING id`,
+		if err := e.db.QueryRow(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id) VALUES ((SELECT id FROM next_conversation), ?, ?, ?) RETURNING id`,
 			ws, owner.id, agentID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -103,6 +103,10 @@ func TestDrift(t *testing.T) {
 	}
 	if fmt.Sprint(left) != fmt.Sprint([]int64{kept}) {
 		t.Fatalf("conversations left = %v, want only %d", left, kept)
+	}
+
+	if next := e.count(`SELECT id FROM next_conversation`); int64(next) <= max(missing, retired) {
+		t.Fatalf("the next conversation gets id %d, that of a removed one", next)
 	}
 
 	record(203)
