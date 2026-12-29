@@ -1857,6 +1857,11 @@ export type AdoptionReport = {
 export const adoptionReportPath = (workspace: number) => `${ws(workspace)}/adoption/report`
 export const adoptionExportPath = (workspace: number) => `${ws(workspace)}/adoption/report/export`
 export type AdoptionExportFormat = 'json' | 'csv'
+export type LinkPreview = Gen.LinkPreview
+export const linkPreviewPath = (workspace: number, url: string) =>
+  `${ws(workspace)}/link-preview?url=${encodeURIComponent(url)}`
+export const linkPreviewImagePath = (workspace: number, url: string) =>
+  `${ws(workspace)}/link-preview/image?url=${encodeURIComponent(url)}`
 export type UploadScanMode = 'off' | 'warn' | 'block'
 export type UploadScanSetting = { mode: UploadScanMode; kinds: string[] | null }
 export type SecretFinding = { kind: string; line: number }

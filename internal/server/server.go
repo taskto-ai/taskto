@@ -43,6 +43,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/legalholds"
+	"taskto.ai/taskto/internal/linkpreview"
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/localterm"
@@ -114,6 +115,7 @@ type Options struct {
 	HostMetrics       *hostmetrics.Sampler
 	Scheduler         *schedule.Service
 	Mail              *mail.Service
+	LinkPreview       *linkpreview.Service
 	PublishReady      func(*publish.Service)
 	PublishClock      func() time.Time
 	SCIMClock         func() time.Time
@@ -169,6 +171,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		serversettings.Routes(mux, accounts, opts.ServerSettings)
 	}
 	mailRoutes(mux, accounts, opts.Mail, newMailTestGate(opts.MailTestCooldown, orNow(opts.MailTestClock)))
+	linkPreviewRoutesOn(mux, accounts, orLinkPreview(opts.LinkPreview), time.Now)
 	var canRunModel func(context.Context, int64, int64) (bool, error)
 	if opts.Providers != nil {
 		canRunModel = opts.Providers.CanRun

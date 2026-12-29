@@ -1,5 +1,6 @@
 import { createContext, Fragment, type MouseEvent, type ReactNode, useContext, useMemo } from 'react'
 import { byPlace } from './byPlace'
+import { isWebUrl, LinkCard, RemoteImage, RemoteMediaContext } from './linkpreview/RemotePreview'
 import { ownCopy } from './ownCopy'
 
 function isShownInHref(char: string): boolean {
@@ -322,17 +323,11 @@ export function inline(text: string, onLink?: LinkHandler, depth = 0): ReactNode
       }
     }
     if ((c === 'h' || c === 'H') && !/[\p{L}\p{N}_]/u.test(text[i - 1] ?? '')) {
-      const bare = /^https?:\/\/[^\s<>"'`]+/i.exec(text.slice(i, i + MAX_TARGET))
-      if (bare) {
-        let url = bare[0].replace(/[.,;:!?*_~]+$/, '')
-        while (url.endsWith(')') && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) {
-          url = url.slice(0, -1).replace(/[.,;:!?*_~]+$/, '')
-        }
-        if (/^https?:\/\/[^/?#]/i.test(url)) {
-          push(<A key={out.length} href={url} onLink={onLink} label={url} />)
-          i += url.length
-          continue
-        }
+      const url = bareUrl(text.slice(i, i + MAX_TARGET))
+      if (url) {
+        push(<A key={out.length} href={url} onLink={onLink} label={url} />)
+        i += url.length
+        continue
       }
     }
     if (c === '[' || (c === '!' && text[i + 1] === '[')) {
@@ -358,7 +353,11 @@ export function inline(text: string, onLink?: LinkHandler, depth = 0): ReactNode
             href={link.href}
             onLink={onLink}
             label={
-              <MarkdownPicture.Provider value={null}>{inline(link.label, onLink, depth + 1)}</MarkdownPicture.Provider>
+              <MarkdownPicture.Provider value={null}>
+                <RemoteMediaContext.Provider value={null}>
+                  {inline(link.label, onLink, depth + 1)}
+                </RemoteMediaContext.Provider>
+              </MarkdownPicture.Provider>
             }
             showHref={written.trim() !== link.href}
           />,
@@ -507,12 +506,14 @@ function InlineImage({ href, alt, onLink }: { href: string; alt: string; onLink?
   const images = useContext(MarkdownImages)
   const resolve = useContext(MarkdownImageUrl)
   const draw = useContext(MarkdownPicture)
+  const remote = useContext(RemoteMediaContext)
   let name = href
   try {
     name = decodeURIComponent(href.split(/[?#]/)[0].replace(/^\.\//, ''))
   } catch {}
   const src = images.get(name) ?? resolve?.(href) ?? null
   if (src) return <img src={src} alt={alt} className="pub-image" />
+  if (remote && isWebUrl(href)) return <RemoteImage url={href} alt={alt} />
   const written = <A href={href} onLink={onLink} label={alt} showHref={alt.trim() !== href} />
   return draw ? draw(href, alt, written) : written
 }
@@ -699,10 +700,49 @@ function InlineCode({ children }: { children: ReactNode }) {
   return <code className={useContext(Prose) ? 'ui-prose-code' : undefined}>{children}</code>
 }
 
+function bareUrl(text: string): string | null {
+  const bare = /^https?:\/\/[^\s<>"'`]+/i.exec(text)
+  if (!bare) return null
+  let url = bare[0].replace(/[.,;:!?*_~]+$/, '')
+  while (url.endsWith(')') && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) {
+    url = url.slice(0, -1).replace(/[.,;:!?*_~]+$/, '')
+  }
+  return /^https?:\/\/[^/?#]/i.test(url) ? url : null
+}
+
+function soleBareUrl(text: string): string | null {
+  const url = bareUrl(text)
+  return url && /^[.,;:!?*_~)]*$/.test(text.slice(url.length)) ? url : null
+}
+
+function soleNamedUrl(text: string): string | null {
+  const link = text.startsWith('[') ? parseLink(text, 0) : null
+  return link && link.end === text.length && !link.label.includes('![') && !/\s/.test(link.href) ? link.href : null
+}
+
+export function soleLink(text: string): string | null {
+  const t = text.trim()
+  const url = /^<(https?:\/\/[^\s<>]+)>$/i.exec(t)?.[1] ?? soleNamedUrl(t) ?? soleBareUrl(t)
+  return url && isWebUrl(url) && new URL(url).origin !== window.location.origin ? url : null
+}
+
 function Paragraph({ text, onLink, tight }: { text: string; onLink?: LinkHandler; tight: boolean }) {
   const shown = useContext(LineBreaks) ? hardBreaks(text) : text
   const className = useContext(Prose) ? 'ui-prose-p' : undefined
-  return tight ? <span>{inline(shown, onLink)}</span> : <p className={className}>{inline(shown, onLink)}</p>
+  const remote = useContext(RemoteMediaContext)
+  const link = remote ? soleLink(text) : null
+  const card = link ? <LinkCard url={link} /> : null
+  return tight ? (
+    <>
+      <span>{inline(shown, onLink)}</span>
+      {card}
+    </>
+  ) : (
+    <>
+      <p className={className}>{inline(shown, onLink)}</p>
+      {card}
+    </>
+  )
 }
 
 function Heading({ level, children }: { level: number; children: ReactNode }) {

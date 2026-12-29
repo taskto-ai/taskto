@@ -1,0 +1,11 @@
+{
+  "conversations": {
+    "preview": {
+      "loadImage": "Carregar imagem de {host}",
+      "loadCard": "Ver prévia de {host}",
+      "loading": "Carregando a prévia…",
+      "failed": "Não foi possível carregar a prévia.",
+      "imageFrom": "Imagem de {host}"
+    }
+  }
+}

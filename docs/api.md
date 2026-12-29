@@ -749,6 +749,13 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `usage_invoice_no_prices` | 409 | An invoice is entered before the workspace has a price table: an invoice is in the table's currency. |
 | `usage_invoice_limit` | 409 | The workspace already keeps 1000 invoices. |
 | `usage_invoice_not_found` | 404 | No invoice is recorded for that month and engine. |
+| `link_preview_url` | 400 | The address of a [preview](#link-previews) isn't a plain `http` or `https` one on port 80 or 443. |
+| `link_preview_refused` | 422 | The address, or one it redirects to, isn't a public one, so the server doesn't fetch it. |
+| `link_preview_unavailable` | 502 | The page or picture can't be read, or the page has neither a title nor a description. |
+| `link_preview_too_large` | 413 | The picture is larger than 10 MiB. |
+| `link_preview_not_picture` | 415 | The bytes aren't a PNG, JPEG, GIF or WebP that the server shows. |
+| `link_preview_busy` | 503 | Eight previews are being fetched already. The reply has `Retry-After`. |
+| `link_preview_rate_limited` | 429 | The person asked for more than 120 previews in a minute. The reply has `Retry-After`. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `agent_approval_unavailable` (with the `class` in the run's `refused_class`), `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
@@ -7934,6 +7941,65 @@ The route is limited, since each call sends a real message through the operator'
 test per person every 30 seconds, whichever workspace it is in (a failed one counts too), and
 three at once on the whole server. Past it, `429 mail_test_rate_limited` with a `Retry-After`
 header in seconds, and nothing is sent.
+
+## Link previews
+
+What the chat shows for a web link that the agent or a person put alone on a line of a message, or a
+picture in an agent's reply, without
+the browser ever contacting that site: the server fetches it, and the page gets it from its own origin.
+Both routes are `GET /api/workspaces/{workspace}/link-preview…`, behind `RequireMember`, take the
+address in `?url=` and are limited to 120 a minute per person (`429` `link_preview_rate_limited` with a
+`Retry-After`). They change nothing and store nothing on disk: the answers, and a short note of a
+failure, are kept in the server's memory for a while (15 minutes for a picture, an hour for a card,
+two minutes for a failure; 48 MiB in all) and shared by everyone, since the request carries no
+cookie, header or credential of the person's.
+
+The address must be `http` or `https`, at most 2048 characters, with no user name or password, no
+whitespace or control character, and port 80 or 443 only (`400` `link_preview_url`). The server's
+fetch goes through the egress policy for **public addresses** (`internal/egress`): the address is
+checked on every connection, so a name that resolves to a loopback, private or link-local address
+(the host's own services, a cloud's metadata address) is refused, whatever the name is, and so is
+every redirect's target (at most 3 are followed, each checked as a new address): `422` `link_preview_refused`. It sends no cookie, referrer or `Authorization`, only a fixed
+`User-Agent`, waits 10 seconds in all, redirects included, and takes a picture of at most 10 MiB (more is `413` `link_preview_too_large`); of a
+page it reads the first 512 KiB and leaves the rest. At most 8 fetches run at once on the whole server (`503` `link_preview_busy` with `Retry-After`); a page or picture that can't be read, answers with an error
+or is not what it said is `502` `link_preview_unavailable`.
+
+### `GET /api/workspaces/{workspace}/link-preview?url=…`
+
+A card for a page, from its Open Graph and Twitter tags, its `description` and its `<title>`
+(only the first 512 KiB, only until the end of `<head>`; only `text/html` and
+`application/xhtml+xml`):
+
+```json
+{"url": "https://example.org/goose", "host": "example.org", "title": "Canada goose",
+ "description": "A 1922 colour plate.", "site": "Wikimedia Commons",
+ "image": "https://example.org/goose.png"}
+```
+
+Every text is plain, with control characters removed and white space folded, and cut at 160
+(`title`), 320 (`description`) and 80 (`site`) characters; `url` is the page's address after
+redirects, without a fragment; `host` is its name without a leading `www.`; `image` is the page's
+picture as an absolute address that passed the same rules (or `""`), to be shown through the route
+below, never directly. A page with neither a title nor a description is `502` `link_preview_unavailable`.
+
+An address that answers with a PNG, JPEG, GIF or WebP instead of a page is a card of that picture
+alone: `image` is its address and `title`, `description` and `site` are empty. The web app then shows
+the picture itself, through the route below.
+
+### `GET /api/workspaces/{workspace}/link-preview/image?url=…`
+
+A picture, as a picture only: the bytes must be a PNG, JPEG, GIF or WebP that `internal/picture`
+accepts (a type and size decided from the bytes, never from the server's `Content-Type`; an SVG, HTML
+or anything else is `415` `link_preview_not_picture`), and are sent back with their metadata stripped
+(`picture.Strip`) and the headers `Content-Type` of the detected type, `Content-Security-Policy:
+default-src 'none'; sandbox`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy:
+same-origin`, `Referrer-Policy: no-referrer` and `Cache-Control: private, max-age=3600`.
+
+The web app never loads an address of another site: a remote picture or card is offered as a button
+that names the site (`Load image from example.org`), and nothing is requested until the person
+clicks it, because an address chosen by a model (or put in a message by someone else) could carry
+what the model knows. A link that is the only thing in a paragraph (`https://…`, `<https://…>` or
+`[text](https://…)`) gets the card button; every other link stays a link.
 
 ## Backups
 

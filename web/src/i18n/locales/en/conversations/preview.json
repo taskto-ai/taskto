@@ -1,0 +1,11 @@
+{
+  "conversations": {
+    "preview": {
+      "loadImage": "Load image from {host}",
+      "loadCard": "Preview {host}",
+      "loading": "Loading the preview…",
+      "failed": "The preview couldn’t be loaded.",
+      "imageFrom": "Image from {host}"
+    }
+  }
+}

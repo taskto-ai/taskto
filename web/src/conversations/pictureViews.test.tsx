@@ -252,14 +252,25 @@ test('an image that can’t be shown stays the text it was', async () => {
   expect(group()).toBeNull()
 })
 
-test('an image on another site stays a link, and one inside a link stays text', async () => {
+test('an image on another site waits for a click, and one inside a link stays text', async () => {
   served[at('penguin.svg')] = { body: penguin }
   const text = '![Theirs](https://example.com/penguin.svg) [![Ours](penguin.svg)](https://example.com/)'
   chat(reply('a', text, [saved('penguin.svg')]))
   await waitFor(() => expect(images()).toHaveLength(1))
-  expect(screen.getByRole('link', { name: 'Theirs' }).getAttribute('href')).toBe('https://example.com/penguin.svg')
+  expect(screen.getByRole('button', { name: /example\.com/ })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Theirs' })).toBeNull()
   expect(images()[0].closest('.ui-chat-markdown')).toBeNull()
   expect(paths()).toEqual([at('penguin.svg')])
+})
+
+test('a link alone on a line of what a person wrote offers a card, and nothing is asked before the click', () => {
+  chat({ ...reply('a', 'Look:\nhttps://example.com/goose\nand https://example.net/x too'), role: 'user' })
+  const buttons = screen.getAllByRole('button', { name: /example\./ })
+  expect(buttons).toHaveLength(1)
+  expect(buttons[0].textContent).toContain('example.com')
+  expect(paths()).toEqual([])
+  fireEvent.click(buttons[0])
+  expect(paths()).toEqual([`/api/workspaces/1/link-preview?url=${encodeURIComponent('https://example.com/goose')}`])
 })
 
 test('signing out takes the picture away', async () => {

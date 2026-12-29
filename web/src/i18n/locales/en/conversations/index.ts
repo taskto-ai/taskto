@@ -30,6 +30,7 @@ import originMessages from './origin.json'
 import paneMessages from './pane.json'
 import permissionsMessages from './permissions.json'
 import picturesMessages from './pictures.json'
+import previewMessages from './preview.json'
 import profileMessages from './profile.json'
 import questionMessages from './question.json'
 import reconnectMessages from './reconnect.json'
@@ -77,6 +78,7 @@ export default merge(
   paneMessages,
   permissionsMessages,
   picturesMessages,
+  previewMessages,
   profileMessages,
   approvalMessages,
   questionMessages,

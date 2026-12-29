@@ -32,6 +32,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/legalholds"
+	"taskto.ai/taskto/internal/linkpreview"
 	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/localterm"
 	"taskto.ai/taskto/internal/nodes"
@@ -400,6 +401,7 @@ func Roots() []Root {
 		root[auditretention.Window]("AuditRetention"),
 		root[auditretention.Preview]("AuditRetentionPreview"),
 		root[uploadscan.Setting]("UploadScanSetting"),
+		root[linkpreview.Card]("LinkPreview"),
 		root[starterpacks.Plan]("StarterPackPlan"),
 		root[starterpacks.Result]("StarterPackResult"),
 		root[starterpacks.Listing]("StarterPackList"),

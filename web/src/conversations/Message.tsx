@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useMemo } from 'react'
 import type { ActivityDisplay, Space } from '../api'
 import { useT } from '../i18n'
-import { type LinkHandler, Markdown } from '../markdown'
+import { LinkCard, RemoteMediaContext } from '../linkpreview/RemotePreview'
+import { type LinkHandler, Markdown, soleLink } from '../markdown'
 import { type MentionPerson, mentionNames } from '../mentions'
 import { inAppPath, Link, routePath, useOpenBeside } from '../router'
 import { sessionUser } from '../session'
@@ -71,6 +72,23 @@ function renderSentText(
   return parts
 }
 
+function RemoteMedia({ workspace, children }: { workspace: number; children: ReactNode }) {
+  const remote = useMemo(() => ({ workspace }), [workspace])
+  return <RemoteMediaContext.Provider value={remote}>{children}</RemoteMediaContext.Provider>
+}
+
+function SentPreviews({ text, workspace }: { text: string; workspace: number }) {
+  const links = new Set(text.split('\n').flatMap((line) => soleLink(line) ?? []))
+  if (links.size === 0) return null
+  return (
+    <RemoteMedia workspace={workspace}>
+      {[...links].map((url) => (
+        <LinkCard key={url} url={url} />
+      ))}
+    </RemoteMedia>
+  )
+}
+
 export function Message({
   message,
   people = [],
@@ -124,7 +142,9 @@ export function Message({
         {byline}
         <p className="ui-chat-note-label">{t('conversations.note.hidden')}</p>
         <div className="ui-chat-markdown">
-          <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
+          <RemoteMedia workspace={workspace}>
+            <Markdown text={message.text} headingShift={2} lineBreaks onLink={onLink} />
+          </RemoteMedia>
         </div>
       </article>
     )
@@ -148,6 +168,7 @@ export function Message({
               : renderSentText(text, workspace, people, t('conversations.formerMember'), beside)}
           </div>
         )}
+        <SentPreviews text={text} workspace={workspace} />
         {message.attached && message.attached.length > 0 && (
           <ul className="ui-chat-attached" aria-label={t('conversations.attachedLabel')}>
             {message.attached.map((a) => (
@@ -184,7 +205,9 @@ export function Message({
         {byline ?? <VisuallyHidden>{t('conversations.agent')}</VisuallyHidden>}
         {message.text && (
           <NamedPictures files={saved} workspace={workspace} spaces={spaces}>
-            <ReplyMarkdown text={message.text} streaming={message.pending} onLink={onLink} />
+            <RemoteMedia workspace={workspace}>
+              <ReplyMarkdown text={message.text} streaming={message.pending} onLink={onLink} />
+            </RemoteMedia>
           </NamedPictures>
         )}
         <ToolRuns
