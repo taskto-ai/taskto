@@ -99,7 +99,7 @@ func TestPreviewsRefuseWhatIsNotAPublicWebAddress(t *testing.T) {
 	s, _ := previewStack(t)
 	cases := map[string]string{
 		"file:///etc/passwd":            "link_preview_url",
-		"https://user:pw@example.org/":  "link_preview_url",
+		"https://user@example.org/":     "link_preview_url",
 		"https://example.org:6379/":     "link_preview_url",
 		"":                              "link_preview_url",
 		"https://example.org/missing":   "link_preview_unavailable",
