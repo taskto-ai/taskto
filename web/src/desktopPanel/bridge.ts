@@ -44,6 +44,7 @@ export const UPDATE_REASONS = [
   'files_busy',
   'not_healthy',
   'interrupted',
+  'cut_off',
   'restore_failed',
 ] as const
 

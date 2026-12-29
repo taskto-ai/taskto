@@ -18,6 +18,7 @@ type updatePhase string
 const (
 	phasePrepared   updatePhase = "prepared"
 	phaseReplacing  updatePhase = "replacing"
+	phaseInstalled  updatePhase = "installed"
 	phaseReplaced   updatePhase = "replaced"
 	phaseRolledBack updatePhase = "rolled_back"
 	phaseStuck      updatePhase = "stuck"
@@ -35,11 +36,28 @@ type journal struct {
 	Refused   bool           `json:"refused"`
 	Hidden    bool           `json:"hidden"`
 	Window    bool           `json:"window"`
+	Quit      bool           `json:"quit"`
+	AsStart   bool           `json:"as_start"`
 	Starts    int            `json:"starts"`
 	Reason    updateReason   `json:"reason"`
 }
 
 func (j journal) needsClient() bool { return j.ClientRan && !j.Refused }
+
+func (j journal) forAStart() journal {
+	j.AsStart, j.Hidden, j.Window = true, false, false
+	if !j.needsClient() {
+		j.ClientRan, j.Refused = true, true
+	}
+	return j
+}
+
+func (j journal) cutOff() updateReason {
+	if j.Quit || j.Reason == reasonCutOff {
+		return reasonCutOff
+	}
+	return reasonInterrupted
+}
 
 type refusedUpdate struct {
 	Version string       `json:"version"`
@@ -165,7 +183,7 @@ func (f updateFolder) end() { _ = os.Remove(f.path("journal.json")) }
 
 func (f updateFolder) clear() {
 	f.end()
-	for _, name := range []string{"healthy", "previous", "room.json", filepath.Base(f.helper()), packageName(update.AppImage), packageName(update.AppSetup), packageName(update.AppDmg)} {
+	for _, name := range []string{"healthy", "previous", "room.json", readyFile, wantedFile, filepath.Base(f.helper()), packageName(update.AppImage), packageName(update.AppSetup), packageName(update.AppDmg)} {
 		_ = os.RemoveAll(f.path(name))
 	}
 }

@@ -21,7 +21,7 @@ on:
         value: ${{ jobs.packages.outputs.sums_sha256 }}
   pull_request:
     branches: [main]
-    paths: ['desktop/packaging/**', 'desktop/go.mod', 'desktop/main.go', 'desktop/assets.go', 'desktop/child.go', 'desktop/hide_*.go', 'desktop/window*.go', 'desktop/drop_linux*', 'desktop/paste_linux*', 'desktop/tray*.go', 'desktop/update*.go', 'desktop/place_*.go', 'desktop/client*.go', 'desktop/panel/**', 'internal/nodes/update/**', '.github/scripts/updatecheck/**', 'web/desktop-panel/**', 'web/vite.panel.config.ts', 'web/src/desktopPanel/**', 'web/src/ui/**', 'web/src/i18n/*', 'web/package.json', 'pnpm-lock.yaml', 'Makefile', 'internal/darwinsign/**', '.github/scripts/windowcheck/**', '.github/scripts/node-darwin-build.sh', '.github/scripts/nodepack/**', '.github/workflows/desktop-packages.yml']
+    paths: ['desktop/packaging/**', 'desktop/go.mod', 'desktop/main.go', 'desktop/assets.go', 'desktop/child.go', 'desktop/hide_*.go', 'desktop/window*.go', 'desktop/drop_linux*', 'desktop/paste_linux*', 'desktop/tray*.go', 'desktop/update*.go', 'desktop/place_*.go', 'desktop/client*.go', 'desktop/quit*.go', 'desktop/opening.go', 'desktop/session_*.go', 'desktop/panel/**', 'internal/nodes/update/**', '.github/scripts/updatecheck/**', 'web/desktop-panel/**', 'web/vite.panel.config.ts', 'web/src/desktopPanel/**', 'web/src/ui/**', 'web/src/i18n/*', 'web/package.json', 'pnpm-lock.yaml', 'Makefile', 'internal/darwinsign/**', '.github/scripts/windowcheck/**', '.github/scripts/node-darwin-build.sh', '.github/scripts/nodepack/**', '.github/workflows/desktop-packages.yml']
 
 permissions:
   contents: read
@@ -97,13 +97,13 @@ jobs:
           version=$(bash desktop/packaging/version.sh "$RUN_NUMBER")
           echo "VERSION=$version" >>"$GITHUB_ENV"
           bash desktop/packaging/linux.sh "$version" "$RUNNER_TEMP/packages"
-      - name: Build three versions for the updater's check, the third one broken
+      - name: Build five versions for the updater's check, the third one broken
         if: inputs.version == ''
         env:
           RELEASE_VERSION: ''
         run: |
           mkdir "$RUNNER_TEMP/packages/update-test"
-          for one in v0.0.1:good v0.0.2:good v0.0.3:crash; do
+          for one in v0.0.1:good v0.0.2:good v0.0.3:crash v0.0.4:good v0.0.5:good; do
             UPDATE_TEST=${one#*:} bash desktop/packaging/linux.sh "${one%:*}" "$RUNNER_TEMP/packages/update-test"
           done
           rm "$RUNNER_TEMP"/packages/update-test/*.deb
@@ -183,14 +183,14 @@ jobs:
           bash desktop/packaging/windows.sh "$version" "$temp/packages"
           mkdir "$temp/check"
           for arch in amd64 arm64; do GOARCH=$arch go build -o "$temp/check/windowcheck-$arch.exe" ./.github/scripts/windowcheck; done
-      - name: Build three versions for the updater's check, the third one broken
+      - name: Build five versions for the updater's check, the third one broken
         if: inputs.version == ''
         env:
           RELEASE_VERSION: ''
           ARCHES: amd64
         run: |
           temp=$(cygpath "$RUNNER_TEMP")
-          for one in v0.0.1:good v0.0.2:good v0.0.3:crash; do
+          for one in v0.0.1:good v0.0.2:good v0.0.3:crash v0.0.4:good v0.0.5:good; do
             UPDATE_TEST=${one#*:} bash desktop/packaging/windows.sh "${one%:*}" "$temp/check/update-test"
           done
           go build -o "$temp/check/update-test/updatecheck.exe" ./.github/scripts/updatecheck
@@ -270,7 +270,7 @@ jobs:
         env:
           RELEASE_VERSION: ''
         run: |
-          for one in v0.0.1:good v0.0.2:good v0.0.3:crash; do
+          for one in v0.0.1:good v0.0.2:good v0.0.3:crash v0.0.4:good v0.0.5:good; do
             UPDATE_TEST=${one#*:} bash desktop/packaging/macos.sh "${one%:*}" "$RUNNER_TEMP/update-test"
           done
           go build -o "$RUNNER_TEMP/updatecheck" ./.github/scripts/updatecheck

@@ -36,13 +36,14 @@ const (
 	reasonFilesBusy    updateReason = "files_busy"
 	reasonNotHealthy   updateReason = "not_healthy"
 	reasonInterrupted  updateReason = "interrupted"
+	reasonCutOff       updateReason = "cut_off"
 	reasonRestore      updateReason = "restore_failed"
 )
 
 var updateReasons = []updateReason{
 	reasonUnreachable, reasonSignature, reasonManifest, reasonExpired, reasonMajor, reasonProtocol, reasonDownload, reasonDisk, reasonPackage,
 	reasonTranslocated, reasonDiskImage, reasonNotWritable, reasonDeb, reasonTool, reasonWork, reasonTransfer, reasonJobs, reasonWindow, reasonRefuses, reasonInstall, reasonFilesBusy,
-	reasonNotHealthy, reasonInterrupted, reasonRestore,
+	reasonNotHealthy, reasonInterrupted, reasonCutOff, reasonRestore,
 }
 
 func reasonOf(err error, other updateReason) updateReason {

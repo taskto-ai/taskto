@@ -3068,6 +3068,7 @@ holds the address of an account. The app asks `pair-account` before the person a
 | `taskto node settings show --json` | `{"settings":[{"key":"updates","value":""}]}`, the keys this system's node reads; an empty value is one nobody set |
 | `taskto node clis --json` | `{"clis":[{"cli":"claude","installed":true,"state":"signed_in"}]}`, `state` being `signed_in`, `signed_out` or `unknown` |
 | `taskto node sudo-rules --json` (Linux and macOS) | `{"state":"new","list":"…","rules":["(root) NOPASSWD: /usr/bin/example"],"defaults":["…"],"docker":false,"reasons":[]}`; `state` is `none`, `new`, `changed`, `accepted`, `refused` or `unchecked`, `list` is the mark that `sudo-rules accept --list` takes, and `reasons` says why the last two can't be accepted |
+| `taskto node running --json` | `{"running":[{"kind":"job"}]}`: the turns, sign-ins, terminals, browsers and background jobs of this account's node that are still there, also with no node and no service. The desktop app asks it before it installs an update at a start. It reads only, and work it can't read is an error |
 | `taskto node service status --json` | `{"state":"user","active":true,"running":[{"kind":"turn","name":"claude"}]}`; `state` is `none`, `user` or `protected`, and the other two are `false` and empty except for `user` |
 
 `taskto node clis` asks each installed CLI for its own sign-in status, as the node does, or for Grok Build looks

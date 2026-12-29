@@ -495,7 +495,7 @@
       "failedTitle": "O app não foi atualizado",
       "unknown": "Algo deu errado. Tente de novo.",
       "ready": "A nova versão foi baixada e conferida. Reinicie o app para usá-la. O pareamento, as configurações e a sua sessão continuam.",
-      "readyAuto": "A nova versão foi baixada e conferida. O app reinicia sozinho quando nada estiver em execução aqui e a janela do taskto.ai estiver fechada.",
+      "readyAuto": "A nova versão foi baixada e conferida. Quando nada estiver em execução aqui, ela é instalada quando você fechar a janela do taskto.ai, sair do app ou abri-lo da próxima vez.",
       "about": {
         "unsupported": "Esta cópia do app não se atualiza sozinha.",
         "unchecked": "O app procura uma nova versão uma vez por dia.",
@@ -524,12 +524,13 @@
         "work": "A nova versão está pronta. Ela espera até que nada esteja em execução neste computador.",
         "transfer": "A nova versão está pronta, mas arquivos estão sendo copiados de ou para este computador, ou algo acabou de começar. Tente de novo em meio minuto.",
         "jobs": "A nova versão está pronta, mas uma tarefa em segundo plano está usando os arquivos do app. Espere ela terminar ou pare-a no taskto.ai.",
-        "window": "A nova versão está pronta. Ela espera você fechar a janela do taskto.ai.",
+        "window": "A nova versão está pronta. Ela é instalada quando você fechar a janela do taskto.ai, sair do app ou abri-lo da próxima vez.",
         "refuses_work": "A nova versão está pronta. Este computador recusa trabalho novo por causa da conta e, depois de reiniciar, a conexão pode não iniciar até que isso seja corrigido. A nova versão espera até que trabalho novo volte a ser aceito, ou até você reiniciar para atualizar.",
         "install_failed": "Não foi possível instalar a nova versão. A anterior continua aqui. Depois de três tentativas, o app só tenta esta versão de novo se você escolher Verificar agora.",
         "files_busy": "Os arquivos do app estavam em uso, então nada foi substituído. Encerre o que ainda roda de um início anterior e verifique de novo.",
         "not_healthy": "A nova versão não iniciou como deveria, então o app voltou para a anterior. Ela só é tentada de novo se você escolher Verificar agora.",
         "interrupted": "A atualização foi interrompida e a versão anterior está no lugar. Escolha Verificar agora para tentar de novo.",
+        "cut_off": "A atualização foi cortada enquanto o app estava fechado, e a versão anterior está no lugar. Se as atualizações automáticas estiverem ativadas, o app tenta de novo mais tarde.",
         "restore_failed": "A atualização falhou e a versão anterior não pôde ser recolocada por inteiro. Instale o app de novo pela página da versão."
       }
     },

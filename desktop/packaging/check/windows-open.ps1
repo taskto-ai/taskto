@@ -151,6 +151,7 @@ function Wait-For($seconds, $text, [scriptblock]$look) {
   }
   throw "in $seconds seconds: $text"
 }
+function Get-TriesOver { @(Select-String -Path $said -SimpleMatch 'the page is done following its link by itself' -ErrorAction SilentlyContinue).Count }
 function Find-Shown($process, $name) {
   $elements = [Windows.Automation.AutomationElement]
   $of = [Windows.Automation.PropertyCondition]::new($elements::ProcessIdProperty, $process)
@@ -304,11 +305,15 @@ try {
 
   $null = [Desk]::PostMessageW((Get-TasktoWindow), $closeWindow, $none, $none)
   $null = Wait-For 20 'the window did not close' { -not (Get-TasktoWindow) }
+  $triesBefore = Get-TriesOver
   $second = Start-Process $Program -PassThru
   Assert-Opened 'a second start'
   Assert ($second.WaitForExit(20000)) 'the second start did not hand over to the app that runs'
 
   $question = 'Connect this computer?'
+  # The page follows its link by script for some seconds, which must bring nothing. A press meanwhile can lose
+  # its mark of a person's to the script's navigation, and then the window refuses it, as it should.
+  $null = Wait-For 40 'the page did not finish following its link by itself' { (Get-TriesOver) -gt $triesBefore }
   Start-Sleep 3
   Assert (-not (Find-Shown $app.Id $question)) 'the page asked to connect this computer, and nobody pressed its link'
   $window = Get-TasktoWindow
@@ -319,10 +324,12 @@ try {
     if ((Get-Date) -gt $end) { throw "$([Desk]::Name([Desk]::At($x, $y))) covers the link in the page" }
     [Desk]::Raise($window)
   }
+  Write-Output "$((Get-Date).ToUniversalTime().ToString('HH:mm:ss.fff')) the link is pressed at $x,$y, with $([Desk]::Name([Desk]::GetForegroundWindow())) in front"
   [Desk]::Click($x, $y)
   $null = Wait-For 30 'a press on the pairing link of the page did not bring the question' { Find-Shown $app.Id $question }
   Write-Output 'the pairing link of the page, pressed: This computer asks whether to connect'
 } catch {
+  Get-Content $said -ErrorAction SilentlyContinue | Select-Object -Last 40
   if ($app) { Show-Seen $app.Id }
   throw
 } finally {

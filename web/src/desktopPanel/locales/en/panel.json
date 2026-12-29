@@ -490,7 +490,7 @@
       "failedTitle": "The app was not updated",
       "unknown": "Something went wrong. Try again.",
       "ready": "The new version is downloaded and checked. Restart the app to use it. The pairing, the settings and your sign-in stay.",
-      "readyAuto": "The new version is downloaded and checked. The app restarts by itself once nothing runs here and the taskto.ai window is closed.",
+      "readyAuto": "The new version is downloaded and checked. Once nothing runs here, it is installed when you close the taskto.ai window, when you quit the app or the next time you open it.",
       "about": {
         "unsupported": "This copy of the app doesn’t update itself.",
         "unchecked": "The app looks for a new version once a day.",
@@ -519,12 +519,13 @@
         "work": "The new version is ready. It waits until nothing runs on this computer.",
         "transfer": "The new version is ready, but files are being copied to or from this computer, or something has just started. Try again in half a minute.",
         "jobs": "The new version is ready, but a background job is using the app’s files. Wait until it ends, or stop it in taskto.ai.",
-        "window": "The new version is ready. It waits until you close the taskto.ai window.",
+        "window": "The new version is ready. It is installed when you close the taskto.ai window, quit the app or open it the next time.",
         "refuses_work": "The new version is ready. This computer refuses new work because of its account, and after a restart the connection may not start until that is fixed. The new version waits until new work is accepted again, or until you restart to update.",
         "install_failed": "The new version couldn’t be installed. The earlier one is still here. After three tries the app leaves this version alone until you choose Check now.",
         "files_busy": "The app’s files were in use, so nothing was replaced. End what still runs from an earlier start, then check again.",
         "not_healthy": "The new version didn’t start as it should, so the app went back to the earlier one. It isn’t tried again unless you choose Check now.",
         "interrupted": "The update was interrupted, and the earlier version is in place. Choose Check now to try again.",
+        "cut_off": "The update was cut off while the app was closed, and the earlier version is in place. If automatic updates are on, the app tries again later.",
         "restore_failed": "The update failed, and the earlier version couldn’t be put back whole. Install the app again from the release’s page."
       }
     },

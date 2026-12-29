@@ -36,6 +36,8 @@ func (p *fakePlatform) launch(j journal, _ io.Writer) (launched, error) {
 	return p.launched(j), nil
 }
 
+func (p *fakePlatform) left() { p.did = append(p.did, "left") }
+
 func (p *fakePlatform) settled(journal, updateFolder) { p.did = append(p.did, "settle") }
 
 func ended() <-chan struct{} {
@@ -44,7 +46,7 @@ func ended() <-chan struct{} {
 	return done
 }
 
-func helperTest(t *testing.T, phase updatePhase) (helper, *fakePlatform, journal) {
+func helperTest(t *testing.T, phase updatePhase) (*helper, *fakePlatform, journal) {
 	t.Helper()
 	folder := updateFolder(t.TempDir())
 	if err := os.WriteFile(folder.pack(update.AppImage), []byte(packageBytes), 0o700); err != nil {
@@ -63,10 +65,10 @@ func helperTest(t *testing.T, phase updatePhase) (helper, *fakePlatform, journal
 		}
 		return launched{ended: make(chan struct{}), end: func() { p.did = append(p.did, "end") }}
 	}
-	return helper{folder: folder, platform: p, within: 5 * time.Second, output: io.Discard}, p, j
+	return &helper{folder: folder, platform: p, within: 5 * time.Second, output: io.Discard}, p, j
 }
 
-func (h helper) mustEnd(t *testing.T, p *fakePlatform, phase updatePhase, reason updateReason, did ...string) {
+func (h *helper) mustEnd(t *testing.T, p *fakePlatform, phase updatePhase, reason updateReason, did ...string) {
 	t.Helper()
 	j, found := h.folder.load()
 	if found != (phase != "") || j.Phase != phase || j.Reason != reason {
@@ -130,7 +132,7 @@ func TestAFailedUpdateReturnsToTheEarlierVersion(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, p, _ := helperTest(t, phasePrepared)
-			c.change(&h, p)
+			c.change(h, p)
 			if err := h.run(strings.NewReader(""), func() {}); err != nil {
 				t.Fatal(err)
 			}
@@ -157,7 +159,7 @@ func TestTheEarlierVersionStartsWhenTheJournalCantBeSaved(t *testing.T) {
 		}
 		plan := startNothing
 		p.launched = func(journal) launched {
-			plan, _, _ = planStart(h.folder, "v1.0.0")
+			plan, _, _ = planStart(h.folder, "v1.0.0", false)
 			return launched{ended: ended(), end: func() {}}
 		}
 		if h.run(strings.NewReader(""), func() {}) == nil {
@@ -206,14 +208,14 @@ func TestARestoreThatFailsIsNotTriedForever(t *testing.T) {
 		t.Fatal("no error")
 	}
 	h.mustEnd(t, p, phaseStuck, reasonRestore, "restore", "launch")
-	plan, j, _ := planStart(h.folder, "v1.0.0")
+	plan, j, _ := planStart(h.folder, "v1.0.0", false)
 	if plan != startNormally {
 		t.Fatalf("plan %d", plan)
 	}
 	if outcome := settleStart(h.folder, j, p); outcome != (refusedUpdate{"v1.1.0", reasonRestore}) {
 		t.Fatalf("%+v", outcome)
 	}
-	if plan, _, _ := planStart(h.folder, "v1.0.0"); plan != startNormally {
+	if plan, _, _ := planStart(h.folder, "v1.0.0", false); plan != startNormally {
 		t.Fatal("the next start tries again")
 	}
 }
@@ -260,7 +262,7 @@ func TestWhatTheNextStartDoesWithAnUnfinishedUpdate(t *testing.T) {
 				}
 				defer lock.Close()
 			}
-			plan, found, alone := planStart(h.folder, c.version)
+			plan, found, alone := planStart(h.folder, c.version, false)
 			if plan != c.plan || (alone != nil) != (c.plan == startOnTrial && !c.held) {
 				t.Fatalf("plan %d, want %d (alone %v)", plan, c.plan, alone != nil)
 			}
@@ -328,7 +330,7 @@ func TestANewVersionIsHealthyOnceItsPanelAndClientAnswer(t *testing.T) {
 
 func TestATrialAloneFinishesTheUpdateItself(t *testing.T) {
 	h, p, _ := helperTest(t, phaseReplaced)
-	plan, j, lock := planStart(h.folder, "v1.1.0")
+	plan, j, lock := planStart(h.folder, "v1.1.0", false)
 	if plan != startOnTrial || lock == nil || j.Starts != 1 {
 		t.Fatalf("%d %+v", plan, j)
 	}

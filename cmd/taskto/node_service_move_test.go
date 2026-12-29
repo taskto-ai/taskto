@@ -45,6 +45,24 @@ func TestTheServiceStatusIsOneWordAProgramCanRead(t *testing.T) {
 	}
 }
 
+func TestTheRunningWorkIsPrintedOnlyWhenItWasRead(t *testing.T) {
+	running := []nodeactivity.Item{{Kind: nodeactivity.Job}}
+	live := func() ([]nodeactivity.Item, error) { return running, nil }
+	var out bytes.Buffer
+	if err := runNodeRunning([]string{"--json"}, &out, live); err != nil || out.String() != `{"running":[{"kind":"job"}]}`+"\n" {
+		t.Fatalf("%q %v", out.String(), err)
+	}
+	for _, args := range [][]string{nil, {"status"}, {"--json", "x"}} {
+		if runNodeRunning(args, io.Discard, live) == nil {
+			t.Errorf("%q was accepted", args)
+		}
+	}
+	out.Reset()
+	if runNodeRunning([]string{"--json"}, &out, func() ([]nodeactivity.Item, error) { return nil, errors.New("unreadable") }) == nil || out.Len() != 0 {
+		t.Fatalf("unreadable work was printed: %q", out.String())
+	}
+}
+
 func TestOnlyTheRemoveWordRemovesTheService(t *testing.T) {
 	removed := 0
 	c := nodeServiceCommands{

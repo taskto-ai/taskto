@@ -29,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"taskto.ai/taskto/internal/lockfile"
 	"taskto.ai/taskto/internal/nodes/update"
 )
 
@@ -36,6 +37,8 @@ const (
 	first  = "v0.0.1"
 	second = "v0.0.2"
 	broken = "v0.0.3"
+	onQuit = "v0.0.4"
+	atOpen = "v0.0.5"
 	within = 3 * time.Minute
 )
 
@@ -172,12 +175,9 @@ func check(o options) error {
 	if err := source.publish(second, true); err != nil {
 		return err
 	}
-	app := exec.CommandContext(context.Background(), o.app)
-	app.Stdout, app.Stderr = os.Stdout, os.Stderr
-	if err := app.Start(); err != nil {
+	if err := open(o); err != nil {
 		return err
 	}
-	go func() { _ = app.Wait() }()
 	if err := until("the app asked twice for the package", func() bool { return source.downloads(second) >= 2 }); err != nil {
 		return err
 	}
@@ -225,7 +225,129 @@ func check(o options) error {
 	if err := says(o, second); err != nil {
 		return err
 	}
+	if err := kept.same(); err != nil {
+		return err
+	}
+	return whileThePersonUsesIt(o, source, kept)
+}
+
+func whileThePersonUsesIt(o options, source *release, kept keptFiles) error {
+	step("Quit ends the app and leaves it ended")
+	if err := errors.Join(quit(o), kept.patient(o)); err != nil {
+		return err
+	}
+	step("an update that is ready is installed when the person quits, and the app stays ended")
+	if err := source.publish(onQuit, false); err != nil {
+		return err
+	}
+	if err := errors.Join(open(o), ready(o, onQuit, source)); err != nil {
+		return err
+	}
+	if err := says(o, second); err != nil {
+		return err
+	}
+	if err := quit(o); err != nil {
+		return err
+	}
+	if err := until(onQuit+" waits for its first start", func() bool { return phase(o) == "installed" }); err != nil {
+		return err
+	}
+	time.Sleep(5 * time.Second)
+	if running(o) != 0 {
+		return errors.New("the app opened again by itself")
+	}
+	if err := says(o, onQuit); err != nil {
+		return err
+	}
+	if err := errors.Join(open(o), until(onQuit+" runs and is healthy", func() bool { return running(o) != 0 && settled(o) })); err != nil {
+		return err
+	}
+
+	step("an update that is ready when the app is killed is installed at the next start")
+	if err := source.publish(atOpen, false); err != nil {
+		return err
+	}
+	if err := ready(o, atOpen, source); err != nil {
+		return err
+	}
+	if err := kill(o); err != nil {
+		return err
+	}
+	if err := says(o, onQuit); err != nil {
+		return err
+	}
+	if err := open(o); err != nil {
+		return err
+	}
+	if err := until(atOpen+" is in place, runs and is healthy", func() bool { return running(o) != 0 && settled(o) && says(o, atOpen) == nil }); err != nil {
+		return err
+	}
 	return kept.same()
+}
+
+func open(o options) error {
+	app := exec.CommandContext(context.Background(), o.app)
+	app.Stdout, app.Stderr = os.Stdout, os.Stderr
+	if err := app.Start(); err != nil {
+		return err
+	}
+	go func() { _ = app.Wait() }()
+	return nil
+}
+
+func running(o options) int {
+	lock, err := lockfile.Lock(filepath.Join(o.data, "update-test-alive"))
+	if err == nil {
+		_ = lock.Close()
+		return 0
+	}
+	if held, ok := errors.AsType[*lockfile.HeldError](err); ok && held.PID > 0 {
+		return held.PID
+	}
+	return -1
+}
+
+func quit(o options) error {
+	if err := until("the app runs", func() bool { return running(o) != 0 }); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(o.data, "update-test-quit"), nil, 0o600); err != nil {
+		return err
+	}
+	return until("the app ended", func() bool { return running(o) == 0 })
+}
+
+func kill(o options) error {
+	pid := running(o)
+	if pid <= 0 {
+		return fmt.Errorf("the app's process is not known: %d", pid)
+	}
+	app, err := os.FindProcess(pid)
+	if err != nil {
+		return err
+	}
+	if err := app.Kill(); err != nil {
+		return err
+	}
+	return until("the app was killed", func() bool { return running(o) == 0 })
+}
+
+func ready(o options, version string, source *release) error {
+	return until(version+" is ready and waits", func() bool {
+		_, err := os.Stat(filepath.Join(o.updates, "ready.json"))
+		return err == nil && source.downloads(version) == 1 && running(o) != 0
+	})
+}
+
+func phase(o options) string {
+	var journal struct {
+		Phase string `json:"phase"`
+	}
+	data, err := os.ReadFile(filepath.Join(o.updates, "journal.json"))
+	if err != nil || json.Unmarshal(data, &journal) != nil {
+		return ""
+	}
+	return journal.Phase
 }
 
 func step(text string) { fmt.Println("==", text) }
@@ -284,6 +406,24 @@ func keep(o options, base string, trusted, public []byte) (keptFiles, error) {
 		kept[path] = sha256.Sum256(data)
 	}
 	return kept, nil
+}
+
+func (k keptFiles) patient(o options) error {
+	path := filepath.Join(o.data, "update-test.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	test := map[string]any{}
+	if err := json.Unmarshal(data, &test); err != nil {
+		return err
+	}
+	test["patient"] = true
+	if data, err = json.Marshal(test); err != nil {
+		return err
+	}
+	k[path] = sha256.Sum256(data)
+	return os.WriteFile(path, data, 0o600)
 }
 
 func (k keptFiles) same() error {

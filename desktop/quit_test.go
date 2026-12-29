@@ -25,6 +25,8 @@ func runningNow(ending, jobs int) *nodeactivity.Report {
 	return &nodeactivity.Report{Running: items}
 }
 
+func runningNothing() *nodeactivity.Report { return nil }
+
 type fakeQuit struct {
 	*ending
 	work    int

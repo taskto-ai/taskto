@@ -118,6 +118,10 @@ type SignIn struct {
 	State     string `json:"state"`
 }
 
+type Work struct {
+	Running []nodeactivity.Item `json:"running"`
+}
+
 type Service struct {
 	State   string              `json:"state"`
 	Active  bool                `json:"active"`
@@ -227,6 +231,8 @@ func (s SignIns) valid() bool {
 		return s.CLI, codeShape.MatchString(s.CLI) && slices.Contains([]string{SignedIn, SignedOut, Unknown}, s.State)
 	})
 }
+
+func (w Work) valid() bool { return w.Running != nil && nodeactivity.Valid(w.Running) }
 
 func (s Service) valid() bool {
 	switch s.State {

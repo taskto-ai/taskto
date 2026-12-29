@@ -136,26 +136,41 @@ func (m AppManifest) FileFor(p AppPackage) (AppFile, bool) {
 	return m.Files[i], true
 }
 
-func (s Source) LatestApp(ctx context.Context, kind AppKind) (Release, error) {
+type SignedApp struct {
+	Manifest  []byte `json:"manifest"`
+	Signature []byte `json:"signature"`
+}
+
+func (s Source) LatestApp(ctx context.Context, kind AppKind) (Release, SignedApp, error) {
+	signed, err := s.fetchSignedApp(ctx)
+	if err != nil {
+		return Release{}, SignedApp{}, err
+	}
+	rel, err := s.ReadApp(signed, kind)
+	return rel, signed, err
+}
+
+func (s Source) fetchSignedApp(ctx context.Context) (SignedApp, error) {
 	if !s.Signing() {
-		return Release{}, fail(CodeSignatureInvalid, nil, "this build pins no key, so it takes no update")
+		return SignedApp{}, fail(CodeSignatureInvalid, nil, "this build pins no key, so it takes no update")
 	}
 	raw, err := s.read(ctx, s.latestURL(AppManifestName), MaxManifestBytes)
 	if errors.Is(err, errNotThere) {
-		return Release{}, fail(CodeNoPackages, nil, "the latest release has no packages of the app")
+		return SignedApp{}, fail(CodeNoPackages, nil, "the latest release has no packages of the app")
 	}
 	if err != nil {
-		return Release{}, err
+		return SignedApp{}, err
 	}
 	signature, err := s.read(ctx, s.latestURL(AppSignatureName), MaxSignatureBytes)
+	return SignedApp{raw, signature}, err
+}
+
+func (s Source) ReadApp(signed SignedApp, kind AppKind) (Release, error) {
+	keyID, err := VerifyAppSignature(s.Keys, signed.Manifest, signed.Signature)
 	if err != nil {
 		return Release{}, err
 	}
-	keyID, err := VerifyAppSignature(s.Keys, raw, signature)
-	if err != nil {
-		return Release{}, err
-	}
-	manifest, err := ParseAppManifest(raw, s.now())
+	manifest, err := ParseAppManifest(signed.Manifest, s.now())
 	if err != nil {
 		return Release{}, err
 	}

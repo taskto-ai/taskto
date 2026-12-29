@@ -15,6 +15,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/nodeactivity"
+	"taskto.ai/taskto/internal/nodejobs"
 	"taskto.ai/taskto/internal/shellterm"
 )
 
@@ -38,6 +39,21 @@ func workOfThisNode(state string) ([]nodeactivity.Item, error) {
 		func() ([]nodeactivity.Item, error) { return cliworker.LiveOnNode(state) },
 		countedWork(nodeactivity.Terminal, shellterm.Live, filepath.Join(state, "terminals")),
 		func() ([]nodeactivity.Item, error) { return liveBrowsers(state) },
+	)
+}
+
+func LiveWork() ([]nodeactivity.Item, error) {
+	home, err := lookupHome(effectiveUID())
+	if err != nil {
+		return nil, err
+	}
+	return liveWorkIn(nodeStatePath(home))
+}
+
+func liveWorkIn(state string) ([]nodeactivity.Item, error) {
+	return gatherWork(
+		func() ([]nodeactivity.Item, error) { return workOfThisNode(state) },
+		countedWork(nodeactivity.Job, nodejobs.Live, filepath.Join(state, "jobs")),
 	)
 }
 

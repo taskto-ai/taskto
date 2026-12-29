@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 
+	"taskto.ai/taskto/internal/nodeactivity"
 	"taskto.ai/taskto/internal/nodereport"
 	"taskto.ai/taskto/internal/nodes"
 )
@@ -19,6 +20,17 @@ type nodeServiceCommands struct {
 
 func runInstalledService(args []string) error {
 	return nodeServiceCommands{status: nodes.UserServiceStatus, remove: nodes.RemoveUserService}.run(args, os.Stdout)
+}
+
+func runNodeRunning(args []string, out io.Writer, live func() ([]nodeactivity.Item, error)) error {
+	if len(args) != 1 || args[0] != nodereport.Flag {
+		return errors.New("usage: taskto node running --json")
+	}
+	running, err := live()
+	if err != nil {
+		return err
+	}
+	return nodereport.Write(out, nodereport.Work{Running: running})
 }
 
 var serviceStateTexts = map[nodes.ServiceState]string{

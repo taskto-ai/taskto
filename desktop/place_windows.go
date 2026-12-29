@@ -179,7 +179,11 @@ func (systemPlatform) launch(j journal, output io.Writer) (launched, error) {
 	}}, nil
 }
 
-func (systemPlatform) settled(journal, updateFolder) {
+func (systemPlatform) settled(journal, updateFolder) { forgetNextSignIn() }
+
+func (systemPlatform) left() { forgetNextSignIn() }
+
+func forgetNextSignIn() {
 	key, err := registry.OpenKey(registry.CURRENT_USER, runOnceKey, registry.SET_VALUE)
 	if err != nil {
 		return

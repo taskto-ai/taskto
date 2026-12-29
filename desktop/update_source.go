@@ -13,3 +13,5 @@ func updatePace(string) pace {
 func failOnPurpose() {}
 
 func holdsBack() bool { return false }
+
+func quitWhenTold(string, func()) {}

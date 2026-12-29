@@ -87,6 +87,17 @@ if (asked !== kind) {
 link.addEventListener("click", () => fetch("/pressed", { method: "POST", keepalive: true }))
 fetch("/ran", { method: "POST" })</script>`
 
+const seenScript = `<script>
+for (const kind of ["pointermove", "pointerdown", "pointerup", "click", "focus", "blur", "visibilitychange"]) {
+  let told = 0
+  addEventListener(kind, (event) => {
+    if (!event.isTrusted || told++ > 4) return
+    const link = document.querySelector("a")
+    const seen = { kind, on: event.target.nodeName ?? "window", hover: link.matches(":hover"), focus: link.matches(":focus"), front: document.hasFocus(), shown: document.visibilityState }
+    fetch("/seen?" + new URLSearchParams(seen), { method: "POST", keepalive: true })
+  }, { capture: true })
+}</script>`
+
 var presses = []string{"link", "folders", "frame", "frame_top", "redirect", "script", "redirect_focused", "script_focused"}
 
 func servesPage(w http.ResponseWriter, r *http.Request) {
@@ -129,14 +140,33 @@ func main() {
 	}
 }
 
+const triesOver = "the page is done following its link by itself"
+
 func servePage() error {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	fmt.Println("http://" + listener.Addr().String())
-	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(servesPage)}
+	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(servesSeenPage)}
 	return server.Serve(listener)
+}
+
+func servesSeenPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && r.URL.Path == "/seen" {
+		fmt.Println(time.Now().UTC().Format("15:04:05.000"), "the page saw", r.URL.RawQuery)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/computer" {
+		fmt.Println(time.Now().UTC().Format("15:04:05.000"), triesOver)
+		return
+	}
+	if r.URL.Path != "/" {
+		servesPage(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html")
+	_, _ = io.WriteString(w, strings.Replace(page, "<script>", seenScript+"<script>", 1))
 }
 
 func checkVersion(app, want string) error {
