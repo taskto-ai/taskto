@@ -700,8 +700,6 @@ function InlineCode({ children }: { children: ReactNode }) {
   return <code className={useContext(Prose) ? 'ui-prose-code' : undefined}>{children}</code>
 }
 
-const SOLE_LINK = [/^<(https?:\/\/[^\s<>]+)>$/i, /^\[[^\]\n]*\]\((https?:\/\/[^\s()<>]+)\)$/i]
-
 function bareUrl(text: string): string | null {
   const bare = /^https?:\/\/[^\s<>"'`]+/i.exec(text)
   if (!bare) return null
@@ -717,9 +715,14 @@ function soleBareUrl(text: string): string | null {
   return url && /^[.,;:!?*_~)]*$/.test(text.slice(url.length)) ? url : null
 }
 
+function soleNamedUrl(text: string): string | null {
+  const link = text.startsWith('[') ? parseLink(text, 0) : null
+  return link && link.end === text.length && !link.label.includes('![') && !/\s/.test(link.href) ? link.href : null
+}
+
 export function soleLink(text: string): string | null {
   const t = text.trim()
-  const url = SOLE_LINK.map((pattern) => pattern.exec(t)?.[1]).find(Boolean) ?? soleBareUrl(t)
+  const url = /^<(https?:\/\/[^\s<>]+)>$/i.exec(t)?.[1] ?? soleNamedUrl(t) ?? soleBareUrl(t)
   return url && isWebUrl(url) && new URL(url).origin !== window.location.origin ? url : null
 }
 

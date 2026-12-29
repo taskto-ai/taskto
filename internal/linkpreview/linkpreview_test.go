@@ -372,3 +372,24 @@ func TestARedirectOrANameThatLeadsToAPrivateAddressIsRefused(t *testing.T) {
 		t.Errorf("a name: err = %v", err)
 	}
 }
+
+func TestTheTimeLimitCoversTheRedirectsTogether(t *testing.T) {
+	s := serviceOver(func(r *http.Request) (*http.Response, error) {
+		select {
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+		if r.URL.Path == "/c" {
+			return reply(200, "image/png", samplePNG(t)), nil
+		}
+		return reply(302, "", nil, "Location", map[string]string{"/a": "/b", "/b": "/c"}[r.URL.Path]), nil
+	})
+	s.within = 400 * time.Millisecond
+	if _, err := s.Image(context.Background(), "https://example.org/a"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := s.Image(context.Background(), "https://example.org/c"); err != nil {
+		t.Fatalf("one request inside the limit: %v", err)
+	}
+}

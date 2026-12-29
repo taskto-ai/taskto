@@ -61,6 +61,7 @@ type Options struct {
 type Service struct {
 	client *http.Client
 	now    func() time.Time
+	within time.Duration
 	slots  chan struct{}
 
 	mu      sync.Mutex
@@ -89,6 +90,7 @@ func New(o Options) *Service {
 	return &Service{
 		client:  client,
 		now:     now,
+		within:  fetchTimeout,
 		slots:   make(chan struct{}, concurrentFetchs),
 		entries: map[string]*entry{},
 	}
@@ -227,8 +229,10 @@ func (s *Service) fetch(ctx context.Context, u *url.URL, accept string, limit in
 	default:
 		return fetched{}, ErrBusy
 	}
+	whole, cancel := context.WithTimeout(ctx, s.within)
+	defer cancel()
 	for hops := 0; ; hops++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		req, err := http.NewRequestWithContext(whole, http.MethodGet, u.String(), nil)
 		if err != nil {
 			return fetched{}, ErrBadURL
 		}

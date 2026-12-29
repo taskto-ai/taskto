@@ -749,6 +749,13 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `usage_invoice_no_prices` | 409 | An invoice is entered before the workspace has a price table: an invoice is in the table's currency. |
 | `usage_invoice_limit` | 409 | The workspace already keeps 1000 invoices. |
 | `usage_invoice_not_found` | 404 | No invoice is recorded for that month and engine. |
+| `link_preview_url` | 400 | The address of a [preview](#link-previews) isn't a plain `http` or `https` one on port 80 or 443. |
+| `link_preview_refused` | 422 | The address, or one it redirects to, isn't a public one, so the server doesn't fetch it. |
+| `link_preview_unavailable` | 502 | The page or picture can't be read, or the page has neither a title nor a description. |
+| `link_preview_too_large` | 413 | The picture is larger than 10 MiB. |
+| `link_preview_not_picture` | 415 | The bytes aren't a PNG, JPEG, GIF or WebP that the server shows. |
+| `link_preview_busy` | 503 | Eight previews are being fetched already. The reply has `Retry-After`. |
+| `link_preview_rate_limited` | 429 | The person asked for more than 120 previews in a minute. The reply has `Retry-After`. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `agent_approval_unavailable` (with the `class` in the run's `refused_class`), `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
@@ -7953,7 +7960,7 @@ fetch goes through the egress policy for **public addresses** (`internal/egress`
 checked on every connection, so a name that resolves to a loopback, private or link-local address
 (the host's own services, a cloud's metadata address) is refused, whatever the name is, and so is
 every redirect's target (at most 3 are followed, each checked as a new address): `422` `link_preview_refused`. It sends no cookie, referrer or `Authorization`, only a fixed
-`User-Agent`, waits 10 seconds, and takes a picture of at most 10 MiB (more is `413` `link_preview_too_large`); of a
+`User-Agent`, waits 10 seconds in all, redirects included, and takes a picture of at most 10 MiB (more is `413` `link_preview_too_large`); of a
 page it reads the first 512 KiB and leaves the rest. At most 8 fetches run at once on the whole server (`503` `link_preview_busy` with `Retry-After`); a page or picture that can't be read, answers with an error
 or is not what it said is `502` `link_preview_unavailable`.
 
