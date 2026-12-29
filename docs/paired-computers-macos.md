@@ -865,6 +865,9 @@ The owner answered the questions of the first draft on 2026-12-15.
   push to a pull request or to main cancels the older run, and its last job,
   `.github/scripts/macos-runner-report.sh`, names each job GitHub gave no runner in the run's summary and
   as a warning, so such a run isn't read as a failed test. A job that ran and failed still fails it.
+  Since 2026-12-28 (owner) a pull request runs them only when it touches code they cover: the packages
+  they test and those a paired computer's program is made of. A push to main starts them for any Go
+  change, so a break through a shared package shows there, in that run or in a later one that replaced it.
 
 ## Spikes
 

@@ -21,15 +21,20 @@
 # queue for the few arm64 runners. The last job reads which macOS jobs GitHub gave no runner
 # (.github/scripts/macos-runner-report.sh) and says so in the run's summary and as a warning, so a
 # run with no runner is not read as a failed test.
+#
+# A pull request runs these jobs only when it touches code they cover: the packages they test and the
+# ones a paired computer's program is made of. A push to main starts them for any Go change, so a break
+# that comes through a shared package is still seen after the merge, in that run or, when a newer push
+# replaced it, in a later one. cmd/taskto/ci_macos_paths_test.go checks both lists.
 name: CI macOS
 
 on:
   push:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
+    paths: ['**.go', 'go.mod', 'go.sum', 'deploy/install-node.sh', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
   pull_request:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
+    paths: ['cmd/taskto/**', 'internal/browser/**', 'internal/cliowner/**', 'internal/cliworker/**', 'internal/darwinsign/**', 'internal/egress/**', 'internal/hostmetrics/**', 'internal/lockfile/**', 'internal/nodeactivity/**', 'internal/nodefolders/**', 'internal/nodejobs/**', 'internal/nodemodels/**', 'internal/nodereport/**', 'internal/nodes/**', 'internal/nodeterminals/**', 'internal/ownport/**', 'internal/privcheck/**', 'internal/ptyio/**', 'internal/shellterm/**', 'go.mod', 'go.sum', 'deploy/install-node.sh', '.github/scripts/gotest-report.go', '.github/scripts/nodepack/**', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
 
 permissions:
   contents: read
@@ -56,7 +61,7 @@ jobs:
         env:
           TASKTO_USER_SERVICE_IT: "1"
           TASKTO_MACOS_BROWSER_IT: "1"
-        run: go test -timeout 10m -json ./internal/nodes/... ./internal/nodejobs/... ./internal/cliworker/... ./internal/browser/... ./internal/ptyio ./internal/shellterm ./internal/nodeterminals ./cmd/taskto > go-test.json
+        run: go test -timeout 10m -json ./internal/nodes/... ./internal/nodejobs/... ./internal/cliworker/... ./internal/browser/... ./internal/ptyio ./internal/shellterm ./internal/nodeterminals ./internal/hostmetrics ./cmd/taskto > go-test.json
       - name: Test results
         if: ${{ !cancelled() }}
         run: |
