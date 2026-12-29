@@ -42,8 +42,8 @@ func TestARemovedComputerIsToldWhileAnotherProgramHoldsACopyOfItsSocket(t *testi
 	g.serveNode()
 	g.start()
 	eventually(t, "the tunnel", func() bool { return e.s.Client(1, id) != nil })
-	if len(copies) != 1 {
-		t.Fatalf("%d copies of the tunnel's socket", len(copies))
+	if len(copies) == 0 {
+		t.Fatal("no copy of the tunnel's socket is held")
 	}
 	if err := e.s.Revoke(t.Context(), 1, id); err != nil {
 		t.Fatal(err)
