@@ -2665,7 +2665,8 @@ old text; the person reads the new version and decides again.
 
 ### `POST /api/workspaces/{workspace}/routines/{routine}/run`
 
-Send `{}` to queue a run now, including for a paused routine. The response is `202` with the
+Send `{}` to queue a run now, including for a paused routine. [Coding agent drafts](#coding-agent-drafts)
+remain ineligible even after the owner accepts. The response for a queued run is `202` with the
 new run in `starting` state; poll `/runs` for its conversation and outcome. The limit is one
 manual run per routine per minute (`429 routine_busy`). The scheduled time is unchanged. The routine's
 [check command](#routine-guardrails) is not run.
@@ -2751,8 +2752,9 @@ in the same transaction as the list.
 
 ### `PATCH /api/workspaces/{workspace}/admin/routines/{routine}`
 
-Admins only. `{"enabled": true|false}` turns any member's routine on or off and answers with the same
-object. Off sets `paused_reason` to `admin`, removes the next occurrence and the occurrences not sent yet;
+Admins only. `{"enabled": true|false}` turns a member's routine on or off and returns the same
+object. An admin can pause a [coding agent draft](#coding-agent-drafts) but cannot accept or
+activate it. Off sets `paused_reason` to `admin`, removes the next occurrence and the occurrences not sent yet;
 on clears the reason and the breaker's counts and arms the next time. It is [audited](audit.md)
 (`routine_admin_set`) in the same transaction (which reads the caller's admin role again, so an admin
 demoted after the request began changes nothing: `403 admin_only`), and nothing is recorded when the
