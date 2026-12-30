@@ -118,6 +118,20 @@ const accepted = (call: Call) => ({
   body: { submission_id: 5, model: (call.body as { model: unknown }).model },
 })
 
+test('a missing model explains the failure and lets the owner retry the unanswered message', async () => {
+  const calls = await show([asked], { [`POST ${BASE}/continue`]: accepted }, { running: true })
+  const docs = { 'pi.live': { runFailure: { reason: 'no_model' } } }
+  act(() => stream?.send({ type: 'value', value: { entries: [asked], docs } }))
+  await screen.findByText(/The selected model is unavailable/)
+  choose('Scripted: T')
+  await waitFor(() =>
+    expect(continues(calls)).toEqual([{ model: { provider: 'script', model_id: 't' }, after_entry: 1 }]),
+  )
+  act(() => stream?.send({ type: 'value', value: { entries: [asked, answered], docs: {} } }))
+  await screen.findByText('Done')
+  expect(screen.queryByText(/The selected model is unavailable/)).toBeNull()
+})
+
 test('a failed last reply offers to try again and to continue on another model', async () => {
   await show([asked, failed])
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
