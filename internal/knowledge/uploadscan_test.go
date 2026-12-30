@@ -339,3 +339,83 @@ func TestApplyReportsWhatARenamedFileHoldsInWarnMode(t *testing.T) {
 		t.Fatalf("moved = %+v", moved)
 	}
 }
+
+type upload func(s *Store, sp access.Space, name, content, base string) (Result, error)
+
+func eachUpload(t *testing.T, run func(t *testing.T, send upload)) {
+	t.Helper()
+	t.Run("Put", func(t *testing.T) {
+		run(t, func(s *Store, sp access.Space, name, content, base string) (Result, error) {
+			return s.Put(ctx, sp, name, []byte(content), base, alice, "")
+		})
+	})
+	t.Run("PutFile", func(t *testing.T) {
+		run(t, func(s *Store, sp access.Space, name, content, base string) (Result, error) {
+			return s.PutFile(ctx, sp, name, strings.NewReader(content), base, alice, "")
+		})
+	})
+}
+
+func TestAnUploadKeptOutsideGitIsNotScannedHoweverItIsSent(t *testing.T) {
+	eachUpload(t, func(t *testing.T, send upload) {
+		for _, mode := range []secretscan.Mode{secretscan.Block, secretscan.Warn} {
+			s, sp := scanning(t, mode, Options{LargeFileSize: 1024, MaxFileSize: 1 << 20})
+			for name, content := range map[string]string{"a.zip": secretValue(), "a.mp4": secretValue(), "large.csv": longText()} {
+				res, err := send(s, sp, name, content, "")
+				if err != nil {
+					t.Fatalf("%s on %s: %v", name, mode, err)
+				}
+				if res.Doc.Versioned || res.SecretFindings != nil {
+					t.Fatalf("%s on %s: versioned = %v, findings = %v", name, mode, res.Doc.Versioned, res.SecretFindings)
+				}
+			}
+		}
+	})
+}
+
+func TestAnUploadKeptInGitIsScannedHoweverItIsSent(t *testing.T) {
+	eachUpload(t, func(t *testing.T, send upload) {
+		for _, name := range []string{"a.md", "a.py", "a.bin"} {
+			s, sp := scanning(t, secretscan.Block, Options{})
+			_, err := send(s, sp, name, longText(), "")
+			wantErr(t, err, ErrSecretFound)
+			if exists(s, sp, name) {
+				t.Fatalf("%s was written", name)
+			}
+			s, sp = scanning(t, secretscan.Warn, Options{})
+			res := must[Result](t)(send(s, sp, name, longText(), ""))
+			if !res.Doc.Versioned || len(res.SecretFindings) != 1 || res.SecretFindings[0].Line != longTextSecretLine {
+				t.Fatalf("%s: versioned = %v, findings = %v", name, res.Doc.Versioned, res.SecretFindings)
+			}
+		}
+	})
+}
+
+func TestAFileThatComesIntoGitIsScannedHoweverItsVersionBeforeWasKept(t *testing.T) {
+	eachUpload(t, func(t *testing.T, send upload) {
+		s, sp := scanning(t, secretscan.Block, Options{LargeFileSize: 1024, MaxFileSize: 1 << 20})
+		first := must[Result](t)(send(s, sp, "data.csv", longText(), ""))
+		if first.Doc.Versioned {
+			t.Fatal("the first version is in git")
+		}
+		_, err := send(s, sp, "data.csv", secretValue(), first.Doc.Version)
+		wantErr(t, err, ErrSecretFound)
+		if got := versionIn(t, s, sp, "data.csv"); got != first.Doc.Version {
+			t.Fatalf("version = %s, want %s", got, first.Doc.Version)
+		}
+	})
+}
+
+func TestALimitChangedDuringTheScanDoesNotChangeWhereTheFileIsKept(t *testing.T) {
+	eachUpload(t, func(t *testing.T, send upload) {
+		s, _ := newStore(t, Options{})
+		s.SetUploadScan(func(context.Context, access.Space) (secretscan.Mode, error) {
+			s.SetLimits(Options{LargeFileSize: 1024, MaxFileSize: 1 << 20})
+			return secretscan.Warn, nil
+		})
+		res := must[Result](t)(send(s, writable(1), "data.csv", longText(), ""))
+		if !res.Doc.Versioned || len(res.SecretFindings) != 1 {
+			t.Fatalf("versioned = %v, findings = %v", res.Doc.Versioned, res.SecretFindings)
+		}
+	})
+}

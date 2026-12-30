@@ -494,16 +494,7 @@ func (s *Store) Put(ctx context.Context, sp access.Space, name string, content [
 	if hidden := hiddenFrom(ctx); hidden != nil && hidden(name) {
 		return Result{}, hiddenWrite(name, base)
 	}
-	found, err := s.scanUpload(ctx, sp, name, content)
-	if err != nil {
-		return Result{}, err
-	}
-	res, err := s.putStored(ctx, sp, name, content, base, by, message)
-	return withFindings(res, err, found)
-}
-
-func (s *Store) putStored(ctx context.Context, sp access.Space, name string, content []byte, base string, by Author, message string) (Result, error) {
-	if _, isPtr := parsePointer(content); s.unversioned(name, int64(len(content))) || (isPtr && !IsMarkdown(name)) {
+	if s.keptOutsideGit(name, int64(len(content)), content) {
 		sg, err := s.stage(ctx, sp, name, bytes.NewReader(content), s.limits().MaxFileSize)
 		if err != nil {
 			return Result{}, err
@@ -511,9 +502,14 @@ func (s *Store) putStored(ctx context.Context, sp access.Space, name string, con
 		defer sg.discard()
 		return s.putUnversioned(ctx, sp, name, sg, base, by, message)
 	}
-	return s.put(ctx, sp, name, int64(len(content)), base, by, message, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+	found, err := s.scanUpload(ctx, sp, name, content)
+	if err != nil {
+		return Result{}, err
+	}
+	res, err := s.put(ctx, sp, name, int64(len(content)), base, by, message, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 		return r.storeBlob(content)
 	})
+	return withFindings(res, err, found)
 }
 
 func (s *Store) PutIf(ctx context.Context, sp access.Space, name string, content []byte, base string, by Author, message string, guard func() error) (Result, error) {
@@ -605,7 +601,7 @@ func (s *Store) putFileGuarded(ctx context.Context, sp access.Space, name string
 		if err != nil {
 			return Result{}, s.refusedIfRemoved(ctx, sp, err)
 		}
-		if _, isPtr := parsePointer(content); !isPtr {
+		if !s.keptOutsideGit(name, sg.ptr.size, content) {
 			found, err := s.scanUpload(ctx, sp, name, content)
 			if err != nil {
 				return Result{}, err
