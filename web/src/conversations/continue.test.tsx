@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { beginSession, endSession } from '../session'
+import { isNonPresencePost, isNonPresenceWrite } from '../test/chatRequests'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { modelKey, modelPicker, type PickerModel, queryModelChip } from '../test/modelPicker'
 import { ConversationView } from './ConversationView'
@@ -99,8 +100,8 @@ async function show(entries: unknown[], extra: Extra = {}, options: { archived?:
 }
 
 const note = () => document.querySelector('.ui-chat-continue-note')?.textContent
-const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)
-const continues = (calls: Call[]) => calls.filter((c) => c.method === 'POST').map((c) => c.body)
+const writes = (calls: Call[]) => calls.filter(isNonPresenceWrite).map((c) => `${c.method} ${c.path}`)
+const continues = (calls: Call[]) => calls.filter(isNonPresencePost).map((c) => c.body)
 const choose = (label: string) => {
   const select = screen.getByLabelText('Answer with another model…') as HTMLSelectElement
   const option = Array.from(select.options).find((o) => o.textContent === label)

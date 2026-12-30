@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { isNonPresencePost } from '../test/chatRequests'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { forgetDrafts } from '../uiState'
 import { ConversationView } from './ConversationView'
@@ -86,7 +87,7 @@ test('a conversation with no model offers a picker with no selection, and choosi
   accept = true
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(box().value).toBe(''))
-  const posts = calls.filter((c) => c.method === 'POST')
+  const posts = calls.filter(isNonPresencePost)
   expect(posts).toHaveLength(2)
   expect(posts[0].body).toMatchObject({ content: 'hello there' })
   expect(posts[1].body).toMatchObject({ content: 'hello there' })

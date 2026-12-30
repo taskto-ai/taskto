@@ -2,6 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { isNonPresencePost } from '../test/chatRequests'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { claimDrafts, forgetDrafts } from '../uiState'
 import { Composer } from './Composer'
@@ -29,6 +30,7 @@ function view(factory: ReturnType<typeof fakeStreams>['factory']) {
   return <ConversationView workspace={1} id={7} backHref="/w/1/conversations" onChanged={() => {}} streams={factory} />
 }
 
+const base = '/api/workspaces/1/conversations/7'
 const box = () => screen.getByLabelText('Message') as HTMLTextAreaElement
 
 test('the toggle posts a note to /notes and a message to /messages', async () => {
@@ -48,7 +50,7 @@ test('the toggle posts a note to /notes and a message to /messages', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
   await waitFor(() => expect(box().value).toBe(''))
 
-  const posts = calls.filter((c) => c.method === 'POST')
+  const posts = calls.filter(isNonPresencePost)
   expect(posts).toHaveLength(1)
   expect(posts[0].path).toBe('/api/workspaces/1/conversations/7/notes')
   expect(posts[0].body).toMatchObject({ content: 'checked with finance' })
@@ -57,8 +59,8 @@ test('the toggle posts a note to /notes and a message to /messages', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
   fireEvent.change(box(), { target: { value: 'now the agent' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
-  expect(calls.filter((c) => c.method === 'POST')[1].path).toBe('/api/workspaces/1/conversations/7/messages')
+  await waitFor(() => expect(calls.filter(isNonPresencePost)).toHaveLength(2))
+  expect(calls.filter(isNonPresencePost)[1].path).toBe('/api/workspaces/1/conversations/7/messages')
 })
 
 test('Enter in note mode adds a note, even while the agent runs', async () => {
@@ -81,8 +83,8 @@ test('Enter in note mode adds a note, even while the agent runs', async () => {
   expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
   fireEvent.change(box(), { target: { value: 'while it works' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
-  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
-  const post = calls.find((c) => c.method === 'POST')
+  await waitFor(() => expect(calls.some(isNonPresencePost)).toBe(true))
+  const post = calls.find(isNonPresencePost)
   expect(post?.path).toBe('/api/workspaces/1/conversations/7/notes')
   expect(post?.body).not.toHaveProperty('when_busy')
 })
@@ -154,10 +156,8 @@ test('an unsent note comes back as a note after a reload, and is still posted to
   )
   expect(box().value).toBe('for the record')
   fireEvent.keyDown(box(), { key: 'Enter' })
-  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
-  expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([
-    '/api/workspaces/1/conversations/7/notes',
-  ])
+  await waitFor(() => expect(calls.some(isNonPresencePost)).toBe(true))
+  expect(calls.filter(isNonPresencePost).map((c) => c.path)).toEqual(['/api/workspaces/1/conversations/7/notes'])
 })
 
 test('a message draft and a note draft are kept apart', async () => {
@@ -188,16 +188,17 @@ test('a note that failed to send does not lend its request id to the message sen
   fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
   fireEvent.change(box(), { target: { value: 'for me' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
-  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
+  await waitFor(() => expect(calls.filter(isNonPresencePost)).toHaveLength(1))
   await screen.findByRole('alert')
 
   failing = false
   fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
   expect(box().value).toBe('to the agent')
   fireEvent.keyDown(box(), { key: 'Enter' })
-  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2))
-  const [note, message] = calls.filter((c) => c.method === 'POST')
-  expect(message.path).toBe('/api/workspaces/1/conversations/7/messages')
+  await waitFor(() => expect(calls.filter(isNonPresencePost)).toHaveLength(2))
+  const [note, message] = calls.filter(isNonPresencePost)
+  expect(note.path).toBe(`${base}/notes`)
+  expect(message.path).toBe(`${base}/messages`)
   expect((message.body as { request_id: string }).request_id).not.toBe((note.body as { request_id: string }).request_id)
 })
 
@@ -220,7 +221,7 @@ test('a note sent while the mode changes clears the note draft and leaves the me
   fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
   fireEvent.change(box(), { target: { value: 'for me' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
-  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  await waitFor(() => expect(calls.some(isNonPresencePost)).toBe(true))
 
   fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
   await act(async () => {
@@ -251,7 +252,7 @@ test('what is typed while a note is being sent stays in the box', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
   fireEvent.change(box(), { target: { value: 'first' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
-  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  await waitFor(() => expect(calls.some(isNonPresencePost)).toBe(true))
 
   fireEvent.change(box(), { target: { value: 'first, and more' } })
   await act(async () => {
@@ -261,8 +262,6 @@ test('what is typed while a note is being sent stays in the box', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Add note' })).toBeTruthy())
   expect(box().value).toBe('first, and more')
 })
-
-const base = '/api/workspaces/1/conversations/7'
 
 test('a failed // draft stays a note on retry after reload, separate from a toggled note', async () => {
   claimDrafts(1)

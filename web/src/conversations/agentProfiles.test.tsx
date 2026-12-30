@@ -7,6 +7,7 @@ import { setPreferences, t } from '../i18n'
 import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { AgentsTab } from '../settings/AgentsTab'
+import { isNonPresenceWrite } from '../test/chatRequests'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { claimDrafts, forgetDrafts } from '../uiState'
 import { ConversationsPage } from './ConversationsPage'
@@ -116,7 +117,7 @@ test('choosing another agent in a created chat opens a separate unsent draft', a
   fireEvent.click(await screen.findByRole('button', { name: agent.title }))
   await screen.findByRole('button', { name: 'Choose an agent, currently Current guidance' })
   expect(window.location.pathname).toMatch(/\/conversations\/new-/)
-  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+  expect(calls.filter(isNonPresenceWrite)).toEqual([])
 })
 
 test.each(['en', 'pt-BR'])(

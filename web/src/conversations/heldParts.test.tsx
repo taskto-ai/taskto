@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
 import { endSession } from '../session'
+import { isNonPresencePost } from '../test/chatRequests'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { ptBR } from '../test/locales'
 import { ConversationView } from './ConversationView'
@@ -77,14 +78,14 @@ test('the owner confirms before the hidden replies are shown, and the notice goe
   expect(within(dialog).getByText(/public link stays off/)).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  expect(calls.some(isNonPresencePost)).toBe(false)
 
   fireEvent.click(screen.getByRole('button', { name: 'Show them…' }))
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Show the replies' }))
   await waitFor(() =>
     expect(screen.queryByText('Some of this conversation is hidden from the people you shared it with')).toBeNull(),
   )
-  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ choice: 'show' }])
+  expect(calls.filter(isNonPresencePost).map((c) => c.body)).toEqual([{ choice: 'show' }])
 })
 
 test('stopping the sharing asks first and sends the other choice', async () => {
@@ -99,11 +100,9 @@ test('stopping the sharing asks first and sends the other choice', async () => {
   render(view())
   fireEvent.click(await screen.findByRole('button', { name: 'Stop sharing' }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Stop sharing this conversation?' })
-  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  expect(calls.some(isNonPresencePost)).toBe(false)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Stop sharing' }))
-  await waitFor(() =>
-    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ choice: 'stop_sharing' }]),
-  )
+  await waitFor(() => expect(calls.filter(isNonPresencePost).map((c) => c.body)).toEqual([{ choice: 'stop_sharing' }]))
 })
 
 test('a choice that is no longer waiting says so and keeps the notice', async () => {
