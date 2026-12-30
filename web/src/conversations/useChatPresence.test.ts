@@ -77,6 +77,9 @@ test('a delayed blur finishes before focus and the last queued state wins on unm
     failFocus(new Error('offline'))
     await vi.advanceTimersByTimeAsync(0)
     expect(states()).toEqual([true, false, true, false])
+    const reports = vi.mocked(api).mock.calls.map(([, init]) => init?.body as { tab: string; seq: number })
+    expect(new Set(reports.map((report) => report.tab)).size).toBe(1)
+    expect(reports.map((report) => report.seq)).toEqual([1, 2, 3, 4])
   } finally {
     unmount()
     vi.restoreAllMocks()

@@ -26,11 +26,17 @@ type PermissionSource interface {
 
 type chat struct{ user, id int64 }
 
+type tabPresence struct {
+	seq     int64
+	visible bool
+	until   time.Time
+}
+
 type permissions struct {
 	source PermissionSource
 	mu     sync.Mutex
 	active map[chat]int
-	front  map[chat]map[string]time.Time
+	front  map[chat]map[string]tabPresence
 }
 
 func (s *Service) SetPermissions(source PermissionSource) {
@@ -56,32 +62,30 @@ func (s *Service) WatchPermissions(user, id int64) func() {
 	}
 }
 
-func (s *Service) Foreground(user, id int64, tab string, visible bool) {
+func (s *Service) Foreground(user, id int64, tab string, seq int64, visible bool) {
 	p := &s.permissions
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	c := chat{user, id}
-	if !visible {
-		delete(p.front[c], tab)
-		return
-	}
 	if p.front == nil {
-		p.front = make(map[chat]map[string]time.Time)
+		p.front = make(map[chat]map[string]tabPresence)
 	}
 	if p.front[c] == nil {
-		p.front[c] = make(map[string]time.Time)
+		p.front[c] = make(map[string]tabPresence)
 	}
-	if _, known := p.front[c][tab]; known || len(p.front[c]) < 32 {
-		p.front[c][tab] = s.clock().Add(25 * time.Second)
+	previous, known := p.front[c][tab]
+	if seq <= previous.seq || !known && len(p.front[c]) >= 32 {
+		return
 	}
+	p.front[c][tab] = tabPresence{seq: seq, visible: visible, until: s.clock().Add(25 * time.Second)}
 }
 
 func (s *Service) inFront(c chat) bool {
 	p := &s.permissions
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, until := range p.front[c] {
-		if until.After(s.clock()) {
+	for _, report := range p.front[c] {
+		if report.visible && report.until.After(s.clock()) {
 			return true
 		}
 	}
@@ -114,8 +118,8 @@ func (s *Service) CheckPermissions(ctx context.Context) error {
 		targets[c] = true
 	}
 	for c, tabs := range p.front {
-		for tab, until := range tabs {
-			if !until.After(s.clock()) {
+		for tab, report := range tabs {
+			if !report.until.After(s.clock()) {
 				delete(tabs, tab)
 			}
 		}

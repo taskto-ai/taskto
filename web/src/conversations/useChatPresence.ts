@@ -5,6 +5,7 @@ export function useChatPresence(base: string, owner: boolean, chat: RefObject<HT
   useEffect(() => {
     if (!owner) return
     const tab = crypto.getRandomValues(new Uint32Array(4)).join('-')
+    let seq = 0
     let reported = false
     let sending = false
     let pending: boolean | undefined
@@ -15,7 +16,7 @@ export function useChatPresence(base: string, owner: boolean, chat: RefObject<HT
         pending = undefined
         await api(`${base}/foreground`, {
           method: 'POST',
-          body: { visible, tab },
+          body: { visible, tab, seq: ++seq },
           signal: AbortSignal.timeout(5000),
         }).catch(() => {})
       }

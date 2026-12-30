@@ -117,7 +117,7 @@ func (s *Service) handleAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Service) SetForeground(f func(int64, int64, string, bool)) { s.foreground = f }
+func (s *Service) SetForeground(f func(int64, int64, string, int64, bool)) { s.foreground = f }
 
 func (s *Service) handleForeground(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.ownedInPath(w, r)
@@ -130,18 +130,19 @@ func (s *Service) handleForeground(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Tab     string `json:"tab"`
+		Seq     int64  `json:"seq"`
 		Visible *bool  `json:"visible"`
 	}
 	if !apierr.ReadJSON(w, r, &body, maxBody) {
 		return
 	}
-	if body.Visible == nil || body.Tab == "" || len(body.Tab) > 64 {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "tab and visible are required")
+	if body.Seq < 1 || body.Visible == nil || body.Tab == "" || len(body.Tab) > 64 {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "tab, a positive seq and visible are required")
 		return
 	}
 	if s.foreground != nil {
 		user, _ := caller(r)
-		s.foreground(user, c.ID, body.Tab, *body.Visible)
+		s.foreground(user, c.ID, body.Tab, body.Seq, *body.Visible)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

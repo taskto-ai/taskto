@@ -84,7 +84,7 @@ func TestPermissionNoticeRechecksBeforeDelivery(t *testing.T) {
 				q.unavailable = true
 				state = "unknown"
 			case "foreground":
-				w.svc.Foreground(w.bob.id, conv, "one", true)
+				w.svc.Foreground(w.bob.id, conv, "one", 1, true)
 			}
 			w.svc.DrainOnce(t.Context())
 			w.svc.DrainEmailOnce(t.Context())
@@ -126,9 +126,9 @@ func TestForegroundExpiresAndAnotherQuestionGetsItsOwnNotice(t *testing.T) {
 			t.Fatalf("%d notices want %d", got, want)
 		}
 	}
-	w.svc.Foreground(w.bob.id, id, "one", true)
-	w.svc.Foreground(w.bob.id, id, "two", true)
-	w.svc.Foreground(w.bob.id, id, "one", false)
+	w.svc.Foreground(w.bob.id, id, "one", 1, true)
+	w.svc.Foreground(w.bob.id, id, "two", 1, true)
+	w.svc.Foreground(w.bob.id, id, "one", 2, false)
 	check(0)
 	w.later(26 * time.Second)
 	check(1)
@@ -223,4 +223,31 @@ func TestInboxSharesOneDeadlineAcrossPermissionReads(t *testing.T) {
 	if len(q.deadlines) != 2 || q.deadlines[0].IsZero() || !q.deadlines[0].Equal(q.deadlines[1]) {
 		t.Fatalf("separate deadlines for one page: %v", q.deadlines)
 	}
+}
+
+func TestForegroundIgnoresReportsThatArriveAfterTimeout(t *testing.T) {
+	w := newWorld(t, true)
+	_, id := w.waitingPermission()
+	report := func(seq int64, visible bool) {
+		w.svc.Foreground(w.bob.id, id, "one", seq, visible)
+	}
+	check := func(want int) {
+		t.Helper()
+		if err := w.svc.CheckPermissions(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.inbox(w.bob, "").Unread; got != want {
+			t.Fatalf("unread %d, want %d", got, want)
+		}
+	}
+	report(1, true)
+	w.later(6 * time.Second)
+	report(3, true)
+	report(2, false)
+	check(0)
+	report(5, false)
+	w.later(6 * time.Second)
+	report(4, true)
+	report(5, true)
+	check(1)
 }

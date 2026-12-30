@@ -73,7 +73,7 @@ type Service struct {
 	agent        Agent
 	capability   func(conversation, agentConversation int64) string
 	questions    CLIQuestions
-	foreground   func(int64, int64, string, bool)
+	foreground   func(int64, int64, string, int64, bool)
 	models       Models
 	modelFilter  providers.Filter
 	accounts     AccountSelector

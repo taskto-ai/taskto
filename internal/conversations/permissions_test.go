@@ -129,21 +129,23 @@ func TestOnlyTheOwnerReportsAChatInFront(t *testing.T) {
 	}
 	route := path(ws, fmt.Sprintf("/%d/foreground", conv.ID))
 	seen := false
-	e.svc.SetForeground(func(user, id int64, tab string, visible bool) {
-		if user != owner.id || id != conv.ID {
-			t.Fatal(user, id)
+	e.svc.SetForeground(func(user, id int64, tab string, seq int64, visible bool) {
+		if user != owner.id || id != conv.ID || tab != "one" || visible && seq != 1 || !visible && seq != 2 {
+			t.Fatal(user, id, tab, seq, visible)
 		}
 		seen = visible
 	})
-	viewer.expect(http.StatusForbidden, http.MethodPost, route, map[string]any{"tab": "one", "visible": true})
+	viewer.expect(http.StatusForbidden, http.MethodPost, route, map[string]any{"tab": "one", "seq": 1, "visible": true})
 	if seen {
 		t.Fatal("viewer suppressed the owner's notice")
 	}
-	owner.expect(http.StatusNoContent, http.MethodPost, route, map[string]any{"tab": "one", "visible": true})
+	owner.expect(http.StatusBadRequest, http.MethodPost, route, map[string]any{"tab": "one", "visible": true})
+	owner.expect(http.StatusBadRequest, http.MethodPost, route, map[string]any{"tab": "one", "seq": -1, "visible": true})
+	owner.expect(http.StatusNoContent, http.MethodPost, route, map[string]any{"tab": "one", "seq": 1, "visible": true})
 	if !seen {
 		t.Fatal("missing presence")
 	}
-	owner.expect(http.StatusNoContent, http.MethodPost, route, map[string]any{"tab": "one", "visible": false})
+	owner.expect(http.StatusNoContent, http.MethodPost, route, map[string]any{"tab": "one", "seq": 2, "visible": false})
 	if seen {
 		t.Fatal("presence after blur")
 	}

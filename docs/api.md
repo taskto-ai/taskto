@@ -12158,11 +12158,14 @@ the turn ends.
 
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/foreground`
 
-The owner's browser reports `{"tab":"an opaque tab id","visible":true}` every ten
-seconds while this chat is visible and focused. The tab ID is 1–64 bytes. Send
-`false` on blur or when leaving. Returns `204`. Each tab expires after 25 seconds
-without a report. While any tab is in front, permission notices for this chat are
-suppressed. A question that still waits when the owner leaves can trigger a notice.
+The owner's browser reports `{"tab":"an opaque tab id","seq":1,"visible":true}`
+every ten seconds while this chat is visible and focused. The tab ID is 1–64 bytes.
+Increase the positive integer `seq` with each report for that tab, including
+`visible: false` on blur or when leaving. The server remembers the latest sequence
+for 25 seconds even after a blur. Older and duplicate reports have no effect.
+Returns `204`. Each tab expires after 25 seconds without a new report. While any
+tab is in front, permission notices for this chat are suppressed. A question that
+still waits when the owner leaves can trigger a notice.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/cli-permissions`
 
