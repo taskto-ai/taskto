@@ -672,3 +672,41 @@ func TestGallerySkillReplacementRefusalsChangeNothingAndRecordNothing(t *testing
 		t.Fatalf("only the genuine copy is eligible: %v", got)
 	}
 }
+
+func TestRepositoryCatalogInstallsAppAndSkill(t *testing.T) {
+	feed := newGalleryFeed(t)
+	dir, err := os.OpenRoot("../gallery/testdata/repository")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	raw, err := gallery.Build(dir, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed.files["catalog.json"] = raw
+	feed.files["catalog.json.sig"] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(feed.priv, raw)))
+	for _, path := range []string{"apps/checklist-1.json", "skills/clear-writing-1.md"} {
+		feed.files[path], err = dir.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := galleryStack(t, feed)
+	if _, err := feed.service(s.db).Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []struct {
+		path   string
+		body   map[string]any
+		origin string
+	}{
+		{fmt.Sprintf("/api/workspaces/%d/skill-gallery/clear-writing/install", s.one), map[string]any{"scope": "user"}, "gallery:clear-writing@1"},
+		{fmt.Sprintf("/api/workspaces/%d/spaces/%d/app-gallery/checklist/install", s.one, s.bob.private), map[string]any{}, "gallery:checklist@1"},
+	} {
+		code, out := s.browser(s.bob.cookie, http.MethodPost, item.path, item.body)
+		if code != 201 || out["origin"] != item.origin {
+			t.Fatalf("install %s: %d %v", item.path, code, out)
+		}
+	}
+}
