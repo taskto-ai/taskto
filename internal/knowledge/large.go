@@ -112,6 +112,11 @@ func (s *Store) unversioned(name string, size int64) bool {
 	return !IsMarkdown(name) && !shapes.IsPath(name) && (size > s.limits().LargeFileSize || AlwaysUnversioned(name))
 }
 
+func (s *Store) keptOutsideGit(name string, size int64, content []byte) bool {
+	_, isPtr := parsePointer(content)
+	return s.unversioned(name, size) || (isPtr && !IsMarkdown(name))
+}
+
 func (r *repo) becomesUnversioned(name string, cur, next plumbing.Hash) (bool, error) {
 	if IsMarkdown(name) {
 		return false, nil

@@ -288,8 +288,7 @@ func (b *batch) checkContent(i int, sg *staged) error {
 	if err := b.checkBytes(name, content); err != nil {
 		return err
 	}
-	_, isPtr := parsePointer(content)
-	b.lfs[i] = b.s.unversioned(name, sg.ptr.size) || (isPtr && !IsMarkdown(name))
+	b.lfs[i] = b.s.keptOutsideGit(name, sg.ptr.size, content)
 	if b.lfs[i] {
 		return nil
 	}

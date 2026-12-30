@@ -24,7 +24,7 @@ workspace's private and shared spaces alike.
 The whole content of every file kept in git, whatever its type, saved through the knowledge base:
 uploads, edits in the editor, the copy route, chat attachments (they are uploads to the owner's
 private space), documents the agent writes, and a CLI working folder's save. A file is scanned as it
-is saved, and only that version.
+is saved, and only that version. The same files are scanned however they are sent, as JSON or as raw bytes.
 
 In a CLI working folder's save, `block` refuses only the files that hold a secret, and the others are
 saved. In `warn` mode the files are saved. Either way the turn's file summary carries the kind and line
