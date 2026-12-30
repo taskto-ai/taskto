@@ -1100,9 +1100,15 @@ argument; the run is the nightly run, with its gates (a hold, `manual-upgrade`, 
 This step makes that directory, owned by the server's uid (65532), on the same filesystem as
 `/var/lib/taskto-update`.
 
-**The VM itself must reach the public address.** In traefik mode the updater asks for
+**The VM itself must reach the public address.** In `traefik` and `local-proxy` modes the updater asks for
 `https://<domain>/healthz` from the VM before it changes anything, and leaves the update alone
 when nothing answers: check that the VM resolves the domain and that your proxy accepts it.
+
+For an existing proxy on this host, the updater accepts `TASKTO_MODE=local-proxy` in
+`/etc/taskto/install.env`. Set `TASKTO_DOMAIN` in `/srv/taskto/.env` and leave the
+`https` profile off. The updater checks both loopback and public HTTPS before the
+update, after startup and after a rollback. Only remote Traefik needs a LAN port.
+This setting applies to the updater. The earlier installation steps assume a dedicated VM.
 
 **This step is required again on a VM set up before the release that added the update status
 to Server admin → Updates and backups.** The updater is a script of the VM, and its timer runs the copy that is

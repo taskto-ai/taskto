@@ -1097,6 +1097,8 @@ proxy_needs() {
 	mode=$(envget "$INSTALL_ENV" TASKTO_MODE)
 	if [ "$mode" = traefik ]; then
 		[ -n "$(envget "$INSTALL_ENV" TASKTO_LAN_IP)" ] && [ -n "$(envget "$ROOT/.env" TASKTO_DOMAIN)" ]
+	elif [ "$mode" = local-proxy ]; then
+		! https_on && [ -n "$(envget "$ROOT/.env" TASKTO_DOMAIN)" ]
 	elif https_on; then
 		[ -n "$(envget "$ROOT/.env" TASKTO_DOMAIN)" ]
 	fi
@@ -1105,11 +1107,14 @@ proxy_answers() {
 	local mode lan domain h
 	mode=$(envget "$INSTALL_ENV" TASKTO_MODE)
 	domain=$(envget "$ROOT/.env" TASKTO_DOMAIN)
-	if [ "$mode" = traefik ]; then
-		lan=$(envget "$INSTALL_ENV" TASKTO_LAN_IP)
-		[ -n "$lan" ] && [ -n "$domain" ] || return 1
-		h=$("$CURL" -q -fsS --max-time 5 "http://$lan/healthz" 2>/dev/null) || return 1
-		jq -e --arg v "$1" '.version == $v' <<<"$h" >/dev/null 2>&1 || return 1
+	if [ "$mode" = traefik ] || [ "$mode" = local-proxy ]; then
+		[ -n "$domain" ] || return 1
+		if [ "$mode" = traefik ]; then
+			lan=$(envget "$INSTALL_ENV" TASKTO_LAN_IP)
+			[ -n "$lan" ] || return 1
+			h=$("$CURL" -q -fsS --max-time 5 "http://$lan/healthz" 2>/dev/null) || return 1
+			jq -e --arg v "$1" '.version == $v' <<<"$h" >/dev/null 2>&1 || return 1
+		fi
 		h=$("$CURL" -q -fsS --max-time 10 "https://$domain/healthz" 2>/dev/null) || return 1
 	elif https_on; then
 		[ -n "$domain" ] || return 1
@@ -1152,7 +1157,7 @@ preflight() {
 	check_data_volume "$cfg" "this install's Compose project" || return 1
 	installed_cfg=$cfg
 	# A broken proxy isn't the update's fault: nothing is changed on top of one.
-	proxy_needs || { reason="the proxy's settings (TASKTO_DOMAIN, TASKTO_LAN_IP) aren't in $ROOT/.env and $INSTALL_ENV: can't check the public address"; return 1; }
+	proxy_needs || { reason="check the proxy settings in $ROOT/.env and $INSTALL_ENV (TASKTO_DOMAIN, TASKTO_LAN_IP for remote Traefik, https profile for Caddy only): can't check the public address"; return 1; }
 	proxy_answers "$from" || { reason="the public address doesn't answer as $from before the update (the proxy isn't the update's to fix)"; return 1; }
 	check_disk || { [ -n "$reason" ] || reason="can't read the disk's free space"; return 1; }
 	registry_login || { reason="can't log in to the registry"; return 1; }
