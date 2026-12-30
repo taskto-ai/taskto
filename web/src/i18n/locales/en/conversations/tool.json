@@ -85,6 +85,7 @@
         "propose_routine": "Propose a routine",
         "update_routine": "Edit a routine",
         "pause_routine": "Pause a routine",
+        "remind_me": "Set a reminder for this chat",
         "list_file_sources": "List cloud file sources",
         "search_files": "Search cloud files",
         "read_file": "Read a cloud file",
