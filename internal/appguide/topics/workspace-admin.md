@@ -1,6 +1,6 @@
 title: Workspace admin and Server admin
 summary: What a workspace admin manages, the few workspace settings a tool can change, and what the server's operator manages.
-screens: admin/general, admin/members, admin/spaces, admin/audit, admin/agent-policy, admin/starter-packs, admin/integrations, admin/storage, admin/routines, admin/legal-holds, admin/integration-approvals, admin/adoption, admin/search, server/status, server/capacity, server/setup
+screens: admin/general, admin/members, admin/spaces, admin/audit, admin/agent-policy, admin/starter-packs, admin/integrations, admin/storage, admin/routines, admin/legal-holds, admin/integration-approvals, admin/adoption, admin/search, server/status, server/capacity, server/signin, server/setup
 tools: show_settings, update_workspace_settings, list_app_screens, open_in_app, list_members
 
 **Workspace admin** is for the admins of a workspace, and **Server admin** for the server operator in a workspace where they are an admin. `list_app_screens` lists the screens of both that this person has.
@@ -31,5 +31,7 @@ tools: show_settings, update_workspace_settings, list_app_screens, open_in_app, 
 The changes of one call happen together or not at all, and each is recorded in the audit log as the admin's. Everything else is changed by the admin on screen: members, team spaces, providers and keys, the agent policy, integrations, legal holds, retention. No tool changes the agent policy, so an agent can never widen what agents may do. Open the screen for the admin with `open_in_app`.
 
 ## Server admin
+
+The server operator can change the branding under **Server admin → Accounts and sign-in → Name and icon**. The name and icon appear on the public sign-in page and in every workspace on the server. Enter a name on one line (up to 64 characters), choose a square PNG (up to 1024 pixels per side and 1 MiB), or do both, then select **Save**. **Restore taskto.ai** resets both.
 
 Status and capacity, updates and backups, the workspaces of the server, the organization, and the server's settings (email, sign-in, retention, network, agents, voice). The operator changes most server settings on these pages. One that needs a restart says so after it is saved and offers **Restart now**: the server is away for everyone, usually for less than a minute, nobody is signed out, and the page says when it is back. A setting marked "Set on the host" is changed where the server is started. No tool reads or changes a server setting or restarts the server.
