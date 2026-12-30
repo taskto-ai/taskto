@@ -2,7 +2,7 @@
   "settings": {
     "starterPacks": {
       "title": "Pacotes iniciais",
-      "help": "Comece um espaço de trabalho com espaço, quadro, habilidades e apps prontos. Você lê e escolhe tudo antes.",
+      "help": "Comece um espaço de trabalho com espaço, quadro, habilidades e apps prontos. Leia e escolha tudo antes.",
       "scope": "Nada é enviado para fora, nenhum membro é adicionado, nada que já existe é sobrescrito e nenhum serviço externo é conectado. Só o que você escolher é criado, e você pode aplicar um pacote de novo sem criar nada duas vezes.",
       "listCaption": "Pacotes iniciais",
       "none": "Nenhum pacote inicial",

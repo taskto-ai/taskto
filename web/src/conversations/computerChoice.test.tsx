@@ -340,12 +340,13 @@ test('another model of the same coding agent keeps the login picked for a new ch
       disabled={false}
     />,
   )
-  const pick = async (name: RegExp) => {
+  const pick = async (agent: string, name: RegExp) => {
     fireEvent.click(screen.getByRole('button', { name: /^Model:/ }))
-    fireEvent.click(await screen.findByRole('menuitemradio', { name }))
+    const group = await screen.findByRole('group', { name: agent })
+    fireEvent.click(within(group).getByRole('menuitemradio', { name }))
   }
-  await pick(/Opus/)
+  await pick('Claude Code', /Opus/)
   expect(onPick).toHaveBeenLastCalledWith({ provider: 'cli-claude', model_id: 'opus', account: 'claude.4' })
-  await pick(/Default model/)
+  await pick('Codex', /Default model/)
   expect(onPick).toHaveBeenLastCalledWith({ provider: 'cli-codex', model_id: 'default' })
 })
