@@ -138,7 +138,7 @@ test('a long list is searchable: the search takes focus, typing stays in it, Ent
       { provider: 'script', model_id: 'gamma' },
     ]),
   )
-  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+  expect(calls.filter((c) => c.method === 'POST' && !c.path.endsWith('/foreground'))).toHaveLength(0)
   await waitFor(() => expect(value(chip)).toBe('Gamma'))
   expect(document.activeElement).toBe(chip)
 })

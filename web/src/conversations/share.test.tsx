@@ -517,7 +517,9 @@ test.each([
   fireEvent.change(access, { target: { value: 'participant' } })
   expect(await screen.findByText(message)).toBeTruthy()
   expect(access.value).toBe('viewer')
-  expect(calls.filter((c) => c.method !== 'GET').map((c) => c.body)).toEqual([{ role: 'participant' }])
+  expect(calls.filter((c) => c.method !== 'GET' && !c.path.endsWith('/foreground')).map((c) => c.body)).toEqual([
+    { role: 'participant' },
+  ])
 })
 
 test('an owner picks a new reader by name and confirms read-only access only after sending', async () => {
