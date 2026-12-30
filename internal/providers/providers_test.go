@@ -710,3 +710,41 @@ func TestTheModelListCarriesEachModelsContextWindowAndReasoning(t *testing.T) {
 		t.Fatalf("an unstated value is sent as a number: %s", rec.Body.String())
 	}
 }
+
+func TestCLIRefreshRetriesAfterRefusalAndLeavesOtherProvidersAlone(t *testing.T) {
+	e := newEnv(t)
+	file := filepath.Join(t.TempDir(), "operator.json")
+	if err := os.WriteFile(file, []byte(`{"providers":[{"id":"script","kind":"script","name":"Script"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reloads := 0
+	feed, err := NewFeed(e.store, FeedConfig{Dir: t.TempDir(), OperatorFile: file, Reload: func(context.Context) error {
+		reloads++
+		if reloads == 1 {
+			return ErrRefused
+		}
+		return nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := []CLIProvider{{CLI: "claude", Name: "Claude Code", Models: []ModelChoice{{ID: "default", Name: "Default"}}}}
+	if err := feed.SyncCLI(t.Context(), list); !errors.Is(err, ErrRefused) || len(feed.Instance()) != 1 {
+		t.Fatalf("refused list became visible: %v %v", feed.Instance(), err)
+	}
+	for range 2 {
+		if err := feed.SyncCLI(t.Context(), list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := feed.Instance(); reloads != 2 || len(got) != 2 || got[0].Provider != "script" || got[1].Provider != "cli-claude" {
+		t.Fatalf("models after %d reloads: %+v", reloads, got)
+	}
+	if err := feed.SyncCLI(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if reloads != 3 || len(feed.Instance()) != 1 {
+		t.Fatalf("did not remove CLI: %+v", feed.Instance())
+	}
+	assertJSON(t, feed.Path(), `{"providers":[{"id":"script","kind":"script","name":"Script"}]}`)
+}

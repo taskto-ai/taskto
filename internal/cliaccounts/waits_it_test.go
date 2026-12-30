@@ -21,10 +21,16 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
 )
 
 func waitSidecar(t *testing.T, handler http.Handler) *agentrt.Client {
+	t.Helper()
+	return waitSidecarWithFile(t, handler, "")
+}
+
+func waitSidecarWithFile(t *testing.T, handler http.Handler, cfg string) *agentrt.Client {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "wait-")
 	if err != nil {
@@ -39,9 +45,11 @@ func waitSidecar(t *testing.T, handler http.Handler) *agentrt.Client {
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: time.Second}
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	cfg := filepath.Join(dir, "models.json")
-	if err := os.WriteFile(cfg, []byte(`{"providers":[{"id":"cli-claude","kind":"cli","name":"Claude Code","cli":"claude","models":[{"id":"default","name":"Default"}]}]}`), 0600); err != nil {
-		t.Fatal(err)
+	if cfg == "" {
+		cfg = filepath.Join(dir, "models.json")
+		if err := os.WriteFile(cfg, []byte(`{"providers":[{"id":"cli-claude","kind":"cli","name":"Claude Code","cli":"claude","models":[{"id":"default","name":"Default"}]}]}`), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	socket := filepath.Join(dir, "agent.sock")
 	cmd := exec.Command("node", "../../agent/dist/test-entry.js")
@@ -224,5 +232,111 @@ func TestRealAgentRecordsTheCodingOutcomeForEachSubmission(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRealAgentLateWorkerRefreshesTheRuntimeAndMissingModelFails(t *testing.T) {
+	if os.Getenv("TASKTO_AGENT_IT") != "1" {
+		t.Skip("requires built sidecar")
+	}
+	e := newTurnEnvIn(t, Container, nil)
+	dir, err := os.MkdirTemp("", "late-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "worker.sock")
+	e.swappable().use(RemoteWorker(cliworker.NewRemote(socket)))
+	e.svc.StartReconcile()
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	var rt *agentrt.Client
+	feed, err := providers.NewFeed(providers.NewStore(e.db, nil), providers.FeedConfig{Dir: filepath.Join(dir, "agent"), CLI: e.svc.Providers(), Reload: func(ctx context.Context) error {
+		_, err := rt.ReloadProviders(ctx)
+		return err
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := feed.Write(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rt = waitSidecarWithFile(t, e.tools, feed.Path())
+	if c, err := rt.Models(ctx); err != nil || len(c.Providers) != 0 {
+		t.Fatalf("initial models: %+v, %v", c, err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.svc.WatchProviders(ctx, feed.SyncCLI)
+	}()
+	defer func() { cancel(); <-done }()
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted := &countedWorker{}
+	counted.offer(map[cliworker.CLI]bool{cliworker.Claude: true}, false)
+	server := &http.Server{Handler: counted.answer(e.worker.Handler()), ReadHeaderTimeout: time.Second}
+	go func() { _ = server.Serve(ln) }()
+	defer func() { _ = server.Close() }()
+	await := func(want string) {
+		t.Helper()
+		eventually(t, "waiting for "+want, func() bool {
+			got := feed.Instance()
+			if len(got) != 1 || got[0].Provider != want {
+				return false
+			}
+			c, err := rt.Models(ctx)
+			return err == nil && len(c.Providers) == 1 && c.Providers[0].ID == want
+		})
+	}
+	await("cli-claude")
+	e.owner.connect(cliworker.Claude)
+	r, ok, err := e.svc.load(ctx, e.owner.id, ref{cli: cliworker.Claude})
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	model := agentrt.ModelRef{Provider: "cli-claude", ModelID: "default", Account: r.selection()}
+	id, err := rt.CreateConversationOn(ctx, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var conv int64
+	if err := e.db.QueryRow("INSERT INTO conversations (owner_id,workspace_id,agent_id,usage_mark) VALUES (?,?,?,0) RETURNING id", e.owner.id, e.ws, id).Scan(&conv); err != nil {
+		t.Fatal(err)
+	}
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Answer: "worker is ready"})
+	send := func(text string) agentrt.Settled {
+		t.Helper()
+		sub, err := rt.Submit(ctx, id, agentrt.Input{Content: text, Capability: fmt.Sprintf("conv-%d", conv)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		end, err := rt.Wait(ctx, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return end
+	}
+	if end := send("hello"); end.Status != "done" {
+		t.Fatalf("late worker: %+v", end)
+	}
+	if msgs, err := rt.Messages(ctx, id); err != nil || !strings.Contains(fmt.Sprint(msgs), "worker is ready") {
+		t.Fatalf("reply: %+v %v", msgs, err)
+	}
+	counted.offer(map[cliworker.CLI]bool{cliworker.Codex: true}, false)
+	await("cli-codex")
+	if end := send("again"); end.Status != "unanswered" || end.Reason != "no_model" {
+		t.Fatalf("missing model: %+v", end)
+	}
+	stream, err := rt.Watch(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stream.Close() }()
+	event, err := stream.Next()
+	if err != nil || !strings.Contains(string(event.Raw), `"reason":"no_model"`) {
+		t.Fatalf("missing failure in stream: %s %v", event.Raw, err)
 	}
 }

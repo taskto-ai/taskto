@@ -634,3 +634,18 @@ test('failures are not joined across the person’s own message', () => {
   })
   expect(t.messages.filter((m) => m.failed).map((m) => m.tries)).toEqual([undefined, undefined])
 })
+
+test('a missing model settles as a visible failure even without an assistant entry', () => {
+  const entries = [{ id: 1, kind: 'taskto.input', model: [{ role: 'user', content: 'hello' }] }]
+  const runFailure = { reason: 'no_model', detail: 'internal model identifier' }
+  const failed = transcript({ entries, docs: { 'pi.live': { runFailure } } })
+  expect(failed.running).toBe(false)
+  expect(failed.messages).toHaveLength(2)
+  expect(failed.messages.at(-1)).toMatchObject({
+    role: 'assistant',
+    failed: true,
+    error: expect.stringContaining('selected model is unavailable'),
+  })
+  expect(JSON.stringify(failed.messages)).not.toContain(runFailure.detail)
+  expect(transcript({ entries, docs: { 'pi.live': { runFailure, run: {} } } }).messages).toHaveLength(1)
+})
