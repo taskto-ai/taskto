@@ -27,7 +27,9 @@ test('only a visible focused owner renews presence and blur ends it', () => {
     rerender(false)
     focus.mockReturnValue(true)
     window.dispatchEvent(new Event('focus'))
-    expect(vi.mocked(api).mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body)).visible])).toEqual([
+    expect(
+      vi.mocked(api).mock.calls.map(([url, init]) => [url, (init?.body as { visible: boolean } | undefined)?.visible]),
+    ).toEqual([
       ['/chat/foreground', true],
       ['/chat/foreground', true],
       ['/chat/foreground', false],

@@ -9,7 +9,7 @@ export function useChatPresence(base: string, owner: boolean, chat: RefObject<HT
     const report = (visible: boolean) => {
       if (!visible && !reported) return
       reported = visible
-      void api(`${base}/foreground`, { method: 'POST', body: JSON.stringify({ visible, tab }) }).catch(() => {})
+      void api(`${base}/foreground`, { method: 'POST', body: { visible, tab } }).catch(() => {})
     }
     const refresh = () =>
       report(
