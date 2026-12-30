@@ -54,6 +54,11 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{conversation}", member(s.handleGet))
 	mux.Handle("PATCH "+base+"/{conversation}", member(s.handleUpdate))
 	mux.Handle("POST "+base+"/{conversation}/messages", member(s.handleSend))
+	const suggestions = base + "/{conversation}/suggestions"
+	mux.Handle("GET "+suggestions, member(s.suggestions))
+	mux.Handle("POST "+suggestions, member(s.suggestions))
+	mux.Handle("DELETE "+suggestions+"/{suggestion}", member(s.decideSuggestion(a)))
+	mux.Handle("POST "+suggestions+"/{suggestion}/send", member(s.decideSuggestion(a)))
 	mux.Handle("PUT "+base+"/{conversation}/completion", member(s.handleCompletion))
 	mux.Handle("POST "+base+"/{conversation}/copy", member(s.handleCopy))
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))
@@ -474,21 +479,30 @@ func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation
 	return outcome.created
 }
 
+type messageRequest struct {
+	Content       string    `json:"content"`
+	WhenBusy      string    `json:"when_busy"`
+	Delegate      bool      `json:"delegate"`
+	RequestID     string    `json:"request_id"`
+	BrowserLocale string    `json:"browser_locale"`
+	Attachments   []FileRef `json:"attachments"`
+	Private       bool      `json:"private"`
+}
+
 func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.postable(w, r)
 	if !ok || s.childBusy(w, r, c) {
 		return
 	}
-	var req struct {
-		Content       string    `json:"content"`
-		WhenBusy      string    `json:"when_busy"`
-		Delegate      bool      `json:"delegate"`
-		RequestID     string    `json:"request_id"`
-		BrowserLocale string    `json:"browser_locale"`
-		Attachments   []FileRef `json:"attachments"`
-		Private       bool      `json:"private"`
-	}
+	var req messageRequest
 	if !apierr.ReadJSON(w, r, &req, maxBody) {
+		return
+	}
+	s.sendMessage(w, r, c, req, nil)
+}
+
+func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversation, req messageRequest, suggestion *suggestedSend) {
+	if suggestion != nil && s.childBusy(w, r, c) {
 		return
 	}
 	if !auth.ValidLocale(req.BrowserLocale) {
@@ -519,6 +533,13 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requestID := req.RequestID
+	mentionText := req.Content
+	if suggestion != nil {
+		requestID = fmt.Sprintf("suggestion:%d", suggestion.ID)
+		if ref, ok := agentMention(req.Content); ok && strings.Contains(suggestion.Content, "(agent:"+ref.Provider+"/"+ref.ModelID+")") {
+			mentionText = ""
+		}
+	}
 	if req.Delegate {
 		if requestID == "" || len(requestID) > maxRequestIDLen-len(delegateRequestPrefix) {
 			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "a delegated message needs a request_id of up to 119 printable ASCII characters")
@@ -534,7 +555,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	var switchTo *agentrt.ModelRef
 	var reply SendReply
-	if mention, ok := agentMention(req.Content); ok {
+	if mention, ok := agentMention(mentionText); ok {
 		model, ok := s.userModel(w, r, mention)
 		if !ok {
 			return
@@ -602,7 +623,14 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	content, data, skipped, err := s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
+	content := req.Content
+	var data json.RawMessage
+	var skipped []LinkSkip
+	if suggestion == nil {
+		content, data, skipped, err = s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
+	} else {
+		data, err = json.Marshal(inputData{V: 1, Author: user, SuggestedBy: suggestion.Author})
+	}
 	if err != nil {
 		apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
 		return
@@ -770,6 +798,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			reserved.Release(ctx)
 		}
 	}()
+	if suggestion != nil && !suggestion.consume(w, r.WithContext(ctx), c) {
+		putBack()
+		return
+	}
 	maybeSent = true
 	var sub int64
 	var recipients []int64
@@ -778,7 +810,11 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		sub, created, err = s.submitDelegated(ctx, rt, c.agentID, in, proof)
 	} else {
 		var sent agentrt.SubmitResult
-		sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
+		if suggestion != nil {
+			sent, recipients, err = s.submitNewMentions(ctx, rt, c.ID, c.agentID, user, req.Content, suggestion.Content, in)
+		} else {
+			sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
+		}
 		sub, created = sent.SubmissionID, sent.Created
 	}
 	mayRun = err == nil || !definitelyRefused(err)

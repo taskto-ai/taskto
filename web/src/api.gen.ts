@@ -1594,6 +1594,16 @@ export type ConversationShareAvailability = {
   private_attachments: boolean
 }
 
+export type ConversationSuggestion = {
+  id: number
+  author: number
+  content: string
+}
+
+export type ConversationSuggestions = {
+  suggestions: ConversationSuggestion[]
+}
+
 export type ConversationTrash = {
   conversations: ConversationTrashItem[]
 }

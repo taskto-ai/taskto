@@ -11876,6 +11876,23 @@ the server's CLI worker or a still-authorized paired computer. Offline computers
 retain their copies until they reconnect. Unpaired computers, unmarked folders, unrelated
 files and other CLI stores can retain data. Expiry does not guarantee erasure of every copy.
 
+### Suggesting a message
+
+Under `/api/workspaces/{workspace}/conversations/{conversation}/suggestions`, a viewer
+can POST `{"content":"…"}` (8192 bytes, five pending per viewer, 50 per chat,
+30 attempts per viewer per chat per ten minutes). The response is the immutable
+`{id,author,content}`. GET returns `{suggestions:[…]}` for the owner and only the
+caller's own suggestions otherwise. Pending text stays out of history and model input.
+
+In the owner's browser session, DELETE `/{id}` dismisses the suggestion. POST
+`/{id}/send` takes `{}` or replacement `{"content":"…"}` and returns the normal send
+reply. The id identifies an exact version. The server consumes it before submission,
+so even an uncertain submission cannot be repeated. Viewer-supplied mention targets
+stay literal, including after editing. New targets in the owner's edit use normal
+mention rules. The input entry records the owner as author and the viewer id in
+`suggested_by`. No attachments. Losing the share, changing roles or trashing the chat
+discards pending suggestions.
+
 ### Sharing a conversation
 
 An owner can let chosen members of the workspace **read** a conversation, live: a viewer sees its

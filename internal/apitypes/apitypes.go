@@ -192,6 +192,8 @@ func Roots() []Root {
 		root[conversations.SharedSearchPage]("SharedSearchPage"),
 		root[conversations.SharedSearchResult]("SharedSearchResult"),
 		root[conversations.SharedSearchPiece]("SharedSearchPiece"),
+		root[conversations.Suggestion]("ConversationSuggestion"),
+		root[conversations.Suggestions]("ConversationSuggestions"),
 		root[conversations.Members]("ConversationMembers"),
 		root[conversations.ShareAvailability]("ConversationShareAvailability"),
 		root[conversations.Member]("ConversationMember"),
