@@ -187,6 +187,42 @@ test.each([
   },
 )
 
+test.each([
+  ['pt-BR', "it did not continue on this workspace's account: your monthly spending limit is reached", 'limite mensal'],
+  [
+    'en',
+    'não continuou na conta deste espaço de trabalho: o seu limite mensal de gastos foi atingido',
+    'monthly spending limit',
+  ],
+])('in %s a notice stored in another language is read in the reader’s', async (locale, line, said) => {
+  await act(() => setPreferences({ user: locale }))
+  show([cli('a', { running: true, output: `· ${line}\n` })])
+  expect(document.querySelector('.ui-chat-steps')?.textContent).toContain(said)
+})
+
+test.each(['2026-99-99 99:99', '2026-02-31 10:00'])(
+  'a limit that ends on the impossible date %s is shown as it was written',
+  (until) => {
+    const line = `Codex reached its usage limit until ${until} UTC: continuing on Claude Code`
+    show([cli('a', { running: true, output: `· ${line}\n` })])
+    expect(document.querySelector('.ui-chat-steps')?.textContent).toBe(line)
+  },
+)
+
+test.each([
+  '▸ constructor x',
+  '▸ __proto__ x',
+  '▸ toString x',
+  '▸ mcp__taskto__constructor {}',
+  '▸ mcp__taskto____proto__ {}',
+  '? Codex asks to use valueOf: x\n  ✗ not allowed (constructor)',
+  '· retrying the request: {error} <b>x</b> $&',
+  '· Codex ({to}) reached its usage limit: continuing on {from}',
+])('%s in the output of a coding agent does not break the page', (output) => {
+  show([cli('a', { running: true, output: `${output}\n` })])
+  expect(document.querySelectorAll('.ui-chat-step').length).toBeGreaterThan(0)
+})
+
 test('commands read left to right whatever the page', () => {
   show([cli('a', { running: true, output: '▸ shell ls -la\n' })])
   expect(document.querySelector('.ui-chat-step-detail')?.getAttribute('dir')).toBe('ltr')

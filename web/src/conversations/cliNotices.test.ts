@@ -53,6 +53,35 @@ test.each([
   expect(cliNotice(line)).toEqual(said)
 })
 
+const runtime = source('agent/src/notices.ts')
+const turns = source('internal/cliaccounts/turns.go')
+
+test.each([
+  ['overBudget', source('internal/cliaccounts/budget.go'), 'it did not continue on this workspace'],
+  ['toolsDenied', turns, "this workspace's agent policy doesn't allow external tools"],
+  ['cannotAsk', turns, "this CLI can't ask before it acts, and this workspace"],
+  ['reconnecting', source('internal/cliaccounts/nodewait.go'), 'waiting for your Windows computer'],
+  ['asksHere', source('internal/cliworker/nodeworker.go'), 'this computer asks before it acts'],
+  ['accountRefused', turns, 'the provider refused the workspace'],
+  ['otherAccount', turns, 'continuing on another account'],
+])('the server’s own words for %s are known', (is, code, start) => {
+  const written = [...code.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((m) => m[1]).filter((text) => text.startsWith(start))
+  expect(written).toHaveLength(1)
+  expect(cliNotice(`· ${written[0]}`)).toEqual({ is })
+})
+
+test.each([
+  ['budget_exceeded', 'overBudget'],
+  ['agent_tool_denied', 'toolsDenied'],
+  ['agent_antigravity_denied', 'cannotAsk'],
+  ['node_reconnecting', 'reconnecting'],
+])('every wording the agent runtime stores for %s is known', (code, is) => {
+  const entry = runtime.slice(runtime.indexOf(`'${code}'`)).split(/\n {2}\],/)[0]
+  const written = [...entry.matchAll(/'(?:en|pt)',\s*'([^']+)'/g)].map((m) => m[1])
+  expect(written).toHaveLength(2)
+  for (const text of written) expect(cliNotice(`· ${text}`)).toEqual({ is })
+})
+
 test('a line of a conversation from before the settings page was renamed is known', () => {
   expect(
     cliNotice(
@@ -69,7 +98,7 @@ test.each([
       cause: 'limit',
       from: 'Claude Code (work)',
       to: 'Codex (account 2)',
-      until: '2026-12-30T15:04:00Z',
+      until: '2026-12-30T15:04:00.000Z',
     },
   ],
   [
@@ -98,6 +127,9 @@ test.each([
   '· GitHub reached its usage limit: continuing on Codex',
   '· Waiting for another turn to finish',
   '✓ Claude Code is signed in again: continuing. Now run this',
+  '· Codex reached its usage limit until 2026-99-99 99:99 UTC: continuing on Claude Code',
+  '· Codex reached its usage limit until 2026-02-31 10:00 UTC: continuing on Claude Code',
+  '· Codex reached its usage limit until 2026-12-30 24:00 UTC: continuing on Claude Code',
 ])('%s is not a line of the product', (line) => {
   expect(cliNotice(line)).toBeUndefined()
 })
