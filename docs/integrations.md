@@ -622,8 +622,8 @@ record of the send; the provider's message id stays in the send ledger.
 Create a separate integration for each service in **Outside services**. Select
 `google_gmail` or `google_calendar` and use the workspace's own OAuth web client
 with the callback below. Both start switched off. An admin chooses spaces and
-switches each integration on. In **Connected accounts**, each member can connect,
-check and disconnect each account independently. Disconnect deletes local tokens.
+switches each integration on. In **Settings → Cloud files**, each member can
+connect, check and disconnect each account independently. Disconnect deletes local tokens.
 Revoking the Google app at Google can affect other services using that client.
 Managed sign-in is available only for Drive. These connections grant no file tools
 or agent access to messages or events.

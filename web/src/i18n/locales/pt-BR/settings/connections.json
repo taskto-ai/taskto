@@ -1,11 +1,11 @@
 {
   "settings": {
     "connections": {
-      "title": "Contas conectadas",
+      "title": "Arquivos na nuvem",
       "driveRead": "Arquivos do Drive somente para leitura (drive.readonly)",
       "identity": "Identidade do Google (openid)",
       "emailScope": "Endereço de e-mail",
-      "intro": "Conecte sua conta do Google Drive, Gmail, Google Agenda ou Microsoft Files. Para serviços de arquivos, navegue em Arquivos e Documentos.",
+      "intro": "Conecte serviços somente para leitura. Veja os arquivos da nuvem em Arquivos e Documentos.",
       "emptyMember": "Ainda não há nada para conectar. Peça a uma pessoa administradora do espaço de trabalho para configurar o Google Drive, Gmail, Google Agenda ou Microsoft Files e permitir o acesso em um espaço que você possa acessar.",
       "emptyAdmin": "Ainda não há nada para conectar. Configure o Google Drive, Gmail, Google Agenda ou Microsoft Files em Admin do espaço de trabalho → Serviços externos e permita o acesso em um espaço que você possa acessar.",
       "openIntegrations": "Abrir serviços externos",
@@ -26,7 +26,7 @@
       "managedWaiting": "O Google ainda não respondeu. Termine de entrar na outra aba e confirme de novo.",
       "badAddress": "O endereço para entrar não era um endereço web seguro, então não foi aberto. Tente de novo.",
       "unavailable": "Não é possível fazer esta conexão daqui. Peça a uma pessoa administradora para configurar entrar com o Google.",
-      "aboutText": "Cada serviço tem uma conexão separada, só sua. O Google concede acesso de leitura ao serviço escolhido, identidade e e-mail. Desconectar remove a conexão local. Você pode enviar uma referência de arquivo para uma conversa nos espaços autorizados.",
+      "aboutText": "Google Drive, Gmail, Google Agenda e Microsoft Files têm conexões separadas, só suas. O Google concede acesso de leitura ao serviço escolhido, identidade e e-mail. Desconectar remove a conexão local. Você pode enviar uma referência de arquivo para uma conversa nos espaços autorizados.",
       "gmailRead": "Gmail somente leitura (gmail.readonly)",
       "calendarRead": "Google Agenda somente leitura (calendar.readonly)",
       "connectGmail": "Conectar Gmail",
