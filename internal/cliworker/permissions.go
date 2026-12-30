@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"sort"
+	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
@@ -43,8 +45,31 @@ type PermissionRequest struct {
 	Input   string     `json:"input,omitempty"`
 	AskedAt time.Time  `json:"asked_at"`
 
-	Class     string     `json:"class,omitempty"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Class        string     `json:"class,omitempty"`
+	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
+	fromComputer bool
+}
+
+func (q PermissionRequest) TasktoInput() (string, json.RawMessage) {
+	if q.fromComputer || q.Kind != "" && q.Kind != ActionOther {
+		return "", nil
+	}
+	name, raw := q.Tool, json.RawMessage(q.Input)
+	if q.CLI == OpenCode {
+		name = openCodeToolName(name)
+	}
+	if name == "use_tool" {
+		var call useToolCall
+		if q.CLI != Grok || decodeStrictBytes(raw, &call) != nil || !strings.HasPrefix(call.ToolName, toolsServer+"__") {
+			return "", nil
+		}
+		name, raw = call.ToolName, call.ToolInput
+	}
+	tool, ok := taskTool(name, "")
+	if !ok || checkKeys(raw, nil) != nil {
+		return "", nil
+	}
+	return tool, raw
 }
 
 var ErrNoPermission = errors.New("no such permission question is waiting")
@@ -63,10 +88,17 @@ func (w *Worker) ask(t *Turn, tool, input string) (bool, string) {
 func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string, kind ActionKind) (bool, string) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
+	name := tool
+	if t.spec.CLI == OpenCode {
+		name = openCodeToolName(name)
+	}
+	if _, ours := taskTool(name, input); t.work != nil || kind != ActionCommand && !ours {
+		input = cut(input, maxPermissionInput)
+	}
 	p := &pending{
 		req: PermissionRequest{
 			ID: hex.EncodeToString(b), Turn: t.spec.ID, CLI: t.spec.CLI,
-			Tool: cut(tool, 200), Kind: kind, Input: cut(input, maxPermissionInput), AskedAt: time.Now().UTC(),
+			Tool: cut(tool, 200), Kind: kind, Input: input, AskedAt: time.Now().UTC(),
 		},
 		answer: make(chan bool, 1),
 	}
@@ -110,7 +142,7 @@ func (t *Turn) addPending(p *pending) bool {
 	}
 	t.pending[p.req.ID] = p
 	if t.room() {
-		t.push(Event{Type: EventPermission, Permission: &Permission{ID: p.req.ID, Tool: p.req.Tool, Input: p.req.Input, Status: PermissionAsked}})
+		t.push(Event{Type: EventPermission, Permission: &Permission{ID: p.req.ID, Tool: p.req.Tool, Input: cut(p.req.Input, maxPermissionInput), Status: PermissionAsked}})
 	}
 	return true
 }

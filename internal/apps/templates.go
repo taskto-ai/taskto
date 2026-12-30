@@ -277,6 +277,32 @@ type Install struct {
 	Locale string    `json:"locale"`
 }
 
+func (s *Service) TemplateName(ctx context.Context, tx *sql.Tx, id string, gallery bool) string {
+	if gallery {
+		if s.gallery == nil {
+			return ""
+		}
+		file, err := s.gallery.GalleryTemplate(ctx, id, tx)
+		if err != nil || file.Source == "" {
+			return ""
+		}
+		t, err := file.checked(id)
+		if err != nil {
+			return ""
+		}
+		return t.Name
+	}
+	all, err := Templates()
+	if err == nil {
+		for _, t := range all {
+			if t.ID == id {
+				return t.Name
+			}
+		}
+	}
+	return ""
+}
+
 func (s *Service) installBundledTemplate(ctx context.Context, sp access.Space, a Actor, id string, in Install) (App, error) {
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err

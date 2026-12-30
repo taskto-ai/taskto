@@ -247,18 +247,18 @@ func (w *Worker) decide(t *Turn, h hookInput) (bool, string) {
 	if h.Event == hookPreToolUse && readOnly(h.Tool, h.Input, w.cfg.Layout.Home(t.acct.home).Conversation(t.spec.Conversation)) {
 		return true, ""
 	}
-	return w.ask(t, h.Tool, describeInput(h.Input))
+	return w.ask(t, h.Tool, permissionInput(h.Tool, h.Input))
 }
 
 func (w *Worker) askRecorded(t *Turn, h hookInput) (bool, string) {
 	record := w.node.record
 	if record == nil {
-		return w.ask(t, h.Tool, describeInput(h.Input))
+		return w.ask(t, h.Tool, permissionInput(h.Tool, h.Input))
 	}
 	if record("ask-"+string(hookActionKind(h.Tool))) != nil {
 		return false, "the node could not write its log"
 	}
-	allow, reason := w.ask(t, h.Tool, describeInput(h.Input))
+	allow, reason := w.ask(t, h.Tool, permissionInput(h.Tool, h.Input))
 	action := "permission-denied"
 	if allow {
 		action = "permission-allowed"
@@ -267,6 +267,13 @@ func (w *Worker) askRecorded(t *Turn, h hookInput) (bool, string) {
 		return false, "the node could not write its log"
 	}
 	return allow, reason
+}
+
+func permissionInput(tool string, input json.RawMessage) string {
+	if hookActionKind(tool) == ActionCommand {
+		return describeInput(input)
+	}
+	return string(input)
 }
 
 func describeInput(input json.RawMessage) string {

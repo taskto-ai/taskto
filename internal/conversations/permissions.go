@@ -20,7 +20,7 @@ type CLIQuestions interface {
 }
 
 type QuestionList struct {
-	Requests []cliworker.PermissionRequest `json:"requests" apitypes:"nonnull"`
+	Requests []CLIQuestion `json:"requests" apitypes:"nonnull"`
 }
 
 func (s *Service) SetCLIQuestions(q CLIQuestions) { s.questions = q }
@@ -62,7 +62,7 @@ func (s *Service) handleQuestions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	requests := []cliworker.PermissionRequest{}
+	requests := []CLIQuestion{}
 	if s.questions != nil {
 		user, _ := caller(r)
 		qs, err := s.questions.Questions(r.Context(), user, c.ID)
@@ -70,7 +70,9 @@ func (s *Service) handleQuestions(w http.ResponseWriter, r *http.Request) {
 			serverError(w, r, err)
 			return
 		}
-		requests = append(requests, qs...)
+		for _, q := range qs {
+			requests = append(requests, CLIQuestion{PermissionRequest: q, Action: s.permissionAction(r.Context(), c.WorkspaceID, user, q)})
+		}
 	}
 	if s.stillReadable(w, r, c) {
 		writeJSON(w, http.StatusOK, QuestionList{Requests: requests})

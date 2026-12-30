@@ -209,6 +209,16 @@ program asks the worker, and the worker asks the user:
   event to the turn (the tool and a short form of its input) and waits. The server lists a
   conversation's pending questions and passes the owner's answer on. Only the conversation's
   owner can see or answer them.
+- **What the owner sees.** For changes to Taskto cards, boards, apps and documents,
+  the server reads the tool name and arguments from the pending CLI call. A description
+  supplied by the agent never sets the action. On each read the server looks up existing
+  names with the owner's access in the conversation's workspace. It checks the card's
+  board and space together and requires permission to view an app. The prompt says
+  when a name is unavailable. It quotes names as text, isolates their writing direction
+  and shortens long names in the sentence. Details keeps the original tool and input.
+  Commands stay visible. An ambiguous call or a summary from another approval system
+  keeps its usual prompt. The extra names are neither saved in turn history nor sent
+  back to the CLI.
 - **What this protects, and what it doesn't.** A command the user allowed runs as the CLI's
   Unix user, and can do anything that user can, including changing the CLI's settings for
   the rest of the turn. The prompt stops the *first* step an injection would need. The OS

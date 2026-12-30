@@ -447,6 +447,7 @@ export type CliQuestion = {
   cli: string
   tool: string
   kind?: CliActionKind
+  action?: Gen.ConversationsPermissionAction
   input?: string
   asked_at: string
   class?: string

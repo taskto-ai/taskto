@@ -12226,8 +12226,20 @@ The questions waiting, oldest first within each source (the CLI's own questions,
 {"requests": [{"id": "9f2c…", "turn": "c7-…", "cli": "claude", "tool": "Bash", "input": "npm test", "asked_at": "…"}]}
 ```
 
-`input` is what the tool would do, cut to 2 KB: a command, or the tool's input as JSON. Show
-it as text.
+For a server CLI worker, `input` holds the command or the Taskto tool's JSON input in full
+while the question waits. Other inputs, questions from paired computers and the turn's
+permission events keep their 2 KiB limit. Show commands as text before the buttons.
+Keep the exact tool and JSON as text in Details.
+
+For a Taskto mutation the server can identify from the CLI request, the question also
+has an optional `action`. For example, a request for `mcp__taskto__create_card` might include
+`"action":{"kind":"create_card","name":"Send the agenda","column":"todo","board":"Willow kickoff"}`.
+The client translates the action and column. `name` identifies the item, `to` a new name or
+path, `board` the card's board, `space` the space (the destination for a copy), `personal`
+a private space, and `operation` an app action. Missing names are unavailable. A failed
+lookup and missing access look the same. A client that doesn't know the kind, or gets no
+action, keeps the ordinary prompt. These fields describe the request and never change
+what an answer allows.
 
 A `ta_` question is a call of the built-in agent's tool whose class the workspace's [agent policy](agent-policy.md#approval-classes) makes
 mandatory to approve. It has `class` (`write`, `destructive`, `external`, `browser` or `computer`) and

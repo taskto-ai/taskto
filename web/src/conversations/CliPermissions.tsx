@@ -16,6 +16,7 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { DefaultPermissionItems, useDefaultPermission } from './NewChatDefaults'
+import { permissionAction } from './PermissionAction'
 import { ToolApprovalCard } from './ToolApprovalCard'
 
 export const QUESTIONS_POLL_MS = 10_000
@@ -126,13 +127,18 @@ export function CliQuestions({
         if (q.class && q.id.startsWith('ta_'))
           return <ToolApprovalCard key={q.id} question={q} busy={busy} onAnswer={answer} />
         if (!cli) return null
+        const action = questionKind(q) === 'unknown' ? permissionAction(q, CLI_PRODUCTS[cli], t) : null
         return (
           <section
             key={q.id}
             className="ui-chat-question"
-            aria-label={t('conversations.question.label', { cli: CLI_PRODUCTS[cli], tool: q.tool })}
+            aria-label={action?.title ?? t('conversations.question.label', { cli: CLI_PRODUCTS[cli], tool: q.tool })}
           >
-            <Notice tone="warning" title={t(`conversations.question.${questionKind(q)}`, { cli: CLI_PRODUCTS[cli] })}>
+            <Notice
+              tone="warning"
+              title={action?.title ?? t(`conversations.question.${questionKind(q)}`, { cli: CLI_PRODUCTS[cli] })}
+            >
+              {action && <p>{action.detail}</p>}
               <p>{t('conversations.question.explanation')}</p>
               <QuestionBody question={q} />
               <span className="ui-chat-question-actions">

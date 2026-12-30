@@ -96,3 +96,26 @@ func TestParseTemplateRejectsInvalidRoles(t *testing.T) {
 		}
 	}
 }
+
+func TestPermissionTemplateNameUsesTheInstalledSource(t *testing.T) {
+	list, err := Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := list[0]
+	bundled := first.Name
+	first.Name = "From the gallery"
+	raw, err := json.Marshal(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gallery := fakeGallery{first.ID: raw}
+	s := new(Service).WithGallery(gallery)
+	if s.TemplateName(t.Context(), nil, first.ID, false) != bundled || s.TemplateName(t.Context(), nil, first.ID, true) != first.Name {
+		t.Fatal("wrong template name")
+	}
+	gallery[first.ID] = []byte(`{"name":"not a valid template"}`)
+	if s.TemplateName(t.Context(), nil, first.ID, true) != "" || s.TemplateName(t.Context(), nil, "missing", false) != "" {
+		t.Fatal("named a missing or invalid template")
+	}
+}

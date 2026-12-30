@@ -609,6 +609,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	skillStore.SetConversationSelection(convs.SelectedSkills)
 	convs.SetSkillIndex(skillStore.Index)
 	convs.SetFileCheck(tools.AttachmentVersion)
+	convs.SetTemplateName(appSvc.TemplateName)
 	convs.SetPrivateSpaceCheck(spaces.IsPrivateTo)
 	convs.SetImageReader(tools.AttachmentImage)
 	cliAccounts.SetGuidance(convs)

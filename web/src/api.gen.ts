@@ -1339,7 +1339,7 @@ export type ChatprefsModel = {
 }
 
 export type CliQuestions = {
-  requests: CliworkerPermissionRequest[]
+  requests: ConversationsCLIQuestion[]
 }
 
 export type CliaccountsAgentComputer = {
@@ -1399,18 +1399,6 @@ export type CliworkerLoginInfo = {
   message?: string
   started_at: string
   reason?: string
-}
-
-export type CliworkerPermissionRequest = {
-  id: string
-  turn: string
-  cli: string
-  tool: string
-  kind?: string
-  input?: string
-  asked_at: string
-  class?: string
-  expires_at?: string
 }
 
 export type CollectionLinkCreated = {
@@ -1610,6 +1598,19 @@ export type ConversationTrashItem = {
   restore_before: string
 }
 
+export type ConversationsCLIQuestion = {
+  id: string
+  turn: string
+  cli: string
+  tool: string
+  kind?: string
+  input?: string
+  asked_at: string
+  class?: string
+  expires_at?: string
+  action?: ConversationsPermissionAction
+}
+
 export type ConversationsCallUsage = {
   input_tokens: number
   cache_read_tokens: number
@@ -1669,6 +1670,17 @@ export type ConversationsModelRef = {
   provider: string
   model_id: string
   accept_computer?: boolean
+}
+
+export type ConversationsPermissionAction = {
+  kind: string
+  name?: string
+  to?: string
+  space?: string
+  personal?: boolean
+  board?: string
+  column?: string
+  operation?: string
 }
 
 export type ConversationsPerson = {
