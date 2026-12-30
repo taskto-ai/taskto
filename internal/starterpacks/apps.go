@@ -35,7 +35,7 @@ func (s *Service) appInstall(at int, it Item, ledger map[string]ledgerEntry) app
 	return w
 }
 
-func (s *Service) installApp(ctx context.Context, caller, workspace, application int64, pack string, w appInstall) ItemResult {
+func (s *Service) installApp(ctx context.Context, caller, workspace, application int64, pack, locale string, w appInstall) ItemResult {
 	out := ItemResult{Key: w.item.Key, Kind: KindApp, State: StateRefused, Reason: ReasonNotWritable}
 	reason, err := s.mayStillWrite(ctx, caller, workspace)
 	if err != nil {
@@ -55,7 +55,7 @@ func (s *Service) installApp(ctx context.Context, caller, workspace, application
 	if sp.WorkspaceID != workspace || sp.Kind != access.Shared || sp.Generation != w.space.generation.Int64 || sp.ArchivedAt != nil || !sp.Access.Allows(access.Write) {
 		return out
 	}
-	in := apps.Install{Name: w.item.Name}
+	in := apps.Install{Name: w.item.Name, Locale: locale}
 	if w.board != nil {
 		in.Board = &apps.BoardRef{SpaceID: w.space.object, BoardID: w.board.object}
 	}

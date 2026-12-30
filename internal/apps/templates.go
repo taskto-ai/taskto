@@ -23,7 +23,7 @@ import (
 
 const TemplateVersion = 1
 
-//go:embed templates/*.json
+//go:embed templates/*.json templates/pt-BR/*.json
 var templatesFS embed.FS
 
 type TemplateRoles struct {
@@ -33,6 +33,7 @@ type TemplateRoles struct {
 
 type Template struct {
 	icon             string
+	translations     map[string]Template
 	TemplateVersion  int            `json:"template_version"`
 	ID               string         `json:"id"`
 	Version          int            `json:"version"`
@@ -91,6 +92,9 @@ func loadTemplates() ([]Template, error) {
 	var all []Template
 	seen := map[string]bool{}
 	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
 		raw, err := templatesFS.ReadFile("templates/" + e.Name())
 		if err != nil {
 			return nil, err
@@ -104,10 +108,35 @@ func loadTemplates() ([]Template, error) {
 		}
 		seen[t.ID] = true
 		t.icon = bundledTemplateIcons[t.ID]
+		if t.translations, err = loadTranslations(t); err != nil {
+			return nil, err
+		}
 		all = append(all, t)
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
 	return all, nil
+}
+
+func loadTranslations(t Template) (map[string]Template, error) {
+	out := map[string]Template{}
+	for _, locale := range TemplateLocales {
+		if locale == TemplateLocaleEN {
+			continue
+		}
+		file := locale + "/" + t.ID + ".json"
+		raw, err := templatesFS.ReadFile("templates/" + file)
+		if err != nil {
+			return nil, err
+		}
+		tt, err := parseTemplateText(raw)
+		if err != nil {
+			return nil, fmt.Errorf("template %s: %w", file, err)
+		}
+		if out[locale], err = t.translated(tt); err != nil {
+			return nil, fmt.Errorf("template %s: %w", file, err)
+		}
+	}
+	return out, nil
 }
 
 func ParseTemplate(raw []byte) (Template, error) {
@@ -243,8 +272,9 @@ type BoardRef struct {
 }
 
 type Install struct {
-	Name  string    `json:"name"`
-	Board *BoardRef `json:"board"`
+	Name   string    `json:"name"`
+	Board  *BoardRef `json:"board"`
+	Locale string    `json:"locale"`
 }
 
 func (s *Service) installBundledTemplate(ctx context.Context, sp access.Space, a Actor, id string, in Install) (App, error) {
@@ -298,6 +328,15 @@ func (s *Service) InstallBundled(ctx context.Context, sp access.Space, userID in
 func (s *Service) installTemplate(ctx context.Context, sp access.Space, a Actor, t Template, in Install, gallery *GalleryFile, within CreatedHook) (App, error) {
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err
+	}
+	if in.Locale != "" {
+		if gallery != nil {
+			return App{}, invalidf("a gallery app has one language: leave out locale")
+		}
+		if !slices.Contains(TemplateLocales, in.Locale) {
+			return App{}, invalidf("locale is one of %s", strings.Join(TemplateLocales, ", "))
+		}
+		t = t.In(in.Locale)
 	}
 	def, err := cloneDefinition(t.Definition)
 	if err != nil {

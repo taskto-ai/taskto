@@ -1,0 +1,26 @@
+{
+  "name": "Controle de despesas",
+  "description": "Registre o que você gasta com a foto do recibo e veja o total do mês na sua página Início.",
+  "text": {
+    "Spent this month": "Gasto neste mês",
+    "New expense": "Nova despesa",
+    "Open": "Abrir",
+    "What was it for?": "Com o que você gastou?",
+    "Amount": "Valor",
+    "Date": "Data",
+    "Category": "Categoria",
+    "Food": "Alimentação",
+    "Transport": "Transporte",
+    "Lodging": "Hospedagem",
+    "Supplies": "Materiais",
+    "Other": "Outros",
+    "Photo of the receipt": "Foto do recibo",
+    "Back": "Voltar",
+    "Save expense": "Salvar despesa",
+    "Receipt": "Recibo",
+    "Delete": "Excluir",
+    "Expenses": "Despesas",
+    "This month": "Neste mês",
+    "All time": "Total geral"
+  }
+}

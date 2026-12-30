@@ -1,0 +1,29 @@
+{
+  "name": "Tarefas da equipe",
+  "description": "Acompanhe as tarefas da equipe por status, responsável e prazo.",
+  "text": {
+    "Due today": "Para hoje",
+    "Open": "Em aberto",
+    "New task": "Nova tarefa",
+    "Tasks": "Tarefas",
+    "Owner": "Responsável",
+    "Due": "Prazo",
+    "Title": "Título",
+    "Status": "Status",
+    "Todo": "A fazer",
+    "Doing": "Em andamento",
+    "Review": "Em revisão",
+    "Done": "Concluída",
+    "Due date": "Prazo",
+    "Priority": "Prioridade",
+    "Low": "Baixa",
+    "Normal": "Normal",
+    "High": "Alta",
+    "Notes": "Observações",
+    "Save": "Salvar",
+    "Back": "Voltar",
+    "Edit task": "Editar tarefa",
+    "To do": "A fazer",
+    "Team tasks": "Tarefas da equipe"
+  }
+}

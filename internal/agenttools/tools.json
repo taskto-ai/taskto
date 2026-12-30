@@ -2732,6 +2732,11 @@
           "required": ["space_id", "board_id"],
           "additionalProperties": false,
           "description": "required when the template has needs_board, refused when it doesn't: the board its effects make cards on"
+        },
+        "locale": {
+          "type": "string",
+          "enum": ["en", "pt-BR"],
+          "description": "the language of the app's screens and of its name when name is left out: pt-BR for a user who uses the app in Portuguese; en if left out. An installed app keeps the one it was installed in"
         }
       },
       "required": ["space_id", "template_id"],

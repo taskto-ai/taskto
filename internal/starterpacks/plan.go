@@ -114,6 +114,7 @@ func (p Pack) items(locale string, templates []apps.Template) []Item {
 			it := newItem(a.Key, KindApp, sp.Key, a.Template, needs...)
 			it.Template, it.TemplateVersion = a.Template, a.TemplateVersion
 			if t, ok := findTemplate(templates, a); ok {
+				t = t.In(locale)
 				it.Name, it.Description = t.Name, t.Description
 				info := t.Info()
 				it.App = &info

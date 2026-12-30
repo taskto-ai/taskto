@@ -357,6 +357,54 @@ func TestAppNameInUseIsReportedAndNotBlocked(t *testing.T) {
 	}
 }
 
+func TestAPackAppIsInTheLanguageOfTheApply(t *testing.T) {
+	w := newWorld(t)
+	w.withApps()
+	ctx := context.Background()
+	plan, err := w.svc.Preview(ctx, w.ann, w.ws, "team-basics", LocalePTBR, withApps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it := plan.item(t, teamApp); it.Name != "Tarefas da equipe" || it.App.Name != it.Name || it.App.Description != it.Description || it.App.Widgets[0] != "Tarefas da equipe" {
+		t.Fatalf("the plan's app = %+v", it)
+	}
+	r, err := w.svc.Apply(ctx, w.ann, w.ws, "team-basics", LocalePTBR, withApps, plan.Digest)
+	if err != nil || r.Created != 4 {
+		t.Fatalf("result = %+v, %v", r, err)
+	}
+	if n := w.scalar(`SELECT count(*) FROM apps WHERE name = 'Tarefas da equipe' AND origin LIKE 'template:team-tasks@%' AND definition LIKE '%Nova tarefa%' AND definition NOT LIKE '%New task%'`); n != 1 {
+		t.Errorf("%d apps in Portuguese", n)
+	}
+	for _, locale := range Locales {
+		again, err := w.svc.Preview(ctx, w.ann, w.ws, "team-basics", locale, withApps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantState(t, again, teamApp, StateApplied, "")
+	}
+}
+
+func TestAPackAppIsNotMadeNextToOneOfItsPortugueseName(t *testing.T) {
+	w := newWorld(t)
+	s := w.withApps()
+	w.mustRun(w.ann, w.ws, "team")
+	tmpl := bundled(t, "team-basics").Spaces[0].Apps[0]
+	if _, err := s.InstallBundled(context.Background(), w.access(w.spaceID()), w.ann, tmpl.Template, tmpl.TemplateVersion, apps.Install{Locale: LocalePTBR}, nil); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := w.svc.Preview(context.Background(), w.ann, w.ws, "team-basics", LocalePTBR, withApps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantState(t, plan, tmpl.Key, StateNameInUse, "")
+}
+
+func TestEveryPackLanguageIsATemplateLanguage(t *testing.T) {
+	if !slices.Equal(Locales, apps.TemplateLocales) {
+		t.Fatalf("packs are in %v, templates in %v", Locales, apps.TemplateLocales)
+	}
+}
+
 func TestPreviewShowsWhatAnAppIsAndWhoGetsRoles(t *testing.T) {
 	w := newWorld(t)
 	plan := w.preview(w.ann, w.ws, withApps...)

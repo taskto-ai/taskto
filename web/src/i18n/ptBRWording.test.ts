@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import ptBR from './locales/pt-BR'
 
@@ -43,6 +43,23 @@ function found(pattern: RegExp, extra: Set<string> = allowed) {
   }
   return hits
 }
+
+const templates = new URL('../../../internal/apps/templates/pt-BR/', import.meta.url)
+
+const installed = new Map(
+  readdirSync(templates).map((file) => [
+    file.replace('.json', '').replaceAll('-', '_'),
+    JSON.parse(readFileSync(new URL(file, templates), 'utf8')),
+  ]),
+)
+
+for (const [id, text] of installed) strings(text, `templates.${id}`, all)
+
+test('an app template is installed under the name and description its picker shows', () => {
+  const { templates: picker } = (ptBR as unknown as { apps: { templates: Record<string, unknown> } }).apps
+  const own = [...installed].map(([id, { name, description }]) => [id, { name, description }])
+  expect(Object.fromEntries(own)).toEqual(picker.items)
+})
 
 const variants: [string, RegExp][] = [
   ['workspace', /workspace/i],

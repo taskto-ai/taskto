@@ -1,0 +1,25 @@
+{
+  "name": "Lembretes",
+  "description": "Guarde lembretes com data, horário opcional e notas, e receba uma notificação na hora.",
+  "text": {
+    "Open": "Abrir",
+    "New reminder": "Novo lembrete",
+    "Calendar": "Calendário",
+    "Done": "Concluir",
+    "List": "Lista",
+    "Reminders": "Lembretes",
+    "What?": "O quê?",
+    "Date": "Data",
+    "Time (optional)": "Horário (opcional)",
+    "Notes": "Notas",
+    "Save": "Salvar",
+    "Back": "Voltar",
+    "Delete": "Excluir",
+    "Add": "Adicionar",
+    "{{title}}": "{{title}}"
+  },
+  "places": {
+    "list/list-count.label": "Em aberto",
+    "widget.reminders.open": "Em aberto"
+  }
+}

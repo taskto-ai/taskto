@@ -194,7 +194,7 @@ test('installs into the personal space by default and opens the draft with its a
   fireEvent.click(within(form).getByRole('button', { name: 'Install as a draft' }))
 
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/installed-2-9'))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Expense tracker' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Expense tracker', locale: 'en' })
   await screen.findByRole('heading', { name: 'Expense tracker', level: 1 })
   expect(screen.getByText(/This is a draft: nothing is live yet/)).toBeTruthy()
   expect(screen.queryByText(/Origin:/)).toBeNull()
@@ -405,7 +405,7 @@ test('a team space is chosen explicitly, and says which roles the install gives'
   )
   fireEvent.click(within(form).getByRole('button', { name: 'Install as a draft' }))
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/installed-3-5'))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Equipment checkout' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Equipment checkout', locale: 'en' })
   const panel = await screen.findByRole('region', { name: 'Publish' })
   await within(panel).findByText('Ann: Builder, Publisher, Data manager')
   expect(within(panel).getByText('Everyone else: User')).toBeTruthy()
@@ -492,6 +492,24 @@ test('the templates are in Portuguese too', async () => {
   expect(screen.getByText('Retirada de equipamentos')).toBeTruthy()
   expect(screen.getByText('Inspeção')).toBeTruthy()
   expect(screen.getByText('Faturamento')).toBeTruthy()
+})
+
+test('a template is installed in the language on screen, under the name the picker shows', async () => {
+  await setPreferences({ user: 'pt-BR', workspace: null })
+  const calls = fakeFetch({
+    ...base,
+    'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [] } },
+    'POST /api/workspaces/1/spaces/2/app-templates/expense-tracker/install': () => new Promise(() => {}),
+  })
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Usar este modelo: Controle de despesas' }))
+  const install = await screen.findByRole('button', { name: 'Instalar como rascunho' })
+  await waitFor(() => expect((install as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(install)
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Controle de despesas', locale: 'pt-BR' }),
+  )
 })
 
 test('the apps screens lay out with logical properties, in the screens layer', () => {
@@ -637,7 +655,8 @@ test('a gallery app installs as a draft and opens the builder', async () => {
       body: { apps: [galleryApp], status: 'ok', expires_at: '2099-01-01T00:00:00Z' },
     },
     'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [] } },
-    'POST /api/workspaces/1/spaces/2/app-gallery/gallery-expenses/install': () => {
+    'POST /api/workspaces/1/spaces/2/app-gallery/gallery-expenses/install': (call) => {
+      expect(call.body).toEqual({ name: 'Gallery expenses' })
       installed = true
       return { body: app({ origin: 'gallery:gallery-expenses@1' }) }
     },
@@ -703,7 +722,7 @@ test('a name the target space already uses is said, while the install is still a
   expect(install.disabled).toBe(false)
   fireEvent.click(install)
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/installed-2-10'))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Expense tracker' })
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ name: 'Expense tracker', locale: 'en' })
 })
 
 test('the name is checked against the space the app goes to, not another one', async () => {

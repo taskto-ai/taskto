@@ -57,6 +57,12 @@ func TestTemplatesAndCopiesAreDraftsOnly(t *testing.T) {
 		"board": map[string]any{"space_id": w.bobPrivate, "board_id": w.bobPersonal}})
 	w.status(http.StatusForbidden, w.bobConv, "install_app_template", map[string]any{"space_id": w.shared, "template_id": plain})
 
+	pt := w.ok(w.aliceConv, "install_app_template", map[string]any{"space_id": w.alicePrivate, "template_id": "reminders", "locale": "pt-BR"})
+	if pt["name"] != "Lembretes" || pt["live"] != nil {
+		t.Fatalf("install in Portuguese = %v", pt)
+	}
+	w.status(http.StatusBadRequest, w.aliceConv, "install_app_template", map[string]any{"space_id": w.alicePrivate, "template_id": "reminders", "locale": "xx"})
+
 	src := w.ok(w.aliceConv, "create_app", map[string]any{"space_id": w.shared, "name": "Team expenses", "definition": expenses(t)})
 	app := id(src["id"])
 	w.exec(`INSERT INTO records (collection_id, data, declared, created_by) SELECT c.id, '{"description": "row", "amount": 1}', c.version, ?2 FROM record_collections c WHERE c.app_id = ?1 AND c.name = 'records'`, app, w.alice)
