@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { api, errorText, type Routine, ws } from '../api'
 import type { ModelProvider } from '../conversations/ModelPicker'
+import { modelName, unavailableModel } from '../conversations/modelNames'
 import { onComputer } from '../conversations/modelReadiness'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -246,7 +247,7 @@ export function RoutineForm({
           <option value="">{t('routines.form.modelDefault')}</option>
           {!known && unavailable && (
             <option value={fields.model}>
-              {t('conversations.model.unavailable', { model: unavailable[1], provider: unavailable[0] })}
+              {unavailableModel(t, { provider: unavailable[0], model_id: unavailable[1] })}
             </option>
           )}
           {providers.map((p) => (
@@ -256,7 +257,7 @@ export function RoutineForm({
             >
               {p.models.map((m) => (
                 <option key={m.id} value={modelKey(p.provider, m.id)}>
-                  {m.name}
+                  {modelName(t, p, m)}
                 </option>
               ))}
             </optgroup>

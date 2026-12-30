@@ -1,5 +1,5 @@
 import type { ModelRef } from '../api'
-import type { ModelProvider } from './ModelPicker'
+import type { ModelEntry, ModelProvider } from './ModelPicker'
 
 export type AgentChoice = { ref: ModelRef; label: string; menu: string; cli: boolean }
 
@@ -44,7 +44,7 @@ export function leadingAgent(text: string): { label: string; ref: ModelRef; rest
 
 export function agentChoices(
   providers: ModelProvider[],
-  menu: (provider: string, model: string) => string,
+  menu: (provider: ModelProvider, model: ModelEntry) => string,
 ): AgentChoice[] {
   const choices: AgentChoice[] = []
   for (const p of providers) {
@@ -56,7 +56,7 @@ export function agentChoices(
       choices.push({
         ref: { provider: p.provider, model_id: m.id },
         label,
-        menu: p.name === m.name ? m.name : menu(p.name, m.name),
+        menu: p.name === m.name ? m.name : menu(p, m),
         cli,
       })
     }

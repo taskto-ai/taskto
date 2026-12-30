@@ -49,6 +49,7 @@ import { type History, useHistory } from './history'
 import { KeyRequest } from './KeyRequest'
 import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
+import { cliModelName } from './modelNames'
 import { beingRead, withoutComputers } from './modelReadiness'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
@@ -337,7 +338,7 @@ export function ConversationView({
     [providers.data, computersAnswer, model?.provider],
   )
   const agents = useMemo(
-    () => agentChoices(offered ?? [], (provider, model) => t('conversations.model.cliOption', { provider, model })),
+    () => agentChoices(offered ?? [], (provider, model) => cliModelName(t, provider, model)),
     [offered, t],
   )
   const family = useFamily(base, privateOwner, running, onChanged)
@@ -366,7 +367,7 @@ export function ConversationView({
           status={status}
           voiceOpen={voiceOpen}
           onToggleVoice={() => setVoiceOpen((open) => !open)}
-          modelName={modelLabel(providers.data, model)}
+          modelName={modelLabel(t, providers.data, model)}
         />
         <div className="ui-chat-notices">
           {help && !archived && !readOnly && (

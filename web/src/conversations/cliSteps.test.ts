@@ -52,13 +52,13 @@ test('an answer joins only the one open question right above it', () => {
   const [ask, prose, answer] = bare('? Claude Code asks to use Bash: ls\nStill looking\n  ✓ allowed\n')
   expect(ask).toEqual({ kind: 'call', text: 'Bash ls', ask: { product: 'Claude Code' } })
   expect(prose).toEqual({ kind: 'narration', text: 'Still looking' })
-  expect(answer).toEqual({ kind: 'plain', text: '✓ allowed' })
+  expect(answer).toEqual({ kind: 'answer', answer: { allowed: true } })
 
   const two = bare('? Codex asks to use shell: ls\n? Codex asks to use shell: pwd\n  ✗ not allowed (no)\n')
   expect(two).toEqual([
     { kind: 'call', text: 'shell ls', ask: { product: 'Codex' } },
     { kind: 'call', text: 'shell pwd', ask: { product: 'Codex' } },
-    { kind: 'plain', text: '✗ not allowed (no)' },
+    { kind: 'answer', answer: { allowed: false, reason: 'no' } },
   ])
   expect(bare('  ✓ allowed\n')).toEqual([{ kind: 'plain', text: '✓ allowed' }])
 })
@@ -123,13 +123,17 @@ test('a restart and the sign-in notices are notices, and a question before a res
     ),
   ).toEqual([
     { kind: 'call', text: 'Bash ls', ask: { product: 'Claude Code' } },
-    { kind: 'notice', text: 'interrupted by a restart; resuming' },
+    { kind: 'notice', text: 'interrupted by a restart; resuming', said: { is: 'resumed' } },
     {
       kind: 'notice',
       text: 'Claude Code needs you to sign in again: reconnect it (Settings → Coding agents).',
     },
-    { kind: 'notice', text: 'Claude Code is signed in again: continuing.' },
-    { kind: 'notice', text: 'waiting for another turn to finish' },
+    {
+      kind: 'notice',
+      text: 'Claude Code is signed in again: continuing.',
+      said: { is: 'signedIn', cli: 'Claude Code' },
+    },
+    { kind: 'notice', text: 'waiting for another turn to finish', said: { is: 'waiting' } },
     { kind: 'call', text: 'Bash ls', ask: { product: 'Claude Code', answer: { allowed: true } } },
   ])
 })
@@ -224,7 +228,14 @@ test('thousands of fences that never close are looked through once each kind', (
 })
 
 test('narration that starts with a mark is never a question, an answer or a sign-in', () => {
-  for (const line of ['? What is the goal', '✓ Tests pass', '⚠ Careful here', '✗ It broke'])
+  for (const line of [
+    '? What is the goal',
+    '✓ Tests pass',
+    '⚠ Careful here',
+    '✗ It broke',
+    '⚠ The user needs you to sign in again.',
+    '✓ GitHub is signed in again: continuing.',
+  ])
     expect(bare(line)).toEqual([{ kind: 'narration', text: line }])
   expect(bare('  ✓ Tests pass')).toEqual([{ kind: 'plain', text: '✓ Tests pass' }])
   expect(bare('▸ Next I will read the plan')).toEqual([{ kind: 'call', text: 'Next I will read the plan' }])

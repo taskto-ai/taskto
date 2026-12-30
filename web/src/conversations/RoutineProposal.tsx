@@ -9,6 +9,7 @@ import { Button, ButtonLink } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import type { ModelProvider } from './ModelPicker'
+import { modelName } from './modelNames'
 import './RoutineProposal.css'
 
 type Problem = { kind: 'changed' } | { kind: 'error'; text: string }
@@ -16,7 +17,8 @@ type Problem = { kind: 'changed' } | { kind: 'error'; text: string }
 function modelLine(model: Routine['model'], providers: ModelProvider[], t: T): string {
   if (model.provider === '') return t('routines.proposal.modelDefault')
   const account = providers.find((p) => p.provider === model.provider)
-  const name = account?.models.find((m) => m.id === model.model_id)?.name || model.model_id
+  const id = model.model_id
+  const name = modelName(t, model, { id, name: account?.models.find((m) => m.id === id)?.name || id })
   return t('routines.proposal.modelOn', { model: name, provider: account?.name || model.provider })
 }
 

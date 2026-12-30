@@ -24,7 +24,7 @@ const providers = [
 ]
 
 test('the choices list the CLI agents first and leave out what a token cannot name', () => {
-  const choices = agentChoices(providers, (p, m) => `${p}: ${m}`)
+  const choices = agentChoices(providers, (p, m) => `${p.name}: ${m.name}`)
   expect(choices.map((c) => [c.label, c.menu, c.ref.provider, c.ref.model_id])).toEqual([
     ['Codex', 'Codex: Default', 'cli-codex', 'default'],
     ['Codex: GPT 5', 'Codex: GPT 5', 'cli-codex', 'gpt-5'],
@@ -33,7 +33,7 @@ test('the choices list the CLI agents first and leave out what a token cannot na
 })
 
 test('a token round-trips through the parser, which only reads one at the very start', () => {
-  const [codex] = agentChoices(providers, (p, m) => `${p}: ${m}`)
+  const [codex] = agentChoices(providers, (p, m) => `${p.name}: ${m.name}`)
   expect(agentToken(codex)).toBe('@[Codex](agent:cli-codex/default)')
   expect(leadingAgent(`${agentToken(codex)} review this`)).toEqual({
     label: 'Codex',
@@ -62,7 +62,7 @@ test('a label never breaks the token', () => {
 })
 
 test('the menu filters by what follows the @', () => {
-  const choices = agentChoices(providers, (p, m) => `${p}: ${m}`)
+  const choices = agentChoices(providers, (p, m) => `${p.name}: ${m.name}`)
   expect(matchingAgents(choices, 'gpt').map((c) => c.label)).toEqual(['Codex: GPT 5'])
   expect(matchingAgents(choices, '')).toHaveLength(3)
 })

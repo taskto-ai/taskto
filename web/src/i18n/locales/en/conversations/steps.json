@@ -8,7 +8,27 @@
       "reason": "Reason given: {reason}",
       "problem": "The output mentions a problem",
       "showRaw": "Show raw output",
-      "hideRaw": "Hide raw output"
+      "hideRaw": "Hide raw output",
+      "reasons": {
+        "denied": "the user denied it",
+        "ended": "the agent had already stopped",
+        "unanswered": "nobody answered in time"
+      },
+      "notices": {
+        "resumed": "A restart interrupted this work, and it is going on",
+        "waiting": "Waiting for another reply to finish",
+        "newSession": "The agent’s session for this conversation was gone, so a new one starts",
+        "tooLong": "This output is too long to show in full",
+        "notShown": "Part of the agent’s activity couldn’t be shown",
+        "signIn": "The output says {cli} needs you to sign in again",
+        "signInAndWait": "The output says {cli} needs you to sign in again, in Settings → Coding agents, and that this conversation then goes on by itself",
+        "signedIn": "The output says {cli} is signed in again and goes on",
+        "retrying": "Trying the request again: {error}",
+        "limit": "{from} reached its usage limit. The work goes on with {to}.",
+        "limitUntil": "{from} reached its usage limit, until {until}. The work goes on with {to}.",
+        "offline": "{from} is offline. The work goes on with {to}.",
+        "switchedSignIn": "The output says {from} needs you to sign in again. The work goes on with {to}."
+      }
     }
   }
 }

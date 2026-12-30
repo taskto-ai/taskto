@@ -1166,7 +1166,10 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   reach the end of the transcript. A tool's details can use the full transcript width. A coding agent's
   work is a list of steps at the reading width: its narration as Markdown, each tool as an icon
   and one line, long input folded. The steps are read from the output's text, so they say what
-  the output says and never that something was approved or failed. **Show raw output** has the
+  the output says and never that something was approved or failed. The lines the product itself writes there (a
+  question, an answer, a sign-in, a restart, a switch of account) are stored in English and shown in the reader's
+  language, only when the whole line is one the product writes (`web/src/conversations/cliNotices.ts`); the agent's words, tool names, input
+  and output are never translated. **Show raw output** has the
   text as it was written. How this work shows is the person's choice (**Show agent activity** in Settings,
   Chat defaults), for every chat they open: collapsed (the default), open while working, or hidden. It covers a
   single output and grouped tools alike, and an area the person opens or closes by hand stays as they left it. Hidden

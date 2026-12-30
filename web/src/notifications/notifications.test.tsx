@@ -2044,7 +2044,7 @@ test('a request for a coding CLI names it and says what accepting covers', async
   })
   render(<OpenNotification id={25} fallbackWorkspace={1} />)
   await screen.findByRole('button', { name: 'Start on Claude Code' })
-  expect(screen.getByText('Claude Code, default')).toBeTruthy()
+  expect(screen.getByText('Claude Code, Default model')).toBeTruthy()
   expect(screen.getByText(/runs Claude Code with your account.*can send it more messages/)).toBeTruthy()
 })
 
@@ -2121,7 +2121,7 @@ test('a request to switch an account says so and is decided where conversations 
     'POST /api/workspaces/1/assistant-requests/9': { status: 204 },
   })
   render(<OpenNotification id={34} fallbackWorkspace={1} />)
-  await screen.findByText('A job, Claude Code, default')
+  await screen.findByText('A job, Claude Code, Default model')
   expect(screen.getByText(/other conversations and your account settings stay/)).toBeTruthy()
   expect(screen.getByText('Now on: Codex, gpt')).toBeTruthy()
   expect(screen.getByText(/runs Claude Code with your account/)).toBeTruthy()

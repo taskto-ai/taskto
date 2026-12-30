@@ -358,10 +358,10 @@ test('each CLI is its own group; one not signed in is still offered, with a sign
         o.querySelector('.ui-chat-model-item > span')?.textContent,
         o.querySelector('.ui-chat-model-meta')?.textContent,
       ])
-  await waitFor(() => expect(rows('Codex')).toEqual([['its default model', 'Not signed in']]))
+  await waitFor(() => expect(rows('Codex')).toEqual([['Default model', 'Not signed in']]))
   expect(rows('Scripted')).toEqual([['Scripted', undefined]])
   expect(rows('Claude Code')).toEqual([
-    ['its default model', undefined],
+    ['Default model', undefined],
     ['opus', undefined],
   ])
   expect(rows('My Ollama')).toEqual([['Llama', undefined]])

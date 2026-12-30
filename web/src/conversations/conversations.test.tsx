@@ -1325,7 +1325,7 @@ test('each app shows once, at its latest save, and older apps only link', async 
 const PICKER: PickerModel[] = [
   { key: modelKey('script', 'script-1'), group: 'Scripted', item: 'Scripted', shown: 'Scripted' },
   { key: modelKey('script', 'script-2'), group: 'Scripted', item: 'Scripted two', shown: 'Scripted two' },
-  { key: modelKey('cli-codex', 'default'), group: 'Codex', item: 'Default', shown: 'Codex: Default' },
+  { key: modelKey('cli-codex', 'default'), group: 'Codex', item: 'Default model', shown: 'Codex: default model' },
   { key: modelKey('u2-home', 'llama'), group: 'My Ollama', item: 'Llama', shown: 'Llama' },
 ]
 
@@ -1368,7 +1368,7 @@ test('"@" at the start offers the agents, a choice inserts its token, and a send
     within(menu)
       .getAllByRole('option')
       .map((o) => o.textContent),
-  ).toEqual(['Codex: Default', 'Scripted', 'Ana'])
+  ).toEqual(['Codex: default model', 'Scripted', 'Ana'])
 
   fireEvent.keyDown(box, { key: 'Escape' })
   expect(screen.queryByRole('listbox')).toBeNull()
@@ -1377,7 +1377,7 @@ test('"@" at the start offers the agents, a choice inserts its token, and a send
     within(screen.getByRole('listbox'))
       .getAllByRole('option')
       .map((o) => o.textContent),
-  ).toEqual(['Codex: Default'])
+  ).toEqual(['Codex: default model'])
   fireEvent.change(box, { target: { value: '@nobody' } })
   expect(screen.queryByRole('listbox')).toBeNull()
 

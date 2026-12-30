@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, type ConversationDetail, errorText, type ModelRef } from '../api'
 import { readBuilderSession } from '../apps/builderSession'
-import { useT } from '../i18n'
+import { type T, useT } from '../i18n'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { Heading } from '../ui/Heading'
@@ -14,6 +14,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { CloudSourcesDialog } from './CloudSources'
 import type { ModelProvider } from './ModelPicker'
+import { cliDefaultName } from './modelNames'
 import { ownerAgent, SavedAgent } from './SavedAgent'
 import { ShareDialog } from './ShareDialog'
 import { conversationListTitle } from './title'
@@ -33,8 +34,10 @@ const STATUS_TONE = {
   gone: 'danger',
 } as const satisfies Record<StreamStatus, BadgeTone>
 
-export function modelLabel(providers: ModelProvider[] | undefined, model: ModelRef | undefined) {
+export function modelLabel(t: T, providers: ModelProvider[] | undefined, model: ModelRef | undefined) {
   if (!model) return undefined
+  const cliDefault = cliDefaultName(t, model)
+  if (cliDefault) return cliDefault
   const named = providers?.find((p) => p.provider === model.provider)?.models.find((m) => m.id === model.model_id)?.name
   return named ?? model.model_id
 }

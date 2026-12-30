@@ -13,6 +13,7 @@ import {
   ws,
 } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
+import { modelRefName, providerRefName } from '../conversations/modelNames'
 import { requestId, sendMessage } from '../conversations/sendMessage'
 import { createConversation } from '../conversations/startConversation'
 import { type Key, type T, useFormat, useT } from '../i18n'
@@ -255,7 +256,10 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             <dt>{t('routines.form.model')}</dt>
             <dd>
               {r.model.provider
-                ? t('routines.summary.modelOn', { model: r.model.model_id, provider: r.model.provider })
+                ? t('routines.summary.modelOn', {
+                    model: modelRefName(t, r.model),
+                    provider: providerRefName(r.model.provider),
+                  })
                 : t('routines.form.modelDefault')}
             </dd>
             <dt>{t('routines.form.notify')}</dt>

@@ -1,9 +1,13 @@
+import { CLI_NOTICE_NAMES, type CliNotice, cliNotice } from './cliNotices'
+
 export type CliAnswer = { allowed: boolean; reason?: string }
 
 export type CliAsk = { product: string; answer?: CliAnswer }
 
 export type CliStep = { line: number } & (
-  | { kind: 'narration' | 'plain' | 'notice' | 'problem'; text: string }
+  | { kind: 'narration' | 'plain' | 'problem'; text: string }
+  | { kind: 'notice'; text: string; said?: CliNotice }
+  | { kind: 'answer'; answer: CliAnswer }
   | { kind: 'call'; text: string; ask?: CliAsk }
 )
 
@@ -15,10 +19,12 @@ const NAME_LIMIT = 200
 const SHELLS = new Set(['bash', 'shell'])
 
 const CALL = /^▸ (?=\S)/
-const ASK = /^\? (Claude Code|Codex|Grok Build|OpenCode|Antigravity) asks to use (?=\S)/
+const ASK = new RegExp(`^\\? (${CLI_NOTICE_NAMES}) asks to use (?=\\S)`)
 const ANSWER = /^ {2}(?:(✓) allowed|✗ not allowed(?: \((.*)\))?)$/
 const PROBLEM = /^ {2}✗ (?=\S)/
-const NOTICE = /^(?:[·⟲] (?=\S)|⚠ (?=.+ needs you to sign in again)|✓ (?=.+ is signed in again: continuing\.$))/
+const NOTICE = new RegExp(
+  `^(?:[·⟲] (?=\\S)|⚠ (?=(?:${CLI_NOTICE_NAMES}) needs you to sign in again[.:])|✓ (?=(?:${CLI_NOTICE_NAMES}) is signed in again: continuing\\.$))`,
+)
 const LONE_MARK = /^ *[▸?✓✗·⟲⚠] *$/
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/
 
@@ -201,8 +207,11 @@ export function cliSteps(output: string): CliStep[] {
     }
     const answer = ANSWER.exec(line)
     if (answer) {
+      const given = { allowed: Boolean(answer[1]), ...(answer[2] ? { reason: answer[2] } : {}) }
       if (openAsks.length === 1 && before === openAsks[0] && openAsks[0].ask) {
-        openAsks[0].ask.answer = { allowed: Boolean(answer[1]), ...(answer[2] ? { reason: answer[2] } : {}) }
+        openAsks[0].ask.answer = given
+      } else if (openAsks.length > 0) {
+        push({ line: at, kind: 'answer', answer: given })
       } else {
         push({ line: at, kind: 'plain', text: line.trim() })
       }
@@ -226,7 +235,8 @@ export function cliSteps(output: string): CliStep[] {
     const notice = NOTICE.exec(line)
     if (notice) {
       if (line.startsWith('⟲')) openAsks = []
-      push({ line: at, kind: 'notice', text: line.slice(notice[0].length) })
+      const said = cliNotice(line)
+      push({ line: at, kind: 'notice', text: line.slice(notice[0].length), ...(said && { said }) })
       at++
       continue
     }

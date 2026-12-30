@@ -22,6 +22,7 @@ import { Composer } from './Composer'
 import { EffortMenu, effortSupported } from './EffortChip'
 import { hasModelChoices, ModelPicker, type ModelProvider } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
+import { cliModelName } from './modelNames'
 import { hasReadyModel } from './modelReadiness'
 import { AGENT_NOTES, DefaultNotes, MODEL_NOTES, notesOf, PERMISSION_NOTES } from './NewChatDefaults'
 import { sendMessage } from './sendMessage'
@@ -84,9 +85,7 @@ export function FirstMessage({
     () => api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`).then((r) => r.providers),
     [workspace],
   )
-  const agents = agentChoices(providers.data ?? [], (provider, model) =>
-    t('conversations.model.cliOption', { provider, model }),
-  )
+  const agents = agentChoices(providers.data ?? [], (provider, model) => cliModelName(t, provider, model))
   const [picked, setPicked] = useState<ModelRef>()
   const [pickedEffort, setPickedEffort] = useState<Effort | null>()
   const [asks, setAsks] = useState(false)

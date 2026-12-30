@@ -8,7 +8,27 @@
       "reason": "Motivo informado: {reason}",
       "problem": "A saída menciona um problema",
       "showRaw": "Mostrar a saída original",
-      "hideRaw": "Ocultar a saída original"
+      "hideRaw": "Ocultar a saída original",
+      "reasons": {
+        "denied": "a pessoa não permitiu",
+        "ended": "o agente já tinha parado",
+        "unanswered": "ninguém respondeu a tempo"
+      },
+      "notices": {
+        "resumed": "Uma reinicialização interrompeu este trabalho, que está continuando",
+        "waiting": "Esperando outra resposta terminar",
+        "newSession": "A sessão do agente nesta conversa não existe mais, então uma nova começa",
+        "tooLong": "Esta saída é longa demais para aparecer inteira",
+        "notShown": "Não foi possível mostrar parte da atividade do agente",
+        "signIn": "A saída diz que você precisa entrar de novo no {cli}",
+        "signInAndWait": "A saída diz que você precisa entrar de novo no {cli}, em Configurações → Agentes de programação, e que depois esta conversa continua sozinha",
+        "signedIn": "A saída diz que o acesso ao {cli} voltou e o trabalho continua",
+        "retrying": "Tentando o pedido de novo: {error}",
+        "limit": "{from} atingiu o limite de uso. O trabalho continua com {to}.",
+        "limitUntil": "{from} atingiu o limite de uso, até {until}. O trabalho continua com {to}.",
+        "offline": "{from} está offline. O trabalho continua com {to}.",
+        "switchedSignIn": "A saída diz que você precisa entrar de novo no {from}. O trabalho continua com {to}."
+      }
     }
   }
 }
