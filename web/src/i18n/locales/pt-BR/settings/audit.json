@@ -154,6 +154,7 @@
         "collection_link_revoked": "Link de coleção revogado",
         "personal_key_saved": "Chave pessoal guardada",
         "personal_key_deleted": "Chave pessoal removida",
+        "routine_coding_accepted": "Rotina e conta do agente de programação aceitas pelo proprietário",
         "routine_admin_set": "Rotina ativada ou desativada por um administrador",
         "usage_prices_changed": "Tabela de preços dos modelos alterada",
         "usage_budget_changed": "Limite mensal de gastos alterado",

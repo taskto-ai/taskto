@@ -18,7 +18,11 @@ func (s *Service) RunApproved(ctx context.Context, workspace, user, id, version 
 func (s *Service) runNow(ctx context.Context, workspace, user, id int64, approved *int64) (Run, error) {
 	var result Run
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		if err := ownsIn(ctx, tx, workspace, user, id); err != nil {
+		routine, err := s.ownedRoutine(ctx, tx, workspace, user, id)
+		if err != nil {
+			return err
+		}
+		if err = s.canStart(ctx, tx, user, routine); err != nil {
 			return err
 		}
 		if s.sch == nil {

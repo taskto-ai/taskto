@@ -50,6 +50,11 @@ func (s *Service) RequestAction(ctx context.Context, a auth.AssistantClient, act
 		if err != nil {
 			return err
 		}
+		if action != "delete_routine" {
+			if err = s.canStart(ctx, tx, a.User, r); err != nil {
+				return err
+			}
+		}
 		out, err = conversations.QueueAssistantRequest(ctx, tx, a, routineRequest{Action: action, Routine: id, Version: r.Version})
 		return err
 	})

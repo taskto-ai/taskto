@@ -175,7 +175,8 @@ const (
 	PersonalKeySaved   = "personal_key_saved"
 	PersonalKeyDeleted = "personal_key_deleted"
 
-	RoutineAdminSet = "routine_admin_set"
+	RoutineCodingAccepted = "routine_coding_accepted"
+	RoutineAdminSet       = "routine_admin_set"
 
 	UsagePricesChanged  = "usage_prices_changed"
 	UsageBudgetChanged  = "usage_budget_changed"

@@ -134,6 +134,11 @@ func (s *Service) SetEnabled(ctx context.Context, workspace, admin, id int64, en
 		if err != nil {
 			return err
 		}
+		if enabled {
+			if err = s.canStart(ctx, tx, owner, current); err != nil {
+				return err
+			}
+		}
 		if enabled == (current.PausedAt == nil) {
 			result = adminView(current, owner, name)
 			return nil

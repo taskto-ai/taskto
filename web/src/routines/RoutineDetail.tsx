@@ -77,7 +77,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
     return () => clearInterval(timer)
   }, [hasOpenRuns, runs.loading, runs.error, runs.reload])
 
-  const act = async (kind: 'pause' | 'resume' | 'run' | 'delete' | 'check' | 'fix') => {
+  const act = async (kind: 'accept' | 'pause' | 'resume' | 'run' | 'delete' | 'check' | 'fix') => {
     if (pending.current || !routine.data) return
     pending.current = true
     const mine = sameLogin()
@@ -98,7 +98,15 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
     if (kind === 'run') setRunQueued(false)
     try {
       if (kind === 'delete') await api(path, { method: 'DELETE' })
-      else if (kind === 'check') {
+      else if (kind === 'accept') {
+        const login = browserLogin()
+        if (!login || dirty || editing || routine.loading || routine.error) return
+        await api(`${path}/accept-coding-agent`, {
+          method: 'POST',
+          headers: { ...forAccount(login.user), ...forLogin(login.session) },
+          body: { if_version: routine.data.version, model: routine.data.model },
+        })
+      } else if (kind === 'check') {
         const result = await api<RoutineCheck>(`${path}/check`, { method: 'POST', body: {} })
         if (!mine() || !mounted.current) return
         setTestedCheck(result)
@@ -175,7 +183,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
           ]}
         />
       </p>
-      {r.paused_at !== null && (
+      {r.paused_at !== null && !r.model.account && (
         <p className="ui-routine-help">
           {r.paused_reason ? t(`routines.pausedReason.${r.paused_reason}` as Key) : t('routines.pausedHelp')}
         </p>
@@ -194,15 +202,19 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             {t('routines.settings')}
           </Button>
         )}
-        <Button
-          disabled={busy || (r.paused_at !== null && r.paused_reason === 'admin')}
-          onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}
-        >
-          {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
-        </Button>
-        <Button disabled={busy} onClick={() => void act('run')}>
-          {t('routines.runNow')}
-        </Button>
+        {!r.model.account && (
+          <>
+            <Button
+              disabled={busy || (r.paused_at !== null && r.paused_reason === 'admin')}
+              onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}
+            >
+              {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
+            </Button>
+            <Button disabled={busy} onClick={() => void act('run')}>
+              {t('routines.runNow')}
+            </Button>
+          </>
+        )}
         {r.precheck && (
           <Button disabled={busy} onClick={() => void act('check')}>
             {t('routines.check.test')}
@@ -258,6 +270,14 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
                 ? t('routines.summary.modelOn', { model: r.model.model_id, provider: r.model.provider })
                 : t('routines.form.modelDefault')}
             </dd>
+            {r.model.account && (
+              <>
+                <dt>{t('routines.codingAccount')}</dt>
+                <dd>
+                  <code>{r.model.account}</code>
+                </dd>
+              </>
+            )}
             <dt>{t('routines.form.notify')}</dt>
             <dd>{t(`routines.notify.${r.notify}` as Key)}</dd>
             {r.precheck && (
@@ -286,6 +306,24 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
               )}
             </dd>
           </dl>
+          {r.model.account && (
+            <>
+              <p className="ui-routine-help">{t('routines.codingPaused')}</p>
+              {r.accepted_at ? (
+                <Notice tone="success">{t('routines.codingAccepted')}</Notice>
+              ) : (
+                <>
+                  <p>{t('routines.codingReview')}</p>
+                  <Button
+                    disabled={busy || dirty || routine.loading || !!routine.error}
+                    onClick={() => void act('accept')}
+                  >
+                    {t('routines.codingAccept')}
+                  </Button>
+                </>
+              )}
+            </>
+          )}
           <Heading level={2} size="section">
             {t('routines.runs.title')}
           </Heading>

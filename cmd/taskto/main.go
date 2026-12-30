@@ -586,6 +586,9 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	convs.SetBudgets(spendCaps)
 	appSvc.SetPolicy(policy)
 	routineSvc.SetPolicy(policy)
+	if cliAccounts.WorkerKind() == "container" {
+		routineSvc.SetLoginCheck(cliaccounts.RoutineLogin)
+	}
 	if pairedComputers != nil {
 		pairedComputers.SetWakeSender(wakeSender{conversations: convs})
 		cliAccounts.SetNodeOfflineHook(pairedComputers.JobTurnFailed)

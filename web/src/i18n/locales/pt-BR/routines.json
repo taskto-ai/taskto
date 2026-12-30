@@ -1,5 +1,10 @@
 {
   "routines": {
+    "codingAccount": "Conta do agente de programação",
+    "codingPaused": "As rotinas com agentes de programação ficam pausadas. Você já pode salvá-las e revisá-las. A execução ainda não está disponível.",
+    "codingReview": "Confira as instruções, o horário, o modelo e a conta acima. Se você alterar algum desses dados ou entrar na conta de novo, será preciso aceitar novamente.",
+    "codingAccept": "Aceitar esta rotina e conta",
+    "codingAccepted": "Você aceitou esta rotina e conta.",
     "title": "Rotinas",
     "backToConversations": "Conversas",
     "list": "Suas rotinas",
