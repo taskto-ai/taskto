@@ -884,3 +884,45 @@ func TestUpdateNotifies(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateChecksASameHostProxyWithoutALANPort(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		setup  func(*updEnv)
+		exit   int
+		result string
+	}{
+		{"successful update", func(*updEnv) {}, 0, "updated"},
+		{"missing domain", func(e *updEnv) {
+			e.write("srv/.env", strings.ReplaceAll(e.read("srv/.env"), "TASKTO_DOMAIN=tasks.example.com", ""))
+		}, 1, "failed"},
+		{"Caddy is also on", func(e *updEnv) {
+			e.write("srv/.env", strings.Replace(e.read("srv/.env"), "PROFILES=cli", "PROFILES=cli,https", 1))
+		}, 1, "failed"},
+		{"unreachable proxy", func(e *updEnv) { e.write("fake/proxy-version-down", "") }, 1, "failed"},
+		{"stale route after start", func(e *updEnv) { e.write("fake/proxy-version", updOld) }, 2, "stopped"},
+		{"rollback", func(e *updEnv) { e.failCalls(`^compose start .* @` + updNew + `$`) }, 1, "rolled-back"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newUpdEnv(t)
+			e.write("etc/install.env", e.read("etc/install.env")+"TASKTO_MODE='local-proxy'\n")
+			e.write("srv/.env", strings.Replace(e.read("srv/.env"), "cli,https", "cli", 1))
+			e.release(updNew, "", false, false)
+			tc.setup(e)
+			if code, out := e.run(); code != tc.exit {
+				t.Fatalf("exit %d: %s", code, out)
+			}
+			e.wantStatus(tc.result, "")
+			if tc.result == "failed" {
+				e.wantUntouched()
+				return
+			}
+			calls := e.read("fake/curl-calls")
+			if strings.Count(calls, "https://tasks.example.com/healthz") < 2 || strings.Count(calls, e.server.URL+"/healthz") < 2 || strings.Contains(calls, "--resolve") || strings.Contains(calls, "http:///healthz") {
+				t.Errorf("health checks: %s", calls)
+			}
+		})
+	}
+}
