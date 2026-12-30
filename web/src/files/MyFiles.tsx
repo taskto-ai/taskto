@@ -28,6 +28,7 @@ import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import {
@@ -231,11 +232,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
       )}
       {docs.data === undefined && !docs.error && <Skeleton shape="block" height="160px" />}
       {empty && (
-        <EmptyState
-          icon={<Icon name="folder" size={24} />}
-          title={t('files.mine.empty')}
-          actions={!atChatRoot && upload}
-        >
+        <EmptyState icon={<PaperPlane landing />} title={t('files.mine.empty')} actions={!atChatRoot && upload}>
           {!atChatRoot && t('files.mine.emptyHelp')}
         </EmptyState>
       )}

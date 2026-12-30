@@ -1,5 +1,6 @@
 import { useT } from '../i18n'
 import { EmptyState } from '../ui/EmptyState'
+import { PaperPlane } from '../ui/PaperPlane'
 import { AgentSetupHint } from './AgentSetupHint'
 import type { ModelProvider } from './ModelPicker'
 import { hasModelChoices } from './modelReadiness'
@@ -35,7 +36,7 @@ export function ConversationStart({ reader, workspace, providers, buildApps, bro
     )
   }
   return (
-    <EmptyState title={t('conversations.start.title')}>
+    <EmptyState icon={<PaperPlane landing />} title={t('conversations.start.title')}>
       <ul className="ui-chat-start-examples" aria-label={t('conversations.start.examples')}>
         {examples.map((example) => (
           <li key={example}>{example}</li>

@@ -10,6 +10,7 @@ import { GroupLabel } from '../ui/GroupLabel'
 import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
+import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { listGroups, usePins } from './listGroups'
 import { AgentBadge } from './SavedAgent'
@@ -34,7 +35,8 @@ function RowMark({ c, unread }: { c: ConversationListItem; unread: boolean }) {
   const t = useT()
   const state = c.running ? 'running' : unread ? 'unread' : 'none'
   return (
-    <span className="ui-chat-dot" data-state={state}>
+    <span className={c.running ? 'ui-chat-flying' : 'ui-chat-dot'} data-state={state}>
+      {c.running && <Spinner size="sm" />}
       {state !== 'none' && <VisuallyHidden>{t(`conversations.row.${state}`)}</VisuallyHidden>}
     </span>
   )

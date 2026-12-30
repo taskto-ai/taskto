@@ -7,6 +7,11 @@
     overflow: visible;
   }
 
+  .ui-plane-landing {
+    inline-size: calc(var(--space-10) * 3);
+    block-size: var(--space-10);
+  }
+
   .ui-plane:dir(rtl) {
     scale: -1 1;
   }
@@ -56,6 +61,17 @@
 
     .ui-plane-flown {
       animation: ui-plane-draw var(--ui-plane-flight) linear infinite;
+    }
+
+    .ui-plane-landing {
+      animation: none;
+    }
+
+    .ui-plane-landing .ui-plane-body,
+    .ui-plane-landing .ui-plane-flown {
+      animation-duration: calc(var(--duration-slow) * 8);
+      animation-timing-function: var(--ease-out);
+      animation-iteration-count: 1;
     }
   }
 

@@ -4,15 +4,29 @@
     flex: none;
     inline-size: var(--mark-check);
     block-size: var(--mark-check);
-    border: var(--line-strong) solid currentColor;
-    border-block-start-color: transparent;
-    border-radius: var(--radius-pill);
-    animation: ui-spin calc(var(--duration-slow) * 3) linear infinite;
+    overflow: visible;
+    animation: ui-spin calc(var(--duration-slow) * 6) linear infinite;
   }
 
   .ui-spinner-sm {
     inline-size: var(--space-4);
     block-size: var(--space-4);
+  }
+
+  .ui-spinner-trail {
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 0.1 4;
+  }
+
+  .ui-spinner-wing {
+    fill: currentColor;
+  }
+
+  .ui-spinner-fold {
+    fill: currentColor;
+    opacity: 0.6;
   }
 
   @media (prefers-reduced-motion: reduce) {

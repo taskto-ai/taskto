@@ -28,7 +28,7 @@ const PATHS = {
   'chevron-end': 'M9 6l6 6-6 6',
   'chevron-updown': 'M8 9l4-4 4 4M8 15l4 4 4-4',
   back: 'M15 18l-6-6 6-6',
-  send: 'M5 12h14M13 6l6 6-6 6',
+  send: 'M4 5l17 7-17 7 3-7zM7 12h14',
   move: 'M4 12h14M13 6l6 6-6 6',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   plus: 'M12 5v14M5 12h14',

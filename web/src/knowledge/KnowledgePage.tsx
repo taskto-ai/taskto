@@ -13,10 +13,10 @@ import { spaceLabel, useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
-import { Icon } from '../ui/Icon'
 import { Menu, MenuButton, MenuItem, MenuList, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Select } from '../ui/Select'
 import { PrivateNotes, useAgentPrivate } from './agentPrivate'
 import { ConfirmDelete, ConfirmFolderDelete, Deleted } from './Delete'
@@ -663,7 +663,7 @@ export function KnowledgePage({
                 ) : empty ? (
                   <div className="kb-empty">
                     <EmptyState
-                      icon={<Icon name="knowledge" size={24} />}
+                      icon={<PaperPlane landing />}
                       title={t('knowledge.empty', { space: spaceName })}
                       actions={
                         canWrite && (

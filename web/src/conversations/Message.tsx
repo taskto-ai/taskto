@@ -22,6 +22,7 @@ import { shownTools, ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
 import { TurnFilesLine } from './TurnFiles'
 import type { ChatMessage, ToolUse } from './transcript'
+import { WorkingLine } from './WorkingLine'
 
 const humanMention = /(?<!\\)((?:\\\\)*)@\[([^\][\\\n]{1,200})\]\(user:([0-9]{1,18})\)/g
 
@@ -220,7 +221,11 @@ export function Message({
         {changes && <TurnChanges changes={changes} workspace={workspace} />}
         {files && <SavedPictures files={files} workspace={workspace} />}
         {files && <TurnFilesLine files={files} workspace={workspace} spaces={spaces} />}
-        {working && <span className="ui-chat-pending">{'…'}</span>}
+        {working && (
+          <p className="ui-chat-working">
+            <WorkingLine />
+          </p>
+        )}
         {message.stopped && <p className="ui-chat-stopped">{t('conversations.stopped')}</p>}
         {message.error && <ReplyError message={message} showProviderText={showProviderText} retrying={retrying} />}
       </div>

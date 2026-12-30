@@ -764,8 +764,14 @@ never the only way: the card's Move menu and the tab menus do the same with a ke
 - **Motion comes from the tokens.** A transition or an animation answers an action in
   `--duration-fast`, `-base` or `-slow` (120 to 240ms) with an `--ease-*` curve, and `css-check` fails
   on a literal duration under `web/src/ui/`. What loops is longer on purpose: the spinner and the
-  skeleton's shimmer take multiples of `--duration-slow`, and the dot that shows the agent is running
-  pulses every 1.6s. While a reply is on its way the chat shows `PaperPlane`, one flight of 14 times
+  skeleton's shimmer take multiples of `--duration-slow`.
+- **The paper plane is how the app says "on its way".** `Spinner` is a small plane flying in circles,
+  in the colour of the text around it: a busy button, a running tool, a conversation or a child at
+  work, an upload. `PaperPlane` is the long flight, for a wait that has the space to itself (signing
+  out, a restarting server, a voice reply). `PaperPlane landing` flies in once and stays, as the icon
+  of an `EmptyState` where nothing exists yet. The send button's icon is a plane too. It never marks
+  an error, a refusal, a search with no match or something the person can't open, and content that is
+  loading stays a `Skeleton`. While a reply is on its way the chat shows `PaperPlane`, one flight of 14 times
   `--duration-slow`, beside a `ShimmerText` phrase that changes every five seconds
   (`web/src/conversations/WorkingLine.tsx`); a screen reader gets one sentence that doesn't change, and
   with reduced motion the plane, the shimmer and the phrase stay still. Whatever moves stops under `prefers-reduced-motion: reduce`, with a rule in the

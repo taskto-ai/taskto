@@ -186,7 +186,7 @@ test('every kind of entry shows as its own part, in order', async () => {
   expect(within(again).getByText('And now?')).toBeTruthy()
 
   expect(pending.getAttribute('aria-busy')).toBe('true')
-  expect(within(pending).getByText('…')).toBeTruthy()
+  expect(within(pending).getByText('The agent is working…')).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe('The agent is working.')
-  expect(screen.queryByText('The agent is working…')).toBeNull()
+  expect(screen.getAllByText('The agent is working…')).toHaveLength(1)
 })
