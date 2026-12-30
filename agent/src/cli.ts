@@ -10,6 +10,7 @@ import {
 } from '@earendil-works/pi-ai/providers/faux'
 import { defineExtension, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
 import { obj, str } from '@earendil-works/pi-schema'
+import { type CliOutcome, CliTurns, cliOutcome } from './cli-outcome.js'
 import { ContinuePin, pinHolds } from './continue.js'
 import { Language } from './language.js'
 import { noticeText } from './notices.js'
@@ -94,6 +95,8 @@ export type ContextView = {
 export type MessagesOf = (conversationId: number) => Promise<ContextView>
 
 type CliEvent = {
+  approval_expired?: boolean
+  effects_unknown?: boolean
   seq?: number
   type: string
   text?: string
@@ -121,7 +124,15 @@ export type CliCall = { input: number; cacheRead: number; cacheWrite: number }
 
 export type CliUsage = { input: number; output: number; cacheRead: number; cacheWrite: number; last?: CliCall }
 
-type Done = { limited?: boolean; status: string; text: string; continueWith?: string; usage?: CliUsage }
+type Done = {
+  approval_expired?: boolean
+  effects_unknown?: boolean
+  limited?: boolean
+  status: string
+  text: string
+  continueWith?: string
+  usage?: CliUsage
+}
 
 const MAX_TOKEN_COUNT = 2 ** 40
 
@@ -840,6 +851,8 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               done = {
                 status: e.status ?? 'failed',
                 limited: e.limited,
+                approval_expired: e.approval_expired,
+                effects_unknown: e.effects_unknown,
                 text: noticeText(e.code, language, e.text ?? ''),
                 ...(e.continue && e.note ? { continueWith: e.note } : {}),
                 ...(usageOf(e.tokens, e.last) ? { usage: usageOf(e.tokens, e.last) } : {}),
@@ -856,14 +869,18 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
         failingSince ??= Date.now()
         if (!unreachable(error) || givenUp()) {
           console.error(`${CLI_TOOL}: the server is unreachable:`, (error as Error).message)
-          return { status: 'failed', text: 'the server is unreachable right now: try again shortly' }
+          return {
+            status: 'failed',
+            effects_unknown: true,
+            text: 'the server is unreachable right now: try again shortly',
+          }
         }
         await sleep(500)
         continue
       }
       if (done) return done
       failingSince ??= Date.now()
-      if (givenUp()) return { status: 'failed', text: 'the CLI turn ended without an answer' }
+      if (givenUp()) return { status: 'failed', effects_unknown: true, text: 'the CLI turn ended without an answer' }
       body = { ...body, replay: true }
       await sleep(500)
     }
@@ -910,7 +927,18 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     execute: async (args, toolApi, context) => {
       const rec = recorder(toolApi)
       const helps = new Helps()
-      const finish = (...a: Parameters<typeof result>) => withTools(result(...a), helps)
+      const inputs = (await toolApi.snapshot(LiveDoc, toolApi.conversationId, context))?.run?.inputs ?? []
+      let outcome: CliOutcome = 'failed'
+      const finish = async (...a: Parameters<typeof result>) => {
+        await toolApi.commit(async (tx) => {
+          const turns = await tx.doc(CliTurns, toolApi.conversationId)
+          for (const id of inputs) {
+            const prior = turns.bySubmission[String(id)]
+            turns.bySubmission[String(id)] = { outcome, unattended: prior?.unattended ?? false }
+          }
+        }, context)
+        return withTools(result(...a), helps)
+      }
       const api = rec.api
       const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context)) ?? { n: 0 }
       const firstRevision = await revisionNow()
@@ -981,6 +1009,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
         }
         replay = false
         used = addUsage(used, done.usage)
+        outcome = cliOutcome(done)
         if (done.continueWith) {
           return finish(
             done.continueWith,
@@ -994,6 +1023,20 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           )
         }
         if (done.status === 'login_required') {
+          const turns = await api.snapshot(CliTurns, api.conversationId, context)
+          if (inputs.some((id) => turns?.bySubmission[String(id)]?.unattended)) {
+            return finish(
+              done.text || `${PRODUCT[cli]} needs you to sign in again`,
+              rec.text(),
+              true,
+              helps.latest(),
+              helps.savedApps(),
+              helps.changes(),
+              used,
+              helps.files(),
+              pinned,
+            )
+          }
           api.output(
             `⚠ ${PRODUCT[cli]} needs you to sign in again: reconnect it (Settings → Coding agents). This conversation goes on by itself once you have.\n`,
           )

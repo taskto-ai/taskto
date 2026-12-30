@@ -72,6 +72,8 @@ func endText(kind string) string {
 
 func endedEvent(row nodeRow) cliworker.Event {
 	e := cliworker.Event{Seq: row.seqBase() + cliworker.NodeMaxTurnEvents + 1, Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: endText(row.endKind.String)}
+	e.ApprovalExpired = row.approvalExpired
+	e.EffectsUnknown = row.startUnknown || row.lost() || row.endKind.String == "revoked" || row.endKind.String == "expired"
 	if row.endKind.String == "stopped" {
 		e.Status = cliworker.StatusStopped
 	}
@@ -344,7 +346,7 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 
 func (t *nodeTurn) complete(ctx context.Context, events []cliworker.Event) (bool, error) {
 	last := events[len(events)-1]
-	err := t.finish(ctx, nodeEnd{kind: "done", status: last.Status, text: last.Text})
+	err := t.finish(ctx, nodeEnd{kind: "done", status: last.Status, text: last.Text, approvalExpired: last.ApprovalExpired})
 	if errors.Is(err, errLostRace) {
 		return false, nil
 	}

@@ -773,6 +773,18 @@ func TestTheFinishJobPollsUntilTheTurnSettlesThenEndsTheRun(t *testing.T) {
 	}
 }
 
+func TestAFailedCodingTurnSayingDoneIsAFailedRun(t *testing.T) {
+	w := newRunWorld(t)
+	r := w.create(w.ann, "Coding")
+	w.startedRun(r)
+	w.st.outcome = conversations.Outcome{Settled: true, Status: "done", Reply: "done", Result: conversations.TurnFailed}
+	w.at("2026-12-01T11:01:00Z")
+	w.runDue()
+	if got := w.onlyRun(r.ID); got.state != RunFailed {
+		t.Fatalf("run = %+v", got)
+	}
+}
+
 func TestATurnThatSettlesWithAnotherStatusIsAFailedRun(t *testing.T) {
 	w := newRunWorld(t)
 	r := w.create(w.ann, "Errored")

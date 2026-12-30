@@ -246,7 +246,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	}
 
 	if req.Replay && req.CLI == cliworker.OpenCode {
-		fail(cliworker.StatusFailed, "OpenCode's previous turn was interrupted by a restart, and a prompt it may have received is never sent again on its own: check what it did, then send your message again")
+		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, EffectsUnknown: true, Text: "OpenCode's previous turn was interrupted by a restart, and a prompt it may have received is never sent again on its own: check what it did, then send your message again"})
 		return
 	}
 
@@ -388,7 +388,7 @@ func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversation
 	case errors.Is(err, errTurnStopped):
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusStopped})
 	case errors.Is(err, errNoReplacement):
-		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: lostText})
+		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, EffectsUnknown: true, Text: lostText})
 	case errors.Is(err, ErrNodeOffline), errors.Is(err, errNodeGone), errors.Is(err, errNodeRefused), errors.Is(err, cliworker.ErrHeld), errors.Is(err, cliworker.ErrUnsafeAccount), errors.Is(err, cliworker.ErrAsksAlways):
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Text: err.Error()})
 	default:

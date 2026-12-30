@@ -171,6 +171,7 @@ func (g *NodeEventGuard) event(e Event, pin *codexPin) (Event, bool, error) {
 			return Event{}, false, fmt.Errorf("%w: an unknown status", ErrEventPage)
 		}
 		out.Status = e.Status
+		out.ApprovalExpired = e.ApprovalExpired
 		if e.Exit != nil && *e.Exit >= -1 && *e.Exit <= 255 {
 			exit := *e.Exit
 			out.Exit = &exit

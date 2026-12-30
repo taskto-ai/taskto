@@ -722,3 +722,20 @@ func TestChildrenParentRemovalRechecksSubmissionRecordedAfterDeletion(t *testing
 		t.Fatal("a delayed abort did not name the submission recorded after the deletion", f.rt.aborts, f.rt.targeted)
 	}
 }
+
+func TestChildrenFailedCodingTurnCannotReleaseDependents(t *testing.T) {
+	f := newChildEnv(t)
+	a := f.queue("a")
+	b := f.queue("b", a)
+	f.tick()
+	agent := f.expect(a, "running")
+	f.finish(agent)
+	f.svc.agent = func(context.Context) (Runtime, error) {
+		return &pollingRuntime{Runtime: f.rt, status: agentrt.SubmissionStatus{ConversationID: agent, Status: "done", Answer: 11, Outcome: "failed"}}, nil
+	}
+	f.tick()
+	f.expect(a, "failed")
+	if f.expect(b, "failed") != 0 {
+		t.Fatal("failed turn released dependency")
+	}
+}

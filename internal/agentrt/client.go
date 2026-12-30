@@ -32,6 +32,7 @@ func New(socketPath string) *Client {
 }
 
 type Input struct {
+	Unattended     bool         `json:"unattended,omitempty"`
 	Speaker        string       `json:"speaker,omitempty"`
 	Content        string       `json:"content"`
 	WhenBusy       string       `json:"whenBusy,omitempty"`
@@ -67,12 +68,15 @@ type Message struct {
 }
 
 type Settled struct {
-	Detail json.RawMessage `json:"detail,omitempty"`
-	Status string          `json:"status"`
-	Reason string          `json:"reason,omitempty"`
+	Outcome string          `json:"outcome,omitempty"`
+	Detail  json.RawMessage `json:"detail,omitempty"`
+	Status  string          `json:"status"`
+	Reason  string          `json:"reason,omitempty"`
 }
 
 type SubmissionStatus struct {
+	Outcome        string `json:"outcome,omitempty"`
+	Reason         string `json:"reason,omitempty"`
 	ConversationID int64  `json:"conversationId"`
 	Status         string `json:"status"`
 	Answer         int64  `json:"answer,omitempty"`

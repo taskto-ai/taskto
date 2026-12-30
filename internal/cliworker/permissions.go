@@ -87,6 +87,9 @@ func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string, ki
 	case <-ctx.Done():
 		reason = "the turn has ended"
 	case <-timer.C:
+		t.mu.Lock()
+		t.approvalExpired = true
+		t.mu.Unlock()
 		reason = "nobody answered in " + w.cfg.AskTimeout.String()
 	}
 	if ctx.Err() != nil || (t.work != nil && t.isStopping()) {

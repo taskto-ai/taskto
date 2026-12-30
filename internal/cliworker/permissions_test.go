@@ -145,6 +145,9 @@ func TestPermissionUnanswered(t *testing.T) {
 	h := newHarness(t, func(c *cliworker.Config) { c.AskTimeout = 300 * time.Millisecond })
 	h.user(t, 1, cliworker.Codex, clitest.Scenario{Tool: touch}, true)
 	events := run(t, h.w, spec("unanswered", 1, cliworker.Codex, "go"))
+	if !last(events).ApprovalExpired {
+		t.Fatal("the worker lost the approval timeout")
+	}
 	if got := toolOutcome(last(events).Text); !strings.Contains(got, "nobody answered in 300ms") {
 		t.Errorf("tool: %s", got)
 	}

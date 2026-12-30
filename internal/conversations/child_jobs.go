@@ -316,7 +316,7 @@ func (s *Service) driveChild(ctx context.Context, j schedule.Job, r *childRun) (
 			return "failed", nil
 		case err != nil || !out.Settled:
 			return "", err
-		case out.Status == "done":
+		case out.Succeeded():
 			r.reply = out.Reply
 			if len(r.reply) > 8192 {
 				chars := []rune(r.reply)

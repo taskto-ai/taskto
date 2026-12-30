@@ -23,6 +23,7 @@ import { abortSubmission } from './abort.js'
 import { AdmissionProofs } from './admission.js'
 import { Agent, MAX_AGENT_BYTES, validAgent } from './agent.js'
 import { isAccountHandle } from './cli.js'
+import { CliTurns } from './cli-outcome.js'
 import { computerCompaction, fitTools, giveToolsBack, reachComputers, rememberSession } from './computer-model.js'
 import {
   ContinueAttempts,
@@ -533,6 +534,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             ...(whenBusy ? { whenBusy } : {}),
             ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
           })
+          if (!existing && (await tx.doc(AgentDoc, conv.id)).model?.provider.startsWith('cli-')) {
+            const turns = await tx.doc(CliTurns, conv.id)
+            turns.bySubmission[String(submissionId)] = { outcome: 'failed', unattended: body.unattended === true }
+          }
           if (typeof body.requestId === 'string') {
             const proofs = await tx.doc(AdmissionProofs, conv.id)
             if (existing === undefined && typeof body.admissionProof === 'string') {
@@ -811,11 +816,17 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'GET' && resource === 'submissions' && parts.length === 2) {
     const submission = await harness.submission(parseId(id) as SubmissionId, context)
     if (!submission) throw new HttpError(404, 'unknown submission')
-    const { status, answer, conversationId, requestId } = await submission.status(context)
+    const { status, answer, conversationId, requestId, reason } = await submission.status(context)
+    const outcome =
+      status === 'done' || status === 'unanswered'
+        ? (await harness.snapshot(CliTurns, conversationId, context))?.bySubmission[id]?.outcome
+        : undefined
     const proofs =
       requestId === undefined ? undefined : await harness.snapshot(AdmissionProofs, conversationId, context)
     return send(res, 200, {
       status,
+      outcome,
+      reason,
       answer,
       conversationId,
       requestId,
@@ -826,7 +837,11 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'POST' && resource === 'submissions' && action === 'wait' && parts.length === 3) {
     const submission = await harness.submission(parseId(id) as SubmissionId, context)
     if (!submission) throw new HttpError(404, 'unknown submission')
-    return send(res, 200, await submission.wait(context))
+    const settled = await submission.wait(context)
+    const outcome = (await harness.snapshot(CliTurns, settled.conversationId, context))?.bySubmission[
+      String(settled.id)
+    ]?.outcome
+    return send(res, 200, { ...settled, outcome })
   }
 
   throw new HttpError(404, 'not found')
