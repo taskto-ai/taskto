@@ -2,6 +2,7 @@
   "settings": {
     "about": {
       "title": "Sobre",
+      "poweredBy": "Desenvolvido com taskto.ai",
       "licence": "O taskto.ai é um espaço de trabalho de código aberto para conhecimento, tarefas, apps e agente de IA.",
       "resources": "Saiba mais",
       "documentation": "Documentação",

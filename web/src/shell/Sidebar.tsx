@@ -20,7 +20,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { liveWorkspaces, serverWorkspace } from './liveWorkspace'
 import { NavLink } from './NavLink'
 import type { StartWorkspace } from './NewWorkspace'
-import { BRAND, NAV, navSection, SECTION_ICON, SECTION_LABEL, SIDEBAR_ID } from './nav'
+import { NAV, navSection, SECTION_ICON, SECTION_LABEL, SIDEBAR_ID } from './nav'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 export interface SidebarProps {
@@ -65,6 +65,7 @@ export function Sidebar({
   const closed = workspace.suspended === true
   const showAdmin = !closed && areasFor(me, workspace).includes('admin')
   const server = closed ? serverWorkspace(me) : undefined
+  const compact = railMenu && !railMenu.open
   const accountWorkspace = closed ? (liveWorkspaces(me)[0]?.id ?? null) : workspace.id
   const [pending, setPending] = useState(0)
   useEffect(() => {
@@ -109,7 +110,7 @@ export function Sidebar({
         />
       )}
       <span className="ui-shell-logo">
-        <BrandLogo name={BRAND} height={railMenu && !railMenu.open ? undefined : 'var(--space-8)'} />
+        <BrandLogo compact={compact} height={compact ? undefined : 'var(--space-8)'} />
       </span>
       <WorkspaceSwitcher me={me} workspace={workspace} section={route.section} onMe={onMe} t={t} />
       {!closed && (

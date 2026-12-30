@@ -9,6 +9,17 @@ technical names, is in the [configuration reference](configuration.md).
 Only the server's **operator**: an admin of the workspace that was made when the server was first set
 up. Nobody else sees these pages. An admin of another workspace doesn't, and neither does an agent.
 
+## Show your own name and icon
+
+In **Server admin → Accounts and sign-in → Name and icon**, enter a name, choose a square
+PNG, or do both. Press **Save**. The name and icon are public to anyone who can reach
+the sign-in page. They apply to every workspace on this server. Your page updates at
+once and other people see the change when they reload.
+
+Use one line of up to 64 characters. The PNG can be up to 1024 pixels on each side and
+1 MiB. The server keeps only two resized copies. The smaller one appears in the browser
+tab. **Restore taskto.ai** resets both the name and icon immediately.
+
 ## Change a setting
 
 1. Open **Server admin** and pick a page: *Address and email*, *Accounts and sign-in*, *Storage and

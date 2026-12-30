@@ -496,6 +496,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_managed_unavailable` | 409 | The integration limits accounts to a domain (`hosted_domain`), which a managed sign-in cannot check. |
 | `integration_managed_credential` | 409 | This server has no credential set for the managed sign-in broker, or the broker refused it ([the credential](#managed-sign-in-credential)). |
 | `managed_credential_invalid` | 400 | The managed sign-in credential isn't `<instance id>.<secret>` in the form the broker's operator issues. |
+| `brand_name_invalid` | 400 | The display name contains a control character or line break, or exceeds 64 characters. |
+| `brand_icon_invalid` | 400 | The icon must be a square PNG up to 1024 pixels across and 1 MiB. |
 | `server_setting_unknown` | 404 | The change names a setting the server doesn't have ([server settings](#patch-apiworkspacesworkspaceserver-settings)). |
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
@@ -8133,6 +8135,28 @@ server boots, and refuses every census and deletion until an operator hands it o
 directory). `boot` and `installation` are this server's, present only when the worker needs
 handing over: what `taskto cli-worker trust-server -boot … -installation …` takes (Settings →
 About shows the command with both).
+
+### `GET /api/branding`
+
+Public, no session required, `Cache-Control: no-store`. The answer contains only
+`{"name":"taskto.ai","icon_url":""}` by default. An empty URL selects the built-in mark.
+A custom icon has a server-relative URL under `/api/branding/icon/` with a new version
+when the image changes. That public URL serves a 128 × 128 PNG. Append `?size=32` for
+the 32 × 32 favicon. Both are immutable and cacheable for one year. The server returns
+404 for an old version after replacement or reset.
+
+### `PATCH /api/workspaces/{workspace}/server-settings/branding`
+
+Operator's browser session only, with the same access checks as server settings. Send
+one or both of `name` and `icon` in a JSON object. Omitted fields keep their values.
+The name is plain text up to 64 Unicode code points, without control characters or
+line breaks. Surrounding spaces are trimmed. A blank name restores `taskto.ai`.
+The icon is a base64 string containing a square PNG up to 1 MiB and 1024 pixels across.
+The server checks the dimensions before decoding, then writes two new PNGs from the
+pixels alone. An empty string removes the icon. The change and its audit events are
+atomic. The response has the same two fields as [the public answer](#get-apibranding).
+
+`DELETE` at the same address restores both defaults in one step and returns the same shape.
 
 ### `GET /api/workspaces/{workspace}/server-settings`
 

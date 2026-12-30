@@ -36,7 +36,5 @@ export const SECTION_ICON: Record<Section, IconName> = {
   notifications: 'bell',
 } as Record<Section, IconName>
 
-export const BRAND = 'taskto.ai'
-
 export const SIDEBAR_ID = 'ui-shell-sidebar'
 export const MAIN_ID = 'ui-shell-main'

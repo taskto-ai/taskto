@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { type App, api, type Space, ws } from '../api'
+import { useBrand } from '../branding'
 import { useOnline } from '../connection'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { OfflinePanel } from '../offline/OfflinePanel'
-import { BRAND } from '../shell/nav'
 import { Button, ButtonLink } from '../ui/Button'
 import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
@@ -83,15 +83,16 @@ function LaunchedAppInner({
   const showRecords = !!running && readsRecords(data.access)
   const showOpenElsewhere = !standalone && !!running
   const hasMenu = showRecords || showOpenElsewhere || (!!running && revoke)
+  const brand = useBrand()
   const name = data?.name
   useEffect(() => {
     if (!standalone || !name) return
     const before = document.title
-    document.title = `${name} – ${BRAND}`
+    document.title = `${name} – ${brand.name}`
     return () => {
       document.title = before
     }
-  }, [standalone, name])
+  }, [standalone, name, brand.name])
 
   const notes = running
     ? [

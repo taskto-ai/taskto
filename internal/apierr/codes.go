@@ -528,6 +528,8 @@ const (
 	CodeServerSettingNotEditable          Code = "server_setting_not_editable"
 	CodeServerSettingPinned               Code = "server_setting_pinned"
 	CodeServerSettingInvalid              Code = "server_setting_invalid"
+	CodeBrandNameInvalid                  Code = "brand_name_invalid"
+	CodeBrandIconInvalid                  Code = "brand_icon_invalid"
 	CodeServerSettingConfirmation         Code = "server_setting_confirmation"
 	CodeServerSettingConfirmationRequired Code = "server_setting_confirmation_required"
 	CodeServerSettingGalleryUnverified    Code = "server_setting_gallery_unverified"

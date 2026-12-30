@@ -1,10 +1,11 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
+import { useBrand } from '../branding'
 import { useT } from '../i18n'
 import { askPlace, beforeLeaving, navigate, parseRoute, type Section, setFocusedPlace } from '../router'
 import { sameSession } from '../session'
-import { BRAND, SECTION_LABEL } from '../shell/nav'
+import { SECTION_LABEL } from '../shell/nav'
 import { Loading } from '../shell/SectionPage'
 import { Button } from '../ui/Button'
 import { toast } from '../ui/Toast'
@@ -155,6 +156,7 @@ function DeskView({
   const focusedId = focused?.id ?? null
   const focusedPath = focused?.path ?? path
   const section = parseRoute(focusedPath)?.section
+  const brand = useBrand()
   const pageTitle =
     section === 'conversations'
       ? t(SECTION_LABEL.conversations)
@@ -170,8 +172,8 @@ function DeskView({
     }
   }, [])
   useEffect(() => {
-    if (ready) document.title = [pageTitle, workspace.name, BRAND].filter(Boolean).join(' – ')
-  }, [ready, pageTitle, workspace.name])
+    if (ready) document.title = [pageTitle, workspace.name, brand.name].filter(Boolean).join(' – ')
+  }, [ready, pageTitle, workspace.name, brand.name])
   const current = useRef<Layout>(layout)
   current.current = layout
   const seen = useRef<{ url: string | null; focus: string | null; ready: boolean }>({

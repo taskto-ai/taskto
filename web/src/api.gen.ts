@@ -1080,6 +1080,11 @@ export type BoardsMentionedPerson = {
   name: string
 }
 
+export type Branding = {
+  name: string
+  icon_url: string
+}
+
 export type BrowserLocation = {
   kind: string
   node_id?: number

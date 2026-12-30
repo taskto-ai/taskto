@@ -4,7 +4,7 @@ import { type T, useFormat } from '../i18n'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { keyboardHint } from '../ui/keyboardHint'
-import { BRAND, SIDEBAR_ID } from './nav'
+import { SIDEBAR_ID } from './nav'
 
 export interface PhoneBarProps {
   unread: number
@@ -38,7 +38,7 @@ export function PhoneBar({ unread, drawer, onToggle, menuButton, t, shortcut, on
         )}
       </span>
       <span className="ui-shell-bar-mark">
-        <BrandLogo name={BRAND} />
+        <BrandLogo compact />
       </span>
       {onSearch && (
         <Button

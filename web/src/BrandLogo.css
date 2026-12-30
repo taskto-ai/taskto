@@ -1,0 +1,29 @@
+@layer components {
+  .ui-brand {
+    display: flex;
+    min-inline-size: 0;
+    align-items: center;
+    gap: var(--space-2);
+    font: var(--type-title);
+  }
+
+  .ui-brand img {
+    aspect-ratio: 1;
+    flex: none;
+  }
+
+  .ui-brand bdi {
+    overflow-wrap: anywhere;
+  }
+
+  .ui-brand[data-compact] {
+    justify-content: center;
+    font: var(--type-ui-strong);
+    min-block-size: var(--logo-height);
+  }
+
+  .ui-brand[data-compact] bdi {
+    white-space: nowrap;
+    overflow: hidden;
+  }
+}

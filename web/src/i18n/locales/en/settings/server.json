@@ -3,6 +3,18 @@
     "server": {
       "title": "Server settings",
       "forbidden": "Only the server’s operators can see these settings.",
+      "branding": {
+        "title": "Name and icon",
+        "help": "Everyone can see these on the sign-in page and in every workspace on this server.",
+        "name": "Display name",
+        "nameHint": "Use one line of up to 64 characters. Leave blank to use taskto.ai.",
+        "icon": "Server icon",
+        "iconHint": "Square PNG up to 1024 pixels across and 1 MiB.",
+        "current": "Current server icon",
+        "undo": "Undo icon change",
+        "remove": "Remove icon",
+        "reset": "Restore taskto.ai"
+      },
       "groups": {
         "email": "Address and email",
         "signin": "Accounts and sign-in",

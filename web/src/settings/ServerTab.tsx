@@ -13,6 +13,7 @@ import { StateMark } from '../ui/StateMark'
 import { onSettingFocusRequest, takeSettingFocus } from './focusRequest'
 import { PasswordSwitch } from './PasswordSwitch'
 import { Alert, CopyButton, Loading, Section, SettingsTab } from './parts'
+import { ServerBranding } from './ServerBranding'
 import { SettingEditor } from './ServerEdit'
 import { InstallNote, isTurnedOn, notInstalled } from './ServerInstall'
 import { ServerMailTest } from './ServerMailTest'
@@ -205,6 +206,7 @@ export function ServerTab({
             </Section>
           )
         })}
+      {list && groups.includes('signin') && <ServerBranding workspace={workspace} locked={saving} />}
     </SettingsTab>
   )
 }
