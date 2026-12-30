@@ -927,6 +927,9 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     execute: async (args, toolApi, context) => {
       const rec = recorder(toolApi)
       const helps = new Helps()
+      const api = rec.api
+      const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context)) ?? { n: 0 }
+      const firstRevision = await revisionNow()
       const inputs = (await toolApi.snapshot(LiveDoc, toolApi.conversationId, context))?.run?.inputs ?? []
       let outcome: CliOutcome = 'failed'
       const finish = async (...a: Parameters<typeof result>) => {
@@ -939,9 +942,6 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
         }, context)
         return withTools(result(...a), helps)
       }
-      const api = rec.api
-      const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context)) ?? { n: 0 }
-      const firstRevision = await revisionNow()
       if (!(CLI_NAMES as readonly string[]).includes(args.cli)) return finish(`unknown CLI ${args.cli}`, '', true)
       const cli = args.cli as CliName
       const access = await api.snapshot(ToolAccess, api.conversationId, context)

@@ -70,7 +70,10 @@ function fakeApi(
     calls.push({ kind: `memo:${name}` })
     return memos.get(name)
   }
-  return { conversationId: 1, snapshot, memo, output: () => {} }
+  const turns = { bySubmission: {} }
+  const commit = async (write: (tx: { doc: () => Promise<typeof turns> }) => Promise<void>) =>
+    write({ doc: async () => turns })
+  return { conversationId: 1, snapshot, memo, commit, turns, output: () => {} }
 }
 
 async function run(socket: string, api: ReturnType<typeof fakeApi>) {
