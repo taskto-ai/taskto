@@ -11,6 +11,7 @@ import (
 
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/loadstats"
 )
 
 var now = time.Date(2030, 1, 2, 9, 0, 0, 0, time.UTC)
@@ -193,6 +194,48 @@ func TestAnOutboxLongerThanTheScanLimitIsMarkedTruncated(t *testing.T) {
 	m := got.IntegrationMessages
 	if !m.Truncated || m.Pending != QueueScanLimit+1 || got.IntegrationEvents.Truncated || got.AppEffects.Truncated {
 		t.Fatalf("%+v %+v %+v", m, got.IntegrationEvents, got.AppEffects)
+	}
+}
+
+func effects(t *testing.T, sqlDB *sql.DB, state string, count int, next, lease any) {
+	t.Helper()
+	_, err := sqlDB.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO app_effects (app_id, operation_id, position, kind, record_id, record_revision, action_kind, payload, state, next_attempt_at, lease_until)
+		SELECT 1, coalesce((SELECT max(operation_id) FROM app_effects), 0) + i, 0, 'create_card', 1, 1, 'insert', '{}', ?, ?, ? FROM n`,
+		count, state, next, lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEachStateOfTheAppsOutboxIsReadUpToTheScanLimitOnItsOwn(t *testing.T) {
+	const over = QueueScanLimit + 20
+	for _, tc := range []struct {
+		name             string
+		pending, running int
+		want             loadstats.Queue
+	}{
+		{"both states under the limit and over it together", 6000, 6000,
+			loadstats.Queue{Pending: 6000, Running: 6000, Overdue: 12000, OldestDueSeconds: 120}},
+		{"both states at the limit", QueueScanLimit, QueueScanLimit,
+			loadstats.Queue{Pending: QueueScanLimit, Running: QueueScanLimit, Overdue: 2 * QueueScanLimit, OldestDueSeconds: 120}},
+		{"pending over the limit", over, 30,
+			loadstats.Queue{Pending: QueueScanLimit + 1, Running: 30, Overdue: QueueScanLimit + 31, OldestDueSeconds: 120, Truncated: true}},
+		{"running over the limit", 30, over,
+			loadstats.Queue{Pending: 30, Running: QueueScanLimit + 1, Overdue: QueueScanLimit + 31, OldestDueSeconds: 120, Truncated: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sqlDB := openDB(t)
+			effects(t, sqlDB, "pending", tc.pending, at(-time.Minute), nil)
+			effects(t, sqlDB, "running", tc.running, at(-time.Hour), at(-2*time.Minute))
+			got, err := Queues(sqlDB, func() []string { return nil })(context.Background(), now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.AppEffects != tc.want {
+				t.Errorf("app effects = %+v, want %+v", got.AppEffects, tc.want)
+			}
+		})
 	}
 }
 

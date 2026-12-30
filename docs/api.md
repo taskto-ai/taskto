@@ -8863,8 +8863,9 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     (`app_effects_due`, `integration_events_due`, `integration_messages_due`); a running row is
     overdue when its lease ended. Each of the three is read with the same bound: its rows, soonest
     next try first, up to 10,000 per state, so a longer queue is `truncated: true` and its counts are
-    a lower bound (10,001 at most per state). A timestamp that can't be read makes the whole `queues`
-    part `null`.
+    a lower bound (10,001 at most per state). `app_effects_due` holds the waiting and running rows
+    together, so the read of one state steps over the other's rows in it, never over finished ones. A
+    timestamp that can't be read makes the whole `queues` part `null`.
   - `turns` is the conversations' per-conversation gate: `running` turns (and the changes that hold a
     conversation alone) and `queued`, the ones waiting behind them.
   - `cli_turns` is the CLI worker's occupancy against its caps, `max_turns` in all and
