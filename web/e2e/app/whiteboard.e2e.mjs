@@ -54,6 +54,7 @@ scenario(
     await page.keyboard.press('Control+z')
     const kept = await eventually(stored, (els) => els.length === 4, 'the paste is undone')
 
+    await page.goto('about:blank')
     const sent = []
     page.on('request', (r) => r.url().endsWith('/ops') && sent.push(r.postData()))
     await open(page)
