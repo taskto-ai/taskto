@@ -100,12 +100,13 @@ export function RoutineForm({
   const choices =
     personal && accounts.data?.mode === 'container' && accounts.data.enabled
       ? accounts.data.accounts.flatMap((a) => {
-          if (!a.selection || a.node_id || !a.available || a.state !== 'connected') return []
+          const { selection } = a
+          if (!selection || a.node_id || !a.available || a.state !== 'connected') return []
           const provider = codingProviders.find((p) => cliOfProvider(p.provider) === a.cli)
           if (!provider) return []
           return provider.models.map((m) => ({
-            value: modelKey(provider.provider, m.id, a.selection),
-            label: [cliAccountTitle(a), m.name, a.selection].join(' · '),
+            value: modelKey(provider.provider, m.id, selection),
+            label: t('routines.codingChoice', { account: cliAccountTitle(a), model: m.name, selection }),
           }))
         })
       : []
