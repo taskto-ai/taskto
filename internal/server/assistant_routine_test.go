@@ -66,10 +66,15 @@ func TestAssistantRoutineDecisions(t *testing.T) {
 		}
 	}
 	stale := request("activate_routine")
-	s.toolOK(raw, "update_routine", map[string]any{"routine_id": rid, "prompt": "new prompt"})
+	s.toolOK(raw, "update_routine", map[string]any{"routine_id": rid, "prompt": "new prompt", "once_on": "2099-01-02"})
 	decide(stale, true, 409)
 	enable := request("activate_routine")
-	if code, list := s.browser(s.alice.cookie, "GET", base+"/notifications", nil); code != 200 || list["notifications"].([]any)[0].(map[string]any)["params"].(map[string]any)["prompt"] != "new prompt" {
+	code, list := s.browser(s.alice.cookie, "GET", base+"/notifications", nil)
+	if code != 200 {
+		t.Fatal(code, list)
+	}
+	params := list["notifications"].([]any)[0].(map[string]any)["params"].(map[string]any)
+	if params["prompt"] != "new prompt" || params["once_on"] != "2099-01-02" {
 		t.Fatal(code, list)
 	}
 	if s.scalar("SELECT paused_at IS NULL FROM routines WHERE id=?", rid) != 0 {

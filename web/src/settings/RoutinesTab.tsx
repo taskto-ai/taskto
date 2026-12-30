@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { type AdminRoutine, type AdminRoutineList, api, errorText, ws } from '../api'
-import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { routineWhen } from '../routines/when'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
@@ -60,7 +60,7 @@ export function RoutinesTab({ workspace }: { workspace: number }) {
                   <Details
                     items={[
                       t('routines.admin.owner', { name: r.owner_name }),
-                      scheduleWhen(r.calendar, f),
+                      routineWhen(r, f),
                       r.has_precheck && t('routines.admin.hasCheck'),
                       !on && r.paused_reason && t(`routines.pausedReason.${r.paused_reason}` as Key),
                     ]}
@@ -68,11 +68,11 @@ export function RoutinesTab({ workspace }: { workspace: number }) {
                 }
                 status={
                   <Badge tone={on ? 'success' : 'neutral'}>
-                    {t(on ? 'routines.admin.status.on' : 'routines.admin.status.off')}
+                    {t(r.ended ? 'routines.ended' : on ? 'routines.admin.status.on' : 'routines.admin.status.off')}
                   </Badge>
                 }
                 actions={
-                  <Button size="sm" disabled={busy === r.id} onClick={() => void switchTo(r, !on)}>
+                  <Button size="sm" disabled={busy === r.id || r.ended} onClick={() => void switchTo(r, !on)}>
                     {t(on ? 'routines.admin.off' : 'routines.admin.on')}
                   </Button>
                 }

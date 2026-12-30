@@ -12,6 +12,9 @@ export type AccessAppRoleImpact = {
 }
 
 export type AdminRoutine = {
+  once_on?: string
+  end_date?: string
+  ended?: boolean
   id: number
   owner_id: number
   owner_name: string
@@ -3003,6 +3006,9 @@ export type ReplyLocator = {
 
 export type Routine = {
   accepted_at?: string
+  once_on?: string
+  end_date?: string
+  ended?: boolean
   id: number
   workspace_id: number
   title: string
@@ -3030,6 +3036,7 @@ export type RoutineCheck = {
 }
 
 export type RoutineFix = {
+  ended?: boolean
   title: string
   prompt: string
   precheck: string

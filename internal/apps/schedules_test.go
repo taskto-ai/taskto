@@ -1011,3 +1011,21 @@ func TestPlanningASuspendedWorkspacesScheduleNeitherMakesNorCancelsItsJob(t *tes
 	}
 	s.mustJob(a, s.alice.id)
 }
+
+func TestAppSchedulesStillRepeatAfterDowntimeAcrossDaylightSaving(t *testing.T) {
+	s := newSched(t)
+	s.at(time.Date(2027, 3, 13, 20, 0, 0, 0, time.UTC))
+	d := s.definition()
+	sc := d.Schedules[lunch]
+	sc.Calendar = schedule.Calendar{At: "02:30", Zone: "America/New_York"}
+	d.Schedules[lunch] = sc
+	a := s.create(s.alice, s.shared, d)
+	if got := s.mustJob(a, s.alice.id).RunAt; !got.Equal(time.Date(2027, 3, 14, 7, 0, 0, 0, time.UTC)) {
+		t.Fatalf("first valid minute: %s", got)
+	}
+	s.at(time.Date(2027, 3, 16, 12, 0, 0, 0, time.UTC))
+	s.runDue()
+	if got := s.mustJob(a, s.alice.id).RunAt; !got.Equal(time.Date(2027, 3, 17, 6, 30, 0, 0, time.UTC)) || s.lunches(a) != 1 {
+		t.Fatalf("after downtime: next %s, records %d", got, s.lunches(a))
+	}
+}

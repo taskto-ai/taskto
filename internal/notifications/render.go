@@ -208,10 +208,10 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			}
 		}
 		if p["routine"] != "" {
-			var title, prompt, provider, model, calendar string
+			var title, prompt, provider, model, calendar, onceOn, endDate string
 			err = r.access.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
-				return tx.QueryRowContext(ctx, `SELECT title,prompt,provider,model_id,calendar FROM routines
- WHERE id=? AND owner_id=? AND workspace_id=? AND version=?`, p["routine"], r.userID, n.workspaceID, p["version"]).Scan(&title, &prompt, &provider, &model, &calendar)
+				return tx.QueryRowContext(ctx, `SELECT title,prompt,provider,model_id,calendar,once_on,end_date FROM routines
+ WHERE id=? AND owner_id=? AND workspace_id=? AND version=?`, p["routine"], r.userID, n.workspaceID, p["version"]).Scan(&title, &prompt, &provider, &model, &calendar, &onceOn, &endDate)
 			})
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil, Target{}, false, nil
@@ -219,6 +219,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			if err != nil {
 				return nil, Target{}, false, err
 			}
+			p["once_on"], p["end_date"] = onceOn, endDate
 			p["title"], p["prompt"], p["provider"], p["model"], p["calendar"] = title, prompt, provider, model, calendar
 		}
 		p["client"], p["host"], p["request"] = name, host, strconv.FormatInt(n.ref.Approval, 10)

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, api, errorText, type Routine, ws } from '../api'
-import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { routePath } from '../router'
+import { routineWhen } from '../routines/when'
 import { sameLogin } from '../session'
 import { Button, ButtonLink } from '../ui/Button'
 import { Notice } from '../ui/Notice'
@@ -112,7 +112,7 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
       <h4 className="ui-routine-title">{shown.title}</h4>
       <dl className="ui-routine-facts">
         <dt>{t('routines.proposal.when')}</dt>
-        <dd>{scheduleWhen(shown.calendar, f, (zone) => zone)}</dd>
+        <dd>{routineWhen(shown, f, (zone) => zone)}</dd>
         <dt>{t('routines.proposal.model')}</dt>
         <dd>{model}</dd>
         <dt>{t('routines.proposal.notify')}</dt>
@@ -128,7 +128,9 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
         <ButtonLink href={routePath({ workspace, section: 'conversations', item: `routines:${routine}` })}>
           {t('routines.proposal.edit')}
         </ButtonLink>
-        {on ? (
+        {shown.ended ? (
+          <p className="ui-routine-state">{t('routines.endedHelp')}</p>
+        ) : on ? (
           <p className="ui-routine-state" role="status">
             {shown.next_run_at
               ? t('routines.proposal.onNext', {

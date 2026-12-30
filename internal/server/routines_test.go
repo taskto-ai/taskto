@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/routines"
 )
@@ -331,4 +332,30 @@ func TestTurningARoutineOnNamesTheVersionThePersonSaw(t *testing.T) {
 		t.Fatalf("turn on = %d %v", code, body)
 	}
 	s.refused(s.alice.cookie, http.MethodPatch, one, map[string]any{"paused": false, "if_version": 0}, http.StatusNotFound, "routine_not_found")
+}
+
+func TestRoutineDatesRoundTripAndCanBeClearedOnlyByTheOwner(t *testing.T) {
+	s := newStackDB(t, func(o *Options, d *sql.DB) {
+		o.Routines = routines.New(d).WithClock(func() time.Time { return time.Date(2027, 1, 1, 6, 0, 0, 0, time.UTC) })
+	})
+	body := routineBody("Report")
+	body["calendar"] = map[string]any{"at": "09:00", "time_zone": "America/Toronto"}
+	body["once_on"] = "2027-01-08"
+	code, made := s.browser(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), body)
+	if code != 201 || made["once_on"] != body["once_on"] || made["next_run_at"] != "2027-01-08T14:00:00.000Z" {
+		t.Fatal(code, made)
+	}
+	path := s.routinesPath(s.one, fmt.Sprintf("/%d", id(made["id"])))
+	change := map[string]any{"once_on": "", "end_date": "2027-01-04"}
+	s.refused(s.alice.cookie, http.MethodPatch, path, change, 404, "routine_not_found")
+	s.refused(s.bob.cookie, http.MethodPatch, path, map[string]any{"end_date": "2027-01-04"}, 400, "routine_calendar")
+	s.refused(s.bob.cookie, http.MethodPatch, path, map[string]any{"once_on": "2026-12-30"}, 400, "routine_ended")
+	code, updated := s.browser(s.bob.cookie, http.MethodPatch, path, change)
+	if code != 200 || updated["end_date"] != change["end_date"] || updated["once_on"] != nil || updated["next_run_at"] != "2027-01-01T14:00:00.000Z" {
+		t.Fatal(code, updated)
+	}
+	code, list := s.browser(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/admin/routines", s.one), nil)
+	if code != 200 || list["routines"].([]any)[0].(map[string]any)["end_date"] != change["end_date"] {
+		t.Fatal(code, list)
+	}
 }

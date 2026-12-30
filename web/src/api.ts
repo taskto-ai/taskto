@@ -1076,24 +1076,11 @@ export type RoutineFix = Omit<Gen.RoutineFix, 'last_check' | 'last_run' | 'pause
   last_run: RoutineRun | null
   last_check: RoutineCheck | null
 }
-export type Routine = {
-  id: number
-  workspace_id: number
-  title: string
-  prompt: string
-  precheck: string
-  calendar: ScheduleCalendar
-  model: Gen.RoutinesModel
-  accepted_at?: string
+export type Routine = Omit<Gen.Routine, 'notify' | 'last_check' | 'last_run' | 'paused_reason'> & {
   notify: RoutineNotify
-  paused_at: string | null
   paused_reason: RoutinePausedReason
-  next_run_at: string | null
   last_run: RoutineRun | null
   last_check: RoutineCheck | null
-  version: number
-  created_at: string
-  updated_at: string
 }
 export type RoutineList = { routines: Routine[] }
 export type AdminRoutine = Omit<Gen.AdminRoutine, 'last_check' | 'last_run' | 'paused_reason'> & {

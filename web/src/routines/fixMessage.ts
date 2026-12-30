@@ -15,7 +15,7 @@ export function fixMessage(t: T, fix: RoutineFix): string {
   ]
   if (fix.precheck) parts.push(t('routines.fix.command', { command: fix.precheck }))
   if (fix.paused) {
-    const reason = t(`routines.fix.pausedBy.${fix.paused_reason || 'owner'}` as Key)
+    const reason = t(`routines.fix.pausedBy.${fix.paused_reason || (fix.ended ? 'ended' : 'owner')}` as Key)
     parts.push(t('routines.fix.paused', { reason }))
   }
   if (fix.last_run) {

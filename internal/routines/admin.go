@@ -13,6 +13,9 @@ import (
 )
 
 type AdminRoutine struct {
+	OnceOn       string            `json:"once_on,omitempty"`
+	EndDate      string            `json:"end_date,omitempty"`
+	Ended        bool              `json:"ended,omitempty"`
 	ID           int64             `json:"id"`
 	OwnerID      int64             `json:"owner_id"`
 	OwnerName    string            `json:"owner_name"`
@@ -57,7 +60,8 @@ type adminToggle struct {
 }
 
 func adminView(r Routine, owner int64, name string) AdminRoutine {
-	view := AdminRoutine{ID: r.ID, OwnerID: owner, OwnerName: name, Title: r.Title, Calendar: r.Calendar, HasPrecheck: r.Precheck != "",
+	view := AdminRoutine{ID: r.ID, OwnerID: owner, OwnerName: name, Title: r.Title, HasPrecheck: r.Precheck != "",
+		Calendar: r.Calendar, OnceOn: r.OnceOn, EndDate: r.EndDate, Ended: r.Ended,
 		PausedAt: r.PausedAt, PausedReason: r.PausedReason, NextRunAt: r.NextRunAt, LastRun: r.LastRun}
 	if c := r.LastCheck; c != nil {
 		view.LastCheck = &AdminCheck{State: c.State, Exit: c.Exit, ErrorCode: c.ErrorCode, At: c.At}
@@ -150,7 +154,7 @@ func (s *Service) SetEnabled(ctx context.Context, workspace, admin, id int64, en
 				_, err = tx.ExecContext(ctx, `DELETE FROM routine_agent_calls WHERE routine_id = ?`, id)
 			}
 		} else {
-			_, err = tx.ExecContext(ctx, `UPDATE routines SET paused_at = ?, paused_reason = ?, updated_at = ?, version = version + 1 WHERE id = ?`, at, PauseAdmin, at, id)
+			_, err = tx.ExecContext(ctx, `UPDATE routines SET paused_at = ?, final_run_id = NULL, paused_reason = ?, updated_at = ?, version = version + 1 WHERE id = ?`, at, PauseAdmin, at, id)
 		}
 		if err != nil {
 			return err

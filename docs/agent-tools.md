@@ -208,9 +208,9 @@ results, `error: <message>`.
 | `update_record` | `space_id`, `app_id`?, `collection`, `id`, `version`, `fields` | Merges the named fields (`null` removes one); a stale `version` is `409 record_conflict`, naming the current version. |
 | `delete_record` | `space_id`, `app_id`?, `collection`, `id`, `version` | Deletes a record the user may delete; its history stays, read with `get_record` and `history` by those who may read it. |
 | `routine_notify` | `message` | During the owner’s routine run, request a completion notice with a message of at most 500 characters. Available only inside that conversation, never through MCP. |
-| `list_routines` | | The user's routines in the conversation's workspace ([api.md](api.md#routines)): `id`, `title`, `calendar`, `notify`, `paused` and `next_run_at`; never the prompt. Read-only. |
-| `propose_routine` | `title`, `prompt`, `calendar` (`days`?, `at` or `every_minutes`, `time_zone`?), `notify` | Proposes a routine, such as "every weekday at 8:00, give me a summary of my overdue cards": it is stored **paused** and does nothing until the user turns it on with the button of the card the chat shows. `time_zone` is the user's own when left out. The routine runs on the conversation's model when that is a model provider the user may use, and otherwise on a model provider the server picks when each run starts, never a command-line agent (a CLI conversation, a provider that isn't theirs, an access token, which has no conversation). Returns `{routine, needs_confirmation: true}`. At most 20 routines a person has (`409 routine_limit`). |
-| `update_routine` | `routine_id`, `title`?, `prompt`?, `calendar`?, `notify`? | Changes one of the user's routines and **pauses it again**, in the same write, so the user confirms the new version; nothing to change is `400`, and the model can't be changed. Returns `{routine, needs_confirmation: true}`, where `routine` is its `id`, `title`, `paused` and `version`, and only the fields this call set (never the stored prompt of a call that didn't set it: the reply is part of the conversation, which may be shared). |
+| `list_routines` | | The user's routines in the conversation's workspace ([api.md](api.md#routines)): `id`, `title`, `calendar`, any `once_on`, `end_date` or `ended`, `notify`, `paused` and `next_run_at`; never the prompt. Read-only. |
+| `propose_routine` | `title`, `prompt`, `calendar` (`days`?, `at` or `every_minutes`, `time_zone`?), `once_on`?, `end_date`?, `notify` | Proposes a routine, such as "every weekday at 8:00, give me a summary of my overdue cards": it is stored **paused** and does nothing until the user turns it on with the button of the card the chat shows. `time_zone` is the user's own when left out. The routine runs on the conversation's model when that is a model provider the user may use, and otherwise on a model provider the server picks when each run starts, never a command-line agent (a CLI conversation, a provider that isn't theirs, an access token, which has no conversation). Returns `{routine, needs_confirmation: true}`. At most 20 routines a person has (`409 routine_limit`). |
+| `update_routine` | `routine_id`, `title`?, `prompt`?, `calendar`?, `once_on`?, `end_date`?, `notify`? | Changes one of the user's routines and **pauses it again**, in the same write, so the user confirms the new version; nothing to change is `400`, and the model can't be changed. Returns `{routine, needs_confirmation: true}`, where `routine` is its `id`, `title`, `paused` and `version`, and only the fields this call set (never the stored prompt of a call that didn't set it: the reply is part of the conversation, which may be shared). |
 | `pause_routine` | `routine_id` | Pauses one of the user's routines, and repeating it changes nothing, its version included. A routine whose saved model can't be used any more (`routine_model_unknown`, `routine_model_cli`) is refused even for a pause, as every change to it is, until the person fixes the model. Returns `{routine}` with `id`, `title`, `paused` and `version`. |
 
 ### The app itself
@@ -276,6 +276,11 @@ told in their inbox about new submissions, at most once an hour for each link; t
 submissions is an admin's setting ([publishing.md](publishing.md#forms)), not something an app can set.
 
 ### Routine tools
+
+For a [one-time routine](api.md#one-time-routines-and-end-dates), give `once_on` as a local
+date alongside a calendar with `at` and an optional `time_zone`. For a repeating routine,
+`end_date` includes the whole last day. Both use `YYYY-MM-DD`. An update keeps omitted dates.
+Pass an empty string to remove a date, including when switching between these modes.
 
 The routine management tools are the agent's side of [routines](api.md#routines) and have no other
 surface: through MCP (access tokens, and CLI turns) they work the same way and for the same person, and

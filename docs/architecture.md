@@ -1112,7 +1112,12 @@ no extra process); it has no feature of its own.
   transaction of the create, calendar change, resume, pause and delete that needs it (a rename
   leaves a live job alone and makes a missing one), and made again at start for every unpaused
   routine whose job is missing or finished (`Reconcile`, which also re-arms the `routine.finish`
-  job of every open run). Both kinds are registered with `Register`, so the scheduler checks the
+  job of every open run). The routine applies its own optional `once_on` or inclusive `end_date`
+  around the scheduler's wall-clock calculations. When no next occurrence remains, the claimed
+  handler removes the run job and records the open occurrence's `final_run_id`. Its finish job
+  pauses the routine when that run settles, so provider retries still work. A schedule change
+  clears the link so a late finish cannot pause the replacement. A final occurrence with no
+  open run pauses immediately. Both kinds are registered with `Register`, so the scheduler checks the
   owner's access before each handler. Every write of a run goes through `Claim` in its own transaction
   (the run row and its `routine.finish` job, the move to `running`, the end, the timeout mark, the next
   occurrence), so a job replaced, cancelled or whose owner lost access writes nothing. The run handler

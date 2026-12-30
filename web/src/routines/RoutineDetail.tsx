@@ -12,7 +12,6 @@ import {
   type RoutineRuns,
   ws,
 } from '../api'
-import { scheduleWhen } from '../apps/scheduleLines'
 import { modelRefName, providerRefName } from '../conversations/modelNames'
 import { requestId, sendMessage } from '../conversations/sendMessage'
 import { createConversation } from '../conversations/startConversation'
@@ -35,6 +34,7 @@ import { Skeleton } from '../ui/Skeleton'
 import { fieldsFrom } from './fields'
 import { fixMessage } from './fixMessage'
 import { RoutineForm } from './RoutineForm'
+import { routineWhen } from './when'
 
 type Props = {
   workspace: number
@@ -171,13 +171,15 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
       <PageHeader
         title={r.title}
         path={<BackLink href={backHref} />}
-        actions={r.paused_at !== null && <Badge tone="neutral">{t('routines.paused')}</Badge>}
+        actions={
+          r.paused_at !== null && <Badge tone="neutral">{t(r.ended ? 'routines.ended' : 'routines.paused')}</Badge>
+        }
       />
       {dialog}
       <p className="ui-routine-when">
         <Details
           items={[
-            scheduleWhen(r.calendar, f),
+            routineWhen(r, f),
             r.paused_at === null &&
               r.next_run_at &&
               t('routines.next', { when: f.dateTimeIn(r.next_run_at, r.calendar.time_zone) }),
@@ -186,7 +188,9 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
       </p>
       {r.paused_at !== null && !r.model.account && (
         <p className="ui-routine-help">
-          {r.paused_reason ? t(`routines.pausedReason.${r.paused_reason}` as Key) : t('routines.pausedHelp')}
+          {r.paused_reason
+            ? t(`routines.pausedReason.${r.paused_reason}` as Key)
+            : t(r.ended ? 'routines.endedHelp' : 'routines.pausedHelp')}
         </p>
       )}
       <div className="ui-routine-form-actions">
@@ -206,12 +210,12 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         {!r.model.account && (
           <>
             <Button
-              disabled={busy || (r.paused_at !== null && r.paused_reason === 'admin')}
+              disabled={busy || r.ended || (r.paused_at !== null && r.paused_reason === 'admin')}
               onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}
             >
               {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
             </Button>
-            <Button disabled={busy} onClick={() => void act('run')}>
+            <Button disabled={busy || r.paused_reason === 'admin'} onClick={() => void act('run')}>
               {t('routines.runNow')}
             </Button>
           </>

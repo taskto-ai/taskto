@@ -26,6 +26,8 @@ test('a new routine starts on weekdays at eight, in the given zone, on the defau
   const body = bodyFrom({ ...emptyFields('Europe/Lisbon'), title: ' Digest ', prompt: 'Go' })
   expect(body).toEqual({
     title: 'Digest',
+    once_on: '',
+    end_date: '',
     prompt: 'Go',
     precheck: '',
     calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], at: '08:00', time_zone: 'Europe/Lisbon' },

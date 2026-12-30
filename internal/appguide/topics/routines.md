@@ -9,6 +9,10 @@ A routine sends a message to the agent on a schedule, for example every weekday 
 
 **Routines** opens from Conversations. It lists the person's routines with their next and last run, and has **New routine**.
 
+## Dates
+
+Choose **Once** for a single date, time and time zone. A missed one-time run starts when the server comes back. For a repeating routine, the optional **End date** includes that whole day in the routine's time zone. After that day there is no catch-up. The last scheduled run ends the schedule even if it fails. **Run now** still works. To resume, first edit the schedule to give it another future run.
+
 ## Proposed by the agent
 
 `propose_routine` saves a routine for the person and `update_routine` changes one. Either way the routine is **paused** afterwards: the person turns it on themselves in Routines, because a routine runs with their access while they are away. `pause_routine` prevents future scheduled runs. **Run now** skips the check command and leaves the schedule alone. It also works for a routine you paused yourself, unless a run is still in progress or a limit prevents it.
