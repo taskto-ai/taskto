@@ -283,7 +283,7 @@ func (w *cloudWorld) connect(expiry time.Time) int64 {
 	var id int64
 	err := w.e.store.write(context.Background(), func(tx *sql.Tx) (err error) {
 		id, err = w.e.store.saveConnection(context.Background(), tx, w.ws, w.integration, w.owner.id, newConnection{
-			subject: "owner-subject", label: "owner@example.com", scopes: []string{"files.read"},
+			subject: "owner-subject", label: "owner@example.com", scopes: Lookup(w.provider.name).(consentProvider).scopes(),
 			token: &oauth2.Token{AccessToken: token, RefreshToken: "owner-refresh-" + strings.Repeat("r", 12), TokenType: "Bearer", Expiry: expiry}})
 		return err
 	})

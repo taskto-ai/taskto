@@ -109,6 +109,7 @@
         "integration_spaces_changed": "Espaços da integração alterados",
         "integration_spaces_kept": "Espaços da integração mantidos após uma aprovação",
         "integration_new_link_allowed": "Nova tentativa de link de pagamento permitida após resultado incerto",
+        "integration_connection_removed": "Conta da integração desconectada",
         "integration_connection_created": "Conta da integração conectada",
         "integration_event_retried": "Evento de integração com falha reenviado",
         "app_integration_requested": "Uso de uma integração por um app solicitado",

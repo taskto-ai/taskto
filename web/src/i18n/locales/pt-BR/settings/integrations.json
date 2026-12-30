@@ -24,7 +24,9 @@
         "square": "Square",
         "email_imap": "E-mail (IMAP)",
         "microsoft_files": "Microsoft Files",
-        "google_drive": "Google Drive"
+        "google_drive": "Google Drive",
+        "google_gmail": "Gmail",
+        "google_calendar": "Google Agenda"
       },
       "drive": {
         "custom": "App do Google do espaço de trabalho",
@@ -35,7 +37,9 @@
       "kind": {
         "payments": "Pagamentos",
         "files": "Arquivos",
-        "messages": "Mensagens"
+        "messages": "Mensagens",
+        "gmail": "E-mail somente leitura",
+        "calendar": "Agenda somente leitura"
       },
       "mode": {
         "test": "Modo de teste",
@@ -166,7 +170,9 @@
       },
       "microsoftHelp": "Informe os dados do registro do app Entra, os hosts exatos de download e os IDs opcionais das bibliotecas do SharePoint separados por vírgula. O consentimento de uma pessoa administradora Microsoft pode ser necessário.",
       "managedHelp": "Deixe o ID e o segredo do cliente em branco para que os membros entrem com o Google pelo taskto.ai, ou preencha os dois para usar seu próprio app do Google.",
-      "currencyRequired": "Escolha pelo menos uma moeda."
+      "currencyRequired": "Escolha pelo menos uma moeda.",
+      "googleAccountHelp": "Use o cliente OAuth do espaço de trabalho. A integração começa desativada. Escolha os espaços e ative-a para permitir conexões individuais somente para leitura.",
+      "switchOffAccount": "As pessoas não poderão conectar ou usar esta conta até a reativação."
     }
   }
 }

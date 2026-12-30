@@ -7339,7 +7339,7 @@ something names it (an app's approval): disable it instead.
 
 ### `GET /api/workspaces/{workspace}/integrations/{integration}/connection`
 
-A browser session member may read their own file connection state (Google Drive or Microsoft Files) for an
+A browser session member may read their own connection state (Google Drive, Gmail, Google Calendar or Microsoft Files) for an
 enabled integration allowed in a space they can read. The response is `{"state", "account",
 "managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
 renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
@@ -7357,6 +7357,13 @@ The web app names the provider in its text: "Google account" or "Microsoft accou
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
 secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are
 refused.
+
+### `DELETE /api/workspaces/{workspace}/integrations/{integration}/connection`
+
+A member in their own browser session can remove just their connection and its
+sealed tokens, including after the integration is disabled. Returns `204` and
+records `integration_connection_removed`, or `404 integration_connection_not_found`
+when they have no connection here. No provider-wide revocation is requested.
 
 ### `POST /api/workspaces/{workspace}/integrations/{integration}/connect`
 

@@ -38,7 +38,7 @@ export function consentAddress(value: string): string | null {
 
 export function ConnectionsTab({ workspace, admin = false }: { workspace: number; admin?: boolean }) {
   const t = useT()
-  const { sources, error } = useFileSources(workspace)
+  const { sources, error } = useFileSources(workspace, undefined, true)
   return (
     <SettingsTab
       title={t('settings.connections.title')}
@@ -72,7 +72,7 @@ export function ConnectionsTab({ workspace, admin = false }: { workspace: number
               workspace={workspace}
               id={s.id}
               name={s.display_name}
-              microsoft={s.provider === 'microsoft_files'}
+              provider={s.provider}
             />
           ))}
         </Rows>
@@ -85,14 +85,16 @@ function Connection({
   workspace,
   id,
   name,
-  microsoft,
+  provider,
 }: {
   workspace: number
   id: number
   name: string
-  microsoft: boolean
+  provider?: string | undefined
 }) {
   const t = useT()
+  const microsoft = provider === 'microsoft_files'
+  const personal = provider === 'google_gmail' || provider === 'google_calendar'
   const [status, setStatus] = useState<IntegrationConnectionStatus | null>(null)
   const [statusError, setStatusError] = useState<unknown>(null)
   const [connectError, setConnectError] = useState<Failure | null>(null)
@@ -158,6 +160,26 @@ function Connection({
       const result = await api<IntegrationConnectStart>(`${base}/connect`, { method: 'POST' })
       if (live()) window.location.assign(result.url)
       else forget()
+    } catch (e) {
+      if (live()) setConnectError({ error: e, alive: live })
+      else forget()
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
+  }
+
+  const disconnect = async () => {
+    const user = sessionUser()
+    if (user === null) return
+    const live = guard(mounted)
+    setBusy(true)
+    setConnectError(null)
+    try {
+      await api(`${base}/connection`, { method: 'DELETE', headers: forAccount(user) })
+      if (live()) {
+        setHandoff(null)
+        void read()
+      } else forget()
     } catch (e) {
       if (live()) setConnectError({ error: e, alive: live })
       else forget()
@@ -238,6 +260,8 @@ function Connection({
     <Details
       items={[
         stateText,
+        personal &&
+          t(provider === 'google_gmail' ? 'settings.connections.gmailRead' : 'settings.connections.calendarRead'),
         status?.account &&
           t(microsoft ? 'settings.connections.accountMicrosoft' : 'settings.connections.account', {
             account: status.account,
@@ -263,6 +287,11 @@ function Connection({
       actionsBelow={statusError !== null}
       actions={
         <>
+          {provider?.startsWith('google_') && (state === 'connected' || state === 'reconnect') && (
+            <Button variant="ghost" onClick={disconnect} disabled={busy}>
+              {t('settings.connections.disconnect')}
+            </Button>
+          )}
           {showManagedStart && (
             <Button onClick={startManaged} loading={busy} variant={state === 'connected' ? 'secondary' : 'primary'}>
               {t(
@@ -282,13 +311,17 @@ function Connection({
           {showCustomStart && (
             <Button onClick={connect} loading={busy}>
               {t(
-                state === 'reconnect'
-                  ? microsoft
-                    ? 'settings.connections.reconnectMicrosoft'
-                    : 'settings.connections.reconnectAction'
-                  : microsoft
-                    ? 'files.microsoft.connect'
-                    : 'files.connect',
+                personal
+                  ? provider === 'google_gmail'
+                    ? 'settings.connections.connectGmail'
+                    : 'settings.connections.connectCalendar'
+                  : state === 'reconnect'
+                    ? microsoft
+                      ? 'settings.connections.reconnectMicrosoft'
+                      : 'settings.connections.reconnectAction'
+                    : microsoft
+                      ? 'files.microsoft.connect'
+                      : 'files.connect',
               )}
             </Button>
           )}

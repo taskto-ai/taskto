@@ -100,7 +100,7 @@ var (
 		"access_lost", "another_account", "server_stopped", "not_started", "unconfirmed", "failed")
 	personalCLIs         = oneOf("opencode", "antigravity")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
-	integrationKinds     = oneOf("payments", "files", "messages")
+	integrationKinds     = oneOf("payments", "files", "messages", "gmail", "calendar")
 	dataSourceKinds      = oneOf("storage_usage", "conversations", "ai_usage", "host_metrics")
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
@@ -294,6 +294,7 @@ var schemas = map[string]map[string]kind{
 	IntegrationSpacesChanged:     {"provider": integrationProviders, "added": number, "removed": number},
 	IntegrationSpacesKept:        {"provider": integrationProviders, "kept": number},
 	IntegrationNewLinkAllowed:    {"provider": integrationProviders, "app_id": number, "effect_id": number},
+	IntegrationConnectionRemoved: {"provider": integrationProviders, "integration_id": number},
 	IntegrationConnectionCreated: {"provider": integrationProviders, "integration_id": number},
 	IntegrationEventRetried:      {"provider": integrationProviders, "event_id": number},
 

@@ -108,6 +108,7 @@
         "integration_spaces_changed": "Integration’s spaces changed",
         "integration_spaces_kept": "Integration’s spaces kept after an approval",
         "integration_new_link_allowed": "A new try at a payment link allowed after an unclear result",
+        "integration_connection_removed": "Integration account disconnected",
         "integration_connection_created": "Integration account connected",
         "integration_event_retried": "Failed integration event retried",
         "app_integration_requested": "App’s use of an integration requested",

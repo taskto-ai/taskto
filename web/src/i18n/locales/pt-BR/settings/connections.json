@@ -1,13 +1,13 @@
 {
   "settings": {
     "connections": {
-      "title": "Arquivos na nuvem",
+      "title": "Contas conectadas",
       "driveRead": "Arquivos do Drive somente para leitura (drive.readonly)",
       "identity": "Identidade do Google (openid)",
       "emailScope": "Endereço de e-mail",
-      "intro": "Conecte o Google Drive ou o Microsoft Files para ver os arquivos em Arquivos e documentos.",
-      "emptyMember": "Ainda não há nada para conectar. Peça a uma pessoa administradora do espaço de trabalho para configurar o Google Drive ou Microsoft Files e permitir o acesso em um espaço que você possa acessar.",
-      "emptyAdmin": "Ainda não há nada para conectar. Configure o Google Drive ou Microsoft Files em Admin do espaço de trabalho → Serviços externos e permita o acesso em um espaço que você possa acessar.",
+      "intro": "Conecte sua conta do Google Drive, Gmail, Google Agenda ou Microsoft Files. Para serviços de arquivos, navegue em Arquivos e Documentos.",
+      "emptyMember": "Ainda não há nada para conectar. Peça a uma pessoa administradora do espaço de trabalho para configurar o Google Drive, Gmail, Google Agenda ou Microsoft Files e permitir o acesso em um espaço que você possa acessar.",
+      "emptyAdmin": "Ainda não há nada para conectar. Configure o Google Drive, Gmail, Google Agenda ou Microsoft Files em Admin do espaço de trabalho → Serviços externos e permita o acesso em um espaço que você possa acessar.",
       "openIntegrations": "Abrir serviços externos",
       "connected": "Conectado",
       "reconnect": "Conexão expirada",
@@ -26,7 +26,12 @@
       "managedWaiting": "O Google ainda não respondeu. Termine de entrar na outra aba e confirme de novo.",
       "badAddress": "O endereço para entrar não era um endereço web seguro, então não foi aberto. Tente de novo.",
       "unavailable": "Não é possível fazer esta conexão daqui. Peça a uma pessoa administradora para configurar entrar com o Google.",
-      "aboutText": "Você também pode enviar a referência de um arquivo a uma conversa, nos espaços em que uma pessoa administradora ativou o acesso. O taskto.ai solicita acesso somente para leitura ao Google Drive. Só você pode usar sua conexão."
+      "aboutText": "Cada serviço tem uma conexão separada, só sua. O Google concede acesso de leitura ao serviço escolhido, identidade e e-mail. Desconectar remove a conexão local. Você pode enviar uma referência de arquivo para uma conversa nos espaços autorizados.",
+      "gmailRead": "Gmail somente leitura (gmail.readonly)",
+      "calendarRead": "Google Agenda somente leitura (calendar.readonly)",
+      "connectGmail": "Conectar Gmail",
+      "connectCalendar": "Conectar Google Agenda",
+      "disconnect": "Desconectar"
     }
   }
 }

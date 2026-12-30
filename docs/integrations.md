@@ -617,6 +617,32 @@ record of the send; the provider's message id stays in the send ledger.
 
 ## OAuth connections
 
+### Gmail and Google Calendar
+
+Create a separate integration for each service in **Outside services**. Select
+`google_gmail` or `google_calendar` and use the workspace's own OAuth web client
+with the callback below. Both start switched off. An admin chooses spaces and
+switches each integration on. In **Connected accounts**, each member can connect,
+check and disconnect each account independently. Disconnect deletes local tokens.
+Revoking the Google app at Google can affect other services using that client.
+Managed sign-in is available only for Drive. These connections grant no file tools
+or agent access to messages or events.
+
+Each custom Google request asks for `openid`, `email` and exactly one read scope.
+The [Gmail](https://developers.google.com/workspace/gmail/api/auth/scopes) scope
+`gmail.readonly` and Drive's `drive.readonly` are restricted.
+[Calendar](https://developers.google.com/workspace/calendar/api/auth) uses the
+sensitive `calendar.readonly` scope. Check Data Access in the Cloud console.
+Google's [internal-use exception](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification)
+requires an organization-owned project, an Internal audience and use only within
+that Workspace or Cloud Identity organization. Organization approval may still
+apply. A hosted domain setting alone does not qualify.
+
+The server checks explicit grants at exchange and refresh, accepting Google's
+userinfo email alias. A missing scope field means the requested set at exchange
+and the previously recorded grant at refresh. An explicit empty, narrower or
+wider set fails. A refused refresh requires reconnecting.
+
 ### Google Drive
 
 Configure an HTTPS public URL. Create a Google OAuth web client with `<public-url>/oauth/callback` as an authorized redirect

@@ -78,6 +78,7 @@ export const AUDIT_ACTIONS = [
   'integration_spaces_kept',
   'integration_new_link_allowed',
   'integration_connection_created',
+  'integration_connection_removed',
   'integration_event_retried',
   'app_integration_requested',
   'app_integration_approved',

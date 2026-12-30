@@ -105,6 +105,7 @@ const (
 	IntegrationSpacesChanged     = "integration_spaces_changed"
 	IntegrationSpacesKept        = "integration_spaces_kept"
 	IntegrationNewLinkAllowed    = "integration_new_link_allowed"
+	IntegrationConnectionRemoved = "integration_connection_removed"
 	IntegrationConnectionCreated = "integration_connection_created"
 	IntegrationEventRetried      = "integration_event_retried"
 
