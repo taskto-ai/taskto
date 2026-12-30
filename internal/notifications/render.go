@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -52,12 +53,13 @@ func scanStored(row interface{ Scan(...any) error }) (stored, error) {
 }
 
 type reader struct {
-	pending       map[chat]pendingQuestions
-	s             *Service
-	access        *access.Checker
-	db            access.Querier
-	userID        int64
-	effectDetails bool
+	permissionDeadline time.Time
+	pending            map[chat]pendingQuestions
+	s                  *Service
+	access             *access.Checker
+	db                 access.Querier
+	userID             int64
+	effectDetails      bool
 }
 
 func (s *Service) readerFor(userID int64) *reader {

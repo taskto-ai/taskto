@@ -4305,7 +4305,7 @@ workspace's home as its target, and a push for it says the same. Notifications a
   conversation). One per conversation, made when its classification holds it (or at the first start
   after an upgrade, for one held already), and shown only to its owner while the choice waits: once
   chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
-- `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths.
+- `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths. If a question cannot be checked, instant email retries and a digest retries as a whole before sending or advancing its cursor.
 - `conversation_note` tells existing viewers and participants that the owner added a note.
   Only references are stored. The inbox resolves `params.title` and `params.owner` and links
   to the conversation while the recipient can still read that same conversation. After

@@ -17,6 +17,8 @@ import (
 
 const KindPermission = "conversation_permission"
 
+const permissionReadTimeout = 3 * time.Second
+
 type PermissionSource interface {
 	PermissionOwner(context.Context, access.Querier, int64, int64) (int64, int64, error)
 	QuestionsRead(context.Context, int64, int64) ([]cliworker.PermissionRequest, bool, error)
@@ -147,7 +149,7 @@ func (s *Service) CheckPermissions(ctx context.Context) error {
 		if s.inFront(c) {
 			continue
 		}
-		questions := s.readPermissions(ctx, c)
+		questions := s.readPermissions(ctx, c, time.Now().Add(permissionReadTimeout))
 		for key, expiry := range questions.keys {
 			if err = s.addPermission(ctx, c, key, expiry); err != nil {
 				failures = errors.Join(failures, err)
@@ -162,11 +164,11 @@ type pendingQuestions struct {
 	whole bool
 }
 
-func (s *Service) readPermissions(ctx context.Context, c chat) pendingQuestions {
+func (s *Service) readPermissions(ctx context.Context, c chat, deadline time.Time) pendingQuestions {
 	if s.permissions.source == nil {
 		return pendingQuestions{}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	qs, whole, err := s.permissions.source.QuestionsRead(ctx, c.user, c.id)
 	if err != nil {
@@ -229,10 +231,11 @@ func (r *reader) permission(ctx context.Context, n stored) (map[string]string, T
 	}
 	if r.pending == nil {
 		r.pending = make(map[chat]pendingQuestions)
+		r.permissionDeadline = time.Now().Add(permissionReadTimeout)
 	}
 	qs, read := r.pending[c]
-	if !read {
-		qs = r.s.readPermissions(ctx, c)
+	if !read && time.Now().Before(r.permissionDeadline) {
+		qs = r.s.readPermissions(ctx, c, r.permissionDeadline)
 		r.pending[c] = qs
 	}
 	state := "waiting"
@@ -245,10 +248,17 @@ func (r *reader) permission(ctx context.Context, n stored) (map[string]string, T
 	return map[string]string{"state": state}, target, true, nil
 }
 
-func (s *Service) permissionWaiting(ctx context.Context, n stored) bool {
-	if s.inFront(chat{n.userID, n.ref.Conversation}) {
-		return false
+func (r *reader) permissionWaiting(ctx context.Context, n stored) (bool, error) {
+	c := chat{n.userID, n.ref.Conversation}
+	if r.s.inFront(c) {
+		return false, nil
 	}
-	params, _, ok, err := s.readerFor(n.userID).permission(ctx, n)
-	return err == nil && ok && params["state"] == "waiting"
+	params, _, ok, err := r.permission(ctx, n)
+	if err != nil || !ok || r.s.inFront(c) {
+		return false, err
+	}
+	if params["state"] == "unknown" {
+		return false, errors.New("permission question could not be checked")
+	}
+	return params["state"] == "waiting", nil
 }

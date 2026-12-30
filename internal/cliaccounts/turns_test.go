@@ -489,6 +489,14 @@ func TestTurnRecordedAfterTheClientLeft(t *testing.T) {
 	e.owner.connect(cliworker.Codex)
 	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Codex), clitest.Scenario{SleepMS: 800, RateLimits: true})
 	conv := e.conversation(e.owner)
+	var watches atomic.Int32
+	e.svc.SetPermissionWatch(func(user, id int64) func() {
+		if user != e.owner.id || id != conv {
+			t.Errorf("watch for user %d conversation %d", user, id)
+		}
+		watches.Add(1)
+		return func() { watches.Add(-1) }
+	})
 	rev := int64(startRevision)
 	raw, _ := json.Marshal(turnBody{Turn: "gone", CLI: "codex", Model: "default", Prompt: "hi", ModelRevision: &rev})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -505,6 +513,10 @@ func TestTurnRecordedAfterTheClientLeft(t *testing.T) {
 	})
 	cancel()
 	<-served
+	if watches.Load() != 1 {
+		t.Fatal("the background turn lost its permission watch")
+	}
+	eventually(t, "the permission watch outlived the turn", func() bool { return watches.Load() == 0 })
 	eventually(t, "the limits reported after the client left weren't recorded", func() bool {
 		return len(e.owner.account(cliworker.Codex).Limits) == 2
 	})

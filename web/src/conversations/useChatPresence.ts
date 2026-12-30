@@ -6,10 +6,26 @@ export function useChatPresence(base: string, owner: boolean, chat: RefObject<HT
     if (!owner) return
     const tab = crypto.getRandomValues(new Uint32Array(4)).join('-')
     let reported = false
+    let sending = false
+    let pending: boolean | undefined
+    const flush = async () => {
+      sending = true
+      while (pending !== undefined) {
+        const visible = pending
+        pending = undefined
+        await api(`${base}/foreground`, {
+          method: 'POST',
+          body: { visible, tab },
+          signal: AbortSignal.timeout(5000),
+        }).catch(() => {})
+      }
+      sending = false
+    }
     const report = (visible: boolean) => {
       if (!visible && !reported) return
       reported = visible
-      void api(`${base}/foreground`, { method: 'POST', body: { visible, tab } }).catch(() => {})
+      pending = visible
+      if (!sending) void flush()
     }
     const refresh = () =>
       report(

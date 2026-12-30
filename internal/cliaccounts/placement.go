@@ -153,16 +153,16 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 }
 
 func (s *Service) QuestionsRead(ctx context.Context, user, conversation int64) (asked []cliworker.PermissionRequest, whole bool, err error) {
-	asked, whole, err = s.workerQuestions(ctx, user, conversation)
-	if err != nil {
-		return nil, false, err
-	}
 	mine, err := s.serverQuestions(ctx, user, conversation)
 	if err != nil {
 		return nil, false, err
 	}
 	chat, err := s.toolQuestions(ctx, user, conversation)
 	if err != nil {
+		return nil, false, err
+	}
+	asked, whole, err = s.workerQuestions(ctx, user, conversation)
+	if err != nil && len(mine) == 0 && len(chat) == 0 {
 		return nil, false, err
 	}
 	return append(append(asked, mine...), chat...), whole, nil

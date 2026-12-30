@@ -147,11 +147,9 @@ func (s *Service) handleForeground(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) PermissionOwner(ctx context.Context, q access.Querier, user, id int64) (int64, int64, error) {
-	p, err := PrincipalOf(ctx, q, id)
-	if errors.Is(err, ErrInactive) || err == nil && p.User != user {
-		return 0, 0, nil
-	}
-	return p.Workspace, p.AgentConversation, err
+	var workspace, agent int64
+	err := q.QueryRowContext(ctx, `SELECT c.workspace_id, c.agent_id `+activeOwnerFrom+` AND c.owner_id = ?`, id, user).Scan(&workspace, &agent)
+	return workspace, agent, err
 }
 
 func (s *Service) QuestionsRead(ctx context.Context, user, id int64) ([]cliworker.PermissionRequest, bool, error) {

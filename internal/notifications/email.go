@@ -687,19 +687,24 @@ func (s *Service) digestOnce(ctx context.Context, job schedule.Job) error {
 		}
 		return errors.Join(err, s.settleLedger(ctx, key, state, plan.upto))
 	}
-	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
-	defer cancel()
 	if s.beforeSend != nil {
 		s.beforeSend()
 	}
+	reader := s.readerFor(job.UserID)
 	for _, question := range plan.questions {
-		if !s.permissionWaiting(ctx, question) {
+		waiting, err := reader.permissionWaiting(ctx, question)
+		if err != nil {
+			return errors.Join(err, s.settleLedger(ctx, key, ledgerRefused, plan.upto))
+		}
+		if !waiting {
 			plan.count--
 		}
 	}
 	if plan.count == 0 {
 		return errors.Join(s.settleLedger(ctx, key, ledgerCancelled, plan.upto), s.advanceDigest(ctx, job, plan.upto))
 	}
+	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
+	defer cancel()
 	res := submitted(s.mail.SendTemplate(sendCtx, plan.address, plan.locale, "digest", map[string]string{
 		"count":      strconv.Itoa(plan.count),
 		"action_url": s.publicURL + "/w/" + strconv.FormatInt(job.WorkspaceID, 10) + "/notifications",
@@ -891,13 +896,17 @@ func (s *Service) runEmail(ctx context.Context, d emailDelivery) error {
 		}
 		return s.settleEmail(ctx, d, "failed")
 	}
-	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
-	defer cancel()
 	if s.beforeSend != nil {
 		s.beforeSend()
 	}
-	if target.kind == KindPermission && !s.permissionWaiting(ctx, target.notice) {
-		return errors.Join(s.settleLedger(ctx, key, ledgerCancelled, 0), s.settleEmail(ctx, d, "failed"))
+	if target.kind == KindPermission {
+		waiting, err := s.readerFor(target.userID).permissionWaiting(ctx, target.notice)
+		if err != nil {
+			return s.retryEmail(ctx, d, errors.Join(err, s.settleLedger(ctx, key, ledgerRefused, 0)))
+		}
+		if !waiting {
+			return errors.Join(s.settleLedger(ctx, key, ledgerCancelled, 0), s.settleEmail(ctx, d, "failed"))
+		}
 	}
 	params := map[string]string{
 		"action_url": s.publicURL + "/notification/" + strconv.FormatInt(d.notificationID, 10),
@@ -908,6 +917,8 @@ func (s *Service) runEmail(ctx context.Context, d emailDelivery) error {
 			params["by"] = s.mail.Catalog().Someone(target.locale)
 		}
 	}
+	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
+	defer cancel()
 	res := submitted(s.mail.SendTemplate(sendCtx, target.address, target.locale, "notification_"+target.kind, params))
 	if err := s.settleLedger(ctx, key, res.state, 0); err != nil {
 		return err

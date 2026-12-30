@@ -2,6 +2,8 @@ package notifications_test
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -16,9 +18,12 @@ type questions struct {
 	*conversations.Service
 	waiting     []cliworker.PermissionRequest
 	unavailable bool
+	deadlines   []time.Time
 }
 
-func (q *questions) QuestionsRead(context.Context, int64, int64) ([]cliworker.PermissionRequest, bool, error) {
+func (q *questions) QuestionsRead(ctx context.Context, _, _ int64) ([]cliworker.PermissionRequest, bool, error) {
+	deadline, _ := ctx.Deadline()
+	q.deadlines = append(q.deadlines, deadline)
 	return q.waiting, !q.unavailable, nil
 }
 
@@ -130,4 +135,92 @@ func TestForegroundExpiresAndAnotherQuestionGetsItsOwnNotice(t *testing.T) {
 	q.waiting = append(q.waiting, cliworker.PermissionRequest{ID: "second"})
 	check(2)
 	check(2)
+}
+
+func TestHeldToolsDoNotHideAnOwnersPermissionQuestion(t *testing.T) {
+	w := newWorld(t, true)
+	q, id := w.waitingPermission()
+	if _, err := w.db.Exec("UPDATE conversations SET tools_held=1 WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conversations.PrincipalOf(t.Context(), w.db, id); !errors.Is(err, conversations.ErrShared) {
+		t.Fatalf("tool access changed: %v", err)
+	}
+	if _, _, err := q.PermissionOwner(t.Context(), w.db, w.owner.id, id); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("viewer passed the owner check: %v", err)
+	}
+	if err := w.svc.CheckPermissions(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.inbox(w.bob, ""); got.Unread != 1 || got.Notifications[0].Params["state"] != "waiting" {
+		t.Fatalf("owner inbox %+v", got)
+	}
+	if _, err := w.db.Exec("UPDATE conversations SET archived_at=CURRENT_TIMESTAMP WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.inbox(w.bob, "").Notifications[0]; got.Kind != notifications.KindChanged {
+		t.Fatalf("archived question still visible: %+v", got)
+	}
+}
+
+func TestPermissionMailRetriesAnIncompleteRead(t *testing.T) {
+	for _, mode := range []string{"instant", "digest"} {
+		t.Run(mode, func(t *testing.T) {
+			w := newMailWorld(t)
+			w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindPermission: mode, notifications.KindCardAssigned: "digest"}})
+			q, _ := w.waitingPermission()
+			if mode == "digest" {
+				q.waiting = append(q.waiting, cliworker.PermissionRequest{ID: "second"}, cliworker.PermissionRequest{ID: "closed"})
+			}
+			if err := w.svc.CheckPermissions(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			deliver := func() { w.svc.DrainEmailOnce(t.Context()) }
+			if mode == "digest" {
+				w.assign("Also waiting", w.bob)
+				w.later(26 * time.Hour)
+				deliver = func() { w.sched.RunDue(t.Context()) }
+			}
+			waiting := q.waiting
+			q.waiting, q.unavailable = nil, true
+			deliver()
+			if len(w.box.messages()) != 0 || w.count("notification_email_ledger", "state='refused'") != 1 {
+				t.Fatal("did not leave the unreadable question for retry")
+			}
+			q.waiting, q.unavailable, q.deadlines = waiting[:min(2, len(waiting))], false, nil
+			w.later(2 * time.Hour)
+			deliver()
+			if len(q.deadlines) != 1 {
+				t.Fatalf("checked one chat %d times", len(q.deadlines))
+			}
+			w.later(25 * time.Hour)
+			deliver()
+			msgs := w.box.messages()
+			if len(msgs) != 1 || mode == "digest" && !strings.Contains(msgs[0].Text, "3 of your notifications") {
+				t.Fatalf("messages after retry: %+v", msgs)
+			}
+		})
+	}
+}
+
+func TestInboxSharesOneDeadlineAcrossPermissionReads(t *testing.T) {
+	w := newMailWorld(t)
+	w.assign("Also waiting", w.bob)
+	q, _ := w.waitingPermission()
+	var second int64
+	if err := w.db.QueryRow("INSERT INTO conversations(workspace_id,owner_id,agent_id,title) VALUES(?,?,43,'another') RETURNING id", w.ws, w.bob.id).Scan(&second); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.svc.WatchPermissions(w.bob.id, second))
+	if err := w.svc.CheckPermissions(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	q.deadlines, q.waiting, q.unavailable = nil, nil, true
+	items := w.inbox(w.bob, "").Notifications
+	if len(items) != 3 || items[0].Params["state"] != "unknown" || items[1].Params["state"] != "unknown" || items[2].Kind != notifications.KindCardAssigned {
+		t.Fatalf("inbox %+v", items)
+	}
+	if len(q.deadlines) != 2 || q.deadlines[0].IsZero() || !q.deadlines[0].Equal(q.deadlines[1]) {
+		t.Fatalf("separate deadlines for one page: %v", q.deadlines)
+	}
 }

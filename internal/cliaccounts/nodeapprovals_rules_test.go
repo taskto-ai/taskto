@@ -558,8 +558,11 @@ func TestAHangingComputerDoesNotHideTheServersQuestions(t *testing.T) {
 	if err != nil || time.Since(started) > 5*time.Second {
 		t.Fatalf("%v after %v", err, time.Since(started))
 	}
-	if _, whole, err := e.svc.QuestionsRead(context.Background(), e.owner.id, conv); err != nil || whole {
-		t.Fatalf("a computer that doesn't answer is read as whole: %v, %v", whole, err)
+	ctx, cancel := context.WithTimeout(t.Context(), nodeQuestionWindow/2)
+	defer cancel()
+	partial, whole, err := e.svc.QuestionsRead(ctx, e.owner.id, conv)
+	if err != nil || whole || len(partial) != 1 || partial[0].Tool != "write_doc" {
+		t.Fatalf("local approvals when the computer exhausts the read deadline: %+v, %v, %v", partial, whole, err)
 	}
 	found := false
 	for _, q := range qs {
