@@ -32,7 +32,8 @@ const (
 func (s *Service) Start(ctx context.Context) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	var running sync.WaitGroup
-	running.Add(3)
+	running.Add(4)
+	go func() { defer running.Done(); s.permissionLoop(ctx) }()
 	go func() {
 		defer running.Done()
 		poll := time.NewTicker(pushPoll)
@@ -216,6 +217,17 @@ func (s *Service) send(ctx context.Context, d delivery) (out outcome, status int
 	if err != nil {
 		slog.Warn("notifications: rendering a push failed", "delivery", d.id, "err", err)
 		return retry, 0, 0
+	}
+	if n.kind == KindPermission {
+		if it.Kind != KindPermission || s.inFront(chat{n.userID, n.ref.Conversation}) {
+			return failed, 0, 0
+		}
+		if it.Params["state"] == "unknown" {
+			return retry, 0, 0
+		}
+		if it.Params["state"] != "waiting" {
+			return failed, 0, 0
+		}
 	}
 	body, err := json.Marshal(payload{ID: n.id, Kind: it.Kind})
 	if err != nil {

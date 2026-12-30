@@ -162,12 +162,13 @@ func (r remoteWorker) LoginInfo(a cliowner.Account, cli cliworker.CLI, slot cliw
 }
 
 type Service struct {
-	terminals  *terminalHub
-	waits      *conversations.Service
-	assistants AssistantPrincipals
-	db         *sql.DB
-	mode       Mode
-	worker     userWorker
+	watchPermissions func(int64, int64) func()
+	terminals        *terminalHub
+	waits            *conversations.Service
+	assistants       AssistantPrincipals
+	db               *sql.DB
+	mode             Mode
+	worker           userWorker
 
 	reconcileMu  sync.Mutex
 	attemptMu    sync.Mutex

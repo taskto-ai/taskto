@@ -72,6 +72,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{conversation}/stop", member(s.handleStop))
 	mux.Handle("GET "+base+"/{conversation}/entries", member(s.handleEntries))
 	mux.Handle("GET "+base+"/{conversation}/events", member(s.handleEvents))
+	mux.Handle("POST "+base+"/{conversation}/foreground", member(s.handleForeground))
 	mux.Handle("GET "+base+"/{conversation}/cli-permissions", member(s.handleQuestions))
 	mux.Handle("POST "+base+"/{conversation}/cli-permissions/{id}", member(s.handleAnswer))
 	mux.Handle("GET "+base+"/{conversation}/members", member(s.handleMembers))

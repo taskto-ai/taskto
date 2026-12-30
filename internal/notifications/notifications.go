@@ -102,7 +102,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindMailboxStalled, KindConversationShared, KindConversationHeldParts, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindBudgetReached, KindBudgetMemberReached, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress:
+	case KindPermission, KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindMailboxStalled, KindConversationShared, KindConversationHeldParts, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindBudgetReached, KindBudgetMemberReached, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress:
 	default:
 		return errUnknownKind
 	}
@@ -165,6 +165,7 @@ func (s *Service) SetConversations(c ConversationReader) { s.conversations = c }
 const DefaultContact = "https://taskto.ai"
 
 type Service struct {
+	permissions   permissions
 	db            *sql.DB
 	access        *access.Checker
 	key           *serverkey.Key

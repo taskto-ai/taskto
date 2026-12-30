@@ -145,6 +145,15 @@
       ],
       "action": "Abrir a notificação"
     },
+    "notification_conversation_permission": {
+      "subject": "Seu agente precisa de permissão",
+      "title": "Seu agente precisa de permissão",
+      "paragraphs": [
+        "Abra a conversa no taskto.ai para conferir o pedido.",
+        "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
+    },
     "notification_approval_requested": {
       "subject": "Um app aguarda aprovação",
       "title": "Um app aguarda aprovação",

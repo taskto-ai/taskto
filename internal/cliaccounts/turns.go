@@ -640,7 +640,12 @@ func chainID(id string, n int) string {
 	return id + "-s" + strconv.Itoa(n)
 }
 
+func (s *Service) SetPermissionWatch(watch func(int64, int64) func()) { s.watchPermissions = watch }
+
 func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64, reattach, ownsModel bool, held *budgets.Reservation) {
+	if s.watchPermissions != nil {
+		defer s.watchPermissions(p.User, p.Conversation)()
+	}
 	tried := map[string]bool{}
 	offset := 0
 	var total cliworker.Tokens
