@@ -119,7 +119,7 @@ type Service struct {
 	sched           *schedule.Service
 	access          *access.Checker
 	childAccess     *access.Checker
-	templateName    func(context.Context, *sql.Tx, string, bool) string
+	templateName    func(context.Context, *sql.Tx, string, string, bool) string
 	childLook       time.Duration
 	childSettle     time.Duration
 	childCapability func(int64, int64, int64) string

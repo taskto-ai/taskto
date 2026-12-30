@@ -55,6 +55,7 @@ type permissionArgs struct {
 	Action      string  `json:"action"`
 	Template    string  `json:"template_id"`
 	Gallery     string  `json:"gallery_id"`
+	Locale      string  `json:"locale"`
 }
 
 type QuestionList struct {
@@ -63,7 +64,7 @@ type QuestionList struct {
 
 func (s *Service) SetCLIQuestions(q CLIQuestions) { s.questions = q }
 
-func (s *Service) SetTemplateName(f func(context.Context, *sql.Tx, string, bool) string) {
+func (s *Service) SetTemplateName(f func(context.Context, *sql.Tx, string, string, bool) string) {
 	s.templateName = f
 }
 
@@ -176,9 +177,9 @@ func (s *Service) permissionAction(ctx context.Context, workspace, user int64, q
 		case "install_app_template", "install_gallery_app":
 			if strings.TrimSpace(p.Name) == "" && s.templateName != nil {
 				if tool == "install_gallery_app" {
-					p.Name = s.templateName(ctx, tx, a.Gallery, true)
+					p.Name = s.templateName(ctx, tx, a.Gallery, a.Locale, true)
 				} else {
-					p.Name = s.templateName(ctx, tx, a.Template, false)
+					p.Name = s.templateName(ctx, tx, a.Template, a.Locale, false)
 				}
 			}
 		case "update_board":

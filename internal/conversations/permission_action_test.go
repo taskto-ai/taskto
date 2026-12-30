@@ -1,6 +1,8 @@
 package conversations
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"testing"
@@ -47,6 +49,42 @@ func TestPermissionActionsUseTheRequestAndCurrentNames(t *testing.T) {
 		PermissionAction{Kind: "update_card", Name: "Send the agenda", To: "Tomorrow", Board: "New name"})
 	e.exec("DELETE FROM space_members WHERE space_id=3")
 	check("comment_card", `{"space_id":3,"board_id":41,"card_id":52,"title":"Fake"}`, PermissionAction{Kind: "comment_card"})
+}
+
+func TestPermissionTemplateNamesUseTheRequestedLocaleUnlessNamed(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	e.svc.SetTemplateName(func(_ context.Context, tx *sql.Tx, id, locale string, gallery bool) string {
+		if tx == nil || id != "reminders" {
+			t.Fatalf("unexpected lookup for %q", id)
+		}
+		if gallery && locale == "" {
+			return "Gallery reminders"
+		}
+		if !gallery && locale == "pt-BR" {
+			return "Lembretes"
+		}
+		if !gallery && locale == "" {
+			return "Reminders"
+		}
+		return ""
+	})
+	for _, tc := range []struct{ tool, args, want string }{
+		{"install_app_template", `"template_id":"reminders"`, "Reminders"},
+		{"install_app_template", `"template_id":"reminders","locale":"pt-BR"`, "Lembretes"},
+		{"install_app_template", `"template_id":"reminders","locale":"pt-BR","name":"   "`, "Lembretes"},
+		{"install_app_template", `"template_id":"reminders","locale":"pt-BR","name":"Agenda"`, "Agenda"},
+		{"install_app_template", `"template_id":"reminders","locale":"xx"`, ""},
+		{"install_gallery_app", `"gallery_id":"reminders"`, "Gallery reminders"},
+		{"install_gallery_app", `"gallery_id":"reminders","name":"My list"`, "My list"},
+		{"install_gallery_app", `"gallery_id":"reminders","locale":"pt-BR"`, ""},
+	} {
+		q := cliworker.PermissionRequest{Tool: "mcp__taskto__" + tc.tool, Input: `{"space_id":1,` + tc.args + `}`}
+		got := e.svc.permissionAction(t.Context(), ws, owner.id, q)
+		if got == nil || got.Kind != tc.tool || got.Name != tc.want || !got.Personal {
+			t.Errorf("%s %s: got %+v, want name %q", tc.tool, tc.args, got, tc.want)
+		}
+	}
 }
 
 func TestPermissionNamesStayInTheOwnersWorkspaceAndVisibleTargets(t *testing.T) {
