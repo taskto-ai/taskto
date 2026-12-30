@@ -203,6 +203,7 @@ func New(o Options) *Service {
 		"open_conversation":       s.childTool("open"),
 
 		"request_secret":       s.requestSecret,
+		"remind_me":            s.remindMe,
 		"list_spaces":          s.listSpaces,
 		"list_members":         s.listMembers,
 		"list_skills":          s.listSkills,
@@ -842,4 +843,20 @@ func (s *Service) requestSecret(ctx context.Context, c *call, args json.RawMessa
 		return nil, errInvalid("key not saved")
 	}
 	return vault.Saved{Name: prompt.Name}, nil
+}
+
+func (s *Service) remindMe(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	svc := s.conversations.Load()
+	var req conversations.Reminder
+	if svc == nil || c.Conversation <= 0 || c.Token != "" || c.OnComputer || c.Assistant != nil || decode(args, &req) != nil {
+		return nil, errInvalid("reminder unavailable")
+	}
+	if err := c.last(ctx); err != nil {
+		return nil, err
+	}
+	result, err := svc.RemindOwner(ctx, c.Workspace, c.User, c.Conversation, req.At)
+	if err != nil {
+		return nil, errInvalid("could not schedule a reminder here, check the future date and UTC offset")
+	}
+	return result, nil
 }

@@ -21,6 +21,7 @@ export function pushStrings(t: T): Record<string, string> {
     conversation_mention: t('notifications.push.conversation_mention'),
     conversation_shared: t('notifications.push.conversation_shared'),
     conversation_held_parts: t('notifications.push.conversation_held_parts'),
+    conversation_reminder: t('notifications.push.conversation_reminder'),
     conversation_note: t('notifications.push.conversation_note'),
     routine_finished: t('notifications.push.routine_finished'),
     routine_failed: t('notifications.push.routine_failed'),

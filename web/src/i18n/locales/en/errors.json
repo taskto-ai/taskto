@@ -362,6 +362,7 @@
     "search_query_no_words": "There are no words to search for.",
     "conversation_not_found": "That conversation isn’t there any more: it may have been deleted, or it may no longer be shared with you. Go back to your conversations.",
     "conversation_archived": "This conversation is archived: unarchive it first.",
+    "conversation_reminder_limit": "You have too many scheduled jobs. Cancel one and try again.",
     "conversation_note_invalid": "A note must have 1 to {max} characters.",
     "conversation_title_invalid": "A title can have at most {max} characters, and no control characters.",
     "conversation_lost": "The agent no longer has this conversation’s content. An operator can find out why in the server’s log.",

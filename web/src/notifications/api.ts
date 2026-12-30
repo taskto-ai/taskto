@@ -20,6 +20,7 @@ export type NotificationKind =
   | 'conversation_shared'
   | 'conversation_held_parts'
   | 'limit_wait_ended'
+  | 'conversation_reminder'
   | 'conversation_note'
   | 'conversation_mention'
   | 'routine_finished'

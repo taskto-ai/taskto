@@ -59,6 +59,9 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+suggestions, member(s.suggestions))
 	mux.Handle("DELETE "+suggestions+"/{suggestion}", member(s.decideSuggestion(a)))
 	mux.Handle("POST "+suggestions+"/{suggestion}/send", member(s.decideSuggestion(a)))
+	for _, method := range []string{"GET", "PUT", "DELETE"} {
+		mux.Handle(method+" "+base+"/{conversation}/reminder", member(s.handleReminder))
+	}
 	mux.Handle("PUT "+base+"/{conversation}/completion", member(s.handleCompletion))
 	mux.Handle("POST "+base+"/{conversation}/copy", member(s.handleCopy))
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))

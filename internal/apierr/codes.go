@@ -317,6 +317,7 @@ const (
 	CodeConversationNotFound           Code = "conversation_not_found"
 	CodeConversationArchived           Code = "conversation_archived"
 	CodeConversationTitleInvalid       Code = "conversation_title_invalid"
+	CodeConversationReminderLimit      Code = "conversation_reminder_limit"
 	CodeConversationNoteInvalid        Code = "conversation_note_invalid"
 	CodeConversationLost               Code = "conversation_lost"
 	CodeConversationNoModel            Code = "conversation_no_model"

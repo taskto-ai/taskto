@@ -152,6 +152,7 @@ not on its class.
 | `pause_routine` | write | `tools.json` |
 | `propose_routine` | write | `tools.json` |
 | `rename_conversation` | write | `tools.json` |
+| `remind_me` | write | `tools.json` |
 | `request_secret` | write | `tools.json` |
 | `restore_card` | write | `tools.json` |
 | `restore_doc` | write | `tools.json` |

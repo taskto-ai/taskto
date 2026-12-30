@@ -103,6 +103,7 @@ var stepRules = map[string]stepRule{
 	"delete_record":             stepInReadableSpaces,
 	"open_in_app":               stepInReadableSpaces,
 
+	"remind_me":                 stepWithheld,
 	"request_secret":            stepOpen,
 	"app_catalog":               stepOpen,
 	"list_gallery_apps":         stepOpen,

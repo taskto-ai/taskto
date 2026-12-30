@@ -199,6 +199,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       limit_wait_ended: 'Automatic retries stopped for a conversation',
       conversation_shared: 'A conversation was shared with you',
       conversation_held_parts: 'A shared conversation has hidden parts and needs your choice',
+      conversation_reminder: 'Your chat reminder is due',
       conversation_note: 'A shared conversation has a new note',
       conversation_mention: 'You were mentioned in a conversation',
       changed: 'Something changed',

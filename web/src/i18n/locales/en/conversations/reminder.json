@@ -1,0 +1,14 @@
+{
+  "conversations": {
+    "reminder": {
+      "title": "Remind me about this chat",
+      "when": "Local date and time",
+      "hint": "Only you will get a notification. This won’t send a message to the agent.",
+      "current": "Reminder set for {when}",
+      "future": "Choose a valid date and time in the future.",
+      "save": "Set reminder",
+      "change": "Change reminder",
+      "cancel": "Cancel reminder"
+    }
+  }
+}

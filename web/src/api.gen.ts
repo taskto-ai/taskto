@@ -1590,6 +1590,10 @@ export type ConversationOrigin = {
   routine_id?: number
 }
 
+export type ConversationReminder = {
+  at: string
+}
+
 export type ConversationShareAvailability = {
   private_attachments: boolean
 }

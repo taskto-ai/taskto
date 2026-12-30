@@ -418,6 +418,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_copy_empty` | 409 | There is no message or reply text to copy. |
 | `conversation_copy_large` | 413 | The copy would exceed 4,096 messages or 1 MiB of text. |
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
+| `conversation_reminder_limit` | 429 | The caller has reached the scheduled job limit. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation is bound to a skill folder, or contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start), or a successful result of the agent's `read_file` or `search_files` (text from a cloud file source) or of any of its personal-browser tools that returns a page's title, URL or text (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_help`; a refused call is not one), and cannot be shared, copied or published. The server records the read in the conversation itself (`owner_only_content`), in one conditional write made after the reply is built and size-checked and right before it is released (a reply refused for its size, or one that finds a reader, leaves no mark), over the agent runtime's tools and over MCP alike, so a CLI turn's read is covered too. |
 | `conversation_no_held_parts` | 409 | A [choice about hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts) of a conversation that has none waiting: it was chosen already, nobody reads it, it is trashed, or it is still being classified. Nothing changed. |
@@ -4333,6 +4334,9 @@ workspace's home as its target, and a push for it says the same. Notifications a
   after an upgrade, for one held already), and shown only to its owner while the choice waits: once
   chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
 - `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths. If a question cannot be checked, instant email retries and a digest retries as a whole before sending or advancing its cursor.
+- `conversation_reminder` opens the chat at the recipient's request. Only the recipient
+  receives it. The inbox resolves the title and target while the same conversation is
+  readable and shows `changed` after it becomes inaccessible. There is no email option.
 - `conversation_note` tells existing viewers and participants that the owner added a note.
   Only references are stored. The inbox resolves `params.title` and `params.owner` and links
   to the conversation while the recipient can still read that same conversation. After
@@ -11823,6 +11827,20 @@ The owner's conversation has `completed: true` while complete, and its `completi
 conversation still accepts messages. An accepted message from the owner or a participant,
 a note or a new continuation reopens it. A rename leaves it complete. Bulk changes send
 one request per conversation in order and stop on the first refusal.
+
+### `GET`, `PUT` and `DELETE /api/workspaces/{workspace}/conversations/{conversation}/reminder`
+
+Each person who can read a conversation can set one private reminder for themselves.
+`GET` returns `{"at":""}` when none is pending. `PUT` sets or replaces the reminder with
+a future RFC 3339 time including an offset, such as `{"at":"2030-05-16T09:00:00-04:00"}`.
+Both return the scheduled instant in UTC with millisecond precision. The browser uses
+its local time zone. `DELETE` cancels the reminder and returns 204, even if none is set.
+
+The scheduler checks access again when the reminder falls due, including after a restart.
+It sends one `conversation_reminder` notification without starting a model turn. Ending
+the share or putting the conversation in the bin clears pending reminders for those
+who lose access. The `remind_me` tool can set a reminder for the owner in the current
+conversation. It accepts no recipient or conversation ID.
 
 ### `PATCH /api/workspaces/{workspace}/conversations/{conversation}`
 
