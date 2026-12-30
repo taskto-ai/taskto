@@ -346,6 +346,6 @@ test('another model of the same coding agent keeps the login picked for a new ch
   }
   await pick(/Opus/)
   expect(onPick).toHaveBeenLastCalledWith({ provider: 'cli-claude', model_id: 'opus', account: 'claude.4' })
-  await pick(/Codex default/)
+  await pick(/Default model/)
   expect(onPick).toHaveBeenLastCalledWith({ provider: 'cli-codex', model_id: 'default' })
 })

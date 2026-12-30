@@ -118,7 +118,7 @@ test("OpenCode's free models are not marked as needing a sign-in just because it
       { provider: 'cli-opencode', model_id: 'default' },
     ]),
   )
-  await screen.findByRole('button', { name: /OpenCode: its default/ })
+  await screen.findByRole('button', { name: /OpenCode: default model/ })
   expect(screen.queryByText(/isn't connected/)).toBeNull()
   expect(screen.queryByText(/sign in again/)).toBeNull()
 })
