@@ -7,7 +7,8 @@ The desk is the main area of the app. It can hold several screens at once: tabs 
 
 - **Shift+click** a link to open it beside the current screen.
 - Drag a tab to reorder it or to move it to another pane. A tab's menu also moves it, and splits the pane to the side or below.
-- The layout follows a person across their devices. **Desktops** are saved arrangements of tabs and panes, for different work; switch between them from the Desktop menu.
+- Each workspace has a main desktop and room for 20 named desktops. The layouts follow you across devices. Each device remembers which desktop you opened there.
+- Use a folder's menu to save it to this desktop. Removing a saved link leaves the folder, conversation or app intact.
 
 On a narrow screen the desk shows one tab at a time, with a switcher.
 
@@ -17,4 +18,4 @@ On a narrow screen the desk shows one tab at a time, with a switcher.
 
 `run_app_command` runs one of the command palette's commands in those windows: a new conversation, the app builder, the templates, or the light, dark or system theme. The theme is kept by each browser, so it changes only where the command ran. Send `new_conversation` once: each call starts another conversation.
 
-Both act only for the person whose agent it is. An access token may use them only when its owner turned on **Open screens and change settings via MCP** for it, in Settings, Access tokens.
+Both act only for the person whose agent it is. They work in a chat that person started, outside routines, app runs and delegated chats. An access token may use them only when its owner turned on **Open screens and change settings via MCP** for it, in Settings, Access tokens.

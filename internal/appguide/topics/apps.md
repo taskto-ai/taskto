@@ -1,6 +1,6 @@
 title: Personal apps and the app builder
 summary: Building an app by asking the agent, drafts and publishing, templates and the gallery, roles, and an app's records.
-screens: apps
+screens: apps, admin/integration-approvals
 tools: app_catalog, list_apps, show_app, create_app, update_app, publish_app, list_app_templates, install_app_template, list_gallery_apps, install_gallery_app, duplicate_app, list_app_actions, run_app_action, list_app_rows, query_app_rows, show_app_roles, run_app_command, open_in_app
 
 An app is a small tool of the person's or the team's own: a screen, a collection of records, and actions. It lives in a space. An app in Personal is the person's, and an app in a team space is the team's.
@@ -13,11 +13,13 @@ Tools: `app_catalog` says what an app may be made of, and `create_app` and `upda
 
 ## Drafts and releases
 
-Changes are saved to the **draft**. People use the **live release**, which changes only when someone who may publish the app publishes the draft. An app that uses an outside service, or reads data beyond its own records, needs a workspace admin's approval before it can be published.
+Changes are saved to the **draft**. People use the **live release**, which changes only when someone who may publish the app publishes the draft. For outside services or data sources, the publisher asks for approval under **Publish**. A workspace admin reviews the exact request in **Workspace admin → App requests**. Server metrics require an approver who is also the server operator. A change to the requested access needs fresh approval.
 
 ## Starting from something
 
-**Browse templates** (`run_app_command` with `browse_templates`) lists the bundled starter templates, and the gallery lists verified apps when the server's operator has set one up. Both install a draft only. A bundled template is installed in English or Brazilian Portuguese (`locale` of `install_app_template`): use the language the person uses the app in. An app can also be copied (`duplicate_app`).
+**Browse templates** (`run_app_command` with `browse_templates`) lists the bundled starter templates. The gallery lists verified apps when the server's operator has set one up. Both install a draft in a space you can write to. If the app needs a board, choose a writable board when installing.
+
+For a bundled template, set `locale` in `install_app_template` to the language the person uses in the app, English (`en`) or Brazilian Portuguese (`pt-BR`). Omitting it selects English. A gallery app keeps its original language and brings over neither records nor approvals. An app can also be copied (`duplicate_app`).
 
 ## Using an app
 
