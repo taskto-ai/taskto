@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/suspension"
 )
@@ -113,10 +114,17 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		}
 		st.Model = model
 	}
-	conversation, rt, err := s.claimOrigin(ctx, st)
+	claim, err := s.claimOrigin(ctx, st)
 	if err != nil {
 		return Started{}, err
 	}
+	conversation, rt, held := claim.conversation, claim.rt, claim.held
+	submitting := false
+	defer func() {
+		if !submitting {
+			held.Release(ctx)
+		}
+	}()
 	cited, err := s.citesPrivateFiles(ctx, st.Workspace, st.User, st.Prompt)
 	if err != nil {
 		return Started{}, err
@@ -181,16 +189,19 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if in.Effort, err = s.effortNow(ctx, conversation.ID); err != nil {
 		return Started{}, err
 	}
-	if err := s.markHasMessages(ctx, conversation.ID, conversation.agentID); err != nil {
-		return Started{}, err
+	if !claim.reserved || claim.model != model.ModelRef {
+		held.Release(ctx)
+		if held, err = s.reserveTurn(ctx, principal, model.ModelRef); err != nil {
+			return Started{}, err
+		}
 	}
-	held, err := s.reserveTurn(ctx, principal, model.ModelRef)
-	if err != nil {
+	if err := s.markHasMessages(ctx, conversation.ID, conversation.agentID); err != nil {
 		return Started{}, err
 	}
 	admitBy := time.Now().Add(s.admitLimit)
 	submitCtx, cancel := context.WithDeadline(ctx, admitBy)
 	defer cancel()
+	submitting = true
 	sent, err := submitInput(submitCtx, rt, conversation.agentID, in)
 	if err != nil {
 		if definitelyRefused(err) {
@@ -252,38 +263,67 @@ func (st Start) runtimeCreationKey() string {
 	return fmt.Sprintf("profile:%s:%x", st.Origin.Key, sha256.Sum256([]byte(choice)))
 }
 
-func (s *Service) claimOrigin(ctx context.Context, st Start) (Conversation, Runtime, error) {
+type startClaim struct {
+	conversation Conversation
+	rt           Runtime
+	reserved     bool
+	model        agentrt.ModelRef
+	held         *budgets.Reservation
+}
+
+func (s *Service) claimOrigin(ctx context.Context, st Start) (startClaim, error) {
 	unlock, err := s.lockOrigin(ctx, st.Origin.Key)
 	if err != nil {
-		return Conversation{}, nil, err
+		return startClaim{}, err
 	}
 	defer unlock()
 	conversation, err := s.findOrigin(ctx, st)
 	missing := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !missing {
-		return Conversation{}, nil, err
+		return startClaim{}, err
 	}
 	if missing && st.AgentProfileID != 0 {
 		if err := agentprofiles.CheckSelection(ctx, s.db, st.Workspace, st.User, st.AgentProfileID); err != nil {
-			return Conversation{}, nil, err
+			return startClaim{}, err
 		}
 	}
 	rt, err := s.startRuntime(ctx)
 	if err != nil {
-		return Conversation{}, nil, err
+		return startClaim{}, err
 	}
 	if !missing {
-		return conversation, rt, nil
+		return startClaim{conversation: conversation, rt: rt}, nil
 	}
+	return s.createClaimed(ctx, st, rt)
+}
+
+func (s *Service) createClaimed(ctx context.Context, st Start, rt Runtime) (startClaim, error) {
 	agentID, err := rt.CreateConversationKeyed(ctx, st.Model, st.runtimeCreationKey())
 	if err != nil {
-		return Conversation{}, nil, createError(ctx, err)
+		return startClaim{}, createError(ctx, err)
 	}
-	conversation, err = s.insertWithOrigin(ctx, st, agentID)
-	if st.AgentProfileID != 0 && errors.Is(err, agentprofiles.ErrNotFound) {
+	model, _ := rt.Model(ctx, agentID)
+	held, err := s.reserveNew(ctx, st, model.ModelRef)
+	if err != nil {
 		s.purgeUnowned(context.WithoutCancel(ctx), rt, agentID)
+		return startClaim{}, err
 	}
-	return conversation, rt, err
+	conversation, err := s.insertWithOrigin(ctx, st, agentID)
+	if err != nil {
+		held.Release(ctx)
+		if st.AgentProfileID != 0 && errors.Is(err, agentprofiles.ErrNotFound) {
+			s.purgeUnowned(context.WithoutCancel(ctx), rt, agentID)
+		}
+		return startClaim{}, err
+	}
+	return startClaim{conversation: conversation, rt: rt, reserved: true, model: model.ModelRef, held: held}, nil
+}
+
+func (s *Service) reserveNew(ctx context.Context, st Start, model agentrt.ModelRef) (*budgets.Reservation, error) {
+	if err := s.admitModel(ctx, st.User, st.Workspace, model); err != nil {
+		return nil, err
+	}
+	return s.reserveTurn(ctx, Principal{Workspace: st.Workspace, User: st.User}, model)
 }
 
 type rowQuerier interface {

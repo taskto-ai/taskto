@@ -2,9 +2,11 @@ package conversations
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -168,6 +170,130 @@ func TestAStartOverTheCapIsRefusedForRoutinesAndApps(t *testing.T) {
 	}
 	if n := e.countRows(`SELECT count(*) FROM usage_budget_reservations`); n != 0 {
 		t.Fatalf("%d reservations held by refused starts", n)
+	}
+	if n := e.countRows(`SELECT count(*) FROM conversations`); n != 0 {
+		t.Fatalf("%d conversations left by refused starts", n)
+	}
+}
+
+func (e *env) raiseCap(ws, user int64) {
+	e.t.Helper()
+	if err := budgets.New(e.db, usageprices.New(e.db)).SetCap(context.Background(), ws, user, &user, "100"); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestAStartRefusedByTheCapCleansUpAndItsKeyStartsLater(t *testing.T) {
+	for name, chosen := range map[string]bool{"a chosen model": true, "the runtime's default model": false} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, false)
+			owner, ws := e.setup()
+			provider := e.fundedProvider(ws)
+			e.spendCap(ws, owner.id, owner.id, provider, "1", 1_000_000, usage.FundingWorkspaceKey)
+			model := agentrt.ModelRef{Provider: provider, ModelID: "m1"}
+			rt := &trashRuntime{fakeRuntime: e.rt}
+			e.svc.agent = func(context.Context) (Runtime, error) { return rt, nil }
+			st := Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "routine", Key: "routine-run:1"}, Title: "T", Prompt: "go"}
+			if chosen {
+				st.Model = model
+			} else {
+				e.svc.agent = func(context.Context) (Runtime, error) { return &defaultsTo{rt, model}, nil }
+			}
+			for range 3 {
+				if _, err := e.svc.Start(t.Context(), st); !isBudgetExceeded(err) {
+					t.Fatalf("Start = %v, want a refusal for the cap", err)
+				}
+			}
+			if n := e.countRows(`SELECT count(*) FROM conversations`); n != 0 {
+				t.Fatalf("%d conversations left by refused starts", n)
+			}
+			if len(rt.purged) != 3 || !slices.Equal(rt.purged, rt.retired) {
+				t.Fatalf("retired %v, purged %v, want each refused start's own", rt.retired, rt.purged)
+			}
+			e.raiseCap(ws, owner.id)
+			started, err := e.svc.Start(t.Context(), st)
+			if err != nil || started.Submission == 0 {
+				t.Fatalf("a later start of the key = %+v, %v", started, err)
+			}
+			e.svc.background.Wait()
+			if n := e.countRows(`SELECT count(*) FROM conversations WHERE has_messages = 1`); n != 1 || e.submitted() != 1 {
+				t.Fatalf("%d conversations and %d prompts, want one of each", n, e.submitted())
+			}
+			if n := e.reservations(); n != 0 {
+				t.Fatalf("%d reservations after the turn settled", n)
+			}
+		})
+	}
+}
+
+type defaultsTo struct {
+	*trashRuntime
+	model agentrt.ModelRef
+}
+
+func (rt *defaultsTo) CreateConversationKeyed(ctx context.Context, _ agentrt.ModelRef, key string) (int64, error) {
+	return rt.trashRuntime.CreateConversationKeyed(ctx, rt.model, key)
+}
+
+func TestAStartRefusedByTheCapLeavesAnExistingConversationAlone(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	provider := e.fundedProvider(ws)
+	e.spendCap(ws, owner.id, owner.id, provider, "100", 1_000_000, usage.FundingWorkspaceKey)
+	rt := &trashRuntime{fakeRuntime: e.rt}
+	e.svc.agent = func(context.Context) (Runtime, error) { return rt, nil }
+	interrupted := errors.New("interrupted")
+	guards := 0
+	st := Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "app", Key: "app:1"}, Title: "T", Prompt: "go", Model: agentrt.ModelRef{Provider: provider, ModelID: "m1"},
+		Guard: func(context.Context, *sql.Tx) error {
+			if guards++; guards == 2 {
+				return interrupted
+			}
+			return nil
+		}}
+	if _, err := e.svc.Start(t.Context(), st); !errors.Is(err, interrupted) {
+		t.Fatalf("Start = %v, want it interrupted after its conversation was made", err)
+	}
+	if n := e.reservations(); n != 0 {
+		t.Fatalf("%d reservations held by a start that ended before its submission", n)
+	}
+	e.exec(`UPDATE usage_budgets SET cap_micro = 1000000`)
+	if _, err := e.svc.Start(t.Context(), st); !isBudgetExceeded(err) {
+		t.Fatalf("Start = %v, want a refusal for the cap", err)
+	}
+	if n := e.countRows(`SELECT count(*) FROM conversations WHERE origin = 'app:1' AND has_messages = 0`); n != 1 || len(rt.retired) != 0 {
+		t.Fatalf("%d untouched conversations, retired %v, want the existing one left alone", n, rt.retired)
+	}
+}
+
+type switchesModel struct {
+	*fakeRuntime
+	to    agentrt.ModelRef
+	reads int
+}
+
+func (rt *switchesModel) Model(ctx context.Context, conversation int64) (agentrt.ModelState, error) {
+	state, err := rt.fakeRuntime.Model(ctx, conversation)
+	if rt.reads++; rt.reads > 1 {
+		state.ModelRef = rt.to
+	}
+	return state, err
+}
+
+func TestAStartWhoseModelChangedHoldsNoReservationForTheFirstModel(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	provider := e.fundedProvider(ws)
+	e.spendCap(ws, owner.id, owner.id, provider, "100", 1_000_000, usage.FundingWorkspaceKey)
+	rt := &switchesModel{fakeRuntime: e.rt, to: agentrt.ModelRef{Provider: provider, ModelID: "unpriced"}}
+	e.svc.agent = func(context.Context) (Runtime, error) { return rt, nil }
+	e.rt.waitErr = errors.New("connection reset")
+	if _, err := e.svc.Start(t.Context(), Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "app", Key: "app:1"}, Title: "T", Prompt: "go", Model: agentrt.ModelRef{Provider: provider, ModelID: "m1"}}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.background.Wait()
+	if n := e.reservations(); n != 0 {
+		t.Fatalf("%d reservations held, want none for a model the turn doesn't run on", n)
 	}
 }
 

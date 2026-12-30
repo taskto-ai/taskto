@@ -40,6 +40,11 @@ Every entry point that spends tokens asks `budgets.Gate.Reserve` right before it
 | CLI turns, on a workspace shared account | `cliaccounts` `handleTurn` |
 | A CLI turn's hop to the next account | `cliaccounts` `switchAfter` |
 
+A start reserves before it writes its conversation, so one refused for the cap leaves no conversation
+in the person's list, and the same origin key can start later. The conversation the agent runtime made
+for it, which names the model to reserve for, is removed. A start that finds its conversation already
+there leaves it as it is.
+
 A limit wait that is refused for the cap ends where it stands: the person is notified that the wait
 ended, and a routine's run ends failed with `routine_budget_exceeded`; nothing resumes.
 
