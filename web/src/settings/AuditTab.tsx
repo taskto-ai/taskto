@@ -69,6 +69,7 @@ export const AUDIT_ACTIONS = [
   'shared_key_added',
   'shared_key_removed',
   'shared_key_changed',
+  'connector_answers_changed',
   'integration_created',
   'integration_updated',
   'integration_removed',

@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,5 +54,18 @@ func TestTheMarkIsCommittedFullySynchronousBeforeItIsReported(t *testing.T) {
 	normal := slices.Index(seen, "PRAGMA synchronous = NORMAL")
 	if full < 0 || update < full || normal < update {
 		t.Fatalf("statements = %q, want FULL, then the mark, then NORMAL", seen)
+	}
+}
+
+func TestConnectorAnswersArePrivateButStatusMessagesStayShareable(t *testing.T) {
+	for _, name := range []string{"team_1_SYNC", "team_answer_1_SYNC"} {
+		want := name == "team_answer_1_SYNC"
+		if privateToolResult("toolResult", name, false) != want || IsOwnerOnlyTool(name) != want || slotHidesOutput(map[string]any{"name": name}) != want {
+			t.Fatal(name)
+		}
+		_, err := copyMessage([]byte(`{"kind":"pi.tool-result","model":[{"role":"toolResult","toolName":"` + name + `","content":[]}]}`))
+		if errors.Is(err, errCopyPrivate) != want {
+			t.Fatalf("copy %s: %v", name, err)
+		}
 	}
 }

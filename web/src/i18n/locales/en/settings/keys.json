@@ -39,7 +39,11 @@
       "serviceToken": "Read-only service account token",
       "providerHelp": "Use a read-only 1Password account limited to this vault. The server checks the field before saving and reads it again for each action. Your operator must enable 1Password on the server.",
       "reference": "1Password field reference",
-      "referenceHint": "Use op://vault/item/field with IDs or simple names."
+      "referenceHint": "Use op://vault/item/field with IDs or simple names.",
+      "allowAnswers": "Let the agent read answers from {name}?",
+      "acceptAnswers": "Allow answers",
+      "stopAnswers": "Turn off answers",
+      "answerWarning": "The answer goes to the agent and into the private chat. The service receives the key and may include it in the answer. No filter catches every form of the key. The text is untrusted and may try to trick the agent into taking action. A chat that receives an answer can no longer be shared, copied or published."
     }
   }
 }

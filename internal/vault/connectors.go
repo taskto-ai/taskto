@@ -43,6 +43,7 @@ func NewConnectors(db *sql.DB, key *serverkey.Key, policy egress.Policy, workerM
 
 type Action struct {
 	Name        string
+	answers     bool
 	id, version int64
 	owner       conversations.Principal
 	service     *Connectors
@@ -59,7 +60,7 @@ func (s *Connectors) List(ctx context.Context, workspace, user, conversation int
 	if err != nil || owner.User != user || owner.Workspace != workspace {
 		return nil
 	}
-	rows, err := s.db.QueryContext(ctx, "SELECT k.id,k.version,k.name"+granted+" ORDER BY k.id", workspace, user)
+	rows, err := s.db.QueryContext(ctx, "SELECT k.id,k.version,k.name,k.answer_pin IS NOT NULL"+granted+" ORDER BY k.id", workspace, user)
 	if err != nil {
 		return nil
 	}
@@ -68,10 +69,13 @@ func (s *Connectors) List(ctx context.Context, workspace, user, conversation int
 	for rows.Next() {
 		a := Action{service: s, owner: owner}
 		var name string
-		if rows.Scan(&a.id, &a.version, &name) != nil || !validLabel(name) {
+		if rows.Scan(&a.id, &a.version, &name, &a.answers) != nil || !validLabel(name) {
 			return nil
 		}
 		a.Name = fmt.Sprintf("team_%d_%s", a.id, name)
+		if a.answers {
+			a.Name = fmt.Sprintf("team_answer_%d_%s", a.id, name)
+		}
 		actions = append(actions, a)
 	}
 	if rows.Err() != nil {
@@ -97,49 +101,65 @@ type invocation struct {
 	protocol string
 	client   *http.Client
 	allowed  func() bool
+	content  []json.RawMessage
 }
 
 func (a Action) Run(ctx context.Context, args json.RawMessage, live func() bool) bool {
+	_, ok := a.RunWithAnswer(ctx, args, live)
+	return ok
+}
+
+func (a Action) Answers() bool { return a.answers }
+
+func (a Action) RunWithAnswer(ctx context.Context, args json.RawMessage, live func() bool) (string, bool) {
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
 	}
 	args = bytes.TrimSpace(args)
 	if len(args) == 0 || len(args) > 16<<10 || args[0] != '{' || !json.Valid(args) {
-		return false
+		return "", false
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	s := a.service
 	inv := invocation{client: s.client, allowed: func() bool { return ctx.Err() == nil && live() && a.current(ctx) }}
 	if !inv.allowed() {
-		return false
+		return "", false
 	}
-	var sealed []byte
-	err := s.db.QueryRowContext(ctx, "SELECT k.name,k.endpoint,k.tool,k.header,k.source,k.sealed"+granted+" AND k.id=? AND k.version=?", a.owner.Workspace, a.owner.User, a.id, a.version).Scan(&inv.Name, &inv.Endpoint, &inv.Tool, &inv.Header, &inv.Source, &sealed)
+	var sealed, pin []byte
+	err := s.db.QueryRowContext(ctx, "SELECT k.name,k.endpoint,k.tool,k.header,k.source,k.sealed,k.answer_pin"+granted+" AND k.id=? AND k.version=?", a.owner.Workspace, a.owner.User, a.id, a.version).Scan(&inv.Name, &inv.Endpoint, &inv.Tool, &inv.Header, &inv.Source, &sealed, &pin)
 	if err != nil || !inv.valid() {
-		return false
+		return "", false
 	}
 	raw, err := s.key.Open(sealed, inv.associated(a.owner.Workspace))
 	if err != nil {
-		return false
+		return "", false
 	}
-	switch inv.Source {
-	case "local":
-		inv.secret = integrations.Secret(raw)
-	case "onepassword":
-		token, ref, ok := bytes.Cut(raw, []byte{0})
-		if !ok || !inv.allowed() {
-			return false
-		}
-		inv.secret = resolve(ctx, s.read, integrations.Secret(token), integrations.Secret(ref))
-	default:
-		return false
+	if !inv.allowed() {
+		return "", false
 	}
+	inv.secret = connectorValue(ctx, inv.Source, raw, s.read)
 	if !headerValue(inv.secret.Reveal()) || accountPattern.MatchString(inv.secret.Reveal()) {
-		return false
+		return "", false
+	}
+	if !a.matches(ctx, pin, inv.secret) {
+		return "", false
 	}
 	init := map[string]any{"protocolVersion": "2025-06-18", "capabilities": struct{}{}, "clientInfo": map[string]string{"name": "taskto", "version": "1"}}
-	return inv.post(ctx, 1, "initialize", init) && inv.post(ctx, 0, "notifications/initialized", nil) && inv.post(ctx, 2, "tools/call", map[string]any{"name": inv.Tool, "arguments": args})
+	ok := inv.post(ctx, 1, "initialize", init) && inv.post(ctx, 0, "notifications/initialized", nil) && inv.post(ctx, 2, "tools/call", map[string]any{"name": inv.Tool, "arguments": args})
+
+	if !ok || !a.answers {
+		return "", ok
+	}
+	answer, ok := connectorText(a.Name, inv.content, inv.secret)
+	if !ok || !inv.allowed() {
+		return "", false
+	}
+	marked, err := conversations.MarkOwnerOnly(ctx, s.db, a.owner)
+	if err != nil || !marked || !inv.allowed() {
+		return "", false
+	}
+	return answer, true
 }
 
 func (i *invocation) post(ctx context.Context, id int, method string, params any) bool {
@@ -204,6 +224,7 @@ func (i *invocation) post(ctx context.Context, id int, method string, params any
 		}
 		return false
 	}
+	i.content = reply.Content
 	return !reply.IsError && reply.Content != nil
 }
 

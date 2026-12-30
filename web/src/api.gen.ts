@@ -3899,6 +3899,7 @@ export type VaultSharedEntry = {
   name: string
   version: number
   source: string
+  answers: boolean
   connector: boolean
   users: number[]
 }

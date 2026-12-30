@@ -1033,6 +1033,7 @@ export type VaultSharedEntry = {
   version: number
   source: string
   connector: boolean
+  answers: boolean
   users: number[]
 }
 export type VaultSharedList = { keys: VaultSharedEntry[] }

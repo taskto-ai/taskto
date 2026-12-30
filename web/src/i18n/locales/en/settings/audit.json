@@ -99,6 +99,7 @@
         "speech_settings_changed": "Voice settings changed",
         "shared_key_added": "Workspace key saved",
         "shared_key_removed": "Workspace key removed",
+        "connector_answers_changed": "Connector answer permission changed",
         "shared_key_changed": "Workspace key access changed",
         "integration_created": "Integration connected",
         "integration_updated": "Integration changed",

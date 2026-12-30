@@ -113,7 +113,7 @@ func (l *legacyScan) observe(raw json.RawMessage) {
 				l.note(entry.ID)
 			}
 		case m.IsError:
-		case IsFileSourceTool(m.ToolName):
+		case IsFileSourceTool(m.ToolName), isConnectorAnswer(m.ToolName):
 			l.note(entry.ID)
 		case IsBrowserPageTool(m.ToolName):
 			l.page = append(l.page, scanEvent{kind: scanBrowserResult, entry: entry.ID, call: m.ToolCallID})

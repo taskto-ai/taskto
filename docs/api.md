@@ -13123,7 +13123,7 @@ Workspace keys and personal keys are independent. Neither vault enters personal
 or workspace exports. Back up the database and server key securely.
 
 - `GET /api/workspaces/{workspace}/shared-keys` lists `keys` with `id`, `name`,
-  `version`, `source`, `connector` and `users` (member IDs). Values and connection
+  `version`, `source`, `connector`, `answers` and `users` (member IDs). Values and connection
   settings are write-only. Clients must discard cached lists when accounts change.
 - POST to the same URL with a short `name` (personal key rules, up to 40 characters),
   `source` set to `local`, `value` and `users`. The maximum is 100 keys and 100
@@ -13132,6 +13132,10 @@ or workspace exports. Back up the database and server key securely.
   `header` (`bearer` or `x-api-key`). Keep credentials exclusively in `value`.
   Without a connector the entry grants no tool access. Registration stores a
   binding without contacting the destination.
+- PUT `…/shared-keys/{id}/answers` with `{"version":1,"enabled":true,"accept_risk":true}`
+  after the admin confirms the [warning](cli-tools.md#workspace-connectors). Only
+  a browser session can change it. To disable, send the latest version and
+  `"enabled":false`. Each change advances the version and records an audit event.
 - PATCH `…/shared-keys/{id}` with the latest `version` and replacement `users`.
   An empty list revokes every grant. Leaving a workspace removes the grant.
   Rejoining does not restore it. The version changes when grants are removed.

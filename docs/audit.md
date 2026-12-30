@@ -548,3 +548,7 @@ Workspace vault changes record `shared_key_added`, `shared_key_changed` or
 `shared_key_removed` in the same transaction. The target is the workspace.
 Details contain the numeric entry ID and member count only. The list of
 names, endpoints, headers and credentials stays out of the log.
+
+`connector_answers_changed` records the workspace key entry ID and the new
+`enabled` value. A change detected in the resolved credential turns answers
+off and records the same event. Neither the key nor the answer enters the log.

@@ -464,3 +464,38 @@ func TestSharedKeyChangeKeepsADisabledMembersGrant(t *testing.T) {
 		t.Fatalf("new grant to a disabled member: status %d, want 409", r.Code)
 	}
 }
+
+func TestConnectorAnswerPermission(t *testing.T) {
+	s, _, _ := personalKeys(t)
+	path := fmt.Sprintf("/api/workspaces/%d/shared-keys", s.one)
+	body := map[string]any{"name": "LOOKUP", "source": "local", "value": "workspace-test-canary", "header": "bearer", "endpoint": "https://example.org/mcp", "tool": "lookup", "users": []int64{s.bob.id}}
+	if code, _ := s.browser(s.alice.cookie, "POST", path, body); code != 204 {
+		t.Fatal(code)
+	}
+	url := path + "/1/answers"
+	decision := map[string]any{"version": 1, "enabled": true}
+	expectDecision := func(cookie string, status int) {
+		t.Helper()
+		if code, _ := s.browser(cookie, "PUT", url, decision); code != status {
+			t.Fatalf("got %d, want %d", code, status)
+		}
+	}
+	expectDecision(s.alice.cookie, 400)
+	decision["accept_risk"] = true
+	expectDecision(s.bob.cookie, 403)
+	token, _ := s.newToken(s.alice.cookie, s.one, "admin")
+	if code, _ := s.api(token, "PUT", url, decision); code != 403 {
+		t.Fatal(code)
+	}
+	if s.auditCount("connector_answers_changed") != 0 || s.scalar("SELECT count(*) FROM workspace_keys WHERE answer_pin IS NOT NULL") != 0 {
+		t.Fatal("granted without confirmation")
+	}
+	expectDecision(s.alice.cookie, 204)
+	expectDecision(s.alice.cookie, 409)
+	decision["version"] = 2
+	decision["enabled"] = false
+	expectDecision(s.alice.cookie, 204)
+	if s.auditCount("connector_answers_changed") != 2 || s.scalar("SELECT count(*) FROM workspace_keys WHERE answer_pin IS NOT NULL") != 0 {
+		t.Fatal("wrong audit or state")
+	}
+}

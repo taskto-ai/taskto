@@ -39,7 +39,11 @@
       "serviceToken": "Token da conta de serviço somente leitura",
       "providerHelp": "Use uma conta do 1Password com acesso somente leitura a este cofre. O servidor verifica o campo antes de salvar e o lê a cada ação. O operador precisa habilitar o 1Password no servidor.",
       "reference": "Referência do campo do 1Password",
-      "referenceHint": "Use op://cofre/item/campo com IDs ou nomes simples."
+      "referenceHint": "Use op://cofre/item/campo com IDs ou nomes simples.",
+      "allowAnswers": "Permitir que o agente leia respostas de {name}?",
+      "acceptAnswers": "Permitir respostas",
+      "stopAnswers": "Desativar respostas",
+      "answerWarning": "A resposta vai para o agente e fica na conversa privada. O serviço recebe a chave e pode devolvê-la na resposta. Nenhum filtro detecta todas as formas da chave. O texto não é confiável e pode tentar induzir o agente a agir. A conversa não poderá mais ser compartilhada, copiada ou publicada."
     }
   }
 }
