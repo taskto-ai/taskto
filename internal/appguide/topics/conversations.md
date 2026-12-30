@@ -13,6 +13,8 @@ Open **Conversations** and start a new one, or use the palette's **New conversat
 
 The message box has a model chooser. It lists models from personal and workspace provider accounts (**Settings**, AI and voice). Depending on the setup, it can also offer Claude Code, Codex, Grok Build, OpenCode and Antigravity. Manage personal logins under **Your coding agents**. OpenCode also offers free models without a login.
 
+If the selected model becomes unavailable before it answers, the owner can choose **Answer with another model…** or **Try again** when the model is back.
+
 ## What a new chat starts with
 
 The message box shows the agent, the model and, for a coding agent, the permission before the first message. The person can keep any of them with **Use for new chats** in its menu, or set them all under **Settings**, **Chat defaults**, for this workspace. When a default can't be used, the chat uses another and says so. **Show agent activity**, on the same screen, decides whether the agent's steps are collapsed, open while it works or hidden. `show_settings` reads these defaults and `update_my_settings` changes them, except the permission.
@@ -30,6 +32,8 @@ A message may carry up to 10 files of the person's own My files. While a convers
 The agent works with the person's access and nothing more: the spaces they read, the boards and apps they may change. A workspace's agent policy may deny a kind of tool or make the agent ask first.
 
 Coding agents normally ask before they act. The owner answers in the conversation. Only the owner can turn those questions off, for one conversation or as their default for new chats. No tool can change either setting.
+
+For changes to cards, boards, documents and apps that the server recognizes, the question describes the action and names the item when available. Open **Details** to check the tool and its input. Commands appear above **Details**. **Allow this request** permits the action once. **Deny** refuses it.
 
 Antigravity cannot ask for permission. Its turn fails unless the owner has chosen **Allow everything** for the conversation.
 
