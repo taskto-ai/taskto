@@ -23,6 +23,9 @@
     gap: var(--space-3);
     font: var(--type-ui-strong);
   }
+  .ui-voice-state > .ui-plane + p {
+    margin-inline-end: auto;
+  }
   .ui-voice-state[hidden] {
     display: none;
   }
