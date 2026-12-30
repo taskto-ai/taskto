@@ -1,5 +1,5 @@
 title: Conversations with the agent
-summary: Starting a conversation, attaching files, sharing it to read, answering the agent's questions, and which engine answers.
+summary: Starting a conversation, attaching files, sharing it with viewers or participants, answering the agent's questions, and which engine answers.
 screens: conversations, routines, settings/chat-defaults, settings/providers, settings/cli-accounts
 tools: open_in_app, run_app_command, search_conversations, show_settings, update_my_settings
 
@@ -11,7 +11,7 @@ Open **Conversations** and start a new one, or use the palette's **New conversat
 
 ## Which engine answers
 
-The message box has a model chooser. It offers the models of the provider accounts the person or the workspace has set up (**Settings**, AI and voice) and, where the server runs them, the person's coding agents (Claude Code, Codex, Grok Build) signed in under **Your coding agents**.
+The message box has a model chooser. It lists models from personal and workspace provider accounts (**Settings**, AI and voice). Depending on the setup, it can also offer Claude Code, Codex, Grok Build, OpenCode and Antigravity. Manage personal logins under **Your coding agents**. OpenCode also offers free models without a login.
 
 ## What a new chat starts with
 
@@ -31,7 +31,9 @@ The agent works with the person's access and nothing more: the spaces they read,
 
 ## Sharing
 
-The owner can share a conversation with other members to read. A reader follows it live and changes nothing.
+The owner can invite other workspace members as viewers or participants. Viewers follow the chat live. Participants can also send messages and stop a turn. Only the owner can change the model, answer permission questions or invite others.
+
+While anyone else may post, the agent's tools are off for everyone, including the owner. A chat using a coding agent or a model on a paired computer can have viewers only.
 
 ## Finding an old one
 

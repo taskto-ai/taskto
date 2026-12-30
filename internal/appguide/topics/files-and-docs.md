@@ -1,5 +1,5 @@
 title: Files & Docs, the knowledge base
-summary: Documents, uploads and whiteboards in spaces, their history, private marks, publishing a document to a link, and My files.
+summary: Documents, uploads and whiteboards in spaces, their history, private marks, publishing files and sites to a link, and My files.
 screens: knowledge, files
 tools: list_spaces, list_docs, read_doc, write_doc, move_doc, delete_doc, doc_history, restore_doc, search_docs, open_in_app
 
@@ -25,7 +25,11 @@ A file or folder marked **private** is hidden from agents: the tools answer it a
 
 ## Publishing
 
-A Markdown document can be published to a link for people outside the workspace, when a workspace admin has turned public links on (the topic `workspace-admin`). The link shows the text as it was when published, until it is updated or withdrawn.
+Anyone who can write to the space can open **Share → Publish to a link** on a Markdown document, HTML page, PDF or image (PNG, JPEG, WebP, GIF or AVIF). For a static site, open its `index.html` and select the other files to include. Everyone with access to the link can see every selected file.
+
+The server needs a public address for all publishing. A workspace link lets any signed-in member of the workspace see the copy, even when public links are off. To share outside the workspace, an admin must enable public links (see `workspace-admin`). Choose anyone with the link or require a password.
+
+By default the link shows a snapshot. Update it manually or turn on **Update automatically** to share later edits by any writer. Any writer can withdraw the link.
 
 ## My files
 
