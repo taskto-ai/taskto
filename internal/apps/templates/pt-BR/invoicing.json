@@ -1,0 +1,33 @@
+{
+  "name": "Faturamento",
+  "description": "Guarde faturas, envie uma com um link de pagamento e veja-a marcada como paga ou reembolsada. Precisa de uma pessoa administradora para conectar uma conta de pagamentos e aprovar o app.",
+  "text": {
+    "Waiting for payment": "Aguardando pagamento",
+    "New invoice": "Nova fatura",
+    "Open": "Abrir",
+    "Invoice number": "Número da fatura",
+    "Customer": "Cliente",
+    "Amount": "Valor",
+    "Currency": "Moeda",
+    "EUR": "EUR",
+    "USD": "USD",
+    "GBP": "GBP",
+    "BRL": "BRL",
+    "Back": "Voltar",
+    "Save invoice": "Salvar fatura",
+    "Status": "Status",
+    "Paid on": "Paga em",
+    "Payment link": "Link de pagamento",
+    "Send invoice": "Enviar fatura",
+    "Replace an expired link": "Trocar um link expirado",
+    "Draft": "Rascunho",
+    "Sent": "Enviada",
+    "Paid": "Paga",
+    "Refunded": "Reembolsada",
+    "Invoice {{number}} for {{customer}}": "Fatura {{number}} para {{customer}}",
+    "Invoices": "Faturas"
+  },
+  "places": {
+    "widget.invoices.paid": "Pagas"
+  }
+}

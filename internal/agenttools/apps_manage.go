@@ -52,6 +52,7 @@ func (s *Service) installAppTemplate(ctx context.Context, c *call, args json.Raw
 		TemplateID string         `json:"template_id"`
 		Name       string         `json:"name"`
 		Board      *apps.BoardRef `json:"board"`
+		Locale     string         `json:"locale"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
@@ -59,7 +60,7 @@ func (s *Service) installAppTemplate(ctx context.Context, c *call, args json.Raw
 	if err := s.appSpace(ctx, c, a.SpaceID); err != nil {
 		return nil, err
 	}
-	return s.o.Apps.InstallTemplate(ctx, appsActor(c), a.SpaceID, a.TemplateID, apps.Install{Name: a.Name, Board: a.Board})
+	return s.o.Apps.InstallTemplate(ctx, appsActor(c), a.SpaceID, a.TemplateID, apps.Install{Name: a.Name, Board: a.Board, Locale: a.Locale})
 }
 
 func (s *Service) duplicateApp(ctx context.Context, c *call, args json.RawMessage) (any, error) {

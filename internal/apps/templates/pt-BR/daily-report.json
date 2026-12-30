@@ -1,0 +1,24 @@
+{
+  "name": "Relatório diário",
+  "description": "Compartilhe o que você fez, os próximos passos e os impedimentos.",
+  "text": {
+    "Reports today": "Relatórios de hoje",
+    "New report": "Novo relatório",
+    "Reports by day": "Relatórios por dia",
+    "Open": "Abrir",
+    "Day": "Dia",
+    "Name": "Nome",
+    "Done": "O que foi feito",
+    "Next": "Próximos passos",
+    "Blockers": "Impedimentos",
+    "Mood": "Como foi o dia",
+    "Good": "Bom",
+    "Okay": "Normal",
+    "Difficult": "Difícil",
+    "Save": "Salvar",
+    "Back": "Voltar",
+    "Edit report": "Editar relatório",
+    "Daily reports": "Relatórios diários",
+    "Daily report": "Relatório diário"
+  }
+}

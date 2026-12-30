@@ -1,0 +1,21 @@
+{
+  "name": "Meu uso",
+  "description": "Seu armazenamento em relação à cota, os tokens usados hoje e em 30 dias, e o quanto suas contas de agentes de programação estão perto dos limites. Uma pessoa administradora aprova o que o app lê antes de você publicá-lo.",
+  "text": {
+    "Usage": "Uso",
+    "Notes": "Notas",
+    "Storage used (MB)": "Armazenamento usado (MB)",
+    "Quota (MB, 0 means no limit)": "Cota (MB, 0 é sem limite)",
+    "Storage used (%, blank when there is no limit)": "Armazenamento usado (%, vazio se não há limite)",
+    "Tokens today": "Tokens hoje",
+    "Tokens, 30 days": "Tokens, 30 dias",
+    "5-hour limit (%)": "Limite de 5 horas (%)",
+    "Weekly limit (%)": "Limite semanal (%)",
+    "Limit resets": "O limite renova em",
+    "Tokens by day": "Tokens por dia",
+    "tokens": "tokens",
+    "Note": "Nota",
+    "Add note": "Adicionar nota",
+    "My usage": "Meu uso"
+  }
+}

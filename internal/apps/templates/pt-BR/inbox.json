@@ -1,0 +1,28 @@
+{
+  "name": "Caixa de entrada",
+  "description": "Suas mensagens de WhatsApp e Instagram como registros. Peça uma resposta ao agente e envie pelo WhatsApp. Uma pessoa administradora conecta uma conta de mensagens e aprova o app.",
+  "text": {
+    "Messages waiting": "Mensagens aguardando",
+    "Messages": "Mensagens",
+    "From": "De",
+    "Channel": "Canal",
+    "Status": "Status",
+    "Received": "Recebida em",
+    "Message": "Mensagem",
+    "Suggested reply (ask the agent for one)": "Resposta sugerida (peça uma ao agente)",
+    "Use the suggestion": "Usar a sugestão",
+    "Reply": "Resposta",
+    "Save the reply": "Salvar a resposta",
+    "Send the reply on WhatsApp": "Enviar a resposta pelo WhatsApp",
+    "Last reply sent": "Última resposta enviada",
+    "Back": "Voltar",
+    "Close": "Encerrar",
+    "WhatsApp": "WhatsApp",
+    "Instagram": "Instagram",
+    "New": "Nova",
+    "Open": "Aberta",
+    "Reply queued": "Resposta na fila",
+    "Closed": "Encerrada",
+    "Inbox": "Caixa de entrada"
+  }
+}

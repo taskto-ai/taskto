@@ -17,7 +17,7 @@ Changes are saved to the **draft**. People use the **live release**, which chang
 
 ## Starting from something
 
-**Browse templates** (`run_app_command` with `browse_templates`) lists the bundled starter templates, and the gallery lists verified apps when the server's operator has set one up. Both install a draft only. An app can also be copied (`duplicate_app`).
+**Browse templates** (`run_app_command` with `browse_templates`) lists the bundled starter templates, and the gallery lists verified apps when the server's operator has set one up. Both install a draft only. A bundled template is installed in English or Brazilian Portuguese (`locale` of `install_app_template`): use the language the person uses the app in. An app can also be copied (`duplicate_app`).
 
 ## Using an app
 

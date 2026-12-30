@@ -1,0 +1,29 @@
+{
+  "name": "Retirada de equipamentos",
+  "description": "Leia a etiqueta de um item, diga quem está com ele e desde quando, e marque a devolução. Cada pessoa vê as próprias retiradas; gestores de dados veem todas.",
+  "text": {
+    "Items checked out": "Itens retirados",
+    "Check out an item": "Retirar um item",
+    "Open": "Abrir",
+    "Equipment tag": "Etiqueta do equipamento",
+    "Who is taking it?": "Quem está retirando?",
+    "Taken on": "Data da retirada",
+    "Condition": "Estado de conservação",
+    "Good": "Bom",
+    "Worn": "Gasto",
+    "Damaged": "Danificado",
+    "Notes": "Observações",
+    "Back": "Voltar",
+    "Check out": "Registrar retirada",
+    "Taken by": "Retirado por",
+    "Status": "Status",
+    "Returned on": "Data da devolução",
+    "Mark as returned": "Marcar como devolvido",
+    "Checked out": "Retirado",
+    "Returned": "Devolvido",
+    "Equipment": "Equipamentos"
+  },
+  "places": {
+    "widget.checked_out.out": "Itens retirados"
+  }
+}

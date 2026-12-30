@@ -5359,8 +5359,11 @@ failed one records none.
 
 #### `POST /api/workspaces/{workspace}/spaces/{space}/app-templates/{template}/install`
 
-Writers of the space. `{"name"?, "board"?: {"space_id", "board_id"}}`: installs the template as a
-new app in the space (`201` with the app, a draft). `board` is required when the template
+Writers of the space. `{"name"?, "board"?: {"space_id", "board_id"}, "locale"?}`: installs the template as a
+new app in the space (`201` with the app, a draft). `locale` is `en` (the default) or `pt-BR`, and anything
+else is a `400`: the language of the app's screens, choices, widgets and messages, and of its name when `name`
+is left out. The names of its fields, actions and screens and the values it stores are the same in both
+([templates.md](templates.md#languages)). It is chosen once: an installed app doesn't change language. `board` is required when the template
 `needs_board` and refused (`400 app_template_board`) when it doesn't: it must be a board the
 caller may write, in a space of the same workspace (`400 app_effect_target` otherwise, and
 nothing is made). `404` for an unknown template, for a space the caller can't read or of another
@@ -5375,7 +5378,7 @@ private space there is nothing to restrict and no roles are made.
 #### `POST /api/workspaces/{workspace}/spaces/{space}/app-gallery/{app}/install`
 
 Installs a gallery app as a draft with the same request, access, board and role rules as a
-bundled template. A missing app or an expired catalog returns `404 app_gallery_not_found`. The stored
+bundled template, except that a gallery app has one language, so `locale` is refused (`400`). A missing app or an expired catalog returns `404 app_gallery_not_found`. The stored
 template is validated again on installation; records and integration approvals are never copied.
 
 #### `GET …/apps/{app}/gallery-update`

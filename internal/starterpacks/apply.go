@@ -158,7 +158,7 @@ func (s *Service) applyWith(ctx context.Context, files glossaryFiles, caller, wo
 		}
 	}
 	for _, w := range installs {
-		result.Items[w.at] = s.installApp(ctx, caller, workspace, application, plan.PackID, w)
+		result.Items[w.at] = s.installApp(ctx, caller, workspace, application, plan.PackID, plan.Locale, w)
 		if s.afterWrite != nil {
 			if err := s.afterWrite(w.item); err != nil {
 				return Result{}, err

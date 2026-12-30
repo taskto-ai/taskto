@@ -11,12 +11,13 @@ import {
   ws,
 } from '../api'
 import type { AppGalleryApp } from '../api.gen'
-import { has, type Key, useFormat, useT } from '../i18n'
+import { has, type Key, useFormat, useLocale, useT } from '../i18n'
 import { useLoad } from '../load'
 import { COARSE, useMediaQuery } from '../media'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate } from '../router'
 import { sameLogin, sessionUser, steps } from '../session'
+import { packLocale } from '../settings/starterPacks'
 import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
@@ -370,6 +371,7 @@ function InstallDialog({
   onClose: () => void
 }) {
   const t = useT()
+  const locale = packLocale(useLocale())
   const go = useNavigate()
   const formId = useId()
   const touch = useMediaQuery(COARSE)
@@ -432,7 +434,11 @@ function InstallDialog({
         `${ws(workspace)}/spaces/${space.id}/${gallery ? 'app-gallery' : 'app-templates'}/${template.id}/install`,
         {
           method: 'POST',
-          body: { name: name.trim(), ...(template.needs_board && target ? { board: target } : {}) },
+          body: {
+            name: name.trim(),
+            ...(template.needs_board && target ? { board: target } : {}),
+            ...(gallery ? {} : { locale }),
+          },
         },
       )
       if (s.ok())

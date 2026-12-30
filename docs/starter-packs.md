@@ -246,8 +246,10 @@ leaves both or neither, and a retry installs the app once.
   (`needs_item` otherwise), and a template that needs one while the pack names none is refused `needs_board`.
 - **Name in use.** An app of the same name (any case, not archived) in the space that the pack did not make is `name_in_use`: the apply
   never makes the pack's app next to it, whether or not the admin selected it, and the rest of the apply goes on. The admin who does want a second
-  app of that name installs the template by hand, as the [install dialog](templates.md) always allowed. The name is the template's own.
+  app of that name installs the template by hand, as the [install dialog](templates.md) always allowed. The name is the template's own, in the pack's language.
 - **Idempotence.** An app with a ledger row is `applied`, even when it was renamed, and `removed` (not made again) when it was archived or deleted.
+- **Language.** The app is installed in the language of the apply, as the pack's own text is: its name, screens, choices and widgets
+  ([templates.md](templates.md#languages)), and the preview's name, description and widgets are in it too.
 - **What the preview shows.** The item's `app` is the template's summary (`apps.TemplateInfo`: name, description, captures, widgets and
   `needs_board`) and, for a shared space, the `roles` the template gives, so the admin sees who would get access before applying.
 - A failure is a per-item refusal that does not fail the apply: `not_writable`, `workspace_closing`, `limit` (the space has the most apps it

@@ -15,8 +15,8 @@ who will be able to use the app and what it can read and change.
 The bundled files are in [`internal/apps/templates/`](../internal/apps/templates/): JSON with a
 `template_version`, an `id`, its own `version`, a `name`, a `description`, a
 `recommended_space`, optional `roles` and the `definition`. A Go test checks every one against the
-catalog, so a template that doesn't validate fails the build. Their screens' text is English, like
-any app's; the names and descriptions in the picker are translated. The API is in
+catalog, so a template that doesn't validate fails the build. An installed template is in the installer's
+[language](#languages), English or Brazilian Portuguese. The API is in
 [docs/api.md](api.md#templates-and-copies).
 
 Each template draws a few **icons**: a plus in the button that starts a new record (the Server
@@ -34,6 +34,31 @@ total of a `sum` summary in a Stat is written with the reader's thousands separa
 Like every change to a template, these reach new installs, and apps whose definition is updated to the new
 one; an app installed before keeps its own definition and doesn't change by itself (the board's card and the
 Stat's number are the web app's drawing, so they apply to every app that has one).
+
+## Languages
+
+A template is installed in the language the installer uses the app in: from the web app the one on
+screen, from a [starter pack](starter-packs.md) the one the admin chose for the pack, and from the agent's tool
+or the API the `locale` of the request (English when it is left out). What a person reads is in that language:
+the screens' text, buttons and labels, the choices' names, the Home widgets and the pin, the default name, and
+the text an effect writes to a card, a notification or a payment page. From then on it is an app like any other, in
+that one language: it doesn't change when the person's language does, or for a colleague who uses another.
+
+The **definition** is the English file, `<id>.json`. Its Portuguese is `pt-BR/<id>.json`, beside it:
+
+- `name` and `description`, the same as the picker's in the web app's
+  `locales/pt-BR/apps/templates.json` (a web test compares them);
+- `text`, each English text with its translation. Text that is the same in both, such as `EUR`, is there too, so
+  nothing stays in English unnoticed;
+- `places`, only where one English word needs two translations: `Open` is *Abrir* on a button and *Em aberto* over
+  a count. A place is `<screen>/<component id>.label`, `.text` or `.options.0`, `field.<name>.<choice>`,
+  `action.<name>.effects.0.title`, `reminder.<name>`, `widget.<id>`, `widget.<id>.<summary>` or `pin`.
+
+The server puts the text into the definition when it loads the templates, and touches nothing else: record fields,
+choices' stored values, component ids, action names and rules are the same in both, and so are the records.
+A missing translation, one of a text the template no longer has, or one whose `{{field}}` holes differ fails the
+Go tests, and so does a template whose two languages differ in anything but displayed text.
+The gallery's apps have the one language their author wrote.
 
 ## The templates
 

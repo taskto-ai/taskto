@@ -1,0 +1,25 @@
+{
+  "name": "Monitor do servidor",
+  "description": "Para quem opera o servidor: CPU, memória, disco e rede, e um registro de incidentes. Qualquer pessoa instala; só quem opera pode aprová-lo, e o app não é publicado antes disso.",
+  "text": {
+    "CPU %": "CPU %",
+    "Load": "Carga",
+    "Memory used": "Memória usada",
+    "Memory total": "Memória total",
+    "Disk used": "Disco usado",
+    "Disk total": "Disco total",
+    "CPU, last hour": "CPU, última hora",
+    "%": "%",
+    "Memory, last hour": "Memória, última hora",
+    "Network, last hour": "Rede, última hora",
+    "B/s": "B/s",
+    "Network is this server's own interfaces, not the whole host.": "A rede mostra só as interfaces deste servidor, não as da máquina inteira.",
+    "Incidents": "Incidentes",
+    "Log an incident": "Registrar um incidente",
+    "What happened?": "O que aconteceu?",
+    "When": "Quando",
+    "Notes": "Observações",
+    "Log incident": "Registrar incidente",
+    "Server": "Servidor"
+  }
+}

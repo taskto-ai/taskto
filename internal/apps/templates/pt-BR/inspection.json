@@ -1,0 +1,30 @@
+{
+  "name": "Inspeção",
+  "description": "Percorra um local, registre aprovado ou reprovado com o lugar e uma assinatura, e transforme cada reprovação em um cartão em um quadro que você escolher.",
+  "text": {
+    "Open failures": "Reprovações em aberto",
+    "New inspection": "Nova inspeção",
+    "Open": "Abrir",
+    "Site or item": "Local ou item",
+    "Result": "Resultado",
+    "Pass": "Aprovado",
+    "Fail": "Reprovado",
+    "Notes (needed when it fails)": "Observações (obrigatórias se reprovado)",
+    "Where you are": "Onde você está",
+    "Inspector's signature": "Assinatura de quem inspecionou",
+    "Back": "Voltar",
+    "Submit inspection": "Enviar inspeção",
+    "Notes": "Observações",
+    "Where": "Onde",
+    "Signature": "Assinatura",
+    "Mark as fixed": "Marcar como resolvido",
+    "Closed": "Encerrada",
+    "Failed inspection: {{site}} (#{{id}})": "Inspeção reprovada: {{site}} (#{{id}})",
+    "Site: {{site}}\nNotes: {{notes}}\nInspection record: {{id}}": "Local: {{site}}\nObservações: {{notes}}\nRegistro da inspeção: {{id}}",
+    "Inspections": "Inspeções",
+    "Inspections done": "Inspeções feitas"
+  },
+  "places": {
+    "field.status.open": "Aberta"
+  }
+}
