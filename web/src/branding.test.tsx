@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import { AuthLayout } from './auth/AuthLayout'
-import { BrandProvider, defaultBrand } from './branding'
+import { BrandProvider, defaultBrand } from './BrandLogo'
 import { ServerTab } from './settings/ServerTab'
 import { fakeFetch } from './test/fakes'
 

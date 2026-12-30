@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { type App, api, type Space, ws } from '../api'
-import { useBrand } from '../branding'
+import { useBrand } from '../BrandLogo'
 import { useOnline } from '../connection'
 import { useT } from '../i18n'
 import { useLoad } from '../load'

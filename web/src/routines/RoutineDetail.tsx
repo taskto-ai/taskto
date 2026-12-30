@@ -31,10 +31,9 @@ import { Notice } from '../ui/Notice'
 import { PageHeader } from '../ui/PageHeader'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
-import { fieldsFrom } from './fields'
+import { fieldsFrom, routineWhen } from './fields'
 import { fixMessage } from './fixMessage'
 import { RoutineForm } from './RoutineForm'
-import { routineWhen } from './when'
 
 type Props = {
   workspace: number

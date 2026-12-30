@@ -4,6 +4,7 @@
       "title": "Server settings",
       "forbidden": "Only the server’s operators can see these settings.",
       "branding": {
+        "poweredBy": "Powered by taskto.ai",
         "title": "Name and icon",
         "help": "Everyone can see these on the sign-in page and in every workspace on this server.",
         "name": "Display name",

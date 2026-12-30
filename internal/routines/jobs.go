@@ -601,6 +601,27 @@ func (s *Service) rearmIn(ctx context.Context, tx *sql.Tx, job schedule.Job, r R
 	return err
 }
 
+func (s *Service) finishSchedule(ctx context.Context, tx *sql.Tx, job schedule.Job, routine int64) error {
+	if _, err := s.sch.Cancel(ctx, tx, job.UserID, KindRun, runKey(routine)); err != nil {
+		return err
+	}
+	var final *int64
+	err := tx.QueryRowContext(ctx, `UPDATE routines SET final_run_id = (
+		SELECT id FROM routine_runs WHERE routine_id = ? AND occurrence = ? AND state IN ('starting', 'running')
+	) WHERE id = ? RETURNING final_run_id`, routine, runKey(routine)+":"+job.Occurrence(), routine).Scan(&final)
+	if err != nil || final != nil {
+		return err
+	}
+	return s.pauseEnded(ctx, tx, routine, 0)
+}
+
+func (s *Service) pauseEnded(ctx context.Context, tx *sql.Tx, routine, run int64) error {
+	at := s.stamp()
+	_, err := tx.ExecContext(ctx, `UPDATE routines SET paused_at = ?, updated_at = ?, version = version + 1, final_run_id = NULL
+		WHERE id = ? AND paused_at IS NULL AND (? = 0 OR final_run_id = ?)`, at, at, routine, run, run)
+	return err
+}
+
 func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, state, code string) error {
 	res, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = ?,
 		error_code = CASE WHEN ? = 'failed' AND ? = ? AND refused_class <> '' THEN ? ELSE ? END, finished_at = ?

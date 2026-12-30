@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, serverSettingsPath } from '../api'
 import type { Branding } from '../api.gen'
-import { defaultBrand, useBrandSettings } from '../branding'
+import { defaultBrand, useBrandSettings } from '../BrandLogo'
 import { useT } from '../i18n'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'

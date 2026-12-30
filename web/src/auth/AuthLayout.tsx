@@ -1,6 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
-import { BrandLogo } from '../BrandLogo'
-import { useBrand } from '../branding'
+import { BrandLogo, useBrand } from '../BrandLogo'
 import { PageHeader } from '../ui/PageHeader'
 import './AuthLayout.css'
 

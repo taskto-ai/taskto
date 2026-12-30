@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
-import { useBrand } from '../branding'
+import { useBrand } from '../BrandLogo'
 import { useT } from '../i18n'
 import { askPlace, beforeLeaving, navigate, parseRoute, type Section, setFocusedPlace } from '../router'
 import { sameSession } from '../session'

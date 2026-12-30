@@ -109,7 +109,7 @@ export function Sidebar({
           onClick={railMenu.onToggle}
         />
       )}
-      <span className="ui-shell-logo">
+      <span className="ui-shell-logo ui-brand-sidebar">
         <BrandLogo compact={compact} height={compact ? undefined : 'var(--space-8)'} />
       </span>
       <WorkspaceSwitcher me={me} workspace={workspace} section={route.section} onMe={onMe} t={t} />

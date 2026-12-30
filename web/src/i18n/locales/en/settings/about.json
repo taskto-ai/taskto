@@ -2,7 +2,6 @@
   "settings": {
     "about": {
       "title": "About",
-      "poweredBy": "Powered by taskto.ai",
       "licence": "taskto.ai is an open-source workspace for your knowledge, tasks, apps and AI agent.",
       "resources": "Learn more",
       "documentation": "Documentation",

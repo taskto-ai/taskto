@@ -4,6 +4,7 @@
       "title": "Configurações do servidor",
       "forbidden": "Só os operadores do servidor podem ver estas configurações.",
       "branding": {
+        "poweredBy": "Desenvolvido com taskto.ai",
         "title": "Nome e ícone",
         "help": "Todos podem ver o nome e o ícone na página de acesso e em todos os espaços de trabalho deste servidor.",
         "name": "Nome de exibição",

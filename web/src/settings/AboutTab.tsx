@@ -49,7 +49,7 @@ export function AboutTab({ workspace }: { workspace: number }) {
   const t = useT()
   return (
     <SettingsTab title={t('settings.about.title')} help={t('settings.about.licence')}>
-      <p>{t('settings.about.poweredBy')}</p>
+      <p>{t('settings.server.branding.poweredBy')}</p>
       <Section title={t('settings.about.resources')}>
         <ul className="settings-list">
           <li>
