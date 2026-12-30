@@ -101,8 +101,10 @@ export function ChildResults({ jobs, workspace }: { jobs: Child[]; workspace: nu
             ) : (
               <bdi>{c.title}</bdi>
             )}
-            {(c.state === 'starting' || c.state === 'running') && <Spinner size="sm" />}
-            <span data-state={c.state}>{t(`conversations.children.${c.state}`)}</span>
+            <span className="ui-chat-child-state" data-state={c.state}>
+              {(c.state === 'starting' || c.state === 'running') && <Spinner size="sm" />}
+              {t(`conversations.children.${c.state}`)}
+            </span>
           </div>
           {c.reply && <p dir="auto">{c.reply}</p>}
           {c.folder && <code>{c.folder}</code>}

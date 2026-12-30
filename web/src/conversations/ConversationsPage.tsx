@@ -448,7 +448,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           )}
           {(pane.compact || openId !== null) && (
             <div aria-live="polite" className={listEmpty ? undefined : 'ui-visually-hidden'}>
-              {listEmpty && <EmptyState title={emptyTitle} />}
+              {listEmpty && <EmptyState icon={pane.compact ? <PaperPlane landing /> : undefined} title={emptyTitle} />}
             </div>
           )}
           {rows && rows.length > 0 && (

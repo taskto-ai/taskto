@@ -20,10 +20,23 @@ test.each([
   expect(drawing?.getAttribute('focusable')).toBe('false')
 })
 
+function lastValue(css: string, selectors: string[], property: string) {
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  const applied = rules.filter(([, list]) => list.split(',').some((selector) => selectors.includes(selector.trim())))
+  const declarations = applied.flatMap(([, , body]) => body.split(';').map((line) => line.trim()))
+  return declarations
+    .findLast((line) => line.startsWith(`${property}:`))
+    ?.slice(property.length + 1)
+    .trim()
+}
+
 test('a landing plane flies once and stays', () => {
+  const { container } = render(<PaperPlane landing />)
+  expect(container.querySelector('svg')?.classList.contains('ui-plane-landing')).toBe(true)
   const css = readFileSync(resolve(__dirname, 'PaperPlane.css'), 'utf8')
-  const rule = css.match(/\.ui-plane-landing \.ui-plane-flown \{([^}]*)\}/)?.[1] ?? ''
-  expect(rule).toContain('animation-iteration-count: 1;')
+  expect(lastValue(css, ['.ui-plane', '.ui-plane-landing'], 'animation')).toBe('none')
+  expect(lastValue(css, ['.ui-plane-landing .ui-plane-body'], 'animation-iteration-count')).toBe('1')
+  expect(lastValue(css, ['.ui-plane-landing .ui-plane-flown'], 'animation-iteration-count')).toBe('1')
 })
 
 test('the spinner stays still with reduced motion', () => {

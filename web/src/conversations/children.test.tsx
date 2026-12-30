@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ConversationListItem } from '../api'
 import { fakeFetch } from '../test/fakes'
-import { type Child, ChildStrip } from './Children'
+import { type Child, ChildResults, ChildStrip } from './Children'
 
 afterEach(() => {
   cleanup()
@@ -70,4 +70,14 @@ test('stopping a waiting child targets just that question and sends no answer', 
   fireEvent.click(screen.getByText('Stop this child'))
   await waitFor(() => expect(reload).toHaveBeenCalledOnce())
   expect(calls).toEqual([{ method: 'POST', path: `${base}/children/stop`, body: { id: 2, round: 3 } }])
+})
+
+test.each([
+  ['starting', 1],
+  ['running', 1],
+  ['done', 0],
+] as const)('a child that is %s has %i spinners, inside its state', (state, spinners) => {
+  const { container } = render(<ChildResults workspace={1} jobs={[{ ...job, state, question: undefined }]} />)
+  expect(container.querySelectorAll('.ui-spinner')).toHaveLength(spinners)
+  expect(container.querySelectorAll(`[data-state="${state}"] .ui-spinner`)).toHaveLength(spinners)
 })
