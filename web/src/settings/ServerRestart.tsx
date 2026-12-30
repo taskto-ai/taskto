@@ -7,7 +7,7 @@ import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Dialog } from '../ui/Dialog'
 import { Notice } from '../ui/Notice'
-import { Spinner } from '../ui/Spinner'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Alert } from './parts'
 import { refusalText } from './ServerEdit'
 import { labelOf } from './ServerImpact'
@@ -199,7 +199,7 @@ export function ServerRestart({
           <div className="server-restart" role="status">
             {waiting && (
               <p className="server-restart-phase">
-                <Spinner size="sm" /> {t(`settings.server.restarting.${run.phase as 'stopping' | 'starting'}`)}
+                <PaperPlane /> {t(`settings.server.restarting.${run.phase as 'stopping' | 'starting'}`)}
               </p>
             )}
             {waiting && (

@@ -14,6 +14,7 @@ import { modalOpen, onModalChange } from '../ui/layers'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Rows } from '../ui/Rows'
 import { AppBuilder } from './AppBuilder'
 import { AppRow } from './AppRow'
@@ -117,7 +118,7 @@ export function AppsPage({
         </EmptyState>
       )}
       {noApps && (
-        <EmptyState title={t('apps.empty.none')} level={2}>
+        <EmptyState icon={<PaperPlane landing />} title={t('apps.empty.none')} level={2}>
           <p>{t(canBuild ? 'apps.intro' : 'apps.empty.readOnly')}</p>
         </EmptyState>
       )}

@@ -17,6 +17,7 @@ import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
+import { PaperPlane } from '../ui/PaperPlane'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -447,7 +448,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
           )}
           {(pane.compact || openId !== null) && (
             <div aria-live="polite" className={listEmpty ? undefined : 'ui-visually-hidden'}>
-              {listEmpty && <EmptyState title={emptyTitle} />}
+              {listEmpty && <EmptyState icon={pane.compact ? <PaperPlane landing /> : undefined} title={emptyTitle} />}
             </div>
           )}
           {rows && rows.length > 0 && (
@@ -573,7 +574,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
       ) : (
         !pane.compact && (
           <Page layout="form">
-            <div role="status">{detailStatus && <EmptyState title={detailStatus} />}</div>
+            <div role="status">{detailStatus && <EmptyState icon={<PaperPlane landing />} title={detailStatus} />}</div>
           </Page>
         )
       )}

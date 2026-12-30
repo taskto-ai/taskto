@@ -8,7 +8,7 @@ import { loginIsCurrent } from '../offline/pendingSignOut'
 import { onSessionChange, SessionEnded, sameLogin, sessionUser } from '../session'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
-import { Spinner } from '../ui/Spinner'
+import { PaperPlane } from '../ui/PaperPlane'
 import { isStandalone } from './install'
 import '../conversations/Conversations.css'
 
@@ -149,7 +149,7 @@ export function LaunchConversation({ workspace, me, share }: { workspace: number
     <section className="ui-chat ui-chat-none">
       {share && !items ? (
         items === undefined ? (
-          <Spinner />
+          <PaperPlane />
         ) : (
           <Notice tone="warning">{t(unreceived ? 'pwa.share.unreceived' : 'pwa.share.failed')}</Notice>
         )

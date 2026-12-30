@@ -9,6 +9,7 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
+import { PaperPlane } from '../ui/PaperPlane'
 import { NewBoard, RenameBoard } from './BoardForms'
 import { BoardMenu, BoardsHeader, type CardsView } from './BoardsHeader'
 import { BoardSkeleton, BoardView } from './BoardView'
@@ -147,6 +148,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
             {loading && <BoardSkeleton />}
             {boards.data?.length === 0 && !linkedMissing && (
               <EmptyState
+                icon={<PaperPlane landing />}
                 title={t('boards.noBoards')}
                 actions={
                   canWrite &&

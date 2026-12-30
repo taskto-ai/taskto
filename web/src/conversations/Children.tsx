@@ -6,6 +6,7 @@ import { Link, routePath } from '../router'
 import { Button, ButtonLink } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
+import { Spinner } from '../ui/Spinner'
 import { CliQuestions, useCliQuestions } from './CliPermissions'
 
 export type Child = {
@@ -100,7 +101,10 @@ export function ChildResults({ jobs, workspace }: { jobs: Child[]; workspace: nu
             ) : (
               <bdi>{c.title}</bdi>
             )}
-            <span data-state={c.state}>{t(`conversations.children.${c.state}`)}</span>
+            <span className="ui-chat-child-state" data-state={c.state}>
+              {(c.state === 'starting' || c.state === 'running') && <Spinner size="sm" />}
+              {t(`conversations.children.${c.state}`)}
+            </span>
           </div>
           {c.reply && <p dir="auto">{c.reply}</p>}
           {c.folder && <code>{c.folder}</code>}

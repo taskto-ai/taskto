@@ -51,10 +51,11 @@ test('hidden activity leaves the answer and says that work goes on', () => {
   const { rerender } = render(view(reply({ pending: true, text: 'Let me look', tools: [work(true)] }), 'hidden'))
   expect(document.querySelector('.ui-chat-tool')).toBeNull()
   expect(screen.getByText('Let me look')).toBeTruthy()
-  expect(screen.getByText('…')).toBeTruthy()
+  expect(screen.getByText('The agent is working…')).toBeTruthy()
+  expect(document.querySelector('.ui-plane')).not.toBeNull()
   rerender(view(reply({ text: 'Done', tools: [work(false)] }), 'hidden'))
   expect(screen.getByText('Done')).toBeTruthy()
-  expect(screen.queryByText('…')).toBeNull()
+  expect(document.querySelector('.ui-plane')).toBeNull()
 })
 
 test('hidden activity leaves nothing of a step that only used tools', () => {

@@ -10,6 +10,7 @@ import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Panel } from '../ui/Panel'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
@@ -154,7 +155,7 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
       {error && <Notice tone="danger">{error}</Notice>}
       {items === null && !error && <InboxSkeleton />}
       {items?.length === 0 && (
-        <EmptyState icon={<Icon name="bell" size={24} />} title={t('notifications.none')}>
+        <EmptyState icon={<PaperPlane landing />} title={t('notifications.none')}>
           <p>{t('notifications.noneHelp')}</p>
         </EmptyState>
       )}

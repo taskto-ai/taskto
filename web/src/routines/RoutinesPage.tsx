@@ -13,6 +13,7 @@ import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -99,7 +100,9 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
             </div>
           )}
           {showingList && list.data?.length === 0 && (
-            <EmptyState title={t('routines.none')}>{t('routines.noneHelp')}</EmptyState>
+            <EmptyState icon={<PaperPlane landing />} title={t('routines.none')}>
+              {t('routines.noneHelp')}
+            </EmptyState>
           )}
           {list.data && list.data.length > 0 && (
             <Rows label={t('routines.list')}>

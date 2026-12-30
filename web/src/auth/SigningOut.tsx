@@ -2,7 +2,7 @@ import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Icon } from '../ui/Icon'
-import { Spinner } from '../ui/Spinner'
+import { PaperPlane } from '../ui/PaperPlane'
 import { AuthLayout } from './AuthLayout'
 
 export function SigningOut({
@@ -21,7 +21,7 @@ export function SigningOut({
     return (
       <AuthLayout busy>
         <div role="status" className="ui-auth-signing-out">
-          <Spinner />
+          <PaperPlane />
           <p>{t('app.signingOut')}</p>
         </div>
       </AuthLayout>

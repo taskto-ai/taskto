@@ -4,6 +4,7 @@ import { browserLocale, useT } from '../i18n'
 import { onSessionChange } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Tooltip } from '../ui/Tooltip'
 import { RecordingClock } from './RecordingClock'
 import { encodeWav, type Recording, startRecording, toBase64 } from './recorder'
@@ -410,6 +411,7 @@ export function VoiceMode({
       {permission && <Notice>{t('conversations.voice.permissionPending')}</Notice>}
       {error && <Notice tone={problem.quiet ? 'info' : 'danger'}>{error}</Notice>}
       <div className="ui-voice-state" hidden={phase === 'idle'}>
+        {(phase === 'waiting' || phase === 'reopen') && <PaperPlane />}
         <p role="status">
           {phase === 'starting' && t('conversations.voice.starting')}
           {phase === 'listening' && t('conversations.voice.listening')}

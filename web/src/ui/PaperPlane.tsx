@@ -3,10 +3,16 @@ import './PaperPlane.css'
 
 const ROUTE = 'M4 19C16 22 25 20 32 15C40 9 36 3 31 5C25 8 31 17 42 16C53 15 60 10 68 6'
 
-export function PaperPlane() {
+export function PaperPlane({ landing = false }: { landing?: boolean }) {
   const mask = useId()
   return (
-    <svg className="ui-plane" viewBox="0 0 72 24" fill="none" aria-hidden="true" focusable="false">
+    <svg
+      className={landing ? 'ui-plane ui-plane-landing' : 'ui-plane'}
+      viewBox="0 0 72 24"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
       <mask id={mask} maskUnits="userSpaceOnUse" x="0" y="0" width="72" height="24">
         <path className="ui-plane-flown" d={ROUTE} pathLength="100" />
       </mask>

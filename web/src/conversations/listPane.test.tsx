@@ -185,3 +185,11 @@ test('on a phone the list stays whole: no collapse button, no separator, and a s
   expect(screen.queryByRole('button', { name: 'Show list' })).toBeNull()
   expect(screen.queryByRole('separator')).toBeNull()
 })
+
+test('an empty list lands a paper plane on a phone, where the list is the whole screen', async () => {
+  stubPhone(true)
+  fakeFetch({ 'GET /api/workspaces/1/conversations?archived=true': { body: { conversations: [] } } })
+  const { container } = render(<Desk start={startLayout()}>{page()}</Desk>)
+  fireEvent.click(await screen.findByRole('radio', { name: 'Archived' }))
+  await waitFor(() => expect(container.querySelectorAll('.ui-plane-landing')).toHaveLength(1))
+})
