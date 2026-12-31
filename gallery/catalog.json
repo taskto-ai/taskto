@@ -46,8 +46,8 @@
       ],
       "min_template_version": 1,
       "path": "apps/content-calendar-en-1.json",
-      "sha256": "43304ff7ec545fc7adca894ef4d233adb006ff24a29c8e0d19331964b2d8767d",
-      "size": 16162
+      "sha256": "99f1fee6ebbd9ed376bf833ac50dea5bf37b33bd0fca80d3243609083f901915",
+      "size": 16954
     },
     {
       "id": "content-calendar-pt-br",
@@ -61,14 +61,14 @@
       ],
       "min_template_version": 1,
       "path": "apps/content-calendar-pt-br-1.json",
-      "sha256": "45f780e325c487b52f556c0f0269adecce38cfd5bf471b4d2ec98a4e6522514b",
-      "size": 16296
+      "sha256": "79c287a037026bb88b6681523bdec4e856c8a27f6f65831aa300559d000bf5bf",
+      "size": 17094
     },
     {
       "id": "customers-en",
       "version": 1,
       "name": "Customers",
-      "description": "Keep your customers with the last contact, the next one and what to talk about. Whoever added a customer gets a reminder on the day. People who can edit the space add, change and delete any customer; viewers only read them. A contact planned for an earlier day has to be looked up in the table. The same customer entered twice is not refused.",
+      "description": "Keep your customers with the last contact, the next one and what to talk about. Whoever added a customer gets a reminder on the day. People who can edit the space add, change and delete any customer; viewers only read them. A contact planned for an earlier day has to be looked up in the table. The same customer entered twice is not refused. Everyone in the space can read these records, so install the app in a space with only the people who need them.",
       "recommended_space": "shared",
       "categories": [
         "sales",
@@ -76,14 +76,14 @@
       ],
       "min_template_version": 1,
       "path": "apps/customers-en-1.json",
-      "sha256": "17f158eebeb613c08218c9f05e8d8881a363bc8a0d2df5f636070a9867e20af2",
-      "size": 16604
+      "sha256": "1762225a6a546c8205fc05b4d04b2e2226ebe5ffbc203350fbe9b427aae81eea",
+      "size": 17034
     },
     {
       "id": "customers-pt-br",
       "version": 1,
       "name": "Clientes",
-      "description": "Guarde seus clientes com o último contato, o próximo e o assunto. Quem cadastrou o cliente recebe um lembrete no dia. Quem pode editar o espaço cria, altera e exclui qualquer cliente; quem só pode ver apenas consulta. Um contato planejado para um dia anterior precisa ser procurado na tabela. O mesmo cliente cadastrado duas vezes não é recusado.",
+      "description": "Guarde seus clientes com o último contato, o próximo e o assunto. Quem cadastrou o cliente recebe um lembrete no dia. Quem pode editar o espaço cria, altera e exclui qualquer cliente; quem só pode ver apenas consulta. Um contato planejado para um dia anterior precisa ser procurado na tabela. O mesmo cliente cadastrado duas vezes não é recusado. Todos no espaço podem ler esses registros, então instale o app em um espaço só com quem precisa deles.",
       "recommended_space": "shared",
       "categories": [
         "sales",
@@ -91,8 +91,8 @@
       ],
       "min_template_version": 1,
       "path": "apps/customers-pt-br-1.json",
-      "sha256": "bd2beb873ede2e29791e4af067335b7ee73fd7814cb546d3b299c92ff085d2dd",
-      "size": 16628
+      "sha256": "17829e65ffde75ec74c8de2819c03edb95a8e50d1e91f6d23036ba55f54f617e",
+      "size": 17059
     },
     {
       "id": "quotes-en",
@@ -128,7 +128,7 @@
       "id": "suppliers-en",
       "version": 1,
       "name": "Suppliers",
-      "description": "Keep who supplies what, how to reach them and on which terms. Whoever added a supplier gets a reminder on the day chosen to review the terms. People who can edit the space add, change and delete any supplier; viewers only read them. It places no orders and compares no prices.",
+      "description": "Keep who supplies what, how to reach them and on which terms. Whoever added a supplier gets a reminder on the day chosen to review the terms. People who can edit the space add, change and delete any supplier; viewers only read them. It places no orders and compares no prices. Everyone in the space can read these records, so install the app in a space with only the people who need them.",
       "recommended_space": "shared",
       "categories": [
         "purchasing",
@@ -136,14 +136,14 @@
       ],
       "min_template_version": 1,
       "path": "apps/suppliers-en-1.json",
-      "sha256": "eea0d83caac2ec7a4517d9fd1bec6ca1249373127071beff48dde03617c80254",
-      "size": 14934
+      "sha256": "1b7b0c8f08a8bfc1097b01b3ba33b1133b3d8fb985fb224c11ace756e4fd86a6",
+      "size": 15460
     },
     {
       "id": "suppliers-pt-br",
       "version": 1,
       "name": "Fornecedores",
-      "description": "Guarde quem fornece o quê, como falar com cada um e em quais condições. Quem cadastrou o fornecedor recebe um lembrete no dia escolhido para rever as condições. Quem pode editar o espaço cria, altera e exclui qualquer fornecedor; quem só pode ver apenas consulta. Ele não faz pedidos nem compara preços.",
+      "description": "Guarde quem fornece o quê, como falar com cada um e em quais condições. Quem cadastrou o fornecedor recebe um lembrete no dia escolhido para rever as condições. Quem pode editar o espaço cria, altera e exclui qualquer fornecedor; quem só pode ver apenas consulta. Ele não faz pedidos nem compara preços. Todos no espaço podem ler esses registros, então instale o app em um espaço só com quem precisa deles.",
       "recommended_space": "shared",
       "categories": [
         "purchasing",
@@ -151,14 +151,14 @@
       ],
       "min_template_version": 1,
       "path": "apps/suppliers-pt-br-1.json",
-      "sha256": "f290af3063e50ee993d7739ceb248caa590e654073be222a7865646027d0f2fe",
-      "size": 15247
+      "sha256": "02cd2bb9371b575619cdfc81c972ad2677d20c1f817e9f5cfe1013850760dd39",
+      "size": 15670
     },
     {
       "id": "support-requests-en",
       "version": 1,
       "name": "Support requests",
-      "description": "Write down customers’ problems and requests, who takes care of each and by when, and follow them on a board until they are solved. Whoever added a request gets a reminder on the day of the answer. People who can edit the space add, change and delete any request; viewers only read them. It sends nothing to customers, and requests don’t come in by themselves.",
+      "description": "Write down customers’ problems and requests, who takes care of each and by when, and follow them on a board until they are solved. Whoever added a request gets a reminder on the day of the answer. People who can edit the space add, change and delete any request; viewers only read them. It sends nothing to customers, and requests don’t come in by themselves. Everyone in the space can read these records, so install the app in a space with only the people who need them.",
       "recommended_space": "shared",
       "categories": [
         "support",
@@ -166,14 +166,14 @@
       ],
       "min_template_version": 1,
       "path": "apps/support-requests-en-1.json",
-      "sha256": "f025a1a81a643371e2247b78a1a52701a3f899876028dc302e43cf475ec4bdbb",
-      "size": 14676
+      "sha256": "e24d8f616e1e98fcfe1ac5b93259956ce022c07d11c646ec62addbb810212c44",
+      "size": 15432
     },
     {
       "id": "support-requests-pt-br",
       "version": 1,
       "name": "Pedidos de suporte",
-      "description": "Registre problemas e pedidos de clientes, quem cuida de cada um e até quando, e acompanhe em um quadro até a solução. Quem registrou o pedido recebe um lembrete no dia da resposta. Quem pode editar o espaço cria, altera e exclui qualquer pedido; quem só pode ver apenas consulta. Ele não envia nada aos clientes, e os pedidos não entram sozinhos.",
+      "description": "Registre problemas e pedidos de clientes, quem cuida de cada um e até quando, e acompanhe em um quadro até a solução. Quem registrou o pedido recebe um lembrete no dia da resposta. Quem pode editar o espaço cria, altera e exclui qualquer pedido; quem só pode ver apenas consulta. Ele não envia nada aos clientes, e os pedidos não entram sozinhos. Todos no espaço podem ler esses registros, então instale o app em um espaço só com quem precisa deles.",
       "recommended_space": "shared",
       "categories": [
         "support",
@@ -181,8 +181,8 @@
       ],
       "min_template_version": 1,
       "path": "apps/support-requests-pt-br-1.json",
-      "sha256": "7f63ec3349605e2f3ca5df3f576f8e727a43fccd2f56c7119d6ba810fc8b7533",
-      "size": 14765
+      "sha256": "7487b0b4df4a4911ecfb402667d2f26d90346b5f7f7ce3fac15792aa11d8d22b",
+      "size": 15518
     }
   ],
   "skills": [

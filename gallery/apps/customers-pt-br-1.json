@@ -3,7 +3,7 @@
   "id": "customers-pt-br",
   "version": 1,
   "name": "Clientes",
-  "description": "Guarde seus clientes com o último contato, o próximo e o assunto. Quem cadastrou o cliente recebe um lembrete no dia. Quem pode editar o espaço cria, altera e exclui qualquer cliente; quem só pode ver apenas consulta. Um contato planejado para um dia anterior precisa ser procurado na tabela. O mesmo cliente cadastrado duas vezes não é recusado.",
+  "description": "Guarde seus clientes com o último contato, o próximo e o assunto. Quem cadastrou o cliente recebe um lembrete no dia. Quem pode editar o espaço cria, altera e exclui qualquer cliente; quem só pode ver apenas consulta. Um contato planejado para um dia anterior precisa ser procurado na tabela. O mesmo cliente cadastrado duas vezes não é recusado. Todos no espaço podem ler esses registros, então instale o app em um espaço só com quem precisa deles.",
   "recommended_space": "shared",
   "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
   "definition": {
@@ -131,7 +131,7 @@
           {
             "id": "new-hint",
             "component": "Text",
-            "text": "Depois de cada contato, altere o último contato e escolha a próxima data.",
+            "text": "Depois de cada contato, altere o último contato e escolha a próxima data. Quem cadastrou o cliente recebe um lembrete no dia do próximo contato às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
             "variant": "caption"
           },
           {"id": "new-name", "component": "TextField", "label": "Empresa ou pessoa", "value": {"path": "/draft/name"}},
@@ -209,7 +209,7 @@
           {
             "id": "rec-hint",
             "component": "Text",
-            "text": "Depois de cada contato, altere o último contato e escolha a próxima data.",
+            "text": "Depois de cada contato, altere o último contato e escolha a próxima data. Quem cadastrou o cliente recebe um lembrete no dia do próximo contato às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
             "variant": "caption"
           },
           {"id": "rec-name", "component": "TextField", "label": "Empresa ou pessoa", "value": {"path": "/record/name"}},

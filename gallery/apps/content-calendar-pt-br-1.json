@@ -107,9 +107,27 @@
           {
             "id": "new-root",
             "component": "Column",
-            "children": ["new-heading", "new-title", "new-channel", "new-status", "new-on", "new-owner", "new-body", "new-link", "new-notes", "new-actions"]
+            "children": [
+              "new-heading",
+              "new-hint",
+              "new-title",
+              "new-channel",
+              "new-status",
+              "new-on",
+              "new-owner",
+              "new-body",
+              "new-link",
+              "new-notes",
+              "new-actions"
+            ]
           },
           {"id": "new-heading", "component": "Text", "text": "Novo item", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Quem criou o item recebe um lembrete na data de publicação às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
+            "variant": "caption"
+          },
           {"id": "new-title", "component": "TextField", "label": "Título", "value": {"path": "/draft/title"}},
           {
             "id": "new-channel",
@@ -184,6 +202,7 @@
             "component": "Column",
             "children": [
               "rec-heading",
+              "rec-hint",
               "rec-title",
               "rec-channel",
               "rec-status",
@@ -197,6 +216,12 @@
             ]
           },
           {"id": "rec-heading", "component": "Text", "text": "Item", "variant": "h2"},
+          {
+            "id": "rec-hint",
+            "component": "Text",
+            "text": "Quem criou o item recebe um lembrete na data de publicação às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
+            "variant": "caption"
+          },
           {"id": "rec-title", "component": "TextField", "label": "Título", "value": {"path": "/record/title"}},
           {
             "id": "rec-channel",

@@ -3,7 +3,7 @@
   "id": "customers-en",
   "version": 1,
   "name": "Customers",
-  "description": "Keep your customers with the last contact, the next one and what to talk about. Whoever added a customer gets a reminder on the day. People who can edit the space add, change and delete any customer; viewers only read them. A contact planned for an earlier day has to be looked up in the table. The same customer entered twice is not refused.",
+  "description": "Keep your customers with the last contact, the next one and what to talk about. Whoever added a customer gets a reminder on the day. People who can edit the space add, change and delete any customer; viewers only read them. A contact planned for an earlier day has to be looked up in the table. The same customer entered twice is not refused. Everyone in the space can read these records, so install the app in a space with only the people who need them.",
   "recommended_space": "shared",
   "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
   "definition": {
@@ -131,7 +131,7 @@
           {
             "id": "new-hint",
             "component": "Text",
-            "text": "After each contact, change the last contact and choose the next date.",
+            "text": "After each contact, change the last contact and choose the next date. Whoever added the customer is reminded on the day of the next contact at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
             "variant": "caption"
           },
           {"id": "new-name", "component": "TextField", "label": "Company or person", "value": {"path": "/draft/name"}},
@@ -213,7 +213,7 @@
           {
             "id": "rec-hint",
             "component": "Text",
-            "text": "After each contact, change the last contact and choose the next date.",
+            "text": "After each contact, change the last contact and choose the next date. Whoever added the customer is reminded on the day of the next contact at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
             "variant": "caption"
           },
           {"id": "rec-name", "component": "TextField", "label": "Company or person", "value": {"path": "/record/name"}},

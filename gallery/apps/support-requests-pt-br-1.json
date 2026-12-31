@@ -3,7 +3,7 @@
   "id": "support-requests-pt-br",
   "version": 1,
   "name": "Pedidos de suporte",
-  "description": "Registre problemas e pedidos de clientes, quem cuida de cada um e até quando, e acompanhe em um quadro até a solução. Quem registrou o pedido recebe um lembrete no dia da resposta. Quem pode editar o espaço cria, altera e exclui qualquer pedido; quem só pode ver apenas consulta. Ele não envia nada aos clientes, e os pedidos não entram sozinhos.",
+  "description": "Registre problemas e pedidos de clientes, quem cuida de cada um e até quando, e acompanhe em um quadro até a solução. Quem registrou o pedido recebe um lembrete no dia da resposta. Quem pode editar o espaço cria, altera e exclui qualquer pedido; quem só pode ver apenas consulta. Ele não envia nada aos clientes, e os pedidos não entram sozinhos. Todos no espaço podem ler esses registros, então instale o app em um espaço só com quem precisa deles.",
   "recommended_space": "shared",
   "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
   "definition": {
@@ -74,6 +74,7 @@
             "component": "Column",
             "children": [
               "new-heading",
+              "new-hint",
               "new-subject",
               "new-customer",
               "new-contact",
@@ -87,6 +88,12 @@
             ]
           },
           {"id": "new-heading", "component": "Text", "text": "Novo pedido", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Quem registrou o pedido recebe um lembrete no dia da resposta às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
+            "variant": "caption"
+          },
           {"id": "new-subject", "component": "TextField", "label": "Qual é o problema", "value": {"path": "/draft/subject"}},
           {"id": "new-customer", "component": "TextField", "label": "Cliente", "value": {"path": "/draft/customer"}},
           {"id": "new-contact", "component": "TextField", "label": "Telefone ou e-mail", "value": {"path": "/draft/contact"}},
@@ -158,6 +165,7 @@
             "component": "Column",
             "children": [
               "rec-heading",
+              "rec-hint",
               "rec-subject",
               "rec-customer",
               "rec-contact",
@@ -172,6 +180,12 @@
             ]
           },
           {"id": "rec-heading", "component": "Text", "text": "Pedido", "variant": "h2"},
+          {
+            "id": "rec-hint",
+            "component": "Text",
+            "text": "Quem registrou o pedido recebe um lembrete no dia da resposta às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
+            "variant": "caption"
+          },
           {"id": "rec-subject", "component": "TextField", "label": "Qual é o problema", "value": {"path": "/record/subject"}},
           {"id": "rec-customer", "component": "TextField", "label": "Cliente", "value": {"path": "/record/customer"}},
           {"id": "rec-contact", "component": "TextField", "label": "Telefone ou e-mail", "value": {"path": "/record/contact"}},

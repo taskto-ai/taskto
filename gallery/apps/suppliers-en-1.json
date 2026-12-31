@@ -3,7 +3,7 @@
   "id": "suppliers-en",
   "version": 1,
   "name": "Suppliers",
-  "description": "Keep who supplies what, how to reach them and on which terms. Whoever added a supplier gets a reminder on the day chosen to review the terms. People who can edit the space add, change and delete any supplier; viewers only read them. It places no orders and compares no prices.",
+  "description": "Keep who supplies what, how to reach them and on which terms. Whoever added a supplier gets a reminder on the day chosen to review the terms. People who can edit the space add, change and delete any supplier; viewers only read them. It places no orders and compares no prices. Everyone in the space can read these records, so install the app in a space with only the people who need them.",
   "recommended_space": "shared",
   "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
   "definition": {
@@ -93,7 +93,12 @@
             ]
           },
           {"id": "new-heading", "component": "Text", "text": "New supplier", "variant": "h2"},
-          {"id": "new-hint", "component": "Text", "text": "Choose a review date well before the last day to give notice.", "variant": "caption"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Choose a review date well before the last day to give notice. Whoever added the supplier is reminded on the review date at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
           {"id": "new-name", "component": "TextField", "label": "Supplier", "value": {"path": "/draft/name"}},
           {"id": "new-supplies", "component": "TextField", "label": "What they supply", "value": {"path": "/draft/supplies"}},
           {"id": "new-person", "component": "TextField", "label": "Who to talk to", "value": {"path": "/draft/person"}},
@@ -178,7 +183,12 @@
             ]
           },
           {"id": "rec-heading", "component": "Text", "text": "Supplier", "variant": "h2"},
-          {"id": "rec-hint", "component": "Text", "text": "Choose a review date well before the last day to give notice.", "variant": "caption"},
+          {
+            "id": "rec-hint",
+            "component": "Text",
+            "text": "Choose a review date well before the last day to give notice. Whoever added the supplier is reminded on the review date at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
           {"id": "rec-name", "component": "TextField", "label": "Supplier", "value": {"path": "/record/name"}},
           {"id": "rec-supplies", "component": "TextField", "label": "What they supply", "value": {"path": "/record/supplies"}},
           {"id": "rec-person", "component": "TextField", "label": "Who to talk to", "value": {"path": "/record/person"}},

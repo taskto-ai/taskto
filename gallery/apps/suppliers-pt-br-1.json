@@ -3,7 +3,7 @@
   "id": "suppliers-pt-br",
   "version": 1,
   "name": "Fornecedores",
-  "description": "Guarde quem fornece o quê, como falar com cada um e em quais condições. Quem cadastrou o fornecedor recebe um lembrete no dia escolhido para rever as condições. Quem pode editar o espaço cria, altera e exclui qualquer fornecedor; quem só pode ver apenas consulta. Ele não faz pedidos nem compara preços.",
+  "description": "Guarde quem fornece o quê, como falar com cada um e em quais condições. Quem cadastrou o fornecedor recebe um lembrete no dia escolhido para rever as condições. Quem pode editar o espaço cria, altera e exclui qualquer fornecedor; quem só pode ver apenas consulta. Ele não faz pedidos nem compara preços. Todos no espaço podem ler esses registros, então instale o app em um espaço só com quem precisa deles.",
   "recommended_space": "shared",
   "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
   "definition": {
@@ -96,7 +96,7 @@
           {
             "id": "new-hint",
             "component": "Text",
-            "text": "Escolha uma data de revisão bem antes do último dia para dar aviso prévio.",
+            "text": "Escolha uma data de revisão bem antes do último dia para dar aviso prévio. Quem cadastrou o fornecedor recebe um lembrete na data de revisão às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
             "variant": "caption"
           },
           {"id": "new-name", "component": "TextField", "label": "Fornecedor", "value": {"path": "/draft/name"}},
@@ -186,7 +186,7 @@
           {
             "id": "rec-hint",
             "component": "Text",
-            "text": "Escolha uma data de revisão bem antes do último dia para dar aviso prévio.",
+            "text": "Escolha uma data de revisão bem antes do último dia para dar aviso prévio. Quem cadastrou o fornecedor recebe um lembrete na data de revisão às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
             "variant": "caption"
           },
           {"id": "rec-name", "component": "TextField", "label": "Fornecedor", "value": {"path": "/record/name"}},

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -109,30 +110,22 @@ func TestOfficialAppsWorkForAnEditorAndHoldAViewer(t *testing.T) {
 	s := g.s
 	g.release(t, 1)
 	s.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'viewer')`, s.team, s.carol.id)
-	day := time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly)
-	quote := map[string]any{"number": "T-001", "client": "Sample Bakery", "title": "Shop sign", "included": "- One sign", "total": 480, "currency": "EUR", "valid_until": day, "status": "draft"}
-	booking := map[string]any{"what": "Blue room", "who": "Sample team", "on": day, "starts": "10:00", "ends": "11:00", "people": 4, "status": "booked"}
-	customer := map[string]any{"name": "Sample Bakery", "person": "Ana Example", "status": "active", "next_contact": day, "next_topic": "Spring order"}
-	entry := map[string]any{"title": "Spring opening", "channel": "email", "status": "ready", "publish_on": day, "body": "- Open again"}
-	request := map[string]any{"subject": "Broken handle", "customer": "Sample Guest", "urgency": "urgent", "status": "open", "answer_by": day}
-	supplier := map[string]any{"name": "Sample Paper", "supplies": "Paper bags", "status": "active", "terms": "Minimum 500", "review_on": day}
 	cases := []struct {
-		app, add, open, change, again string
-		row, changed                  map[string]any
-		othersChange                  int
+		app, thing, save, mark, status, again string
+		othersChange                          int
 	}{
-		{"quotes-en", "add_quote", "open_quote", "mark_sent", "", quote, map[string]any{"status": "sent"}, http.StatusOK},
-		{"quotes-pt-br", "add_quote", "open_quote", "mark_sent", "", quote, map[string]any{"status": "sent"}, http.StatusOK},
-		{"bookings-en", "add_booking", "open_booking", "set_attendance", "rebook", booking, map[string]any{"status": "attended"}, http.StatusUnprocessableEntity},
-		{"bookings-pt-br", "add_booking", "open_booking", "set_attendance", "rebook", booking, map[string]any{"status": "attended"}, http.StatusUnprocessableEntity},
-		{"customers-en", "add_customer", "open_customer", "save_customer", "", customer, customer, http.StatusOK},
-		{"customers-pt-br", "add_customer", "open_customer", "save_customer", "", customer, customer, http.StatusOK},
-		{"content-calendar-en", "add_entry", "open_entry", "save_entry", "", entry, entry, http.StatusOK},
-		{"content-calendar-pt-br", "add_entry", "open_entry", "save_entry", "", entry, entry, http.StatusOK},
-		{"support-requests-en", "add_request", "open_request", "save_request", "", request, request, http.StatusOK},
-		{"support-requests-pt-br", "add_request", "open_request", "save_request", "", request, request, http.StatusOK},
-		{"suppliers-en", "add_supplier", "open_supplier", "save_supplier", "", supplier, supplier, http.StatusOK},
-		{"suppliers-pt-br", "add_supplier", "open_supplier", "save_supplier", "", supplier, supplier, http.StatusOK},
+		{"quotes-en", "quote", "save_quote", "mark_sent", "sent", "", http.StatusOK},
+		{"quotes-pt-br", "quote", "save_quote", "mark_sent", "sent", "", http.StatusOK},
+		{"bookings-en", "booking", "save_booking", "set_attendance", "attended", "rebook", http.StatusUnprocessableEntity},
+		{"bookings-pt-br", "booking", "save_booking", "set_attendance", "attended", "rebook", http.StatusUnprocessableEntity},
+		{"customers-en", "customer", "save_customer", "", "", "", http.StatusOK},
+		{"customers-pt-br", "customer", "save_customer", "", "", "", http.StatusOK},
+		{"content-calendar-en", "entry", "save_entry", "set_status", "published", "", http.StatusOK},
+		{"content-calendar-pt-br", "entry", "save_entry", "set_status", "published", "", http.StatusOK},
+		{"support-requests-en", "request", "save_request", "set_status", "solved", "", http.StatusOK},
+		{"support-requests-pt-br", "request", "save_request", "set_status", "solved", "", http.StatusOK},
+		{"suppliers-en", "supplier", "save_supplier", "", "", "", http.StatusOK},
+		{"suppliers-pt-br", "supplier", "save_supplier", "", "", "", http.StatusOK},
 	}
 	tried := []string{}
 	for _, c := range cases {
@@ -183,32 +176,188 @@ func TestOfficialAppsWorkForAnEditorAndHoldAViewer(t *testing.T) {
 			}
 			call(s.bob.cookie, "/publish", publish, http.StatusOK)
 
-			act(s.carol.cookie, c.add, c.row, http.StatusForbidden)
-			act(s.bob.cookie, c.add, c.row, http.StatusOK)
-			seen := records(s.carol.cookie)
-			if len(seen) != 1 {
-				t.Fatalf("a viewer reads %d records, want 1", len(seen))
+			definition := g.definition(t, c.app)
+			stored := func(cookie string) (any, map[string]any) {
+				t.Helper()
+				all := records(cookie)
+				if len(all) != 1 {
+					t.Fatalf("%d records, want 1", len(all))
+				}
+				record := all[0].(map[string]any)
+				return record["id"], record["data"].(map[string]any)
 			}
-			record := seen[0].(map[string]any)["id"]
-			change := maps.Clone(c.changed)
+			holds := func(when string, want map[string]any) {
+				t.Helper()
+				_, data := stored(s.carol.cookie)
+				for field, value := range want {
+					if field != "id" && !reflect.DeepEqual(data[field], value) {
+						t.Errorf("%s: %s = %v, want %v", when, field, data[field], value)
+					}
+				}
+			}
+			remove := "delete_" + c.thing
+			if c.thing == "booking" {
+				remove = "cancel_booking"
+			}
+
+			row := definition.fill(t, "add_"+c.thing, 0)
+			act(s.carol.cookie, "add_"+c.thing, row, http.StatusForbidden)
+			act(s.bob.cookie, "add_"+c.thing, row, http.StatusOK)
+			holds("added", row)
+			record, _ := stored(s.carol.cookie)
+			act(s.carol.cookie, "open_"+c.thing, map[string]any{"id": record}, http.StatusOK)
+
+			change := definition.fill(t, c.save, 1)
+			for field, value := range change {
+				if reflect.DeepEqual(row[field], value) {
+					t.Fatalf("the edit leaves %s at %v", field, value)
+				}
+			}
 			change["id"] = record
-			act(s.carol.cookie, c.open, map[string]any{"id": record}, http.StatusOK)
-			act(s.carol.cookie, c.change, change, http.StatusForbidden)
-			act(s.alice.cookie, c.change, change, c.othersChange)
-			act(s.bob.cookie, c.change, change, http.StatusOK)
+			act(s.carol.cookie, c.save, change, http.StatusForbidden)
+			holds("after a viewer's edit", row)
+			act(s.alice.cookie, c.save, change, c.othersChange)
+			act(s.bob.cookie, c.save, change, http.StatusOK)
+			holds("edited", change)
 			call(s.alice.cookie, "/publish", publish, http.StatusForbidden)
-			if c.again == "" {
-				return
+
+			if c.mark != "" {
+				mark := map[string]any{"id": record, "status": c.status}
+				act(s.carol.cookie, c.mark, mark, http.StatusForbidden)
+				act(s.bob.cookie, c.mark, mark, http.StatusOK)
+				holds("marked", mark)
 			}
-			moved := maps.Clone(c.row)
-			moved["id"], moved["on"] = record, time.Now().UTC().AddDate(0, 0, 14).Format(time.DateOnly)
-			act(s.bob.cookie, c.again, moved, http.StatusOK)
-			after := records(s.bob.cookie)[0].(map[string]any)["data"].(map[string]any)
-			if after["on"] != moved["on"] || after["status"] != "booked" {
-				t.Fatalf("a booking moved after it was attended = %v", after)
+			if c.again != "" {
+				moved := definition.fill(t, c.again, 2)
+				moved["id"] = record
+				act(s.bob.cookie, c.again, moved, http.StatusOK)
+				holds("moved", moved)
+				holds("moved", map[string]any{"status": "booked"})
+			}
+
+			_, before := stored(s.bob.cookie)
+			act(s.carol.cookie, remove, map[string]any{"id": record}, http.StatusForbidden)
+			holds("after a viewer's delete", before)
+			editor := s.alice.cookie
+			if c.othersChange != http.StatusOK {
+				act(editor, remove, map[string]any{"id": record}, c.othersChange)
+				editor = s.bob.cookie
+			}
+			act(editor, remove, map[string]any{"id": record}, http.StatusOK)
+			if n := len(records(s.bob.cookie)); n != 0 {
+				t.Fatalf("%d records after an editor deleted the only one", n)
 			}
 		})
 	}
+}
+
+type officialDefinition struct {
+	Collection struct {
+		Fields []struct {
+			Name    string   `json:"name"`
+			Type    string   `json:"type"`
+			Options []string `json:"options"`
+		} `json:"fields"`
+	} `json:"collection"`
+	Screens []struct {
+		Name       string           `json:"name"`
+		Components []map[string]any `json:"components"`
+	} `json:"screens"`
+}
+
+func (g *officialGallery) definition(t *testing.T, app string) officialDefinition {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(g.dir, "apps", fmt.Sprintf("%s-%d.json", app, g.version(t, "apps", app))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Definition officialDefinition `json:"definition"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	return file.Definition
+}
+
+func boundField(v any) string {
+	bound, _ := v.(map[string]any)
+	path, _ := bound["path"].(string)
+	for _, prefix := range []string{"/draft/", "/record/"} {
+		if name, found := strings.CutPrefix(path, prefix); found {
+			return name
+		}
+	}
+	return ""
+}
+
+func (d officialDefinition) fill(t *testing.T, action string, nth int) map[string]any {
+	t.Helper()
+	for _, screen := range d.Screens {
+		var context map[string]any
+		inputs := []string{}
+		for _, c := range screen.Components {
+			if press, ok := c["action"].(map[string]any); ok {
+				if event, _ := press["event"].(map[string]any); event["name"] == action {
+					context, _ = event["context"].(map[string]any)
+				}
+			}
+			if name := boundField(c["value"]); name != "" && !strings.HasPrefix(name, "_labels/") {
+				inputs = append(inputs, name)
+			}
+		}
+		if context == nil {
+			continue
+		}
+		row := map[string]any{}
+		for field, value := range context {
+			name := boundField(value)
+			switch {
+			case field == "id":
+			case name == "":
+				row[field] = value
+			case name != field:
+				t.Fatalf("%s saves %s as %s", action, name, field)
+			default:
+				row[field] = d.value(t, field, nth)
+			}
+		}
+		for _, name := range inputs {
+			if _, saved := context[name]; !saved {
+				t.Fatalf("the form of %s asks for %s and doesn't save it", action, name)
+			}
+		}
+		if len(inputs) == 0 {
+			t.Fatalf("the form of %s has no field", action)
+		}
+		return row
+	}
+	t.Fatalf("no form saves with %s", action)
+	return nil
+}
+
+func (d officialDefinition) value(t *testing.T, name string, nth int) any {
+	t.Helper()
+	for _, f := range d.Collection.Fields {
+		if f.Name != name {
+			continue
+		}
+		switch f.Type {
+		case "string":
+			return fmt.Sprintf("%s %d", name, nth+1)
+		case "number":
+			return float64(nth + 4)
+		case "date":
+			return time.Now().UTC().AddDate(0, 0, 7*(nth+1)).Format(time.DateOnly)
+		case "time":
+			return fmt.Sprintf("%02d:30", nth+10)
+		case "choice":
+			return f.Options[nth%len(f.Options)]
+		}
+		t.Fatalf("no value for %s of type %s", name, f.Type)
+	}
+	t.Fatalf("no field %s", name)
+	return nil
 }
 
 func TestOfficialSkillsInstallUpdateAndReachTheAgent(t *testing.T) {

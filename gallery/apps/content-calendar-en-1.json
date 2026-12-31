@@ -107,9 +107,27 @@
           {
             "id": "new-root",
             "component": "Column",
-            "children": ["new-heading", "new-title", "new-channel", "new-status", "new-on", "new-owner", "new-body", "new-link", "new-notes", "new-actions"]
+            "children": [
+              "new-heading",
+              "new-hint",
+              "new-title",
+              "new-channel",
+              "new-status",
+              "new-on",
+              "new-owner",
+              "new-body",
+              "new-link",
+              "new-notes",
+              "new-actions"
+            ]
           },
           {"id": "new-heading", "component": "Text", "text": "New entry", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Whoever added the entry is reminded on the publication date at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
           {"id": "new-title", "component": "TextField", "label": "Title", "value": {"path": "/draft/title"}},
           {
             "id": "new-channel",
@@ -184,6 +202,7 @@
             "component": "Column",
             "children": [
               "rec-heading",
+              "rec-hint",
               "rec-title",
               "rec-channel",
               "rec-status",
@@ -197,6 +216,12 @@
             ]
           },
           {"id": "rec-heading", "component": "Text", "text": "Entry", "variant": "h2"},
+          {
+            "id": "rec-hint",
+            "component": "Text",
+            "text": "Whoever added the entry is reminded on the publication date at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
           {"id": "rec-title", "component": "TextField", "label": "Title", "value": {"path": "/record/title"}},
           {
             "id": "rec-channel",

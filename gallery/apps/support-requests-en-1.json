@@ -3,7 +3,7 @@
   "id": "support-requests-en",
   "version": 1,
   "name": "Support requests",
-  "description": "Write down customers’ problems and requests, who takes care of each and by when, and follow them on a board until they are solved. Whoever added a request gets a reminder on the day of the answer. People who can edit the space add, change and delete any request; viewers only read them. It sends nothing to customers, and requests don’t come in by themselves.",
+  "description": "Write down customers’ problems and requests, who takes care of each and by when, and follow them on a board until they are solved. Whoever added a request gets a reminder on the day of the answer. People who can edit the space add, change and delete any request; viewers only read them. It sends nothing to customers, and requests don’t come in by themselves. Everyone in the space can read these records, so install the app in a space with only the people who need them.",
   "recommended_space": "shared",
   "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
   "definition": {
@@ -74,6 +74,7 @@
             "component": "Column",
             "children": [
               "new-heading",
+              "new-hint",
               "new-subject",
               "new-customer",
               "new-contact",
@@ -87,6 +88,12 @@
             ]
           },
           {"id": "new-heading", "component": "Text", "text": "New request", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Whoever added the request is reminded on the day of the answer at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
           {"id": "new-subject", "component": "TextField", "label": "What is the problem", "value": {"path": "/draft/subject"}},
           {"id": "new-customer", "component": "TextField", "label": "Customer", "value": {"path": "/draft/customer"}},
           {"id": "new-contact", "component": "TextField", "label": "Phone or email", "value": {"path": "/draft/contact"}},
@@ -158,6 +165,7 @@
             "component": "Column",
             "children": [
               "rec-heading",
+              "rec-hint",
               "rec-subject",
               "rec-customer",
               "rec-contact",
@@ -172,6 +180,12 @@
             ]
           },
           {"id": "rec-heading", "component": "Text", "text": "Request", "variant": "h2"},
+          {
+            "id": "rec-hint",
+            "component": "Text",
+            "text": "Whoever added the request is reminded on the day of the answer at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
           {"id": "rec-subject", "component": "TextField", "label": "What is the problem", "value": {"path": "/record/subject"}},
           {"id": "rec-customer", "component": "TextField", "label": "Customer", "value": {"path": "/record/customer"}},
           {"id": "rec-contact", "component": "TextField", "label": "Phone or email", "value": {"path": "/record/contact"}},
