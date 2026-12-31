@@ -253,16 +253,16 @@ func eventually(t *testing.T, what string, cond func() bool) {
 		if time.Now().After(deadline) {
 			t.Fatal(what)
 		}
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
-func (c *client) connect(cli cliworker.CLI) {
+func (c *client) signIn(cli cliworker.CLI) {
 	c.e.t.Helper()
-	c.connectAccount(string(cli))
+	c.signInAccount(string(cli))
 }
 
-func (c *client) connectAccount(id string) {
+func (c *client) signInAccount(id string) {
 	c.e.t.Helper()
 	a, ok := parseHandle(id)
 	if !ok {
@@ -278,6 +278,33 @@ func (c *client) connectAccount(id string) {
 		clitest.Approve(c.e.t, c.e.dirs(c.id).ConfigOf(a.cli, a.slot))
 	}
 	eventually(c.e.t, "the account didn't connect", func() bool { return c.accountByID(id).State == Connected })
+}
+
+func (c *client) connect(cli cliworker.CLI) {
+	c.e.t.Helper()
+	c.connectAccount(string(cli))
+}
+
+var signInMethods = map[cliworker.CLI]string{cliworker.Claude: "claude.ai", cliworker.Codex: "chatgpt", cliworker.Grok: "oauth"}
+
+func (c *client) connectAccount(id string) {
+	c.e.t.Helper()
+	a, ok := parseHandle(id)
+	method := signInMethods[a.cli]
+	if !ok || method == "" {
+		c.e.t.Fatalf("no quick sign-in for %s", id)
+	}
+	config := c.e.dirs(c.id).ConfigOf(a.cli, a.slot)
+	if err := os.MkdirAll(config, 0o700); err != nil {
+		c.e.t.Fatal(err)
+	}
+	clitest.SignIn(c.e.t, string(a.cli), config)
+	if err := c.e.svc.setConnected(context.Background(), c.id, a, method); err != nil {
+		c.e.t.Fatal(err)
+	}
+	if r := c.e.rowOf(c.id, a.cli, a.number()); r.state != Connected {
+		c.e.t.Fatalf("the account didn't connect: %+v", r)
+	}
 }
 
 func TestOff(t *testing.T) {
@@ -311,7 +338,7 @@ func TestLocalModeOnlyWithOneUser(t *testing.T) {
 	if l := owner.list(); !l.Enabled || l.Mode != "local" || len(l.Accounts) != 3 {
 		t.Fatalf("list = %+v", l)
 	}
-	owner.connect(cliworker.Codex)
+	owner.signIn(cliworker.Codex)
 
 	member := e.invite(owner, ws, "member@example.com")
 	for _, c := range []*client{owner, member} {
@@ -331,6 +358,30 @@ func TestLocalModeOnlyWithOneUser(t *testing.T) {
 	}
 }
 
+func TestAQuickSignInLeavesWhatTheRealOneLeaves(t *testing.T) {
+	e := newEnv(t, LocalUnsafe, nil)
+	real, ws := e.setup()
+	quick := e.invite(real, ws, "quick@example.com")
+	for cli := range signInMethods {
+		t.Run(string(cli), func(t *testing.T) {
+			real.signIn(cli)
+			eventually(t, "no auth method", func() bool { return real.account(cli).AuthMethod != "" })
+			quick.connect(cli)
+			want, got := e.rowOf(real.id, cli, 1), e.rowOf(quick.id, cli, 1)
+			want.id, want.createdAt, want.generation = got.id, got.createdAt, got.generation
+			if got != want {
+				t.Errorf("the row is %+v, want %+v", got, want)
+			}
+			for _, c := range []*client{real, quick} {
+				st, err := e.worker.Status(t.Context(), e.acct(c.id), cli, "")
+				if err != nil || !st.LoggedIn || st.Method != signInMethods[cli] {
+					t.Errorf("the CLI says %+v, %v", st, err)
+				}
+			}
+		})
+	}
+}
+
 func TestConnectEachCLI(t *testing.T) {
 	e := newEnv(t, Local, nil)
 	owner, _ := e.setup()
@@ -339,7 +390,7 @@ func TestConnectEachCLI(t *testing.T) {
 			if a := owner.account(cli); a.State != Disconnected || !a.Available || a.Name != cli.Name() {
 				t.Fatalf("before: %+v", a)
 			}
-			owner.connect(cli)
+			owner.signIn(cli)
 			if a := owner.account(cli); a.Login == nil || a.Login.State != cliworker.LoginConnected {
 				t.Errorf("after: %+v", a)
 			}
@@ -456,7 +507,7 @@ func TestAnotherUsersAccounts(t *testing.T) {
 func TestCheckFindsAnExpiredLogin(t *testing.T) {
 	e := newEnv(t, Local, nil)
 	owner, _ := e.setup()
-	owner.connect(cliworker.Claude)
+	owner.signIn(cliworker.Claude)
 	if err := os.Remove(filepath.Join(e.dirs(owner.id).Config(cliworker.Claude), ".credentials.json")); err != nil {
 		t.Fatal(err)
 	}
@@ -468,13 +519,13 @@ func TestCheckFindsAnExpiredLogin(t *testing.T) {
 	if a := owner.account(cliworker.Claude); a.State != Reconnect {
 		t.Fatalf("account = %+v", a)
 	}
-	owner.connect(cliworker.Claude)
+	owner.signIn(cliworker.Claude)
 }
 
 func TestSetReconnectSticks(t *testing.T) {
 	e := newEnv(t, Local, nil)
 	owner, _ := e.setup()
-	owner.connect(cliworker.Codex)
+	owner.signIn(cliworker.Codex)
 	if err := e.svc.setReconnect(context.Background(), e.pinOf(owner.id, cliworker.Codex)); err != nil {
 		t.Fatal(err)
 	}
@@ -488,7 +539,7 @@ func TestSetReconnectSticks(t *testing.T) {
 func TestDisconnect(t *testing.T) {
 	e := newEnv(t, Local, nil)
 	owner, _ := e.setup()
-	owner.connect(cliworker.Codex)
+	owner.signIn(cliworker.Codex)
 	expect(t, owner.do(http.MethodDelete, base+"/codex", nil), http.StatusNoContent)
 	if a := owner.account(cliworker.Codex); a.State != Disconnected {
 		t.Errorf("account = %+v", a)
@@ -509,7 +560,7 @@ func TestRecordLimitsMergesByWindow(t *testing.T) {
 	if a := owner.account(cliworker.Claude); len(a.Limits) != 0 {
 		t.Fatalf("limits on a disconnected account: %+v", a)
 	}
-	owner.connect(cliworker.Claude)
+	owner.signIn(cliworker.Claude)
 	if err := e.svc.recordLimits(ctx, e.pinOf(owner.id, cliworker.Claude), []cliworker.Limit{{Window: "five_hour", UsedPercent: pct(10)}, {Window: "seven_day", UsedPercent: pct(3)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -544,7 +595,7 @@ func TestParseMode(t *testing.T) {
 func TestDisconnectIsNotUndoneByTheLogin(t *testing.T) {
 	e := newEnv(t, Local, nil)
 	owner, _ := e.setup()
-	owner.connect(cliworker.Claude)
+	owner.signIn(cliworker.Claude)
 	expect(t, owner.do(http.MethodDelete, base+"/claude", nil), http.StatusNoContent)
 	for range 3 {
 		if a := owner.account(cliworker.Claude); a.State != Disconnected {

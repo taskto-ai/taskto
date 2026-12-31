@@ -105,8 +105,8 @@ func TestRealAgentLimitWait(t *testing.T) {
 		t.Skip("requires built sidecar")
 	}
 	e := newTurnEnv(t)
-	e.owner.connect(cliworker.Claude)
-	e.owner.connectAccount("claude-2")
+	e.owner.signIn(cliworker.Claude)
+	e.owner.signInAccount("claude-2")
 	e.owner.setSwitching(map[string]any{"enabled": true, "wait_for_limit": true, "queue": []map[string]any{{"account": "claude-2"}, {"account": "claude"}}})
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
@@ -307,7 +307,7 @@ func TestRealAgentLateWorkerRefreshesTheRuntimeAndMissingModelFails(t *testing.T
 		})
 	}
 	await("cli-claude")
-	e.owner.connect(cliworker.Claude)
+	e.owner.signIn(cliworker.Claude)
 	r, ok, err := e.svc.load(ctx, e.owner.id, ref{cli: cliworker.Claude})
 	if err != nil || !ok {
 		t.Fatal(err)

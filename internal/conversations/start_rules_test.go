@@ -278,6 +278,7 @@ func TestADisabledOwnersStartWaitsAndRunsOnceWhenEnabled(t *testing.T) {
 
 func TestARetryAfterALostSubmissionIsRefusedOnceTheOwnerArchivedTheConversation(t *testing.T) {
 	e := newEnv(t, false)
+	e.admitsBriefly()
 	owner, workspace := e.setup()
 	flaky := &failingSubmit{fakeRuntime: e.rt, fail: 1}
 	e.svc.agent = func(context.Context) (Runtime, error) { return flaky, nil }
@@ -306,6 +307,7 @@ func TestARetryAfterALostSubmissionIsRefusedOnceTheOwnerArchivedTheConversation(
 
 func TestStartRetriedAfterALostSubmissionMakesNoSecondConversation(t *testing.T) {
 	e := newEnv(t, false)
+	e.admitsBriefly()
 	owner, workspace := e.setup()
 	flaky := &failingSubmit{fakeRuntime: e.rt, fail: 1}
 	e.svc.agent = func(context.Context) (Runtime, error) { return flaky, nil }
@@ -480,6 +482,7 @@ func TestTheOriginIsShownWithoutItsKeyAndPeopleOwnConversationsHaveNone(t *testi
 
 func TestStartRetriedAfterALostAnswerSendsTheTurnOnce(t *testing.T) {
 	e := newEnv(t, false)
+	e.admitsBriefly()
 	owner, workspace := e.setup()
 	lossy := &lostAnswer{fakeRuntime: e.rt, lose: 1}
 	e.svc.agent = func(context.Context) (Runtime, error) { return lossy, nil }

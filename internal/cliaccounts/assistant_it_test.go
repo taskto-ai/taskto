@@ -33,7 +33,7 @@ func TestRealAgentRunsAnAssistantsCLIOnlyAfterAcceptanceAndAsksTheOwner(t *testi
 		t.Skip("requires built sidecar")
 	}
 	a := newAssistantEnv(t, Container)
-	a.owner.connect(cliworker.Claude)
+	a.owner.signIn(cliworker.Claude)
 	client := waitSidecar(t, a.tools)
 	rt := &countedRuntime{Runtime: conversations.Client(client)}
 	a.useRuntime(rt)

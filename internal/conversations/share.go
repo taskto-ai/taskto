@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -111,6 +112,7 @@ func (s *Service) useSharing(w http.ResponseWriter, r *http.Request, id int64) (
 	release, err := s.gate.Use(ctx, id)
 	if err != nil {
 		if r.Context().Err() == nil {
+			slog.WarnContext(r.Context(), "conversations: the conversation's sharing was held until the time to admit a request ran out", "path", r.URL.Path, "err", err)
 			unavailable(w)
 		}
 		return nil, false

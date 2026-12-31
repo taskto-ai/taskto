@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -769,7 +770,7 @@ func newEnv(t *testing.T, off bool) *env {
 	}
 	e.svc = New(sqlDB, agent)
 	e.svc.SetPolicy(agentpolicy.New(sqlDB))
-	e.svc.admitLimit, e.svc.admitMargin = 300*time.Millisecond, 20*time.Millisecond
+	e.svc.admitLimit, e.svc.admitMargin = 10*time.Second, 20*time.Millisecond
 	e.runnable = []providers.Choice{
 		{Provider: "script", Name: "Scripted", Scope: providers.ScopeInstance, Models: []providers.ModelChoice{{ID: "script-1", Name: "Scripted"}}},
 		{Provider: "backup", Name: "Backup", Scope: providers.ScopeInstance, Models: []providers.ModelChoice{{ID: "b-1", Name: "B one"}}},
@@ -790,6 +791,8 @@ func newEnv(t *testing.T, off bool) *env {
 	e.h = auth.CSRF(mux)
 	return e
 }
+
+func (e *env) admitsBriefly() { e.svc.admitLimit = 300 * time.Millisecond }
 
 type client struct {
 	e      *env
@@ -1304,10 +1307,19 @@ func TestUpdateRechecksAccess(t *testing.T) {
 func captureLogs(t *testing.T) *lockedBuffer {
 	t.Helper()
 	logs := &lockedBuffer{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	logInto(t, logs)
 	return logs
+}
+
+func logInto(t *testing.T, w io.Writer) {
+	t.Helper()
+	logger, output, flags := slog.Default(), log.Writer(), log.Flags()
+	slog.SetDefault(slog.New(slog.NewTextHandler(w, nil)))
+	t.Cleanup(func() {
+		slog.SetDefault(logger)
+		log.SetOutput(output)
+		log.SetFlags(flags)
+	})
 }
 
 type lockedBuffer struct {

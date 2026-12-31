@@ -276,6 +276,7 @@ func TestTrashRestoreWinsAndAccountDeletionTakesPrecedence(t *testing.T) {
 
 func TestTrashCannotOvertakeTurnAdmission(t *testing.T) {
 	e := newEnv(t, false)
+	e.admitsBriefly()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	one := trashPath(ws, c.ID)

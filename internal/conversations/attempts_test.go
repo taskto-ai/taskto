@@ -150,6 +150,7 @@ func (a *attemptEnv) recordedNothing() {
 
 func TestAContinueWhoseAnswerWasLostIsAnsweredFromItsAttemptAndRecordedOnce(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lostAnswer = true
 	a.replyLands()
 	rec := a.continueOnBackup()
@@ -186,6 +187,7 @@ func (a *attemptEnv) attemptID() string {
 
 func TestAContinueAdmittedAfterTheWatchWouldHaveEndedIsSettledByTheJobAfterARestart(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lostAnswer = true
 	a.rt.attemptErr = errors.New("the runtime is restarting")
 	a.replyLands()
@@ -219,6 +221,7 @@ func TestAContinueAdmittedAfterTheWatchWouldHaveEndedIsSettledByTheJobAfterARest
 
 func TestAContinueAnsweredWith500AfterItWasAdmittedIsAnsweredFromItsAttempt(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lostAnswer = true
 	a.rt.lostWith = &agentrt.StatusError{Code: http.StatusInternalServerError, Message: "internal error"}
 	a.replyLands()
@@ -236,6 +239,7 @@ func TestAContinueAnsweredWith500AfterItWasAdmittedIsAnsweredFromItsAttempt(t *t
 
 func TestAModelChangedAfterTheCommitDoesNotHideAnAdmittedContinue(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lostAnswer = true
 	a.replyLands()
 	a.rt.onAttempt = func() {
@@ -254,6 +258,7 @@ func TestAModelChangedAfterTheCommitDoesNotHideAnAdmittedContinue(t *testing.T) 
 
 func TestARetryAfterARefusedAttemptIsNotTakenForTheFirst(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lateContinue, a.rt.enforceAdmitBy = true, true
 	a.replyLands()
 	if rec := a.continueOnBackup(); rec.code != http.StatusServiceUnavailable {
@@ -276,6 +281,7 @@ func TestARetryAfterARefusedAttemptIsNotTakenForTheFirst(t *testing.T) {
 
 func TestARetryThatTimesOutAfterAnAdmittedAttemptIsNotAnsweredWithItsSubmission(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.replyLands()
 	first := a.continueOnBackup()
 	if first.code != http.StatusAccepted {
@@ -339,6 +345,7 @@ func TestAnUncertainContinueIsAnsweredAtOnceWhenTheServerShutsDownAndTheJobRefus
 
 func TestAPendingAttemptWaitsWhileTheRuntimeCannotBeReadAndIsLostAfterItsBoundedAge(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lostAnswer = true
 	a.rt.attemptErr = errors.New("the runtime is down")
 	a.replyLands()
@@ -363,6 +370,7 @@ func TestAPendingAttemptWaitsWhileTheRuntimeCannotBeReadAndIsLostAfterItsBounded
 
 func TestAnAdmittedAttemptWhoseReplyNeverEndsIsLostAfterItsBoundedAge(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lostAnswer = true
 	a.rt.settle = make(chan struct{})
 	a.replyLands()
@@ -380,6 +388,7 @@ func TestAnAdmittedAttemptWhoseReplyNeverEndsIsLostAfterItsBoundedAge(t *testing
 
 func TestAnAttemptOfAnOwnerWhoseAccountIsDisabledWaitsUntilItIsEnabled(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lostAnswer = true
 	a.rt.attemptErr = errors.New("the runtime is down")
 	a.replyLands()
@@ -405,6 +414,7 @@ func TestAnAttemptOfAnOwnerWhoseAccountIsDisabledWaitsUntilItIsEnabled(t *testin
 
 func TestAJobOfAnotherUserNeverSettlesAnAttemptOfThisOwner(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lostAnswer = true
 	a.rt.attemptErr = errors.New("the runtime is down")
 	a.replyLands()
@@ -455,6 +465,7 @@ func TestAnEndedAttemptIsRemovedAfterItsRetentionAndWithItsConversation(t *testi
 
 func TestTheRuntimeIsAskedForAnAttemptByItsIdAndIdsAreNotReused(t *testing.T) {
 	a := newAttemptEnv(t)
+	a.admitsBriefly()
 	a.rt.lostAnswer = true
 	a.replyLands()
 	a.continueOnBackup()

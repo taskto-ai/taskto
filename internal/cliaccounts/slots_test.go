@@ -36,8 +36,8 @@ func TestSeveralAccountsPerCLI(t *testing.T) {
 	owner, ws := e.setup()
 	other := e.invite(owner, ws, "other@example.com")
 
-	owner.connect(cliworker.Claude)
-	owner.connectAccount("claude-2")
+	owner.signIn(cliworker.Claude)
+	owner.signInAccount("claude-2")
 	ids := []string{}
 	for _, a := range owner.list().Accounts {
 		ids = append(ids, a.ID)

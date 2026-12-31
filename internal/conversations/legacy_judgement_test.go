@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -325,9 +324,7 @@ func (r watchedReads) Entries(ctx context.Context, conversation, before int64, l
 func logged(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var out bytes.Buffer
-	kept := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
-	t.Cleanup(func() { slog.SetDefault(kept) })
+	logInto(t, &out)
 	return &out
 }
 
