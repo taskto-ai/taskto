@@ -1071,6 +1071,8 @@ export type RoutineRun = {
   error_reason: string
   started_at: string
   finished_at: string | null
+  waiting: '' | 'approval'
+  waiting_until: string | null
 }
 export type RoutineCheckState = 'news' | 'nothing_new' | 'failed' | 'timed_out' | 'unavailable'
 export type RoutinePausedReason = '' | 'calls' | 'failures' | 'admin'

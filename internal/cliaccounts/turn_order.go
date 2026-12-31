@@ -224,6 +224,9 @@ func (s *Service) answerOnServer(ctx context.Context, user, conversation int64, 
 	if r.User != user || r.Conversation != conversation || r.State == unattended.Ended || !r.MayHaveRun() {
 		return cliworker.ErrNoPermission
 	}
+	if err := s.followWait(ctx, r.Work); err != nil {
+		return err
+	}
 	reached, err := s.worker.reach(ctx, user)
 	if err != nil {
 		return err

@@ -795,7 +795,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 A run's `error_code` is one of these codes, shown to the owner like an error: `agent_approval_unavailable` (with the `class` in the run's `refused_class`), `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed`,
 `routine_stopped` (its turn was stopped in the chat) and `routine_timed_out`, `routine_precheck_failed` and `routine_precheck_timed_out`, and for a [coding agent](#routines-on-a-coding-agent)
-`routine_acceptance_required`, `agent_policy_model_denied` (with the policy's reason in the run's `error_reason`), `routine_acceptance_ended` (what its owner accepted changed during the run, which was stopped), `routine_admin_paused` (an admin turned it off during the run), `routine_space_lost` (its owner lost a space of the workspace, or the right to write there, or such a space was archived, removed, about to be deleted or closed by the policy, so the run was stopped), `routine_worker_outdated` (the CLI worker is too old to start a turn on its own, so nothing ran) and `routine_effects_unknown` (its turn was interrupted and what it had done is not known; it is never repeated);
+`routine_acceptance_required`, `agent_policy_model_denied` (with the policy's reason in the run's `error_reason`), `routine_acceptance_ended` (what its owner accepted changed during the run, which was stopped), `routine_admin_paused` (an admin turned it off during the run), `routine_space_lost` (its owner lost a space of the workspace, or the right to write there, or such a space was archived, removed, about to be deleted or closed by the policy, so the run was stopped), `routine_worker_outdated` (the CLI worker is too old to start a turn on its own, so nothing ran) and `routine_effects_unknown` (its turn was interrupted and what it had done is not known; it is never repeated) and `routine_approval_expired` (nobody answered its question in time, so the turn was stopped);
 `routine_run_over` is only said inside a refused turn. None of the run codes is a reply of the routes, except that `routine_acceptance_required`, `routine_model_cli` and `routine_admin_paused` also refuse a change.
 A routine's `last_check.error_code` is `routine_precheck_failed`, `routine_precheck_timed_out` or
 `routine_precheck_unavailable` in the same way.
@@ -2800,7 +2800,18 @@ A run keeps a fingerprint of what its owner had accepted when it began. These ru
 
 - **It always asks.** The turn runs with permission prompts whatever the chat or the owner's default
   says, and `cli_permissions: "allow_all"` is refused with `409 routine_asks_only` while the run is open.
-  The questions reach the owner as in any chat and live as long.
+  The questions reach the owner as in any chat, with the same single notice per question.
+- **It waits for its owner's answer.** While a question is open the run stays `running`, with `waiting`
+  `"approval"` and the deadline in `waiting_until`. A question waits 40 minutes at most and all the questions
+  of a turn 60 minutes together; when several are open, the first deadline counts for all of them, so none is answered after it. Waiting uses none of the
+  30 minutes of work, but a question asked after they were used up saves nothing: the run ends as
+  `routine_timed_out`. An answer counts for that exact question only, only before its deadline, and only while the run, its
+  acceptance and the policy still allow the turn; any other answer is `404 cli_permission_not_found`. At the
+  deadline the question is refused, the turn is stopped, its slot is freed, and the run is `failed` with
+  `routine_approval_expired`, which doesn't count toward the five failures in a row, also when the agent settles later. While the CLI worker
+  can't say whether the turn still waits, the run keeps the wait it had, until its deadline. `notify` decides
+  whether the owner also hears that the run ended. Routines never take a person's
+  last slot on the CLI worker ([cli-workers.md](cli-workers.md#routines-that-wait-for-an-answer)).
 - **Every attempt is checked.** Before the turn starts, before the server follows it again after a
   restart, and on every call to taskto's tools, the server checks that the run is open and not turned off by an
   admin, that the fingerprint is still the routine's, and that the login and the workspace policy still allow
@@ -2827,7 +2838,7 @@ A run keeps a fingerprint of what its owner had accepted when it began. These ru
 - **An answer counts only while the run may go on.** Allowing a question is checked like an attempt, right before
   it is delivered. Once a stop is confirmed no answer counts. A denial always goes through.
 - **It stays on the accepted login.** There is no switch to another account and no wait for a usage limit:
-  the run fails, unless its owner chose another model in the chat meanwhile and that model answered: then the run is done, but never when the coding agent was not started for it or when its effects are unknown. When the worker or [the whole server](sizing.md#per-instance-limits) is full, the turn waits, inside the run's 30 minutes:
+  the run fails, unless its owner chose another model in the chat meanwhile and that model answered: then the run is done, but never when the coding agent was not started for it, when its effects are unknown or when its question expired. When the worker or [the whole server](sizing.md#per-instance-limits) is full, the turn waits, inside the run's 30 minutes:
   once they are used it never starts, and the run ends as `routine_timed_out`.
 - **What it may use:** the same space files, skills and taskto tools as the owner's chat, but neither the
   owner's personal browser nor the workspace's connectors. A tool whose class needs an approval is
@@ -2867,7 +2878,7 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
 - `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
   now.
 - `last_run` is the newest run, or `null` before the first. A run is `{"id", "state" ("starting", "running", "done" or
-  "failed"), "conversation_id" (or `null`), "error_code", "note", "refused_class", "started_at", "finished_at"}`. `refused_class` is `""` or
+  "failed"), "conversation_id" (or `null`), "error_code", "error_reason", "note", "refused_class", "started_at", "finished_at", "waiting", "waiting_until"}`. `waiting` is `"approval"` while a coding agent waits for its owner's answer, with the deadline in `waiting_until`, else `""` and `null`. `refused_class` is `""` or
   the first of `write`, `destructive`, `external`, `browser` and `computer` whose tool call the run's agent made while nobody was there to
   approve it ([agent-policy.md](agent-policy.md#approval-classes)); a run that fails after such a refusal has `error_code`
   `agent_approval_unavailable`, and its `routine_failed` notice has the params `reason` and `class`.
@@ -12623,7 +12634,8 @@ A CLI turn in an `ask` conversation waits while the CLI asks whether it may use 
 ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)).
 Only the conversation's owner sees and answers its questions: the same `404` as for any
 other route for anyone else. A question nobody answers is denied after 20 minutes, or when
-the turn ends.
+the turn ends. A [routine's](#routines-on-a-coding-agent) waits longer and then ends the turn; it carries its
+deadline in `expires_at`, and a late answer is `404 cli_permission_not_found`.
 
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/foreground`
 

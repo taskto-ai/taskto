@@ -69,6 +69,7 @@ type Worker struct {
 	waiters              int
 	paused               bool
 	perUser              map[string]int
+	unattended           map[string]int
 	activeOpenCode       map[openCodeSlot]bool
 	freed                chan struct{}
 	named                chan struct{}
@@ -467,7 +468,7 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	if !opts.deadline.IsZero() {
 		ctx, cancel = context.WithDeadline(context.Background(), opts.deadline)
 	}
-	t = &Turn{toolsRelease: release, spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), told: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback, ttl: opts.ttl, timed: !opts.deadline.IsZero(), began: time.Now()}
+	t = &Turn{toolsRelease: release, spec: spec, acct: acct, cancel: cancel, changed: make(chan struct{}), ended: make(chan struct{}), told: make(chan struct{}), work: opts.work, dir: opts.dir, fallback: opts.fallback, ttl: opts.ttl, timed: !opts.deadline.IsZero(), began: time.Now(), asks: w.cfg.askBudget(spec)}
 	if opts.notice != "" {
 		t.push(Event{Type: EventNotice, Text: opts.notice})
 	}
@@ -569,13 +570,14 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 			return err
 		}
 		openCodeTurn := t.spec.CLI == openCode
-		if w.running < w.cfg.MaxTurns && w.perUser[t.acct.id] < w.cfg.MaxTurnsPerUser &&
+		if w.hasSlot(t) &&
 			(!openCodeTurn || !w.activeOpenCode[key]) {
 			w.running++
 			if waiting {
 				w.waiters--
 			}
 			w.perUser[t.acct.id]++
+			w.countUnattended(t, 1)
 			if openCodeTurn {
 				if w.activeOpenCode == nil {
 					w.activeOpenCode = make(map[openCodeSlot]bool)
@@ -632,6 +634,7 @@ func (w *Worker) release(t *Turn) {
 		delete(w.activeOpenCode, openCodeSlot{id, t.spec.Slot})
 	}
 	w.running--
+	w.countUnattended(t, -1)
 	if w.perUser[id]--; w.perUser[id] <= 0 {
 		delete(w.perUser, id)
 	}
@@ -772,6 +775,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	stopCh := make(chan stopReason, 1)
 	exited := make(chan struct{})
 	stopperDone := make(chan struct{})
+	began, waitedBefore := time.Now(), t.waitedFor()
 	go func() {
 		defer close(stopperDone)
 		timeout := time.NewTimer(w.cfg.TurnTimeout)
@@ -780,17 +784,23 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 			timeout.Stop()
 		}
 		var why stopReason
-		select {
-		case <-exited:
-			return
-		case <-ctx.Done():
-			why = stopByUser
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		for why == 0 {
+			select {
+			case <-exited:
+				return
+			case <-ctx.Done():
+				why = stopByUser
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					why = stopByTimeout
+				}
+			case <-timeout.C:
+				if left := w.cfg.TurnTimeout - time.Since(began) + t.waitedFor() - waitedBefore; left > 0 {
+					timeout.Reset(left)
+					continue
+				}
 				why = stopByTimeout
+			case why = <-stopCh:
 			}
-		case <-timeout.C:
-			why = stopByTimeout
-		case why = <-stopCh:
 		}
 		select {
 		case <-exited:

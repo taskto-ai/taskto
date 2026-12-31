@@ -443,7 +443,9 @@ Defaults taken, still open to change:
    checked against the documentation in its binary only. A test with a real login
    should confirm that a `PreToolUse` deny in `GROK_HOME/config.toml` blocks a command in
    `grok -p`, and which tool names Grok uses.
-3. **A question waits 20 minutes**, then it is denied and the CLI goes on with the denial.
+3. **A question waits 20 minutes**, then it is denied and the CLI goes on with the denial. A routine's waits
+   up to 40, and then its turn is stopped
+   ([cli-workers.md](cli-workers.md#routines-that-wait-for-an-answer)).
 4. **`allow_all` is per conversation, or one person's own default, never a workspace's.** An admin
    can't turn the prompts off for anyone else, but can forbid `allow_all` for the workspace (the agent policy's `allow_all`
    limit `never`, [agent-policy.md](agent-policy.md#what-is-enforced)), which also keeps Antigravity

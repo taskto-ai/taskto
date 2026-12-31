@@ -119,6 +119,11 @@ func (s *Service) FollowUnattended(ctx context.Context) error {
 }
 
 func (s *Service) followTurn(ctx context.Context, r unattended.Row) error {
+	if r.StopReason == "" && r.MayHaveRun() {
+		if err := s.followWait(ctx, r.Work); err != nil && ctx.Err() == nil {
+			slog.Warn("cli turn: whether a turn waits for its owner could not be read; it is read again", "turn", r.Turn, "err", err)
+		}
+	}
 	if r.StopReason == "" {
 		reason, err := s.withdrawn(ctx, r.Turn)
 		if err != nil {

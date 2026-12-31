@@ -41,6 +41,8 @@ const run = (id: number, over: Partial<RoutineRun> = {}): RoutineRun => ({
   error_reason: '',
   started_at: '2026-11-30T08:00:00.000Z',
   finished_at: '2026-11-30T08:01:00.000Z',
+  waiting: '',
+  waiting_until: null,
   ...over,
 })
 
@@ -991,7 +993,7 @@ test('a run still being stopped does not say it was stopped', async () => {
   expect(screen.queryByText(/was stopped/)).toBeNull()
 })
 
-test('run history refreshes until the run settles and then stops polling', async () => {
+test('run history refreshes until the run settles and then slows down', async () => {
   let current = run(1, { state: 'starting', conversation_id: null })
   const path = '/api/workspaces/1/routines/5/runs'
   const calls = fakeFetch({
@@ -1023,6 +1025,32 @@ test('run history refreshes until the run settles and then stops polling', async
       await vi.advanceTimersByTimeAsync(9_000)
     })
     expect(count(calls, 'GET', path)).toBe(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('the list shows a scheduled run that begins to wait for its owner, and that it went on', async () => {
+  let last = run(1)
+  fakeFetch({
+    'GET /api/workspaces/1/routines': () => ({ body: { routines: [routine(5, { last_run: last })] } }),
+  })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+  try {
+    at('routines')
+    render(<Page />)
+    const list = within(await screen.findByRole('list', { name: 'Your routines' }))
+    expect(list.getByText('Done')).toBeTruthy()
+
+    last = run(2, { state: 'running', waiting: 'approval', waiting_until: '2026-12-01T11:50:00Z' })
+    await pass(30_000)
+    expect(list.getByText('Needs you')).toBeTruthy()
+
+    last = run(2, { state: 'running' })
+    await pass(3_000)
+    expect(list.queryByText('Needs you')).toBeNull()
+    expect(list.getByText('Running')).toBeTruthy()
   } finally {
     vi.useRealTimers()
   }
@@ -1459,4 +1487,19 @@ test('an ended one-time routine can run now or be edited into a bounded interval
       end_date: '2027-04-30',
     }),
   )
+})
+
+test('the list and the run say that a run needs its owner, and until when', async () => {
+  const waiting = run(1, { state: 'running', waiting: 'approval', waiting_until: '2026-11-30T08:50:00.000Z' })
+  fakeFetch({
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5, { last_run: waiting })] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5, { last_run: waiting }) },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [waiting] } },
+    'GET /api/workspaces/1/models': { body: models },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  await waitFor(() => expect(screen.getAllByText('Needs you')).toHaveLength(3))
+  expect(screen.getAllByText(/Answer by .*50/)).toHaveLength(3)
+  expect(screen.queryByText('Running')).toBeNull()
 })

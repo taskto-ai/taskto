@@ -149,11 +149,16 @@ func (e *routineEnv) attempt(chat assistantChat, body turnBody) cliworker.Event 
 	return done(events)
 }
 
-func (e *routineEnv) restartWorker() {
+func (e *routineEnv) restartWorker() { e.restartWorkerWith(nil) }
+
+func (e *routineEnv) restartWorkerWith(tune func(*cliworker.Config)) {
 	e.t.Helper()
 	cfg := cliworker.Config{Layout: e.layout, Bins: map[cliworker.CLI]string{}, Path: "/usr/bin:/bin", StopGrace: time.Second, UnsafePrivileged: os.Geteuid() == 0}
 	for name, path := range clitest.Install(e.t, e.t.TempDir()) {
 		cfg.Bins[cliworker.CLI(name)] = path
+	}
+	if tune != nil {
+		tune(&cfg)
 	}
 	e.worker.Close()
 	w, err := cliworker.New(cfg)

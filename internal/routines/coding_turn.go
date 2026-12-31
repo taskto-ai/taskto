@@ -67,7 +67,7 @@ func deniedCode(err error) string {
 
 func cutShort(code string) bool {
 	switch apierr.Code(code) {
-	case apierr.CodeRoutineTimedOut, apierr.CodeRoutineAcceptanceEnded, apierr.CodeRoutineAdminPaused, apierr.CodeAgentPolicyModelDenied,
+	case apierr.CodeRoutineTimedOut, apierr.CodeRoutineApprovalExpired, apierr.CodeRoutineAcceptanceEnded, apierr.CodeRoutineAdminPaused, apierr.CodeAgentPolicyModelDenied,
 		apierr.CodeRoutineModelCLI, apierr.CodeRoutineModelUnknown, apierr.CodeRoutineSpaceLost, apierr.CodeRoutineWorkerOutdated, apierr.CodeRoutineEffectsUnknown:
 		return true
 	}
@@ -232,7 +232,11 @@ func eachOpenRun(ctx context.Context, tx *sql.Tx, routine int64, do func(runRow)
 }
 
 func (s *Service) withinLimit(run runRow) error {
-	if s.clock().Sub(run.StartedAt) >= RunLimit {
+	worked := s.clock().Sub(run.StartedAt)
+	if run.waits() {
+		worked = run.Worked
+	}
+	if worked >= RunLimit {
 		return ErrRunTimedOut
 	}
 	return nil

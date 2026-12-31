@@ -34,6 +34,8 @@ import { Skeleton } from '../ui/Skeleton'
 import { fieldsFrom, routineWhen } from './fields'
 import { fixMessage } from './fixMessage'
 import { RoutineForm } from './RoutineForm'
+import { RunState } from './RunState'
+import { isOpen, useRunRefresh } from './runRefresh'
 
 type Props = {
   workspace: number
@@ -67,15 +69,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const [dialog, confirm] = useConfirm()
   const path = `${ws(workspace)}/routines/${id}`
   const runs = useLoad(() => api<RoutineRuns>(`${path}/runs`), [path])
-  const hasOpenRuns = runs.data?.runs.some((run) => run.state === 'starting' || run.state === 'running')
-  useEffect(() => {
-    if (!hasOpenRuns || runs.loading || runs.error) return
-    const mine = sameLogin()
-    const timer = setInterval(() => {
-      if (mine() && document.visibilityState === 'visible') runs.reload()
-    }, 3_000)
-    return () => clearInterval(timer)
-  }, [hasOpenRuns, runs.loading, runs.error, runs.reload])
+  useRunRefresh(runs, runs.data?.runs.some(isOpen) ?? false)
 
   const act = async (kind: 'accept' | 'pause' | 'resume' | 'run' | 'delete' | 'check' | 'fix') => {
     if (pending.current || !routine.data) return
@@ -300,10 +294,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             <dd>
               {lastRun ? (
                 <>
-                  {f.relative(lastRun.started_at)}{' '}
-                  <Badge tone={lastRun.state === 'failed' ? 'danger' : lastRun.state === 'done' ? 'success' : 'info'}>
-                    {t(`routines.runs.state.${lastRun.state}` as Key)}
-                  </Badge>
+                  {f.relative(lastRun.started_at)} <RunState run={lastRun} />
                 </>
               ) : (
                 t('routines.neverRan')
@@ -358,11 +349,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
                       )}
                     </>
                   }
-                  status={
-                    <Badge tone={run.state === 'failed' ? 'danger' : run.state === 'done' ? 'success' : 'info'}>
-                      {t(`routines.runs.state.${run.state}` as Key)}
-                    </Badge>
-                  }
+                  status={<RunState run={run} />}
                 />
               ))}
             </Rows>

@@ -54,7 +54,7 @@ func (s *Service) decideOnce(ctx context.Context, job schedule.Job, run runRow, 
 			}
 			return s.poll(ctx, tx, job, now)
 		case code == "":
-			code = resultCode(out.Result)
+			code = resultCode(now, out.Result)
 		}
 		return s.close(ctx, tx, now.ID, now.Routine, RunFailed, code)
 	})
@@ -110,11 +110,16 @@ func (s *Service) endCode(ctx context.Context, tx *sql.Tx, job schedule.Job, run
 	if err != nil {
 		return "", err
 	}
-	overdue := !out.Settled && s.withinLimit(run) != nil
+	expired := run.waitExpired(s.clock())
+	overdue := !out.Settled && (expired || s.withinLimit(run) != nil)
 	if code == "" && (overdue || out.Settled && !out.Succeeded()) {
 		code, _ = stopCode(turn.StopReason)
 	}
-	if code == "" && overdue {
+	switch {
+	case code != "" || !overdue:
+	case expired:
+		code = string(apierr.CodeRoutineApprovalExpired)
+	default:
 		code = string(apierr.CodeRoutineTimedOut)
 	}
 	lost := out.Result == conversations.TurnEffectsUnknown || run.Sent && turn.StopReason == unattended.ReasonUnknown
@@ -150,9 +155,12 @@ func (s *Service) withdrawnCode(ctx context.Context, tx *sql.Tx, job schedule.Jo
 	return "", err
 }
 
-func resultCode(result conversations.TurnResult) string {
-	if result == conversations.TurnStopped {
+func resultCode(run runRow, result conversations.TurnResult) string {
+	switch {
+	case result == conversations.TurnStopped:
 		return string(apierr.CodeRoutineStopped)
+	case result == conversations.TurnApprovalExpired && run.Acceptance != "":
+		return string(apierr.CodeRoutineApprovalExpired)
 	}
 	return string(apierr.CodeRoutineRunFailed)
 }

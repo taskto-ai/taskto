@@ -300,7 +300,8 @@ func (w *Worker) Handler() http.Handler {
 			tools.Token = ""
 			spec.Tools = &tools
 		}
-		reply(rw, turnInfo{TurnSpec: spec, Over: t.Over()})
+		wait, _ := t.AskWait(r.Context())
+		reply(rw, turnInfo{TurnSpec: spec, Over: t.Over(), Wait: wait})
 	})
 	mux.HandleFunc("GET /turns/{id}/events", func(rw http.ResponseWriter, r *http.Request) {
 		t, ok := turnOf(r)
@@ -711,7 +712,8 @@ func (c *Remote) StartTurn(spec TurnSpec) (*RemoteTurn, bool, error) {
 
 type turnInfo struct {
 	TurnSpec
-	Over bool `json:"over"`
+	Over bool    `json:"over"`
+	Wait AskWait `json:"wait"`
 }
 
 func turnPath(a cliowner.Account, id, rest string) string {
