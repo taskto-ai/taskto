@@ -1297,7 +1297,7 @@ func workflowStep(t *testing.T, workflow, name string) string {
 		var script []string
 		in := false
 		for _, l := range lines[i+1:] {
-			if strings.HasPrefix(l, "      - ") {
+			if strings.HasPrefix(l, "      - ") || (l != "" && !strings.HasPrefix(l, "      ")) {
 				break
 			}
 			switch {
