@@ -85,6 +85,7 @@
         "conversation_permissions_changed": "Permissões de uma conversa alteradas",
         "conversation_account_tools_changed": "E-mail e agenda de uma conversa alterados",
         "chat_default_permission_changed": "Permissão padrão de novas conversas alterada",
+        "memory_switched": "Memória do agente ativada ou desativada",
         "conversation_trashed": "Conversa movida para a lixeira",
         "conversation_restored": "Conversa restaurada da lixeira",
         "provider_account_created": "Serviço de IA adicionado",

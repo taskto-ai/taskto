@@ -41,6 +41,8 @@ type Input struct {
 	Capability     string       `json:"capability,omitempty"`
 	DeniedClasses  []string     `json:"deniedClasses"`
 	OfferedTools   []string     `json:"offeredTools"`
+	HiddenTools    []string     `json:"hiddenTools,omitempty"`
+	Memory         *bool        `json:"memory,omitempty"`
 	Language       string       `json:"language"`
 	Effort         string       `json:"effort"`
 	Agent          string       `json:"agent"`
@@ -293,6 +295,9 @@ type ContinueBody struct {
 	AdmitBy         int64    `json:"admitBy,omitempty"`
 	AttemptID       string   `json:"attemptId"`
 	Effort          *string  `json:"effort,omitempty"`
+	DeniedClasses   []string `json:"deniedClasses"`
+	HiddenTools     []string `json:"hiddenTools,omitempty"`
+	Memory          *bool    `json:"memory,omitempty"`
 }
 
 func (c *Client) Continue(ctx context.Context, conversation int64, attempt string, revision int64, model ModelRef, afterEntry int64, opts ...ContinueOption) (int64, ModelRef, error) {

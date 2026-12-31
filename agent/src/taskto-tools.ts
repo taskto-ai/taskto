@@ -13,7 +13,7 @@ export const ToolAccess = defineDoc({
   scope: 'conversation',
   history: 'latest',
   fork: 'initial',
-  initial: () => ({ capability: '' }),
+  initial: (): { capability: string; memory?: boolean } => ({ capability: '' }),
   checkpointWhen: () => true,
 })
 
@@ -42,7 +42,7 @@ type Exchange = {
   path: string
   body?: string
   inputs?: readonly number[]
-  computer?: string
+  provider?: string
   timeoutMs: number
 }
 
@@ -61,7 +61,7 @@ function exchange(socketPath: string, capability: string, call: Exchange, signal
             ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
             : {}),
           ...(inputs.length > 0 ? { [RUN_INPUTS_HEADER]: inputs.join(',') } : {}),
-          ...(call.computer ? { [PROVIDER_HEADER]: call.computer } : {}),
+          ...(call.provider ? { [PROVIDER_HEADER]: call.provider } : {}),
         },
         timeout: call.timeoutMs,
         signal,
@@ -91,7 +91,7 @@ function exchange(socketPath: string, capability: string, call: Exchange, signal
   })
 }
 
-async function send(socketPath: string, capability: string, call: Exchange, signal?: AbortSignal) {
+export async function send(socketPath: string, capability: string, call: Exchange, signal?: AbortSignal) {
   const deadline = Date.now() + CONNECT_RETRY_MS
   for (;;) {
     try {
@@ -109,7 +109,7 @@ function callServer(
   name: string,
   capability: string,
   args: unknown,
-  from: { inputs: readonly number[]; computer: string | undefined },
+  from: { inputs: readonly number[]; provider: string | undefined },
   signal?: AbortSignal,
 ) {
   return send(
@@ -223,7 +223,7 @@ function serverTool(socketPath: string, spec: ToolSpec) {
       const live = await api.snapshot(LiveDoc, api.conversationId, context)
       const inputs = (live?.run?.inputs ?? []).map(Number).filter(Number.isSafeInteger).slice(0, MAX_RUN_INPUTS)
       const provider = (await api.snapshot(AgentDoc, api.conversationId, context))?.model?.provider ?? ''
-      const from = { inputs, computer: isComputerProvider(provider) ? provider : undefined }
+      const from = { inputs, provider: isComputerProvider(provider) ? provider : undefined }
       let reply: Reply
       try {
         reply = await callServer(socketPath, spec.name, access.capability, args, from, context.abortSignal)

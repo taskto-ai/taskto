@@ -753,6 +753,10 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 			admissionError(ctx, w, r, err)
 			return
 		}
+		if in.HiddenTools, err = s.memoryToolHidden(ctx, principalOf(r, c), model.Provider); err != nil {
+			admissionError(ctx, w, r, err)
+			return
+		}
 	}
 	in.Images = s.attachedImages(ctx, principalOf(r, c), model, req.Attachments)
 	in.ExpectRevision = &revision
@@ -852,6 +856,16 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 			return
 		}
 	}
+	notes, err := s.takeMemory(ctx, principalOf(r, c), model.Provider)
+	if err != nil {
+		if req.Delegate && fresh {
+			s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
+		}
+		putBack()
+		admissionError(ctx, w, r, err)
+		return
+	}
+	in.Memory = &notes
 	maybeSent = true
 	var sub int64
 	var recipients []int64
@@ -1124,7 +1138,12 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		admissionError(ctx, w, r, err)
 		return
 	}
-	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry, agentrt.WithEffort(effort))
+	tools, err := s.continueTools(ctx, p, model.Provider)
+	if err != nil {
+		admissionError(ctx, w, r, err)
+		return
+	}
+	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry, agentrt.WithEffort(effort), tools)
 	if err != nil {
 		cause := err
 		if sub, err = s.continueOutcome(r.Context(), rt, a, cause); err != nil {

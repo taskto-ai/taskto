@@ -1,0 +1,33 @@
+{
+  "conversations": {
+    "memory": {
+      "label": "Lembrança proposta",
+      "title": "Lembrar disto nas próximas conversas?",
+      "note": "Lembrança",
+      "remember": "Lembrar",
+      "edit": "Editar",
+      "no": "Não",
+      "discard": "Descartar edição",
+      "agentOnly": "Usar só com {agent}",
+      "source": "O agente escreveu isto, talvez a partir de algo que leu.",
+      "help": "Só você vê suas lembranças. Uma conversa que começa com lembranças não pode ser compartilhada.",
+      "secrets": "Não guarde senhas nem chaves.",
+      "openSettings": "Configurações de memória",
+      "off": "A memória está desativada, então esta lembrança não pode ser salva.",
+      "remembered": "Guardada para suas próximas conversas",
+      "refused": "Não foi guardada",
+      "deleted": "Esta lembrança foi excluída",
+      "gone": "Não é mais possível responder a esta lembrança. Nada foi salvo.",
+      "started": {
+        "open": "Lembranças no início",
+        "title": "Lembranças com que esta conversa começou",
+        "description": "O que o agente sabia sobre você quando esta conversa começou. Só você vê isto.",
+        "empty": "Esta conversa começou sem lembranças.",
+        "gone": "Lembrança excluída",
+        "deleted": "Não é mais usada nesta conversa.",
+        "changed": "Editada depois, então não é mais usada nesta conversa.",
+        "off": "Não é usada enquanto a memória está desativada."
+      }
+    }
+  }
+}

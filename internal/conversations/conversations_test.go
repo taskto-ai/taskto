@@ -26,6 +26,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/memory"
 	"taskto.ai/taskto/internal/providers"
 )
 
@@ -75,6 +76,7 @@ type fakeRuntime struct {
 	admitsOn        *agentrt.ModelRef
 	continueCalls   int
 	continueEfforts []string
+	continueBodies  []agentrt.ContinueBody
 	landing         func() error
 
 	enforceAdmitBy bool
@@ -243,6 +245,9 @@ func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, 
 	for _, opt := range opts {
 		opt(&body)
 	}
+	f.mu.Lock()
+	f.continueBodies = append(f.continueBodies, body)
+	f.mu.Unlock()
 	if body.Effort != nil {
 		f.mu.Lock()
 		f.continueEfforts = append(f.continueEfforts, *body.Effort)
@@ -777,6 +782,7 @@ func newEnv(t *testing.T, off bool) *env {
 	a := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}, SetupToken: setupToken})
 	a.Routes(mux)
 	e.svc.Routes(mux, a)
+	memory.New(sqlDB).Routes(mux, a)
 	mux.Handle("POST /api/workspaces/{workspace}/test-owned/{conversation}", a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.ParseInt(r.PathValue("conversation"), 10, 64)
 		e.owned = append(e.owned, e.svc.SendOwned(w, r, id, "file reference", r.URL.Query().Get("request_id")))

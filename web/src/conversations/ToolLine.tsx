@@ -11,8 +11,18 @@ import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { CliWork } from './CliWork'
 import { useDisclosure } from './disclosure'
+import { MemoryProposal } from './MemoryProposal'
 import { RoutineProposal } from './RoutineProposal'
-import { APP_TOOLS, type AppRef, CLI_TOOL, HELP_TOOL, PRIVATE_STEP, ROUTINE_TOOLS, type ToolUse } from './transcript'
+import {
+  APP_TOOLS,
+  type AppRef,
+  CLI_TOOL,
+  HELP_TOOL,
+  MEMORY_TOOL,
+  PRIVATE_STEP,
+  ROUTINE_TOOLS,
+  type ToolUse,
+} from './transcript'
 
 const AppPreview = lazy(() => {
   void import('../apps/AppView').catch(() => {})
@@ -22,6 +32,7 @@ const AppPreview = lazy(() => {
 const stays = (tool: ToolUse) =>
   Boolean(tool.app || tool.routine || tool.help) ||
   tool.name === HELP_TOOL ||
+  tool.name === MEMORY_TOOL ||
   APP_TOOLS.has(tool.name) ||
   ROUTINE_TOOLS.has(tool.name)
 
@@ -221,6 +232,7 @@ export function ToolLine({
       )}
       {!tool.output && details}
       {tool.app && launched && <InlineApp workspace={workspace} app={tool.app} />}
+      {tool.memory && <MemoryProposal workspace={workspace} proposal={tool.memory.id} />}
       {tool.routine && <RoutineProposal workspace={workspace} routine={tool.routine.id} />}
     </div>
   )

@@ -1322,6 +1322,15 @@ export type ChatLink = {
   version: number
 }
 
+export type ChatMemory = {
+  notes: ChatMemoryNote[]
+}
+
+export type ChatMemoryNote = {
+  text: string | null
+  state: string
+}
+
 export type ChatPreferences = {
   agent_id: number | null
   model: ChatprefsModel | null
@@ -2478,6 +2487,43 @@ export type Member = {
   two_factor?: boolean
 }
 
+export type Memory = {
+  enabled: boolean
+  notes: MemoryNote[]
+  max_notes: number
+  max_text: number
+}
+
+export type MemoryAgent = {
+  id: number
+  title: string
+}
+
+export type MemoryNote = {
+  id: number
+  text: string
+  version: number
+  created_at: string
+  updated_at: string
+  agent: MemoryAgent | null
+  conversation: MemorySource | null
+}
+
+export type MemoryProposal = {
+  id: number
+  state: string
+  text: string | null
+  note: MemoryNote | null
+  agent: MemoryAgent | null
+  enabled: boolean
+  max_text: number
+}
+
+export type MemorySource = {
+  id: number
+  title: string
+}
+
 export type ModelsReply = {
   providers: ProvidersChoice[] | null
   default: ProvidersDefaultModel | null
@@ -2678,6 +2724,7 @@ export type OffboardingReport = {
   skills: number
   agent_profiles: number
   reminders: number
+  memory_notes: number
 }
 
 export type OffboardingRoutine = {

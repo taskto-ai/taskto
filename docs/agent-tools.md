@@ -28,7 +28,7 @@ tools again after a crash (`replay: 'safe'`), and never a write. Change a tool i
 `Assistant.Allows` names it for another of its switches.
 
 `no_approval` marks a tool that a workspace's [approval classes](agent-policy.md#approval-classes)
-never apply to: `ask_question` and `request_secret`, which only put a question to the
+never apply to: `ask_question`, `propose_memory` and `request_secret`, which only put a question to the
 conversation's owner, so requiring the owner's approval of them would wait for an answer to
 the question that asks for it. A test lists the flagged tools, so a new one can't be added by
 accident. Every other tool of an approvable class is asked about when the built-in agent calls it in

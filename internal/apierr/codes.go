@@ -872,4 +872,15 @@ const (
 	CodeLinkPreviewNotPicture  Code = "link_preview_not_picture"
 	CodeLinkPreviewBusy        Code = "link_preview_busy"
 	CodeLinkPreviewRate        Code = "link_preview_rate_limited"
+
+	CodeMemoryText      Code = "memory_text"
+	CodeMemorySecret    Code = "memory_secret"
+	CodeMemoryFull      Code = "memory_full"
+	CodeMemoryWaiting   Code = "memory_waiting"
+	CodeMemoryOff       Code = "memory_off"
+	CodeMemoryNotHere   Code = "memory_not_here"
+	CodeMemoryNotFound  Code = "memory_not_found"
+	CodeMemoryChanged   Code = "memory_changed"
+	CodeMemoryAnswered  Code = "memory_answered"
+	CodeMemoryAgentGone Code = "memory_agent_gone"
 )

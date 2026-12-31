@@ -19,6 +19,7 @@ const empty: OffboardingReport = {
   skills: 0,
   agent_profiles: 0,
   reminders: 0,
+  memory_notes: 0,
 }
 
 const full: OffboardingReport = {

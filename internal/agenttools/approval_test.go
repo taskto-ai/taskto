@@ -133,7 +133,7 @@ func TestOnlyTheToolsThatPutAQuestionToTheOwnerAreExemptFromApproval(t *testing.
 		}
 	}
 	slices.Sort(exempt)
-	if !slices.Equal(exempt, []string{"ask_question", "request_secret"}) {
+	if !slices.Equal(exempt, []string{"ask_question", "propose_memory", "request_secret"}) {
 		t.Fatalf("tools exempt from approval: %v", exempt)
 	}
 }

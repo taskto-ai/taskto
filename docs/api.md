@@ -678,6 +678,16 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `agent_profile_skills_invalid` | 400 | Choose available skills that this agent can use. Select each skill only once. |
 | `too_many_agent_profiles` | 409 | You can save up to 100 agents here. Remove one first. |
 | `agent_profile_not_found` | 404 | The agent is missing, hidden or unavailable for selection. |
+| `memory_text` | 400 | A note is one line of 1 to 500 visible characters; the parameter is `max`. |
+| `memory_secret` | 422 | The note holds what looks like a password, a key or a token. Nothing was saved, and the reply doesn't repeat it. |
+| `memory_full` | 409 | The person's notes are at their limit (50 notes, 8 KiB of text); the parameter is `max`. |
+| `memory_waiting` | 409 | Too many proposed notes wait for the person's answer (5 in a chat, 50 in all). |
+| `memory_off` | 409 | The person has memory turned off in this workspace. |
+| `memory_not_here` | 403 | The chat has no memory: it isn't a private chat the person started, or it isn't on a model of the server. Also the agent's `propose_memory` call in a chat in which mail or calendar tools gave a result. |
+| `memory_not_found` | 404 | No such note or proposal of the caller's: another person's is the same `404`. |
+| `memory_changed` | 409 | The note isn't the text or version the person was shown. Nothing was changed; read it again. |
+| `memory_answered` | 409 | The proposal was already approved or refused. |
+| `memory_agent_gone` | 409 | The note was to be kept for the chat's agent, which has been deleted. |
 | `skill_not_found` | 404 | No such skill of this owner (a person's own, a space's or the workspace's): another owner's skill, or one of another workspace, is the same `404`. |
 | `skill_name_invalid` | 400 | A skill's `name` isn't a lowercase letter followed by 1 to 39 lowercase letters, digits or hyphens. |
 | `skill_name_taken` | 409 | The owner has a skill of that name already. |
@@ -1687,7 +1697,8 @@ workspace, whatever other workspace they are in. A refused request records nothi
   "computers": {"granted": 1, "paired": 2},
   "skills": 0,
   "agent_profiles": 0,
-  "reminders": 3
+  "reminders": 3,
+  "memory_notes": 4
 }
 ```
 
@@ -2045,9 +2056,10 @@ app's button does both: it posts, then goes to the address.
 | `collections.json` | The record store's collections of the private space, when it has any: `{"collections": [{"name", "app_id" (an app's collection only), "declaration", "records": [{id, data, created_by, created_at, updated_at, version}]}]}` ([record-store.md](record-store.md#export-backup-and-deleted-accounts)). The manifest counts them as `collections` and `collection_records` (0 when there are none). |
 | `desks/<id>-main.json`, `desks/<id>-<name>.json` | Each [desk](#desks) the caller has in **this workspace** (the main desk once it has been saved, and every named desk, with the name cleaned for a file name): `{"id", "name", "layout", "version", "updated_at"}`, plus `contents` for named desks. Links retain readable targets without item titles. A layout holds only route paths and ids. Each linked page follows its own export rules. Nobody else's desk, and none of the caller's in another workspace. |
 | `chat-preferences.json` | The caller's saved [chat preferences](#chat-preferences) in this workspace, without `effective`. Omitted when nothing was saved. |
+| `memory.json` | The caller's [saved notes](#agent-memory) in this workspace and whether memory is on. Omitted when it is off and there is none. |
 | `agents.json` | The caller’s saved personal [agent profiles](#agent-profiles) in this workspace as `{"agents": [...]}`, including disabled profiles, instructions and ordered skill IDs. Omitted when empty. |
 | `skills/<name>.md` | Each of the caller's own [skills](skills.md) in this workspace, disabled ones too: Markdown with a front matter of `name`, `title`, `description` and `enabled` (the text values quoted), then the instructions byte for byte as stored (a blank line after the front matter, nothing added or removed at the end). Skills of a space or of the workspace are not the caller's and are not in it. |
-| `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, desks, apps, records, collections, collection_records, skills, agents}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
+| `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, desks, apps, records, collections, collection_records, skills, agents, memory_notes}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
 
 **The scope is where a thing is now, and who owns a conversation.** The documents, boards and
 apps are those in the caller's private space at the moment each is read, so an app or a document
@@ -2414,6 +2426,63 @@ Changes the fields sent and leaves the others; `null` clears one. `200` with the
 
 A refused request changes nothing, also when only one of its fields is refused. `400` for an unknown field,
 a value outside the lists or an empty body.
+
+## Agent memory
+
+The short notes a person lets the agent use in their later chats, in one workspace
+([agent-memory.md](agent-memory.md)). Every route is for the caller's own notes, and a member who isn't
+the owner of a note or proposal gets `404 memory_not_found`, an admin included. Every route, the `GET`s too, needs a browser session:
+no access token reaches any of them. Replies are `no-store`.
+
+### `GET /api/workspaces/{workspace}/memory`
+
+```json
+{"enabled": true, "max_notes": 50, "max_text": 500, "notes": [
+  {"id": 7, "text": "Quotes are always in euros", "version": 1, "created_at": "…", "updated_at": "…",
+   "agent": {"id": 3, "title": "Sales assistant"}, "conversation": {"id": 41, "title": "Offer for Lisbon"}}
+]}
+```
+
+Newest first. `agent` is `null` for a note every chat gets; its `title` is empty when the person can't
+see that agent now. `conversation` is the chat the note came from, `null` when it is gone or in Trash.
+
+### `PUT /api/workspaces/{workspace}/memory`
+
+`{"enabled": true}` or `false`. Off at first. Turning it off keeps the notes and uses none. Each change
+is audited as `memory_switched`. Answers as the `GET`.
+
+### `PUT /api/workspaces/{workspace}/memory/notes/{note}`
+
+`{"text", "version"}`: changes the note when it still has that `version` (`409 memory_changed`
+otherwise). `400 memory_text`, `422 memory_secret`, `409 memory_full`. A chat that started with the old
+text gets the note no more. Answers as the `GET`.
+
+### `DELETE /api/workspaces/{workspace}/memory/notes/{note}?version=…`, `DELETE …/memory/notes`
+
+Deletes one note, or all of them. One note is deleted only in the `version` the person was shown: `409
+memory_changed` when it was edited since, `400` without a version. No chat gets a deleted note from then on,
+except a request to the model that had already read it. Answers as the `GET`.
+
+### `GET /api/workspaces/{workspace}/memory/proposals/{proposal}`
+
+What the agent's `propose_memory` left in the chat for the person: `{"id", "state", "text", "note", "agent",
+"enabled", "max_text"}`. `state` is `pending`, `approved` or `refused`. `text` is `null` once it was answered; `note` is the saved
+note, `null` when there is none or it has been deleted since. `agent` is the saved agent it was proposed with. When
+that agent is deleted, a proposal that still waits goes with it (`404 memory_not_found`).
+
+### `POST …/memory/proposals/{proposal}/approve`, `POST …/refuse`
+
+`approve` takes `{"proposed", "text", "agent_only"}`: `proposed` is the text the person was shown and must be
+the stored one (`409 memory_changed`), `text` is the exact text to save, the same or edited by them, and
+`agent_only` keeps the note for the chat's agent. `409 memory_answered`, `memory_off`, `memory_full` or
+`memory_agent_gone`, `403 memory_not_here`, `400 memory_text`, `422 memory_secret`. `refuse` takes no body and deletes the text. Both answer
+as the `GET` of the proposal. The chat's own history keeps what the agent wrote there, a refused text included.
+
+### `GET /api/workspaces/{workspace}/conversations/{conversation}/memory`
+
+The notes the caller's own conversation started with: `{"notes": [{"text", "state"}]}`. `state` is `sent` (still
+given to the model), `changed` (edited since, so no longer given), `off` (memory is off) or `deleted` (with
+`text` `null`). `404 conversation_not_found` for anyone but the owner.
 
 ## Skills
 
@@ -10315,7 +10384,7 @@ What the policy refuses when an agent acts is answered with these codes, each tr
 - `403` `agent_approval_unavailable`, with the `class` as a parameter: a tool call whose class is in the policy's
   `approval_classes`, made through a surface that can't ask the owner for approval: `/mcp` with an access token or an
   assistant's, a delegated child's `write_doc`, a routine's or an app's conversation (a CLI turn in one included), a child conversation a person adopted, and any call the server can't tell is its owner's own interactive chat. The call runs nothing and writes
-  nothing, and nothing waits. `ask_question`, `request_secret` and the `read` class are never refused with it. The built-in
+  nothing, and nothing waits. `ask_question`, `propose_memory`, `request_secret` and the `read` class are never refused with it. The built-in
   agent's chat refuses with it too a call whose arguments can't be shown whole to the owner (more than 16 keys, or a
   path or id cut), since such a call can't be asked about.
 - `409` `agent_tool_approval`, with the `class` and the question's `id` as parameters: the call is of a class in the
@@ -12684,8 +12753,9 @@ conversation's text with the message, so it can continue from there.
 - The reply lists what was left out: `202 {"submission_id": 12, "skipped": [{"conversation": 13,
   "reason": "unavailable"}]}` (`skipped` is absent when nothing was).
 - The owner-only mark follows the text. When a linked conversation holds text only its owner may
-  read (`owner_only_content`: cloud files, pages of the personal browser, connector answers, or the
-  person's own files, below; one with mail or calendar results is refused, as above), the
+  read (`owner_only_content`: cloud files, pages of the personal browser, connector answers, the
+  person's own files, below, or a chat that started with the person's [notes](agent-memory.md); one
+  with mail or calendar results is refused, as above), the
   receiving conversation gets the same mark, for the first message of a new conversation as for a
   later one. It is the last step before the message is sent, committed before anything reaches the
   agent runtime, so a message refused before that (the model, the policy, the spending cap) leaves

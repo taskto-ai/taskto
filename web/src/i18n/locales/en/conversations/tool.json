@@ -82,6 +82,7 @@
         "browser_close": "Close a browser tab",
         "browser_help": "Ask for browser help",
         "list_routines": "List routines",
+        "propose_memory": "Propose a note to remember",
         "propose_routine": "Propose a routine",
         "update_routine": "Edit a routine",
         "pause_routine": "Pause a routine",

@@ -1,7 +1,7 @@
 title: Conversations with the agent
 summary: Starting a conversation, attaching files, sharing it with people who read and suggest or who post, answering the agent's questions, and which engine answers.
-screens: conversations, routines, settings/chat-defaults, settings/providers, settings/cli-accounts
-tools: open_in_app, run_app_command, search_conversations, show_settings, update_my_settings
+screens: conversations, routines, settings/chat-defaults, settings/memory, settings/providers, settings/cli-accounts
+tools: open_in_app, propose_memory, run_app_command, search_conversations, show_settings, update_my_settings
 
 A conversation is a chat with the agent. It belongs to the person who started it.
 
@@ -18,6 +18,14 @@ If the selected model becomes unavailable before it answers, the owner can choos
 ## What a new chat starts with
 
 The message box shows the agent, the model and, for a coding agent, the permission before the first message. The person can keep any of them with **Use for new chats** in its menu, or set them all under **Settings**, **Chat defaults**, for this workspace. When a default can't be used, the chat uses another and says so. **Show agent activity**, on the same screen, decides whether the agent's steps are collapsed, open while it works or hidden. `show_settings` reads these defaults and `update_my_settings` changes them, except the permission.
+
+## What the agent remembers
+
+Memory is off until the person turns it on in **Settings**, **Memory**, for this workspace. Then, in a private chat they started on a model of the server, the agent may propose a short note with `propose_memory`. A card shows the exact text: **Remember** saves it, **Edit** changes it first, **No** drops it: no other chat gets it, though the chat where it was proposed still holds what the agent wrote. Nothing is remembered without that press, and the agent can't change or delete a note. Don't propose a password or a key: the check for them can miss one. The person's next chats start with their notes, and **Notes at the start**, in a chat's menu, lists them. Coding agents, routines, apps and models on a person's computer never get them. In a chat where the agent looked at mail or a calendar, it can't propose a note.
+
+Deleting a note or turning memory off takes it out of the next requests. What the agent already wrote in a chat stays there and can still influence that chat.
+
+A chat that started with notes can't be shared, copied or published, even after the notes are deleted. The same holds for its child chats and for a chat that gets its text. To share a chat, turn memory off before starting it.
 
 ## What the agent did
 

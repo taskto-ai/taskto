@@ -50,6 +50,7 @@ import (
 	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/managedcred"
 	"taskto.ai/taskto/internal/mcpserver"
+	"taskto.ai/taskto/internal/memory"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/offboarding"
@@ -211,6 +212,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	policy.Routes(mux, accounts, spaces)
 	activity.Routes(mux, accounts)
 	offboarding.New(sqlDB, spaces).Routes(mux, accounts)
+	memory.New(sqlDB).Routes(mux, accounts)
 	spaces.Routes(mux)
 	spacedeletion.New(sqlDB, spaces, opts.SpaceDeleteGrace).Routes(mux, accounts)
 	workspaceDeletion := workspacedeletion.New(sqlDB, opts.SpaceDeleteGrace)

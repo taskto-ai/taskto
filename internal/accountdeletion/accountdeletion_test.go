@@ -212,6 +212,11 @@ func newWorld(t *testing.T) *world {
 	exec(t, sqlDB, `INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 101, 'about my diary')`, w.ws, w.leaver)
 	exec(t, sqlDB, `INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 102, 'gone already')`, w.ws, w.leaver)
 	exec(t, sqlDB, `INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 201, 'carol chat')`, w.ws, w.carol)
+	exec(t, sqlDB, `INSERT INTO memory_settings (workspace_id, user_id, enabled) VALUES (?, ?, 1)`, w.ws, w.leaver)
+	remembered := exec(t, sqlDB, `INSERT INTO memory_notes (workspace_id, user_id, text) VALUES (?, ?, 'Remembers the lighthouse')`, w.ws, w.leaver)
+	exec(t, sqlDB, `UPDATE conversations SET memory_ok = 1, owner_only_content = 1 WHERE agent_id = 101`)
+	exec(t, sqlDB, `INSERT INTO memory_proposals (workspace_id, user_id, conversation_id, text) SELECT workspace_id, owner_id, id, 'Remembers the lighthouse too' FROM conversations WHERE agent_id = 101`)
+	exec(t, sqlDB, `INSERT INTO conversation_memory_notes (conversation_id, position, note_id, note_version, text) SELECT id, 0, ?, 1, 'Remembers the lighthouse' FROM conversations WHERE agent_id = 101`, remembered)
 	w.agent.gone[102] = true
 	exec(t, sqlDB, `INSERT INTO invites (workspace_id, token_hash, email, role, expires_at, created_by) VALUES (?, 'ih1', ?, 'member', '2099-01-01T00:00:00.000Z', ?)`,
 		w.ws, leaverEmail, w.bob)
@@ -350,7 +355,7 @@ func TestPurgeDeletesWhatWasTheirsAndKeepsWhatWasShared(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM agent_usage_daily WHERE user_id IS NULL AND turns = 2`); n != 1 {
 		t.Errorf("the workspace's own spend rows = %d, want 1: they belong to no person", n)
 	}
-	for _, needle := range []string{leaverEmail, leaverName} {
+	for _, needle := range []string{leaverEmail, leaverName, "lighthouse"} {
 		if found := w.everythingAbout(needle); len(found) > 0 {
 			t.Errorf("%q is still in %v", needle, found)
 		}

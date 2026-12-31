@@ -205,6 +205,7 @@ func New(o Options) *Service {
 
 		"request_secret":       s.requestSecret,
 		"remind_me":            s.remindMe,
+		"propose_memory":       s.proposeMemory,
 		"list_spaces":          s.listSpaces,
 		"list_members":         s.listMembers,
 		"list_skills":          s.listSkills,

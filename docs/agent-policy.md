@@ -54,8 +54,8 @@ Rules that follow:
   own conversations is `read`; one that stops, renames or concludes a conversation is `write`.
 - Deliberate exceptions, kept `write` because nothing is queued until a person acts:
   `propose_routine` and `update_routine` leave the routine paused, and the owner turns it on
-  (the owner's own choice of notify mode is stored, not sent); `request_secret` and
-  `ask_question` only put a question into the conversation, and queue no notice.
+  (the owner's own choice of notify mode is stored, not sent); `request_secret`, `propose_memory`
+  and `ask_question` only put a question into the conversation, and queue no notice.
 - `list_file_sources` is `read`: it lists the connections the caller saved, from local
   metadata. `search_files` and `read_file` call the person's cloud-file account and are
   `external`, and so are `search_mail`, `read_mail` and `list_calendar_events`, which call their
@@ -151,6 +151,7 @@ not on its class.
 | `move_card` | write | `tools.json` |
 | `move_doc` | write | `tools.json` |
 | `pause_routine` | write | `tools.json` |
+| `propose_memory` | write | `tools.json` |
 | `propose_routine` | write | `tools.json` |
 | `rename_conversation` | write | `tools.json` |
 | `remind_me` | write | `tools.json` |
@@ -597,8 +598,10 @@ be read, the call is refused (nothing is allowed on a guess).
   nothing else (a closed list of the six class names, never the policy record, a model name or a
   space; the sidecar answers `400` to anything else). It is read from the database for that
   message (`conversations.Service.deniedToolClasses`), so a workspace whose policy can't be read
-  has the message refused, and it is sent only with the capability (a conversation whose tools
-  are held, or that has none, sends neither). The sidecar stores the tools of those classes in the
+  has the message refused. It is sent with the capability, with every turn the server starts itself (an
+  app's turn too, which has no capability), and when a failed reply is answered again, for the model that
+  answers then; a conversation whose tools are held sends neither. Beside it goes `hiddenTools`, the tools
+  this turn can't use, today only `propose_memory` ([agent-memory.md](agent-memory.md#the-rules)). The sidecar stores the tools of those classes in the
   conversation's `modelTools` filter (`agent/src/tool-policy.ts`, pi-durable's `pi.agent`), so the
   model is not offered them and cannot plan around them; the filter is a document of the
   conversation, read again at every request, so a restart replays it, and the next message

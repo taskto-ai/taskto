@@ -41,6 +41,7 @@ import { ImagesError, MAX_SUBMIT_BODY, parseImages, userContent, withoutImageDat
 import { InputError, type NoteInput, noteEntry, parseNote, type TasktoInputEntry, validInputEntry } from './input.js'
 import { Language, validLanguage } from './language.js'
 import { Lifecycle } from './lifecycle.js'
+import { writeMemory } from './memory.js'
 import { ConfigError, hasModel, installProviders, loadProviders, type ModelRef, redact } from './providers.js'
 import { purgeInFlight, purgeOnce, startCheckpointer, WalBusyError } from './purge.js'
 import { ModelRevision, modelRevision, pastDeadline, writeModel } from './revision.js'
@@ -207,6 +208,18 @@ function admitBy(value: unknown): number | undefined {
     throw new HttpError(400, 'admitBy must be a time in milliseconds')
   }
   return value
+}
+
+function toolPolicyOf(body: Record<string, unknown>): { denied?: ToolClass[]; hidden: string[]; memory?: boolean } {
+  const { deniedClasses: denied, hiddenTools: hidden, memory } = body
+  if (denied != null && !validDeniedClasses(denied)) {
+    throw new HttpError(400, 'deniedClasses must be a list of distinct tool class names')
+  }
+  if (hidden != null && (!validOfferedTools(hidden) || denied == null)) {
+    throw new HttpError(400, 'hiddenTools must be a list of distinct tool names, sent with deniedClasses')
+  }
+  if (memory !== undefined && typeof memory !== 'boolean') throw new HttpError(400, 'memory must be true or false')
+  return { denied: denied ?? undefined, hidden: hidden ?? [], memory }
 }
 
 async function requireRevision(tx: Tx, conversationId: ConversationId, expected: number) {
@@ -484,12 +497,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       if (body.effort !== undefined && !validEffort(body.effort)) {
         throw new HttpError(400, 'effort must be low, medium, high or ""')
       }
-      if (body.deniedClasses != null && !validDeniedClasses(body.deniedClasses)) {
-        throw new HttpError(400, 'deniedClasses must be a list of distinct tool class names')
-      }
       if (body.offeredTools != null && (!validOfferedTools(body.offeredTools) || body.deniedClasses != null)) {
         throw new HttpError(400, 'offeredTools must be a list of distinct tool names, sent without deniedClasses')
       }
+      const policy = toolPolicyOf(body)
       if (body.entry !== undefined) {
         if (!validInputEntry(body.entry)) throw new HttpError(400, 'entry must be a bounded taskto.input entry')
         entry = body.entry
@@ -506,13 +517,12 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const expected = body.expectRevision === undefined ? undefined : expectedRevision(body.expectRevision)
       const by = admitBy(body.admitBy)
       const conv = await conversation(id)
-      const { capability, language, agent, skills, effort, deniedClasses, offeredTools } = body as {
+      const { capability, language, agent, skills, effort, offeredTools } = body as {
         capability?: string
         language?: string
         agent?: string
         skills?: string
         effort?: Effort | ''
-        deniedClasses?: ToolClass[] | null
         offeredTools?: string[] | null
       }
       let submissionId: SubmissionId | undefined
@@ -549,6 +559,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             const access = await tx.doc(ToolAccess, conv.id)
             if (access.capability !== capability) access.capability = capability
           }
+          if (policy.memory !== undefined) await writeMemory(tx, conv.id, policy.memory)
           if (language !== undefined) {
             const lang = await tx.doc(Language, conv.id)
             if (lang.tag !== language) lang.tag = language
@@ -564,7 +575,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
           session = (await tx.doc(ProviderDoc, conv.id)).sessionId
           await giveToolsBack(tx, conv.id)
-          if (deniedClasses != null) await writeToolPolicy(tx, conv.id, deniedClasses, replyRunning)
+          if (policy.denied) await writeToolPolicy(tx, conv.id, policy.denied, replyRunning, policy.hidden)
           if (offeredTools != null) await writeOfferedTools(tx, conv.id, offeredTools, replyRunning)
           await fitTools(tx, conv.id)
           requireInTime(by)
@@ -587,6 +598,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         throw new HttpError(400, 'effort must be low, medium, high or ""')
       }
       const effort = body.effort
+      const policy = toolPolicyOf(body)
       const expected = expectedRevision(body.expectRevision)
       const by = admitBy(body.admitBy)
       const attemptId = body.attemptId
@@ -638,6 +650,11 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             at: Date.now(),
           })
           await writeModel(tx, conv.id, model, accountOf(body.model))
+          if (policy.memory !== undefined) await writeMemory(tx, conv.id, policy.memory)
+          if (policy.denied) {
+            await giveToolsBack(tx, conv.id)
+            await writeToolPolicy(tx, conv.id, policy.denied, false, policy.hidden)
+          }
           await fitTools(tx, conv.id)
           if (effort !== undefined) await writeEffort(tx, conv.id, effort, false)
           requireInTime(by)

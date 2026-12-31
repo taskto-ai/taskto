@@ -1,0 +1,38 @@
+@layer screens {
+  .ui-memory {
+    display: grid;
+    gap: var(--space-3);
+    inline-size: 100%;
+    max-inline-size: var(--width-reading);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .ui-memory-title,
+  .ui-memory-outcome {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font: var(--type-ui-strong);
+  }
+
+  .ui-memory-text,
+  .ui-note-text {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: break-spaces;
+  }
+
+  .ui-memory-help {
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--color-text-soft);
+  }
+
+  .ui-memory-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}

@@ -253,6 +253,7 @@ func toolsSocket(tools *agenttools.Service, cli *cliaccounts.Service, models htt
 	mux := http.NewServeMux()
 	mux.Handle("/tools/", tools)
 	mux.Handle("/approvals/", tools)
+	mux.Handle(agenttools.MemoryPath, http.HandlerFunc(tools.ServeMemory))
 	mux.Handle(computermodels.Path, models)
 	if cli.Mode() != "off" {
 		mux.Handle("/cli/", cli.TurnRoutes(tools.AuthorizeCLI))

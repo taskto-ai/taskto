@@ -25,6 +25,7 @@ const personal = [
   'data',
   'notifications',
   'chat-defaults',
+  'memory',
   'providers',
   'cli-accounts',
   'keys',

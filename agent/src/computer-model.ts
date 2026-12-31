@@ -28,6 +28,7 @@ import {
   ProviderDoc,
   type Tx,
 } from '@earendil-works/pi-durable'
+import { withoutMemory } from './memory-part.js'
 
 export type ComputerModel = {
   id: string
@@ -191,8 +192,9 @@ function throughServer(provider: string, tools: ReadonlySet<string>): ProviderSt
     options: Parameters<ProviderStreams['stream']>[2],
   ) => {
     let answered = false
+    const own = normalizeContext({ messages: withoutMemory(context.messages) })
     const fetcher = overSocket(provider, options?.sessionId)
-    const source = (send as ProviderStreams['stream'])(model, tools.has(model.id) ? context : withoutTools(context), {
+    const source = (send as ProviderStreams['stream'])(model, tools.has(model.id) ? own : withoutTools(own), {
       ...options,
       timeoutMs: WHOLE_REPLY_MS,
       maxRetries: 0,
