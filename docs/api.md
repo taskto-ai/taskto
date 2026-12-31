@@ -8198,7 +8198,7 @@ one or both of `name` and `icon` in a JSON object. Omitted fields keep their val
 The name is plain text up to 64 Unicode code points, without control characters or
 line breaks. Surrounding spaces are trimmed. Characters that reorder the text around them
 (Unicode's bidirectional embeddings, overrides and isolates) are dropped, while right-to-left letters and marks
-stay. A blank name, or one with nothing visible in it, restores `taskto.ai`.
+stay. A blank name, or one with nothing visible in it (only spaces, joiners, marks or fillers), restores `taskto.ai`.
 The icon is a base64 string containing a square PNG up to 1 MiB and 1024 pixels across.
 The server checks the dimensions before decoding, then writes five new PNGs from the
 pixels alone. An empty string removes the icon. The change and its audit events are

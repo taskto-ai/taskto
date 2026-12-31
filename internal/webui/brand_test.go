@@ -62,6 +62,11 @@ func TestTheInstalledAppFollowsTheNameAndIconAndKeepsItsIdentity(t *testing.T) {
 			t.Errorf("%q: the page before the change is still current: %d", name, rec.Code)
 		}
 	}
+	for path, want := range map[string]string{"/index.html?built": builtPage, "/manifest.webmanifest?built": builtManifest} {
+		if body, _ := get(path); body != want {
+			t.Errorf("%s isn't the build's own: %s", path, body)
+		}
+	}
 	failure = errors.New("busy")
 	if rec := serve(t, h, http.MethodGet, "/manifest.webmanifest"); rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "busy") {
 		t.Errorf("an unread name answered with a manifest that renames the app: %d %s", rec.Code, rec.Body)

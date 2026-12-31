@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import { AuthLayout } from './auth/AuthLayout'
 import { BrandProvider, defaultBrand } from './BrandLogo'
+import { OfflineShell } from './offline/OfflineShell'
 import { ServerTab } from './settings/ServerTab'
 import { fakeFetch } from './test/fakes'
 
@@ -84,11 +85,11 @@ test('an operator can change both fields together and restore the built-in logo 
   fireEvent.click(section.getByRole('button', { name: 'Save' }))
   await screen.findByRole('img', { name: custom.name })
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: custom.name, icon: btoa('pixels') })
-  expect(link.href).toContain(`${custom.icon_url}?size=32`)
+  await waitFor(() => expect(link.href).toContain(`${custom.icon_url}?size=32`))
   fireEvent.click(section.getByRole('button', { name: 'Restore taskto.ai' }))
   expect((await screen.findByRole('img', { name: 'taskto.ai' })).tagName).toBe('svg')
+  await waitFor(() => expect(link.href).toContain('/icons/icon.svg'))
   expect(document.title).toBe('taskto.ai')
-  expect(link.href).toContain('/icons/icon.svg')
   expect(link.type).toBe('image/svg+xml')
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })
@@ -154,4 +155,14 @@ test('with no connection the page keeps the name and icon the server wrote into 
   } finally {
     document.head.innerHTML = head
   }
+})
+
+test('the offline page introduces itself with the server name', async () => {
+  fakeFetch({ 'GET /api/branding': { body: custom } })
+  render(
+    <BrandProvider>
+      <OfflineShell user="Ana" onReconnect={() => {}} />
+    </BrandProvider>,
+  )
+  expect(await screen.findByText(/^<em>Oak & Pine<\/em> can’t reach the server\. /)).toBeTruthy()
 })

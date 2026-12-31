@@ -32,7 +32,11 @@ files (about 370 kB, [design.md](design.md#fonts)) are in the list, so the app i
 - **Install:** puts every file of the list into one cache, `taskto-shell-<version>`. The files
   under `/assets/` may come from the browser's HTTP cache: their names carry a hash of their
   content, so an update downloads only the ones that changed. The page, the manifest and the icons
-  keep their names between versions and are always downloaded past it. If any fails, the install fails and nothing is kept: a worker
+  keep their names between versions and are always downloaded past it, the page and the manifest as the build made them (`?built`, without
+  [the server's own name](#the-servers-own-name-and-icon)). A page that names a script or stylesheet
+  this version doesn't have, or a manifest of another app, such as a proxy's sign-in page answered
+  with `200`, counts as a failure. These public files are the only ones asked for with the browser's cookies, which a
+  proxy with a sign-in of its own in front of the server needs. If any fails, the install fails and nothing is kept: a worker
   that is installed has a *complete* app, so the app counts as ready for offline use only once
   the lazy-loaded renderer is there too.
 - **Files:** a request for a file of the list, or any other under `/assets/`, is answered from
@@ -73,19 +77,25 @@ Everything here is public and holds the name and the icon only. The macOS and Wi
   `apple-mobile-web-app-title` and `apple-touch-icon`) and into `manifest.webmanifest`
   (`internal/webui/brand.go`), escaped for HTML and JSON, with an ETag of the result. With the
   built-in name and icon, both are the build's own bytes. If the name can't be read, the page is the
-  build's and the manifest answers `503`, so a passing fault never renames an installed app.
+  build's and the manifest answers `503`, so a passing fault never renames an installed app. With `?built`, both are
+  always the build's own.
 - **The icons.** The server draws 180, 192 and 512 pixels from the uploaded picture. The 180 one,
   for Apple devices, has white where the picture is transparent. A custom icon has no maskable
   version, so an Android launcher sets it inside its own shape. An icon saved before
-  these sizes existed is drawn from its 128 pixels at the next start. Upload it again for a sharp one.
-- **The offline copy.** The page tells the worker each time it has read the name (`BRAND`). The
-  worker then asks `GET /api/branding` itself, keeps the name and the icons in a cache of their own
-  (`taskto-brand`, which an update leaves alone), and downloads the page and the manifest again when
-  the name or icon changed. It keeps the new page only if this version's cache has every script and
-  stylesheet the page names, so a server that was upgraded meanwhile never breaks the offline app.
+  these sizes existed is drawn from its 128 pixels at the next start and gets a new address, since
+  browsers keep the old one's pictures for a year. Upload it again for a sharp one.
+- **The offline copy.** Each version's cache holds the build's own page and manifest, and all
+  versions share one name and one set of icons, in a cache of their own (`taskto-brand`). The worker
+  writes them into the page and the manifest when it answers offline, as the server does online. An
+  update that was waiting while the name changed therefore starts with the current one. The page
+  tells the worker each time it has read the name (`BRAND`). The worker then asks
+  `GET /api/branding` itself, without the login, downloads all five sizes of a new icon, and only
+  then switches to the new name and icon in one write. Until then the last complete set stays, and
+  what an interrupted download left is removed.
 - **A push.** Its title is the name and its picture the icon, asked for when the push arrives (at
-  most 3 seconds, then the last known ones). A push therefore follows a change or a reset even if the
-  app wasn't opened since, and it renews the offline copy as well.
+  most 3 seconds, then the last ones the browser was told). The worker remembers that answer at once,
+  so a later push never goes back to an older name. A push therefore follows a change or a reset even
+  if the app wasn't opened since, and it renews the offline copy as well.
 
 What an app that is already installed does after a change or a reset:
 

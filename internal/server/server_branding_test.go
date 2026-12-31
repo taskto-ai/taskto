@@ -90,6 +90,15 @@ func TestBrandingPublicAnswerIconsAuditAndReset(t *testing.T) {
 	}
 }
 
+func oversizedPNG(t *testing.T) string {
+	t.Helper()
+	data, err := base64.StdEncoding.DecodeString(brandPNG(t, 32, 32, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(append(data, make([]byte, (1<<20)+1-len(data))...))
+}
+
 func TestBrandingRejectsNonOperatorsLineBreaksAndInvalidImages(t *testing.T) {
 	s, _ := productionSettingsStack(t, nil)
 	path := settingsPath(s.one) + "/branding"
@@ -108,7 +117,7 @@ func TestBrandingRejectsNonOperatorsLineBreaksAndInvalidImages(t *testing.T) {
 	for _, icon := range []string{
 		"!",
 		base64.StdEncoding.EncodeToString([]byte("<svg/>")),
-		base64.StdEncoding.EncodeToString(make([]byte, (1<<20)+1)),
+		oversizedPNG(t),
 		brandPNG(t, 20, 21, 1),
 		brandPNG(t, 1025, 1025, 1),
 		brandPNG(t, 128, 128, 1)[:64],
@@ -161,6 +170,11 @@ func TestBrandingDropsWhatReordersTextAndNeverLeavesAnInvisibleName(t *testing.T
 		"\u200b\u200e":              "taskto.ai",
 		"A":                         "A",
 		"\u202e \u202c":             "taskto.ai",
+		"\u200b \u200b":             "taskto.ai",
+		"\ufe0f":                    "taskto.ai",
+		"\u034f":                    "taskto.ai",
+		"\u3164\u2800":              "taskto.ai",
+		"☂":                         "☂",
 		"👩\u200d💻 \"Oak\" </title>": "👩\u200d💻 \"Oak\" </title>",
 	} {
 		if _, body := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]string{"name": given}); body["name"] != want {
@@ -173,23 +187,42 @@ func TestBrandingDropsWhatReordersTextAndNeverLeavesAnInvisibleName(t *testing.T
 	}
 }
 
-func TestAnIconFromBeforeTheInstalledAppsSizesIsDrawnAtTheNextStart(t *testing.T) {
+func TestAnIconFromBeforeTheInstalledAppsSizesIsDrawnAtANewAddress(t *testing.T) {
 	s, settings := productionSettingsStack(t, nil)
-	_, body := s.browser(s.alice.cookie, http.MethodPatch, settingsPath(s.one)+"/branding", map[string]string{"icon": brandPNG(t, 64, 64, 255)})
+	s.browser(s.alice.cookie, http.MethodPatch, settingsPath(s.one)+"/branding", map[string]string{"icon": brandPNG(t, 64, 64, 255)})
 	s.exec("UPDATE server_branding SET touch = NULL, medium = NULL, large = NULL")
-	width := func() int {
-		img, err := png.Decode(s.request(http.MethodGet, body["icon_url"].(string)+"?size=512", nil).Body)
+	icon := func() (string, int) {
+		t.Helper()
+		url := decode(s.request(http.MethodGet, "/api/branding", nil))["icon_url"].(string)
+		img, err := png.Decode(s.request(http.MethodGet, url+"?size=512", nil).Body)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return img.Bounds().Dx()
+		return url, img.Bounds().Dx()
 	}
-	if width() != 128 {
+	old, width := icon()
+	if width != 128 {
 		t.Fatal("the row isn't an old one")
 	}
-	for range 2 {
-		if err := settings.DrawMissingBrandIcons(t.Context()); err != nil || width() != 512 {
-			t.Fatalf("not drawn: %v", err)
-		}
+	s.exec("CREATE TRIGGER full BEFORE UPDATE ON server_branding BEGIN SELECT RAISE(ABORT, 'full'); END")
+	if err := settings.DrawMissingBrandIcons(t.Context()); err == nil {
+		t.Fatal("a failed save passed")
+	}
+	if url, width := icon(); url != old || width != 128 {
+		t.Fatalf("after a failed save: %s %d", url, width)
+	}
+	s.exec("DROP TRIGGER full")
+	if err := settings.DrawMissingBrandIcons(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	drawn, width := icon()
+	if drawn == old || width != 512 || s.request(http.MethodGet, old+"?size=512", nil).Code != http.StatusNotFound {
+		t.Fatalf("the small picture's address, cached for a year, is still in use: %s %d", drawn, width)
+	}
+	if err := settings.DrawMissingBrandIcons(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := icon(); again != drawn {
+		t.Fatal("a later start changed the address again")
 	}
 }

@@ -32,13 +32,8 @@ async function eventually(what, read) {
 function offlineCopySays(page, name) {
   return eventually(`the offline copy says ${name}`, () =>
     page.evaluate(async (wanted) => {
-      for (const key of await caches.keys()) {
-        if (!key.startsWith('taskto-shell-')) continue
-        const kept = await (await caches.open(key)).match('/index.html')
-        const html = new DOMParser().parseFromString((await kept?.text()) ?? '', 'text/html')
-        if (html.title === wanted) return true
-      }
-      return false
+      const kept = await (await caches.open('taskto-brand')).match('/__taskto-brand-kept')
+      return (await kept?.json())?.name === wanted
     }, name),
   )
 }
@@ -55,9 +50,30 @@ async function installedApp(cdp) {
   return { appId, manifest: JSON.parse(data) }
 }
 
-async function openOffline(page, context, name) {
+function head(page, html) {
+  return page.evaluate((source) => {
+    const { head } = new DOMParser().parseFromString(source, 'text/html')
+    return [...head.querySelectorAll('title, meta, link')].map((e) => e.outerHTML)
+  }, html)
+}
+
+async function openOffline(page, context, name, sameAsOnline = true) {
+  const online = await Promise.all(
+    ['/w/1/home', '/manifest.webmanifest'].map(async (path) => (await context.request.get(path)).text()),
+  )
   await context.setOffline(true)
-  await page.goto('/w/1/home')
+  const answer = await page.goto('/w/1/home')
+  assert.ok(answer.fromServiceWorker(), 'the active worker answered')
+  const manifest = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).json())
+  if (sameAsOnline) {
+    assert.deepEqual(
+      await head(page, await answer.text()),
+      await head(page, online[0]),
+      'the page the server would send',
+    )
+    assert.deepEqual(manifest, JSON.parse(online[1]), 'the manifest the server would send')
+  }
+  await page.getByText(`${name} can’t reach the server.`, { exact: false }).waitFor()
   await page.getByRole('heading', { name: 'Offline', exact: true }).waitFor()
   assert.ok((await page.title()).includes(name), `${await page.title()} has the name ${name}`)
   assert.equal(await page.locator('title').count(), await page.locator('head title').count())
@@ -180,7 +196,7 @@ scenario('a browser with the previous service worker shows the new name, and off
   const before = await installedApp(cdp)
   assert.equal(before.manifest.name, 'taskto.ai', 'the previous worker answers with the manifest it kept')
   assert.match(await page.title(), /Oak & Pine/)
-  await openOffline(page, context, 'taskto.ai')
+  await openOffline(page, context, 'taskto.ai', false)
   await context.setOffline(false)
 
   previous = false

@@ -10,6 +10,7 @@ const (
 	pageFile     = "index.html"
 	manifestFile = "manifest.webmanifest"
 	productName  = "taskto.ai"
+	builtQuery   = "built"
 )
 
 type Brand struct {

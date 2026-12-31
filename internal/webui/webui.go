@@ -123,7 +123,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
 	}
-	if h.brand != nil && (name == pageFile || name == manifestFile) {
+	if h.brand != nil && r.URL.RawQuery != builtQuery && (name == pageFile || name == manifestFile) {
 		brand, err := h.brand(r.Context())
 		if err == nil {
 			f, err = brand.apply(name, f)

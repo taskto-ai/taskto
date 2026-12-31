@@ -47,8 +47,10 @@ func TestMailsCarryTheServersNameAndItCannotAddAHeader(t *testing.T) {
 		"{workspace} {nothing}":       "{workspace} {nothing}",
 		"\u200fשלום":                  "\u200fשלום",
 		"A":                           "A",
-		strings.Repeat("ä", 64):       strings.Repeat("ä", 64),
-		strings.Repeat("Oak-Pine", 8): strings.Repeat("Oak-Pine", 8),
+		"=?UTF-8?Q?Pine?=":            "=?UTF-8?Q?Pine?=",
+		"Oak=?utf-8?b?UGluZQ==?= & a long enough name to fold": "Oak=?utf-8?b?UGluZQ==?= & a long enough name to fold",
+		strings.Repeat("ä", 64):                                strings.Repeat("ä", 64),
+		strings.Repeat("Oak-Pine", 8):                          strings.Repeat("Oak-Pine", 8),
 	} {
 		name = given
 		subject, err := new(mime.WordDecoder).DecodeHeader(send().Header.Get("Subject"))

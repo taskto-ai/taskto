@@ -27,6 +27,7 @@ const (
 	brandIconPath  = "/api/branding/icon/"
 	brandIconLimit = 1 << 20
 	defaultBrand   = "taskto.ai"
+	brailleBlank   = '\u2800'
 )
 
 type Branding struct {
@@ -52,10 +53,15 @@ func plainBrandName(name string) string {
 		}
 		return r
 	}, name))
-	if strings.IndexFunc(name, unicode.IsGraphic) < 0 {
+	if strings.IndexFunc(name, visible) < 0 {
 		return defaultBrand
 	}
 	return name
+}
+
+func visible(r rune) bool {
+	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) &&
+		!unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && r != brailleBlank
 }
 
 func sendBranding(w http.ResponseWriter, b Branding) {
@@ -240,7 +246,7 @@ func (s *Service) DrawMissingBrandIcons(ctx context.Context) error {
 	if !ok {
 		return errors.New("serversettings: the icon can't be drawn at the installed app's sizes")
 	}
-	_, err = s.db.ExecContext(ctx, "UPDATE server_branding SET touch = ?, medium = ?, large = ? WHERE version = ?", drawn.touch, drawn.medium, drawn.large, version)
+	_, err = s.db.ExecContext(ctx, "UPDATE server_branding SET version = ?, touch = ?, medium = ?, large = ? WHERE version = ?", rand.Text(), drawn.touch, drawn.medium, drawn.large, version)
 	return err
 }
 

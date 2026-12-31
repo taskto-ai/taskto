@@ -4,13 +4,31 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { renderServiceWorker } from './plugin'
 
 const template = readFileSync(join(import.meta.dirname, 'sw.template.js'), 'utf8')
-const PRECACHE = ['/assets/AppsPage-def456.js', '/assets/index-abc123.js', '/icons/icon-192.png', '/index.html']
+const PRECACHE = [
+  '/assets/AppsPage-def456.js',
+  '/assets/index-abc123.js',
+  '/icons/icon-192.png',
+  '/index.html',
+  '/manifest.webmanifest',
+]
+const builtPage = readFileSync(join(import.meta.dirname, '../index.html'), 'utf8').replace(
+  '/src/main.tsx',
+  '/assets/index-abc123.js',
+)
+const builtManifest = readFileSync(join(import.meta.dirname, '../public/manifest.webmanifest'), 'utf8')
+const BUILT: Record<string, string> = {
+  '/index.html?built': builtPage,
+  '/manifest.webmanifest?built': builtManifest,
+}
+const built = (url: string) => new Response(BUILT[url] ?? `body of ${url}`)
 
 type Listener = (event: unknown) => void
 
 class FakeCache {
   entries = new Map<string, Response>()
+  full = false
   async put(key: string | Request, response: Response) {
+    if (this.full) throw new DOMException('full', 'QuotaExceededError')
     this.entries.set(typeof key === 'string' ? key : new URL(key.url).pathname, response)
   }
   async keys() {
@@ -25,6 +43,14 @@ class FakeCache {
 }
 class FakeCaches {
   all = new Map<string, FakeCache>()
+  held = new Map<string, Promise<unknown>>()
+  locks = {
+    request: (name: string, work: () => Promise<unknown>) => {
+      const turn = (this.held.get(name) ?? Promise.resolve()).catch(() => {}).then(work)
+      this.held.set(name, turn)
+      return turn
+    },
+  }
   async open(name: string) {
     if (!this.all.has(name)) this.all.set(name, new FakeCache())
     return this.all.get(name) as FakeCache
@@ -46,12 +72,13 @@ class FakeCaches {
 
 function boot(
   version = 'v1',
-  network: (url: string, init?: RequestInit) => Promise<Response> = async (url) => new Response(`body of ${url}`),
+  network: (url: string, init?: RequestInit) => Promise<Response> = async (url) => built(url),
   caches = new FakeCaches(),
 ) {
   const listeners = new Map<string, Listener>()
   const self = {
     location: { origin: 'https://tasks.example.com' },
+    navigator: { locks: caches.locks },
     addEventListener: (type: string, l: Listener) => listeners.set(type, l),
     skipWaiting: vi.fn(),
     clients: {
@@ -118,13 +145,12 @@ test('install takes the whole app, the lazy chunks too, and only hashed assets f
     '/assets/index-abc123.js': 'default',
     '/icons/icon-192.png': 'reload',
     '/index.html': 'reload',
+    '/manifest.webmanifest': 'reload',
   })
 })
 
 test('install fails, leaving no half cache, when one file cannot be downloaded', async () => {
-  const broken = boot('v1', async (url) =>
-    url.includes('AppsPage') ? new Response('', { status: 404 }) : new Response('x'),
-  )
+  const broken = boot('v1', async (url) => (url.includes('AppsPage') ? new Response('', { status: 404 }) : built(url)))
   await expect(broken.dispatchWait('install')).rejects.toThrow(/AppsPage/)
   expect(await broken.caches.keys()).toEqual([])
 })
@@ -166,7 +192,7 @@ test('two deploys before an update: the version tabs still run keeps its cache',
 test('precached files are answered from the cache, and an old tab still gets its old chunks', async () => {
   const caches = new FakeCaches()
   await (await caches.open('taskto-shell-v0')).put('/assets/Old-111.js', new Response('old chunk'))
-  const v1 = boot('v1', async () => new Response('from the network'), caches)
+  const v1 = boot('v1', undefined, caches)
   await v1.dispatchWait('install')
   await (await caches.open('taskto-shell-v1')).put('/assets/index-abc123.js', new Response('cached'))
   expect(await text(await v1.request('/assets/index-abc123.js'))).toBe('cached')
@@ -215,7 +241,7 @@ test("a page navigation goes to the network, so a link to an app route is the se
 
 test('a server error on a navigation is shown as it is, not replaced by the cached page', async () => {
   const down = boot('v1', async (url) =>
-    PRECACHE.includes(url) ? new Response('shell') : new Response('boom', { status: 502 }),
+    PRECACHE.includes(url.split('?')[0]) ? built(url) : new Response('boom', { status: 502 }),
   )
   await down.dispatchWait('install')
   const answer = (await down.request('/w/1/apps/3', { mode: 'navigate' })) as Response
@@ -226,12 +252,12 @@ test('offline, an app route opens the cached page; a server route is not answere
   let online = true
   const flaky = boot('v1', async (url) => {
     if (!online) throw new TypeError('Failed to fetch')
-    return new Response(`body of ${url}`)
+    return built(url)
   })
   await flaky.dispatchWait('install')
   online = false
-  expect(await text(await flaky.request('/w/4/boards', { mode: 'navigate' }))).toBe('body of /index.html')
-  expect(await text(await flaky.request('/invite', { mode: 'navigate' }))).toBe('body of /index.html')
+  expect(await text(await flaky.request('/w/4/boards', { mode: 'navigate' }))).toBe(builtPage)
+  expect(await text(await flaky.request('/invite', { mode: 'navigate' }))).toBe(builtPage)
   expect(await flaky.request('/api/me', { mode: 'navigate' })).toBe('pass')
 })
 
@@ -341,70 +367,234 @@ test('a push tells the open pages, which ask the inbox again', async () => {
   expect(page.postMessage).toHaveBeenCalledWith({ type: 'PUSH_RECEIVED' })
 })
 
-const PAGE = (name: string, asset = '/assets/index-abc123.js') =>
-  `<title>${name}</title><script type="module" crossorigin src="${asset}"></script>`
+function deferred() {
+  let resolve = () => {}
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+const PNG = { headers: { 'Content-Type': 'image/png' } }
+const SIZES = ['', '?size=180', '?size=192', '?size=32', '?size=512']
 
 function brandedServer(first = { name: 'Oak & Pine', icon_url: '/api/branding/icon/ONE' }) {
-  const server = { brand: first, asset: '/assets/index-abc123.js', up: true, seen: [] as string[] }
+  const server = { brand: first, up: true, seen: [] as string[], broken: '' }
   const network = async (url: string) => {
     server.seen.push(url)
     if (!server.up) throw new TypeError('offline')
+    if (server.broken && url.endsWith(server.broken)) return new Response('<title>Sign in</title>')
     if (url === '/api/branding') return Response.json(server.brand)
-    if (url === '/index.html') return new Response(PAGE(server.brand.name, server.asset))
-    if (url === '/manifest.webmanifest') return Response.json({ name: server.brand.name })
-    if (url.startsWith('/api/branding/icon/') && !url.startsWith(`${server.brand.icon_url}`))
-      return new Response('', { status: 404 })
-    return new Response(`body of ${url}`)
+    if (url.startsWith('/api/branding/icon/'))
+      return url.split('?')[0] === server.brand.icon_url
+        ? new Response(`body of ${url}`, PNG)
+        : new Response('', { status: 404 })
+    return built(url)
   }
   return { server, network }
 }
-const offlinePage = async (w: ReturnType<typeof boot>) => text(await w.request('/w/1/home', { mode: 'navigate' }))
+const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&amp;': '&' }
+const unescaped = (html: string) =>
+  html.replace(/&(?:#(\d+)|\w+);/g, (e, code) => (code ? String.fromCharCode(code) : ENTITIES[e]))
+const offline = async (w: ReturnType<typeof boot>) => {
+  const page = await text(await w.request('/w/1/home', { mode: 'navigate' }))
+  const manifest = JSON.parse(await text(await w.request('/manifest.webmanifest')))
+  const written = (pattern: string) => unescaped(new RegExp(`${pattern}([^"<]*)["<]`).exec(page)?.[1] ?? '')
+  const content = (name: string) => written(`<meta name="${name}" content="`)
+  const href = (rel: string) => written(`<link rel="${rel}" href="`)
+  const title = written('<title>')
+  expect([content('application-name'), manifest.name]).toEqual([title, title])
+  expect(manifest).toMatchObject({ id: '/', start_url: '/', scope: '/' })
+  return {
+    name: title,
+    home: [content('apple-mobile-web-app-title'), manifest.short_name],
+    icons: [href('icon'), href('apple-touch-icon'), ...manifest.icons.map((i: { src: string }) => i.src)],
+  }
+}
+const iconsOf = (icon: string) => ['32', '180', '192', '512'].map((size) => `${icon}?size=${size}`)
+const BUILT_IN = {
+  name: 'taskto.ai',
+  home: ['taskto', 'taskto'],
+  icons: [
+    '/icons/icon.svg',
+    '/icons/apple-touch-icon.png',
+    ...JSON.parse(builtManifest).icons.map((i: { src: string }) => i.src),
+  ],
+}
+const OAK = {
+  name: 'Oak & Pine',
+  home: ['Oak & Pine', 'Oak & Pine'],
+  icons: iconsOf('/api/branding/icon/ONE'),
+}
+const ELM = { name: 'Elm', icon_url: '/api/branding/icon/TWO' }
+const RESET = { name: 'taskto.ai', icon_url: '' }
 const lastPush = (w: ReturnType<typeof boot>) => shown(w).at(-1) as [string, { icon: string }]
+const keptIcons = async (w: ReturnType<typeof boot>) =>
+  [...(await w.caches.open('taskto-brand')).entries.keys()].filter((k) => k.startsWith('/api/'))
 
-test('the offline copy, its icons and the push follow a new name and icon, and a reset', async () => {
+test('the offline copy, every icon it names and the push follow a new name and icon, and a reset', async () => {
   const { server, network } = brandedServer()
   const w = boot('v1', network)
   await w.dispatchWait('install')
-  server.brand = { name: 'Elm', icon_url: '/api/branding/icon/TWO' }
-  await w.emit('message', { data: { type: 'BRAND' } })
+  server.up = false
+  expect(await offline(w)).toEqual(OAK)
+  server.up = true
+  server.brand = ELM
   await w.emit('push', pushOf({ id: 1, kind: 'changed' }))
   expect(lastPush(w)).toMatchObject(['Elm', { icon: '/api/branding/icon/TWO?size=192' }])
   server.up = false
-  expect(await offlinePage(w)).toBe(PAGE('Elm'))
-  expect(await text(await w.request('/manifest.webmanifest'))).toBe('{"name":"Elm"}')
-  for (const size of ['', '?size=32', '?size=192'])
-    expect(await text(await w.request(`/api/branding/icon/TWO${size}`))).toBe(`body of /api/branding/icon/TWO${size}`)
+  const elm = await offline(w)
+  expect(elm).toEqual({ name: 'Elm', home: ['Elm', 'Elm'], icons: iconsOf(ELM.icon_url) })
+  for (const url of [ELM.icon_url, ...elm.icons]) expect(await text(await w.request(url))).toBe(`body of ${url}`)
   await expect(w.request('/api/branding/icon/ONE')).rejects.toThrow('offline')
 
-  await w.emit('push', pushOf({ id: 2, kind: 'changed' }))
-  expect(lastPush(w)[0]).toBe('Elm')
-
   server.up = true
-  server.brand = { name: 'taskto.ai', icon_url: '' }
-  await w.emit('push', pushOf({ id: 3, kind: 'changed' }))
-  expect(lastPush(w)).toMatchObject(['taskto.ai', { icon: '/icons/icon-192.png' }])
+  server.brand = RESET
+  await w.emit('message', { data: { type: 'BRAND' } })
   server.up = false
-  expect(await offlinePage(w)).toBe(PAGE('taskto.ai'))
-  await expect(w.request('/api/branding/icon/TWO')).rejects.toThrow('offline')
+  expect(await offline(w)).toEqual(BUILT_IN)
+  expect(await keptIcons(w)).toEqual([])
 })
 
-test('a page of another build, or one that is not the app, never replaces the offline copy', async () => {
+test('an update that waited through a change or a reset opens offline with the current name and icons', async () => {
+  const { server, network } = brandedServer()
+  const active = boot('v1', network)
+  await active.dispatchWait('install')
+  const waiting = boot('v2', network, active.caches)
+  await waiting.dispatchWait('install')
+  server.brand = RESET
+  await active.emit('message', { data: { type: 'BRAND' } })
+  server.up = false
+  await waiting.dispatchWait('activate')
+  expect(await offline(waiting)).toEqual(BUILT_IN)
+  server.up = true
+  server.brand = ELM
+  await active.emit('message', { data: { type: 'BRAND' } })
+  server.up = false
+  const taken = await offline(waiting)
+  expect(taken.name).toBe('Elm')
+  for (const url of taken.icons) expect(await text(await waiting.request(url))).toBe(`body of ${url}`)
+})
+
+test('the last complete set stays until every icon of the next one is there, and no part of a failed one is left', async () => {
   const { server, network } = brandedServer()
   const w = boot('v1', network)
   await w.dispatchWait('install')
-  for (const asset of ['/assets/index-NEXT.js', '/login.js']) {
-    server.up = true
-    server.brand = { name: `Elm ${asset}`, icon_url: '' }
-    server.asset = asset
+  server.broken = '?size=512'
+  for (let i = 0; i < 10; i++) {
+    server.brand = { name: 'Elm', icon_url: `/api/branding/icon/TRY${i}` }
     await w.emit('message', { data: { type: 'BRAND' } })
-    server.up = false
-    expect(await offlinePage(w)).toBe(PAGE('Oak & Pine'))
   }
+  server.up = false
+  expect(await offline(w)).toEqual(OAK)
+  expect((await keptIcons(w)).sort()).toEqual(SIZES.map((size) => `/api/branding/icon/ONE${size}`))
   server.up = true
-  server.asset = '/assets/index-abc123.js'
+  server.broken = ''
   await w.emit('message', { data: { type: 'BRAND' } })
   server.up = false
-  expect(await offlinePage(w)).toContain('Elm')
+  expect((await offline(w)).name).toBe('Elm')
+  expect(await keptIcons(w)).toHaveLength(SIZES.length)
+})
+
+test('a push never goes back to an older name, also when the server fails right after or answers late', async () => {
+  const { server, network } = brandedServer()
+  let late: Promise<void> | undefined
+  const w = boot('v1', async (url) => {
+    const answer = await network(url)
+    if (url === '/api/branding' && late) await late
+    return answer
+  })
+  await w.dispatchWait('install')
+  server.brand = RESET
+  w.self.registration.showNotification.mockImplementationOnce(async () => {
+    server.up = false
+  })
+  await w.emit('push', pushOf({ id: 1, kind: 'changed' }))
+  await w.emit('push', pushOf({ id: 2, kind: 'changed' }))
+  expect(shown(w).map((c) => c[0])).toEqual(['taskto.ai', 'taskto.ai'])
+  expect(await offline(w)).toEqual(BUILT_IN)
+
+  const now = vi.spyOn(Date, 'now')
+  try {
+    server.up = true
+    server.brand = ELM
+    const gate = deferred()
+    late = gate.promise
+    now.mockReturnValue(1000)
+    await (await w.caches.open('taskto-brand')).delete('/__taskto-brand-seen')
+    const slow = w.emit('push', pushOf({ id: 3, kind: 'changed' }))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    late = undefined
+    now.mockReturnValue(2000)
+    server.brand = { name: 'Birch', icon_url: '' }
+    await w.emit('push', pushOf({ id: 4, kind: 'changed' }))
+    gate.resolve()
+    await slow
+    expect(shown(w).map((c) => c[0])).toEqual(['taskto.ai', 'taskto.ai', 'Birch', 'Birch'])
+    now.mockReturnValue(500)
+    server.brand = ELM
+    await w.emit('push', pushOf({ id: 5, kind: 'changed' }))
+    expect(lastPush(w)[0]).toBe('Elm')
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test('a push shows the current name when the browser cannot store it', async () => {
+  const { server, network } = brandedServer()
+  const w = boot('v1', network)
+  await w.dispatchWait('install')
+  ;(await w.caches.open('taskto-brand')).full = true
+  server.brand = RESET
+  await w.emit('push', pushOf({ id: 1, kind: 'changed' }))
+  expect(lastPush(w)[0]).toBe('taskto.ai')
+})
+
+test('two workers that renew the name at the same time leave one complete set', async () => {
+  const { server, network } = brandedServer()
+  const active = boot('v1', network)
+  await active.dispatchWait('install')
+  const next = boot('v2', network, active.caches)
+  server.brand = ELM
+  const installing = next.dispatchWait('install')
+  const synced = active.emit('message', { data: { type: 'BRAND' } })
+  await Promise.all([installing, synced])
+  server.up = false
+  for (const w of [active, next]) expect((await offline(w)).name).toBe('Elm')
+  expect((await keptIcons(active)).sort()).toEqual(SIZES.map((size) => ELM.icon_url + size))
+})
+
+test('a slow download of an icon never replaces the newer one that came meanwhile', async () => {
+  const { server, network } = brandedServer()
+  const gate = deferred()
+  const slow = `${ELM.icon_url}?size=512`
+  const w = boot('v1', async (url) => {
+    const answer = await network(url)
+    if (url === slow) await gate.promise
+    return answer
+  })
+  await w.dispatchWait('install')
+  server.brand = ELM
+  const first = w.emit('message', { data: { type: 'BRAND' } })
+  await vi.waitFor(() => expect(server.seen).toContain(slow))
+  server.brand = { name: 'Birch', icon_url: '/api/branding/icon/THREE' }
+  const second = w.emit('message', { data: { type: 'BRAND' } })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  gate.resolve()
+  await Promise.all([first, second])
+  server.up = false
+  expect(await offline(w)).toMatchObject({ name: 'Birch', icons: iconsOf('/api/branding/icon/THREE') })
+  expect(await keptIcons(w)).toHaveLength(SIZES.length)
+})
+
+test.each([
+  ['a sign-in page for the page', '/index.html?built', '<title>Sign in</title><script src="/login.js"></script>'],
+  ['the page of another build', '/index.html?built', '<script src="/assets/index-NEXT.js"></script>'],
+  ['a sign-in page for the manifest', '/manifest.webmanifest?built', '<title>Sign in</title>'],
+  ['the manifest of another app', '/manifest.webmanifest?built', '{"id":"/other"}'],
+])('the install refuses %s, answered with status 200', async (_what, address, body) => {
+  const w = boot('v1', async (url) => (url === address ? new Response(body) : built(url)))
+  await expect(w.dispatchWait('install')).rejects.toThrow()
+  expect(await w.caches.keys()).toEqual([])
 })
 
 test('an unchanged name and icon downloads nothing again', async () => {
@@ -414,6 +604,18 @@ test('an unchanged name and icon downloads nothing again', async () => {
   server.seen.length = 0
   await w.emit('message', { data: { type: 'BRAND' } })
   expect(server.seen).toEqual(['/api/branding'])
+})
+
+test('a hostile name is plain text in the offline page and manifest', async () => {
+  for (const name of ['</title><script>alert(1)</script>', '"><b>\'&amp;', '$1$&$`', '\u200fעץ', 'A']) {
+    const { server, network } = brandedServer({ name, icon_url: '' })
+    const w = boot('v1', network)
+    await w.dispatchWait('install')
+    server.up = false
+    expect(await offline(w)).toEqual({ ...BUILT_IN, name, home: [name, name] })
+    const page = await text(await w.request('/w/1/home', { mode: 'navigate' }))
+    expect(page.split('<script')).toHaveLength(builtPage.split('<script').length)
+  }
 })
 
 test('a push shows a hostile name as plain text and refuses an answer that is not a name and an icon', async () => {
