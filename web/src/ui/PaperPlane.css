@@ -43,7 +43,7 @@
   }
 
   .ui-plane-wing {
-    fill: var(--color-accent);
+    fill: var(--color-node);
   }
 
   .ui-plane-fold {

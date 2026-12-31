@@ -666,7 +666,7 @@ test('the theme can be light, dark or the system one, in the account menu, and i
 test('the theme picked in the app also sets the browser’s theme-color, and the system’s puts it back', async () => {
   const metas = document.createElement('template')
   metas.innerHTML = `
-    <meta name="theme-color" content="#fcfdfb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#faf8ef" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)" />`
   const added = [...metas.content.children]
   document.head.append(...added)
@@ -677,9 +677,9 @@ test('the theme picked in the app also sets the browser’s theme-color, and the
   await pickInAccount('Dark')
   expect(colors()).toEqual(['#111110', '#111110'])
   await pickInAccount('Light')
-  expect(colors()).toEqual(['#fcfdfb', '#fcfdfb'])
+  expect(colors()).toEqual(['#faf8ef', '#faf8ef'])
   await pickInAccount('System')
-  expect(colors()).toEqual(['#fcfdfb', '#111110'])
+  expect(colors()).toEqual(['#faf8ef', '#111110'])
   for (const m of added) m.remove()
 })
 

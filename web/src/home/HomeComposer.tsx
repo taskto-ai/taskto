@@ -61,12 +61,12 @@ function HomeDate() {
           strokeDasharray="4 7"
         />
         <circle cx="7" cy="112" r="5" fill="var(--color-node-edge)" />
-        <g stroke="var(--color-on-accent)" strokeWidth="2.5">
-          <path d="M191 44 324 11 282 107 248 78 225 93 226 65Z" fill="var(--color-accent)" />
+        <g stroke="var(--color-paper-ink)" strokeWidth="2.5">
+          <path d="M191 44 324 11 282 107 248 78 225 93 226 65Z" fill="var(--color-node)" />
           <path d="M225 93 226 65 324 11 239 72Z" fill="var(--color-node-edge)" />
-          <path d="m225 93 14-21 9 6Z" fill="var(--color-on-accent)" />
-          <path d="m239 72 85-61-42 96Z" fill="var(--color-accent)" />
-          <path d="M191 44 324 11 226 65Z" fill="color-mix(in srgb, var(--color-accent) 40%, var(--color-paper))" />
+          <path d="m225 93 14-21 9 6Z" fill="var(--color-paper-ink)" />
+          <path d="m239 72 85-61-42 96Z" fill="var(--color-node)" />
+          <path d="M191 44 324 11 226 65Z" fill="color-mix(in srgb, var(--color-node) 40%, var(--color-paper))" />
         </g>
         <path d="m252 75 27 22 6-15m-79-35 21 11 25-14" stroke="var(--color-paper)" />
         <path d="m172 41-17-3m33-10-12-13m17 73-17 12m43 7-6 13M313 82l14-2m-18 12 11 5" stroke="var(--color-link)" />

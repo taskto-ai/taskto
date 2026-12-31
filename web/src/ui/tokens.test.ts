@@ -265,18 +265,18 @@ const OLD_NAMES = [
 ]
 
 const OLD_COLORS: Record<string, [string, string]> = {
-  canvas: ['#fcfdfb', '#111110'],
+  canvas: ['#faf8ef', '#111110'],
   surface: ['#ffffff', '#1b1b19'],
-  hover: ['rgba(19, 41, 33, 0.05)', 'rgba(250, 248, 244, 0.07)'],
-  fg: ['#132921', '#faf8f4'],
-  muted: ['#586962', '#aba89f'],
-  line: ['#dfe6e1', 'rgba(250, 248, 244, 0.14)'],
-  'line-strong': ['#748078', '#8a877f'],
-  accent: ['#58e6a8', '#4cefa8'],
-  'on-accent': ['#0c3024', '#111110'],
-  'accent-soft': ['#dcf7e9', 'rgba(76, 239, 168, 0.14)'],
-  focus: ['#00664c', '#4cefa8'],
-  link: ['#00664c', '#4cefa8'],
+  hover: ['rgba(19, 47, 33, 0.05)', 'rgba(250, 248, 244, 0.07)'],
+  fg: ['#132f21', '#faf8f4'],
+  muted: ['#53645a', '#aba89f'],
+  line: ['#dcdfd2', 'rgba(250, 248, 244, 0.14)'],
+  'line-strong': ['#6d7a70', '#8a877f'],
+  accent: ['#145736', '#4cefa8'],
+  'on-accent': ['#ffffff', '#111110'],
+  'accent-soft': ['#d8e9ce', 'rgba(76, 239, 168, 0.14)'],
+  focus: ['#145736', '#4cefa8'],
+  link: ['#145736', '#4cefa8'],
   'logo-dot': ['#00a86b', '#00a86b'],
 }
 
