@@ -69,6 +69,9 @@ Publish just the versioned files, catalog and signature on a static HTTPS host.
 Change them together by switching the published directory atomically. Keep the URL
 stable across renewals. No server points there by default.
 
+The source of the official entries is in [`gallery/`](../gallery/README.md) until that repository
+exists. Its catalog is unsigned and unpublished.
+
 Start from the [example repository](../internal/gallery/testdata/repository/manifest.json).
 Use short release windows in production and renew before expiry. Give each language
 a distinct stable id such as `checklist-en` and `checklist-pt-br`, with translated

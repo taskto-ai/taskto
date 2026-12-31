@@ -1,0 +1,148 @@
+{
+  "format": 2,
+  "sequence": 1,
+  "published_at": "2026-12-31T00:00:00Z",
+  "expires_at": "2027-03-31T00:00:00Z",
+  "apps": [
+    {
+      "id": "bookings-en",
+      "version": 1,
+      "name": "Bookings",
+      "description": "Book rooms, tables or services by date and time, and see them on a calendar. Viewers of the space only read the bookings. Editors also add bookings and change their own. Data managers, such as the editor who installs the app, change them all. Two bookings for the same time are not refused.",
+      "recommended_space": "shared",
+      "categories": [
+        "office",
+        "english"
+      ],
+      "min_template_version": 1,
+      "path": "apps/bookings-en-1.json",
+      "sha256": "9fe5843fd28d44b90505deba639010b096c8ce39962dc5c8fef3a97a64db1da4",
+      "size": 17178
+    },
+    {
+      "id": "bookings-pt-br",
+      "version": 1,
+      "name": "Reservas",
+      "description": "Reserve salas, mesas ou serviços por data e horário e veja tudo em um calendário. Quem só pode ver o espaço apenas consulta as reservas. Quem pode editar também cria reservas e altera as próprias. Gerentes de dados, como a pessoa que instala o aplicativo, alteram todas. Duas reservas para o mesmo horário não são recusadas.",
+      "recommended_space": "shared",
+      "categories": [
+        "office",
+        "portuguese"
+      ],
+      "min_template_version": 1,
+      "path": "apps/bookings-pt-br-1.json",
+      "sha256": "65ee0f3e25dfeb0f66a8fa66261b251960da06e77e4d8bc716e2c24cb6bceca2",
+      "size": 17334
+    },
+    {
+      "id": "quotes-en",
+      "version": 1,
+      "name": "Quotes",
+      "description": "Write quotes for clients, mark them sent, and record whether each was accepted or declined. People who can edit the space add, change and delete any quote; viewers only read them. It is a working record, not an invoice or a tax document.",
+      "recommended_space": "shared",
+      "categories": [
+        "sales",
+        "english"
+      ],
+      "min_template_version": 1,
+      "path": "apps/quotes-en-1.json",
+      "sha256": "e0fd463039e66c5e582cf0adbf41d292626c2551f70fa1f7bea1098153f2720b",
+      "size": 22073
+    },
+    {
+      "id": "quotes-pt-br",
+      "version": 1,
+      "name": "Orçamentos",
+      "description": "Prepare orçamentos para clientes, marque os enviados e registre se cada um foi aceito ou recusado. Quem pode editar o espaço cria, altera e exclui qualquer orçamento; quem só pode ver apenas consulta. É um registro de trabalho, não uma nota fiscal nem um documento fiscal.",
+      "recommended_space": "shared",
+      "categories": [
+        "sales",
+        "portuguese"
+      ],
+      "min_template_version": 1,
+      "path": "apps/quotes-pt-br-1.json",
+      "sha256": "23aea3f9c4ca0a8975f9d2a73e93c70796fe2a4e17091e59452975dc4a5ad6ec",
+      "size": 22450
+    }
+  ],
+  "skills": [
+    {
+      "id": "contract-read-through-en",
+      "version": 1,
+      "title": "Contract read-through",
+      "description": "When someone wants to understand a contract or its terms before speaking to a lawyer: a plain summary, dates and amounts, points to look at and questions to ask. Not legal advice.",
+      "categories": [
+        "office",
+        "english"
+      ],
+      "path": "skills/contract-read-through-en-1.md",
+      "sha256": "411548b05065d30360783d95482d217144875404edf6aa49c60ae06c708d48e3",
+      "size": 2447
+    },
+    {
+      "id": "contract-read-through-pt-br",
+      "version": 1,
+      "title": "Leitura de contrato",
+      "description": "Quando alguém quer entender um contrato ou suas condições antes de falar com um advogado: resumo simples, datas e valores, pontos de atenção e perguntas a fazer. Não é aconselhamento jurídico.",
+      "categories": [
+        "office",
+        "portuguese"
+      ],
+      "path": "skills/contract-read-through-pt-br-1.md",
+      "sha256": "4231ab676401dd1bbd311566503a169134a48ae3174dfc71fbadd0ddd3a09850",
+      "size": 2641
+    },
+    {
+      "id": "proposal-draft-en",
+      "version": 1,
+      "title": "Proposal draft",
+      "description": "When someone needs a proposal or an offer for a client: what is delivered, what isn’t, dates, price and the next step, using only the facts they give.",
+      "categories": [
+        "sales",
+        "english"
+      ],
+      "path": "skills/proposal-draft-en-1.md",
+      "sha256": "5756bc37a0b28287863d853b83974435e32c68d460d9c7acbb2fee62ee756ad5",
+      "size": 2048
+    },
+    {
+      "id": "proposal-draft-pt-br",
+      "version": 1,
+      "title": "Rascunho de proposta",
+      "description": "Quando alguém precisa de uma proposta ou oferta para um cliente: o que é entregue, o que não é, datas, preço e próximo passo, somente com os fatos informados.",
+      "categories": [
+        "sales",
+        "portuguese"
+      ],
+      "path": "skills/proposal-draft-pt-br-1.md",
+      "sha256": "a51ebdc46ff391c19d3332eab239b6c9f290c0554b8019f64d4fda30220fa2fb",
+      "size": 2057
+    },
+    {
+      "id": "social-post-en",
+      "version": 1,
+      "title": "Social post",
+      "description": "When someone wants to announce or share something on a social network: two versions ready to copy, without invented claims.",
+      "categories": [
+        "marketing",
+        "english"
+      ],
+      "path": "skills/social-post-en-1.md",
+      "sha256": "ae37bdfd2814ebc88e1ba48ecb919a2eb030109a2d34110efac40aa58d82e728",
+      "size": 1813
+    },
+    {
+      "id": "social-post-pt-br",
+      "version": 1,
+      "title": "Publicação para redes sociais",
+      "description": "Quando alguém quer anunciar ou contar algo em uma rede social: duas versões prontas para copiar, sem afirmações inventadas.",
+      "categories": [
+        "marketing",
+        "portuguese"
+      ],
+      "path": "skills/social-post-pt-br-1.md",
+      "sha256": "4bcd2a6a295c3dbe9a4ff8030adc7f5bf3acc7d9199341f504ef4fd17849c321",
+      "size": 1886
+    }
+  ]
+}

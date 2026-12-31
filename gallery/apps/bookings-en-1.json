@@ -1,0 +1,348 @@
+{
+  "template_version": 1,
+  "id": "bookings-en",
+  "version": 1,
+  "name": "Bookings",
+  "description": "Book rooms, tables or services by date and time, and see them on a calendar. Viewers of the space only read the bookings. Editors also add bookings and change their own. Data managers, such as the editor who installs the app, change them all. Two bookings for the same time are not refused.",
+  "recommended_space": "shared",
+  "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["user", "reader"]},
+  "definition": {
+    "definition_version": 3,
+    "screens": [
+      {
+        "name": "today",
+        "root": "today-root",
+        "components": [
+          {"id": "today-root", "component": "Column", "children": ["today-count", "today-actions", "today-list"]},
+          {"id": "today-count", "component": "Stat", "label": "Bookings today", "value": {"path": "/bookings_today"}},
+          {"id": "today-actions", "component": "Row", "align": "center", "children": ["today-new", "today-calendar", "today-all"]},
+          {"id": "today-new-label", "component": "Text", "text": "New booking"},
+          {"id": "today-new-icon", "component": "Icon", "name": {"svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"}},
+          {"id": "today-new-content", "component": "Row", "align": "center", "children": ["today-new-icon", "today-new-label"]},
+          {"id": "today-new", "component": "Button", "variant": "primary", "child": "today-new-content", "action": {"event": {"name": "new_booking"}}},
+          {"id": "today-calendar-label", "component": "Text", "text": "Calendar"},
+          {
+            "id": "today-calendar",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "today-calendar-label",
+            "action": {"event": {"name": "to_calendar"}}
+          },
+          {"id": "today-all-label", "component": "Text", "text": "All bookings"},
+          {"id": "today-all", "component": "Button", "variant": "borderless", "child": "today-all-label", "action": {"event": {"name": "to_all"}}},
+          {"id": "today-list", "component": "List", "children": {"componentId": "item", "path": "/_items_today"}},
+          {"id": "item", "component": "Column", "children": ["item-head", "item-foot"]},
+          {"id": "item-head", "component": "Row", "align": "center", "justify": "spaceBetween", "children": ["item-what", "item-starts"]},
+          {"id": "item-what", "component": "Text", "text": {"path": "what"}},
+          {"id": "item-starts", "component": "Text", "text": {"path": "starts"}},
+          {"id": "item-foot", "component": "Row", "align": "center", "justify": "spaceBetween", "children": ["item-who", "item-status", "item-open"]},
+          {"id": "item-who", "component": "Text", "text": {"path": "who"}, "variant": "caption"},
+          {"id": "item-status", "component": "Text", "text": {"path": "_labels/status"}, "variant": "caption"},
+          {"id": "item-open-label", "component": "Text", "text": "Open"},
+          {
+            "id": "item-open",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "item-open-label",
+            "action": {"event": {"name": "open_booking", "context": {"id": {"path": "id"}}}}
+          }
+        ]
+      },
+      {
+        "name": "calendar",
+        "root": "calendar-root",
+        "components": [
+          {"id": "calendar-root", "component": "Column", "children": ["calendar-heading", "calendar-back", "calendar-view"]},
+          {"id": "calendar-heading", "component": "Text", "text": "Calendar", "variant": "h2"},
+          {"id": "calendar-back-label", "component": "Text", "text": "Back"},
+          {"id": "calendar-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "calendar-back-content", "component": "Row", "align": "center", "children": ["calendar-back-icon", "calendar-back-label"]},
+          {"id": "calendar-back", "component": "Button", "child": "calendar-back-content", "action": {"event": {"name": "to_today"}}},
+          {
+            "id": "calendar-view",
+            "component": "Calendar",
+            "items": {"path": "/items"},
+            "label": "Bookings",
+            "date": "on",
+            "time": "starts",
+            "title": "what",
+            "open": "open_booking"
+          }
+        ]
+      },
+      {
+        "name": "all",
+        "root": "all-root",
+        "components": [
+          {"id": "all-root", "component": "Column", "children": ["all-heading", "all-back", "all-table"]},
+          {"id": "all-heading", "component": "Text", "text": "All bookings", "variant": "h2"},
+          {"id": "all-back-label", "component": "Text", "text": "Back"},
+          {"id": "all-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "all-back-content", "component": "Row", "align": "center", "children": ["all-back-icon", "all-back-label"]},
+          {"id": "all-back", "component": "Button", "child": "all-back-content", "action": {"event": {"name": "to_today"}}},
+          {
+            "id": "all-table",
+            "component": "Table",
+            "items": {"path": "/items"},
+            "label": "Bookings",
+            "open": "open_booking",
+            "sort": "on",
+            "dir": "desc",
+            "columns": [
+              {"field": "what", "label": "What"},
+              {"field": "who", "label": "For"},
+              {"field": "on", "label": "Date"},
+              {"field": "starts", "label": "Time"}
+            ]
+          }
+        ]
+      },
+      {
+        "name": "new",
+        "root": "new-root",
+        "components": [
+          {
+            "id": "new-root",
+            "component": "Column",
+            "children": ["new-heading", "new-hint", "new-what", "new-who", "new-on", "new-starts", "new-ends", "new-people", "new-notes", "new-actions"]
+          },
+          {"id": "new-heading", "component": "Text", "text": "New booking", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Check the calendar first: two bookings for the same time are both saved.",
+            "variant": "caption"
+          },
+          {"id": "new-what", "component": "TextField", "label": "Room, table or service", "value": {"path": "/draft/what"}},
+          {"id": "new-who", "component": "TextField", "label": "Booked for", "value": {"path": "/draft/who"}},
+          {"id": "new-on", "component": "DateTimeInput", "label": "Date", "enableDate": true, "value": {"path": "/draft/on"}},
+          {"id": "new-starts", "component": "DateTimeInput", "label": "Starts at", "enableTime": true, "value": {"path": "/draft/starts"}},
+          {"id": "new-ends", "component": "DateTimeInput", "label": "Ends at", "enableTime": true, "value": {"path": "/draft/ends"}},
+          {
+            "id": "new-people",
+            "component": "TextField",
+            "label": "Number of people, a whole number",
+            "variant": "number",
+            "value": {"path": "/draft/people"}
+          },
+          {"id": "new-notes", "component": "TextField", "label": "Notes", "variant": "longText", "value": {"path": "/draft/notes"}},
+          {"id": "new-actions", "component": "Row", "align": "center", "children": ["new-back", "new-save"]},
+          {"id": "new-back-label", "component": "Text", "text": "Back"},
+          {"id": "new-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "new-back-content", "component": "Row", "align": "center", "children": ["new-back-icon", "new-back-label"]},
+          {"id": "new-back", "component": "Button", "child": "new-back-content", "action": {"event": {"name": "to_today"}}},
+          {"id": "new-save-label", "component": "Text", "text": "Book"},
+          {
+            "id": "new-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "new-save-label",
+            "action": {
+              "event": {
+                "name": "add_booking",
+                "context": {
+                  "what": {"path": "/draft/what"},
+                  "who": {"path": "/draft/who"},
+                  "on": {"path": "/draft/on"},
+                  "starts": {"path": "/draft/starts"},
+                  "ends": {"path": "/draft/ends"},
+                  "people": {"path": "/draft/people"},
+                  "notes": {"path": "/draft/notes"},
+                  "status": "booked"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "booking",
+        "root": "booking-root",
+        "record": true,
+        "components": [
+          {
+            "id": "booking-root",
+            "component": "Column",
+            "children": [
+              "booking-heading",
+              "booking-status",
+              "booking-what",
+              "booking-who",
+              "booking-on",
+              "booking-starts",
+              "booking-ends",
+              "booking-people",
+              "booking-notes",
+              "booking-actions",
+              "booking-attendance-when",
+              "booking-again-when",
+              "booking-cancel"
+            ]
+          },
+          {"id": "booking-heading", "component": "Text", "text": "Booking", "variant": "h2"},
+          {"id": "booking-status", "component": "Stat", "label": "Status", "value": {"path": "/record/_labels/status"}},
+          {"id": "booking-what", "component": "TextField", "label": "Room, table or service", "value": {"path": "/record/what"}},
+          {"id": "booking-who", "component": "TextField", "label": "Booked for", "value": {"path": "/record/who"}},
+          {"id": "booking-on", "component": "DateTimeInput", "label": "Date", "enableDate": true, "value": {"path": "/record/on"}},
+          {"id": "booking-starts", "component": "DateTimeInput", "label": "Starts at", "enableTime": true, "value": {"path": "/record/starts"}},
+          {"id": "booking-ends", "component": "DateTimeInput", "label": "Ends at", "enableTime": true, "value": {"path": "/record/ends"}},
+          {
+            "id": "booking-people",
+            "component": "TextField",
+            "label": "Number of people, a whole number",
+            "variant": "number",
+            "value": {"path": "/record/people"}
+          },
+          {"id": "booking-notes", "component": "TextField", "label": "Notes", "variant": "longText", "value": {"path": "/record/notes"}},
+          {"id": "booking-actions", "component": "Row", "align": "center", "children": ["booking-back", "booking-save"]},
+          {"id": "booking-back-label", "component": "Text", "text": "Back"},
+          {"id": "booking-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "booking-back-content", "component": "Row", "align": "center", "children": ["booking-back-icon", "booking-back-label"]},
+          {"id": "booking-back", "component": "Button", "child": "booking-back-content", "action": {"event": {"name": "to_today"}}},
+          {"id": "booking-save-label", "component": "Text", "text": "Save"},
+          {
+            "id": "booking-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "booking-save-label",
+            "action": {
+              "event": {
+                "name": "save_booking",
+                "context": {
+                  "id": {"path": "/record/id"},
+                  "what": {"path": "/record/what"},
+                  "who": {"path": "/record/who"},
+                  "on": {"path": "/record/on"},
+                  "starts": {"path": "/record/starts"},
+                  "ends": {"path": "/record/ends"},
+                  "people": {"path": "/record/people"},
+                  "notes": {"path": "/record/notes"}
+                }
+              }
+            }
+          },
+          {
+            "id": "booking-attendance-when",
+            "component": "Show",
+            "source": "record",
+            "when": {"field": "status", "op": "eq", "value": "booked"},
+            "child": "booking-attendance"
+          },
+          {"id": "booking-attendance", "component": "Row", "align": "center", "children": ["booking-attended", "booking-no-show"]},
+          {"id": "booking-attended-label", "component": "Text", "text": "They came"},
+          {
+            "id": "booking-attended",
+            "component": "Button",
+            "child": "booking-attended-label",
+            "action": {"event": {"name": "set_attendance", "context": {"id": {"path": "/record/id"}, "status": "attended"}}}
+          },
+          {"id": "booking-no-show-label", "component": "Text", "text": "They didn’t come"},
+          {
+            "id": "booking-no-show",
+            "component": "Button",
+            "child": "booking-no-show-label",
+            "action": {"event": {"name": "set_attendance", "context": {"id": {"path": "/record/id"}, "status": "no_show"}}}
+          },
+          {
+            "id": "booking-again-when",
+            "component": "Show",
+            "source": "record",
+            "when": {"field": "status", "op": "ne", "value": "booked"},
+            "child": "booking-again"
+          },
+          {"id": "booking-again", "component": "Column", "children": ["booking-again-hint", "booking-rebook"]},
+          {
+            "id": "booking-again-hint",
+            "component": "Text",
+            "text": "Moving this booking to another date? Change the date above, then use this button, so that it counts as booked and gets its reminder.",
+            "variant": "caption"
+          },
+          {"id": "booking-rebook-label", "component": "Text", "text": "Save and mark as booked"},
+          {
+            "id": "booking-rebook",
+            "component": "Button",
+            "child": "booking-rebook-label",
+            "action": {
+              "event": {
+                "name": "rebook",
+                "context": {
+                  "id": {"path": "/record/id"},
+                  "what": {"path": "/record/what"},
+                  "who": {"path": "/record/who"},
+                  "on": {"path": "/record/on"},
+                  "starts": {"path": "/record/starts"},
+                  "ends": {"path": "/record/ends"},
+                  "people": {"path": "/record/people"},
+                  "notes": {"path": "/record/notes"},
+                  "status": "booked"
+                }
+              }
+            }
+          },
+          {"id": "booking-cancel-label", "component": "Text", "text": "Cancel booking"},
+          {
+            "id": "booking-cancel",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "booking-cancel-label",
+            "action": {"event": {"name": "cancel_booking", "context": {"id": {"path": "/record/id"}}}}
+          }
+        ]
+      }
+    ],
+    "entry": "today",
+    "items_day_of": "on",
+    "collection": {
+      "fields": [
+        {"name": "what", "type": "string", "required": true, "max_length": 120},
+        {"name": "who", "type": "string", "required": true, "max_length": 120},
+        {"name": "on", "type": "date", "required": true},
+        {"name": "starts", "type": "time", "required": true},
+        {"name": "ends", "type": "time"},
+        {"name": "people", "type": "number", "min": 1},
+        {"name": "notes", "type": "string", "max_length": 2000},
+        {
+          "name": "status",
+          "type": "choice",
+          "required": true,
+          "options": ["booked", "attended", "no_show"],
+          "option_labels": {"booked": "Booked", "attended": "Attended", "no_show": "Didn’t come"}
+        }
+      ]
+    },
+    "reminders": [
+      {
+        "name": "starts",
+        "date": "on",
+        "time": "starts",
+        "title": "{{what}} for {{who}} starts now",
+        "where": {"field": "status", "op": "eq", "value": "booked"}
+      }
+    ],
+    "actions": {
+      "to_today": {"kind": "navigate", "screen": "today"},
+      "to_calendar": {"kind": "navigate", "screen": "calendar"},
+      "to_all": {"kind": "navigate", "screen": "all"},
+      "new_booking": {"kind": "navigate", "screen": "new"},
+      "open_booking": {"kind": "navigate", "screen": "booking"},
+      "add_booking": {"kind": "insert", "then": "today", "writes": ["what", "who", "on", "starts", "ends", "people", "notes", "status"]},
+      "save_booking": {"kind": "update", "then": "today", "writes": ["what", "who", "on", "starts", "ends", "people", "notes"]},
+      "rebook": {"kind": "update", "then": "today", "writes": ["what", "who", "on", "starts", "ends", "people", "notes", "status"]},
+      "set_attendance": {"kind": "update", "writes": ["status"]},
+      "cancel_booking": {"kind": "delete", "then": "today"}
+    },
+    "summaries": {"bookings_today": {"kind": "count", "day_of": "on"}},
+    "contributions": {
+      "widgets": [
+        {
+          "id": "bookings",
+          "title": "Bookings",
+          "kind": "summaries",
+          "size": "small",
+          "summaries": [{"summary": "bookings_today", "label": "Bookings today"}]
+        }
+      ],
+      "pin": {"label": "Bookings"}
+    }
+  }
+}

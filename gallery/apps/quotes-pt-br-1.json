@@ -1,0 +1,463 @@
+{
+  "template_version": 1,
+  "id": "quotes-pt-br",
+  "version": 1,
+  "name": "Orçamentos",
+  "description": "Prepare orçamentos para clientes, marque os enviados e registre se cada um foi aceito ou recusado. Quem pode editar o espaço cria, altera e exclui qualquer orçamento; quem só pode ver apenas consulta. É um registro de trabalho, não uma nota fiscal nem um documento fiscal.",
+  "recommended_space": "shared",
+  "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
+  "definition": {
+    "definition_version": 3,
+    "screens": [
+      {
+        "name": "list",
+        "root": "list-root",
+        "components": [
+          {"id": "list-root", "component": "Column", "children": ["list-stats", "list-actions", "list-items"]},
+          {"id": "list-stats", "component": "Row", "align": "center", "children": ["list-waiting", "list-accepted"]},
+          {"id": "list-waiting", "component": "Stat", "label": "Aguardando resposta", "value": {"path": "/waiting"}},
+          {"id": "list-accepted", "component": "Stat", "label": "Aceitos neste mês", "value": {"path": "/accepted_this_month"}},
+          {"id": "list-actions", "component": "Row", "align": "center", "children": ["list-new", "list-table"]},
+          {"id": "list-new-label", "component": "Text", "text": "Novo orçamento"},
+          {"id": "list-new-icon", "component": "Icon", "name": {"svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"}},
+          {"id": "list-new-content", "component": "Row", "align": "center", "children": ["list-new-icon", "list-new-label"]},
+          {"id": "list-new", "component": "Button", "variant": "primary", "child": "list-new-content", "action": {"event": {"name": "new_quote"}}},
+          {"id": "list-table-label", "component": "Text", "text": "Tabela"},
+          {"id": "list-table", "component": "Button", "variant": "borderless", "child": "list-table-label", "action": {"event": {"name": "to_table"}}},
+          {"id": "list-items", "component": "List", "children": {"componentId": "item", "path": "/items"}},
+          {"id": "item", "component": "Column", "children": ["item-head", "item-foot"]},
+          {"id": "item-head", "component": "Row", "align": "center", "justify": "spaceBetween", "children": ["item-title", "item-status"]},
+          {"id": "item-title", "component": "Text", "text": {"path": "title"}},
+          {"id": "item-status", "component": "Text", "text": {"path": "_labels/status"}, "variant": "caption"},
+          {
+            "id": "item-foot",
+            "component": "Row",
+            "align": "center",
+            "justify": "spaceBetween",
+            "children": ["item-client", "item-number", "item-open"]
+          },
+          {"id": "item-client", "component": "Text", "text": {"path": "client"}, "variant": "caption"},
+          {"id": "item-number", "component": "Text", "text": {"path": "number"}, "variant": "caption"},
+          {"id": "item-open-label", "component": "Text", "text": "Abrir"},
+          {
+            "id": "item-open",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "item-open-label",
+            "action": {"event": {"name": "open_quote", "context": {"id": {"path": "id"}}}}
+          }
+        ]
+      },
+      {
+        "name": "table",
+        "root": "table-root",
+        "components": [
+          {"id": "table-root", "component": "Column", "children": ["table-heading", "table-back", "table-view"]},
+          {"id": "table-heading", "component": "Text", "text": "Todos os orçamentos", "variant": "h2"},
+          {"id": "table-back-label", "component": "Text", "text": "Voltar"},
+          {"id": "table-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "table-back-content", "component": "Row", "align": "center", "children": ["table-back-icon", "table-back-label"]},
+          {"id": "table-back", "component": "Button", "child": "table-back-content", "action": {"event": {"name": "to_list"}}},
+          {
+            "id": "table-view",
+            "component": "Table",
+            "items": {"path": "/items"},
+            "label": "Orçamentos",
+            "open": "open_quote",
+            "sort": "valid_until",
+            "dir": "desc",
+            "columns": [
+              {"field": "number", "label": "Número"},
+              {"field": "client", "label": "Cliente"},
+              {"field": "status", "label": "Situação"},
+              {"field": "title", "label": "Assunto"},
+              {"field": "valid_until", "label": "Válido até"}
+            ]
+          }
+        ]
+      },
+      {
+        "name": "new",
+        "root": "new-root",
+        "components": [
+          {
+            "id": "new-root",
+            "component": "Column",
+            "children": [
+              "new-heading",
+              "new-number",
+              "new-client",
+              "new-contact",
+              "new-subject",
+              "new-items",
+              "new-total",
+              "new-currency",
+              "new-valid",
+              "new-notes",
+              "new-actions"
+            ]
+          },
+          {"id": "new-heading", "component": "Text", "text": "Novo orçamento", "variant": "h2"},
+          {"id": "new-number", "component": "TextField", "label": "Número do orçamento", "value": {"path": "/draft/number"}},
+          {"id": "new-client", "component": "TextField", "label": "Cliente", "value": {"path": "/draft/client"}},
+          {"id": "new-contact", "component": "TextField", "label": "Contato", "value": {"path": "/draft/contact"}},
+          {"id": "new-subject", "component": "TextField", "label": "Sobre o que é o orçamento", "value": {"path": "/draft/title"}},
+          {
+            "id": "new-items",
+            "component": "MarkdownInput",
+            "field": "included",
+            "label": "O que está incluído, com preços",
+            "value": {"path": "/draft/included"}
+          },
+          {
+            "id": "new-total",
+            "component": "TextField",
+            "label": "Total, com até duas casas decimais",
+            "variant": "number",
+            "value": {"path": "/draft/total"}
+          },
+          {
+            "id": "new-currency",
+            "component": "ChoicePicker",
+            "label": "Moeda",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [{"label": "BRL", "value": "BRL"}, {"label": "EUR", "value": "EUR"}, {"label": "GBP", "value": "GBP"}, {"label": "USD", "value": "USD"}],
+            "value": {"path": "/draft/currency"}
+          },
+          {"id": "new-valid", "component": "DateTimeInput", "label": "Válido até", "enableDate": true, "value": {"path": "/draft/valid_until"}},
+          {
+            "id": "new-notes",
+            "component": "TextField",
+            "label": "Observações para a equipe",
+            "variant": "longText",
+            "value": {"path": "/draft/notes"}
+          },
+          {"id": "new-actions", "component": "Row", "align": "center", "children": ["new-back", "new-save"]},
+          {"id": "new-back-label", "component": "Text", "text": "Voltar"},
+          {"id": "new-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "new-back-content", "component": "Row", "align": "center", "children": ["new-back-icon", "new-back-label"]},
+          {"id": "new-back", "component": "Button", "child": "new-back-content", "action": {"event": {"name": "to_list"}}},
+          {"id": "new-save-label", "component": "Text", "text": "Salvar como rascunho"},
+          {
+            "id": "new-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "new-save-label",
+            "action": {
+              "event": {
+                "name": "add_quote",
+                "context": {
+                  "number": {"path": "/draft/number"},
+                  "client": {"path": "/draft/client"},
+                  "contact": {"path": "/draft/contact"},
+                  "title": {"path": "/draft/title"},
+                  "included": {"path": "/draft/included"},
+                  "total": {"path": "/draft/total"},
+                  "currency": {"path": "/draft/currency"},
+                  "valid_until": {"path": "/draft/valid_until"},
+                  "notes": {"path": "/draft/notes"},
+                  "status": "draft"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "quote",
+        "root": "quote-root",
+        "record": true,
+        "components": [
+          {
+            "id": "quote-root",
+            "component": "Column",
+            "children": [
+              "quote-heading",
+              "quote-state",
+              "quote-party",
+              "quote-items",
+              "quote-money",
+              "quote-valid",
+              "quote-notes-label",
+              "quote-notes",
+              "quote-decided-when",
+              "quote-draft-when",
+              "quote-sent-when",
+              "quote-back"
+            ]
+          },
+          {"id": "quote-heading", "component": "Text", "text": {"path": "/record/title"}, "variant": "h2"},
+          {"id": "quote-state", "component": "Row", "align": "center", "children": ["quote-number", "quote-status"]},
+          {"id": "quote-party", "component": "Row", "align": "center", "children": ["quote-client", "quote-contact"]},
+          {"id": "quote-number", "component": "Stat", "label": "Número do orçamento", "value": {"path": "/record/number"}},
+          {"id": "quote-status", "component": "Stat", "label": "Situação", "value": {"path": "/record/_labels/status"}},
+          {"id": "quote-client", "component": "Stat", "label": "Cliente", "value": {"path": "/record/client"}},
+          {"id": "quote-contact", "component": "Stat", "label": "Contato", "value": {"path": "/record/contact"}},
+          {"id": "quote-items", "component": "Markdown", "text": {"path": "/record/included"}},
+          {"id": "quote-money", "component": "Row", "align": "center", "children": ["quote-total", "quote-currency"]},
+          {
+            "id": "quote-total",
+            "component": "Stat",
+            "label": "Total",
+            "value": {"call": "formatNumber", "returnType": "string", "args": {"value": {"path": "/record/total"}, "decimals": 2, "grouping": false}}
+          },
+          {"id": "quote-currency", "component": "Stat", "label": "Moeda", "value": {"path": "/record/_labels/currency"}},
+          {"id": "quote-valid", "component": "Stat", "label": "Válido até", "value": {"path": "/record/valid_until"}},
+          {"id": "quote-notes-label", "component": "Text", "text": "Observações para a equipe", "variant": "caption"},
+          {"id": "quote-notes", "component": "Text", "text": {"path": "/record/notes"}},
+          {
+            "id": "quote-decided-when",
+            "component": "Show",
+            "source": "record",
+            "when": {"any": [{"field": "status", "op": "eq", "value": "accepted"}, {"field": "status", "op": "eq", "value": "declined"}]},
+            "child": "quote-decided"
+          },
+          {"id": "quote-decided", "component": "Stat", "label": "Respondido em", "value": {"path": "/record/decided_on"}},
+          {
+            "id": "quote-draft-when",
+            "component": "Show",
+            "source": "record",
+            "when": {"field": "status", "op": "eq", "value": "draft"},
+            "child": "quote-draft"
+          },
+          {"id": "quote-draft", "component": "Row", "align": "center", "children": ["quote-send", "quote-edit"]},
+          {"id": "quote-send-label", "component": "Text", "text": "Marcar como enviado"},
+          {
+            "id": "quote-send",
+            "component": "Button",
+            "variant": "primary",
+            "child": "quote-send-label",
+            "action": {"event": {"name": "mark_sent", "context": {"id": {"path": "/record/id"}, "status": "sent"}}}
+          },
+          {"id": "quote-edit-label", "component": "Text", "text": "Editar"},
+          {
+            "id": "quote-edit",
+            "component": "Button",
+            "child": "quote-edit-label",
+            "action": {"event": {"name": "edit_quote", "context": {"id": {"path": "/record/id"}}}}
+          },
+          {
+            "id": "quote-sent-when",
+            "component": "Show",
+            "source": "record",
+            "when": {"field": "status", "op": "eq", "value": "sent"},
+            "child": "quote-sent"
+          },
+          {"id": "quote-sent", "component": "Column", "children": ["quote-decided-on", "quote-answers"]},
+          {
+            "id": "quote-decided-on",
+            "component": "DateTimeInput",
+            "label": "Data da resposta",
+            "enableDate": true,
+            "value": {"path": "/draft/decided_on"}
+          },
+          {"id": "quote-answers", "component": "Row", "align": "center", "children": ["quote-accept", "quote-decline", "quote-reopen"]},
+          {"id": "quote-accept-label", "component": "Text", "text": "Aceito pelo cliente"},
+          {
+            "id": "quote-accept",
+            "component": "Button",
+            "variant": "primary",
+            "child": "quote-accept-label",
+            "action": {
+              "event": {"name": "record_answer", "context": {"id": {"path": "/record/id"}, "status": "accepted", "decided_on": {"path": "/draft/decided_on"}}}
+            }
+          },
+          {"id": "quote-decline-label", "component": "Text", "text": "Recusado pelo cliente"},
+          {
+            "id": "quote-decline",
+            "component": "Button",
+            "child": "quote-decline-label",
+            "action": {
+              "event": {"name": "record_answer", "context": {"id": {"path": "/record/id"}, "status": "declined", "decided_on": {"path": "/draft/decided_on"}}}
+            }
+          },
+          {"id": "quote-reopen-label", "component": "Text", "text": "Voltar para rascunho"},
+          {
+            "id": "quote-reopen",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "quote-reopen-label",
+            "action": {"event": {"name": "mark_draft", "context": {"id": {"path": "/record/id"}, "status": "draft"}}}
+          },
+          {"id": "quote-back-label", "component": "Text", "text": "Voltar"},
+          {"id": "quote-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "quote-back-content", "component": "Row", "align": "center", "children": ["quote-back-icon", "quote-back-label"]},
+          {"id": "quote-back", "component": "Button", "child": "quote-back-content", "action": {"event": {"name": "to_list"}}}
+        ]
+      },
+      {
+        "name": "edit",
+        "root": "edit-root",
+        "record": true,
+        "components": [
+          {
+            "id": "edit-root",
+            "component": "Column",
+            "children": [
+              "edit-heading",
+              "edit-number",
+              "edit-client",
+              "edit-contact",
+              "edit-subject",
+              "edit-items",
+              "edit-total",
+              "edit-currency",
+              "edit-valid",
+              "edit-notes",
+              "edit-actions",
+              "edit-delete"
+            ]
+          },
+          {"id": "edit-heading", "component": "Text", "text": "Editar orçamento", "variant": "h2"},
+          {"id": "edit-number", "component": "TextField", "label": "Número do orçamento", "value": {"path": "/record/number"}},
+          {"id": "edit-client", "component": "TextField", "label": "Cliente", "value": {"path": "/record/client"}},
+          {"id": "edit-contact", "component": "TextField", "label": "Contato", "value": {"path": "/record/contact"}},
+          {"id": "edit-subject", "component": "TextField", "label": "Sobre o que é o orçamento", "value": {"path": "/record/title"}},
+          {
+            "id": "edit-items",
+            "component": "MarkdownInput",
+            "field": "included",
+            "label": "O que está incluído, com preços",
+            "value": {"path": "/record/included"}
+          },
+          {
+            "id": "edit-total",
+            "component": "TextField",
+            "label": "Total, com até duas casas decimais",
+            "variant": "number",
+            "value": {"path": "/record/total"}
+          },
+          {
+            "id": "edit-currency",
+            "component": "ChoicePicker",
+            "label": "Moeda",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [{"label": "BRL", "value": "BRL"}, {"label": "EUR", "value": "EUR"}, {"label": "GBP", "value": "GBP"}, {"label": "USD", "value": "USD"}],
+            "value": {"path": "/record/currency"}
+          },
+          {"id": "edit-valid", "component": "DateTimeInput", "label": "Válido até", "enableDate": true, "value": {"path": "/record/valid_until"}},
+          {
+            "id": "edit-notes",
+            "component": "TextField",
+            "label": "Observações para a equipe",
+            "variant": "longText",
+            "value": {"path": "/record/notes"}
+          },
+          {"id": "edit-actions", "component": "Row", "align": "center", "children": ["edit-back", "edit-save"]},
+          {"id": "edit-back-label", "component": "Text", "text": "Voltar"},
+          {"id": "edit-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "edit-back-content", "component": "Row", "align": "center", "children": ["edit-back-icon", "edit-back-label"]},
+          {"id": "edit-back", "component": "Button", "child": "edit-back-content", "action": {"event": {"name": "to_list"}}},
+          {"id": "edit-save-label", "component": "Text", "text": "Salvar"},
+          {
+            "id": "edit-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "edit-save-label",
+            "action": {
+              "event": {
+                "name": "save_quote",
+                "context": {
+                  "id": {"path": "/record/id"},
+                  "number": {"path": "/record/number"},
+                  "client": {"path": "/record/client"},
+                  "contact": {"path": "/record/contact"},
+                  "title": {"path": "/record/title"},
+                  "included": {"path": "/record/included"},
+                  "total": {"path": "/record/total"},
+                  "currency": {"path": "/record/currency"},
+                  "valid_until": {"path": "/record/valid_until"},
+                  "notes": {"path": "/record/notes"}
+                }
+              }
+            }
+          },
+          {"id": "edit-delete-label", "component": "Text", "text": "Excluir orçamento"},
+          {
+            "id": "edit-delete",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "edit-delete-label",
+            "action": {"event": {"name": "delete_quote", "context": {"id": {"path": "/record/id"}}}}
+          }
+        ]
+      }
+    ],
+    "entry": "list",
+    "collection": {
+      "fields": [
+        {"name": "number", "type": "string", "required": true, "max_length": 40},
+        {"name": "client", "type": "string", "required": true, "max_length": 120},
+        {"name": "contact", "type": "string", "max_length": 200},
+        {"name": "title", "type": "string", "required": true, "max_length": 160},
+        {"name": "included", "type": "string", "required": true, "max_length": 10000},
+        {"name": "total", "type": "number", "required": true, "min": 0},
+        {
+          "name": "currency",
+          "type": "choice",
+          "required": true,
+          "options": ["BRL", "EUR", "GBP", "USD"],
+          "option_labels": {"BRL": "BRL", "EUR": "EUR", "GBP": "GBP", "USD": "USD"}
+        },
+        {"name": "valid_until", "type": "date", "required": true},
+        {
+          "name": "status",
+          "type": "choice",
+          "required": true,
+          "options": ["draft", "sent", "accepted", "declined"],
+          "option_labels": {"draft": "Rascunho", "sent": "Enviado", "accepted": "Aceito", "declined": "Recusado"}
+        },
+        {
+          "name": "decided_on",
+          "type": "date",
+          "required_when": {"any": [{"field": "status", "op": "eq", "value": "accepted"}, {"field": "status", "op": "eq", "value": "declined"}]}
+        },
+        {"name": "notes", "type": "string", "max_length": 4000}
+      ]
+    },
+    "reminders": [
+      {
+        "name": "last_day",
+        "date": "valid_until",
+        "at": "09:00",
+        "title": "Último dia do orçamento {{number}} para {{client}}",
+        "where": {"field": "status", "op": "eq", "value": "sent"}
+      }
+    ],
+    "actions": {
+      "to_list": {"kind": "navigate", "screen": "list"},
+      "to_table": {"kind": "navigate", "screen": "table"},
+      "new_quote": {"kind": "navigate", "screen": "new"},
+      "open_quote": {"kind": "navigate", "screen": "quote"},
+      "edit_quote": {"kind": "navigate", "screen": "edit"},
+      "add_quote": {
+        "kind": "insert",
+        "then": "list",
+        "writes": ["number", "client", "contact", "title", "included", "total", "currency", "valid_until", "notes", "status"]
+      },
+      "save_quote": {"kind": "update", "then": "list", "writes": ["number", "client", "contact", "title", "included", "total", "currency", "valid_until", "notes"]},
+      "mark_sent": {"kind": "update", "writes": ["status"]},
+      "mark_draft": {"kind": "update", "writes": ["status"]},
+      "record_answer": {"kind": "update", "writes": ["status", "decided_on"]},
+      "delete_quote": {"kind": "delete", "then": "list"}
+    },
+    "summaries": {
+      "waiting": {"kind": "count", "where": {"field": "status", "op": "eq", "value": "sent"}},
+      "accepted_this_month": {"kind": "count", "month_of": "decided_on", "where": {"field": "status", "op": "eq", "value": "accepted"}}
+    },
+    "contributions": {
+      "widgets": [
+        {
+          "id": "quotes",
+          "title": "Orçamentos",
+          "kind": "summaries",
+          "size": "small",
+          "summaries": [{"summary": "waiting", "label": "Aguardando resposta"}, {"summary": "accepted_this_month", "label": "Aceitos neste mês"}]
+        }
+      ],
+      "pin": {"label": "Orçamentos"}
+    }
+  }
+}
