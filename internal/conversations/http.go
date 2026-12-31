@@ -437,6 +437,10 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
+	if errors.Is(err, ErrRoutineAsksOnly) {
+		apierr.WriteError(w, ErrRoutineAsksOnly)
+		return
+	}
 	if err != nil {
 		serverError(w, r, err)
 		return

@@ -28,8 +28,8 @@ func TestCodingRoutineNeedsAcceptanceBeforeEveryStart(t *testing.T) {
 	}
 	w.at(firstDue)
 	w.runDue()
-	if w.scalar("SELECT count(*) FROM routine_runs") != 0 || len(w.st.starts) != 0 {
-		t.Fatal("unaccepted schedule started")
+	if run := w.onlyRun(r.ID); run.state != RunFailed || run.code != "routine_acceptance_required" || len(w.st.starts) != 0 {
+		t.Fatalf("unaccepted schedule = %+v, %d starts", run, len(w.st.starts))
 	}
 	if _, err := w.svc.SetEnabled(ctx, w.ws, w.ann, r.ID, false); err != nil {
 		t.Fatal(err)
@@ -64,9 +64,6 @@ func TestCodingAcceptanceRechecksTheOwnerAndPolicy(t *testing.T) {
 			}
 			if err := verify(); err != nil {
 				t.Fatalf("valid acceptance = %v", err)
-			}
-			if _, err := w.svc.RunNow(ctx, w.ws, w.bob, r.ID); !errors.Is(err, ErrModelCLI) {
-				t.Fatalf("execution not supported yet = %v", err)
 			}
 			switch change {
 			case "disabled":

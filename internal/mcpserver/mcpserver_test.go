@@ -715,6 +715,18 @@ func TestScopedTurnConnectors(t *testing.T) {
 	if !failed || msg != "action failed or access ended" {
 		t.Fatal("broken seal did not fail closed")
 	}
+	routine := f.forTurns(true, func(*http.Request) (agenttools.Caller, error) {
+		return agenttools.Caller{User: f.userA, Workspace: f.wsA, Conversation: 1, CLITurn: true, Unattended: true}, nil
+	})
+	offered := names(listTools(t, routine, "owner"))
+	if !slices.Contains(offered, "write_doc") || !slices.Contains(offered, "move_card") {
+		t.Fatalf("a routine's turn is offered %v", offered)
+	}
+	for _, name := range offered {
+		if strings.HasPrefix(name, "browser_") || strings.HasPrefix(name, agenttools.ConnectorPrefix) {
+			t.Errorf("a routine's turn is offered %s", name)
+		}
+	}
 	exec("DELETE FROM workspace_key_users")
 	if has(h, "owner") {
 		t.Fatal("revoked connector still visible")

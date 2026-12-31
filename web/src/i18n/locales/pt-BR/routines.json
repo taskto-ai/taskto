@@ -2,7 +2,8 @@
   "routines": {
     "codingAccount": "Conta do agente de programação",
     "codingChoice": "{account}, {model} ({selection})",
-    "codingPaused": "As rotinas com agentes de programação ficam pausadas. Você já pode salvá-las e revisá-las. A execução ainda não está disponível.",
+    "codingPaused": "Uma rotina com agente de programação começa pausada. Salve, depois revise e aceite antes de ativar.",
+    "codingRules": "Cada execução sempre pergunta antes de agir e nunca usa o seu navegador nem os conectores do espaço de trabalho. Ela pode ler o que as suas próprias conversas podem: os seus espaços e os arquivos na nuvem que você conectou.",
     "codingReview": "Confira as instruções, o horário, o modelo e a conta acima. Se você alterar algum desses dados ou entrar na conta de novo, será preciso aceitar novamente.",
     "codingAccept": "Aceitar esta rotina e conta",
     "codingAccepted": "Você aceitou esta rotina e conta.",
@@ -81,7 +82,7 @@
       },
       "savedZoneHelp": "Esta rotina usa {zone}, e mudar suas configurações de notificações não a alterará.",
       "zoneLink": "Abrir configurações de notificações",
-      "modelHelp": "Agentes de programação não podem executar rotinas.",
+      "modelHelp": "Escolha uma das suas próprias contas do Claude Code ou do Codex para usar um agente de programação nesta rotina.",
       "precheck": "Verificar antes de acionar o agente (opcional)",
       "precheckHelp": "Um comando de shell curto, executado antes, sem IA. Saída 10, ou nenhuma saída, significa nada de novo: o agente não é acionado e nenhum limite é gasto. Qualquer outra saída é entregue ao agente. “Executar agora” pula esta verificação. {count} de {max} caracteres."
     },

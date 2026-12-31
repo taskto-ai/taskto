@@ -356,6 +356,7 @@ type Caller struct {
 	Approved         bool
 	TurnAsked        []Class
 	RunInputs        []int64
+	Unattended       bool
 }
 
 type Rechecker interface {
@@ -548,6 +549,9 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 	if c.FileToolsOff && IsFileTool(name) {
 		return Content{}, fileToolsOffRefusal
 	}
+	if c.Unattended && !UnattendedMayUse(name) {
+		return Content{}, unattendedToolRefusal
+	}
 	class, needsApproval, err := s.admitTool(ctx, c, name)
 	if err == nil {
 		err = s.admitFromAccountChat(ctx, c, name)
@@ -598,6 +602,14 @@ func (s *Service) dispatchChecked(ctx context.Context, c Caller, name string, ar
 
 var fileToolsOffRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeTokenFileToolsOff,
 	Message: "this access token can't use the cloud file tools: its owner turned them off in Settings → Access tokens"}
+
+var unattendedToolRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeAgentToolDenied,
+	Message: "a coding agent that works without its owner can't use the owner's browser or the workspace's connectors", Params: apierr.Params{"class": string(ClassBrowser)}}
+
+func UnattendedMayUse(name string) bool {
+	class, known := ClassOf(SurfaceAgent, name)
+	return known && class != ClassBrowser && !strings.HasPrefix(name, ConnectorPrefix)
+}
 
 func IsFileTool(name string) bool {
 	return name == "list_file_sources" || conversations.IsFileSourceTool(name)

@@ -275,7 +275,10 @@ func (s *Service) reserveCall(ctx context.Context, tx *sql.Tx, routine, run int6
 
 func (s *Service) refuse(ctx context.Context, job schedule.Job, r Routine, run runRow, why refusal) error {
 	return s.claimed(ctx, job, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM routine_runs WHERE id = ? AND routine_id = ? AND state = 'starting'`, run.ID, r.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM routine_runs WHERE id = ? AND routine_id = ? AND state = 'starting' AND NOT `+hasTurn, run.ID, r.ID); err != nil {
+			return err
+		}
+		if err := s.closeUnsent(ctx, tx, run.ID, r.ID, string(apierr.CodeRoutineStartFailed)); err != nil {
 			return err
 		}
 		if job.Kind == KindRun {

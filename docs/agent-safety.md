@@ -190,6 +190,20 @@ only the owner answers, and the agent that opened it can't. It has no files of a
 tools and no skills, it runs only on the container worker, and its reply is untrusted text to the
 agent that opened it.
 
+### A routine on a coding agent
+
+A routine's turn on Claude Code or Codex runs with nobody watching, so it is held tighter than a chat
+([API](api.md#routines-on-a-coding-agent)):
+
+- it starts only while the owner's acceptance of that exact routine, model and login holds, which only the
+  owner gives, in a browser session;
+- it always asks, whatever the chat or the owner's default says, and the chat can't be changed to `allow_all`
+  while the run is open; a class the policy makes mandatory is refused;
+- the run, the acceptance and the workspace policy are checked again on every attempt and every tool call;
+- a turn that a restart interrupted is never repeated: the run ends with its effects unknown;
+- it runs only on the container worker, on the accepted login, without the owner's browser or the
+  workspace's connectors.
+
 ### How a CLI asks
 
 Each CLI is driven headless (`-p` / `exec`), so it can't show a prompt. Each one does have

@@ -138,6 +138,9 @@ func (s *Service) SetEnabled(ctx context.Context, workspace, admin, id int64, en
 		if err != nil {
 			return err
 		}
+		if enabled && current.Model.Account != "" && current.PausedAt != nil && current.PausedReason != PauseAdmin {
+			return ErrOwnerResumes
+		}
 		if enabled {
 			if err = s.canStart(ctx, tx, owner, current); err != nil {
 				return err
@@ -168,6 +171,9 @@ func (s *Service) SetEnabled(ctx context.Context, workspace, admin, id int64, en
 		}
 		if !enabled {
 			if err := s.cancelStarting(ctx, tx, owner, id); err != nil {
+				return err
+			}
+			if err := s.oweStops(ctx, tx, updated); err != nil {
 				return err
 			}
 		}

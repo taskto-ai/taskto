@@ -158,10 +158,11 @@ func (s *Service) ToolsCaller(r *http.Request) (agenttools.Caller, error) {
 	if err != nil {
 		return agenttools.Caller{}, fmt.Errorf("checking a tools token: %w", err)
 	}
-	if err := s.unattendedMayUseTools(r.Context(), c.Turn); err != nil {
+	alone, err := s.unattendedMayUseTools(r.Context(), c.Turn)
+	if err != nil {
 		return agenttools.Caller{}, err
 	}
-	caller := agenttools.Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, CLITurn: true}
+	caller := agenttools.Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, CLITurn: true, Unattended: alone}
 	if perms != cliworker.AllowAll {
 		for _, class := range c.Asks {
 			caller.TurnAsked = append(caller.TurnAsked, agenttools.Class(class))
@@ -172,28 +173,28 @@ func (s *Service) ToolsCaller(r *http.Request) (agenttools.Caller, error) {
 
 var errToolsWithdrawn = &agenttools.Refusal{Status: http.StatusForbidden, Message: "this turn may not use taskto's tools any more: its work ended, or what its owner allowed changed"}
 
-func (s *Service) unattendedMayUseTools(ctx context.Context, turn string) error {
+func (s *Service) unattendedMayUseTools(ctx context.Context, turn string) (alone bool, err error) {
 	if len(s.unattended) == 0 {
-		return nil
+		return false, nil
 	}
 	r, found, err := unattended.ByTurn(ctx, s.db, turn)
 	if err != nil {
-		return fmt.Errorf("checking a tools token: %w", err)
+		return false, fmt.Errorf("checking a tools token: %w", err)
 	}
 	if !found {
-		return nil
+		return false, nil
 	}
 	if !r.Tools || r.State == unattended.Ended || !r.MayHaveRun() {
-		return errToolsWithdrawn
+		return false, errToolsWithdrawn
 	}
 	reason, err := s.whyWithdrawn(ctx, turn)
 	if err != nil {
-		return fmt.Errorf("checking a tools token: %w", err)
+		return false, fmt.Errorf("checking a tools token: %w", err)
 	}
 	if reason != "" {
-		return errToolsWithdrawn
+		return false, errToolsWithdrawn
 	}
-	return nil
+	return true, nil
 }
 
 func (s *Service) turnRunning(c toolsClaims) (cliworker.Permissions, bool, error) {

@@ -1068,6 +1068,7 @@ export type RoutineRun = {
   error_code: string
   note: string
   refused_class: string
+  error_reason: string
   started_at: string
   finished_at: string | null
 }

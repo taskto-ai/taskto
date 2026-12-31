@@ -3213,6 +3213,7 @@ export type RoutineRun = {
   state: string
   conversation_id: number | null
   error_code: string
+  error_reason: string
   note: string
   refused_class: string
   started_at: string

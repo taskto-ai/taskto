@@ -12,6 +12,7 @@ import {
   defineExtension,
   defineTask,
   defineTool,
+  type EntryId,
   GenerationTask,
   Harness,
   hook,
@@ -23,7 +24,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CLI_TOOL, type CliDetails, Helps, handOverPlace } from './cli.js'
 import type { CliOutcome } from './cli-outcome.js'
 import { continueDraft } from './continue.js'
-import { settledRuns } from './runs.js'
+import { answeredOutcome, settledRuns } from './runs.js'
 import { openHarnessStorage } from './storage.js'
 
 const context = BACKGROUND_CONTEXT
@@ -424,6 +425,21 @@ describe('the settled runs of a chat', () => {
       dir = mkdtempSync(join(tmpdir(), 'taskto-runs-'))
     }
     await open()
+  })
+
+  it('says a submission ended as its answer did, and never forgets unknown effects', async () => {
+    const answered = (provider: string) =>
+      ({ entry: async () => ({ entry: { model: [{ role: 'assistant', provider }] } }) }) as unknown as Storage
+    const answer = 1 as EntryId
+    for (const [provider, stored, outcome] of [
+      ['script', 'limit', undefined],
+      ['script', 'failed', undefined],
+      ['cli-claude', 'limit', 'limit'],
+      ['script', 'effects_unknown', 'effects_unknown'],
+    ] as [string, CliOutcome, CliOutcome | undefined][]) {
+      expect(await answeredOutcome(answered(provider), answer, stored, context)).toBe(outcome)
+    }
+    expect(await answeredOutcome(answered('script'), undefined, 'limit', context)).toBe('limit')
   })
 
   it('takes an older coding turn that failed, with no outcome on record, as failed', async () => {

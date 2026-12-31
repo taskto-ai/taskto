@@ -2485,6 +2485,11 @@ working folders they had, which are newer than the restored database. The restor
 removed and sent again at each conversation's next turn, so a document the restore brought back isn't
 taken for one an agent deleted. What an agent wrote there and was not in the backup is not saved.
 
+**Work that a coding agent does on its own is not repeated.** What ran after the backup is not known, so
+the restore ends the runs of [routines on a coding agent](api.md#routines-on-a-coding-agent) that were unfinished in the backup and
+skips their occurrences that are already due. Their owners get a notice for each run it ended, and should check what
+the agent had already done.
+
 **Removals made after the backup are made again.** A backup holds the members, accounts and
 shared-space memberships as they were when it was made, so a member removed, an account disabled or
 an account deletion asked for after it would come back with it. The server writes each of those to

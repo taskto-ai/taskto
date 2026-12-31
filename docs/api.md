@@ -591,6 +591,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `assistant_cli_busy` | 409 | Another coding CLI conversation the same connected assistant started is still working ([asking for a coding CLI](mcp.md#asking-for-a-coding-cli)): wait for it to finish, then try again. A request stays pending. |
 | `assistant_cli_unavailable` | 409 | The coding CLI a connected assistant asked for can't run for it: the server isn't in container mode, the CLI isn't installed or isn't signed in on the server, or it can't ask before every action. A request stays pending. |
 | `assistant_asks_only` | 409 | A connected assistant still controls this coding CLI conversation, so it always asks for permission: take it over by sending a message first. |
+| `routine_asks_only` | 409 | A [routine's run](#routines-on-a-coding-agent) is going in this conversation, so its coding agent always asks: "allow everything" can be chosen once the run has ended. |
 | `assistant_switch_ended` | 409 | The switch of account a connected assistant asked for wasn't made, since the conversation's model changed after it was asked or the change couldn't be confirmed ([proposing an account](mcp.md#proposing-an-account)): the request has ended and the assistant can ask again. |
 | `cli_server_only` | 409 | The CLI, `cli`, runs only on this server (Antigravity), so an account of it can't be moved to a paired computer. |
 | `cli_one_account` | 409 | The CLI, `cli`, allows one account per person (Antigravity): a handle with a slot number (`antigravity-2`) is refused on every account route. |
@@ -726,7 +727,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_form_not_eligible` | 400 | The screen named by an `app_form` publication isn't a form that can be published (the app has no live release, is offline, or the screen isn't a valid form). |
 | `routine_not_found` | 404 | The routine doesn't exist, isn't yours, or you are no longer a member of its workspace. |
 | `routine_limit` | 409 | You already have 20 routines in this workspace. |
-| `routine_model_cli` | 400 | A coding agent cannot run a routine yet. Saving a draft requires a supported personal login. |
+| `routine_model_cli` | 400 | The routine can't use this coding agent: only the owner's own Claude Code or Codex login on a server with the CLI worker container can run one. |
 | `routine_model_unknown` | 400 | The model's provider isn't one you can use here, or only one of `provider` and `model_id` was given. |
 | `routine_calendar` | 400 | The calendar or date is invalid, or the routine mixes one-time and repeating settings. |
 | `routine_ended` | 400 | The routine has no future occurrence. Change its schedule before turning it on. |
@@ -735,7 +736,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
 | `routine_changed` | 409 | The version or model being reviewed has changed. Reload the routine before trying again. |
 | `child_account_unavailable` | 409 | The coding agent account can't be used for child conversations: it isn't the caller's own, its login changed, the choice has ended, or this server doesn't offer any. |
-| `routine_acceptance_required` | 409 | The owner must review the routine and the selected login again. |
+| `routine_acceptance_required` | 409 | The owner must review the routine and the selected login again. Also the answer to an admin who turns on a coding agent routine that an admin did not turn off: only its owner resumes it. |
 | `routine_busy` | 429 | The routine has already been run manually within the past minute. |
 | `routine_precheck_invalid` | 400 | A routine's `precheck` is blank, over 1000 characters, or has a control character other than a line break or a tab. |
 | `routine_no_precheck` | 400 | `POST …/check` on a routine that has no `precheck`. |
@@ -792,8 +793,10 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `link_preview_rate_limited` | 429 | The person asked for more than 120 previews in a minute. The reply has `Retry-After`. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `agent_approval_unavailable` (with the `class` in the run's `refused_class`), `routine_model_cli`,
-`routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
-`routine_timed_out`, `routine_precheck_failed` and `routine_precheck_timed_out`; none of them is a reply of the routes.
+`routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed`,
+`routine_stopped` (its turn was stopped in the chat) and `routine_timed_out`, `routine_precheck_failed` and `routine_precheck_timed_out`, and for a [coding agent](#routines-on-a-coding-agent)
+`routine_acceptance_required`, `agent_policy_model_denied` (with the policy's reason in the run's `error_reason`), `routine_acceptance_ended` (what its owner accepted changed during the run, which was stopped), `routine_admin_paused` (an admin turned it off during the run), `routine_space_lost` (its owner lost a space of the workspace, or the right to write there, or such a space was archived, removed, about to be deleted or closed by the policy, so the run was stopped), `routine_worker_outdated` (the CLI worker is too old to start a turn on its own, so nothing ran) and `routine_effects_unknown` (its turn was interrupted and what it had done is not known; it is never repeated);
+`routine_run_over` is only said inside a refused turn. None of the run codes is a reply of the routes, except that `routine_acceptance_required`, `routine_model_cli` and `routine_admin_paused` also refuse a change.
 A routine's `last_check.error_code` is `routine_precheck_failed`, `routine_precheck_timed_out` or
 `routine_precheck_unavailable` in the same way.
 
@@ -2706,8 +2709,8 @@ Use one of these optional fields on the routine, alongside `calendar`. Both date
   and its conversation instead of making another.
 - The routine is read again when its time comes: one that was deleted or paused then does not run and has no
   next time; a disabled owner's routine waits and runs once when the account is enabled again if still in range; a model that
-  is no longer usable, or a command-line one, makes a **failed run** (`routine_model_unknown`,
-  `routine_model_cli`), and the next time is still scheduled. A routine with no model of its own (the stored
+  is no longer usable, or a coding agent whose acceptance no longer holds, makes a **failed run** (`routine_model_unknown`,
+  `routine_acceptance_required`), its check command does not run, and the next time is still scheduled. A routine with no model of its own (the stored
   `model` stays empty, and the routine keeps its schedule) is given one when each run starts, and when a run is
   tried again after the agent did not answer: the first model of the first provider the owner may use in the
   workspace that is not a command-line agent, in the order of the models list (the server's providers, the
@@ -2741,9 +2744,9 @@ Use one of these optional fields on the routine, alongside `calendar`. Both date
   provider account's key or endpoint, or cancelling the wait in chat ends pending retries;
   a participant's message does not. A disabled owner's job waits for access to return, and a
   wake more than a day overdue expires. A final failure uses the usual routine notification.
-  Command-line agents remain ineligible for routine runs.
+  A run on a [coding agent](#routines-on-a-coding-agent) never waits for a limit: it fails.
 - Otherwise a run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
-  (`routine_run_failed`), and a turn still going 30 minutes after it started is stopped and `failed`
+  (`routine_run_failed`, or `routine_stopped` when its turn was stopped in the chat), and a turn still going 30 minutes after it started is stopped and `failed`
   (`routine_timed_out`; while the agent is being asked to stop it the run is still `running` and already carries
   that code, and a stop that fails is tried again). Only the newest 50 finished runs of a routine are kept.
 - Changing the calendar or resuming a routine moves its next time at once, pausing or deleting it removes it.
@@ -2762,9 +2765,9 @@ These routes take a session only (`403 token_refused` with an access token). A p
 routines in a workspace (`409 routine_limit`); a routine goes with its owner's membership of the
 workspace, and is not restored if they are added again.
 
-### Coding agent drafts
+### Routines on a coding agent
 
-With container workers, an owner can save a **paused** routine with their own connected Claude Code
+With container workers, an owner can save a routine, **paused** at first, with their own connected Claude Code
 or Codex account on the server. Include the account's current `selection` from `GET /api/me/cli-accounts`
 in the model, for example `{"provider":"cli-claude","model_id":"sonnet","account":"claude-2.96"}`.
 Shared accounts and logins on paired computers are ineligible. Automatic model choice always skips
@@ -2782,9 +2785,53 @@ Changing the title, prompt, precheck, schedule (including `once_on` or `end_date
 clears acceptance. So does moving, disconnecting, replacing or signing in again on that account,
 even in the same slot. A change to notifications alone leaves it intact.
 The server checks the current policy again before a start.
-Without acceptance, activation and Run now return `409 routine_acceptance_required`. Even after
-acceptance the draft stays paused. Running a coding agent on a schedule or on demand is not yet
-available (`400 routine_model_cli`). An admin can still pause the routine.
+Without acceptance, activation and Run now return `409 routine_acceptance_required`. Accepting does
+not turn the routine on: its owner then resumes it or runs it now. A change that clears acceptance also
+pauses the routine; one made elsewhere, such as a new sign-in, leaves it on, and each occurrence is a
+failed run with that code, and a notice, until the owner accepts again or five failures pause it. An
+admin can turn the routine off, and on again only when an admin turned it off.
+
+A run keeps a fingerprint of what its owner had accepted when it began. These rules hold for its turn:
+
+- **It always asks.** The turn runs with permission prompts whatever the chat or the owner's default
+  says, and `cli_permissions: "allow_all"` is refused with `409 routine_asks_only` while the run is open.
+  The questions reach the owner as in any chat and live as long.
+- **Every attempt is checked.** Before the turn starts, before the server follows it again after a
+  restart, and on every call to taskto's tools, the server checks that the run is open and not turned off by an
+  admin, that the fingerprint is still the routine's, and that the login and the workspace policy still allow
+  it. Anything else stops the turn. The server also checks this every few seconds while the run is
+  open: a routine edited, or accepted again, during a run ends that run as `routine_acceptance_ended`, and
+  one whose turn had already ended well is recorded the same way, not as done. A run whose turn was refused or
+  failed after such a change keeps the change as its reason, and not `routine_run_failed`; only unknown effects come first,
+  also when the 30 minutes are up before the agent runtime has answered. How a run ends is decided in the transaction that records it, from what
+  the routine, the run and its turn say at that moment.
+- **A stop is owed until it is confirmed.** When a run ends for any reason, its turn is owed a stop. A change that ends
+  a run (the routine edited, accepted again, turned off by an admin or deleted, its owner disabled, the login or the
+  policy changed) saves that stop with the change itself, so undoing the change doesn't bring the run back. The server asks the CLI worker every five seconds until the worker
+  says that the turn is over, also after a restart or an outage
+  ([how](architecture.md#turns-that-start-without-their-owner)).
+- **It is sent once.** A run has one turn. That it may have started is saved on the disk before the CLI
+  worker is told to start it. After a restart, a turn the worker still knows goes on; one it doesn't know ends the run as
+  `routine_effects_unknown`. It is never started a second time and the agent is never told to continue.
+- **A restore repeats nothing.** Nobody knows what ran after the backup, so `taskto restore` ends every
+  unfinished run as `routine_effects_unknown`, also one whose turn had not started, and tells the owner. It skips an
+  occurrence that was already due, which may have run too: the routine goes on with its next one
+  after the moment of the restore, which is saved then and so runs even when the server starts later, and a schedule with no other one ends.
+- **It stops when a space is lost.** The turn has files of the spaces its owner writes in. When the owner loses one, or one is
+  closed, the run ends as `routine_space_lost`. The acceptance still holds, so the next occurrence runs with the spaces that are left.
+- **An answer counts only while the run may go on.** Allowing a question is checked like an attempt, right before
+  it is delivered. Once a stop is confirmed no answer counts. A denial always goes through.
+- **It stays on the accepted login.** There is no switch to another account and no wait for a usage limit:
+  the run fails, unless its owner chose another model in the chat meanwhile and that model answered: then the run is done, but never when the coding agent was not started for it or when its effects are unknown. When the worker or [the whole server](sizing.md#per-instance-limits) is full, the turn waits, inside the run's 30 minutes:
+  once they are used it never starts, and the run ends as `routine_timed_out`.
+- **What it may use:** the same space files, skills and taskto tools as the owner's chat, but neither the
+  owner's personal browser nor the workspace's connectors. A tool whose class needs an approval is
+  refused, as in every routine. The coding agent has no `routine_notify`, so with `notify: "agent"` the
+  owner hears only of failures.
+
+Only Claude Code and Codex are accepted, never Grok Build, OpenCode, Antigravity, a shared account or a
+paired computer. A message the owner writes in the conversation after the run is an ordinary turn of
+theirs, with the chat's own settings.
 
 ### Routine fields
 
@@ -2802,7 +2849,7 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
   "time_zone": "America/Sao_Paulo"}`, or `every_minutes` between 60 and 1440 in place of `at`); it is
   stored in its normal form and refused with `routine_calendar` when it isn't valid.
 - `model` is `{"provider", "model_id"}`, both or neither (neither is a model provider chosen when each run starts, never a command-line agent: `routine_no_model` when there is none). A command-line
-  provider requires the explicit `account` of a [coding agent draft](#coding-agent-drafts). A provider that belongs to another
+  provider requires the explicit `account` of a [coding agent routine](#routines-on-a-coding-agent). A provider that belongs to another
   person or workspace is refused with `routine_model_unknown`, and the model is checked again on every change.
 - `notify` is when the owner is to be told of a run: `always`, `on_error`, or `agent` (successful runs only when the agent asks for it). `always` sends a finished notice for every run; `on_error` sends a failed notice only for failures; `agent` sends a finished notice when requested and a failed notice on failure. Anything else is `routine_notify_mode`. The notice is rendered only for the owner while the routine exists.
 - `paused_at` is when the routine was paused, or `null`; a paused routine has no `next_run_at`.
@@ -2843,8 +2890,8 @@ old text; the person reads the new version and decides again.
 
 ### `POST /api/workspaces/{workspace}/routines/{routine}/run`
 
-Send `{}` to queue a run now, including for a paused routine. [Coding agent drafts](#coding-agent-drafts)
-remain ineligible even after the owner accepts. The response for a queued run is `202` with the
+Send `{}` to queue a run now, including for a paused routine. A routine on a
+[coding agent](#routines-on-a-coding-agent) needs its owner's acceptance. The response for a queued run is `202` with the
 new run in `starting` state; poll `/runs` for its conversation and outcome. The limit is one
 manual run per routine per minute (`429 routine_busy`). The scheduled time is unchanged. The routine's
 [check command](#routine-guardrails) is not run.
@@ -2931,8 +2978,8 @@ in the same transaction as the list.
 ### `PATCH /api/workspaces/{workspace}/admin/routines/{routine}`
 
 Admins only. `{"enabled": true|false}` turns a member's routine on or off and returns the same
-object. An admin can pause a [coding agent draft](#coding-agent-drafts) but cannot accept or
-activate it. Off sets `paused_reason` to `admin`, removes the next occurrence and the occurrences not sent yet;
+object. An admin can pause a [coding agent routine](#routines-on-a-coding-agent) but cannot accept it, and
+turns on only one that an admin turned off and whose acceptance still holds. Off sets `paused_reason` to `admin`, removes the next occurrence and the occurrences not sent yet;
 on clears the reason and the breaker's counts and arms the next time. It is [audited](audit.md)
 (`routine_admin_set`) in the same transaction (which reads the caller's admin role again, so an admin
 demoted after the request began changes nothing: `403 admin_only`), and nothing is recorded when the

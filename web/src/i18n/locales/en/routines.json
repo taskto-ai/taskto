@@ -2,7 +2,8 @@
   "routines": {
     "codingAccount": "Coding agent account",
     "codingChoice": "{account}, {model} ({selection})",
-    "codingPaused": "Coding agent routines stay paused. You can save and review them now. Execution is not available yet.",
+    "codingPaused": "A routine on a coding agent starts paused. Save it, then review and accept it before you turn it on.",
+    "codingRules": "Each run always asks before it acts, and never uses your browser or the workspace’s connectors. It can read what your own chats can: your spaces and the cloud files you connected.",
     "codingReview": "Review the instructions, schedule, model and account above. Changing any of them or signing in again will require your approval again.",
     "codingAccept": "Accept this routine and account",
     "codingAccepted": "You accepted this routine and account.",
@@ -81,7 +82,7 @@
       },
       "savedZoneHelp": "This routine uses {zone}, and changing your notification settings won’t change it.",
       "zoneLink": "Open notification settings",
-      "modelHelp": "Coding agents cannot run routines.",
+      "modelHelp": "Choose one of your own Claude Code or Codex accounts to run this routine on a coding agent.",
       "precheck": "Check before waking the agent (optional)",
       "precheckHelp": "A short shell command run first, with no AI. Exit 10, or no output, means nothing new: the agent is not woken and no limit is spent. Any other output is given to the agent. Run now skips this check. {count} of {max} characters."
     },

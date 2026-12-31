@@ -54,10 +54,14 @@ type Authorize func(*http.Request) (agenttools.Caller, error)
 
 func ForTurns(version string, authorize Authorize, tools *agenttools.Service, browser bool) http.Handler {
 	base := toolServer(version, turnInstructions, tools, browser, false, false, 0, contextCaller)
+	alone := toolServer(version, turnInstructions, tools, false, false, false, 0, contextCaller)
 	return transport(func(r *http.Request) *mcp.Server {
 		c, err := contextCaller(r.Context(), "", nil)
 		if err != nil || c.OnComputer || c.Token != "" {
 			return base
+		}
+		if c.Unattended {
+			return alone
 		}
 		actions := tools.Connectors.List(r.Context(), c.Workspace, c.User, c.Conversation)
 		if len(actions) == 0 {

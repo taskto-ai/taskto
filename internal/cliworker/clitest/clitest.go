@@ -336,7 +336,9 @@ func (f *fake) answer(prompt, session string) string {
 		answer = f.scenario.Answer
 	}
 	if u := f.scenario.Tool; u != nil {
-		answer += "\ntool " + u.Name + ": " + f.useTool(session, *u)
+		outcome := f.useTool(session, *u)
+		u.effects(outcome)
+		answer += "\ntool " + u.Name + ": " + outcome
 	}
 	for i, c := range f.scenario.MCP {
 		answer += "\nmcp " + c.Tool + ": " + f.callTool(session, i, c)
@@ -905,6 +907,22 @@ func (f *fake) deviceAuth(args []string) int {
 type ToolUse struct {
 	Name  string         `json:"name"`
 	Input map[string]any `json:"input,omitempty"`
+
+	AppendsTo   string `json:"appends_to,omitempty"`
+	ThenSleepMS int    `json:"then_sleep_ms,omitempty"`
+}
+
+func (u ToolUse) effects(outcome string) {
+	if outcome != "ran" {
+		return
+	}
+	if u.AppendsTo != "" {
+		if out, err := os.OpenFile(u.AppendsTo, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			_, _ = out.WriteString("ran\n")
+			_ = out.Close()
+		}
+	}
+	time.Sleep(time.Duration(u.ThenSleepMS) * time.Millisecond)
 }
 
 var claudeAsksFor = func(tool string) bool {

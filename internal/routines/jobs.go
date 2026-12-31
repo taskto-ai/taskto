@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/unattended"
 )
 
 const (
@@ -164,7 +165,7 @@ func (s *Service) cancelStarting(ctx context.Context, tx *sql.Tx, owner, routine
 	if s.sch == nil {
 		return nil
 	}
-	unsent, err := ids(ctx, tx, `SELECT id FROM routine_runs WHERE routine_id = ? AND state = 'starting' AND occurrence NOT LIKE 'manual:%'
+	unsent, err := ids(ctx, tx, `SELECT id FROM routine_runs WHERE routine_id = ? AND state = 'starting' AND occurrence NOT LIKE 'manual:%' AND NOT `+hasTurn+`
 		AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.origin = 'routine-run:' || routine_runs.id AND c.origin_submission IS NOT NULL)`, routine)
 	if err != nil {
 		return err
@@ -185,12 +186,22 @@ type runRow struct {
 	WaitCount    int
 	ID, Routine  int64
 	State, Code  string
+	Reason       string
 	Conversation sql.NullInt64
 	Submission   sql.NullInt64
 	Approved     sql.NullInt64
 	StartedAt    time.Time
 	Context      string
 	Refused      string
+	Acceptance   string
+	Sent         bool
+}
+
+func (run runRow) unlessSent(code string) string {
+	if run.Sent {
+		return string(apierr.CodeRoutineEffectsUnknown)
+	}
+	return code
 }
 
 var (
@@ -235,12 +246,16 @@ func (s *Service) loadForRun(ctx context.Context, q querier, workspace, owner, i
 	return r, err == nil, err
 }
 
-const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version, rr.context, rr.refused_class`
+const hasTurn = `EXISTS (SELECT 1 FROM unattended_turns t WHERE t.kind = 'routine' AND t.item = CAST(routine_runs.id AS TEXT))`
+
+const sentTurn = `(rr.cli_ran = 1 OR EXISTS (SELECT 1 FROM unattended_turns t WHERE t.kind = 'routine' AND t.item = CAST(rr.id AS TEXT) AND t.state <> 'ended' AND t.launches > 0))`
+
+const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version, rr.context, rr.refused_class, rr.acceptance, ` + sentTurn + `, rr.error_reason`
 
 func scanRun(row scanner) (runRow, error) {
 	var run runRow
 	var started string
-	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved, &run.Context, &run.Refused); err != nil {
+	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved, &run.Context, &run.Refused, &run.Acceptance, &run.Sent, &run.Reason); err != nil {
 		return runRow{}, err
 	}
 	at, err := time.Parse(timeFormat, started)
@@ -257,7 +272,9 @@ func (s *Service) open(ctx context.Context, job schedule.Job, id int64, check *o
 		if r, found, err = s.loadForRun(ctx, tx, job.WorkspaceID, job.UserID, id); err != nil || !found || r.PausedAt != nil {
 			return err
 		}
-		if err = s.canStart(ctx, tx, job.UserID, r); err != nil {
+		err = s.canStart(ctx, tx, job.UserID, r)
+		refused, isRefused := refusalCode(err)
+		if err != nil && !isRefused {
 			return err
 		}
 		occurrence := runKey(r.ID) + ":" + job.Occurrence()
@@ -266,6 +283,9 @@ func (s *Service) open(ctx context.Context, job schedule.Job, id int64, check *o
 			return err
 		}
 		if !known {
+			if refused == "" && check == nil && r.Precheck != "" {
+				return errCheckedStale
+			}
 			busy, err := s.activeRun(ctx, tx, r.ID)
 			if err != nil {
 				return err
@@ -288,8 +308,8 @@ func (s *Service) open(ctx context.Context, job schedule.Job, id int64, check *o
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO routine_runs (routine_id, occurrence, state, started_at, context) VALUES (?, ?, 'starting', ?, ?)
-			ON CONFLICT (occurrence) DO NOTHING`, r.ID, occurrence, s.stamp(), context); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO routine_runs (routine_id, occurrence, state, started_at, context, acceptance) VALUES (?, ?, 'starting', ?, ?, ?)
+			ON CONFLICT (occurrence) DO NOTHING`, r.ID, occurrence, s.stamp(), context, r.accepted()); err != nil {
 			return err
 		}
 		if run, err = scanRun(tx.QueryRowContext(ctx, `SELECT `+runColumns+` FROM routine_runs rr WHERE rr.occurrence = ? AND rr.routine_id = ?`, occurrence, r.ID)); err != nil {
@@ -297,6 +317,10 @@ func (s *Service) open(ctx context.Context, job schedule.Job, id int64, check *o
 		}
 		if run.State != RunStarting {
 			return nil
+		}
+		if refused != "" {
+			run.State = RunFailed
+			return s.close(ctx, tx, run.ID, r.ID, RunFailed, run.unlessSent(refused))
 		}
 		if check != nil && check.FailCode != "" {
 			run.State = RunFailed
@@ -326,10 +350,11 @@ func (s *Service) run(ctx context.Context, job schedule.Job) error {
 	if err != nil || !found || r.PausedAt != nil {
 		return err
 	}
-	if err = s.checkScheduled(ctx, job.UserID, r); err != nil {
+	refused, err := s.checkScheduled(ctx, job.UserID, r)
+	if err != nil {
 		return err
 	}
-	check, next, err := s.gate(ctx, job, r)
+	check, next, err := s.gate(ctx, job, r, refused != "")
 	if err != nil {
 		return err
 	}
@@ -362,7 +387,7 @@ const (
 	stepDone
 )
 
-func (s *Service) gate(ctx context.Context, job schedule.Job, r Routine) (*outcome, step, error) {
+func (s *Service) gate(ctx context.Context, job schedule.Job, r Routine, refused bool) (*outcome, step, error) {
 	known, err := s.occurrenceKnown(ctx, s.db, runKey(r.ID)+":"+job.Occurrence())
 	if err != nil || known {
 		return nil, stepOpen, err
@@ -377,7 +402,7 @@ func (s *Service) gate(ctx context.Context, job schedule.Job, r Routine) (*outco
 	if busy {
 		return nil, stepSkip, nil
 	}
-	if r.Precheck == "" {
+	if r.Precheck == "" || refused {
 		return nil, stepOpen, nil
 	}
 	if next, err := s.reserveAttempt(ctx, job, r); err != nil || next != stepOpen {
@@ -459,6 +484,9 @@ func (s *Service) guard(job schedule.Job, run runRow) func(context.Context, *sql
 		if run.Approved.Valid && current.Version != run.Approved.Int64 {
 			return ErrChanged
 		}
+		if !current.stillAccepts(run) {
+			return ErrAcceptance
+		}
 		if err = s.canStart(ctx, tx, job.UserID, current); err != nil {
 			return err
 		}
@@ -488,8 +516,10 @@ func (s *Service) drive(ctx context.Context, job schedule.Job, r Routine, run ru
 
 func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run runRow) (*conversations.Started, string, error) {
 	switch {
-	case strings.HasPrefix(r.Model.Provider, providers.CLIProviderPrefix):
+	case strings.HasPrefix(r.Model.Provider, providers.CLIProviderPrefix) && r.Model.Account == "":
 		return nil, string(apierr.CodeRoutineModelCLI), nil
+	case !r.stillAccepts(run):
+		return nil, run.unlessSent(string(apierr.CodeRoutineAcceptance)), nil
 	case s.starter == nil:
 		return nil, string(apierr.CodeRoutineAgentUnavailable), nil
 	}
@@ -518,9 +548,12 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		Private:   run.Context != "",
 		Guard:     s.guard(job, run),
 	})
+	refused, isRefused := refusalCode(err)
 	switch {
 	case err == nil:
 		return &started, "", nil
+	case isRefused:
+		return nil, run.unlessSent(refused), nil
 	case ctx.Err() != nil:
 		return nil, "", ctx.Err()
 	case errors.Is(err, conversations.ErrNotMember):
@@ -534,7 +567,7 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 	case errors.Is(err, conversations.ErrModelUnknown):
 		return nil, string(apierr.CodeRoutineModelUnknown), nil
 	case isDenied(err):
-		return nil, string(apierr.CodeAgentPolicyModelDenied), nil
+		return nil, deniedCode(err), nil
 	case isBudgetExceeded(err):
 		return nil, string(apierr.CodeRoutineBudgetHit), nil
 	case errors.Is(err, conversations.ErrRuntimeOff):
@@ -560,7 +593,7 @@ func (s *Service) record(ctx context.Context, job schedule.Job, r Routine, run r
 			}
 			return s.poll(ctx, tx, job, run)
 		case code != "":
-			if err := s.close(ctx, tx, run.ID, r.ID, RunFailed, code); err != nil {
+			if err := s.closeUnsent(ctx, tx, run.ID, r.ID, code); err != nil {
 				return err
 			}
 			if job.Kind == KindRun {
@@ -568,12 +601,24 @@ func (s *Service) record(ctx context.Context, job schedule.Job, r Routine, run r
 				return err
 			}
 		case job.Kind == KindFinish && s.clock().Sub(run.StartedAt) >= RunLimit:
-			return s.close(ctx, tx, run.ID, r.ID, RunFailed, string(apierr.CodeRoutineAgentUnavailable))
+			return s.closeUnsent(ctx, tx, run.ID, r.ID, string(apierr.CodeRoutineAgentUnavailable))
 		case job.Kind == KindFinish:
 			return s.poll(ctx, tx, job, run)
 		}
 		return nil
 	})
+}
+
+func (s *Service) closeUnsent(ctx context.Context, tx *sql.Tx, run, routine int64, code string) error {
+	var now runRow
+	err := tx.QueryRowContext(ctx, `SELECT `+sentTurn+` FROM routine_runs rr WHERE rr.id = ? AND rr.routine_id = ?`, run, routine).Scan(&now.Sent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.close(ctx, tx, run, routine, RunFailed, now.unlessSent(code))
 }
 
 func (s *Service) poll(ctx context.Context, tx *sql.Tx, job schedule.Job, run runRow) error {
@@ -623,15 +668,19 @@ func (s *Service) pauseEnded(ctx context.Context, tx *sql.Tx, routine, run int64
 }
 
 func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, state, code string) error {
+	code, reason, _ := strings.Cut(code, reasonSeparator)
 	res, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = ?,
-		error_code = CASE WHEN ? = 'failed' AND ? = ? AND refused_class <> '' THEN ? ELSE ? END, finished_at = ?
+		error_code = CASE WHEN ? = 'failed' AND ? = ? AND refused_class <> '' THEN ? ELSE ? END, error_reason = ?, finished_at = ?
 		WHERE id = ? AND routine_id = ? AND state IN ('starting', 'running')`, state,
-		state, code, string(apierr.CodeRoutineRunFailed), string(apierr.CodeAgentApprovalUnavailable), code, s.stamp(), run, routine)
+		state, code, string(apierr.CodeRoutineRunFailed), string(apierr.CodeAgentApprovalUnavailable), code, reason, s.stamp(), run, routine)
 	if err != nil {
 		return err
 	}
 	n, err := res.RowsAffected()
 	if err != nil || n == 0 {
+		return err
+	}
+	if err := unattended.Stop(ctx, tx, runRow{ID: run}.work(), string(apierr.CodeRoutineRunOver)); err != nil {
 		return err
 	}
 	if err := s.noteFinish(ctx, tx, routine, run, state); err != nil {
@@ -640,6 +689,19 @@ func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, sta
 	if err := s.pauseEnded(ctx, tx, routine, run); err != nil {
 		return err
 	}
+	if err := s.tellOwner(ctx, tx, routine, run, state); err != nil {
+		return err
+	}
+	return prune(ctx, tx, routine)
+}
+
+func prune(ctx context.Context, tx *sql.Tx, routine int64) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM routine_runs WHERE routine_id = ? AND state IN ('done', 'failed')
+		AND id NOT IN (SELECT id FROM routine_runs WHERE routine_id = ? AND state IN ('done', 'failed') ORDER BY id DESC LIMIT ?)`, routine, routine, MaxRuns)
+	return err
+}
+
+func (s *Service) tellOwner(ctx context.Context, tx *sql.Tx, routine, run int64, state string) error {
 	var owner, workspace int64
 	var mode string
 	var requested bool
@@ -656,15 +718,11 @@ func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, sta
 	} else if mode == NotifyAgent && requested {
 		kind = notifications.KindRoutineFinished
 	}
-	if kind != "" {
-		if err := notifications.Add(ctx, tx, notifications.Notice{UserID: owner, WorkspaceID: workspace, Kind: kind,
-			Ref: notifications.Ref{Routine: routine, Run: run}, DedupeKey: finishKey(run)}); err != nil {
-			return err
-		}
+	if kind == "" {
+		return nil
 	}
-	_, err = tx.ExecContext(ctx, `DELETE FROM routine_runs WHERE routine_id = ? AND state IN ('done', 'failed')
-		AND id NOT IN (SELECT id FROM routine_runs WHERE routine_id = ? AND state IN ('done', 'failed') ORDER BY id DESC LIMIT ?)`, routine, routine, MaxRuns)
-	return err
+	return notifications.Add(ctx, tx, notifications.Notice{UserID: owner, WorkspaceID: workspace, Kind: kind,
+		Ref: notifications.Ref{Routine: routine, Run: run}, DedupeKey: finishKey(run)})
 }
 
 func (s *Service) finish(ctx context.Context, job schedule.Job) error {
@@ -694,68 +752,24 @@ func (s *Service) resume(ctx context.Context, job schedule.Job, run runRow) erro
 }
 
 func (s *Service) watch(ctx context.Context, job schedule.Job, run runRow) error {
-	if run.Code == string(apierr.CodeRoutineTimedOut) {
-		return s.timeOut(ctx, job, run)
-	}
-	if !run.Conversation.Valid || !run.Submission.Valid {
-		return s.end(ctx, job, run, RunFailed, string(apierr.CodeRoutineRunFailed))
-	}
 	if run.Waiting != "" {
 		return s.followWait(ctx, job, run)
+	}
+	if !run.Conversation.Valid || !run.Submission.Valid {
+		return s.decide(ctx, job, run, conversations.Outcome{Settled: true, Result: conversations.TurnFailed})
 	}
 	out, err := s.outcome(ctx, job, run)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	switch {
-	case err == nil && out.Succeeded():
-		return s.end(ctx, job, run, RunDone, "")
-	case err == nil && out.Settled:
-		if out.Limit != nil && out.Limit.User == job.UserID && out.Limit.Workspace == job.WorkspaceID && out.Limit.Submission == run.Submission.Int64 && out.Limit.Conversation == run.Conversation.Int64 {
-			err := s.claimed(ctx, job, func(tx *sql.Tx) error {
-				if err := out.Limit.ScheduleRoutine(ctx, tx, s.sch, run.ID, run.WaitCount); err != nil {
-					return err
-				}
-				return s.poll(ctx, tx, job, run)
-			})
-			if !errors.Is(err, conversations.ErrInactive) && !errors.Is(err, schedule.ErrTooMany) {
-				return err
-			}
-		}
-		return s.end(ctx, job, run, RunFailed, string(apierr.CodeRoutineRunFailed))
-	case s.clock().Sub(run.StartedAt) >= RunLimit:
-		return s.timeOut(ctx, job, run)
+	if err != nil {
+		out = conversations.Outcome{}
 	}
-	return s.again(ctx, job, run)
+	return s.decide(ctx, job, run, out)
 }
 
 func (s *Service) again(ctx context.Context, job schedule.Job, run runRow) error {
 	return s.claimed(ctx, job, func(tx *sql.Tx) error { return s.poll(ctx, tx, job, run) })
-}
-
-func (s *Service) timeOut(ctx context.Context, job schedule.Job, run runRow) error {
-	proceed := false
-	err := s.claimed(ctx, job, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE routine_runs SET error_code = ? WHERE id = ? AND routine_id = ? AND state = 'running'`,
-			string(apierr.CodeRoutineTimedOut), run.ID, run.Routine)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		proceed = n == 1
-		return err
-	})
-	if err != nil || !proceed {
-		return err
-	}
-	if err := s.stop(ctx, job, run); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		slog.Warn("routines: a run past its limit could not be stopped; trying again", "run", run.ID, "err", err)
-		return s.again(ctx, job, run)
-	}
-	return s.end(ctx, job, run, RunFailed, string(apierr.CodeRoutineTimedOut))
 }
 
 func (s *Service) loadRun(ctx context.Context, workspace, owner, id int64) (runRow, bool, error) {
@@ -789,12 +803,6 @@ func (s *Service) stop(ctx context.Context, job schedule.Job, run runRow) error 
 		return nil
 	}
 	return err
-}
-
-func (s *Service) end(ctx context.Context, job schedule.Job, run runRow, state, code string) error {
-	return s.claimed(ctx, job, func(tx *sql.Tx) error {
-		return s.close(ctx, tx, run.ID, run.Routine, state, code)
-	})
 }
 
 type armed struct {
@@ -892,13 +900,21 @@ func (s *Service) followWait(ctx context.Context, j schedule.Job, run runRow) er
 				return err
 			}
 			if !active {
-				code := string(apierr.CodeRoutineRunFailed)
-				if run.Code == string(apierr.CodeRoutineBudgetHit) {
-					code = run.Code
-				}
-				return s.close(ctx, tx, run.ID, run.Routine, RunFailed, code)
+				return s.endWait(ctx, tx, run)
 			}
 		}
 		return s.poll(ctx, tx, j, run)
 	})
+}
+
+func (s *Service) endWait(ctx context.Context, tx *sql.Tx, run runRow) error {
+	now, found, err := runningRun(ctx, tx, run)
+	if err != nil || !found {
+		return err
+	}
+	code := string(apierr.CodeRoutineRunFailed)
+	if now.Code == string(apierr.CodeRoutineBudgetHit) {
+		code = now.Code
+	}
+	return s.close(ctx, tx, now.ID, now.Routine, RunFailed, code)
 }

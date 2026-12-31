@@ -408,7 +408,9 @@ func TestRoutineAcceptanceTracksDateOnlyEdits(t *testing.T) {
 			if code != 200 || renewed["accepted_at"] == nil || renewed["paused_at"] == nil || renewed["next_run_at"] != nil {
 				t.Fatalf("new acceptance = %d %v", code, renewed)
 			}
-			s.refused(s.bob.cookie, http.MethodPost, path+"/run", map[string]any{}, 400, "routine_model_cli")
+			if code, run := s.browser(s.bob.cookie, http.MethodPost, path+"/run", map[string]any{}); code != http.StatusAccepted || run["state"] != "starting" {
+				t.Fatalf("run once accepted = %d %v", code, run)
+			}
 		})
 	}
 }

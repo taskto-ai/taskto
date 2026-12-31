@@ -38,6 +38,7 @@ const run = (id: number, over: Partial<RoutineRun> = {}): RoutineRun => ({
   error_code: '',
   note: '',
   refused_class: '',
+  error_reason: '',
   started_at: '2026-11-30T08:00:00.000Z',
   finished_at: '2026-11-30T08:01:00.000Z',
   ...over,
@@ -958,6 +959,23 @@ test('a run that met an approval nobody could answer shows the kind of tool, whe
   expect(screen.getByText(/Carried on/)).toBeTruthy()
 })
 
+test('a run refused by the policy says why, and an older one that never recorded it leaves no placeholder', async () => {
+  const denied = { state: 'failed' as const, conversation_id: null, error_code: 'agent_policy_model_denied' }
+  fakeFetch({
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+    'GET /api/workspaces/1/routines/5/runs': {
+      body: { runs: [run(2, { ...denied, error_reason: 'personal_cli_denied' }), run(1, denied)] },
+    },
+    'GET /api/workspaces/1/models': { body: models },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByText(/doesn’t allow a coding agent on a personal sign-in/)).toBeTruthy()
+  expect(screen.getByText(/the reason wasn’t recorded/)).toBeTruthy()
+  expect(screen.queryByText(/\{reason\}/)).toBeNull()
+})
+
 test('a run still being stopped does not say it was stopped', async () => {
   fakeFetch({
     'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
@@ -1140,20 +1158,20 @@ test('the notification choice has a visible label and one explanation, for the s
   expect(screen.getAllByText(/A notification appears in your inbox when a run fails\./)).toHaveLength(1)
 })
 
-test('Coding agents cannot run routines appears only when a coding agent is the saved model', async () => {
+test('the help about choosing a login appears only when a coding agent is the saved model', async () => {
   openRoutine()
   at('routines%3A5')
   const plain = render(<Page />)
   await openEdit()
   await screen.findByRole('combobox', { name: 'Model' })
-  expect(screen.queryByText('Coding agents cannot run routines.')).toBeNull()
+  expect(screen.queryByText(/Choose one of your own Claude Code or Codex accounts/)).toBeNull()
   plain.unmount()
   cleanup()
   openRoutine({ model: { provider: 'cli-claude', model_id: 'sonnet' } })
   at('routines%3A5')
   render(<Page />)
   await openEdit()
-  expect(await screen.findByText('Coding agents cannot run routines.')).toBeTruthy()
+  expect(await screen.findByText(/Choose one of your own Claude Code or Codex accounts/)).toBeTruthy()
 })
 
 test('an existing routine keeps its stored time zone when edited', async () => {
@@ -1275,6 +1293,7 @@ test('only an explicit review of the saved account and version sends acceptance'
   at('routines%3A5')
   render(<Page />)
   expect(await screen.findByText(model.account)).toBeTruthy()
+  expect(screen.getByText(/the cloud files you connected/)).toBeTruthy()
   const review = within(screen.getByRole('region', { name: draft.title }))
   expect(review.getByText(/Once on Jan 8, 2027/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull()
@@ -1282,6 +1301,41 @@ test('only an explicit review of the saved account and version sends acceptance'
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Accept this routine and account' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ if_version: 7, model }))
+})
+
+test('an accepted coding routine can be resumed and run', async () => {
+  rememberLogin(1, 'first', 1000)
+  const accepted = routine(5, {
+    model: { provider: 'cli-claude', model_id: 'sonnet', account: 'claude-2.96' },
+    paused_at: '2026-12-01T00:00:00Z',
+    accepted_at: '2026-12-02T00:00:00Z',
+  })
+  const path = '/api/workspaces/1/routines/5'
+  fakeFetch({
+    [`GET ${path}`]: { body: accepted },
+    [`GET ${path}/runs`]: { body: { runs: [] } },
+    'GET /api/workspaces/1/routines': { body: { routines: [accepted] } },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByRole('button', { name: 'Run now' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
+})
+
+test('an active coding routine whose acceptance ended can be paused and not run', async () => {
+  rememberLogin(1, 'first', 1000)
+  const lapsed = routine(5, { model: { provider: 'cli-claude', model_id: 'sonnet', account: 'claude-2.96' } })
+  const path = '/api/workspaces/1/routines/5'
+  fakeFetch({
+    [`GET ${path}`]: { body: lapsed },
+    [`GET ${path}/runs`]: { body: { runs: [] } },
+    'GET /api/workspaces/1/routines': { body: { routines: [lapsed] } },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByRole('button', { name: 'Pause' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Accept this routine and account' })).toBeTruthy()
 })
 
 test('a personal server account is selectable separately from a computer login', async () => {
