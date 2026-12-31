@@ -339,6 +339,7 @@ func TestARefusingLayerIsCountedUnderItsFixedLabel(t *testing.T) {
 	if len(r.Routes) != 1 || find(t, r, CSRF).Classes.ClientError != 1 {
 		t.Fatalf("%+v", r.Routes)
 	}
+	r.Since, r.Now = time.Time{}, time.Time{}
 	raw, _ := json.Marshal(r)
 	for _, secret := range []string{"4417", "sekret", "/api/things"} {
 		if strings.Contains(string(raw), secret) {

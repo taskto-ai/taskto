@@ -368,11 +368,30 @@ func TestAChildsTurnNeverRunsAfterItsRightEnded(t *testing.T) {
 				if got := a.resultOf(child); got != c.result {
 					t.Errorf("result = %q, want %q", got, c.result)
 				}
-				if last := <-a.inBackground(child, "t1"); len(last) > 0 && done(last).Status == cliworker.StatusOK {
+				runs := a.claudeRuns()
+				last := <-a.inBackground(child, "t1")
+				if at == "before it is sent" && len(last) > 0 && done(last).Status == cliworker.StatusOK {
 					t.Errorf("sent again = %+v", last)
+				}
+				if n := a.claudeRuns(); n != runs || n > 1 {
+					t.Errorf("the CLI ran %d times, and %d before the turn was sent again", n, runs)
 				}
 			})
 		}
+	}
+}
+
+func TestAChildsTurnThatFinishedBeforeItsStopArrivedIsShownAgainAndNotRun(t *testing.T) {
+	a, child := newChildTurnEnv(t)
+	put(a.relay, &a.relay.onBegin, func() { childRightEnds["stopped"].end(a, child) })
+	first := done(<-a.inBackground(child, "t1"))
+	eventually(t, "the end wasn't confirmed", func() bool { return a.over(child.name("t1")) })
+	again := done(<-a.inBackground(child, "t1"))
+	if first.Status != cliworker.StatusOK || again.Status != first.Status || again.Text != first.Text {
+		t.Errorf("first = %+v, again = %+v", first, again)
+	}
+	if n := a.claudeRuns(); n != 1 {
+		t.Errorf("the CLI ran %d times", n)
 	}
 }
 
