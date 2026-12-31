@@ -55,8 +55,12 @@ func (p googleConsent) Kinds() []string {
 }
 func (googleConsent) Mode(map[string]string, string) string { return ModeLive }
 func (googleConsent) APIVersion() string                    { return "" }
-func (googleConsent) Hosts(map[string]string) []string {
-	return []string{"accounts.google.com", "oauth2.googleapis.com", driveHost}
+func (p googleConsent) Hosts(map[string]string) []string {
+	hosts := []string{"accounts.google.com", "oauth2.googleapis.com", driveHost}
+	if p == gmail {
+		hosts = append(hosts, gmailHost)
+	}
+	return hosts
 }
 func (googleConsent) Settings() []SettingSpec {
 	return []SettingSpec{

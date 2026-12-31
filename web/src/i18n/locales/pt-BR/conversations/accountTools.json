@@ -1,0 +1,15 @@
+{
+  "conversations": {
+    "accountTools": {
+      "open": "E-mail e agenda",
+      "title": "E-mail e agenda nesta conversa",
+      "description": "Deixe o agente ler o Gmail e o Google Agenda que você conectou, só nesta conversa. Ele não pode enviar, alterar nem excluir nada neles.",
+      "private": "Depois que o agente ler uma mensagem ou um evento, esta conversa não poderá ser compartilhada, copiada nem publicada.",
+      "asks": "A partir daí, ele pergunta a você antes de cada ação que vá além de ler, porque uma mensagem pode tentar dar ordens a ele.",
+      "model": "O que ele lê vai para o modelo desta conversa, como as suas próprias mensagens.",
+      "on": "E-mail e agenda estão ativados nesta conversa.",
+      "turnOn": "Ativar",
+      "turnOff": "Desativar"
+    }
+  }
+}

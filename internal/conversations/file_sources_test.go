@@ -18,7 +18,8 @@ const fileText = "quarterly forecast kept in the cloud drive"
 var fileTools = []string{"read_file", "search_files"}
 
 var ownerOnlyTools = []string{"read_file", "search_files", "browser_tabs", "browser_open", "browser_navigate",
-	"browser_snapshot", "browser_click", "browser_type", "browser_press", "browser_help"}
+	"browser_snapshot", "browser_click", "browser_type", "browser_press", "browser_help",
+	"search_mail", "read_mail", "list_calendar_events"}
 
 func fileResult(id int, tool string) map[string]any {
 	return map[string]any{"id": id, "kind": "pi.tool-result", "model": []any{

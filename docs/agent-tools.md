@@ -438,6 +438,24 @@ An app action may declare `run_agent` with a `prompt` template of up to 4000 cha
 
 The read-only file tools use the caller's own connection and current space access. `list_file_sources` lists connected sources, `search_files` searches one source (with an optional `page` from the previous result), and each search item includes a `ref` that can be passed to `read_file`. Text files up to 200 KiB are returned in pieces; pass `next_offset` as `offset` to read the next piece. PDF files and presentations need a text export before the agent can read them.
 
+### Mail and calendar tools
+
+Three read-only tools read the Google account a person connected
+([integrations.md](integrations.md#gmail-and-google-calendar)), only in a private chat whose owner turned them on.
+[agent-safety.md](agent-safety.md#mail-and-calendar) has the rules, among them that every later tool that does more than
+read asks the owner. Only the built-in agent has them: they are `no_mcp`, `no_token` and `no_computer`, with no `grant`.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `search_mail` | `query` (Gmail's own search words, at most 500 characters), `integration`?, `page`? | Ten messages, newest first, each with its `ref`, `received_at`, `unread` and, under `untrusted`, `from`, `to`, `subject` and `snippet`; `next` is the `page` of the next ten. |
+| `read_mail` | `ref`, `offset`? | One message: under `untrusted` its `from`, `to`, `cc`, `subject`, plain `text` (8 KiB at a time, `next_offset` while there is more, at most 200 KiB, `incomplete` when some was left out) and up to 50 `attachments` by `name`, `type` and `size`, which can't be opened. |
+| `list_calendar_events` | `from`, `to` (days, the last one included, or local times; at most 62 days), `time_zone`?, `integration`? | The primary calendar's events in time order: `start` and `end`, or `first_day` and `last_day` with `all_day`, `weekday`, `busy`, `my_response`, and under `untrusted` the `title`, `description`, `place`, `organizer` and up to 20 `guests`. `truncated` says there were more. |
+
+Times are in `time_zone`, else the person's saved zone, else the calendar's own, with the offset of that day, so daylight
+saving is counted. A repeating event comes as its single occurrences: a cancelled one is left out, and a moved one says where
+it was in `moved_from`. An event marked private or confidential comes with its time and `private: true`, and none of its text.
+With more than one account connected, a call without `integration` is refused with their numbers.
+
 ## Shared computer folders
 
 Four tools reach the folders a person shared from their own paired computer ([paired-computers.md](paired-computers.md#shared-folders)),

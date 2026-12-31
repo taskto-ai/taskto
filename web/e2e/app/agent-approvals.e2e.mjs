@@ -101,7 +101,11 @@ scenario(
     }
 
     await ask('allowed.md')
-    await card.getByText('Needs your approval, set by your admin for write tools.').waitFor()
+    await card
+      .getByText(
+        'Needs your approval: your admin asks for it for write tools, or this chat has mail or calendar text in it.',
+      )
+      .waitFor()
     assert.equal(await exists('allowed.md'), false)
     const [asked] = await questions()
     assert.match(asked.id, /^ta_/)

@@ -392,6 +392,7 @@ export type Conversation = {
   owner: { id: number; name: string }
   held_parts_pending?: boolean
   start_notes?: string[]
+  account_tools?: string
 }
 
 export type ConversationDetail = Conversation & { excerpt?: string }

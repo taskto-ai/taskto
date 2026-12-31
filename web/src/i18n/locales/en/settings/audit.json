@@ -82,6 +82,7 @@
         "conversation_unshared": "Conversation no longer shared",
         "conversation_held_parts_shown": "Hidden replies shown to a conversation’s readers",
         "conversation_permissions_changed": "Conversation permissions changed",
+        "conversation_account_tools_changed": "Mail and calendar in a chat changed",
         "chat_default_permission_changed": "Default permission of new chats changed",
         "conversation_trashed": "Conversation moved to Trash",
         "conversation_restored": "Conversation restored from Trash",

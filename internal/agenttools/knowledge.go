@@ -624,6 +624,13 @@ func (s *Service) findConversations(ctx context.Context, c *call, args json.RawM
 	}
 	hits := []conversationHit{}
 	for _, r := range res.Results {
+		held, err := conversations.HoldsAccountContent(ctx, s.o.DB, r.ConversationID)
+		if err != nil {
+			return nil, err
+		}
+		if held {
+			continue
+		}
 		text, _ := cut(snippetText(r.Snippet), 1000)
 		hits = append(hits, conversationHit{ConversationID: r.ConversationID, Title: r.Title, Archived: r.Archived,
 			UpdatedAt: r.UpdatedAt, Snippet: text})

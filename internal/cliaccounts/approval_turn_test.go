@@ -342,3 +342,23 @@ func TestAPolicyLiftedDuringATurnStillAsksWhatTheHookWasToldToLeave(t *testing.T
 		t.Fatalf("an allow_all turn was asked after the policy was lifted: %+v", reply)
 	}
 }
+
+func TestATurnInAChatWithAccountContentLeavesEveryActionToTheOwner(t *testing.T) {
+	e := newToolsEnv(t)
+	conv := e.conversation(e.owner)
+	if _, err := e.db.Exec(`UPDATE conversations SET owner_only_content = 1, account_content = 1 WHERE id = ?`, conv); err != nil {
+		t.Fatal(err)
+	}
+	turn := e.runningTurn(e.owner, conv, cliworker.Ask)
+	for _, name := range []string{"write_doc", "delete_doc", "search_files"} {
+		if !slices.Contains(turn.tools.ServerAsks, name) {
+			t.Errorf("the hook was not told that the server asks about %s", name)
+		}
+	}
+	if reply := e.callTool(turn.tools.Token, "write_doc", e.writeArgs(e.owner, "ask.md")); !reply.refusedWith(apierr.CodeAgentToolApproval) {
+		t.Fatalf("an action in a chat with mail in it: %+v", reply)
+	}
+	if reply := e.callTool(turn.tools.Token, "list_spaces", map[string]any{}); !reply.ran() {
+		t.Fatalf("a tool that only reads: %+v", reply)
+	}
+}

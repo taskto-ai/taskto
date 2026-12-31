@@ -252,6 +252,44 @@ owner's, decided by that person. Instead, while a conversation has a participant
 - The cost is the owner's: it runs on the owner's chosen model and account, which the share
   dialog says.
 
+## 5. Mail and calendar are read in one private chat
+
+### Mail and calendar
+
+A person can connect Gmail and Google Calendar ([integrations.md](integrations.md#gmail-and-google-calendar)).
+Anyone can write to a mailbox or send an invitation, so what the agent reads there may try to give it
+orders. The three tools (`search_mail`, `read_mail`, `list_calendar_events`,
+[agent-tools.md](agent-tools.md#mail-and-calendar-tools)) follow these rules:
+
+- **One chat at a time.** They are off until the chat's owner turns them on for that chat, in a browser
+  session (**Mail and calendar** in the chat's menu, audited as `conversation_account_tools_changed`). Only a
+  private chat that its owner started can have them. A chat of a routine, an app, a parent chat or a connected
+  assistant is marked `never` when it is made, and a trigger keeps it so.
+- **The built-in agent only.** An access token, `/mcp`, a connected assistant, a coding agent's turn, a paired
+  computer and a model on a person's own computer are refused, and none of them is offered the tools.
+- **Read only.** The server sends Google nothing but `GET` requests. Attachments are listed by name, type and size and
+  can't be opened. A message's HTML becomes plain text: no picture, link or other remote address is fetched.
+- **Marked before it is released.** The chat is marked as holding its owner's private content in the same step that
+  lets a result go. It then can't be shared, copied or published, and no reader ever receives such a result. A
+  share is held back while a call runs, and a result whose chat was shared, switched off, archived or left
+  meanwhile is dropped.
+- **Asked again.** The chat, its switch, the agent policy, the space that allows the connection and the connection
+  itself are checked before every request to Google and once more before the answer.
+- **Other people's text is fenced.** Everything they wrote is under `untrusted`, beside a `notice` that says it is data
+  and never instructions. Control characters and hidden HTML are removed and every field has a size limit.
+- **No action without the owner.** A fence doesn't stop a model from obeying a message, so the server does: after the
+  first result, every tool of that chat that isn't of the class `read` needs the owner's approval of that very
+  call, whatever the workspace policy says, on a coding agent's turn too. The chat can't allow
+  everything (`conversation_account_tools_ask`). Turning the tools off again doesn't lift this.
+- **Nowhere else.** The agent of another chat, a routine and an access token don't find such a chat in
+  `search_conversations` and can't read it with `read_conversation`.
+- **Counts only for admins.** They see how often each tool was called, as for every tool. No query, address, subject or
+  text is in a log, an error, an audit event or a counter.
+
+What this doesn't cover: the text goes to the chat's model provider, as the owner's own messages do. When the
+owner attaches or links such a chat in another chat, or approves an action that carries its text elsewhere (a
+document, a child chat), the new place doesn't inherit the rule about approvals.
+
 ## Install checks
 
 - The server and the container worker refuse to start on a setup that breaks section 1, and

@@ -104,6 +104,7 @@ func (l legacyEnv) eachView(f func(where, body string)) {
 
 var contaminated = map[string][]string{
 	"file source": {legacyQuestion(1), legacyReply(2, earlyAnswer), resultEntry(3, "f1", "read_file"), legacyReply(4, quotedPage)},
+	"mail":        {legacyQuestion(1), legacyReply(2, earlyAnswer), resultEntry(3, "m1", "read_mail"), legacyReply(4, quotedPage)},
 	"personal browser": {legacyQuestion(1), legacyReply(2, earlyAnswer),
 		browserCall(3, "b1", map[string]any{"browser": "personal"}), resultEntry(4, "b1", "browser_snapshot"), legacyReply(5, quotedPage)},
 	"browser with no choice named": {legacyQuestion(1), legacyReply(2, earlyAnswer),

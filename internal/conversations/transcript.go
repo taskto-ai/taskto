@@ -419,6 +419,11 @@ func (s *Service) scopedTranscript(ctx context.Context, workspace, user, id int6
 		}
 		return "", err
 	}
+	if held, err := HoldsAccountContent(ctx, s.db, id); err != nil {
+		return "", err
+	} else if held {
+		return "", ErrGone
+	}
 	return text, nil
 }
 

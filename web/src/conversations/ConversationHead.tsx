@@ -12,6 +12,7 @@ import { MenuItem, MenuLink, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { AccountToolsDialog } from './AccountToolsDialog'
 import { CloudSourcesDialog } from './CloudSources'
 import type { ModelProvider } from './ModelPicker'
 import { cliDefaultName } from './modelNames'
@@ -83,6 +84,7 @@ export function ConversationHead({
   const [reminder, setReminder] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [sources, setSources] = useState(false)
+  const [accountTools, setAccountTools] = useState(false)
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -244,6 +246,11 @@ export function ConversationHead({
                 {t('conversations.cloudSources.open')}
               </MenuItem>
             )}
+            {conversation?.account_tools && !reader && !archived && (
+              <MenuItem icon="mail" onSelect={() => setAccountTools(true)}>
+                {t('conversations.accountTools.open')}
+              </MenuItem>
+            )}
             {conversation && !reader && (
               <MenuItem icon="bell" onSelect={() => setReminder(true)}>
                 {t('conversations.reminder.title')}
@@ -266,6 +273,14 @@ export function ConversationHead({
       {conversation && reminder && <ReminderDialog key={url} url={url} onClose={() => setReminder(false)} />}
       {conversation && !reader && sources && (
         <CloudSourcesDialog url={url} open={sources} onClose={() => setSources(false)} />
+      )}
+      {conversation?.account_tools && !reader && accountTools && (
+        <AccountToolsDialog
+          url={url}
+          on={conversation.account_tools === 'on'}
+          onChanged={onChanged}
+          onClose={() => setAccountTools(false)}
+        />
       )}
       {conversation && !reader && sharing && (
         <ShareDialog

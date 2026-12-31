@@ -45,6 +45,17 @@ func (s *Service) mandatoryClasses(ctx context.Context, workspace int64) ([]stri
 	return asked, nil
 }
 
+func (s *Service) classesAsked(ctx context.Context, p conversations.Principal) ([]string, error) {
+	held, err := conversations.HoldsAccountContent(ctx, s.db, p.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	if held {
+		return agentpolicy.ApprovableClasses(), nil
+	}
+	return s.mandatoryClasses(ctx, p.Workspace)
+}
+
 func (s *Service) toolsFor(ctx context.Context, id string, p conversations.Principal) (*cliworker.Tools, error) {
 	t := s.tools.Load()
 	if t == nil || !s.ToolsReachable() {
@@ -54,7 +65,7 @@ func (s *Service) toolsFor(ctx context.Context, id string, p conversations.Princ
 	if err != nil {
 		return nil, err
 	}
-	asked, err := s.mandatoryClasses(ctx, p.Workspace)
+	asked, err := s.classesAsked(ctx, p)
 	if err != nil {
 		return nil, err
 	}

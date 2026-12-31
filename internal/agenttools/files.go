@@ -38,6 +38,7 @@ func (s *Service) holdSharing(ctx context.Context, conversation int64) (context.
 type ownerOnlyPolicy struct {
 	refusal *Refusal
 	marks   bool
+	account bool
 }
 
 func ownerOnlyPolicyOf(name string, args json.RawMessage) *ownerOnlyPolicy {
@@ -46,6 +47,8 @@ func ownerOnlyPolicyOf(name string, args json.RawMessage) *ownerOnlyPolicy {
 		return &ownerOnlyPolicy{refusal: fileSourcesRefusal}
 	case conversations.IsFileSourceTool(name):
 		return &ownerOnlyPolicy{refusal: fileSourcesRefusal, marks: true}
+	case conversations.IsAccountTool(name):
+		return &ownerOnlyPolicy{refusal: accountToolsRefusal, marks: true, account: true}
 	case conversations.IsBrowserPageTool(name) && conversations.UsesPersonalBrowser(args):
 		return &ownerOnlyPolicy{refusal: browserRefusal, marks: true}
 	}
@@ -87,7 +90,11 @@ func (s *Service) commitOwnerOnly(ctx context.Context, c *call, policy *ownerOnl
 	if !policy.marks {
 		return s.stillPrivate(ctx, c, policy.refusal)
 	}
-	marked, err := conversations.MarkOwnerOnly(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User})
+	mark := conversations.MarkOwnerOnly
+	if policy.account {
+		mark = conversations.MarkAccountContent
+	}
+	marked, err := mark(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User})
 	if err != nil {
 		return err
 	}

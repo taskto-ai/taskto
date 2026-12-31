@@ -217,8 +217,9 @@ var schemas = map[string]map[string]kind{
 	ConversationRestored:       {},
 	ConversationHeldPartsShown: {},
 
-	ConversationPermissionsChanged: {"permissions": oneOf("allow_all", "ask")},
-	ChatDefaultPermissionChanged:   {"permissions": oneOf("allow_all", "ask")},
+	ConversationPermissionsChanged:  {"permissions": oneOf("allow_all", "ask")},
+	ChatDefaultPermissionChanged:    {"permissions": oneOf("allow_all", "ask")},
+	ConversationAccountToolsChanged: {"enabled": boolean},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	GalleryReviewed:       {"submission": number, "decision": oneOf("approved", "refused")},

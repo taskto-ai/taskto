@@ -39,7 +39,11 @@ test('a pending approval of the built-in agent says who set it, shows the summar
   show(approval())
   const card = screen.getByRole('region', { name: 'Your approval is needed for write_doc' })
   expect(within(card).getByText('The agent wants to use write_doc.')).toBeTruthy()
-  expect(within(card).getByText('Needs your approval, set by your admin for write tools.')).toBeTruthy()
+  expect(
+    within(card).getByText(
+      'Needs your approval: your admin asks for it for write tools, or this chat has mail or calendar text in it.',
+    ),
+  ).toBeTruthy()
   expect(within(card).getByText('{"title":"plan"}').tagName).toBe('PRE')
   expect(within(card).getByText(/^Time left to answer: .*\d/)).toBeTruthy()
   expect(within(card).getByRole('button', { name: 'Allow this call' }).classList.contains('ui-button-primary')).toBe(
@@ -120,7 +124,9 @@ test('the approval card is translated into Brazilian Portuguese', async () => {
   show(approval({ class: 'destructive' }))
   expect(screen.getByText('O agente quer usar write_doc.')).toBeTruthy()
   expect(
-    screen.getByText('Precisa da sua aprovação, definida pelo seu administrador para as ferramentas de exclusão.'),
+    screen.getByText(
+      'Precisa da sua aprovação: seu administrador a exige para as ferramentas de exclusão, ou esta conversa tem texto de e-mail ou agenda.',
+    ),
   ).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Permitir esta chamada' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Negar' })).toBeTruthy()
@@ -128,6 +134,6 @@ test('the approval card is translated into Brazilian Portuguese', async () => {
 
 test('a coding agent question that carries a class is never shown as an admin approval', () => {
   show(approval({ id: 'q1', class: 'write', expires_at: new Date(Date.now() - 60_000).toISOString() }))
-  expect(screen.queryByText(/set by your admin/)).toBeNull()
+  expect(screen.queryByText(/your admin asks for it/)).toBeNull()
   expect(screen.queryByRole('region', { name: 'Your approval is needed for write_doc' })).toBeNull()
 })

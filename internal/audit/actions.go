@@ -72,8 +72,9 @@ const (
 	ChildAccountWithdrawn      = "child_account_withdrawn"
 	ConversationHeldPartsShown = "conversation_held_parts_shown"
 
-	ConversationPermissionsChanged = "conversation_permissions_changed"
-	ChatDefaultPermissionChanged   = "chat_default_permission_changed"
+	ConversationPermissionsChanged  = "conversation_permissions_changed"
+	ChatDefaultPermissionChanged    = "chat_default_permission_changed"
+	ConversationAccountToolsChanged = "conversation_account_tools_changed"
 
 	DocumentVersionsRemoved = "document_versions_removed"
 	RecordFieldErased       = "record_field_erased"

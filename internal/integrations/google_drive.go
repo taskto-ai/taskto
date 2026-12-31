@@ -37,7 +37,11 @@ type driveReader struct {
 }
 
 func (d driveReader) get(ctx context.Context, path string, values url.Values, limit int64) ([]byte, error) {
-	u := d.client.BaseURL(driveHost) + path
+	return d.getFrom(ctx, driveHost, path, values, limit)
+}
+
+func (d driveReader) getFrom(ctx context.Context, host, path string, values url.Values, limit int64) ([]byte, error) {
+	u := d.client.BaseURL(host) + path
 	if len(values) != 0 {
 		u += "?" + values.Encode()
 	}

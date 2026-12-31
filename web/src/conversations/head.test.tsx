@@ -366,3 +366,41 @@ test('a reader sets, changes and cancels their own reminder in local time', asyn
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === path)).toBe(true))
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
+
+test('the owner turns mail and calendar on for one chat, and a refusal stays on screen', async () => {
+  const path = '/api/workspaces/1/conversations/7'
+  let state = 'off'
+  let refuse = true
+  const calls = fakeFetch({
+    ...MODELS,
+    [`GET ${path}`]: () => ({ body: conversation({ account_tools: state }) }),
+    [`PUT ${path}/account-tools`]: () => {
+      if (refuse) return { status: 409, body: { error: 'x', code: 'conversation_account_tools_ask' } }
+      state = 'on'
+      return { body: conversation({ account_tools: state }) }
+    },
+  })
+  render(view(fakeStreams().factory))
+  const open = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Mail and calendar' }))
+  }
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }))
+  expect(await screen.findByText(/always asks before the agent acts/)).toBeTruthy()
+  refuse = false
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({ enabled: true })
+})
+
+test.each([
+  ['a chat with no account to read', conversation()],
+  ['a chat someone else owns', conversation({ role: 'viewer', account_tools: 'off' })],
+])('%s offers no mail and calendar', async (_, body) => {
+  fakeFetch({ ...MODELS, 'GET /api/workspaces/1/conversations/7': { body } })
+  render(view(fakeStreams().factory))
+  const more = await screen.findByRole('button', { name: /More actions|Remind me/ })
+  fireEvent.click(more)
+  expect(screen.queryByRole('menuitem', { name: 'Mail and calendar' })).toBeNull()
+})
