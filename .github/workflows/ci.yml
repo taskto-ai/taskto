@@ -317,7 +317,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       SLOW_GO_PACKAGES: '/(cmd/taskto|internal/(apps|cliworker|db))$'
     steps:
@@ -331,8 +331,10 @@ jobs:
           packages=$(go list ./... | grep -vE "$SLOW_GO_PACKAGES")
           [ -n "$packages" ] || { echo "::error::every package is in SLOW_GO_PACKAGES"; exit 1; }
           mapfile -t targets <<< "$packages"
-          go test -tags dbguard -timeout 6m -json "${targets[@]}" > go-test.json
-      # The 6-minute test and 3-minute benchmark limits apply to each package. The runner
+          go test -tags dbguard -timeout 12m -json "${targets[@]}" > go-test.json
+      # The 12-minute test and 3-minute benchmark limits apply to each package. The slowest,
+      # internal/cliaccounts, took 345 to 357 s in runs that passed, and a 6-minute limit
+      # stopped one whose tests were still going through. The runner
       # works through packages in batches. One run took 13m36s before the benchmarks even
       # started and hit the old 15-minute job limit during them. Allow time for the benchmarks
       # (compiled again without dbguard) and the test report on the same runner.
