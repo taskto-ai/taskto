@@ -127,6 +127,7 @@ func Roots() []Root {
 		root[speech.Status]("SpeechStatus"),
 		root[dictation.StatusReply]("DictationStatus"),
 		root[serversettings.List]("ServerSettings"),
+		root[serversettings.Branding]("Branding"),
 		root[serversettings.RestartStarted]("ServerRestartStarted"),
 		root[serversettings.Impact]("ServerSettingsImpact"),
 		root[serversettings.Preview]("ServerSettingsProxyPreview"),

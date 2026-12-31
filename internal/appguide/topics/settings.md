@@ -1,6 +1,6 @@
 title: Settings: your own preferences
 summary: Where each personal setting is, which ones an agent can change with a tool, and which ones only the person changes on screen.
-screens: settings/profile, settings/password, settings/sessions, settings/tokens, settings/notifications, settings/chat-defaults, settings/providers, settings/cli-accounts, settings/skills, settings/search, settings/dictation, settings/storage, settings/data, settings/about
+screens: settings/profile, settings/password, settings/sessions, settings/tokens, settings/notifications, settings/chat-defaults, settings/providers, settings/cli-accounts, settings/skills, settings/search, settings/dictation, settings/storage, settings/data, settings/about, settings/computers, settings/keys, settings/connections, settings/agent-profiles, settings/budgets, settings/agent-activity, settings/install
 tools: show_settings, update_my_settings, run_app_command, list_app_screens, open_in_app
 
 **Settings** is the person's own. `list_app_screens` with `area: "settings"` lists every screen of it this person has, and `open_in_app` opens one.
@@ -27,7 +27,9 @@ Open the screen for them with `open_in_app` and say what to do there. An info bu
 - **Notification settings**: email and push.
 - **Chat defaults**: the permission their new chats start with, ask or act without asking. `show_settings` reads it, and a tool call that tries to set it is refused and changes nothing. The other defaults on this screen can be changed there or by `update_my_settings`.
 - **Your AI services** and **Your coding agents**: their own model provider accounts and CLI sign-ins. A key is typed by the person and never shown again.
-- **Your skills**, **Your search**, **Your dictation**, **Your storage**.
-- **Your data**: exporting their own data, and deleting their account.
+- **Your computers** where pairing is enabled, **Personal keys**, and **Cloud files** for your connected accounts.
+- **Agents** for your saved profiles, **Your skills**, **Your search**, **Your dictation** and **Your storage**.
+- **Your spending limit** and **Your agent activity** to check usage. **Install the app** for this device.
+- **Your data and account** for exporting your data and deleting your account.
 
 An agent never asks for a password or a key in the chat, and no tool reads one back.

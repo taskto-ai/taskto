@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -17,13 +18,16 @@ type Feed struct {
 	store     *Store
 	dir       string
 	instance  []instanceProvider
+	cliMu     sync.RWMutex
+	cli       []instanceProvider
 	egress    Egress
 	reload    func(context.Context) error
 	log       *slog.Logger
 	computers Computers
 
-	mu    sync.Mutex
-	retry chan struct{}
+	mu         sync.Mutex
+	cliPending bool
+	retry      chan struct{}
 }
 
 type FeedConfig struct {
@@ -61,7 +65,16 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 			return nil, err
 		}
 	}
-	for _, p := range cfg.CLI {
+	f.cli, err = cliEntries(cfg.CLI)
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+func cliEntries(list []CLIProvider) ([]instanceProvider, error) {
+	var out []instanceProvider
+	for _, p := range list {
 		type model struct {
 			ID   string `json:"id"`
 			Name string `json:"name"`
@@ -81,9 +94,9 @@ func NewFeed(store *Store, cfg FeedConfig) (*Feed, error) {
 		if err != nil {
 			return nil, err
 		}
-		f.instance = append(f.instance, instanceProvider{raw: raw, choice: c})
+		out = append(out, instanceProvider{raw: raw, choice: c})
 	}
-	return f, nil
+	return out, nil
 }
 
 func CheckOperatorFile(path string) error {
@@ -156,9 +169,14 @@ func (f *Feed) Path() string { return filepath.Join(f.dir, "providers.json") }
 func (f *Feed) keyDir() string { return filepath.Join(f.dir, "keys") }
 
 func (f *Feed) Instance() []Choice {
-	out := make([]Choice, len(f.instance))
-	for i, p := range f.instance {
-		out[i] = p.choice
+	f.cliMu.RLock()
+	defer f.cliMu.RUnlock()
+	out := make([]Choice, 0, len(f.instance)+len(f.cli))
+	for _, p := range f.instance {
+		out = append(out, p.choice)
+	}
+	for _, p := range f.cli {
+		out = append(out, p.choice)
 	}
 	return out
 }
@@ -187,7 +205,7 @@ type sidecarModel struct {
 	Images        bool   `json:"images,omitempty"`
 }
 
-func (f *Feed) write(ctx context.Context) (stale []string, err error) {
+func (f *Feed) write(ctx context.Context, cli []instanceProvider) (stale []string, err error) {
 	recs, err := f.store.all(ctx)
 	if err != nil {
 		return nil, err
@@ -199,6 +217,9 @@ func (f *Feed) write(ctx context.Context) (stale []string, err error) {
 	}
 	providers := make([]json.RawMessage, 0, len(f.instance)+len(recs))
 	for _, p := range f.instance {
+		providers = append(providers, p.raw)
+	}
+	for _, p := range cli {
 		providers = append(providers, p.raw)
 	}
 	listed, err := f.store.allListed(ctx)
@@ -262,7 +283,7 @@ func (f *Feed) write(ctx context.Context) (stale []string, err error) {
 func (f *Feed) Write(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	stale, err := f.write(ctx)
+	stale, err := f.write(ctx, f.cli)
 	if err != nil {
 		return err
 	}
@@ -277,7 +298,32 @@ var ErrKeyNotRemoved = errors.New("a removed provider account's key file could n
 func (f *Feed) Sync(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	stale, err := f.write(ctx)
+	return f.syncLocked(ctx, f.cli)
+}
+
+func (f *Feed) SyncCLI(ctx context.Context, list []CLIProvider) error {
+	next, err := cliEntries(list)
+	if err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.cliPending && reflect.DeepEqual(f.cli, next) {
+		return nil
+	}
+	if err := f.syncLocked(ctx, next); err != nil {
+		f.cliPending = true
+		return err
+	}
+	f.cliPending = false
+	f.cliMu.Lock()
+	f.cli = next
+	f.cliMu.Unlock()
+	return nil
+}
+
+func (f *Feed) syncLocked(ctx context.Context, cli []instanceProvider) error {
+	stale, err := f.write(ctx, cli)
 	if err != nil {
 		return err
 	}

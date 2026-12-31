@@ -17,6 +17,8 @@ import (
 const maxRequestBody = 128 << 10
 
 type createRequest struct {
+	OnceOn   string            `json:"once_on"`
+	EndDate  string            `json:"end_date"`
 	Title    string            `json:"title"`
 	Prompt   string            `json:"prompt"`
 	Precheck string            `json:"precheck"`
@@ -26,6 +28,8 @@ type createRequest struct {
 }
 
 type patchRequest struct {
+	OnceOn   *string            `json:"once_on"`
+	EndDate  *string            `json:"end_date"`
 	Title    *string            `json:"title"`
 	Prompt   *string            `json:"prompt"`
 	Precheck *string            `json:"precheck"`

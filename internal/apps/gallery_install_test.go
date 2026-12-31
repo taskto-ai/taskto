@@ -96,3 +96,35 @@ func TestParseTemplateRejectsInvalidRoles(t *testing.T) {
 		}
 	}
 }
+
+func TestPermissionTemplateNameUsesTheInstalledSource(t *testing.T) {
+	w := newWorld(t)
+	tpl := bundledTemplate(t, "reminders")
+	tpl.Name = "From the gallery"
+	raw, err := json.Marshal(tpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gallery := fakeGallery{tpl.ID: raw}
+	s := w.e.s.WithGallery(gallery)
+	for _, tc := range []struct{ locale, want string }{
+		{"", "Reminders"},
+		{"en", "Reminders"},
+		{"pt-BR", "Lembretes"},
+	} {
+		app := w.mustInstall(w.alice, w.alicePrivate, tpl.ID, map[string]any{"locale": tc.locale})
+		if got := s.TemplateName(t.Context(), nil, tpl.ID, tc.locale, false); got != tc.want || got != app.Name {
+			t.Errorf("locale %q: prompt %q, installed %q, want %q", tc.locale, got, app.Name, tc.want)
+		}
+	}
+	if got := s.TemplateName(t.Context(), nil, tpl.ID, "", true); got != tpl.Name {
+		t.Fatalf("gallery name = %q, want %q", got, tpl.Name)
+	}
+	if s.TemplateName(t.Context(), nil, tpl.ID, "pt-BR", true) != "" || s.TemplateName(t.Context(), nil, tpl.ID, "pt", false) != "" {
+		t.Fatal("guessed a name for an unsupported locale")
+	}
+	gallery[tpl.ID] = []byte(`{"name":"not a valid template"}`)
+	if s.TemplateName(t.Context(), nil, tpl.ID, "", true) != "" || s.TemplateName(t.Context(), nil, "missing", "", false) != "" {
+		t.Fatal("named a missing or invalid template")
+	}
+}

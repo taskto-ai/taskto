@@ -18,6 +18,7 @@ import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { Link, routePath, useBeforeLeave } from '../router'
 import { sameLogin } from '../session'
+import { timeZones } from '../timezone'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
@@ -162,9 +163,12 @@ export function RoutineForm({
     }).then((discard) => discard && mine() && onCancel())
   }
 
+  const once = fields.mode === 'once'
+  const missingDay = once ? !fields.onceOn : fields.days.length === 0
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy || fields.days.length === 0) return
+    if (busy || missingDay) return
     setBusy(true)
     setError(null)
     const mine = sameLogin()
@@ -211,28 +215,6 @@ export function RoutineForm({
           disabled={busy}
         />
       </Field>
-      <fieldset className="ui-routine-days" disabled={busy}>
-        <legend>{t('routines.form.days')}</legend>
-        <div className="ui-routine-day-buttons">
-          {WEEK.map((day) => {
-            const on = fields.days.includes(day)
-            return (
-              <Button
-                key={day}
-                size="sm"
-                className="ui-routine-day"
-                icon={on ? 'check' : undefined}
-                aria-pressed={on}
-                aria-label={t(`apps.schedule.days.${day}` as Key)}
-                onClick={() => toggle(day)}
-              >
-                {f.weekdayShort(dayIndex(day))}
-              </Button>
-            )
-          })}
-        </div>
-        {fields.days.length === 0 && <p className="ui-routine-help">{t('routines.form.noDays')}</p>}
-      </fieldset>
       <div className="ui-routine-choice">
         <GroupLabel as="div" id={whenId}>
           {t('routines.form.when')}
@@ -245,12 +227,41 @@ export function RoutineForm({
           onChange={(mode) => set({ mode })}
           disabled={busy}
           options={[
+            { value: 'once', label: t('routines.form.once') },
             { value: 'at', label: t('routines.form.atATime') },
             { value: 'every', label: t('routines.form.everyHours') },
           ]}
         />
       </div>
-      {fields.mode === 'at' ? (
+      {once ? (
+        <Field label={t('routines.form.date')} required>
+          <Input type="date" value={fields.onceOn} onChange={(e) => set({ onceOn: e.target.value })} disabled={busy} />
+        </Field>
+      ) : (
+        <fieldset className="ui-routine-days" disabled={busy}>
+          <legend>{t('routines.form.days')}</legend>
+          <div className="ui-routine-day-buttons">
+            {WEEK.map((day) => {
+              const on = fields.days.includes(day)
+              return (
+                <Button
+                  key={day}
+                  size="sm"
+                  className="ui-routine-day"
+                  icon={on ? 'check' : undefined}
+                  aria-pressed={on}
+                  aria-label={t(`apps.schedule.days.${day}` as Key)}
+                  onClick={() => toggle(day)}
+                >
+                  {f.weekdayShort(dayIndex(day))}
+                </Button>
+              )
+            })}
+          </div>
+          {fields.days.length === 0 && <p className="ui-routine-help">{t('routines.form.noDays')}</p>}
+        </fieldset>
+      )}
+      {fields.mode !== 'every' ? (
         <Field label={t('routines.form.time')} required>
           <Input type="time" value={fields.at} onChange={(e) => set({ at: e.target.value })} disabled={busy} />
         </Field>
@@ -267,14 +278,36 @@ export function RoutineForm({
           />
         </Field>
       )}
-      <p className="ui-routine-help">
-        {t(routineId ? 'routines.form.savedZoneHelp' : (`routines.form.zoneHelp.${zoneSource}` as Key), {
-          zone: fields.zone,
-        })}{' '}
-        <Link href={routePath({ workspace, section: 'settings', item: 'notifications' })}>
-          {t('routines.form.zoneLink')}
-        </Link>
-      </p>
+      {!once && (
+        <Field label={t('routines.form.endDate')} hint={t('routines.form.endHelp')}>
+          <Input
+            type="date"
+            value={fields.endDate}
+            onChange={(e) => set({ endDate: e.target.value })}
+            disabled={busy}
+          />
+        </Field>
+      )}
+      {once || fields.zone !== initial.zone ? (
+        <Field label={t('routines.form.zone')} required>
+          <Select value={fields.zone} disabled={busy} onChange={(e) => set({ zone: e.target.value })}>
+            {timeZones(fields.zone).map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : (
+        <p className="ui-routine-help">
+          {t(routineId ? 'routines.form.savedZoneHelp' : (`routines.form.zoneHelp.${zoneSource}` as Key), {
+            zone: fields.zone,
+          })}{' '}
+          <Link href={routePath({ workspace, section: 'settings', item: 'notifications' })}>
+            {t('routines.form.zoneLink')}
+          </Link>
+        </p>
+      )}
       <Field
         label={t('routines.form.model')}
         error={models.error ?? undefined}
@@ -331,7 +364,7 @@ export function RoutineForm({
         </div>
       )}
       <div className="ui-routine-form-actions">
-        <Button type="submit" variant="primary" loading={busy} disabled={fields.days.length === 0}>
+        <Button type="submit" variant="primary" loading={busy} disabled={missingDay}>
           {submitLabel}
         </Button>
         {onCancel && (

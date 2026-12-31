@@ -21,12 +21,12 @@ On a tablet the sidebar is a rail, and on a phone a slim bar with a drawer.
 
 ## Spaces
 
-Everything stored for people belongs to a space. Each person has one private space, which the app calls **Personal**, and belongs to the team spaces an admin added them to. A person reads and writes only the spaces they are in, and so does an agent acting for them. `list_spaces` lists them with whether each may be written.
+A workspace contains spaces for documents, boards and apps. Conversations belong to their owners, who choose whom to invite. Each person has one private space, which the app calls **Personal**, and belongs to the team spaces an admin added them to. A person reads and writes only the spaces they are in, and so does an agent acting for them. `list_spaces` lists them with whether each may be written.
 
 ## Getting around
 
 - The **sidebar** opens a section.
-- The **command palette** (Ctrl+K, or ⌘K on a Mac) finds a section, a settings screen, a board, a document or a command by its name.
+- The **command palette** (Ctrl+K, or ⌘K on a Mac) finds screens and commands as well as spaces, apps, boards, documents, cards, app records and your own conversations.
 - The **desk** keeps several screens open as tabs and split panes: see the topic `desk`.
 
 ## From an agent

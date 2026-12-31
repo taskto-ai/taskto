@@ -604,6 +604,12 @@
     margin-inline: 0;
   }
 
+  .ui-chat-question-name {
+    font-weight: 600;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   .ui-chat-question-actions {
     display: flex;
     flex-wrap: wrap;

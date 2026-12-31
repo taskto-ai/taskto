@@ -2,6 +2,7 @@ import './ui/index.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { BrandProvider } from './BrandLogo'
 import { initLocale } from './i18n'
 import { publicToken } from './publish/route'
 import { listenForInstall } from './pwa/install'
@@ -49,7 +50,9 @@ if (import.meta.env.DEV && window.location.pathname === GALLERY_PATH) {
     <StrictMode>
       <div className="ui-app-frame">
         <div className="ui-app-content" tabIndex={-1}>
-          <App />
+          <BrandProvider>
+            <App />
+          </BrandProvider>
         </div>
         <UpdateBanner />
       </div>

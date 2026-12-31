@@ -440,12 +440,22 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
     })
   }
   const live = view?.docs?.['pi.live'] as
-    | { run?: unknown; generation?: { message?: unknown }; tools?: unknown }
+    | { run?: unknown; runFailure?: { reason?: unknown }; generation?: { message?: unknown }; tools?: unknown }
     | undefined
   const partial = live?.generation?.message
   if (partial) {
     const m = toMessage(LIVE_KEY, partial, results, true)
     if (m) messages.push(m)
+  }
+  if (!live?.run && !partial && live?.runFailure?.reason === 'no_model') {
+    messages.push({
+      key: 'missing-model',
+      role: 'assistant',
+      text: '',
+      tools: [],
+      failed: true,
+      error: t('conversations.failed.missingModel'),
+    })
   }
   const shown = joinPrivateSteps(collapseRetries(messages))
   liveOutput(shown, live?.tools)

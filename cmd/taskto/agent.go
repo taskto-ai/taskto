@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/providers"
 )
@@ -56,7 +57,7 @@ func agentFiles(cfg config.Config) error {
 	return providers.CheckOperatorFile(cfg.AgentProviders)
 }
 
-func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, tools http.Handler, cli []providers.CLIProvider, computers providers.Computers, dropEnv []string) (agentRuntime, error) {
+func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, tools http.Handler, cli *cliaccounts.Service, computers providers.Computers, dropEnv []string) (agentRuntime, error) {
 	node, entry, err := agentPrograms(cfg)
 	if err != nil {
 		return agentRuntime{}, err
@@ -68,7 +69,7 @@ func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, 
 		Dir:          dir,
 		OperatorFile: cfg.AgentProviders,
 		Egress:       egressOf(cfg),
-		CLI:          cli,
+		CLI:          cli.Providers(),
 		Computers:    computers,
 		Reload: func(ctx context.Context) error {
 			_, err := sup.Client().ReloadProviders(ctx)
@@ -103,6 +104,11 @@ func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, 
 		return agentRuntime{}, err
 	}
 	feedCtx, stopFeed := context.WithCancel(context.Background())
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+		cli.WatchProviders(feedCtx, feed.SyncCLI)
+	}()
 	feedDone := make(chan struct{})
 	go func() {
 		defer close(feedDone)
@@ -112,6 +118,7 @@ func startAgent(ctx context.Context, cfg config.Config, store *providers.Store, 
 
 	stop := func() error {
 		stopFeed()
+		<-watchDone
 		<-feedDone
 		ctx, cancel := context.WithTimeout(context.Background(), sidecarStopWait)
 		defer cancel()

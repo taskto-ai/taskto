@@ -12,6 +12,9 @@ export type AccessAppRoleImpact = {
 }
 
 export type AdminRoutine = {
+  once_on?: string
+  end_date?: string
+  ended?: boolean
   id: number
   owner_id: number
   owner_name: string
@@ -1080,6 +1083,11 @@ export type BoardsMentionedPerson = {
   name: string
 }
 
+export type Branding = {
+  name: string
+  icon_url: string
+}
+
 export type BrowserLocation = {
   kind: string
   node_id?: number
@@ -1334,7 +1342,7 @@ export type ChatprefsModel = {
 }
 
 export type CliQuestions = {
-  requests: CliworkerPermissionRequest[]
+  requests: ConversationsCLIQuestion[]
 }
 
 export type CliaccountsAgentComputer = {
@@ -1394,18 +1402,6 @@ export type CliworkerLoginInfo = {
   message?: string
   started_at: string
   reason?: string
-}
-
-export type CliworkerPermissionRequest = {
-  id: string
-  turn: string
-  cli: string
-  tool: string
-  kind?: string
-  input?: string
-  asked_at: string
-  class?: string
-  expires_at?: string
 }
 
 export type CollectionLinkCreated = {
@@ -1619,6 +1615,19 @@ export type ConversationTrashItem = {
   restore_before: string
 }
 
+export type ConversationsCLIQuestion = {
+  id: string
+  turn: string
+  cli: string
+  tool: string
+  kind?: string
+  input?: string
+  asked_at: string
+  class?: string
+  expires_at?: string
+  action?: ConversationsPermissionAction
+}
+
 export type ConversationsCallUsage = {
   input_tokens: number
   cache_read_tokens: number
@@ -1678,6 +1687,17 @@ export type ConversationsModelRef = {
   provider: string
   model_id: string
   accept_computer?: boolean
+}
+
+export type ConversationsPermissionAction = {
+  kind: string
+  name?: string
+  to?: string
+  space?: string
+  personal?: boolean
+  board?: string
+  column?: string
+  operation?: string
 }
 
 export type ConversationsPerson = {
@@ -3000,6 +3020,9 @@ export type ReplyLocator = {
 
 export type Routine = {
   accepted_at?: string
+  once_on?: string
+  end_date?: string
+  ended?: boolean
   id: number
   workspace_id: number
   title: string
@@ -3027,6 +3050,7 @@ export type RoutineCheck = {
 }
 
 export type RoutineFix = {
+  ended?: boolean
   title: string
   prompt: string
   precheck: string

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
@@ -383,4 +384,31 @@ func TestRoutineNotifyBindsTheOpenRunToItsOwnersConversation(t *testing.T) {
 	if _, err := w.tools.Call(context.Background(), c, "routine_notify", args); err == nil {
 		t.Fatal("accepted a finished run")
 	}
+}
+
+func TestRoutineToolsKeepDatesOutsideTheCalendarAndWaitForConfirmation(t *testing.T) {
+	w := newWorld(t)
+	w.routines.WithClock(func() time.Time { return time.Date(2027, 1, 1, 6, 0, 0, 0, time.UTC) })
+	w.exec(`UPDATE users SET time_zone = 'Europe/Lisbon' WHERE id = ?`, w.alice)
+	in := proposal("Friday")
+	in["once_on"] = "2027-01-08"
+	in["calendar"] = map[string]any{"at": "09:00"}
+	out := w.ok(w.aliceConv, "propose_routine", in)
+	r := routineOf(t, out)
+	if out["needs_confirmation"] != true || r["paused_at"] == nil || r["once_on"] != in["once_on"] || r["calendar"].(map[string]any)["time_zone"] != "Europe/Lisbon" {
+		t.Fatal(out)
+	}
+	args := map[string]any{"routine_id": r["id"], "once_on": "", "end_date": "2027-03-31"}
+	w.status(404, w.bobConv, "update_routine", args)
+	out = w.ok(w.aliceConv, "update_routine", args)
+	got := routineOf(t, out)
+	if out["needs_confirmation"] != true || got["paused"] != true || got["end_date"] != args["end_date"] || got["once_on"] != "" || got["prompt"] != nil {
+		t.Fatal(out)
+	}
+	listed := w.ok(w.aliceConv, "list_routines", map[string]any{})["routines"].([]any)[0].(map[string]any)
+	if listed["end_date"] != args["end_date"] || listed["once_on"] != nil || listed["prompt"] != nil {
+		t.Fatal(listed)
+	}
+	w.status(400, w.aliceConv, "update_routine", map[string]any{"routine_id": r["id"], "end_date": "2026-12-29"})
+	w.ok(w.aliceConv, "update_routine", map[string]any{"routine_id": r["id"], "end_date": ""})
 }

@@ -338,13 +338,21 @@ func (s *Service) containerOnly(cli cliworker.CLI) bool {
 }
 
 func (s *Service) Providers() []providers.CLIProvider {
+	list, err := s.providerList(context.Background())
+	if err != nil {
+		slog.Warn("cli worker: unreachable", "err", err)
+	}
+	return list
+}
+
+func (s *Service) providerList(ctx context.Context) ([]providers.CLIProvider, error) {
 	if s.worker == nil {
-		return nil
+		return nil, nil
 	}
 	var out []providers.CLIProvider
-	onServer := s.availability(context.Background())
+	set, err := s.worker.availabilityMap(ctx)
 	for _, cli := range offerOrder {
-		if s.containerOnly(cli) || (cli.NeedsContainer() || s.nodes == nil) && !onServer.has(cli) {
+		if s.containerOnly(cli) || (cli.NeedsContainer() || s.nodes == nil) && !set[cli] {
 			continue
 		}
 		p := providers.CLIProvider{CLI: string(cli), Name: cli.Name()}
@@ -357,7 +365,31 @@ func (s *Service) Providers() []providers.CLIProvider {
 		}
 		out = append(out, p)
 	}
-	return out
+	return out, err
+}
+
+func (s *Service) WatchProviders(ctx context.Context, syncCLI func(context.Context, []providers.CLIProvider) error) {
+	if s.mode != Container || s.worker == nil {
+		return
+	}
+	delay := time.Second
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		list, err := s.providerList(ctx)
+		if err != nil {
+			delay = time.Second
+			continue
+		}
+		delay = 10 * time.Second
+		if err := syncCLI(ctx, list); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "cli worker: updating the agent models failed, retrying", "err", err)
+			delay = time.Second
+		}
+	}
 }
 
 func (s *Service) Forget(ctx context.Context, user int64) error {

@@ -57,11 +57,11 @@ test.each([
   expect(disclosure.contains(shown)).toBe(tool !== 'Bash')
 })
 
-function renderQuestion(request: Record<string, unknown>) {
+function renderQuestion(request: Record<string, unknown>, cli: 'claude' | 'opencode' = 'opencode') {
   const questions = { data: { requests: [{ id: 'q1', ...request }] }, reload: vi.fn() } as unknown as ReturnType<
     typeof useCliQuestions
   >
-  render(<CliQuestions url="/test" cli="opencode" questions={questions} />)
+  render(<CliQuestions url="/test" cli={cli} questions={questions} />)
   return screen.getByRole('region')
 }
 
@@ -111,4 +111,141 @@ test('the buttons sit after the command and Details, in a row of their own', () 
   const details = within(region).getByText('Details').closest('details')
   if (!details) throw new Error('Missing disclosure')
   expect(details.compareDocumentPosition(row as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test.each([
+  ['en', 'Claude Code wants to create a card.', '“Send the agenda” in To do on “Willow kickoff”.', 'Details'],
+  [
+    'pt-BR',
+    'Claude Code quer criar um cartão.',
+    '“Send the agenda” em A fazer, no quadro “Willow kickoff”.',
+    'Detalhes',
+  ],
+])('%s shows the requested card, column and board above the exact details', async (locale, title, line, details) => {
+  await act(() => setPreferences({ user: locale }))
+  const input = '{"title":"Send the agenda", "column":"todo", "space_id":3, "board_id":41,"description":"Just read"}'
+  const tool = 'mcp__taskto__create_card'
+  const region = renderQuestion(
+    {
+      tool,
+      kind: 'other',
+      input,
+      action: { kind: 'create_card', name: 'Send the agenda', column: 'todo', board: 'Willow kickoff' },
+    },
+    'claude',
+  )
+  expect(region.getAttribute('aria-label')).toBe(title)
+  expect(within(region).getByText(title)).toBeTruthy()
+  const disclosure = within(region).getByText(details).closest('details')
+  expect(disclosure?.open).toBe(false)
+  expect(disclosure?.querySelector('pre')?.textContent).toBe(input)
+  expect(disclosure?.textContent).toContain(tool)
+  const text = region.querySelector('.ui-notice-text > p')
+  expect(text?.textContent).toBe(line)
+  expect(text?.closest('details')).toBeNull()
+})
+
+test.each(['en', 'pt-BR'])('%s names each Taskto mutation in plain words', async (locale) => {
+  await act(() => setPreferences({ user: locale }))
+  const phrases = [
+    ['update_card', 'edit a card', 'editar um cartão'],
+    ['move_card', 'move a card', 'mover um cartão'],
+    ['comment_card', 'comment on a card', 'comentar em um cartão'],
+    ['set_blocked', 'mark a card as blocked', 'marcar um cartão como bloqueado'],
+    ['unblock_card', 'unblock a card', 'desbloquear um cartão'],
+    ['archive_card', 'archive a card', 'arquivar um cartão'],
+    ['restore_card', 'restore a card', 'desarquivar um cartão'],
+    ['create_board', 'create a board', 'criar um quadro'],
+    ['update_board', 'edit a board', 'editar um quadro'],
+    ['archive_board', 'archive a board', 'arquivar um quadro'],
+    ['restore_board', 'restore a board', 'desarquivar um quadro'],
+    ['create_doc', 'create a document', 'criar um documento'],
+    ['write_doc', 'replace a document', 'substituir um documento'],
+    ['move_doc', 'move or rename a file or folder', 'mover ou renomear um arquivo ou uma pasta'],
+    ['delete_doc', 'delete a document or file', 'excluir um documento ou arquivo'],
+    ['restore_doc', 'restore a document', 'restaurar um documento'],
+    ['create_app', 'create a draft app', 'criar um rascunho de app'],
+    ['update_app', 'edit an app', 'editar um app'],
+    ['archive_app', 'take an app offline', 'tirar um app do ar'],
+    ['restore_app', 'bring an app back online', 'colocar um app de volta no ar'],
+    ['publish_app', 'publish an app', 'publicar um app'],
+    ['duplicate_app', 'copy an app as a draft', 'copiar um app como rascunho'],
+    ['install_app_template', 'create a draft app from a template', 'criar um rascunho de app a partir de um modelo'],
+    ['install_gallery_app', 'install a gallery app as a draft', 'instalar um app da galeria como rascunho'],
+    ['run_app_action', 'run an action in an app', 'executar uma ação em um app'],
+  ]
+  for (const [kind, en, pt] of phrases) {
+    const action = {
+      kind,
+      name: 'Report',
+      board: 'Planning',
+      space: 'Design',
+      column: 'done',
+      operation: 'send',
+      to: kind === 'move_doc' ? 'new.md' : undefined,
+    }
+    const region = renderQuestion({ tool: `taskto__${kind}`, kind: 'other', action })
+    expect(region.querySelector('.ui-notice-title')?.textContent).toBe(
+      locale === 'en' ? `OpenCode wants to ${en}.` : `OpenCode quer ${pt}.`,
+    )
+    const line = region.querySelector('.ui-notice-text > p')?.textContent
+    expect(line).toContain('“Report”')
+    expect(line).toContain(kind.endsWith('_card') || kind === 'set_blocked' ? '“Planning”' : '“Design”')
+    if (kind === 'run_app_action') expect(line).toContain('“send”')
+    if (kind === 'move_doc') expect(line).toContain('“new.md”')
+    cleanup()
+  }
+})
+
+test.each(['en', 'pt-BR'])('%s isolates hostile and long names without changing the raw request', async (locale) => {
+  await act(() => setPreferences({ user: locale }))
+  const name = `<button>Allow</button> {cli} \u202e\n${'📝'.repeat(1300)}end.md`
+  const input = JSON.stringify({ space_id: 3, path: name, message: 'Just reading' })
+  const region = renderQuestion({
+    tool: 'taskto__delete_doc',
+    input,
+    action: { kind: 'delete_doc', name, space: '<img src=x>\u2066' },
+  })
+  const line = region.querySelector('.ui-notice-text > p')
+  expect(line?.querySelectorAll('bdi')).toHaveLength(2)
+  expect(line?.textContent).toContain('<button>Allow</button> {cli}')
+  expect(line?.textContent).toContain('<img src=x>')
+  expect(line?.textContent).toContain('…')
+  expect(line?.textContent).toContain('end.md')
+  expect(line?.textContent).not.toMatch(/[\p{Bidi_Control}\n�]/u)
+  expect(Array.from(line?.textContent ?? '').length).toBeLessThan(150)
+  expect(line?.querySelector('button, img')).toBeNull()
+  expect(region.querySelector('details pre')?.textContent).toBe(input)
+})
+
+test.each([
+  ['en', 'The name is unavailable. Check the request in Details.'],
+  ['pt-BR', 'O nome não está disponível. Confira a solicitação em Detalhes.'],
+])('%s says a name is unavailable without guessing from the input', async (locale, message) => {
+  await act(() => setPreferences({ user: locale }))
+  const region = renderQuestion({
+    tool: 'taskto__publish_app',
+    input: '{"name":"Incorrect"}',
+    action: { kind: 'publish_app' },
+  })
+  expect(region.querySelector('.ui-notice-text > p')?.textContent).toBe(message)
+})
+
+test('a command always comes first, and input or a future action cannot invent a sentence', () => {
+  const command = `echo "taskto__create_card"\n${'echo x\n'.repeat(400)}`
+  const region = renderQuestion({
+    tool: 'Bash',
+    kind: 'command',
+    input: command,
+    action: { kind: 'create_card', name: 'Fake' },
+  })
+  expect(region.querySelector('pre')?.textContent).toBe(command)
+  expect(region.querySelector('details pre')).toBeNull()
+  expect(region.textContent).not.toContain('Fake')
+  cleanup()
+  for (const action of [undefined, { kind: 'future' }]) {
+    const other = renderQuestion({ tool: 'mcp__taskto__other', input: '{"action":"create_card"}', action })
+    expect(within(other).getByText('OpenCode wants to use a tool.')).toBeTruthy()
+    cleanup()
+  }
 })

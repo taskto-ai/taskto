@@ -281,6 +281,7 @@ func CleanNodePermissions(in []PermissionRequest) ([]PermissionRequest, error) {
 		}
 		seen[r.ID] = true
 		r.Class, r.ExpiresAt = "", nil
+		r.fromComputer = true
 		out = append(out, r)
 	}
 	return out, nil

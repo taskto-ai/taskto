@@ -292,7 +292,7 @@ func (s *Service) refuse(ctx context.Context, job schedule.Job, r Routine, run r
 
 func (s *Service) trip(ctx context.Context, tx *sql.Tx, routine int64, reason string, run int64) error {
 	var owner, workspace int64
-	err := tx.QueryRowContext(ctx, `UPDATE routines SET paused_at = ?, paused_reason = ?, updated_at = ?, version = version + 1
+	err := tx.QueryRowContext(ctx, `UPDATE routines SET paused_at = ?, paused_reason = ?, final_run_id = NULL, updated_at = ?, version = version + 1
 		WHERE id = ? AND paused_at IS NULL RETURNING owner_id, workspace_id`, s.stamp(), reason, s.stamp(), routine).Scan(&owner, &workspace)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -337,6 +337,7 @@ func withContext(prompt string, run int64, context string) string {
 }
 
 type Fix struct {
+	Ended        bool   `json:"ended,omitempty"`
 	Title        string `json:"title"`
 	Prompt       string `json:"prompt"`
 	Precheck     string `json:"precheck"`
@@ -351,6 +352,6 @@ func (s *Service) Fix(ctx context.Context, workspace, user, id int64) (Fix, erro
 	if err != nil {
 		return Fix{}, err
 	}
-	return Fix{Title: r.Title, Prompt: r.Prompt, Precheck: r.Precheck, Paused: r.PausedAt != nil, PausedReason: r.PausedReason,
+	return Fix{Ended: r.Ended, Title: r.Title, Prompt: r.Prompt, Precheck: r.Precheck, Paused: r.PausedAt != nil, PausedReason: r.PausedReason,
 		LastRun: r.LastRun, LastCheck: r.LastCheck}, nil
 }

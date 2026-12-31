@@ -277,24 +277,66 @@ type Install struct {
 	Locale string    `json:"locale"`
 }
 
+func findBundledTemplate(id string) (Template, error) {
+	all, err := Templates()
+	if err != nil {
+		return Template{}, err
+	}
+	for _, t := range all {
+		if t.ID == id {
+			return t, nil
+		}
+	}
+	return Template{}, &statusError{http.StatusNotFound, apierr.CodeAppTemplateNotFound, "no such template", nil}
+}
+
+func (t Template) forInstall(locale string, gallery bool) (Template, error) {
+	if locale == "" {
+		return t, nil
+	}
+	if gallery {
+		return Template{}, invalidf("a gallery app has one language: leave out locale")
+	}
+	if !slices.Contains(TemplateLocales, locale) {
+		return Template{}, invalidf("locale is one of %s", strings.Join(TemplateLocales, ", "))
+	}
+	return t.In(locale), nil
+}
+
+func (s *Service) TemplateName(ctx context.Context, tx *sql.Tx, id, locale string, gallery bool) string {
+	var t Template
+	var err error
+	if gallery {
+		if s.gallery == nil {
+			return ""
+		}
+		file, lookupErr := s.gallery.GalleryTemplate(ctx, id, tx)
+		if lookupErr != nil || file.Source == "" {
+			return ""
+		}
+		t, err = file.checked(id)
+	} else {
+		t, err = findBundledTemplate(id)
+	}
+	if err != nil {
+		return ""
+	}
+	t, err = t.forInstall(locale, gallery)
+	if err != nil {
+		return ""
+	}
+	return t.Name
+}
+
 func (s *Service) installBundledTemplate(ctx context.Context, sp access.Space, a Actor, id string, in Install) (App, error) {
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err
 	}
-	all, err := Templates()
+	t, err := findBundledTemplate(id)
 	if err != nil {
 		return App{}, err
 	}
-	var t *Template
-	for i := range all {
-		if all[i].ID == id {
-			t = &all[i]
-		}
-	}
-	if t == nil {
-		return App{}, &statusError{http.StatusNotFound, apierr.CodeAppTemplateNotFound, "no such template", nil}
-	}
-	return s.installTemplate(ctx, sp, a, *t, in, nil, nil)
+	return s.installTemplate(ctx, sp, a, t, in, nil, nil)
 }
 
 func (s *Service) WithTemplates(list func() ([]Template, error)) *Service {
@@ -329,14 +371,9 @@ func (s *Service) installTemplate(ctx context.Context, sp access.Space, a Actor,
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err
 	}
-	if in.Locale != "" {
-		if gallery != nil {
-			return App{}, invalidf("a gallery app has one language: leave out locale")
-		}
-		if !slices.Contains(TemplateLocales, in.Locale) {
-			return App{}, invalidf("locale is one of %s", strings.Join(TemplateLocales, ", "))
-		}
-		t = t.In(in.Locale)
+	t, err := t.forInstall(in.Locale, gallery != nil)
+	if err != nil {
+		return App{}, err
 	}
 	def, err := cloneDefinition(t.Definition)
 	if err != nil {

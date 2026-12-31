@@ -3,8 +3,8 @@ import { AppAvatar } from '../apps/AppAvatar'
 import { AppView } from '../apps/AppView'
 import { appPath } from '../apps/route'
 import type { AppTransport } from '../apps/transport'
+import { useBrand } from '../BrandLogo'
 import { useFormat, useT } from '../i18n'
-import { BRAND } from '../shell/nav'
 import { Button, ButtonLink } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
@@ -44,16 +44,17 @@ export function OfflineShell({
   const download = data.downloads.find((d) => d.key === open)
   const standalone = chosen === undefined && download !== undefined
   const missing = chosen === undefined && requestedKey !== null && data.loaded && !download
+  const brand = useBrand()
   const name = standalone ? download.name : undefined
 
   useEffect(() => {
     if (!name) return
     const before = document.title
-    document.title = `${name} – ${BRAND}`
+    document.title = `${name} – ${brand.name}`
     return () => {
       document.title = before
     }
-  }, [name])
+  }, [name, brand.name])
 
   useEffect(() => {
     window.addEventListener('online', onReconnect)

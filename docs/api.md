@@ -497,6 +497,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_managed_unavailable` | 409 | The integration limits accounts to a domain (`hosted_domain`), which a managed sign-in cannot check. |
 | `integration_managed_credential` | 409 | This server has no credential set for the managed sign-in broker, or the broker refused it ([the credential](#managed-sign-in-credential)). |
 | `managed_credential_invalid` | 400 | The managed sign-in credential isn't `<instance id>.<secret>` in the form the broker's operator issues. |
+| `brand_name_invalid` | 400 | The display name contains a control character or line break, or exceeds 64 characters. |
+| `brand_icon_invalid` | 400 | The icon must be a square PNG up to 1024 pixels across and 1 MiB. |
 | `server_setting_unknown` | 404 | The change names a setting the server doesn't have ([server settings](#patch-apiworkspacesworkspaceserver-settings)). |
 | `server_setting_not_editable` | 409 | The setting can't be changed from the screen (a bootstrap setting, or one no release has switched on yet). |
 | `server_setting_pinned` | 409 | The host's flag, environment variable or config file sets the setting, so the screen can't. |
@@ -698,7 +700,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_limit` | 409 | You already have 20 routines in this workspace. |
 | `routine_model_cli` | 400 | A coding agent cannot run a routine yet. Saving a draft requires a supported personal login. |
 | `routine_model_unknown` | 400 | The model's provider isn't one you can use here, or only one of `provider` and `model_id` was given. |
-| `routine_calendar` | 400 | The `calendar` isn't a valid wall-clock calendar (the same rules as other scheduled work). |
+| `routine_calendar` | 400 | The calendar or date is invalid, or the routine mixes one-time and repeating settings. |
+| `routine_ended` | 400 | The routine has no future occurrence. Change its schedule before turning it on. |
 | `routine_title_length` | 400 | A routine's `title` is empty or over 200 characters. |
 | `routine_prompt_length` | 400 | A routine's `prompt` is empty or over 8000 characters. |
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
@@ -2525,12 +2528,41 @@ the owner as in any conversation); it appears in the owner's conversation list t
 and the date in the routine's time zone. Scheduled and manual runs are recorded and listed by
 `last_run` and `/runs`. The owner is notified according to the routine's choice.
 
-How a routine runs:
+### One-time routines and end dates
+
+Use one of these optional fields on the routine, alongside `calendar`. Both dates use
+`YYYY-MM-DD` in `calendar.time_zone`. App schedules keep their existing calendar.
+
+- For one report on Friday at 9, send `"once_on": "2027-01-08"` and
+  `"calendar": {"at": "09:00", "time_zone": "America/Toronto"}`. Leave out
+  `days`, `every_minutes` and `end_date`. If the server is off at that time, the
+  queued occurrence runs once when it comes back.
+- For Mondays through March, send `"end_date": "2027-03-31"` and
+  `"calendar": {"days": ["mon"], "at": "09:00", "time_zone": "America/Toronto"}`.
+  The whole last local day counts, including for intervals. The last eligible
+  occurrence can be earlier than that day. After downtime, the server catches up
+  once while still within the date range. After the end date it skips even the
+  check command. A run already in progress can finish.
+- When daylight saving skips a time, the routine runs at the first valid minute
+  afterwards. When a time occurs twice, it runs at the first occurrence only.
+- The final scheduled run turns the routine off when it settles, including on
+  failure. Its usual retries and notifications still apply. A skipped final
+  occurrence or a check that finds nothing new also ends the schedule.
+  **Run now** still works under the usual guardrails, without consuming a future
+  occurrence or turning a finished schedule back on.
+- An invalid date or combination gives `400 routine_calendar`. Creating, changing
+  the schedule or enabling it requires a future occurrence. Otherwise the owner
+  or admin gets `400 routine_ended` and nothing changes. Edit the date or clear
+  the limit before resuming. On a patch, an empty string clears a date and an
+  omitted field keeps it. Clearing `once_on` with only a time set means daily.
+  Editing an ended routine leaves it paused unless the owner also resumes it.
+
+### How a routine runs
 
 - One run per occurrence: the server may try an occurrence again after a restart, and the retry finds the run
   and its conversation instead of making another.
 - The routine is read again when its time comes: one that was deleted or paused then does not run and has no
-  next time; a disabled owner's routine waits and runs once when the account is enabled again; a model that
+  next time; a disabled owner's routine waits and runs once when the account is enabled again if still in range; a model that
   is no longer usable, or a command-line one, makes a **failed run** (`routine_model_unknown`,
   `routine_model_cli`), and the next time is still scheduled. A routine with no model of its own (the stored
   `model` stays empty, and the routine keeps its schedule) is given one when each run starts, and when a run is
@@ -2552,7 +2584,7 @@ How a routine runs:
   `routine_agent_unavailable`. The routine's run history shows a failed run's `error_code` as its translated
   reason. A run the scheduler has no room to follow is `failed` with
   `routine_start_failed` and sends nothing. A server that was off at the time starts the routine once when it is
-  back, not once per missed time, and then keeps to the calendar; a turn sent late has its own 30 minutes.
+  back if still in range, then keeps to the calendar; a turn sent late has its own 30 minutes.
 - Nothing is written for a run, and no turn is sent, once the owner is disabled or has left the workspace, or the
   routine was deleted: each write of a run is made in the transaction that checks the job's claim and the owner's
   access again. Pausing or changing the calendar removes a scheduled occurrence whose turn was not sent yet; a
@@ -2603,16 +2635,17 @@ Access tokens, connected assistants and tools cannot accept. The server checks t
 login and workspace policy again and records the acceptance and its audit event together. The updated
 routine has a new version and an `accepted_at` timestamp.
 
-Changing the title, prompt, precheck, schedule, model or account clears acceptance. So does moving,
-disconnecting, replacing or signing in again on that account, even in the same slot. A change to
-notifications alone leaves it intact. The server checks the current policy again before a start.
+Changing the title, prompt, precheck, schedule (including `once_on` or `end_date`), model or account
+clears acceptance. So does moving, disconnecting, replacing or signing in again on that account,
+even in the same slot. A change to notifications alone leaves it intact.
+The server checks the current policy again before a start.
 Without acceptance, activation and Run now return `409 routine_acceptance_required`. Even after
 acceptance the draft stays paused. Running a coding agent on a schedule or on demand is not yet
 available (`400 routine_model_cli`). An admin can still pause the routine.
 
 ### Routine fields
 
-A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", "model", "accepted_at" (optional), "notify", "paused_at",
+A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", "once_on"?, "end_date"?, "ended"?, "model", "accepted_at"?, "notify", "paused_at",
 "paused_reason", "next_run_at", "last_run", "last_check", "version", "created_at", "updated_at"}`:
 
 - `version` starts at 1 and grows by one with every change to the routine, in the same write, so two
@@ -2630,7 +2663,8 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
   person or workspace is refused with `routine_model_unknown`, and the model is checked again on every change.
 - `notify` is when the owner is to be told of a run: `always`, `on_error`, or `agent` (successful runs only when the agent asks for it). `always` sends a finished notice for every run; `on_error` sends a failed notice only for failures; `agent` sends a finished notice when requested and a failed notice on failure. Anything else is `routine_notify_mode`. The notice is rendered only for the owner while the routine exists.
 - `paused_at` is when the routine was paused, or `null`; a paused routine has no `next_run_at`.
-  `paused_reason` says why: `""` (its owner paused it), `calls` or `failures` (the breaker turned it
+  `ended: true` appears on a paused schedule with no future occurrence.
+  `paused_reason` is `""` for an ordinary pause or an ended schedule, `calls` or `failures` (the breaker turned it
   off), or `admin` (a workspace admin did; only an admin turns it on again, and the owner's resume is
   `409 routine_admin_paused`). Turning a routine on again clears the reason and the breaker's counts.
 - `precheck` is the [check command](#routine-guardrails), or `""` for none. Setting it is the owner's
@@ -2649,11 +2683,11 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
 
 ### `POST /api/workspaces/{workspace}/routines`
 
-`{"title", "prompt", "calendar", "model", "notify"}` (`model` and `precheck` may be left out). `201` with the routine.
+`{"title", "prompt", "calendar", "notify"}` with optional `model`, `precheck`, `once_on` or `end_date`. `201` with the routine.
 
 ### `GET`, `PATCH` and `DELETE /api/workspaces/{workspace}/routines/{routine}`
 
-`PATCH` takes any of `title`, `prompt`, `precheck`, `calendar`, `model`, `notify` and `paused` (`true` pauses, `false`
+`PATCH` takes any of `title`, `prompt`, `precheck`, `calendar`, `once_on`, `end_date`, `model`, `notify` and `paused` (`true` pauses, `false`
 resumes), and a refused change changes nothing. For the owner, a body that is missing, isn't one JSON
 object or has a field it doesn't know is `400 invalid_json`, and an object with none of the fields (`{}`)
 is `400 bad_request`; anyone else gets `404 routine_not_found` first. `DELETE` answers `204`.
@@ -2735,7 +2769,7 @@ run; `400 routine_no_precheck` without a `precheck`, and one test per ten second
 
 ### `GET /api/workspaces/{workspace}/routines/{routine}/fix`
 
-`{"title", "prompt", "precheck", "paused", "paused_reason", "last_run", "last_check"}`: what the web
+`{"title", "prompt", "precheck", "paused", "paused_reason", "ended"?, "last_run", "last_check"}`: what the web
 app's "Fix with chat" turns into a message (in the person's language; the server sends no sentence): the
 routine's prompt and check command, whether and why it is off, the last run and the last check with the
 end of its output. It writes nothing and is the owner's only (`404 routine_not_found` for anyone
@@ -2746,7 +2780,7 @@ to the account and login that clicked.
 ### `GET /api/workspaces/{workspace}/admin/routines`
 
 Admins only (`403` for a member). `{"routines": [...]}`: every routine of the workspace's active members,
-oldest first, each `{"id", "owner_id", "owner_name", "title", "calendar", "has_precheck", "paused_at",
+oldest first, each `{"id", "owner_id", "owner_name", "title", "calendar", "once_on"?, "end_date"?, "ended"?, "has_precheck", "paused_at",
 "paused_reason", "next_run_at", "last_run", "last_check"}`, where `last_check` is the owner's one without its
 `log`. It never returns a prompt, a command or a check's output. The caller's admin role is read again
 in the same transaction as the list.
@@ -8145,6 +8179,28 @@ directory). `boot` and `installation` are this server's, present only when the w
 handing over: what `taskto cli-worker trust-server -boot … -installation …` takes (Settings →
 About shows the command with both).
 
+### `GET /api/branding`
+
+Public, no session required, `Cache-Control: no-store`. The answer contains only
+`{"name":"taskto.ai","icon_url":""}` by default. An empty URL selects the built-in mark.
+A custom icon has a server-relative URL under `/api/branding/icon/` with a new version
+when the image changes. That public URL serves a 128 × 128 PNG. Append `?size=32` for
+the 32 × 32 favicon. Both are immutable and cacheable for one year. The server returns
+404 for an old version after replacement or reset.
+
+### `PATCH /api/workspaces/{workspace}/server-settings/branding`
+
+Operator's browser session only, with the same access checks as server settings. Send
+one or both of `name` and `icon` in a JSON object. Omitted fields keep their values.
+The name is plain text up to 64 Unicode code points, without control characters or
+line breaks. Surrounding spaces are trimmed. A blank name restores `taskto.ai`.
+The icon is a base64 string containing a square PNG up to 1 MiB and 1024 pixels across.
+The server checks the dimensions before decoding, then writes two new PNGs from the
+pixels alone. An empty string removes the icon. The change and its audit events are
+atomic. The response has the same two fields as [the public answer](#get-apibranding).
+
+`DELETE` at the same address restores both defaults in one step and returns the same shape.
+
 ### `GET /api/workspaces/{workspace}/server-settings`
 
 The server's settings and where each one's value comes from: [operators](#operators) only (an admin of
@@ -12244,8 +12300,20 @@ The questions waiting, oldest first within each source (the CLI's own questions,
 {"requests": [{"id": "9f2c…", "turn": "c7-…", "cli": "claude", "tool": "Bash", "input": "npm test", "asked_at": "…"}]}
 ```
 
-`input` is what the tool would do, cut to 2 KB: a command, or the tool's input as JSON. Show
-it as text.
+For a server CLI worker, `input` holds the command or the Taskto tool's JSON input in full
+while the question waits. Other inputs, questions from paired computers and the turn's
+permission events keep their 2 KiB limit. Show commands as text before the buttons.
+Keep the exact tool and JSON as text in Details.
+
+For a Taskto mutation the server can identify from the CLI request, the question also
+has an optional `action`. For example, a request for `mcp__taskto__create_card` might include
+`"action":{"kind":"create_card","name":"Send the agenda","column":"todo","board":"Willow kickoff"}`.
+The client translates the action and column. `name` identifies the item, `to` a new name or
+path, `board` the card's board, `space` the space (the destination for a copy), `personal`
+a private space, and `operation` an app action. Missing names are unavailable. A failed
+lookup and missing access look the same. A client that doesn't know the kind, or gets no
+action, keeps the ordinary prompt. These fields describe the request and never change
+what an answer allows.
 
 A `ta_` question is a call of the built-in agent's tool whose class the workspace's [agent policy](agent-policy.md#approval-classes) makes
 mandatory to approve. It has `class` (`write`, `destructive`, `external`, `browser` or `computer`) and

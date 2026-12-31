@@ -161,6 +161,8 @@ test('creating sends the calendar the API takes, the default model and the chose
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines%3A9'))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
     title: 'Digest',
+    once_on: '',
+    end_date: '',
     prompt: 'Read the boards',
     precheck: '',
     calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'], at: '08:00', time_zone: 'Europe/Lisbon' },
@@ -1253,7 +1255,14 @@ test('Fix with chat opens nothing when the login changes while the diagnostics l
 test('only an explicit review of the saved account and version sends acceptance', async () => {
   rememberLogin(1, 'first', 1000)
   const model = { provider: 'cli-claude', model_id: 'sonnet', account: 'claude-2.96' }
-  const draft = routine(5, { model, version: 7, paused_at: '2026-12-01T00:00:00Z', next_run_at: null })
+  const draft = routine(5, {
+    model,
+    version: 7,
+    calendar: { at: '09:00', time_zone: 'UTC' },
+    once_on: '2027-01-08',
+    paused_at: '2026-12-01T00:00:00Z',
+    next_run_at: null,
+  })
   const path = '/api/workspaces/1/routines/5'
   const calls = fakeFetch({
     [`GET ${path}`]: { body: draft },
@@ -1264,6 +1273,8 @@ test('only an explicit review of the saved account and version sends acceptance'
   at('routines%3A5')
   render(<Page />)
   expect(await screen.findByText(model.account)).toBeTruthy()
+  const review = within(screen.getByRole('region', { name: draft.title }))
+  expect(review.getByText(/Once on Jan 8, 2027/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
@@ -1341,4 +1352,55 @@ test('in Portuguese the default model of a personal account has its Portuguese n
   } finally {
     await act(() => setPreferences({ user: null }))
   }
+})
+
+test('Once requires a date, hides repeating fields and sends the selected zone', async () => {
+  const calls = detail({ end_date: '2027-01-31' })
+  render(<Page />)
+  await openEdit()
+  expect((screen.getByLabelText(/End date/) as HTMLInputElement).value).toBe('2027-01-31')
+  fireEvent.click(screen.getByRole('radio', { name: 'Once' }))
+  expect(screen.queryByRole('button', { name: 'Mondays' })).toBeNull()
+  expect(screen.queryByLabelText(/End date/)).toBeNull()
+  const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText(/Run date/), { target: { value: '2027-03-14' } })
+  fireEvent.change(screen.getByLabelText(/^Time\b(?! zone)/), { target: { value: '02:30' } })
+  fireEvent.change(screen.getByRole('combobox', { name: /Time zone/ }), { target: { value: 'UTC' } })
+  fireEvent.click(save)
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual(
+      expect.objectContaining({
+        calendar: { at: '02:30', time_zone: 'UTC' },
+        once_on: '2027-03-14',
+        end_date: '',
+      }),
+    ),
+  )
+})
+
+test('an ended one-time routine can run now or be edited into a bounded interval', async () => {
+  const calls = detail({
+    calendar: { at: '19:00', time_zone: 'UTC' },
+    once_on: '2027-03-14',
+    ended: true,
+    paused_at: '2027-03-14T19:05:00.000Z',
+    next_run_at: null,
+  })
+  render(<Page />)
+  expect(await screen.findByText(/This schedule has ended/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Run now' }) as HTMLButtonElement).disabled).toBe(false)
+  await openEdit()
+  expect((screen.getByLabelText(/Run date/) as HTMLInputElement).value).toBe('2027-03-14')
+  fireEvent.click(screen.getByRole('radio', { name: 'Every few hours' }))
+  fireEvent.change(screen.getByLabelText(/End date/), { target: { value: '2027-04-30' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({
+      calendar: { every_minutes: 120, time_zone: 'UTC' },
+      once_on: '',
+      end_date: '2027-04-30',
+    }),
+  )
 })

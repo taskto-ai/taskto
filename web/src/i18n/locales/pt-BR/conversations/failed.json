@@ -1,6 +1,7 @@
 {
   "conversations": {
     "failed": {
+      "missingModel": "O modelo escolhido está indisponível. Escolha outro modelo ou tente de novo quando ele se reconectar.",
       "detail": "O modelo disse: {detail}",
       "too_long": "A conversa ficou longa demais para este modelo. Responda com um modelo que aceite conversas maiores ou comece uma conversa nova.",
       "limit": "O limite de uso deste modelo foi atingido. Espere um pouco e tente de novo, ou responda com outro modelo.",

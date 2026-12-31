@@ -547,7 +547,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	var agent agentRuntime
 	var convAgent conversations.Agent
 	if cfg.Agent {
-		agent, err = startAgent(ctx, cfg, store, toolsSocket(tools, cliAccounts, modelCalls), cliAccounts.Providers(), modelComputers.list, ssoSecretEnv)
+		agent, err = startAgent(ctx, cfg, store, toolsSocket(tools, cliAccounts, modelCalls), cliAccounts, modelComputers.list, ssoSecretEnv)
 		if err != nil {
 			return err
 		}
@@ -609,6 +609,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	skillStore.SetConversationSelection(convs.SelectedSkills)
 	convs.SetSkillIndex(skillStore.Index)
 	convs.SetFileCheck(tools.AttachmentVersion)
+	convs.SetTemplateName(appSvc.TemplateName)
 	convs.SetPrivateSpaceCheck(spaces.IsPrivateTo)
 	convs.SetImageReader(tools.AttachmentImage)
 	cliAccounts.SetGuidance(convs)

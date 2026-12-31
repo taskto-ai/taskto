@@ -77,13 +77,9 @@ func payloadID(job schedule.Job, name string) (int64, error) {
 	return payload[name], nil
 }
 
-func (s *Service) runJob(r Routine, owner int64, after time.Time) (schedule.Job, bool) {
-	next, err := r.Calendar.Next(after)
-	if err != nil {
-		return schedule.Job{}, false
-	}
+func runJob(r Routine, owner int64, next time.Time) schedule.Job {
 	return schedule.Job{Kind: KindRun, UserID: owner, WorkspaceID: r.WorkspaceID, DedupeKey: runKey(r.ID),
-		Payload: jobPayload("routine", r.ID), RunAt: next}, true
+		Payload: jobPayload("routine", r.ID), RunAt: next}
 }
 
 func (s *Service) finishJob(run, owner, workspace int64, at time.Time) schedule.Job {
@@ -105,6 +101,10 @@ func (s *Service) ensure(ctx context.Context, q schedule.DBTX, j schedule.Job) e
 }
 
 func (s *Service) arm(ctx context.Context, q schedule.DBTX, owner int64, r Routine, replace bool) error {
+	next, err := r.next(s.clock())
+	if replace && err != nil {
+		return err
+	}
 	if s.sch == nil {
 		return nil
 	}
@@ -112,10 +112,13 @@ func (s *Service) arm(ctx context.Context, q schedule.DBTX, owner int64, r Routi
 		_, err := s.sch.Cancel(ctx, q, owner, KindRun, runKey(r.ID))
 		return err
 	}
-	j, ok := s.runJob(r, owner, s.clock())
-	if !ok {
+	if errors.Is(err, ErrEnded) {
 		return nil
 	}
+	if err != nil {
+		return err
+	}
+	j := runJob(r, owner, next)
 	if replace {
 		_, err := s.sch.Reschedule(ctx, q, j)
 		return err
@@ -364,6 +367,9 @@ func (s *Service) gate(ctx context.Context, job schedule.Job, r Routine) (*outco
 	if err != nil || known {
 		return nil, stepOpen, err
 	}
+	if r.pastEnd(s.clock()) {
+		return nil, stepSkip, nil
+	}
 	busy, err := s.activeRun(ctx, s.db, r.ID)
 	if err != nil {
 		return nil, stepOpen, err
@@ -584,12 +590,35 @@ func (s *Service) rearmIn(ctx context.Context, tx *sql.Tx, job schedule.Job, r R
 	if job.RunAt.After(after) {
 		after = job.RunAt
 	}
-	next, ok := s.runJob(r, job.UserID, after)
-	if !ok {
-		slog.Warn("routines: a calendar has no next time", "routine", r.ID)
-		return nil
+	next, err := r.next(after)
+	if errors.Is(err, ErrEnded) {
+		return s.finishSchedule(ctx, tx, job, r.ID)
 	}
-	_, err := s.sch.Reschedule(ctx, tx, next)
+	if err != nil {
+		return schedule.Permanent(err)
+	}
+	_, err = s.sch.Reschedule(ctx, tx, runJob(r, job.UserID, next))
+	return err
+}
+
+func (s *Service) finishSchedule(ctx context.Context, tx *sql.Tx, job schedule.Job, routine int64) error {
+	if _, err := s.sch.Cancel(ctx, tx, job.UserID, KindRun, runKey(routine)); err != nil {
+		return err
+	}
+	var final *int64
+	err := tx.QueryRowContext(ctx, `UPDATE routines SET final_run_id = (
+		SELECT id FROM routine_runs WHERE routine_id = ? AND occurrence = ? AND state IN ('starting', 'running')
+	) WHERE id = ? RETURNING final_run_id`, routine, runKey(routine)+":"+job.Occurrence(), routine).Scan(&final)
+	if err != nil || final != nil {
+		return err
+	}
+	return s.pauseEnded(ctx, tx, routine, 0)
+}
+
+func (s *Service) pauseEnded(ctx context.Context, tx *sql.Tx, routine, run int64) error {
+	at := s.stamp()
+	_, err := tx.ExecContext(ctx, `UPDATE routines SET paused_at = ?, updated_at = ?, version = version + 1, final_run_id = NULL
+		WHERE id = ? AND paused_at IS NULL AND (? = 0 OR final_run_id = ?)`, at, at, routine, run, run)
 	return err
 }
 
@@ -606,6 +635,9 @@ func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, sta
 		return err
 	}
 	if err := s.noteFinish(ctx, tx, routine, run, state); err != nil {
+		return err
+	}
+	if err := s.pauseEnded(ctx, tx, routine, run); err != nil {
 		return err
 	}
 	var owner, workspace int64
@@ -767,21 +799,20 @@ func (s *Service) end(ctx context.Context, job schedule.Job, run runRow, state, 
 
 type armed struct {
 	id, workspace, owner int64
-	calendar             string
 }
 
 func (s *Service) Reconcile(ctx context.Context) error {
 	if s.sch == nil {
 		return nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, owner_id, calendar FROM routines WHERE paused_at IS NULL ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, owner_id FROM routines WHERE paused_at IS NULL AND final_run_id IS NULL ORDER BY id`)
 	if err != nil {
 		return err
 	}
 	var live []armed
 	for rows.Next() {
 		var a armed
-		if err := rows.Scan(&a.id, &a.workspace, &a.owner, &a.calendar); err != nil {
+		if err := rows.Scan(&a.id, &a.workspace, &a.owner); err != nil {
 			_ = rows.Close()
 			return err
 		}
@@ -791,13 +822,17 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		return err
 	}
 	for _, a := range live {
-		var cal schedule.Calendar
-		if err := json.Unmarshal([]byte(a.calendar), &cal); err != nil {
+		err := s.tx(ctx, func(tx *sql.Tx) error {
+			r, found, err := s.loadForRun(ctx, tx, a.workspace, a.owner, a.id)
+			if err != nil || !found || r.PausedAt != nil {
+				return err
+			}
+			return s.arm(ctx, tx, a.owner, r, false)
+		})
+		if errors.Is(err, ErrCalendar) {
 			slog.Warn("routines: a stored calendar can't be read", "routine", a.id)
 			continue
 		}
-		r := Routine{ID: a.id, WorkspaceID: a.workspace, Calendar: cal}
-		err := s.tx(ctx, func(tx *sql.Tx) error { return s.arm(ctx, tx, a.owner, r, false) })
 		if errors.Is(err, schedule.ErrTooMany) {
 			slog.Warn("routines: no room in the scheduler to arm a routine; its owner's next change arms it", "routine", a.id)
 			continue

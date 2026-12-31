@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { api, CLI_PRODUCTS, cliOfProvider, errorText, ws } from '../api'
-import { scheduleWhen } from '../apps/scheduleLines'
 import { isCliDefault } from '../conversations/modelNames'
 import { useFormat, useT } from '../i18n'
+import { routineWhen } from '../routines/fields'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { INBOX_CHANGED, type NotificationItem } from './api'
@@ -61,7 +61,9 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
       <p>{[p.title, cli ?? p.provider, modelOf(p.provider, p.model), p.effort].filter(Boolean).join(', ')}</p>
       {switches && <p>{t('notifications.switchFrom', { from: from.filter(Boolean).join(', ') })}</p>}
       {p.account && <p dir="auto">{account}</p>}
-      {p.calendar && <p>{scheduleWhen(JSON.parse(p.calendar), f)}</p>}
+      {p.calendar && (
+        <p>{routineWhen({ calendar: JSON.parse(p.calendar), once_on: p.once_on, end_date: p.end_date }, f)}</p>
+      )}
       {!switches && <blockquote dir="auto">{p.prompt}</blockquote>}
       {p.files && (
         <>

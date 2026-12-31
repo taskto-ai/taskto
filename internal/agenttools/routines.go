@@ -18,6 +18,9 @@ type ModelReader func(ctx context.Context, agentConversation int64) (provider, m
 func (s *Service) SetModelReader(read ModelReader) { s.models.Store(&read) }
 
 type routineEntry struct {
+	OnceOn    string            `json:"once_on,omitempty"`
+	EndDate   string            `json:"end_date,omitempty"`
+	Ended     bool              `json:"ended,omitempty"`
 	ID        int64             `json:"id"`
 	Title     string            `json:"title"`
 	Calendar  schedule.Calendar `json:"calendar"`
@@ -27,7 +30,10 @@ type routineEntry struct {
 }
 
 func entryOf(r routines.Routine) routineEntry {
-	return routineEntry{ID: r.ID, Title: r.Title, Calendar: r.Calendar, Notify: r.Notify, Paused: r.PausedAt != nil, NextRunAt: r.NextRunAt}
+	return routineEntry{
+		ID: r.ID, Title: r.Title, Calendar: r.Calendar, Notify: r.Notify, Paused: r.PausedAt != nil, NextRunAt: r.NextRunAt,
+		OnceOn: r.OnceOn, EndDate: r.EndDate, Ended: r.Ended,
+	}
 }
 
 type routineList struct {
@@ -40,6 +46,8 @@ type routineProposal struct {
 }
 
 type routineChange struct {
+	OnceOn   *string            `json:"once_on,omitempty"`
+	EndDate  *string            `json:"end_date,omitempty"`
 	ID       int64              `json:"id"`
 	Title    string             `json:"title"`
 	Paused   bool               `json:"paused"`
@@ -52,7 +60,7 @@ type routineChange struct {
 func changeOf(r routines.Routine, p routines.Patch) routineChange {
 	return routineChange{
 		ID: r.ID, Title: r.Title, Paused: r.PausedAt != nil, Version: r.Version,
-		Prompt: p.Prompt, Calendar: p.Calendar, Notify: p.Notify,
+		Prompt: p.Prompt, OnceOn: p.OnceOn, EndDate: p.EndDate, Calendar: p.Calendar, Notify: p.Notify,
 	}
 }
 
@@ -110,6 +118,8 @@ func (s *Service) conversationModel(ctx context.Context, c *call) routines.Model
 
 func (s *Service) proposeRoutine(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct {
+		OnceOn   string             `json:"once_on"`
+		EndDate  string             `json:"end_date"`
 		Title    string             `json:"title"`
 		Prompt   string             `json:"prompt"`
 		Calendar *schedule.Calendar `json:"calendar"`
@@ -126,7 +136,7 @@ func (s *Service) proposeRoutine(ctx context.Context, c *call, args json.RawMess
 		return nil, err
 	}
 	r, err := s.routineService(c).CreatePaused(ctx, c.Workspace, c.User, routines.Input{
-		Title: a.Title, Prompt: a.Prompt, Calendar: cal, Model: s.conversationModel(ctx, c), Notify: a.Notify,
+		Title: a.Title, Prompt: a.Prompt, OnceOn: a.OnceOn, EndDate: a.EndDate, Calendar: cal, Model: s.conversationModel(ctx, c), Notify: a.Notify,
 	})
 	if err != nil {
 		return nil, err
@@ -136,6 +146,8 @@ func (s *Service) proposeRoutine(ctx context.Context, c *call, args json.RawMess
 
 func (s *Service) updateRoutine(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct {
+		OnceOn   *string            `json:"once_on"`
+		EndDate  *string            `json:"end_date"`
 		ID       int64              `json:"routine_id"`
 		Title    *string            `json:"title"`
 		Prompt   *string            `json:"prompt"`
@@ -148,11 +160,11 @@ func (s *Service) updateRoutine(ctx context.Context, c *call, args json.RawMessa
 	if a.ID <= 0 {
 		return nil, invalidf("routine_id is required: a routine's id from list_routines")
 	}
-	if a.Title == nil && a.Prompt == nil && a.Calendar == nil && a.Notify == nil {
-		return nil, invalidf("nothing to change: give a title, prompt, calendar or notify")
+	if a.Title == nil && a.Prompt == nil && a.Calendar == nil && a.OnceOn == nil && a.EndDate == nil && a.Notify == nil {
+		return nil, invalidf("nothing to change: give a title, prompt, calendar, once_on, end_date or notify")
 	}
 	paused := true
-	patch := routines.Patch{Title: a.Title, Prompt: a.Prompt, Notify: a.Notify, Paused: &paused}
+	patch := routines.Patch{Title: a.Title, Prompt: a.Prompt, OnceOn: a.OnceOn, EndDate: a.EndDate, Notify: a.Notify, Paused: &paused}
 	if a.Calendar != nil {
 		cal, err := s.withZone(ctx, c, *a.Calendar)
 		if err != nil {

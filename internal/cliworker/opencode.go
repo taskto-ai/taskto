@@ -73,8 +73,8 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 
 type openCodeCall struct {
 	Tool
-	named bool
-	args  string
+	rawName string
+	args    string
 }
 
 type openCodeUpdates struct {
@@ -126,8 +126,12 @@ func openCodeToolName(name string) string {
 func (c *openCodeCall) name(up opencodeacp.ToolCall) {
 	switch {
 	case up.Name != "":
-		c.Name, c.named = cut(openCodeToolName(up.Name), 200), true
-	case up.ToolKind != "" && !c.named:
+		if c.rawName != "" && c.rawName != up.Name {
+			c.args, c.Input = "", ""
+		}
+		c.rawName = cut(up.Name, 200)
+		c.Name = cut(openCodeToolName(up.Name), 200)
+	case up.ToolKind != "" && c.rawName == "":
 		c.Name = cut(up.ToolKind, 200)
 	}
 }
@@ -137,10 +141,24 @@ func (c *openCodeCall) ended() bool { return c.Status == "completed" || c.Status
 func (a *openCodeUpdates) permissionDetails(up opencodeacp.ToolCall) (name, input string) {
 	call := a.calls[up.ID]
 	call.name(up)
-	if up.RawInput != nil {
-		return call.Name, describeInput(up.RawInput)
+	name = call.rawName
+	if name == "" {
+		name = call.Name
+		if _, ours := taskTool(openCodeToolName(name), ""); ours {
+			name = string(ActionOther)
+		}
 	}
-	return call.Name, call.Input
+	raw := up.RawInput
+	if raw == nil && call.args != "" {
+		raw = json.RawMessage(call.args)
+	}
+	if raw == nil {
+		return name, call.Input
+	}
+	if acpActionKind(up.ToolKind) == ActionCommand {
+		return name, describeInput(raw)
+	}
+	return name, string(raw)
 }
 
 func openCodeOutput(content, raw json.RawMessage) string {
@@ -174,7 +192,7 @@ func (a *openCodeUpdates) tool(up opencodeacp.ToolCall, content json.RawMessage)
 		call.Output, call.Saved, call.Changed = "", nil, nil
 	}
 	if up.RawInput != nil {
-		if _, ours := taskTool(call.Name, ""); ours {
+		if _, ours := taskTool(call.Name, ""); ours || acpActionKind(up.ToolKind) == ActionCommand {
 			call.args = string(up.RawInput)
 		}
 		call.Input = cut(describeInput(up.RawInput), maxToolText)
@@ -196,6 +214,9 @@ func (a *openCodeUpdates) tool(up opencodeacp.ToolCall, content json.RawMessage)
 		call.Output = cut(output, maxToolText)
 		call.Saved = savedApp(call.Name, call.args, output, ok)
 		call.Changed = changedOf(call.Name, call.args, output, ok)
+	}
+	if call.ended() {
+		call.args = ""
 	}
 	a.calls[up.ID] = call
 	tool := call.Tool

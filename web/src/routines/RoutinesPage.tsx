@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
 import { api, type Me, type RoutineList, ws } from '../api'
-import { scheduleWhen } from '../apps/scheduleLines'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath, useNavigate } from '../router'
@@ -17,7 +16,7 @@ import { PaperPlane } from '../ui/PaperPlane'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { emptyFields } from './fields'
+import { emptyFields, routineWhen } from './fields'
 import { BackLink, Retry, RoutineDetail } from './RoutineDetail'
 import { RoutineForm, type ZoneSource } from './RoutineForm'
 import './Routines.css'
@@ -112,11 +111,15 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
                   href={link(r.id)}
                   current={chosen.kind === 'one' && chosen.id === r.id}
                   title={r.title}
-                  status={r.paused_at !== null ? <Badge tone="neutral">{t('routines.paused')}</Badge> : undefined}
+                  status={
+                    r.paused_at !== null ? (
+                      <Badge tone="neutral">{t(r.ended ? 'routines.ended' : 'routines.paused')}</Badge>
+                    ) : undefined
+                  }
                   detail={
                     <Details
                       items={[
-                        scheduleWhen(r.calendar, f),
+                        routineWhen(r, f),
                         r.next_run_at && t('routines.next', { when: f.relative(r.next_run_at) }),
                         r.last_run ? (
                           <>

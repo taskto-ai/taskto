@@ -1,6 +1,6 @@
 title: Routines
 summary: A message sent to the agent on a schedule, each run its own conversation, and why a routine the agent proposes starts paused.
-screens: routines
+screens: routines, admin/routines
 tools: list_routines, propose_routine, update_routine, pause_routine, open_in_app
 
 A routine sends a message to the agent on a schedule, for example every weekday morning at 8. Each run opens its own conversation of the routine's owner.
@@ -9,10 +9,16 @@ A routine sends a message to the agent on a schedule, for example every weekday 
 
 **Routines** opens from Conversations. It lists the person's routines with their next and last run, and has **New routine**.
 
+## Dates
+
+Choose **Once** for a single date, time and time zone. A missed one-time run starts when the server comes back. For a repeating routine, the optional **End date** includes that whole day in the routine's time zone. After that day there is no catch-up. The last scheduled run ends the schedule even if it fails. **Run now** still works. To resume, first edit the schedule to give it another future run.
+
 ## Proposed by the agent
 
-`propose_routine` saves a routine for the person and `update_routine` changes one. Either way the routine is **paused** afterwards: the person turns it on themselves in Routines, because a routine runs with their access while they are away. `pause_routine` stops one.
+`propose_routine` saves a routine for the person and `update_routine` changes one. Either way the routine is **paused** afterwards: the person turns it on themselves in Routines, because a routine runs with their access while they are away. `pause_routine` prevents future scheduled runs. **Run now** skips the check command and leaves the schedule alone. It also works for a routine you paused yourself, unless a run is still in progress or a limit prevents it.
 
 ## Guardrails
 
-A run is skipped while the previous one still works. A routine that fails several times in a row, or makes very many agent calls in a day, pauses itself and tells its owner. A workspace admin sees the members' routines in Workspace admin and can pause them all.
+A run is skipped while the previous one still works. The routine pauses itself and tells its owner after five consecutive failures or 100 agent calls in 24 hours.
+
+Under **Workspace admin → Routines**, an admin can turn an individual routine off or on and see its schedule and results. The admin list leaves out prompts, check commands and their output.

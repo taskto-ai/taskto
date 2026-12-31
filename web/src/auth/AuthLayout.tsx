@@ -1,9 +1,7 @@
-import { type FormEvent, type ReactNode, useLayoutEffect, useRef } from 'react'
-import { BrandLogo } from '../BrandLogo'
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
+import { BrandLogo, useBrand } from '../BrandLogo'
 import { PageHeader } from '../ui/PageHeader'
 import './AuthLayout.css'
-
-export const BRAND = 'taskto.ai'
 
 export function AuthLayout({
   title,
@@ -18,11 +16,19 @@ export function AuthLayout({
   links?: ReactNode
   busy?: boolean
 }) {
+  const { name } = useBrand()
+  useEffect(() => {
+    const before = document.title
+    document.title = name
+    return () => {
+      document.title = before
+    }
+  }, [name])
   return (
     <main className="ui-auth" id="main" aria-busy={busy || undefined}>
       <div className="ui-auth-card">
         <div className="ui-auth-brand">
-          <BrandLogo name={BRAND} height="var(--space-10)" />
+          <BrandLogo height="var(--space-10)" />
         </div>
         {(title || help) && (
           <div className="ui-auth-head">

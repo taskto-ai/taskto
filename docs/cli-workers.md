@@ -23,6 +23,18 @@ knowledge base, boards, apps and the agent browser) are [cli-tools.md](cli-tools
 
 **Antigravity** (`agy`) is a fifth CLI, on Google's personal sign-in, and runs only in the worker container, where each person is a Unix user of their own: [antigravity.md](antigravity.md).
 
+## When the worker starts later
+
+The server can start before the worker socket exists. In container mode it checks
+which CLIs are available again after one second, then every ten seconds after a
+successful check. A connection failure keeps the last known list and retries after
+one second. When the list changes, the server rewrites the provider file and asks
+the running agent to reload it. Account and permission checks still apply at use.
+
+If a chat's selected model disappears before the agent can answer, the run ends
+as `unanswered` with reason `no_model`. The chat shows the failure even when the
+model produced no assistant message. Choose another model or retry after recovery.
+
 ## Choices
 
 ### Headless modes, not ACP adapters

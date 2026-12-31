@@ -7,6 +7,7 @@ import { isNonPresencePost, isNonPresenceWrite } from '../test/chatRequests'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { modelKey, modelPicker, type PickerModel, queryModelChip } from '../test/modelPicker'
 import { ConversationView } from './ConversationView'
+import { transcript } from './transcript'
 
 const BASE = '/api/workspaces/1/conversations/7'
 
@@ -116,6 +117,35 @@ const choose = (label: string) => {
 const accepted = (call: Call) => ({
   status: 202,
   body: { submission_id: 5, model: (call.body as { model: unknown }).model },
+})
+
+test('a missing model settles as a visible failure even without an assistant entry', () => {
+  const entries = [{ id: 1, kind: 'taskto.input', model: [{ role: 'user', content: 'hello' }] }]
+  const runFailure = { reason: 'no_model', detail: 'internal model identifier' }
+  const failed = transcript({ entries, docs: { 'pi.live': { runFailure } } })
+  expect(failed.running).toBe(false)
+  expect(failed.messages).toHaveLength(2)
+  expect(failed.messages.at(-1)).toMatchObject({
+    role: 'assistant',
+    failed: true,
+    error: expect.stringContaining('selected model is unavailable'),
+  })
+  expect(JSON.stringify(failed.messages)).not.toContain(runFailure.detail)
+  expect(transcript({ entries, docs: { 'pi.live': { runFailure, run: {} } } }).messages).toHaveLength(1)
+})
+
+test('a missing model explains the failure and lets the owner retry the unanswered message', async () => {
+  const calls = await show([asked], { [`POST ${BASE}/continue`]: accepted }, { running: true })
+  const docs = { 'pi.live': { runFailure: { reason: 'no_model' } } }
+  act(() => stream?.send({ type: 'value', value: { entries: [asked], docs } }))
+  await screen.findByText(/The selected model is unavailable/)
+  choose('Scripted: T')
+  await waitFor(() =>
+    expect(continues(calls)).toEqual([{ model: { provider: 'script', model_id: 't' }, after_entry: 1 }]),
+  )
+  act(() => stream?.send({ type: 'value', value: { entries: [asked, answered], docs: {} } }))
+  await screen.findByText('Done')
+  expect(screen.queryByText(/The selected model is unavailable/)).toBeNull()
 })
 
 test('a failed last reply offers to try again and to continue on another model', async () => {

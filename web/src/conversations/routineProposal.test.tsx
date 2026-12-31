@@ -293,3 +293,19 @@ test('the card links to the routine editor', async () => {
   await screen.findByRole('heading', { name: 'Overdue summary' })
   expect(screen.getByRole('link', { name: 'Edit' }).getAttribute('href')).toBe('/w/1/conversations/routines%3A5')
 })
+
+test('a proposed date is shown before confirmation and an ended schedule needs an edit', async () => {
+  fakeFetch({
+    [`GET ${PATH}`]: {
+      body: routine({ once_on: '2027-01-01', calendar: { at: '09:00', time_zone: 'America/New_York' } }),
+    },
+  })
+  render(card())
+  expect(await screen.findByText('Once on Jan 1, 2027 at 9:00 AM (America/New_York)')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Turn on/ })).toBeTruthy()
+  cleanup()
+  fakeFetch({ [`GET ${PATH}`]: { body: routine({ end_date: '2027-03-31', ended: true }) } })
+  render(card())
+  expect(await screen.findByText('Every weekday at 8:00 AM (Europe/Lisbon), through Mar 31, 2027')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull()
+})

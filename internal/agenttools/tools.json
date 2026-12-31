@@ -3215,7 +3215,7 @@
   },
   {
     "name": "list_routines",
-    "description": "List the user's routines in this workspace: each with its id, title, calendar, how it notifies, whether it is paused and its next run. A routine is a prompt the agent runs on a schedule by itself, in a new conversation each time.",
+    "description": "List the user's routines in this workspace: each with its id, title, calendar, any once_on or end_date, how it notifies, whether it is paused and its next run. A routine is a prompt the agent runs on a schedule by itself, in a new conversation each time.",
     "read_only": true,
     "class": "read",
     "input_schema": {
@@ -3243,6 +3243,14 @@
           "minLength": 1,
           "maxLength": 8000,
           "description": "what the agent is to do on each run, written as the instruction the user would give it, complete on its own: a run starts a new conversation that sees nothing of this one"
+        },
+        "once_on": {
+          "type": "string",
+          "description": "Run once on this future local date (YYYY-MM-DD) at calendar.at in calendar.time_zone. Omit days, every_minutes and end_date."
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Last local date (YYYY-MM-DD) on which a repeating routine may run, inclusive in calendar.time_zone."
         },
         "calendar": {
           "type": "object",
@@ -3287,7 +3295,7 @@
   },
   {
     "name": "update_routine",
-    "description": "Change a routine of the user's (title, prompt, calendar or notify). Whatever it was, the routine is paused again by the change, so the user confirms the new version with the button on the card, which only they can press; say so in your reply. Returns the routine's id, title, paused state and version, and the fields this call set, with needs_confirmation: true.",
+    "description": "Change a routine of the user's (title, prompt, calendar, once_on, end_date or notify). Whatever it was, the routine is paused again by the change, so the user confirms the new version with the button on the card, which only they can press; say so in your reply. Returns the routine's id, title, paused state and version, and the fields this call set, with needs_confirmation: true.",
     "read_only": false,
     "class": "write",
     "input_schema": {
@@ -3309,6 +3317,14 @@
           "minLength": 1,
           "maxLength": 8000,
           "description": "what the agent is to do on each run, written as the instruction the user would give it, complete on its own: a run starts a new conversation that sees nothing of this one"
+        },
+        "once_on": {
+          "type": "string",
+          "description": "Run once on this future local date (YYYY-MM-DD) at calendar.at in calendar.time_zone. Omit days, every_minutes and end_date. Use an empty string to clear it."
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Last local date (YYYY-MM-DD) on which a repeating routine may run, inclusive in calendar.time_zone. Use an empty string to clear it."
         },
         "calendar": {
           "type": "object",
