@@ -2,7 +2,7 @@
   "settings": {
     "starterPacks": {
       "title": "Pacotes iniciais",
-      "help": "Comece um espaço de trabalho com espaço, quadro, skills e apps prontos. Você lê e escolhe tudo antes.",
+      "help": "Comece um espaço de trabalho com espaço, quadro, habilidades e apps prontos. Leia e escolha tudo antes.",
       "scope": "Nada é enviado para fora, nenhum membro é adicionado, nada que já existe é sobrescrito e nenhum serviço externo é conectado. Só o que você escolher é criado, e você pode aplicar um pacote de novo sem criar nada duas vezes.",
       "listCaption": "Pacotes iniciais",
       "none": "Nenhum pacote inicial",
@@ -18,14 +18,14 @@
         "boards_other": "{count} quadros",
         "glossaries_one": "{count} glossário",
         "glossaries_other": "{count} glossários",
-        "skills_one": "{count} skill",
-        "skills_other": "{count} skills",
+        "skills_one": "{count} habilidade",
+        "skills_other": "{count} habilidades",
         "apps_one": "{count} app",
         "apps_other": "{count} apps",
         "spaces_many": "{count} de espaços de equipe",
         "boards_many": "{count} de quadros",
         "glossaries_many": "{count} de glossários",
-        "skills_many": "{count} de skills",
+        "skills_many": "{count} de habilidades",
         "apps_many": "{count} de apps"
       },
       "dialogTitle": "Pacote inicial: {pack}",
@@ -46,7 +46,7 @@
         "space": "Espaço de equipe",
         "board": "Quadro",
         "glossary": "Glossário",
-        "skill": "Skill",
+        "skill": "Habilidade",
         "app": "App"
       },
       "state": {
@@ -65,7 +65,7 @@
       "in": "No espaço {space}",
       "needs": "Precisa de {names}",
       "neededBy": "Selecionado junto porque {names} precisa dele",
-      "startsDisabled": "Começa desativada. Você a ativa em Skills depois de ler.",
+      "startsDisabled": "Começa desativada. Você a ativa em Habilidades depois de ler.",
       "skillTitle": "Título",
       "skillDescription": "Descrição",
       "skillText": "Texto completo",
@@ -82,7 +82,7 @@
       "openBoard": "Abrir o quadro {name}",
       "openGlossary": "Abrir o glossário de {name}",
       "openApps": "Abrir o app {name}",
-      "openSkills": "Abrir Skills para ativar as skills novas",
+      "openSkills": "Abrir Habilidades para ativar as habilidades novas",
       "addPeople": "Adicionar pessoas ao espaço novo",
       "selectedCount_many": "{count} de itens serão criados"
     }

@@ -5,7 +5,7 @@ import en from './locales/en'
 import ptBR from './locales/pt-BR'
 
 const KEY_LISTS = ['palette.hint', 'palette.hintInPlace']
-const READS_THE_MARK = ['conversations/cliSteps.ts']
+const READS_THE_MARK = ['conversations/cliNotices.ts', 'conversations/cliSteps.ts']
 
 function strings(value: unknown, path: string): [string, string][] {
   if (typeof value === 'string') return [[path, value]]

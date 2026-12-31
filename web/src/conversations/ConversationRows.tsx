@@ -13,6 +13,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { listGroups, usePins } from './listGroups'
+import { cliDefaultName } from './modelNames'
 import { AgentBadge } from './SavedAgent'
 import { isUnread, type useSeen } from './seen'
 import { conversationListTitle } from './title'
@@ -282,7 +283,7 @@ export function ConversationRows({
                         )}
                         {c.model && (
                           <bdi className="ui-chat-row-model" title={`${c.model.provider} / ${c.model.model_id}`}>
-                            {c.model.model_id}
+                            {cliDefaultName(t, c.model) ?? c.model.model_id}
                           </bdi>
                         )}
                         {c.origin && (

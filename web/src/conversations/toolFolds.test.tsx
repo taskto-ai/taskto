@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useLayoutEffect, useRef } from 'react'
 import { afterEach, expect, test } from 'vitest'
+import { setPreferences } from '../i18n'
 import { ToolRuns, toolRuns } from './ToolLine'
 import { CLI_TOOL, type ToolUse } from './transcript'
 
-afterEach(cleanup)
+afterEach(async () => {
+  cleanup()
+  await act(() => setPreferences({ user: null }))
+})
 
 const tool = (id: string, extra: Partial<ToolUse> = {}): ToolUse => ({ id, key: id, name: 'search_docs', ...extra })
 const cli = (id: string, extra: Partial<ToolUse> = {}): ToolUse => tool(id, { name: CLI_TOOL, cli: 'codex', ...extra })
@@ -132,6 +136,91 @@ test('what the output says of an approval or a problem is told as what it says',
   expect(steps.textContent).toContain('The output says it was allowed')
   expect(steps.textContent).toContain('The output mentions a problem')
   expect(steps.querySelector('.ui-chat-tool-check, .ui-chat-tool-failed')).toBeNull()
+})
+
+const LOG = [
+  '⚠ Codex needs you to sign in again.',
+  '✓ Codex is signed in again: continuing.',
+  '· Codex reached its usage limit: continuing on Claude Code (work)',
+  '? Codex asks to use shell: echo allowed',
+  '  ✗ not allowed (the user denied it)',
+  'The user denied it, so I stop.',
+  '',
+].join('\n')
+
+test.each([
+  [
+    'pt-BR',
+    [
+      'A saída diz que você precisa entrar de novo no Codex',
+      'A saída diz que o acesso ao Codex voltou e o trabalho continua',
+      'Codex atingiu o limite de uso. O trabalho continua com Claude Code (work).',
+      'Pediu permissão',
+      'A saída diz que não foi permitido',
+      'Motivo informado: a pessoa não permitiu',
+    ],
+  ],
+  [
+    'en',
+    [
+      'The output says Codex needs you to sign in again',
+      'The output says Codex is signed in again and goes on',
+      'Codex reached its usage limit. The work goes on with Claude Code (work).',
+      'Asked for permission',
+      'The output says it wasn’t allowed',
+      'Reason given: the user denied it',
+    ],
+  ],
+])(
+  'in %s the lines the product writes are translated, and the agent’s words, the command and the raw output are not',
+  async (locale, said) => {
+    await act(() => setPreferences({ user: locale }))
+    show([cli('a', { running: true, output: LOG })])
+    const steps = document.querySelector('.ui-chat-steps') as HTMLElement
+    for (const text of said) expect(steps.textContent).toContain(text)
+    expect(steps.textContent).toContain('echo allowed')
+    expect(steps.textContent).toContain('The user denied it, so I stop.')
+    if (locale !== 'en') expect(steps.textContent).not.toContain('sign in again')
+    fireEvent.click(document.querySelector('.ui-chat-work > .ui-chat-tool-output > summary') as HTMLElement)
+    await screen.findByRole('region', { name: /^(?:Output|Saída):/ }).catch(() => null)
+    expect(document.querySelector('.ui-chat-output')?.textContent).toContain(LOG)
+  },
+)
+
+test.each([
+  ['pt-BR', "it did not continue on this workspace's account: your monthly spending limit is reached", 'limite mensal'],
+  [
+    'en',
+    'não continuou na conta deste espaço de trabalho: o seu limite mensal de gastos foi atingido',
+    'monthly spending limit',
+  ],
+])('in %s a notice stored in another language is read in the reader’s', async (locale, line, said) => {
+  await act(() => setPreferences({ user: locale }))
+  show([cli('a', { running: true, output: `· ${line}\n` })])
+  expect(document.querySelector('.ui-chat-steps')?.textContent).toContain(said)
+})
+
+test.each(['2026-99-99 99:99', '2026-02-31 10:00'])(
+  'a limit that ends on the impossible date %s is shown as it was written',
+  (until) => {
+    const line = `Codex reached its usage limit until ${until} UTC: continuing on Claude Code`
+    show([cli('a', { running: true, output: `· ${line}\n` })])
+    expect(document.querySelector('.ui-chat-steps')?.textContent).toBe(line)
+  },
+)
+
+test.each([
+  '▸ constructor x',
+  '▸ __proto__ x',
+  '▸ toString x',
+  '▸ mcp__taskto__constructor {}',
+  '▸ mcp__taskto____proto__ {}',
+  '? Codex asks to use valueOf: x\n  ✗ not allowed (constructor)',
+  '· retrying the request: {error} <b>x</b> $&',
+  '· Codex ({to}) reached its usage limit: continuing on {from}',
+])('%s in the output of a coding agent does not break the page', (output) => {
+  show([cli('a', { running: true, output: `${output}\n` })])
+  expect(document.querySelectorAll('.ui-chat-step').length).toBeGreaterThan(0)
 })
 
 test('commands read left to right whatever the page', () => {

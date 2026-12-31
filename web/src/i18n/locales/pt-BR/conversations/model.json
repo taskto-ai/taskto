@@ -7,6 +7,7 @@
       "codingHelp": "Agente de programação: trabalha com arquivos e comandos usando uma conta. As permissões dependem das suas configurações.",
       "unavailable": "{model} ({provider}, indisponível)",
       "cliOption": "{provider}: {model}",
+      "cliDefault": "{provider}: modelo padrão",
       "search": "Buscar modelos",
       "searchPlaceholder": "Buscar modelos",
       "context": "contexto de {size} tokens",

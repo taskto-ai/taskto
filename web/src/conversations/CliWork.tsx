@@ -1,10 +1,11 @@
 import { memo, useMemo } from 'react'
-import { has, type Key, useT } from '../i18n'
+import { has, type Key, type T, useFormat, useT } from '../i18n'
 import { type LinkHandler, Markdown } from '../markdown'
 import { inAppPath, useOpenBeside } from '../router'
 import { Details } from '../ui/Details'
 import { Icon, type IconName } from '../ui/Icon'
-import { type CliAsk, type CliCallView, type CliStep, cliSteps, describeCall } from './cliSteps'
+import { type CliNotice, denialReason } from './cliNotices'
+import { type CliAnswer, type CliAsk, type CliCallView, type CliStep, cliSteps, describeCall } from './cliSteps'
 
 const LONG = 100
 
@@ -53,10 +54,12 @@ function Step({ step, workspace }: { step: CliStep; workspace: number }) {
         <div className="ui-chat-step-line">
           <Icon name="info" size={14} className="ui-chat-step-icon" />
           <p className="ui-chat-step-text" dir="auto">
-            {step.text}
+            {step.said ? <Said notice={step.said} /> : step.text}
           </p>
         </div>
       )
+    case 'answer':
+      return <Answer answer={step.answer} />
     case 'plain':
       return (
         <p className="ui-chat-step-text" dir="auto">
@@ -90,20 +93,52 @@ function Call({ text, ask }: { text: string; ask?: CliAsk }) {
   return (
     <>
       <Line icon={iconOf(view)} name={name} shellName={!known} detail={view.detail} full={folds ? full : undefined} />
-      {ask && (
-        <p className="ui-chat-step-note">
-          <Details
-            items={[
-              t('conversations.steps.asked'),
-              ask.answer &&
-                t(ask.answer.allowed ? 'conversations.steps.saysAllowed' : 'conversations.steps.saysDenied'),
-              ask.answer?.reason && <bdi>{t('conversations.steps.reason', { reason: ask.answer.reason })}</bdi>,
-            ]}
-          />
-        </p>
-      )}
+      {ask && <Answer asked answer={ask.answer} />}
     </>
   )
+}
+
+function Answer({ asked = false, answer }: { asked?: boolean; answer?: CliAnswer }) {
+  const t = useT()
+  return (
+    <p className="ui-chat-step-note">
+      <Details
+        items={[
+          asked && t('conversations.steps.asked'),
+          answer && t(answer.allowed ? 'conversations.steps.saysAllowed' : 'conversations.steps.saysDenied'),
+          answer?.reason && <bdi>{t('conversations.steps.reason', { reason: reasonText(t, answer.reason) })}</bdi>,
+        ]}
+      />
+    </p>
+  )
+}
+
+function reasonText(t: T, reason: string): string {
+  const known = denialReason(reason)
+  return known ? t(`conversations.steps.reasons.${known}`) : reason
+}
+
+function Said({ notice }: { notice: CliNotice }) {
+  const t = useT()
+  const f = useFormat()
+  switch (notice.is) {
+    case 'signIn':
+    case 'signInAndWait':
+    case 'signedIn':
+      return t(`conversations.steps.notices.${notice.is}`, { cli: notice.cli })
+    case 'retrying':
+      return t.rich('conversations.steps.notices.retrying', { error: <bdi>{notice.error}</bdi> })
+    case 'switched': {
+      const { cause, from, to, until } = notice
+      return t(`conversations.steps.notices.${until ? 'limitUntil' : cause}`, {
+        from,
+        to,
+        until: until ? f.dateTime(until) : '',
+      })
+    }
+    default:
+      return t(`conversations.steps.notices.${notice.is}`)
+  }
 }
 
 function Problem({ text }: { text: string }) {

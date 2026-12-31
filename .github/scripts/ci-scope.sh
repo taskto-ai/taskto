@@ -115,7 +115,11 @@ while IFS= read -r path; do
       agent=true
       backup=true
       ;;
-    internal/apierr/codes.go | internal/auth/locale.go | internal/audit/schema.go | internal/serversettings/registry.go | internal/apps/data_sources.go | internal/apps/templates/* | internal/agenttools/tools.json | internal/mail/locales/*)
+    internal/apierr/codes.go | internal/auth/locale.go | internal/audit/schema.go | internal/serversettings/registry.go | internal/apps/data_sources.go | internal/apps/templates/* | internal/agenttools/tools.json | internal/mail/locales/* | internal/starterpacks/bundled/*)
+      server
+      web=true
+      ;;
+    internal/cliaccounts/budget.go | internal/cliaccounts/nodewait.go | internal/cliaccounts/turns.go | internal/cliworker/nodehandler.go | internal/cliworker/nodeworker.go | internal/cliworker/permissions.go | internal/cliworker/turn.go | internal/cliworker/worker.go)
       server
       web=true
       ;;

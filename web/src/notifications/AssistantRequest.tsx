@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, CLI_PRODUCTS, cliOfProvider, errorText, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
+import { isCliDefault } from '../conversations/modelNames'
 import { useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
@@ -31,7 +32,9 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
                 ? 'notifications.startCli'
                 : 'notifications.start'
   const before = cliOfProvider(p.from_provider)
-  const from = [before ? CLI_PRODUCTS[before] : p.from_provider, p.from_model]
+  const modelOf = (provider?: string, model?: string) =>
+    isCliDefault(provider, model) ? t('conversations.model.default') : model
+  const from = [before ? CLI_PRODUCTS[before] : p.from_provider, modelOf(p.from_provider, p.from_model)]
   const account = p.account_label
     ? t('notifications.account', { name: p.account_label })
     : p.account_number
@@ -55,7 +58,7 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
   return (
     <div className="ui-assistant-request">
       <p>{t('notifications.requestFrom', { client: p.client, host: p.host || t('settings.tokens.local') })}</p>
-      <p>{[p.title, cli ?? p.provider, p.model, p.effort].filter(Boolean).join(', ')}</p>
+      <p>{[p.title, cli ?? p.provider, modelOf(p.provider, p.model), p.effort].filter(Boolean).join(', ')}</p>
       {switches && <p>{t('notifications.switchFrom', { from: from.filter(Boolean).join(', ') })}</p>}
       {p.account && <p dir="auto">{account}</p>}
       {p.calendar && <p>{scheduleWhen(JSON.parse(p.calendar), f)}</p>}

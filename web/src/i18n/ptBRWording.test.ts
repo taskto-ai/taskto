@@ -30,11 +30,27 @@ function plain(text: string) {
     .replace(/\S*@\S*/g, '')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/Google Workspace/g, '')
+    .replace(/\.agents\/skills/g, '')
 }
 
 const mail = JSON.parse(readFileSync(new URL('../../../internal/mail/locales/pt-BR.json', import.meta.url), 'utf8'))
 
-const all = new Map([...strings(ptBR, '', new Map()), ...strings(mail, 'mail', new Map())])
+const packs = new URL('../../../internal/starterpacks/bundled/', import.meta.url)
+
+function packStrings(value: unknown, path: string, out: Map<string, string>) {
+  if (!value || typeof value !== 'object') return out
+  for (const [key, child] of Object.entries(value)) {
+    if (key === 'pt-BR') out.set(path, child)
+    else packStrings(child, `${path}.${key}`, out)
+  }
+  return out
+}
+
+const bundled = readdirSync(packs).flatMap((file) => [
+  ...packStrings(JSON.parse(readFileSync(new URL(file, packs), 'utf8')), `packs.${file}`, new Map()),
+])
+
+const all = new Map([...strings(ptBR, '', new Map()), ...strings(mail, 'mail', new Map()), ...bundled])
 
 function found(pattern: RegExp, extra: Set<string> = allowed) {
   const hits: string[] = []
@@ -70,6 +86,7 @@ const variants: [string, RegExp][] = [
   ['construtor for builder', /construtor/i],
   ['pesquisar for search', /pesquis/i],
   ['pré-visualizar for preview', /pré-?visualiz|visualizar/i],
+  ['skill for habilidade', /\bskills?\b/i],
 ]
 
 for (const [name, pattern] of variants) {
@@ -77,6 +94,10 @@ for (const [name, pattern] of variants) {
     expect(found(pattern)).toEqual([])
   })
 }
+
+test('pt-BR reads the text of the bundled starter packs too', () => {
+  expect(bundled.length).toBeGreaterThan(10)
+})
 
 test('pt-BR names the chosen words once', () => {
   const pt = ptBR as unknown as {

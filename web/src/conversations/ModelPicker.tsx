@@ -8,6 +8,7 @@ import { Details } from '../ui/Details'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui/Menu'
 import { useComputerChoice } from './ComputerChoices'
+import { cliModelName, modelName, unavailableModel } from './modelNames'
 import {
   type ModelReason,
   type ModelState,
@@ -87,13 +88,11 @@ export function ModelPicker({
     (owner?.models.find((m) => m.id === selected.model_id) ?? owner?.listed?.find((m) => m.id === selected.model_id))
   const nameOf = (p: ModelProvider, m: ModelEntry) =>
     p.scope === 'cli'
-      ? t('conversations.model.cliOption', { provider: p.name, model: m.name })
+      ? cliModelName(t, p, m)
       : onComputer(p)
         ? t('conversations.model.computerOption', { computer: p.name, model: m.name })
         : m.name
-  const unavailable = selected
-    ? t('conversations.model.unavailable', { model: selected.model_id, provider: selected.provider })
-    : (unset ?? t('conversations.model.choose'))
+  const unavailable = selected ? unavailableModel(t, selected) : (unset ?? t('conversations.model.choose'))
 
   const choose = async (model: ModelRef) => {
     if (busy || disabled) return
@@ -229,13 +228,13 @@ function ModelMenuItems({
         const offered = new Set(p.models.map((m) => m.id))
         return {
           p,
-          models: p.models.map((m) => ({ m, text: `${p.name} ${m.name} ${m.id}`.toLocaleLowerCase() })),
+          models: p.models.map((m) => ({ m, text: `${p.name} ${modelName(t, p, m)} ${m.id}`.toLocaleLowerCase() })),
           listed: (p.listed ?? [])
             .filter((m) => !offered.has(m.id))
             .map((m) => ({ m, text: `${p.name} ${m.name} ${m.id}`.toLocaleLowerCase() })),
         }
       }),
-    [providers],
+    [providers, t],
   )
   const total = index.reduce((n, g) => n + g.models.length + g.listed.length, 0)
   const searchable = total > MODEL_SEARCH_FROM
@@ -318,7 +317,7 @@ function ModelMenuItems({
               onSelect={() => onChoose({ provider: p.provider, model_id: m.id })}
             >
               <span className="ui-chat-model-item">
-                <span>{m.name}</span>
+                <span>{modelName(t, p, m)}</span>
                 {meta.length > 0 && <Details className="ui-chat-model-meta" items={meta} />}
               </span>
             </MenuItem>

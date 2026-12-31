@@ -17,6 +17,7 @@ import { Select } from '../ui/Select'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { AccountPicker } from './AccountPicker'
 import type { ModelRef } from './ModelPicker'
+import { cliModelName, isCliDefault } from './modelNames'
 import { onComputer } from './modelReadiness'
 import { useKeptTextQuestion } from './useKeptTextQuestion'
 
@@ -144,7 +145,9 @@ export function ContinueBar({
               <option key={`${p.provider} ${m.id}`} value={modelKey({ provider: p.provider, model_id: m.id })}>
                 {onComputer(p)
                   ? t('conversations.continueComputer', { computer: p.name, model: m.name })
-                  : t('conversations.continueOption', { provider: p.name, model: m.name })}
+                  : isCliDefault(p.provider, m.id)
+                    ? cliModelName(t, p, m)
+                    : t('conversations.continueOption', { provider: p.name, model: m.name })}
               </option>
             )),
         )}

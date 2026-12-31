@@ -8,7 +8,34 @@
       "reason": "Motivo informado: {reason}",
       "problem": "A saída menciona um problema",
       "showRaw": "Mostrar a saída original",
-      "hideRaw": "Ocultar a saída original"
+      "hideRaw": "Ocultar a saída original",
+      "reasons": {
+        "denied": "a pessoa não permitiu",
+        "ended": "o agente já tinha parado",
+        "unanswered": "ninguém respondeu a tempo"
+      },
+      "notices": {
+        "resumed": "Uma reinicialização interrompeu este trabalho, que está continuando",
+        "waiting": "Esperando outra resposta terminar",
+        "newSession": "A sessão do agente nesta conversa não existe mais, então uma nova começa",
+        "tooLong": "Esta saída é longa demais para aparecer inteira",
+        "notShown": "Não foi possível mostrar parte da atividade do agente",
+        "overBudget": "A saída diz que o trabalho não continuou na conta deste espaço de trabalho, porque você atingiu o seu limite mensal de gastos",
+        "toolsDenied": "A saída diz que a política de agentes deste espaço de trabalho não permite ferramentas externas, e um agente de programação é uma delas",
+        "cannotAsk": "A saída diz que o Antigravity não consegue perguntar antes de agir, e a política de agentes deste espaço de trabalho não deixa ninguém permitir tudo",
+        "reconnecting": "Esperando o seu computador Windows se reconectar",
+        "asksHere": "A saída diz que este computador pergunta antes de o agente usar as ferramentas e os comandos dele, seja qual for a permissão da conversa, até o proprietário do computador desativar isso nele",
+        "accountRefused": "A saída diz que o provedor recusou a conta compartilhada do espaço de trabalho, e um administrador deve conferir a chave dela",
+        "otherAccount": "O trabalho continua com outra conta",
+        "signIn": "A saída diz que você precisa entrar de novo no {cli}",
+        "signInAndWait": "A saída diz que você precisa entrar de novo no {cli}, em Configurações → Agentes de programação, e que depois esta conversa continua sozinha",
+        "signedIn": "A saída diz que o acesso ao {cli} voltou e o trabalho continua",
+        "retrying": "Tentando o pedido de novo: {error}",
+        "limit": "{from} atingiu o limite de uso. O trabalho continua com {to}.",
+        "limitUntil": "{from} atingiu o limite de uso, até {until}. O trabalho continua com {to}.",
+        "offline": "{from} está offline. O trabalho continua com {to}.",
+        "switchedSignIn": "A saída diz que você precisa entrar de novo no {from}. O trabalho continua com {to}."
+      }
     }
   }
 }

@@ -4,6 +4,7 @@ import type { AvailableAgents } from '../api.gen'
 import { type ChatPreferencesChange, saveChatPreferences, useChatPreferences } from '../chatPreferences'
 import { EFFORTS } from '../conversations/EffortChip'
 import type { ModelEntry, ModelProvider } from '../conversations/ModelPicker'
+import { cliModelName, modelRefName, unavailableModel } from '../conversations/modelNames'
 import { stateOf, withoutComputers } from '../conversations/modelReadiness'
 import { DefaultNotes, useAllowAllQuestion } from '../conversations/NewChatDefaults'
 import { useT } from '../i18n'
@@ -228,9 +229,7 @@ function ModelSelect({
     return { provider, models: [...provider.models, ...listed] }
   })
   const nameOf = (provider: ModelProvider, model: ModelEntry) =>
-    provider.scope === 'cli'
-      ? t('conversations.model.cliOption', { provider: provider.name, model: model.name })
-      : model.name
+    provider.scope === 'cli' ? cliModelName(t, provider, model) : model.name
   const find = (model: ChatPreferences['model']) => {
     const group = groups.find((g) => g.provider.provider === model?.provider)
     const entry = group?.models.find((m) => m.id === model?.model_id)
@@ -255,9 +254,7 @@ function ModelSelect({
       </option>
       {saved.model && !find(saved.model) && (
         <option value={current ?? ''}>
-          {providers
-            ? t('conversations.model.unavailable', { model: saved.model.model_id, provider: saved.model.provider })
-            : saved.model.model_id}
+          {providers ? unavailableModel(t, saved.model) : modelRefName(t, saved.model)}
         </option>
       )}
       {groups
