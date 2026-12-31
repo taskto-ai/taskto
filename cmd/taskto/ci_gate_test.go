@@ -482,6 +482,7 @@ func TestCIParallelSuitesPropagateEveryFailure(t *testing.T) {
 case "$*" in
   "test -race -c "*) exit 0 ;;
   "run .github/scripts/race-tests.go "*) shift 2; exec "$RACE_TESTS" "$@" ;;
+  *"-test.run="*"-test.skip="*) part=second; echo "${2#*=}" > "$RUNNER_TEMP/second"; echo "${3#*=}" > "$RUNNER_TEMP/second-skips" ;;
   *"-test.run="*) part=first; echo "${2#*=}" > "$RUNNER_TEMP/first" ;;
   *"-test.skip="*) part=rest; echo "${2#*=}" > "$RUNNER_TEMP/rest" ;;
   *"./internal/agentrt/"*) part=sidecar ;;
@@ -498,8 +499,8 @@ echo "$part" >> "$RUNNER_TEMP/calls"
 		step  string
 		parts []string
 	}{
-		{"go test -race (CLI accounts)", []string{"first", "rest"}},
-		{"go test -race (conversations)", []string{"first", "rest"}},
+		{"go test -race (CLI accounts)", []string{"first", "rest", "second"}},
+		{"go test -race (conversations)", []string{"first", "rest", "second"}},
 		{"Agent integration tests", []string{"conversations", "loadtest", "server", "sidecar"}},
 	} {
 		script := workflowStep(t, ".github/workflows/ci.yml", suite.step)
@@ -530,8 +531,8 @@ echo "$part" >> "$RUNNER_TEMP/calls"
 			if !slices.Equal(calls, suite.parts) {
 				t.Fatalf("%s ran %v, want %v", suite.step, calls, suite.parts)
 			}
-			if suite.parts[0] == "first" && (read("first") == "" || read("first") != read("rest")) {
-				t.Fatal("the two race runs need complementary filters")
+			if suite.parts[0] == "first" && (read("first") == "" || read("second") == "" || read("second-skips") != read("first") || read("rest") != read("first")+"|"+read("second")) {
+				t.Fatal("the three race runs need complementary filters")
 			}
 		}
 	}

@@ -47,6 +47,35 @@ func runRaceTests(t *testing.T, runner, first, second string) (string, string, b
 	return log, summary, err == nil
 }
 
+func TestEachRaceProcessLeavesOutTheTestsOfTheOnesBeforeIt(t *testing.T) {
+	t.Parallel()
+	runner := buildRaceTests(t)
+	dir := t.TempDir()
+	program := filepath.Join(dir, "fake.test")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\necho \"ran $*\"\necho PASS\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(runner, "-split", "^TestA[A-R]", "-split", "^TestA", "-timeout", "7m", program, dir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"ran -test.timeout=7m -test.run=^TestA[A-R]\n",
+		"ran -test.timeout=7m -test.run=^TestA -test.skip=^TestA[A-R]\n",
+		"ran -test.timeout=7m -test.skip=^TestA[A-R]|^TestA\n",
+		"tests matching ^TestA[A-R]: passed\nother tests matching ^TestA: passed\nevery other test: passed\n",
+	} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the output doesn't have %q:\n%s", want, out)
+		}
+	}
+	for _, args := range [][]string{{program, dir}, {"-split", "", program, dir}} {
+		if out, err := exec.Command(runner, args...).CombinedOutput(); err == nil {
+			t.Errorf("%q ran:\n%s", args, out)
+		}
+	}
+}
+
 func TestTheRaceJobsEndWithTheFailedTestsAndTheDataRaces(t *testing.T) {
 	t.Parallel()
 	runner := buildRaceTests(t)
