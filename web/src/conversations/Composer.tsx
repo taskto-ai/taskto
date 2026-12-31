@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { api, type LinkSkip, type Member, ws } from '../api'
+import { ApiError, api, type LinkSkip, type Member, ws } from '../api'
 import { useRequestError } from '../connection'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -84,6 +84,7 @@ export function Composer({
   canDelegate = false,
   restoreDelegate = false,
   childAccounts = [],
+  reloadChildAccounts,
   onSwitching,
   meter,
   attachments,
@@ -112,6 +113,7 @@ export function Composer({
   canDelegate?: boolean
   restoreDelegate?: boolean
   childAccounts?: ChildAccount[]
+  reloadChildAccounts?: () => void
   onSwitching?: () => () => void
   meter?: ReactNode
   attachments?: Attachments
@@ -436,6 +438,7 @@ export function Composer({
       if (same()) {
         readBack?.()
         setError(err)
+        if (err instanceof ApiError && err.code === 'child_account_unavailable') reloadChildAccounts?.()
       }
     } finally {
       sending.current = false

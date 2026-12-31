@@ -1623,6 +1623,8 @@ export type ConversationTrashItem = {
 export type ConversationsAllowedChildAccount = {
   delegation: number
   account: string
+  message: string
+  chosen_at: string
 }
 
 export type ConversationsCLIQuestion = {

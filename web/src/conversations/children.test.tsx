@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ConversationListItem } from '../api'
 import { fakeFetch } from '../test/fakes'
-import { type Child, ChildResults, ChildStrip } from './Children'
+import { type Child, ChildResults, ChildStrip, useChildAccounts } from './Children'
 import { Composer } from './Composer'
 
 afterEach(() => {
@@ -137,12 +137,73 @@ test('an allowed account is named and can be taken back with no child running', 
       workspace={1}
       jobs={[]}
       reload={reload}
-      allowed={[{ delegation: 4, account: 'claude-2.96' }]}
+      allowed={[{ delegation: 4, account: 'claude-2.96', message: 'Open one', chosen_at: '2026-01-05T10:00:00.000Z' }]}
       accounts={[account]}
     />,
   )
-  expect(screen.getByText(/Child conversations may use your account .*Work/)).toBeTruthy()
+  expect(screen.getByText(/Child conversations of “Open one” .* may use your account .*Work/)).toBeTruthy()
   fireEvent.click(screen.getByText('Take back'))
   await waitFor(() => expect(reload).toHaveBeenCalledOnce())
   expect(calls).toEqual([{ method: 'POST', path: `${base}/children/withdraw-account`, body: { delegation: 4 } }])
+})
+
+test('two choices of one account are told apart, in the accessible name too', async () => {
+  const calls = fakeFetch({ [`POST ${base}/children/withdraw-account`]: { status: 204 } })
+  const allowed = [
+    { delegation: 4, account: 'claude-2.96', message: 'Compare the drafts', chosen_at: '2026-01-05T10:00:00.000Z' },
+    { delegation: 5, account: 'claude-2.96', message: 'Fix the tests', chosen_at: '2026-01-05T11:30:00.000Z' },
+  ]
+  render(<ChildStrip base={base} workspace={1} jobs={[]} reload={() => {}} allowed={allowed} accounts={[account]} />)
+  const names = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? '')
+  expect(names[0]).toMatch(/^Take back .*Work.*“Compare the drafts” \(.*:00.*\)/)
+  expect(names[1]).toMatch(/^Take back .*Work.*“Fix the tests” \(.*:30.*\)/)
+  expect(screen.getByText(/“Compare the drafts”/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Fix the tests/ }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0].body).toEqual({ delegation: 5 })
+})
+
+function Offered() {
+  const offered = useChildAccounts(1, true)
+  return (
+    <Composer
+      base={base}
+      workspace={1}
+      canDelegate
+      childAccounts={offered.accounts}
+      reloadChildAccounts={offered.reload}
+      onSent={() => {}}
+    />
+  )
+}
+const listUrl = '/api/workspaces/1/conversations/child-accounts'
+const picker = () => screen.findByLabelText<HTMLSelectElement>('Coding agent account for child conversations')
+const offeredNow = async () => Array.from((await picker()).options, (o) => o.value)
+
+test('the accounts are read again when the window gets the focus', async () => {
+  const routes = { [`GET ${listUrl}`]: { body: { accounts: [account] } } }
+  fakeFetch(routes)
+  render(<Offered />)
+  allowChildren()
+  expect(await offeredNow()).toEqual(['', 'claude-2.96'])
+  routes[`GET ${listUrl}`] = { body: { accounts: [{ ...account, account: 'claude-2.97' }] } }
+  fireEvent.focus(window)
+  await waitFor(async () => expect(await offeredNow()).toEqual(['', 'claude-2.97']))
+})
+
+test('a refused account is replaced in the picker without leaving the page', async () => {
+  const routes: Parameters<typeof fakeFetch>[0] = {
+    [`GET ${listUrl}`]: { body: { accounts: [account] } },
+    [`POST ${base}/messages`]: { status: 409, body: { error: 'x', code: 'child_account_unavailable' } },
+  }
+  fakeFetch(routes)
+  render(<Offered />)
+  write()
+  allowChildren()
+  fireEvent.change(await picker(), { target: { value: 'claude-2.96' } })
+  routes[`GET ${listUrl}`] = { body: { accounts: [{ ...account, account: 'claude-2.97' }] } }
+  submit()
+  await waitFor(async () => expect(await offeredNow()).toEqual(['', 'claude-2.97']))
+  expect((await picker()).value).toBe('')
+  expect(box().value).toBe('Open one')
 })

@@ -545,7 +545,7 @@ export function ConversationView({
           reload={family.reload}
           rows={rows}
           allowed={family.accounts}
-          accounts={childAccounts}
+          accounts={childAccounts.accounts}
         />
         {running && !archived && !unreadable && meta.data?.id === id && meta.data.role === 'owner' && (
           <KeyRequest key={base} base={base} user={meta.data.owner.id} />
@@ -558,7 +558,8 @@ export function ConversationView({
         {(canPost || unavailableComposer) && (
           <Composer
             canDelegate={canDelegate}
-            childAccounts={childAccounts}
+            childAccounts={childAccounts.accounts}
+            reloadChildAccounts={childAccounts.reload}
             workspace={workspace}
             base={base}
             archived={archived}

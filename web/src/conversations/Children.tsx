@@ -10,7 +10,7 @@ import {
   isCliName,
   ws,
 } from '../api'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { Button, ButtonLink } from '../ui/Button'
@@ -49,7 +49,7 @@ export type ChildAccount = { account: string; cli: string; label: string; number
 
 export type ChildAccountList = { accounts: ChildAccount[] }
 
-export type AllowedAccount = { delegation: number; account: string }
+export type AllowedAccount = { delegation: number; account: string; message: string; chosen_at: string }
 
 export type Family = { parent?: number; children: Child[] | null; accounts?: AllowedAccount[] | null }
 
@@ -65,7 +65,13 @@ export function useChildAccounts(workspace: number, enabled: boolean) {
         : Promise.resolve([]),
     [workspace, enabled],
   )
-  return enabled && !list.error ? (list.data ?? []) : []
+  const { reload } = list
+  useEffect(() => {
+    if (!enabled) return
+    window.addEventListener('focus', reload)
+    return () => window.removeEventListener('focus', reload)
+  }, [enabled, reload])
+  return { accounts: enabled && !list.error ? (list.data ?? []) : [], reload }
 }
 
 export function useFamily(base: string, enabled: boolean, running: boolean, onChanged: () => void) {
@@ -263,6 +269,8 @@ function Allowed({
   reload: () => void
 }) {
   const t = useT()
+  const f = useFormat()
+  const choice = { account: title, message: allowed.message, time: f.dateTime(allowed.chosen_at) }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const takeBack = async () => {
@@ -280,10 +288,16 @@ function Allowed({
   return (
     <div>
       <div className="ui-chat-child-heading">
-        <span>
-          {t('conversations.children.accountAllowed', { account: title })} {t('conversations.children.takeBackHelp')}
+        <span dir="auto">
+          {t('conversations.children.accountAllowed', choice)} {t('conversations.children.takeBackHelp')}
         </span>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={takeBack}>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          onClick={takeBack}
+          aria-label={t('conversations.children.takeBackFor', choice)}
+        >
           {t('conversations.children.takeBack')}
         </Button>
       </div>

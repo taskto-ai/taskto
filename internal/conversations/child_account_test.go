@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
@@ -338,5 +339,60 @@ func TestWithNoCodingAccountsWiredNothingIsOfferedOrAccepted(t *testing.T) {
 	f.sendChoice(409, "chosen", account, true)
 	if f.delegationRows() != 0 || f.audited("child_account_chosen") != 0 {
 		t.Fatal("recorded a choice nothing can use")
+	}
+}
+
+func TestAChoiceNamesTheMessageItBelongsTo(t *testing.T) {
+	f := newCodingEnv(t)
+	f.choose()
+	a := f.family().Accounts[0]
+	if at, err := time.Parse(time.RFC3339, a.ChosenAt); a.Message != "Open conversations" || err != nil || time.Since(at).Abs() > time.Minute {
+		t.Fatalf("choice = %+v, %v", a, err)
+	}
+	long := messageStart("  Compare\n\tthe drafts " + strings.Repeat("ã", 200))
+	if !strings.HasPrefix(long, "Compare the drafts ã") || len([]rune(long)) != messageStartLength+1 || !strings.HasSuffix(long, "ã…") {
+		t.Fatalf("start = %q", long)
+	}
+}
+
+func TestASettledChoiceIsNotRewrittenByWhatHappensLater(t *testing.T) {
+	for name, change := range map[string]func(f *childEnv){
+		"signed in again": func(f *childEnv) { f.exec("UPDATE cli_accounts SET wait_login=wait_login+1") },
+		"removed":         func(f *childEnv) { f.exec("DELETE FROM cli_accounts") },
+		"shared": func(f *childEnv) {
+			reader := f.invite(f.owner, f.p.Workspace, "reader@example.com")
+			f.exec("INSERT INTO conversation_members (conversation_id,user_id,role) VALUES (?,?,'viewer')", f.p.Conversation, reader.id)
+		},
+		"disabled": func(f *childEnv) {
+			f.exec("UPDATE users SET disabled_at='2026-01-01T00:00:00.000Z' WHERE id=?", f.owner.id)
+		},
+		"left": func(f *childEnv) { f.exec("DELETE FROM memberships WHERE user_id=?", f.owner.id) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCodingEnv(t)
+			f.choose()
+			f.finish(f.p.AgentConversation)
+			f.tick()
+			if f.count("SELECT count(*) FROM conversation_delegations WHERE joined=1 AND account<>'' AND account_ended=''") != 1 {
+				t.Fatal("the choice didn't settle")
+			}
+			change(f)
+			if f.count("SELECT count(*) FROM conversation_delegations WHERE account_ended=''") != 1 {
+				t.Fatal("a settled choice was given another ending")
+			}
+		})
+	}
+}
+
+func TestAChoiceNeedsTheSessionToLastUntilItIsRecorded(t *testing.T) {
+	f := newCodingEnv(t)
+	agent := f.svc.agent
+	f.svc.agent = func(ctx context.Context) (Runtime, error) {
+		f.exec("DELETE FROM sessions WHERE user_id=?", f.owner.id)
+		return agent(ctx)
+	}
+	f.sendChoice(409, "late", f.handle(f.owner.id), true)
+	if f.delegationRows() != 0 || f.audited("child_account_chosen") != 0 || len(f.rt.inputs[f.p.AgentConversation]) != 0 {
+		t.Fatal("a session that had ended chose an account")
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
@@ -36,6 +37,8 @@ type ChildAccountList struct {
 type AllowedChildAccount struct {
 	Delegation int64  `json:"delegation"`
 	Account    string `json:"account"`
+	Message    string `json:"message"`
+	ChosenAt   string `json:"chosen_at"`
 }
 
 type ChildLogins interface {
@@ -48,11 +51,12 @@ const liveChildAccount = `recorded=1 AND joined=0 AND account<>'' AND account_en
 
 type accountChoice struct {
 	account string
+	message string
 	session func(context.Context, *sql.Tx) error
 }
 
 func (s *Service) accountChoice(w http.ResponseWriter, r *http.Request, req messageRequest) (accountChoice, bool) {
-	choice := accountChoice{account: req.CodingAccount}
+	choice := accountChoice{account: req.CodingAccount, message: messageStart(req.Content)}
 	if choice.account == "" {
 		return choice, true
 	}
@@ -76,6 +80,16 @@ func (s *Service) accountChoice(w http.ResponseWriter, r *http.Request, req mess
 		return nil
 	}
 	return choice, true
+}
+
+const messageStartLength = 80
+
+func messageStart(content string) string {
+	text := []rune(strings.Join(strings.Fields(content), " "))
+	if len(text) <= messageStartLength {
+		return string(text)
+	}
+	return strings.TrimSpace(string(text[:messageStartLength])) + "…"
 }
 
 func (s *Service) reserveAccount(ctx context.Context, tx *sql.Tx, p Principal, request string, fresh bool, choice accountChoice) error {
@@ -102,7 +116,7 @@ func (s *Service) reserveAccount(ctx context.Context, tx *sql.Tx, p Principal, r
 	if err := s.permitChildAccount(ctx, tx, p, a); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE conversation_delegations SET account=?,account_login=? WHERE parent_id=? AND request_id=?`, a.Account, a.Login, p.Conversation, request)
+	_, err = tx.ExecContext(ctx, `UPDATE conversation_delegations SET account=?,account_login=?,account_message=?,account_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE parent_id=? AND request_id=?`, a.Account, a.Login, choice.message, p.Conversation, request)
 	return err
 }
 
@@ -207,7 +221,7 @@ func auditChildAccount(ctx context.Context, tx *sql.Tx, p Principal, action stri
 }
 
 func (s *Service) allowedChildAccounts(ctx context.Context, p Principal) ([]AllowedChildAccount, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,account FROM conversation_delegations WHERE parent_id=? AND `+liveChildAccount+` ORDER BY id`, p.Conversation)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,account,account_message,account_at FROM conversation_delegations WHERE parent_id=? AND `+liveChildAccount+` ORDER BY id`, p.Conversation)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +229,7 @@ func (s *Service) allowedChildAccounts(ctx context.Context, p Principal) ([]Allo
 	var out []AllowedChildAccount
 	for rows.Next() {
 		var a AllowedChildAccount
-		if err := rows.Scan(&a.Delegation, &a.Account); err != nil {
+		if err := rows.Scan(&a.Delegation, &a.Account, &a.Message, &a.ChosenAt); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

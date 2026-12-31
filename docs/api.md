@@ -12901,7 +12901,9 @@ records nothing.
   personal Claude Code and Codex logins on the container worker. Shared accounts, accounts
   on a paired computer and the other CLIs are never listed.
 - `GET …/{conversation}/children` has `accounts`, the live choices of this conversation:
-  `[{"delegation": 4, "account": "claude-2.96"}]`, absent when there are none.
+  `[{"delegation": 4, "account": "claude-2.96", "message": "Compare the two drafts", "chosen_at": "2026-01-05T10:00:00.000Z"}]`,
+  absent when there are none. `message` is the first 80 characters of the message the choice
+  belongs to, so two choices of one account can be told apart.
 - `POST …/{conversation}/children/withdraw-account` with `{"delegation": 4}` takes a choice
   back (`204`), stops the children of that delegation that use a coding agent and leaves the
   others. A choice that has already ended is `409 child_account_unavailable`.
