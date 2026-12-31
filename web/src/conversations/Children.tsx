@@ -29,9 +29,36 @@ export type Child = {
   state: 'queued' | 'starting' | 'running' | 'stopping' | 'stopped' | 'failed' | 'done' | 'needs_you'
   joined: boolean
   reply?: string
+  cli?: string
+  result?: string
   folder?: string
   files?: string[]
   question?: { text: string; options?: string[] }
+}
+
+const FAILURES = [
+  'login_required',
+  'limit',
+  'budget',
+  'unavailable',
+  'stopped',
+  'approval_expired',
+  'effects_unknown',
+  'space_lost',
+  'worker_outdated',
+  'not_allowed',
+] as const
+
+function failureOf(job: Child) {
+  if (job.state !== 'failed' && job.state !== 'stopped') return undefined
+  const reason = FAILURES.find((known) => known === job.result)
+  return job.state === 'stopped' && reason === 'stopped' ? undefined : reason
+}
+
+function Failure({ job }: { job: Child }) {
+  const t = useT()
+  const reason = failureOf(job)
+  return reason ? <p>{t(`conversations.children.failure.${reason}`)}</p> : null
 }
 
 export function groupChildren(jobs: Child[], key: (job: Child) => number) {
@@ -144,6 +171,7 @@ export function ChildResults({ jobs, workspace }: { jobs: Child[]; workspace: nu
               {t(`conversations.children.${c.state}`)}
             </span>
           </div>
+          <Failure job={c} />
           {c.reply && <p dir="auto">{c.reply}</p>}
           {c.folder && <code>{c.folder}</code>}
           {!!c.files?.length && (

@@ -15,7 +15,6 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/auth"
-	"taskto.ai/taskto/internal/providers"
 )
 
 type storedLogins struct{}
@@ -43,6 +42,7 @@ var claudeOpus = agentrt.ModelRef{Provider: "cli-claude", ModelID: "opus"}
 func newCodingEnv(t *testing.T) *childEnv {
 	f := newChildEnv(t)
 	f.svc.SetChildLogins(storedLogins{})
+	f.svc.SetChildCLICapability(func(conversation, _, round int64) string { return fmt.Sprintf("coding-%d-%d", conversation, round) })
 	f.login(f.owner.id)
 	return f
 }
@@ -84,24 +84,30 @@ func (f *childEnv) choose() int64 {
 	return allowed[0].Delegation
 }
 
-func (f *childEnv) openCoding(want error) {
+func (f *childEnv) codingRequest() ChildRequest {
+	r := f.request("")
+	r.Key, r.Model = "coding", claudeOpus
+	return r
+}
+
+func (f *childEnv) refuseCoding(want error) {
 	f.t.Helper()
-	r := f.request("coding")
-	r.Model = claudeOpus
+	r := f.codingRequest()
+	r.Key = "refused"
 	if _, err := f.svc.OpenChild(f.t.Context(), f.p, f.sub, r); !errors.Is(err, want) {
 		f.t.Fatalf("coding child = %v, want %v", err, want)
 	}
-	if n := f.count("SELECT count(*) FROM conversation_children WHERE provider LIKE 'cli-%' AND request_key LIKE '%/coding'"); n != 0 {
+	if n := f.count("SELECT count(*) FROM conversation_children WHERE provider LIKE 'cli-%' AND request_key LIKE '%/refused'"); n != 0 {
 		f.t.Fatalf("%d coding children were queued", n)
 	}
 }
 
-func (f *childEnv) runningCodingChild(delegation int64) int64 {
+func (f *childEnv) runningCodingChild(int64) int64 {
 	f.t.Helper()
-	id := f.open("server")
-	f.tick()
-	f.expect(id, "running")
-	f.exec("UPDATE conversation_children SET provider='cli-claude',model='opus' WHERE id=? AND delegation=?", id, delegation)
+	id, err := f.svc.OpenChild(f.t.Context(), f.p, f.sub, f.codingRequest())
+	if err != nil {
+		f.t.Fatal(err)
+	}
 	f.tick()
 	f.expect(id, "running")
 	return id
@@ -119,7 +125,7 @@ func (f *childEnv) withdraw(status int, delegation int64) {
 func TestDelegatingDoesNotChooseACodingAccount(t *testing.T) {
 	f := newCodingEnv(t)
 	f.delegate()
-	f.openCoding(ErrChildAccount)
+	f.refuseCoding(ErrChildAccount)
 	f.open("server")
 	if len(f.family().Accounts) != 0 || f.audited("child_account_chosen") != 0 {
 		t.Fatal("delegating chose an account")
@@ -134,13 +140,15 @@ func TestChoosingACodingAccountDoesNotDelegate(t *testing.T) {
 	}
 }
 
-func TestAChosenAccountCountsForItsDelegationOnlyAndStartsNothing(t *testing.T) {
+func TestAChosenAccountCountsForItsDelegationOnly(t *testing.T) {
 	f := newCodingEnv(t)
 	f.choose()
 	if f.audited("child_account_chosen") != 1 {
 		t.Fatal("the choice wasn't audited once")
 	}
-	f.openCoding(ErrChildCoding)
+	if f.count("SELECT count(*) FROM conversation_children") != 0 {
+		t.Fatal("the choice opened a child")
+	}
 	f.sendChoice(202, "chosen", f.handle(f.owner.id), true)
 	if f.audited("child_account_chosen") != 1 {
 		t.Fatal("a retried send recorded the choice again")
@@ -153,21 +161,7 @@ func TestAChosenAccountCountsForItsDelegationOnlyAndStartsNothing(t *testing.T) 
 	}
 	delete(f.runtime.status, f.p.AgentConversation)
 	f.delegate()
-	f.openCoding(ErrChildAccount)
-}
-
-func TestAStoredCodingChildIsNeverStarted(t *testing.T) {
-	f := newCodingEnv(t)
-	f.svc.SetContinueModels(func(context.Context, Principal, func(providers.Choice) bool) ([]providers.Choice, error) {
-		return []providers.Choice{{Provider: claudeOpus.Provider, Models: []providers.ModelChoice{{ID: claudeOpus.ModelID}}}}, nil
-	})
-	f.choose()
-	id := f.open("server")
-	f.exec("UPDATE conversation_children SET provider='cli-claude',model='opus' WHERE id=?", id)
-	f.tick()
-	if f.expect(id, "failed") != 0 {
-		t.Fatal("a coding child got a conversation")
-	}
+	f.refuseCoding(ErrChildAccount)
 }
 
 func TestTakingBackTheAccountStopsWhatRunsOnIt(t *testing.T) {
@@ -185,13 +179,13 @@ func TestTakingBackTheAccountStopsWhatRunsOnIt(t *testing.T) {
 		t.Fatal("the running turn wasn't aborted")
 	}
 	f.expect(server, "running")
-	f.openCoding(ErrChildAccount)
+	f.refuseCoding(ErrChildAccount)
 	f.withdraw(409, d)
 	if f.audited("child_account_withdrawn") != 1 {
 		t.Fatal("taking back wasn't audited once")
 	}
 	f.sendChoice(202, "chosen", f.handle(f.owner.id), true)
-	f.openCoding(ErrChildAccount)
+	f.refuseCoding(ErrChildAccount)
 	if f.audited("child_account_chosen") != 1 {
 		t.Fatal("a retried send gave the account back")
 	}
@@ -225,14 +219,18 @@ func TestACodingAccountChoiceEndsWithWhatItWasMadeOn(t *testing.T) {
 				f.expect(id, "stopping")
 			}
 			f.tick()
-			f.expect(id, "stopped")
+			want := "stopped"
+			if name == "signed in again" || name == "replaced" || name == "signed out" {
+				want = "failed"
+			}
+			f.expect(id, want)
 			if !missing && f.count("SELECT count(*) FROM conversation_delegations WHERE account<>'' AND account_ended=''") != 0 {
 				t.Fatal("the choice is still live")
 			}
 			if name != "parent shared" {
-				f.openCoding(ErrChildAccount)
+				f.refuseCoding(ErrChildAccount)
 			} else {
-				f.openCoding(ErrInactive)
+				f.refuseCoding(ErrInactive)
 			}
 			if f.audited("child_account_withdrawn") != 0 {
 				t.Fatal("an end the owner didn't ask for was recorded as theirs")
@@ -263,8 +261,8 @@ func TestThePolicyIsAskedAtTheChoiceAndWhileAChildRuns(t *testing.T) {
 			f := newCodingEnv(t)
 			id := f.runningCodingChild(f.choose())
 			f.setPolicy(f.p.Workspace, f.owner.id, denial)
-			r := f.request("coding")
-			r.Model = claudeOpus
+			r := f.codingRequest()
+			r.Key = "later"
 			if _, err := f.svc.OpenChild(t.Context(), f.p, f.sub, r); !isPolicyDenied(err) {
 				t.Fatalf("open under a denial = %v", err)
 			}

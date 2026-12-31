@@ -169,7 +169,11 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		return Started{}, err
 	}
 	in := agentrt.Input{Unattended: st.Origin.Kind == "routine" || st.Origin.Kind == "child", Content: st.Prompt, RequestID: originRequestID(st.Origin.Key, st.round)}
-	if st.delegated && s.childCapability != nil {
+	coding := st.Origin.Kind == "child" && isCLIProvider(st.Model.Provider)
+	switch {
+	case coding:
+		in.Capability = s.childCLICapability(conversation.ID, conversation.agentID, st.round)
+	case st.delegated && s.childCapability != nil:
 		in.Capability = s.childCapability(conversation.ID, conversation.agentID, st.round)
 	}
 	if in.DeniedClasses, err = s.deniedToolClasses(ctx, conversation.WorkspaceID); err != nil {
@@ -198,7 +202,13 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if st.Tools && s.capability != nil {
 		in.Capability = s.capability(conversation.ID, conversation.agentID)
 	}
-	model, _ := rt.Model(ctx, conversation.agentID)
+	model, modelErr := rt.Model(ctx, conversation.agentID)
+	if coding && modelErr != nil {
+		return Started{}, runtimeError(ctx, modelErr)
+	}
+	if coding && model.ModelRef != st.Model {
+		return Started{}, ErrModelUnknown
+	}
 	if err := s.admitModel(ctx, st.User, conversation.WorkspaceID, model.ModelRef); err != nil {
 		return Started{}, err
 	}

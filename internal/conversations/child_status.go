@@ -7,9 +7,11 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -30,9 +32,15 @@ type ChildStatus struct {
 	Space        int64          `json:"space"`
 	Folder       string         `json:"folder,omitempty"`
 	Reply        string         `json:"reply,omitempty"`
+	CLI          string         `json:"cli,omitempty"`
+	Result       string         `json:"result,omitempty"`
 	Question     *ChildQuestion `json:"question,omitempty"`
 	Files        []string       `json:"files,omitempty"`
 	Disposition  string         `json:"disposition,omitempty"`
+}
+
+func (c *ChildStatus) dropText() {
+	c.Reply, c.Question, c.Files = "", nil, nil
 }
 
 func (c ChildStatus) carriesText() bool {
@@ -43,6 +51,7 @@ const (
 	childShared   = "shared"
 	childWithheld = "withheld"
 	childNotReady = "not_ready"
+	childGone     = "gone"
 )
 
 type Family struct {
@@ -130,11 +139,14 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 				continue
 			}
 		}
+		if r.coding() {
+			c.CLI = strings.TrimPrefix(r.start.Model.Provider, providers.CLIProviderPrefix)
+		}
 		var question, files string
-		err = tx.QueryRowContext(ctx, `SELECT coalesce(d.id,0),coalesce(d.answer_entry,0),coalesce(d.joined,0),b.round,b.target,b.reply,b.question,b.disposition,
+		err = tx.QueryRowContext(ctx, `SELECT coalesce(d.id,0),coalesce(d.answer_entry,0),coalesce(d.joined,0),b.round,b.target,b.reply,b.result,b.question,b.disposition,
     (SELECT json_group_array(path) FROM conversation_child_files WHERE child=b.id)
     FROM conversation_children b LEFT JOIN conversation_delegations d ON d.id=b.delegation WHERE b.id=?`, id).
-			Scan(&c.Delegation, &c.AnswerEntry, &c.Joined, &c.Round, &c.Folder, &c.Reply, &question, &c.Disposition, &files)
+			Scan(&c.Delegation, &c.AnswerEntry, &c.Joined, &c.Round, &c.Folder, &c.Reply, &c.Result, &question, &c.Disposition, &files)
 		if err != nil {
 			return f, err
 		}
@@ -145,6 +157,12 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 			c.State = "needs_you"
 			if err := json.Unmarshal([]byte(question), &c.Question); err != nil {
 				return f, err
+			}
+		}
+		if c.Conversation == 0 && c.carriesText() {
+			c.dropText()
+			if explicit {
+				c.State = childGone
 			}
 		}
 		f.Children = append(f.Children, c)

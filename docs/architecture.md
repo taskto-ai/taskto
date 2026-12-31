@@ -1277,8 +1277,30 @@ A child on a coding agent needs a second decision from the owner, an account cho
 delegation ([api.md](api.md#a-coding-agent-account-for-child-conversations)). The choice is
 columns of `conversation_delegations`, not a setting, so it can't outlive the message. Triggers
 end it when the login, the sharing or the owner's access changes, and one more trigger stops the
-children that use it, so every way of ending it stops them. It is switched off in the server
-until such a child can run.
+children that use it, so every way of ending it stops them.
+
+Its turn starts without its owner, so it is a `Kind` of the shared base below, `child`, registered with
+`cliAccounts.SetUnattended(convs.ChildTurns())` in `cmd/taskto` (`internal/conversations/child_cli.go`).
+`cliAccounts.StartUnattended()` comes after every kind is ready, and a kind that is asked earlier answers with a plain
+error, which means ask again, never with a refusal, which ends the turn for good. The
+work item is the child and its round, so a round has one turn. `Find` knows a submission by the child's own
+conversation, `Allowed` asks for the child, its parent, the space, the choice of account and the agent policy
+again, and `Ended` keeps why the turn failed in `conversation_children.result`. The turn asks for no files
+and no tools. What the base does is not repeated for a child: the
+claim, the authorization of a start and of an answer, the owed stop, the restart and the restore.
+
+- **Its capability**, `ttchildcli1`, names the conversation, the agent runtime's conversation and the round, and
+  opens only the `/cli/` routes, never a tool. It says who asks. Whether the turn may run is asked each time.
+- **A stop** is owed by a trigger (`child_turn_stops`, migration 0411) in the transaction that moves the child to
+  `stopping`, with the reason the owner sees. The child leaves `stopping` only when the ledger says the turn is over,
+  which it does when the worker confirmed it, and its reply is not kept. Deleting the parent owes the stop too
+  (`child_turn_parent_deleted`), since the parent's rows go with it. The owner's stop moves the parent's children, and the
+  child it is pressed in, to `stopping`; the trash does it with a trigger (`children_trash`), as the archive does.
+- **An end is written against the row as it is**: the state and the round the end was read under must still be there,
+  or the next pass decides again. `effects_unknown` wins over every other reason, and `End.Confirmed` says whether the
+  worker answered for the turn, without which a turn that may have run never reads as stopped.
+- **After a restore** `conversations.EndRestoredChildren` ends every coding child that wasn't over, one that had not
+  started included, as `effects_unknown`, and ends the choices of account that were still open.
 
 ### Turns that start without their owner
 

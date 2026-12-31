@@ -182,6 +182,16 @@ A person may choose `allow_all` as the permission their own new chats start with
 - **It is audited**: turning it on or off, in the same transaction (`chat_default_permission_changed`), and
   each chat that starts with it (`conversation_permissions_changed`). A refused request records nothing.
 
+### A child conversation on a coding agent
+
+The owner may let the agent use one of their Claude Code or Codex accounts for the child conversations
+of one message ([API](api.md#a-coding-agent-account-for-child-conversations)). That child always asks,
+only the owner answers, and the agent that opened it can't. It has no files of a space, no taskto
+tools and no skills, it runs only on the container worker, and its reply is untrusted text to the
+agent that opened it.
+
+### How a CLI asks
+
 Each CLI is driven headless (`-p` / `exec`), so it can't show a prompt. Each one does have
 a documented hook that runs our program, `taskto cli-approve`, before a tool runs. That
 program asks the worker, and the worker asks the user:

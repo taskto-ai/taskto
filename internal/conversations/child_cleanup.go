@@ -42,7 +42,7 @@ func (s *Service) cleanupChildren(ctx context.Context, j schedule.Job) error {
 			break
 		}
 		step, cancel := context.WithTimeout(ctx, 3*time.Second)
-		err := s.abortChild(step, r)
+		err := errors.Join(s.abortChild(step, r), s.awaitChildTurn(step, r.id))
 		cancel()
 		if err != nil {
 			continue
@@ -75,7 +75,7 @@ func (s *Service) stepChild(ctx context.Context, j schedule.Job, id int64) error
 	if errors.Is(err, schedule.ErrClaimLost) || ctx.Err() != nil {
 		return err
 	}
-	if runtimeOutage(err) || errors.Is(err, context.DeadlineExceeded) {
+	if runtimeOutage(err) || errors.Is(err, errChildTurnRuns) || errors.Is(err, context.DeadlineExceeded) {
 		return nil
 	}
 	return s.underClaim(ctx, j, func(tx *sql.Tx) error {

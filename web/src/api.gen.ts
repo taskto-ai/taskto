@@ -1709,6 +1709,8 @@ export type ConversationsChildStatus = {
   space: number
   folder?: string
   reply?: string
+  cli?: string
+  result?: string
   question?: ConversationsChildQuestion
   files?: string[]
   disposition?: string

@@ -44,6 +44,9 @@ func (s *Service) readAssistantCLI(capability string) (conversations.Principal, 
 
 func (s *Service) AuthorizeCLI(r *http.Request) (conversations.Principal, error) {
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if strings.HasPrefix(token, childCLIPrefix) {
+		return s.authorizeChildCLI(r, token)
+	}
 	if !strings.HasPrefix(token, assistantCLIPrefix) {
 		return s.Authorize(r)
 	}

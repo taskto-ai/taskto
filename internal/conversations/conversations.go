@@ -121,14 +121,15 @@ type Service struct {
 	sharedWait    time.Duration
 	excerptWait   time.Duration
 
-	sched           *schedule.Service
-	access          *access.Checker
-	childAccess     *access.Checker
-	childLogins     ChildLogins
-	templateName    func(context.Context, *sql.Tx, string, string, bool) string
-	childLook       time.Duration
-	childSettle     time.Duration
-	childCapability func(int64, int64, int64) string
+	sched              *schedule.Service
+	access             *access.Checker
+	childAccess        *access.Checker
+	childLogins        ChildLogins
+	childCLICapability func(int64, int64, int64) string
+	templateName       func(context.Context, *sql.Tx, string, string, bool) string
+	childLook          time.Duration
+	childSettle        time.Duration
+	childCapability    func(int64, int64, int64) string
 
 	assistantAccounts atomic.Pointer[auth.Service]
 	assistantTurns    func(context.Context, AssistantTurn) (AssistantTurnTools, error)

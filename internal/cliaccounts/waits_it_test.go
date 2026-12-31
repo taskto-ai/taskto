@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,36 +34,48 @@ func waitSidecar(t *testing.T, handler http.Handler) *agentrt.Client {
 
 func waitSidecarWithFile(t *testing.T, handler http.Handler, cfg string) *agentrt.Client {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "wait-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	tools := filepath.Join(dir, "tools.sock")
-	l, err := net.Listen("unix", tools)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: time.Second}
-	go func() { _ = srv.Serve(l) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	dir := sidecarDir(t, handler)
 	if cfg == "" {
 		cfg = filepath.Join(dir, "models.json")
 		if err := os.WriteFile(cfg, []byte(`{"providers":[{"id":"cli-claude","kind":"cli","name":"Claude Code","cli":"claude","models":[{"id":"default","name":"Default"}]}]}`), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	rt, _ := startSidecar(t, dir, cfg)
+	return rt
+}
+
+func sidecarDir(t *testing.T, handler http.Handler) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "wait-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	l, err := net.Listen("unix", filepath.Join(dir, "tools.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: time.Second}
+	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return dir
+}
+
+func startSidecar(t *testing.T, dir, cfg string) (*agentrt.Client, func()) {
+	t.Helper()
 	socket := filepath.Join(dir, "agent.sock")
 	cmd := exec.Command("node", "../../agent/dist/test-entry.js")
-	cmd.Env = append(os.Environ(), "TASKTO_AGENT_PROVIDERS="+cfg, "TASKTO_AGENT_TOOLS_SOCKET="+tools, "TASKTO_AGENT_DB="+filepath.Join(dir, "agent.db"), "TASKTO_AGENT_SOCKET="+socket)
+	cmd.Env = append(os.Environ(), "TASKTO_AGENT_PROVIDERS="+cfg, "TASKTO_AGENT_TOOLS_SOCKET="+filepath.Join(dir, "tools.sock"), "TASKTO_AGENT_DB="+filepath.Join(dir, "agent.db"), "TASKTO_AGENT_SOCKET="+socket)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	kill := sync.OnceFunc(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(kill)
 	rt := agentrt.New(socket)
 	eventually(t, "sidecar did not start", func() bool { return rt.Healthy(t.Context()) == nil })
-	return rt
+	return rt, kill
 }
 
 func latestEntry(ctx context.Context, rt *agentrt.Client, conversation int64) (int64, error) {

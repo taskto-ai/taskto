@@ -1,5 +1,5 @@
 title: Conversations with the agent
-summary: Starting a conversation, attaching files, sharing it with people who read and suggest or who post, answering the agent's questions, and which engine answers.
+summary: Starting a conversation, attaching files, sharing it with people who read and suggest or who post, answering the agent's questions, child conversations, and which engine answers.
 screens: conversations, routines, settings/chat-defaults, settings/memory, settings/providers, settings/cli-accounts
 tools: open_in_app, propose_memory, run_app_command, search_conversations, show_settings, update_my_settings
 
@@ -52,6 +52,14 @@ Antigravity cannot ask for permission. Its turn fails unless the owner has chose
 A person can let the agent read the Gmail and Google Calendar they connected under **Settings**, **Cloud files**. It is off in every chat until its owner chooses **Mail and calendar** in the chat's menu, and it works only with the built-in agent, in a private chat the owner started. The agent can search and read mail and list events. It can't send, change or delete anything, or open attachments. No tool can turn this on.
 
 Any mail search, message read or calendar look-up that gets an answer changes the chat for good, even one that finds nothing: the chat can't be shared, copied or published, and the agent asks the owner before every action that does more than read. It also can't be linked in another chat, the agent can't propose or change a routine there, and a child chat it opens follows the same rules. The menu entry isn't in a chat that is shared.
+
+## Child conversations
+
+The agent can split work into private child conversations, but only for a message where the person ticked **Allow child conversations for this message**. Each child shows its state and reply in the parent chat. **Stop all** ends the parent and its children.
+
+A child uses the model of the chat. The person can also choose a **Coding agent account for child conversations** for that message: their own Claude Code or Codex on the server's worker, never a paired computer or a shared account.
+
+Such a child gets no documents, taskto tools or skills. It always asks before it acts, and only the person can answer. **Take back** ends the permission and stops the children that use the account. A child that failed or was stopped says why when that is known. An interrupted one isn't run again on its own.
 
 ## Sharing
 

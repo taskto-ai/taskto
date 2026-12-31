@@ -18,7 +18,7 @@ import (
 
 var (
 	ErrChildAccount = errors.New("the owner has not allowed this coding agent account for this delegation")
-	ErrChildCoding  = errors.New("child conversations cannot run on a coding agent yet")
+	ErrChildCoding  = errors.New("a child conversation on a coding agent gets no documents: leave folder out")
 )
 
 type ChildAccount struct {
@@ -182,21 +182,6 @@ func (s *Service) mayUseChildAccount(ctx context.Context, tx *sql.Tx, p Principa
 		return ErrChildAccount
 	}
 	return s.permitChildModel(ctx, tx, p, model)
-}
-
-func (s *Service) keepCodingChild(ctx context.Context, tx *sql.Tx, r *childRun) error {
-	if !isCLIProvider(r.start.Model.Provider) || r.state == "stopping" {
-		return nil
-	}
-	var delegation int64
-	if err := tx.QueryRowContext(ctx, `SELECT coalesce(delegation,0) FROM conversation_children WHERE id=?`, r.id).Scan(&delegation); err != nil {
-		return err
-	}
-	err := s.mayUseChildAccount(ctx, tx, r.parent, delegation, r.start.Model)
-	if errors.Is(err, ErrChildAccount) || isPolicyDenied(err) {
-		return r.set(ctx, tx, "stopping")
-	}
-	return err
 }
 
 func (s *Service) recordChildAccount(ctx context.Context, tx *sql.Tx, p Principal, request string) error {
