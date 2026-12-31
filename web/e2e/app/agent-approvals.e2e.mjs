@@ -103,7 +103,7 @@ scenario(
     await ask('allowed.md')
     await card
       .getByText(
-        'Needs your approval: your admin asks for it for write tools, or this chat has mail or calendar text in it.',
+        'Needs your approval: your admin asks for it for write tools, or the agent has looked at mail or a calendar in this chat.',
       )
       .waitFor()
     assert.equal(await exists('allowed.md'), false)

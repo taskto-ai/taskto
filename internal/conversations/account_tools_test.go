@@ -106,6 +106,36 @@ func TestAChatWithMailOrCalendarNeverAllowsEverything(t *testing.T) {
 	}
 }
 
+func TestASharedChatOffersNoMailAndCalendar(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	reader := e.invite(owner, ws, "reader@example.com")
+	var integration int64
+	if err := e.db.QueryRow(`INSERT INTO integrations (workspace_id, provider, name, display_name, public_id, mode, max_amount_minor, currencies) VALUES (?, 'google_gmail', 'mail', 'Mail', lower(hex(randomblob(16))), 'live', 1, '["USD"]') RETURNING id`, ws).Scan(&integration); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`INSERT INTO integration_connections (integration_id, user_id, subject) VALUES (?, ?, 'subject')`, integration, owner.id); err != nil {
+		t.Fatal(err)
+	}
+	conv := owner.create(ws, nil)
+	one := path(ws, fmt.Sprintf("/%d", conv.ID))
+	member := one + fmt.Sprintf("/members/%d", reader.id)
+	shown := func() string {
+		return decode[Conversation](t, owner.expect(http.StatusOK, http.MethodGet, one, nil)).AccountTools
+	}
+	if got := shown(); got != "off" {
+		t.Fatalf("a private chat of someone with an account says %q", got)
+	}
+	owner.expect(http.StatusOK, http.MethodPut, member, map[string]any{"role": "viewer"})
+	if got := shown(); got != "" {
+		t.Fatalf("a shared chat offers a switch: %q", got)
+	}
+	owner.expect(http.StatusNoContent, http.MethodDelete, member, nil)
+	if got := shown(); got != "off" {
+		t.Fatalf("after the last reader left: %q", got)
+	}
+}
+
 func TestSharingTurnsMailAndCalendarOffAndTheirTextIsNeverShared(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
@@ -137,7 +167,7 @@ func TestSharingTurnsMailAndCalendarOffAndTheirTextIsNeverShared(t *testing.T) {
 	}
 }
 
-func TestAChatWithAccountContentIsNotReadByAToken(t *testing.T) {
+func TestOwnTranscriptLeavesOutAChatWithAccountContent(t *testing.T) {
 	c := newCitationEnv(t)
 	conv := c.owner.create(c.ws, nil)
 	agent := c.agentID(conv.ID)

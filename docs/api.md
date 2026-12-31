@@ -430,7 +430,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_file_sources_private` | 403 | The agent's `list_file_sources`, `search_files` or `read_file` call for a conversation that anyone else can read (a viewer included): a person's cloud files are read only in a conversation nobody else can read. Nothing was read. |
 | `conversation_account_tools_off` | 403 | The agent's `search_mail`, `read_mail` or `list_calendar_events` call in a chat whose owner hasn't turned mail and calendar on. Nothing was read. |
 | `conversation_account_tools_refused` | 403 | Mail and calendar in a chat that is shared, or that its owner didn't start (a routine's, an app's, a child or a connected assistant's), or a call of their tools by anyone but the built-in agent of the owner's own chat. Nothing was read or changed. |
-| `conversation_account_tools_ask` | 409 | Mail and calendar were turned on in a chat that allows everything, or `cli_permissions: "allow_all"` was sent for a chat that has them on or holds their text: such a chat always asks. Nothing changed. |
+| `conversation_account_tools_ask` | 409 | Mail and calendar were turned on in a chat that allows everything, or `cli_permissions: "allow_all"` was sent for a chat that has them on or in which one of them gave a result, an empty one too: such a chat always asks. Nothing changed. |
 | `conversation_browser_private` | 403 | The agent's call of a personal-browser tool that returns a page (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press` or `browser_help`) on the personal browser (the signed-in one) for a conversation that anyone else can read: its pages are private to the person signed in. The testing browser is not refused. Nothing was read. |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
 | `conversation_member_not_found` | 404 | That person doesn't have the conversation shared with them. |
@@ -11898,7 +11898,8 @@ the chat's owner, in a browser session: a reader gets `403 conversation_read_onl
 is the conversation. A change is audited as `conversation_account_tools_changed`.
 
 A conversation carries `account_tools`, `on` or `off`, for its owner only, and only when it can have the tools and
-either they are on or the owner has a Gmail or Google Calendar connection in the workspace. Sharing the chat turns them off.
+either they are on or the owner has a Gmail or Google Calendar connection in the workspace. Sharing the chat turns them off,
+and a shared chat carries no `account_tools`.
 
 ### `GET`, `PUT` and `DELETE /api/workspaces/{workspace}/conversations/{conversation}/reminder`
 

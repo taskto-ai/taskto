@@ -187,6 +187,48 @@ func TestConversationGrantIsPerTokenAndRevokedOnTheSameMCPConnection(t *testing.
 	check(session, false)
 }
 
+func TestATokenCannotReadAChatWithMailOrCalendarResults(t *testing.T) {
+	rt := &tokenTranscript{}
+	s := newStackDB(t, func(o *Options, db *sql.DB) {
+		svc := conversations.New(db, func(context.Context) (conversations.Runtime, error) { return rt, nil })
+		o.Routines = routines.New(db)
+		o.Conversations = svc
+		o.Search.SetConversations(svc)
+		o.Tools.SetConversations(svc)
+	})
+	conv := s.conversation(s.one, s.alice.id, 301, "mine")
+	code, made := s.browser(s.alice.cookie, http.MethodPost, fmt.Sprintf("/api/workspaces/%d/tokens", s.one), map[string]any{"name": "client", "read_conversations": true})
+	if code != http.StatusCreated {
+		t.Fatalf("token = %d %v", code, made)
+	}
+	token := made["token"].(string)
+	reads := map[string]map[string]any{
+		"read_conversation":    {"conversation_id": conv},
+		"search_conversations": {"query": "zanzibar"},
+	}
+	for name, args := range reads {
+		if _, refused, text := s.tool(token, name, args); refused || !strings.Contains(text, "zanzibar") {
+			t.Fatalf("%s before: %s", name, text)
+		}
+	}
+	s.exec(`UPDATE conversations SET account_tools = 'on' WHERE id = ?`, conv)
+	marked, err := conversations.MarkAccountContent(t.Context(), s.db, conversations.Principal{Conversation: conv, Workspace: s.one, User: s.alice.id})
+	if err != nil || !marked {
+		t.Fatalf("marked %v, %v", marked, err)
+	}
+	for name, args := range reads {
+		if _, _, text := s.tool(token, name, args); strings.Contains(text, "zanzibar") {
+			t.Fatalf("%s after: %s", name, text)
+		}
+	}
+	if _, refused, text := s.tool(token, "read_conversation", reads["read_conversation"]); !refused || !strings.Contains(text, "not found") {
+		t.Fatalf("read after = %s", text)
+	}
+	if code, _ := s.api(token, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/conversations/%d/entries", s.one, conv), nil); code != http.StatusForbidden {
+		t.Fatalf("the conversation's own route = %d", code)
+	}
+}
+
 func TestOnlyTheOwnersSessionCanChangeConversationAccessAndEachChangeIsAudited(t *testing.T) {
 	s := newStack(t)
 	base := fmt.Sprintf("/api/workspaces/%d/tokens", s.one)

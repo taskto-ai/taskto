@@ -41,7 +41,7 @@ Antigravity cannot ask for permission. Its turn fails unless the owner has chose
 
 A person can let the agent read the Gmail and Google Calendar they connected under **Settings**, **Cloud files**. It is off in every chat until its owner chooses **Mail and calendar** in the chat's menu, and it works only with the built-in agent, in a private chat the owner started. The agent can search and read mail and list events. It can't send, change or delete anything, or open attachments. No tool can turn this on.
 
-After the agent has read a message or an event, the chat can't be shared, copied or published, and the agent asks the owner before every action that does more than read.
+Any mail search, message read or calendar look-up that gets an answer changes the chat for good, even one that finds nothing: the chat can't be shared, copied or published, and the agent asks the owner before every action that does more than read. The menu entry isn't in a chat that is shared.
 
 ## Sharing
 

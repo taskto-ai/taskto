@@ -27,6 +27,7 @@ const (
 type accountProbe struct {
 	calls  int
 	passed int
+	empty  bool
 	during func()
 	err    error
 	text   string
@@ -54,6 +55,9 @@ func (p *accountProbe) SearchMail(ctx context.Context, q integrations.MailQuery)
 	if err := p.run(ctx, q.AccountRequest); err != nil {
 		return integrations.MailPage{}, err
 	}
+	if p.empty {
+		return integrations.MailPage{Integration: 7}, nil
+	}
 	return integrations.MailPage{Integration: 7, Messages: []integrations.MailSummary{{ID: "m1", Snippet: accountText, Header: integrations.MailHeader{From: "boss@example.com", Subject: accountText}}}}, nil
 }
 
@@ -71,6 +75,9 @@ func (p *accountProbe) ReadMail(ctx context.Context, req integrations.AccountReq
 func (p *accountProbe) CalendarEvents(ctx context.Context, q integrations.CalendarQuery) (integrations.CalendarPage, error) {
 	if err := p.run(ctx, q.AccountRequest); err != nil {
 		return integrations.CalendarPage{}, err
+	}
+	if p.empty {
+		return integrations.CalendarPage{Zone: "UTC"}, nil
 	}
 	return integrations.CalendarPage{Zone: "UTC", Events: []integrations.CalendarEvent{{Start: "2026-01-05T10:00:00Z", Untrusted: &integrations.CalendarText{Title: accountText}}}}, nil
 }
@@ -128,6 +135,24 @@ func TestAccountToolsMarkTheirChatAndFenceTheirText(t *testing.T) {
 			if _, err := w.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`, conv, w.bob, w.alice); err == nil {
 				t.Fatal("a chat with account content was shared")
 			}
+		})
+	}
+}
+
+func TestAResultWithNothingInItMarksItsChatToo(t *testing.T) {
+	for name, list := range map[string]string{"search_mail": "messages", "list_calendar_events": "events"} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			probe, conv := w.accounts()
+			probe.empty = true
+			out := w.ok(conv, name, accountCalls[name])
+			if found, _ := out[list].([]any); len(found) != 0 {
+				t.Fatalf("not empty: %v", out)
+			}
+			if !w.ownerOnlyContent(conv) || !w.accountContent(conv) {
+				t.Fatal("the chat isn't marked")
+			}
+			w.asked(w.chatOf(w.alice, conv), "create_board", w.boardArgs("After"))
 		})
 	}
 }
@@ -300,7 +325,7 @@ func TestADeniedClassStopsAnAccountReadThatIsRunning(t *testing.T) {
 	}
 }
 
-func TestMailThatGivesOrdersCannotCauseAnUnapprovedAction(t *testing.T) {
+func TestAfterAMailResultEveryToolThatDoesMoreThanReadAsksTheOwner(t *testing.T) {
 	w := newWorld(t)
 	_, conv := w.accounts()
 	chat := w.chatOf(w.alice, conv)

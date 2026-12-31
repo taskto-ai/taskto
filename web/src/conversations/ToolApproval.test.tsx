@@ -41,7 +41,7 @@ test('a pending approval of the built-in agent says who set it, shows the summar
   expect(within(card).getByText('The agent wants to use write_doc.')).toBeTruthy()
   expect(
     within(card).getByText(
-      'Needs your approval: your admin asks for it for write tools, or this chat has mail or calendar text in it.',
+      'Needs your approval: your admin asks for it for write tools, or the agent has looked at mail or a calendar in this chat.',
     ),
   ).toBeTruthy()
   expect(within(card).getByText('{"title":"plan"}').tagName).toBe('PRE')
@@ -125,7 +125,7 @@ test('the approval card is translated into Brazilian Portuguese', async () => {
   expect(screen.getByText('O agente quer usar write_doc.')).toBeTruthy()
   expect(
     screen.getByText(
-      'Precisa da sua aprovação: seu administrador a exige para as ferramentas de exclusão, ou esta conversa tem texto de e-mail ou agenda.',
+      'Precisa da sua aprovação: seu administrador a exige para as ferramentas de exclusão, ou o agente já consultou e-mail ou agenda nesta conversa.',
     ),
   ).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Permitir esta chamada' })).toBeTruthy()

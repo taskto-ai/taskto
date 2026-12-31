@@ -297,9 +297,9 @@ opens (`tools_held`) have only the tools their token's grant gives ([mcp.md](mcp
 call of a class that needs one is refused with `agent_approval_unavailable`. A coding CLI in an assistant's conversation
 gets no taskto tools, and its own permission prompts go to the owner.
 
-One more thing makes a class need approval, whatever `approval_classes` says: a chat in which the agent read mail or
-calendar text. There every tool that isn't of the class `read` or flagged `no_approval` asks the owner, or is refused where
-nobody can be asked ([agent-safety.md](agent-safety.md#mail-and-calendar)). The three tools that read the account
+One more thing makes a class need approval, whatever `approval_classes` says: a chat in which one of the mail and
+calendar tools gave a result, an empty one too. There every tool asks the owner, or is refused where nobody can be asked,
+except the tools of the class `read` and those flagged `no_approval`, which only ask the owner something ([agent-safety.md](agent-safety.md#mail-and-calendar)). The three tools that read the account
 again are exempt from this rule and keep the policy's own.
 
 #### The built-in agent's chat

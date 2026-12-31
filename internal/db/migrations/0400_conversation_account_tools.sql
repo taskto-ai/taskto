@@ -3,8 +3,8 @@
 --
 -- account_tools: 'never' marks a chat its owner didn't start (a routine's, an app's, a child's, or one a
 -- connected assistant started, which begins with its tools held), and it never changes again.
--- account_content: 1 once a result with mail or calendar text was released to the chat. It never goes
--- back to 0. From then on the agent's tools that do more than read ask the owner first.
+-- account_content: 1 once a result of one of the tools was released to the chat, an empty one too, since
+-- "nothing found" also says something about the account. It never goes back to 0. From then on the agent's tools that do more than read ask the owner first.
 ALTER TABLE conversations ADD COLUMN account_tools TEXT NOT NULL DEFAULT 'off'
     CHECK (account_tools IN ('off', 'on', 'never'));
 ALTER TABLE conversations ADD COLUMN account_content INTEGER NOT NULL DEFAULT 0

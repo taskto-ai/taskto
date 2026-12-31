@@ -1,6 +1,7 @@
 package integrations
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -12,6 +13,11 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/net/html/charset"
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/unicode"
+	"golang.org/x/text/transform"
 )
 
 const (
@@ -213,7 +219,7 @@ func (m gmailMessage) header() MailHeader {
 }
 
 func headerLine(value string, limit int) string {
-	if decoded, err := (&mime.WordDecoder{}).DecodeHeader(value); err == nil {
+	if decoded, err := (&mime.WordDecoder{CharsetReader: charset.NewReaderLabel}).DecodeHeader(value); err == nil {
 		value = decoded
 	}
 	return untrustedLine(value, limit)
@@ -234,7 +240,7 @@ func (b *mailBody) text(p gmailPart, depth int) string {
 	}
 	kind := strings.ToLower(p.MimeType)
 	switch {
-	case p.Filename != "" || kind == "message/rfc822":
+	case p.Filename != "" || kind == "message/rfc822" || p.setApart():
 		b.attach(p)
 		return ""
 	case strings.HasPrefix(kind, "multipart/"):
@@ -253,12 +259,53 @@ func (b *mailBody) text(p gmailPart, depth int) string {
 		b.incomplete = true
 		return ""
 	}
-	if kind == "text/plain" {
-		return string(data)
+	text, whole := decodedText(data, p.charset(data, kind == "text/html"))
+	if kind == "text/html" {
+		var parsed bool
+		text, parsed = htmlText([]byte(text))
+		whole = whole && parsed
 	}
-	text, ok := htmlText(data)
-	b.incomplete = b.incomplete || !ok
+	b.incomplete = b.incomplete || !whole
 	return text
+}
+
+func (p gmailPart) field(name string) string {
+	for _, field := range p.Headers {
+		if strings.EqualFold(field.Name, name) {
+			return field.Value
+		}
+	}
+	return ""
+}
+
+func (p gmailPart) setApart() bool {
+	kind, _, _ := strings.Cut(p.field("Content-Disposition"), ";")
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	return kind != "" && kind != "inline"
+}
+
+func (p gmailPart) charset(data []byte, html bool) string {
+	if _, params, err := mime.ParseMediaType(p.field("Content-Type")); err == nil && params["charset"] != "" {
+		return params["charset"]
+	}
+	if start := bytes.ToLower(data[:min(len(data), 1024)]); html && bytes.Contains(start, []byte("charset")) {
+		_, name, _ := charset.DetermineEncoding(data, "")
+		return name
+	}
+	return ""
+}
+
+func decodedText(data []byte, label string) (string, bool) {
+	enc, _ := charset.Lookup(label)
+	known := label == "" || enc != nil && enc != encoding.Replacement
+	if utf8.Valid(data) && !bytes.ContainsAny(data, "\x00\x1b") {
+		return string(data), known
+	}
+	if enc == nil {
+		return strings.ToValidUTF8(string(data), "\uFFFD"), false
+	}
+	text, _, err := transform.Bytes(unicode.BOMOverride(enc.NewDecoder()), data)
+	return string(text), err == nil && known && !bytes.ContainsRune(text, utf8.RuneError)
 }
 
 func (b *mailBody) multipart(p gmailPart, alternative bool, depth int) string {

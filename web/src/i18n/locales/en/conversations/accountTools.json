@@ -4,7 +4,7 @@
       "open": "Mail and calendar",
       "title": "Mail and calendar in this chat",
       "description": "Let the agent read the Gmail and Google Calendar you connected, in this chat only. It can’t send, change or delete anything there.",
-      "private": "Once the agent has read a message or an event, this chat can’t be shared, copied or published.",
+      "private": "Once the agent has searched your mail, read a message or looked at your calendar, even if it found nothing, this chat can’t be shared, copied or published.",
       "asks": "From then on it asks you before every action that does more than read, because a message may try to give it orders.",
       "model": "What it reads goes to the model of this chat, as your own messages do.",
       "on": "Mail and calendar are on in this chat.",

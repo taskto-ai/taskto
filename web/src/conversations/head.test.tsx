@@ -386,6 +386,7 @@ test('the owner turns mail and calendar on for one chat, and a refusal stays on 
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Mail and calendar' }))
   }
   await open()
+  expect(await screen.findByText(/even if it found nothing, this chat can’t be shared/)).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }))
   expect(await screen.findByText(/always asks before the agent acts/)).toBeTruthy()
   refuse = false

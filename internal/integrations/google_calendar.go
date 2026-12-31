@@ -15,6 +15,7 @@ const (
 	calendarPageSize       = 250
 	maxCalendarPages       = 4
 	maxCalendarDays        = 62
+	allDayMargin           = 48 * time.Hour
 	maxCalendarBytes       = 4 << 20
 	maxCalendarGuests      = 20
 	maxCalendarDescription = 1 << 10
@@ -102,33 +103,63 @@ const calendarFields = "nextPageToken,items(status,summary,description,location,
 
 type calendarRange struct{ from, to time.Time }
 
-func dayStart(day time.Time, loc *time.Location) time.Time {
-	at := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
-	for range 4 {
-		if at.Format(calendarDate) == day.Format(calendarDate) {
-			break
-		}
-		at = at.Add(30 * time.Minute)
+func wallInstants(wall time.Time, loc *time.Location) (first, last time.Time) {
+	at := time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), 0, 0, loc)
+	since, until := at.ZoneBounds()
+	near := []time.Time{at}
+	if !since.IsZero() {
+		near = append(near, since.Add(-time.Nanosecond))
 	}
-	return at
+	if !until.IsZero() {
+		near = append(near, until)
+	}
+	for _, zoned := range near {
+		_, offset := zoned.Zone()
+		read := wall.Add(-time.Duration(offset) * time.Second).In(loc)
+		if read.Format(calendarMinute) != wall.Format(calendarMinute) {
+			continue
+		}
+		if first.IsZero() || read.Before(first) {
+			first = read
+		}
+		if last.IsZero() || read.After(last) {
+			last = read
+		}
+	}
+	if !first.IsZero() {
+		return first, last
+	}
+	jump := since
+	if at.Format(calendarMinute) < wall.Format(calendarMinute) {
+		jump = until
+	}
+	_, before := jump.Add(-time.Nanosecond).Zone()
+	return jump, wall.Add(-time.Duration(before) * time.Second).In(loc)
 }
 
-func parseCalendarTime(value string, loc *time.Location, end bool) (time.Time, bool) {
-	if day, err := time.Parse(calendarDate, value); err == nil {
-		if end {
-			day = day.AddDate(0, 0, 1)
-		}
-		return dayStart(day, loc), true
+func parseCalendarTime(value string) (wall time.Time, day, ok bool) {
+	if wall, err := time.Parse(calendarDate, value); err == nil {
+		return wall, true, true
 	}
-	t, err := time.ParseInLocation(calendarMinute, value, loc)
-	return t, err == nil
+	wall, err := time.Parse(calendarMinute, value)
+	return wall, false, err == nil
 }
 
 func newCalendarRange(from, to string, loc *time.Location) (calendarRange, bool) {
-	start, okStart := parseCalendarTime(from, loc, false)
-	end, okEnd := parseCalendarTime(to, loc, true)
-	r := calendarRange{start, end}
-	return r, okStart && okEnd && start.Year() >= 1970 && end.Year() < 9999 && start.Before(end) && !end.After(start.AddDate(0, 0, maxCalendarDays))
+	start, _, okStart := parseCalendarTime(from)
+	end, wholeDay, okEnd := parseCalendarTime(to)
+	if wholeDay {
+		end = end.AddDate(0, 0, 1)
+	}
+	if !okStart || !okEnd || start.Year() < 1970 || end.Year() >= 9999 || !start.Before(end) || end.After(start.AddDate(0, 0, maxCalendarDays)) {
+		return calendarRange{}, false
+	}
+	first, _ := wallInstants(start, loc)
+	dayEnd, last := wallInstants(end, loc)
+	if wholeDay {
+		last = dayEnd
+	}
+	return calendarRange{first, last}, first.Before(last)
 }
 
 func (r calendarRange) holds(start, end time.Time) bool {
@@ -172,7 +203,7 @@ func (s *Service) CalendarEvents(ctx context.Context, q CalendarQuery) (Calendar
 		}
 		values := url.Values{
 			"singleEvents": {"true"}, "orderBy": {"startTime"}, "showDeleted": {"false"},
-			"timeMin": {within.from.AddDate(0, 0, -1).Format(time.RFC3339)}, "timeMax": {within.to.AddDate(0, 0, 1).Format(time.RFC3339)},
+			"timeMin": {within.from.Add(-allDayMargin).Format(time.RFC3339)}, "timeMax": {within.to.Add(allDayMargin).Format(time.RFC3339)},
 			"timeZone": {loc.String()}, "maxResults": {strconv.Itoa(calendarPageSize)}, "maxAttendees": {strconv.Itoa(maxCalendarGuests)},
 			"fields": {calendarFields},
 		}

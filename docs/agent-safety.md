@@ -270,7 +270,8 @@ orders. The three tools (`search_mail`, `read_mail`, `list_calendar_events`,
 - **Read only.** The server sends Google nothing but `GET` requests. Attachments are listed by name, type and size and
   can't be opened. A message's HTML becomes plain text: no picture, link or other remote address is fetched.
 - **Marked before it is released.** The chat is marked as holding its owner's private content in the same step that
-  lets a result go. It then can't be shared, copied or published, and no reader ever receives such a result. A
+  lets a result go. An empty result does it too: "nothing found" or "free then" also says something about the account.
+  The chat then can't be shared, copied or published, and no reader ever receives such a result. A
   share is held back while a call runs, and a result whose chat was shared, switched off, archived or left
   meanwhile is dropped.
 - **Asked again.** The chat, its switch, the agent policy, the space that allows the connection and the connection
@@ -279,7 +280,9 @@ orders. The three tools (`search_mail`, `read_mail`, `list_calendar_events`,
   and never instructions. Control characters and hidden HTML are removed and every field has a size limit.
 - **No action without the owner.** A fence doesn't stop a model from obeying a message, so the server does: after the
   first result, every tool of that chat that isn't of the class `read` needs the owner's approval of that very
-  call, whatever the workspace policy says, on a coding agent's turn too. The chat can't allow
+  call, whatever the workspace policy says, on a coding agent's turn too. The exceptions are the tools flagged
+  `no_approval`, which only ask the owner something (`ask_question`, `request_secret`), and these three reading tools
+  ([agent-policy.md](agent-policy.md#approval-classes)). The chat can't allow
   everything (`conversation_account_tools_ask`). Turning the tools off again doesn't lift this.
 - **Nowhere else.** The agent of another chat, a routine and an access token don't find such a chat in
   `search_conversations` and can't read it with `read_conversation`.

@@ -79,7 +79,8 @@ func HoldsAccountContent(ctx context.Context, q Querier, id int64) (bool, error)
 	return held, err
 }
 
-const accountToolsShown = `CASE WHEN c.owner_id = ?1 AND c.account_tools <> 'never' AND (c.account_tools = 'on' OR EXISTS (
+const accountToolsShown = `CASE WHEN c.owner_id = ?1 AND c.account_tools <> 'never'
+	AND NOT EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = c.id) AND (c.account_tools = 'on' OR EXISTS (
 	SELECT 1 FROM integration_connections ic JOIN integrations i ON i.id = ic.integration_id
 	WHERE i.workspace_id = c.workspace_id AND ic.user_id = c.owner_id AND i.disabled_at IS NULL
 	AND i.provider IN ('google_gmail', 'google_calendar'))) THEN c.account_tools ELSE '' END`

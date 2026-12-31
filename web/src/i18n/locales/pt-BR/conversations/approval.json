@@ -3,8 +3,8 @@
     "approval": {
       "label": "Sua aprovação é necessária para {tool}",
       "title": "O agente quer usar {tool}.",
-      "setByAdmin": "Precisa da sua aprovação: seu administrador a exige para as ferramentas de {class}, ou esta conversa tem texto de e-mail ou agenda.",
-      "setByAdminAny": "Precisa da sua aprovação: seu administrador a exige, ou esta conversa tem texto de e-mail ou agenda.",
+      "setByAdmin": "Precisa da sua aprovação: seu administrador a exige para as ferramentas de {class}, ou o agente já consultou e-mail ou agenda nesta conversa.",
+      "setByAdminAny": "Precisa da sua aprovação: seu administrador a exige, ou o agente já consultou e-mail ou agenda nesta conversa.",
       "timeLeft": "Tempo para responder: {time}",
       "allow": "Permitir esta chamada",
       "deny": "Negar",
