@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
@@ -74,7 +76,7 @@ func TestTheTestingBrowserIsLookedAtTooAndTheTabsAreNot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(e.b.looked) != 1 || e.b.looked[0] != browser.Testing {
+	if !slices.Equal(e.b.looked, []browser.Kind{browser.Testing, browser.Testing}) {
 		t.Fatalf("looked for logins in %v", e.b.looked)
 	}
 }
@@ -96,6 +98,93 @@ func TestNothingActsWhenTheLoginsCannotBeRead(t *testing.T) {
 		if err == nil || refusalCode(err) != c.code || len(e.b.actions) != 0 {
 			t.Errorf("%s: %v (%q) after %d actions", name, err, refusalCode(err), len(e.b.actions))
 		}
+	}
+}
+
+func TestASignInThatAnActionCausedEndsWithIt(t *testing.T) {
+	failed := `{"tab":"gone","ref":"e1"}`
+	for _, c := range [][2]string{
+		{"browser_open", actingCalls["browser_open"]}, {"browser_navigate", actingCalls["browser_navigate"]}, {"browser_click", actingCalls["browser_click"]},
+		{"browser_type", actingCalls["browser_type"]}, {"browser_press", actingCalls["browser_press"]}, {"browser_click", failed},
+	} {
+		e := newEnv(t, newFake(), nil)
+		owner, _ := e.setup()
+		login := loginOf(t, owner)
+		e.b.onAct = func(browser.Action) { e.b.logins = []string{login} }
+		_, err := e.svc.Call(t.Context(), 1, owner.id, 1, c[0], json.RawMessage(c[1]))
+		var r *agenttools.Refusal
+		if !errors.As(err, &r) || r.Code != apierr.CodeBrowserOwnLogin || r.Message != errOwnLoginAfter.Msg+unconfirmed || len(e.b.actions) != 1 {
+			t.Errorf("%v: %v after %d actions", c, err, len(e.b.actions))
+		}
+		if rec := owner.do(http.MethodGet, "/api/me", nil); rec.Code != http.StatusUnauthorized {
+			t.Errorf("%v: the login still works: %d", c, rec.Code)
+		}
+	}
+}
+
+func TestTheLookAfterAnActionNeedsAnAnswerUnlessTheBrowserStopped(t *testing.T) {
+	e := newEnv(t, newFake(), nil)
+	owner, _ := e.setup()
+	call := func() error {
+		_, err := e.svc.Call(t.Context(), 1, owner.id, 1, "browser_click", json.RawMessage(actingCalls["browser_click"]))
+		return err
+	}
+	e.b.lateErr = browser.ErrNotRunning
+	if err := call(); err != nil {
+		t.Errorf("a browser that was stopped meanwhile: %v", err)
+	}
+	e.b.lateErr = errors.New("no cookies")
+	var r *agenttools.Refusal
+	if err := call(); !errors.As(err, &r) || !strings.HasSuffix(r.Message, "."+unconfirmed) {
+		t.Errorf("a browser that can't answer: %v", err)
+	}
+}
+
+func TestTheCallsOfOneBrowserTakeTurns(t *testing.T) {
+	e := newEnv(t, newFake(), nil)
+	owner, other := e.setup()
+	entered, leave := make(chan struct{}), make(chan struct{})
+	e.b.onAct = func(a browser.Action) {
+		if a.Ref == "e9" {
+			close(entered)
+			<-leave
+		}
+	}
+	call := func(ctx context.Context, user int64, tool, args string) error {
+		_, err := e.svc.Call(ctx, 1, user, 1, tool, json.RawMessage(args))
+		return err
+	}
+	first := make(chan error, 1)
+	go func() { first <- call(context.Background(), owner.id, "browser_click", `{"tab":"T1","ref":"e9"}`) }()
+	<-entered
+
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := call(short, owner.id, "browser_click", actingCalls["browser_click"]); !errors.Is(err, context.DeadlineExceeded) || len(e.b.looked) != 1 || len(e.b.actions) != 1 {
+		t.Errorf("a second call during the first: %v after %d looks and %d actions", err, len(e.b.looked), len(e.b.actions))
+	}
+	soon, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+	for name, err := range map[string]error{
+		"the tabs":          call(soon, owner.id, "browser_tabs", `{}`),
+		"the other browser": call(soon, owner.id, "browser_open", `{"browser":"testing","url":"https://example.com"}`),
+		"another person":    call(soon, other.id, "browser_click", actingCalls["browser_click"]),
+	} {
+		if err != nil {
+			t.Errorf("%s during a call: %v", name, err)
+		}
+	}
+	for _, way := range []string{"/start", "/stop"} {
+		if rec := owner.do(http.MethodPost, base+way, map[string]string{"browser": "personal"}); rec.Code >= http.StatusMultipleChoices {
+			t.Errorf("%s during a call: %d %s", way, rec.Code, rec.Body)
+		}
+	}
+	close(leave)
+	if err := <-first; err != nil {
+		t.Errorf("the first call: %v", err)
+	}
+	if err := call(t.Context(), owner.id, "browser_click", actingCalls["browser_click"]); err != nil || len(e.svc.turns.open) != 0 {
+		t.Errorf("a call after it: %v, %d turns kept", err, len(e.svc.turns.open))
 	}
 }
 
@@ -153,6 +242,10 @@ func TestTheServersOwnAddressStartsNoBrowser(t *testing.T) {
 				t.Errorf("%s, %s: %v after %d starts", tool, kind, err, h.starts)
 			}
 		}
+	}
+	look := browser.Action{Op: browser.OpLogins, Browser: browser.Personal, Running: true}
+	if _, err := m.Do(t.Context(), cliowner.Account{User: 7, Identity: strings.Repeat("7", 32)}, look); !errors.Is(err, browser.ErrNotRunning) || h.starts != 0 {
+		t.Errorf("a look at a stopped browser: %v after %d starts", err, h.starts)
 	}
 	if _, err := s.Call(t.Context(), 1, 7, 1, "browser_open", json.RawMessage(`{"browser":"testing","url":"https://example.com"}`)); err == nil || h.starts == 0 {
 		t.Fatalf("another address: %v after %d starts", err, h.starts)

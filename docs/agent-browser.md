@@ -235,9 +235,10 @@ list of the server's own addresses, each a host and a port. Another site still o
 another port of the same host, with one exception: a public URL on port 443 refuses port 80 of that
 host too, since it usually only redirects there. In local mode the port the server listens on is
 refused on every loopback address (all of `127.0.0.0/8`, `::1`, `localhost` and names under it), even
-when another program is listening on one of them. An own address is refused where the connection is
-made, so it doesn't matter whether the address was typed, linked, redirected to, or asked for by a
-frame, a script, a WebSocket or a worker:
+when another program is listening on one of them. An IPv4 address is refused in its IPv6 form
+(`::ffff:127.0.0.1`) too. An own address is refused where the connection is made, so it doesn't
+matter whether the address was typed, linked, redirected to, or asked for by a frame, a script, a
+WebSocket or a worker:
 
 | Where the browser runs | What is refused | Where |
 |---|---|---|
@@ -255,20 +256,33 @@ public URL blocks only its local addresses, and only in local mode.
 **2. The sign-in.** A list of addresses can't be complete: the server may answer under a name it
 doesn't know, or on the address of a proxy that other sites share. And a profile may hold a sign-in
 from before this rule. So before every tool except `browser_tabs`, the server asks the browser which
-taskto sign-ins it holds. The browser answers with SHA-256 hashes of the session cookies' values, from
-every window, private ones included, whatever address they were made under. The ones that are sessions
-of this server are ended, for whichever account, with an `agent_browser_login_ended` event, and the
-tool is refused once with `browser_own_login`. The next call goes on. A click needs a reference from an
-earlier look at the page, so a page that was signed in is always found before anything on it is
-clicked. A sign-in to another taskto server isn't one of this server's sessions and is left alone.
+taskto sign-ins it holds. The browser answers with SHA-256 hashes of the session cookies' values,
+from every window, private ones included, whatever address they were made under. The ones that are
+sessions of this server are ended, for whichever account, with an `agent_browser_login_ended` event,
+and the tool is refused once with `browser_own_login`. The next call goes on. A sign-in to another
+taskto server isn't one of this server's sessions and is left alone.
 
-If the browser can't answer, nothing is done: a computer whose taskto program is older than this rule
-gets `browser_node_outdated` until it is updated, and an older CLI worker `browser_worker_outdated`.
+The server asks again after the tool, without starting a browser that was stopped meanwhile. A
+sign-in that the tool caused is ended at once, and the answer is `browser_own_login` in words that
+say the action may have happened. The two looks and the action between them are one turn: the calls
+for one person's browser, from whichever chat, wait for each other, as long as each call itself may
+last ([`internal/agentbrowser/turns.go`](../internal/agentbrowser/turns.go)). The tabs' list, the
+other browser, starting and stopping the browser and the live view don't wait for a turn.
+
+If the browser can't answer before an action, nothing is done: a computer whose taskto program is
+older than this rule gets `browser_node_outdated` until it is updated, and an older CLI worker
+`browser_worker_outdated`.
 
 **What stays uncovered.**
 
 - The server's pages can still be opened under a name or address it doesn't know. Only its public
-  pages and the sign-in page are there, since a sign-in is ended before the agent's next action.
+  pages and the sign-in page are there, since a sign-in is ended before the agent's next action, with
+  the exception below.
+- A sign-in is found when its reply has arrived. One whose reply arrives between the look and the
+  action can still be used for that one action, and only on an address of the server that the first
+  line doesn't refuse. It is ended right after the action.
+- Behind a system proxy, in local mode or where a managed Chrome policy sets one, the proxy resolves
+  the names, so the first line doesn't cover the public URL there. The second line still does.
 - A page [published](publishing.md) by this server can't be opened by its agents' browsers.
 - After a change of the public URL, a browser that is already running keeps the old list until it
   stops. The second line covers that time.

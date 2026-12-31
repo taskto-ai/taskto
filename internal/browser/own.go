@@ -2,6 +2,7 @@ package browser
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -58,7 +59,7 @@ func PublicAddress(publicURL string) Own {
 }
 
 func LocalAddresses(port string) Own {
-	hosts := []string{"localhost", "*.localhost", loopbackV4, "::1", "::ffff:7f00:1", "0.0.0.0", "::"}
+	hosts := []string{"localhost", "*.localhost", loopbackV4, "::1", "0.0.0.0", "::"}
 	if name, err := os.Hostname(); err == nil && name != "" {
 		name = ownHost(name)
 		hosts = append(hosts, name, strings.TrimSuffix(name, ".local")+".local")
@@ -66,7 +67,7 @@ func LocalAddresses(port string) Own {
 	addrs, _ := net.InterfaceAddrs()
 	for _, addr := range addrs {
 		if prefix, err := netip.ParsePrefix(addr.String()); err == nil && !prefix.Addr().IsLoopback() {
-			hosts = append(hosts, prefix.Addr().WithZone("").String())
+			hosts = append(hosts, ownHost(prefix.Addr().String()))
 		}
 	}
 	var own Own
@@ -80,10 +81,25 @@ func LocalAddresses(port string) Own {
 
 func ownHost(host string) string {
 	host = strings.TrimRight(strings.ToLower(host), ".")
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Unmap().WithZone("").String()
+	}
 	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
 		return ascii
 	}
 	return host
+}
+
+func mappedPattern(host string) string {
+	if host == loopbackV4 {
+		return "::ffff:7f*"
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil || !addr.Is4() {
+		return ""
+	}
+	b := addr.As4()
+	return fmt.Sprintf("::ffff:%x:%x", uint16(b[0])<<8|uint16(b[1]), uint16(b[2])<<8|uint16(b[3]))
 }
 
 func plainPort(port string) string {
@@ -126,11 +142,16 @@ func (o Own) flags() []string {
 	if len(o) == 0 {
 		return nil
 	}
-	rules := make([]string, 0, 2*len(o))
+	rules := make([]string, 0, 3*len(o))
 	for _, entry := range o {
 		rules = append(rules, "MAP "+entry+" ~NOTFOUND")
-		if host, port, err := net.SplitHostPort(entry); err == nil && !strings.Contains(host, ":") {
-			rules = append(rules, "MAP "+host+".:"+port+" ~NOTFOUND")
+		host, port, err := net.SplitHostPort(entry)
+		if err != nil || strings.Contains(host, ":") {
+			continue
+		}
+		rules = append(rules, "MAP "+host+".:"+port+" ~NOTFOUND")
+		if mapped := mappedPattern(host); mapped != "" {
+			rules = append(rules, "MAP ["+mapped+"]:"+port+" ~NOTFOUND")
 		}
 	}
 	return []string{"--host-resolver-rules=" + strings.Join(rules, " , ")}

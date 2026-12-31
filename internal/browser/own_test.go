@@ -18,7 +18,8 @@ func TestOwnCoversEveryWayToWriteTheServersAddress(t *testing.T) {
 	for _, raw := range []string{
 		"https://tasks.example.com/", "https://TASKS.example.com./x", "https://tasks.example.com:443", "http://tasks.example.com/",
 		"http://localhost:8080", "http://localhost.:8080", "http://app.localhost:8080", "http://127.0.0.1:8080/a?b", "http://127.9.8.7:8080",
-		"http://[::1]:8080", "http://[::ffff:7f00:1]:8080", "http://0.0.0.0:8080",
+		"http://[::1]:8080", "http://[0:0:0:0:0:0:0:1]:8080", "http://0.0.0.0:8080",
+		"http://[::ffff:7f00:1]:8080", "http://[::ffff:127.0.0.2]:8080", "http://[::ffff:7fff:fffe]:8080", "http://[::ffff:0:0]:8080",
 	} {
 		if !own.CoversURL(raw) {
 			t.Errorf("%s isn't covered", raw)
@@ -26,7 +27,8 @@ func TestOwnCoversEveryWayToWriteTheServersAddress(t *testing.T) {
 	}
 	for _, raw := range []string{
 		"https://example.com", "https://other.example.com", "https://tasks.example.com:8443", "https://tasks.example.com.evil.test",
-		"http://localhost:3000", "http://127.0.0.1:80", "http://notlocalhost:8080", "about:blank", "",
+		"http://localhost:3000", "http://127.0.0.1:80", "http://notlocalhost:8080",
+		"http://[::ffff:127.0.0.2]:3000", "http://[::ffff:128.0.0.1]:8080", "about:blank", "",
 	} {
 		if own.CoversURL(raw) {
 			t.Errorf("%s is covered", raw)
@@ -43,6 +45,21 @@ func TestOwnCoversEveryWayToWriteTheServersAddress(t *testing.T) {
 	}
 	if none := PublicAddress(""); len(none) != 0 || none.CoversURL("https://example.com") || none.flags() != nil {
 		t.Errorf("no public address: %v %v", none, none.flags())
+	}
+}
+
+func TestAnIPv4AddressIsOwnInItsMappedFormToo(t *testing.T) {
+	for _, public := range []string{"http://192.0.2.10:8080", "http://[::ffff:192.0.2.10]:8080", "http://[::FFFF:C000:20A]:8080"} {
+		own := PublicAddress(public)
+		if _, err := ParseOwn(own); err != nil || !own.CoversURL("http://192.0.2.10:8080") || !own.CoversURL("http://[::ffff:c000:20a]:8080") || own.CoversURL("http://[::ffff:c000:20b]:8080") {
+			t.Errorf("%s: %v %v", public, own, err)
+		}
+		if got := strings.Join(own.flags(), ""); !strings.Contains(got, "MAP 192.0.2.10:8080 ~NOTFOUND") || !strings.Contains(got, "MAP [::ffff:c000:20a]:8080 ~NOTFOUND") {
+			t.Errorf("%s: %s", public, got)
+		}
+	}
+	if got := strings.Join(LocalAddresses("8080").flags(), ""); !strings.Contains(got, "MAP [::ffff:7f*]:8080 ~NOTFOUND") {
+		t.Errorf("the loopback addresses: %s", got)
 	}
 }
 

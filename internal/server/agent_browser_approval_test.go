@@ -185,7 +185,7 @@ func TestTheAgentsBrowserCannotAnswerTheAgentsQuestion(t *testing.T) {
 				}
 				return out.(map[string]any), nil
 			}
-			answer := func() error {
+			answer := func(signIn bool) error {
 				out, err := call("browser_open", map[string]any{"url": page})
 				if err != nil {
 					return err
@@ -194,12 +194,15 @@ func TestTheAgentsBrowserCannotAnswerTheAgentsQuestion(t *testing.T) {
 				if out, err = call("browser_snapshot", map[string]any{"tab": tab}); err != nil {
 					return err
 				}
+				if signIn {
+					_, _ = call("browser_click", map[string]any{"tab": tab, "ref": buttonRef(t, out["snapshot"].(string), "Sign in")})
+				}
 				_, err = call("browser_click", map[string]any{"tab": tab, "ref": buttonRef(t, out["snapshot"].(string), "Allow")})
 				return err
 			}
 			logins := `SELECT count(*) FROM sessions WHERE user_id = ?`
 			before := a.scalar(logins, a.bob.id)
-			err = answer()
+			err = answer(false)
 			if got := a.state(row); got != "pending" {
 				t.Fatalf("the agent's browser answered the agent's question: the row is %s", got)
 			}
@@ -213,11 +216,18 @@ func TestTheAgentsBrowserCannotAnswerTheAgentsQuestion(t *testing.T) {
 			if n := a.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_browser_login_ended' AND actor_id = ? AND target_id = ?`, a.bob.id, a.bob.id); n != 1 {
 				t.Fatalf("%d audit events, want 1", n)
 			}
-			if err := answer(); err != nil {
+			if err := answer(false); err != nil {
 				t.Fatalf("a browser with no login of this server can't go on: %v", err)
 			}
 			if got := a.state(row); got != "pending" {
 				t.Fatalf("the ended login still answered the question: the row is %s", got)
+			}
+			if err := answer(true); err != nil && (!errors.As(err, &refused) || refused.Code != apierr.CodeBrowserOwnLogin) {
+				t.Fatalf("a sign-in of the agent's own: %v", err)
+			}
+			ended := a.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_browser_login_ended'`)
+			if got, left := a.state(row), a.scalar(logins, a.bob.id); got != "pending" || left != before-1 || ended != 2 {
+				t.Fatalf("after the agent signed in itself the row is %s, with %d logins of %d and %d ended", got, left, before-1, ended)
 			}
 			if code := a.answer(a.bob, a.one, conversation, row, true); code != http.StatusNoContent || a.state(row) != "allowed" {
 				t.Fatalf("the owner's own browser answers with %d and the row is %s", code, a.state(row))

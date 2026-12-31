@@ -47,7 +47,10 @@ type Action struct {
 	Text    string `json:"text,omitempty"`
 	Submit  bool   `json:"submit,omitempty"`
 	Key     string `json:"key,omitempty"`
+	Running bool   `json:"running,omitempty"`
 }
+
+func (a Action) Starts() bool { return a.Op != OpTabs && !a.Running }
 
 type Result struct {
 	Tabs     []Tab    `json:"tabs,omitempty"`

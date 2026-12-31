@@ -349,7 +349,7 @@ func (m *Manager) Do(ctx context.Context, acct cliowner.Account, a Action, opts 
 	if m.Own().CoversURL(a.URL) {
 		return Result{}, ErrOwnServer
 	}
-	s, err := m.session(ctx, acct, a.Browser, a.Op != OpTabs, want)
+	s, err := m.session(ctx, acct, a.Browser, a.Starts(), want)
 	if errors.Is(err, ErrNotRunning) && a.Op == OpTabs {
 		return Result{Tabs: []Tab{}}, nil
 	}

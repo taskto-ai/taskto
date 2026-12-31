@@ -32,6 +32,7 @@ type Service struct {
 	rt      *routed
 	comps   Computers
 	logins  Logins
+	turns   turns
 }
 
 func (s *Service) Occupancy(ctx context.Context) (running, limit int, ok bool, err error) {

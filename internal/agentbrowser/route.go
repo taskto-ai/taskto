@@ -239,7 +239,7 @@ func (r *routed) Do(ctx context.Context, a cliowner.Account, act browser.Action,
 		return r.Browsers.Do(ctx, a, act, opts...)
 	}
 	var res browser.Result
-	err := r.with(ctx, a, act.Op != browser.OpTabs, func(o []browser.StartOption) (err error) {
+	err := r.with(ctx, a, act.Starts(), func(o []browser.StartOption) (err error) {
 		res, err = r.Browsers.Do(ctx, a, act, append(opts, o...)...)
 		return err
 	})

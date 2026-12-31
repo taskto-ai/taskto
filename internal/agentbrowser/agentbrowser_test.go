@@ -44,6 +44,8 @@ type fakeBrowsers struct {
 	looked    []browser.Kind
 	logins    []string
 	loginsErr error
+	lateErr   error
+	onAct     func(browser.Action)
 }
 
 func (f *fakeBrowsers) unreachable() error {
@@ -116,6 +118,9 @@ func (f *fakeBrowsers) Do(_ context.Context, acct cliowner.Account, a browser.Ac
 	if a.Op == browser.OpLogins {
 		defer f.mu.Unlock()
 		f.looked = append(f.looked, a.Browser)
+		if a.Running && f.lateErr != nil {
+			return browser.Result{}, f.lateErr
+		}
 		return browser.Result{Logins: f.logins}, f.loginsErr
 	}
 	f.actions = append(f.actions, struct {
@@ -123,6 +128,9 @@ func (f *fakeBrowsers) Do(_ context.Context, acct cliowner.Account, a browser.Ac
 		a    browser.Action
 	}{user, a})
 	f.mu.Unlock()
+	if f.onAct != nil {
+		f.onAct(a)
+	}
 	switch {
 	case a.Tab == "gone":
 		return browser.Result{}, browser.ErrNoTab

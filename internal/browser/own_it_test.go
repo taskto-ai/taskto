@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -96,7 +98,18 @@ func TestRealChromeNeverReachesTheServerItWorksFor(t *testing.T) {
 			t.Fatalf("%s: the browser isn't running, so its refusal proves nothing", name)
 		}
 	}
-	for _, host := range []string{"127.0.0.1", "localhost", "a.localhost", "[::1]"} {
+	hosts := []string{"127.0.0.1", "localhost", "a.localhost", "[::1]", "[::ffff:127.0.0.1]", "[::ffff:127.0.0.2]"}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, addr := range addrs {
+		if prefix, err := netip.ParsePrefix(addr.String()); err == nil && prefix.Addr().Is4() && !prefix.Addr().IsLoopback() {
+			hosts = append(hosts, "[::ffff:"+prefix.Addr().String()+"]")
+			break
+		}
+	}
+	for _, host := range hosts {
 		site := attackSite(t, host+":"+port)
 		refused(host+" typed", Action{Op: OpOpen, URL: "http://" + host + ":" + port})
 		if _, err := s.inst.do(t.Context(), Action{Op: OpOpen, Browser: Testing, URL: "http://" + host + ":" + port}); err == nil || !strings.Contains(err.Error(), "ERR_NAME_NOT_RESOLVED") {
