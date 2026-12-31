@@ -398,7 +398,7 @@ func (s *Service) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 && !readJSON(w, r, &body) {
 		return
 	}
-	if token := s.sessionToken(r); token != "" {
+	if token := s.cookieToken(r); token != "" {
 		if body.Session != "" {
 			current, err := s.sessionPublicID(r.Context(), token)
 			if err != nil {

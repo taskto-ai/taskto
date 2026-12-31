@@ -16,6 +16,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/hostaddr"
 	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/retention"
@@ -35,6 +36,8 @@ type Options struct {
 	TrustedProxies       []netip.Prefix
 	SSO                  []SSOProvider
 	PublicURL            string
+	SignInHosts          hostaddr.List
+	SignInHostCheck      string
 	DisablePasswordLogin bool
 	WorkspaceCreation    string
 	Key                  *serverkey.Key
@@ -98,6 +101,8 @@ type Service struct {
 	invitePerRecipient *ratelimit.Limiter
 
 	sso *sso
+
+	hosts signInHosts
 
 	live liveWatches
 
@@ -172,6 +177,8 @@ func New(sqlDB *sql.DB, opts Options) *Service {
 	s.SetAccountDeletionGrace(opts.AccountDeletionGrace)
 	s.SetSessionPolicy(SessionPolicy{Lifetime: opts.SessionTTL, Idle: opts.SessionIdleTimeout})
 	s.SetAccessTokenMaxAge(opts.AccessTokenMaxAge)
+	s.hosts.address, s.hosts.own = opts.PublicURL, hostaddr.Own(opts.PublicURL, opts.SignInHosts)
+	s.SetSignInHostCheck(opts.SignInHostCheck)
 	if opts.SetupToken != "" {
 		sum := sha256.Sum256([]byte(opts.SetupToken))
 		s.setupHash = sum[:]
@@ -221,6 +228,13 @@ func (s *Service) sessionCookie(value string, maxAge int) *http.Cookie {
 }
 
 func (s *Service) sessionToken(r *http.Request) string {
+	if s.hosts.refuses(r.Host) {
+		return ""
+	}
+	return s.cookieToken(r)
+}
+
+func (s *Service) cookieToken(r *http.Request) string {
 	c, err := r.Cookie(s.cookieName())
 	if err != nil {
 		return ""
@@ -244,6 +258,7 @@ func (s *Service) browserUser(r *http.Request, touch bool) (u User, ok bool, err
 	case err != nil:
 		return User{}, false, err
 	}
+	s.hosts.note(r.Host)
 	return u, true, nil
 }
 
@@ -313,6 +328,10 @@ func (s *Service) authenticate(w http.ResponseWriter, r *http.Request) (u User, 
 	u, ok, err := s.currentUser(r)
 	if err != nil {
 		serverError(w, r, err)
+		return User{}, nil, false
+	}
+	if !ok && s.hosts.refuses(r.Host) {
+		writeSignInHost(w, http.StatusUnauthorized, s.hosts.refusal(r.Host))
 		return User{}, nil, false
 	}
 	if !ok {
@@ -484,6 +503,10 @@ func (s *Service) requireRole(next http.Handler, admin, whileSuspended bool) htt
 
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() != nil {
+		return
+	}
+	if refused, ok := refusedHost(err); ok {
+		writeSignInHost(w, http.StatusForbidden, refused)
 		return
 	}
 	slog.Error("auth: request failed", "method", r.Method, "path", r.URL.Path, "err", err)

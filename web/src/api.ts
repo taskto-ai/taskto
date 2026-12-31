@@ -1959,6 +1959,7 @@ export type ServerSetting = {
   default?: string
   install?: string
   models?: LocalmodelInfo[]
+  other_hosts?: string[]
 }
 export type ServerSettings = Gen.ServerSettings
 export type ServerRestartStarted = Gen.ServerRestartStarted

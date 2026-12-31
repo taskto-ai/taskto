@@ -3398,6 +3398,7 @@ export type ServersettingsSetting = {
   guarded: boolean
   install?: string
   models?: LocalmodelInfo[]
+  other_hosts?: string[]
 }
 
 export type SharedSearchPage = {

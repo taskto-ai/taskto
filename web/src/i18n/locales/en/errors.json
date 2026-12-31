@@ -20,6 +20,7 @@
     "cross_origin": "The request was refused: it didn’t come from this site.",
     "content_type": "The server refused the request’s format. Reload the page and try again. If it keeps happening, tell whoever runs this server.",
     "not_logged_in": "Sign in first.",
+    "sign_in_address": "This server signs people in only at {address}. Open that address and sign in there.",
     "admin_only": "Only a workspace admin can do this.",
     "token_refused": "Access tokens can’t be used here: this needs a browser sign-in.",
     "token_invalid": "The access token is unknown, revoked or expired.",
@@ -882,7 +883,8 @@
       "browser_on": "Turn off the Agent browser first: it needs the CLI workers. Nothing was saved.",
       "not_installed": "Its container isn’t running on this server. Start it there first, then try again. Nothing was saved.",
       "proxy_blocked": "The server can’t use the address set for the coding agents’ proxy (TASKTO_CLI_PROXY_LISTEN). Fix it where the server is started, then try again. Nothing was saved.",
-      "agent_unavailable": "The built-in agent can’t run on this server: Node.js or its program is missing, or the server runs with too much privilege. Nothing was saved."
+      "agent_unavailable": "The built-in agent can’t run on this server: Node.js or its program is missing, or the server runs with too much privilege. Nothing was saved.",
+      "this_address": "The address you have open now would be refused. Open the server at its public address and change this there, or add this address to the other addresses first and restart. Nothing was saved."
     },
     "server_restart_refused_reason": {
       "program": "The server’s program file can’t be found or started, so it wasn’t stopped. Restart it where it runs.",

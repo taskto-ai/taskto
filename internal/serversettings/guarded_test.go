@@ -554,7 +554,7 @@ func TestTheListSaysWhichSettingsAreGuarded(t *testing.T) {
 		t.Fatal(err)
 	}
 	guarded := append(slices.Clone(editableNow), "disable_password_login", "paired_computers", "computer_terminals", "browser",
-		"agent", "cli_workers", "terminals", "audit_log_stdout", "managed_oauth_url")
+		"agent", "cli_workers", "terminals", "audit_log_stdout", "managed_oauth_url", "sign_in_hosts", "sign_in_host_check")
 	for _, item := range list.Settings {
 		if item.Guarded != slices.Contains(guarded, item.Name) {
 			t.Errorf("%s: guarded %v", item.Name, item.Guarded)

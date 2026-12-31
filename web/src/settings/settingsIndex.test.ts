@@ -20,6 +20,8 @@ const BEFORE_THE_INDEX_WAS_GENERATED: Readonly<Record<string, string>> = {
   sso_providers: 'signin',
   public_url: 'email',
   disable_password_login: 'signin',
+  sign_in_hosts: 'signin',
+  sign_in_host_check: 'signin',
   workspace_creation: 'signin',
   provider_egress_workspace: 'network',
   provider_egress_personal: 'network',

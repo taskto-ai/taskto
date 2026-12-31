@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, api, errorText, type ServerSetting, type ServerSettings, serverSettingsPath } from '../api'
-import { useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
@@ -211,6 +211,20 @@ export function ServerTab({
   )
 }
 
+function OtherHosts({ setting: s }: { setting: ServerSetting }) {
+  const t = useT()
+  const f = useFormat()
+  if (!s.other_hosts?.length) return null
+  const list = f.list(s.other_hosts)
+  return (
+    <p className="server-setting-reason">
+      {s.value === 'refuse'
+        ? t('settings.server.otherHosts.refuse', { list })
+        : t('settings.server.otherHosts.warn', { list })}
+    </p>
+  )
+}
+
 function SettingRow({
   setting: s,
   companions,
@@ -346,6 +360,7 @@ function SettingRow({
           </p>
         )}
         {reason && <p className="server-setting-reason">{reason}</p>}
+        <OtherHosts setting={s} />
         <InstallNote setting={s} workspace={workspace} locked={locked} onRecheck={onRecheck} />
       </div>
       {!open && (

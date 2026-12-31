@@ -115,6 +115,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `password_too_short` | 400 | The password has fewer than `min` characters. |
 | `password_too_long` | 400 | The password has more than `max` bytes. |
 | `credentials_required` | 400 | Email and password are required. |
+| `sign_in_address` | 401, 403 | The request reached the server under a host name that isn't its own, and the operator refuses sign-ins there ([sessions](#sessions)): `401` where a login is needed, `403` where one would be made. `params.address` is the public URL to use, `params.host` the name the request came with (empty when it isn't a valid one). |
 | `wrong_credentials` | 401 | Wrong email or password. |
 | `too_many_logins` | 429 | Too many login attempts; `Retry-After` says when to try again. |
 | `last_admin` | 409 | A workspace needs at least one admin. |
@@ -517,7 +518,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `server_setting_changed` | 409 | The setting, or the sign-in provider, is no longer what the request said it expected to replace: someone changed it since the screen read it. `params.setting` names it, and for a setting `params.current` is its value now, as the list shows it. Nothing was saved ([expected values](#patch-apiworkspacesworkspaceserver-settings)). |
 | `server_setting_confirmation` | 400 | A guarded change lacks the confirmation the server checks: `params.reason` is `phrase` (the fixed phrase for widening egress or trust), `address` (the address the server reads for this request under the new trusted proxies) or `chain` (a trusted proxy that sent no usable forwarded address). Nothing was saved. |
 | `server_setting_gallery_unverified` | 400 | The catalog of the app gallery a change names did not verify, so nothing was saved: `params.reason` is `fetch` (the gallery could not be read through the candidate egress policy), `signature`, `expired`, `parse` (not a valid catalog), `app` (an app or skill file is not the one the catalog pinned, or fails the checks of a bundled one), `rollback` (older than the catalog this server already trusts from the same gallery, or another one at the same sequence) or `changed` (a setting the check depended on changed while it ran; try again). |
-| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider`, `provider_sign_in` (these four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)), `needs_computers`, `terminals_on`, `needs_cli_workers`, `needs_container`, `desk_terminals_on`, `browser_on`, `not_installed`, `proxy_blocked` or `agent_unavailable` (a [switch](#patch-apiworkspacesworkspaceserver-settings) that depends on another, or on something that isn't installed). `provider_sign_in` is not a configuration a start would refuse: the session making the change, a `PATCH` of `disable_password_login` or `public_url` as well as a provider edit, didn't prove a way back in ([sso.md](sso.md#turning-passwords-off-from-the-screen)). |
+| `server_setting_invalid` | 400 | The value, or the combination with the saved ones, would stop the server at a start; nothing was saved. `params.reason` says why: `duplicate`, `nul`, `control`, `too_long`, `secret_unusable`, `rejected`, `combination`, `too_big`, `would_shorten_history`, `secret_required`, `public_url`, `last_provider`, `provider_sign_in` (these four are for [the sign-in providers](#get-apiworkspacesworkspaceserver-settingssso-providers)), `needs_computers`, `terminals_on`, `needs_cli_workers`, `needs_container`, `desk_terminals_on`, `browser_on`, `not_installed`, `proxy_blocked` `agent_unavailable` (a [switch](#patch-apiworkspacesworkspaceserver-settings) that depends on another, or on something that isn't installed) or `this_address` (the operator's own address would be refused a sign-in). `provider_sign_in` is not a configuration a start would refuse: the session making the change, a `PATCH` of `disable_password_login` or `public_url` as well as a provider edit, didn't prove a way back in ([sso.md](sso.md#turning-passwords-off-from-the-screen)). |
 | `files_not_connected` | 404 | The person has no active connection to the file integration. |
 | `files_item_not_found` | 404 | The file does not exist in the person's Drive. |
 | `files_too_large` | 413 | The file exceeds the preview limit. |
@@ -807,6 +808,16 @@ signed in). Only logging out clears the cookie, its own. A request made for an a
 `X-Taskto-Expected-User` header) that is answered `401` ends the web app's session for that account
 only: a window signed in as another account stays signed in.
 
+**Host names.** With a public URL and `sign_in_host_check` set to `refuse`
+([install.md](install.md#the-addresses-people-sign-in-at)), a request whose `Host` is neither the
+public URL's, nor in `sign_in_hosts`, nor loopback gets no session and its session cookie is not
+read: a route that needs a login answers `401 sign_in_address`, and every route that would make a
+session (setup, login, the second step, an invite, a reset link, a password change, the desktop app's exchange) answers
+`403 sign_in_address` and changes nothing, so the invite, link, challenge or code can still be used at the right
+address. A single sign-on callback goes to `/?sso_error=sign_in_address`. A live connection opened
+before the change ends at its next check of the login. `POST /api/logout` still works. Only `Host` counts, never
+`X-Forwarded-Host`. Access tokens and every surface with a credential of its own are not affected.
+
 Each session keeps what [your sessions](#your-sessions) list: when it was made, when it was last
 used (written at most once a minute) and the names of the browser and system its login was made
 with, read from the `User-Agent` header (for example `Firefox`, `macOS`). The header itself and
@@ -1003,6 +1014,10 @@ No login needed. How people can sign in here, for the login screen:
 `reset_by_email` is `true` when a person can ask for a reset link by email
 ([below](#post-apipassword-resetrequest)); `desktop_sign_in` is `true` when the server has the
 [desktop app's sign-in](#signing-in-to-the-desktop-app). An older server leaves it out, and the app then doesn't offer it.
+
+`sign_in_at` is there only when this request's host name is refused ([sessions](#sessions)):
+`{"address": "https://tasks.example.com", "host": "other.example.net"}`. The web app then shows where to sign in
+instead of the form.
 
 ## Single sign-on
 
@@ -8352,11 +8367,12 @@ web app's translations, and the web app never fetches the registry to search.
 | `host_source` | with `host`, which one: `flag`, `env` or `file` |
 | `secret` | the value is sealed in the database and write-only |
 | `editable` | the route can change it now: the setting is one the server settings may change, and the host doesn't pin it. Every `bootstrap` setting (`addr`, `data_dir`, `insecure_cookies`, `agent_node`, `agent_entry`, `agent_providers`, `cli_worker_socket`, the CLI proxy's settings, `local_terminals`, `local_terminal_folders`, `browser_chromium`, `unsafe_privileged_agents`, the updater's directories, the caches, `addons_dir`, `config`) is never editable: the screen can't change how the process starts |
-| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, the push contact, the knowledge base's size limits, the two storage quotas, the two local speech models, the three retentions, and the email settings and the SMTP password): their `pending_restart` is never `true` |
+| `restart_required` | a change takes effect when the server starts again. `false` for the settings handed to the running server when a save commits (who may create a workspace, what happens to a sign-in under another host name, the push contact, the knowledge base's size limits, the two storage quotas, the two local speech models, the three retentions, and the email settings and the SMTP password): their `pending_restart` is never `true` |
 | `pending_restart` | the value above differs from the one the running process uses: a change was saved, or a saved one cleared, since the start. For a secret with `restart_required`, one saved, replaced or cleared since the start; the process keeps using the secret it started with until then, and saving the same secret again changes nothing. A live secret (the SMTP password) is used at once and is never pending |
 | `saved_ignored` | a saved value exists and isn't used: it no longer passes the setting's own check, or the saved values together fail a start's checks (then only the saved network restrictions and the three retentions that pass on their own are used), or a secret's sealed value can't be opened |
 | `install` | only on `agent`, `cli_workers` and `terminals`: whether what the switch turns on is there. `ready`: it can be turned on. `missing`: this install can run it, but its container doesn't answer now, so it has to be started first (the terminals' one by the next update, or on the host; that one also runs without answering where the machine can't isolate a terminal, and its log says why). `unsupported`: this install can't run it (no worker socket or no terminal volume; for the agent, no Node.js or program, a data path too long, or too much privilege). `proxy_blocked`: only on `cli_workers`, whose container answers while the server can't listen on the TCP address the host set for their proxy. It is looked up on each read |
 | `models` | only on `dictation_local` and `speech_local`: each model the setting can choose, as `{model, size_bytes, state, progress?, error_code?, error_params?}`. `size_bytes` is the pinned download for this platform (0 when there is no build), `state` is `not_downloaded`, `downloading` (with `progress` from 0 to 1), `ready`, `failed` or `unavailable` (no build for this platform: `error_code` `dictation_local_no_build` or `speech_local_no_build`, with the `platform` in `error_params`, and for a dictation model its `model` too). Reading it downloads nothing; saving a model that isn't downloaded starts its download once |
+| `other_hosts` | only on `sign_in_host_check`, and only when there are any: the host names, at most 20, that aren't the server's own and that a valid login was used, made or refused under since the start |
 | `guarded` | a change needs the operator's own password and, for a widening, a typed phrase ([guarded settings](#patch-apiworkspacesworkspaceserver-settings)): the screen asks for them before it saves |
 
 `restart` is absent when this server can't restart itself. Otherwise:
@@ -8457,7 +8473,7 @@ error and records nothing.
 **Guarded settings.** `trusted_proxies`, `provider_egress_workspace`, `provider_egress_personal`,
 `integration_egress`, `app_gallery_url`, `app_gallery_key`, `app_gallery_egress`, `disable_password_login`,
 `paired_computers`, `computer_terminals`, `browser`, `agent`, `cli_workers`, `terminals`, `audit_log_stdout`
-and `managed_oauth_url` (`editable: true` in the list unless the host pins them; the switch is also the host's whenever the host names
+`managed_oauth_url`, `sign_in_hosts` and `sign_in_host_check` (`editable: true` in the list unless the host pins them; the switch is also the host's whenever the host names
 the providers) are security boundaries, so
 a batch that holds one of them also carries, at the top level of the body:
 
@@ -8486,6 +8502,9 @@ a batch that holds one of them also carries, at the top level of the body:
   needed only when the new list trusts an address the old list, taken as a whole, did not cover: a list
   whose every address the old one already covered (two adjoining halves saved as the whole, or a part of
   the old list) needs none, and a wider one does.
+- `sign_in_host_check` can't be set to `refuse` from an address that would then be refused, by the names the server
+  runs with or by the saved ones, and while it refuses, `sign_in_hosts` and `public_url` can't be saved so that this request's
+  own address would be: `server_setting_invalid` with `this_address`. The check applies at once, the names after a restart.
 - A provider egress policy (`provider_egress_workspace`, `provider_egress_personal`) holds at most 256
   entries, the most the agent runtime reads; a longer one is `server_setting_invalid` `rejected`.
 
@@ -8584,7 +8603,7 @@ needs a restart has `pending_restart`. Nothing is read after the commit.
 | Status | `code` | |
 |---|---|---|
 | `400` | `invalid_json` | the body isn't `{"changes": [...]}` as above: not JSON, a member given twice or one that isn't known, no `name` or `value`, none or more than 64 changes, more than 512 KiB or anything after the JSON |
-| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB), `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do), `provider_sign_in` (a change to `disable_password_login` or `public_url` that the operator's own session, by its provider sign-in, can't show will still open after a restart; see [passwords off](sso.md#turning-passwords-off-from-the-screen)), `needs_computers` (`computer_terminals` without `paired_computers`), `terminals_on` (turning `paired_computers` off while `computer_terminals` is on), `needs_cli_workers` (`browser` without CLI workers), `needs_container` (`terminals` while `cli_workers` isn't `container`), `desk_terminals_on` or `browser_on` (turning `cli_workers` off while `terminals` or `browser` is on), `not_installed` (`cli_workers` or `terminals` turned on while its container doesn't answer), `proxy_blocked` (`cli_workers` turned on while the server can't listen on the TCP address the host set for their proxy) or `agent_unavailable` (`agent` turned on where it can't run). `cli_workers` takes only `off` and `container` here: `local` and `local-unsafe` are `rejected` |
+| `400` | `server_setting_invalid` | a value, or the combination, that a start would refuse; nothing is saved. `params.reason` is `rejected` (the setting's own check), `combination` (the saved values together, no `params.setting`), `duplicate` (a setting given twice), `nul`, `control` or `too_long` (a value of text), or `secret_unusable` (an empty or too long secret, or one with a line break), `too_big` (a size over 1 PiB), `would_shorten_history` (`params.setting` is `kb_large_file_size`: the change would make the knowledge base's large-file size smaller than it is now, which only the host can do), `provider_sign_in` (a change to `disable_password_login` or `public_url` that the operator's own session, by its provider sign-in, can't show will still open after a restart; see [passwords off](sso.md#turning-passwords-off-from-the-screen)), `needs_computers` (`computer_terminals` without `paired_computers`), `terminals_on` (turning `paired_computers` off while `computer_terminals` is on), `needs_cli_workers` (`browser` without CLI workers), `needs_container` (`terminals` while `cli_workers` isn't `container`), `desk_terminals_on` or `browser_on` (turning `cli_workers` off while `terminals` or `browser` is on), `not_installed` (`cli_workers` or `terminals` turned on while its container doesn't answer), `proxy_blocked` (`cli_workers` turned on while the server can't listen on the TCP address the host set for their proxy) `agent_unavailable` (`agent` turned on where it can't run) or `this_address` (a change to `sign_in_host_check`, `sign_in_hosts` or `public_url` that would refuse sign-ins at the address this request came to). `cli_workers` takes only `off` and `container` here: `local` and `local-unsafe` are `rejected` |
 | `400` | `server_setting_confirmation` | a guarded change without the confirmation the server checks: `params.reason` is `phrase`, `address` or `chain` (see above) |
 | `400` | `server_setting_gallery_unverified` | a change of the app gallery whose catalog did not verify: `params.reason` is `fetch`, `signature`, `expired`, `parse`, `app`, `rollback` or `changed` (see above) |
 | `400` | `current_password_required` | a guarded change with no `password` |

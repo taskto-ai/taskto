@@ -106,6 +106,7 @@ With Docker Compose:
 |---|---|
 | Emails for invitations and forgotten passwords | *Address and email*: the public address, then the SMTP server and its password from your email provider. **Send a test email** checks it. |
 | Sign in with Google or another provider | *Accounts and sign-in*: **Sign-in providers** ([what to enter](sso.md)). |
+| Sign-ins only at the server's own address | *Accounts and sign-in*: **Sign-ins at any other address**, after adding the names you want to keep to **Other addresses people may sign in at** ([how to](install.md#the-addresses-people-sign-in-at)). |
 | Members connect their own computers | *AI and voice → Agents and tools*: **Paired computers**. |
 | Members open a terminal on their own computer | *AI and voice → Agents and tools*: **Terminals on computers**. Turn on Paired computers first. |
 | Speak instead of type | *AI and voice → Voice*: pick a speech model. The page shows how large the download is. |

@@ -109,17 +109,36 @@ function useSubmit(send: () => Promise<Me | null>, onDone: (me: Me) => void) {
   return { busy, failure, submit, edited, setFailure }
 }
 
-type LoginMethods = { password: boolean; sso: { id: string; name: string }[]; resetByEmail: boolean }
-type MethodsAnswer = { password: boolean; sso: LoginMethods['sso']; reset_by_email?: boolean }
+type SignInAt = { address: string; host: string }
+type LoginMethods = {
+  password: boolean
+  sso: { id: string; name: string }[]
+  resetByEmail: boolean
+  signInAt?: SignInAt
+}
+type MethodsAnswer = {
+  password: boolean
+  sso: LoginMethods['sso']
+  reset_by_email?: boolean
+  sign_in_at?: SignInAt
+}
 
 type MethodsState = { kind: 'loading' } | { kind: 'ready'; methods: LoginMethods } | { kind: 'error' }
 
+function validSignInAt(v: unknown): boolean {
+  if (v === undefined) return true
+  if (typeof v !== 'object' || v === null) return false
+  const at = v as { address?: unknown; host?: unknown }
+  return typeof at.address === 'string' && /^https?:\/\//.test(at.address) && typeof at.host === 'string'
+}
+
 function validMethods(v: unknown): v is MethodsAnswer {
   if (typeof v !== 'object' || v === null) return false
-  const m = v as { password?: unknown; sso?: unknown; reset_by_email?: unknown }
+  const m = v as { password?: unknown; sso?: unknown; reset_by_email?: unknown; sign_in_at?: unknown }
   return (
     typeof m.password === 'boolean' &&
     (m.reset_by_email === undefined || typeof m.reset_by_email === 'boolean') &&
+    validSignInAt(m.sign_in_at) &&
     Array.isArray(m.sso) &&
     m.sso.every(
       (p) =>
@@ -135,7 +154,7 @@ class InvalidMethods extends Error {}
 
 function readMethods(m: unknown): LoginMethods {
   if (!validMethods(m)) throw new InvalidMethods()
-  return { ...m, resetByEmail: m.reset_by_email === true }
+  return { ...m, resetByEmail: m.reset_by_email === true, signInAt: m.sign_in_at }
 }
 
 function passwordsOnlyWhenUnknown(err: unknown): LoginMethods {
@@ -165,6 +184,22 @@ function MethodsPending({ state, retry }: { state: MethodsState; retry: () => vo
         <Button variant="primary" onClick={retry}>
           {t('auth.methods.retry')}
         </Button>
+      </div>
+    </AuthLayout>
+  )
+}
+
+function OtherAddress({ at }: { at: SignInAt }) {
+  const t = useT()
+  const { pathname, search, hash } = window.location
+  return (
+    <AuthLayout
+      title={t('auth.otherAddress.title')}
+      help={<p>{t('auth.otherAddress.body', { address: at.address })}</p>}
+    >
+      <div className="ui-auth-stack">
+        <a href={at.address + pathname + search + hash}>{t('auth.otherAddress.go', { address: at.address })}</a>
+        {at.host && <p>{t('auth.otherAddress.seen', { host: at.host })}</p>}
       </div>
     </AuthLayout>
   )
@@ -413,6 +448,7 @@ export function LoginScreen({ onDone, sessionEnded = false }: { onDone: (me: Me)
   }, [showing])
   const f = useFormat()
   if (!methods) return <MethodsPending state={loaded.state} retry={loaded.retry} />
+  if (methods.signInAt) return <OtherAddress at={methods.signInAt} />
   if (challenge) return <TwoFactorStep challenge={challenge} onDone={onDone} onBack={() => setChallenge(null)} />
   if (forgotShown) {
     return <ForgotPasswordScreen initialEmail={email} onBack={() => setForgot(false)} onAsk={() => setDeleted(null)} />
@@ -615,6 +651,7 @@ export function ResetPasswordScreen({ token, onDone }: { token: string; onDone: 
     )
   }
   if (loaded.state.kind !== 'ready') return <MethodsPending state={loaded.state} retry={loaded.retry} />
+  if (loaded.state.methods.signInAt) return <OtherAddress at={loaded.state.methods.signInAt} />
   if (!loaded.state.methods.password) {
     return (
       <AuthLayout title={t('auth.reset.title')}>
@@ -783,6 +820,7 @@ export function InviteScreen({
   }
   if (loaded.state.kind !== 'ready') return <MethodsPending state={loaded.state} retry={loaded.retry} />
   const methods = loaded.state.methods
+  if (methods.signInAt) return <OtherAddress at={methods.signInAt} />
   const sso = <SsoButtons providers={methods.sso} next={`/invite#${token}`} />
   const or = methods.password && methods.sso.length > 0 && <AuthDivider>{t('auth.sso.or')}</AuthDivider>
   if (!methods.password) {

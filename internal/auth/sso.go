@@ -313,7 +313,7 @@ func (s *Service) ssoRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/sso/{provider}/callback", refuseTokens(s.handleSSOCallback))
 }
 
-func (s *Service) handleLoginMethods(w http.ResponseWriter, _ *http.Request) {
+func (s *Service) handleLoginMethods(w http.ResponseWriter, r *http.Request) {
 	type method struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
@@ -322,8 +322,12 @@ func (s *Service) handleLoginMethods(w http.ResponseWriter, _ *http.Request) {
 	for _, c := range s.sso.providers {
 		list = append(list, method{c.cfg.ID, c.cfg.Name})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"password": !s.opts.DisablePasswordLogin, "sso": list, "reset_by_email": s.ResetByEmail(), "desktop_sign_in": s.key != nil})
+	methods := map[string]any{
+		"password": !s.opts.DisablePasswordLogin, "sso": list, "reset_by_email": s.ResetByEmail(), "desktop_sign_in": s.key != nil}
+	if s.hosts.refuses(r.Host) {
+		methods["sign_in_at"] = s.hosts.refusal(r.Host).params()
+	}
+	writeJSON(w, http.StatusOK, methods)
 }
 
 func (s *Service) ssoCookiePrefix() string {
@@ -557,6 +561,9 @@ func (s *Service) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 			code = apierr.CodeSSOAccountLinkedElsewhere
 		case errors.Is(err, errAccountDisabled):
 			code = apierr.CodeAccountDisabled
+		}
+		if _, refused := refusedHost(err); refused {
+			code = apierr.CodeSignInAddress
 		}
 		if code == apierr.CodeSSOFailed {
 			slog.ErrorContext(r.Context(), "sso: the login failed", "provider", c.cfg.ID, "err", err)

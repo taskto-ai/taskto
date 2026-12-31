@@ -302,6 +302,9 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		again.bind(cfg, sqlDB, key, workersOn.Load)
 		settings.EnableRestart(again)
 	}
+	if err := startRefusingOtherHosts(ctx, sqlDB, settings); err != nil {
+		return err
+	}
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
@@ -437,7 +440,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	if cfg.PairedComputers {
 		pairedComputers = nodes.New(sqlDB, key)
 		pairedComputers.SetServerVersion(version)
-		pairedComputers.SetOwnAddresses(browser.PublicAddress(cfg.PublicURL))
+		pairedComputers.SetOwnAddresses(browser.PublicAddress(cfg.PublicURL, cfg.SignInHostList()...))
 		if cfg.ComputerTerminals {
 			pairedComputers.EnableTerminals(cfg.InsecureCookies)
 		}
@@ -715,7 +718,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		slog.Warn("the session cookie is sent over plain http (insecure_cookies): use this only on localhost")
 	}
 	authOpts := auth.Options{SessionTTL: cfg.SessionLifetime(), SessionIdleTimeout: cfg.SessionIdleTimeout(), AccessTokenMaxAge: cfg.AccessTokenMaxAge(), InsecureCookies: cfg.InsecureCookies, TrustedProxies: cfg.TrustedProxyPrefixes(), Key: key,
-		PublicURL: cfg.PublicURL, DisablePasswordLogin: cfg.DisablePasswordLogin,
+		PublicURL: cfg.PublicURL, SignInHosts: cfg.SignInHostList(), SignInHostCheck: cfg.SignInHostCheckMode(), DisablePasswordLogin: cfg.DisablePasswordLogin,
 		WorkspaceCreation: cfg.WorkspaceCreationMode(), AccountDeletionGrace: time.Duration(cfg.AccountDeletionDays) * 24 * time.Hour}
 	authOpts.SSO = ssoProviders
 	if len(ssoProviders) > 0 {
@@ -767,7 +770,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 			directoryPull.SetProvisioner(svc.ProvisionedFeed(auth.ProvisionedByDirectory))
 			consumers := liveConsumers
 			consumers.Knowledge, consumers.Quota, consumers.Notifications, consumers.Accounts, consumers.Grace = kb, quotas, notifier, svc, svc
-			consumers.Sessions, consumers.Tokens = svc, svc
+			consumers.Sessions, consumers.Tokens, consumers.Hosts = svc, svc, svc
 			consumers.Turns, consumers.Streams, consumers.Search = turnLimit, streamLimit, index
 			notifier.SetTokenCap(svc.AccessTokenMaxAge)
 			settings.BindLive(consumers)

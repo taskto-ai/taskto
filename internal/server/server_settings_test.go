@@ -77,6 +77,7 @@ func settingsStackFull(t *testing.T, args []string, mutate func([]serversettings
 		if err != nil {
 			t.Fatal(err)
 		}
+		o.Auth.PublicURL, o.Auth.SignInHosts = host.PublicURL, host.SignInHostList()
 		descs := serversettings.Registry()
 		mutate(descs)
 		descs = append(descs, extra...)
@@ -93,6 +94,7 @@ func settingsStackFull(t *testing.T, args []string, mutate func([]serversettings
 				consumers.Accounts = accounts
 				consumers.Grace = accounts
 				consumers.Tokens = accounts
+				consumers.Hosts = accounts
 			}
 			svc.BindLive(consumers)
 		}
