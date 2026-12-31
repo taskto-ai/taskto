@@ -84,6 +84,7 @@ async function install(page, { role = 'owner', questions = [] } = {}) {
   await page.route(`**${base}`, (route) => route.fulfill({ json: { conversations: [{ ...meta, role }] } }))
   await page.route(`**${base}/1`, (route) => route.fulfill({ json: { ...meta, role } }))
   await page.route(`**${base}/1/model`, (route) => route.fulfill({ json: model }))
+  await page.route(`**${base}/1/suggestions`, (route) => route.fulfill({ json: { suggestions: [] } }))
   await page.route(`**${base}/1/cli-permissions`, (route) => route.fulfill({ json: { requests: questions } }))
   await page.route('**/api/workspaces/1/models', (route) =>
     route.fulfill({
@@ -285,7 +286,11 @@ scenario(
     await transcript.locator('.ui-chat-markdown pre').waitFor()
     assert.equal(await page.locator('.ui-chat-composer').count(), 0)
     assert.equal(await page.getByRole('button', { name: 'Talk to the agent' }).count(), 0)
-    assert.ok((await transcript.boundingBox()).height > 300)
+    await page.getByRole('button', { name: 'Suggest a message to Ana' }).waitFor()
+    const height = async (selector) => (await page.locator(selector).boundingBox()).height
+    const reading = await height('.ui-chat-transcript')
+    const around = (await height('.ui-chat-notices')) + (await height('.ui-chat-suggest'))
+    assert.ok(reading > around, `${reading} against ${around}`)
     await capture(page, 'thread-viewer-phone')
   },
   { viewport: { width: 320, height: 568 }, touch: true },

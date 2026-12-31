@@ -42,7 +42,7 @@ func TestSuggestionIsPrivateLiteralAndConsumedOnce(t *testing.T) {
 		t.Fatal(sent)
 	}
 	var data inputData
-	if err := json.Unmarshal(sent[0].Entry.Data, &data); err != nil || data.Author != l.owner.id || data.SuggestedBy != l.reader.id || data.Provider != "cli-claude" {
+	if err := json.Unmarshal(sent[0].Entry.Data, &data); err != nil || data.Author != l.owner.id || data.SuggestedBy != l.reader.id || !strings.HasSuffix(url, fmt.Sprintf("/%d", data.Suggestion)) || data.Provider != "cli-claude" {
 		t.Fatalf("entry %+v, %v", data, err)
 	}
 	if l.count("SELECT count(*) FROM conversation_mention_bindings") != 0 {

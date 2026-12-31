@@ -1,0 +1,42 @@
+{
+  "conversations": {
+    "suggest": {
+      "to": "Sugerir uma mensagem para {owner}",
+      "hint": "{owner} vê seu nome junto da sugestão e decide se a envia. Você não pode alterar nem retirar uma sugestão.",
+      "submit": "Sugerir",
+      "submitted": "Sugestão feita. Ela espera a resposta de {owner}.",
+      "yours": "Suas sugestões",
+      "state": {
+        "waiting": "Esperando {owner}",
+        "sent": "Enviada por {owner}",
+        "closed": "Não está mais esperando"
+      },
+      "closedHint": "{owner} descartou a sugestão, ou ela ainda não apareceu na conversa.",
+      "limit": "Você tem {max} sugestões esperando. Você poderá fazer outra depois que {owner} responder a uma delas.",
+      "full": "Há sugestões demais esperando nesta conversa, ou você fez várias em pouco tempo. Tente de novo mais tarde.",
+      "tooLong": "O texto é longo demais. Encurte e tente de novo.",
+      "note": "Uma mensagem para o agente não pode começar com //, que inicia uma nota privada. Mude o começo.",
+      "title": "Mensagens sugeridas",
+      "waiting_one": "{count} mensagem sugerida espera você.",
+      "waiting_many": "{count} de mensagens sugeridas esperam você.",
+      "waiting_other": "{count} mensagens sugeridas esperam você.",
+      "lead": "Quem pode ler esta conversa escreveu estas mensagens. O agente só recebe uma delas se você enviar, e então ela vale como sua mensagem, com o seu acesso.",
+      "by": "{name} sugere:",
+      "hidden": "O texto contém caracteres ocultos, mostrados aqui como códigos.",
+      "send": "Enviar",
+      "sendOf": "Enviar a sugestão de {name}",
+      "edit": "Editar",
+      "editOf": "Editar a sugestão de {name}",
+      "dismiss": "Descartar",
+      "dismissOf": "Descartar a sugestão de {name}",
+      "editing": "Altere a sugestão de {name} antes de enviar",
+      "dismissed": "Sugestão descartada.",
+      "archived": "Esta conversa está arquivada. Desarquive para enviar uma sugestão.",
+      "gone": "Essa sugestão não está mais esperando. Ela foi respondida em outra janela, ou {name} não pode mais sugerir aqui.",
+      "uncertain": "A sugestão de {name} não pode ser enviada de novo. Confira se ela está na conversa antes de enviar este texto por conta própria.",
+      "close": "Fechar",
+      "sentFrom": "Da sugestão de {name}",
+      "sentMine": "Da sua sugestão"
+    }
+  }
+}

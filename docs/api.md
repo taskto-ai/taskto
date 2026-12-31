@@ -11997,9 +11997,22 @@ In the owner's browser session, DELETE `/{id}` dismisses the suggestion. POST
 reply. The id identifies an exact version. The server consumes it before submission,
 so even an uncertain submission cannot be repeated. Viewer-supplied mention targets
 stay literal, including after editing. New targets in the owner's edit use normal
-mention rules. The input entry records the owner as author and the viewer id in
-`suggested_by`. No attachments. Losing the share, changing roles or trashing the chat
+mention rules. The input entry records the owner as author, the viewer id in
+`suggested_by` and the suggestion's id in `suggestion`. No attachments. Losing the share, changing roles or trashing the chat
 discards pending suggestions.
+
+The server keeps no record of a dismissal, so the list holds only what is waiting. In the web
+app a viewer sees each suggestion as waiting until it leaves the list, then as sent once an entry
+of the chat has its id in `suggestion`, and as no longer waiting otherwise. That state lasts while
+the page is open. The owner's page and the viewer's read the list again every 10 seconds while
+visible, on focus and when the chat gets an entry.
+
+The owner sees suggestions above the message box with the author's name, as plain text with no
+links, formatting or mentions. Characters that don't show, such as direction overrides, zero-width
+spaces and tag characters, appear as codes (`[U+202E]`), and editing a suggestion removes them.
+**Send** without an edit sends the stored text exactly. A suggestion whose author the page
+can't name can't be sent or edited there. A sent suggestion stays plain text in the chat, marked
+as coming from the viewer's suggestion.
 
 ### Sharing a conversation
 

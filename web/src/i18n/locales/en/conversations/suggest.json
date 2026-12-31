@@ -1,0 +1,41 @@
+{
+  "conversations": {
+    "suggest": {
+      "to": "Suggest a message to {owner}",
+      "hint": "{owner} sees your name with it and decides whether to send it. You can’t change or take back a suggestion.",
+      "submit": "Suggest",
+      "submitted": "Suggested. It is waiting for {owner}.",
+      "yours": "Your suggestions",
+      "state": {
+        "waiting": "Waiting for {owner}",
+        "sent": "Sent by {owner}",
+        "closed": "No longer waiting"
+      },
+      "closedHint": "{owner} dismissed it, or it isn’t in the chat yet.",
+      "limit": "You have {max} suggestions waiting. You can add another after {owner} answers one.",
+      "full": "This chat has too many suggestions waiting, or you sent several in a short time. Try again later.",
+      "tooLong": "That is too long. Shorten it and try again.",
+      "note": "A message to the agent can’t start with //, which starts a private note. Change the beginning.",
+      "title": "Suggested messages",
+      "waiting_one": "{count} suggested message is waiting for you.",
+      "waiting_other": "{count} suggested messages are waiting for you.",
+      "lead": "People who can read this chat wrote these. The agent gets one only if you send it, and then it runs as your message, with your access.",
+      "by": "{name} suggests:",
+      "hidden": "It contains hidden characters, shown here as codes.",
+      "send": "Send",
+      "sendOf": "Send the suggestion from {name}",
+      "edit": "Edit",
+      "editOf": "Edit the suggestion from {name}",
+      "dismiss": "Dismiss",
+      "dismissOf": "Dismiss the suggestion from {name}",
+      "editing": "Change {name}’s suggestion before you send it",
+      "dismissed": "Suggestion dismissed.",
+      "archived": "This chat is archived. Unarchive it to send a suggestion.",
+      "gone": "That suggestion is no longer waiting. It was answered in another window, or {name} can’t suggest here any more.",
+      "uncertain": "The suggestion from {name} can’t be sent again. Check whether it is in the chat before you send this text yourself.",
+      "close": "Close",
+      "sentFrom": "From {name}’s suggestion",
+      "sentMine": "From your suggestion"
+    }
+  }
+}

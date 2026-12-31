@@ -11,12 +11,11 @@
       "choose": "Escolha um membro",
       "add": "Compartilhar",
       "noOthers": "Não há mais ninguém para adicionar.",
-      "mentioned": "Você mencionou {names}. Confirme para permitir a leitura de toda a conversa, inclusive das notas. Escolha Participar separadamente para permitir o envio de mensagens.",
+      "mentioned": "Você mencionou {names}. Confirme para permitir a leitura de toda a conversa, inclusive das notas, e a sugestão de mensagens. Para permitir o envio de mensagens, compartilhe separadamente abaixo.",
       "mentionedAdd": "Compartilhar a conversa",
       "remove": "Parar de compartilhar com {name}",
       "removeLabel": "Remover",
       "done": "Concluir",
-      "lead": "Participantes podem enviar mensagens e interromper respostas. As ferramentas ficam desativadas enquanto alguém tiver esse acesso.",
       "seesTitle": "O que essas pessoas veem",
       "sees": {
         "read": "As pessoas adicionadas podem ler a conversa desde o início, incluindo as notas, e acompanhar o agente ao vivo.",
@@ -27,8 +26,8 @@
       "nobody": "Não há ninguém com quem compartilhar.",
       "access": "Acesso",
       "accessFor": "Acesso de {name}",
-      "viewer": "Só ler",
-      "participant": "Participar",
+      "viewer": "Ler e sugerir",
+      "participant": "Enviar mensagens, sem ferramentas",
       "copy": "Continuar em uma cópia minha",
       "copyHint": "Sua cópia privada inclui apenas mensagens e respostas. O agente espera você enviar uma mensagem.",
       "copiedReply": "Resposta copiada",
@@ -52,7 +51,10 @@
         "showTitle": "Mostrar as respostas ocultas a quem lê a conversa?",
         "showBody": "As pessoas com quem você a compartilhou verão as respostas do agente que hoje estão ocultas para elas. Essas respostas foram escritas depois de o agente ler um arquivo na nuvem ou uma página do seu navegador e podem citá-lo. Elas continuam sem ver os próprios arquivos ou páginas, e o link público continua desativado. Isso fica registrado no registro de auditoria e termina quando você parar de compartilhar com todas as pessoas.",
         "showConfirm": "Mostrar as respostas"
-      }
+      },
+      "viewerMeans": "A pessoa lê a conversa e pode sugerir mensagens. Você vê quem escreveu cada uma, e o agente só a recebe se você enviar.",
+      "participantMeans": "A pessoa envia mensagens direto para o agente e pode interromper respostas. Enquanto alguém tiver esse acesso, as ferramentas do agente ficam desativadas para todos, inclusive para você. Essas mensagens usam o seu modelo e contam no seu uso.",
+      "turnsOff": "Compartilhar com alguém, mesmo só para leitura, impede o agente de usar nesta conversa suas habilidades, seus arquivos na nuvem e as páginas do seu navegador pessoal."
     }
   }
 }

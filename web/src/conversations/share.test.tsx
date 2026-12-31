@@ -544,7 +544,7 @@ test('an owner picks a new reader by name and confirms read-only access only aft
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Share with them' }))
   const dialog = within(await screen.findByRole('dialog'))
-  await dialog.findByText(/give them read-only access to the entire conversation/)
+  await dialog.findByText(/let them read the entire conversation/)
   expect(calls.some((c) => c.method === 'PUT')).toBe(false)
   const confirm = dialog.getByRole('button', { name: 'Share with them' }) as HTMLButtonElement
   await waitFor(() => expect(confirm.disabled).toBe(false))

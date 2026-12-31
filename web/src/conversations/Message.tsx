@@ -23,6 +23,7 @@ import { TurnChanges } from './TurnChanges'
 import { TurnFilesLine } from './TurnFiles'
 import type { ChatMessage, ToolUse } from './transcript'
 import { WorkingLine } from './WorkingLine'
+import './Suggestions.css'
 
 const humanMention = /(?<!\\)((?:\\\\)*)@\[([^\][\\\n]{1,200})\]\(user:([0-9]{1,18})\)/g
 
@@ -151,6 +152,23 @@ export function Message({
     )
   }
   if (message.role === 'user') {
+    const suggested = message.suggested
+    if (suggested) {
+      const mine = suggested.by === sessionUser()
+      const name = people.find((p) => p.id === suggested.by)?.name ?? t('conversations.share.unknownAuthor')
+      return (
+        <article className="ui-chat-msg" data-role="user" data-other={Boolean(label) || undefined}>
+          {byline ?? <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>}
+          <p className="ui-chat-suggested-by">
+            {mine ? t('conversations.suggest.sentMine') : t('conversations.suggest.sentFrom', { name })}
+          </p>
+          <div className="ui-chat-msg-text" dir="auto">
+            {message.text}
+          </div>
+          {message.error && <Notice tone="danger">{message.error}</Notice>}
+        </article>
+      )
+    }
     const agent = leadingAgent(message.text)
     const text = agent?.rest ?? message.text
     return (

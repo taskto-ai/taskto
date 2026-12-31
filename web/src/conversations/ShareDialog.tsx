@@ -213,7 +213,13 @@ export function ShareDialog({
             ))}
           </Rows>
         )}
-        <p className="ui-chat-share-note">{t('conversations.share.lead')}</p>
+        <dl className="ui-chat-share-means">
+          <dt>{t('conversations.share.viewer')}</dt>
+          <dd>{t('conversations.share.viewerMeans')}</dd>
+          <dt>{t('conversations.share.participant')}</dt>
+          <dd>{t('conversations.share.participantMeans')}</dd>
+        </dl>
+        <p className="ui-chat-share-note">{t('conversations.share.turnsOff')}</p>
         <details className="ui-chat-share-sees">
           <summary>{t('conversations.share.seesTitle')}</summary>
           <ul className="ui-chat-share-sees-list">

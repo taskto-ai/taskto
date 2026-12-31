@@ -29,7 +29,7 @@ import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, readDraftJson, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
-import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
+import { type AgentChoice, agentHead, headLength, leadingAgent, noteText } from './agentMention'
 import { type ChildAccount, childAccountTitle } from './Children'
 import { ChipMirror } from './ChipMirror'
 import { type Chip, chipView, editThroughChips, withoutChip } from './chips'
@@ -56,12 +56,6 @@ import { type SkillContext, useSkillPicker } from './useSkillPicker'
 type Mode = 'message' | 'note'
 
 type PendingNote = { draft: string; id: string }
-
-function shortcutNote(text: string) {
-  const trimmed = text.trim()
-  const body = (agentHead(trimmed)?.rest ?? trimmed).trimStart()
-  return body.startsWith('//') ? body.slice(2).trimStart() : null
-}
 
 export function Composer({
   workspace,
@@ -144,7 +138,7 @@ export function Composer({
   const [pickedAccount, setPickedAccount] = useState('')
   const codingAccount = delegate && childAccounts.some((a) => a.account === pickedAccount) ? pickedAccount : undefined
   const text = drafts[mode]
-  const shortcut = mode === 'message' ? shortcutNote(text) : null
+  const shortcut = mode === 'message' ? noteText(text) : null
   const noting = mode === 'note' || shortcut !== null
   const noteBlocked = noting && (!canNote || Boolean(sendFirstMessage))
   const content = shortcut ?? text.trim()
@@ -154,7 +148,7 @@ export function Composer({
       [mode]: typeof next === 'function' ? next(all[mode]) : next,
     }))
   const keepDrafts = useEffectEvent((all: Record<Mode, string>) => {
-    const prefixed = shortcutNote(all.message) !== null
+    const prefixed = noteText(all.message) !== null
     writeDraft(shortcutKey, prefixed ? all.message : null)
     writeDraft(messageKey, !prefixed && all.message.trim() ? all.message : null)
     writeDraft(noteKey, all.note.trim() ? all.note : null)

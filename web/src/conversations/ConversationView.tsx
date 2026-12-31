@@ -55,7 +55,10 @@ import { beingRead, withoutComputers } from './modelReadiness'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
 import { StateNotices } from './StateNotices'
+import { SuggestBox } from './SuggestBox'
+import { SuggestionTray } from './SuggestionTray'
 import { lastSavedApp, liveApps } from './savedApps'
+import { useSuggestions } from './suggestions'
 import { conversationListTitle } from './title'
 import { type AppRef, pendingHelp, type ToolUse, transcript } from './transcript'
 import { Unarchive } from './Unarchive'
@@ -190,6 +193,10 @@ export function ConversationView({
   const { turns, addTurns } = useTurns(base, Boolean(view), running, lastEntry)
   keepTurns.current = addTurns
   const archived = Boolean(meta.data?.archived_at)
+  const reachable = meta.data?.id === id && !unreadable && !refused
+  const mayDecide = reachable && meta.data?.role === 'owner' && people.length > 1
+  const maySuggest = reachable && meta.data?.role === 'viewer' && !archived
+  const suggestions = useSuggestions(base, maySuggest || mayDecide, status === 'live', lastEntry)
   const readOnly = meta.data?.role !== 'owner'
   const notice = useFirstUseNotice(workspace, !readOnly && !archived && !unreadable)
   const hideAgent = readOnly || refused || unreadable || meta.data?.id !== id || Boolean(myRole)
@@ -566,10 +573,28 @@ export function ConversationView({
         {running && !archived && !unreadable && meta.data?.id === id && meta.data.role === 'owner' && (
           <KeyRequest key={base} base={base} user={meta.data.owner.id} />
         )}
-        {(cliName || askable) && (
+        {(cliName || askable || mayDecide) && (
           <div className="ui-chat-ask">
             <CliQuestions url={base} cli={cliName ?? undefined} questions={questions} calls={waitingCalls} />
+            {mayDecide && (
+              <SuggestionTray
+                key={base}
+                base={base}
+                list={suggestions}
+                people={people}
+                archived={archived}
+                onSent={(reply) => {
+                  if (reply.model) startRead()()
+                  sent()
+                }}
+                onUnknown={reloadMembers}
+                onEmptied={() => chatElement.current?.querySelector<HTMLElement>('.ui-chat-input')?.focus()}
+              />
+            )}
           </div>
+        )}
+        {maySuggest && meta.data && (
+          <SuggestBox key={base} base={base} owner={meta.data.owner.name} list={suggestions} messages={messages} />
         )}
         {(canPost || unavailableComposer) && (
           <Composer

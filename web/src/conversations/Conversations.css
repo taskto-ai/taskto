@@ -572,6 +572,26 @@
     color: var(--color-text-muted);
   }
 
+  .ui-chat-share-means {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+  }
+
+  .ui-chat-share-means > dt {
+    font: var(--type-ui-strong);
+    color: var(--color-text);
+  }
+
+  .ui-chat-share-means > dd {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  .ui-chat-share-means > dd:not(:last-child) {
+    margin-block-end: var(--space-1);
+  }
+
   .ui-chat-notices {
     --ui-chat-notices-end: var(--space-1);
     display: grid;
@@ -647,6 +667,10 @@
 
   .ui-chat-ask:empty {
     display: none;
+  }
+
+  .ui-chat-ask:not(:has(> :not(.ui-visually-hidden))) {
+    padding-block: 0;
   }
 
   .ui-chat-transcript {

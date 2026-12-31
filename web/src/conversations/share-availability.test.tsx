@@ -54,9 +54,13 @@ test('the form comes first and every condition stays reachable', async () => {
   const select = await screen.findByRole('combobox', { name: 'Add a person' })
   const dialog = screen.getByRole('dialog')
   expect(dialog.querySelector('.ui-dialog-description')).toBeNull()
-  const lead = screen.getByText(
-    'Participants can send messages and stop replies. Tools are off while anyone has this access.',
-  )
+  const lead = screen.getByText(/the agent gets it only if you send it/)
+  expect(lead.previousElementSibling?.textContent).toBe('Read and suggest')
+  const posting = screen.getByText(/the agent’s tools are off for everyone, including you/)
+  expect(posting.previousElementSibling?.textContent).toBe('Post, agent’s tools off')
+  const turnsOff = screen.getByText(/even only to read/)
+  expect(turnsOff.textContent).toMatch(/your skills, your cloud files and the pages of your personal browser/)
+  expect(turnsOff.closest('details')).toBeNull()
   expect(select.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
   const disclosure = screen.getByText('What they see').closest('details') as HTMLDetailsElement
@@ -66,7 +70,7 @@ test('the form comes first and every condition stays reachable', async () => {
   for (const line of [
     /read the conversation from the start, including notes, and watch the agent work live/,
     /Some tool output and diagnostics are filtered out/,
-    /Viewers can’t send messages or stop replies/,
+    /People who read can’t send messages or stop replies/,
     /you can’t attach files and your files aren’t sent to the agent/,
   ]) {
     expect(disclosure.textContent).toMatch(line)

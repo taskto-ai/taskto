@@ -645,7 +645,7 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	if suggestion == nil {
 		content, data, skipped, getsOwnerOnly, err = s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	} else {
-		data, err = json.Marshal(inputData{V: 1, Author: user, SuggestedBy: suggestion.Author})
+		data, err = json.Marshal(inputData{V: 1, Author: user, SuggestedBy: suggestion.Author, Suggestion: suggestion.ID})
 	}
 	if errors.Is(err, errAccountLink) {
 		apierr.WriteError(w, errAccountLink)

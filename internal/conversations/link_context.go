@@ -39,6 +39,7 @@ type attachedConversation struct {
 
 type inputData struct {
 	SuggestedBy int64                  `json:"suggested_by,omitempty"`
+	Suggestion  int64                  `json:"suggestion,omitempty"`
 	V           int                    `json:"v"`
 	Author      int64                  `json:"author"`
 	Provider    string                 `json:"provider,omitempty"`
