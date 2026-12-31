@@ -814,7 +814,8 @@ public URL's, nor in `sign_in_hosts`, nor loopback gets no session and its sessi
 read: a route that needs a login answers `401 sign_in_address`, and every route that would make a
 session (setup, login, the second step, an invite, a reset link, a password change, the desktop app's exchange) answers
 `403 sign_in_address` and changes nothing, so the invite, link, challenge or code can still be used at the right
-address. A single sign-on callback goes to `/?sso_error=sign_in_address`. A live connection opened
+address. An account with two-factor login is refused already at the first step, before a challenge is made. An invite for
+an existing account needs its session, which is not read, so it is refused as without one. A single sign-on callback goes to `/?sso_error=sign_in_address`. A live connection opened
 before the change ends at its next check of the login. `POST /api/logout` still works. Only `Host` counts, never
 `X-Forwarded-Host`. Access tokens and every surface with a credential of its own are not affected.
 
@@ -1013,7 +1014,7 @@ No login needed. How people can sign in here, for the login screen:
 `password` is `false` when the operator turned passwords off; `sso` is `[]` without providers;
 `reset_by_email` is `true` when a person can ask for a reset link by email
 ([below](#post-apipassword-resetrequest)); `desktop_sign_in` is `true` when the server has the
-[desktop app's sign-in](#signing-in-to-the-desktop-app). An older server leaves it out, and the app then doesn't offer it.
+[desktop app's sign-in](#signing-in-to-the-desktop-app). An older server leaves it out, and the app then doesn't offer it; it is `false` under a host name that is refused.
 
 `sign_in_at` is there only when this request's host name is refused ([sessions](#sessions)):
 `{"address": "https://tasks.example.com", "host": "other.example.net"}`. The web app then shows where to sign in

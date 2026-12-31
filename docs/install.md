@@ -271,7 +271,7 @@ to the server it works for under a name the server didn't know about.
 - the names in `sign_in_hosts` (`-sign-in-hosts`, `TASKTO_SIGN_IN_HOSTS`): exact host names or
   addresses, comma-separated, at most 20, no wildcards, such as `tasks.example.net,tasks.lan:8443`;
 - `localhost` and the loopback addresses, on any port, always. So a tunnel is a way in whatever is
-  configured: `ssh -L 8080:127.0.0.1:8080 server`, then `http://localhost:8080`.
+  configured, for signing in with a password: `ssh -L 8080:127.0.0.1:8080 server`, then `http://localhost:8080`.
 
 Names are compared without regard to case, a trailing dot or the way an international name or an
 IPv6 address is written. No port, 80 and 443 count as the same; any other port has to match. The address
@@ -304,7 +304,10 @@ URL there is no check at all.
 Each change asks for the operator's password. One that would refuse the very address it is made from is
 not saved. If you are shut out anyway (the domain is gone, say), use the tunnel above, or set
 `TASKTO_SIGN_IN_HOST_CHECK=warn` on the host and start the server again: the host's value wins over the
-saved one.
+saved one. Neither helps someone who signs in only through a provider while the public URL is down, since the
+provider sends the browser back there: turn passwords on at the host if they are off
+([sso.md](sso.md#turning-passwords-off)) and make a reset link for the tunnel's address, with
+`-url http://localhost:8080` ([locked out](#locked-out)).
 
 **Behind a reverse proxy** the name is the one in the `Host` header the server receives, so the proxy
 has to pass the browser's on. `X-Forwarded-Host` and `Forwarded` are never read, not even from a
@@ -3447,7 +3450,7 @@ docker compose up -d taskto
 
 Use the actual browser origin and account email. Outside Compose, stop the server and run `taskto password-reset -data-dir /path/to/data -url https://taskto.example.com person@example.com` as the server's user, then start the server again. If the server uses a config file, add `-config /path/to/config`. Open the printed link privately after the server has restarted. Password sign-in must be enabled for the link to work.
 
-If the page says that the server signs people in only at another address, open that address, or see [the addresses people sign in at](#the-addresses-people-sign-in-at): a tunnel to `localhost` always works.
+If the page says that the server signs people in only at another address, open that address, or see [the addresses people sign in at](#the-addresses-people-sign-in-at): a tunnel to `localhost` always works for signing in with a password.
 
 Resetting the password does not remove two-factor authentication. If enabled, enter an authenticator code or an unused recovery code after resetting the password. Recovery when both the authenticator and recovery codes are lost is not covered by this procedure.
 

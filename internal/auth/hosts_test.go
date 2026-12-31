@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/hostaddr"
 )
 
@@ -133,6 +134,59 @@ func TestATwoFactorCodeIsNotSpentUnderASecondName(t *testing.T) {
 	expect(t, e.client().at(ownName).do(http.MethodPost, "/api/login/two-factor", body), http.StatusOK)
 }
 
+func TestWithTwoFactorOnNothingBeginsUnderASecondName(t *testing.T) {
+	e, owner, ws := ownHostEnv(t, hostaddr.Warn)
+	invite := func(workspace int64) string {
+		rec := owner.do(http.MethodPost, fmt.Sprintf("/api/workspaces/%d/invites", workspace), map[string]string{"email": "member@example.com", "role": "member"})
+		expect(t, rec, http.StatusCreated)
+		return decode[struct{ Token string }](t, rec).Token
+	}
+	member := e.client().at(ownName)
+	rec := member.do(http.MethodPost, "/api/invites/accept", map[string]string{"token": invite(ws), "name": "M", "password": otherPassword})
+	expect(t, rec, http.StatusCreated)
+	id := decode[me](t, rec).User.ID
+	e.turnOn(member.client, otherPassword)
+	rec = owner.do(http.MethodPost, fmt.Sprintf("/api/workspaces/%d/members/%d/password-reset", ws, id), nil)
+	expect(t, rec, http.StatusCreated)
+	reset := map[string]string{"token": decode[struct{ Token string }](t, rec).Token, "password": "fake-changed-password"}
+	rec = owner.do(http.MethodPost, "/api/workspaces", map[string]string{"name": "Second"})
+	expect(t, rec, http.StatusCreated)
+	second := map[string]string{"token": invite(decode[struct{ Workspace Membership }](t, rec).Workspace.WorkspaceID), "name": "M", "password": otherPassword}
+	e.svc.SetSignInHostCheck(hostaddr.Refuse)
+
+	password := func(value string) map[string]string {
+		return map[string]string{"email": "member@example.com", "password": value}
+	}
+	begins := func(at atHost, path string, body any) {
+		t.Helper()
+		rec := at.do(http.MethodPost, path, body)
+		expect(t, rec, http.StatusOK)
+		if got := decode[map[string]any](t, rec); got["two_factor_required"] != true {
+			t.Fatalf("%s: %v", path, got)
+		}
+	}
+	state := func() string {
+		return fmt.Sprint(e.count(`SELECT count(*) FROM sessions`), e.count(`SELECT count(*) FROM login_challenges`),
+			e.count(`SELECT count(*) FROM memberships`), len(e.events(audit.PasswordResetUsed)))
+	}
+
+	before := state()
+	elsewhere := e.client().at(secondName)
+	wantOtherAddress(t, elsewhere.do(http.MethodPost, "/api/login", password(otherPassword)), http.StatusForbidden, secondName)
+	wantOtherAddress(t, elsewhere.do(http.MethodPost, "/api/password-reset", reset), http.StatusForbidden, secondName)
+	expect(t, atHost{member.client, secondName}.do(http.MethodPost, "/api/invites/accept", second), http.StatusConflict)
+	if after := state(); after != before {
+		t.Fatalf("a refused sign-in changed something: %s, %s before", after, before)
+	}
+
+	expect(t, member.do(http.MethodGet, "/api/me", nil), http.StatusOK)
+	expect(t, member.do(http.MethodPost, "/api/invites/accept", second), http.StatusOK)
+	begins(e.client().at(ownName), "/api/login", password(otherPassword))
+	begins(e.client().at(ownName), "/api/password-reset", reset)
+	begins(e.client().at(ownName), "/api/login", password(reset["password"]))
+	expect(t, member.do(http.MethodGet, "/api/me", nil), http.StatusUnauthorized)
+}
+
 func TestSingleSignOnMakesNoSessionUnderASecondName(t *testing.T) {
 	refuse := func(_ *SSOProvider, o *Options) { o.SignInHostCheck = hostaddr.Refuse }
 	s := newSSOEnv(t, refuse)
@@ -239,19 +293,18 @@ func TestWithoutAPublicURLNothingIsRefusedOrListed(t *testing.T) {
 
 func TestTheLoginPageIsToldTheRightAddressBeforeAPasswordIsTyped(t *testing.T) {
 	e, _, _ := ownHostEnv(t, hostaddr.Refuse)
-	at := func(host string) any {
-		return decode[map[string]any](t, e.client().at(host).do(http.MethodGet, "/api/login/methods", nil))["sign_in_at"]
+	at := func(host string) LoginMethods {
+		return decode[LoginMethods](t, e.client().at(host).do(http.MethodGet, "/api/login/methods", nil))
 	}
-	got, _ := at(secondName).(map[string]any)
-	if got["address"] != ownURL || got["host"] != secondName {
-		t.Fatalf("sign_in_at = %v", got)
+	if got := at(secondName); got.SignInAt == nil || *got.SignInAt != (SignInAddress{Address: ownURL, Host: secondName}) || got.DesktopSignIn {
+		t.Fatalf("under the second name: %+v", got)
 	}
-	if own := at(ownName); own != nil {
-		t.Fatalf("under its own name: %v", own)
+	if own := at(ownName); own.SignInAt != nil || !own.DesktopSignIn {
+		t.Fatalf("under its own name: %+v", own)
 	}
 	e.svc.SetSignInHostCheck(hostaddr.Warn)
-	if warned := at(secondName); warned != nil {
-		t.Fatalf("while it only warns: %v", warned)
+	if warned := at(secondName); warned.SignInAt != nil || !warned.DesktopSignIn {
+		t.Fatalf("while it only warns: %+v", warned)
 	}
 }
 

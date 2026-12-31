@@ -24,6 +24,11 @@ type signInHosts struct {
 	others []string
 }
 
+type SignInAddress struct {
+	Address string `json:"address"`
+	Host    string `json:"host"`
+}
+
 type signInHostError struct{ address, host string }
 
 func (e *signInHostError) Error() string {
@@ -53,8 +58,11 @@ func (h *signInHosts) check(host string) error {
 }
 
 func (h *signInHosts) note(host string) {
+	if !h.foreign(host) {
+		return
+	}
 	name := cleanHost(host)
-	if name == "" || !h.foreign(host) {
+	if name == "" {
 		return
 	}
 	h.mu.Lock()

@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ApiError, api, codeText, errorText, type Me } from '../api'
+import { ApiError, api, codeText, errorText, type LoginMethods, type Me } from '../api'
 import { t, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
@@ -109,19 +109,7 @@ function useSubmit(send: () => Promise<Me | null>, onDone: (me: Me) => void) {
   return { busy, failure, submit, edited, setFailure }
 }
 
-type SignInAt = { address: string; host: string }
-type LoginMethods = {
-  password: boolean
-  sso: { id: string; name: string }[]
-  resetByEmail: boolean
-  signInAt?: SignInAt
-}
-type MethodsAnswer = {
-  password: boolean
-  sso: LoginMethods['sso']
-  reset_by_email?: boolean
-  sign_in_at?: SignInAt
-}
+type MethodsAnswer = Pick<LoginMethods, 'password' | 'sso'> & Partial<LoginMethods>
 
 type MethodsState = { kind: 'loading' } | { kind: 'ready'; methods: LoginMethods } | { kind: 'error' }
 
@@ -154,11 +142,11 @@ class InvalidMethods extends Error {}
 
 function readMethods(m: unknown): LoginMethods {
   if (!validMethods(m)) throw new InvalidMethods()
-  return { ...m, resetByEmail: m.reset_by_email === true, signInAt: m.sign_in_at }
+  return { reset_by_email: false, desktop_sign_in: false, ...m }
 }
 
 function passwordsOnlyWhenUnknown(err: unknown): LoginMethods {
-  if (err instanceof ApiError && err.status === 404) return { password: true, sso: [], resetByEmail: false }
+  if (err instanceof ApiError && err.status === 404) return readMethods({ password: true, sso: [] })
   throw err
 }
 
@@ -189,7 +177,7 @@ function MethodsPending({ state, retry }: { state: MethodsState; retry: () => vo
   )
 }
 
-function OtherAddress({ at }: { at: SignInAt }) {
+function OtherAddress({ at }: { at: NonNullable<LoginMethods['sign_in_at']> }) {
   const t = useT()
   const { pathname, search, hash } = window.location
   return (
@@ -433,7 +421,7 @@ export function LoginScreen({ onDone, sessionEnded = false }: { onDone: (me: Me)
     return () => window.removeEventListener(DELETION_EVENT, told)
   }, [])
   const methods = loaded.state.kind === 'ready' ? loaded.state.methods : null
-  const forgotShown = forgot && methods?.password && methods.resetByEmail
+  const forgotShown = forgot && methods?.password && methods.reset_by_email
   const showing = methods !== null && !challenge && !forgotShown ? deleted : null
   useLayoutEffect(() => {
     if (!showing) return
@@ -448,7 +436,7 @@ export function LoginScreen({ onDone, sessionEnded = false }: { onDone: (me: Me)
   }, [showing])
   const f = useFormat()
   if (!methods) return <MethodsPending state={loaded.state} retry={loaded.retry} />
-  if (methods.signInAt) return <OtherAddress at={methods.signInAt} />
+  if (methods.sign_in_at) return <OtherAddress at={methods.sign_in_at} />
   if (challenge) return <TwoFactorStep challenge={challenge} onDone={onDone} onBack={() => setChallenge(null)} />
   if (forgotShown) {
     return <ForgotPasswordScreen initialEmail={email} onBack={() => setForgot(false)} onAsk={() => setDeleted(null)} />
@@ -459,7 +447,7 @@ export function LoginScreen({ onDone, sessionEnded = false }: { onDone: (me: Me)
       title={t('auth.login.title')}
       links={
         methods.password &&
-        (methods.resetByEmail ? (
+        (methods.reset_by_email ? (
           <Button variant="ghost" size="sm" onClick={() => setForgot(true)}>
             {t('auth.login.forgotByEmail')}
           </Button>
@@ -651,7 +639,7 @@ export function ResetPasswordScreen({ token, onDone }: { token: string; onDone: 
     )
   }
   if (loaded.state.kind !== 'ready') return <MethodsPending state={loaded.state} retry={loaded.retry} />
-  if (loaded.state.methods.signInAt) return <OtherAddress at={loaded.state.methods.signInAt} />
+  if (loaded.state.methods.sign_in_at) return <OtherAddress at={loaded.state.methods.sign_in_at} />
   if (!loaded.state.methods.password) {
     return (
       <AuthLayout title={t('auth.reset.title')}>
@@ -820,7 +808,7 @@ export function InviteScreen({
   }
   if (loaded.state.kind !== 'ready') return <MethodsPending state={loaded.state} retry={loaded.retry} />
   const methods = loaded.state.methods
-  if (methods.signInAt) return <OtherAddress at={methods.signInAt} />
+  if (methods.sign_in_at) return <OtherAddress at={methods.sign_in_at} />
   const sso = <SsoButtons providers={methods.sso} next={`/invite#${token}`} />
   const or = methods.password && methods.sso.length > 0 && <AuthDivider>{t('auth.sso.or')}</AuthDivider>
   if (!methods.password) {

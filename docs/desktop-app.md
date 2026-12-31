@@ -632,7 +632,8 @@ sign-on, passkeys and a password manager go through the system browser. *Built.*
 It is there because the page [can't say a word to the app](#the-windows-words), and in the frame it is beside the sign-in page,
 an ended session or a page that didn't load. The app doesn't know whether someone is signed in, so the button stays after a sign-in too;
 pressed then, it can switch the account. The window's process asks `GET /api/login/methods`, with no cookie, until the server
-answers, every 15 seconds, and shows the button only for `desktop_sign_in: true`: an older server never gets it.
+answers, every 15 seconds, and shows the button only for `desktop_sign_in: true`: an older server never gets it, nor does an address at which the
+server [refuses sign-ins](install.md#the-addresses-people-sign-in-at).
 
 One sign-in is one transaction: it belongs to the server of the window it was asked in, ends after five minutes,
 on **Cancel** in the browser, on a change of server, when the taskto window is closed or when the app quits, and pressing the

@@ -158,7 +158,7 @@ They have the same fields and checks as the file's, with these differences:
   Google's (`https://oauth2.googleapis.com` for `https://accounts.google.com`). A provider that needs more (a private network, or a token
   endpoint on another host) belongs in the host's file.
 - **The public URL is part of sign-in.** It sets every provider's redirect URI, so once any provider is configured (a providers file, or one saved this way) changing `public_url` takes the operator's password, like saving a provider.
-- **A sign-in ends at the public URL**, whatever other names the server accepts ([install.md](install.md#the-addresses-people-sign-in-at)): a sign-in started under another name comes back without the cookie of its start and is `sso_expired`.
+- **A sign-in ends at the public URL**, whatever other names the server accepts ([install.md](install.md#the-addresses-people-sign-in-at)): a sign-in started under another name comes back without the cookie of its start and is `sso_expired`. So a tunnel to `localhost` doesn't help someone who signs in only through a provider while the public URL is down; [the way back](install.md#the-addresses-people-sign-in-at) is a password.
 - **A public URL is needed**, set by the host, to save one; without it at start, saved providers aren't used and the log says so.
 - **Passwords can't be left with no way in:** removing the last provider that opens is refused while passwords are turned off, and so is a change that would take away
   the way in of the operator making it ([below](#turning-passwords-off-from-the-screen)).
