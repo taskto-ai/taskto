@@ -118,7 +118,14 @@ type Content struct {
 
 var placeholder = regexp.MustCompile(`\{([a-z][a-z0-9_]*)\}`)
 
+const Product = "taskto.ai"
+
 func (c *Catalog) Render(locale, name string, params map[string]string) (Content, error) {
+	return c.RenderAs(Product, locale, name, params)
+}
+
+func (c *Catalog) RenderAs(brand, locale, name string, params map[string]string) (Content, error) {
+	brand = strings.Join(strings.Fields(brand), " ")
 	lang := c.Resolve(locale)
 	f := c.langs[lang]
 	msg, ok := f.Messages[name]
@@ -129,26 +136,29 @@ func (c *Catalog) Render(locale, name string, params map[string]string) (Content
 		}
 	}
 	var missing []string
-	fill := func(s string, escape func(string) string) string {
-		return placeholder.ReplaceAllStringFunc(s, func(m string) string {
-			key := m[1 : len(m)-1]
-			v, ok := params[key]
-			if !ok {
-				missing = append(missing, key)
-				return m
-			}
-			return escape(v)
-		})
+	fill := func(s string) string {
+		parts := strings.Split(s, Product)
+		for i, part := range parts {
+			parts[i] = placeholder.ReplaceAllStringFunc(part, func(m string) string {
+				key := m[1 : len(m)-1]
+				v, ok := params[key]
+				if !ok {
+					missing = append(missing, key)
+					return m
+				}
+				return v
+			})
+		}
+		return strings.Join(parts, brand)
 	}
-	same := func(s string) string { return s }
 
-	subject := strings.Join(strings.Fields(fill(msg.Subject, same)), " ")
-	title := fill(msg.Title, same)
+	subject := strings.Join(strings.Fields(fill(msg.Subject)), " ")
+	title := fill(msg.Title)
 	var paragraphs []string
 	for _, p := range msg.Paragraphs {
-		paragraphs = append(paragraphs, fill(p, same))
+		paragraphs = append(paragraphs, fill(p))
 	}
-	footer := f.Footer
+	footer := fill(f.Footer)
 	actionURL := ""
 	if msg.Action != "" {
 		actionURL = params["action_url"]

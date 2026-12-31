@@ -2,6 +2,7 @@ package webui
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -38,7 +39,9 @@ func mustSub(fsys fs.FS, dir string) fs.FS {
 	return sub
 }
 
-func Handler(fsys fs.FS) (http.Handler, error) {
+func Handler(fsys fs.FS) (http.Handler, error) { return Branded(fsys, nil) }
+
+func Branded(fsys fs.FS, brand func(context.Context) (Brand, error)) (http.Handler, error) {
 	files := map[string]file{}
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -48,8 +51,7 @@ func Handler(fsys fs.FS) (http.Handler, error) {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(data)
-		files[p] = file{data: data, etag: `"` + hex.EncodeToString(sum[:16]) + `"`}
+		files[p] = newFile(data)
 		return nil
 	})
 	if err != nil {
@@ -58,7 +60,7 @@ func Handler(fsys fs.FS) (http.Handler, error) {
 	if _, ok := files["index.html"]; !ok {
 		return nil, errors.New("webui: no index.html")
 	}
-	return &handler{files: files}, nil
+	return &handler{files: files, brand: brand}, nil
 }
 
 var contentTypes = map[string]string{
@@ -71,8 +73,14 @@ type file struct {
 	etag string
 }
 
+func newFile(data []byte) file {
+	sum := sha256.Sum256(data)
+	return file{data: data, etag: `"` + hex.EncodeToString(sum[:16]) + `"`}
+}
+
 type handler struct {
 	files map[string]file
+	brand func(context.Context) (Brand, error)
 }
 
 const (
@@ -113,6 +121,17 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		name, f = "index.html", h.files["index.html"]
 		if w.Header().Get("Cache-Control") == "" {
 			w.Header().Set("Cache-Control", "no-cache")
+		}
+	}
+	if h.brand != nil && (name == pageFile || name == manifestFile) {
+		brand, err := h.brand(r.Context())
+		if err == nil {
+			f, err = brand.apply(name, f)
+		}
+		if err != nil && name == manifestFile {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+			return
 		}
 	}
 	w.Header().Set("ETag", f.etag)

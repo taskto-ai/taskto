@@ -48,14 +48,14 @@ if (import.meta.env.DEV && window.location.pathname === GALLERY_PATH) {
 } else {
   createRoot(root).render(
     <StrictMode>
-      <div className="ui-app-frame">
-        <div className="ui-app-content" tabIndex={-1}>
-          <BrandProvider>
+      <BrandProvider>
+        <div className="ui-app-frame">
+          <div className="ui-app-content" tabIndex={-1}>
             <App />
-          </BrandProvider>
+          </div>
+          <UpdateBanner />
         </div>
-        <UpdateBanner />
-      </div>
+      </BrandProvider>
     </StrictMode>,
   )
 

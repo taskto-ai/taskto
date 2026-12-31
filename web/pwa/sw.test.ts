@@ -13,6 +13,12 @@ class FakeCache {
   async put(key: string | Request, response: Response) {
     this.entries.set(typeof key === 'string' ? key : new URL(key.url).pathname, response)
   }
+  async keys() {
+    return [...this.entries.keys()].map((path) => ({ url: `https://tasks.example.com${path}` }))
+  }
+  async delete(key: string) {
+    return this.entries.delete(key)
+  }
   async match(key: string) {
     return this.entries.get(key)?.clone()
   }
@@ -61,7 +67,7 @@ function boot(
     const request = typeof input === 'string' ? new Request(input) : input
     networkRequests.push(request)
     fetchCalls.push({ url: new URL(request.url).pathname, cache: request.cache })
-    return network(new URL(request.url).pathname, undefined)
+    return network(request.url.slice(new URL(request.url).origin.length), undefined)
   }
   class WorkerRequest extends Request {
     constructor(input: string | Request, init?: RequestInit) {
@@ -105,8 +111,9 @@ test('install takes the whole app, the lazy chunks too, and only hashed assets f
   await sw.dispatchWait('install')
   const cache = await sw.caches.open('taskto-shell-v1')
   expect([...cache.entries.keys()].sort()).toEqual(PRECACHE)
-  expect(sw.fetchCalls.map((c) => c.url).sort()).toEqual(PRECACHE)
+  expect(sw.fetchCalls.map((c) => c.url).sort()).toEqual(['/api/branding', ...PRECACHE])
   expect(Object.fromEntries(sw.fetchCalls.map((c) => [c.url, c.cache]))).toEqual({
+    '/api/branding': 'reload',
     '/assets/AppsPage-def456.js': 'default',
     '/assets/index-abc123.js': 'default',
     '/icons/icon-192.png': 'reload',
@@ -301,7 +308,12 @@ test('the words a page gives are kept only for the kinds the server sends, and s
   await sw.emit('push', pushOf({ id: 3, kind: 'app_effect_failed' }))
   const bodies = (shown(sw) as [string, { body: string }][]).map((c) => c[1].body)
   expect(bodies).toEqual(['', '', 'An app action needs your attention'])
-  expect(await sw.caches.keys()).toEqual(['taskto-push-strings'])
+  const kept = await sw.caches.open('taskto-push-strings')
+  expect(await (await kept.match('/__taskto-push-strings'))?.json()).toEqual({
+    ...WORDS,
+    changed: undefined,
+    card_assigned: undefined,
+  })
 })
 
 test('a push of a kind that a cache made before it existed has no words for says the generic line', async () => {
@@ -329,6 +341,112 @@ test('a push tells the open pages, which ask the inbox again', async () => {
   expect(page.postMessage).toHaveBeenCalledWith({ type: 'PUSH_RECEIVED' })
 })
 
+const PAGE = (name: string, asset = '/assets/index-abc123.js') =>
+  `<title>${name}</title><script type="module" crossorigin src="${asset}"></script>`
+
+function brandedServer(first = { name: 'Oak & Pine', icon_url: '/api/branding/icon/ONE' }) {
+  const server = { brand: first, asset: '/assets/index-abc123.js', up: true, seen: [] as string[] }
+  const network = async (url: string) => {
+    server.seen.push(url)
+    if (!server.up) throw new TypeError('offline')
+    if (url === '/api/branding') return Response.json(server.brand)
+    if (url === '/index.html') return new Response(PAGE(server.brand.name, server.asset))
+    if (url === '/manifest.webmanifest') return Response.json({ name: server.brand.name })
+    if (url.startsWith('/api/branding/icon/') && !url.startsWith(`${server.brand.icon_url}`))
+      return new Response('', { status: 404 })
+    return new Response(`body of ${url}`)
+  }
+  return { server, network }
+}
+const offlinePage = async (w: ReturnType<typeof boot>) => text(await w.request('/w/1/home', { mode: 'navigate' }))
+const lastPush = (w: ReturnType<typeof boot>) => shown(w).at(-1) as [string, { icon: string }]
+
+test('the offline copy, its icons and the push follow a new name and icon, and a reset', async () => {
+  const { server, network } = brandedServer()
+  const w = boot('v1', network)
+  await w.dispatchWait('install')
+  server.brand = { name: 'Elm', icon_url: '/api/branding/icon/TWO' }
+  await w.emit('message', { data: { type: 'BRAND' } })
+  await w.emit('push', pushOf({ id: 1, kind: 'changed' }))
+  expect(lastPush(w)).toMatchObject(['Elm', { icon: '/api/branding/icon/TWO?size=192' }])
+  server.up = false
+  expect(await offlinePage(w)).toBe(PAGE('Elm'))
+  expect(await text(await w.request('/manifest.webmanifest'))).toBe('{"name":"Elm"}')
+  for (const size of ['', '?size=32', '?size=192'])
+    expect(await text(await w.request(`/api/branding/icon/TWO${size}`))).toBe(`body of /api/branding/icon/TWO${size}`)
+  await expect(w.request('/api/branding/icon/ONE')).rejects.toThrow('offline')
+
+  await w.emit('push', pushOf({ id: 2, kind: 'changed' }))
+  expect(lastPush(w)[0]).toBe('Elm')
+
+  server.up = true
+  server.brand = { name: 'taskto.ai', icon_url: '' }
+  await w.emit('push', pushOf({ id: 3, kind: 'changed' }))
+  expect(lastPush(w)).toMatchObject(['taskto.ai', { icon: '/icons/icon-192.png' }])
+  server.up = false
+  expect(await offlinePage(w)).toBe(PAGE('taskto.ai'))
+  await expect(w.request('/api/branding/icon/TWO')).rejects.toThrow('offline')
+})
+
+test('a page of another build, or one that is not the app, never replaces the offline copy', async () => {
+  const { server, network } = brandedServer()
+  const w = boot('v1', network)
+  await w.dispatchWait('install')
+  for (const asset of ['/assets/index-NEXT.js', '/login.js']) {
+    server.up = true
+    server.brand = { name: `Elm ${asset}`, icon_url: '' }
+    server.asset = asset
+    await w.emit('message', { data: { type: 'BRAND' } })
+    server.up = false
+    expect(await offlinePage(w)).toBe(PAGE('Oak & Pine'))
+  }
+  server.up = true
+  server.asset = '/assets/index-abc123.js'
+  await w.emit('message', { data: { type: 'BRAND' } })
+  server.up = false
+  expect(await offlinePage(w)).toContain('Elm')
+})
+
+test('an unchanged name and icon downloads nothing again', async () => {
+  const { server, network } = brandedServer()
+  const w = boot('v1', network)
+  await w.dispatchWait('install')
+  server.seen.length = 0
+  await w.emit('message', { data: { type: 'BRAND' } })
+  expect(server.seen).toEqual(['/api/branding'])
+})
+
+test('a push shows a hostile name as plain text and refuses an answer that is not a name and an icon', async () => {
+  const { server, network } = brandedServer({ name: '"</title><b>\u200fA', icon_url: '' })
+  const w = boot('v1', network)
+  await w.emit('push', pushOf({ id: 1, kind: 'changed' }))
+  expect(lastPush(w)[0]).toBe('"</title><b>\u200fA')
+  for (const brand of [
+    { name: 'Evil', icon_url: 'https://evil.example/x.png' },
+    { name: 'Evil', icon_url: '/api/me' },
+    { name: '', icon_url: '' },
+    { name: 'x'.repeat(129), icon_url: '' },
+    { name: 5, icon_url: '' },
+    null,
+  ]) {
+    server.brand = brand as typeof server.brand
+    await w.emit('push', pushOf({ id: 2, kind: 'changed' }))
+    expect(lastPush(w)).toMatchObject(['"</title><b>\u200fA', { icon: '/icons/icon-192.png' }])
+  }
+})
+
+test('the name and icon are asked for without the login, and no other API path is ever answered', async () => {
+  const { network } = brandedServer()
+  const w = boot('v1', network)
+  await w.dispatchWait('install')
+  await w.emit('push', pushOf({ id: 1, kind: 'changed' }))
+  const asked = w.networkRequests.filter((r) => new URL(r.url).pathname.startsWith('/api/'))
+  expect(asked.length).toBeGreaterThan(0)
+  expect(asked.every((r) => r.credentials === 'omit')).toBe(true)
+  for (const path of ['/api/branding', '/api/branding/iconic', '/api/me']) expect(await w.request(path)).toBe('pass')
+  expect(await w.request('/api/branding/icon/ONE', { method: 'POST' })).toBe('pass')
+})
+
 test('clicking a push opens the app at the notification, in a new window when none is open', async () => {
   const close = vi.fn()
   await sw.emit('notificationclick', { notification: { close, data: { id: 42 } } })
@@ -354,7 +472,7 @@ test('a click on a notification with no usable ID opens the app, never a path ma
   expect(sw.self.clients.openWindow.mock.calls.map((c) => c[0])).toEqual(['/', '/', '/', '/', '/'])
 })
 
-test('a push never makes the worker answer or store anything from the server', async () => {
+test('a push never makes the worker answer or store anything private from the server', async () => {
   await sw.dispatchWait('install')
   const before = [...(await sw.caches.open('taskto-shell-v1')).entries.keys()]
   await sw.emit('push', pushOf({ id: 1, kind: 'changed' }))

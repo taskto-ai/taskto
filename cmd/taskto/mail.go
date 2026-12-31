@@ -79,7 +79,7 @@ func mailPreparer(svc *mail.Service, hostPassword, hello string) serversettings.
 }
 
 func startMail(ctx context.Context, settings *serversettings.Service, hostPassword string, publicURL string) (*mail.Service, error) {
-	svc := mail.NewService(nil, mail.Info{})
+	svc := mail.NewService(nil, mail.Info{}).WithBrand(settings.BrandName)
 	prepare := mailPreparer(svc, hostPassword, helloName(publicURL))
 	resolved, err := settings.Resolve(ctx)
 	if err != nil {

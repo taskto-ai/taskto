@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, DisplayError, type Me } from '../api'
+import { useBrand } from '../BrandLogo'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import {
@@ -33,6 +34,7 @@ export function NotificationsTab({
   timeZone?: string
 }) {
   const t = useT()
+  const { name } = useBrand()
   const account = useLoad(() => api<Me>('/api/me'), [])
   const currentZone = account.data?.user.time_zone ?? timeZone
   const install = useInstall()
@@ -111,7 +113,9 @@ export function NotificationsTab({
           {state === null && <Loading lines={1} />}
           {state === 'unsupported' && <Notice tone="neutral">{t('notifications.settings.unsupported')}</Notice>}
           {state === 'unavailable' && <Notice tone="neutral">{t('notifications.settings.unavailable')}</Notice>}
-          {state === 'ios-install' && <Notice tone="info">{t('notifications.settings.iosInstall')}</Notice>}
+          {state === 'ios-install' && (
+            <Notice tone="info">{t('notifications.settings.iosInstall', { brand: name })}</Notice>
+          )}
           {state === 'denied' && <Notice tone="warning">{t('notifications.settings.denied')}</Notice>}
           {state === 'off' && (
             <>

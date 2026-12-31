@@ -11,11 +11,17 @@ function isServerPath(pathname) {
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(precache())
+  event.waitUntil(install())
 })
 
 function cacheMode(url) {
   return url.startsWith('/assets/') ? 'default' : 'reload'
+}
+
+async function install() {
+  const brand = await fetchBrand()
+  await precache()
+  if (brand) await quietly(() => keepBrand(brand, async () => true))
 }
 
 async function precache() {
@@ -56,10 +62,98 @@ self.addEventListener('message', (event) => {
   if (!data) return
   if (data.type === 'TAKE_SHARE') takeShare(event)
   if (data.type === 'SKIP_WAITING') self.skipWaiting()
+  if (data.type === 'BRAND') event.waitUntil(syncBrand())
   if (data.type === 'PUSH_STRINGS') event.waitUntil(keepStrings(data.strings))
 })
 
 const BRAND = 'taskto.ai'
+const BRAND_CACHE = 'taskto-brand'
+const BRAND_KEY = '/__taskto-brand'
+const BRAND_ICONS = '/api/branding/icon/'
+const MANIFEST = '/manifest.webmanifest'
+const BRAND_WAIT = 3000
+let brandWork = Promise.resolve()
+
+function checkedBrand(value) {
+  const { name, icon_url: icon } = value ?? {}
+  if (typeof name !== 'string' || !name || name.length > 128 || typeof icon !== 'string') return null
+  if (icon && !/^\/api\/branding\/icon\/\w+$/.test(icon)) return null
+  return { name, icon_url: icon }
+}
+
+function fetchFresh(url, credentials) {
+  return fetch(new Request(url, { cache: 'reload', credentials, signal: AbortSignal.timeout(BRAND_WAIT) }))
+}
+
+async function fetchBrand() {
+  try {
+    const response = await fetchFresh('/api/branding', 'omit')
+    return response.ok ? checkedBrand(await response.json()) : null
+  } catch {
+    return null
+  }
+}
+
+async function readBrand() {
+  try {
+    const hit = await (await caches.open(BRAND_CACHE)).match(BRAND_KEY)
+    return hit ? checkedBrand(await hit.json()) : null
+  } catch {
+    return null
+  }
+}
+
+async function quietly(work) {
+  try {
+    await work()
+  } catch {}
+}
+
+function syncBrand() {
+  brandWork = brandWork.then(() =>
+    quietly(async () => {
+      const brand = await fetchBrand()
+      if (brand) await keepBrand(brand, refreshShell)
+    }),
+  )
+  return brandWork
+}
+
+async function keepBrand(brand, prepareShell) {
+  const text = JSON.stringify(brand)
+  const holds = async (cache) => (await (await cache.match(BRAND_KEY))?.text()) === text
+  const shared = await caches.open(BRAND_CACHE)
+  if (!(await holds(shared))) {
+    await keepIcons(shared, brand.icon_url)
+    await shared.put(BRAND_KEY, new Response(text))
+  }
+  const shell = await caches.open(CACHE)
+  if (!(await holds(shell)) && (await prepareShell(shell))) await shell.put(BRAND_KEY, new Response(text))
+}
+
+async function keepIcons(cache, icon) {
+  const urls = icon ? ['', '?size=32', '?size=192'].map((size) => icon + size) : []
+  for (const url of urls) {
+    const response = await fetchFresh(url, 'omit')
+    if (!response.ok) throw new Error(`${url}: ${response.status}`)
+    await cache.put(url, response)
+  }
+  for (const { url } of await cache.keys()) {
+    const { pathname, search } = new URL(url)
+    if (pathname !== BRAND_KEY && !urls.includes(pathname + search)) await cache.delete(pathname + search)
+  }
+}
+
+async function refreshShell(cache) {
+  if (!(await cache.match(SHELL))) return false
+  const [page, manifest] = await Promise.all([SHELL, MANIFEST].map((url) => fetchFresh(url, 'same-origin')))
+  if (!page.ok || !manifest.ok) return false
+  const assets = [...(await page.clone().text()).matchAll(/ (?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])
+  if (!assets.length || !assets.every((url) => PRECACHE.includes(url))) return false
+  await cache.put(SHELL, page)
+  await cache.put(MANIFEST, manifest)
+  return true
+}
 const KINDS = [
   'conversation_permission',
   'conversation_reminder',
@@ -113,15 +207,17 @@ async function showPush(event) {
   const id = notificationId(data?.id)
   const kind = KINDS.includes(data?.kind) ? data.kind : 'changed'
   const strings = await readStrings()
-  await self.registration.showNotification(BRAND, {
+  const brand = (await fetchBrand()) ?? (await readBrand())
+  await self.registration.showNotification(brand?.name ?? BRAND, {
     body: strings[kind] || strings.changed || '',
     tag: id ? `taskto-notification-${id}` : 'taskto-notification',
     data: { id },
-    icon: '/icons/icon-192.png',
+    icon: brand?.icon_url ? `${brand.icon_url}?size=192` : '/icons/icon-192.png',
   })
   for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
     client.postMessage({ type: 'PUSH_RECEIVED' })
   }
+  await syncBrand()
 }
 
 self.addEventListener('notificationclick', (event) => {
@@ -254,10 +350,18 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(receiveShare(request, event.resultingClientId))
     return
   }
+  if (request.method === 'GET' && request.mode !== 'navigate' && url.pathname.startsWith(BRAND_ICONS)) {
+    event.respondWith(brandIcon(request, url.pathname + url.search))
+    return
+  }
   if (request.method !== 'GET' || isServerPath(url.pathname)) return
 
   if (request.mode === 'navigate') {
-    event.respondWith(navigation(request))
+    event.respondWith(networkFirst(request, SHELL))
+    return
+  }
+  if (url.pathname === MANIFEST) {
+    event.respondWith(networkFirst(request, MANIFEST))
     return
   }
   if (PRECACHE.includes(url.pathname) || url.pathname.startsWith('/assets/')) {
@@ -265,14 +369,18 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
-async function navigation(request) {
+async function networkFirst(request, path) {
   try {
     return await fetch(request)
   } catch (e) {
-    const shell = await lookup(SHELL)
-    if (shell) return shell
+    const kept = await lookup(path)
+    if (kept) return kept
     throw e
   }
+}
+
+async function brandIcon(request, path) {
+  return (await (await caches.open(BRAND_CACHE)).match(path)) || fetch(request)
 }
 
 async function fromCache(request, pathname) {

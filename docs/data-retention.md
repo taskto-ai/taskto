@@ -487,7 +487,7 @@ No automatic rule; the operator or an admin deletes the row.
 |---|---|---|
 | `managed_oauth_credential` | the server's credential for the managed sign-in broker, sealed | `internal/managedcred/store.go` on the operator's delete. |
 | `server_settings` | the operator's server settings, some sealed | `internal/serversettings/update.go` when the operator resets one. |
-| `server_branding` | the public name and the two PNG sizes | One row for the server. `internal/serversettings/branding.go` overwrites both sizes on replacement. Resetting restores the default name and clears both images. |
+| `server_branding` | the public name and the five PNG sizes | One row for the server. `internal/serversettings/branding.go` overwrites every size on replacement. Resetting restores the default name and clears the images. |
 | `sso_providers` | the operator's sign-in providers (client secret sealed) | `internal/auth/ssostore.go` when the operator removes one. |
 
 ### `derived` — derived from content, and follows it

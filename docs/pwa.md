@@ -14,7 +14,7 @@ for it (HTTPS) and what people do is in [install.md](install.md#the-app-on-phone
   links it, the iOS touch icon, and `theme-color`. The colours and the icons' tile are the
   website's brand ([design.md](design.md#installed-app)). The icons are drawn from one tile by
   `web/scripts/make-icons.mjs` (the PNGs are committed, so a build needs no browser). The
-  product name is the same in every language. The manifest also advertises two shortcuts and
+  name is the same in every language. A server with [its own name or icon](#the-servers-own-name-and-icon) serves both in the manifest. The manifest also advertises two shortcuts and
   a share target on platforms that support them.
 - **The service worker** (`web/pwa/sw.template.js`, built to `/sw.js`).
 - **The page's side** (`web/src/pwa/`): registration and updates (`update.ts`, `UpdateBanner`),
@@ -41,13 +41,15 @@ files (about 370 kB, [design.md](design.md#fonts)) are in the list, so the app i
 - **Page navigations:** *network first*. Online, the server answers, so a link to an app route
   (`/w/3/boards`, `/invite#…`) is always the server's page and the router keeps the route. Only
   when the network fails does the worker answer with the cached page, which the app's router
-  then draws for that route. The server's own routes (`/api`, `/mcp`, `/cli-mcp`, `/healthz`)
-  are never answered by the worker, offline included.
+  then draws for that route. The manifest is network first too. The server's own routes (`/api`, `/mcp`, `/cli-mcp`, `/healthz`)
+  are never answered by the worker, offline included. The one exception is the server's public
+  icon, under `/api/branding/icon/`, which is answered from the worker's copy when it has one.
 - **Offline use of apps** ([offline.md](offline.md)) rests on this: the offline view and the apps
   renderer are lazy chunks, which the install fetches with the rest, so a downloaded app can be
   drawn with no network. The downloaded records are not in the worker's cache but in IndexedDB,
   one database per signed-in user, which the page writes and the worker never touches.
-- **Private data.** The worker never serves or caches API responses. The share target makes
+- **Private data.** The worker never serves or caches API responses, except the server's public
+  name and icon, which it asks for without the login. The share target makes
   a separate, uncached GET to `/api/me` to identify the receiving login. Other origins and
   all other non-`GET` requests pass through untouched.
 - **Activate:** keeps this version's cache and the one before it. A page of the previous
@@ -57,6 +59,48 @@ files (about 370 kB, [design.md](design.md#fonts)) are in the list, so the app i
 The server serves `sw.js` and the manifest with `Cache-Control: no-cache` and an ETag, like the
 page, and the manifest as `application/manifest+json` (`internal/webui`); hashed assets stay
 cached for a year. `sw.js` is registered with `updateViaCache: 'none'`.
+
+## The server's own name and icon
+
+The [name and icon an operator sets](api.md#get-apibranding) are also those of the installed app,
+its notifications and the [emails](install.md#email). The app's identity never changes: `id`,
+`start_url` and `scope` stay `/`, and so does the manifest's address, so nobody gets a second app.
+Everything here is public and holds the name and the icon only. The macOS and Windows
+[desktop app](desktop-app.md) keeps its own name.
+
+- **The page and the manifest.** The server writes the name and the icon's addresses into the built
+  `index.html` (the title, `application-name`, the favicon and the two tags Apple devices read,
+  `apple-mobile-web-app-title` and `apple-touch-icon`) and into `manifest.webmanifest`
+  (`internal/webui/brand.go`), escaped for HTML and JSON, with an ETag of the result. With the
+  built-in name and icon, both are the build's own bytes. If the name can't be read, the page is the
+  build's and the manifest answers `503`, so a passing fault never renames an installed app.
+- **The icons.** The server draws 180, 192 and 512 pixels from the uploaded picture. The 180 one,
+  for Apple devices, has white where the picture is transparent. A custom icon has no maskable
+  version, so an Android launcher sets it inside its own shape. An icon saved before
+  these sizes existed is drawn from its 128 pixels at the next start. Upload it again for a sharp one.
+- **The offline copy.** The page tells the worker each time it has read the name (`BRAND`). The
+  worker then asks `GET /api/branding` itself, keeps the name and the icons in a cache of their own
+  (`taskto-brand`, which an update leaves alone), and downloads the page and the manifest again when
+  the name or icon changed. It keeps the new page only if this version's cache has every script and
+  stylesheet the page names, so a server that was upgraded meanwhile never breaks the offline app.
+- **A push.** Its title is the name and its picture the icon, asked for when the push arrives (at
+  most 3 seconds, then the last known ones). A push therefore follows a change or a reset even if the
+  app wasn't opened since, and it renews the offline copy as well.
+
+What an app that is already installed does after a change or a reset:
+
+| What | When it changes |
+|---|---|
+| The page, its title and the sign-in screen | at the next load with a connection |
+| The offline copy | after that load, or after a push |
+| The title and picture of a push | at the next push |
+| The name and icon on the Home Screen or in the app list, in Chrome and Edge | when the browser next checks the manifest. The browser decides when, and it may ask the person first or keep the old ones until then |
+| The name and icon on an iPhone's or iPad's Home Screen, and in Safari's Dock apps | not by themselves: remove the app and add it again |
+
+A browser that still has the service worker from before this feature shows the new name with a
+connection, since that worker lets the page through. It answers the manifest from its own cache, so
+the installed app's name, the offline copy and the pushes stay `taskto.ai` until the person chooses
+**Reload to update**.
 
 ## Sharing to the installed app
 
@@ -82,8 +126,8 @@ never admits it. If a retried Send finds its own earlier upload already saved (a
 response), it takes the stored file as saved only when its size and bytes equal the draft's,
 and otherwise stops with the error.
 
-An installed app keeps its old worker until the update is applied, while the browser reads
-the new manifest at once. Until then a share is posted to the server, not to the worker. The
+An installed app keeps its old worker until the update is applied, while the browser may have read
+the new manifest already. Until then a share is posted to the server, not to the worker. The
 server answers `POST /share-target` (`internal/webui`) without reading, parsing, logging or
 storing the body, closes the connection, and redirects with `303` to `/share?unreceived=1`,
 which tells the person the share was not received and to reload to update and share again.
@@ -206,7 +250,7 @@ the push service carries it with a lifetime of an hour, and it can arrive late, 
 app learns what is new from the server, as always, and never from a push. A push that waited past
 its lifetime, or for a notification that was read meanwhile, is not sent.
 
-**What a push says.** The worker shows `taskto.ai` with one line for the kind of notification, in
+**What a push says.** The worker shows the [server's name](#the-servers-own-name-and-icon) (`taskto.ai` by default) with one line for the kind of notification, in
 the person's language, and nothing else. The server sends only `{"id", "kind"}` (the
 notification's own ID, and its kind: `card_assigned`, `card_comment`, `card_mention`, `card_due`, `card_overdue`, `app_effect_failed`, `app_reminder`, `integration_event`, `conversation_shared`, `conversation_held_parts`, `conversation_note`, or `changed`), encrypted
 to the browser (RFC 8291) and signed with the server's VAPID key (RFC 8292), both done with the
@@ -305,6 +349,11 @@ the phone's bar in place on iOS; that the safe areas clear a notch in landscape;
 IndexedDB after a restart or under storage pressure (the rest is in [offline.md](offline.md#what-the-tests-dont-cover)); that an update
 installed while the app is in the background prompts when it returns; and that the app opens
 offline after a phone's own restart.
+
+The [server's own name and icon](#the-servers-own-name-and-icon) are tested in Chromium up to what
+the page, the manifest, the worker and a delivered push say (`web/e2e/app/installed-branding.e2e.mjs`).
+Only a real device shows when the operating system redraws the name and icon of an app that is
+already installed, and what an iPhone, an iPad or a Mac puts on the Home Screen or in the Dock.
 
 Push is tested without a push service of a browser's maker: the Go tests run a test push service
 and decrypt what it receives as a browser would (including RFC 8291's own example), the web tests

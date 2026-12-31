@@ -27,8 +27,9 @@ import (
 )
 
 var webApp = fstest.MapFS{
-	"index.html":         {Data: []byte("<!doctype html><title>web app</title>")},
-	"assets/main-abc.js": {Data: []byte("console.log(1)")},
+	"manifest.webmanifest": {Data: []byte(`{"id":"/","name":"taskto.ai","short_name":"taskto","start_url":"/","scope":"/","icons":[{"src":"/icons/icon-192.png"}]}`)},
+	"index.html":           {Data: []byte("<!doctype html><title>web app</title>")},
+	"assets/main-abc.js":   {Data: []byte("console.log(1)")},
 }
 
 func openDB(t *testing.T) *sql.DB {

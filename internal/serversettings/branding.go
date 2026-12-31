@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/db/dbguard"
 )
 
 const (
@@ -34,11 +35,27 @@ type Branding struct {
 }
 
 func branding(name, version string) Branding {
-	b := Branding{Name: name}
+	b := Branding{Name: plainBrandName(name)}
 	if version != "" {
 		b.IconURL = brandIconPath + version
 	}
 	return b
+}
+
+func plainBrandName(name string) string {
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		switch {
+		case r == '\u2028' || r == '\u2029' || r == '\t' || r == '\n' || r == '\r':
+			return ' '
+		case unicode.IsControl(r) || r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069':
+			return -1
+		}
+		return r
+	}, name))
+	if strings.IndexFunc(name, unicode.IsGraphic) < 0 {
+		return defaultBrand
+	}
+	return name
 }
 
 func sendBranding(w http.ResponseWriter, b Branding) {
@@ -46,20 +63,34 @@ func sendBranding(w http.ResponseWriter, b Branding) {
 	_ = json.NewEncoder(w).Encode(b)
 }
 
+func (s *Service) Branding(ctx context.Context) (Branding, error) {
+	dbguard.WillConnect()
+	var name, version string
+	if err := s.db.QueryRowContext(ctx, "SELECT name, version FROM server_branding WHERE id = 1").Scan(&name, &version); err != nil {
+		return Branding{}, err
+	}
+	return branding(name, version), nil
+}
+
+func (s *Service) BrandName(ctx context.Context) (string, error) {
+	b, err := s.Branding(ctx)
+	return b.Name, err
+}
+
 func (s *Service) handleBranding(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	var name, version string
-	if err := s.db.QueryRowContext(r.Context(), "SELECT name, version FROM server_branding WHERE id = 1").Scan(&name, &version); err != nil {
+	b, err := s.Branding(r.Context())
+	if err != nil {
 		apierr.Internal(w)
 		return
 	}
-	sendBranding(w, branding(name, version))
+	sendBranding(w, b)
 }
 
 func (s *Service) handleBrandIcon(w http.ResponseWriter, r *http.Request) {
 	var data []byte
-	err := s.db.QueryRowContext(r.Context(), `SELECT CASE WHEN ? THEN favicon ELSE icon END
-		FROM server_branding WHERE version = ? AND version <> ''`, r.URL.Query().Get("size") == "32", r.PathValue("version")).Scan(&data)
+	err := s.db.QueryRowContext(r.Context(), `SELECT COALESCE(CASE ? WHEN '32' THEN favicon WHEN '180' THEN touch WHEN '192' THEN medium WHEN '512' THEN large END, icon)
+		FROM server_branding WHERE version = ? AND version <> ''`, r.URL.Query().Get("size"), r.PathValue("version")).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "icon not found")
 		return
@@ -75,10 +106,17 @@ func (s *Service) handleBrandIcon(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+type brandImages struct{ icon, favicon, touch, medium, large []byte }
+
+func (b brandImages) equal(other brandImages) bool {
+	return bytes.Equal(b.icon, other.icon) && bytes.Equal(b.favicon, other.favicon) && bytes.Equal(b.touch, other.touch) &&
+		bytes.Equal(b.medium, other.medium) && bytes.Equal(b.large, other.large)
+}
+
 type brandChange struct {
-	name          string
-	replaceIcon   bool
-	icon, favicon []byte
+	name        string
+	replaceIcon bool
+	images      brandImages
 }
 
 func decodeBrandChange(w http.ResponseWriter, r *http.Request) (brandChange, bool) {
@@ -106,15 +144,12 @@ func decodeBrandChange(w http.ResponseWriter, r *http.Request) (brandChange, boo
 				apierr.Write(w, http.StatusBadRequest, apierr.CodeBrandNameInvalid, "expected a single line of up to 64 characters")
 				return brandChange{}, false
 			}
-			c.name = strings.TrimSpace(*value)
-			if c.name == "" {
-				c.name = defaultBrand
-			}
+			c.name = plainBrandName(*value)
 		} else {
 			c.replaceIcon = true
 			if *value != "" {
-				c.icon, c.favicon = brandIcons(*value)
-				if c.icon == nil || c.favicon == nil {
+				var ok bool
+				if c.images, ok = brandIcons(*value); !ok {
 					apierr.Write(w, http.StatusBadRequest, apierr.CodeBrandIconInvalid, "expected a square PNG up to 1024 pixels and 1 MiB")
 					return brandChange{}, false
 				}
@@ -124,23 +159,48 @@ func decodeBrandChange(w http.ResponseWriter, r *http.Request) (brandChange, boo
 	return c, true
 }
 
-func brandIcons(encoded string) ([]byte, []byte) {
+func brandIcons(encoded string) (brandImages, bool) {
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil || len(data) > brandIconLimit {
-		return nil, nil
+		return brandImages{}, false
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width != cfg.Height || cfg.Width > 1024 {
-		return nil, nil
+		return brandImages{}, false
 	}
 	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, nil
+		return brandImages{}, false
 	}
-	return resizedIcon(img, 128), resizedIcon(img, 32)
+	return drawnIcons(img)
 }
 
-func resizedIcon(img image.Image, size int) []byte {
+func drawnIcons(img image.Image) (brandImages, bool) {
+	b := brandImages{icon: encodedIcon(resizedIcon(img, 128)), favicon: encodedIcon(resizedIcon(img, 32)),
+		touch: encodedIcon(onWhite(resizedIcon(img, 180))), medium: encodedIcon(resizedIcon(img, 192)), large: encodedIcon(resizedIcon(img, 512))}
+	return b, b.icon != nil && b.favicon != nil && b.touch != nil && b.medium != nil && b.large != nil
+}
+
+func onWhite(img *image.RGBA) *image.RGBA {
+	for i := 0; i < len(img.Pix); i += 4 {
+		rest := 255 - img.Pix[i+3]
+		for c := i; c < i+3; c++ {
+			img.Pix[c] += min(rest, 255-img.Pix[c])
+		}
+		img.Pix[i+3] = 255
+	}
+	return img
+}
+
+func encodedIcon(img image.Image) []byte {
+	var buf bytes.Buffer
+	if png.Encode(&buf, img) != nil {
+		return nil
+	}
+	return buf.Bytes()
+}
+
+func resizedIcon(img image.Image, size int) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, size, size))
 	width := img.Bounds().Dx()
 	for y := range size {
@@ -159,11 +219,29 @@ func resizedIcon(img image.Image, size int) []byte {
 			dst.SetRGBA(x, y, color.RGBA{R: average(red), G: average(green), B: average(blue), A: average(alpha)})
 		}
 	}
-	var buf bytes.Buffer
-	if png.Encode(&buf, dst) != nil {
+	return dst
+}
+
+func (s *Service) DrawMissingBrandIcons(ctx context.Context) error {
+	var version string
+	var icon []byte
+	err := s.db.QueryRowContext(ctx, "SELECT version, icon FROM server_branding WHERE version <> '' AND (touch IS NULL OR medium IS NULL OR large IS NULL)").Scan(&version, &icon)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	return buf.Bytes()
+	if err != nil {
+		return err
+	}
+	img, err := png.Decode(bytes.NewReader(icon))
+	if err != nil {
+		return err
+	}
+	drawn, ok := drawnIcons(img)
+	if !ok {
+		return errors.New("serversettings: the icon can't be drawn at the installed app's sizes")
+	}
+	_, err = s.db.ExecContext(ctx, "UPDATE server_branding SET touch = ?, medium = ?, large = ? WHERE version = ?", drawn.touch, drawn.medium, drawn.large, version)
+	return err
 }
 
 func (s *Service) handleBrandingChange(w http.ResponseWriter, r *http.Request) {
@@ -190,10 +268,10 @@ func (s *Service) changeBranding(ctx context.Context, actor int64, c brandChange
 		return Branding{}, err
 	}
 	var name, version string
-	var icon, favicon []byte
+	var images brandImages
 	var setup int64
-	if err := tx.QueryRowContext(ctx, `SELECT name, version, icon, favicon, (SELECT id FROM workspaces WHERE is_setup = 1)
-		FROM server_branding WHERE id = 1`).Scan(&name, &version, &icon, &favicon, &setup); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT name, version, icon, favicon, touch, medium, large, (SELECT id FROM workspaces WHERE is_setup = 1)
+		FROM server_branding WHERE id = 1`).Scan(&name, &version, &images.icon, &images.favicon, &images.touch, &images.medium, &images.large, &setup); err != nil {
 		return Branding{}, err
 	}
 	record := func(setting string) error {
@@ -206,16 +284,17 @@ func (s *Service) changeBranding(ctx context.Context, actor int64, c brandChange
 			return Branding{}, err
 		}
 	}
-	if c.replaceIcon && (!bytes.Equal(icon, c.icon) || !bytes.Equal(favicon, c.favicon)) {
-		icon, favicon, version = c.icon, c.favicon, ""
-		if icon != nil {
+	if c.replaceIcon && !images.equal(c.images) {
+		images, version = c.images, ""
+		if images.icon != nil {
 			version = rand.Text()
 		}
 		if err := record("brand_icon"); err != nil {
 			return Branding{}, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE server_branding SET name = ?, version = ?, icon = ?, favicon = ? WHERE id = 1", name, version, icon, favicon); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE server_branding SET name = ?, version = ?, icon = ?, favicon = ?, touch = ?, medium = ?, large = ? WHERE id = 1",
+		name, version, images.icon, images.favicon, images.touch, images.medium, images.large); err != nil {
 		return Branding{}, err
 	}
 	return branding(name, version), tx.Commit()

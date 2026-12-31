@@ -10,7 +10,7 @@
         "name": "Nome de exibição",
         "nameHint": "Use uma linha de até 64 caracteres. Deixe em branco para usar taskto.ai.",
         "icon": "Ícone do servidor",
-        "iconHint": "PNG quadrado de até 1024 pixels de lado e 1 MiB.",
+        "iconHint": "PNG quadrado de até 1024 pixels de lado e 1 MiB. Use pelo menos 512 pixels para um ícone nítido no app instalado.",
         "current": "Ícone atual do servidor",
         "undo": "Desfazer alteração do ícone",
         "remove": "Remover ícone",

@@ -294,6 +294,9 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	if err != nil {
 		return err
 	}
+	if err := settings.DrawMissingBrandIcons(ctx); err != nil {
+		slog.Warn("the installed app's icons couldn't be drawn from the server's icon", "err", err)
+	}
 	if again != nil {
 		again.bind(cfg, sqlDB, key, workersOn.Load)
 		settings.EnableRestart(again)

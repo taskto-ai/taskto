@@ -8186,7 +8186,9 @@ Public, no session required, `Cache-Control: no-store`. The answer contains only
 `{"name":"taskto.ai","icon_url":""}` by default. An empty URL selects the built-in mark.
 A custom icon has a server-relative URL under `/api/branding/icon/` with a new version
 when the image changes. That public URL serves a 128 × 128 PNG. Append `?size=32` for
-the 32 × 32 favicon. Both are immutable and cacheable for one year. The server returns
+the 32 × 32 favicon, or `?size=180`, `?size=192` or `?size=512` for the
+[installed app's icons](pwa.md#the-servers-own-name-and-icon). Any other size is the 128 × 128 one.
+All are immutable and cacheable for one year. The server returns
 404 for an old version after replacement or reset.
 
 ### `PATCH /api/workspaces/{workspace}/server-settings/branding`
@@ -8194,9 +8196,11 @@ the 32 × 32 favicon. Both are immutable and cacheable for one year. The server 
 Operator's browser session only, with the same access checks as server settings. Send
 one or both of `name` and `icon` in a JSON object. Omitted fields keep their values.
 The name is plain text up to 64 Unicode code points, without control characters or
-line breaks. Surrounding spaces are trimmed. A blank name restores `taskto.ai`.
+line breaks. Surrounding spaces are trimmed. Characters that reorder the text around them
+(Unicode's bidirectional embeddings, overrides and isolates) are dropped, while right-to-left letters and marks
+stay. A blank name, or one with nothing visible in it, restores `taskto.ai`.
 The icon is a base64 string containing a square PNG up to 1 MiB and 1024 pixels across.
-The server checks the dimensions before decoding, then writes two new PNGs from the
+The server checks the dimensions before decoding, then writes five new PNGs from the
 pixels alone. An empty string removes the icon. The change and its audit events are
 atomic. The response has the same two fields as [the public answer](#get-apibranding).
 
