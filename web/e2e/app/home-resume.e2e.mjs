@@ -23,6 +23,8 @@ scenario(
   async (s) => {
     const { page, context } = s
     await setUp(s)
+    // Leave the initial Conversations page before counting requests made by Home.
+    await page.goto('about:blank')
     const { spaces } = await api(context, 'GET', `${base}/spaces`)
     const space = spaces.find((item) => item.kind === 'private')
     const apps = `${base}/spaces/${space.id}/apps`
