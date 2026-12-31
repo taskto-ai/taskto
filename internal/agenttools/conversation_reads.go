@@ -33,7 +33,7 @@ func (s *Service) listConversationsIn(ctx context.Context, c *call, args json.Ra
 	if svc == nil {
 		return nil, errInvalid("conversations are unavailable")
 	}
-	get := svc.Recent
+	get := svc.RecentForToken
 	if shared {
 		get = svc.RecentShared
 	}

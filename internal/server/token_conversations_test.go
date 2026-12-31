@@ -211,6 +211,9 @@ func TestATokenCannotReadAChatWithMailOrCalendarResults(t *testing.T) {
 			t.Fatalf("%s before: %s", name, text)
 		}
 	}
+	if _, refused, text := s.tool(token, "list_conversations", map[string]any{}); refused || !strings.Contains(text, "mine") {
+		t.Fatalf("list before = %s", text)
+	}
 	s.exec(`UPDATE conversations SET account_tools = 'on' WHERE id = ?`, conv)
 	marked, err := conversations.MarkAccountContent(t.Context(), s.db, conversations.Principal{Conversation: conv, Workspace: s.one, User: s.alice.id}, func(context.Context, *sql.Tx) error { return nil })
 	if err != nil || !marked {
@@ -223,6 +226,9 @@ func TestATokenCannotReadAChatWithMailOrCalendarResults(t *testing.T) {
 	}
 	if _, refused, text := s.tool(token, "read_conversation", reads["read_conversation"]); !refused || !strings.Contains(text, "not found") {
 		t.Fatalf("read after = %s", text)
+	}
+	if _, refused, text := s.tool(token, "list_conversations", map[string]any{}); refused || strings.Contains(text, "mine") {
+		t.Fatalf("list after = %s", text)
 	}
 	if code, _ := s.api(token, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/conversations/%d/entries", s.one, conv), nil); code != http.StatusForbidden {
 		t.Fatalf("the conversation's own route = %d", code)

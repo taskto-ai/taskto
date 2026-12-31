@@ -306,6 +306,7 @@ the server doesn't have the rest.
 |---|---|
 | A link to it in another chat's message | Refused, nothing is sent: `409 conversation_account_link`. The mark is read after the linked text was, and it is always set before a result is released, so a first result that arrives while the link is read is refused too. |
 | A child chat | Carries the mark: opened from such a chat, or given a message, an answer or a new title by its agent, the child holds the same content, can't be shared, linked, found or read by a token, and asks for every action. Nobody can be asked in a child, so its `write_doc` is refused. It stays marked after it is adopted. |
+| Its title | Not in the lists of recent chats that an access token, an assistant or an agent reads, also through an app's data source. The owner sees it in their own browser session. |
 | What a child gives back | Stays in the parent, which is marked already. |
 | Continuing, another model, a coding agent, a paired computer | The same chat, so the mark stays. |
 | A copy, sharing, publishing | Refused. |
