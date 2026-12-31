@@ -299,7 +299,23 @@ func Edit(ctx context.Context, tx *sql.Tx, p Person, id, version int64, text str
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE memory_notes SET text = ?, version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 		WHERE id = ? AND version = ?`, clean, id, version)
-	return err
+	if err != nil {
+		return err
+	}
+	return noteChange(ctx, tx, p, audit.MemoryNoteChanged, nil)
+}
+
+func noteChange(ctx context.Context, tx *sql.Tx, p Person, action string, d audit.Details) error {
+	return audit.Record(ctx, tx, audit.Event{Workspace: p.Workspace, Actor: p.User, Action: action,
+		TargetType: audit.TargetUser, Target: p.User, Details: d})
+}
+
+func noteRemoval(ctx context.Context, tx *sql.Tx, p Person, res sql.Result) error {
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return err
+	}
+	return noteChange(ctx, tx, p, audit.MemoryNotesRemoved, audit.Details{"notes": n})
 }
 
 func Delete(ctx context.Context, tx *sql.Tx, p Person, id, version int64) error {
@@ -310,13 +326,19 @@ func Delete(ctx context.Context, tx *sql.Tx, p Person, id, version int64) error 
 	if now.Version != version {
 		return ErrNoteChanged
 	}
-	_, err = tx.ExecContext(ctx, `DELETE FROM memory_notes WHERE id = ? AND version = ? AND workspace_id = ? AND user_id = ?`, id, version, p.Workspace, p.User)
-	return err
+	res, err := tx.ExecContext(ctx, `DELETE FROM memory_notes WHERE id = ? AND version = ? AND workspace_id = ? AND user_id = ?`, id, version, p.Workspace, p.User)
+	if err != nil {
+		return err
+	}
+	return noteRemoval(ctx, tx, p, res)
 }
 
 func DeleteAll(ctx context.Context, tx *sql.Tx, p Person) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM memory_notes WHERE workspace_id = ? AND user_id = ?`, p.Workspace, p.User)
-	return err
+	res, err := tx.ExecContext(ctx, `DELETE FROM memory_notes WHERE workspace_id = ? AND user_id = ?`, p.Workspace, p.User)
+	if err != nil {
+		return err
+	}
+	return noteRemoval(ctx, tx, p, res)
 }
 
 type proposalRow struct {
@@ -407,6 +429,9 @@ func Approve(ctx context.Context, tx *sql.Tx, p Person, id int64, a Approval) er
 	var saved int64
 	if err := tx.QueryRowContext(ctx, `INSERT INTO memory_notes (workspace_id, user_id, agent_profile_id, conversation_id, text) VALUES (?, ?, ?, ?, ?) RETURNING id`,
 		p.Workspace, p.User, agent, r.conversation, clean).Scan(&saved); err != nil {
+		return err
+	}
+	if err := noteChange(ctx, tx, p, audit.MemoryNoteSaved, nil); err != nil {
 		return err
 	}
 	return answer(ctx, tx, id, Approved, &saved)

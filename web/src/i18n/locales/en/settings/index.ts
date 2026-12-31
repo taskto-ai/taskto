@@ -19,6 +19,7 @@ import deleteMessages from './delete.json'
 import dictationMessages from './dictation.json'
 import eventsMessages from './events.json'
 import filterMessages from './filter.json'
+import foundSignInsMessages from './foundSignIns.json'
 import generalMessages from './general.json'
 import groupsMessages from './groups.json'
 import helpMessages from './help.json'
@@ -91,6 +92,7 @@ export default merge(
   scopeMessages,
   searchMessages,
   serverMessages,
+  foundSignInsMessages,
   sessionsMessages,
   sharedCliMessages,
   skillsMessages,

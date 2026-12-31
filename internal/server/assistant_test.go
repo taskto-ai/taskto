@@ -99,6 +99,7 @@ func TestAssistantScopeAndAdminDemotion(t *testing.T) {
 		t.Fatal(code)
 	}
 	patch["assistant"] = map[string]any{"open": "blocked", "routines": true}
+	patch["password"] = fakePassword
 	if code, _ := s.browser(s.alice.cookie, "PATCH", path, patch); code != 204 {
 		t.Fatal(code)
 	}
@@ -133,7 +134,7 @@ func TestTheSkillsSwitchIsStoredOnlyWhenOnAndAudited(t *testing.T) {
 	session := s.assistantSession(made["token"].(string))
 	checkAssistantTools(t, session, map[string]bool{"list_skills": false, "read_skill": false})
 	path := fmt.Sprintf("%s/%d", base, id(made["id"]))
-	patch := map[string]any{"read_conversations": false, "scope_revision": made["scope_revision"], "assistant": map[string]any{"open": "blocked", "skills": true}}
+	patch := map[string]any{"read_conversations": false, "scope_revision": made["scope_revision"], "assistant": map[string]any{"open": "blocked", "skills": true}, "password": fakePassword}
 	if code, _ := s.browser(s.bob.cookie, "PATCH", path, patch); code != 404 {
 		t.Fatalf("another member turned the switch on: %d", code)
 	}
@@ -168,7 +169,7 @@ func TestTheQuestionsSwitchIsStoredOnlyWhenOnAndAudited(t *testing.T) {
 	session := s.assistantSession(made["token"].(string))
 	checkAssistantTools(t, session, map[string]bool{"read_question": false, "answer_question": false})
 	path := fmt.Sprintf("%s/%d", base, id(made["id"]))
-	patch := map[string]any{"read_conversations": false, "scope_revision": made["scope_revision"], "assistant": map[string]any{"open": "blocked", "questions": true}}
+	patch := map[string]any{"read_conversations": false, "scope_revision": made["scope_revision"], "assistant": map[string]any{"open": "blocked", "questions": true}, "password": fakePassword}
 	if code, _ := s.browser(s.bob.cookie, "PATCH", path, patch); code != 404 {
 		t.Fatalf("another member turned the switch on: %d", code)
 	}
@@ -203,7 +204,7 @@ func TestTheTurnFilesSwitchIsStoredOnlyWhenOnAndAudited(t *testing.T) {
 	session := s.assistantSession(made["token"].(string))
 	checkAssistantTools(t, session, map[string]bool{"read_question": false, "answer_question": false})
 	path := fmt.Sprintf("%s/%d", base, id(made["id"]))
-	patch := map[string]any{"read_conversations": false, "scope_revision": made["scope_revision"], "assistant": map[string]any{"open": "blocked", "files": true, "turn_files": true}}
+	patch := map[string]any{"read_conversations": false, "scope_revision": made["scope_revision"], "assistant": map[string]any{"open": "blocked", "files": true, "turn_files": true}, "password": fakePassword}
 	if code, _ := s.browser(s.bob.cookie, "PATCH", path, patch); code != 404 {
 		t.Fatalf("another member turned the switch on: %d", code)
 	}

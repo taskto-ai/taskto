@@ -28,6 +28,8 @@ type Session struct {
 
 func (s *Service) sessionRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/sessions", refuseTokens(s.RequireUser(http.HandlerFunc(s.handleSessions)).ServeHTTP))
+	mux.Handle("GET /api/me/found-sign-ins", refuseTokens(s.RequireUser(http.HandlerFunc(s.handleFoundSignIns)).ServeHTTP))
+	mux.Handle("GET /api/me/found-sign-ins/{found}/actions", refuseTokens(s.RequireUser(http.HandlerFunc(s.handleFoundActions)).ServeHTTP))
 	mux.Handle("DELETE /api/me/sessions", refuseTokens(s.RequireUser(http.HandlerFunc(s.handleRevokeOtherSessions)).ServeHTTP))
 	mux.Handle("DELETE /api/me/sessions/{session}", refuseTokens(s.RequireUser(http.HandlerFunc(s.handleRevokeSession)).ServeHTTP))
 }

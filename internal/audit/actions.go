@@ -76,7 +76,11 @@ const (
 	ConversationPermissionsChanged  = "conversation_permissions_changed"
 	ChatDefaultPermissionChanged    = "chat_default_permission_changed"
 	ConversationAccountToolsChanged = "conversation_account_tools_changed"
+	ChatDefaultsChanged             = "chat_defaults_changed"
 	MemorySwitched                  = "memory_switched"
+	MemoryNoteSaved                 = "memory_note_saved"
+	MemoryNoteChanged               = "memory_note_changed"
+	MemoryNotesRemoved              = "memory_notes_removed"
 
 	DocumentVersionsRemoved = "document_versions_removed"
 	RecordFieldErased       = "record_field_erased"
@@ -95,9 +99,11 @@ const (
 	SharedCLIAccountUpdated   = "shared_cli_account_updated"
 	SharedCLIAccountRemoved   = "shared_cli_account_removed"
 	CLIModesChanged           = "cli_account_modes_changed"
+	CLIAccountSignInStarted   = "cli_account_sign_in_started"
 	CLIAccountConnected       = "cli_account_connected"
 	CLIAccountDisconnected    = "cli_account_disconnected"
 	CLIAccountLocationChanged = "cli_account_location_changed"
+	CLIAccountOrderChanged    = "cli_account_order_changed"
 	SearchEmbeddingsChanged   = "search_embeddings_changed"
 	SearchConsentChanged      = "search_consent_changed"
 	DictationSettingsChanged  = "dictation_settings_changed"
@@ -149,6 +155,9 @@ const (
 	SkillUpdated = "skill_updated"
 	SkillRemoved = "skill_removed"
 
+	FolderSkillAllowed   = "folder_skill_allowed"
+	FolderSkillWithdrawn = "folder_skill_withdrawn"
+
 	NodePairingCreated    = "node_pairing_created"
 	NodePaired            = "node_paired"
 	NodeRemoved           = "node_removed"
@@ -182,6 +191,9 @@ const (
 	PersonalKeySaved   = "personal_key_saved"
 	PersonalKeyDeleted = "personal_key_deleted"
 
+	RoutineCreated        = "routine_created"
+	RoutineUpdated        = "routine_updated"
+	RoutineRemoved        = "routine_removed"
 	RoutineCodingAccepted = "routine_coding_accepted"
 	RoutineAdminSet       = "routine_admin_set"
 

@@ -230,7 +230,7 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 		if t.ReadConversations {
 			c.ConversationRead = conversationGrant{accounts: accounts, user: u.ID, token: t}
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(t.Attribute(r.Context(), u.ID), callerKey{}, c)))
 	})
 }
 

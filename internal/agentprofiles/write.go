@@ -57,10 +57,13 @@ func changed(before, after Profile) []string {
 }
 
 func record(ctx context.Context, tx *sql.Tx, o Owner, actor int64, action, created string, p Profile, fields []string) error {
-	if o.Scope == ScopeUser {
+	if action == audit.AgentProfileUpdated && len(fields) == 0 {
 		return nil
 	}
-	details := audit.Details{"scope": string(o.Scope), "name": p.Name}
+	details := audit.Details{"scope": string(o.Scope)}
+	if o.Scope != ScopeUser {
+		details["name"] = p.Name
+	}
 	if len(fields) > 0 {
 		details["fields"] = fields
 	}

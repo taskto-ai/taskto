@@ -30,6 +30,8 @@ type User struct {
 	ID    int64  `json:"id"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
+
+	session string
 }
 
 type Membership struct {
@@ -338,11 +340,11 @@ func (s *Service) lookupSessionUser(ctx context.Context, token string, touch boo
 	var seen string
 	now := s.now()
 	err := s.db.QueryRowContext(ctx, `
-		SELECT u.id, u.email, u.name, s.id, COALESCE(s.last_seen_at, s.created_at)
+		SELECT u.id, u.email, u.name, s.public_id, s.id, COALESCE(s.last_seen_at, s.created_at)
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`+sessionInPolicy,
 		append([]any{hashToken(token), stamp(now)}, s.policyArgs(now)...)...).
-		Scan(&u.ID, &u.Email, &u.Name, &id, &seen)
+		Scan(&u.ID, &u.Email, &u.Name, &u.session, &id, &seen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, errNotFound
 	}

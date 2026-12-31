@@ -64,8 +64,19 @@ func TestFolderSkillTrustIsPersonalExactAndLive(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	noted := func(action string, want int64) {
+		t.Helper()
+		if n := w.scalar(`SELECT count(*) FROM audit_events WHERE action = ? AND actor_id = ? AND workspace_id = ? AND details = '{}'`, action, w.bob, w.ws); n != want {
+			t.Fatalf("%d events %s, want %d", n, action, want)
+		}
+	}
+	trust(other, true)
+	trust(other, false)
+	trust(other, false)
+	noted("folder_skill_withdrawn", 1)
 	trust(other, true)
 	trust(sk, true)
+	noted("folder_skill_allowed", 3)
 	if s.choose(ctx, sp, w.carol, bind) == nil {
 		t.Fatal("bound another person's chat")
 	}

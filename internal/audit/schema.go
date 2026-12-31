@@ -104,7 +104,7 @@ var (
 	dataSourceKinds      = oneOf("storage_usage", "conversations", "ai_usage", "host_metrics")
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
-	skillScopes          = oneOf("space", "workspace")
+	skillScopes          = oneOf("user", "space", "workspace")
 	currencyCode         = oneOf(currency.Codes()...)
 	isoDate              = matching("date", isoDateRe, 10)
 	invoiceMonth         = matching("month", invoiceMonthRe, 7)
@@ -222,6 +222,10 @@ var schemas = map[string]map[string]kind{
 	ChatDefaultPermissionChanged:    {"permissions": oneOf("allow_all", "ask")},
 	ConversationAccountToolsChanged: {"enabled": boolean},
 	MemorySwitched:                  {"on": boolean},
+	MemoryNoteSaved:                 {},
+	MemoryNoteChanged:               {},
+	MemoryNotesRemoved:              {"notes": number},
+	ChatDefaultsChanged:             {"fields": someOf("agent", "model", "effort")},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	GalleryReviewed:       {"submission": number, "decision": oneOf("approved", "refused")},
@@ -273,9 +277,11 @@ var schemas = map[string]map[string]kind{
 	},
 	SharedCLIAccountRemoved:   {"cli": clis, "members_signed_out": number},
 	CLIModesChanged:           {"default_mode": modes, "members_changed": number},
+	CLIAccountSignInStarted:   {"cli": oneOf("claude", "codex", "grok", "antigravity"), "slot": number, "node": boolean},
 	CLIAccountConnected:       {"cli": personalCLIs, "slot": number},
 	CLIAccountDisconnected:    {"cli": personalCLIs, "slot": number},
 	CLIAccountLocationChanged: {"cli": clis, "slot": number, "node": boolean},
+	CLIAccountOrderChanged:    {"fields": someOf("enabled", "wait_for_limit", "accounts")},
 	SearchEmbeddingsChanged:   {"enabled": boolean, "account": number, "cascade": cascadeFlag},
 	SearchConsentChanged:      {"enabled": boolean, "cascade": cascadeFlag},
 	DictationSettingsChanged: {
@@ -324,9 +330,11 @@ var schemas = map[string]map[string]kind{
 	AgentProfileUpdated: {"scope": skillScopes, "name": skillName, "fields": someOf("name", "title", "icon", "description", "instructions", "skills_mode", "skill_ids", "enabled")},
 	AgentProfileRemoved: {"scope": skillScopes, "name": skillName},
 
-	SkillCreated: {"scope": skillScopes, "space_id": number, "name": skillName, "origin_gallery": boolean},
-	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},
-	SkillRemoved: {"scope": skillScopes, "space_id": number, "name": skillName},
+	SkillCreated:         {"scope": skillScopes, "space_id": number, "name": skillName, "origin_gallery": boolean},
+	SkillUpdated:         {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},
+	SkillRemoved:         {"scope": skillScopes, "space_id": number, "name": skillName},
+	FolderSkillAllowed:   {},
+	FolderSkillWithdrawn: {},
 
 	PublicationAccessChanged: {"domain_connected": boolean, "automatic": boolean, "indexable": boolean, "member_access": boolean, "access": oneOf("public", "password", "team"), "password_changed": boolean},
 	PublicationCreated:       publicationDetails,
@@ -339,6 +347,9 @@ var schemas = map[string]map[string]kind{
 	PersonalKeySaved:   {},
 	PersonalKeyDeleted: {},
 
+	RoutineCreated:        {},
+	RoutineUpdated:        {"fields": someOf("title", "prompt", "precheck", "schedule", "model", "notify", "paused"), "paused": boolean},
+	RoutineRemoved:        {},
 	RoutineCodingAccepted: {"version": number},
 	RoutineAdminSet:       {"user_id": number, "enabled": boolean},
 

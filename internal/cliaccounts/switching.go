@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 )
@@ -141,7 +143,11 @@ type queueEntry struct {
 func (e queueEntry) isModel() bool { return e.provider != "" }
 
 func (s *Service) queue(ctx context.Context, user int64) ([]queueEntry, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT coalesce(account_id, 0), coalesce(shared_account_id, 0), coalesce(provider, ''), coalesce(model_id, '') FROM cli_switch_queue
+	return queueIn(ctx, s.db, user)
+}
+
+func queueIn(ctx context.Context, q audit.Querier, user int64) ([]queueEntry, error) {
+	rows, err := q.QueryContext(ctx, `SELECT coalesce(account_id, 0), coalesce(shared_account_id, 0), coalesce(provider, ''), coalesce(model_id, '') FROM cli_switch_queue
 		WHERE user_id = ? ORDER BY position`, user)
 	if err != nil {
 		return nil, err
@@ -538,6 +544,10 @@ func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		before, err := switchingIn(ctx, tx, user)
+		if err != nil {
+			return err
+		}
 		if req.WaitForLimit != nil {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO cli_switching(user_id,wait_for_limit) VALUES(?,?)
  ON CONFLICT(user_id) DO UPDATE SET wait_for_limit=excluded.wait_for_limit`, user, *req.WaitForLimit); err != nil {
@@ -551,7 +561,7 @@ func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if req.Queue == nil {
-			return nil
+			return noteSwitching(ctx, tx, user, before)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM cli_switch_queue WHERE user_id = ?`, user); err != nil {
 			return err
@@ -571,11 +581,41 @@ func (s *Service) handleSetSwitching(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		return nil
+		return noteSwitching(ctx, tx, user, before)
 	})
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
 	s.handleSwitching(w, r)
+}
+
+type switching struct {
+	enabled, wait bool
+	queue         []queueEntry
+}
+
+func switchingIn(ctx context.Context, tx *sql.Tx, user int64) (switching, error) {
+	var now switching
+	err := tx.QueryRowContext(ctx, `SELECT enabled, wait_for_limit FROM cli_switching WHERE user_id = ?`, user).Scan(&now.enabled, &now.wait)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return now, err
+	}
+	now.queue, err = queueIn(ctx, tx, user)
+	return now, err
+}
+
+func noteSwitching(ctx context.Context, tx *sql.Tx, user int64, before switching) error {
+	after, err := switchingIn(ctx, tx, user)
+	if err != nil {
+		return err
+	}
+	fields := audit.Changed(map[string]bool{
+		"enabled": before.enabled != after.enabled, "wait_for_limit": before.wait != after.wait, "accounts": !slices.Equal(before.queue, after.queue),
+	})
+	if len(fields) == 0 {
+		return nil
+	}
+	return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.CLIAccountOrderChanged,
+		TargetType: audit.TargetUser, Target: user, Details: audit.Details{"fields": fields}})
 }

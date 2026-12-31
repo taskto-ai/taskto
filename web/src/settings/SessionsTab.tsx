@@ -1,4 +1,4 @@
-import { api, type Session } from '../api'
+import { api, type Me, type Session } from '../api'
 import { type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -7,9 +7,10 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
+import { FoundSignIns } from './FoundSignIns'
 import { Alert, Loading, SettingsTab, useAction } from './parts'
 
-export function SessionsTab() {
+export function SessionsTab({ me, workspace }: { me: Me; workspace: number }) {
   const sessions = useLoad(() => api<{ sessions: Session[] }>('/api/me/sessions').then((r) => r.sessions), [])
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
@@ -53,6 +54,7 @@ export function SessionsTab() {
         )
       }
     >
+      <FoundSignIns me={me} workspace={workspace} />
       <Alert error={sessions.error ?? action.error} />
       {!sessions.data && !sessions.error && <Loading />}
       {sessions.data && (

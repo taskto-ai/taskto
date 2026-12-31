@@ -511,7 +511,7 @@ func TestAPrivateSpaceHasNoSpaceSkills(t *testing.T) {
 	}
 }
 
-func TestWorkspaceAndSpaceChangesAreAuditedAndPersonalOnesAreNot(t *testing.T) {
+func TestSkillChangesAreAuditedAndPersonalOnesWithoutTheirName(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	mine := w.owner(ScopeUser, w.bob, 0)
@@ -523,14 +523,23 @@ func TestWorkspaceAndSpaceChangesAreAuditedAndPersonalOnesAreNot(t *testing.T) {
 	if err := w.store.Delete(ctx, mine, w.bob, personal.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.events(); len(got) != 0 {
-		t.Fatalf("personal skills left audit rows: %+v", got)
+	personalEvents := w.events()
+	if len(personalEvents) != 3 {
+		t.Fatalf("%d events of a personal skill, want 3: %+v", len(personalEvents), personalEvents)
+	}
+	for _, r := range personalEvents {
+		if r.Details["scope"] != "user" || r.Details["name"] != nil || r.TargetCreatedAt == nil || *r.ActorID != w.bob || *r.TargetID != personal.ID {
+			t.Errorf("a personal skill's event = %+v", r)
+		}
 	}
 
 	team := w.owner(ScopeSpace, 0, w.team)
 	wide := w.owner(ScopeWorkspace, 0, 0)
 	s := w.create(team, w.bob, "team-way")
 	body := "New instructions"
+	if _, err := w.store.Update(ctx, team, w.bob, s.ID, Patch{Body: &body, Title: &title}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := w.store.Update(ctx, team, w.bob, s.ID, Patch{Body: &body, Title: &title}); err != nil {
 		t.Fatal(err)
 	}
@@ -543,6 +552,7 @@ func TestWorkspaceAndSpaceChangesAreAuditedAndPersonalOnesAreNot(t *testing.T) {
 	}
 
 	got := w.events()
+	got = got[:len(got)-len(personalEvents)]
 	if len(got) != 5 {
 		t.Fatalf("%d events: %+v", len(got), got)
 	}
@@ -592,7 +602,7 @@ func TestWorkspaceAndSpaceChangesAreAuditedAndPersonalOnesAreNot(t *testing.T) {
 	if _, err := w.store.Create(ctx, wide, w.ann, input("house-style")); code(err) != apierr.CodeSkillNameTaken {
 		t.Fatalf("the same name again: %v", err)
 	}
-	if n := len(w.events()); n != 6 {
+	if n := len(w.events()) - len(personalEvents); n != 6 {
 		t.Fatalf("%d events after refused requests, want 6", n)
 	}
 }

@@ -92,8 +92,8 @@ func TestPersonalSkillsAreTheirOwnersAloneInTheirWorkspace(t *testing.T) {
 	if code, _ := s.browser(s.bob.cookie, http.MethodDelete, one, nil); code != http.StatusNoContent {
 		t.Fatalf("delete = %d", code)
 	}
-	if n := s.auditCount("skill_created") + s.auditCount("skill_updated") + s.auditCount("skill_removed"); n != 0 {
-		t.Fatalf("%d audit events for a personal skill", n)
+	if n := s.auditCount("skill_created") + s.auditCount("skill_updated") + s.auditCount("skill_removed"); n != 3 {
+		t.Fatalf("%d audit events for a personal skill, want 3 and none for another person's refused request", n)
 	}
 }
 
@@ -277,7 +277,7 @@ func TestWorkspaceAndSpaceSkillChangesReachTheAuditLogAndNothingElseDoes(t *test
 		t.Fatalf("delete = %d", code)
 	}
 
-	if got := [3]int64{s.auditCount("skill_created"), s.auditCount("skill_updated"), s.auditCount("skill_removed")}; got != [3]int64{2, 1, 1} {
+	if got := [3]int64{s.auditCount("skill_created"), s.auditCount("skill_updated"), s.auditCount("skill_removed")}; got != [3]int64{3, 1, 1} {
 		t.Fatalf("created, updated, removed = %v", got)
 	}
 	code, page := s.browser(s.alice.cookie, http.MethodGet, auditPath(s.one, "action=skill_updated"), nil)
@@ -433,6 +433,9 @@ func TestFolderSkillApprovalsAreListedAndRevokedByTheirOwnerAlone(t *testing.T) 
 	s.refused("", http.MethodGet, route, nil, http.StatusUnauthorized, "not_logged_in")
 	if code, _ := s.browser(s.bob.cookie, http.MethodDelete, one, nil); code != http.StatusNoContent {
 		t.Fatalf("revoke = %d", code)
+	}
+	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'folder_skill_withdrawn' AND actor_id = ? AND details = '{}'`, s.bob.id); n != 1 {
+		t.Fatalf("%d events of the withdrawn approval, want 1", n)
 	}
 	s.refused(s.bob.cookie, http.MethodDelete, one, nil, http.StatusNotFound, "skill_not_found")
 }

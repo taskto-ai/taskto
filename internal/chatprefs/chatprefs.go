@@ -9,6 +9,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprofiles"
+	"taskto.ai/taskto/internal/audit"
 )
 
 const (
@@ -120,6 +121,7 @@ func Save(ctx context.Context, tx *sql.Tx, workspace, user int64, c Change) erro
 	if err != nil {
 		return err
 	}
+	before := p
 	if c.AgentID.Sent {
 		p.AgentID = c.AgentID.Value
 	}
@@ -145,7 +147,23 @@ func Save(ctx context.Context, tx *sql.Tx, workspace, user int64, c Change) erro
 			model_id = excluded.model_id, effort = excluded.effort, agent_activity = excluded.agent_activity,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
 		workspace, user, p.AgentID, provider, model, p.Effort, p.AgentActivity)
-	return err
+	if err != nil {
+		return err
+	}
+	return noteChange(ctx, tx, workspace, user, before, p)
+}
+
+func same[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }
+
+func noteChange(ctx context.Context, tx *sql.Tx, workspace, user int64, before, after Preferences) error {
+	fields := audit.Changed(map[string]bool{
+		"agent": !same(before.AgentID, after.AgentID), "model": !same(before.Model, after.Model), "effort": !same(before.Effort, after.Effort),
+	})
+	if len(fields) == 0 {
+		return nil
+	}
+	return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: audit.ChatDefaultsChanged,
+		TargetType: audit.TargetUser, Target: user, Details: audit.Details{"fields": fields}})
 }
 
 func SetPermission(ctx context.Context, tx *sql.Tx, workspace, user int64, permission string) (changed bool, err error) {

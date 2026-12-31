@@ -35,6 +35,12 @@ type Token struct {
 	FileTools         bool            `json:"file_tools"`
 	AppControl        bool            `json:"app_control"`
 	ScopeRevision     string          `json:"scope_revision"`
+
+	madeBy string
+}
+
+func (t Token) Attribute(ctx context.Context, user int64) context.Context {
+	return audit.WithSession(ctx, user, t.madeBy)
 }
 
 func TokenAgent(name string) string { return name + " (access token)" }
@@ -125,10 +131,10 @@ func (s *Service) LookupToken(ctx context.Context, raw string) (User, Token, err
 	var u User
 	var t Token
 	err := s.db.QueryRowContext(ctx, `
-		SELECT t.id, t.workspace_id, t.name, t.created_at, t.expires_at, t.last_used_at, t.read_conversations, t.audit_read, t.file_tools, t.app_control, t.scope_revision, t.assistant, u.id, u.email, u.name
+		SELECT t.id, t.workspace_id, t.name, t.created_at, t.expires_at, t.last_used_at, t.read_conversations, t.audit_read, t.file_tools, t.app_control, t.scope_revision, t.assistant, coalesce(t.made_by, ''), u.id, u.email, u.name
 		`+liveToken+` AND t.token_hash = ?`,
 		append(s.liveTokenArgs(now), hashToken(raw))...).
-		Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.ReadConversations, &t.AuditRead, &t.FileTools, &t.AppControl, &t.ScopeRevision, &t.Assistant, &u.ID, &u.Email, &u.Name)
+		Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.ReadConversations, &t.AuditRead, &t.FileTools, &t.AppControl, &t.ScopeRevision, &t.Assistant, &t.madeBy, &u.ID, &u.Email, &u.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, Token{}, ErrTokenInvalid
 	}
@@ -455,6 +461,8 @@ func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
 		FileTools         *bool           `json:"file_tools"`
 		AppControl        *bool           `json:"app_control"`
 		ScopeRevision     string          `json:"scope_revision"`
+		Password          string          `json:"password"`
+		Code              string          `json:"code"`
 	}
 	if !readJSON(w, r, &req) || !req.Assistant.valid(w) {
 		return
@@ -471,22 +479,29 @@ func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, errAppControlPlain)
 		return
 	}
-	err := s.write(ctx, func(tx *sql.Tx) error {
+	change := func(ctx context.Context, tx *sql.Tx, proved bool) error {
 		if err := req.Assistant.authorize(ctx, tx, m.WorkspaceID, u.ID); err != nil {
 			return err
 		}
-		var assistant bool
-		err := tx.QueryRowContext(ctx, `SELECT assistant IS NOT NULL FROM access_tokens
+		var before heldScope
+		err := tx.QueryRowContext(ctx, `SELECT read_conversations, file_tools, app_control, assistant FROM access_tokens
 			WHERE id = ? AND workspace_id = ? AND user_id = ? AND scope_revision = ? AND audit_read = 0`,
-			id, m.WorkspaceID, u.ID, req.ScopeRevision).Scan(&assistant)
+			id, m.WorkspaceID, u.ID, req.ScopeRevision).Scan(&before.readConversations, &before.fileTools, &before.appControl, &before.assistant)
 		if err != nil {
 			return err
 		}
+		assistant := before.assistant != nil
 		if assistant && req.FileTools != nil && *req.FileTools {
 			return errFileToolsNotPlain
 		}
 		if assistant && req.AppControl != nil && *req.AppControl {
 			return errAppControlNotPlain
+		}
+		if before.keptBy(*req.ReadConversations, req.FileTools, req.AppControl, req.Assistant) {
+			return nil
+		}
+		if !proved && before.widenedBy(*req.ReadConversations, req.FileTools, req.AppControl, req.Assistant) {
+			return errTokenReauth
 		}
 		var created string
 		var grant *AssistantGrant
@@ -506,7 +521,19 @@ func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
 		d["app_control"] = appControl
 		return audit.Record(ctx, tx, audit.Event{Workspace: m.WorkspaceID, Action: audit.AccessTokenScopeChanged,
 			TargetType: audit.TargetAccessToken, Target: id, TargetCreated: created, Details: d})
-	})
+	}
+	err := s.write(ctx, func(tx *sql.Tx) error { return change(ctx, tx, false) })
+	if errors.Is(err, errTokenReauth) && (req.Password != "" || !s.hasPassword(ctx, u.ID)) {
+		var done bool
+		done, err = s.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, _ int64) error { return change(ctx, tx, true) })
+		if err == nil && !done {
+			return
+		}
+	}
+	if errors.Is(err, errTokenReauth) {
+		apierr.Write(w, http.StatusForbidden, apierr.CodeAccessReauth, err.Error())
+		return
+	}
 	if errors.Is(err, errAssistantAdmin) {
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, err.Error())
 		return

@@ -152,6 +152,8 @@ func Roots() []Root {
 		root[auth.DesktopAccount]("DesktopAccount"),
 		root[auth.InviteCreated]("InviteCreated"),
 		root[auth.TokenCreated]("TokenCreated"),
+		root[auth.FoundSignInList]("FoundSignInList"),
+		root[auth.FoundActionPage]("FoundActionPage"),
 		root[auth.DeletionStatus]("DeletionStatus"),
 		root[auth.DeletionReply]("DeletionReply"),
 		root[auth.PendingDeletion]("PendingDeletion"),

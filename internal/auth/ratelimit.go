@@ -139,7 +139,13 @@ func (s *Service) ClientAddr(next http.Handler) http.Handler {
 		if addr.IsValid() {
 			host = addr.String()
 		}
-		next.ServeHTTP(w, r.WithContext(audit.WithClient(r.Context(), host)))
+		ctx := audit.WithClient(r.Context(), host)
+		if _, bearer := BearerToken(r); !bearer {
+			if token := s.sessionToken(r); token != "" {
+				ctx = audit.WithSessionCookie(ctx, hashToken(token))
+			}
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

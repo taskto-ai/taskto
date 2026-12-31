@@ -292,8 +292,10 @@ older than this rule gets `browser_node_outdated` until it is updated, and an ol
   it in their settings. So does what it made if that sign-in was signed out, or replaced in the same
   browser, before the server found it: by a new sign-in, a desktop sign-in finished there, or a
   password change or reset.
-- Anything else done with that sign-in stays: a new password, an invitation, a computer paired, a
-  permission widened on a token the person already had.
+- Anything else done with that sign-in stays: a new password, an invitation, a computer paired. The
+  person is [told](#what-the-person-is-told) and undoes what they didn't mean to happen. A token or a
+  connected assistant the person already had can't be given more with the sign-in alone: that asks for
+  the password ([api.md](api.md#patch-apiworkspacesworkspacetokenstoken)).
 - A sign-in is found when its reply has arrived. One whose reply arrives between the look and the
   action can still be used for that one action, and only on an address of the server that the first
   line doesn't refuse. It is ended right after the action.
@@ -306,6 +308,41 @@ older than this rule gets `browser_node_outdated` until it is updated, and an ol
   browser and, on the person's own computer, as the person: a command that is allowed there can read
   what that user can read, a browser's files included
   ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)).
+
+### What the person is told
+
+Each sign-in that is ended makes one notification (`sign_in_found`) for the person whose sign-in it was,
+in the transaction that ends it: without the notice nothing ends, and a sign-in that is already gone makes
+none. It says that a sign-in was ended and leads to **Settings → Sessions**. A push says no more than
+that, and it is never emailed. A person who is in no workspace gets the report without a notification.
+
+The report there ([`GET /api/me/found-sign-ins`](api.md#get-apimefound-sign-ins)) says when the sign-in
+was made, how many desktop sign-ins and tokens ended with it, and what it did, each action with the
+screen where it is undone or whom to ask. The actions are grouped by kind with their number, and every group
+and every older report can be read to its end, so a sign-in can't hide one action behind many others. Nothing more is undone by the server. A report is kept for 180
+days.
+
+What it did is read from the [audit log](audit.md): since migration 0407 an event keeps the internal id
+of the login it was made with, or of the login that made the access token it was made with
+(`audit_events.session`, which no route returns). A desktop sign-in that ends in another way hands its
+events to the login that made it. The report holds the events of the found login and of everything that
+ended with it, only those where the person is the actor, and names only things of their own.
+
+It can't show everything, and says so:
+
+- anything done before the server had migration 0407 or began to record that kind of action, or older than
+  the audit log is kept;
+- what was read;
+- changes that aren't audited: messages, documents (skills kept in folders included), boards, files, apps and
+  app records; the settings of a single chat, such as its model, account or skill folder; and the person's
+  name, language, time zone, notification choices, desktops, Home and the names of their accounts and
+  computers. What stays and changes what the agent does later is audited, without its text or name: their own
+  skills and agents, allowed folder skills, memory notes, the defaults of new chats, routines and the order of
+  their coding agent accounts;
+- what an agent, a chat or a routine started then did by itself, and what finished in the background
+  later, such as a computer that completed its pairing;
+- a sign-in that was signed out, or replaced in the same browser, before the server found it: it is never
+  found, so there is no report.
 
 ## Routing through a paired computer
 

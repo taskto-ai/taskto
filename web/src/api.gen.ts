@@ -972,6 +972,34 @@ export type AuthDeletionBlocker = {
   operator: boolean
 }
 
+export type AuthFoundAction = {
+  id: number
+  at: string
+  action: string
+  workspace_id: number | null
+  workspace_left: boolean
+  personal: boolean
+  name: string | null
+  conversation: number | null
+}
+
+export type AuthFoundGroup = {
+  action: string
+  count: number
+  actions: AuthFoundAction[]
+}
+
+export type AuthFoundSignIn = {
+  id: number
+  browser: string
+  os: string
+  started_at: string
+  ended_at: string
+  desktop_logins_ended: number
+  access_ended: number
+  groups: AuthFoundGroup[]
+}
+
 export type AuthLoginProvider = {
   id: string
   name: string
@@ -2070,6 +2098,16 @@ export type FolderSkillApproval = {
 
 export type FolderSkillApprovalList = {
   approvals: FolderSkillApproval[]
+}
+
+export type FoundActionPage = {
+  actions: AuthFoundAction[]
+  more: boolean
+}
+
+export type FoundSignInList = {
+  sign_ins: AuthFoundSignIn[]
+  more: boolean
 }
 
 export type GallerySkill = {

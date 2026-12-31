@@ -109,7 +109,7 @@ func newStackDB(t *testing.T, mod func(*Options, *sql.DB), wrap ...func(http.Han
 	s = &stack{t: t, db: sqlDB, dir: dir, sched: sched, tools: tools, setupToken: auth.NewSetupToken(), hooks: hooks}
 	opts := Options{
 		Scheduler:     sched,
-		Auth:          auth.Options{InsecureCookies: true, SetupToken: s.setupToken, HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}},
+		Auth:          auth.Options{Key: key, InsecureCookies: true, SetupToken: s.setupToken, HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}},
 		Search:        index,
 		Providers:     providers.New(store, nil),
 		Conversations: conversations.New(sqlDB, nil),

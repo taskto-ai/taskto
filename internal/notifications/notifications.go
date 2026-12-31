@@ -51,6 +51,7 @@ const (
 	KindPublicationForm       = "publication_form"
 	KindNodeWake              = "node_wake"
 	KindNodeNewAddress        = "node_new_address"
+	KindSignInFound           = "sign_in_found"
 )
 
 const (
@@ -89,6 +90,7 @@ type Ref struct {
 	User                int64  `json:"user,omitempty"`
 	Node                int64  `json:"node,omitempty"`
 	Address             string `json:"address,omitempty"`
+	FoundSignIn         int64  `json:"found_sign_in,omitempty"`
 	Percent             int64  `json:"percent,omitempty"`
 	Result              string `json:"result,omitempty"`
 }
@@ -104,7 +106,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindConversationFinished, KindConversationBrowser, KindPermission, KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindMailboxStalled, KindConversationShared, KindConversationHeldParts, KindConversationReminder, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindBudgetReached, KindBudgetMemberReached, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress:
+	case KindConversationFinished, KindConversationBrowser, KindPermission, KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindMailboxStalled, KindConversationShared, KindConversationHeldParts, KindConversationReminder, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindBudgetReached, KindBudgetMemberReached, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress, KindSignInFound:
 	default:
 		return errUnknownKind
 	}

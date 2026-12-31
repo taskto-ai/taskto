@@ -355,7 +355,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'password':
       return <PasswordTab me={me} workspace={workspace.id} />
     case 'sessions':
-      return <SessionsTab />
+      return <SessionsTab me={me} workspace={workspace.id} />
     case 'data':
       return <DataTab workspace={workspace.id} workspaces={me.workspaces} user={me.user.id} />
     case 'export':
@@ -365,6 +365,7 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
         <TokensTab
           operator={me.is_operator === true}
           admin={workspace.role === 'admin'}
+          hasPassword={me.has_password}
           workspace={workspace.id}
           workspaceName={workspace.name}
         />

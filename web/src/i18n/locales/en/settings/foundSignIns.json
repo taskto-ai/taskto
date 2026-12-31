@@ -1,0 +1,21 @@
+{
+  "settings": {
+    "foundSignIns": {
+      "title": "Sign-in found in your agent’s browser, ended {date}",
+      "intro": "Your agent’s browser was signed in to this server as you ({device}, since {date}). The agent could have used it as you, so the server ended it.",
+      "ended": "Ended with it: desktop app sign-ins: {apps}; access tokens and connected assistants: {access}. Nothing else was undone. Check the list below and undo what you did not mean to happen.",
+      "did": "What the sign-in ended {date} did",
+      "none": "The audit log has no other action for this sign-in. That does not mean nothing was done: see what it cannot show below.",
+      "endedWithIt": "Ended with the sign-in",
+      "askAdmin": "Ask an admin of that workspace",
+      "noUndo": "Cannot be undone in the app",
+      "open": "Open {place}",
+      "left": "A workspace you are no longer in",
+      "unknown": "What this cannot show: what was read; messages, documents, boards, files, apps and app records that were changed, skills kept in documents included; settings of a single chat, such as its model, account or skill folder; your name, language, time zone, notification choices, desktops and Home, and the names of your accounts and computers; what an agent, chat or routine started then did on its own; anything done before the server began to record it with its sign-in; and actions older than the server keeps its audit log. A sign-in that was signed out or replaced before the server found it is not listed.",
+      "shown": "{action}: {shown} of {total} shown",
+      "showMore": "Show more",
+      "showMoreOf": "Show more: {action}",
+      "older": "Show older reports"
+    }
+  }
+}

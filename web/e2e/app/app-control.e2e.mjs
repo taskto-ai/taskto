@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, owner, scenario, setUp } from '../support.mjs'
 
 async function callTool(context, token, name, args) {
   const res = await context.request.fetch('/mcp', {
@@ -35,8 +35,9 @@ scenario(
     await page.goto('/w/1/settings/tokens')
     const control = page.getByRole('switch', { name: controlName })
     await control.click()
-    const question = page.getByRole('alertdialog')
+    const question = page.getByRole('dialog')
     await question.getByText(/open tabs in the taskto.ai windows you have open/).waitFor()
+    await question.getByLabel('Your password').fill(owner.password)
     await question.getByRole('button', { name: 'Allow' }).click()
     await page.locator(`${controlInput}:checked`).waitFor()
     await page.reload()

@@ -105,7 +105,7 @@ func TestConversationGrantIsPerTokenAndRevokedOnTheSameMCPConnection(t *testing.
 	path := fmt.Sprintf("/api/workspaces/%d/tokens/%d", s.one, id(made["id"]))
 	patch := func(enabled bool, revision any) {
 		t.Helper()
-		if code, body := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]any{"read_conversations": enabled, "scope_revision": revision}); code != 204 {
+		if code, body := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]any{"read_conversations": enabled, "scope_revision": revision, "password": fakePassword}); code != 204 {
 			t.Fatalf("change scope = %d %v", code, body)
 		}
 	}
@@ -310,6 +310,7 @@ func TestTokenCannotGrantItselfConversationReadsAndAnAuditFailureRollsBack(t *te
 	}
 	s.exec(`CREATE TRIGGER refuse_scope_audit BEFORE INSERT ON audit_events
 		WHEN NEW.action = 'access_token_scope_changed' BEGIN SELECT RAISE(ABORT, 'no audit'); END`)
+	grant["password"] = fakePassword
 	if code, _ := s.browser(s.alice.cookie, http.MethodPatch, path, grant); code != http.StatusInternalServerError {
 		t.Fatalf("grant with audit unavailable = %d", code)
 	}

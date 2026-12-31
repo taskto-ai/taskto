@@ -16,6 +16,8 @@ export type Contract = [
   Is<Check<Gen.InviteCreated, Api.InviteCreated>>,
   Is<Check<Gen.TokenCreated, Api.TokenCreated>>,
   Is<Check<Gen.TokenList, Api.TokenList>>,
+  Is<Check<Gen.FoundSignInList, Api.FoundSignInList>>,
+  Is<Check<Gen.FoundActionPage, Api.FoundActionPage>>,
   Is<Check<Gen.AssistantConsent, Api.AssistantConsent>>,
   Is<Check<Gen.LoginMethods, Api.LoginMethods>>,
   Is<Check<Gen.DesktopReturn, Api.DesktopReturn>>,

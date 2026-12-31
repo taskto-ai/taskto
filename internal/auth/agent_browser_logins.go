@@ -10,8 +10,8 @@ import (
 )
 
 type foundLogin struct {
-	publicID string
-	user     int64
+	publicID, browser, os, created string
+	user                           int64
 }
 
 type endedLogin struct {
@@ -35,13 +35,15 @@ func (s *Service) EndAgentBrowserLogins(ctx context.Context, actor int64, hashes
 	s.at("agent-browser-logins-found")
 	var ended []endedLogin
 	err = s.write(ctx, func(tx *sql.Tx) error {
-		found, err := queryAll(ctx, tx, func(rows *sql.Rows, l *foundLogin) error { return rows.Scan(&l.publicID, &l.user) },
-			`SELECT public_id, user_id`+matching+` ORDER BY id DESC`, string(list))
+		found, err := queryAll(ctx, tx, func(rows *sql.Rows, l *foundLogin) error {
+			return rows.Scan(&l.publicID, &l.user, &l.browser, &l.os, &l.created)
+		},
+			`SELECT public_id, user_id, browser, os, created_at`+matching+` ORDER BY id DESC`, string(list))
 		if err != nil {
 			return err
 		}
 		for _, l := range found {
-			hashes, err := endLoginAndWhatItMade(ctx, tx, actor, l)
+			hashes, err := s.endLoginAndWhatItMade(ctx, tx, actor, l)
 			if err != nil {
 				return err
 			}
@@ -58,10 +60,14 @@ func (s *Service) EndAgentBrowserLogins(ctx context.Context, actor int64, hashes
 	return len(ended), nil
 }
 
-func endLoginAndWhatItMade(ctx context.Context, tx *sql.Tx, actor int64, login foundLogin) ([]string, error) {
+func (s *Service) endLoginAndWhatItMade(ctx context.Context, tx *sql.Tx, actor int64, login foundLogin) ([]string, error) {
 	type madeToken struct {
 		id, workspace int64
 		created       string
+	}
+	report, err := s.reportFound(ctx, tx, login)
+	if err != nil {
+		return nil, err
 	}
 	tokens, err := queryAll(ctx, tx, func(rows *sql.Rows, t *madeToken) error { return rows.Scan(&t.id, &t.workspace, &t.created) },
 		`DELETE FROM access_tokens WHERE made_by IN `+withWhatItMade+` RETURNING id, workspace_id, created_at`, login.publicID)
@@ -79,9 +85,12 @@ func endLoginAndWhatItMade(ctx context.Context, tx *sql.Tx, actor int64, login f
 			return nil, err
 		}
 	}
-	return hashes, audit.Record(ctx, tx, audit.Event{Actor: actor, Action: audit.AgentBrowserLoginEnded,
+	if err := audit.Record(ctx, tx, audit.Event{Actor: actor, Action: audit.AgentBrowserLoginEnded,
 		TargetType: audit.TargetUser, Target: login.user,
-		Details: audit.Details{"desktop_logins_ended": len(hashes) - 1, "access_ended": len(tokens)}})
+		Details: audit.Details{"desktop_logins_ended": len(hashes) - 1, "access_ended": len(tokens)}}); err != nil {
+		return nil, err
+	}
+	return hashes, s.tellFound(ctx, tx, login.user, report, len(hashes)-1, len(tokens))
 }
 
 func queryAll[T any](ctx context.Context, tx *sql.Tx, scan func(*sql.Rows, *T) error, query string, args ...any) ([]T, error) {

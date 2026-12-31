@@ -118,6 +118,7 @@ type Service struct {
 	endedHooks        []func(userID int64)
 	removedHooks      []func(userID int64)
 	nodesHooks        []func(nodeIDs []int64)
+	foundHooks        []SignInFoundHook
 }
 
 func (s *Service) at(point string) {
@@ -127,6 +128,10 @@ func (s *Service) at(point string) {
 }
 
 type MemberHook func(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error
+
+type SignInFoundHook func(ctx context.Context, tx *sql.Tx, userID, foundID int64) error
+
+func (s *Service) OnSignInFound(h SignInFoundHook) { s.foundHooks = append(s.foundHooks, h) }
 
 func (s *Service) OnMemberAdded(h MemberHook) { s.memberHooks = append(s.memberHooks, h) }
 
@@ -311,6 +316,14 @@ func WithCaller(ctx context.Context, u User, m Membership) context.Context {
 	return context.WithValue(ctx, membershipKey{}, m)
 }
 
+func actingAs(ctx context.Context, u User, t *Token) context.Context {
+	ctx = audit.WithActor(context.WithValue(ctx, userKey{}, u), u.ID)
+	if t != nil {
+		return t.Attribute(ctx, u.ID)
+	}
+	return audit.WithSession(ctx, u.ID, u.session)
+}
+
 func UserFrom(ctx context.Context) (User, bool) {
 	u, ok := ctx.Value(userKey{}).(User)
 	return u, ok
@@ -343,11 +356,11 @@ func (s *Service) authenticate(w http.ResponseWriter, r *http.Request) (u User, 
 
 func (s *Service) RequireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, _, ok := s.authenticate(w, r)
+		u, t, ok := s.authenticate(w, r)
 		if !ok {
 			return
 		}
-		ctx := audit.WithActor(context.WithValue(r.Context(), userKey{}, u), u.ID)
+		ctx := actingAs(r.Context(), u, t)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -382,7 +395,7 @@ func (s *Service) RequireOperator(next http.Handler) http.Handler {
 
 func (s *Service) RequireOperatorOverWorkspace(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, _, ok := s.authenticate(w, r)
+		u, t, ok := s.authenticate(w, r)
 		if !ok {
 			return
 		}
@@ -416,7 +429,7 @@ func (s *Service) RequireOperatorOverWorkspace(next http.Handler) http.Handler {
 			writeEnrolmentRequired(w)
 			return
 		}
-		ctx := audit.WithActor(context.WithValue(r.Context(), userKey{}, u), u.ID)
+		ctx := actingAs(r.Context(), u, t)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -492,7 +505,7 @@ func (s *Service) requireRole(next http.Handler, admin, whileSuspended bool) htt
 			apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 			return
 		}
-		ctx := audit.WithActor(context.WithValue(r.Context(), userKey{}, u), u.ID)
+		ctx := actingAs(r.Context(), u, t)
 		ctx = context.WithValue(ctx, membershipKey{}, m)
 		if t != nil {
 			ctx = context.WithValue(ctx, tokenKey{}, *t)

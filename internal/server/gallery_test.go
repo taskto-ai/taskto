@@ -367,8 +367,11 @@ func TestSkillGalleryInstallsCopiesWithScopePermissions(t *testing.T) {
 	install(s.bob.cookie, map[string]any{"scope": "space", "space_id": s.secret}, 404)
 	install(s.bob.cookie, map[string]any{"scope": "workspace"}, 403)
 	install(s.alice.cookie, map[string]any{"scope": "workspace"}, 201)
-	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'skill_created' AND json_extract(details, '$.origin_gallery') = 1`); n != 2 {
+	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'skill_created' AND json_extract(details, '$.origin_gallery') = 1`); n != 4 {
 		t.Fatalf("gallery audit events = %d", n)
+	}
+	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'skill_created' AND json_extract(details, '$.scope') = 'user' AND json_extract(details, '$.name') IS NULL`); n != 2 {
+		t.Fatalf("events of personal copies without their name = %d", n)
 	}
 }
 
@@ -598,8 +601,11 @@ func TestGallerySkillUpdatesInstallTheSignedBodyAndAuditSharedScopes(t *testing.
 		t.Fatalf("workspace event = %s", got)
 	}
 	g.install(s.bob.cookie, "format-table", map[string]any{"scope": "user", "revision": g.rev2, "replace": user}, 201)
-	if n := s.auditCount("skill_updated"); n != 2 {
-		t.Fatalf("skill_updated events = %d, want only the two shared updates", n)
+	if n := s.auditCount("skill_updated"); n != 3 {
+		t.Fatalf("skill_updated events = %d, want one for each update", n)
+	}
+	if got, want := details(user), `{"fields":["title","description","body"],"scope":"user"}`; got != want {
+		t.Fatalf("personal event = %s", got)
 	}
 	for _, scope := range []string{"?scope=user", fmt.Sprintf("?scope=space&space_id=%d", s.team)} {
 		if got := g.updates(s.bob.cookie, scope, "format-table"); len(got) != 0 {

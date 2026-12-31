@@ -181,7 +181,7 @@ func (s *Service) organizationAdminRoutes(mux *http.ServeMux) {
 
 func (s *Service) requireOrgAdmin(inWorkspace bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, _, ok := s.authenticate(w, r)
+		u, t, ok := s.authenticate(w, r)
 		if !ok {
 			return
 		}
@@ -194,7 +194,7 @@ func (s *Service) requireOrgAdmin(inWorkspace bool, next http.Handler) http.Hand
 			apierr.Write(w, http.StatusNotFound, apierr.CodeOrganizationNotFound, errNoOrganization.Error())
 			return
 		}
-		ctx := audit.WithActor(context.WithValue(r.Context(), userKey{}, u), u.ID)
+		ctx := actingAs(r.Context(), u, t)
 		ctx = context.WithValue(ctx, orgActingKey{}, true)
 		if inWorkspace {
 			target, err := strconv.ParseInt(r.PathValue("target"), 10, 64)

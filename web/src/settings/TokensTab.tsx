@@ -1,5 +1,5 @@
 import { type FormEvent, useId, useState } from 'react'
-import { api, type Token, type TokenCreated, type TokenList, ws } from '../api'
+import { ApiError, api, type Token, type TokenCreated, type TokenList, ws } from '../api'
 import { type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -18,8 +18,29 @@ import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { AssistantGrant, type Grant, restricted } from './AssistantGrant'
 import { Alert, CopyButton, CopyField, day, FormActions, Loading, SettingsTab, useAction } from './parts'
+import { useReauth } from './useReauth'
 
 type Made = TokenCreated
+type Scope = Pick<Token, 'read_conversations' | 'file_tools' | 'app_control'>
+type Proof = { password: string; code: string }
+
+const WIDENING = {
+  read_conversations: {
+    question: 'settings.tokens.allowReadsQuestion',
+    hint: 'settings.tokens.readConversationsHint',
+    allow: 'settings.tokens.allowReads',
+  },
+  file_tools: {
+    question: 'settings.tokens.allowFilesQuestion',
+    hint: 'settings.tokens.fileToolsHint',
+    allow: 'settings.tokens.allowFiles',
+  },
+  app_control: {
+    question: 'settings.tokens.allowControlQuestion',
+    hint: 'settings.tokens.appControlHint',
+    allow: 'settings.tokens.allowControl',
+  },
+} as const satisfies Record<keyof Scope, Record<'question' | 'hint' | 'allow', Key>>
 
 const EXPIRY: { days: number | null; label: Key }[] = [
   { days: 30, label: 'settings.tokens.expiry.days30' },
@@ -41,9 +62,11 @@ export function TokensTab({
   workspaceName,
   admin,
   operator,
+  hasPassword,
 }: {
   admin: boolean
   operator: boolean
+  hasPassword: boolean
   workspace: number
   workspaceName: string
 }) {
@@ -54,6 +77,7 @@ export function TokensTab({
   const [made, setMade] = useState<Made | null>(null)
   const [creating, setCreating] = useState<'general' | 'assistant' | null>(null)
   const [editing, setEditing] = useState<Token | null>(null)
+  const [widening, setWidening] = useState<{ token: Token; scope: keyof Scope } | null>(null)
   const f = useFormat()
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
@@ -72,65 +96,23 @@ export function TokensTab({
     tokens.reload()
   }
 
-  const changeReads = async (token: Token, enabled: boolean) => {
-    if (enabled) {
-      const yes = await confirm({
-        title: t('settings.tokens.allowReadsQuestion', { name: token.name }),
-        description: t('settings.tokens.readConversationsHint'),
-        confirmLabel: t('settings.tokens.allowReads'),
-      })
-      if (!yes) return
-    }
-    await action.run(() =>
-      api(`${base}/${token.id}`, {
-        method: 'PATCH',
-        body: { read_conversations: enabled, scope_revision: token.scope_revision },
-      }),
-    )
-    tokens.reload()
-  }
+  const change = (token: Token, body: Partial<Scope>, proof?: Proof) =>
+    api(`${base}/${token.id}`, {
+      method: 'PATCH',
+      body: {
+        read_conversations: token.read_conversations,
+        ...body,
+        scope_revision: token.scope_revision,
+        ...proof,
+      },
+    })
 
-  const changeFiles = async (token: Token, enabled: boolean) => {
+  const flip = async (token: Token, scope: keyof Scope, enabled: boolean) => {
     if (enabled) {
-      const yes = await confirm({
-        title: t('settings.tokens.allowFilesQuestion', { name: token.name }),
-        description: t('settings.tokens.fileToolsHint'),
-        confirmLabel: t('settings.tokens.allowFiles'),
-      })
-      if (!yes) return
+      setWidening({ token, scope })
+      return
     }
-    await action.run(() =>
-      api(`${base}/${token.id}`, {
-        method: 'PATCH',
-        body: {
-          read_conversations: token.read_conversations,
-          file_tools: enabled,
-          scope_revision: token.scope_revision,
-        },
-      }),
-    )
-    tokens.reload()
-  }
-
-  const changeControl = async (token: Token, enabled: boolean) => {
-    if (enabled) {
-      const yes = await confirm({
-        title: t('settings.tokens.allowControlQuestion', { name: token.name }),
-        description: t('settings.tokens.appControlHint'),
-        confirmLabel: t('settings.tokens.allowControl'),
-      })
-      if (!yes) return
-    }
-    await action.run(() =>
-      api(`${base}/${token.id}`, {
-        method: 'PATCH',
-        body: {
-          read_conversations: token.read_conversations,
-          app_control: enabled,
-          scope_revision: token.scope_revision,
-        },
-      }),
-    )
+    await action.run(() => change(token, { [scope]: false }))
     tokens.reload()
   }
 
@@ -164,6 +146,7 @@ export function TokensTab({
           token={editing}
           admin={admin}
           operator={operator}
+          hasPassword={hasPassword}
           base={base}
           onClose={() => {
             setEditing(null)
@@ -248,7 +231,7 @@ export function TokensTab({
                         })}
                         checked={token.read_conversations}
                         disabled={expired || action.busy || tokens.loading}
-                        onChange={(event) => changeReads(token, event.target.checked)}
+                        onChange={(event) => flip(token, 'read_conversations', event.target.checked)}
                       />
                       {!token.assistant && (
                         <Switch
@@ -259,7 +242,7 @@ export function TokensTab({
                           })}
                           checked={token.file_tools}
                           disabled={expired || action.busy || tokens.loading}
-                          onChange={(event) => changeFiles(token, event.target.checked)}
+                          onChange={(event) => flip(token, 'file_tools', event.target.checked)}
                         />
                       )}
                       {!token.assistant && (
@@ -271,7 +254,7 @@ export function TokensTab({
                           })}
                           checked={token.app_control}
                           disabled={expired || action.busy || tokens.loading}
-                          onChange={(event) => changeControl(token, event.target.checked)}
+                          onChange={(event) => flip(token, 'app_control', event.target.checked)}
                         />
                       )}
                       <Button
@@ -306,6 +289,18 @@ export function TokensTab({
           onCreated={(token) => {
             setCreating(null)
             setMade(token)
+            tokens.reload()
+          }}
+        />
+      )}
+      {widening && (
+        <WidenToken
+          token={widening.token}
+          scope={widening.scope}
+          hasPassword={hasPassword}
+          widen={(proof) => change(widening.token, { [widening.scope]: true }, proof)}
+          onClose={() => {
+            setWidening(null)
             tokens.reload()
           }}
         />
@@ -572,30 +567,110 @@ function Setup({ token }: { token?: string }) {
   )
 }
 
+function WidenToken({
+  token,
+  scope,
+  hasPassword,
+  widen,
+  onClose,
+}: {
+  token: Token
+  scope: keyof Scope
+  hasPassword: boolean
+  widen: (proof: Proof) => Promise<unknown>
+  onClose: () => void
+}) {
+  const t = useT()
+  const reauth = useReauth()
+  const action = useAction()
+  const formId = useId()
+  const text = WIDENING[scope]
+  const close = () => {
+    if (action.busy) return
+    reauth.clear()
+    onClose()
+  }
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (action.busy || !reauth.ready) return
+    if (await action.run(() => widen(reauth.take()))) onClose()
+  }
+  return (
+    <Dialog
+      open
+      title={t(text.question, { name: token.name })}
+      description={t(text.hint)}
+      onClose={close}
+      actions={
+        <>
+          <Button disabled={action.busy} onClick={close}>
+            {t('common.cancel')}
+          </Button>
+          {hasPassword && (
+            <Button type="submit" form={formId} variant="primary" loading={action.busy} disabled={!reauth.ready}>
+              {t(text.allow)}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {hasPassword ? (
+        <form id={formId} className="settings-form" onSubmit={submit}>
+          <p className="settings-muted">{t('settings.tokens.askAgain')}</p>
+          {reauth.fields}
+          <Alert error={action.error} />
+        </form>
+      ) : (
+        <Notice tone="warning">{t('settings.tokens.noPassword')}</Notice>
+      )}
+    </Dialog>
+  )
+}
+
+const NEEDS_PROOF = ['access_reauth_required', 'reauth_unavailable']
+
 function EditAssistant({
   token,
   admin,
   operator,
+  hasPassword,
   base,
   onClose,
 }: {
   token: Token
   admin: boolean
   operator: boolean
+  hasPassword: boolean
   base: string
   onClose: () => void
 }) {
   const t = useT()
   const [grant, setGrant] = useState<Grant>(token.assistant ?? restricted)
   const action = useAction()
+  const reauth = useReauth()
+  const [asked, setAsked] = useState(false)
   const save = async () => {
-    const ok = await action.run(() =>
-      api(`${base}/${token.id}`, {
-        method: 'PATCH',
-        body: { scope_revision: token.scope_revision, read_conversations: token.read_conversations, assistant: grant },
-      }),
-    )
-    if (ok) onClose()
+    let refused = false
+    const ok = await action.run(async () => {
+      const body = {
+        scope_revision: token.scope_revision,
+        read_conversations: token.read_conversations,
+        assistant: grant,
+      }
+      try {
+        await api(`${base}/${token.id}`, { method: 'PATCH', body: { ...body, ...(asked && reauth.take()) } })
+      } catch (e) {
+        if (asked || !(e instanceof ApiError) || !NEEDS_PROOF.includes(e.code ?? '')) throw e
+        refused = true
+      }
+    })
+    if (refused) setAsked(true)
+    else if (ok) onClose()
+  }
+  const change = (next: Grant) => {
+    setGrant(next)
+    setAsked(false)
+    reauth.clear()
   }
   return (
     <Dialog
@@ -609,7 +684,12 @@ function EditAssistant({
           <Button disabled={action.busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" loading={action.busy} onClick={save}>
+          <Button
+            variant="primary"
+            loading={action.busy}
+            disabled={asked && !(hasPassword && reauth.ready)}
+            onClick={save}
+          >
             {t('settings.tokens.save')}
           </Button>
         </>
@@ -617,7 +697,14 @@ function EditAssistant({
     >
       <div className="settings-form">
         {!token.assistant && <Notice tone="warning">{t('settings.tokens.restrictHint')}</Notice>}
-        <AssistantGrant admin={admin} operator={operator} value={grant} onChange={setGrant} disabled={action.busy} />
+        <AssistantGrant admin={admin} operator={operator} value={grant} onChange={change} disabled={action.busy} />
+        {asked && hasPassword && (
+          <>
+            <p className="settings-muted">{t('settings.tokens.askAgain')}</p>
+            {reauth.fields}
+          </>
+        )}
+        {asked && !hasPassword && <Notice tone="warning">{t('settings.tokens.noPassword')}</Notice>}
         <Alert error={action.error} />
       </div>
     </Dialog>
