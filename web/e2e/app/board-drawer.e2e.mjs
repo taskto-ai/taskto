@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, focusOn, scenario, setUp } from '../support.mjs'
 
 const COLUMNS = ['backlog', 'todo', 'doing', 'review', 'done']
 
@@ -79,11 +79,11 @@ scenario(
       await add.focus()
       await page.keyboard.press('Enter')
       await drawer.locator('dt', { hasText: row }).waitFor()
-      assert.equal(await page.evaluate(() => document.activeElement.tagName), 'INPUT')
+      await focusOn(drawer.locator('input:focus'), `${name} puts the focus in its field`)
       await page.keyboard.press('Escape')
       await drawer.locator('dt', { hasText: row }).waitFor({ state: 'detached' })
       await add.waitFor()
-      assert.equal(await add.evaluate((el) => el === document.activeElement), true, `${name} has the focus back`)
+      await focusOn(add, `${name} has the focus back`)
     }
   },
 )
@@ -202,7 +202,7 @@ for (const width of [1100, 1440, 1920]) {
       await drawer.getByRole('button', { name: 'Close', exact: true }).focus()
       await page.keyboard.press('Escape')
       await drawer.waitFor({ state: 'detached' })
-      assert.equal(await tile('In done').evaluate((el) => el === document.activeElement), true)
+      await focusOn(tile('In done'))
       assert.deepEqual(await widths(), closed)
 
       await tile('In done').click()

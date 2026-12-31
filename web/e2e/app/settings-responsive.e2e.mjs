@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, owner, scenario, setUp, smallTargets } from '../support.mjs'
+import { api, focusOn, owner, scenario, setUp, smallTargets } from '../support.mjs'
 
 const CAPACITY = '/w/1/server/capacity'
 const DESK = '/api/workspaces/1/desks/main'
@@ -199,7 +199,7 @@ scenario('settings search and server forms use the space inside both directions 
     const result = pane.getByRole('link', { name: 'SMTP server', exact: true })
     await result.focus()
     await page.keyboard.press('Escape')
-    assert.equal(await search.evaluate((el) => el === document.activeElement), true)
+    await focusOn(search)
     await search.fill('smtp')
     await result.click()
     const row = pane.locator('.server-setting', { has: page.locator('code', { hasText: /^smtp_host$/ }) })

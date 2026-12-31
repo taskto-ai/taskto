@@ -25,7 +25,7 @@ scenario('a card is added to a board, moved between columns and commented on', a
 
   await page.getByLabel('Comment', { exact: true }).fill('Started on the draft.')
   await page.getByRole('button', { name: 'Comment', exact: true }).click()
-  await page.getByText('Started on the draft.').waitFor()
+  await card.getByRole('region', { name: 'Comments', exact: true }).getByText('Started on the draft.').waitFor()
 
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await column('Doing')

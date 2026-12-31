@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { scenario, setUp, smallTargets } from '../support.mjs'
+import { focusOn, scenario, setUp, smallTargets } from '../support.mjs'
 
 const MODEL_NAME = `a-model-that-reasons-${'with-a-very-long-unbroken-name-'.repeat(3)}end`
 
@@ -104,7 +104,7 @@ for (const [width, dir, scheme] of [
 
       await page.keyboard.press('Escape')
       await menu.waitFor({ state: 'hidden' })
-      assert.equal(await chip.evaluate((el) => el === document.activeElement), true, 'focus is on the chip')
+      await focusOn(chip, 'focus is on the chip')
 
       await chip.click()
       await page.getByRole('menuitemradio', { name: 'High', exact: true }).click()

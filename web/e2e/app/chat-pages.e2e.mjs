@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { openReply, streamReply } from '../replies.mjs'
-import { scenario } from '../support.mjs'
+import { focusOn, scenario } from '../support.mjs'
 
 const F = '```'
 const trip = `<!doctype html>
@@ -143,7 +143,7 @@ for (const [width, touch] of [
       assert.ok(fits, 'the enlarged page fits its dialog')
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'detached' })
-      assert.equal(await expand.evaluate((el) => el === document.activeElement), true)
+      await focusOn(expand)
 
       const saving = page.waitForEvent('download')
       await card.getByRole('button', { name: 'Download the page' }).click()

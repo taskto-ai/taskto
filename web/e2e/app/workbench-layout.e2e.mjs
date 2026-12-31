@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, focusOn, scenario, setUp } from '../support.mjs'
 
 const routines = '/w/1/conversations/routines'
 const inbox = '/w/1/notifications'
@@ -42,7 +42,7 @@ scenario(
     assert.equal(await list.isVisible(), false)
     const back = page.locator('.ui-routines-pane').getByRole('link', { name: 'Routines' })
     assert.equal(await back.isVisible(), true)
-    assert.ok(await back.evaluate((el) => el === document.activeElement))
+    await focusOn(back)
     await page.getByRole('button', { name: 'Edit routine' }).press('Enter')
     await page.getByLabel('What should the agent do?').fill('Summarize changes since Monday.')
     await back.press('Enter')
@@ -51,10 +51,11 @@ scenario(
     await keep.waitFor()
     // The opening animation scales the dialog, including its touch targets.
     await dialog.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
-    assert.ok(await keep.evaluate((el) => el === document.activeElement && el.getBoundingClientRect().height >= 44))
+    await focusOn(keep)
+    assert.ok((await keep.boundingBox()).height >= 44)
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
-    assert.ok(await back.evaluate((el) => el === document.activeElement))
+    await focusOn(back)
     assert.equal(await page.getByLabel('What should the agent do?').inputValue(), 'Summarize changes since Monday.')
   },
   { viewport: { width: 1280, height: 720 }, touch: true },

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { api, owner, scenario, setUp, smallTargets } from '../support.mjs'
+import { api, focusOn, owner, scenario, setUp, smallTargets } from '../support.mjs'
 
 for (const [label, viewport] of [
   ['wide', { width: 1440, height: 900 }],
@@ -36,7 +36,7 @@ for (const [label, viewport] of [
       box.y >= seen.top - 1 && box.y + box.height <= seen.bottom + 1,
       `the alert (${box.y}–${box.y + box.height}) is inside the dialog’s visible part (${seen.top}–${seen.bottom})`,
     )
-    assert.equal(await alert.evaluate((a) => a.closest('.settings-form-error') === document.activeElement), true)
+    await focusOn(form.locator('.settings-form-error'))
     const key = form.getByLabel('Secret key', { exact: true })
     assert.equal(await key.inputValue(), 'not-a-key')
     assert.equal(await key.getAttribute('type'), 'password')
@@ -249,7 +249,7 @@ for (const [width, dir, touch] of [
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'smtp_host')
       await page.keyboard.press('Escape')
       await panel.waitFor({ state: 'hidden' })
-      assert.equal(await button.evaluate((el) => el === document.activeElement), true)
+      await focusOn(button)
       await page.keyboard.press('Enter')
       await panel.waitFor()
       if (touch) await page.touchscreen.tap(2, 350)
@@ -435,8 +435,7 @@ for (const [width, dir] of [
       assert.equal(await smtp.locator('.server-setting-value').textContent(), 'mail.example.org')
       assert.match(await row('smtp_from').locator('.server-setting-value').textContent(), /taskto@example\.org/)
       assert.match(await smtp.locator('.ui-info-tip-panel').textContent(), /Saved on this screen/)
-      const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
-      assert.equal(focused, 'Edit SMTP server')
+      await focusOn(smtp.getByRole('button', { name: 'Edit SMTP server', exact: true }))
 
       const bad = row('smtp_port')
       await bad.getByRole('button', { name: /^Edit / }).click()
@@ -623,7 +622,7 @@ for (const [width, dir] of [
       const box = await dialog.boundingBox()
       assert.ok(box && box.x >= -0.5 && box.x + box.width <= width + 0.5, 'the dialog is inside the screen')
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), true)
-      assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Cancel')
+      await focusOn(dialog.getByRole('button', { name: 'Cancel', exact: true }))
 
       await dialog.getByRole('button', { name: 'Cancel' }).click()
       await dialog.waitFor({ state: 'hidden' })

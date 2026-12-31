@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, focusOn, scenario, setUp } from '../support.mjs'
 
 const longTitle = 'ReconcileInventoryAcrossWarehouses'.repeat(5)
 const description = 'Check the inventory against the shipment log.'
@@ -129,13 +129,14 @@ scenario(
       const body = drawer.locator('.ui-drawer-body')
       assert.ok((await body.boundingBox()).height >= 44)
       await drawer.getByText(description).scrollIntoViewIfNeeded()
-      await drawer.getByRole('textbox', { name: 'Comentário', exact: true }).fill('Conferido.')
+      const comment = `Conferido com ${width} px.`
+      await drawer.getByRole('textbox', { name: 'Comentário', exact: true }).fill(comment)
       const send = drawer.getByRole('button', { name: 'Comentar', exact: true })
       await withinViewport(send, width, height, true)
       await send.tap()
-      await drawer.getByText('Conferido.').last().waitFor()
+      await drawer.getByRole('region', { name: 'Comentários', exact: true }).getByText(comment).waitFor()
       await close.tap()
-      assert.equal(await tile.evaluate((el) => el === document.activeElement), true)
+      await focusOn(tile)
     }
   },
   { viewport: { width: 390, height: 844 }, touch: true },
@@ -199,7 +200,7 @@ scenario(
     await drawer.focus()
     await page.keyboard.press('Escape')
     await drawer.waitFor({ state: 'detached' })
-    assert.equal(await tile.evaluate((el) => el === document.activeElement), true)
+    await focusOn(tile)
 
     // Inspect the opening frame before the drawer can finish sliding over a neighboring pane.
     await page.emulateMedia({ reducedMotion: 'no-preference' })

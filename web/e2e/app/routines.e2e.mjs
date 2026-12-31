@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, focusOn, scenario, setUp } from '../support.mjs'
 
 const TARGET = 44
 
@@ -295,7 +295,7 @@ for (const [label, viewport, contextOptions] of [
       await page.getByRole('list', { name: 'Your routines' }).waitFor()
       const heading = page.locator('.ui-routines-list').getByRole('heading', { name: 'Routines', level: 1 })
       await heading.waitFor()
-      assert.ok(await heading.evaluate((el) => document.activeElement === el))
+      await focusOn(heading)
       const populated = await page.locator('.ui-routines-list .ui-page-inner').boundingBox()
       assert.ok(Math.abs(populated.x - list.x) < 1 && Math.abs(populated.width - list.width) < 1)
 

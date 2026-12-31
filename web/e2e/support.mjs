@@ -5,7 +5,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { test } from 'playwright/test'
+import { expect, test } from 'playwright/test'
 import { copyTemplate } from './prepare.mjs'
 
 const repo = fileURLToPath(new URL('../..', import.meta.url))
@@ -215,6 +215,10 @@ export async function inTime(promise, missing, ms = 15_000) {
   } finally {
     clearTimeout(giveUp)
   }
+}
+
+export async function focusOn(locator, what = 'the focus is on it') {
+  await expect(locator, what).toBeFocused({ timeout: 5_000 })
 }
 
 export async function interceptFromTheStart(page) {

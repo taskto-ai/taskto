@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { scenario, setUp } from '../support.mjs'
+import { focusOn, scenario, setUp } from '../support.mjs'
 
 const meta = {
   id: 1,
@@ -206,7 +206,7 @@ scenario(
     assert.ok(box.x >= 0 && box.x + box.width <= 390, 'the dialog is wider than the screen')
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'About attached files')
+    await focusOn(page.getByRole('button', { name: 'About attached files', exact: true }))
   },
   { touch: true },
 )

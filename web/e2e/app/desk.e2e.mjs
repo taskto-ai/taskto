@@ -3,6 +3,7 @@ import {
   api,
   DESK_SWITCHER,
   deskReady,
+  focusOn,
   holdReply,
   inTime,
   interceptFromTheStart,
@@ -749,7 +750,7 @@ for (const [width, height] of [
       await page.keyboard.press('Escape')
       await menu.waitFor({ state: 'detached' })
       await list.waitFor()
-      assert.equal(await switcher.evaluate((el) => el === document.activeElement), true, 'the menu gave the focus back')
+      await focusOn(switcher, 'the menu gave the focus back')
 
       await switcher.click()
       await page.getByRole('menuitem', { name: 'New empty desktop' }).click()
@@ -821,7 +822,7 @@ for (const [width, height] of [
       await list.waitFor()
       await page.keyboard.press('Escape')
       await list.waitFor({ state: 'detached' })
-      assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'the button has the focus back')
+      await focusOn(button, 'the button has the focus back')
       await openDesksList(page, 'Tabs')
       assert.equal(await list.getByRole('button', { name: /^Desktop: / }).count(), 1)
       assert.equal(await list.getByRole('button', { name: 'Boards', exact: true }).count(), 1)

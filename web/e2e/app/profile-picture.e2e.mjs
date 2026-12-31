@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, focusOn, scenario, setUp } from '../support.mjs'
 
 async function picture(page, color) {
   const data = await page.evaluate((fill) => {
@@ -40,7 +40,7 @@ scenario('the account menu shows a saved crop, survives reload, and returns to i
   const save = page.getByRole('button', { name: 'Save picture' })
   await save.click()
   await checkPhoto(account.locator('img'), [255, 0, 0])
-  assert.equal(await upload.evaluate((el) => el === document.activeElement), true)
+  await focusOn(upload)
   await page.reload()
   await checkPhoto(account.locator('img'), [255, 0, 0])
   const drop = page.getByRole('group', { name: 'Profile picture' })

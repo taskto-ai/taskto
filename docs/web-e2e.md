@@ -136,6 +136,10 @@ the job fails.
   `getByLabel`), which the `t()` keys in `web/src/i18n/locales/en/` give. The browser's
   language is English. Don't use CSS classes where a role or a label exists.
 - Wait for what the person would see (`waitFor()`, a `getByText`), never for a fixed time.
+- To wait for text a scenario has typed to be sent, look for it where it ends up, such as the list of
+  comments. `getByText` also finds the text box it was typed into, so it returns at once.
+- After something opens, closes or loads, check the focus with `focusOn(locator)`, which gives it five
+  seconds to arrive, not by reading `document.activeElement` once.
 - Before pressing Tab and Enter through a page, close the notices on it and wait for them to go:
   a key pressed while one is still closing can open its link.
 - A click that makes a page navigate again, to the address it is already at, is a navigation
