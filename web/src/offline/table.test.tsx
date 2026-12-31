@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
 import 'fake-indexeddb/auto'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { OfflineApp } from '../api'
+import { APPS_CATALOG_ID } from '../apps/catalog'
 import { tableItems, tableSurface } from '../apps/table.testing'
 import { setPreferences } from '../i18n'
 import { OfflineApp as OfflineAppView } from './OfflineShell'
@@ -58,7 +59,7 @@ beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory()
   window.localStorage.clear()
   rememberUser({ id: 7, name: 'Pat' })
-  await setPreferences({})
+  await setPreferences({ user: 'en' })
 })
 
 afterEach(async () => {
@@ -68,9 +69,9 @@ afterEach(async () => {
   await deactivate({ purge: false })
 })
 
-test('a table draws from a downloaded app, with the labels the definition gives, and sorts without a connection', async () => {
+async function openOffline(download: Download) {
   const store = await OfflineStore.open(7)
-  await store.putDownload(downloaded)
+  await store.putDownload(download)
   const engine = new SyncEngine(store, {
     now: () => 1_000_000,
     setTimer: () => 0,
@@ -78,7 +79,11 @@ test('a table draws from a downloaded app, with the labels the definition gives,
     random: () => 0.5,
   })
   const runtime = { user: store.user, store, engine, stop: () => {}, writer: soleWriter }
-  render(<OfflineAppView runtime={runtime} download={downloaded} items={[]} />)
+  render(<OfflineAppView runtime={runtime} download={download} items={[]} />)
+}
+
+test('a table draws from a downloaded app, with the labels the definition gives, and sorts without a connection', async () => {
+  await openOffline(downloaded)
 
   const table = await screen.findByRole('table', { name: 'Tasks' })
   const rows = () => within(table).getAllByRole('row').slice(1)
@@ -93,4 +98,22 @@ test('a table draws from a downloaded app, with the labels the definition gives,
 
   fireEvent.click(screen.getByRole('button', { name: 'Due' }))
   expect(titles()).toEqual(['Fix the shelf', 'Pay rent', 'Call the bank'])
+})
+
+test('a number formatted in a downloaded app follows the person’s language without a connection', async () => {
+  const value = { call: 'formatNumber', returnType: 'string', args: { value: 6400, decimals: 2 } }
+  await openOffline({
+    ...downloaded,
+    messages: [
+      { version: 'v0.9', createSurface: { surfaceId: 'app-1', catalogId: APPS_CATALOG_ID } },
+      {
+        version: 'v0.9',
+        updateComponents: { surfaceId: 'app-1', components: [{ id: 'root', component: 'Text', text: value }] },
+      },
+      { version: 'v0.9', updateDataModel: { surfaceId: 'app-1', path: '/', value: { items: [], draft: {} } } },
+    ],
+  })
+  await screen.findByText('6,400.00')
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  expect(screen.getByText('6.400,00')).toBeTruthy()
 })
