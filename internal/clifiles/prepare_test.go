@@ -635,3 +635,34 @@ func TestFewRemovalsStayPerFile(t *testing.T) {
 		t.Fatalf("removals = %v", last)
 	}
 }
+
+func (w *world) privateReads() int {
+	w.t.Helper()
+	var got int
+	w.scan(&got, `SELECT private_reads FROM conversations WHERE id = ?`, w.conv)
+	return got
+}
+
+func TestAFolderWithPrivateFilesIsRecordedBeforeItIsSent(t *testing.T) {
+	w := newWorld(t, nil)
+	w.exec(`UPDATE conversations SET private_reads = 0`)
+	w.put(w.alice, w.team, "plan.md", "team")
+	if p := w.prepare(); !p.Available || w.privateReads() != 0 {
+		t.Fatalf("with an empty private space: %+v, private_reads = %d", p, w.privateReads())
+	}
+	w.put(w.alice, w.private(w.alice), "diary.md", "mine")
+	w.exec(`CREATE TRIGGER no_mark BEFORE UPDATE OF private_reads ON conversations BEGIN SELECT RAISE(ABORT, 'no'); END`)
+	p := w.prepare()
+	for _, path := range w.fw.paths(w.conv) {
+		if strings.HasSuffix(path, "diary.md") {
+			t.Fatalf("a private file was sent with no record of it: %+v", p)
+		}
+	}
+	if p.Available {
+		t.Fatal("the folder was offered though it could not be recorded")
+	}
+	w.exec(`DROP TRIGGER no_mark`)
+	if p := w.prepare(); !p.Available || w.privateReads() != 1 {
+		t.Fatalf("with a private file: %+v, private_reads = %d", p, w.privateReads())
+	}
+}

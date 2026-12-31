@@ -372,6 +372,7 @@ func (c *call) last(ctx context.Context) error {
 
 type call struct {
 	Caller
+	gotPrivate bool
 }
 
 var errNotFound = errors.New("not found")
@@ -390,6 +391,7 @@ func (s *Service) space(ctx context.Context, c *call, spaceID int64) (access.Spa
 	if err := s.admitSpace(ctx, c.Caller, sp.ID); err != nil {
 		return access.Space{}, err
 	}
+	c.gotPrivate = c.gotPrivate || sp.Kind == access.Private
 	return sp, nil
 }
 
@@ -683,6 +685,9 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 		err = grant.Recheck(ctx)
 	}
 	if err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	if err := s.notePrivateRead(ctx, k, name); err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}
 	if img, ok := res.(*Image); ok {

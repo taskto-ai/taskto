@@ -354,7 +354,8 @@ func (s *Service) handleMembers(w http.ResponseWriter, r *http.Request) {
 }
 
 type ShareAvailability struct {
-	PrivateAttachments bool `json:"private_attachments"`
+	PrivateAttachments bool         `json:"private_attachments"`
+	PrivateReads       PrivateReads `json:"private_reads"`
 }
 
 func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request) {
@@ -382,7 +383,12 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, ShareAvailability{PrivateAttachments: attached})
+	reads, err := privateReadsOf(r.Context(), s.db, c.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ShareAvailability{PrivateAttachments: attached, PrivateReads: reads})
 }
 
 func (s *Service) currentTitle(ctx context.Context, id int64) (title string, err error) {

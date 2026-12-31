@@ -39,7 +39,9 @@ const workspaceMembers = {
 }
 
 const MODELS = {
-  'GET /api/workspaces/1/conversations/7/share-availability': { body: { private_attachments: false } },
+  'GET /api/workspaces/1/conversations/7/share-availability': {
+    body: { private_attachments: false, private_reads: 'none' },
+  },
   'GET /api/workspaces/1/models': {
     body: {
       providers: [{ provider: 'script', name: 'Scripted', scope: 'instance', models: [{ id: 's', name: 'S' }] }],

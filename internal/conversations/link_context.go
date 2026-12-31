@@ -189,6 +189,13 @@ func (s *Service) messageWithLinks(ctx context.Context, workspace, user, current
 		}
 		return typed, data, skipped, false, nil
 	}
+	given := make([]int64, len(attached))
+	for i, a := range attached {
+		given[i] = a.Conversation
+	}
+	if err := s.receivePrivateReads(ctx, current, given); err != nil {
+		return "", nil, nil, false, err
+	}
 	ownerOnly := slices.ContainsFunc(attached, func(a attachedConversation) bool { return a.ownerOnly })
 	return withContext(typed, attached), withText, skipped, ownerOnly, nil
 }

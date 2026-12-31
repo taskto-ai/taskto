@@ -14,7 +14,7 @@ for (const attached of [true, false]) {
     const url = '/api/workspaces/1/conversations/2'
     fakeFetch({
       [`GET ${url}/members`]: { body: { members: [] } },
-      [`GET ${url}/share-availability`]: { body: { private_attachments: attached } },
+      [`GET ${url}/share-availability`]: { body: { private_attachments: attached, private_reads: 'none' } },
       'GET /api/workspaces/1/members': { body: { members: [{ id: 2, name: 'Bea' }] } },
     })
     render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
@@ -34,7 +34,7 @@ test('mentioned people are offered only while attachments allow sharing', async 
   const url = '/api/workspaces/1/conversations/2'
   fakeFetch({
     [`GET ${url}/members`]: { body: { members: [] } },
-    [`GET ${url}/share-availability`]: { body: { private_attachments: true } },
+    [`GET ${url}/share-availability`]: { body: { private_attachments: true, private_reads: 'none' } },
     'GET /api/workspaces/1/members': { body: { members: [{ id: 2, name: 'Bea' }] } },
   })
   render(<ShareDialog workspace={1} url={url} owner={1} open suggested={[2]} onClose={() => {}} />)
@@ -47,7 +47,7 @@ test('the form comes first and every condition stays reachable', async () => {
   const url = '/api/workspaces/1/conversations/2'
   fakeFetch({
     [`GET ${url}/members`]: { body: { members: [] } },
-    [`GET ${url}/share-availability`]: { body: { private_attachments: false } },
+    [`GET ${url}/share-availability`]: { body: { private_attachments: false, private_reads: 'none' } },
     'GET /api/workspaces/1/members': { body: { members: [{ id: 2, name: 'Bea' }] } },
   })
   render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
@@ -82,11 +82,88 @@ test('with no one to add and no one added there is a single empty line', async (
   const url = '/api/workspaces/1/conversations/2'
   fakeFetch({
     [`GET ${url}/members`]: { body: { members: [] } },
-    [`GET ${url}/share-availability`]: { body: { private_attachments: false } },
+    [`GET ${url}/share-availability`]: { body: { private_attachments: false, private_reads: 'none' } },
     'GET /api/workspaces/1/members': { body: { members: [{ id: 1, name: 'Ana' }] } },
   })
   render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
   expect(await screen.findByText('There is no one to share it with.')).toBeTruthy()
   expect(screen.queryByText('There is no one else to add.')).toBeNull()
   expect(screen.queryByText('It isn’t shared with anyone.')).toBeNull()
+})
+
+const url = '/api/workspaces/1/conversations/2'
+const readWarning = /the agent read documents or other content from your private space/
+const possibleWarning = /The agent may have read documents or other content from your private space/
+
+const shareRoutes = (reads: () => string, blocked = false) => ({
+  [`GET ${url}/members`]: {
+    body: { members: [{ user: { id: 3, name: 'Cy' }, role: 'viewer', added_at: '2026-11-19T10:00:00.000Z' }] },
+  },
+  [`GET ${url}/share-availability`]: () => ({ body: { private_attachments: blocked, private_reads: reads() } }),
+  'GET /api/workspaces/1/members': {
+    body: {
+      members: [
+        { id: 1, name: 'Ana', role: 'admin' },
+        { id: 2, name: 'Bea' },
+        { id: 3, name: 'Cy' },
+      ],
+    },
+  },
+  [`PUT ${url}/members/2`]: { body: {} },
+  [`GET ${url}/publication`]: { body: { enabled: true, version: 0 } },
+  [`POST ${url}/publication/preview`]: { body: { proof: 'p', messages: [{ role: 'assistant', text: 'Hello' }] } },
+})
+
+const ready = async () => {
+  const select = await screen.findByRole('combobox', { name: 'Add a person' })
+  await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false))
+  return select
+}
+
+for (const [reads, shown] of [
+  ['read', readWarning],
+  ['possible', possibleWarning],
+  ['none', null],
+] as const) {
+  test(`a chat already shared warns before adding someone when private reads are ${reads}`, async () => {
+    fakeFetch(shareRoutes(() => reads))
+    render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
+    await ready()
+    for (const warning of [readWarning, possibleWarning]) {
+      expect(screen.queryAllByText(warning).length).toBe(warning === shown ? 1 : 0)
+    }
+    if (shown) expect(screen.getByText(shown).textContent).toMatch(/Its replies may quote them/)
+  })
+}
+
+test('a chat that cannot be shared says only that', async () => {
+  fakeFetch(shareRoutes(() => 'read', true))
+  render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
+  await screen.findByText(/uses folder skills, contains private attachments/)
+  expect(screen.queryByText(readWarning)).toBeNull()
+})
+
+test('what the agent read while the dialog was open shows after a person is added', async () => {
+  let reads = 'none'
+  fakeFetch(shareRoutes(() => reads))
+  render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
+  const select = await ready()
+  await screen.findByRole('option', { name: 'Bea' })
+  expect(screen.queryByText(readWarning)).toBeNull()
+  reads = 'read'
+  fireEvent.change(select, { target: { value: '2' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+  expect(await screen.findByText(readWarning)).toBeTruthy()
+})
+
+test('the public snapshot repeats the warning, read again when it is reviewed', async () => {
+  let reads = 'none'
+  fakeFetch(shareRoutes(() => reads))
+  render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
+  await ready()
+  const review = await screen.findByRole('button', { name: 'Review snapshot' })
+  reads = 'read'
+  fireEvent.click(review)
+  await screen.findByRole('button', { name: 'Publish snapshot' })
+  await waitFor(() => expect(screen.getAllByText(readWarning).length).toBe(2))
 })

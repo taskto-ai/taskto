@@ -7,8 +7,19 @@ import { ChatSnapshot } from '../publish/ChatSnapshot'
 import { CopyField, useAction } from '../settings/parts'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
+import { PrivateReadsNotice } from './PrivateReadsNotice'
 
-export function PublicChatLink({ url, attached }: { url: string; attached: boolean }) {
+export function PublicChatLink({
+  url,
+  attached,
+  privateReads,
+  onReview,
+}: {
+  url: string
+  attached: boolean
+  privateReads?: string
+  onReview: () => void
+}) {
   const t = useT()
   const format = useFormat()
   const link = useLoad(() => api<ChatLink>(url), [url])
@@ -26,6 +37,7 @@ export function PublicChatLink({ url, attached }: { url: string; attached: boole
   const version = state.version
   const review = async () => {
     let next: ChatPreview | undefined
+    onReview()
     if (
       await action.run(async () => {
         next = await api<ChatPreview>(`${url}/preview`, { method: 'POST', body: { version } })
@@ -50,6 +62,7 @@ export function PublicChatLink({ url, attached }: { url: string; attached: boole
       {preview && (
         <>
           <Notice tone="warning">{t('publish.chat.warning')}</Notice>
+          <PrivateReadsNotice reads={privateReads} />
           <section className="pub-chat-preview" aria-label={t('publish.chat.review')}>
             <ChatSnapshot messages={preview.messages} />
           </section>

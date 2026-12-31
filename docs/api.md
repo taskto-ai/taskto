@@ -12615,6 +12615,23 @@ The binding keeps the conversation private even if the skill is disabled later.
 The server checks again when the owner tries to share the conversation.
 Other conversation members cannot use this route.
 
+`private_reads` says what the server knows of the owner's private space in this conversation. It
+never stops a share: the share dialog warns with it that the agent's replies may quote that text.
+
+| `private_reads` | Meaning |
+| --- | --- |
+| `none` | Nothing recorded, in a conversation that was recorded from its start |
+| `possible` | It can't be told: a coding agent had a copy of the space's files in its working folder, or the conversation is from before this was recorded |
+| `read` | A tool returned text of the space (a document, a list, a search result, a card, an app or a record), or an app of that space started the conversation |
+
+The server writes it before a tool's result, or the working folder's files, reach the agent, for the
+built-in agent and for coding agents alike. A result that can't be recorded is refused, and the
+files are left out. The value only goes up, and stays when the text later moves to a shared space or
+is deleted. It follows the text into a linked conversation, a child, a parent that reads the
+child's answer and a conversation that finds it with `search_conversations`. A guest's copy starts
+at `none`: the private space there is the guest's own. Nothing names the documents, and no other
+reply has the value, so a reader or participant doesn't learn of it.
+
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/file-reads`
 
 Owner only (a reader or a participant is `403 conversation_read_only`, someone it isn't shared with

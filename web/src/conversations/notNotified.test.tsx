@@ -26,7 +26,7 @@ const member = (id: number, name: string) => ({
 
 const routes = (attached: boolean, notNotified: number[] = [99]) => ({
   [`POST ${base}/messages`]: { status: 202, body: { submission_id: 1, not_notified: notNotified } },
-  [`GET ${base}/share-availability`]: { body: { private_attachments: attached } },
+  [`GET ${base}/share-availability`]: { body: { private_attachments: attached, private_reads: 'none' } },
   [`GET ${base}/members`]: { body: { members: [] } },
   'GET /api/workspaces/1/members': { body: { members: [member(1, 'Ana'), member(99, 'Bea'), member(98, 'Cy')] } },
   [`PUT ${base}/members/99`]: { status: 204 },
@@ -393,7 +393,7 @@ test('attachments the dialog finds withdraw the notice offer when it closes', as
   let attached = false
   fakeFetch({
     ...routes(false),
-    [`GET ${base}/share-availability`]: () => ({ body: { private_attachments: attached } }),
+    [`GET ${base}/share-availability`]: () => ({ body: { private_attachments: attached, private_reads: 'none' } }),
   })
   await send(1)
   const shortcut = await screen.findByRole('button', { name: 'Share with them' })

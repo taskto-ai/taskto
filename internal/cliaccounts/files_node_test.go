@@ -105,6 +105,8 @@ type notShared struct{}
 
 func (notShared) OthersCanRead(context.Context, int64) (bool, error) { return false, nil }
 
+func (notShared) MayReadPrivateSpace(context.Context, int64) error { return nil }
+
 func TestAComputerTurnGetsThePersonsFilesAndWhatTheAgentChangedIsSaved(t *testing.T) {
 	e := newTurnEnv(t)
 	n := e.realNode(e.owner.id, clitest.Scenario{})

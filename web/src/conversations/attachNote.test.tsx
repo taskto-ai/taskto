@@ -147,7 +147,7 @@ test('the Share dialog still says that attached files stop sharing, and that sha
   const url = '/api/workspaces/1/conversations/2'
   fakeFetch({
     [`GET ${url}/members`]: { body: { members: [] } },
-    [`GET ${url}/share-availability`]: { body: { private_attachments: true } },
+    [`GET ${url}/share-availability`]: { body: { private_attachments: true, private_reads: 'none' } },
     'GET /api/workspaces/1/members': { body: { members: [{ id: 2, name: 'Bea' }] } },
   })
   render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)

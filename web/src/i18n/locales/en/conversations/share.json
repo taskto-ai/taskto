@@ -4,6 +4,8 @@
       "button": "Share",
       "title": "Share this conversation",
       "attachmentsBlocked": "This conversation uses folder skills, contains private attachments or holds text read from cloud files or from another conversation, and can’t be shared. Neither can one that started with your saved notes.",
+      "privateRead": "In this chat, the agent read documents or other content from your private space (Personal). Its replies may quote them, and anyone you share the chat with can read those replies. Check them first.",
+      "privatePossible": "The agent may have read documents or other content from your private space (Personal) in this chat. We can’t tell for sure, because a coding agent had a copy of your files or the chat has text from before this was recorded. Its replies may quote them, and anyone you share the chat with can read those replies. Check them first.",
       "ownerOnly": "Only you can read this conversation, and it can’t be shared: it uses folder skills, your saved notes or files of yours that were attached or linked here, or it holds text from your cloud files, your mail or calendar, your browser, a connector or another conversation of yours.",
       "people": "People it is shared with",
       "none": "It isn’t shared with anyone.",

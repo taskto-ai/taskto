@@ -1663,6 +1663,7 @@ export type ConversationReminder = {
 
 export type ConversationShareAvailability = {
   private_attachments: boolean
+  private_reads: string
 }
 
 export type ConversationSuggestion = {

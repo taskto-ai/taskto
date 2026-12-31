@@ -304,7 +304,9 @@ automated inputs, notes, reasoning, intermediate steps, tool calls and results,
 permission prompts and failed or incomplete answers. A guest or automated input
 also excludes following replies until the next owner request. Attached files
 and private transcripts block publication. **Review the words themselves** before
-sharing. A request can contain sensitive information and a reply can quote it.
+sharing. A request can contain sensitive information and a reply can quote it. When the
+agent read, or may have read, the owner's private space in that conversation, the dialog says so
+above the preview.
 
 New messages stay out of the snapshot until the owner reviews it again and
 chooses **Update snapshot**. A changed preview needs fresh confirmation. The

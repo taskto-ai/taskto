@@ -114,8 +114,8 @@ func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p
 	}
 	t := a.Token
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO conversations(id,workspace_id,owner_id,agent_id,title,usage_mark,tools_held,effort)
- VALUES((SELECT id FROM next_conversation),?,?,?,?,0,1,nullif(?,'')) RETURNING id`, t.WorkspaceID, a.User, agent, p.Title, p.Effort).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO conversations(id,workspace_id,owner_id,agent_id,title,usage_mark,tools_held,effort,private_reads)
+ VALUES((SELECT id FROM next_conversation),?,?,?,?,0,1,nullif(?,''),0) RETURNING id`, t.WorkspaceID, a.User, agent, p.Title, p.Effort).Scan(&id)
 	if err != nil {
 		return 0, err
 	}

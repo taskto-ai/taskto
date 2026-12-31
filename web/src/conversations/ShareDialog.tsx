@@ -11,6 +11,7 @@ import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
+import { PrivateReadsNotice } from './PrivateReadsNotice'
 import { PublicChatLink } from './PublicChatLink'
 import './Conversations.css'
 
@@ -61,6 +62,7 @@ export function ShareDialog({
     try {
       await run()
       shared.reload()
+      availability.reload()
       onChanged?.()
       return true
     } catch (e) {
@@ -138,6 +140,9 @@ export function ShareDialog({
         {(error ?? loadError) && <Notice tone="danger">{error ?? loadError}</Notice>}
         {availability.data?.private_attachments && (
           <Notice tone="warning">{t('conversations.share.attachmentsBlocked')}</Notice>
+        )}
+        {availability.data?.private_attachments === false && (
+          <PrivateReadsNotice reads={availability.data.private_reads} />
         )}
         {mentioned.length > 0 && (
           <div className="ui-chat-share-mentioned">
@@ -237,6 +242,8 @@ export function ShareDialog({
             key={url}
             url={`${url}/publication`}
             attached={availability.data?.private_attachments !== false}
+            privateReads={availability.data?.private_reads}
+            onReview={availability.reload}
           />
         )}
       </div>

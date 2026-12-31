@@ -138,8 +138,8 @@ func (s *Service) recordCopy(ctx context.Context, source Conversation, agentID i
 		return 0, err
 	}
 	var id int64
-	if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, has_messages, start_notes)
-		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, '', 1, ?) RETURNING id`, source.WorkspaceID, source.viewer, agentID, noted).Scan(&id); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, has_messages, start_notes, private_reads)
+		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, '', 1, ?, 0) RETURNING id`, source.WorkspaceID, source.viewer, agentID, noted).Scan(&id); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit()
