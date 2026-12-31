@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -337,6 +338,9 @@ func TestAChangeRightBeforeTheRunGoesOnIsSeenInTheTransactionThatSendsIt(t *test
 		"waiting turned off": func(w *limitedWorld) { w.exec(`UPDATE cli_switching SET wait_for_limit = 0`) },
 		"the chat was used":  func(w *limitedWorld) { w.exec(`UPDATE conversations SET routine_interrupted = 1`) },
 		"the policy":         func(w *limitedWorld) { w.denyClass("external") },
+		"already sent":       func(w *limitedWorld) { w.exec(`UPDATE routine_runs SET waiting = ?`, strings.Repeat("f", 32)) },
+		"another wait":       func(w *limitedWorld) { w.exec(`UPDATE routine_runs SET wait_count = wait_count + 1`) },
+		"the next attempt":   func(w *limitedWorld) { w.exec(`UPDATE routine_runs SET attempt = 2`) },
 		"another job took it": func(w *limitedWorld) {
 			w.exec(`UPDATE scheduled_jobs SET lease = lease + 1 WHERE kind = ?`, string(KindFinish))
 		},
@@ -472,4 +476,29 @@ func TestARestoreEndsAWaitAsUnknown(t *testing.T) {
 	w.restored()
 	w.startsAgain()
 	w.neverGoesOn("failed " + string(apierr.CodeRoutineEffectsUnknown))
+}
+
+func TestAWaitIsCheckedAgainEvenWhenNothingEndedItsRecord(t *testing.T) {
+	for name, change := range map[string]string{
+		"turned off":     `UPDATE cli_switching SET wait_for_limit = 0`,
+		"routine paused": `UPDATE routines SET paused_at = '2026-12-01T12:00:00.000Z'`,
+		"the owner acts": `UPDATE conversations SET routine_interrupted = 1`,
+		"nothing":        ``,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWaitingWorld(t)
+			for _, trigger := range []string{"unattended_waits_routine_paused", "unattended_waits_conversation_used", "unattended_waits_turned_off"} {
+				w.exec(`DROP TRIGGER ` + trigger)
+			}
+			if change == "" {
+				w.later(limitLate)
+				if len(w.st.goOns) != 1 {
+					t.Fatalf("went on %d times", len(w.st.goOns))
+				}
+				return
+			}
+			w.exec(change)
+			w.neverGoesOn(limitEnd)
+		})
+	}
 }

@@ -261,7 +261,7 @@ func (s *Service) sendsOn(ctx context.Context, tx *sql.Tx, job schedule.Job, run
 	if err != nil {
 		return err
 	}
-	if !found || !now.waitsForLimit() || now.Waiting != "" || now.Submission != run.Submission || now.Attempt != run.Attempt || now.WaitCount != run.WaitCount {
+	if !found || !now.waitsForLimit() || now.Waiting != "" || now.Submission != run.Submission || now.WaitCount != run.WaitCount {
 		return errWaitMoved
 	}
 	code, err := s.limitEnded(ctx, tx, job, now)
