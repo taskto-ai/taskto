@@ -320,8 +320,17 @@ jobs:
     timeout-minutes: 25
     env:
       SLOW_GO_PACKAGES: '/(cmd/taskto|internal/(apps|cliworker|db))$'
+      # The tests of the official gallery's entries read their source here. Without it they skip.
+      TASKTO_GALLERY_SOURCE: ${{ github.workspace }}/gallery-source
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The official gallery's source, at a commit of its main. Move it after a release there.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: taskto-ai/gallery
+          ref: 080467011a0bbb48d099cc07e79d1f77c236cf1d
+          path: gallery-source
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod

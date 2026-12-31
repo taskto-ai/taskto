@@ -8,6 +8,32 @@ the signature holds and it is not older than what it already has, and keeps it.
 What this page describes is the catalog and what the server does with it, and the routes that
 show it. Members can install gallery skills as editable copies.
 
+## The official gallery
+
+TaskTo's own apps and skills, in English and Brazilian Portuguese, are in
+[taskto-ai/gallery](https://github.com/taskto-ai/gallery). Its address is
+`https://gallery.taskto.ai/`. Until its first catalog is signed and published, nothing answers there.
+
+No server uses it unless its operator turns it on. To do that, in **Server admin →
+Network access**, edit the app gallery and fill in:
+
+- the address, `https://gallery.taskto.ai/`;
+- the two public keys in the repository's
+  [`public-keys.txt`](https://github.com/taskto-ai/gallery/blob/main/public-keys.txt), separated by a
+  comma. The file appears there before the first catalog is published;
+- the egress policy `public`, or leave it empty, which means the same.
+
+Your password is asked again, and the server checks the catalog before it saves. Restart the server to
+apply it. On the host, set `TASKTO_APP_GALLERY_URL` and `TASKTO_APP_GALLERY_KEY` instead
+([install](install.md)).
+
+To turn it off, choose **Turn the gallery off** in the same place and restart the server, or remove the
+variables from the host. The server then makes no more requests to the gallery and lists none of its
+entries. Apps and skills already installed stay and keep working, with no more updates.
+
+Use the address and keys exactly as given: an installed app or skill is tied to both, and gets no
+updates under others.
+
 ## Voting in a workspace
 
 Under **Templates → App gallery**, select **Vote** to recommend an app in this workspace.
@@ -64,13 +90,12 @@ floor. To turn the gallery off, clear the address, the keys and the policy in on
 
 ## Building an unsigned catalog
 
-Keep the source in a separate, reviewed repository, for example `taskto-ai/gallery`.
+Keep the source in a separate, reviewed repository, as the official gallery does in
+[taskto-ai/gallery](https://github.com/taskto-ai/gallery). Its README has the owner's steps for making
+the keys, signing and renewing, and its scripts can serve another gallery as an example.
 Publish just the versioned files, catalog and signature on a static HTTPS host.
 Change them together by switching the published directory atomically. Keep the URL
 stable across renewals. No server points there by default.
-
-The source of the official entries is in [`gallery/`](../gallery/README.md) until that repository
-exists. Its catalog is unsigned and unpublished.
 
 Start from the [example repository](../internal/gallery/testdata/repository/manifest.json).
 Use short release windows in production and renew before expiry. Give each language
@@ -79,22 +104,24 @@ metadata and content. Versions and updates follow that id. List every release fi
 in the manifest. App labels come from the templates. The manifest supplies the
 skill labels. Keep the order and timestamps fixed for a byte-identical rebuild.
 
-From this checkout, with the last published catalog saved outside the source tree,
-run the following commands. For the initial publication only, replace
+From this checkout, with the gallery's source in `../gallery` and the last published catalog saved
+outside it, run the following commands. For the initial publication only, replace
 `-previous last.json` with `-first`.
 
 ```sh
 go build -o bin/taskto-gallery ./cmd/taskto-gallery
-bin/taskto-gallery -dir gallery -previous last.json >gallery/catalog.new &&
-  mv gallery/catalog.new gallery/catalog.json
-bin/taskto-gallery -dir gallery -previous last.json -check
+bin/taskto-gallery -dir ../gallery -previous last.json >../gallery/catalog.new &&
+  mv ../gallery/catalog.new ../gallery/catalog.json
+bin/taskto-gallery -dir ../gallery -previous last.json -check
 ```
 
 In the catalog repository's CI, run the check against a trusted copy of the previous
 release. It requires a larger sequence, checks the server formats and compares the
 whole generated file, including every size and SHA-256. The server repository's Go
 tests also rebuild the example, install both entries and rehearse renewal and key
-rotation with temporary keys. CI never needs the signing key. Recheck the release
+rotation with temporary keys. With `TASKTO_GALLERY_SOURCE` naming a checkout of the official
+gallery's repository, as in CI, they also install and use each of its entries; without it those
+tests are skipped. CI never needs the signing key. Recheck the release
 offline, then sign the exact bytes using the instructions below. For a renewal,
 advance the sequence and dates even when all entry versions stay the same.
 
