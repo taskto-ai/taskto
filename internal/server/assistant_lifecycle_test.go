@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -371,6 +372,25 @@ func captureWarnings(t *testing.T) *bytes.Buffer {
 		log.SetFlags(flags)
 	})
 	return logs
+}
+
+func TestAnAssistantApprovalWhoseBrowserLeftIsNotLogged(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, _ := s.makeAssistant("ask")
+	req := id(s.toolOK(raw, "open_conversation", map[string]any{"prompt": "review me"})["request_id"])
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	rt.onSubmit = func(agentrt.Input) { leave() }
+	rt.submitErr = context.Canceled
+	logs := captureWarnings(t)
+	rec := s.request("POST", fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, req), map[string]any{"accept": true},
+		sameOrigin(s.alice.cookie), func(r *http.Request) { *r = *r.WithContext(ctx) })
+	if ctx.Err() == nil || rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("an approval whose browser left while it started answered %d, want 503", rec.Code)
+	}
+	if got := logs.String(); strings.Contains(got, "starting a conversation an assistant asked for") {
+		t.Fatalf("the log says %q for a browser that left, want nothing", got)
+	}
 }
 
 func TestAssistantAskApprovalSurvivesAFailedStart(t *testing.T) {

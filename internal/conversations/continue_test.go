@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
@@ -700,6 +701,33 @@ func TestASendWhoseOutcomeIsUnknownIsAnsweredOnlyAfterItsAdmitByTimeAndMargin(t 
 	}
 	if took, least := time.Since(started), e.svc.admitLimit+e.svc.admitMargin; took < least {
 		t.Fatalf("the 503 came after %v, before the admit-by time and its margin (%v) had passed", took, least)
+	}
+}
+
+func TestAnUnclearAnswerWaitsForTheMarginAfterTheAdmitByTime(t *testing.T) {
+	lost := errors.New("connection reset")
+	for name, lose := range map[string]func(e *env, owner *client, ws int64, c Conversation) int{
+		"send": func(e *env, owner *client, ws int64, c Conversation) int {
+			e.rt.submitErr = lost
+			return owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), map[string]any{"content": "hello"}).Code
+		},
+		"continue": func(e *env, owner *client, ws int64, c Conversation) int {
+			e.rt.continueErr = lost
+			return owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7)).Code
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				e := newEnv(t, false)
+				e.svc.admitMargin = 5 * time.Second
+				owner, ws := e.setup()
+				c := owner.create(ws, nil)
+				if code := lose(e, owner, ws, c); code != http.StatusServiceUnavailable {
+					t.Fatalf("a %s that got no answer was answered %d, want 503", name, code)
+				}
+				e.mustHaveWaitedOutTheAdmission(time.Now())
+			})
+		})
 	}
 }
 
