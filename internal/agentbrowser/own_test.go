@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/cliowner"
 )
 
 type noLogins struct{}
@@ -82,7 +85,7 @@ func TestNothingActsWhenTheLoginsCannotBeRead(t *testing.T) {
 		code    apierr.Code
 	}{
 		"the browser fails":     {func(e *env) { e.b.loginsErr = errors.New("no cookies") }, ""},
-		"an old worker":         {func(e *env) { e.b.loginsErr = &browser.BadAction{} }, apierr.CodeCLIWorkerNotReady},
+		"an old worker":         {func(e *env) { e.b.loginsErr = &browser.BadAction{} }, apierr.CodeBrowserWorkerOutdated},
 		"no way to end a login": {func(e *env) { e.svc.logins = nil }, ""},
 		"the database is gone":  {func(e *env) { e.b.logins = []string{"x"}; _ = e.db.Close() }, ""},
 	} {
@@ -117,5 +120,41 @@ func TestTheServersOwnAddressIsRefusedInPlainWords(t *testing.T) {
 	var r *agenttools.Refusal
 	if !errors.As(err, &r) || r.Code != apierr.CodeBrowserOwnServer || r.Message != ownServerNote {
 		t.Fatalf("%v", err)
+	}
+}
+
+type countingHost struct {
+	browser.Host
+	starts int
+}
+
+func (h *countingHost) Bin(p browser.Program) string { return "/usr/bin/" + string(p) }
+
+func (h *countingHost) Clean(cliowner.Account) error { return nil }
+
+func (h *countingHost) Start(cliowner.Account, browser.ProcSpec, []*os.File) (*exec.Cmd, error) {
+	h.starts++
+	return nil, errors.New("no browser here")
+}
+
+func TestTheServersOwnAddressStartsNoBrowser(t *testing.T) {
+	h := &countingHost{}
+	m := browser.NewManager(browser.Config{Host: h})
+	t.Cleanup(m.Close)
+	m.SetOwn(browser.PublicAddress("https://tasks.example.com"))
+	s := New(m, nil, testAccount)
+	s.logins = noLogins{}
+	for _, kind := range []string{"personal", "testing"} {
+		for tool, args := range map[string]string{
+			"browser_open":     `{"browser":"` + kind + `","url":"https://tasks.example.com/settings"}`,
+			"browser_navigate": `{"browser":"` + kind + `","tab":"T1","url":"http://tasks.example.com"}`,
+		} {
+			if _, err := s.Call(t.Context(), 1, 7, 1, tool, json.RawMessage(args)); refusalCode(err) != apierr.CodeBrowserOwnServer || h.starts != 0 {
+				t.Errorf("%s, %s: %v after %d starts", tool, kind, err, h.starts)
+			}
+		}
+	}
+	if _, err := s.Call(t.Context(), 1, 7, 1, "browser_open", json.RawMessage(`{"browser":"testing","url":"https://example.com"}`)); err == nil || h.starts == 0 {
+		t.Fatalf("another address: %v after %d starts", err, h.starts)
 	}
 }

@@ -231,9 +231,13 @@ agent's browser that is signed in to the same server could give that answer itse
 browsers, the personal and the testing one, can't use the server they work for, in two lines.
 
 **1. The connection.** `browser.Own` ([`internal/browser/own.go`](../internal/browser/own.go)) is the
-list of the server's own addresses, each a host and a port, so another site or another port of the
-same machine still opens. It is refused where the connection is made, so it doesn't matter whether the
-address was typed, linked, redirected to, or asked for by a frame, a script, a WebSocket or a worker:
+list of the server's own addresses, each a host and a port. Another site still opens, and so does
+another port of the same host, with one exception: a public URL on port 443 refuses port 80 of that
+host too, since it usually only redirects there. In local mode the port the server listens on is
+refused on every loopback address (all of `127.0.0.0/8`, `::1`, `localhost` and names under it), even
+when another program is listening on one of them. An own address is refused where the connection is
+made, so it doesn't matter whether the address was typed, linked, redirected to, or asked for by a
+frame, a script, a WebSocket or a worker:
 
 | Where the browser runs | What is refused | Where |
 |---|---|---|
@@ -242,11 +246,11 @@ address was typed, linked, redirected to, or asked for by a frame, a script, a W
 | The CLI worker, [routed through a computer](#routing-through-a-paired-computer) | the public URL | the server, before the computer is asked (`internal/nodes/homeroute_serve.go`) |
 | A paired computer | the public URL | the filter in front of Chrome, which already refuses private addresses |
 
-The server sends its list to the worker and to a computer with each request
-(`X-Taskto-Own-Address`); an entry that isn't a host and a port is refused, so it can't carry another
-rule. A tool whose tab ends on such an address answers `browser_own_server`, in words that tell the
-agent to use its taskto tools instead. A server with no public URL blocks only its local addresses,
-and only in local mode.
+The server sends its list to the worker and to a computer with each request (`X-Taskto-Own-Address`);
+an entry that isn't a host and a port is refused, so it can't carry another rule. An own address that
+a tool asks for is refused before a browser starts, and a tool whose tab ends on one answers the same
+`browser_own_server`, in words that tell the agent to use its taskto tools instead. A server with no
+public URL blocks only its local addresses, and only in local mode.
 
 **2. The sign-in.** A list of addresses can't be complete: the server may answer under a name it
 doesn't know, or on the address of a proxy that other sites share. And a profile may hold a sign-in
@@ -259,7 +263,7 @@ earlier look at the page, so a page that was signed in is always found before an
 clicked. A sign-in to another taskto server isn't one of this server's sessions and is left alone.
 
 If the browser can't answer, nothing is done: a computer whose taskto program is older than this rule
-gets `browser_node_outdated` until it is updated, and an older CLI worker `cli_worker_not_ready`.
+gets `browser_node_outdated` until it is updated, and an older CLI worker `browser_worker_outdated`.
 
 **What stays uncovered.**
 

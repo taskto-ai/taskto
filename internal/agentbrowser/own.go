@@ -28,19 +28,23 @@ var (
 	errNodeOutdated = apierr.New(http.StatusConflict, apierr.CodeBrowserNodeOutdated,
 		"The taskto program on the user's computer is too old for the agent browser: it can't say whether the browser "+
 			"is signed in to this server. Don't retry: ask the user to update it.")
+
+	errWorkerOutdated = apierr.New(http.StatusConflict, apierr.CodeBrowserWorkerOutdated,
+		"The server's CLI worker is too old for the agent browser: it can't say whether the browser is signed in to "+
+			"this server. Don't retry: ask the user to have the server's operator update the CLI worker.")
 )
 
-func (s *Service) endOwnLogins(ctx context.Context, user int64, rt route, kind browser.Kind) error {
+func (s *Service) endOwnLogins(ctx context.Context, user int64, rt route, act browser.Action) error {
 	if s.logins == nil {
 		return errNoLoginCheck
 	}
-	res, err := rt.b.Do(ctx, rt.acct, browser.Action{Op: browser.OpLogins, Browser: kind})
+	res, err := rt.b.Do(ctx, rt.acct, browser.Action{Op: browser.OpLogins, Browser: act.Browser, URL: act.URL})
 	var unknown *browser.BadAction
 	switch {
 	case errors.As(err, &unknown) && rt.computer:
 		return errNodeOutdated
 	case errors.As(err, &unknown):
-		return browser.ErrUnreachable
+		return errWorkerOutdated
 	case err != nil:
 		return err
 	case len(res.Logins) == 0:

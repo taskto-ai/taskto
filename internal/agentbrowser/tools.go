@@ -138,7 +138,7 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 		return nil, toolError(ctx, name, err, false)
 	}
 	if op != browser.OpTabs {
-		if err := s.endOwnLogins(ctx, user, rt, a.Browser); err != nil {
+		if err := s.endOwnLogins(ctx, user, rt, action); err != nil {
 			return nil, toolError(ctx, name, err, false)
 		}
 	}

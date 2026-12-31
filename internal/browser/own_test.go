@@ -35,6 +35,12 @@ func TestOwnCoversEveryWayToWriteTheServersAddress(t *testing.T) {
 	if wide := PublicAddress("https://münchen.example"); !wide.CoversURL("https://xn--mnchen-3ya.example/") || !wide.CoversURL("https://MÜNCHEN.example/") {
 		t.Errorf("an international name: %v", wide)
 	}
+	for raw, want := range map[string]string{"https://tasks.example.com:0443": "443", "https://tasks.example.com:08443": "8443"} {
+		padded := PublicAddress(raw)
+		if _, err := ParseOwn(padded); err != nil || !padded.CoversURL("https://tasks.example.com:"+want) || !padded.CoversURL(raw) || !padded.Covers("tasks.example.com", "0"+want) || !padded.Covers("tasks.example.com", "+"+want) {
+			t.Errorf("%s: %v %v", raw, padded, err)
+		}
+	}
 	if none := PublicAddress(""); len(none) != 0 || none.CoversURL("https://example.com") || none.flags() != nil {
 		t.Errorf("no public address: %v %v", none, none.flags())
 	}

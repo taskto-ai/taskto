@@ -76,6 +76,14 @@ func TestRealChromeNeverReachesTheServerItWorksFor(t *testing.T) {
 	own := newHTTPTarget(t, nil)
 	port := strconv.Itoa(own.port())
 	m.SetOwn(LocalAddresses(port))
+	elsewhere := testSite(t).URL
+	if tab := do(t, m, 1, Action{Op: OpOpen, Browser: Testing, URL: elsewhere}).Tab; tab.Title != "Home" {
+		t.Fatalf("another site: %+v", tab)
+	}
+	s, err := m.session(t.Context(), acct(1), Testing, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	refused := func(name string, a Action) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -84,10 +92,16 @@ func TestRealChromeNeverReachesTheServerItWorksFor(t *testing.T) {
 		if _, err := m.Do(ctx, acct(1), a); !errors.Is(err, ErrOwnServer) {
 			t.Errorf("%s: %v, want the server's address refused", name, err)
 		}
+		if !status(t, m, 1)[Testing].Running {
+			t.Fatalf("%s: the browser isn't running, so its refusal proves nothing", name)
+		}
 	}
 	for _, host := range []string{"127.0.0.1", "localhost", "a.localhost", "[::1]"} {
 		site := attackSite(t, host+":"+port)
 		refused(host+" typed", Action{Op: OpOpen, URL: "http://" + host + ":" + port})
+		if _, err := s.inst.do(t.Context(), Action{Op: OpOpen, Browser: Testing, URL: "http://" + host + ":" + port}); err == nil || !strings.Contains(err.Error(), "ERR_NAME_NOT_RESOLVED") {
+			t.Errorf("%s in Chromium itself: %v", host, err)
+		}
 		refused(host+" by a redirect", Action{Op: OpOpen, URL: site.URL + "/redirect"})
 		tab := do(t, m, 1, Action{Op: OpOpen, Browser: Testing, URL: site.URL + "/link"}).Tab.ID
 		refused(host+" by a redirect in an open tab", Action{Op: OpNavigate, Tab: tab, URL: site.URL + "/redirect"})
@@ -107,6 +121,10 @@ func TestRealChromeNeverReachesTheServerItWorksFor(t *testing.T) {
 	}
 	if got := own.accepted.Load(); got != 0 {
 		t.Fatalf("the server got %d connections, for %v", got, own.paths)
+	}
+	control := newRealManager(t, realHost(t, false), Config{})
+	if do(t, control, 1, Action{Op: OpOpen, Browser: Testing, URL: "http://127.0.0.1:" + port}); own.requests() == 0 {
+		t.Fatal("a browser that isn't kept from the server doesn't reach it either")
 	}
 }
 

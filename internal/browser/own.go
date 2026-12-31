@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/idna"
@@ -85,10 +86,17 @@ func ownHost(host string) string {
 	return host
 }
 
+func plainPort(port string) string {
+	if n, err := strconv.Atoi(port); err == nil {
+		return strconv.Itoa(n)
+	}
+	return port
+}
+
 func portOf(u *url.URL) string {
 	switch {
 	case u.Port() != "":
-		return u.Port()
+		return plainPort(u.Port())
 	case strings.EqualFold(u.Scheme, "https"):
 		return "443"
 	}
@@ -96,7 +104,7 @@ func portOf(u *url.URL) string {
 }
 
 func (o Own) Covers(host, port string) bool {
-	target := net.JoinHostPort(ownHost(host), port)
+	target := net.JoinHostPort(ownHost(host), plainPort(port))
 	for _, entry := range o {
 		before, after, wild := strings.Cut(entry, "*")
 		if target == entry || (wild && len(target) > len(entry)-1 && strings.HasPrefix(target, before) && strings.HasSuffix(target, after)) {
