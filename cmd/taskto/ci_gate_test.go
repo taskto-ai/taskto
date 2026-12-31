@@ -481,6 +481,7 @@ func TestCIParallelSuitesPropagateEveryFailure(t *testing.T) {
 	const shim = `#!/bin/sh
 case "$*" in
   "test -race -c "*) exit 0 ;;
+  "run .github/scripts/race-tests.go "*) shift 2; exec "$RACE_TESTS" "$@" ;;
   *"-test.run="*) part=first; echo "${2#*=}" > "$RUNNER_TEMP/first" ;;
   *"-test.skip="*) part=rest; echo "${2#*=}" > "$RUNNER_TEMP/rest" ;;
   *"./internal/agentrt/"*) part=sidecar ;;
@@ -492,6 +493,7 @@ esac
 echo "$part" >> "$RUNNER_TEMP/calls"
 [ "$FAIL" != "$part" ]
 `
+	runner := buildRaceTests(t)
 	for _, suite := range []struct {
 		step  string
 		parts []string
@@ -510,7 +512,7 @@ echo "$part" >> "$RUNNER_TEMP/calls"
 			}
 			cmd := exec.Command("bash", "-e", "-c", script)
 			cmd.Dir = filepath.Join("..", "..")
-			cmd.Env = append(os.Environ(), "RUNNER_TEMP="+dir, "FAIL="+fail, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			cmd.Env = append(os.Environ(), "RUNNER_TEMP="+dir, "RACE_TESTS="+runner, "FAIL="+fail, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 			out, err := cmd.CombinedOutput()
 			if (err == nil) != (fail == "") {
 				t.Fatalf("%s with failure %q: %v\n%s", suite.step, fail, err, out)

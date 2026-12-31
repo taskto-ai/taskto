@@ -312,7 +312,9 @@ installed).
   whole output of every failing test (`.github/scripts/gotest-report.go`), and the run keeps
   `go test -json`'s output for 30 days: the `go-test-json` artifact of "Go tests (test,
   build)", which runs the packages `SLOW_GO_PACKAGES` in `.github/workflows/ci.yml` names, and
-  `go-test-json-rest` of "Go tests (rest)", which runs every other package. A test that
+  `go-test-json-rest` of "Go tests (rest)", which runs every other package. The two race jobs
+  end with a summary of their own: each failed test's output, each data race and a crash or
+  time limit (`.github/scripts/race-tests.go`). A test that
   builds a database calls `dbtest.Migrate` (`internal/db/dbtest`), never `db.Migrate`: it
   restores a migrated image instead of running every migration again.
 - A release is cut by the Release workflow (`.github/workflows/release.yml`, [docs/releasing.md](docs/releasing.md)): a `vMAJOR.MINOR.PATCH` tag (no leading zeros, no suffix), pushed atomically at the `main` commit whose CI passed, with its images; servers on the release channel update themselves to it. A release that needs a person is cut with the `manual_upgrade` input, which puts `manual-upgrade: true` in its notes from the moment it is published.

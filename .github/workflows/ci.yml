@@ -377,16 +377,11 @@ jobs:
       - name: go test -race (CLI accounts)
         # About half the tests start with TestA. Use complementary filters
         # on one race build so new tests always run in exactly one process.
+        # race-tests.go runs both at once, passes their whole output on and prints the failed
+        # tests, the data races and a crash or time limit last.
         run: |
           go test -race -c -o "$RUNNER_TEMP/accounts.test" ./internal/cliaccounts/
-          cd internal/cliaccounts
-          split='^TestA'
-          "$RUNNER_TEMP/accounts.test" -test.timeout=20m -test.run="$split" &
-          first=$!
-          status=0
-          "$RUNNER_TEMP/accounts.test" -test.timeout=20m -test.skip="$split" || status=1
-          wait "$first" || status=1
-          exit "$status"
+          go run .github/scripts/race-tests.go -split '^TestA' -timeout 20m "$RUNNER_TEMP/accounts.test" internal/cliaccounts
 
   go-race-chat:
     name: Go race (conversations)
@@ -403,14 +398,7 @@ jobs:
         # One process takes about 15 minutes. Split as the CLI accounts are, for the same reason.
         run: |
           go test -race -c -o "$RUNNER_TEMP/conversations.test" ./internal/conversations/
-          cd internal/conversations
-          split='^TestA'
-          "$RUNNER_TEMP/conversations.test" -test.timeout=20m -test.run="$split" &
-          first=$!
-          status=0
-          "$RUNNER_TEMP/conversations.test" -test.timeout=20m -test.skip="$split" || status=1
-          wait "$first" || status=1
-          exit "$status"
+          go run .github/scripts/race-tests.go -split '^TestA' -timeout 20m "$RUNNER_TEMP/conversations.test" internal/conversations
 
   go-windows:
     name: Windows ${{ matrix.arch }} on ${{ matrix.runner }}
