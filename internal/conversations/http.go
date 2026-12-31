@@ -547,7 +547,7 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	mentionText := req.Content
 	if suggestion != nil {
 		requestID = fmt.Sprintf("suggestion:%d", suggestion.ID)
-		if ref, ok := agentMention(req.Content); ok && strings.Contains(suggestion.Content, "(agent:"+ref.Provider+"/"+ref.ModelID+")") {
+		if ref, ok := agentMention(req.Content); ok && strings.Contains(shownASCII(suggestion.Content), "(agent:"+ref.Provider+"/"+ref.ModelID+")") {
 			mentionText = ""
 		}
 	}

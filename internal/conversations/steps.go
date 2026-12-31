@@ -30,11 +30,12 @@ type readerSpace struct {
 
 type readerSpaces struct {
 	workspace int64
+	viewer    int64
 	among     func(ids []int64) (map[int64]readerSpace, error)
 }
 
 func (s *Service) spacesReadBy(ctx context.Context, workspace, reader int64) readerSpaces {
-	return readerSpaces{workspace: workspace, among: func(ids []int64) (map[int64]readerSpace, error) {
+	return readerSpaces{workspace: workspace, viewer: reader, among: func(ids []int64) (map[int64]readerSpace, error) {
 		spaces, err := s.access.ReadableAmong(ctx, reader, workspace, ids)
 		if err != nil {
 			return nil, err

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
@@ -52,13 +53,22 @@ func (s *Service) submitMentions(ctx context.Context, rt Runtime, conversation, 
 
 var suggestedUser = regexp.MustCompile(`\(user:([0-9]{1,18})\)`)
 
+func shownASCII(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r <= ' ' || r > '~' {
+			return -1
+		}
+		return r
+	}, text)
+}
+
 func (s *Service) submitNewMentions(ctx context.Context, rt Runtime, conversation, agent, sender int64, original, suggested string, in agentrt.Input) (agentrt.SubmitResult, []int64, error) {
 	var recipients []int64
 	if _, ok := rt.(proofRuntime); ok && in.RequestID != "" {
 		recipients = mentions.Parse(original)
 		if suggested != "" {
 			present := map[int64]bool{}
-			for _, match := range suggestedUser.FindAllStringSubmatch(suggested, -1) {
+			for _, match := range suggestedUser.FindAllStringSubmatch(shownASCII(suggested), -1) {
 				id, _ := strconv.ParseInt(match[1], 10, 64)
 				present[id] = true
 			}

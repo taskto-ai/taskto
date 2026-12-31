@@ -1613,6 +1613,7 @@ export type ConversationSuggestion = {
 
 export type ConversationSuggestions = {
   suggestions: ConversationSuggestion[]
+  archived: boolean
 }
 
 export type ConversationTrash = {

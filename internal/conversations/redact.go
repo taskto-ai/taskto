@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -47,7 +48,7 @@ func (f *viewerFilter) walk() walker {
 	if f.owner {
 		return ownerFailures
 	}
-	return func(v any) bool { return scrub(v, nil, f.hold) }
+	return func(v any) bool { return scrub(v, nil, f.hold, f.steps.reader.viewer) }
 }
 
 func (f *viewerFilter) reasonOp(op any) any {
@@ -300,7 +301,7 @@ func (f *viewerFilter) splice(parts []any) {
 	f.hidden = slices.Replace(slices.Clone(f.hidden), at, at+count, added...)
 }
 
-func scrub(v any, diagnostics []any, hold int64) bool {
+func scrub(v any, diagnostics []any, hold, viewer int64) bool {
 	changed := false
 	switch v := v.(type) {
 	case map[string]any:
@@ -314,7 +315,7 @@ func scrub(v any, diagnostics []any, hold int64) bool {
 		if hold > 0 {
 			changed = withholdFromHold(v, hold) || changed
 		}
-		changed = readerInput(v) || changed
+		changed = readerInput(v, viewer) || changed
 		if details, ok := v["details"].(map[string]any); ok {
 			if _, kept := details[fileSummaryKey]; kept {
 				delete(details, fileSummaryKey)
@@ -350,11 +351,11 @@ func scrub(v any, diagnostics []any, hold int64) bool {
 			if key == "model" {
 				own = entryDiagnostics(v)
 			}
-			changed = scrub(child, own, hold) || changed
+			changed = scrub(child, own, hold, viewer) || changed
 		}
 	case []any:
 		for _, child := range v {
-			changed = scrub(child, diagnostics, hold) || changed
+			changed = scrub(child, diagnostics, hold, viewer) || changed
 		}
 	}
 	return changed
@@ -379,7 +380,7 @@ func withholdFromHold(entry map[string]any, hold int64) bool {
 	return changed
 }
 
-func readerInput(entry map[string]any) bool {
+func readerInput(entry map[string]any, viewer int64) bool {
 	if entry["kind"] != inputKind {
 		return false
 	}
@@ -388,6 +389,10 @@ func readerInput(entry map[string]any) bool {
 		return false
 	}
 	changed := false
+	if _, suggested := data["suggestion"]; suggested && data["suggested_by"] != json.Number(strconv.FormatInt(viewer, 10)) {
+		delete(data, "suggestion")
+		changed = true
+	}
 	_, attached := data["attached"]
 	_, files := data["files"]
 	if attached || files {
