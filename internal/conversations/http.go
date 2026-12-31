@@ -806,11 +806,13 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 			return
 		}
 	}
-	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
+	waits, err := s.armedLimitTurn(ctx, s.db, c)
+	if err != nil {
 		if req.Delegate && fresh {
 			s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
 		}
 		putBack()
+		admissionError(ctx, w, r, err)
 		return
 	}
 	if probe := probeFrom(r.Context()); probe != nil && probe.guard != nil {
@@ -876,6 +878,9 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 		putBack()
 		conversationError(w, r, c, err)
 		return
+	}
+	if created {
+		s.endLimitWait(r.Context(), c, waits)
 	}
 	s.afterManualAction(r.Context(), c)
 	if req.Delegate {
@@ -1110,7 +1115,9 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 			held.Release(ctx)
 		}
 	}()
-	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
+	waits, err := s.armedLimitTurn(r.Context(), s.db, c)
+	if err != nil {
+		serverError(w, r, err)
 		return
 	}
 	a, err := s.beginAttempt(r.Context(), p, model, req.AfterEntry, current.Revision, admitBy)
@@ -1144,6 +1151,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 			held.Release(ctx)
 		}
 	}
+	s.endLimitWait(r.Context(), c, waits)
 	s.afterManualAction(r.Context(), c)
 	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)
 	slog.InfoContext(r.Context(), "conversation continued", "conversation", c.ID, "provider", admitted.Provider, "by", p.User)

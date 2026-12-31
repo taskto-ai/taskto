@@ -73,6 +73,67 @@ func TestLimitWaitOnlyOnce(t *testing.T) {
 	}
 }
 
+func TestOnlyAMessageThatWasTakenEndsTheWait(t *testing.T) {
+	type try func(*attemptEnv, LimitWait, string)
+	arm := func(a *attemptEnv, w LimitWait) {
+		a.t.Helper()
+		if err := a.svc.WaitForLimit(a.t.Context(), w); err != nil || a.jobsOf(KindLimitWait) != 1 {
+			a.t.Fatalf("%d waits, %v", a.jobsOf(KindLimitWait), err)
+		}
+	}
+	send := func(a *attemptEnv, base string, status int) {
+		a.t.Helper()
+		a.owner.expect(status, http.MethodPost, base+"/messages", map[string]any{"content": "go", "request_id": "one"})
+	}
+	for name, tc := range map[string]struct {
+		act  try
+		left int
+	}{
+		"a new message": {func(a *attemptEnv, w LimitWait, base string) {
+			arm(a, w)
+			send(a, base, http.StatusAccepted)
+		}, 0},
+		"a replayed message": {func(a *attemptEnv, w LimitWait, base string) {
+			send(a, base, http.StatusAccepted)
+			arm(a, w)
+			send(a, base, http.StatusAccepted)
+		}, 1},
+		"a refused message": {func(a *attemptEnv, w LimitWait, base string) {
+			arm(a, w)
+			a.rt.submitErr = &agentrt.StatusError{Code: http.StatusConflict, Reason: "busy"}
+			send(a, base, http.StatusConflict)
+		}, 1},
+		"a message whose own turn waits": {func(a *attemptEnv, w LimitWait, base string) {
+			arm(a, w)
+			next := w
+			next.Turn = "second"
+			a.rt.onSubmit = func() { arm(a, next) }
+			send(a, base, http.StatusAccepted)
+		}, 1},
+		"a continue": {func(a *attemptEnv, w LimitWait, _ string) {
+			arm(a, w)
+			if got := a.continueOnBackup(); got.code != http.StatusAccepted {
+				a.t.Fatalf("continue answered %d", got.code)
+			}
+		}, 0},
+		"a refused continue": {func(a *attemptEnv, w LimitWait, _ string) {
+			arm(a, w)
+			a.rt.continueErr = &agentrt.StatusError{Code: http.StatusConflict, Reason: "moved"}
+			if got := a.continueOnBackup(); got.code == http.StatusAccepted {
+				a.t.Fatal("the continue was taken")
+			}
+		}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, w, base := limitEnv(t)
+			tc.act(a, w, base)
+			if n := a.jobsOf(KindLimitWait); n != tc.left {
+				t.Fatalf("%d waits left, want %d", n, tc.left)
+			}
+		})
+	}
+}
+
 func TestLimitWaitCancellationAndLoss(t *testing.T) {
 	for _, tc := range []string{"cancel", "message", "racing message", "disabled", "opt out", "archive", "membership", "expired", "disabled during plan", "revoked", "racing delete", "viewer", "viewer without cancel"} {
 		t.Run(tc, func(t *testing.T) {
