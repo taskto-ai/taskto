@@ -81,6 +81,7 @@ jobs:
                    [ $s -eq 0 ] && [ $s2 -eq 0 ] && [ $s3 -eq 0 ] && [ $s4 -eq 0 ] && grep -q -- "--- PASS: TestRealPersonalBrowser" /tmp/out \
                      && grep -q -- "--- PASS: TestRealTypingUnderControlReachesNoOtherTab" /tmp/out \
                      && grep -q -- "--- PASS: TestRealCrashedTabIsGivenUpAndLoadsAgain" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealSiteThatNeverAnswersIsGivenUp" /tmp/out \
                      && grep -q -- "--- PASS: TestRealTestingBrowser" /tmp/out && grep -q -- "--- PASS: TestIsolationBrowser" /tmp/out \
                      && grep -q -- "--- PASS: TestRealChromeAnswersTheProxyChallengeInEveryTab" /tmp/out \
                      && grep -q -- "--- PASS: TestRealChromeSendsNothingButToTheFilter" /tmp/out \

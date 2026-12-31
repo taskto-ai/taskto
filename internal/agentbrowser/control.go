@@ -17,6 +17,7 @@ import (
 type controlTimes struct {
 	wait   time.Duration
 	cut    time.Duration
+	popup  time.Duration
 	settle time.Duration
 	idle   time.Duration
 	tick   time.Duration
@@ -27,6 +28,7 @@ type controlTimes struct {
 var defaultControlTimes = controlTimes{
 	wait:   10 * time.Second,
 	cut:    3 * time.Second,
+	popup:  5500 * time.Millisecond,
 	settle: 500 * time.Millisecond,
 	idle:   5 * time.Minute,
 	tick:   5 * time.Second,

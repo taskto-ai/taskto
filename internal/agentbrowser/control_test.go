@@ -33,7 +33,12 @@ func tell(t *testing.T, ws *websocket.Conn, m controlMessage) {
 
 func hears(t *testing.T, ws *websocket.Conn, want controlMessage) {
 	t.Helper()
-	_ = ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+	hearsWithin(t, ws, want, 5*time.Second)
+}
+
+func hearsWithin(t *testing.T, ws *websocket.Conn, want controlMessage, limit time.Duration) {
+	t.Helper()
+	_ = ws.SetReadDeadline(time.Now().Add(limit))
 	defer func() { _ = ws.SetReadDeadline(time.Time{}) }()
 	for {
 		var f liveFrame
@@ -170,6 +175,47 @@ func TestControlWaitsOutAnActionWhoseCallerLeft(t *testing.T) {
 	release()
 	if took := time.Since(began); took < 100*time.Millisecond {
 		t.Fatalf("control came %s after an action that may still run", took)
+	}
+}
+
+func TestControlWaitsWhileAPageMayStillOpenAWindow(t *testing.T) {
+	e, owner, _, ws := inControl(t)
+	e.svc.times.popup = 400 * time.Millisecond
+	for i, tool := range movingTools {
+		if err := e.call(t.Context(), owner.id, tool, actingCalls[tool]); err != nil {
+			t.Fatalf("%s: %v", tool, err)
+		}
+		ended := time.Now()
+		take(t, ws, int64(i+1))
+		took := time.Since(ended)
+		tell(t, ws, controlMessage{Type: controlRelease})
+		input := tool == "browser_click" || tool == "browser_type" || tool == "browser_press"
+		if input && took < 300*time.Millisecond {
+			t.Errorf("control came %s after %s, while its page could still open a window", took, tool)
+		}
+		if !input && took > 300*time.Millisecond {
+			t.Errorf("control came only %s after %s", took, tool)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	began := time.Now()
+	for range 3 {
+		if err := e.call(t.Context(), owner.id, "browser_click", actingCalls["browser_click"]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if took := time.Since(began); took > 300*time.Millisecond {
+		t.Errorf("three clicks in a row took %s: the agent waited for itself", took)
+	}
+}
+
+func TestTheAgentIsToldThatAnUnansweredActionMayHaveWorked(t *testing.T) {
+	for _, tool := range []string{"browser_click", "browser_type", "browser_press", "browser_snapshot"} {
+		said := "the page stopped answering, so what follows is told as it is"
+		var r *agenttools.Refusal
+		if err := toolError(t.Context(), tool, errors.New(said), false); !errors.As(err, &r) || r.Message != said {
+			t.Errorf("%s: %v", tool, err)
+		}
 	}
 }
 

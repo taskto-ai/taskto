@@ -1,3 +1,5 @@
+import { BROWSER, liveSocket } from '../api'
+
 export type RFB = EventTarget & {
   viewOnly: boolean
   scaleViewport: boolean
@@ -22,8 +24,6 @@ export function loadRFB(): Promise<RFBConstructor> {
   return loading
 }
 
-export function liveURL(loc: Location = window.location): string {
-  return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/api/me/browser/live`
-}
+export const LIVE_PROTOCOL = 'taskto-live-2'
 
-export const openLive = (): WebSocket => new WebSocket(liveURL(), ['binary'])
+export const openLive = (): WebSocket => liveSocket(`${BROWSER}/live`, [LIVE_PROTOCOL])

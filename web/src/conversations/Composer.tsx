@@ -96,7 +96,7 @@ export function Composer({
   unreadable?: boolean
   running?: boolean
   asking?: boolean
-  onSent: () => void
+  onSent: (noted?: boolean) => void
   held?: boolean
   local?: { count: number; chips?: (busy: boolean) => ReactNode }
   sendFirstMessage?: (content: string, id: string, delegate?: boolean) => ReturnType<typeof sendMessage>
@@ -429,7 +429,7 @@ export function Composer({
         setAllowChildren(false)
         setPickedAccount('')
       }
-      onSent()
+      onSent(noting)
     } catch (err) {
       if (same()) {
         readBack?.()

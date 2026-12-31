@@ -29,23 +29,40 @@ const typedPage = `<!doctype html><title>TAB</title><style>input{position:fixed;
 	<input autofocus aria-label="Secret">
 	<script>document.querySelector('input').oninput=e=>navigator.sendBeacon('/typed/TAB',e.target.value)</script>`
 
+const opensWindows = `<script>
+	addEventListener('click',()=>setTimeout(()=>open('/popup'),3000))
+</script>`
+
+const opensWindowsUnasked = `<!doctype html><title>restless</title><p>Restless<script>setInterval(()=>open('/unasked'),500)</script>`
+
 type typedSite struct {
 	*httptest.Server
 	mu    sync.Mutex
 	typed map[string]string
+	seen  map[string]int
 }
 
 func newTypedSite(t *testing.T) *typedSite {
 	t.Helper()
-	s := &typedSite{typed: map[string]string{}}
+	s := &typedSite{typed: map[string]string{}, seen: map[string]int{}}
 	mux := http.NewServeMux()
-	for _, tab := range []string{"mine", "other"} {
+	for _, tab := range []string{"mine", "other", "popup", "unasked"} {
 		page := strings.ReplaceAll(typedPage, "TAB", tab)
+		if tab == "other" {
+			page += opensWindows
+		}
 		mux.HandleFunc("GET /"+tab, func(w http.ResponseWriter, _ *http.Request) {
+			s.mu.Lock()
+			s.seen[tab]++
+			s.mu.Unlock()
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = io.WriteString(w, page)
 		})
 	}
+	mux.HandleFunc("GET /restless", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, opensWindowsUnasked)
+	})
 	mux.HandleFunc("POST /typed/{tab}", func(_ http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		s.mu.Lock()
@@ -63,6 +80,12 @@ func (s *typedSite) in(tab string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.typed[tab]
+}
+
+func (s *typedSite) opened(tab string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.seen[tab]
 }
 
 type vncKeys struct {
@@ -168,7 +191,7 @@ func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
 	}
 	other, otherRef := open("other")
 	mine, mineRef := open("mine")
-	if _, err := tool("browser_click", map[string]any{"tab": mine, "ref": mineRef}); err != nil {
+	if _, err := tool("browser_open", map[string]any{"url": site.URL + "/restless"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -180,7 +203,20 @@ func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
 	defer ws.Close()
 	keys := vncKeys{t, ws}
 	keys.begin()
-	take(t, ws, 1)
+	if _, err := tool("browser_click", map[string]any{"tab": other, "ref": otherRef}); err != nil {
+		t.Fatal(err)
+	}
+	clicked := time.Now()
+	if _, err := tool("browser_click", map[string]any{"tab": mine, "ref": mineRef}); err != nil {
+		t.Fatal(err)
+	}
+	tell(t, ws, controlMessage{Type: controlTake, ID: 1})
+	hearsWithin(t, ws, controlMessage{Type: controlTaken, ID: 1}, 30*time.Second)
+	t.Logf("control came %s after the click on the page that opens a window", time.Since(clicked).Round(time.Millisecond))
+	acct, _ := testAccount(t.Context(), owner.id)
+	if _, err := m.Do(t.Context(), acct, browser.Action{Op: browser.OpFront, Browser: browser.Personal, Tab: mine}); err != nil {
+		t.Fatal(err)
+	}
 
 	stop, stopped := make(chan struct{}), make(chan struct{})
 	var tried, held int
@@ -198,10 +234,10 @@ func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
 			}
 		}
 	}()
-	secret := strings.Repeat("abcdefghij", 6)
+	secret := strings.Repeat("abcdefghij", 10)
 	for i := range len(secret) {
 		keys.tap(secret[i])
-		time.Sleep(30 * time.Millisecond)
+		time.Sleep(40 * time.Millisecond)
 	}
 	for end := time.Now().Add(5 * time.Second); site.in("mine") != secret && time.Now().Before(end); {
 		time.Sleep(50 * time.Millisecond)
@@ -210,6 +246,12 @@ func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
 	<-stopped
 	if site.in("mine") != secret || site.in("other") != "" {
 		t.Errorf("typed %q: the person's tab got %q, the other tab %q", secret, site.in("mine"), site.in("other"))
+	}
+	if site.in("popup") != "" || site.opened("popup") != 1 {
+		t.Errorf("the window opened by the page came %d times and got %q", site.opened("popup"), site.in("popup"))
+	}
+	if n := site.opened("unasked"); n != 0 {
+		t.Errorf("a page nobody clicked opened %d windows", n)
 	}
 	if tried < 3 || held != tried {
 		t.Errorf("%d of %d clicks were held", held, tried)

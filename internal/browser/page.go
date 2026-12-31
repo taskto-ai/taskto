@@ -29,9 +29,18 @@ const (
 	settleWait       = 300 * time.Millisecond
 	mouseReleaseWait = 2 * time.Second
 	pageWait         = 20 * time.Second
+	navigateWait     = 20 * time.Second
+	stopLoadingWait  = 2 * time.Second
 )
 
-var errPageSilent = errors.New("the page crashed or stopped answering: load it again with browser_navigate, or open it in a new tab")
+var (
+	errPageSilent = errors.New("the page stopped answering: it crashed, or it shows a message that waits for an answer. " +
+		"Load it again with browser_navigate, or call browser_help so the user looks at it")
+	errActionSilent = errors.New("the page stopped answering, so the click, text or key may or may not have worked. " +
+		"Look with browser_snapshot before you repeat it. If that gets no answer either, the page crashed or shows a " +
+		"message that waits for an answer: load it again with browser_navigate, or call browser_help so the user looks at it")
+	errSiteSilent = errors.New("the page didn't load: the site didn't answer in time, and the loading was stopped")
+)
 
 type instance struct {
 	kind Kind
@@ -42,10 +51,12 @@ type instance struct {
 	worlds   map[string]int64
 	agent    map[string]bool
 	pageWait time.Duration
+
+	navigateWait time.Duration
 }
 
 func newInstance(kind Kind, c *cdp) *instance {
-	return &instance{kind: kind, cdp: c, sessions: map[string]string{}, worlds: map[string]int64{}, agent: map[string]bool{}, pageWait: pageWait}
+	return &instance{kind: kind, cdp: c, sessions: map[string]string{}, worlds: map[string]int64{}, agent: map[string]bool{}, pageWait: pageWait, navigateWait: navigateWait}
 }
 
 type targetInfo struct {
@@ -153,7 +164,10 @@ func (b *instance) inPage(ctx context.Context, session string, a Action) (text s
 		err = b.front(page, a.Tab, session)
 	}
 	if err != nil && page.Err() != nil && ctx.Err() == nil {
-		return "", errPageSilent
+		if a.Op == OpSnapshot || a.Op == OpFront {
+			return "", errPageSilent
+		}
+		return "", errActionSilent
 	}
 	return text, err
 }
@@ -289,7 +303,14 @@ func (b *instance) navigate(ctx context.Context, tab, session, url string) error
 	var out struct {
 		ErrorText string `json:"errorText"`
 	}
-	if err := b.cdp.Call(ctx, session, "Page.navigate", map[string]any{"url": url}, &out); err != nil {
+	answered, cancel := context.WithTimeout(ctx, b.navigateWait)
+	defer cancel()
+	if err := b.cdp.Call(answered, session, "Page.navigate", map[string]any{"url": url}, &out); err != nil {
+		if answered.Err() != nil && ctx.Err() == nil {
+			b.dropWorld(tab)
+			b.stopLoading(ctx, session)
+			return errSiteSilent
+		}
 		return noTab(err)
 	}
 	b.dropWorld(tab)
@@ -299,6 +320,12 @@ func (b *instance) navigate(ctx context.Context, tab, session, url string) error
 	}
 	b.waitLoad(ctx, session, loadWait)
 	return nil
+}
+
+func (b *instance) stopLoading(ctx context.Context, session string) {
+	ctx, cancel := context.WithTimeout(ctx, stopLoadingWait)
+	defer cancel()
+	_ = b.cdp.Call(ctx, session, "Page.stopLoading", nil, nil)
 }
 
 func (b *instance) dropWorld(tab string) {

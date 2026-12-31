@@ -363,7 +363,11 @@ func TestAPageThatStopsAnsweringIsGivenUpSoon(t *testing.T) {
 		b.pageWait = 50 * time.Millisecond
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_, err := b.do(ctx, Action{Op: op, Browser: Personal, Tab: "T1", Ref: "e1", Text: "x", Key: "Enter"})
-		if !errors.Is(err, errPageSilent) {
+		want := errActionSilent
+		if op == OpSnapshot || op == OpFront {
+			want = errPageSilent
+		}
+		if !errors.Is(err, want) {
 			t.Errorf("%s: %v", op, err)
 		}
 		gone, leave := context.WithCancel(context.Background())
@@ -372,6 +376,41 @@ func TestAPageThatStopsAnsweringIsGivenUpSoon(t *testing.T) {
 			t.Errorf("%s after its caller left: %v", op, err)
 		}
 		cancel()
+	}
+}
+
+func TestASiteThatNeverAnswersIsGivenUpAndItsLoadingStopped(t *testing.T) {
+	log := &callLog{}
+	b := newInstance(Personal, fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+		log.add(method)
+		switch method {
+		case "Page.navigate":
+			time.Sleep(300 * time.Millisecond)
+		case "Target.createTarget":
+			return map[string]any{"targetId": "T1"}, nil
+		case "Target.getTargetInfo":
+			return map[string]any{"targetInfo": map[string]any{"targetId": "T1", "type": "page", "url": "https://example.com/"}}, nil
+		case "Target.attachToTarget":
+			return map[string]any{"sessionId": "s1"}, nil
+		}
+		return map[string]any{}, nil
+	}))
+	b.navigateWait = 50 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for i, a := range []Action{{Op: OpNavigate, Browser: Personal, Tab: "T1", URL: "https://example.com/"}, {Op: OpOpen, Browser: Personal, URL: "https://example.com/"}} {
+		if _, err := b.do(ctx, a); !errors.Is(err, errSiteSilent) {
+			t.Errorf("%s: %v", a.Op, err)
+		}
+		if n := log.count("Page.stopLoading"); n != i+1 {
+			t.Errorf("%s: the loading was stopped %d times", a.Op, n-i)
+		}
+	}
+	b.navigateWait = time.Hour
+	gone, leave := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer leave()
+	if _, err := b.do(gone, Action{Op: OpNavigate, Browser: Personal, Tab: "T1", URL: "https://example.com/"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("after its caller left: %v", err)
 	}
 }
 

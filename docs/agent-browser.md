@@ -562,6 +562,13 @@ only when the acting tool that was running has ended. If that tool's caller had 
 (a stopped turn, a timeout), the server waits 3 more seconds, since the browser may still be busy with
 it. Meanwhile the panel says that the agent is finishing its current step.
 
+**Windows a page opens late.** After a click or a key press Chromium lets the page open a window for about
+5 seconds, and that window comes to the front. So after `browser_click`, `browser_type` and
+`browser_press`, from any chat, the server waits 5.5 seconds more before it confirms control. The agent's
+own next tool doesn't wait for this. A page that nobody clicked can't open a window: Chromium blocks it. Two
+cases are left to the person: a window that their own click opens, and a site they allowed in the browser's
+settings to open windows at any time.
+
 **What waits.** `browser_open`, `browser_navigate`, `browser_click`, `browser_type`, `browser_press`,
 `browser_close` and `browser_help`, from every chat of that person, on their personal browser on the
 server. Such a call waits up to 10 seconds, so a short look by the person goes unnoticed. After that it is
@@ -574,7 +581,7 @@ never concerns them.
 
 | What happens | How |
 |---|---|
-| **Give the browser back**, or a reply sent from the help card | The page stops its input, then says so |
+| **Give the browser back**, a reply sent from the help card, or a message to the agent in that chat (not a note) | The page stops its input, then says so |
 | The panel or the page is closed, or the connection drops | The view's connection ends |
 | The page or the network goes silent without closing | The server asks every 5 seconds; after 30 seconds with no word from the page it closes the view |
 | The login ends, the account is disabled, or the browser moves to a computer | The live view is closed |
@@ -590,14 +597,24 @@ unused browser stops. The code is [`turns.go`](../internal/agentbrowser/turns.go
 [`control.go`](../internal/agentbrowser/control.go); the messages are in
 [api.md](api.md#get-apimebrowserlive).
 
-The server trusts the page to say when it takes control. A page left open from before this rule can
-still type without saying so, until it is reloaded.
+The server trusts the page to say when it takes control. So a live view opens only for a page that names
+the version of these messages, the WebSocket subprotocol `taskto-live-2`. A page left open from before this
+rule is refused: its live view shows as closed until the page is reloaded. A change that makes an older page
+unsafe needs a new version.
+
+**The keyboard.** When control arrives, the live view takes the focus only if it is still on the button that
+was pressed, on the page itself or in the view. Someone who went on writing a message keeps writing there,
+and clicks the view when ready. Both notices, that control is coming and that it is there, are announced to
+screen readers.
 
 **A page that stops answering.** A snapshot, click, text, key press or hand-over that gets no answer from
-its page within 20 seconds, as when the tab crashed, ends with "the page crashed or stopped answering"
-and tells the agent to load it again. A wait for a page to load ends after 15 seconds even when the page
-crashes meanwhile. So one dead tab doesn't hold up the person's other chats, or a person taking over, for
-as long as a tool call may last.
+its page within 20 seconds ends with "the page stopped answering". The tab may have crashed, or the page may
+show a message of its own (`alert`, `confirm`) that waits for an answer, so the agent is told to load it
+again or to ask the person with `browser_help`. A click, text or key may have worked before the page went
+silent: the agent is told so, and to take a snapshot before it repeats anything. A site that sends no answer
+to `browser_open` or `browser_navigate` within 20 seconds is given up too, and the loading is stopped. A
+wait for a page to load ends after 15 seconds even when the page crashes meanwhile. So one dead tab doesn't
+hold up the person's other chats, or a person taking over, for as long as a tool call may last.
 
 ## The agent's tools
 

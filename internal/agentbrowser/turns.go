@@ -75,7 +75,7 @@ func (t *turns) take(ctx context.Context, user int64, kind browser.Kind) (releas
 	}
 }
 
-func (t *turns) takeToAct(ctx context.Context, user int64, kind browser.Kind, times controlTimes) (release func(), err error) {
+func (t *turns) takeToAct(ctx context.Context, user int64, kind browser.Kind, times controlTimes, linger time.Duration) (release func(), err error) {
 	patience := time.NewTimer(times.wait)
 	defer patience.Stop()
 	for {
@@ -86,8 +86,12 @@ func (t *turns) takeToAct(ctx context.Context, user int64, kind browser.Kind, ti
 		stop, freed := t.act(turnKey{user, kind})
 		if freed == nil {
 			return func() {
+				after := linger
 				if ctx.Err() != nil {
-					time.AfterFunc(times.cut, stop)
+					after += times.cut
+				}
+				if after > 0 {
+					time.AfterFunc(after, stop)
 				} else {
 					stop()
 				}

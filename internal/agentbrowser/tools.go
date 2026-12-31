@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agenttools"
@@ -200,8 +201,14 @@ func (s *Service) turn(ctx context.Context, user int64, rt route, action browser
 	if rt.computer || action.Op == browser.OpSnapshot {
 		return s.turns.take(ctx, user, action.Browser)
 	}
-	return s.turns.takeToAct(ctx, user, action.Browser, s.times)
+	var linger time.Duration
+	if mayOpenWindows[action.Op] {
+		linger = s.times.popup
+	}
+	return s.turns.takeToAct(ctx, user, action.Browser, s.times, linger)
 }
+
+var mayOpenWindows = map[browser.Op]bool{browser.OpClick: true, browser.OpType: true, browser.OpPress: true}
 
 func actedError(err error) error {
 	var r *agenttools.Refusal
@@ -275,7 +282,7 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 	return refuse(http.StatusBadGateway, "the browser failed: try again, or ask the user to look at it")
 }
 
-var pageErrors = []string{"the page didn't load: ", "in the page: ", "the page crashed", "the browser stopped"}
+var pageErrors = []string{"the page didn't load: ", "in the page: ", "the page stopped answering", "the browser stopped"}
 
 func firstLine(s string) string {
 	if i := strings.IndexByte(s, '\n'); i >= 0 {

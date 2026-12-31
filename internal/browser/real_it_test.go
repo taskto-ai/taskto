@@ -318,17 +318,63 @@ func TestRealCrashedTabIsGivenUpAndLoadsAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, a := range []Action{{Op: OpSnapshot, Browser: Personal, Tab: tab}, {Op: OpClick, Browser: Personal, Tab: tab, Ref: "e1"}} {
+	for _, c := range []struct {
+		a    Action
+		want error
+	}{
+		{Action{Op: OpSnapshot, Browser: Personal, Tab: tab}, errPageSilent},
+		{Action{Op: OpClick, Browser: Personal, Tab: tab, Ref: "e1"}, errActionSilent},
+	} {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		began := time.Now()
-		_, err := m.Do(ctx, acct(1), a)
+		_, err := m.Do(ctx, acct(1), c.a)
 		cancel()
-		if !errors.Is(err, errPageSilent) || time.Since(began) > 15*time.Second {
-			t.Errorf("%s in a crashed tab: %v after %s", a.Op, err, time.Since(began))
+		if !errors.Is(err, c.want) || time.Since(began) > 15*time.Second {
+			t.Errorf("%s in a crashed tab: %v after %s", c.a.Op, err, time.Since(began))
 		}
 	}
 	do(t, m, 1, Action{Op: OpNavigate, Browser: Personal, Tab: tab, URL: site.URL + "/"})
 	if snap := snapshot(t, m, 1, Personal, tab); !strings.Contains(snap, "Home page") {
 		t.Errorf("after loading it again:\n%s", snap)
+	}
+}
+
+func TestRealSiteThatNeverAnswersIsGivenUp(t *testing.T) {
+	h := realHost(t, true)
+	m := newRealManager(t, h, Config{})
+	silent, answer := make(chan struct{}), make(chan struct{})
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/silent" {
+			select {
+			case <-r.Context().Done():
+				close(silent)
+			case <-answer:
+			}
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, "<title>Home</title><p>Home page")
+	}))
+	t.Cleanup(site.Close)
+	t.Cleanup(func() { close(answer) })
+	tab := do(t, m, 1, Action{Op: OpOpen, Browser: Personal, URL: site.URL + "/"}).Tab.ID
+	s, err := m.session(context.Background(), acct(1), Personal, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.inst.navigateWait = 2 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	began := time.Now()
+	if _, err := m.Do(ctx, acct(1), Action{Op: OpNavigate, Browser: Personal, Tab: tab, URL: site.URL + "/silent"}); !errors.Is(err, errSiteSilent) || time.Since(began) > 10*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(began))
+	}
+	select {
+	case <-silent:
+	case <-time.After(5 * time.Second):
+		t.Error("the browser went on loading")
+	}
+	if snap := snapshot(t, m, 1, Personal, tab); !strings.Contains(snap, "Home page") {
+		t.Errorf("the page before is gone:\n%s", snap)
 	}
 }

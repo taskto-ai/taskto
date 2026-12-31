@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { BrowserStatus } from '../api'
+import { type BrowserStatus, liveSocket } from '../api'
 import { ConversationsPage } from '../conversations/ConversationsPage'
 import { pendingHelp, transcript } from '../conversations/transcript'
 import { setPreferences } from '../i18n'
@@ -12,7 +12,7 @@ import { BrowserPanel } from './BrowserPanel'
 import { ComputersContext } from './computers'
 import { notNowMessage } from './HelpCard'
 import { LiveView } from './LiveView'
-import { liveURL, type RFB, type RFBConstructor } from './novnc'
+import { LIVE_PROTOCOL, type RFB, type RFBConstructor } from './novnc'
 
 const conversation = {
   id: 7,
@@ -214,7 +214,7 @@ class FakeSocket extends EventTarget {
   readyState = 1
   sent: unknown[] = []
   constructor(
-    readonly url: string,
+    readonly url: string | URL,
     readonly protocols: string[],
   ) {
     super()
@@ -240,6 +240,7 @@ function fakeRFB() {
     focusOnClick = true
     background = ''
     disconnected = false
+    focused = 0
     constructor(_target: HTMLElement, channel: WebSocket) {
       super()
       const got: unknown[] = []
@@ -253,7 +254,9 @@ function fakeRFB() {
     disconnect() {
       this.disconnected = true
     }
-    focus() {}
+    focus() {
+      this.focused += 1
+    }
   }
   return { made, load: () => Promise.resolve(Fake as unknown as RFBConstructor) }
 }
@@ -274,8 +277,8 @@ test('the live view watches on this server’s WebSocket, and takes input only o
   expect(made[0].client.viewOnly).toBe(true)
   const { client, socket } = await connected(made)
   expect(document.querySelector('.ui-spinner')).toBeNull()
-  expect(socket.url).toBe(`ws://${window.location.host}/api/me/browser/live`)
-  expect(socket.protocols).toEqual(['binary'])
+  expect(String(socket.url)).toBe(`ws://${window.location.host}/api/me/browser/live`)
+  expect(socket.protocols).toEqual([LIVE_PROTOCOL])
   expect(client.viewOnly).toBe(true)
   expect(client.scaleViewport).toBe(true)
   expect(socket.sent).toEqual([])
@@ -397,10 +400,77 @@ test('a view the server closed can reconnect; our own teardown reports no close'
   expect(onClosed).toHaveBeenCalledTimes(1)
 })
 
-test('the live view uses wss on https', () => {
-  expect(liveURL({ protocol: 'https:', host: 'tasks.example.com' } as Location)).toBe(
-    'wss://tasks.example.com/api/me/browser/live',
+test('control takes the focus only from the button pressed, the page itself or the live view', async () => {
+  const { made, load } = fakeRFB()
+  const view = (interactive: boolean) => (
+    <>
+      <textarea aria-label="Message" />
+      <button type="button">Take over</button>
+      <button type="button">Something else</button>
+      <LiveView interactive={interactive} load={load} />
+    </>
   )
+  const { rerender } = render(view(false))
+  const { client, socket } = await connected(made)
+  const focused = () => (client as unknown as { focused: number }).focused
+  let id = 0
+  const takeFrom = (asker: string, then: () => void) => {
+    screen.getByRole('button', { name: asker }).focus()
+    rerender(view(true))
+    then()
+    id += 1
+    const before = focused()
+    socket.says({ type: 'taken', id })
+    expect(client.viewOnly).toBe(false)
+    const took = focused() > before
+    rerender(view(false))
+    return took
+  }
+  expect(takeFrom('Take over', () => {})).toBe(true)
+  expect(takeFrom('Take over', () => screen.getByRole('button', { name: 'Take over' }).blur())).toBe(true)
+  expect(takeFrom('Take over', () => screen.getByRole('textbox', { name: 'Message' }).focus())).toBe(false)
+  expect(takeFrom('Take over', () => screen.getByRole('button', { name: 'Something else' }).focus())).toBe(false)
+})
+
+test('a screen reader hears that control is coming and that it is there', async () => {
+  const { made, load } = fakeRFB()
+  const panel = (interactive: boolean) => (
+    <BrowserPanel status={loaded(ON)} interactive={interactive} onInteractive={vi.fn()} onClose={vi.fn()} load={load} />
+  )
+  const { rerender } = render(panel(false))
+  const { socket } = await connected(made)
+  const region = screen.getByRole('status')
+  expect(region.textContent).toBe('')
+  rerender(panel(true))
+  expect(region.textContent).toMatch(/Waiting for the agent to finish its current step/)
+  socket.says({ type: 'taken', id: 1 })
+  expect(region.textContent).toMatch(/the agent can’t click, type or open pages/)
+  expect(screen.getByRole('status')).toBe(region)
+})
+
+test('a message sent in the chat gives the browser back, a note doesn’t', async () => {
+  await open(helpEntries('Sign in'), ON, false, {
+    'POST /api/workspaces/1/conversations/7/notes': { status: 202, body: {} },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Take over' }))
+  expect(await screen.findByRole('button', { name: 'Give the browser back' })).toBeTruthy()
+  const box = screen.getByLabelText('Message') as HTMLTextAreaElement
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
+  fireEvent.change(box, { target: { value: 'for the record' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+  await waitFor(() => expect(box.value).toBe(''))
+  expect(screen.getByRole('button', { name: 'Give the browser back' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
+  fireEvent.change(box, { target: { value: 'I signed in' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Give the browser back' })).toBeNull())
+  expect(screen.getByRole('region', { name: 'The agent’s browser' })).toBeTruthy()
+})
+
+test('a live connection uses wss on https', () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const socket = liveSocket('https://tasks.example.com/api/me/browser/live') as unknown as FakeSocket
+  expect(String(socket.url)).toBe('wss://tasks.example.com/api/me/browser/live')
 })
 
 test('with computers on, the browser can be reached and moved back to the server while it is unavailable', async () => {

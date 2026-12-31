@@ -11986,13 +11986,15 @@ answer is `409 browser_location_changed`. Without `"where"`, the current place i
 
 ### `GET /api/me/browser/live`
 
-The personal browser's live view: a WebSocket (subprotocol `binary`, if asked) that carries
+The personal browser's live view: a WebSocket (subprotocol `taskto-live-2`) that carries
 its display over RFB (VNC) both ways, for noVNC in the page.
 
 - The upgrade is a `GET`, which the CSRF guard doesn't cover, and a browser sends cookies with
   a WebSocket to another site. So the request must come from this server's own pages:
   `Sec-Fetch-Site: same-origin`, or, without it, an `Origin` whose host is this server's.
   Anything else is refused with `403`.
+- The page must ask for the subprotocol `taskto-live-2`, the version of the messages below. A page that
+  doesn't, such as one left open from before an update, is refused with `400 bad_request` until it is reloaded.
 - The browser must be running (start it first); if it isn't, the route answers `409`.
 - At most 4 live views of one browser are open at once; another answers `429`.
 - While the view is open, the browser doesn't stop for being idle.
@@ -12003,7 +12005,7 @@ its display over RFB (VNC) both ways, for noVNC in the page.
 | Message | From | Meaning |
 |---|---|---|
 | `{"type": "take", "id": 1}` | the page | Asks for control. The page picks the `id` and sends no click or key before the answer |
-| `{"type": "taken", "id": 1}` | the server | The page has control: no acting tool runs, and none starts |
+| `{"type": "taken", "id": 1}` | the server | The page has control: no acting tool runs, and none starts. It comes at the earliest 5.5 seconds after the last click, text or key of the agent ended |
 | `{"type": "input"}` | the page | The person is using the browser; sent at most every 5 seconds |
 | `{"type": "ping"}` | the server | Sent every 5 seconds while the page has control; any message answers it, such as `{"type": "pong"}`. After 30 seconds of silence the view is closed |
 | `{"type": "idle", "id": 1}` | the server | 5 minutes went by without input: the page stops its input and sends `release` within 5 seconds, or the view is closed |

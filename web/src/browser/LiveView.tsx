@@ -19,6 +19,12 @@ export type ControlState = 'none' | 'asking' | 'held'
 
 const INPUTS = ['keydown', 'pointerdown', 'pointermove', 'wheel'] as const
 
+function mayTakeFocus(screen: HTMLElement, asker: Element | null): boolean {
+  const active = document.activeElement
+  if (!active || active === document.body || screen.contains(active)) return true
+  return active === asker && active instanceof HTMLButtonElement
+}
+
 type LiveProps = {
   interactive: boolean
   onControl?: (state: ControlState) => void
@@ -94,6 +100,11 @@ function LiveSession({
     }
   }, [load])
 
+  const asker = useRef<Element | null>(null)
+  useEffect(() => {
+    asker.current = interactive ? document.activeElement : null
+  }, [interactive])
+
   const asking = interactive && state === 'connected'
   useEffect(() => {
     if (!asking) return
@@ -112,7 +123,7 @@ function LiveSession({
     if (!inControl || !client || !el) return
     client.viewOnly = false
     client.focusOnClick = true
-    client.focus()
+    if (mayTakeFocus(el, asker.current)) client.focus()
     const input = () => control.current?.input()
     for (const name of INPUTS) el.addEventListener(name, input, { capture: true, passive: true })
     return () => {

@@ -219,13 +219,19 @@ export function BrowserPanel({
       )}
       {personal?.running && onServer && (
         <>
-          {interactive && control === 'held' && (
-            <Notice tone="neutral">
-              {t('browser.youHaveIt')} {t('browser.ownServer')}
-            </Notice>
-          )}
-          {interactive && control === 'asking' && <Notice tone="neutral">{t('browser.takingOver')}</Notice>}
-          {!interactive && lapsed && <Notice tone="info">{t('browser.lapsed')}</Notice>}
+          <div className="ui-browser-control" role="status">
+            {interactive && control === 'held' && (
+              <Notice tone="neutral">
+                {t('browser.youHaveIt')} {t('browser.ownServer')}
+              </Notice>
+            )}
+            {interactive && control === 'asking' && <Notice tone="neutral">{t('browser.takingOver')}</Notice>}
+            {!interactive && lapsed && (
+              <Notice tone="info" live={false}>
+                {t('browser.lapsed')}
+              </Notice>
+            )}
+          </div>
           <LiveView
             interactive={interactive}
             load={load}

@@ -359,9 +359,14 @@ export function ConversationView({
     onChanged()
   }
   const [sends, setSends] = useState(0)
-  const sent = () => {
-    setSends((n) => n + 1)
+  const asked = () => {
+    setTakeOver(false)
     changed()
+  }
+  const sent = (noted = false) => {
+    setSends((n) => n + 1)
+    if (noted) changed()
+    else asked()
   }
 
   const privateOwner =
@@ -555,7 +560,7 @@ export function ConversationView({
           startNotes={
             meta.data?.id === id && !readOnly && <DefaultNotes notes={notesOf(meta.data)} workspace={workspace} />
           }
-          onSent={changed}
+          onSent={asked}
           notice={notice}
           empty={
             <ConversationStart
@@ -579,7 +584,10 @@ export function ConversationView({
                   reload={cli.reload}
                   afterEntry={lastEntry}
                   claim={claimModel}
-                  onContinued={onChanged}
+                  onContinued={() => {
+                    setTakeOver(false)
+                    onChanged()
+                  }}
                   onPending={setContinuing}
                 />
                 {meta.data?.role === 'owner' && cliName && !lastUserMessage?.plain && (
@@ -666,7 +674,7 @@ export function ConversationView({
                   workspace={workspace}
                   base={base}
                   disabled={running || continuing}
-                  onSent={changed}
+                  onSent={asked}
                   permission={cliName ? questions.data?.requests[0]?.id : undefined}
                 />
               ) : undefined

@@ -236,6 +236,17 @@ func (c *client) do(method, path string, body any) *httptest.ResponseRecorder {
 	return rec
 }
 
+func (c *client) askLive() *httptest.ResponseRecorder {
+	c.e.t.Helper()
+	r := httptest.NewRequest(http.MethodGet, base+"/live", nil)
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.Header.Set("Sec-WebSocket-Protocol", liveProtocol)
+	r.AddCookie(c.cookie)
+	rec := httptest.NewRecorder()
+	c.e.h.ServeHTTP(rec, r)
+	return rec
+}
+
 func expect(t *testing.T, rec *httptest.ResponseRecorder, status int) {
 	t.Helper()
 	if rec.Code != status {
@@ -293,7 +304,7 @@ func TestOff(t *testing.T) {
 		t.Fatalf("status = %+v", st)
 	}
 	expect(t, owner.do(http.MethodPost, base+"/start", map[string]string{"browser": "personal"}), http.StatusConflict)
-	expect(t, owner.do(http.MethodGet, base+"/live", nil), http.StatusConflict)
+	expect(t, owner.askLive(), http.StatusConflict)
 	if _, err := e.svc.Call(context.Background(), 1, owner.id, 1, "browser_open", json.RawMessage(`{"url":"https://example.com"}`)); !refusedWith(err, http.StatusConflict, "off") {
 		t.Fatalf("a tool with the browser off: %v", err)
 	}
@@ -363,11 +374,16 @@ func TestRoutesAreTheCallersOwn(t *testing.T) {
 
 func liveView(t *testing.T, srv *httptest.Server, c *client, origin string, header http.Header) (*websocket.Conn, error) {
 	t.Helper()
+	return liveViewSpeaking(t, srv, c, origin, header, liveProtocol)
+}
+
+func liveViewSpeaking(t *testing.T, srv *httptest.Server, c *client, origin string, header http.Header, protocols ...string) (*websocket.Conn, error) {
+	t.Helper()
 	cfg, err := websocket.NewConfig(strings.Replace(srv.URL, "http", "ws", 1)+base+"/live", origin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Protocol = []string{"binary"}
+	cfg.Protocol = protocols
 	cfg.Header = http.Header{}
 	for k, v := range header {
 		cfg.Header[k] = v
@@ -411,7 +427,7 @@ func TestLiveView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ws.Config().Protocol[0] != "binary" {
+	if ws.Config().Protocol[0] != liveProtocol {
 		t.Errorf("protocol = %v", ws.Config().Protocol)
 	}
 	if got := readLine(t, ws); got != "RFB 003.008" {
@@ -458,6 +474,27 @@ func TestLiveView(t *testing.T) {
 	if len(e.b.lives) != 2 {
 		t.Errorf("live views opened: %v", e.b.lives)
 	}
+}
+
+func TestALiveViewOfAPageFromBeforeControlIsRefused(t *testing.T) {
+	e := newEnv(t, newFake(), nil)
+	owner, _ := e.setup()
+	srv := liveServer(t, e.h)
+	expect(t, owner.do(http.MethodPost, base+"/start", map[string]string{}), http.StatusOK)
+	for name, protocols := range map[string][]string{"the old page": {"binary"}, "no protocol": nil, "another version": {"binary", liveProtocol + "0"}} {
+		if ws, err := liveViewSpeaking(t, srv, owner, srv.URL, nil, protocols...); err == nil {
+			_ = ws.Close()
+			t.Errorf("%s opened a live view", name)
+		}
+	}
+	if len(e.b.lives) != 0 {
+		t.Fatalf("%d live views reached the browser", len(e.b.lives))
+	}
+	ws, err := liveViewSpeaking(t, srv, owner, srv.URL, nil, "binary", liveProtocol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = ws.Close()
 }
 
 func liveServer(t *testing.T, h http.Handler) *httptest.Server {

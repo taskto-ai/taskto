@@ -339,6 +339,10 @@ func (s *Service) live(a *auth.Service, w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return
 	}
+	if !speaksLiveProtocol(r) {
+		writeError(w, http.StatusBadRequest, apierr.CodeBadRequest, "this page is from an older version of the server: reload it")
+		return
+	}
 	ctx, end := context.WithCancel(ctx)
 	defer end()
 	if err := s.onComputer(ctx, user); err != nil {
@@ -375,13 +379,7 @@ func (s *Service) live(a *auth.Service, w http.ResponseWriter, r *http.Request) 
 	}
 	srv := websocket.Server{
 		Handshake: func(cfg *websocket.Config, _ *http.Request) error {
-			for _, p := range cfg.Protocol {
-				if p == "binary" {
-					cfg.Protocol = []string{"binary"}
-					return nil
-				}
-			}
-			cfg.Protocol = nil
+			cfg.Protocol = []string{liveProtocol}
 			return nil
 		},
 		Handler: func(ws *websocket.Conn) {
@@ -402,6 +400,19 @@ func (s *Service) live(a *auth.Service, w http.ResponseWriter, r *http.Request) 
 		},
 	}
 	srv.ServeHTTP(w, r)
+}
+
+const liveProtocol = "taskto-live-2"
+
+func speaksLiveProtocol(r *http.Request) bool {
+	for _, header := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for p := range strings.SplitSeq(header, ",") {
+			if strings.TrimSpace(p) == liveProtocol {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func closeWS(ws *websocket.Conn) {

@@ -349,7 +349,7 @@ func TestStatusShowsWhyAComputerCannotShowTheBrowser(t *testing.T) {
 
 func TestLiveViewOnAComputerIs409AndTouchesNothing(t *testing.T) {
 	d := newDispatchEnv(t)
-	rec := d.owner.do(http.MethodGet, base+"/live", nil)
+	rec := d.owner.askLive()
 	if rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_on_computer" {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
