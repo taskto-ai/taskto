@@ -20,6 +20,7 @@ on:
         description: "The SHA-256 of the SHA256SUMS in the artifact taskto-desktop-release"
         value: ${{ jobs.packages.outputs.sums_sha256 }}
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
     paths: ['desktop/packaging/**', 'desktop/go.mod', 'desktop/main.go', 'desktop/assets.go', 'desktop/child.go', 'desktop/hide_*.go', 'desktop/window*.go', 'desktop/drop_*', 'desktop/paste_linux*', 'desktop/tray*.go', 'desktop/update*.go', 'desktop/place_*.go', 'desktop/client*.go', 'desktop/quit*.go', 'desktop/opening.go', 'desktop/session_*.go', 'desktop/panel/**', 'internal/nodes/update/**', '.github/scripts/updatecheck/**', 'web/desktop-panel/**', 'web/vite.panel.config.ts', 'web/src/desktopPanel/**', 'web/src/ui/**', 'web/src/i18n/*', 'web/package.json', 'pnpm-lock.yaml', 'Makefile', 'internal/darwinsign/**', '.github/scripts/windowcheck/**', '.github/scripts/node-darwin-build.sh', '.github/scripts/nodepack/**', '.github/workflows/desktop-packages.yml']
 
@@ -43,6 +44,7 @@ jobs:
   # The app embeds the panel, web files that are the same on every system: built once, for all.
   panel:
     name: The panel
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

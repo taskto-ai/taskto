@@ -119,12 +119,12 @@ func (p *conditionParser) unary() bool {
 	return false
 }
 
-var scopeFlags = strings.Fields("go web e2e golint race windows agent isolation service network install backup")
+var scopeFlags = strings.Fields("quick go web e2e golint race windows agent isolation service network install backup")
 
 func changesRuns() []changesRun {
 	var runs []changesRun
 	for _, result := range []string{"success", "failure", "cancelled", "skipped"} {
-		runs = append(runs, changesRun{result, nil})
+		runs = append(runs, changesRun{result, nil}, changesRun{result, map[string]string{"quick": "true", "web": "true"}})
 		for _, selected := range scopeFlags {
 			out := make(map[string]string)
 			for _, flag := range scopeFlags {
@@ -177,7 +177,6 @@ func TestCIChangedEveryRequiredCheckRunsInFullWhenThePathsJobDidNotSucceed(t *te
 		"cli-isolation":     "isolation",
 		"node-user-service": "service",
 		"worker-network":    "network",
-		"install-start":     "install",
 		"backup-it":         "backup",
 	}
 	for job, flag := range checks {
@@ -187,8 +186,15 @@ func TestCIChangedEveryRequiredCheckRunsInFullWhenThePathsJobDidNotSucceed(t *te
 			continue
 		}
 		for _, run := range changesRuns() {
-			if got := evalJobCondition(t, cond, run); got != run.needs(flag) {
-				t.Errorf("the %s job with changes %q and outputs %v runs = %v, want %v", job, run.result, run.out, got, run.needs(flag))
+			want := run.needs(flag)
+			switch job {
+			case "worker-network":
+				want = want || run.needs("install")
+			case "js":
+				want = want && (run.result != "success" || run.out["quick"] != "true")
+			}
+			if got := evalJobCondition(t, cond, run); got != want {
+				t.Errorf("the %s job with changes %q and outputs %v runs = %v, want %v", job, run.result, run.out, got, want)
 			}
 		}
 	}
@@ -217,12 +223,15 @@ func TestCIChangedLintStepsRunInFullWhenThePathsJobDidNotSucceed(t *testing.T) {
 		"- name: Build and vet for macOS":      func(r changesRun) bool { return r.needs("golint") },
 		"- name: Build and vet for Windows":    func(r changesRun) bool { return r.needs("golint") },
 		"- name: References":                   func(changesRun) bool { return true },
-		"- name: Cross-tree guard":             func(r changesRun) bool { return r.result != "success" || r.out["go"] != "true" },
-		"- name: shellcheck":                   func(r changesRun) bool { return r.needs("go") },
-		"- uses: actions/setup-node@":          func(r changesRun) bool { return r.needs("web") },
-		"- name: Install pnpm":                 func(r changesRun) bool { return r.needs("web") },
-		"- run: pnpm install":                  func(r changesRun) bool { return r.needs("web") },
-		"- name: Biome":                        func(r changesRun) bool { return r.needs("web") },
+		"- name: Cross-tree guard": func(r changesRun) bool {
+			return r.result != "success" || r.out["go"] != "true" && r.out["quick"] != "true"
+		},
+		"- name: shellcheck":          func(r changesRun) bool { return r.needs("go") },
+		"- uses: actions/setup-node@": func(r changesRun) bool { return r.needs("web") },
+		"- name: Install pnpm":        func(r changesRun) bool { return r.needs("web") },
+		"- run: pnpm install":         func(r changesRun) bool { return r.needs("web") },
+		"- name: Quick checks":        func(r changesRun) bool { return r.out["quick"] == "true" },
+		"- name: Biome":               func(r changesRun) bool { return r.needs("web") },
 	}
 	seen := map[string]bool{}
 	for _, step := range steps {
@@ -454,7 +463,11 @@ func runChangesStep(t *testing.T, event string, changed map[string]string, paren
 	outFile := filepath.Join(t.TempDir(), "output")
 	cmd := exec.Command("bash", "-e", "-c", script)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "EVENT="+event, "QUEUE_BASE="+base, "GITHUB_OUTPUT="+outFile)
+	draft := event == "draft"
+	if draft {
+		event = "pull_request"
+	}
+	cmd.Env = append(os.Environ(), "EVENT="+event, "DRAFT="+strconv.FormatBool(draft), "QUEUE_BASE="+base, "GITHUB_OUTPUT="+outFile)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("the step for %s failed: %v\n%s", event, err, out)
 	}
@@ -483,7 +496,7 @@ func TestCIChangedChecksTheWholeQueueEntryAndAlwaysRunsEverythingOnMain(t *testi
 	needTools(t, "bash", "git")
 	const (
 		everything = "go web e2e golint race windows agent isolation service network install backup"
-		goOnly     = "go"
+		docsOnly   = "quick"
 		webOnly    = "web e2e"
 	)
 	goChange := map[string]string{"docs/api.md": "a doc\n"}
@@ -494,9 +507,14 @@ func TestCIChangedChecksTheWholeQueueEntryAndAlwaysRunsEverythingOnMain(t *testi
 		parents int
 		want    string
 	}{
-		{"pull_request", goChange, 2, goOnly},
+		{"draft", goChange, 2, "quick"},
+		{"draft", webChange, 2, "quick web"},
+		{"draft", map[string]string{"internal/apps/app.go": "package apps", "web/src/a.ts": "export {}"}, 2, "quick web"},
+		{"draft", nil, 1, everything},
+		{"draft", goChange, 0, everything},
+		{"pull_request", goChange, 2, docsOnly},
 		{"pull_request", webChange, 2, webOnly},
-		{"pull_request", goChange, 1, goOnly},
+		{"pull_request", goChange, 1, docsOnly},
 		{"pull_request", nil, 1, everything},
 		{"pull_request", goChange, 0, everything},
 		{"push", goChange, 1, everything},

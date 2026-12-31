@@ -7,7 +7,7 @@ at once: the built bundle, the service worker, the HTTP API, SQLite and the know
 repository.
 
 The `web-e2e` job in [CI](../.github/workflows/ci.yml) runs on every push to `main`.
-For a pull request or a merge group it runs when the combined changes touch the web app,
+For a ready pull request or a merge group it runs when the combined changes touch the web app,
 the browser scenarios or the Linux server they drive, including embedded files and
 migrations. Web unit tests, Go tests, agent files, docs, deployment scripts and Go files
 specific to macOS or Windows can change on their own without starting Chromium. Workflow
@@ -85,7 +85,7 @@ make web-e2e
 ```
 
 builds the server with the web app (`make build`), installs Playwright's Chromium and runs the
-suite. The tests themselves take about fifteen seconds; the build and the browser download are most of a first run. With the server already
+suite. The full suite can take tens of minutes. With the server already
 built and Chromium installed, run only the tests:
 
 ```sh

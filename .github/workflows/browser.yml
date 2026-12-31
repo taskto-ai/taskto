@@ -15,6 +15,7 @@ name: Browser
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
     paths:
       - "internal/browser/**"
@@ -42,6 +43,7 @@ concurrency:
 jobs:
   windows-chrome:
     name: Agent browser (real Chrome, filtered user, Windows)
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -56,6 +58,7 @@ jobs:
 
   browser:
     name: Agent browser (real Chromium, root, Linux)
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

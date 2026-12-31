@@ -23,6 +23,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
     paths:
       - "Dockerfile"
@@ -43,6 +44,7 @@ permissions:
 jobs:
   images:
     name: Images (build, push on main and tags)
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

@@ -276,6 +276,10 @@ installed).
 - `main` is protected: every change goes through a pull request with green CI.
 - PRs with conventional titles (`feat:`, `fix:`, `docs:`, `chore:`), squash-merged. There is
   no size limit.
+- Batch related changes for one outcome in a shared draft PR. Agree on one person or
+  agent to integrate the commits and push the combined branch. Mark it ready for review
+  once the batch is complete. Keep independent work separate. Draft checks are feedback
+  only and the ready event runs CI on the whole diff. The GitHub merge queue is off.
 - **Before every push, rebase on the latest `main` and check locally what the change touches**,
   not everything: `git fetch origin && git rebase origin/main`, then gofmt, golangci-lint and
   `go test -tags dbguard` on the changed packages (with `-run` for the touched tests in a slow
@@ -301,7 +305,7 @@ installed).
   do not require another review or a fresh approval. Do not repeat reviews just to obtain
   a round with no findings. This project policy takes precedence over a shared PR skill's
   blanket requirement to re-request review after every fix or wait for formal approval.
-  Green required CI, resolved review threads and the merge queue still apply.
+  Green required CI and resolved review threads still apply. Squash-merge into main.
 - When a CI Go test job fails, its "Test results" step prints each package's result and the
   whole output of every failing test (`.github/scripts/gotest-report.go`), and the run keeps
   `go test -json`'s output for 30 days: the `go-test-json` artifact of "Go tests (test,

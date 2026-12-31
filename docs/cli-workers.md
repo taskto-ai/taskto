@@ -872,17 +872,17 @@ Compose service, not the host, its LAN or a cloud's metadata service.
   its LAN, which the firewall closes. Behind a network that allows only its own resolver, set
   it in `compose.override.yaml`; a resolver on a private address also needs an exception in
   the firewall, which it doesn't have.
-- **The proof** is `deploy/worker-network-test.sh`, a CI job: in a throwaway privileged
-  Docker-in-Docker host, with the real `compose.yaml`, the real server and worker binaries
-  and the install's firewall, a CLI's user in the worker reaches the internet and the proxy,
+- **Network isolation.** The `worker-network` CI job runs `deploy/worker-network-test.sh`
+  in a throwaway privileged Docker-in-Docker host. With the real `compose.yaml`, server
+  and worker binaries and the install's firewall, a CLI's user reaches the internet and the proxy,
   and doesn't reach the server, Ollama, the host (through its gateway or its own address) or
   a machine on the host's LAN. Each refusal has a control: the same listener answers from
   another container, and from the worker once the firewall is taken out. Step 13 of the
   install checks it again on the live VM.
-- **The proof that it starts** is `deploy/install-start-test.sh`, a CI job: in a throwaway
-  privileged Docker-in-Docker host, with the real `compose.yaml` on clean volumes under a
+- **Startup.** The same job runs `deploy/install-start-test.sh` in a separate throwaway
+  privileged Docker-in-Docker host. With the real `compose.yaml` on clean volumes under a
   per-run project name, `docker compose up -d` starts the server, which answers `/healthz`,
-  and makes no worker container; with `TASKTO_CLI_WORKERS=container` and `--profile cli` the
+  and makes no worker container. With `TASKTO_CLI_WORKERS=container` and `--profile cli` the
   server answers `/healthz` and the worker runs. The proxy's `unix:` socket in the Compose
   file is accepted with the workers off, where it is not used.
 
