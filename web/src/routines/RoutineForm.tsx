@@ -1,15 +1,5 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import {
-  api,
-  CLI_ACCOUNTS,
-  type CliAccounts,
-  cliAccountTitle,
-  cliOfProvider,
-  errorText,
-  type Routine,
-  ws,
-} from '../api'
-import { usePersonalAccounts } from '../conversations/AccountPicker'
+import { api, errorText, type Routine, ws } from '../api'
 import type { ModelProvider } from '../conversations/ModelPicker'
 import { modelName, unavailableModel } from '../conversations/modelNames'
 import { onComputer } from '../conversations/modelReadiness'
@@ -28,6 +18,8 @@ import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
+import { CodingFields, CodingStates } from './CodingFields'
+import { agentName, agentOf, choiceOf, codingCli, firstChoice, stateText, usable, useCodingAgents } from './coding'
 import {
   bodyFrom,
   dayIndex,
@@ -52,6 +44,8 @@ type Props = {
   onCancel?: () => void
   onDirtyChange?: (dirty: boolean) => void
 }
+
+const codingValue = (cli: string) => `coding:${cli}`
 
 export function RoutineForm({
   workspace,
@@ -91,37 +85,17 @@ export function RoutineForm({
   const set = (change: Partial<RoutineFields>) => setFields((s) => ({ ...s, ...change }))
 
   const providers = (models.data ?? []).filter((p) => p.scope !== 'cli' && !p.provider.startsWith('cli-'))
-  const codingProviders = (models.data ?? []).filter(
-    (p) => p.scope === 'cli' && (p.provider === 'cli-claude' || p.provider === 'cli-codex'),
-  )
-  const personal = usePersonalAccounts(workspace, codingProviders.length > 0)
-  const accounts = useLoad(
-    () => (personal ? api<CliAccounts>(CLI_ACCOUNTS) : Promise.resolve(null)),
-    [workspace, personal],
-  )
-  const choices =
-    personal && accounts.data?.mode === 'container' && accounts.data.enabled
-      ? accounts.data.accounts.flatMap((a) => {
-          const { selection } = a
-          if (!selection || a.node_id || !a.available || a.state !== 'connected') return []
-          const provider = codingProviders.find((p) => cliOfProvider(p.provider) === a.cli)
-          if (!provider) return []
-          return provider.models.map((m) => ({
-            value: modelKey(provider.provider, m.id, selection),
-            label: t('routines.codingChoice', {
-              account: cliAccountTitle(a),
-              model: modelName(t, provider, m),
-              selection,
-            }),
-          }))
-        })
-      : []
+  const agents = useCodingAgents(workspace)
+  const chosen = choiceOf(fields.model)
+  const cli = codingCli(chosen.provider)
+  const agent = agentOf(agents.data, cli)
   const known =
-    choices.some((c) => c.value === fields.model) ||
-    fields.model === '' ||
-    providers.some((p) => p.models.some((m) => modelKey(p.provider, m.id) === fields.model))
-  const unavailable = fields.model ? (JSON.parse(fields.model) as [string, string]) : null
-  const codingAgent = !!unavailable && unavailable[0].startsWith('cli-')
+    fields.model === '' || providers.some((p) => p.models.some((m) => modelKey(p.provider, m.id) === fields.model))
+  const undecided = cli !== null && fields.model !== initial.model && !usable(fields.model, agent)
+  const chooseModel = (value: string) => {
+    const picked = agents.data?.find((a) => codingValue(a.cli) === value)
+    set({ model: picked ? firstChoice(picked) : value })
+  }
   const whenId = useId()
   const notifyId = useId()
 
@@ -168,7 +142,7 @@ export function RoutineForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy || missingDay) return
+    if (busy || missingDay || undecided) return
     setBusy(true)
     setError(null)
     const mine = sameLogin()
@@ -310,25 +284,31 @@ export function RoutineForm({
       )}
       <Field
         label={t('routines.form.model')}
-        error={models.error ?? undefined}
-        hint={
-          codingAgent
-            ? t(bodyFrom(fields).model.account ? 'routines.codingPaused' : 'routines.form.modelHelp')
-            : undefined
+        error={
+          models.error ??
+          agents.error ??
+          (cli && agent && agent.state !== 'ready' ? stateText(t, agent.state, agentName(agent)) : undefined)
         }
+        hint={cli ? t('routines.codingPaused') : undefined}
       >
-        <Select value={fields.model} onChange={(e) => set({ model: e.target.value })} disabled={busy}>
+        <Select
+          value={cli ? codingValue(cli) : fields.model}
+          onChange={(e) => chooseModel(e.target.value)}
+          disabled={busy}
+        >
           <option value="">{t('routines.form.modelDefault')}</option>
-          {!known && unavailable && (
+          {!known && !cli && (
             <option value={fields.model}>
-              {unavailableModel(t, { provider: unavailable[0], model_id: unavailable[1] })}
+              {unavailableModel(t, { provider: chosen.provider, model_id: chosen.model })}
             </option>
           )}
-          {choices.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
+          <optgroup label={t('routines.coding.agents')}>
+            {(agents.data ?? (cli ? [{ cli, state: 'ready' }] : [])).map((a) => (
+              <option key={a.cli} value={codingValue(a.cli)} disabled={a.state !== 'ready'}>
+                {a.state === 'ready' ? agentName(a) : t('routines.coding.unavailable', { agent: agentName(a) })}
+              </option>
+            ))}
+          </optgroup>
           {providers.map((p) => (
             <optgroup
               key={p.provider}
@@ -343,6 +323,16 @@ export function RoutineForm({
           ))}
         </Select>
       </Field>
+      {agents.data && <CodingStates workspace={workspace} agents={agents.data.filter((a) => a !== agent)} />}
+      {agent?.state === 'ready' && (
+        <CodingFields
+          agent={agent}
+          names={models.data ?? []}
+          value={fields.model}
+          onChange={(model) => set({ model })}
+          disabled={busy}
+        />
+      )}
       <div className="ui-routine-choice">
         <GroupLabel as="div" id={notifyId}>
           {t('routines.form.notify')}
@@ -364,7 +354,7 @@ export function RoutineForm({
         </div>
       )}
       <div className="ui-routine-form-actions">
-        <Button type="submit" variant="primary" loading={busy} disabled={missingDay}>
+        <Button type="submit" variant="primary" loading={busy} disabled={missingDay || undecided}>
           {submitLabel}
         </Button>
         {onCancel && (

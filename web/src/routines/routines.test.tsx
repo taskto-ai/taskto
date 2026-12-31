@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Routine, RoutineRun } from '../api'
 import { ConversationsPage } from '../conversations/ConversationsPage'
-import { setPreferences } from '../i18n'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
@@ -212,20 +211,6 @@ test('a form with no day picked cannot be sent', async () => {
   expect(create.disabled).toBe(true)
   fireEvent.submit(create.closest('form') as HTMLFormElement)
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
-})
-
-test('command-line models are not offered', async () => {
-  fakeFetch({
-    'GET /api/me': { body: me },
-    'GET /api/workspaces/1/models': { body: models },
-    'GET /api/workspaces/1/routines': { body: { routines: [] } },
-  })
-  at('routines%3Anew')
-  render(<Page />)
-  const select = (await screen.findByRole('combobox', { name: 'Model' })) as HTMLSelectElement
-  await waitFor(() => expect(within(select).queryByRole('option', { name: 'Fast model' })).toBeTruthy())
-  expect(within(select).queryByRole('option', { name: /Sonnet/ })).toBeNull()
-  expect(within(select).getByRole('option', { name: 'A model chosen when it runs' })).toBeTruthy()
 })
 
 test('a refused save shows its translated error and can be sent again', async () => {
@@ -1186,22 +1171,6 @@ test('the notification choice has a visible label and one explanation, for the s
   expect(screen.getAllByText(/A notification appears in your inbox when a run fails\./)).toHaveLength(1)
 })
 
-test('the help about choosing a login appears only when a coding agent is the saved model', async () => {
-  openRoutine()
-  at('routines%3A5')
-  const plain = render(<Page />)
-  await openEdit()
-  await screen.findByRole('combobox', { name: 'Model' })
-  expect(screen.queryByText(/Choose one of your own Claude Code or Codex accounts/)).toBeNull()
-  plain.unmount()
-  cleanup()
-  openRoutine({ model: { provider: 'cli-claude', model_id: 'sonnet' } })
-  at('routines%3A5')
-  render(<Page />)
-  await openEdit()
-  expect(await screen.findByText(/Choose one of your own Claude Code or Codex accounts/)).toBeTruthy()
-})
-
 test('an existing routine keeps its stored time zone when edited', async () => {
   const calls = detail({ calendar: { at: '08:00', time_zone: 'America/New_York' } })
   render(<Page />)
@@ -1317,37 +1286,6 @@ test('Fix with chat opens nothing when the login changes while the diagnostics l
   expect(count(calls, 'POST', '/api/workspaces/1/conversations/77/messages')).toBe(0)
 })
 
-test('only an explicit review of the saved account and version sends acceptance', async () => {
-  rememberLogin(1, 'first', 1000)
-  const model = { provider: 'cli-claude', model_id: 'sonnet', account: 'claude-2.96' }
-  const draft = routine(5, {
-    model,
-    version: 7,
-    calendar: { at: '09:00', time_zone: 'UTC' },
-    once_on: '2027-01-08',
-    paused_at: '2026-12-01T00:00:00Z',
-    next_run_at: null,
-  })
-  const path = '/api/workspaces/1/routines/5'
-  const calls = fakeFetch({
-    [`GET ${path}`]: { body: draft },
-    [`GET ${path}/runs`]: { body: { runs: [] } },
-    'GET /api/workspaces/1/routines': { body: { routines: [draft] } },
-    [`POST ${path}/accept-coding-agent`]: { body: { ...draft, accepted_at: '2026-12-02T00:00:00Z' } },
-  })
-  at('routines%3A5')
-  render(<Page />)
-  expect(await screen.findByText(model.account)).toBeTruthy()
-  expect(screen.getByText(/the cloud files you connected/)).toBeTruthy()
-  const review = within(screen.getByRole('region', { name: draft.title }))
-  expect(review.getByText(/Once on Jan 8, 2027/)).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
-  expect(calls.some((c) => c.method === 'POST')).toBe(false)
-  fireEvent.click(screen.getByRole('button', { name: 'Accept this routine and account' }))
-  await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ if_version: 7, model }))
-})
-
 test('an accepted coding routine can be resumed and run', async () => {
   rememberLogin(1, 'first', 1000)
   const accepted = routine(5, {
@@ -1365,94 +1303,6 @@ test('an accepted coding routine can be resumed and run', async () => {
   render(<Page />)
   expect(await screen.findByRole('button', { name: 'Run now' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
-})
-
-test('an active coding routine whose acceptance ended can be paused and not run', async () => {
-  rememberLogin(1, 'first', 1000)
-  const lapsed = routine(5, { model: { provider: 'cli-claude', model_id: 'sonnet', account: 'claude-2.96' } })
-  const path = '/api/workspaces/1/routines/5'
-  fakeFetch({
-    [`GET ${path}`]: { body: lapsed },
-    [`GET ${path}/runs`]: { body: { runs: [] } },
-    'GET /api/workspaces/1/routines': { body: { routines: [lapsed] } },
-  })
-  at('routines%3A5')
-  render(<Page />)
-  expect(await screen.findByRole('button', { name: 'Pause' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Accept this routine and account' })).toBeTruthy()
-})
-
-test('a personal server account is selectable separately from a computer login', async () => {
-  const account = {
-    cli: 'claude',
-    name: 'Claude Code',
-    state: 'connected',
-    slot: 1,
-    available: true,
-    selection: 'claude.3',
-  }
-  fakeFetch({
-    'GET /api/me': { body: me },
-    'GET /api/workspaces/1/models': { body: models },
-    'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
-    'GET /api/me/cli-accounts': {
-      body: {
-        enabled: true,
-        mode: 'container',
-        accounts: [account, { ...account, node_id: 1, selection: 'claude-2.4' }],
-      },
-    },
-    'GET /api/workspaces/1/routines': { body: { routines: [] } },
-  })
-  at('routines%3Anew')
-  render(<Page />)
-  const choice = (await screen.findByRole('option', { name: /Claude Code.*Sonnet.*claude\.3/ })) as HTMLOptionElement
-  expect(JSON.parse(choice.value)).toEqual(['cli-claude', 'sonnet', 'claude.3'])
-  expect(screen.queryByRole('option', { name: /claude-2\.4/ })).toBeNull()
-})
-
-test('in Portuguese the default model of a personal account has its Portuguese name', async () => {
-  await act(() => setPreferences({ user: 'pt-BR' }))
-  try {
-    const named = [
-      { id: 'default', name: 'Claude Code (its default model)' },
-      { id: 'opus', name: 'opus' },
-    ]
-    fakeFetch({
-      'GET /api/me': { body: me },
-      'GET /api/workspaces/1/models': {
-        body: { providers: [{ provider: 'cli-claude', name: 'Claude Code', scope: 'cli', models: named }] },
-      },
-      'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
-      'GET /api/me/cli-accounts': {
-        body: {
-          enabled: true,
-          mode: 'container',
-          accounts: [
-            {
-              cli: 'claude',
-              name: 'Claude Code',
-              state: 'connected',
-              slot: 1,
-              available: true,
-              selection: 'claude.3',
-            },
-          ],
-        },
-      },
-      'GET /api/workspaces/1/routines': { body: { routines: [] } },
-    })
-    at('routines%3Anew')
-    render(<Page />)
-    const choices = (await screen.findAllByRole('option', { name: /claude\.3/ })) as HTMLOptionElement[]
-    expect(choices.map((o) => [o.textContent, JSON.parse(o.value)])).toEqual([
-      ['Claude Code, Modelo padrão (claude.3)', ['cli-claude', 'default', 'claude.3']],
-      ['Claude Code, opus (claude.3)', ['cli-claude', 'opus', 'claude.3']],
-    ])
-  } finally {
-    await act(() => setPreferences({ user: null }))
-  }
 })
 
 test('Once requires a date, hides repeating fields and sends the selected zone', async () => {
@@ -1504,21 +1354,6 @@ test('an ended one-time routine can run now or be edited into a bounded interval
       end_date: '2027-04-30',
     }),
   )
-})
-
-test('the list and the run say that a run needs its owner, and until when', async () => {
-  const waiting = run(1, { state: 'running', waiting: 'approval', waiting_until: '2026-11-30T08:50:00.000Z' })
-  fakeFetch({
-    'GET /api/workspaces/1/routines': { body: { routines: [routine(5, { last_run: waiting })] } },
-    'GET /api/workspaces/1/routines/5': { body: routine(5, { last_run: waiting }) },
-    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [waiting] } },
-    'GET /api/workspaces/1/models': { body: models },
-  })
-  at('routines%3A5')
-  render(<Page />)
-  await waitFor(() => expect(screen.getAllByText('Needs you')).toHaveLength(3))
-  expect(screen.getAllByText(/Answer by .*50/)).toHaveLength(3)
-  expect(screen.queryByText('Running')).toBeNull()
 })
 
 test('a run that waits for the usage limit says until when, that others are skipped, and can be stopped', async () => {

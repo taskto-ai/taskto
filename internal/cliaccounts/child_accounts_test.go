@@ -110,3 +110,40 @@ func TestAChoiceOfALaterSlotEndsWithThatLoginOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestRoutineAccountsSayWhetherTheWorkspaceLetsAPersonUseTheirOwn(t *testing.T) {
+	e := newEnv(t, Local, nil)
+	e.svc.mode = Container
+	owner, ws := e.setup()
+	other := e.invite(owner, ws, "other@example.com")
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := e.db.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(user int64) (bool, []conversations.ChildAccount) {
+		t.Helper()
+		tx, err := e.db.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		own, found, err := e.svc.RoutineAccounts(t.Context(), tx, ws, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return own, found
+	}
+	exec("INSERT INTO cli_accounts (user_id,cli,slot,state,auth_method,label) VALUES (?,'codex',1,'connected','x','Mine')", owner.id)
+	if own, got := list(owner.id); !own || len(got) != 1 || got[0].CLI != "codex" || got[0].Label != "Mine" {
+		t.Fatalf("the owner's = %v %+v", own, got)
+	}
+	if own, got := list(other.id); !own || len(got) != 0 {
+		t.Fatalf("another person's = %v %+v", own, got)
+	}
+	exec("INSERT INTO cli_workspace_modes (workspace_id,default_mode) VALUES (?,'shared')", ws)
+	if own, got := list(owner.id); own || len(got) != 0 {
+		t.Fatalf("shared accounts only = %v %+v", own, got)
+	}
+}

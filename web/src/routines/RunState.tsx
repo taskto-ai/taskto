@@ -1,6 +1,7 @@
 import type { RoutineRun } from '../api'
 import { type Key, useFormat, useT } from '../i18n'
 import { Badge } from '../ui/Badge'
+import { waitsForOwner } from './coding'
 
 const RUN_TONES = { starting: 'info', running: 'info', done: 'success', failed: 'danger' } as const
 
@@ -12,10 +13,15 @@ const WAITS = {
 export function RunState({ run }: { run: RoutineRun }) {
   const t = useT()
   const f = useFormat()
-  if (run.waiting === '') {
+  const reason = run.waiting === 'limit' ? 'limit' : waitsForOwner(run) ? 'approval' : null
+  if (!reason) {
+    if (run.waiting) return <Badge tone="info">{t('routines.runs.waiting')}</Badge>
+    if (run.error_code === 'routine_approval_expired') {
+      return <Badge tone="warning">{t('routines.runs.approvalExpired')}</Badge>
+    }
     return <Badge tone={RUN_TONES[run.state]}>{t(`routines.runs.state.${run.state}` as Key)}</Badge>
   }
-  const wait = WAITS[run.waiting]
+  const wait = WAITS[reason]
   return (
     <>
       <Badge tone={wait.tone}>{t(wait.label)}</Badge>

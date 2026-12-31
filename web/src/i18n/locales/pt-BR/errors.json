@@ -131,6 +131,20 @@
     "child_account_unavailable": "Essa conta de agente de programação não pode ser usada em conversas filhas. Escolha de novo ou envie sem uma conta.",
     "child_question_gone": "Esta pergunta não pode mais ser respondida.",
     "routine_acceptance_required": "Revise e aceite primeiro esta rotina e a conta do agente de programação.",
+    "routine_chat_model": "A rotina não foi salva: {reason}. Nenhum outro modelo foi escolhido no lugar. Peça de novo ao agente e diga em que ela deve rodar.",
+    "routine_chat_model_reason": {
+      "unread": "não foi possível ler agora o modelo desta conversa",
+      "unsupported": "uma rotina não pode rodar no modelo desta conversa",
+      "other": "o modelo desta conversa não pode ser usado"
+    },
+    "routine_coding_unavailable": "A rotina não foi salva: não é possível executá-la no {cli}, porque {reason}. Nenhum outro modelo foi escolhido no lugar.",
+    "routine_coding_unavailable_reason": {
+      "no_worker": "este servidor não tem o contêiner de agentes de programação",
+      "shared_only": "este espaço de trabalho usa só as contas compartilhadas, e uma rotina precisa da sua própria",
+      "policy": "a política de agentes do espaço de trabalho não permite",
+      "not_connected": "você não tem uma conta dele conectada neste servidor",
+      "other": "ele não está disponível agora"
+    },
     "routine_model_cli": "Uma rotina só pode usar a sua própria conta do Claude Code ou do Codex, em um servidor que executa agentes de programação no contêiner próprio.",
     "routine_model_unknown": "Esse modelo não está disponível para você.",
     "routine_no_model": "Esta rotina não tem um modelo para rodar. Conecte um serviço de IA ou escolha um modelo para a rotina.",

@@ -2,6 +2,7 @@ package agenttools
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -131,21 +133,9 @@ func TestAProposalRunsOnTheConversationsModelWhenARoutineMayUseIt(t *testing.T) 
 	if m := provider("a"); m != (routines.Model{Provider: "openai", ModelID: "gpt-x"}) {
 		t.Fatalf("a model provider's conversation: %+v", m)
 	}
-	w.reader("cli-claude", "default", nil)
-	if m := provider("b"); m != (routines.Model{}) {
-		t.Fatalf("a CLI conversation: %+v, want the default", m)
-	}
-	w.reader("u"+itoa(w.bob)+"-mine", "m", nil)
-	if m := provider("c"); m != (routines.Model{}) {
-		t.Fatalf("another person's provider: %+v, want the default", m)
-	}
 	w.reader("", "", nil)
 	if m := provider("d"); m != (routines.Model{}) {
 		t.Fatalf("no model: %+v", m)
-	}
-	w.reader("", "", errors.New("runtime down"))
-	if m := provider("e"); m != (routines.Model{}) {
-		t.Fatalf("a runtime that fails: %+v, want the default", m)
 	}
 	w.reader("u"+itoa(w.alice)+"-mine", "m", nil)
 	if m := provider("f"); m.Provider != "u"+itoa(w.alice)+"-mine" {
@@ -156,6 +146,150 @@ func TestAProposalRunsOnTheConversationsModelWhenARoutineMayUseIt(t *testing.T) 
 	out, err := w.tools.Call(context.Background(), Caller{Workspace: w.one, User: w.alice, Token: "t"}, "propose_routine", raw)
 	if err != nil || strings.Contains(string(out), "gpt-x") {
 		t.Fatalf("an access token has no conversation to take a model from: %s %v", out, err)
+	}
+}
+
+func (w *world) routineCount() int {
+	w.t.Helper()
+	var n int
+	if err := w.db.QueryRow(`SELECT count(*) FROM routines`).Scan(&n); err != nil {
+		w.t.Fatal(err)
+	}
+	return n
+}
+
+func TestAChatModelARoutineCannotUseIsAnErrorAndNeverAnotherModel(t *testing.T) {
+	w := newWorld(t)
+	for name, tc := range map[string]struct {
+		provider, model string
+		err             error
+		status          int
+		mark            string
+	}{
+		"a coding agent routines never use": {"cli-grok", "default", nil, http.StatusConflict, "[routine_chat_model:unsupported]"},
+		"another person's provider":         {"u" + itoa(w.bob) + "-mine", "m", nil, http.StatusConflict, "[routine_chat_model:unsupported]"},
+		"a model id over the limit":         {"openai", strings.Repeat("m", 201), nil, http.StatusConflict, "[routine_chat_model:unsupported]"},
+		"a runtime that fails":              {"", "", errors.New("runtime down"), http.StatusServiceUnavailable, "[routine_chat_model:unread]"},
+		"a coding agent with no worker":     {"cli-claude", "opus", nil, http.StatusConflict, "[routine_coding_unavailable:claude:no_worker]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w.reader(tc.provider, tc.model, tc.err)
+			out := w.status(tc.status, w.aliceConv, "propose_routine", proposal(name))
+			said, _ := out["error"].(string)
+			if !strings.HasSuffix(said, tc.mark) || !strings.Contains(said, "Nothing was saved") {
+				t.Fatalf("refusal = %q", said)
+			}
+			if n := w.routineCount(); n != 0 {
+				t.Fatalf("%d routines were saved", n)
+			}
+			chosen := proposal(name)
+			chosen["runs_on"] = "automatic"
+			if m := routineModel(t, routineOf(t, w.ok(w.aliceConv, "propose_routine", chosen))); m != (routines.Model{}) {
+				t.Fatalf("automatic, asked for by name = %+v", m)
+			}
+			w.exec(`DELETE FROM routines`)
+		})
+	}
+	w.reader("openai", strings.Repeat("m", 200), nil)
+	if m := routineModel(t, routineOf(t, w.ok(w.aliceConv, "propose_routine", proposal("limit id")))); m.ModelID != strings.Repeat("m", 200) {
+		t.Fatalf("a model id at the limit = %+v, want it kept", m)
+	}
+}
+
+func (w *world) codingAccounts(own bool, accounts ...conversations.ChildAccount) {
+	w.routines.SetLoginCheck(func(context.Context, *sql.Tx, int64, int64, string, string, string) (int64, bool, error) {
+		return 1, true, nil
+	})
+	w.routines.SetCodingLogins(func(_ context.Context, _ *sql.Tx, _, user int64) (bool, []conversations.ChildAccount, error) {
+		if user != w.alice {
+			return own, nil, nil
+		}
+		return own, accounts, nil
+	}, func(string) []string { return []string{"default", "opus"} })
+}
+
+func TestTheAgentProposesACodingAgentAndNeverItsAccount(t *testing.T) {
+	w := newWorld(t)
+	w.codingAccounts(true, conversations.ChildAccount{Account: "claude.4", CLI: "claude", Number: 1, Models: []string{"default", "opus"}})
+	w.reader("openai", "gpt-x", nil)
+	asked := proposal("Named")
+	asked["runs_on"] = "claude"
+	out := w.ok(w.aliceConv, "propose_routine", asked)
+	r := routineOf(t, out)
+	if m := routineModel(t, r); m != (routines.Model{Provider: "cli-claude", ModelID: "default"}) || r["paused_at"] == nil || r["accepted_at"] != nil {
+		t.Fatalf("proposal = %v", r)
+	}
+	if raw, _ := json.Marshal(out); strings.Contains(string(raw), "claude.4") {
+		t.Fatalf("the agent was told an account: %s", raw)
+	}
+	w.reader("cli-claude", "opus", nil)
+	if m := routineModel(t, routineOf(t, w.ok(w.aliceConv, "propose_routine", proposal("The chat's own")))); m != (routines.Model{Provider: "cli-claude", ModelID: "opus"}) {
+		t.Fatalf("the chat's own coding agent = %+v", m)
+	}
+	w.ok(w.aliceConv, "update_routine", map[string]any{"routine_id": r["id"], "title": "Renamed"})
+	w.ok(w.aliceConv, "pause_routine", map[string]any{"routine_id": r["id"]})
+
+	before := w.routineCount()
+	asked["runs_on"] = "codex"
+	if out := w.status(http.StatusConflict, w.aliceConv, "propose_routine", asked); !strings.HasSuffix(out["error"].(string), "[routine_coding_unavailable:codex:not_connected]") {
+		t.Fatalf("an agent with no account = %v", out)
+	}
+	asked["runs_on"] = "claude"
+	if out := w.status(http.StatusConflict, w.bobConv, "propose_routine", asked); !strings.HasSuffix(out["error"].(string), "[routine_coding_unavailable:claude:not_connected]") {
+		t.Fatalf("another person's account counted for bob: %v", out)
+	}
+	for _, args := range []map[string]any{{"runs_on": "grok"}, {"runs_on": "claude.4"}, {"account": "claude.4"}, {"model": map[string]any{"provider": "cli-claude", "model_id": "default", "account": "claude.4"}}} {
+		bad := proposal("Bad")
+		for k, v := range args {
+			bad[k] = v
+		}
+		w.status(http.StatusBadRequest, w.aliceConv, "propose_routine", bad)
+	}
+	w.status(http.StatusBadRequest, w.aliceConv, "update_routine", map[string]any{"routine_id": r["id"], "title": "x", "runs_on": "codex"})
+	if after := w.routineCount(); after != before {
+		t.Fatalf("refused proposals saved %d routines", after-before)
+	}
+}
+
+func TestAnAccessTokenMayOnlyProposeTheCodingAgent(t *testing.T) {
+	w := newWorld(t)
+	w.codingAccounts(true, conversations.ChildAccount{Account: "codex.2", CLI: "codex", Number: 1, Models: []string{"default"}})
+	asked := proposal("From a token")
+	asked["runs_on"] = "codex"
+	raw, _ := json.Marshal(asked)
+	out, err := w.tools.Call(context.Background(), Caller{Workspace: w.one, User: w.alice, Token: "t"}, "propose_routine", raw)
+	if err != nil || strings.Contains(string(out), "codex.2") || strings.Contains(string(out), "accepted_at") {
+		t.Fatalf("proposal = %s %v", out, err)
+	}
+	var paused, account string
+	if err := w.db.QueryRow(`SELECT coalesce(paused_at, ''), cli_account FROM routines`).Scan(&paused, &account); err != nil || paused == "" || account != "" {
+		t.Fatalf("stored paused=%q account=%q %v", paused, account, err)
+	}
+}
+
+func TestAChatWithNoCardSendsThePersonToRoutines(t *testing.T) {
+	w := newWorld(t)
+	for name, tc := range map[string]struct {
+		caller Caller
+		want   bool
+	}{
+		"the built-in agent's chat": {Caller{Workspace: w.one, User: w.alice, Conversation: w.aliceConv, Chat: true}, false},
+		"a coding agent's turn":     {Caller{Workspace: w.one, User: w.alice, Conversation: w.aliceConv, CLITurn: true}, true},
+		"an access token":           {Caller{Workspace: w.one, User: w.alice, Token: "t"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := w.running(w.alice, w.one, "Running")
+			for tool, args := range map[string]map[string]any{
+				"propose_routine": proposal("New"),
+				"update_routine":  {"routine_id": r.ID, "title": "Renamed"},
+			} {
+				raw, _ := json.Marshal(args)
+				out, err := w.tools.Call(t.Context(), tc.caller, tool, raw)
+				if err != nil || strings.Contains(string(out), "open Conversations, then Routines") != tc.want {
+					t.Errorf("%s = %s %v, want the way to Routines: %v", tool, out, err, tc.want)
+				}
+			}
+		})
 	}
 }
 
@@ -236,19 +370,6 @@ func TestATitleOnlyUpdateAndAPauseNeverCarryTheStoredPrompt(t *testing.T) {
 	}
 }
 
-func TestAConversationModelTheRoutineRefusesFallsBackToTheDefault(t *testing.T) {
-	w := newWorld(t)
-	w.reader("openai", strings.Repeat("m", 201), nil)
-	out := w.ok(w.aliceConv, "propose_routine", proposal("long id"))
-	if m := routineModel(t, routineOf(t, out)); m != (routines.Model{}) {
-		t.Fatalf("a model id over the routine's limit = %+v, want the default", m)
-	}
-	w.reader("openai", strings.Repeat("m", 200), nil)
-	if m := routineModel(t, routineOf(t, w.ok(w.aliceConv, "propose_routine", proposal("limit id")))); m.ModelID != strings.Repeat("m", 200) {
-		t.Fatalf("a model id at the limit = %+v, want it kept", m)
-	}
-}
-
 func TestAnUpdateThatChangesNothingDoesNotPause(t *testing.T) {
 	w := newWorld(t)
 	r := w.running(w.alice, w.one, "Running")
@@ -288,7 +409,7 @@ func TestNoRoutineToolCanTurnARoutineOnOrDeleteOne(t *testing.T) {
 		if err := json.Unmarshal(d.InputSchema, &schema); err != nil {
 			t.Fatal(err)
 		}
-		for _, field := range []string{"paused", "model", "enabled", "resume", "delete"} {
+		for _, field := range []string{"paused", "model", "account", "enabled", "resume", "delete"} {
 			if _, ok := schema.Properties[field]; ok {
 				t.Errorf("%s takes %q", d.Name, field)
 			}

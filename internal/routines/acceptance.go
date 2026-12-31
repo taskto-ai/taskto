@@ -28,25 +28,17 @@ func (s *Service) currentLogin(ctx context.Context, tx *sql.Tx, workspace, owner
 	if !ok {
 		return 0, ErrModelUnknown
 	}
-	policy := agentpolicy.On(s.policy, tx)
-	if err = agentpolicy.CheckModel(ctx, policy, owner, workspace, agentpolicy.SourcePersonalCLI, m.Provider, m.ModelID); err != nil {
+	if err = s.admitCoding(ctx, tx, workspace, owner, m); err != nil {
 		if denied, ok := agentpolicy.AsDenied(err); ok {
 			return 0, denied.API()
 		}
 		return 0, err
 	}
-	decision, err := policy.Admit(ctx, agentpolicy.Request{Workspace: workspace, User: owner, Kind: agentpolicy.KindToolCall, Class: "external"})
-	if err != nil {
-		return 0, err
-	}
-	if !decision.Allowed {
-		return 0, (&agentpolicy.DeniedError{Reason: decision.Reason}).API()
-	}
 	return login, nil
 }
 
 func (s *Service) checkAcceptance(ctx context.Context, tx *sql.Tx, owner int64, r Routine) error {
-	if r.Model.Account == "" {
+	if r.Model.Account == "" && !r.proposed() {
 		return nil
 	}
 	if r.AcceptedAt == nil || !r.acceptedLogin.Valid {
@@ -137,7 +129,7 @@ func (s *Service) accept(ctx context.Context, tx *sql.Tx, workspace, owner, id, 
 }
 
 func (s *Service) canStart(ctx context.Context, tx *sql.Tx, owner int64, r Routine) error {
-	if r.Model.Account == "" {
+	if r.Model.Account == "" && !r.proposed() {
 		return nil
 	}
 	return s.checkAcceptance(ctx, tx, owner, r)

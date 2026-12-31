@@ -12,6 +12,7 @@ import {
   type RoutineRuns,
   ws,
 } from '../api'
+import type { ModelProvider } from '../conversations/ModelPicker'
 import { modelRefName, providerRefName } from '../conversations/modelNames'
 import { requestId, sendMessage } from '../conversations/sendMessage'
 import { createConversation } from '../conversations/startConversation'
@@ -31,9 +32,22 @@ import { Notice } from '../ui/Notice'
 import { PageHeader } from '../ui/PageHeader'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
-import { fieldsFrom, routineWhen } from './fields'
+import { CodingStates } from './CodingFields'
+import { CodingRules } from './CodingRules'
+import {
+  accountOptions,
+  agentOf,
+  asksOutOfReach,
+  blockage,
+  codingCli,
+  needsAcceptance,
+  useCodingAgents,
+  waitsForOwner,
+} from './coding'
+import { fieldsFrom, modelKey, routineWhen } from './fields'
 import { fixMessage } from './fixMessage'
 import { LimitWait } from './LimitWait'
+import { RoutineAcceptance } from './RoutineAcceptance'
 import { RoutineForm } from './RoutineForm'
 import { RunState } from './RunState'
 import { isOpen, useRunRefresh } from './runRefresh'
@@ -72,7 +86,71 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
   const runs = useLoad(() => api<RoutineRuns>(`${path}/runs`), [path])
   useRunRefresh(runs, runs.data?.runs.some(isOpen) ?? false)
 
-  const act = async (kind: 'accept' | 'pause' | 'resume' | 'run' | 'delete' | 'check' | 'fix') => {
+  const cli = routine.data ? codingCli(routine.data.model.provider) : null
+  const coding = cli !== null
+  const agents = useCodingAgents(workspace, coding)
+  const names = useLoad(
+    () =>
+      coding
+        ? api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`)
+            .then((r) => r.providers)
+            .catch(() => [] as ModelProvider[])
+        : Promise.resolve([] as ModelProvider[]),
+    [workspace, coding],
+  )
+  const [sent, setSent] = useState<{ version: number; model: string } | null>(null)
+  const [acceptError, setAcceptError] = useState<string | null>(null)
+  const nextStep = useRef<HTMLButtonElement>(null)
+  const runButton = useRef<HTMLButtonElement>(null)
+  const acceptedNotice = useRef<HTMLDivElement>(null)
+  const justAccepted =
+    sent !== null &&
+    Boolean(routine.data?.accepted_at) &&
+    routine.data?.version === sent.version + 1 &&
+    choiceKey(routine.data.model) === sent.model
+  useEffect(() => {
+    if (!justAccepted) return
+    const next = [nextStep.current, runButton.current].find((button) => button && !button.disabled)
+    const target = next ?? acceptedNotice.current
+    target?.focus()
+  }, [justAccepted])
+
+  const accept = async (model: Routine['model']) => {
+    const login = browserLogin()
+    if (pending.current || !routine.data || !login || dirty || editing || routine.loading || routine.error) return
+    pending.current = true
+    const mine = sameLogin()
+    const headers = { ...forAccount(login.user), ...forLogin(login.session) }
+    setBusy(true)
+    setError(null)
+    setAcceptError(null)
+    setSent(null)
+    try {
+      let seen = routine.data
+      if (choiceKey(model) !== choiceKey(seen.model)) {
+        seen = await api<Routine>(path, { method: 'PATCH', headers, body: { model, if_version: seen.version } })
+      }
+      if (!mine()) return
+      if (mounted.current) setSent({ version: seen.version, model: choiceKey(model) })
+      await api(`${path}/accept-coding-agent`, {
+        method: 'POST',
+        headers,
+        body: { if_version: seen.version, model },
+      })
+    } catch (e) {
+      if (mine() && mounted.current) setAcceptError(errorText(e))
+    } finally {
+      pending.current = false
+      if (mine() && mounted.current) {
+        setBusy(false)
+        routine.reload()
+        agents.reload()
+        onChanged()
+      }
+    }
+  }
+
+  const act = async (kind: 'pause' | 'resume' | 'run' | 'delete' | 'check' | 'fix') => {
     if (pending.current || !routine.data) return
     pending.current = true
     const mine = sameLogin()
@@ -90,18 +168,11 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
     }
     setBusy(true)
     setError(null)
+    setAcceptError(null)
     if (kind === 'run') setRunQueued(false)
     try {
       if (kind === 'delete') await api(path, { method: 'DELETE' })
-      else if (kind === 'accept') {
-        const login = browserLogin()
-        if (!login || dirty || editing || routine.loading || routine.error) return
-        await api(`${path}/accept-coding-agent`, {
-          method: 'POST',
-          headers: { ...forAccount(login.user), ...forLogin(login.session) },
-          body: { if_version: routine.data.version, model: routine.data.model },
-        })
-      } else if (kind === 'check') {
+      else if (kind === 'check') {
         const result = await api<RoutineCheck>(`${path}/check`, { method: 'POST', body: {} })
         if (!mine() || !mounted.current) return
         setTestedCheck(result)
@@ -154,6 +225,13 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
 
   const r = routine.data
   const lastRun = runs.data?.runs[0] ?? r.last_run
+  const reviewing = needsAcceptance(r)
+  const agent = agentOf(agents.data, cli)
+  const blocked = r.model.account && !reviewing ? blockage(r.model, agent) : null
+  const problem = error ?? (justAccepted ? null : acceptError)
+  const account =
+    (agent && accountOptions(t, agent).find((a) => a.value === r.model.account)?.label) ??
+    (blocked === 'account' ? t('routines.coding.lostAccount') : t('routines.coding.ownAccount'))
 
   return (
     <section className="ui-routine-detail" aria-label={r.title}>
@@ -165,6 +243,48 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         }
       />
       {dialog}
+      {waitsForOwner(lastRun) && (
+        <Notice
+          tone="warning"
+          title={t('routines.runs.askTitle')}
+          action={
+            <ButtonLink
+              size="sm"
+              href={routePath({ workspace, section: 'conversations', item: String(lastRun.conversation_id) })}
+            >
+              {t('routines.runs.answer')}
+            </ButtonLink>
+          }
+        >
+          {lastRun.waiting_until
+            ? t('routines.runs.askUntil', { when: f.dateTime(lastRun.waiting_until) })
+            : t('routines.runs.askHelp')}
+        </Notice>
+      )}
+      {asksOutOfReach(lastRun) && (
+        <Notice
+          tone="warning"
+          title={t('routines.runs.askTitle')}
+          action={
+            <ButtonLink size="sm" href={routePath({ workspace, section: 'conversations' })}>
+              {t('routines.runs.openChats')}
+            </ButtonLink>
+          }
+        >
+          {t('routines.runs.askGone')}
+        </Notice>
+      )}
+      {blocked && agent && (
+        <Notice tone="warning" live={false}>
+          {blocked === 'state' ? (
+            <CodingStates workspace={workspace} agents={[agent]} />
+          ) : blocked === 'account' ? (
+            t('routines.coding.accountGone')
+          ) : (
+            t('routines.coding.modelRefused', { model: modelRefName(t, r.model) })
+          )}
+        </Notice>
+      )}
       <p className="ui-routine-when">
         <Details
           items={[
@@ -175,7 +295,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
           ]}
         />
       </p>
-      {r.paused_at !== null && (!r.model.account || r.accepted_at) && (
+      {r.paused_at !== null && !reviewing && (
         <p className="ui-routine-help">
           {r.paused_reason
             ? t(`routines.pausedReason.${r.paused_reason}` as Key)
@@ -196,16 +316,21 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             {t('routines.settings')}
           </Button>
         )}
-        {(!r.model.account || r.accepted_at || r.paused_at === null) && (
+        {(!reviewing || r.paused_at === null) && (
           <>
             <Button
-              disabled={busy || r.ended || (r.paused_at !== null && r.paused_reason === 'admin')}
+              ref={nextStep}
+              disabled={busy || r.ended || (r.paused_at !== null && (r.paused_reason === 'admin' || blocked !== null))}
               onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}
             >
               {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
             </Button>
-            {(!r.model.account || r.accepted_at) && (
-              <Button disabled={busy || r.paused_reason === 'admin'} onClick={() => void act('run')}>
+            {!reviewing && (
+              <Button
+                ref={runButton}
+                disabled={busy || r.paused_reason === 'admin' || blocked !== null}
+                onClick={() => void act('run')}
+              >
                 {t('routines.runNow')}
               </Button>
             )}
@@ -227,7 +352,12 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
       </div>
       {runQueued && <Notice tone="success">{t('routines.runQueued')}</Notice>}
       {dirty && <p className="ui-routine-help">{t('routines.saveBeforeDelete')}</p>}
-      {error && <Notice tone="danger">{error}</Notice>}
+      {problem && (!reviewing || editing) && <Notice tone="danger">{problem}</Notice>}
+      {justAccepted && !runQueued && r.paused_at !== null && (
+        <div ref={acceptedNotice} tabIndex={-1}>
+          <Notice tone="success">{t(r.ended ? 'routines.coding.acceptedEnded' : 'routines.coding.accepted')}</Notice>
+        </div>
+      )}
       {saved && !editing && <Notice tone="success">{t('routines.saved')}</Notice>}
       {editing ? (
         <>
@@ -257,69 +387,68 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         </>
       ) : (
         <>
-          <dl className="ui-routine-summary-facts">
-            <dt>{t('routines.summary.prompt')}</dt>
-            <dd>{r.prompt}</dd>
-            <dt>{t('routines.form.model')}</dt>
-            <dd>
-              {r.model.provider
-                ? t('routines.summary.modelOn', {
-                    model: modelRefName(t, r.model),
-                    provider: providerRefName(r.model.provider),
-                  })
-                : t('routines.form.modelDefault')}
-            </dd>
-            {r.model.account && (
-              <>
-                <dt>{t('routines.codingAccount')}</dt>
-                <dd>
-                  <code>{r.model.account}</code>
-                </dd>
-              </>
-            )}
-            <dt>{t('routines.form.notify')}</dt>
-            <dd>{t(`routines.notify.${r.notify}` as Key)}</dd>
-            {r.precheck && (
-              <>
-                <dt>{t('routines.summary.precheck')}</dt>
-                <dd>
-                  <code>{r.precheck}</code>
-                </dd>
-                <dt>{t('routines.check.last')}</dt>
-                <dd>
-                  <CheckResult check={testedCheck ?? r.last_check} />
-                </dd>
-              </>
-            )}
-            <dt>{t('routines.summary.lastRun')}</dt>
-            <dd>
-              {lastRun ? (
+          {reviewing ? (
+            <RoutineAcceptance
+              workspace={workspace}
+              routine={r}
+              agents={agents.data}
+              names={names.data ?? []}
+              disabled={dirty || routine.loading || !!routine.error}
+              busy={busy}
+              failure={
                 <>
-                  {f.relative(lastRun.started_at)} <RunState run={lastRun} />
+                  {agents.error && <Retry message={agents.error} onRetry={agents.reload} />}
+                  {problem && <Notice tone="danger">{problem}</Notice>}
                 </>
-              ) : (
-                t('routines.neverRan')
-              )}
-            </dd>
-          </dl>
-          {r.model.account && (
-            <>
-              <p className="ui-routine-help">{t('routines.codingRules')}</p>
-              {r.accepted_at ? (
-                <Notice tone="success">{t('routines.codingAccepted')}</Notice>
-              ) : (
+              }
+              onAccept={(model) => void accept(model)}
+            />
+          ) : (
+            <dl className="ui-routine-summary-facts">
+              <dt>{t('routines.summary.prompt')}</dt>
+              <dd>{r.prompt}</dd>
+              <dt>{t('routines.form.model')}</dt>
+              <dd>
+                {r.model.provider
+                  ? t('routines.summary.modelOn', {
+                      model: modelRefName(t, r.model),
+                      provider: providerRefName(r.model.provider),
+                    })
+                  : t('routines.form.modelDefault')}
+              </dd>
+              {r.model.account && (
                 <>
-                  <p>{t('routines.codingReview')}</p>
-                  <Button
-                    disabled={busy || dirty || routine.loading || !!routine.error}
-                    onClick={() => void act('accept')}
-                  >
-                    {t('routines.codingAccept')}
-                  </Button>
+                  <dt>{t('routines.codingAccount')}</dt>
+                  <dd>{account}</dd>
                 </>
               )}
-            </>
+              <dt>{t('routines.form.notify')}</dt>
+              <dd>{t(`routines.notify.${r.notify}` as Key)}</dd>
+              {r.precheck && (
+                <>
+                  <dt>{t('routines.summary.precheck')}</dt>
+                  <dd>
+                    <code>{r.precheck}</code>
+                  </dd>
+                  <dt>{t('routines.check.last')}</dt>
+                  <dd>
+                    <CheckResult check={testedCheck ?? r.last_check} />
+                  </dd>
+                </>
+              )}
+              <dt>{t('routines.summary.lastRun')}</dt>
+              <dd>
+                {lastRun ? (
+                  <>
+                    {f.relative(lastRun.started_at)} <RunState run={lastRun} />
+                  </>
+                ) : (
+                  t('routines.neverRan')
+                )}
+              </dd>
+            </dl>
           )}
+          {cli && !reviewing && <CodingRules cli={cli} precheck={r.precheck} />}
           <Heading level={2} size="section">
             {t('routines.runs.title')}
           </Heading>
@@ -370,6 +499,8 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
     </section>
   )
 }
+
+const choiceKey = (m: Routine['model']) => modelKey(m.provider, m.model_id, m.account)
 
 const CHECK_TONES = {
   news: 'info',

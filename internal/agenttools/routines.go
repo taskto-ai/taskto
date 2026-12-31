@@ -3,12 +3,17 @@ package agenttools
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -43,6 +48,7 @@ type routineList struct {
 type routineProposal struct {
 	Routine           routines.Routine `json:"routine"`
 	NeedsConfirmation bool             `json:"needs_confirmation"`
+	ConfirmIn         string           `json:"confirm_in,omitempty"`
 }
 
 type routineChange struct {
@@ -95,25 +101,90 @@ func (s *Service) withZone(ctx context.Context, c *call, cal schedule.Calendar) 
 	return cal, nil
 }
 
-func (s *Service) conversationModel(ctx context.Context, c *call) routines.Model {
+const runsOnAutomatic = "automatic"
+
+const (
+	chatModelUnread      = "unread"
+	chatModelUnsupported = "unsupported"
+)
+
+func (s *Service) conversationModel(ctx context.Context, c *call) (routines.Model, error) {
 	read := s.models.Load()
 	if read == nil || c.Conversation == 0 {
-		return routines.Model{}
+		return routines.Model{}, nil
 	}
 	p, err := conversations.PrincipalOf(ctx, s.o.DB, c.Conversation)
 	if err != nil {
-		return routines.Model{}
+		return routines.Model{}, err
 	}
 	provider, modelID, err := (*read)(ctx, p.AgentConversation)
 	if err != nil {
+		if ctx.Err() != nil {
+			return routines.Model{}, ctx.Err()
+		}
 		slog.WarnContext(ctx, "agent tools: reading a conversation's model for a routine", "conversation", c.Conversation, "err", err)
-		return routines.Model{}
+		return routines.Model{}, chatModelRefusal(http.StatusServiceUnavailable, chatModelUnread, "this chat's model couldn't be read just now")
 	}
-	model := routines.Model{Provider: provider, ModelID: modelID}
-	if provider == "" || modelID == "" || routines.CheckModel(model, c.Workspace, c.User) != nil {
-		return routines.Model{}
+	if provider == "" || modelID == "" {
+		return routines.Model{}, nil
 	}
-	return model
+	return routines.Model{Provider: provider, ModelID: modelID}, nil
+}
+
+func chatModelRefusal(status int, reason, why string) error {
+	return apierr.New(status, apierr.CodeRoutineChatModel, why, apierr.Params{"reason": reason})
+}
+
+func (s *Service) propose(ctx context.Context, c *call, in routines.Input, runsOn string) (routines.Routine, error) {
+	svc := s.routineService(c)
+	switch {
+	case runsOn == runsOnAutomatic:
+		return svc.CreatePaused(ctx, c.Workspace, c.User, in)
+	case routines.IsCodingAgent(runsOn):
+		return svc.Propose(ctx, c.Workspace, c.User, routines.Proposal{Input: in, CLI: runsOn})
+	case runsOn != "":
+		return routines.Routine{}, invalidf("runs_on is automatic, claude or codex")
+	}
+	model, err := s.conversationModel(ctx, c)
+	if err != nil {
+		return routines.Routine{}, err
+	}
+	in.Model = model
+	if cli, ok := strings.CutPrefix(model.Provider, providers.CLIProviderPrefix); ok && routines.IsCodingAgent(cli) {
+		return svc.Propose(ctx, c.Workspace, c.User, routines.Proposal{Input: in, CLI: cli})
+	}
+	if routines.CheckModel(model, c.Workspace, c.User) != nil {
+		return routines.Routine{}, chatModelRefusal(http.StatusConflict, chatModelUnsupported, "a routine can't run on this chat's model")
+	}
+	return svc.CreatePaused(ctx, c.Workspace, c.User, in)
+}
+
+const nothingSaved = ". Nothing was saved, and no other model was chosen instead. Tell the user why, and call this again only with a runs_on they agree to: claude, codex, or automatic for a model provider chosen when it runs"
+
+func explainChoice(err error) error {
+	var coded *apierr.Error
+	if !errors.As(err, &coded) {
+		return err
+	}
+	mark := string(coded.Code)
+	switch coded.Code {
+	case apierr.CodeRoutineCodingUnavailable:
+		mark = fmt.Sprintf("%s:%v:%v", mark, coded.Params["cli"], coded.Params["reason"])
+	case apierr.CodeRoutineChatModel:
+		mark = fmt.Sprintf("%s:%v", mark, coded.Params["reason"])
+	default:
+		return err
+	}
+	return &Refusal{Status: coded.Status, Message: coded.Msg + nothingSaved + " [" + mark + "]", Code: coded.Code, Params: coded.Params}
+}
+
+const confirmInRoutines = "This chat shows no card for it. Tell the user to open Conversations, then Routines, and to review and turn on this routine there: nothing runs until they do."
+
+func confirmWhere(c *call) string {
+	if c.CLITurn || c.CLI || c.Token != "" {
+		return confirmInRoutines
+	}
+	return ""
 }
 
 func (s *Service) proposeRoutine(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -124,6 +195,7 @@ func (s *Service) proposeRoutine(ctx context.Context, c *call, args json.RawMess
 		Prompt   string             `json:"prompt"`
 		Calendar *schedule.Calendar `json:"calendar"`
 		Notify   string             `json:"notify"`
+		RunsOn   string             `json:"runs_on"`
 	}
 	if err := decode(args, &a); err != nil {
 		return nil, err
@@ -135,13 +207,13 @@ func (s *Service) proposeRoutine(ctx context.Context, c *call, args json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	r, err := s.routineService(c).CreatePaused(ctx, c.Workspace, c.User, routines.Input{
-		Title: a.Title, Prompt: a.Prompt, OnceOn: a.OnceOn, EndDate: a.EndDate, Calendar: cal, Model: s.conversationModel(ctx, c), Notify: a.Notify,
-	})
+	r, err := s.propose(ctx, c, routines.Input{
+		Title: a.Title, Prompt: a.Prompt, OnceOn: a.OnceOn, EndDate: a.EndDate, Calendar: cal, Notify: a.Notify,
+	}, a.RunsOn)
 	if err != nil {
-		return nil, err
+		return nil, explainChoice(err)
 	}
-	return routineProposal{Routine: r, NeedsConfirmation: true}, nil
+	return routineProposal{Routine: r, NeedsConfirmation: true, ConfirmIn: confirmWhere(c)}, nil
 }
 
 func (s *Service) updateRoutine(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -179,7 +251,8 @@ func (s *Service) updateRoutine(ctx context.Context, c *call, args json.RawMessa
 	return struct {
 		Routine           routineChange `json:"routine"`
 		NeedsConfirmation bool          `json:"needs_confirmation"`
-	}{changeOf(r, patch), true}, nil
+		ConfirmIn         string        `json:"confirm_in,omitempty"`
+	}{changeOf(r, patch), true, confirmWhere(c)}, nil
 }
 
 func (s *Service) pauseRoutine(ctx context.Context, c *call, args json.RawMessage) (any, error) {

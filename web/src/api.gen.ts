@@ -3197,6 +3197,24 @@ export type RoutineCheck = {
   at: string
 }
 
+export type RoutineCodingAccount = {
+  account: string
+  label: string
+  number: number
+}
+
+export type RoutineCodingAgent = {
+  cli: string
+  state: string
+  reason: string
+  models: string[]
+  accounts: RoutineCodingAccount[]
+}
+
+export type RoutineCodingAgentList = {
+  agents: RoutineCodingAgent[]
+}
+
 export type RoutineFix = {
   ended?: boolean
   title: string

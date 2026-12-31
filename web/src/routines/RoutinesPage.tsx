@@ -16,6 +16,7 @@ import { PaperPlane } from '../ui/PaperPlane'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { needsAcceptance, waitsForOwner } from './coding'
 import { emptyFields, routineWhen } from './fields'
 import { BackLink, Retry, RoutineDetail } from './RoutineDetail'
 import { RoutineForm, type ZoneSource } from './RoutineForm'
@@ -113,9 +114,26 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
                   current={chosen.kind === 'one' && chosen.id === r.id}
                   title={r.title}
                   status={
-                    r.paused_at !== null ? (
+                    needsAcceptance(r) ? (
+                      <Badge tone="warning">{t('routines.coding.toReview')}</Badge>
+                    ) : r.paused_at !== null ? (
                       <Badge tone="neutral">{t(r.ended ? 'routines.ended' : 'routines.paused')}</Badge>
                     ) : undefined
+                  }
+                  actions={
+                    waitsForOwner(r.last_run) && (
+                      <ButtonLink
+                        size="sm"
+                        href={routePath({
+                          workspace,
+                          section: 'conversations',
+                          item: String(r.last_run.conversation_id),
+                        })}
+                        aria-label={t('common.labelFor', { label: t('routines.runs.answer'), name: r.title })}
+                      >
+                        {t('routines.runs.answer')}
+                      </ButtonLink>
+                    )
                   }
                   detail={
                     <Details
@@ -126,7 +144,7 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
                           <>
                             {t('routines.last', { when: f.relative(r.last_run.started_at) })}{' '}
                             <RunState run={r.last_run} />{' '}
-                            {r.last_run.conversation_id && (
+                            {r.last_run.conversation_id && !waitsForOwner(r.last_run) && (
                               <Link
                                 href={routePath({
                                   workspace,

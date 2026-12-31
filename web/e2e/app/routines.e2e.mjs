@@ -183,7 +183,8 @@ for (const [label, viewport, contextOptions] of [
       await page.getByRole('radio', { name: 'After every run' }).check({ force: true })
 
       const model = page.getByLabel('Model')
-      const offered = await model.locator('option').allTextContents()
+      await page.getByText(/Claude Code and Codex can’t run routines on this server/).waitFor()
+      const offered = await model.locator('option:enabled').allTextContents()
       assert.ok(
         offered.every((o) => !/Claude Code|Codex|Grok/.test(o)),
         `a command-line model is offered: ${offered.join(', ')}`,

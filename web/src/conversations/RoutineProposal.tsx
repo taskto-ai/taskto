@@ -3,13 +3,14 @@ import { ApiError, api, errorText, type Routine, ws } from '../api'
 import { type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { routePath } from '../router'
+import { needsAcceptance } from '../routines/coding'
 import { routineWhen } from '../routines/fields'
 import { sameLogin } from '../session'
 import { Button, ButtonLink } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import type { ModelProvider } from './ModelPicker'
-import { modelName } from './modelNames'
+import { modelName, providerRefName } from './modelNames'
 import './RoutineProposal.css'
 
 type Problem = { kind: 'changed' } | { kind: 'error'; text: string }
@@ -19,7 +20,7 @@ function modelLine(model: Routine['model'], providers: ModelProvider[], t: T): s
   const account = providers.find((p) => p.provider === model.provider)
   const id = model.model_id
   const name = modelName(t, model, { id, name: account?.models.find((m) => m.id === id)?.name || id })
-  return t('routines.proposal.modelOn', { model: name, provider: account?.name || model.provider })
+  return t('routines.proposal.modelOn', { model: name, provider: account?.name || providerRefName(model.provider) })
 }
 
 export function RoutineProposal({ workspace, routine }: { workspace: number; routine: number }) {
@@ -106,6 +107,7 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
     )
   }
   const on = shown.paused_at === null
+  const review = needsAcceptance(shown)
   const model = modelLine(shown.model, providers.data ?? [], t)
   return (
     <section className="ui-routine" aria-label={t('routines.proposal.label', { name: shown.title })}>
@@ -125,10 +127,18 @@ export function RoutineProposal({ workspace, routine }: { workspace: number; rou
       {problem?.kind === 'changed' && <Notice tone="warning">{t('routines.proposal.changed')}</Notice>}
       {problem?.kind === 'error' && <Notice tone="danger">{problem.text}</Notice>}
       <div className="ui-routine-actions">
-        <ButtonLink href={routePath({ workspace, section: 'conversations', item: `routines:${routine}` })}>
-          {t('routines.proposal.edit')}
+        <ButtonLink
+          href={routePath({ workspace, section: 'conversations', item: `routines:${routine}` })}
+          variant={review ? 'primary' : undefined}
+          aria-label={
+            review ? t('common.labelFor', { label: t('routines.coding.review'), name: shown.title }) : undefined
+          }
+        >
+          {t(review ? 'routines.coding.review' : 'routines.proposal.edit')}
         </ButtonLink>
-        {shown.ended ? (
+        {review ? (
+          <p className="ui-routine-state">{t('routines.proposal.review')}</p>
+        ) : shown.ended ? (
           <p className="ui-routine-state">{t('routines.endedHelp')}</p>
         ) : on ? (
           <p className="ui-routine-state" role="status">

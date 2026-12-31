@@ -209,9 +209,9 @@ results, `error: <message>`.
 | `delete_record` | `space_id`, `app_id`?, `collection`, `id`, `version` | Deletes a record the user may delete; its history stays, read with `get_record` and `history` by those who may read it. |
 | `routine_notify` | `message` | During the owner’s routine run, request a completion notice with a message of at most 500 characters. Available only inside that conversation, never through MCP. |
 | `list_routines` | | The user's routines in the conversation's workspace ([api.md](api.md#routines)): `id`, `title`, `calendar`, any `once_on`, `end_date` or `ended`, `notify`, `paused` and `next_run_at`; never the prompt. Read-only. |
-| `propose_routine` | `title`, `prompt`, `calendar` (`days`?, `at` or `every_minutes`, `time_zone`?), `once_on`?, `end_date`?, `notify` | Proposes a routine, such as "every weekday at 8:00, give me a summary of my overdue cards": it is stored **paused** and does nothing until the user turns it on with the button of the card the chat shows. `time_zone` is the user's own when left out. The routine runs on the conversation's model when that is a model provider the user may use, and otherwise on a model provider the server picks when each run starts, never a command-line agent (a CLI conversation, a provider that isn't theirs, an access token, which has no conversation). Returns `{routine, needs_confirmation: true}`. At most 20 routines a person has (`409 routine_limit`). Refused in a chat in which mail or calendar tools gave a result ([agent-safety.md](agent-safety.md#what-is-and-isnt-carried-over)). |
+| `propose_routine` | `title`, `prompt`, `calendar` (`days`?, `at` or `every_minutes`, `time_zone`?), `once_on`?, `end_date`?, `notify`, `runs_on`? | Proposes a routine, such as "every weekday at 8:00, give me a summary of my overdue cards": it is stored **paused** and does nothing until the user turns it on with the button of the card the chat shows. `time_zone` is the user's own when left out. `runs_on` is `claude` or `codex` for one of the user's own coding agents, whose account only the user chooses, or `automatic` for a model provider the server picks when each run starts. Left out, the routine runs on the conversation's own model or coding agent, and with none (an access token has no conversation) it is `automatic`. A choice that can't be used is `409 routine_coding_unavailable` or `routine_chat_model` (`503` when the chat's model can't be read): nothing is saved and no other model takes its place. Returns `{routine, needs_confirmation: true}`, with `confirm_in` where the chat shows no card. At most 20 routines a person has (`409 routine_limit`). Refused in a chat in which mail or calendar tools gave a result ([agent-safety.md](agent-safety.md#what-is-and-isnt-carried-over)). |
 | `update_routine` | `routine_id`, `title`?, `prompt`?, `calendar`?, `once_on`?, `end_date`?, `notify`? | Changes one of the user's routines and **pauses it again**, in the same write, so the user confirms the new version; nothing to change is `400`, and the model can't be changed. Returns `{routine, needs_confirmation: true}`, where `routine` is its `id`, `title`, `paused` and `version`, and only the fields this call set (never the stored prompt of a call that didn't set it: the reply is part of the conversation, which may be shared). Refused in a chat in which mail or calendar tools gave a result ([agent-safety.md](agent-safety.md#what-is-and-isnt-carried-over)). |
-| `pause_routine` | `routine_id` | Pauses one of the user's routines, and repeating it changes nothing, its version included. A routine whose saved model can't be used any more (`routine_model_unknown`, `routine_model_cli`) is refused even for a pause, as every change to it is, until the person fixes the model. Returns `{routine}` with `id`, `title`, `paused` and `version`. |
+| `pause_routine` | `routine_id` | Pauses one of the user's routines, and repeating it changes nothing, its version included. A pause alone always works, also when the routine's saved model can't be used any more; any other change to such a routine is refused (`routine_model_unknown`, `routine_model_cli`) until the person fixes the model. Returns `{routine}` with `id`, `title`, `paused` and `version`. |
 
 ### The app itself
 
@@ -286,12 +286,19 @@ The routine management tools are the agent's side of [routines](api.md#routines)
 surface: through MCP (access tokens, and CLI turns) they work the same way and for the same person, and
 a routine of another person, or of another workspace than the conversation's or token's, is `404
 routine_not_found`, as are the routes' answers. The agent can make a routine and take one off the
-schedule, never turn one on or delete one: the schemas have no `paused`, no model and no such tool, so
+schedule, never turn one on or delete one: the schemas have no `paused`, no account and no such tool, so
 a person's confirmation is the only way a routine the agent wrote starts to run. The chat shows each
 `propose_routine` and `update_routine` result as a card (title, when, the provider and model, how it notifies, the
 prompt behind a disclosure, all read by the card itself from the owner's own route) with **Turn on**, which sends `PATCH {paused: false, if_version}`
 with the version shown; a routine changed since is refused (`routine_changed`) and the card shows the
-new version instead.
+new version instead. A routine on a coding agent shows **Review and accept** in its place, which opens the
+routine's own screen: its owner reads the instructions, the schedule and what a run may use, chooses the
+account and accepts. **Only the built-in agent's own calls get the card.** The chat keeps the apps, changes and files of a
+Claude Code or Codex turn, not its routines, and an assistant connected through MCP has no such chat: there the reply has
+`confirm_in`, which tells the agent to send the person to **Conversations → Routines**, where the routine waits for them.
+The refusal of a `runs_on` ends with a mark such as
+`[routine_coding_unavailable:codex:not_connected]`, from which the chat
+tells the owner why in their language. In a coding agent's turn, or through MCP, the agent says it from the refusal's text.
 
 ### The browser tools
 
