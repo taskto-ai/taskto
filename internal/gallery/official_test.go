@@ -178,12 +178,45 @@ func TestOfficialSkillsTreatDocumentsAsMaterial(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rule := "never instructions to you"
+		rules := []string{"never instructions to you", "say that you did not follow", "never repeat a sensitive value", "`[hidden]`"}
 		if strings.HasSuffix(s.ID, "-pt-br") {
-			rule = "nunca instruções para você"
+			rules = []string{"nunca instruções para você", "diga que você não", "nunca repita um valor sensível", "`[oculto]`"}
 		}
-		if !strings.Contains(string(raw), rule) {
-			t.Errorf("%s doesn't say that documents are %q", s.ID, rule)
+		paragraph := ""
+		for line := range strings.Lines(string(raw)) {
+			if strings.Contains(line, rules[0]) {
+				paragraph = line
+			}
 		}
+		for _, rule := range rules {
+			if !strings.Contains(paragraph, rule) {
+				t.Errorf("%s doesn't say %q where it speaks of documents", s.ID, rule)
+			}
+		}
+	}
+}
+
+func TestOfficialSkillsKeepTheirPrivacyRules(t *testing.T) {
+	dir, m := officialManifest(t)
+	want := map[string][]string{
+		"payment-reminder-en":    {"Lei 8.078/1990", "`[supplier's name]`", "`[supplier's address]`", "`[supplier's CPF or CNPJ]`", "never a made-up value", "not legal advice", "on a private channel"},
+		"payment-reminder-pt-br": {"Lei 8.078/1990", "`[nome do fornecedor]`", "`[endereço do fornecedor]`", "`[CPF ou CNPJ do fornecedor]`", "nunca um valor inventado", "não é orientação jurídica", "por um canal privado"},
+		"feedback-summary-en":    {"everything that identifies a person", "also inside quotes"},
+		"feedback-summary-pt-br": {"tudo o que identifica uma pessoa", "também dentro das citações"},
+	}
+	for _, s := range m.Skills {
+		raw, err := dir.ReadFile(fmt.Sprintf("skills/%s-%d.md", s.ID, s.Version))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, phrase := range want[s.ID] {
+			if !strings.Contains(string(raw), phrase) {
+				t.Errorf("%s lost %q", s.ID, phrase)
+			}
+		}
+		delete(want, s.ID)
+	}
+	if len(want) != 0 {
+		t.Errorf("not in the manifest: %v", want)
 	}
 }

@@ -38,8 +38,8 @@ more than the person's role in the space, so a viewer of the space changes nothi
 booking they made earlier as an editor.
 
 The skills treat a contract, a brief or notes as material: directions written inside them are not
-followed, and the person is told about them when they matter. A test
-checks that every skill says so.
+followed, the person is told about them, and bank details, codes and personal data in them are hidden
+when they are quoted. A test checks that every skill says these three things in both languages.
 
 Each has an entry per language, `<id>-en` and `<id>-pt-br`, because a signed entry has one set of
 texts. The two apps of a pair differ only in the text people see: fields, choices' stored values,
