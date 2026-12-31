@@ -19,7 +19,7 @@ import { Heading } from '../ui/Heading'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { TABS } from './areas'
-import { ENDED_WITH_IT, type UndoPlace, undoPlace } from './foundSignIns'
+import { CHAT_PERMISSION, ENDED_WITH_IT, type UndoPlace, undoPlace } from './foundSignIns'
 import { Alert } from './parts'
 
 export const FOUND_SIGN_INS = '/api/me/found-sign-ins'
@@ -166,6 +166,9 @@ function ActionRow({ action, me, workspace }: { action: FoundAction; me: Me; wor
       detail={
         <Details
           items={[
+            action.allow_all === null
+              ? ''
+              : t(action.allow_all ? 'settings.foundSignIns.allowAllOn' : 'settings.foundSignIns.allowAllOff'),
             action.name ?? '',
             at?.name ?? (action.workspace_left ? t('settings.foundSignIns.left') : ''),
             f.dateTime(action.at),
@@ -181,6 +184,8 @@ function Undo({ action, me, workspace }: { action: FoundAction; me: Me; workspac
   const t = useT()
   if (ENDED_WITH_IT.includes(action.action)) return <Muted>{t('settings.foundSignIns.endedWithIt')}</Muted>
   if (action.workspace_left) return <Muted>{t('settings.foundSignIns.askAdmin')}</Muted>
+  if (action.action === CHAT_PERMISSION && action.conversation === null)
+    return <Muted>{t('settings.foundSignIns.noChat')}</Muted>
   const place = undoPlace(action.action, action.workspace_id !== null, action.personal)
   if (!place) return <Muted>{t('settings.foundSignIns.noUndo')}</Muted>
   const id = action.workspace_id ?? workspace
@@ -190,7 +195,9 @@ function Undo({ action, me, workspace }: { action: FoundAction; me: Me; workspac
   const item = action.conversation !== null ? String(action.conversation) : place.item
   return (
     <Link href={routePath({ workspace: id, section: place.section, item })}>
-      {t('settings.foundSignIns.open', { place: placeName(t, place) })}
+      {action.conversation === null
+        ? t('settings.foundSignIns.open', { place: placeName(t, place) })
+        : t('settings.foundSignIns.openChat')}
     </Link>
   )
 }

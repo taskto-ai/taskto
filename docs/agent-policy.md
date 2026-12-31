@@ -656,7 +656,7 @@ be read, the call is refused (nothing is allowed on a guess).
   `agent_antigravity_denied`, which the sidecar translates.
   Each real change of the switch, on or off, is [audited](audit.md) as
   `conversation_permissions_changed` in the transaction of the update, with the owner as target and
-  `allow_all` or `ask` as its only detail, never the conversation.
+  `allow_all` or `ask` as its only detail; which conversation it was stays out of what admins read.
   A person's [default permission](agent-safety.md#a-personal-default) for new chats is under the same
   ceiling, asked twice: `PUT …/chat-preferences` with `allow_all` is refused under `never` with
   `403 agent_allow_all_denied` and saves nothing, and the transaction that creates a chat asks again, so

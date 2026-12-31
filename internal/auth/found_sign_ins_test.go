@@ -168,6 +168,109 @@ func TestAWorkspaceThePersonLeftIsNotNamed(t *testing.T) {
 	}
 }
 
+func TestTheReportOpensOnlyAChatThePersonCanStillOpen(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, other := e.setup()
+	ownerID := e.userID(owner)
+	ws := e.addWorkspace(ownerID, "Second")
+	alice, _ := e.join(e.invite(owner, ws, "alice@example.com", RoleMember), "Alice")
+	inBrowser := e.loginAs("owner@example.com", ownerPassword, safariIOS)
+	e.endInBrowser(ownerID, inBrowser)
+	const mine, trashed, elsewhere, hers, gone = 101, 102, 103, 104, 105
+	for id, at := range map[int64][2]int64{mine: {ws, ownerID}, trashed: {ws, ownerID}, elsewhere: {other, ownerID}, hers: {ws, e.userID(alice)}} {
+		e.run(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title) VALUES (?, ?, ?, ?, ?)`, id, at[0], at[1], id, fmt.Sprint("Chat ", id))
+	}
+	e.run(`UPDATE conversations SET trashed_at = 1 WHERE id = ?`, trashed)
+	shown := func(conversation any, permissions string) FoundAction {
+		t.Helper()
+		e.run(`INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, target_id, details, session, conversation_id)
+			SELECT ?, ?, 'user', ?, 'user', ?, json_object('permissions', ?), session, ? FROM found_sign_in_sessions`,
+			ws, ownerID, audit.ConversationPermissionsChanged, ownerID, permissions, conversation)
+		for _, a := range shownIn(e.found(owner)[0]) {
+			if a.Action == audit.ConversationPermissionsChanged {
+				return a
+			}
+		}
+		t.Fatal("the change isn't in the report")
+		return FoundAction{}
+	}
+	for permissions, on := range map[string]bool{"allow_all": true, "ask": false} {
+		a := shown(mine, permissions)
+		if a.AllowAll == nil || *a.AllowAll != on || a.Conversation == nil || *a.Conversation != mine || a.Name == nil || *a.Name != "Chat 101" {
+			t.Errorf("%s of the person's own chat = %+v", permissions, a)
+		}
+	}
+	for what, conversation := range map[string]any{
+		"a chat in Trash": trashed, "a chat of another workspace": elsewhere, "another person's chat": hers, "a deleted chat": gone, "an older event": nil,
+	} {
+		if a := shown(conversation, "allow_all"); a.Conversation != nil || a.Name != nil || a.AllowAll == nil || !*a.AllowAll {
+			t.Errorf("%s = %+v", what, a)
+		}
+	}
+	e.run(`INSERT INTO workspace_deletions (workspace_id, workspace_created_at, requested_at, purge_after)
+		SELECT id, created_at, '2026-12-30T10:00:00.000Z', '2027-01-30T10:00:00.000Z' FROM workspaces WHERE id = ?`, ws)
+	if a := shown(mine, "allow_all"); a.Conversation != nil || a.Name != nil {
+		t.Errorf("a chat of a suspended workspace = %+v", a)
+	}
+	e.run(`DELETE FROM memberships WHERE user_id = ? AND workspace_id = ?`, ownerID, ws)
+	if a := shown(mine, "allow_all"); !a.WorkspaceLeft || a.Conversation != nil || a.Name != nil || a.AllowAll != nil {
+		t.Errorf("a chat of a workspace the person left = %+v", a)
+	}
+}
+
+func TestNoActionOfAChatOpensOneThePersonCannotOpen(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, other := e.setup()
+	ownerID := e.userID(owner)
+	ws := e.addWorkspace(ownerID, "Second")
+	alice, _ := e.join(e.invite(owner, ws, "alice@example.com", RoleMember), "Alice")
+	inBrowser := e.loginAs("owner@example.com", ownerPassword, safariIOS)
+	e.endInBrowser(ownerID, inBrowser)
+	const mine, elsewhere, hers, gone = 101, 102, 103, 104
+	for id, at := range map[int64][2]int64{mine: {ws, ownerID}, elsewhere: {other, ownerID}, hers: {ws, e.userID(alice)}} {
+		e.run(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title) VALUES (?, ?, ?, ?, ?)`, id, at[0], at[1], id, fmt.Sprint("Chat ", id))
+	}
+	actions := []string{audit.ConversationShared, audit.ConversationTrashed, audit.ConversationRestored, audit.ConversationPublished, audit.ChildAccountChosen}
+	did := func(chat int64) {
+		t.Helper()
+		e.run(`DELETE FROM audit_events WHERE target_type = 'conversation'`)
+		for _, action := range actions {
+			e.run(`INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, target_id, target_created_at, details, session)
+				SELECT ?, ?, 'user', ?, 'conversation', ?, coalesce((SELECT created_at FROM conversations WHERE id = ?), 'x'), '{}', session
+				FROM found_sign_in_sessions`, ws, ownerID, action, chat, chat)
+		}
+	}
+	check := func(what string, opens bool) {
+		t.Helper()
+		seen := 0
+		for _, a := range shownIn(e.found(owner)[0]) {
+			if !slices.Contains(actions, a.Action) {
+				continue
+			}
+			seen++
+			if (a.Conversation != nil) != opens || (a.Name != nil) != opens {
+				t.Errorf("%s of %s = %+v, want it to open: %v", a.Action, what, a, opens)
+			}
+		}
+		if seen != len(actions) {
+			t.Errorf("%d actions of %s, want %d", seen, what, len(actions))
+		}
+	}
+	for what, chat := range map[string]int64{"a chat of another workspace": elsewhere, "another person's chat": hers, "a deleted chat": gone} {
+		did(chat)
+		check(what, false)
+	}
+	did(mine)
+	check("the person's own chat", true)
+	e.run(`UPDATE conversations SET trashed_at = 1 WHERE id = ?`, mine)
+	check("a chat in Trash", false)
+	e.run(`UPDATE conversations SET trashed_at = NULL WHERE id = ?`, mine)
+	check("a restored chat", true)
+	e.run(`INSERT INTO workspace_deletions (workspace_id, workspace_created_at, requested_at, purge_after)
+		SELECT id, created_at, '2026-12-30T10:00:00.000Z', '2027-01-30T10:00:00.000Z' FROM workspaces WHERE id = ?`, ws)
+	check("a chat of a suspended workspace", false)
+}
+
 func TestWhatADesktopLoginThatLeftFirstDidIsInTheReport(t *testing.T) {
 	e := newEnv(t, Options{})
 	owner, ws := e.setup()
@@ -425,6 +528,8 @@ func TestAnErasedAccountsEventsKeepNoLogin(t *testing.T) {
 		t.Fatal("no event with a login")
 	}
 	e.run(`UPDATE audit_events SET client_addr = NULL`)
+	e.run(`INSERT INTO audit_events (actor_id, actor_kind, action, target_type, details, conversation_id) VALUES (?, 'user', ?, 'user', '{}', 7)`,
+		ownerID, audit.ConversationPermissionsChanged)
 	if err := e.svc.write(t.Context(), func(tx *sql.Tx) error {
 		_, err := audit.Erase(t.Context(), tx, ownerID, "", "owner@example.com")
 		return err
@@ -433,6 +538,9 @@ func TestAnErasedAccountsEventsKeepNoLogin(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM audit_events WHERE session IS NOT NULL`); n != 0 {
 		t.Errorf("%d events keep the login of an erased account", n)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE conversation_id IS NOT NULL`); n != 0 {
+		t.Errorf("%d events keep the chat of an erased account", n)
 	}
 }
 

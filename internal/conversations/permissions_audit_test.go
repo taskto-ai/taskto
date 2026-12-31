@@ -43,6 +43,9 @@ func TestSwitchingAllowEverythingIsAudited(t *testing.T) {
 	if got := e.auditRows(audit.ConversationPermissionsChanged); !slices.Equal(got, want) {
 		t.Fatalf("events = %v, want %v", got, want)
 	}
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = ? AND conversation_id = ?`, audit.ConversationPermissionsChanged, conv.ID); n != len(want) {
+		t.Fatalf("%d of %d events keep the chat they are about", n, len(want))
+	}
 	audittest.NoSecrets(t, e.db, map[string]string{"the conversation's title": privateTitle})
 	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = ? AND details LIKE '%renamed%'`, audit.ConversationPermissionsChanged); n != 0 {
 		t.Fatalf("%d events carry conversation text", n)

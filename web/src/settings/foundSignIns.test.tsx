@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { FoundAction, FoundGroup, FoundSignIn, Me, Workspace } from '../api'
+import { setPreferences } from '../i18n'
 import { SECTIONS } from '../router'
 import { fakeFetch } from '../test/fakes'
 import { TABS } from './areas'
@@ -32,6 +33,7 @@ const action = (over: Partial<FoundAction>): FoundAction => ({
   personal: false,
   name: null,
   conversation: null,
+  allow_all: null,
   ...over,
 })
 const group = (a: FoundAction): FoundGroup => ({ action: a.action, count: 1, actions: [a] })
@@ -60,8 +62,9 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/')
   localStorage.clear()
 })
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  await setPreferences({ user: null })
   vi.unstubAllGlobals()
 })
 
@@ -95,6 +98,7 @@ test('a found sign-in lists what it did, each with where to undo it', async () =
   expect(link(2)).toBe('/w/2/settings/password')
   expect(link(3)).toBe('/w/2/conversations/9')
   expect(rows[3].textContent).toContain('Plan')
+  expect(within(rows[3]).getByRole('link').textContent).toBe('Open the chat')
   expect(rows[4].textContent).toContain('Ended with the sign-in')
   expect(rows[5].textContent).toContain('no longer in')
   expect(rows[6].textContent).toContain('Cannot be undone')
@@ -108,6 +112,41 @@ test('a found sign-in lists what it did, each with where to undo it', async () =
   expect(link(14)).toBe('/w/1/admin/skills')
   expect(screen.getByText(/What this cannot show/)).toBeTruthy()
   expect(screen.getByText(/access tokens and connected assistants: 2/)).toBeTruthy()
+})
+
+test.each([
+  ['en', 'Open the chat', '“Allow everything” turned on', '“Allow everything” turned off', 'can’t be opened now'],
+  ['pt-BR', 'Abrir a conversa', '“Permitir tudo” ativado', '“Permitir tudo” desativado', 'não pode ser aberta agora'],
+] as const)(
+  'a changed chat permission says on or off and opens that chat (%s)',
+  async (language, open, on, off, gone) => {
+    await setPreferences({ user: language })
+    const changed = { action: 'conversation_permissions_changed', workspace_id: 2 }
+    const actions = [
+      action({ ...changed, conversation: 9, name: 'Plan', allow_all: true }),
+      action({ ...changed, conversation: 10, name: '', allow_all: false }),
+      action({ ...changed, allow_all: true }),
+    ]
+    show([found({ groups: [{ action: changed.action, count: 3, actions }] })])
+    const links = await screen.findAllByRole('link', { name: open })
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/2/conversations/9', '/w/2/conversations/10'])
+    const rows = screen.getAllByRole('listitem').filter((row) => /“.+”/.test(row.textContent ?? ''))
+    expect(rows).toHaveLength(3)
+    for (const [i, state] of [on, off, on].entries()) expect(rows[i].textContent).toContain(state)
+    expect(rows[0].textContent).toContain('Plan')
+    expect(rows[2].textContent).toContain(gone)
+    expect(within(rows[2]).queryByRole('link')).toBeNull()
+  },
+)
+
+test('a chat moved to Trash leads to the conversations, where Trash is', async () => {
+  const actions = ['conversation_trashed', 'conversation_shared'].map((a) =>
+    group(action({ action: a, workspace_id: 2 })),
+  )
+  show([found({ groups: actions })])
+  const links = await screen.findAllByRole('link', { name: 'Open Conversations' })
+  expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/2/conversations', '/w/2/conversations'])
+  expect(screen.queryByRole('link', { name: 'Open the chat' })).toBeNull()
 })
 
 test('a report with no action does not claim nothing was done, and a person with no report sees none', async () => {

@@ -389,8 +389,12 @@ func TestANeverPolicyWinsOverTheDefaultPermissionAtSaveAndAtCreation(t *testing.
 	policy := policytest.Recording(e.db)
 	e.svc.SetPolicy(policy)
 	owner.setPrefs(ws, map[string]any{"cli_permissions": "allow_all"})
-	if c := owner.create(ws, allDefaults); c.CLIPermissions != "allow_all" {
-		t.Fatalf("started with %q before the policy", c.CLIPermissions)
+	allowed := owner.create(ws, allDefaults)
+	if allowed.CLIPermissions != "allow_all" {
+		t.Fatalf("started with %q before the policy", allowed.CLIPermissions)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = ? AND conversation_id = ?`, audit.ConversationPermissionsChanged, allowed.ID); n != 1 {
+		t.Fatalf("%d events keep the chat that started allowing everything", n)
 	}
 	started := e.auditRows(audit.ConversationPermissionsChanged)
 	if len(started) != 1 {

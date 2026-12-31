@@ -7,6 +7,8 @@ type Rule = { prefix: string; mine?: UndoPlace; shared?: UndoPlace; personal?: U
 
 const both = (place: UndoPlace) => ({ mine: place, shared: place })
 
+export const CHAT_PERMISSION = 'conversation_permissions_changed'
+
 export const ENDED_WITH_IT: readonly string[] = [
   'access_token_created',
   'desktop_sign_in_approved',

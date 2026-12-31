@@ -36,20 +36,25 @@ func CountFoundSignIn(ctx context.Context, q Querier, user, found int64) ([]Acti
 	return all, rows.Err()
 }
 
-func OfFoundSignIn(ctx context.Context, q Querier, user, found int64, action string, before int64, limit int) ([]Row, error) {
-	rows, err := q.QueryContext(ctx, `SELECT `+rowColumns+` FROM audit_events WHERE `+ofFoundSignIn+`
+type FoundEvent struct {
+	Row
+	Conversation *int64
+}
+
+func OfFoundSignIn(ctx context.Context, q Querier, user, found int64, action string, before int64, limit int) ([]FoundEvent, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+rowColumns+`, conversation_id FROM audit_events WHERE `+ofFoundSignIn+`
 		AND action = ? AND id < ? ORDER BY id DESC LIMIT ?`, found, user, user, ActorUser, action, before, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	all := []Row{}
+	all := []FoundEvent{}
 	for rows.Next() {
-		r, err := scan(rows)
-		if err != nil {
+		var e FoundEvent
+		if e.Row, err = scan(rows, &e.Conversation); err != nil {
 			return nil, err
 		}
-		all = append(all, r)
+		all = append(all, e)
 	}
 	return all, rows.Err()
 }
