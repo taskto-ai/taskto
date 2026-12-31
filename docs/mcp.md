@@ -434,7 +434,8 @@ assistant doesn't offer it.
 - **It gets no files of your spaces, no taskto.ai tools, no skills and no connectors**, whatever else the
   token may do. `attachments` are refused for it, on `open_conversation` before you are asked and on
   `send_message`, since it couldn't open them. It starts in
-  an empty working directory of the conversation, with the prompt. It can't ask the assistant a
+  an empty working directory of the conversation, with the prompt, in which an `@path` is
+  [text and opens no file](cli-workers.md#file-mentions). It can't ask the assistant a
   [question](#questions) either, also when the token may answer them.
 - **One CLI turn of a token runs at a time.** While one runs, a message to another of its CLI
   conversations is refused with `assistant_cli_busy`, and so is accepting a new request, which then

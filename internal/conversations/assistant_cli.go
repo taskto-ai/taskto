@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -128,6 +129,11 @@ func (s *Service) assistantCLIInput(ctx context.Context, a auth.AssistantClient,
 	if in.DeniedClasses, err = s.deniedToolClasses(ctx, p.Workspace); err != nil {
 		return err
 	}
+	data, err := json.Marshal(inputData{V: 1, Author: a.User, Provider: model.Provider, Plain: true})
+	if err != nil {
+		return err
+	}
+	in.Entry = &agentrt.InputEntry{Kind: inputKind, Data: data}
 	in.OfferedTools, in.Capability = nil, s.assistantCLIs.capability(p)
 	return nil
 }

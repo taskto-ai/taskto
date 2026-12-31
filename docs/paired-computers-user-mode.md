@@ -702,8 +702,9 @@ the conversation. The server never sends a command on its own: a job starts only
 - **Waiting.** A job started with `wait`, or one `wait_for_job` was called for, has an open wait.
   When the job ends and its computer is connected, the server sends the exit code and the end of
   the output as the next message of the conversation (`SendPlainForOwner`, the request id
-  `node-job:<id>`, which no client may use; a plain send never expands a link in the text, so a
-  conversation URL a command printed pulls in no other conversation), once: a guard in the sender's own transaction
+  `node-job:<id>`, which no client may use; the message is [`plain`](api.md#post-apiworkspacesworkspaceconversationsconversationmessages), so nothing
+  a command printed takes effect: a conversation URL pulls in no other conversation, a name notifies
+  nobody, a model isn't chosen, and an `@path` reaches the CLI as text and opens no file), once: a guard in the sender's own transaction
   claims the check job, sees the wait is still open, checks the computer, owner, workspace,
   account and the account the message will run on, and marks the wait `sending`; the end
   marks it `sent`. The conversation must name that account the way the account picker does

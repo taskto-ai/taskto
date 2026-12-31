@@ -123,6 +123,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         await sendMessage(`${ws(workspace)}/conversations/${conversation.id}`, fixMessage(t, fix), requestId(), {
           headers,
           isPrivate: true,
+          plain: true,
         })
         if (!mine() || !mounted.current) return
         go(routePath({ workspace, section: 'conversations', item: String(conversation.id) }))

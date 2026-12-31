@@ -162,3 +162,31 @@ func TestAPlainSendForTheOwnerNeverExpandsALinkInTheMessage(t *testing.T) {
 		t.Fatalf("an ordinary message does not expand its link any more: %q", in.Content)
 	}
 }
+
+func TestAPlainSendForTheOwnerMakesNoMentionTakeEffect(t *testing.T) {
+	l := newLiveEnv(t)
+	l.grant(l.poster, "viewer")
+	l.setRuntimeModel("other")
+	l.cliChoice()
+	text := fmt.Sprintf("@[Claude](agent:cli-claude/m-1) read @plan.md with @[P](user:%d)", l.poster.id)
+	notified := func() int {
+		return l.count("SELECT (SELECT count(*) FROM notifications WHERE kind = 'conversation_mention') + (SELECT count(*) FROM conversation_mention_bindings)")
+	}
+	model := func() string { return l.rt.models[l.conv.agentIDForTest(t, l.env)].Provider }
+	if err := l.svc.SendPlainForOwner(t.Context(), l.owner.id, l.ws, l.conv.ID, text, "node-job:1", nil); err != nil {
+		t.Fatal(err)
+	}
+	sent := l.inputs()
+	if len(sent) != 1 || sent[0].Content != text || !strings.Contains(string(sent[0].Entry.Data), `"plain":true`) {
+		t.Fatalf("sent %+v", sent)
+	}
+	if model() != "other" || notified() != 0 {
+		t.Fatalf("a mention took effect: model %q, notified %d", model(), notified())
+	}
+	if err := l.svc.SendForOwner(t.Context(), l.owner.id, l.ws, l.conv.ID, text, "node-wait:2", nil); err != nil {
+		t.Fatal(err)
+	}
+	if model() != "cli-claude" || notified() == 0 {
+		t.Fatalf("the owner's own waiting message lost its mentions: model %q, notified %d", model(), notified())
+	}
+}

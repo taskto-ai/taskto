@@ -1227,8 +1227,10 @@ test('Fix with chat pins every call to the account and login that clicked and se
   const sent = calls.find((c) => c.path === '/api/workspaces/1/conversations/77/messages')?.body as {
     content: string
     private?: boolean
+    plain?: boolean
   }
   expect(sent.private).toBe(true)
+  expect(sent.plain).toBe(true)
   expect(sent.content).toContain('Routine: Morning summary')
   expect(sent.content).toContain('Check command:\nmake check')
   expect(sent.content).toContain('The routine is turned off (too many failed runs in a row).')

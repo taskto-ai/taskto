@@ -102,7 +102,7 @@ func (a *itAPI) read(into any, status int, method, path string, body any) {
 	}
 }
 
-func startRealServer(t *testing.T) *itAPI {
+func startRealServer(t *testing.T, flags ...string) *itAPI {
 	t.Helper()
 	entry, err := filepath.Abs("../../agent/dist/test-entry.js")
 	if err != nil {
@@ -121,6 +121,7 @@ func startRealServer(t *testing.T) *itAPI {
 		t.Fatal(err)
 	}
 	args := []string{"-addr", "127.0.0.1:0", "-data-dir", filepath.Join(dir, "data"), "-agent", "-agent-entry", entry, "-agent-providers", own, "-insecure-cookies", "-paired-computers"}
+	args = append(args, flags...)
 	if len(privcheck.Process{}.Problems(t.Context())) > 0 {
 		args = append(args, "-"+privcheck.OverrideFlag)
 	}
