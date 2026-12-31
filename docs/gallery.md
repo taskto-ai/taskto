@@ -18,10 +18,16 @@ No server uses it unless its operator turns it on. To do that, in **Server admin
 Network access**, edit the app gallery and fill in:
 
 - the address, `https://gallery.taskto.ai/`;
-- the two public keys in the repository's
-  [`public-keys.txt`](https://github.com/taskto-ai/gallery/blob/main/public-keys.txt), separated by a
-  comma. The file appears there before the first catalog is published;
+- its two public keys, separated by a comma. Take them from below and compare them with the
+  gallery repository's
+  [`public-keys.txt`](https://github.com/taskto-ai/gallery/blob/main/public-keys.txt);
 - the egress policy `public`, or leave it empty, which means the same.
+
+**The public keys: there are none yet.** They are listed here, and in `public-keys.txt`, before the
+first catalog is published. They are in two repositories on purpose, so that someone who can change
+only the gallery's can't hand you a key of their own. If the two places differ, or one has no keys,
+don't turn the gallery on. A server that already has it on trusts only the keys its operator typed in,
+whatever either place says later.
 
 Your password is asked again, and the server checks the catalog before it saves. Restart the server to
 apply it. On the host, set `TASKTO_APP_GALLERY_URL` and `TASKTO_APP_GALLERY_KEY` instead
@@ -31,8 +37,10 @@ To turn it off, choose **Turn the gallery off** in the same place and restart th
 variables from the host. The server then makes no more requests to the gallery and lists none of its
 entries. Apps and skills already installed stay and keep working, with no more updates.
 
-Use the address and keys exactly as given: an installed app or skill is tied to both, and gets no
-updates under others.
+Use the address and keys exactly as given. An installed app or skill is tied to the address and to the
+one key that signed the catalog it came from. If the gallery starts signing with its second key, a
+server that lists both keys goes on listing and installing entries, but the copies installed before
+get no more updates. They keep working, and have to be installed again to get updates.
 
 ## Voting in a workspace
 
@@ -247,8 +255,10 @@ openssl pkeyutl -sign -rawin -inkey gallery.key -in catalog.json | base64 -w0 > 
 ```
 
 The second command prints the public key the operators put in `app_gallery_key`. Keep `gallery.key`
-offline. To change the key, publish catalogs that operators verify with both keys for a while:
-they list the old and the new key, then drop the old one.
+offline. To change the key, have operators list the old and the new key, sign with the new one, then
+have them drop the old one. The catalog keeps working through the change, but apps and skills
+installed under the old key get no more updates, even while both keys are listed: each is tied to the
+key that signed it. They have to be installed again.
 
 ## Local app review
 

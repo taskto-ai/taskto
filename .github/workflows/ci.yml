@@ -341,6 +341,9 @@ jobs:
           [ -n "$packages" ] || { echo "::error::every package is in SLOW_GO_PACKAGES"; exit 1; }
           mapfile -t targets <<< "$packages"
           go test -tags dbguard -timeout 12m -json "${targets[@]}" > go-test.json
+      # A skipped test passes, so this looks for each of them by name.
+      - name: The official gallery's entries were tried
+        run: .github/scripts/gallery-tests.sh go-test.json
       # The 12-minute test and 3-minute benchmark limits apply to each package. The slowest,
       # internal/cliaccounts, took 345 to 357 s in runs that passed, and a 6-minute limit
       # stopped one whose tests were still going through. The runner
