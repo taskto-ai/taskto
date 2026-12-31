@@ -514,6 +514,7 @@ export type CliDetails = {
   tools?: string[]
   toolsPartial?: true
   continued?: boolean
+  fresh?: boolean
 }
 
 export function result(
@@ -707,6 +708,7 @@ export function splitTurn(
   const missingResult = (m: Message) => (m.details as { reason?: unknown } | undefined)?.reason === 'missing_result'
   const finished = run.filter((m) => m.role === 'toolResult' && !missingResult(m) && !continuedCLI(m))
   const stopped = run.findLast(continuedCLI)
+  const fresh = (stopped?.details as CliDetails | undefined)?.fresh === true
   const partial = (stopped?.details as { transcript?: string } | undefined)?.transcript ?? ''
   const users = run.filter((m) => m.role === 'user')
   const noted =
@@ -714,10 +716,10 @@ export function splitTurn(
     [partial, ...finished.map((m) => textOf(m.content))].some((text) => asQuoted(text) !== text)
   const request = requestOf(
     users.map((m) => requestTextOf(m, quoted)).filter(Boolean),
-    (stopped ? 4352 : 0) + (noted ? QUOTED_NOTE.length + 2 : 0),
+    (stopped && !fresh ? 4352 : 0) + (noted ? QUOTED_NOTE.length + 2 : 0),
   )
   let prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
-  if (prompt && stopped) {
+  if (prompt && stopped && !fresh) {
     prompt = `The previous CLI stopped before it finished. Check what it already did before repeating any work. Continue the request:\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(asQuoted(partial), 4096)}` : ''}`
   }
   if (prompt && noted) prompt = `${prompt}\n\n${QUOTED_NOTE}`

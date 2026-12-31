@@ -19,19 +19,19 @@ type Unconfirmed struct {
 func CountUnconfirmed(ctx context.Context, q Querier) (Unconfirmed, error) {
 	var u Unconfirmed
 	err := q.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE NOT paired), count(DISTINCT CASE WHEN NOT paired THEN workspace_id END), count(*) FILTER (WHERE paired)
-		FROM (SELECT workspace_id, `+onPairedComputer+` AS paired FROM unattended_turns WHERE state <> 'ended')`).
+		FROM (SELECT workspace_id, `+onPairedComputer+` AS paired FROM unattended_turns WHERE state <> 'ended' AND waits = 0)`).
 		Scan(&u.Turns, &u.Workspaces, &u.OnComputers)
 	return u, err
 }
 
 func WaitsForWorker(ctx context.Context, q Querier, workspace int64) (bool, error) {
 	var waits bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM unattended_turns WHERE workspace_id = ? AND state <> 'ended' AND NOT `+onPairedComputer+`)`, workspace).Scan(&waits)
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM unattended_turns WHERE workspace_id = ? AND state <> 'ended' AND waits = 0 AND NOT `+onPairedComputer+`)`, workspace).Scan(&waits)
 	return waits, err
 }
 
 func DeclareGone(ctx context.Context, tx *sql.Tx, kindOf func(name string) Kind, now time.Time) (int, error) {
-	open, err := list(tx.QueryContext(ctx, `SELECT `+columns+` FROM unattended_turns WHERE state <> 'ended' AND NOT `+onPairedComputer+` ORDER BY id`))
+	open, err := list(tx.QueryContext(ctx, `SELECT `+columns+` FROM unattended_turns WHERE state <> 'ended' AND waits = 0 AND NOT `+onPairedComputer+` ORDER BY id`))
 	if err != nil {
 		return 0, err
 	}

@@ -499,4 +499,12 @@ describe('splitTurn keeps a file mention only in the message being sent now', ()
     const stopped = { ...missing, details: { continued: true, transcript: 'then @other.md' } }
     expect(splitTurn([user('go'), cliCall, stopped]).prompt).toContain('then \\@other.md')
   })
+
+  it('sends the request unchanged when the CLI had never started', () => {
+    const refused = (details: object) => ({ ...missing, details: { continued: true, ...details } })
+    expect(splitTurn([user('go'), cliCall, refused({ fresh: true })]).prompt).toBe('go')
+    expect(splitTurn([user('go'), cliCall, refused({ fresh: true }), cliCall, refused({})]).prompt).toContain(
+      'Check what it already did',
+    )
+  })
 })

@@ -23,7 +23,9 @@ Where the server runs coding agents in its worker container, a routine can use t
 
 When the agent asks for permission, the routine shows **Needs you** and the time to answer by: open the run's conversation and answer there. A question waits up to 40 minutes, and waiting doesn't use the run's 30 minutes. If nobody answers, the run is stopped and ends, which doesn't count as a failure for the guardrails.
 
-Such a run always asks before it acts, and **allow everything** can't be chosen while it is going. It uses the same files and taskto tools as the person's chat, without their browser or the workspace's connectors. It never switches accounts or waits for a usage limit. If a restart interrupts it, the run ends saying that its effects are unknown and is not repeated: check what it did.
+Such a run always asks before it acts, and **allow everything** can't be chosen while it is going. It uses the same files and taskto tools as the person's chat, without their browser or the workspace's connectors. It never switches accounts. If a restart interrupts it, the run ends saying that its effects are unknown and is not repeated: check what it did.
+
+When the account reaches its usage limit, the run waits for the reset only if the person turned on **Wait for the usage limit to reset and continue automatically** in **Settings → Coding agents**; otherwise it fails and says so. A waiting run shows the time of its next attempt and can be ended with **Stop waiting**. It waits up to five times, an hour each time when the reset time is unknown, and the waiting doesn't use its 30 minutes. It goes on with the same account in the same session, and is told to check what it already did. It never waits while someone else can read its conversation, and sharing it ends the wait. If the session is gone, the run ends: work may already have been done, so check it. Occurrences that come due while it waits are skipped.
 
 ## After a restore
 

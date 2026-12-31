@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/unattended"
 )
 
 const KindLimitWait schedule.Kind = "conversation.limit"
@@ -230,7 +231,16 @@ func (s *Service) handleLimitWait(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var at sql.NullString
-	err := s.db.QueryRowContext(r.Context(), `SELECT run_at FROM scheduled_jobs WHERE user_id=? AND workspace_id=? AND kind=? AND dedupe_key=? AND state IN ('pending','running')`, c.Owner.ID, c.WorkspaceID, KindLimitWait, limitKey(c.ID)).Scan(&at)
+	err := s.db.QueryRowContext(r.Context(), `SELECT wait_until FROM routine_runs WHERE conversation_id = ? AND state = 'running' AND wait_reason = 'limit' AND `+unattended.WaitsSQL(`routine_runs.conversation_id`), c.ID).Scan(&at)
+	if err == nil {
+		writeJSON(w, http.StatusOK, LimitWaitStatus{At: at.String})
+		return
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		serverError(w, r, err)
+		return
+	}
+	err = s.db.QueryRowContext(r.Context(), `SELECT run_at FROM scheduled_jobs WHERE user_id=? AND workspace_id=? AND kind=? AND dedupe_key=? AND state IN ('pending','running')`, c.Owner.ID, c.WorkspaceID, KindLimitWait, limitKey(c.ID)).Scan(&at)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		serverError(w, r, err)
 		return

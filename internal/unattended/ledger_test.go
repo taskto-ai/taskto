@@ -188,3 +188,81 @@ func TestARecordOnlyMovesForwardAndAnOpenOneIsKept(t *testing.T) {
 		t.Fatalf("the sweep kept the record of a conversation that is gone: %v", err)
 	}
 }
+
+func TestAnOpenTurnOrWaitOfARunIsNeverReplacedAndWhatItStandsForNeverChanges(t *testing.T) {
+	b, ctx := open(t), context.Background()
+	run := errand
+	run.Kind = "routine"
+	b.must(func(tx *sql.Tx) error { return Wait(ctx, tx, run, "someone", at) })
+	err := b.in(func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, replacing(`kind`, `'2'`, `'t2'`))
+		return err
+	})
+	if err == nil || b.state(WaitTurn("routine", "1")) != Claimed {
+		t.Fatalf("an open wait was replaced: %v", err)
+	}
+	for _, change := range []string{
+		`UPDATE unattended_turns SET waits = 0`,
+		`UPDATE unattended_turns SET continues = 1`,
+		`UPDATE unattended_turns SET after_wait = 'another'`,
+		`UPDATE unattended_turns SET conversation_id = 9`,
+	} {
+		if err := b.in(func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, change)
+			return err
+		}); err == nil {
+			t.Fatalf("%s was saved", change)
+		}
+	}
+	b.must(func(tx *sql.Tx) error { return Stop(ctx, tx, run, "over") })
+	b.must(func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, replacing(`kind`, `'2'`, `'t2'`))
+		return err
+	})
+}
+
+func TestAnEndedWaitCanBeMadeAgainAndAnEndedAttemptCannot(t *testing.T) {
+	b, ctx := open(t), context.Background()
+	run := errand
+	run.Kind = "routine"
+	wait := func(tx *sql.Tx) error { return Wait(ctx, tx, run, "someone", at) }
+	b.must(wait)
+	turn := WaitTurn("routine", "1")
+	again := func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM unattended_turns WHERE turn = ? AND waits = 1`, turn); err != nil {
+			return err
+		}
+		return wait(tx)
+	}
+	if err := b.in(again); err == nil {
+		t.Fatal("an open wait was made again")
+	}
+	b.must(func(tx *sql.Tx) error { return Stop(ctx, tx, run, "refused") })
+	b.must(again)
+	if b.state(turn) != Claimed {
+		t.Fatal("the wait was not made again")
+	}
+	b.must(func(tx *sql.Tx) error { return Stop(ctx, tx, run, "over") })
+	attempt := run
+	attempt.Item = "1:2"
+	claim := func(turn string) func(tx *sql.Tx) error {
+		return func(tx *sql.Tx) error {
+			_, _, err := Claim(ctx, tx, attempt, "someone", turn, "sent", at)
+			return err
+		}
+	}
+	b.must(claim("t1"))
+	b.must(func(tx *sql.Tx) error {
+		_, err := Finish(ctx, tx, nil, "t1", Outcome{}, at)
+		return err
+	})
+	if err := b.in(claim("t2")); !errors.Is(err, ErrUsed) {
+		t.Fatalf("an ended attempt was claimed again: %v", err)
+	}
+	if err := b.in(func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, replacing(`kind`, `'1:2'`, `'t2'`)+` WHERE turn = 't1'`)
+		return err
+	}); err == nil || b.state("t1") != Ended {
+		t.Fatalf("an ended attempt was replaced: %v", err)
+	}
+}

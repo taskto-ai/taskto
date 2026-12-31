@@ -42,12 +42,12 @@ type Execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-const columns = `kind, item, turn, identity, submission, user_id, workspace_id, conversation_id, cli, model, account, login, tools, files, state, launches, stop_reason, created_at`
+const columns = `kind, item, turn, identity, submission, user_id, workspace_id, conversation_id, cli, model, account, login, tools, files, state, launches, stop_reason, created_at, waits, after_wait, continues`
 
 func scan(s interface{ Scan(...any) error }) (Row, error) {
 	var r Row
 	var at int64
-	err := s.Scan(&r.Kind, &r.Item, &r.Turn, &r.Identity, &r.Submission, &r.User, &r.Workspace, &r.Conversation, &r.CLI, &r.Model, &r.Account, &r.Login, &r.Tools, &r.Files, &r.State, &r.Launches, &r.StopReason, &at)
+	err := s.Scan(&r.Kind, &r.Item, &r.Turn, &r.Identity, &r.Submission, &r.User, &r.Workspace, &r.Conversation, &r.CLI, &r.Model, &r.Account, &r.Login, &r.Tools, &r.Files, &r.State, &r.Launches, &r.StopReason, &at, &r.Waits, &r.AfterWait, &r.Continues)
 	r.CreatedAt = time.UnixMilli(at)
 	return r, err
 }
@@ -68,6 +68,9 @@ func ByWork(ctx context.Context, q Querier, w Work) (Row, bool, error) {
 }
 
 func Claim(ctx context.Context, tx *sql.Tx, w Work, identity, turn, submission string, now time.Time) (r Row, fresh bool, err error) {
+	if err := endWait(ctx, tx, w, now); err != nil {
+		return Row{}, false, err
+	}
 	r, fresh, err = insert(ctx, tx, w, identity, turn, submission, Claimed, "", now)
 	if err == nil && r.Submission != submission {
 		err = ErrUsed
@@ -81,9 +84,9 @@ func insert(ctx context.Context, tx *sql.Tx, w Work, identity, turn, submission 
 		ended = now.UnixMilli()
 	}
 	fresh, err = changed(tx.ExecContext(ctx, `INSERT INTO unattended_turns (`+columns+`, ended_at)
-		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 0, ?16, ?17, ?18
+		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 0, ?16, ?17, ?19, ?20, ?21, ?18
 		WHERE NOT EXISTS (SELECT 1 FROM unattended_turns WHERE kind = ?1 AND item = ?2 OR turn = ?3)`,
-		w.Kind, w.Item, turn, identity, submission, w.User, w.Workspace, w.Conversation, w.CLI, w.Model, w.Account, w.Login, w.Tools, w.Files, string(state), short(reason), now.UnixMilli(), ended))
+		w.Kind, w.Item, turn, identity, submission, w.User, w.Workspace, w.Conversation, w.CLI, w.Model, w.Account, w.Login, w.Tools, w.Files, string(state), short(reason), now.UnixMilli(), ended, w.Waits, w.AfterWait, w.Continues))
 	if err != nil {
 		return Row{}, false, err
 	}
@@ -117,6 +120,11 @@ func Stop(ctx context.Context, tx *sql.Tx, w Work, reason string) error {
 
 func StopUnlaunched(ctx context.Context, tx *sql.Tx, w Work, reason string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE unattended_turns SET stop_reason = ? WHERE kind = ? AND item = ? AND state <> 'ended' AND launches = 0 AND stop_reason = ''`, owed(reason), w.Kind, w.Item)
+	return err
+}
+
+func StopItems(ctx context.Context, tx *sql.Tx, w Work, reason string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE unattended_turns SET stop_reason = ?1 WHERE kind = ?2 AND (item = ?3 OR item >= ?3 || ':' AND item < ?3 || ';') AND state <> 'ended' AND stop_reason = ''`, owed(reason), w.Kind, w.Item)
 	return err
 }
 
@@ -180,6 +188,15 @@ func TakeEarlyStop(ctx context.Context, e Execer, turn string) (bool, error) {
 }
 
 func Restored(ctx context.Context, tx *sql.Tx) error {
+	var waits bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pragma_table_info('unattended_turns') WHERE name = 'waits')`).Scan(&waits); err != nil {
+		return err
+	}
+	if waits {
+		if _, err := tx.ExecContext(ctx, `UPDATE unattended_turns SET stop_reason = ? WHERE state <> 'ended' AND stop_reason = '' AND waits = 1`, ReasonUnknown); err != nil {
+			return err
+		}
+	}
 	_, err := tx.ExecContext(ctx, `UPDATE unattended_turns SET launches = max(launches, 1), stop_reason = ? WHERE state <> 'ended' AND stop_reason = ''`, ReasonUnknown)
 	return err
 }

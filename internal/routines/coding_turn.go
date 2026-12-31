@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -92,6 +91,12 @@ func stopCode(reason string) (string, bool) {
 		return string(apierr.CodeRoutineAcceptanceEnded), true
 	case unattended.ReasonSpaceLost:
 		return string(apierr.CodeRoutineSpaceLost), true
+	case unattended.ReasonStopped:
+		return string(apierr.CodeRoutineStopped), true
+	case unattended.ReasonSessionLost:
+		return string(apierr.CodeRoutineEffectsUnknown), true
+	case unattended.ReasonWaitOff:
+		return string(apierr.CodeRoutineLimitWaitEnded), true
 	case unattended.ReasonOutdated:
 		return string(apierr.CodeRoutineWorkerOutdated), true
 	case apierr.CodeRoutineAdminPaused, apierr.CodeRoutineTimedOut, apierr.CodeRoutineModelCLI, apierr.CodeRoutineModelUnknown:
@@ -106,7 +111,11 @@ func stopCode(reason string) (string, bool) {
 const turnKind = "routine"
 
 func (run runRow) work() unattended.Work {
-	return unattended.Work{Kind: turnKind, Item: strconv.FormatInt(run.ID, 10)}
+	return unattended.Work{Kind: turnKind, Item: attemptItem(run.ID, run.Attempt)}
+}
+
+func (run runRow) first() unattended.Work {
+	return unattended.Work{Kind: turnKind, Item: attemptItem(run.ID, 1)}
 }
 
 func (s *Service) Turns() unattended.Kind { return turns{s} }
@@ -118,14 +127,16 @@ func (turns) Name() string { return turnKind }
 func (turns) Find(ctx context.Context, tx *sql.Tx, conversation int64, inputs []int64) (unattended.Work, bool, error) {
 	w := unattended.Work{Tools: true, Files: true}
 	var kind, provider string
-	var first, latest sql.NullInt64
+	var first, latest, run sql.NullInt64
+	var attempt int
+	var ran bool
 	err := tx.QueryRowContext(ctx, `SELECT coalesce(c.origin_kind, ''), substr(coalesce(c.origin, ''), length('routine-run:') + 1), c.workspace_id, c.owner_id,
-			c.origin_submission, rr.submission_id, coalesce(r.provider, ''), coalesce(r.model_id, ''), coalesce(r.cli_account, ''), coalesce(r.accepted_login, 0)
+			c.origin_submission, rr.submission_id, coalesce(r.provider, ''), coalesce(r.model_id, ''), coalesce(r.cli_account, ''), coalesce(r.accepted_login, 0), rr.id, coalesce(rr.attempt, 1), coalesce(rr.cli_ran, 0)
 		FROM conversations c
 		LEFT JOIN routine_runs rr ON c.origin_kind = 'routine' AND c.origin = 'routine-run:' || rr.id
 		LEFT JOIN routines r ON r.id = rr.routine_id
 		WHERE c.id = ?`, conversation).
-		Scan(&kind, &w.Item, &w.Workspace, &w.User, &first, &latest, &provider, &w.Model, &w.Account, &w.Login)
+		Scan(&kind, &w.Item, &w.Workspace, &w.User, &first, &latest, &provider, &w.Model, &w.Account, &w.Login, &run, &attempt, &ran)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && kind != turnKind {
 		return unattended.Work{}, false, nil
 	}
@@ -133,6 +144,10 @@ func (turns) Find(ctx context.Context, tx *sql.Tx, conversation int64, inputs []
 		return unattended.Work{}, false, err
 	}
 	w.CLI = strings.TrimPrefix(provider, providers.CLIProviderPrefix)
+	sentAgain := latest.Valid && latest != first && (len(inputs) == 0 || slices.Contains(inputs, latest.Int64))
+	if attempt > 1 && sentAgain {
+		w.Item, w.AfterWait, w.Continues = attemptItem(run.Int64, attempt), unattended.WaitTurn(turnKind, waitItem(run.Int64, attempt-1)), ran
+	}
 	own := len(inputs) == 0 || !first.Valid || slices.Contains(inputs, first.Int64) || latest.Valid && slices.Contains(inputs, latest.Int64)
 	return w, own, nil
 }
@@ -154,11 +169,11 @@ func (turns) Ended(ctx context.Context, tx *sql.Tx, w unattended.Work, end unatt
 	if !end.MayHaveRun {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET cli_ran = 1 WHERE id = ?`, w.Item); err != nil || end.Confirmed {
+	if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET cli_ran = 1 WHERE id = ?`, runOf(w.Item)); err != nil || end.Confirmed {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE routine_runs SET error_code = ?, error_reason = '' WHERE id = ? AND state IN ('starting', 'running')`,
-		string(apierr.CodeRoutineEffectsUnknown), w.Item)
+		string(apierr.CodeRoutineEffectsUnknown), runOf(w.Item))
 	return err
 }
 
@@ -166,7 +181,7 @@ func (s *Service) codingRun(ctx context.Context, tx *sql.Tx, w unattended.Work) 
 	run, err := scanRun(tx.QueryRowContext(ctx, `SELECT `+runColumns+` FROM routine_runs rr
 		JOIN conversations c ON c.origin_kind = 'routine' AND c.origin = 'routine-run:' || rr.id
 		WHERE rr.id = ? AND c.id = ? AND c.workspace_id = ? AND c.owner_id = ? AND rr.state IN ('starting', 'running')`,
-		w.Item, w.Conversation, w.Workspace, w.User))
+		runOf(w.Item), w.Conversation, w.Workspace, w.User))
 	if errors.Is(err, sql.ErrNoRows) {
 		return runRow{}, ErrRunOver
 	}
@@ -204,13 +219,13 @@ func (s *Service) oweStops(ctx context.Context, tx *sql.Tx, r Routine) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET error_code = ?, error_reason = '' WHERE id = ?`, code, run.ID); err != nil {
 			return err
 		}
-		return unattended.Stop(ctx, tx, run.work(), string(why.Code))
+		return unattended.StopItems(ctx, tx, run.first(), string(why.Code))
 	})
 }
 
 func (s *Service) oweStopsOfDeleted(ctx context.Context, tx *sql.Tx, routine int64) error {
 	return eachOpenRun(ctx, tx, routine, func(run runRow) error {
-		return unattended.Stop(ctx, tx, run.work(), string(apierr.CodeRoutineRunOver))
+		return unattended.StopItems(ctx, tx, run.first(), string(apierr.CodeRoutineRunOver))
 	})
 }
 

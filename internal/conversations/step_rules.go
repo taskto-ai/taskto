@@ -27,6 +27,7 @@ var cliDetailFields = map[string]detailRule{
 	"changes":      detailOfSpaces,
 	"help":         detailOfReply,
 	"continued":    detailWithheld,
+	"fresh":        detailWithheld,
 	"files":        detailWithheld,
 	"limited":      detailWithheld,
 	"outcome":      detailWithheld,

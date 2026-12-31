@@ -290,6 +290,7 @@ func WithEffort(effort string) ContinueOption {
 type ContinueBody struct {
 	LimitSubmission int64    `json:"limitSubmission,omitempty"`
 	LimitTurn       string   `json:"limitTurn,omitempty"`
+	LimitFresh      bool     `json:"limitFresh,omitempty"`
 	Model           ModelRef `json:"model"`
 	AfterEntry      int64    `json:"afterEntry"`
 	ExpectRevision  int64    `json:"expectRevision"`
@@ -300,6 +301,7 @@ type ContinueBody struct {
 	HiddenTools     []string `json:"hiddenTools,omitempty"`
 	Memory          *bool    `json:"memory,omitempty"`
 	Automatic       bool     `json:"automatic,omitempty"`
+	Unattended      bool     `json:"unattended,omitempty"`
 }
 
 func (c *Client) Continue(ctx context.Context, conversation int64, attempt string, revision int64, model ModelRef, afterEntry int64, opts ...ContinueOption) (int64, ModelRef, error) {

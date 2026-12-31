@@ -44,6 +44,11 @@ type fakeStarter struct {
 	outcomes   []conversations.Ref
 	stops      []conversations.Ref
 	stopErr    error
+
+	goOns      []conversations.GoOn
+	goOnErr    error
+	beforeGoOn func()
+	leaves     string
 }
 
 func (w *runWorld) linkedConversation(key string) int64 {
@@ -143,6 +148,44 @@ func (f *fakeStarter) Outcome(_ context.Context, ref conversations.Ref, _ int64,
 		f.onOutcome()
 	}
 	return f.outcome, f.outcomeErr
+}
+
+func (f *fakeStarter) GoOn(ctx context.Context, g conversations.GoOn) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.beforeGoOn != nil {
+		f.beforeGoOn()
+	}
+	if f.goOnErr != nil {
+		return f.goOnErr
+	}
+	tx, err := f.w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	id := fmt.Sprintf("%032x", len(f.goOns)+1)
+	at := f.w.now.UnixMilli()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO continue_attempts (id, conversation_id, after_entry, expect_revision, provider, model_id, admit_by, created_at, wait_count)
+		VALUES (?, ?, 1, 1, ?, ?, ?, ?, ?)`, id, g.Conversation, g.Model.Provider, g.Model.ModelID, at, at, g.Wait); err != nil {
+		return err
+	}
+	if err := g.Guard(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	f.goOns = append(f.goOns, g)
+	switch f.leaves {
+	case "pending":
+	case "refused", "lost":
+		f.w.exec(`UPDATE continue_attempts SET state = ?, ended_at = ? WHERE id = ?`, f.leaves, at, id)
+		return conversations.ErrRuntimeDown
+	default:
+		f.w.exec(`UPDATE continue_attempts SET state = 'admitted', submission_id = ? WHERE id = ?`, 200+len(f.goOns), id)
+	}
+	return nil
 }
 
 func (f *fakeStarter) Stop(_ context.Context, ref conversations.Ref) error {

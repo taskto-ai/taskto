@@ -14,7 +14,7 @@ func TestRoutineChecksAreWiredBeforeTheAgentCanCallThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := bytes.Index(src, []byte("agent, err = startAgent("))
-	for _, call := range []string{"routineSvc.SetPolicy(", "routineSvc.SetLoginCheck(", "routineSvc.SetWaits(", "cliAccounts.SetUnattended("} {
+	for _, call := range []string{"routineSvc.SetPolicy(", "routineSvc.SetLoginCheck(", "routineSvc.SetWaits(", "routineSvc.SetLimits(", "cliAccounts.SetUnattended("} {
 		if at := bytes.Index(src, []byte(call)); at < 0 || agent < 0 || at > agent {
 			t.Errorf("%s) is not called before the agent starts", call)
 		}

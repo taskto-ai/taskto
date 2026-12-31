@@ -212,6 +212,12 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		}
 	}
 	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
+	if req.Unattended && req.ResumeAttempt != "" && len(req.Inputs) == 1 && s.waits != nil {
+		if err := s.waits.RecordGoneOn(r.Context(), p.Conversation, req.ResumeAttempt, req.Inputs[0]); err != nil {
+			(&unattendedTurn{s: s, out: out, p: p, id: id}).lost(r.Context(), "that it goes on after a limit could not be recorded", err)
+			return
+		}
+	}
 	work, err := s.workOf(r.Context(), p.Conversation, id, req.Inputs)
 	if err != nil {
 		(&unattendedTurn{s: s, out: out, p: p, id: id}).lost(r.Context(), "whether it is unattended could not be read", err)
@@ -581,6 +587,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	case cli != cliworker.Codex && cli != cliworker.OpenCode && cli != cliworker.Antigravity:
 		spec.Session = newUUID()
 	}
+	if req.work != nil && req.work.Continues && !spec.Resume {
+		return nil, errSessionLost
+	}
 	if spec.Session != "" {
 		if err := whileBusy(ctx, func() error { return s.useSession(ctx, p.Conversation, at, spec.Session) }); err != nil {
 			return nil, err
@@ -801,7 +810,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			}
 		}
 		if next == nil {
-			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && s.modelUnchanged(ctx, p, rev) == nil
+			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && (req.work == nil || res.done.EndedAtLimit()) && s.modelUnchanged(ctx, p, rev) == nil
 			if res.done.Limited && !fromAssistant(p) && req.work == nil && s.waits != nil && !s.isStopped(id) {
 				if c, ok := s.choiceOf(ctx, p, t.Spec()); ok && known && c.waitKey() == before.waitKey() && c.row.pin() == s.turnPin(ctx, p.User, t.Spec()) {
 					s.waitAfterLimit(ctx, p, req, c, rev)

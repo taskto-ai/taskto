@@ -729,6 +729,9 @@ func (f *fake) codexExec(args []string) int {
 	}
 	f.writeRollout(thread)
 	if f.scenario.Fail != "" {
+		if said := f.scenario.SaidBeforeFail; said != "" {
+			f.emit(map[string]any{"type": "item.completed", "item": map[string]any{"id": "item_said", "type": "agent_message", "text": said}})
+		}
 		f.emit(map[string]any{"type": "turn.failed", "error": map[string]any{"message": f.scenario.Fail}})
 		return 1
 	}
@@ -755,6 +758,8 @@ func (f *fake) writeRollout(thread string) {
 			"secondary": map[string]any{"used_percent": 7.0, "window_minutes": 10080,
 				"resets_at": time.Now().Add(72 * time.Hour).Unix()},
 		}
+	} else if f.scenario.RejectedWindow != "" {
+		limits = map[string]any{"limit_id": "codex", "primary": map[string]any{"used_percent": 100, "window_minutes": 300, "resets_at": time.Now().Add(time.Hour).Unix()}, "secondary": nil}
 	} else {
 		limits = map[string]any{"limit_id": "codex", "primary": nil, "secondary": nil}
 	}

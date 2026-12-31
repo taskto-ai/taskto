@@ -532,6 +532,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	routineSvc.SetPolicy(policy)
 	if cliAccounts.WorkerKind() == "container" {
 		routineSvc.SetLoginCheck(cliaccounts.RoutineLogin)
+		routineSvc.SetLimits(cliaccounts.RoutineLimit)
 	}
 	routineSvc.SetWaits(routineWaits{cliAccounts})
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
