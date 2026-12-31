@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
-import { test } from 'node:test'
+import { test } from 'playwright/test'
 import { startServer } from '../support.mjs'
 
 async function holdPort() {
@@ -9,7 +9,7 @@ async function holdPort() {
   return { port: holder.address().port, release: () => new Promise((resolve) => holder.close(resolve)) }
 }
 
-test('a server whose port was taken before it could listen starts on another one', { timeout: 120_000 }, async () => {
+test('a server whose port was taken before it could listen starts on another one', async () => {
   const taken = await holdPort()
   const next = await holdPort()
   const picks = [

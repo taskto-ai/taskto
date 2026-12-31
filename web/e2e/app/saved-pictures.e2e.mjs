@@ -1,18 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { api, holdReply, owner, scenario, setUp } from '../support.mjs'
 
 const penguin = fileURLToPath(new URL('../testdata/penguin.svg', import.meta.url))
-const tools = mkdtempSync(join(tmpdir(), 'tt-fake-cli-'))
 const MOVING_GIF =
   'R0lGODlhMAAgAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAMAAgAAACJoSPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+l0AACH5BAAKAAAALAAAAAAwACAAgAAA/wAAAAImhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6XQAAOw=='
 const MOVING_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32"><style>@keyframes blink{50%{fill:#00f}}</style><rect style="animation:blink .2s steps(1) infinite!important" fill="#f00" width="48" height="32"/></svg>'
-const claude = `#!/bin/sh
+function serverEnv(tools) {
+  const claude = `#!/bin/sh
 if [ "$1" = auth ]; then echo '{"loggedIn":true,"authMethod":"claude.ai"}'; exit 0; fi
 session=
 while [ $# -gt 0 ]; do
@@ -37,10 +35,11 @@ echo '{"type":"assistant","session_id":"'"$session"'","parent_tool_use_id":null,
 echo '{"type":"result","subtype":"success","is_error":false,"result":"'"$text"'","session_id":"'"$session"'","usage":{"input_tokens":1,"output_tokens":1}}'
 `
 
-writeFileSync(join(tools, 'moving.gif'), Buffer.from(MOVING_GIF, 'base64'))
-writeFileSync(join(tools, 'moving.svg'), MOVING_SVG)
-writeFileSync(join(tools, 'claude'), claude, { mode: 0o755 })
-after(() => rmSync(tools, { recursive: true, force: true }))
+  writeFileSync(join(tools, 'moving.gif'), Buffer.from(MOVING_GIF, 'base64'))
+  writeFileSync(join(tools, 'moving.svg'), MOVING_SVG)
+  writeFileSync(join(tools, 'claude'), claude, { mode: 0o755 })
+  return { PATH: `${tools}${delimiter}${process.env.PATH}` }
+}
 
 const workspace = '/api/workspaces/1'
 
@@ -154,6 +153,6 @@ scenario(
       'local',
       ...(process.env.TASKTO_UNSAFE_PRIVILEGED_AGENTS === 'true' ? ['-unsafe-privileged-agents'] : []),
     ],
-    serverEnv: { PATH: `${tools}${delimiter}${process.env.PATH}` },
+    serverEnv,
   },
 )

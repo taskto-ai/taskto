@@ -1,10 +1,9 @@
 # Web app end to end tests
 
-The web app has unit tests (Vitest, in `web/src/`), and on top of them a handful of
-**end to end tests**: a real Chromium, driven by [Playwright](https://playwright.dev), against the
-real server binary with the web app built into it. They are the only tests that cross every layer
-at once: the built bundle, the service worker, the HTTP API, SQLite and the knowledge base's git
-repository.
+The web app has unit tests in `web/src/` and two kinds of Chromium tests in `web/e2e/`.
+Vitest Browser Mode renders components with real layout, scrolling and CSS against fixture data.
+[Playwright Test](https://playwright.dev) drives the built app against the real server, including
+the service worker, HTTP API, SQLite and the knowledge base's git repository.
 
 The `web-e2e` job in [CI](../.github/workflows/ci.yml) runs on every push to `main`.
 For a ready pull request or a merge group it runs when the combined changes touch the web app,
@@ -12,7 +11,11 @@ the browser scenarios or the Linux server they drive, including embedded files a
 migrations. Web unit tests, Go tests, agent files, docs, deployment scripts and Go files
 specific to macOS or Windows can change on their own without starting Chromium. Workflow
 changes, unknown paths and missing or failed change detection run the suite in full.
-See [the path rules](../.github/scripts/ci-scope.sh).
+A PR that only adds or edits files named `web/e2e/app/<name>.e2e.mjs` runs the browser
+component tests and those scenario files. Keep each scenario file independent and put shared
+helpers outside `app/`. A deletion, rename, other changed path or unreadable diff runs all
+scenarios whenever the job is selected. See [the scenario selector](../web/e2e/scope.mjs)
+and [the path rules](../.github/scripts/ci-scope.sh).
 
 They need **no model and no network** beyond downloading the browser, and three files (`agent-approvals.e2e.mjs`, `chat-defaults.e2e.mjs` and `saved-pictures.e2e.mjs`, the last with a fake Claude Code) start the
 agent runtime with its scripted model, which `make build` has built, and so runs with `-unsafe-privileged-agents` when
@@ -21,21 +24,28 @@ machine with it need.
 
 ## What they cover
 
-Each file in `web/e2e/app/` is one area. Every scenario starts a **server of its own** on a fresh
-data directory (`127.0.0.1`, a free port, plain-http cookies) and a fresh browser, so scenarios
-share nothing and can run in any order and in parallel.
+Each file in `web/e2e/app/` is one area. Each app scenario starts a **server of its own** on a fresh
+data directory (`127.0.0.1`, a free port, plain-http cookies). Playwright reuses one Chromium
+process per worker and gives each scenario a new browser context with its own cookies and
+storage. Two workers run locally by default and three share one hosted runner.
+
+Before the suite, `e2e/testdb` runs the server's migrations once and closes the empty database.
+Each scenario gets a copy with its own installation ID. The real server generates the keys
+and setup token in that directory. The port retry test still starts from an empty directory,
+as do runs against a binary supplied through `TASKTO_WEB_E2E_BIN`.
 
 | File | Scenario |
 |---|---|
-| `auth.e2e.mjs` | First-run setup with the setup token from the server's log (a wrong token is refused), the owner's session across a reload, logging out, a wrong password refused, logging back in; and setup closed once the owner exists; and the same setup on a 390 px and a 320 px touch phone, where `setUp` ends on the app bar because the sections are in the closed drawer |
+| `auth.e2e.mjs` | First-run setup with the setup token from the server's log (a wrong token is refused), the owner's session across a reload, logging out, a wrong password refused, logging back in; and setup closed once the owner exists; and the same setup on a 390 px and a 320 px touch phone, where `setUpThroughUI` ends on the app bar because the sections are in the closed drawer |
 | `server-start.e2e.mjs` | A scenario's server with a public address, whose port another program took before it could listen, starts on another port |
+| `database.e2e.mjs` | Two copies of the empty database start without users, have separate installation IDs and keep writes local. |
 | `desktop-sign-in.e2e.mjs` | A sign-in in the browser handed to the desktop app, with a loopback listener in the test as the app: signing in on the approval page, the approval, the code at the listener, the exchange in another browser context after a yes, that session across a reload, and the same link refused a second time |
 | `home.e2e.mjs` | At 320 px, add a built-in Home shortcut without any apps, see the choice after a reload, and remove it while a placed app widget stays. On a desk, preserve a first-message draft after errors and a reload, retry with the same request ID, open the new conversation, and find it from Recent conversations on Home. |
 | `knowledge.e2e.mjs` | With the new document's reply and the visual editor's code held back, the first words typed in a new document stay in the field and are saved, text selected there is what the next words replace, words undone there can be redone, and a new document nobody has typed in opens in the visual editor when it arrives; create a document, edit it, see both changes (and the creation) in its history, open a change as a highlighted diff and compare the first version with the current one, restore the first version; and a Word file built in the test with `jszip`, uploaded through the API and shown in its sandboxed preview frame (current and an older version), with no console errors besides Chromium's note about the blocked script that Playwright's own tracing injects; and, on a 390 px touch screen, a document’s history keeps each version’s View, Changes, Compare with current and Restore buttons inside its row and the screen, each 44 px high; and, on a 320 px touch phone, the editor’s save-conflict notice keeps both of its buttons inside the screen; and Files & Docs header's New menu opens its document, whiteboard and upload forms by keyboard, with the title unclipped from 1000 px down to 320 px, and its title, New menu and More menu on one row at 390 px |
 | `whiteboard.e2e.mjs` | A person draws, attaches an arrow, writes several lines, undoes and pastes, and it is all there after a reload; undo and redo hold when the echo of the save before them arrives late, and each move with the arrow keys is its own step of undo even when the page's timers run late, the key is still down as the Undo button is clicked, or the window is left; two people change one whiteboard at once, one of them offline for a while, nothing is lost and the pointer of one is drawn over the other's board; a reader sees a whiteboard of the first format with everything on it and can't change it; no whiteboard feature contacts another host, with Chinese typed in every font and a PNG and an SVG exported; the list of shapes reads, moves, edits, orders, deletes, undoes and adds by keyboard alone; on a 390 px touch phone every button of the canvas and of the list is at least 44 px and on the screen; a whiteboard made from Files & Docs opens as an empty board; and a board's drawing area is at least 90% of its page's width and at least 200 px high at 1440 and 390 px (a second rule that shrank it was invisible to the jsdom tests); a change made offline is saved after the board is closed inside the app and the connection returns, with a message; a stroke of 45,000 points is saved whole, and a pattern that would freeze the page is drawn plain; and a file that is not a whiteboard says so when opened |
 | `whiteboard-images.e2e.mjs` | An image pasted, dropped or picked is on the board, on a second person's board at once and there after a reload, and a reader sees it and can't add one; it survives undo, redo, a duplicate and a copy into a board of another space; an image that is too large, of another kind, over the quota, over the board's limit, damaged or without its bytes is refused with its reason and nothing broken reaches the others, and no other host is asked for anything; an upload over a lost connection arrives, also after the board is closed; the list of shapes describes an image; the menu's Paste adds one; and on a 390 px touch phone images are picked or photographed with buttons of 44 px |
 | `boards.e2e.mjs` | On the private space's personal board: add a card, move it from *To do* to *Doing* to *Done*, comment on it, and see it in place after a reload |
-| `board-scroll-cue.e2e.mjs` | At 1024 px a board wider than its pane (five columns, a 728 px pane) fades its scrolling edge, the same fade the tables use: at the start toward the end, at both edges in the middle and at the end toward the start, in light and dark and left to right and right to left (`lang` and `dir` set as the app sets them); a board that fits at 1920 px has no fade, and resizing the window adds and drops it |
+| `board-scroll-cue.e2e.mjs` and `../boards.browser.tsx` | The built app adds and removes the fade as the board shrinks from 1920 px to 1024 px and grows again. The component tests check the fade at the start, middle and end of scrolling in light and dark themes, left to right and right to left. |
 | `apps.e2e.mjs` | Install the Expense tracker template as a draft, publish it, add a record to the live app, and check the server stored it as the owner's; open the app in its own window (which has no way to reach the page that opened it, and is reused by a second click, while one that went to another origin is left alone and the app opens in a new window) and at its address, signed in, and not found by someone else; and install every bundled template that needs no board through the API: one whose draft declares an integration slot is refused publishing (`app_integration_unapproved`), every other one publishes (the rule the screens seed relies on); and an app whose icon is four joined pictographs, wider than its avatar, which the avatar clips to its own box; and, as the one-person admin, an app whose draft reads the viewer's storage use, which is not offered a plain publish, is approved and published in one step from its row's Publish dialog, and then shows a number; and a form published from the app's panel (its Publish button, then Set up a public form…) as a public link, filled in by a visitor with no session and no cookie, who sees the thank-you, with the record stored under the link's own attribution and the publisher's one notice in the inbox; and, on a 390 px touch screen, an app’s photo buttons and its signature’s Draw and Type choices are 44 px high; and, on a 320 px phone, an app whose date input has a 160-character label, whose Records and history panel keeps its field list and a date filter's Remove button inside the panel; and, in a short window, a refused submit of the expense form shows its error in view with focus on it and the field it names marked invalid, and the saved record says "Saved." |
 | `apps-polish.e2e.mjs` | On a 390 px and a 320 px touch screen, the app builder's bar, its chat header (Voice message, Share, Rename and Archive wrap instead of leaving the screen) and its composer keep every control inside the screen and 44 px high and wide (the conversation is answered by the test, since no agent runs), and at 320 px in Portuguese with a larger text size the chat header's buttons wrap inside the screen; a published app's header keeps its Edit with AI link and puts the records, "Open in a new window" and "Open in a new tab" in a More actions menu at 1440, 820 and 390 px, one row each, and at 1440 px beside a very long app name, and the app and template pages log no `MarkdownDirective` warning; and the new reminder form keeps Back and Add on one row on a phone; and a draft that was never published, opened from the Apps list by its name, shows the Publish panel, and publishing from it makes release 1 live |
 | `offline.e2e.mjs` | Download that app for offline use, load the page with no connection (the service worker serves the app, which opens the offline view), add a record there, see it kept on the device, then go back online and check that it reached the server; the same app's own address, loaded with no connection, opens that app and not the list, and its "Open in taskto.ai" link then leaves it for the list |
@@ -73,7 +83,7 @@ share nothing and can run in any order and in parallel.
 | `connect-computer.e2e.mjs` | With the desktop app's mark in the User-Agent: **Connect this computer** asks for the password and then shows a `taskto://pair` link with this server and a code; the real `taskto node pair-account` reads the account from that code twice without using it up, and is refused once the code is used |
 
 `web/e2e/support.mjs` has what they share: starting the server, a scenario wrapper, first-run
-setup through the screen, the template's install and its expense form. The other files in
+setup through the API or the screen, the template's install and its expense form. The other files in
 `web/e2e/` (`dictation.e2e.mjs`, `browser-handover.e2e.mjs`) are manual ones that need a model or
 Docker and never run in CI.
 
@@ -89,33 +99,39 @@ suite. The full suite can take tens of minutes. With the server already
 built and Chromium installed, run only the tests:
 
 ```sh
-pnpm --filter @taskto/web run e2e                          # all
-cd web && node --test "e2e/app/boards.e2e.mjs"              # one file
-cd web && node --test --test-name-pattern=offline "e2e/app/*.e2e.mjs"   # by name
+pnpm --filter @taskto/web run e2e                         # both suites
+pnpm --filter @taskto/web run test:browser                # browser components
+pnpm --filter @taskto/web exec playwright test boards.e2e.mjs
+pnpm --filter @taskto/web exec playwright test --grep offline
 ```
 
 Settings, all optional:
 
 - `TASKTO_WEB_E2E_BIN`: the server binary to test, instead of `bin/taskto`.
-- `TASKTO_WEB_E2E_RESULTS`: where a failure's files go, instead of `web/e2e-results/`.
+- `TASKTO_WEB_E2E_RESULTS`: where Playwright writes results, by default `web/e2e-results/`.
+  Playwright clears the `playwright/` subdirectory before a run.
 
 ## When a scenario fails
 
-The scenario writes, to `web/e2e-results/<scenario>/`, a Playwright **trace** (`trace.zip`: every
+The scenario writes, to `web/e2e-results/playwright/<scenario>/`, a Playwright **trace** (`trace.zip`: every
 action, DOM snapshots and screenshots, the network) and a **screenshot** of each open page, and
 prints the browser's console errors and the end of the server's log. Open the trace with
 
 ```sh
-pnpm --filter @taskto/web exec playwright show-trace e2e-results/<scenario>/trace.zip
+pnpm --filter @taskto/web exec playwright show-trace e2e-results/playwright/<scenario>/trace.zip
 ```
 
+Vitest saves failure screenshots under `web/e2e-results/components/`.
 In CI the folder is kept as the **`web-e2e-results`** artifact of the run for 14 days, only when
 the job fails.
 
 ## Writing a scenario
 
 - Use `scenario(name, async (s) => { const { page, context, server } = s; … })` from `support.mjs`, and
-  `setUp(s)` to make the owner through the setup screen. Don't share a server between scenarios.
+  `setUp(s)` to create the owner through the setup API using the browser's cookie jar. Use
+  `setUpThroughUI(s)` when testing the form itself. Don't share a server between scenarios.
+- For component layout that needs Chromium but no server, add an `e2e/*.browser.tsx` file.
+  Keep the full user journey in Playwright when it exercises the server or the built app.
 - Find things the way a person does, by role and by the English label (`getByRole`,
   `getByLabel`), which the `t()` keys in `web/src/i18n/locales/en/` give. The browser's
   language is English. Don't use CSS classes where a role or a label exists.
@@ -136,7 +152,7 @@ the job fails.
 
 ### Delegating work to conversations
 
-After `make build`, run `cd web && node --test e2e/delegation.e2e.mjs` with
+After `make build`, run `pnpm --filter @taskto/web exec playwright test -c playwright.manual.config.mjs delegation.e2e.mjs` with
 Chromium installed on an unprivileged development machine. This separate test
 starts the real server and the test entry of the Node sidecar with its scripted
 model. No provider account is needed. It delegates three jobs through the
@@ -145,7 +161,7 @@ changed files, nesting and back link, including after a reload.
 
 ### Agent profiles and standard chats
 
-After the same build, run `node --test web/e2e/agent-profiles.e2e.mjs` from the
+After the same build, run `pnpm --filter @taskto/web exec playwright test -c playwright.manual.config.mjs agent-profiles.e2e.mjs` from the
 repository root. These separate [profile scenarios](agent-profiles-acceptance.md)
 use the built-in sidecar, its scripted model and a local test provider that
 records the prompts it receives. They exercise starter previews, new chats,
