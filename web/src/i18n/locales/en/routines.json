@@ -241,7 +241,7 @@
       "done": "What it had done",
       "doneUnknown": "It was interrupted, so it may have done more than you see here.",
       "doneNothing": "The chat has no record of its work.",
-      "viewers": "People who can read this chat will see the new answer.",
+      "viewers": "This chat is shared. You can only continue a run in a private chat.",
       "until": "You can continue until {when}, or until the routine runs again.",
       "paused": "The routine stays paused.",
       "chat": "Open chat",

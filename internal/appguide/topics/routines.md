@@ -27,11 +27,11 @@ Such a run may read without asking: the person's spaces, other chats, connected 
 
 When the account reaches its usage limit, the run waits for the reset only if the person turned on **Wait for the usage limit to reset and continue automatically** in **Settings → Coding agents**; otherwise it fails and says so. A waiting run shows the time of its next attempt and can be ended with **Stop waiting**. It waits up to five times, an hour each time when the reset time is unknown, and the waiting doesn't use its 30 minutes. It goes on with the same account in the same session, and is told to check what it already did. It never waits while someone else can read its conversation, and sharing it ends the wait. If the session is gone, the run ends: work may already have been done, so check it. Occurrences that come due while it waits are skipped.
 
+A run that ended as **Approval expired** or **Effects unknown** has **Review and continue** in the run history, until the routine's next run or for 7 days. It shows what was asked and what the agent had done. The chat must be private to continue. The new attempt uses the same chat and asks for every permission again. A paused routine stays paused. Only the person can do this, in the app, never the agent.
+
 ## After a restore
 
 When the server is restored from a backup, every active routine is paused, because changes made after the backup may be undone. Each owner gets a notice that opens **Routines**: check each routine, then choose **Resume** on those still wanted. An admin can't turn them on for their owner.
-
-A run that ended as **Approval expired** or **Effects unknown** has **Review and continue** in the run history, until the routine's next run or for 7 days. It shows what was asked and what the agent had done. Continuing starts a new attempt in the same chat: it isn't a late yes, and the agent asks for every permission again. A paused routine stays paused. Only the person can do this, in the app, never the agent.
 
 ## Guardrails
 

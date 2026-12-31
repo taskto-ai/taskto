@@ -61,11 +61,14 @@ function Review({ workspace, routine, run, onContinued, onClose }: Props & { onC
   const chat = routePath({ workspace, section: 'conversations', item: String(run.conversation_id) })
   const seen = review.data
   const refusal = seen?.refusal
-  const problem = error ?? review.error ?? (refusal && errorText(new ApiError(409, refusal.code, refusal)))
+  const problem =
+    error ??
+    review.error ??
+    (seen?.viewers ? t('routines.continueRun.viewers') : refusal && errorText(new ApiError(409, refusal.code, refusal)))
 
   const proceed = async () => {
     const login = browserLogin()
-    if (!seen || !login || pending.current) return
+    if (!seen || seen.viewers || refusal || !login || pending.current) return
     const mine = sameLogin()
     pending.current = true
     setBusy(true)
@@ -103,7 +106,7 @@ function Review({ workspace, routine, run, onContinued, onClose }: Props & { onC
           <Button disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          {seen && !refusal && (
+          {seen && !seen.viewers && !refusal && (
             <Button variant="primary" disabled={busy} onClick={() => void proceed()}>
               {t('routines.continueRun.go')}
             </Button>
@@ -123,12 +126,11 @@ function Review({ workspace, routine, run, onContinued, onClose }: Props & { onC
           <>
             <Asked review={seen} />
             <Done workspace={workspace} run={run} />
-            {!refusal && (
+            {!seen.viewers && !refusal && (
               <>
                 <Notice tone="info" live={false}>
                   {t('routines.continueRun.newAttempt')}
                 </Notice>
-                {seen.viewers && <p>{t('routines.continueRun.viewers')}</p>}
                 <p className="ui-continue-run-help">
                   {seen.run.continue_until &&
                     t('routines.continueRun.until', { when: f.dateTime(seen.run.continue_until) })}{' '}

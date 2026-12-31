@@ -752,7 +752,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_call_limit` | 409 | Run now was asked after the routine used its agent calls of the last 24 hours. |
 | `routine_continue_over` | 409 | The run can't be [continued](#continuing-a-run-that-ended): it didn't end as `routine_approval_expired` or `routine_effects_unknown`, the routine's next occurrence or 7 days came first, a newer run exists, or `if_attempt` isn't the run's attempt any more. |
 | `routine_continue_changed` | 409 | The routine, its acceptance, the account or the sign-in is not what the run was started with. |
-| `routine_continue_moved` | 409 | The run's conversation has a newer message, is archived, in Trash or shared with a participant, or its agent no longer has the turn to go on from. |
+| `routine_continue_moved` | 409 | The run's conversation has a newer message, is archived, in Trash or shared with anyone, or its agent no longer has the turn to go on from. |
 | `routine_continue_stopping` | 409 | The CLI worker has not confirmed yet that the run's last turn is over. |
 | `routine_continue_space` | 409 | A space whose files the run had is no longer open to its owner, or the workspace's policy closed it. |
 | `routine_continue_limit` | 409 | The run used all its attempts. Params: `max`. |
@@ -2897,7 +2897,7 @@ theirs, with the chat's own settings.
 
 A run on a coding agent that ended as `routine_approval_expired` or `routine_effects_unknown` can be continued by its
 owner, for as long as `continue_until` says: until the routine's next occurrence or 7 days after the run ended,
-whichever is first. Only the newest run has the offer, and only while its conversation exists and isn't in the trash. The next occurrence then runs once, as usual.
+whichever is first. Only the newest run has the offer, and only while its conversation exists and isn't in the trash. The owner may review a shared conversation, but continuing requires a private conversation. The next occurrence then runs once, as usual.
 
 Continuing is a **new attempt, not a late answer**. It goes on in the same conversation and the same CLI session, the agent
 is told that the attempt before ended and that no old answer counts, and it asks again for every permission. The chat's
@@ -3121,7 +3121,7 @@ What the owner reads before [continuing a run](#continuing-a-run-that-ended): `{
 most 8 questions that were open when the attempt was last looked at, each `{"tool", "kind", "input", "input_cut"}`, and is empty when none was recorded.
 `unanswered` is `true` only when the CLI worker itself said that they expired; otherwise the owner may have answered one just before the server lost
 contact. They are kept only for the newest run, until its offer ends or its conversation is deleted ([data-retention.md](data-retention.md)), and are in no other reply.
-`viewers` is whether other people can read the conversation: continuing stays allowed, and they will see the new answer. `refusal` is why it can't be continued now, `{"code", "params"}`, or `null`. It changes nothing.
+When `viewers` is true, someone else can read the conversation and the owner cannot continue the run. `refusal` is why it can't be continued now, `{"code", "params"}`, or `null`. It changes nothing.
 The owner only, in a browser session: everyone else, an admin and an access token included, gets `404 routine_not_found`.
 
 ### `POST /api/workspaces/{workspace}/routines/{routine}/runs/{run}/continue`

@@ -328,6 +328,12 @@ func TestARunWhoseTurnIsStillOwedItsStopIsNotContinued(t *testing.T) {
 
 func TestWhatChangesWhileARunIsSentOnRefusesIt(t *testing.T) {
 	for name, change := range map[string]func(w *limitedWorld){
+		"a viewer": func(w *limitedWorld) {
+			w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, w.first.Conversation, w.ann)
+		},
+		"a participant": func(w *limitedWorld) {
+			w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'participant')`, w.first.Conversation, w.ann)
+		},
 		"the login":           func(w *limitedWorld) { w.login++ },
 		"a space":             func(w *limitedWorld) { w.spaces = unattended.Refuse(unattended.ReasonSpaceLost, "closed") },
 		"the next occurrence": func(w *limitedWorld) { w.now = *at(w.t, "2026-12-02T11:00:00Z") },
@@ -687,8 +693,8 @@ func TestTheReviewSaysWhenOthersCanReadTheChat(t *testing.T) {
 		t.Fatal("nobody else reads the chat")
 	}
 	w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, w.first.Conversation, w.ann)
-	if review := w.reviewed(); !review.Viewers || review.Refusal != nil {
+	if review := w.reviewed(); !review.Viewers {
 		t.Fatalf("review = %+v", review)
 	}
-	w.secondAttempt()
+	w.refuses(ErrContinueMoved)
 }

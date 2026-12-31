@@ -241,7 +241,7 @@
       "done": "O que ele já tinha feito",
       "doneUnknown": "Ele foi interrompido, então pode ter feito mais do que aparece aqui.",
       "doneNothing": "A conversa não tem registro do trabalho dele.",
-      "viewers": "Quem pode ler esta conversa verá a nova resposta.",
+      "viewers": "Esta conversa está compartilhada. Só é possível continuar uma execução em uma conversa privada.",
       "until": "Você pode continuar até {when}, ou até a rotina rodar de novo.",
       "paused": "A rotina continua pausada.",
       "chat": "Abrir conversa",

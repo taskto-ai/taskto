@@ -214,15 +214,16 @@ test('in Portuguese the offer and its dialog are translated', async () => {
 })
 
 test('people who can read the chat, and a question that may have been answered, are said only when it is so', async () => {
-  const lines = [/People who can read this chat will see the new answer/, /You may have answered this already/]
+  const lines = [/This chat is shared/, /You may have answered this already/]
   show()
   let dialog = await opened()
   await dialog.findByText('What it asked')
   for (const line of lines) expect(dialog.queryByText(line)).toBeNull()
   cleanup()
-  show({ seen: review({ viewers: true, unanswered: false }) })
+  show({ seen: review({ viewers: true, unanswered: false, refusal: { code: 'routine_continue_moved', params: {} } }) })
   dialog = await opened()
   for (const line of lines) expect(await dialog.findByText(line)).toBeTruthy()
+  expect(dialog.queryByRole('button', { name: 'Continue in the same chat' })).toBeNull()
 })
 
 test('the history says when the agent did not take a new attempt', async () => {

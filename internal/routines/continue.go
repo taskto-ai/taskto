@@ -174,7 +174,7 @@ func (s *Service) spacesAreOpen(ctx context.Context, tx *sql.Tx, workspace, owne
 }
 
 func chatIsAsLeft(ctx context.Context, tx *sql.Tx, workspace, owner int64, run runRow) error {
-	p, err := conversations.PrincipalOf(ctx, tx, run.Conversation.Int64)
+	p, err := conversations.PrivatePrincipalOf(ctx, tx, run.Conversation.Int64)
 	if errors.Is(err, conversations.ErrInactive) || err == nil && (p.User != owner || p.Workspace != workspace) {
 		return ErrContinueMoved
 	}
