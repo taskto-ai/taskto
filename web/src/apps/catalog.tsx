@@ -10,6 +10,7 @@ import { type CaptureInfo, isLocation } from './capture'
 import { iconPath, iconsShowingTheirName, type SurfaceComponent } from './iconPath'
 import { KanbanComponent } from './KanbanView'
 import { LocationField } from './LocationInput'
+import { localeFunctions } from './localeFunctions'
 import { MarkdownField } from './MarkdownInput'
 import { PhotoField, PhotoStrip, useAppFiles } from './PhotoInput'
 import { type PhotoLimits, photoIds, signatureId } from './photos'
@@ -338,7 +339,12 @@ export const appsCatalog = new Catalog(
     MarkdownInput,
     Screens,
   ],
-  [...basicCatalog.functions.values()].filter((f) => !LEFT_OUT.has(f.name)),
+  [
+    ...[...basicCatalog.functions.values()].filter(
+      (f) => !LEFT_OUT.has(f.name) && !localeFunctions.some((own) => own.name === f.name),
+    ),
+    ...localeFunctions,
+  ],
 )
 
 export { catalogCapabilities, DEFINITION_VERSION, unsupportedBy } from './capabilities'

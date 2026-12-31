@@ -194,7 +194,7 @@
             "id": "quote-total",
             "component": "Stat",
             "label": "Total",
-            "value": {"call": "formatNumber", "returnType": "string", "args": {"value": {"path": "/record/total"}, "decimals": 2, "grouping": false}}
+            "value": {"call": "formatNumber", "returnType": "string", "args": {"value": {"path": "/record/total"}, "decimals": 2}}
           },
           {"id": "quote-currency", "component": "Stat", "label": "Currency", "value": {"path": "/record/_labels/currency"}},
           {"id": "quote-valid", "component": "Stat", "label": "Valid until", "value": {"path": "/record/valid_until"}},

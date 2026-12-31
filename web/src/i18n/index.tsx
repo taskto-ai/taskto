@@ -91,6 +91,12 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
+export const onLocaleChange = subscribe
+
+export function currentLocale(): string {
+  return state.locale
+}
+
 function browserLanguages(): readonly string[] {
   return typeof navigator === 'undefined' ? [] : (navigator.languages ?? [navigator.language])
 }
