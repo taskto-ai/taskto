@@ -706,6 +706,7 @@ const (
 
 	CodeRoutineNotFound     Code = "routine_not_found"
 	CodeRoutineLimit        Code = "routine_limit"
+	CodeRoutineAcceptance   Code = "routine_acceptance_required"
 	CodeRoutineModelCLI     Code = "routine_model_cli"
 	CodeRoutineModelUnknown Code = "routine_model_unknown"
 	CodeRoutineNoModel      Code = "routine_no_model"

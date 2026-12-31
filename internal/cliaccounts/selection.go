@@ -131,3 +131,21 @@ func (s *Service) selectedState(ctx context.Context, p conversations.Principal, 
 	}
 	return r.state, nil
 }
+
+func RoutineLogin(ctx context.Context, tx *sql.Tx, workspace, user int64, provider, model, selection string) (int64, bool, error) {
+	handle, _, _ := strings.Cut(selection, ".")
+	a, ok := parseHandle(handle)
+	if !ok || (a.cli != cliworker.Claude && a.cli != cliworker.Codex) || provider != cliProviderPrefix+string(a.cli) || !knownModel(a.cli, model) {
+		return 0, false, nil
+	}
+	mode, err := modeIn(ctx, tx, workspace, user)
+	if err != nil || !mode.usesOwn() {
+		return 0, false, err
+	}
+	r, err := scanRow(tx.QueryRowContext(ctx, `SELECT `+rowColumns+` FROM cli_accounts
+ WHERE user_id=? AND cli=? AND slot=? AND node_id IS NULL AND shared_account_id IS NULL`, user, a.cli, a.number()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return r.waitLogin, err == nil && selection != "" && r.selection() == selection, err
+}

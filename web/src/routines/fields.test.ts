@@ -58,3 +58,10 @@ test('an interval that is not whole hours is sent back exactly when the hours ar
   expect(bodyFrom(fields).calendar).toEqual({ days: [...fields.days], every_minutes: 90, time_zone: 'UTC' })
   expect(bodyFrom({ ...fields, hours: 3, minutes: 0 }).calendar).toMatchObject({ every_minutes: 180 })
 })
+
+test('editing a routine preserves the exact selected account and switching to automatic drops it', () => {
+  const model = { provider: 'cli-codex', model_id: 'default', account: 'codex-2.81' }
+  const fields = fieldsFrom(saved({ model }))
+  expect(bodyFrom(fields).model).toEqual(model)
+  expect(bodyFrom({ ...fields, model: '' }).model).toEqual({ provider: '', model_id: '' })
+})

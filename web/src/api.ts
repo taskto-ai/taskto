@@ -1082,7 +1082,8 @@ export type Routine = {
   prompt: string
   precheck: string
   calendar: ScheduleCalendar
-  model: { provider: string; model_id: string }
+  model: Gen.RoutinesModel
+  accepted_at?: string
   notify: RoutineNotify
   paused_at: string | null
   paused_reason: RoutinePausedReason

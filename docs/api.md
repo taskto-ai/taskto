@@ -695,13 +695,14 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `publication_form_not_eligible` | 400 | The screen named by an `app_form` publication isn't a form that can be published (the app has no live release, is offline, or the screen isn't a valid form). |
 | `routine_not_found` | 404 | The routine doesn't exist, isn't yours, or you are no longer a member of its workspace. |
 | `routine_limit` | 409 | You already have 20 routines in this workspace. |
-| `routine_model_cli` | 400 | A routine can't use a CLI model: nobody is there to answer its permission prompts. |
+| `routine_model_cli` | 400 | A coding agent cannot run a routine yet. Saving a draft requires a supported personal login. |
 | `routine_model_unknown` | 400 | The model's provider isn't one you can use here, or only one of `provider` and `model_id` was given. |
 | `routine_calendar` | 400 | The `calendar` isn't a valid wall-clock calendar (the same rules as other scheduled work). |
 | `routine_title_length` | 400 | A routine's `title` is empty or over 200 characters. |
 | `routine_prompt_length` | 400 | A routine's `prompt` is empty or over 8000 characters. |
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
-| `routine_changed` | 409 | A `PATCH` named, in `if_version`, a version of the routine that isn't the current one: it changed since the person saw it. Nothing was changed. |
+| `routine_changed` | 409 | The version or model being reviewed has changed. Reload the routine before trying again. |
+| `routine_acceptance_required` | 409 | The owner must review the routine and the selected login again. |
 | `routine_busy` | 429 | The routine has already been run manually within the past minute. |
 | `routine_precheck_invalid` | 400 | A routine's `precheck` is blank, over 1000 characters, or has a control character other than a line break or a tab. |
 | `routine_no_precheck` | 400 | `POST …/check` on a routine that has no `precheck`. |
@@ -2585,7 +2586,32 @@ These routes take a session only (`403 token_refused` with an access token). A p
 routines in a workspace (`409 routine_limit`); a routine goes with its owner's membership of the
 workspace, and is not restored if they are added again.
 
-A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", "model", "notify", "paused_at",
+### Coding agent drafts
+
+With container workers, an owner can save a **paused** routine with their own connected Claude Code
+or Codex account on the server. Include the account's current `selection` from `GET /api/me/cli-accounts`
+in the model, for example `{"provider":"cli-claude","model_id":"sonnet","account":"claude-2.96"}`.
+Shared accounts and logins on paired computers are ineligible. Automatic model choice always skips
+coding agents.
+
+After reviewing the saved instructions, precheck, schedule, model and account, the owner can send
+`POST /api/workspaces/{workspace}/routines/{routine}/accept-coding-agent` in their browser session.
+Send `{"if_version":7,"model":{"provider":"cli-claude","model_id":"sonnet","account":"claude-2.96"}}`
+using exactly the version and model shown. An outdated review returns `409 routine_changed`.
+Access tokens, connected assistants and tools cannot accept. The server checks the owner's membership,
+login and workspace policy again and records the acceptance and its audit event together. The updated
+routine has a new version and an `accepted_at` timestamp.
+
+Changing the title, prompt, precheck, schedule, model or account clears acceptance. So does moving,
+disconnecting, replacing or signing in again on that account, even in the same slot. A change to
+notifications alone leaves it intact. The server checks the current policy again before a start.
+Without acceptance, activation and Run now return `409 routine_acceptance_required`. Even after
+acceptance the draft stays paused. Running a coding agent on a schedule or on demand is not yet
+available (`400 routine_model_cli`). An admin can still pause the routine.
+
+### Routine fields
+
+A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", "model", "accepted_at" (optional), "notify", "paused_at",
 "paused_reason", "next_run_at", "last_run", "last_check", "version", "created_at", "updated_at"}`:
 
 - `version` starts at 1 and grows by one with every change to the routine, in the same write, so two
@@ -2599,8 +2625,7 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
   "time_zone": "America/Sao_Paulo"}`, or `every_minutes` between 60 and 1440 in place of `at`); it is
   stored in its normal form and refused with `routine_calendar` when it isn't valid.
 - `model` is `{"provider", "model_id"}`, both or neither (neither is a model provider chosen when each run starts, never a command-line agent: `routine_no_model` when there is none). A command-line
-  agent's provider (`cli-…`) is refused with `routine_model_cli`: nobody is there to answer its permission
-  prompts, and only the owner may turn those off, for one conversation. A provider that belongs to another
+  provider requires the explicit `account` of a [coding agent draft](#coding-agent-drafts). A provider that belongs to another
   person or workspace is refused with `routine_model_unknown`, and the model is checked again on every change.
 - `notify` is when the owner is to be told of a run: `always`, `on_error`, or `agent` (successful runs only when the agent asks for it). `always` sends a finished notice for every run; `on_error` sends a failed notice only for failures; `agent` sends a finished notice when requested and a failed notice on failure. Anything else is `routine_notify_mode`. The notice is rendered only for the owner while the routine exists.
 - `paused_at` is when the routine was paused, or `null`; a paused routine has no `next_run_at`.
@@ -2640,7 +2665,8 @@ old text; the person reads the new version and decides again.
 
 ### `POST /api/workspaces/{workspace}/routines/{routine}/run`
 
-Send `{}` to queue a run now, including for a paused routine. The response is `202` with the
+Send `{}` to queue a run now, including for a paused routine. [Coding agent drafts](#coding-agent-drafts)
+remain ineligible even after the owner accepts. The response for a queued run is `202` with the
 new run in `starting` state; poll `/runs` for its conversation and outcome. The limit is one
 manual run per routine per minute (`429 routine_busy`). The scheduled time is unchanged. The routine's
 [check command](#routine-guardrails) is not run.
@@ -2726,8 +2752,9 @@ in the same transaction as the list.
 
 ### `PATCH /api/workspaces/{workspace}/admin/routines/{routine}`
 
-Admins only. `{"enabled": true|false}` turns any member's routine on or off and answers with the same
-object. Off sets `paused_reason` to `admin`, removes the next occurrence and the occurrences not sent yet;
+Admins only. `{"enabled": true|false}` turns a member's routine on or off and returns the same
+object. An admin can pause a [coding agent draft](#coding-agent-drafts) but cannot accept or
+activate it. Off sets `paused_reason` to `admin`, removes the next occurrence and the occurrences not sent yet;
 on clears the reason and the breaker's counts and arms the next time. It is [audited](audit.md)
 (`routine_admin_set`) in the same transaction (which reads the caller's admin role again, so an admin
 demoted after the request began changes nothing: `403 admin_only`), and nothing is recorded when the

@@ -21,7 +21,8 @@ export type RoutineFields = {
   notify: RoutineNotify
 }
 
-export const modelKey = (provider: string, modelId: string) => (provider ? JSON.stringify([provider, modelId]) : '')
+export const modelKey = (provider: string, modelId: string, account?: string) =>
+  provider ? JSON.stringify(account ? [provider, modelId, account] : [provider, modelId]) : ''
 
 export function emptyFields(zone: string): RoutineFields {
   return {
@@ -54,7 +55,7 @@ export function fieldsFrom(routine: Routine): RoutineFields {
     hours: every > 0 ? wholeHours(every) : 2,
     minutes: every,
     zone: calendar.time_zone,
-    model: modelKey(routine.model.provider, routine.model.model_id),
+    model: modelKey(routine.model.provider, routine.model.model_id, routine.model.account),
     notify: NOTIFY_MODES.find((m) => m === routine.notify) ?? 'agent',
   }
 }
@@ -67,13 +68,15 @@ export function bodyFrom(
     fields.mode === 'at'
       ? { days, at: fields.at, time_zone: fields.zone }
       : { days, every_minutes: fields.minutes > 0 ? fields.minutes : fields.hours * 60, time_zone: fields.zone }
-  const [provider, model_id] = fields.model ? (JSON.parse(fields.model) as [string, string]) : ['', '']
+  const [provider, model_id, account] = fields.model
+    ? (JSON.parse(fields.model) as [string, string, string?])
+    : ['', '']
   return {
     title: fields.title.trim(),
     prompt: fields.prompt,
     precheck: fields.precheck.trim(),
     calendar,
-    model: { provider, model_id },
+    model: { provider, model_id, ...(account ? { account } : {}) },
     notify: fields.notify,
   }
 }

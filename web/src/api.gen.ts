@@ -2985,6 +2985,7 @@ export type ReplyLocator = {
 }
 
 export type Routine = {
+  accepted_at?: string
   id: number
   workspace_id: number
   title: string
@@ -3048,6 +3049,7 @@ export type RoutinesAdminCheck = {
 }
 
 export type RoutinesModel = {
+  account?: string
   provider: string
   model_id: string
 }

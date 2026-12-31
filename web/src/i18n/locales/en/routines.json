@@ -1,5 +1,11 @@
 {
   "routines": {
+    "codingAccount": "Coding agent account",
+    "codingChoice": "{account}, {model} ({selection})",
+    "codingPaused": "Coding agent routines stay paused. You can save and review them now. Execution is not available yet.",
+    "codingReview": "Review the instructions, schedule, model and account above. Changing any of them or signing in again will require your approval again.",
+    "codingAccept": "Accept this routine and account",
+    "codingAccepted": "You accepted this routine and account.",
     "title": "Routines",
     "backToConversations": "Conversations",
     "list": "Your routines",

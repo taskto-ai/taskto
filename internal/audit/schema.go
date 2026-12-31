@@ -332,7 +332,8 @@ var schemas = map[string]map[string]kind{
 	PersonalKeySaved:   {},
 	PersonalKeyDeleted: {},
 
-	RoutineAdminSet: {"user_id": number, "enabled": boolean},
+	RoutineCodingAccepted: {"version": number},
+	RoutineAdminSet:       {"user_id": number, "enabled": boolean},
 
 	UsagePricesChanged:  {"version": number, "currency": currencyCode, "models": number, "effective_from": isoDate},
 	UsageBudgetChanged:  {"workspace_default": boolean, "currency": currencyCode, "cleared": boolean, "unlimited": boolean},

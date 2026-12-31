@@ -1,5 +1,15 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { api, errorText, type Routine, ws } from '../api'
+import {
+  api,
+  CLI_ACCOUNTS,
+  type CliAccounts,
+  cliAccountTitle,
+  cliOfProvider,
+  errorText,
+  type Routine,
+  ws,
+} from '../api'
+import { usePersonalAccounts } from '../conversations/AccountPicker'
 import type { ModelProvider } from '../conversations/ModelPicker'
 import { onComputer } from '../conversations/modelReadiness'
 import { type Key, useFormat, useT } from '../i18n'
@@ -79,8 +89,31 @@ export function RoutineForm({
   const set = (change: Partial<RoutineFields>) => setFields((s) => ({ ...s, ...change }))
 
   const providers = (models.data ?? []).filter((p) => p.scope !== 'cli' && !p.provider.startsWith('cli-'))
+  const codingProviders = (models.data ?? []).filter(
+    (p) => p.scope === 'cli' && (p.provider === 'cli-claude' || p.provider === 'cli-codex'),
+  )
+  const personal = usePersonalAccounts(workspace, codingProviders.length > 0)
+  const accounts = useLoad(
+    () => (personal ? api<CliAccounts>(CLI_ACCOUNTS) : Promise.resolve(null)),
+    [workspace, personal],
+  )
+  const choices =
+    personal && accounts.data?.mode === 'container' && accounts.data.enabled
+      ? accounts.data.accounts.flatMap((a) => {
+          const { selection } = a
+          if (!selection || a.node_id || !a.available || a.state !== 'connected') return []
+          const provider = codingProviders.find((p) => cliOfProvider(p.provider) === a.cli)
+          if (!provider) return []
+          return provider.models.map((m) => ({
+            value: modelKey(provider.provider, m.id, selection),
+            label: t('routines.codingChoice', { account: cliAccountTitle(a), model: m.name, selection }),
+          }))
+        })
+      : []
   const known =
-    fields.model === '' || providers.some((p) => p.models.some((m) => modelKey(p.provider, m.id) === fields.model))
+    choices.some((c) => c.value === fields.model) ||
+    fields.model === '' ||
+    providers.some((p) => p.models.some((m) => modelKey(p.provider, m.id) === fields.model))
   const unavailable = fields.model ? (JSON.parse(fields.model) as [string, string]) : null
   const codingAgent = !!unavailable && unavailable[0].startsWith('cli-')
   const whenId = useId()
@@ -240,7 +273,11 @@ export function RoutineForm({
       <Field
         label={t('routines.form.model')}
         error={models.error ?? undefined}
-        hint={codingAgent ? t('routines.form.modelHelp') : undefined}
+        hint={
+          codingAgent
+            ? t(bodyFrom(fields).model.account ? 'routines.codingPaused' : 'routines.form.modelHelp')
+            : undefined
+        }
       >
         <Select value={fields.model} onChange={(e) => set({ model: e.target.value })} disabled={busy}>
           <option value="">{t('routines.form.modelDefault')}</option>
@@ -249,6 +286,11 @@ export function RoutineForm({
               {t('conversations.model.unavailable', { model: unavailable[1], provider: unavailable[0] })}
             </option>
           )}
+          {choices.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
           {providers.map((p) => (
             <optgroup
               key={p.provider}

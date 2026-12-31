@@ -153,6 +153,7 @@
         "collection_link_revoked": "Collection link revoked",
         "personal_key_saved": "Personal key saved",
         "personal_key_deleted": "Personal key deleted",
+        "routine_coding_accepted": "Routine and coding agent account accepted by the owner",
         "routine_admin_set": "Routine turned on or off by an admin",
         "usage_prices_changed": "Model price table changed",
         "usage_budget_changed": "Monthly spending cap changed",

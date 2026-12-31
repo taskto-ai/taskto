@@ -110,6 +110,7 @@ export const AUDIT_ACTIONS = [
   'collection_link_revoked',
   'personal_key_saved',
   'personal_key_deleted',
+  'routine_coding_accepted',
   'routine_admin_set',
   'usage_prices_changed',
   'usage_budget_changed',

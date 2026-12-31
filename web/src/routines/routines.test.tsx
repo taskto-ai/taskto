@@ -1248,3 +1248,53 @@ test('Fix with chat opens nothing when the login changes while the diagnostics l
   expect(count(calls, 'POST', '/api/workspaces/1/conversations')).toBe(0)
   expect(count(calls, 'POST', '/api/workspaces/1/conversations/77/messages')).toBe(0)
 })
+
+test('only an explicit review of the saved account and version sends acceptance', async () => {
+  rememberLogin(1, 'first', 1000)
+  const model = { provider: 'cli-claude', model_id: 'sonnet', account: 'claude-2.96' }
+  const draft = routine(5, { model, version: 7, paused_at: '2026-12-01T00:00:00Z', next_run_at: null })
+  const path = '/api/workspaces/1/routines/5'
+  const calls = fakeFetch({
+    [`GET ${path}`]: { body: draft },
+    [`GET ${path}/runs`]: { body: { runs: [] } },
+    'GET /api/workspaces/1/routines': { body: { routines: [draft] } },
+    [`POST ${path}/accept-coding-agent`]: { body: { ...draft, accepted_at: '2026-12-02T00:00:00Z' } },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByText(model.account)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Accept this routine and account' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ if_version: 7, model }))
+})
+
+test('a personal server account is selectable separately from a computer login', async () => {
+  const account = {
+    cli: 'claude',
+    name: 'Claude Code',
+    state: 'connected',
+    slot: 1,
+    available: true,
+    selection: 'claude.3',
+  }
+  fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
+    'GET /api/me/cli-accounts': {
+      body: {
+        enabled: true,
+        mode: 'container',
+        accounts: [account, { ...account, node_id: 1, selection: 'claude-2.4' }],
+      },
+    },
+    'GET /api/workspaces/1/routines': { body: { routines: [] } },
+  })
+  at('routines%3Anew')
+  render(<Page />)
+  const choice = (await screen.findByRole('option', { name: /Claude Code.*Sonnet.*claude\.3/ })) as HTMLOptionElement
+  expect(JSON.parse(choice.value)).toEqual(['cli-claude', 'sonnet', 'claude.3'])
+  expect(screen.queryByRole('option', { name: /claude-2\.4/ })).toBeNull()
+})

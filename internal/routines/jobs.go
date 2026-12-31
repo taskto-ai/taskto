@@ -254,6 +254,9 @@ func (s *Service) open(ctx context.Context, job schedule.Job, id int64, check *o
 		if r, found, err = s.loadForRun(ctx, tx, job.WorkspaceID, job.UserID, id); err != nil || !found || r.PausedAt != nil {
 			return err
 		}
+		if err = s.canStart(ctx, tx, job.UserID, r); err != nil {
+			return err
+		}
 		occurrence := runKey(r.ID) + ":" + job.Occurrence()
 		known, err := s.occurrenceKnown(ctx, tx, occurrence)
 		if err != nil {
@@ -318,6 +321,9 @@ func (s *Service) run(ctx context.Context, job schedule.Job) error {
 	}
 	r, found, err := s.loadForRun(ctx, s.db, job.WorkspaceID, job.UserID, id)
 	if err != nil || !found || r.PausedAt != nil {
+		return err
+	}
+	if err = s.checkScheduled(ctx, job.UserID, r); err != nil {
 		return err
 	}
 	check, next, err := s.gate(ctx, job, r)
@@ -440,14 +446,15 @@ func (s *Service) guard(job schedule.Job, run runRow) func(context.Context, *sql
 		if !open {
 			return errCancelled
 		}
-		if run.Approved.Valid {
-			var current int64
-			if err := tx.QueryRowContext(ctx, `SELECT version FROM routines WHERE id = ?`, run.Routine).Scan(&current); err != nil {
-				return err
-			}
-			if current != run.Approved.Int64 {
-				return ErrChanged
-			}
+		current, err := s.ownedRoutine(ctx, tx, job.WorkspaceID, job.UserID, run.Routine)
+		if err != nil {
+			return err
+		}
+		if run.Approved.Valid && current.Version != run.Approved.Int64 {
+			return ErrChanged
+		}
+		if err = s.canStart(ctx, tx, job.UserID, current); err != nil {
+			return err
 		}
 		return s.admitRun(ctx, tx, run.Routine, run.ID)
 	}

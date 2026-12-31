@@ -53,6 +53,7 @@ var (
 )
 
 type Model struct {
+	Account  string `json:"account,omitempty"`
 	Provider string `json:"provider"`
 	ModelID  string `json:"model_id"`
 }
@@ -69,22 +70,24 @@ type Run struct {
 }
 
 type Routine struct {
-	ID           int64             `json:"id"`
-	WorkspaceID  int64             `json:"workspace_id"`
-	Title        string            `json:"title"`
-	Prompt       string            `json:"prompt"`
-	Precheck     string            `json:"precheck"`
-	Calendar     schedule.Calendar `json:"calendar"`
-	Model        Model             `json:"model"`
-	Notify       string            `json:"notify"`
-	PausedAt     *string           `json:"paused_at"`
-	PausedReason string            `json:"paused_reason"`
-	NextRunAt    *string           `json:"next_run_at"`
-	LastRun      *Run              `json:"last_run"`
-	LastCheck    *Check            `json:"last_check"`
-	Version      int64             `json:"version"`
-	CreatedAt    string            `json:"created_at"`
-	UpdatedAt    string            `json:"updated_at"`
+	AcceptedAt    *string `json:"accepted_at,omitempty"`
+	acceptedLogin sql.NullInt64
+	ID            int64             `json:"id"`
+	WorkspaceID   int64             `json:"workspace_id"`
+	Title         string            `json:"title"`
+	Prompt        string            `json:"prompt"`
+	Precheck      string            `json:"precheck"`
+	Calendar      schedule.Calendar `json:"calendar"`
+	Model         Model             `json:"model"`
+	Notify        string            `json:"notify"`
+	PausedAt      *string           `json:"paused_at"`
+	PausedReason  string            `json:"paused_reason"`
+	NextRunAt     *string           `json:"next_run_at"`
+	LastRun       *Run              `json:"last_run"`
+	LastCheck     *Check            `json:"last_check"`
+	Version       int64             `json:"version"`
+	CreatedAt     string            `json:"created_at"`
+	UpdatedAt     string            `json:"updated_at"`
 }
 
 type RoutineList struct {
@@ -126,6 +129,7 @@ func (p Patch) empty() bool {
 }
 
 type Service struct {
+	login      LoginCheck
 	writeGuard func(context.Context, *sql.Tx) error
 	db         *sql.DB
 	clock      func() time.Time
@@ -158,7 +162,7 @@ const mine = `routines.workspace_id = ? AND routines.owner_id = ? AND ` + active
 
 const columns = `routines.id, routines.workspace_id, routines.title, routines.prompt, routines.calendar,
 	routines.provider, routines.model_id, routines.notify, routines.paused_at, routines.version, routines.created_at, routines.updated_at,
-	routines.precheck, routines.paused_reason, routines.check_state, routines.check_exit, routines.check_log, routines.check_at`
+	routines.precheck, routines.paused_reason, routines.check_state, routines.check_exit, routines.check_log, routines.check_at, routines.cli_account, routines.accepted_at, routines.accepted_login`
 
 func (s *Service) stamp() string { return s.clock().UTC().Format(timeFormat) }
 
@@ -171,7 +175,7 @@ func (s *Service) scan(row scanner) (Routine, error) {
 	var checkAt *string
 	if err := row.Scan(&r.ID, &r.WorkspaceID, &r.Title, &r.Prompt, &calendar, &r.Model.Provider, &r.Model.ModelID,
 		&r.Notify, &r.PausedAt, &r.Version, &r.CreatedAt, &r.UpdatedAt,
-		&r.Precheck, &r.PausedReason, &check.State, &check.Exit, &check.Log, &checkAt); err != nil {
+		&r.Precheck, &r.PausedReason, &check.State, &check.Exit, &check.Log, &checkAt, &r.Model.Account, &r.AcceptedAt, &r.acceptedLogin); err != nil {
 		return Routine{}, err
 	}
 	if check.State != "" && checkAt != nil {
@@ -218,11 +222,16 @@ func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, 
 	return runs, rows.Err()
 }
 
-func (s *Service) find(ctx context.Context, q querier, workspace, user, id int64) (Routine, error) {
+func (s *Service) ownedRoutine(ctx context.Context, q querier, workspace, user, id int64) (Routine, error) {
 	r, err := s.scan(q.QueryRowContext(ctx, `SELECT `+columns+` FROM routines WHERE routines.id = ? AND `+mine, id, workspace, user))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Routine{}, ErrNotFound
 	}
+	return r, err
+}
+
+func (s *Service) find(ctx context.Context, q querier, workspace, user, id int64) (Routine, error) {
+	r, err := s.ownedRoutine(ctx, q, workspace, user, id)
 	if err != nil {
 		return Routine{}, err
 	}
@@ -340,6 +349,12 @@ func cleanModel(m Model, workspace, user int64) (Model, error) {
 	if (m.Provider == "") != (m.ModelID == "") || len(m.Provider) > maxModelField || len(m.ModelID) > maxModelField {
 		return Model{}, ErrModelUnknown
 	}
+	if m.Account != "" {
+		if (m.Provider != "cli-claude" && m.Provider != "cli-codex") || len(m.Account) > 64 {
+			return Model{}, ErrModelCLI
+		}
+		return m, nil
+	}
 	if strings.HasPrefix(m.Provider, providers.CLIProviderPrefix) {
 		return Model{}, ErrModelCLI
 	}
@@ -392,7 +407,7 @@ func (s *Service) check(ctx context.Context, tx *sql.Tx, in Input, workspace, us
 	if c.model, err = cleanModel(in.Model, workspace, user); err != nil {
 		return c, err
 	}
-	if !askPolicy {
+	if !askPolicy || c.model.Account != "" {
 		c.notify, err = cleanNotify(in.Notify)
 		return c, err
 	}
@@ -437,18 +452,24 @@ func (s *Service) create(ctx context.Context, workspace, user int64, in Input, p
 	defer func() { _ = tx.Rollback() }()
 	at := s.stamp()
 	var pausedAt *string
+	if c.model.Account != "" {
+		if _, err = s.currentLogin(ctx, tx, workspace, user, c.model); err != nil {
+			return Routine{}, err
+		}
+		paused = true
+	}
 	if paused {
 		pausedAt = &at
 	}
 	var id int64
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, provider, model_id, notify, created_at, updated_at, paused_at, precheck)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, provider, model_id, notify, created_at, updated_at, paused_at, precheck, cli_account)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
 				WHERE m.workspace_id = ? AND m.user_id = ? AND u.disabled_at IS NULL)
 			AND (SELECT count(*) FROM routines WHERE workspace_id = ? AND owner_id = ?) < ?
 		RETURNING id`,
-		workspace, user, c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify, at, at, pausedAt, c.precheck,
+		workspace, user, c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify, at, at, pausedAt, c.precheck, c.model.Account,
 		workspace, user, workspace, user, MaxPerPerson).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		var member bool
@@ -547,13 +568,31 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, p Patch
 		}
 		paused, reason, resumed = nil, "", true
 	}
+	if c.model.Account != "" {
+		if c.model != current.Model {
+			if _, err = s.currentLogin(ctx, tx, workspace, user, c.model); err != nil {
+				return Routine{}, err
+			}
+		}
+		if p.Paused != nil && !*p.Paused {
+			if c.model != current.Model {
+				return Routine{}, ErrAcceptance
+			}
+			if err = s.canStart(ctx, tx, user, current); err != nil {
+				return Routine{}, err
+			}
+		}
+		if paused == nil {
+			paused = &at
+		}
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE routines SET title = ?, prompt = ?, calendar = ?, provider = ?, model_id = ?, notify = ?,
-		precheck = ?, paused_at = ?, paused_reason = ?, updated_at = ?, version = version + 1,
+		precheck = ?, cli_account = ?, paused_at = ?, paused_reason = ?, updated_at = ?, version = version + 1,
 		check_state = CASE WHEN precheck = ? THEN check_state ELSE '' END,
 		failures_in_row = CASE WHEN ? THEN 0 ELSE failures_in_row END
 		WHERE routines.id = ? AND `+mine,
 		c.title, c.prompt, string(calendar), c.model.Provider, c.model.ModelID, c.notify,
-		c.precheck, paused, reason, at, c.precheck, resumed, id, workspace, user)
+		c.precheck, c.model.Account, paused, reason, at, c.precheck, resumed, id, workspace, user)
 	if err != nil {
 		return Routine{}, err
 	}
