@@ -981,6 +981,7 @@ export type AuthFoundAction = {
   personal: boolean
   name: string | null
   conversation: number | null
+  allow_all: boolean | null
 }
 
 export type AuthFoundGroup = {

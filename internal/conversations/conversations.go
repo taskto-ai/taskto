@@ -524,7 +524,7 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, title *
 			return nil
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Action: audit.ConversationPermissionsChanged,
-			TargetType: audit.TargetUser, Target: user, Details: audit.Details{"permissions": *cliPermissions}})
+			TargetType: audit.TargetUser, Target: user, Conversation: id, Details: audit.Details{"permissions": *cliPermissions}})
 	})
 	if err != nil {
 		return Conversation{}, err

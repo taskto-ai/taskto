@@ -54,6 +54,7 @@ type FoundAction struct {
 	Personal      bool    `json:"personal"`
 	Name          *string `json:"name"`
 	Conversation  *int64  `json:"conversation"`
+	AllowAll      *bool   `json:"allow_all"`
 }
 
 func (s *Service) reportFound(ctx context.Context, tx *sql.Tx, login foundLogin) (int64, error) {
@@ -209,7 +210,7 @@ func readFoundActions(ctx context.Context, tx *sql.Tx, user, found int64, action
 	return actions, nil
 }
 
-func foundAction(ctx context.Context, tx *sql.Tx, user int64, e audit.Row) (FoundAction, error) {
+func foundAction(ctx context.Context, tx *sql.Tx, user int64, e audit.FoundEvent) (FoundAction, error) {
 	a := FoundAction{ID: e.ID, At: e.At, Action: e.Action, Personal: e.Details["scope"] == "user"}
 	if e.WorkspaceID != nil {
 		var member bool
@@ -222,6 +223,13 @@ func foundAction(ctx context.Context, tx *sql.Tx, user int64, e audit.Row) (Foun
 			return a, nil
 		}
 		a.WorkspaceID = e.WorkspaceID
+		if permissions, ok := e.Details["permissions"].(string); ok {
+			allowed := permissions == "allow_all"
+			a.AllowAll = &allowed
+		}
+		if e.Conversation != nil {
+			return a, a.findChat(ctx, tx, user, *e.Conversation)
+		}
 	}
 	if e.TargetID == nil || e.TargetCreatedAt == nil {
 		return a, nil
@@ -243,6 +251,22 @@ func foundAction(ctx context.Context, tx *sql.Tx, user int64, e audit.Row) (Foun
 		a.Conversation = e.TargetID
 	}
 	return a, nil
+}
+
+func (a *FoundAction) findChat(ctx context.Context, tx *sql.Tx, user, conversation int64) error {
+	var id int64
+	var title string
+	err := tx.QueryRowContext(ctx, `SELECT id, title FROM conversations
+		WHERE id = ? AND owner_id = ? AND workspace_id = ? AND trashed_at IS NULL
+		AND workspace_id NOT IN (SELECT id FROM suspended_workspaces)`, conversation, user, *a.WorkspaceID).Scan(&id, &title)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	a.Conversation, a.Name = &id, &title
+	return nil
 }
 
 var ownNames = map[string]string{

@@ -24,6 +24,7 @@ type Event struct {
 	Target        int64
 	TargetCreated string
 	Details       Details
+	Conversation  int64
 }
 
 type Details map[string]any
@@ -153,7 +154,7 @@ func Record(ctx context.Context, x Execer, e Event) error {
 	}
 	session, cookie := sessionOf(ctx, e)
 	args := []any{nullID(e.Workspace), nullID(e.Actor), kind, e.Action, e.TargetType, nullID(e.Target), details, nullString(clientFrom(ctx)),
-		session, cookie, nullID(e.Actor)}
+		session, cookie, nullID(e.Actor), nullID(e.Conversation)}
 	lookup := `NULL`
 	table, known := targetTables[e.TargetType]
 	switch {
@@ -165,8 +166,8 @@ func Record(ctx context.Context, x Execer, e Event) error {
 		args = append(args, e.Target)
 	}
 	_, err = x.ExecContext(ctx, `
-		INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, target_id, details, client_addr, session, target_created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, (SELECT public_id FROM sessions WHERE token_hash = ? AND user_id = ?)), `+lookup+`)`, args...)
+		INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, target_id, details, client_addr, session, conversation_id, target_created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, (SELECT public_id FROM sessions WHERE token_hash = ? AND user_id = ?)), ?, `+lookup+`)`, args...)
 	return err
 }
 
@@ -288,10 +289,11 @@ func List(ctx context.Context, db *sql.DB, f Filter) ([]Row, error) {
 	return all, rows.Err()
 }
 
-func scan(rows *sql.Rows) (Row, error) {
+func scan(rows *sql.Rows, private ...any) (Row, error) {
 	var r Row
 	var details string
-	if err := rows.Scan(&r.ID, &r.At, &r.WorkspaceID, &r.ActorID, &r.ActorDeleted, &r.ActorKind, &r.Action, &r.TargetType, &r.TargetID, &r.TargetDeleted, &r.TargetCreatedAt, &details, &r.ClientAddr); err != nil {
+	shown := []any{&r.ID, &r.At, &r.WorkspaceID, &r.ActorID, &r.ActorDeleted, &r.ActorKind, &r.Action, &r.TargetType, &r.TargetID, &r.TargetDeleted, &r.TargetCreatedAt, &details, &r.ClientAddr}
+	if err := rows.Scan(append(shown, private...)...); err != nil {
 		return Row{}, err
 	}
 	if err := json.Unmarshal([]byte(details), &r.Details); err != nil {

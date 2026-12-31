@@ -328,6 +328,11 @@ of the login it was made with, or of the login that made the access token it was
 events to the login that made it. The report holds the events of the found login and of everything that
 ended with it, only those where the person is the actor, and names only things of their own.
 
+A change of "allow everything" says whether it was turned on or off and opens the chat it was changed in,
+whose id the event keeps since migration 0410 (`audit_events.conversation_id`, which no admin reads). For an
+older event, and for a chat that was deleted, is in Trash or can't be opened by the person any more, the report
+says so and has no link.
+
 It can't show everything, and says so:
 
 - anything done before the server had migration 0407 or began to record that kind of action, or older than

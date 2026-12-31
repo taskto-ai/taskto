@@ -315,7 +315,7 @@ func (s *Service) insert(ctx context.Context, n newConversation) (Conversation, 
 			return nil
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: n.workspace, Action: audit.ConversationPermissionsChanged,
-			TargetType: audit.TargetUser, Target: n.user, Details: audit.Details{"permissions": permission}})
+			TargetType: audit.TargetUser, Target: n.user, Conversation: id, Details: audit.Details{"permissions": permission}})
 	})
 	if err != nil {
 		return Conversation{}, err
