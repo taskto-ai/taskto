@@ -22,6 +22,7 @@ export function ShareDialog({
   onClose,
   suggested = [],
   onShared,
+  onChanged,
   onAttachments,
 }: {
   workspace: number
@@ -31,6 +32,7 @@ export function ShareDialog({
   onClose: () => void
   suggested?: number[]
   onShared?: (done: number[]) => void
+  onChanged?: () => void
   onAttachments?: () => void
 }) {
   const t = useT()
@@ -59,6 +61,7 @@ export function ShareDialog({
     try {
       await run()
       shared.reload()
+      onChanged?.()
       return true
     } catch (e) {
       setError(errorText(e))

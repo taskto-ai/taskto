@@ -89,19 +89,21 @@ for (const [size, options] of [
         await mine.getByText(text).waitFor()
         await reader.waitForFunction((el) => el.value === '', await box.elementHandle())
       }
-      const plain = '**Bold** @[Script](agent:script/script) <b>tag</b>'
+      const plain = '@[Script](agent:script/script) **Bold** <b>tag</b>'
+      const hidden = '@[Script](agent:script/\u034fscript) with a \u202ehidden part'
+      const shown = '@[Script](agent:script/⟨U+034F⟩script) with a ⟨U+202E⟩hidden part'
       await suggest(plain)
+      await suggest(hidden)
       await suggest('Delete every card')
       await suggest('Never mind this one')
-      assert.equal(await mine.getByText('Waiting for Owner').count(), 3)
+      assert.equal(await mine.getByText('Waiting for Owner').count(), 4)
       assert.deepEqual(await said(), [])
       await capture(reader, `reader-${phone ? 'phone' : 'desktop'}`)
 
       const tray = page.getByRole('region', { name: 'Suggested messages' })
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-      await tray.getByText('Never mind this one').waitFor()
+      await tray.getByText('Never mind this one').waitFor({ timeout: 25_000 })
       const item = (text) => tray.getByRole('listitem').filter({ hasText: text })
-      assert.equal(await tray.getByText('Rita suggests:').count(), 3)
+      assert.equal(await tray.getByText('Rita suggests:').count(), 4)
       assert.equal(await tray.locator('a, b, strong').count(), 0)
       assert.ok(await fits(page))
       assert.ok(await fits(reader))
@@ -111,37 +113,46 @@ for (const [size, options] of [
       }
       await capture(page, `tray-${phone ? 'phone' : 'desktop'}`)
 
-      const answer = (name) => ({ name: `${name} the suggestion from Rita` })
+      const answer = (name) => ({ name: new RegExp(`^${name} suggestion \\d from Rita: `) })
+      const names = await tray.getByRole('button', answer('Send')).evaluateAll((all) => all.map((b) => b.ariaLabel))
+      assert.equal(new Set(names).size, 4)
+      const sendReply = () =>
+        page.waitForResponse((r) => r.url().endsWith('/send') && r.request().method() === 'POST').then((r) => r.json())
+      const literal = sendReply()
       await press(page, item('**Bold**').getByRole('button', answer('Send')))
+      assert.equal((await literal).model, undefined)
       await item('**Bold**').waitFor({ state: 'detached' })
       await eventually(said, (texts) => texts.length === 1, 'the suggestion was sent')
       assert.deepEqual(await said(), [plain])
 
-      await press(page, item('Delete every card').getByRole('button', answer('Edit')))
+      const editing = tray.getByRole('listitem').filter({ has: page.getByRole('textbox') })
       const edit = tray.getByLabel('Change Rita’s suggestion before you send it')
+      await press(page, item('hidden part').getByRole('button', answer('Edit')))
+      assert.equal(await edit.inputValue(), shown)
+      const cleaned = sendReply()
+      await press(page, editing.getByRole('button', answer('Send')))
+      assert.equal((await cleaned).model, undefined)
+      await edit.waitFor({ state: 'detached' })
+      await eventually(said, (texts) => texts.length === 2, 'the suggestion with hidden characters was sent')
+      assert.deepEqual(await said(), [plain, shown])
+
+      await press(page, item('Delete every card').getByRole('button', answer('Edit')))
       assert.ok(await edit.evaluate((el) => el === document.activeElement))
       await edit.fill('List every card')
       await capture(page, `edit-${phone ? 'phone' : 'desktop'}`)
-      await press(
-        page,
-        tray
-          .getByRole('listitem')
-          .filter({ has: page.getByRole('textbox') })
-          .getByRole('button', answer('Send')),
-      )
+      await press(page, editing.getByRole('button', answer('Send')))
       await edit.waitFor({ state: 'detached' })
-      await eventually(said, (texts) => texts.length === 2, 'the edited suggestion was sent')
+      await eventually(said, (texts) => texts.length === 3, 'the edited suggestion was sent')
 
       await press(page, item('Never mind').getByRole('button', answer('Dismiss')))
       await tray.waitFor({ state: 'detached' })
       assert.ok(await page.locator('.ui-chat-input').evaluate((el) => el === document.activeElement))
-      assert.deepEqual(await said(), [plain, 'List every card'])
+      assert.deepEqual(await said(), [plain, shown, 'List every card'])
 
-      await page.getByText('From Rita’s suggestion').nth(1).waitFor()
-      await reader.evaluate(() => window.dispatchEvent(new Event('focus')))
-      await mine.getByText('No longer waiting').waitFor()
-      assert.equal(await mine.getByText('Sent by Owner').count(), 2)
-      await reader.getByText('From your suggestion').nth(1).waitFor()
+      await page.getByText('From Rita’s suggestion').nth(2).waitFor()
+      await mine.getByText('No longer waiting').waitFor({ timeout: 25_000 })
+      assert.equal(await mine.getByText('Sent by Owner').count(), 3)
+      await reader.getByText('From your suggestion').nth(2).waitFor()
       await capture(page, `sent-${phone ? 'phone' : 'desktop'}`)
       await capture(reader, `answered-${phone ? 'phone' : 'desktop'}`)
 

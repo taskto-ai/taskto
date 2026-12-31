@@ -11989,30 +11989,38 @@ files and other CLI stores can retain data. Expiry does not guarantee erasure of
 Under `/api/workspaces/{workspace}/conversations/{conversation}/suggestions`, a viewer
 can POST `{"content":"…"}` (8192 bytes, five pending per viewer, 50 per chat,
 30 attempts per viewer per chat per ten minutes). The response is the immutable
-`{id,author,content}`. GET returns `{suggestions:[…]}` for the owner and only the
-caller's own suggestions otherwise. Pending text stays out of history and model input.
+`{id,author,content}`. GET returns `{suggestions:[…],archived}` for the owner and only the
+caller's own suggestions otherwise. `archived` says whether the chat is archived now, so an open
+page notices that it was archived or unarchived somewhere else. Pending text stays out of history and model input.
 
 In the owner's browser session, DELETE `/{id}` dismisses the suggestion. POST
 `/{id}/send` takes `{}` or replacement `{"content":"…"}` and returns the normal send
 reply. The id identifies an exact version. The server consumes it before submission,
 so even an uncertain submission cannot be repeated. Viewer-supplied mention targets
-stay literal, including after editing. New targets in the owner's edit use normal
-mention rules. The input entry records the owner as author, the viewer id in
-`suggested_by` and the suggestion's id in `suggestion`. No attachments. Losing the share, changing roles or trashing the chat
+stay literal, including after editing: a model or a person the suggestion names, also with
+other characters inside the name's address, is never the owner's own mention. New targets in the
+owner's edit use normal mention rules. The input entry records the owner as author, the viewer id in
+`suggested_by` and the suggestion's id in `suggestion`, which only the owner and that viewer
+get. No attachments. Losing the share, changing roles or trashing the chat
 discards pending suggestions.
 
 The server keeps no record of a dismissal, so the list holds only what is waiting. In the web
 app a viewer sees each suggestion as waiting until it leaves the list, then as sent once an entry
 of the chat has its id in `suggestion`, and as no longer waiting otherwise. That state lasts while
 the page is open. The owner's page and the viewer's read the list again every 10 seconds while
-visible, on focus and when the chat gets an entry.
+visible, on focus and when the chat gets an entry. A hidden page reads nothing until it is shown
+again. The viewer's last five answered suggestions stay listed, in the order they were answered.
 
 The owner sees suggestions above the message box with the author's name, as plain text with no
-links, formatting or mentions. Characters that don't show, such as direction overrides, zero-width
-spaces and tag characters, appear as codes (`[U+202E]`), and editing a suggestion removes them.
+links, formatting or mentions. Unicode's default-ignorable characters (such as direction
+overrides, zero-width spaces, fillers and tag characters), control characters and annotation marks
+appear as codes (`⟨U+202E⟩`). A joiner or an emoji selector stays as it is where a joined script or
+an emoji uses it. Letters that look alike are not marked. Editing starts from the text with those
+codes, so sending it untouched says what the owner saw and means no more than the original.
 **Send** without an edit sends the stored text exactly. A suggestion whose author the page
-can't name can't be sent or edited there. A sent suggestion stays plain text in the chat, marked
-as coming from the viewer's suggestion.
+can't name can't be sent or edited there. While the page can't read who is in the chat, it keeps
+an edit and holds Send, Edit and Dismiss. Both lists fold, and start folded in a low window. A sent
+suggestion stays plain text in the chat, marked as coming from the viewer's suggestion.
 
 ### Sharing a conversation
 

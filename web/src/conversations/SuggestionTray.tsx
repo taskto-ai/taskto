@@ -1,7 +1,9 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { ApiError, api, errorText, type SendReply } from '../api'
 import type { ConversationSuggestion } from '../api.gen'
 import { useT } from '../i18n'
+import { LOW, useMediaQuery } from '../media'
 import type { MentionPerson } from '../mentions'
 import { sameLogin } from '../session'
 import { Avatar } from '../ui/Avatar'
@@ -12,7 +14,7 @@ import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { noteText } from './agentMention'
-import { type SuggestionList, showHidden, tooLong, withoutHidden } from './suggestions'
+import { excerpt, type SuggestionList, showHidden, tooLong } from './suggestions'
 import './Suggestions.css'
 
 type Failure = { item: ConversationSuggestion; name: string; error: string; gone: boolean; after: number }
@@ -22,6 +24,8 @@ export function SuggestionTray({
   list,
   people,
   archived,
+  ready,
+  slot,
   onSent,
   onUnknown,
   onEmptied,
@@ -30,6 +34,8 @@ export function SuggestionTray({
   list: SuggestionList
   people: MentionPerson[]
   archived: boolean
+  ready: boolean
+  slot: HTMLElement | null
   onSent: (reply: SendReply) => void
   onUnknown: () => void
   onEmptied: () => void
@@ -37,7 +43,10 @@ export function SuggestionTray({
   const t = useT()
   const [answered, setAnswered] = useState<number[]>([])
   const [failure, setFailure] = useState<Failure | null>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const low = useMediaQuery(LOW)
+  const [open, setOpen] = useState(!low)
+  const body = useId()
+  const heading = useRef<HTMLButtonElement>(null)
   const items = list.items.filter((item) => !answered.includes(item.id))
   const nameOf = (id: number) => people.find((p) => p.id === id)?.name
   const unknown = items
@@ -49,7 +58,12 @@ export function SuggestionTray({
     if (unknown) askNames()
   }, [unknown])
 
-  const act = async (item: ConversationSuggestion, name: string, action: 'send' | 'dismiss', content?: string) => {
+  const act = async (
+    item: ConversationSuggestion,
+    name: string,
+    action: 'send' | 'dismiss',
+    content?: string,
+  ): Promise<boolean> => {
     const same = sameLogin()
     const url = `${base}/suggestions/${item.id}`
     setFailure(null)
@@ -58,19 +72,22 @@ export function SuggestionTray({
         action === 'send'
           ? await api<SendReply>(`${url}/send`, { method: 'POST', body: content === undefined ? {} : { content } })
           : await api<void>(url, { method: 'DELETE' })
-      if (!same()) return
-      setAnswered((all) => [...all, item.id])
+      if (!same()) return true
+      flushSync(() => setAnswered((all) => [...all, item.id]))
       if (items.some((other) => other.id !== item.id)) heading.current?.focus()
       else onEmptied()
       if (reply) onSent(reply)
       else toast(t('conversations.suggest.dismissed'))
+      list.reload()
+      return true
     } catch (e) {
-      if (!same()) return
+      if (!same()) return true
       const gone = e instanceof ApiError && e.code === 'conversation_not_found'
       const kept = action === 'send' && content !== undefined ? { ...item, content } : item
       setFailure({ item: kept, name, error: errorText(e), gone, after: list.reads() })
+      list.reload()
+      return false
     }
-    list.reload()
   }
 
   const usedUp =
@@ -79,22 +96,48 @@ export function SuggestionTray({
     list.read > failure.after &&
     !list.items.some((item) => item.id === failure.item.id)
 
+  const fold = items.length > 0 && (
+    <h2 className="ui-chat-suggest-title">
+      <Button
+        ref={heading}
+        size="sm"
+        variant="ghost"
+        icon={open ? 'chevron-down' : 'chevron-end'}
+        aria-expanded={open}
+        aria-controls={body}
+        onClick={() => setOpen(!open)}
+      >
+        {t('conversations.suggest.titleCount', { count: items.length })}
+      </Button>
+    </h2>
+  )
+
   return (
     <>
       <VisuallyHidden status>
         {items.length > 0 ? t('conversations.suggest.waiting', { count: items.length }) : ''}
       </VisuallyHidden>
+      {low && slot && createPortal(fold, slot)}
       {(items.length > 0 || failure || list.error) && (
-        <section className="ui-chat-suggest-tray" aria-label={t('conversations.suggest.title')}>
-          <h2 className="ui-chat-suggest-title" ref={heading} tabIndex={-1}>
-            {t('conversations.suggest.title')}
-          </h2>
+        <section
+          className="ui-chat-suggest-tray"
+          hidden={low && !open && !failure && !list.error}
+          aria-label={t('conversations.suggest.title')}
+        >
+          {!low && fold}
           {list.error && <Notice tone="danger">{list.error}</Notice>}
           {failure && (
             <Notice
               tone="danger"
               action={
-                <Button size="sm" onClick={() => setFailure(null)}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setFailure(null)
+                    if (items.length > 0) heading.current?.focus()
+                    else onEmptied()
+                  }}
+                >
                   {t('conversations.suggest.close')}
                 </Button>
               }
@@ -111,16 +154,36 @@ export function SuggestionTray({
             </Notice>
           )}
           {items.length > 0 && (
-            <>
+            <div id={body} hidden={!open} className="ui-chat-suggest-body">
+              {!ready && (
+                <Notice
+                  tone="warning"
+                  action={
+                    <Button size="sm" onClick={onUnknown}>
+                      {t('app.tryAgain')}
+                    </Button>
+                  }
+                >
+                  {t('conversations.suggest.unsure')}
+                </Notice>
+              )}
               <p className="ui-chat-suggest-note">
                 {t(archived ? 'conversations.suggest.archived' : 'conversations.suggest.lead')}
               </p>
               <ul className="ui-chat-suggest-list">
-                {items.map((item) => (
-                  <Suggested key={item.id} item={item} name={nameOf(item.author)} archived={archived} act={act} />
+                {items.map((item, i) => (
+                  <Suggested
+                    key={item.id}
+                    item={item}
+                    number={i + 1}
+                    name={nameOf(item.author)}
+                    archived={archived}
+                    ready={ready}
+                    act={act}
+                  />
                 ))}
               </ul>
-            </>
+            </div>
           )}
         </section>
       )}
@@ -130,14 +193,18 @@ export function SuggestionTray({
 
 function Suggested({
   item,
+  number,
   name,
   archived,
+  ready,
   act,
 }: {
   item: ConversationSuggestion
+  number: number
   name: string | undefined
   archived: boolean
-  act: (item: ConversationSuggestion, name: string, action: 'send' | 'dismiss', content?: string) => Promise<void>
+  ready: boolean
+  act: (item: ConversationSuggestion, name: string, action: 'send' | 'dismiss', content?: string) => Promise<boolean>
 }) {
   const t = useT()
   const [draft, setDraft] = useState<string | null>(null)
@@ -156,7 +223,7 @@ function Suggested({
   const shownName = name ?? t('conversations.share.unknownAuthor')
   const shown = showHidden(item.content)
   const run = async (action: 'send' | 'dismiss') => {
-    if (working.current) return
+    if (working.current || !ready) return
     if (action === 'send') {
       const content = draft ?? item.content
       if (noteText(content) !== null) return setRefusal(t('conversations.suggest.note'))
@@ -173,7 +240,8 @@ function Suggested({
     setDraft(null)
     setRefusal(null)
   }
-  const mayUse = !archived && name !== undefined
+  const mayUse = ready && !archived && name !== undefined
+  const label = { number, name: shownName, text: excerpt(item.content) }
   return (
     <li className="ui-chat-suggest-item">
       <div className="ui-chat-author">
@@ -215,8 +283,8 @@ function Suggested({
             variant="primary"
             icon="send"
             loading={busy === 'send'}
-            disabled={busy !== null || !mayUse || (editing && !draft.trim())}
-            aria-label={t('conversations.suggest.sendOf', { name: shownName })}
+            disabled={busy === 'dismiss' || !mayUse || (editing && !draft.trim())}
+            aria-label={t('conversations.suggest.sendOf', label)}
             onClick={() => run('send')}
           >
             {t('conversations.suggest.send')}
@@ -233,10 +301,10 @@ function Suggested({
                 ref={editButton}
                 size="sm"
                 disabled={busy !== null || !mayUse}
-                aria-label={t('conversations.suggest.editOf', { name: shownName })}
+                aria-label={t('conversations.suggest.editOf', label)}
                 onClick={() => {
                   setRefusal(null)
-                  setDraft(withoutHidden(item.content))
+                  setDraft(shown)
                 }}
               >
                 {t('conversations.suggest.edit')}
@@ -246,8 +314,8 @@ function Suggested({
               size="sm"
               variant="ghost"
               loading={busy === 'dismiss'}
-              disabled={busy !== null}
-              aria-label={t('conversations.suggest.dismissOf', { name: shownName })}
+              disabled={busy === 'send' || !ready}
+              aria-label={t('conversations.suggest.dismissOf', label)}
               onClick={() => run('dismiss')}
             >
               {t('conversations.suggest.dismiss')}

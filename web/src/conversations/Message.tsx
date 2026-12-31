@@ -155,7 +155,7 @@ export function Message({
     const suggested = message.suggested
     if (suggested) {
       const mine = suggested.by === sessionUser()
-      const name = people.find((p) => p.id === suggested.by)?.name ?? t('conversations.share.unknownAuthor')
+      const name = people.find((p) => p.id === suggested.by)?.name ?? t('conversations.formerMember')
       return (
         <article className="ui-chat-msg" data-role="user" data-other={Boolean(label) || undefined}>
           {byline ?? <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>}

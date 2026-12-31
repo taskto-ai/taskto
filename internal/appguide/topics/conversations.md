@@ -50,7 +50,7 @@ The owner can invite other workspace members with one of two kinds of access, ch
 - **Read and suggest** (a viewer): follows the chat live and can choose **Suggest a message to** the owner. The agent's tools stay on.
 - **Post, agent's tools off** (a participant): sends messages straight to the agent and can stop a turn.
 
-A suggestion waits above the owner's message box, under **Suggested messages**, with its author's name. The agent gets it only if the owner chooses **Send**, or **Edit** and then **Send**. It then runs as the owner's message, with the owner's access. **Dismiss** removes it. A viewer can have 5 suggestions waiting, sees whether each was sent, and can't change or take one back. No tool can send or dismiss a suggestion.
+A suggestion waits above the owner's message box, under **Suggested messages**, with its author's name. The agent gets it only if the owner chooses **Send**, or **Edit** and then **Send**. It then runs as the owner's message, with the owner's access. **Dismiss** removes it. Characters that don't show appear as codes such as ⟨U+202E⟩. Choose the list's title to fold or open it; in a low window it starts folded. A viewer can have 5 suggestions waiting, sees whether each was sent, and can't change or take one back. No tool can send or dismiss a suggestion.
 
 While anyone else can read the chat, even without posting, the agent can't use the owner's skills, cloud files or the pages of their personal browser there, and files can't be attached.
 

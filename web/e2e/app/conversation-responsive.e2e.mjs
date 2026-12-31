@@ -65,7 +65,10 @@ const entries = [
   },
 ]
 
-async function install(page, { role = 'owner', questions = [] } = {}) {
+async function install(
+  page,
+  { role = 'owner', owner = meta.owner, questions = [], suggestions = [], members = [] } = {},
+) {
   await page.addInitScript(
     ({ path, entries }) => {
       const Real = window.EventSource
@@ -82,9 +85,10 @@ async function install(page, { role = 'owner', questions = [] } = {}) {
     { path: `${base}/1/events`, entries },
   )
   await page.route(`**${base}`, (route) => route.fulfill({ json: { conversations: [{ ...meta, role }] } }))
-  await page.route(`**${base}/1`, (route) => route.fulfill({ json: { ...meta, role } }))
+  await page.route(`**${base}/1`, (route) => route.fulfill({ json: { ...meta, role, owner } }))
   await page.route(`**${base}/1/model`, (route) => route.fulfill({ json: model }))
-  await page.route(`**${base}/1/suggestions`, (route) => route.fulfill({ json: { suggestions: [] } }))
+  await page.route(`**${base}/1/suggestions`, (route) => route.fulfill({ json: { suggestions, archived: false } }))
+  await page.route(`**${base}/1/members`, (route) => route.fulfill({ json: { members, viewing: [] } }))
   await page.route(`**${base}/1/cli-permissions`, (route) => route.fulfill({ json: { requests: questions } }))
   await page.route('**/api/workspaces/1/models', (route) =>
     route.fulfill({
@@ -286,15 +290,68 @@ scenario(
     await transcript.locator('.ui-chat-markdown pre').waitFor()
     assert.equal(await page.locator('.ui-chat-composer').count(), 0)
     assert.equal(await page.getByRole('button', { name: 'Talk to the agent' }).count(), 0)
-    await page.getByRole('button', { name: 'Suggest a message to Ana' }).waitFor()
-    const height = async (selector) => (await page.locator(selector).boundingBox()).height
-    const reading = await height('.ui-chat-transcript')
-    const around = (await height('.ui-chat-notices')) + (await height('.ui-chat-suggest'))
-    assert.ok(reading > around, `${reading} against ${around}`)
+    assert.ok((await transcript.boundingBox()).height > 300)
     await capture(page, 'thread-viewer-phone')
   },
   { viewport: { width: 320, height: 568 }, touch: true },
 )
+
+const waiting = (author) =>
+  Array.from({ length: 5 }, (_, i) => ({ id: i + 1, author, content: `${i + 1}. ${prose.repeat(3)}` }))
+const members = [{ user: { id: 9, name: 'Rita' }, role: 'viewer', added_at: meta.created_at }]
+
+for (const [height, least] of [
+  [568, { folded: 295, listed: 295, writing: 180, tray: 180, open: 180 }],
+  [400, { folded: 170, listed: 170, writing: 80, tray: 36, open: 90 }],
+]) {
+  scenario(
+    `waiting suggestions leave room to read the chat at 320 by ${height}`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      const transcript = page.locator('.ui-chat-transcript')
+      const got = {}
+      const read = async (name) => {
+        await page.waitForTimeout(200)
+        got[name] = Math.round((await transcript.boundingBox()).height)
+        await capture(page, `suggestions-${name}-${height}`)
+      }
+      await install(page, { role: 'viewer', suggestions: waiting(1), members })
+      await page.goto(path)
+      await transcript.locator('.ui-chat-markdown pre').waitFor()
+      const list = page.getByRole('button', { name: 'Your suggestions (5)' })
+      await list.waitFor()
+      await read('folded')
+      await list.tap()
+      await page.getByRole('list', { name: 'Your suggestions' }).waitFor()
+      await read('listed')
+      await list.tap()
+      await page.getByRole('button', { name: 'Suggest a message to Ana' }).tap()
+      await page.getByRole('textbox', { name: 'Suggest a message to Ana' }).waitFor()
+      await read('writing')
+
+      await page.unrouteAll()
+      await install(page, { members })
+      await page.reload()
+      await transcript.locator('.ui-chat-markdown pre').waitFor()
+      await read('none')
+      await page.unrouteAll()
+      const longName = { id: 1, name: 'Ana Carolina de Albuquerque Montenegro' }
+      await install(page, { suggestions: waiting(9), members, owner: longName })
+      await page.reload()
+      await transcript.locator('.ui-chat-markdown pre').waitFor()
+      const tray = page.getByRole('button', { name: 'Suggested messages (5)' })
+      await tray.waitFor()
+      await read('tray')
+      await tray.tap()
+      await page.getByRole('button', { name: /^Edit suggestion 1 from Rita/ }).waitFor()
+      await read('open')
+      for (const [name, min] of Object.entries(least)) assert.ok(got[name] >= min, JSON.stringify(got))
+      assert.ok(got.tray >= got.none - 12, JSON.stringify(got))
+    },
+    { viewport: { width: 320, height }, touch: true },
+  )
+}
 
 scenario(
   'Portuguese in RTL at a 200 percent reflow width keeps permission actions reachable above the keyboard',

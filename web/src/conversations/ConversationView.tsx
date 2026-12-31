@@ -20,6 +20,7 @@ import { useChatPreferences } from '../chatPreferences'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged, useKept } from '../memo'
+import type { MentionPerson } from '../mentions'
 import { sameSession, sessionUser } from '../session'
 import { useFirstUseNotice } from '../settings/AgentActivityNotice'
 import { Button } from '../ui/Button'
@@ -192,11 +193,21 @@ export function ConversationView({
   )
   const { turns, addTurns } = useTurns(base, Boolean(view), running, lastEntry)
   keepTurns.current = addTurns
+  const membersKnown = members.data?.base === base && !('failed' in members.data)
+  const lastMembers = useRef({ base, people: [] as MentionPerson[] })
+  if (lastMembers.current.base !== base) lastMembers.current = { base, people: [] }
+  if (membersKnown && members.data) lastMembers.current.people = members.data.members.map((m) => m.user)
   const archived = Boolean(meta.data?.archived_at)
   const reachable = meta.data?.id === id && !unreadable && !refused
-  const mayDecide = reachable && meta.data?.role === 'owner' && people.length > 1
-  const maySuggest = reachable && meta.data?.role === 'viewer' && !archived
+  const mayDecide = reachable && meta.data?.role === 'owner' && lastMembers.current.people.length > 0
+  const maySuggest = reachable && meta.data?.role === 'viewer'
   const suggestions = useSuggestions(base, maySuggest || mayDecide, status === 'live', lastEntry)
+  const archivedElsewhere = suggestions.archived !== null && suggestions.archived !== archived
+  useEffect(() => {
+    if (archivedElsewhere && suggestions.read > 0) reloadMeta()
+  }, [archivedElsewhere, suggestions.read, reloadMeta])
+  const [traySlot, setTraySlot] = useState<HTMLElement | null>(null)
+  const [suggestSlot, setSuggestSlot] = useState<HTMLElement | null>(null)
   const readOnly = meta.data?.role !== 'owner'
   const notice = useFirstUseNotice(workspace, !readOnly && !archived && !unreadable)
   const hideAgent = readOnly || refused || unreadable || meta.data?.id !== id || Boolean(myRole)
@@ -410,12 +421,13 @@ export function ConversationView({
               }}
             />
           )}
-          {people.length > 1 && meta.data?.id === id && (
+          {(people.length > 1 || mayDecide) && meta.data?.id === id && (
             <div className="ui-chat-presence">
               <span>{t('conversations.share.owner', { name: meta.data.owner.name })}</span>
               {status === 'live' && viewers.length > 0 && (
                 <span>{t('conversations.share.viewing', { names: format.list(viewers.map((p) => p.name)) })}</span>
               )}
+              {mayDecide && <div ref={setTraySlot} className="ui-chat-tray-slot" />}
             </div>
           )}
           <StateNotices status={status} unreadable={unreadable} backHref={backHref} />
@@ -433,6 +445,7 @@ export function ConversationView({
               {meta.error}
             </Notice>
           )}
+          {maySuggest && !archived && <div ref={setSuggestSlot} className="ui-chat-suggest-slot" />}
           {meta.data?.id === id && readOnly && !unreadable && !refused && (
             <GuestNotice key={base} conversation={meta.data} base={base} backHref={backHref} onChanged={onChanged} />
           )}
@@ -581,20 +594,35 @@ export function ConversationView({
                 key={base}
                 base={base}
                 list={suggestions}
-                people={people}
+                people={lastMembers.current.people}
                 archived={archived}
+                ready={membersKnown}
+                slot={traySlot}
                 onSent={(reply) => {
                   if (reply.model) startRead()()
                   sent()
                 }}
                 onUnknown={reloadMembers}
-                onEmptied={() => chatElement.current?.querySelector<HTMLElement>('.ui-chat-input')?.focus()}
+                onEmptied={() => {
+                  const chat = chatElement.current
+                  const next =
+                    chat?.querySelector<HTMLElement>('.ui-chat-input:enabled') ??
+                    chat?.querySelector<HTMLElement>('.ui-chat-transcript')
+                  next?.focus()
+                }}
               />
             )}
           </div>
         )}
-        {maySuggest && meta.data && (
-          <SuggestBox key={base} base={base} owner={meta.data.owner.name} list={suggestions} messages={messages} />
+        {maySuggest && !archived && meta.data && (
+          <SuggestBox
+            key={base}
+            base={base}
+            owner={meta.data.owner.name}
+            list={suggestions}
+            messages={messages}
+            slot={suggestSlot}
+          />
         )}
         {(canPost || unavailableComposer) && (
           <Composer
