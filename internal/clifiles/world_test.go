@@ -224,7 +224,7 @@ func (c convs) OthersCanRead(ctx context.Context, id int64) (bool, error) {
 }
 
 func (c convs) MayReadPrivateSpace(ctx context.Context, id int64) error {
-	return conversations.NotePrivateReads(ctx, c.db, id, conversations.PrivateReadsPossible)
+	return conversations.NotePrivateFilesSent(ctx, c.db, id)
 }
 
 type world struct {

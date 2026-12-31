@@ -298,8 +298,8 @@ func (s *Service) insert(ctx context.Context, n newConversation) (Conversation, 
 		if err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark, effort, cli_permissions, start_notes, memory_ok, private_reads)
-			VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, 0, nullif(?, ''), ?, ?, ?, 0) RETURNING id`,
+		if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark, effort, cli_permissions, start_notes, memory_ok)
+			VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, 0, nullif(?, ''), ?, ?, ?) RETURNING id`,
 			n.workspace, n.user, n.agentID, n.title, n.effort, permission, notes, n.memory).Scan(&id); err != nil {
 			return err
 		}

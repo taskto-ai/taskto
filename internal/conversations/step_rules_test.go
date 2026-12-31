@@ -77,6 +77,7 @@ var spaceWordsThatAreNoToolsSpace = map[string]string{
 	"apps space_kind":                 "a kind beside space_id",
 	"apps recommended_space":          "a kind",
 	"apps workspace_id":               "the workspace",
+	"apps prompt_space":               "a queued entry's payload, in no reply",
 	"apps space_grant":                "an approval's state",
 	"apps allow_space":                "a request's switch",
 	"conversations space":             "a child's status and an attachment, both withheld",

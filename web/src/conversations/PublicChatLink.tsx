@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../api'
+import { ApiError, api } from '../api'
 import type { ChatLink, ChatPreview } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -7,7 +7,7 @@ import { ChatSnapshot } from '../publish/ChatSnapshot'
 import { CopyField, useAction } from '../settings/parts'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
-import { PrivateReadsNotice } from './PrivateReadsNotice'
+import { type PrivateReads, PrivateReadsNotice } from './PrivateReadsNotice'
 
 export function PublicChatLink({
   url,
@@ -17,7 +17,7 @@ export function PublicChatLink({
 }: {
   url: string
   attached: boolean
-  privateReads?: string
+  privateReads?: PrivateReads
   onReview: () => void
 }) {
   const t = useT()
@@ -47,8 +47,21 @@ export function PublicChatLink({
     else link.reload()
   }
   const change = async (method: 'PUT' | 'DELETE') => {
-    const body = method === 'PUT' ? { version, proof: preview?.proof } : { version }
-    await action.run(() => api(url, { method, body }))
+    const body =
+      method === 'PUT' ? { version, proof: preview?.proof, private_reads: privateReads?.private_reads } : { version }
+    let unseen = false
+    await action.run(async () => {
+      try {
+        await api(url, { method, body })
+      } catch (e) {
+        unseen = e instanceof ApiError && e.code === 'conversation_private_reads_unseen'
+        throw e
+      }
+    })
+    if (unseen) {
+      onReview()
+      return
+    }
     setPreview(undefined)
     link.reload()
   }
@@ -62,7 +75,7 @@ export function PublicChatLink({
       {preview && (
         <>
           <Notice tone="warning">{t('publish.chat.warning')}</Notice>
-          <PrivateReadsNotice reads={privateReads} />
+          {privateReads && <PrivateReadsNotice reads={privateReads} />}
           <section className="pub-chat-preview" aria-label={t('publish.chat.review')}>
             <ChatSnapshot messages={preview.messages} />
           </section>
@@ -73,7 +86,7 @@ export function PublicChatLink({
           !attached &&
           (preview ? (
             <>
-              <Button disabled={busy} variant="primary" onClick={() => change('PUT')}>
+              <Button disabled={busy || !privateReads} variant="primary" onClick={() => change('PUT')}>
                 {t(state.updated_at ? 'publish.chat.update' : 'publish.chat.publish')}
               </Button>
               <Button disabled={busy} onClick={() => setPreview(undefined)}>

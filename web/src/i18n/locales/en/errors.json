@@ -405,6 +405,7 @@
     "conversation_rate_limited": "You are sending messages to this conversation too fast. Try again in a few minutes.",
     "conversation_copy_guest": "Only guests can copy a shared conversation.",
     "conversation_preview_changed": "The conversation or its public link changed. Review a new snapshot.",
+    "conversation_private_reads_unseen": "The agent used your Personal space in this chat, or may have, and you haven’t seen that warning yet. Nothing was shared. Read the warning, then try again.",
     "conversation_preview_empty": "There are no requests from you to publish yet.",
     "conversation_preview_large": "This conversation is too long to publish.",
     "conversation_copy_empty": "There are no messages or replies to copy yet.",

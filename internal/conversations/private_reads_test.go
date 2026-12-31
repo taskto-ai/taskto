@@ -9,18 +9,19 @@ import (
 
 func (e *env) notePrivateReads(id int64, reads PrivateReads) {
 	e.t.Helper()
-	if err := NotePrivateReads(e.t.Context(), e.db, id, reads); err != nil {
+	marks := map[PrivateReads]privateMarks{PrivateReadsPossible: {filesSent: true}, PrivateReadsRead: {read: true}}[reads]
+	if err := raisePrivateMarks(e.t.Context(), e.db, id, marks); err != nil {
 		e.t.Fatal(err)
 	}
 }
 
 func (e *env) privateReads(id int64) PrivateReads {
 	e.t.Helper()
-	got, err := privateReadsOf(e.t.Context(), e.db, id)
+	got, err := privateMarksOf(e.t.Context(), e.db, id)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	return got
+	return got.level()
 }
 
 func TestOnlyTheOwnerLearnsWhatTheAgentReadAndSharingStaysAllowed(t *testing.T) {
@@ -36,7 +37,7 @@ func TestOnlyTheOwnerLearnsWhatTheAgentReadAndSharingStaysAllowed(t *testing.T) 
 		}
 	}
 	for role, c := range map[string]*client{RoleViewer: viewer, RoleParticipant: poster} {
-		owner.expect(http.StatusOK, http.MethodPut, path(l.ws, fmt.Sprintf("/%d/members/%d", conv.ID, c.id)), map[string]any{"role": role})
+		owner.expect(http.StatusOK, http.MethodPut, path(l.ws, fmt.Sprintf("/%d/members/%d", conv.ID, c.id)), map[string]any{"role": role, "private_reads": PrivateReadsRead})
 	}
 	for name, c := range map[string]*client{"viewer": viewer, "participant": poster} {
 		c.expectCode(http.StatusForbidden, "conversation_read_only", http.MethodGet, endpoint, nil)
@@ -101,14 +102,22 @@ func TestAConversationAnAppOfThePrivateSpaceStartsIsRecorded(t *testing.T) {
 	if err := e.db.QueryRow(`INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', 'Team') RETURNING id`, ws).Scan(&shared); err != nil {
 		t.Fatal(err)
 	}
-	for space, want := range map[int64]PrivateReads{private: PrivateReadsRead, shared: PrivateReadsNone} {
-		started, err := e.svc.Start(t.Context(), Start{Workspace: ws, User: owner.id, Prompt: "go",
-			Origin: Origin{Kind: "app", Key: fmt.Sprintf("app:%d", space), SpaceID: space, AppID: 5}})
+	for i, c := range []struct {
+		space, prompt int64
+		want          PrivateReads
+	}{
+		{private, private, PrivateReadsRead},
+		{shared, private, PrivateReadsRead},
+		{shared, shared, PrivateReadsNone},
+		{shared, 0, PrivateReadsPossible},
+	} {
+		started, err := e.svc.Start(t.Context(), Start{Workspace: ws, User: owner.id, Prompt: "go", PromptSpace: c.prompt,
+			Origin: Origin{Kind: "app", Key: fmt.Sprintf("app:%d", i), SpaceID: c.space, AppID: 5}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := e.privateReads(started.Conversation.ID); got != want {
-			t.Fatalf("started from space %d = %s, want %s", space, got, want)
+		if got := e.privateReads(started.Conversation.ID); got != c.want {
+			t.Fatalf("started from space %d with a prompt of space %d = %s, want %s", c.space, c.prompt, got, c.want)
 		}
 	}
 }
@@ -127,4 +136,93 @@ func TestAGuestsCopySaysNothingOfTheOwnersPrivateSpace(t *testing.T) {
 		t.Fatalf("a copy = %s, want none", got)
 	}
 	guest.expect(http.StatusNotFound, http.MethodGet, endpoint(source.ID), nil)
+}
+
+func TestAShareIsRefusedUntilTheOwnerHasSeenWhatTheAgentRead(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	reader, other := l.invite(owner, l.ws, "reader@example.com"), l.invite(owner, l.ws, "other@example.com")
+	conv := owner.create(l.ws, nil)
+	member := func(c *client) string { return path(l.ws, fmt.Sprintf("/%d/members/%d", conv.ID, c.id)) }
+	owner.expect(http.StatusOK, http.MethodPut, member(reader), map[string]any{"role": RoleViewer})
+	roles := func() string {
+		var got string
+		if err := l.db.QueryRow(`SELECT coalesce(group_concat(role), '') || '/' || (SELECT count(*) FROM audit_events WHERE action IN ('conversation_shared', 'conversation_share_changed'))
+			FROM conversation_members WHERE conversation_id = ?`, conv.ID).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	before := roles()
+	for _, step := range []struct {
+		now    PrivateReads
+		unseen []any
+	}{
+		{PrivateReadsPossible, []any{nil, PrivateReadsNone}},
+		{PrivateReadsRead, []any{nil, PrivateReadsNone, PrivateReadsPossible}},
+	} {
+		l.notePrivateReads(conv.ID, step.now)
+		for _, seen := range step.unseen {
+			for _, r := range []struct {
+				to   *client
+				body map[string]any
+			}{
+				{other, map[string]any{"role": RoleViewer}},
+				{other, map[string]any{"role": RoleViewer, "if_new": true}},
+				{other, map[string]any{"role": RoleParticipant}},
+				{reader, map[string]any{"role": RoleParticipant}},
+			} {
+				if seen != nil {
+					r.body["private_reads"] = seen
+				}
+				owner.expectCode(http.StatusConflict, "conversation_private_reads_unseen", http.MethodPut, member(r.to), r.body)
+			}
+		}
+	}
+	owner.expect(http.StatusBadRequest, http.MethodPut, member(other), map[string]any{"role": RoleViewer, "private_reads": "seen"})
+	if after := roles(); after != before {
+		t.Fatalf("refused shares changed %s to %s", before, after)
+	}
+	reader.expectCode(http.StatusForbidden, "conversation_read_only", http.MethodPut, member(other), map[string]any{"role": RoleViewer})
+	other.expect(http.StatusNotFound, http.MethodPut, member(other), map[string]any{"role": RoleViewer})
+	owner.expect(http.StatusOK, http.MethodPut, member(other), map[string]any{"role": RoleViewer, "private_reads": PrivateReadsRead})
+}
+
+func TestTheOwnerIsToldWhyItCannotBeTold(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	older, coding := owner.create(l.ws, nil), owner.create(l.ws, nil)
+	if _, err := l.db.Exec(`DELETE FROM conversation_private_reads WHERE conversation_id = ?`, older.ID); err != nil {
+		t.Fatal(err)
+	}
+	causes := func(id int64) string {
+		got := decode[ShareAvailability](t, owner.expect(http.StatusOK, http.MethodGet, path(l.ws, fmt.Sprintf("/%d/share-availability", id)), nil))
+		return fmt.Sprintf("%s %v", got.PrivateReads, got.PrivateReadsCauses)
+	}
+	if got := causes(coding.ID); got != "none []" {
+		t.Fatalf("a new chat = %s", got)
+	}
+	next := owner.create(l.ws, nil)
+	if err := l.svc.receivePrivateReads(t.Context(), next.ID, []int64{older.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := causes(next.ID); got != "possible [unrecorded]" {
+		t.Fatalf("a chat with the text of one that has no record = %s", got)
+	}
+	for _, id := range []int64{older.ID, coding.ID} {
+		if got := causes(older.ID); id == older.ID && got != "possible [unrecorded]" {
+			t.Fatalf("an older chat = %s", got)
+		}
+		if err := l.svc.MayReadPrivateSpace(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o, c := causes(older.ID), causes(coding.ID); o != "possible [files_sent unrecorded]" || c != "possible [files_sent]" {
+		t.Fatalf("after a coding agent's turn: older %s, new %s", o, c)
+	}
+	later := owner.create(l.ws, nil)
+	if err := l.svc.receivePrivateReads(t.Context(), later.ID, []int64{older.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := causes(later.ID); got != "possible [files_sent unrecorded]" {
+		t.Fatalf("a chat with an older one's text = %s", got)
+	}
 }

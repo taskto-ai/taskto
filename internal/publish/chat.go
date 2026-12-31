@@ -37,8 +37,9 @@ type ChatPreview struct {
 }
 
 type chatRequest struct {
-	Proof   string `json:"proof"`
-	Version int64  `json:"version"`
+	Proof        string                     `json:"proof"`
+	Version      int64                      `json:"version"`
+	PrivateReads conversations.PrivateReads `json:"private_reads"`
 }
 
 var changedPreview = apierr.New(http.StatusConflict, apierr.CodeConversationPreviewChanged, "preview changed")
@@ -155,6 +156,9 @@ func (s *Service) chatAction(ctx context.Context, chats *conversations.Service, 
 			}
 			if !hmac.Equal([]byte(req.Proof), []byte(preview.Proof)) {
 				return changedPreview
+			}
+			if err := conversations.ConfirmPrivateReads(ctx, tx, p.Conversation, req.PrivateReads); err != nil {
+				return err
 			}
 			action = audit.ConversationRepublished
 			if hash == "" {

@@ -122,7 +122,8 @@ the enforcement, and the list is only what the model is told.
   ([api.md](api.md#the-agents-steps-in-a-shared-conversation)). Only files the person attached or
   linked count as personal files here. The share dialog tells the owner, and only the owner, that the
   agent read, or may have read, their private space before they add a person or publish a snapshot
-  ([api.md](api.md#get-apiworkspacesworkspaceconversationsconversationshare-availability)). A chat shared
+  ([api.md](api.md#get-apiworkspacesworkspaceconversationsconversationshare-availability)). The server
+  refuses a share or a snapshot whose owner wasn't shown the current warning yet. A chat shared
   earlier gets no new warning when the agent reads there later, until the owner opens **Share** again.
   The warning covers taskto's tools and the working folder, not the person's own skills, folders of
   their computer, or text that they or an assistant they connected wrote in the chat. Also, a guest's copy of a shared chat has no reference to the

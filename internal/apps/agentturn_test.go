@@ -234,7 +234,7 @@ func TestARunAgentEntryStartsOneTurnForThePersonWhoActed(t *testing.T) {
 	want := AgentTurn{
 		Workspace: a.ws, User: a.alice.id, SpaceID: a.shared.ID, AppID: a.notes.ID, EffectID: e.ID,
 		OriginKey: fmt.Sprintf("app-effect:%d", e.ID), Title: fmt.Sprintf("Notes · #%d", a.next), Provider: a.own(a.alice), ModelID: "small",
-		Prompt: "Summarize: the gate squeaks",
+		Prompt: "Summarize: the gate squeaks", PromptSpace: a.shared.ID,
 	}
 	if got != want {
 		t.Fatalf("turn = %+v, want %+v", got, want)
@@ -882,5 +882,19 @@ func TestActionConsentFollowsApplicableAgentEffect(t *testing.T) {
 	expect(t, a.alice.do(http.MethodPost, path, agent), http.StatusOK)
 	if rows, effects := count(); rows != 2 || effects != 1 {
 		t.Fatalf("after consent: %d rows, %d effects", rows, effects)
+	}
+}
+
+func TestATurnKeepsTheSpaceItsPromptWasWrittenInWhenTheAppMoves(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "the gate squeaks")
+	from := a.shared.ID
+	if _, err := a.e.db.Exec(`UPDATE apps SET space_id = ? WHERE id = ?`, a.maint.ID, a.notes.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.work()
+	if len(a.turns.calls) != 1 || a.turns.calls[0].SpaceID != a.maint.ID || a.turns.calls[0].PromptSpace != from {
+		t.Fatalf("turns = %+v, want one in space %d with a prompt of space %d", a.turns.calls, a.maint.ID, from)
 	}
 }

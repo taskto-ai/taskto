@@ -441,7 +441,9 @@ test('sharing the chat reads who is in it, so a first suggestion shows without a
       members = [{ user: bo, role: 'viewer', added_at: '2026-11-19T10:00:00.000Z' }]
       return { body: members[0] }
     },
-    [`GET ${url}/share-availability`]: { body: { private_attachments: false, private_reads: 'none' } },
+    [`GET ${url}/share-availability`]: {
+      body: { private_attachments: false, private_reads: 'none', private_reads_causes: [] },
+    },
     'GET /api/workspaces/1/members': { body: { members: [{ ...bo, email: 'bo@example.com', role: 'member' }] } },
   })
   show()

@@ -14,14 +14,13 @@ import (
 
 func (w *world) privateReads(conversation int64) int64 {
 	w.t.Helper()
-	return w.insert(`SELECT private_reads FROM conversations WHERE id = ?`, conversation)
+	return w.insert(`SELECT coalesce((SELECT CASE WHEN was_read = 1 THEN 2 WHEN files_sent = 1 OR unrecorded = 1 THEN 1 ELSE 0 END
+		FROM conversation_private_reads WHERE conversation_id = ?), 1)`, conversation)
 }
 
 func (w *world) recorded(ws, user int64) int64 {
 	w.t.Helper()
-	conv := w.conversation(ws, user)
-	w.exec(`UPDATE conversations SET private_reads = 0 WHERE id = ?`, conv)
-	return conv
+	return w.conversation(ws, user)
 }
 
 func (w *world) wantPrivateReads(conversation, want int64, when string) {
@@ -33,7 +32,6 @@ func (w *world) wantPrivateReads(conversation, want int64, when string) {
 
 func (w *world) privateReadsFixture() {
 	w.t.Helper()
-	w.exec(`UPDATE conversations SET private_reads = 0`)
 	for space, text := range map[int64]string{w.alicePrivate: "kumquat salary", w.shared: "papaya roadmap"} {
 		w.ok(w.aliceConv, "write_doc", map[string]any{"space_id": space, "path": "note.md", "content": text})
 	}
@@ -115,7 +113,7 @@ func TestACodingAgentsReadIsRecordedForItsOwnConversation(t *testing.T) {
 func TestAPrivateReadThatCannotBeRecordedIsNotReleased(t *testing.T) {
 	w := newWorld(t)
 	w.privateReadsFixture()
-	w.exec(`CREATE TRIGGER no_mark BEFORE UPDATE OF private_reads ON conversations BEGIN SELECT RAISE(ABORT, 'no'); END`)
+	w.exec(`CREATE TRIGGER no_mark BEFORE INSERT ON conversation_private_reads BEGIN SELECT RAISE(ABORT, 'no'); END`)
 	code, out := w.call(w.aliceConv, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "note.md"})
 	raw, err := json.Marshal(out)
 	if code < 500 || strings.Contains(string(raw), "kumquat") || err != nil {
@@ -128,11 +126,10 @@ func TestAPrivateReadFollowsItsTextThroughAChildAndASearch(t *testing.T) {
 	w.childToken()
 	job := w.insert(`SELECT id FROM conversation_children`)
 	child := w.insert(`SELECT id FROM conversations WHERE origin = 'child:' || ?`, job)
-	w.exec(`UPDATE conversations SET private_reads = 0`)
 	w.exec(`UPDATE conversation_children SET state = 'done', reply = 'an answer' WHERE id = ?`, job)
 	w.ok(w.aliceConv, "read_child_conversation", map[string]any{"id": job})
 	w.wantPrivateReads(w.aliceConv, 0, "a child that read nothing")
-	w.exec(`UPDATE conversations SET private_reads = 1 WHERE id = ?`, child)
+	w.exec(`UPDATE conversation_private_reads SET files_sent = 1 WHERE conversation_id = ?`, child)
 	w.ok(w.aliceConv, "read_child_conversation", map[string]any{"id": job})
 	w.wantPrivateReads(w.aliceConv, 1, "a child that may have read")
 
@@ -141,18 +138,106 @@ func TestAPrivateReadFollowsItsTextThroughAChildAndASearch(t *testing.T) {
 	w.tools.o.Search.SetConversations(src)
 	found, finder := w.recorded(w.one, w.alice), w.recorded(w.one, w.alice)
 	src.text[w.insert(`SELECT agent_id FROM conversations WHERE id = ?`, found)] = "zanzibar figures\n"
-	w.exec(`UPDATE conversations SET private_reads = 2, updated_at = '2030-01-01T00:00:00.000Z' WHERE id = ?`, found)
+	w.exec(`UPDATE conversations SET updated_at = '2030-01-01T00:00:00.000Z' WHERE id = ?`, found)
+	w.exec(`UPDATE conversation_private_reads SET was_read = 1 WHERE conversation_id = ?`, found)
 	if out := w.ok(finder, "search_conversations", map[string]any{"query": "zanzibar"}); len(hits(out, "conversation_id")) != 1 {
 		t.Fatalf("the search found %v", out)
 	}
 	w.wantPrivateReads(finder, 2, "a search that found it")
 }
 
-func TestEveryToolSaidToReturnNothingReadExists(t *testing.T) {
+func (w *world) refuseMarks() {
+	w.t.Helper()
+	w.exec(`CREATE TRIGGER no_mark BEFORE INSERT ON conversation_private_reads BEGIN SELECT RAISE(ABORT, 'no'); END`)
+}
+
+func TestAChangeThatReturnsStoredTextIsRecordedAndNotMadeWithoutARecord(t *testing.T) {
 	w := newWorld(t)
-	for name := range returnsNothingRead {
-		if w.tools.tools[name] == nil {
-			t.Errorf("no such tool: %s", name)
+	w.privateReadsFixture()
+	invoices := map[string]any{"fields": map[string]any{"number": map[string]any{"type": "string"}}, "scope": "all"}
+	w.ok(w.aliceConv, "declare_record_collection", map[string]any{"space_id": w.alicePrivate, "name": "invoices", "declaration": invoices})
+	w.wantPrivateReads(w.aliceConv, 0, "after declaring a collection")
+	create := map[string]any{"space_id": w.alicePrivate, "collection": "invoices", "client_key": "k", "fields": map[string]any{"number": "kumquat 1"}}
+	card := w.insert(`SELECT id FROM cards WHERE title = 'kumquat card'`)
+	comment := map[string]any{"space_id": w.alicePrivate, "board_id": w.alicePersonal, "card_id": card, "body": "noted"}
+	block := map[string]any{"space_id": w.alicePrivate, "board_id": w.alicePersonal, "card_id": card, "version": w.insert(`SELECT version FROM cards WHERE id = ?`, card), "reason": "waiting"}
+
+	first := w.recorded(w.one, w.alice)
+	w.ok(first, "create_record", create)
+	again := w.recorded(w.one, w.alice)
+	create["fields"] = map[string]any{"number": "guess"}
+	if got := w.ok(again, "create_record", create); !strings.Contains(fmt.Sprint(got), "kumquat 1") {
+		t.Fatalf("a repeated key = %v, want the stored record", got)
+	}
+	w.wantPrivateReads(again, 2, "a repeated create")
+
+	later := w.recorded(w.one, w.alice)
+	w.refuseMarks()
+	create["client_key"] = "other"
+	for name, args := range map[string]map[string]any{"create_record": create, "set_blocked": block} {
+		if code, _ := w.call(later, name, args); code < 500 {
+			t.Fatalf("%s with no record of it = %d", name, code)
 		}
 	}
+	if n := w.insert(`SELECT (SELECT count(*) FROM records WHERE data LIKE '%guess%') + (SELECT count(*) FROM cards WHERE blocked_reason IS NOT NULL)`); n != 0 {
+		t.Fatalf("%d changes were made by calls that failed", n)
+	}
+	w.ok(later, "comment_card", comment)
+}
+
+func TestPublishingAnAppIsRecordedBeforeItRuns(t *testing.T) {
+	w := newWorld(t)
+	app := w.publishedApp(w.alicePrivate, "Mine")
+	conv := w.recorded(w.one, w.alice)
+	w.call(conv, "publish_app", map[string]any{"space_id": w.alicePrivate, "app_id": app, "version": 1})
+	w.wantPrivateReads(conv, 2, "publish_app")
+}
+
+func TestEveryToolSaysWhatItReturnsOfThePrivateSpace(t *testing.T) {
+	names := map[string]bool{}
+	for _, d := range Definitions() {
+		names[d.Name] = true
+		rule := privateRules[d.Name]
+		takesSpace := strings.Contains(string(d.InputSchema), `"space_id"`)
+		personal := ownerOnlyPolicyOf(d.Name, json.RawMessage(`{"browser":"personal"}`))
+		switch rule {
+		case privateUndecided:
+			t.Errorf("%s has no rule in private_reads.go: say whether its result can hold text of the owner's private space", d.Name)
+		case readsSpace, writesSpace, findsInSpaces:
+			if !takesSpace {
+				t.Errorf("%s takes no space_id: it can't be recorded by its space", d.Name)
+			}
+			if changes := d.Class != ClassRead && rule != findsInSpaces; changes != (rule == writesSpace) {
+				t.Errorf("%s of class %s is recorded at the wrong moment", d.Name, d.Class)
+			}
+		case ownerOnlyText:
+			if personal == nil || !personal.marks {
+				t.Errorf("%s doesn't make its chat owner-only", d.Name)
+			}
+		case notSpaceText:
+			if takesSpace {
+				t.Errorf("%s takes a space and says it returns nothing of one", d.Name)
+			}
+			if personal != nil && personal.marks {
+				t.Errorf("%s makes its chat owner-only", d.Name)
+			}
+		}
+	}
+	for name := range privateRules {
+		if !names[name] {
+			t.Errorf("%s has a rule and is no tool", name)
+		}
+	}
+}
+
+func TestAToolWithNoRuleIsRecorded(t *testing.T) {
+	w := newWorld(t)
+	w.privateReadsFixture()
+	const name = "unruled_probe"
+	w.tools.tools[name] = w.tools.tools["read_doc"]
+	k := &call{Caller: Caller{Workspace: w.one, User: w.alice, Conversation: w.aliceConv}, tool: name}
+	if _, err := w.tools.tools[name](t.Context(), k, json.RawMessage(`{"space_id":`+fmt.Sprint(w.alicePrivate)+`,"path":"note.md"}`)); err != nil {
+		t.Fatal(err)
+	}
+	w.wantPrivateReads(w.aliceConv, 2, name)
 }

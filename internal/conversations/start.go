@@ -35,6 +35,7 @@ type Start struct {
 	Title          string
 	Model          agentrt.ModelRef
 	Prompt         string
+	PromptSpace    int64
 	Tools          bool
 	Private        bool
 	parentID       int64
@@ -538,8 +539,8 @@ func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (C
 		}
 	}
 	c, err := scan(tx.QueryRowContext(ctx, `INSERT INTO conversations
-		(id, workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_space_id, origin_app_id, origin_routine_id, effort, private_reads)
-		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
+		(id, workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_space_id, origin_app_id, origin_routine_id, effort)
+		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, '')) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
 		st.Workspace, st.User, agentID, st.Title, st.Origin.Key, st.Origin.Kind, nullableID(st.Origin.SpaceID),
 		nullableID(st.Origin.AppID), nullableID(st.Origin.RoutineID), st.effort))
 	if err != nil {
@@ -555,7 +556,7 @@ func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (C
 		err = inheritContentMarks(ctx, tx, st.parentID, c.ID)
 	}
 	if err == nil {
-		err = notePrivateApp(ctx, tx, c.ID)
+		err = notePrivateApp(ctx, tx, c.ID, st)
 	}
 	if err == nil {
 		err = markCited(ctx, tx, c.ID, cited)

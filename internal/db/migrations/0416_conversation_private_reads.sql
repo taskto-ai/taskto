@@ -1,10 +1,19 @@
 -- What the server knows of the owner's private space in a conversation, for the owner's share
--- dialog only; it never stops a share:
--- 0: nothing of the owner's private space was given to the agent here.
--- 1: it may have been. A coding agent had a copy of the space's files, or the conversation is from
---    before this migration, when nothing recorded it.
--- 2: a tool returned text of it, or an app of that space started the conversation.
--- The default is 1, so every older conversation has it with no row rewritten, and so does one made by
--- code that doesn't say otherwise; the server creates a conversation with 0.
--- The value only goes up, and follows the text into another conversation of the same owner.
-ALTER TABLE conversations ADD COLUMN private_reads INTEGER NOT NULL DEFAULT 1 CHECK (private_reads IN (0, 1, 2));
+-- dialog only:
+-- was_read: a tool returned text of it, or an app of that space started the conversation.
+-- files_sent: a coding agent had a copy of the space's files; which ones it opened isn't known.
+-- unrecorded: the conversation has text from before this table, when nothing was recorded.
+-- A conversation with no row is from before this migration, so it counts as unrecorded and never as
+-- one that read nothing. The trigger gives every new conversation its row, whatever code makes it.
+-- The values only go up, and follow the text into another conversation of the same owner.
+CREATE TABLE conversation_private_reads (
+    conversation_id INTEGER PRIMARY KEY REFERENCES conversations (id) ON DELETE CASCADE,
+    was_read        INTEGER NOT NULL DEFAULT 0 CHECK (was_read IN (0, 1)),
+    files_sent      INTEGER NOT NULL DEFAULT 0 CHECK (files_sent IN (0, 1)),
+    unrecorded      INTEGER NOT NULL DEFAULT 0 CHECK (unrecorded IN (0, 1))
+) STRICT;
+
+CREATE TRIGGER conversations_start_private_reads AFTER INSERT ON conversations
+BEGIN
+    INSERT INTO conversation_private_reads (conversation_id) VALUES (NEW.id);
+END;

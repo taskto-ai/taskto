@@ -415,6 +415,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_unreadable` | 409 | The history of the conversation, or of an older one its text came from, can't be read, so it can't be shared, copied or published. The server's log names the conversation. |
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
 | `conversation_preview_changed` | 409 | The reviewed text or public link version changed. Reload the link and preview again. |
+| `conversation_private_reads_unseen` | 409 | The agent read, or may have read, the owner's private space in this conversation, and the share or publication didn't say that the owner was shown it. Nothing changed. Only the owner gets it. |
 | `conversation_preview_empty` | 409 | The conversation has no publishable owner request. |
 | `conversation_preview_large` | 413 | The history exceeds the snapshot limits. |
 | `conversation_copy_guest` | 403 | Only a viewer or participant can copy a shared conversation. |
@@ -12570,7 +12571,7 @@ public address must be in place for a preview or publication.
 | --- | --- | --- |
 | `GET` | none | `enabled`, `version`, and for a publication `updated_at` and, when enabled, `url` |
 | `POST …/preview` | `{version}` | `messages` (each has `role` and `text`) and a `proof` for that snapshot |
-| `PUT` | `{version, proof}` | `204` after publishing or updating exactly the reviewed snapshot |
+| `PUT` | `{version, proof, private_reads}` | `204` after publishing or updating exactly the reviewed snapshot |
 | `DELETE` | `{version}` | `204` after withdrawal, even with public links off or the agent unavailable |
 
 The server reads the entries again on confirmation. The proof covers the workspace,
@@ -12579,6 +12580,8 @@ and advances on publication, update and withdrawal. A stale version or proof yie
 `409 conversation_preview_changed`. A private transcript or file blocks the entire
 publication with `409 conversation_private_attachments`. The history scan allows
 4,096 messages and 1 MiB of text, including boundaries marking excluded turns.
+`private_reads` is the value the owner was shown: see
+[`share-availability`](#get-apiworkspacesworkspaceconversationsconversationshare-availability).
 
 `GET /api/public/p/{token}` returns `kind: "conversation"`, `updated_at` and
 `messages` for a live snapshot. The document title and content fields are empty.
@@ -12616,21 +12619,42 @@ The server checks again when the owner tries to share the conversation.
 Other conversation members cannot use this route.
 
 `private_reads` says what the server knows of the owner's private space in this conversation. It
-never stops a share: the share dialog warns with it that the agent's replies may quote that text.
+never forbids a share: the share dialog warns with it that the agent's replies may quote that text.
 
 | `private_reads` | Meaning |
 | --- | --- |
 | `none` | Nothing recorded, in a conversation that was recorded from its start |
-| `possible` | It can't be told: a coding agent had a copy of the space's files in its working folder, or the conversation is from before this was recorded |
-| `read` | A tool returned text of the space (a document, a list, a search result, a card, an app or a record), or an app of that space started the conversation |
+| `possible` | It can't be told, for the reasons in `private_reads_causes` |
+| `read` | A tool returned text of the space (a document, a list, a search result, a card, an app or a record), or was about to when it changed something there, or an app started the conversation in that space or with a prompt written there |
 
-The server writes it before a tool's result, or the working folder's files, reach the agent, for the
-built-in agent and for coding agents alike. A result that can't be recorded is refused, and the
-files are left out. The value only goes up, and stays when the text later moves to a shared space or
-is deleted. It follows the text into a linked conversation, a child, a parent that reads the
-child's answer and a conversation that finds it with `search_conversations`. A guest's copy starts
-at `none`: the private space there is the guest's own. Nothing names the documents, and no other
-reply has the value, so a reader or participant doesn't learn of it.
+`private_reads_causes` is a list, empty when there is no reason to give:
+
+| Cause | Meaning |
+| --- | --- |
+| `files_sent` | A coding agent had a copy of the space's files in its working folder. Which ones it opened isn't known |
+| `unrecorded` | The conversation has text from before this was recorded |
+
+The server writes it before the text reaches the agent, for the built-in agent and for coding agents
+alike. For a tool that only reads, that is after it ran and before its result is released: a result
+that can't be recorded is refused. For a tool that changes something and returns what is stored
+(`update_card`, `create_record`, `publish_app` and the like), it is before the change, so a call that
+fails for this has changed nothing; a change refused later stays recorded as `read`. A tool whose
+reply holds only what the call sent, ids, versions, sizes and times is not recorded. Each tool's rule
+is in `internal/agenttools/private_reads.go`, and a test fails for a tool without one. Working-folder
+files that can't be recorded are left out.
+
+It is kept in `conversation_private_reads`. A trigger gives each new conversation its row, and a
+conversation with no row is one from before the table: `possible`, never `none`. The value only goes
+up, and stays when the text later moves to a shared space or is deleted. It follows the text into a
+linked conversation, a child, a parent that reads the child's answer and a conversation that finds it
+with `search_conversations`. A guest's copy starts at `none`: the private space there is the guest's
+own. Nothing names the documents, and no other reply has the value, so a reader or participant
+doesn't learn of it.
+
+Sharing with a person, changing their access and publishing or updating a snapshot each send the
+`private_reads` the owner was shown. When the conversation's value is higher by then, or is not `none`
+and the request sends nothing, the answer is `409 conversation_private_reads_unseen` and nothing is
+changed or recorded. Read this route again, show the owner the new value and send that.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/file-reads`
 
@@ -12677,8 +12701,10 @@ oldest first. The owner isn't listed (it is the conversation's `owner`).
 
 #### `PUT /api/workspaces/{workspace}/conversations/{conversation}/members/{user}`
 
-The owner shares the conversation with a member of the workspace: `{"role": "viewer"}` or `{"role": "participant"}`. `200` with
-the member; sharing again with the same role changes and records nothing. With `"if_new": true` the request only adds: a
+The owner shares the conversation with a member of the workspace: `{"role": "viewer", "private_reads": "none"}` or
+`"role": "participant"`, with the `private_reads` the owner was shown by
+[`share-availability`](#get-apiworkspacesworkspaceconversationsconversationshare-availability) (`409 conversation_private_reads_unseen`
+when it is higher by now). `200` with the member; sharing again with the same role changes and records nothing. With `"if_new": true` the request only adds: a
 person who already has the conversation shared is left exactly as they are, with `409 conversation_member_exists`,
 nothing changed and no event recorded, whatever the role asked for, so this check comes before the CLI model's
 `conversation_shared_cli`, which applies to a person who would be added; a person who is added is recorded and told as usual. A `user` who isn't a

@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"slices"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/db"
 )
 
@@ -20,32 +23,98 @@ const (
 
 var privateReadLevels = []PrivateReads{PrivateReadsNone, PrivateReadsPossible, PrivateReadsRead}
 
-func privateReadsOf(ctx context.Context, q Querier, id int64) (PrivateReads, error) {
-	var level int
-	if err := q.QueryRowContext(ctx, `SELECT private_reads FROM conversations WHERE id = ?`, id).Scan(&level); err != nil {
-		return "", err
+type PrivateReadsCause string
+
+const (
+	PrivateReadsFilesSent  PrivateReadsCause = "files_sent"
+	PrivateReadsUnrecorded PrivateReadsCause = "unrecorded"
+)
+
+type privateMarks struct{ read, filesSent, unrecorded bool }
+
+func (m privateMarks) level() PrivateReads {
+	switch {
+	case m.read:
+		return PrivateReadsRead
+	case m.filesSent || m.unrecorded:
+		return PrivateReadsPossible
 	}
-	return privateReadLevels[level], nil
+	return PrivateReadsNone
 }
 
-func NotePrivateReads(ctx context.Context, sqlDB *sql.DB, conversation int64, reads PrivateReads) error {
-	return raisePrivateReads(ctx, sqlDB, conversation, slices.Index(privateReadLevels, reads))
+func (m privateMarks) causes() []PrivateReadsCause {
+	causes := []PrivateReadsCause{}
+	if m.filesSent {
+		causes = append(causes, PrivateReadsFilesSent)
+	}
+	if m.unrecorded {
+		causes = append(causes, PrivateReadsUnrecorded)
+	}
+	return causes
+}
+
+func (m privateMarks) with(o privateMarks) privateMarks {
+	return privateMarks{m.read || o.read, m.filesSent || o.filesSent, m.unrecorded || o.unrecorded}
+}
+
+func privateMarksOf(ctx context.Context, q Querier, id int64) (privateMarks, error) {
+	var m privateMarks
+	err := q.QueryRowContext(ctx, `SELECT was_read, files_sent, unrecorded FROM conversation_private_reads WHERE conversation_id = ?`, id).
+		Scan(&m.read, &m.filesSent, &m.unrecorded)
+	if errors.Is(err, sql.ErrNoRows) {
+		return privateMarks{unrecorded: true}, nil
+	}
+	return m, err
+}
+
+func ConfirmPrivateReads(ctx context.Context, q Querier, id int64, seen PrivateReads) error {
+	if seen == "" {
+		seen = PrivateReadsNone
+	}
+	if !slices.Contains(privateReadLevels, seen) {
+		return apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, `private_reads must be "none", "possible" or "read"`)
+	}
+	m, err := privateMarksOf(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	if slices.Index(privateReadLevels, m.level()) > slices.Index(privateReadLevels, seen) {
+		return apierr.New(http.StatusConflict, apierr.CodeConversationPrivateReadsUnseen,
+			"the agent read, or may have read, the owner's private space in this conversation: read share-availability, tell the owner, and send its private_reads")
+	}
+	return nil
+}
+
+func NotePrivateRead(ctx context.Context, sqlDB *sql.DB, conversation int64) error {
+	return raisePrivateMarks(ctx, sqlDB, conversation, privateMarks{read: true})
+}
+
+func NotePrivateFilesSent(ctx context.Context, sqlDB *sql.DB, conversation int64) error {
+	return raisePrivateMarks(ctx, sqlDB, conversation, privateMarks{filesSent: true})
 }
 
 func (s *Service) MayReadPrivateSpace(ctx context.Context, conversation int64) error {
-	return NotePrivateReads(ctx, s.db, conversation, PrivateReadsPossible)
+	return NotePrivateFilesSent(ctx, s.db, conversation)
 }
 
-func raisePrivateReads(ctx context.Context, sqlDB *sql.DB, conversation int64, level int) error {
-	var lower bool
-	if err := sqlDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations WHERE id = ? AND private_reads < ?)`,
-		conversation, level).Scan(&lower); err != nil || !lower {
+func raisePrivateMarks(ctx context.Context, sqlDB *sql.DB, conversation int64, marks privateMarks) error {
+	now, err := privateMarksOf(ctx, sqlDB, conversation)
+	if err != nil || now.with(marks) == now {
 		return err
 	}
 	return db.Durable(ctx, sqlDB, func(ctx context.Context, conn *sql.Conn) error {
-		_, err := conn.ExecContext(ctx, `UPDATE conversations SET private_reads = ?2 WHERE id = ?1 AND private_reads < ?2`, conversation, level)
-		return err
+		return raisePrivateMarksIn(ctx, conn, conversation, marks)
 	})
+}
+
+func raisePrivateMarksIn(ctx context.Context, e interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, conversation int64, marks privateMarks) error {
+	_, err := e.ExecContext(ctx, `INSERT INTO conversation_private_reads (conversation_id, was_read, files_sent, unrecorded)
+		SELECT id, ?2, ?3, 1 FROM conversations WHERE id = ?1
+		ON CONFLICT (conversation_id) DO UPDATE SET was_read = max(was_read, ?2), files_sent = max(files_sent, ?3), unrecorded = max(unrecorded, ?4)`,
+		conversation, marks.read, marks.filesSent, marks.unrecorded)
+	return err
 }
 
 func (s *Service) receivePrivateReads(ctx context.Context, receiver int64, sources []int64) error {
@@ -56,22 +125,31 @@ func (s *Service) receivePrivateReads(ctx context.Context, receiver int64, sourc
 	if err != nil {
 		return err
 	}
-	var level int
-	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(private_reads), 0) FROM conversations
-		WHERE id IN (SELECT value FROM json_each(?))`, string(ids)).Scan(&level); err != nil {
+	var m privateMarks
+	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(coalesce(p.was_read, 0)), 0), coalesce(max(coalesce(p.files_sent, 0)), 0), coalesce(max(coalesce(p.unrecorded, 1)), 0)
+		FROM conversations c LEFT JOIN conversation_private_reads p ON p.conversation_id = c.id
+		WHERE c.id IN (SELECT value FROM json_each(?))`, string(ids)).Scan(&m.read, &m.filesSent, &m.unrecorded); err != nil {
 		return err
 	}
-	return raisePrivateReads(ctx, s.db, receiver, level)
+	return raisePrivateMarks(ctx, s.db, receiver, m)
 }
 
 func inheritPrivateReads(ctx context.Context, tx *sql.Tx, from, to int64) error {
-	_, err := tx.ExecContext(ctx, `UPDATE conversations SET private_reads = max(private_reads,
-		coalesce((SELECT f.private_reads FROM conversations f WHERE f.id = ?2), 0)) WHERE id = ?1`, to, from)
-	return err
+	m, err := privateMarksOf(ctx, tx, from)
+	if err != nil {
+		return err
+	}
+	return raisePrivateMarksIn(ctx, tx, to, m)
 }
 
-func notePrivateApp(ctx context.Context, tx *sql.Tx, id int64) error {
-	_, err := tx.ExecContext(ctx, `UPDATE conversations SET private_reads = 2 WHERE id = ?1 AND origin_kind = 'app'
-		AND EXISTS (SELECT 1 FROM spaces sp WHERE sp.id = origin_space_id AND sp.kind = ?2)`, id, access.Private)
-	return err
+func notePrivateApp(ctx context.Context, tx *sql.Tx, id int64, st Start) error {
+	if st.Origin.Kind != "app" {
+		return nil
+	}
+	m := privateMarks{unrecorded: st.PromptSpace == 0}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id IN (?, ?) AND kind = ?)`,
+		st.Origin.SpaceID, st.PromptSpace, access.Private).Scan(&m.read); err != nil {
+		return err
+	}
+	return raisePrivateMarksIn(ctx, tx, id, m)
 }

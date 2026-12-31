@@ -2653,7 +2653,7 @@ async function main() {
           route.fulfill({ json: { members: [] } }),
         )
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/share-availability`, (route) =>
-          route.fulfill({ json: { private_attachments: false, private_reads: 'none' } }),
+          route.fulfill({ json: { private_attachments: false, private_reads: 'none', private_reads_causes: [] } }),
         )
         await page.route(`**/api/workspaces/${workspace}/conversations/999999/model`, (route) =>
           route.fulfill({ json: { provider: 'sample', model_id: 'sample' } }),

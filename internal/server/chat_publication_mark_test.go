@@ -77,3 +77,34 @@ func TestAnExistingLinkIsServedOnlyWhileItsConversationIsClassifiedAndUnmarked(t
 		t.Fatalf("a link after a clean classification = %d %s, want it served again", rec.Code, rec.Body.String())
 	}
 }
+
+func TestASnapshotIsRefusedUntilTheOwnerHasSeenWhatTheAgentRead(t *testing.T) {
+	s, h, url := chatStack(t)
+	id := conversationOfPublicationURL(t, url)
+	read := func() { s.exec("UPDATE conversation_private_reads SET was_read = 1 WHERE conversation_id = ?", id) }
+	put := func(proof map[string]any, seen string, status int) {
+		t.Helper()
+		if seen != "" {
+			proof["private_reads"] = seen
+		}
+		if got := s.chatCall("PUT", url, proof, status); status == 409 && got["code"] != "conversation_private_reads_unseen" {
+			t.Fatalf("refused with %v", got["code"])
+		}
+	}
+	proof := s.chatProof(url, 0)
+	h.during = read
+	put(proof, "none", 409)
+	put(s.chatProof(url, 0), "", 409)
+	put(s.chatProof(url, 0), "possible", 409)
+	put(s.chatProof(url, 0), "seen", 400)
+	if n := s.scalar("SELECT count(*) FROM conversation_publications") + s.scalar("SELECT count(*) FROM audit_events WHERE action = 'conversation_published'"); n != 0 {
+		t.Fatalf("a refused snapshot left %d rows", n)
+	}
+	put(s.chatProof(url, 0), "read", 204)
+	put(s.chatProof(url, 1), "", 409)
+	put(s.chatProof(url, 1), "read", 204)
+	s.exec("UPDATE memberships SET role = 'admin' WHERE workspace_id = ? AND user_id = ?", s.one, s.bob.id)
+	if code, body := s.browser(s.bob.cookie, "PUT", url, map[string]any{"version": 2}); code != 404 {
+		t.Fatalf("a participant learned %d %v", code, body)
+	}
+}

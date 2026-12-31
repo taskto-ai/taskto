@@ -109,7 +109,6 @@ func (s *Service) searchSpaces(ctx context.Context, c *call, args json.RawMessag
 		if err != nil {
 			return a, 0, nil, err
 		}
-		c.gotPrivate = false
 		return a, limit, []access.Space{sp}, nil
 	}
 	spaces, err := s.readableSpaces(ctx, c.Caller)

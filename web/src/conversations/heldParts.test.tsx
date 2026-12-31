@@ -25,7 +25,7 @@ const conversation = (over: Record<string, unknown> = {}) => ({
 
 const MODELS = {
   'GET /api/workspaces/1/conversations/7/share-availability': {
-    body: { private_attachments: false, private_reads: 'none' },
+    body: { private_attachments: false, private_reads: 'none', private_reads_causes: [] },
   },
   'GET /api/workspaces/1/models': {
     body: {
