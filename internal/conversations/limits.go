@@ -180,6 +180,40 @@ func (s *Service) cancelLimitWait(w http.ResponseWriter, r *http.Request, c Conv
 	return err == nil
 }
 
+func (s *Service) armedLimitTurn(ctx context.Context, q schedule.DBTX, c Conversation) (string, error) {
+	if s.sched == nil || c.fromRoutine() {
+		return "", nil
+	}
+	job, err := s.sched.Find(ctx, q, c.Owner.ID, KindLimitWait, limitKey(c.ID))
+	if errors.Is(err, schedule.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var w LimitWait
+	err = json.Unmarshal(job.Payload, &w)
+	return w.Turn, err
+}
+
+func (s *Service) endLimitWait(ctx context.Context, c Conversation, turn string) {
+	if turn == "" {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		armed, err := s.armedLimitTurn(ctx, tx, c)
+		if err != nil || armed != turn {
+			return err
+		}
+		_, err = s.sched.Cancel(ctx, tx, c.Owner.ID, KindLimitWait, limitKey(c.ID))
+		return err
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "conversations: ending the wait of an answered turn; it drops itself when it is due", "conversation", c.ID, "err", err)
+	}
+}
+
 type LimitWaitStatus struct {
 	At string `json:"at"`
 }

@@ -12745,6 +12745,8 @@ conversation_archived` for an archived one.
 The owner can see the due time of a pending automatic continuation as
 `{"at":"2026-11-19T18:00:00.000Z"}`, or `{"at":""}` when none is pending.
 `DELETE` cancels a pending wait and returns `204` even when there is none.
+A new message or continue ends the wait once the runtime has taken it. One that is refused, or a
+replay of a message that was already taken, leaves it as it is.
 An admitted reply can be stopped with the usual stop action. Other members get
 `404`, and an archived conversation returns `409 conversation_archived`.
 
