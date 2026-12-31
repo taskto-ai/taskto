@@ -175,7 +175,7 @@ func TestCancelledActionSendsNoMoreCommands(t *testing.T) {
 		return map[string]any{}, nil
 	})
 	b := newInstance(Personal, c)
-	if err := b.press(ctx, "session", "Enter"); !errors.Is(err, context.Canceled) {
+	if err := b.press(ctx, "T1", "session", "Enter"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("press: %v", err)
 	}
 	if n := log.count("Input.dispatchKeyEvent"); n != 1 {

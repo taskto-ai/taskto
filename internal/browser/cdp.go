@@ -22,6 +22,7 @@ type cdp struct {
 	cause   error
 	done    chan struct{}
 	events  chan cdpEvent
+	watch   func(session, method string, params json.RawMessage)
 }
 
 type cdpEvent struct {
@@ -65,6 +66,12 @@ func newCDPEvents(w io.WriteCloser, r io.Reader, handle func(cdpEvent)) *cdp {
 	}
 	go c.read(r)
 	return c
+}
+
+func (c *cdp) onEvent(watch func(session, method string, params json.RawMessage)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.watch = watch
 }
 
 func (c *cdp) handleEvents(handle func(cdpEvent)) {
@@ -113,6 +120,12 @@ func (c *cdp) read(r io.Reader) {
 		}
 		if m.ID == nil {
 			if m.Method != "" {
+				c.mu.Lock()
+				watch := c.watch
+				c.mu.Unlock()
+				if watch != nil {
+					watch(m.SessionID, m.Method, m.Params)
+				}
 				c.dispatch(cdpEvent{Session: m.SessionID, Method: m.Method, Params: m.Params})
 			}
 			continue

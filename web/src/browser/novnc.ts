@@ -7,7 +7,7 @@ export type RFB = EventTarget & {
   focusOnClick: boolean
   background: string
   disconnect(): void
-  focus(): void
+  focus(options?: FocusOptions): void
 }
 
 export type RFBConstructor = new (target: HTMLElement, channel: WebSocket) => RFB

@@ -6,6 +6,8 @@ import { type BrowserStatus, liveSocket } from '../api'
 import { ConversationsPage } from '../conversations/ConversationsPage'
 import { pendingHelp, transcript } from '../conversations/transcript'
 import { setPreferences } from '../i18n'
+import en from '../i18n/locales/en/browser.json'
+import pt from '../i18n/locales/pt-BR/browser.json'
 import { parseRoute, usePath } from '../router'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { BrowserPanel } from './BrowserPanel'
@@ -240,7 +242,7 @@ function fakeRFB() {
     focusOnClick = true
     background = ''
     disconnected = false
-    focused = 0
+    focused: (FocusOptions | undefined)[] = []
     constructor(_target: HTMLElement, channel: WebSocket) {
       super()
       const got: unknown[] = []
@@ -254,8 +256,8 @@ function fakeRFB() {
     disconnect() {
       this.disconnected = true
     }
-    focus() {
-      this.focused += 1
+    focus(options?: FocusOptions) {
+      this.focused.push(options)
     }
   }
   return { made, load: () => Promise.resolve(Fake as unknown as RFBConstructor) }
@@ -400,36 +402,68 @@ test('a view the server closed can reconnect; our own teardown reports no close'
   expect(onClosed).toHaveBeenCalledTimes(1)
 })
 
-test('control takes the focus only from the button pressed, the page itself or the live view', async () => {
+test('while control is on its way the focus waits on the view, and the view takes it without scrolling', async () => {
   const { made, load } = fakeRFB()
   const view = (interactive: boolean) => (
     <>
       <textarea aria-label="Message" />
       <button type="button">Take over</button>
-      <button type="button">Something else</button>
       <LiveView interactive={interactive} load={load} />
     </>
   )
   const { rerender } = render(view(false))
   const { client, socket } = await connected(made)
-  const focused = () => (client as unknown as { focused: number }).focused
+  const { focused } = client as unknown as { focused: (FocusOptions | undefined)[] }
+  const button = screen.getByRole('button', { name: 'Take over' })
+  const box = screen.getByRole('textbox', { name: 'Message' })
+  const live = screen.getByRole('img')
+  const moved = vi.spyOn(live, 'focus')
   let id = 0
-  const takeFrom = (asker: string, then: () => void) => {
-    screen.getByRole('button', { name: asker }).focus()
+  const takeFrom = (from: HTMLElement, then: () => void) => {
+    from.focus()
     rerender(view(true))
+    const waiting = document.activeElement
     then()
     id += 1
-    const before = focused()
+    const before = focused.length
     socket.says({ type: 'taken', id })
     expect(client.viewOnly).toBe(false)
-    const took = focused() > before
+    const took = focused.length > before
     rerender(view(false))
-    return took
+    return { waiting, took }
   }
-  expect(takeFrom('Take over', () => {})).toBe(true)
-  expect(takeFrom('Take over', () => screen.getByRole('button', { name: 'Take over' }).blur())).toBe(true)
-  expect(takeFrom('Take over', () => screen.getByRole('textbox', { name: 'Message' }).focus())).toBe(false)
-  expect(takeFrom('Take over', () => screen.getByRole('button', { name: 'Something else' }).focus())).toBe(false)
+  expect(takeFrom(button, () => {})).toEqual({ waiting: live, took: true })
+  expect(moved).toHaveBeenLastCalledWith({ preventScroll: true })
+  expect(focused).toEqual([{ preventScroll: true }])
+  expect(takeFrom(button, () => live.blur())).toEqual({ waiting: live, took: true })
+  expect(takeFrom(button, () => box.focus())).toEqual({ waiting: live, took: false })
+  expect(takeFrom(button, () => button.focus())).toEqual({ waiting: live, took: false })
+  expect(takeFrom(box, () => {})).toEqual({ waiting: box, took: false })
+})
+
+test('Space on the waiting view neither scrolls the page nor cancels, and the button still cancels', async () => {
+  const { made, load } = fakeRFB()
+  const changed = vi.fn()
+  const panel = (interactive: boolean) => (
+    <BrowserPanel status={loaded(ON)} interactive={interactive} onInteractive={changed} onClose={vi.fn()} load={load} />
+  )
+  const { rerender } = render(panel(false))
+  await connected(made)
+  screen.getByRole('button', { name: 'Take over' }).focus()
+  rerender(panel(true))
+  const live = screen.getByRole('img')
+  expect(document.activeElement).toBe(live)
+  expect(fireEvent.keyDown(live, { key: ' ' })).toBe(false)
+  expect(fireEvent.keyDown(live, { key: 'Tab' })).toBe(true)
+  expect(changed).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Give the browser back' }))
+  expect(changed).toHaveBeenCalledWith(false)
+})
+
+test.each([en, pt])('the waiting text promises no few seconds and says that nothing typed arrives yet', (words) => {
+  const text = words.browser.takingOver
+  expect(text).not.toMatch(/few seconds|alguns segundos/)
+  expect(text).toMatch(/until this message changes|até este aviso mudar/)
 })
 
 test('a screen reader hears that control is coming and that it is there', async () => {

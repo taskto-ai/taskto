@@ -19,10 +19,12 @@ export type ControlState = 'none' | 'asking' | 'held'
 
 const INPUTS = ['keydown', 'pointerdown', 'pointermove', 'wheel'] as const
 
-function mayTakeFocus(screen: HTMLElement, asker: Element | null): boolean {
+const STAY = { preventScroll: true } as const
+
+function focusIsFree(screen: HTMLElement, button = false): boolean {
   const active = document.activeElement
   if (!active || active === document.body || screen.contains(active)) return true
-  return active === asker && active instanceof HTMLButtonElement
+  return button && active instanceof HTMLButtonElement
 }
 
 type LiveProps = {
@@ -100,9 +102,15 @@ function LiveSession({
     }
   }, [load])
 
-  const asker = useRef<Element | null>(null)
   useEffect(() => {
-    asker.current = interactive ? document.activeElement : null
+    const el = screen.current
+    if (!interactive || !el) return
+    if (focusIsFree(el, true)) el.focus(STAY)
+    const stay = (event: KeyboardEvent) => {
+      if (event.target === el && event.key === ' ') event.preventDefault()
+    }
+    el.addEventListener('keydown', stay)
+    return () => el.removeEventListener('keydown', stay)
   }, [interactive])
 
   const asking = interactive && state === 'connected'
@@ -123,7 +131,7 @@ function LiveSession({
     if (!inControl || !client || !el) return
     client.viewOnly = false
     client.focusOnClick = true
-    if (mayTakeFocus(el, asker.current)) client.focus()
+    if (focusIsFree(el)) client.focus(STAY)
     const input = () => control.current?.input()
     for (const name of INPUTS) el.addEventListener(name, input, { capture: true, passive: true })
     return () => {
@@ -158,6 +166,7 @@ function LiveSession({
         ref={screen}
         className="ui-browser-screen"
         role="img"
+        tabIndex={-1}
         aria-label={inControl ? t('browser.live.yours') : t('browser.live.watching')}
       />
     </div>

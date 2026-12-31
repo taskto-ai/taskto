@@ -35,6 +35,15 @@ const opensWindows = `<script>
 
 const opensWindowsUnasked = `<!doctype html><title>restless</title><p>Restless<script>setInterval(()=>open('/unasked'),500)</script>`
 
+const wakesLate = `<!doctype html><title>late</title><input aria-label="Late"><script>
+	let state=''
+	const hang=()=>{if(state==='armed'){state='hung';for(const end=Date.now()+12000;Date.now()<end;);}}
+	const next=new MessageChannel
+	next.port1.onmessage=hang
+	addEventListener('input',()=>{state='armed';next.port2.postMessage('');requestAnimationFrame(hang)})
+	addEventListener('keydown',()=>{if(state==='hung')open('/popup');state=''})
+</script>`
+
 type typedSite struct {
 	*httptest.Server
 	mu    sync.Mutex
@@ -62,6 +71,10 @@ func newTypedSite(t *testing.T) *typedSite {
 	mux.HandleFunc("GET /restless", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, opensWindowsUnasked)
+	})
+	mux.HandleFunc("GET /late", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, wakesLate)
 	})
 	mux.HandleFunc("POST /typed/{tab}", func(_ http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -140,7 +153,16 @@ func (v vncKeys) tap(k byte) {
 
 var secretField = regexp.MustCompile(`\[(e\d+)\] input`)
 
-func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
+type realTyping struct {
+	t     *testing.T
+	e     *env
+	m     *browser.Manager
+	owner *client
+	site  *typedSite
+}
+
+func newRealTyping(t *testing.T) *realTyping {
+	t.Helper()
 	if os.Getenv("TASKTO_BROWSER_IT") != "1" {
 		t.Skip("a real browser test: set TASKTO_BROWSER_IT=1 to run it")
 	}
@@ -164,45 +186,82 @@ func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
 	e.svc.times.wait = 100 * time.Millisecond
 	owner, _ := e.setup()
 	site := newTypedSite(t)
-	tool := func(name string, args map[string]any) (map[string]any, error) {
-		raw, _ := json.Marshal(args)
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		res, err := e.svc.Call(ctx, 1, owner.id, 1, name, raw)
-		out, _ := res.(map[string]any)
-		return out, err
-	}
-	open := func(name string) (tab, ref string) {
-		t.Helper()
-		res, err := tool("browser_open", map[string]any{"url": site.URL + "/" + name})
-		if err != nil {
-			t.Fatal(err)
-		}
-		tab = res["tab"].(*browser.Tab).ID
-		snap, err := tool("browser_snapshot", map[string]any{"tab": tab})
-		if err != nil {
-			t.Fatal(err)
-		}
-		found := secretField.FindStringSubmatch(snap["snapshot"].(string))
-		if found == nil {
-			t.Fatalf("no field in %v", snap)
-		}
-		return tab, found[1]
-	}
-	other, otherRef := open("other")
-	mine, mineRef := open("mine")
-	if _, err := tool("browser_open", map[string]any{"url": site.URL + "/restless"}); err != nil {
-		t.Fatal(err)
-	}
+	return &realTyping{t, e, m, owner, site}
+}
 
-	srv := liveServer(t, e.h)
-	ws, err := liveView(t, srv, owner, srv.URL, nil)
+func (r *realTyping) tool(limit time.Duration, name string, args map[string]any) (map[string]any, error) {
+	raw, _ := json.Marshal(args)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	res, err := r.e.svc.Call(ctx, 1, r.owner.id, 1, name, raw)
+	out, _ := res.(map[string]any)
+	return out, err
+}
+
+func (r *realTyping) open(name string) string {
+	r.t.Helper()
+	res, err := r.tool(time.Minute, "browser_open", map[string]any{"url": r.site.URL + "/" + name})
 	if err != nil {
-		t.Fatal(err)
+		r.t.Fatal(err)
 	}
-	defer ws.Close()
-	keys := vncKeys{t, ws}
+	return res["tab"].(*browser.Tab).ID
+}
+
+func (r *realTyping) field(tab string) string {
+	r.t.Helper()
+	snap, err := r.tool(time.Minute, "browser_snapshot", map[string]any{"tab": tab})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	found := secretField.FindStringSubmatch(snap["snapshot"].(string))
+	if found == nil {
+		r.t.Fatalf("no field in %v", snap)
+	}
+	return found[1]
+}
+
+func (r *realTyping) view() vncKeys {
+	r.t.Helper()
+	srv := liveServer(r.t, r.e.h)
+	ws, err := liveView(r.t, srv, r.owner, srv.URL, nil)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.t.Cleanup(func() { _ = ws.Close() })
+	keys := vncKeys{r.t, ws}
 	keys.begin()
+	return keys
+}
+
+func (r *realTyping) front(tab string) {
+	r.t.Helper()
+	acct, _ := testAccount(r.t.Context(), r.owner.id)
+	if _, err := r.m.Do(r.t.Context(), acct, browser.Action{Op: browser.OpFront, Browser: browser.Personal, Tab: tab}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *realTyping) types(keys vncKeys, secret string) {
+	r.t.Helper()
+	for i := range len(secret) {
+		keys.tap(secret[i])
+		time.Sleep(40 * time.Millisecond)
+	}
+	for end := time.Now().Add(5 * time.Second); r.site.in("mine") != secret && time.Now().Before(end); {
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
+	r := newRealTyping(t)
+	site := r.site
+	tool := func(name string, args map[string]any) (map[string]any, error) { return r.tool(time.Minute, name, args) }
+	other, mine := r.open("other"), r.open("mine")
+	otherRef, mineRef := r.field(other), r.field(mine)
+	r.open("restless")
+
+	keys := r.view()
+	ws := keys.ws
 	if _, err := tool("browser_click", map[string]any{"tab": other, "ref": otherRef}); err != nil {
 		t.Fatal(err)
 	}
@@ -213,10 +272,7 @@ func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
 	tell(t, ws, controlMessage{Type: controlTake, ID: 1})
 	hearsWithin(t, ws, controlMessage{Type: controlTaken, ID: 1}, 30*time.Second)
 	t.Logf("control came %s after the click on the page that opens a window", time.Since(clicked).Round(time.Millisecond))
-	acct, _ := testAccount(t.Context(), owner.id)
-	if _, err := m.Do(t.Context(), acct, browser.Action{Op: browser.OpFront, Browser: browser.Personal, Tab: mine}); err != nil {
-		t.Fatal(err)
-	}
+	r.front(mine)
 
 	stop, stopped := make(chan struct{}), make(chan struct{})
 	var tried, held int
@@ -235,13 +291,7 @@ func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
 		}
 	}()
 	secret := strings.Repeat("abcdefghij", 10)
-	for i := range len(secret) {
-		keys.tap(secret[i])
-		time.Sleep(40 * time.Millisecond)
-	}
-	for end := time.Now().Add(5 * time.Second); site.in("mine") != secret && time.Now().Before(end); {
-		time.Sleep(50 * time.Millisecond)
-	}
+	r.types(keys, secret)
 	close(stop)
 	<-stopped
 	if site.in("mine") != secret || site.in("other") != "" {
@@ -273,5 +323,33 @@ func TestRealTypingUnderControlReachesNoOtherTab(t *testing.T) {
 	time.Sleep(1500 * time.Millisecond)
 	if site.in("other") != "" {
 		t.Errorf("a key still down when the browser was given back typed %q in the other tab", site.in("other"))
+	}
+}
+
+func TestRealTypingUnderControlIsSafeFromAPageThatWakesLate(t *testing.T) {
+	r := newRealTyping(t)
+	late, mine := r.open("late"), r.open("mine")
+	lateRef := r.field(late)
+	keys := r.view()
+	hung := false
+	for try := 0; try < 10 && !hung; try++ {
+		_, err := r.tool(2*time.Second, "browser_type", map[string]any{"tab": late, "ref": lateRef, "text": "x", "submit": true})
+		hung = err != nil
+	}
+	if !hung {
+		t.Fatal("the page answered every key before it hung")
+	}
+	gaveUp := time.Now()
+	tell(t, keys.ws, controlMessage{Type: controlTake, ID: 1})
+	hearsWithin(t, keys.ws, controlMessage{Type: controlTaken, ID: 1}, 40*time.Second)
+	t.Logf("control came %s after the key was given up", time.Since(gaveUp).Round(time.Millisecond))
+	r.front(mine)
+	secret := strings.Repeat("abcdefghij", 18)
+	r.types(keys, secret)
+	if got := r.site.in("mine"); got != secret || r.site.in("popup") != "" {
+		t.Errorf("typed %q: the person's tab got %q, the window opened late %q", secret, got, r.site.in("popup"))
+	}
+	if n := r.site.opened("popup"); n != 1 {
+		t.Errorf("the page that woke late opened %d windows: the test needs one", n)
 	}
 }

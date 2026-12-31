@@ -46,6 +46,7 @@ type fakeBrowsers struct {
 	loginsErr error
 	lateErr   error
 	onAct     func(browser.Action)
+	onCalm    func() error
 }
 
 func (f *fakeBrowsers) unreachable() error {
@@ -122,6 +123,14 @@ func (f *fakeBrowsers) Do(_ context.Context, acct cliowner.Account, a browser.Ac
 			return browser.Result{}, f.lateErr
 		}
 		return browser.Result{Logins: f.logins}, f.loginsErr
+	}
+	if a.Op == browser.OpCalm {
+		calm := f.onCalm
+		f.mu.Unlock()
+		if calm != nil {
+			return browser.Result{}, calm()
+		}
+		return browser.Result{}, nil
 	}
 	f.actions = append(f.actions, struct {
 		user int64

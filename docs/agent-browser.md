@@ -560,7 +560,8 @@ that: it is a state the server knows, not only a switch in the page.
 until the server says it has it. From the request on, no new acting tool starts. The server answers
 only when the acting tool that was running has ended. If that tool's caller had left before it ended
 (a stopped turn, a timeout), the server waits 3 more seconds, since the browser may still be busy with
-it. Meanwhile the panel says that the agent is finishing its current step.
+it. Meanwhile the panel says that the agent is finishing its current step, and that this can take a minute
+or more: a slow page may hold a step for 35 seconds, and a page that hangs may add 30.
 
 **Windows a page opens late.** After a click or a key press Chromium lets the page open a window for about
 5 seconds, and that window comes to the front. So after `browser_click`, `browser_type` and
@@ -568,6 +569,22 @@ it. Meanwhile the panel says that the agent is finishing its current step.
 own next tool doesn't wait for this. A page that nobody clicked can't open a window: Chromium blocks it. Two
 cases are left to the person: a window that their own click opens, and a site they allowed in the browser's
 settings to open windows at any time.
+
+**A page that hangs with an input.** A click, text or key that a page didn't answer is given up, but the page
+may still handle it when it wakes, and open its window then. So control also waits for every such page, in
+whatever chat the input was sent, until one of these happens:
+
+- the page answers, and 5.5 seconds have passed since;
+- its tab is closed;
+- it crashes or shows a message of its own (`alert`, `confirm`), and 5.5 seconds have passed since;
+- **30 seconds** have passed since the input was given up and the page has still not answered. The server then
+  closes that tab, even one the person opened, and opens an empty one if it was the last. What was typed in
+  that page is lost, but it can't come in front of the person's typing, and it doesn't lock them out.
+
+If such a tab can't be closed, or the browser doesn't say, control is refused: the live view closes, and the
+person can reconnect and ask again. One case is left: a page that shows a message while an older input still
+waits behind it may handle that input after the person answers the message. The code is
+[`calm.go`](../internal/browser/calm.go).
 
 **What waits.** `browser_open`, `browser_navigate`, `browser_click`, `browser_type`, `browser_press`,
 `browser_close` and `browser_help`, from every chat of that person, on their personal browser on the
@@ -602,10 +619,12 @@ the version of these messages, the WebSocket subprotocol `taskto-live-2`. A page
 rule is refused: its live view shows as closed until the page is reloaded. A change that makes an older page
 unsafe needs a new version.
 
-**The keyboard.** When control arrives, the live view takes the focus only if it is still on the button that
-was pressed, on the page itself or in the view. Someone who went on writing a message keeps writing there,
-and clicks the view when ready. Both notices, that control is coming and that it is there, are announced to
-screen readers.
+**The keyboard.** When a person takes over, the focus moves from the button to the live view, so Space or
+Enter pressed while they wait doesn't press the same button again, which by then gives the browser back. To
+cancel, they go back to that button (Shift+Tab) or click it. When control arrives, the browser gets the keys only
+if the focus is still in the view or on nothing. Someone who went on writing a message keeps writing there, and
+clicks the view when ready. Neither move scrolls the page. Both notices, that control is coming and that it is
+there, are announced to screen readers.
 
 **A page that stops answering.** A snapshot, click, text, key press or hand-over that gets no answer from
 its page within 20 seconds ends with "the page stopped answering". The tab may have crashed, or the page may

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
@@ -206,6 +207,69 @@ func TestControlWaitsWhileAPageMayStillOpenAWindow(t *testing.T) {
 	}
 	if took := time.Since(began); took > 300*time.Millisecond {
 		t.Errorf("three clicks in a row took %s: the agent waited for itself", took)
+	}
+}
+
+func TestControlWaitsForAPageThatMayStillHandleAnInput(t *testing.T) {
+	e, owner, _, ws := inControl(t)
+	fake := e.svc.b.(*fakeBrowsers)
+	calm := make(chan struct{})
+	asked := make(chan struct{}, 1)
+	fake.mu.Lock()
+	fake.onCalm = func() error {
+		asked <- struct{}{}
+		<-calm
+		return nil
+	}
+	fake.mu.Unlock()
+	tell(t, ws, controlMessage{Type: controlTake, ID: 1})
+	select {
+	case <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the browser was not asked whether a page may still act")
+	}
+	if err := e.call(t.Context(), owner.id, "browser_click", actingCalls["browser_click"]); refusalCode(err) != apierr.CodeBrowserUserInControl {
+		t.Errorf("a click while control is on its way: %v", err)
+	}
+	early := time.AfterFunc(200*time.Millisecond, func() { close(calm) })
+	hears(t, ws, controlMessage{Type: controlTaken, ID: 1})
+	if early.Stop() {
+		t.Error("control came while a page could still act")
+	}
+}
+
+func TestControlIsRefusedWhenAPageCannotBeMadeHarmless(t *testing.T) {
+	e, owner, _, ws := inControl(t)
+	fake := e.svc.b.(*fakeBrowsers)
+	fake.mu.Lock()
+	fake.onCalm = func() error { return errors.New("the page stays") }
+	fake.mu.Unlock()
+	tell(t, ws, controlMessage{Type: controlTake, ID: 1})
+	if heardTaken(ws) {
+		t.Fatal("control was confirmed")
+	}
+	if !e.free(owner.id) {
+		t.Error("the agent stayed held")
+	}
+	fake.mu.Lock()
+	fake.onCalm = func() error { return browser.ErrNotRunning }
+	fake.mu.Unlock()
+	again := openLive(t, liveServer(t, e.h), owner)
+	defer again.Close()
+	take(t, again, 1)
+}
+
+func heardTaken(ws *websocket.Conn) bool {
+	_ = ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		var f liveFrame
+		if err := liveFrames.Receive(ws, &f); err != nil {
+			return errors.Is(err, os.ErrDeadlineExceeded)
+		}
+		var m controlMessage
+		if f.text && json.Unmarshal(f.data, &m) == nil && m.Type == controlTaken {
+			return true
+		}
 	}
 }
 

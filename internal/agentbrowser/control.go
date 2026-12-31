@@ -3,6 +3,7 @@ package agentbrowser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"golang.org/x/net/websocket"
 
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/cliowner"
 )
 
 type controlTimes struct {
@@ -28,7 +30,7 @@ type controlTimes struct {
 var defaultControlTimes = controlTimes{
 	wait:   10 * time.Second,
 	cut:    3 * time.Second,
-	popup:  5500 * time.Millisecond,
+	popup:  browser.WindowWait,
 	settle: 500 * time.Millisecond,
 	idle:   5 * time.Minute,
 	tick:   5 * time.Second,
@@ -64,6 +66,7 @@ type liveControl struct {
 	s    *Service
 	ctx  context.Context
 	user int64
+	acct cliowner.Account
 	ws   *websocket.Conn
 	live io.Closer
 
@@ -80,8 +83,8 @@ type liveControl struct {
 	running sync.WaitGroup
 }
 
-func (s *Service) newLiveControl(ctx context.Context, user int64, ws *websocket.Conn, live io.Closer) *liveControl {
-	c := &liveControl{s: s, ctx: ctx, user: user, ws: ws, live: live, start: time.Now(), say: make(chan controlMessage, 16), cancel: func() {}}
+func (s *Service) newLiveControl(ctx context.Context, acct cliowner.Account, ws *websocket.Conn, live io.Closer) *liveControl {
+	c := &liveControl{s: s, ctx: ctx, user: acct.User, acct: acct, ws: ws, live: live, start: time.Now(), say: make(chan controlMessage, 16), cancel: func() {}}
 	go c.speak()
 	return c
 }
@@ -162,6 +165,13 @@ func (c *liveControl) hold(ctx context.Context, id int64) {
 		return
 	}
 	defer release()
+	if err := c.calm(ctx); err != nil {
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "browser control refused: a page may still act", "user", c.user, "err", err)
+			c.shut(ctx)
+		}
+		return
+	}
 	c.mark(&c.input)
 	c.mark(&c.heard)
 	c.tell(controlMessage{Type: controlTaken, ID: id})
@@ -190,6 +200,14 @@ func (c *liveControl) hold(ctx context.Context, id int64) {
 		}
 		c.tell(controlMessage{Type: controlPing})
 	}
+}
+
+func (c *liveControl) calm(ctx context.Context) error {
+	_, err := c.s.b.Do(ctx, c.acct, browser.Action{Op: browser.OpCalm, Browser: browser.Personal, Running: true})
+	if errors.Is(err, browser.ErrNotRunning) {
+		return nil
+	}
+	return err
 }
 
 func (c *liveControl) shut(ctx context.Context) {

@@ -53,10 +53,23 @@ type instance struct {
 	pageWait time.Duration
 
 	navigateWait time.Duration
+
+	inputs     map[string]*sentInput
+	blocked    map[string]time.Time
+	watched    map[string]bool
+	frozenWait time.Duration
+	windowWait time.Duration
 }
 
 func newInstance(kind Kind, c *cdp) *instance {
-	return &instance{kind: kind, cdp: c, sessions: map[string]string{}, worlds: map[string]int64{}, agent: map[string]bool{}, pageWait: pageWait, navigateWait: navigateWait}
+	b := &instance{
+		kind: kind, cdp: c, sessions: map[string]string{}, worlds: map[string]int64{}, agent: map[string]bool{},
+		pageWait: pageWait, navigateWait: navigateWait,
+		inputs: map[string]*sentInput{}, blocked: map[string]time.Time{}, watched: map[string]bool{},
+		frozenWait: frozenWait, windowWait: WindowWait,
+	}
+	c.onEvent(b.noticed)
+	return b
 }
 
 type targetInfo struct {
@@ -114,6 +127,8 @@ func (b *instance) do(ctx context.Context, a Action) (Result, error) {
 	case OpLogins:
 		logins, err := b.logins(ctx)
 		return Result{Logins: logins}, err
+	case OpCalm:
+		return Result{}, b.calm(ctx)
 	case OpOpen:
 		return b.open(ctx, a.URL)
 	case OpClose:
@@ -147,6 +162,22 @@ func (b *instance) do(ctx context.Context, a Action) (Result, error) {
 func (b *instance) inPage(ctx context.Context, session string, a Action) (text string, err error) {
 	page, cancel := context.WithTimeout(ctx, b.pageWait)
 	defer cancel()
+	if a.Op == OpClick || a.Op == OpType || a.Op == OpPress {
+		err = b.watchPage(page, session)
+	}
+	if err == nil {
+		text, err = b.onPage(page, session, a)
+	}
+	if err != nil && page.Err() != nil && ctx.Err() == nil {
+		if a.Op == OpSnapshot || a.Op == OpFront {
+			return "", errPageSilent
+		}
+		return "", errActionSilent
+	}
+	return text, err
+}
+
+func (b *instance) onPage(page context.Context, session string, a Action) (text string, err error) {
 	switch a.Op {
 	case OpSnapshot:
 		text, err = b.snapshot(page, a.Tab, session)
@@ -157,17 +188,11 @@ func (b *instance) inPage(ctx context.Context, session string, a Action) (text s
 	case OpPress:
 		err = b.front(page, a.Tab, session)
 		if err == nil {
-			err = b.press(page, session, a.Key)
+			err = b.press(page, a.Tab, session, a.Key)
 			b.settle(page, session)
 		}
 	case OpFront:
 		err = b.front(page, a.Tab, session)
-	}
-	if err != nil && page.Err() != nil && ctx.Err() == nil {
-		if a.Op == OpSnapshot || a.Op == OpFront {
-			return "", errPageSilent
-		}
-		return "", errActionSilent
 	}
 	return text, err
 }
@@ -284,6 +309,11 @@ func (b *instance) prune(open map[string]bool) {
 			delete(b.worlds, id)
 		}
 	}
+	for id := range b.inputs {
+		if !open[id] {
+			delete(b.inputs, id)
+		}
+	}
 	for id := range b.agent {
 		if !open[id] {
 			delete(b.agent, id)
@@ -297,6 +327,7 @@ func (b *instance) forget(tab string) {
 	delete(b.sessions, tab)
 	delete(b.worlds, tab)
 	delete(b.agent, tab)
+	delete(b.inputs, tab)
 }
 
 func (b *instance) navigate(ctx context.Context, tab, session, url string) error {
@@ -470,10 +501,10 @@ func (b *instance) click(ctx context.Context, tab, session, ref string) error {
 		{"type": "mousePressed", "x": at.X, "y": at.Y, "button": "left", "buttons": 1, "clickCount": 1},
 		release,
 	} {
-		if err := b.cdp.Call(ctx, session, "Input.dispatchMouseEvent", ev, nil); err != nil {
+		if err := b.input(ctx, tab, session, "Input.dispatchMouseEvent", ev); err != nil {
 			var unanswered *unansweredError
 			if i == 2 || (i == 1 && errors.As(err, &unanswered)) {
-				b.releaseMouse(session, release)
+				b.releaseMouse(tab, session, release)
 			}
 			return err
 		}
@@ -482,10 +513,10 @@ func (b *instance) click(ctx context.Context, tab, session, ref string) error {
 	return nil
 }
 
-func (b *instance) releaseMouse(session string, release map[string]any) {
+func (b *instance) releaseMouse(tab, session string, release map[string]any) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(context.Background()), mouseReleaseWait)
 	defer cancel()
-	_ = b.cdp.Call(ctx, session, "Input.dispatchMouseEvent", release, nil)
+	_ = b.input(ctx, tab, session, "Input.dispatchMouseEvent", release)
 }
 
 func (b *instance) dropWorldIfNavigated(ctx context.Context, tab, session string) {
@@ -507,12 +538,12 @@ func (b *instance) typeText(ctx context.Context, tab, session, ref, text string,
 		return ErrStaleRef
 	}
 	if text != "" {
-		if err := b.cdp.Call(ctx, session, "Input.insertText", map[string]any{"text": text}, nil); err != nil {
+		if err := b.input(ctx, tab, session, "Input.insertText", map[string]any{"text": text}); err != nil {
 			return err
 		}
 	}
 	if submit {
-		if err := b.press(ctx, session, "Enter"); err != nil {
+		if err := b.press(ctx, tab, session, "Enter"); err != nil {
 			return err
 		}
 	}
@@ -552,7 +583,7 @@ func keyNames() string {
 	return strings.Join(names, ", ")
 }
 
-func (b *instance) press(ctx context.Context, session, name string) error {
+func (b *instance) press(ctx context.Context, tab, session, name string) error {
 	k := keys[name]
 	domKey := name
 	if name == "Space" {
@@ -564,7 +595,7 @@ func (b *instance) press(ctx context.Context, session, name string) error {
 	}
 	up := map[string]any{"type": "keyUp", "key": domKey, "code": k.code, "windowsVirtualKeyCode": k.vk}
 	for _, ev := range []map[string]any{down, up} {
-		if err := b.cdp.Call(ctx, session, "Input.dispatchKeyEvent", ev, nil); err != nil {
+		if err := b.input(ctx, tab, session, "Input.dispatchKeyEvent", ev); err != nil {
 			return err
 		}
 	}
@@ -581,6 +612,13 @@ func (b *instance) close(ctx context.Context, tab string) error {
 		}
 		return ErrNotAgentTab
 	}
+	if err := b.end(ctx, tab); !errors.Is(err, errTabStays) {
+		return err
+	}
+	return nil
+}
+
+func (b *instance) end(ctx context.Context, tab string) error {
 	if b.kind == Personal {
 		tabs, err := b.tabs(ctx)
 		if err != nil {
@@ -595,19 +633,19 @@ func (b *instance) close(ctx context.Context, tab string) error {
 	if err := b.cdp.Call(ctx, "", "Target.closeTarget", map[string]any{"targetId": tab}, nil); err != nil {
 		return noTab(err)
 	}
-	b.forget(tab)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, err := b.info(ctx, tab); errors.Is(err, ErrNoTab) {
+			b.forget(tab)
 			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return errTabStays
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	return nil
+	return errTabStays
 }
 
 func quote(s string) string {

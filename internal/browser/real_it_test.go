@@ -378,3 +378,46 @@ func TestRealSiteThatNeverAnswersIsGivenUp(t *testing.T) {
 		t.Errorf("the page before is gone:\n%s", snap)
 	}
 }
+
+func TestRealPageThatNeverAnswersAnInputIsClosed(t *testing.T) {
+	host := realHost(t, true)
+	m := NewManager(Config{Host: host, NoSandbox: os.Geteuid() == 0, StartTimeout: 60 * time.Second})
+	t.Cleanup(m.Close)
+	mux := http.NewServeMux()
+	for name, script := range map[string]string{
+		"frozen": "addEventListener('keydown',()=>{for(;;);})",
+		"asking": "addEventListener('keydown',()=>confirm('Go on?'))",
+		"plain":  "",
+	} {
+		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprintf(w, "<!doctype html><title>%s</title><p>%s<script>%s</script>", name, name, script)
+		})
+	}
+	site := httptest.NewServer(mux)
+	t.Cleanup(site.Close)
+	tabs := map[string]string{}
+	for _, name := range []string{"plain", "asking", "frozen"} {
+		tabs[name] = do(t, m, 1, Action{Op: OpOpen, Browser: Personal, URL: site.URL + "/" + name}).Tab.ID
+	}
+	s, err := m.session(t.Context(), acct(1), Personal, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.inst.pageWait, s.inst.frozenWait, s.inst.windowWait = 2*time.Second, 3*time.Second, time.Second
+	for _, name := range []string{"asking", "frozen"} {
+		if _, err := m.Do(t.Context(), acct(1), Action{Op: OpPress, Browser: Personal, Tab: tabs[name], Key: "Enter"}); !errors.Is(err, errActionSilent) {
+			t.Fatalf("a key on the %s page: %v", name, err)
+		}
+	}
+	began := time.Now()
+	do(t, m, 1, Action{Op: OpCalm, Browser: Personal, Running: true})
+	t.Logf("calm after %s", time.Since(began).Round(time.Millisecond))
+	left := map[string]bool{}
+	for _, tab := range do(t, m, 1, Action{Op: OpTabs, Browser: Personal}).Tabs {
+		left[tab.ID] = true
+	}
+	if left[tabs["frozen"]] || !left[tabs["asking"]] || !left[tabs["plain"]] {
+		t.Errorf("the tabs left are %v of %v", left, tabs)
+	}
+}

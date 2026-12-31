@@ -12005,7 +12005,7 @@ its display over RFB (VNC) both ways, for noVNC in the page.
 | Message | From | Meaning |
 |---|---|---|
 | `{"type": "take", "id": 1}` | the page | Asks for control. The page picks the `id` and sends no click or key before the answer |
-| `{"type": "taken", "id": 1}` | the server | The page has control: no acting tool runs, and none starts. It comes at the earliest 5.5 seconds after the last click, text or key of the agent ended |
+| `{"type": "taken", "id": 1}` | the server | The page has control: no acting tool runs, and none starts. It comes at the earliest 5.5 seconds after the last click, text or key of the agent ended, and waits for a page that didn't answer one ([how long](agent-browser.md#who-has-the-browser)). If such a page can't be made harmless, the view is closed instead |
 | `{"type": "input"}` | the page | The person is using the browser; sent at most every 5 seconds |
 | `{"type": "ping"}` | the server | Sent every 5 seconds while the page has control; any message answers it, such as `{"type": "pong"}`. After 30 seconds of silence the view is closed |
 | `{"type": "idle", "id": 1}` | the server | 5 minutes went by without input: the page stops its input and sends `release` within 5 seconds, or the view is closed |
