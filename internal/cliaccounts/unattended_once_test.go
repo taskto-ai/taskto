@@ -204,6 +204,51 @@ func TestAClaimedTurnThatWaitedLongForASlotStillStartsOnce(t *testing.T) {
 	}
 }
 
+func TestATurnWhoseRequestGoesDuringAStartCheckRunsOnceWhenSentAgain(t *testing.T) {
+	for name, c := range map[string]struct {
+		asked  int64
+		answer error
+	}{
+		"while the CLI is looked up":          {1, context.Canceled},
+		"between the CLI and the account":     {1, nil},
+		"while the account is being verified": {2, context.Canceled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newErrandEnv(t, nil)
+			ctx, cut := context.WithCancel(t.Context())
+			defer cut()
+			var asked atomic.Int64
+			put(x.relay, &x.relay.eachAsked, func() error {
+				if asked.Add(1) != c.asked {
+					return nil
+				}
+				cut()
+				return c.answer
+			})
+			x.ends(x.inBackground(ctx, x.body("t1", 1)))
+			if n := asked.Load(); n != c.asked {
+				t.Fatalf("the worker was asked for its CLIs %d times, want %d", n, c.asked)
+			}
+			put(x.relay, &x.relay.eachAsked, nil)
+			if state, reason := x.state("t1"); state != "claimed" || reason != "" {
+				t.Fatalf("the turn is %s, stopped for %q", state, reason)
+			}
+			if n := x.runs(); n != 0 {
+				t.Fatalf("the CLI ran %d times for a request that went away", n)
+			}
+			x.runsOK("t1", 1)
+			x.recordedEnd("t1")
+			_ = x.turn(x.conv, x.body("t1", 1))
+			if n := x.runs(); n != 1 {
+				t.Fatalf("the CLI ran %d times", n)
+			}
+			if end, times := x.endedAs(); times != 1 || end.Reason != "" || end.Status != string(cliworker.StatusOK) {
+				t.Fatalf("told %d times: %+v", times, end)
+			}
+		})
+	}
+}
+
 func TestAClaimedTurnEndsWithItsWork(t *testing.T) {
 	for name, over := range map[string]func(x *errandEnv) string{
 		"a stop is owed": func(x *errandEnv) string {

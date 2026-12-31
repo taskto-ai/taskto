@@ -76,6 +76,7 @@ type relayWorker struct {
 	onEnd     func()
 	eachAllow func()
 	eachKnown func(ctx context.Context)
+	eachAsked func() error
 	noMark    bool
 	gone      bool
 	lostTold  bool
@@ -196,6 +197,19 @@ func (r *relayWorker) KnownTurns(ctx context.Context) ([]cliworker.KnownTurn, er
 		return nil, err
 	}
 	return r.Worker.KnownTurns(ctx)
+}
+
+func (r *relayWorker) AvailabilityMap(context.Context) (map[cliworker.CLI]bool, error) {
+	if each := get(r, &r.eachAsked); each != nil {
+		if err := each(); err != nil {
+			return nil, err
+		}
+	}
+	out := map[cliworker.CLI]bool{}
+	for _, cli := range cliworker.Binaries {
+		out[cli] = r.Available(cli)
+	}
+	return out, nil
 }
 
 func (r *relayWorker) Mark(ctx context.Context) (cliworker.Mark, error) {

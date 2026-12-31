@@ -226,11 +226,18 @@ func (s *Service) startUnattended(ctx context.Context, u *unattendedTurn) (Turn,
 		u.refuse(ctx, unattended.ReasonNotAllowed, cliworker.StatusFailed, unattendedOther)
 		return nil, false
 	}
-	if ok, err := s.cliAvailable(ctx, req.CLI); err != nil || !ok {
+	ok, err := s.cliAvailable(ctx, req.CLI)
+	if ctx.Err() != nil {
+		return nil, false
+	}
+	if err != nil || !ok {
 		u.refuse(ctx, unattended.ReasonUnavailable, cliworker.StatusFailed, req.CLI.Name()+" isn't available on this server's CLI worker")
 		return nil, false
 	}
 	d, err := s.turnDecision(ctx, u.p, req)
+	if ctx.Err() != nil {
+		return nil, false
+	}
 	switch {
 	case err != nil:
 		slog.ErrorContext(ctx, "cli turn: choosing the account of an unattended turn", "conversation", u.p.Conversation, "err", err)
