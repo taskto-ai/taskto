@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -15,13 +16,21 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 )
 
-const KindPermission = "conversation_permission"
+const (
+	KindPermission = "conversation_permission"
+	KindQuestion   = "conversation_question"
+)
+
+func questionKind(kind string) bool { return kind == KindPermission || kind == KindQuestion }
 
 const permissionReadTimeout = 3 * time.Second
 
 type PermissionSource interface {
 	PermissionOwner(context.Context, access.Querier, int64, int64) (int64, int64, error)
 	QuestionsRead(context.Context, int64, int64) ([]cliworker.PermissionRequest, bool, error)
+	ParentOf(context.Context, access.Querier, int64, int64) (int64, error)
+	ChildQuestions(context.Context) ([]Notice, error)
+	ChildQuestionWaits(context.Context, access.Querier, int64, Ref) (bool, error)
 }
 
 type chat struct{ user, id int64 }
@@ -76,6 +85,14 @@ func (s *Service) inFront(c chat) bool {
 	return false
 }
 
+func (s *Service) watching(ctx context.Context, q access.Querier, c chat) (bool, error) {
+	if s.inFront(c) || s.permissions.source == nil {
+		return s.inFront(c), nil
+	}
+	parent, err := s.permissions.source.ParentOf(ctx, q, c.user, c.id)
+	return err == nil && parent != 0 && s.inFront(chat{c.user, parent}), err
+}
+
 func (s *Service) permissionLoop(ctx context.Context) {
 	if s.permissions.source == nil {
 		return
@@ -95,7 +112,7 @@ func (s *Service) permissionLoop(ctx context.Context) {
 }
 
 func (s *Service) CheckPermissions(ctx context.Context) error {
-	return errors.Join(s.keepFronts(ctx), s.checkPermissions(ctx))
+	return errors.Join(s.keepFronts(ctx), s.checkPermissions(ctx), s.checkQuestions(ctx))
 }
 
 func (s *Service) checkPermissions(ctx context.Context) error {
@@ -128,7 +145,8 @@ func (s *Service) checkPermissions(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if s.inFront(c) {
+		if seen, err := s.watching(ctx, s.db, c); err != nil || seen {
+			failures = errors.Join(failures, err)
 			continue
 		}
 		questions := s.readPermissions(ctx, c, time.Now().Add(permissionReadTimeout))
@@ -180,7 +198,11 @@ func (s *Service) addPermission(ctx context.Context, c chat, key string, expiry 
 		if err != nil {
 			return err
 		}
-		if ws == 0 || agent == 0 || s.inFront(c) || expiry != nil && !expiry.After(s.clock()) {
+		seen, err := s.watching(ctx, tx, c)
+		if err != nil {
+			return err
+		}
+		if ws == 0 || agent == 0 || seen || expiry != nil && !expiry.After(s.clock()) {
 			return nil
 		}
 		return Add(ctx, tx, Notice{UserID: c.user, WorkspaceID: ws, Kind: KindPermission, Ref: Ref{Conversation: c.id, ConversationRuntime: agent}, DedupeKey: key})
@@ -199,7 +221,11 @@ func (r *reader) permission(ctx context.Context, n stored) (map[string]string, T
 	if err != nil || ws != n.workspaceID || agent != n.ref.ConversationRuntime || n.userID != r.userID {
 		return nil, Target{}, false, err
 	}
-	target := Target{Section: "conversations", Item: strconv.FormatInt(c.id, 10)}
+	shown, err := r.s.permissions.source.ParentOf(ctx, r.db, c.user, c.id)
+	if err != nil {
+		return nil, Target{}, false, err
+	}
+	target := chatTarget(cmp.Or(shown, c.id))
 	if _, inTx := r.db.(*sql.Tx); inTx {
 		return nil, target, true, nil
 	}
@@ -230,13 +256,66 @@ func (r *reader) permission(ctx context.Context, n stored) (map[string]string, T
 	return map[string]string{"state": state}, target, true, nil
 }
 
-func (r *reader) permissionWaiting(ctx context.Context, n stored) (bool, error) {
-	c := chat{n.userID, n.ref.Conversation}
-	if r.s.inFront(c) {
-		return false, nil
+func chatTarget(id int64) Target {
+	return Target{Section: "conversations", Item: strconv.FormatInt(id, 10)}
+}
+
+func (s *Service) checkQuestions(ctx context.Context) error {
+	if s.permissions.source == nil {
+		return nil
 	}
-	params, _, ok, err := r.permission(ctx, n)
-	if err != nil || !ok || r.s.inFront(c) {
+	asked, err := s.permissions.source.ChildQuestions(ctx)
+	if err != nil {
+		return err
+	}
+	var failures error
+	for _, n := range asked {
+		if s.inFront(chat{n.UserID, n.Ref.Conversation}) {
+			continue
+		}
+		var told bool
+		if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM notifications WHERE user_id=? AND kind=? AND dedupe_key=?)", n.UserID, n.Kind, n.DedupeKey).Scan(&told); err != nil || told {
+			failures = errors.Join(failures, err)
+			continue
+		}
+		failures = errors.Join(failures, s.write(ctx, func(tx *sql.Tx) error {
+			waits, err := s.permissions.source.ChildQuestionWaits(ctx, tx, n.UserID, n.Ref)
+			if err != nil || !waits || s.inFront(chat{n.UserID, n.Ref.Conversation}) {
+				return err
+			}
+			return Add(ctx, tx, n)
+		}))
+	}
+	return failures
+}
+
+func (r *reader) question(ctx context.Context, n stored) (map[string]string, Target, bool, error) {
+	source := r.s.permissions.source
+	if source == nil || r.s.conversations == nil {
+		return nil, Target{}, false, nil
+	}
+	title, _, readable, err := r.s.conversations.ReadableIn(ctx, r.db, n.workspaceID, r.userID, n.ref.Conversation, n.ref.ConversationRuntime)
+	if err != nil || !readable {
+		return nil, Target{}, false, err
+	}
+	waits, err := source.ChildQuestionWaits(ctx, r.db, r.userID, n.ref)
+	state := "closed"
+	if waits {
+		state = "waiting"
+	}
+	return map[string]string{"title": title, "state": state}, chatTarget(n.ref.Conversation), err == nil, err
+}
+
+func (r *reader) questionWaiting(ctx context.Context, n stored) (bool, error) {
+	c := chat{n.userID, n.ref.Conversation}
+	if seen, err := r.s.watching(ctx, r.db, c); err != nil || seen {
+		return false, err
+	}
+	params, _, ok, err := r.describe(ctx, n)
+	if err != nil || !ok {
+		return false, err
+	}
+	if seen, err := r.s.watching(ctx, r.db, c); err != nil || seen {
 		return false, err
 	}
 	if params["state"] == "unknown" {

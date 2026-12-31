@@ -190,6 +190,15 @@
       ],
       "action": "Abrir a notificação"
     },
+    "notification_conversation_question": {
+      "subject": "Seu agente tem uma pergunta para você",
+      "title": "Seu agente tem uma pergunta para você",
+      "paragraphs": [
+        "Abra a conversa no taskto.ai para responder.",
+        "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
+    },
     "notification_approval_requested": {
       "subject": "Um app aguarda aprovação",
       "title": "Um app aguarda aprovação",

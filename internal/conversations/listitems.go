@@ -236,9 +236,13 @@ func (s *Service) nestChildren(ctx context.Context, workspace, user int64, items
 				continue
 			}
 			child.ParentID = parent
-			if r.waiting && r.state == "running" {
+			switch {
+			case r.state != "running":
+			case r.waiting:
 				root.PendingQuestions++
 				child.PendingQuestions++
+			case r.coding():
+				root.PendingQuestions += child.PendingQuestions
 			}
 		}
 	}

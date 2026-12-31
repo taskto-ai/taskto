@@ -87,6 +87,7 @@ type Ref struct {
 	Due                 string `json:"due,omitempty"`
 	Conversation        int64  `json:"conversation,omitempty"`
 	ConversationRuntime int64  `json:"conversation_runtime,omitempty"`
+	Child               int64  `json:"child,omitempty"`
 	User                int64  `json:"user,omitempty"`
 	Node                int64  `json:"node,omitempty"`
 	Address             string `json:"address,omitempty"`
@@ -106,7 +107,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindConversationFinished, KindConversationBrowser, KindPermission, KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindMailboxStalled, KindConversationShared, KindConversationHeldParts, KindConversationReminder, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindBudgetReached, KindBudgetMemberReached, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress, KindSignInFound:
+	case KindConversationFinished, KindConversationBrowser, KindPermission, KindQuestion, KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindMailboxStalled, KindConversationShared, KindConversationHeldParts, KindConversationReminder, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindBudgetReached, KindBudgetMemberReached, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress, KindSignInFound:
 	default:
 		return errUnknownKind
 	}

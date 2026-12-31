@@ -33,6 +33,7 @@ type ChildStatus struct {
 	Folder       string         `json:"folder,omitempty"`
 	Reply        string         `json:"reply,omitempty"`
 	CLI          string         `json:"cli,omitempty"`
+	Account      string         `json:"account,omitempty"`
 	Result       string         `json:"result,omitempty"`
 	Question     *ChildQuestion `json:"question,omitempty"`
 	Files        []string       `json:"files,omitempty"`
@@ -141,6 +142,9 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 		}
 		if r.coding() {
 			c.CLI = strings.TrimPrefix(r.start.Model.Provider, providers.CLIProviderPrefix)
+			if !explicit {
+				c.Account = r.start.Model.Account
+			}
 		}
 		var question, files string
 		err = tx.QueryRowContext(ctx, `SELECT coalesce(d.id,0),coalesce(d.answer_entry,0),coalesce(d.joined,0),b.round,b.target,b.reply,b.result,b.question,b.disposition,
@@ -154,7 +158,7 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 			return f, err
 		}
 		if r.waiting && r.state == "running" {
-			c.State = "needs_you"
+			c.State = childAsksOwner
 			if err := json.Unmarshal([]byte(question), &c.Question); err != nil {
 				return f, err
 			}
@@ -203,6 +207,7 @@ func (s *Service) handleChildren(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
+	s.MarkPermissionWaits(r.Context(), principalOf(r, c), f)
 	if f.Accounts, err = s.allowedChildAccounts(r.Context(), principalOf(r, c)); err != nil {
 		serverError(w, r, err)
 		return

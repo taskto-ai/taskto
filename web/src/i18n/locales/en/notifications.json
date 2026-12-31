@@ -17,6 +17,7 @@
     "linkFailed": "The notification couldn’t be opened: the server didn’t answer. Check your connection and try again.",
     "openInbox": "Open your notifications",
     "permissionClosed": "This permission request was answered or expired.",
+    "questionClosed": "A question in <object>{title}</object> no longer waits for you",
     "browserClosed": "You went on with <object>{title}</object> after the agent handed you the browser.",
     "permissionUnknown": "The status of this permission request is unavailable.",
     "kind": {
@@ -51,6 +52,7 @@
       "conversation_stopped": "Your agent stopped in <object>{title}</object>",
       "conversation_browser": "Your agent needs you in the browser for <object>{title}</object>",
       "conversation_permission": "Your agent needs permission",
+      "conversation_question": "Your agent has a question for you in <object>{title}</object>",
       "approval_requested": "<object>{app}</object> needs your approval to publish",
       "assistant_request": "<object>{client}</object> wants to start a conversation",
       "node_wake": "Your computer <object>{name}</object> connected, and the waiting message is running",
@@ -89,6 +91,7 @@
       "conversation_stopped": "A long chat with your agent stopped",
       "conversation_browser": "Your agent needs you in the browser",
       "conversation_permission": "Your agent needs permission",
+      "conversation_question": "Your agent has a question for you",
       "approval_requested": "An app is waiting for approval",
       "assistant_request": "An assistant needs your approval",
       "node_wake": "Your computer connected, and the waiting message is running",
@@ -136,6 +139,7 @@
         "conversation_finished": "A long chat ended",
         "conversation_browser": "Your agent needs you in the browser",
         "conversation_permission": "Your agent needs permission",
+        "conversation_question": "Your agent has a question for you",
         "approval_requested": "An app is waiting for approval"
       },
       "emailSaved": "Saved",

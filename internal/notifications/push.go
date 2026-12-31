@@ -221,8 +221,12 @@ func (s *Service) send(ctx context.Context, d delivery) (out outcome, status int
 		slog.Warn("notifications: rendering a push failed", "delivery", d.id, "err", err)
 		return retry, 0, 0
 	}
-	if n.kind == KindPermission {
-		if it.Kind != KindPermission || s.inFront(chat{n.userID, n.ref.Conversation}) {
+	if questionKind(n.kind) {
+		seen, err := s.watching(ctx, s.db, chat{n.userID, n.ref.Conversation})
+		if err != nil {
+			return retry, 0, 0
+		}
+		if it.Kind != n.kind || seen {
 			return failed, 0, 0
 		}
 		if it.Params["state"] == "unknown" {

@@ -190,6 +190,15 @@
       ],
       "action": "Open the notification"
     },
+    "notification_conversation_question": {
+      "subject": "Your agent has a question for you",
+      "title": "Your agent has a question for you",
+      "paragraphs": [
+        "Open the conversation in taskto.ai to answer it.",
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
+      ],
+      "action": "Open the notification"
+    },
     "notification_approval_requested": {
       "subject": "An app is waiting for approval",
       "title": "An app is waiting for approval",

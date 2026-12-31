@@ -14,6 +14,7 @@ import (
 
 type askedQuestions struct {
 	hang   bool
+	slow   map[int64]bool
 	onAsk  func()
 	mu     sync.Mutex
 	waits  map[int64]int
@@ -25,9 +26,12 @@ func (a *askedQuestions) Questions(ctx context.Context, user, conv int64) ([]cli
 	if a.onAsk != nil {
 		a.onAsk()
 	}
-	if a.hang {
+	if a.hang || a.slow[conv] {
 		<-ctx.Done()
 		return nil, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()

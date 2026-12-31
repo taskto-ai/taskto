@@ -4,6 +4,7 @@ import type { Section } from '../router'
 export type NotificationKind =
   | 'assistant_request'
   | 'conversation_permission'
+  | 'conversation_question'
   | 'conversation_finished'
   | 'conversation_browser'
   | 'approval_requested'
@@ -64,6 +65,7 @@ export type EmailMode = 'off' | 'instant' | 'digest'
 export type EmailKind =
   | 'conversation_mention'
   | 'conversation_permission'
+  | 'conversation_question'
   | 'conversation_finished'
   | 'conversation_browser'
   | 'approval_requested'
@@ -80,6 +82,7 @@ export type EmailKind =
 export const EMAIL_KINDS: EmailKind[] = [
   'conversation_mention',
   'conversation_permission',
+  'conversation_question',
   'conversation_finished',
   'conversation_browser',
   'approval_requested',

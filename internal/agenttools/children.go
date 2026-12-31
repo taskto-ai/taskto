@@ -102,6 +102,7 @@ func callChildAs(ctx context.Context, svc *conversations.Service, p conversation
 		if _, err := svc.ReceiveChildren(ctx, p, family); err != nil {
 			return nil, err
 		}
+		svc.MarkPermissionWaits(ctx, p, family)
 		return fenceReplies(family, 0), nil
 	case "wait":
 		var a struct {
@@ -143,24 +144,27 @@ func fenceReplies(family conversations.Family, share int) conversations.Family {
 	return family
 }
 
+const lastLook = 500 * time.Millisecond
+
 func waitChildren(ctx context.Context, svc *conversations.Service, p conversations.Principal, ids []int64, first bool, wait time.Duration) (any, error) {
-	deadline := time.Now().Add(wait)
+	deadline := time.Now().Add(max(wait, lastLook))
 	for {
 		family, err := svc.Children(ctx, p, ids)
 		if err != nil {
 			return nil, err
 		}
+		markWaits(ctx, svc, p, family, deadline)
 		ready := 0
 		for _, c := range family.Children {
 			switch c.State {
-			case "done", "failed", "stopped", "needs_you", "shared", "withheld", "gone":
+			case "done", "failed", "stopped", "needs_you", "needs_permission", "shared", "withheld", "gone":
 				ready++
 			}
 		}
-		left := time.Until(deadline)
+		left := time.Until(deadline) - lastLook
 		if ready == len(ids) || first && ready > 0 || left <= 0 {
 			notReady, err := svc.ReceiveChildren(ctx, p, family)
-			if err != nil || notReady == 0 || first && ready > notReady || time.Until(deadline) <= 0 {
+			if err != nil || notReady == 0 || first && ready > notReady || left <= 0 {
 				return fenceReplies(family, len(ids)), err
 			}
 		}
@@ -170,6 +174,12 @@ func waitChildren(ctx context.Context, svc *conversations.Service, p conversatio
 		case <-time.After(min(left, time.Second)):
 		}
 	}
+}
+
+func markWaits(ctx context.Context, svc *conversations.Service, p conversations.Principal, family conversations.Family, deadline time.Time) {
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	svc.MarkPermissionWaits(ctx, p, family)
 }
 
 func (s *Service) admitOpenedSpace(ctx context.Context, c *call, args json.RawMessage) error {

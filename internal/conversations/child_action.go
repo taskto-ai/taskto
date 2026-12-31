@@ -3,12 +3,16 @@ package conversations
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"strings"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/db"
 )
+
+const maxChildAnswer = 16000
 
 type ChildAction struct {
 	ID    int64  `json:"id"`
@@ -105,7 +109,7 @@ func (s *Service) changeChild(ctx context.Context, tx *sql.Tx, p Principal, subm
 		}
 		_, err = tx.ExecContext(ctx, "UPDATE conversation_children SET disposition=? WHERE id=?", value, a.ID)
 	case "send", "answer":
-		if strings.TrimSpace(a.Text) == "" || len(a.Text) > 16000 || joined {
+		if strings.TrimSpace(a.Text) == "" || len(a.Text) > maxChildAnswer || joined {
 			return ErrChildRequest
 		}
 		if op == "answer" {
@@ -154,8 +158,16 @@ func (s *Service) handleChildQuestion(op string) http.HandlerFunc {
 		if !apierr.ReadJSON(w, r, &a, maxBody) {
 			return
 		}
+		if op == "answer" && (strings.TrimSpace(a.Text) == "" || len(a.Text) > maxChildAnswer) {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "text must have 1 to 16000 bytes")
+			return
+		}
 		if err := s.actOnChild(r.Context(), principalOf(r, c), 0, op, a, true); err != nil {
-			apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "this child question is unavailable")
+			if errors.Is(err, ErrChildRequest) || errors.Is(err, ErrInactive) || errors.Is(err, ErrShared) || errors.Is(err, access.ErrNotFound) {
+				apierr.Write(w, http.StatusConflict, apierr.CodeChildQuestionGone, "this question can't be answered any more")
+				return
+			}
+			serverError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

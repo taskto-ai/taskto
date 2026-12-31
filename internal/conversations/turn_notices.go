@@ -243,6 +243,10 @@ type handledRun struct {
 }
 
 func (s *Service) handleRun(ctx context.Context, c watchedChat, found agentrt.Runs, run agentrt.SettledRun) error {
+	childAsks, err := s.childAsks(ctx, c.Principal, delegationsOf(found, run.ID))
+	if err != nil {
+		return err
+	}
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		moved, err := tx.ExecContext(ctx, `UPDATE conversation_run_state SET handled_run = ? WHERE conversation_id = ? AND handled_run < ?`,
 			run.ID, c.Conversation, run.ID)
@@ -265,6 +269,7 @@ func (s *Service) handleRun(ctx context.Context, c watchedChat, found agentrt.Ru
 			if tell, waiting, err = s.dueNotice(ctx, tx, c, found, r); err != nil {
 				return err
 			}
+			tell = tell && (waiting || !childAsks)
 		}
 		now := s.now().UnixMilli()
 		if _, err := tx.ExecContext(ctx, `

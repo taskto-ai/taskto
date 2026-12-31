@@ -186,7 +186,9 @@ A person may choose `allow_all` as the permission their own new chats start with
 
 The owner may let the agent use one of their Claude Code or Codex accounts for the child conversations
 of one message ([API](api.md#a-coding-agent-account-for-child-conversations)). That child always asks,
-only the owner answers, and the agent that opened it can't. It has no files of a space, no taskto
+only the owner answers, and the agent that opened it can't. The parent chat shows what it wants to do in a block
+of its own, apart from the questions for information of other children, and the agent that opened it is told only
+that it waits (`needs_permission`). It has no files of a space, no taskto
 tools and no skills, it runs only on the container worker, and its reply is untrusted text to the
 agent that opened it.
 

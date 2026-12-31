@@ -227,6 +227,7 @@ async function keptCopy(path, write) {
 
 const KINDS = [
   'conversation_permission',
+  'conversation_question',
   'conversation_finished',
   'conversation_failed',
   'conversation_stopped',
