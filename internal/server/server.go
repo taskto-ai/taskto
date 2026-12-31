@@ -393,7 +393,14 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if webFS == nil {
 		webFS, _ = webui.FS()
 	}
-	web, err := webui.Handler(webFS)
+	var brand func(context.Context) (webui.Brand, error)
+	if opts.ServerSettings != nil {
+		brand = func(ctx context.Context) (webui.Brand, error) {
+			b, err := opts.ServerSettings.Branding(ctx)
+			return webui.Brand(b), err
+		}
+	}
+	web, err := webui.Branded(webFS, brand)
 	if err != nil {
 		return nil, err
 	}

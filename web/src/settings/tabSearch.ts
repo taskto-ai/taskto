@@ -1,6 +1,6 @@
 import type { Key, Params } from '../i18n'
 import { fold } from '../palette/fold'
-import { SECTION_LABEL } from '../shell/nav'
+import { BRAND, SECTION_LABEL } from '../shell/nav'
 import { type Area, destinationLabel, type Tab, type TabInfo, twins } from './areas'
 import { GLOSSARY_FILE } from './glossary'
 import { SCREEN_SETTING_NAMES, type SettingName, settingGroup } from './serverSettings'
@@ -104,7 +104,7 @@ function helpOf(info: TabInfo, t: Text, workspaceName: string): string {
     : info.tab === 'tokens'
       ? t('settings.help.tokens', { workspace: workspaceName })
       : HELP[info.tab]
-        ? t(HELP[info.tab] as Key)
+        ? t(HELP[info.tab] as Key, { brand: BRAND })
         : ''
   const also = (ALSO_INDEXED[info.tab] ?? []).map((x) => t(x.key, x.params))
   return [own, ...also].join(' ')

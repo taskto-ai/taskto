@@ -12,6 +12,7 @@ import (
 	netmail "net/mail"
 	"net/textproto"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -68,7 +69,7 @@ func build(from *netmail.Address, m Message, now time.Time) (*envelope, error) {
 	header := func(name, value string) { buf.WriteString(name + ": " + value + "\r\n") }
 	header("From", from.String())
 	header("To", strings.Join(to, ",\r\n "))
-	header("Subject", foldHeader(len("Subject: "), mime.QEncoding.Encode("utf-8", strings.TrimSpace(m.Subject))))
+	header("Subject", foldHeader(len("Subject: "), encodedSubject(strings.TrimSpace(m.Subject))))
 	header("Date", now.Format(time.RFC1123Z))
 	id := m.MessageID
 	if id == "" {
@@ -119,6 +120,22 @@ func build(from *netmail.Address, m Message, now time.Time) (*envelope, error) {
 	}
 	env.data = endWithLineBreak(buf.Bytes())
 	return env, nil
+}
+
+func encodedSubject(subject string) string {
+	encoded := mime.QEncoding.Encode("utf-8", subject)
+	if encoded != subject || !strings.Contains(subject, "=?") {
+		return encoded
+	}
+	var words []string
+	for chunk := range slices.Chunk([]byte(subject), 16) {
+		word := "=?utf-8?q?"
+		for _, b := range chunk {
+			word += fmt.Sprintf("=%02X", b)
+		}
+		words = append(words, word+"?=")
+	}
+	return strings.Join(words, " ")
 }
 
 func endWithLineBreak(data []byte) []byte {

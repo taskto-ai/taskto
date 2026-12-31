@@ -67,16 +67,23 @@ type current struct {
 type Service struct {
 	cur     atomic.Pointer[current]
 	catalog *Catalog
+	brand   func(context.Context) (string, error)
 }
 
 type Handle struct {
 	cur     *current
 	catalog *Catalog
+	brand   func(context.Context) (string, error)
 }
 
 func NewService(sender Sender, info Info) *Service {
 	s := &Service{catalog: DefaultCatalog()}
 	s.Replace(sender, info)
+	return s
+}
+
+func (s *Service) WithBrand(brand func(context.Context) (string, error)) *Service {
+	s.brand = brand
 	return s
 }
 
@@ -96,7 +103,7 @@ func (s *Service) Acquire() (*Handle, bool) {
 	if c == nil {
 		return nil, false
 	}
-	return &Handle{cur: c, catalog: s.Catalog()}, true
+	return &Handle{cur: c, catalog: s.Catalog(), brand: s.brand}, true
 }
 
 func (s *Service) Configured() bool {
@@ -117,7 +124,13 @@ func (h *Handle) Info() Info { return h.cur.info }
 func (h *Handle) Send(ctx context.Context, m Message) error { return h.cur.sender.Send(ctx, m) }
 
 func (h *Handle) SendTemplate(ctx context.Context, to, locale, name string, params map[string]string) error {
-	c, err := h.catalog.Render(locale, name, params)
+	brand := Product
+	if h.brand != nil {
+		if custom, err := h.brand(ctx); err == nil {
+			brand = custom
+		}
+	}
+	c, err := h.catalog.RenderAs(brand, locale, name, params)
 	if err != nil {
 		return err
 	}

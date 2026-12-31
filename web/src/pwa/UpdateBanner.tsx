@@ -1,4 +1,5 @@
 import { type FocusEvent, useId, useRef } from 'react'
+import { useBrand } from '../BrandLogo'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
@@ -7,6 +8,7 @@ import './UpdateBanner.css'
 
 export function UpdateBanner() {
   const t = useT()
+  const { name: brand } = useBrand()
   const messageId = useId()
   const previousFocus = useRef<HTMLElement | null>(null)
   if (!useUpdatePrompt()) return null
@@ -50,7 +52,7 @@ export function UpdateBanner() {
         }
       >
         <p id={messageId} role="status">
-          {t('pwa.update.message')}
+          {t('pwa.update.message', { brand })}
         </p>
       </Notice>
     </div>

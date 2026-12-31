@@ -67,7 +67,7 @@ export function OfflineShell({
       <Page layout={download ? 'workspace' : 'collection'}>
         <PageHeader
           title={standalone ? download.name : t('offline.shell.title')}
-          help={t('offline.shell.intro')}
+          help={t('offline.shell.intro', { brand: brand.name })}
           actions={
             <>
               {standalone && requested && (

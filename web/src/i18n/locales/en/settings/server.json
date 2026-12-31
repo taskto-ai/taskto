@@ -10,7 +10,7 @@
         "name": "Display name",
         "nameHint": "Use one line of up to 64 characters. Leave blank to use taskto.ai.",
         "icon": "Server icon",
-        "iconHint": "Square PNG up to 1024 pixels across and 1 MiB.",
+        "iconHint": "Square PNG up to 1024 pixels across and 1 MiB. Use at least 512 pixels for a sharp icon in the installed app.",
         "current": "Current server icon",
         "undo": "Undo icon change",
         "remove": "Remove icon",

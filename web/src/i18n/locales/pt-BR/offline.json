@@ -115,7 +115,7 @@
     },
     "shell": {
       "title": "Offline",
-      "intro": "O taskto.ai não consegue alcançar o servidor. Os apps que você baixou abrem aqui, e os registros que você adiciona ficam neste dispositivo até você voltar a ficar online.",
+      "intro": "{brand} não consegue alcançar o servidor. Os apps que você baixou abrem aqui, e os registros que você adiciona ficam neste dispositivo até você voltar a ficar online.",
       "none": "Nada foi baixado neste dispositivo. Baixe um app enquanto estiver online para usá-lo aqui.",
       "signedIn": "Entrou como {name}",
       "reconnect": "Tentar reconectar",

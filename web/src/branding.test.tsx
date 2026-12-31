@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import { AuthLayout } from './auth/AuthLayout'
 import { BrandProvider, defaultBrand } from './BrandLogo'
+import { OfflineShell } from './offline/OfflineShell'
 import { ServerTab } from './settings/ServerTab'
 import { fakeFetch } from './test/fakes'
 
@@ -84,11 +85,11 @@ test('an operator can change both fields together and restore the built-in logo 
   fireEvent.click(section.getByRole('button', { name: 'Save' }))
   await screen.findByRole('img', { name: custom.name })
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: custom.name, icon: btoa('pixels') })
-  expect(link.href).toContain(`${custom.icon_url}?size=32`)
+  await waitFor(() => expect(link.href).toContain(`${custom.icon_url}?size=32`))
   fireEvent.click(section.getByRole('button', { name: 'Restore taskto.ai' }))
   expect((await screen.findByRole('img', { name: 'taskto.ai' })).tagName).toBe('svg')
+  await waitFor(() => expect(link.href).toContain('/icons/icon.svg'))
   expect(document.title).toBe('taskto.ai')
-  expect(link.href).toContain('/icons/icon.svg')
   expect(link.type).toBe('image/svg+xml')
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })
@@ -112,4 +113,56 @@ test('a name alone replaces the fixed shapes, and a failed public read leaves th
   )
   await waitFor(() => expect(calls).toHaveLength(1))
   expect(screen.getByRole('img', { name: 'taskto.ai' }).tagName).toBe('svg')
+})
+
+test('with no connection the page keeps the name and icon the server wrote into it, and a reset clears its tags', async () => {
+  const head = document.head.innerHTML
+  document.head.innerHTML = `<meta name="application-name" content="&lt;em&gt;Oak &amp; Pine&lt;/em&gt;">
+    <meta name="apple-mobile-web-app-title" content="Oak">
+    <link rel="icon" type="image/png" href="/api/branding/icon/one?size=32">
+    <link rel="apple-touch-icon" href="/api/branding/icon/one?size=180">`
+  const tag = (selector: string, name: string) => document.querySelector(selector)?.getAttribute(name)
+  try {
+    fakeFetch({ 'GET /api/branding': { status: 503 } })
+    const { unmount } = render(
+      <BrandProvider>
+        <AuthLayout />
+      </BrandProvider>,
+    )
+    expect(screen.getByRole('img', { name: custom.name }).querySelector('img')?.getAttribute('src')).toBe(
+      custom.icon_url,
+    )
+    unmount()
+    const postMessage = vi.fn()
+    vi.stubGlobal(
+      'navigator',
+      Object.create(navigator, {
+        serviceWorker: { value: { getRegistration: async () => ({ active: { postMessage } }) } },
+      }),
+    )
+    fakeFetch({ 'GET /api/branding': { body: defaultBrand } })
+    render(
+      <BrandProvider>
+        <AuthLayout />
+      </BrandProvider>,
+    )
+    await screen.findByRole('img', { name: 'taskto.ai' })
+    expect(tag('link[rel="icon"]', 'href')).toBe('/icons/icon.svg')
+    expect(tag('link[rel="apple-touch-icon"]', 'href')).toBe('/icons/apple-touch-icon.png')
+    expect(tag('meta[name="application-name"]', 'content')).toBe('taskto.ai')
+    expect(tag('meta[name="apple-mobile-web-app-title"]', 'content')).toBe('taskto')
+    await waitFor(() => expect(postMessage).toHaveBeenCalledWith({ type: 'BRAND' }))
+  } finally {
+    document.head.innerHTML = head
+  }
+})
+
+test('the offline page introduces itself with the server name', async () => {
+  fakeFetch({ 'GET /api/branding': { body: custom } })
+  render(
+    <BrandProvider>
+      <OfflineShell user="Ana" onReconnect={() => {}} />
+    </BrandProvider>,
+  )
+  expect(await screen.findByText(/^<em>Oak & Pine<\/em> can’t reach the server\. /)).toBeTruthy()
 })

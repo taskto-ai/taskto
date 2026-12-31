@@ -8,6 +8,37 @@ import './BrandLogo.css'
 
 export const defaultBrand = { name: BRAND, icon_url: '' }
 
+const ICONS = '/api/branding/icon/'
+const metaTag = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)
+const linkTag = (rel: string) => document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)
+
+function pageBrand(): Branding {
+  const icon = linkTag('icon')?.getAttribute('href') ?? ''
+  return {
+    name: metaTag('application-name')?.content || defaultBrand.name,
+    icon_url: icon.startsWith(ICONS) ? icon.split('?')[0] : '',
+  }
+}
+
+function markPage({ name, icon_url: icon }: Branding) {
+  const favicon = linkTag('icon')
+  if (favicon) {
+    favicon.type = icon ? 'image/png' : 'image/svg+xml'
+    favicon.href = icon ? `${icon}?size=32` : '/icons/icon.svg'
+  }
+  const touch = linkTag('apple-touch-icon')
+  if (touch) touch.href = icon ? `${icon}?size=180` : '/icons/apple-touch-icon.png'
+  const app = metaTag('application-name')
+  if (app) app.content = name
+  const home = metaTag('apple-mobile-web-app-title')
+  if (home) home.content = name === defaultBrand.name ? 'taskto' : name
+}
+
+async function tellWorker() {
+  const registration = await navigator.serviceWorker?.getRegistration()
+  registration?.active?.postMessage({ type: 'BRAND' })
+}
+
 const BrandContext = createContext<{
   brand: Branding
   setBrand: (brand: Branding) => void
@@ -18,18 +49,13 @@ const BrandContext = createContext<{
 export function BrandProvider({ children }: { children: ReactNode }) {
   const { data, error, reload } = useLoad(readPublicBranding, [])
   const [saved, setBrand] = useState<Branding>()
-  const brand = saved ?? data ?? defaultBrand
+  const [initial] = useState(pageBrand)
+  const known = saved ?? data
+  const brand = known ?? initial
+  useEffect(() => markPage(brand), [brand])
   useEffect(() => {
-    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-    if (!link || !brand.icon_url) return
-    const { href, type } = link
-    link.type = 'image/png'
-    link.href = `${brand.icon_url}?size=32`
-    return () => {
-      link.type = type
-      link.href = href
-    }
-  }, [brand.icon_url])
+    if (known) void tellWorker().catch(() => {})
+  }, [known])
   return <BrandContext.Provider value={{ brand, setBrand, error, retry: reload }}>{children}</BrandContext.Provider>
 }
 
