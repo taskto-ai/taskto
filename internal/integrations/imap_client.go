@@ -56,9 +56,7 @@ func (c *imapCheckClient) check(ctx context.Context, host, port, username, passw
 		}
 		return imapCheckUnreachable
 	}
-	if err := client.Logout().Wait(); err != nil {
-		return imapCheckUnreachable
-	}
+	_ = client.Logout().Wait()
 	return imapCheckOK
 }
 

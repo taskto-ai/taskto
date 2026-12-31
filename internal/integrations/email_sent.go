@@ -80,5 +80,6 @@ func (c *imapCheckClient) appendSent(ctx context.Context, host, port, username, 
 	if _, err := command.Wait(); err != nil {
 		return err
 	}
-	return client.Logout().Wait()
+	_ = client.Logout().Wait()
+	return nil
 }
