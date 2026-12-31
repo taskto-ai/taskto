@@ -4,9 +4,7 @@
       "to": "Sugerir uma mensagem para {owner}",
       "hint": "{owner} vê seu nome junto da sugestão e decide se a envia. Você não pode alterar nem retirar uma sugestão.",
       "submit": "Sugerir",
-      "submitted": "Sugestão feita. Ela espera a resposta de {owner}.",
       "yours": "Suas sugestões",
-      "yoursCount": "Suas sugestões ({count})",
       "state": {
         "waiting": "Esperando {owner}",
         "sent": "Enviada por {owner}",
@@ -18,14 +16,13 @@
       "tooLong": "O texto é longo demais. Encurte e tente de novo.",
       "note": "Uma mensagem para o agente não pode começar com //, que inicia uma nota oculta do agente. Mude o começo.",
       "title": "Mensagens sugeridas",
-      "titleCount": "Mensagens sugeridas ({count})",
-      "waiting_one": "{count} mensagem sugerida espera você.",
-      "waiting_many": "{count} de mensagens sugeridas esperam você.",
-      "waiting_other": "{count} mensagens sugeridas esperam você.",
+      "waiting_one": "{count} mensagem sugerida",
+      "waiting_many": "{count} de mensagens sugeridas",
+      "waiting_other": "{count} mensagens sugeridas",
       "lead": "Quem pode ler esta conversa escreveu estas mensagens. O agente só recebe uma delas se você enviar, e então ela vale como sua mensagem, com o seu acesso.",
       "unsure": "Não foi possível verificar quem está nesta conversa, então você não pode responder às sugestões agora. O que você escreveu foi mantido.",
       "by": "{name} sugere:",
-      "hidden": "O texto contém caracteres que não aparecem, escritos aqui como códigos. Ao editar, os códigos ficam até você apagar.",
+      "hidden": "O texto contém caracteres que não aparecem. Eles estão escritos aqui como códigos, e a edição mantém os caracteres.",
       "send": "Enviar",
       "sendOf": "Enviar a sugestão {number}, de {name}: {text}",
       "edit": "Editar",
@@ -39,7 +36,14 @@
       "uncertain": "A sugestão de {name} não pode ser enviada de novo. Confira se ela está na conversa antes de enviar este texto por conta própria.",
       "close": "Fechar",
       "sentFrom": "Da sugestão de {name}",
-      "sentMine": "Da sua sugestão"
+      "sentMine": "Da sua sugestão",
+      "message": "Mensagem",
+      "count": "{waiting} esperando, {answered} com resposta",
+      "review": "Revisar",
+      "problem": "As mensagens sugeridas precisam da sua atenção.",
+      "none": "Nenhuma sugestão está esperando.",
+      "clear": "Limpar",
+      "mentions": "Menções em uma mensagem sugerida são só texto. Para usar uma, escreva sua própria mensagem."
     }
   }
 }

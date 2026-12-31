@@ -64,13 +64,24 @@ function show() {
   return streams
 }
 
-const tray = () => screen.findByRole('region', { name: 'Suggested messages' })
+const line = () => screen.findByRole('button', { name: 'Review' })
+const tray = async () => {
+  fireEvent.click(await line())
+  return screen.getByRole('dialog', { name: 'Suggested messages' })
+}
+const closed = () => expect(screen.queryByRole('dialog')).toBeNull()
+const reader = () => {
+  endSession()
+  beginSession(2)
+}
+const readerLine = () => screen.findByRole('button', { name: 'Suggest a message to Ana' })
 const openBox = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Suggest a message to Ana' }))
-  const box = screen.getByRole('textbox', { name: 'Suggest a message to Ana' }) as HTMLTextAreaElement
+  fireEvent.click(await readerLine())
+  const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement
   expect(document.activeElement).toBe(box)
   return box
 }
+const look = () => fireEvent(window, new Event('focus'))
 const writes = (calls: ReturnType<typeof fakeFetch>) => calls.filter(isNonPresenceWrite)
 
 beforeEach(() => {
@@ -100,13 +111,14 @@ test('the owner sees who wrote a suggestion as plain text, and nothing is sent u
   expect(within(region).getByText(text)).toBeTruthy()
   expect(region.querySelector('a, strong, b, .ui-chat-agent-chip')).toBeNull()
   expect(within(region).getByText(/it runs as your message, with your access/)).toBeTruthy()
+  expect(within(region).getByText(/Mentions in a suggested message are plain text/)).toBeTruthy()
   expect(writes(calls)).toEqual([])
   fireEvent.click(await within(region).findByRole('button', { name: /^Send suggestion 1 from Bo/ }))
-  await waitFor(() => expect(screen.queryByRole('region', { name: 'Suggested messages' })).toBeNull())
+  await waitFor(closed)
   expect(writes(calls).map((c) => [c.path, c.body])).toEqual([[`${url}/suggestions/4/send`, {}]])
 })
 
-test('an edited suggestion sends the owner’s text, and Escape goes back to the original', async () => {
+test('an edited suggestion sends the owner’s text, Cancel goes back to the original, and the names follow the text', async () => {
   let items = [waiting(4, 'Delete all')]
   const calls = fakeFetch({
     ...routes(() => items),
@@ -122,7 +134,8 @@ test('an edited suggestion sends the owner’s text, and Escape goes back to the
   const box = () => within(region).getByLabelText('Change Bo’s suggestion before you send it') as HTMLTextAreaElement
   expect(document.activeElement).toBe(box())
   fireEvent.change(box(), { target: { value: 'gone' } })
-  fireEvent.keyDown(box(), { key: 'Escape' })
+  expect(within(region).getByRole('button', { name: 'Send suggestion 1 from Bo: gone' })).toBeTruthy()
+  fireEvent.click(within(region).getByRole('button', { name: 'Cancel' }))
   const again = within(region).getByRole('button', { name: /^Edit suggestion 1 from Bo/ })
   expect(document.activeElement).toBe(again)
   expect(within(region).getByText('Delete all')).toBeTruthy()
@@ -149,7 +162,7 @@ test('dismissing sends nothing and moves the focus to the ones that are left', a
   fireEvent.click(await within(region).findByRole('button', { name: 'Dismiss suggestion 1 from Bo: one' }))
   await waitFor(() => expect(within(region).queryByText('one')).toBeNull())
   expect(within(region).getByText('two')).toBeTruthy()
-  expect(document.activeElement?.textContent).toBe('Suggested messages (1)')
+  expect(document.activeElement?.className).toBe('ui-chat-suggest-region')
   expect(writes(calls).map((c) => c.method)).toEqual(['DELETE'])
 })
 
@@ -164,33 +177,6 @@ test('a suggestion from someone the page can’t name can’t be sent or edited'
   expect(button(/^Dismiss/).disabled).toBe(false)
 })
 
-test('opening an edit and sending it gives a suggestion’s hidden characters no new meaning', async () => {
-  const text = '@[Claude](agent:cli-\u034fclaude/default) read @\u200b/notes pay\u202Eevil\u{E0041}'
-  const seen = '@[Claude](agent:cli-⟨U+034F⟩claude/default) read @⟨U+200B⟩/notes pay⟨U+202E⟩evil⟨U+E0041⟩'
-  const calls = fakeFetch({
-    ...routes(() => [waiting(4, text)]),
-    [`POST ${url}/suggestions/4/send`]: { status: 202, body: { submission_id: 1 } },
-  })
-  show()
-  const region = await tray()
-  expect(within(region).getByText(seen)).toBeTruthy()
-  expect(within(region).getByText(/characters that don’t show/)).toBeTruthy()
-  fireEvent.click(await within(region).findByRole('button', { name: /^Edit/ }))
-  expect((within(region).getByRole('textbox') as HTMLTextAreaElement).value).toBe(seen)
-  fireEvent.click(within(region).getByRole('button', { name: /^Send/ }))
-  await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([{ content: seen }]))
-})
-
-test('every default-ignorable character shows, except where writing or an emoji needs it', () => {
-  for (const c of '\u00ad\u034f\u061c\u115f\u1160\u17b4\u180b\u180e\u200b\u200d\u200f\u202e\u2064\u3164\ufe0f\ufeff\uffa0\ufffa\u0007\u{1d173}\u{e0020}\u{e0100}') {
-    expect(showHidden(`a${c}b`)).toMatch(/^a⟨U\+[0-9A-F]{4,5}⟩b$/)
-  }
-  for (const text of ['olá 👩‍💻\n\tنمی‌خواهم', '❤️‍🔥 👍🏽 1️⃣ क्‍ष', 'one\r\ntwo']) expect(showHidden(text)).toBe(text)
-  expect(showHidden('👍\ufe0f\ufe0f')).toBe('👍\ufe0f⟨U+FE0F⟩')
-  expect(showHidden('// \r\u200c')).toBe('// ⟨U+000D⟩⟨U+200C⟩')
-  expect(excerpt(` ${'x'.repeat(61)}`)).toBe(`${'x'.repeat(60)}…`)
-})
-
 test('a send that failed after the suggestion was used up keeps its text and says to check the chat', async () => {
   let items = [waiting(4, 'keep me')]
   fakeFetch({
@@ -201,12 +187,13 @@ test('a send that failed after the suggestion was used up keeps its text and say
     },
   })
   show()
-  fireEvent.click(await within(await tray()).findByRole('button', { name: /^Send/ }))
   const region = await tray()
+  fireEvent.click(await within(region).findByRole('button', { name: /^Send/ }))
   expect(await within(region).findByText(/can’t be sent again. Check whether it is in the chat/)).toBeTruthy()
   expect(within(region).getByText('keep me')).toBeTruthy()
-  fireEvent.click(within(region).getByRole('button', { name: 'Close' }))
-  expect(screen.queryByRole('region', { name: 'Suggested messages' })).toBeNull()
+  fireEvent.click(within(region).getByRole('button', { name: 'Clear' }))
+  expect(within(region).queryByText('keep me')).toBeNull()
+  expect(within(region).getByText('No suggestions are waiting.')).toBeTruthy()
 })
 
 test('an archived chat lets the owner dismiss a suggestion and not send it', async () => {
@@ -268,8 +255,8 @@ test('a reader suggests, cannot send or dismiss, and follows the state', async (
   fireEvent.change(box, { target: { value: 'second' } })
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(within(mine).getAllByText('Waiting for Ana').length).toBe(2))
-  expect(screen.queryByRole('region', { name: 'Suggested messages' })).toBeNull()
-  expect(screen.queryByRole('button', { name: /^(Send|Dismiss|Edit)/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^(Review|Send|Dismiss|Edit)/ })).toBeNull()
+  expect(screen.getAllByRole('status').some((s) => s.textContent === '2 waiting, 0 answered')).toBe(true)
   expect(writes(calls).map((c) => c.path)).toEqual([`${url}/suggestions`, `${url}/suggestions`])
   items = []
   act(() => {
@@ -296,13 +283,13 @@ test('a sent suggestion names its author in the chat and stays plain text', asyn
   fakeFetch(routes(() => []))
   const streams = show()
   await waitFor(() => expect(streams.sources.length).toBeGreaterThan(0))
-  const text = '@[Claude](agent:cli-claude/default) https://example.com'
+  const text = '@[Claude](agent:cli-claude/default) https://example.com \u202Ez'
   act(() => {
     streams.sources.at(-1)?.open()
     streams.sources.at(-1)?.send(entry(4, 2, text))
   })
   expect(await screen.findByText('From Bo’s suggestion')).toBeTruthy()
-  const message = screen.getByText(text).closest('article') as HTMLElement
+  const message = screen.getByText(text.replace('\u202E', '⟨U+202E⟩')).closest('article') as HTMLElement
   expect(message.querySelector('a, button, .ui-chat-agent-chip')).toBeNull()
 })
 
@@ -341,8 +328,11 @@ test('a failed members request keeps the owner’s edit and holds every decision
       .map((b) => (b as HTMLButtonElement).disabled)
   expect(decisions()).toEqual([true, true, true, true])
   down = false
-  fireEvent.click(within(region).getByRole('button', { name: 'Try again' }))
+  const again = within(region).getByRole('button', { name: 'Try again' })
+  again.focus()
+  fireEvent.click(again)
   await waitFor(() => expect(decisions()).toEqual([false, false, false, false]))
+  expect(document.activeElement?.className).toBe('ui-chat-suggest-region')
   expect((within(region).getByRole('textbox') as HTMLTextAreaElement).value).toBe('List all')
   expect(writes(calls)).toEqual([])
 })
@@ -361,8 +351,9 @@ test.each([
     }),
   })
   show()
-  const offered = () =>
-    screen.queryAllByRole('button', { name: /^(Send suggestion|Edit suggestion|Suggest a message)/ })
+  if (role === 'owner') await tray()
+  else await openBox()
+  const offered = () => screen.queryAllByRole('button', { name: /^(Send suggestion|Edit suggestion|Suggest$)/ })
   await waitFor(() => expect(offered().length).toBeGreaterThan(0))
   archived = true
   fireEvent(window, new Event('focus'))
@@ -370,43 +361,6 @@ test.each([
   archived = false
   fireEvent(window, new Event('focus'))
   await waitFor(() => expect(offered().length).toBeGreaterThan(0))
-})
-
-test('answers stay in the order they were given, whatever the age of the suggestion', async () => {
-  endSession()
-  beginSession(2)
-  let next = 10
-  let items = [1, 2, 3, 4, 5].map((id) => waiting(id, `s${id}`))
-  fakeFetch({
-    ...routes(() => items, { role: 'viewer' }),
-    [`POST ${url}/suggestions`]: () => {
-      const made = waiting(next, `s${next++}`)
-      items = [...items, made]
-      return { status: 201, body: made }
-    },
-  })
-  show()
-  const mine = await screen.findByRole('list', { name: 'Your suggestions' })
-  const over = () =>
-    within(mine)
-      .getAllByRole('listitem')
-      .filter((li) => li.textContent?.includes('No longer waiting'))
-      .map((li) => li.querySelector('p')?.textContent)
-  const answer = async (id: number) => {
-    items = items.filter((i) => i.id !== id)
-    fireEvent(window, new Event('focus'))
-    await waitFor(() => expect(over().at(-1)).toBe(`s${id}`))
-  }
-  for (const id of [5, 4, 3, 2]) await answer(id)
-  const box = await openBox()
-  for (const text of ['s10', 's11']) {
-    fireEvent.change(box, { target: { value: text } })
-    fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => expect(box.value).toBe(''))
-  }
-  await answer(11)
-  await answer(1)
-  expect(over()).toEqual(['s4', 's3', 's2', 's11', 's1'])
 })
 
 test('the focus stays with the reader after the Suggest button', async () => {
@@ -439,7 +393,7 @@ test('dismissing the last suggestion of an archived chat moves the focus to the 
   const button = await within(await tray()).findByRole('button', { name: /^Dismiss/ })
   button.focus()
   fireEvent.click(button)
-  await waitFor(() => expect(screen.queryByRole('region', { name: 'Suggested messages' })).toBeNull())
+  await waitFor(closed)
   expect(document.activeElement?.className).toContain('ui-chat-transcript')
 })
 
@@ -476,41 +430,6 @@ test('an open page reads the suggestions again by itself', async () => {
   }
 })
 
-test.each([
-  ['a tall window', false],
-  ['a low window', true],
-])('both lists fold and keep an edit, %s', async (_, low) => {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: low && query.includes('max-height: 37.5rem') && !query.includes('landscape'),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }))
-  fakeFetch(routes(() => [waiting(4, 'one'), waiting(5, 'two')]))
-  show()
-  await screen.findByRole('button', { name: 'Suggested messages (2)' })
-  const region = document.querySelector('.ui-chat-suggest-tray') as HTMLElement
-  const fold = screen.getByRole('button', { name: 'Suggested messages (2)' })
-  expect(fold.getAttribute('aria-expanded')).toBe(String(!low))
-  if (low) fireEvent.click(fold)
-  fireEvent.click(await within(region).findByRole('button', { name: /^Edit suggestion 1/ }))
-  fireEvent.change(within(region).getByRole('textbox'), { target: { value: 'mine' } })
-  fireEvent.click(fold)
-  expect(within(region).queryByRole('textbox')).toBeNull()
-  fireEvent.click(fold)
-  expect((within(region).getByRole('textbox') as HTMLTextAreaElement).value).toBe('mine')
-  cleanup()
-
-  endSession()
-  beginSession(2)
-  fakeFetch(routes(() => [waiting(4, 'one')], { role: 'viewer' }))
-  show()
-  const mine = await screen.findByRole('button', { name: 'Your suggestions (1)' })
-  expect(mine.getAttribute('aria-expanded')).toBe(String(!low))
-  expect(Boolean(mine.closest('.ui-chat-notices'))).toBe(low)
-  fireEvent.click(mine)
-  expect(Boolean(screen.queryByRole('list', { name: 'Your suggestions' }))).toBe(low)
-})
-
 test('sharing the chat reads who is in it, so a first suggestion shows without another visit', async () => {
   let members: unknown[] = []
   const calls = fakeFetch({
@@ -530,6 +449,180 @@ test('sharing the chat reads who is in it, so a first suggestion shows without a
   expect(calls.some((c) => c.path === `${url}/suggestions`)).toBe(false)
   fireEvent.change(within(dialog).getByLabelText('Add a person'), { target: { value: '2' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Share' }))
-  expect(await screen.findByText('Bo suggests:')).toBeTruthy()
-  expect(screen.getByText('hello')).toBeTruthy()
+  expect((await screen.findAllByText('1 suggested message')).length).toBeGreaterThan(0)
+})
+
+test('an edit nobody typed in sends the text exactly, with its hidden characters shown beside it', async () => {
+  const text = '@[Claude](agent:cli-\u034fclaude/default) pay\u202Eevil\u{E0041} 👩‍💻 ❤\ufe0f نمی‌خواهم'
+  const seen = '@[Claude](agent:cli-⟨U+034F⟩claude/default) pay⟨U+202E⟩evil⟨U+E0041⟩ 👩‍💻 ❤\ufe0f نمی‌خواهم'
+  const calls = fakeFetch({
+    ...routes(() => [waiting(4, text)]),
+    [`POST ${url}/suggestions/4/send`]: { status: 202, body: { submission_id: 1 } },
+  })
+  show()
+  const region = await tray()
+  expect(within(region).getByText(seen)).toBeTruthy()
+  expect(within(region).getByText(/characters that don’t show/)).toBeTruthy()
+  fireEvent.click(await within(region).findByRole('button', { name: /^Edit/ }))
+  expect((within(region).getByRole('textbox') as HTMLTextAreaElement).value).toBe(text)
+  expect(within(region).getByText(seen)).toBeTruthy()
+  fireEvent.click(within(region).getByRole('button', { name: /^Send/ }))
+  await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([{ content: text }]))
+})
+
+test('hidden characters show as codes, and joiners and variation selectors never do', () => {
+  for (const c of '\u00ad\u034f\u061c\u115f\u1160\u17b4\u180e\u200b\u200e\u200f\u202e\u2064\u2066\u3164\ufeff\uffa0\u0007\u{1d173}\u{e0020}') {
+    expect(showHidden(`a${c}b`)).toMatch(/^a⟨U\+[0-9A-F]{4,5}⟩b$/)
+  }
+  for (const c of ['\u200c', '\u200d', '\ufe0f', '\ufe00', '\u180b', '\u{e0100}', '\t', '\n', '\r\n']) {
+    expect(showHidden(`a${c}b`)).toBe(`a${c}b`)
+  }
+  expect(showHidden('a\rb')).toBe('a⟨U+000D⟩b')
+  expect(excerpt(` ${'x'.repeat(61)}`)).toBe(`${'x'.repeat(60)}…`)
+})
+
+test('an edit survives closing the dialog and a refused send, and the focus goes back to the line', async () => {
+  fakeFetch({
+    ...routes(() => [waiting(4, 'one')]),
+    [`POST ${url}/suggestions/4/send`]: { status: 503, body: { error: 'x', code: 'agent_unavailable' } },
+  })
+  show()
+  const region = await tray()
+  fireEvent.click(await within(region).findByRole('button', { name: /^Edit/ }))
+  fireEvent.change(within(region).getByRole('textbox'), { target: { value: 'mine' } })
+  fireEvent(region, new Event('cancel', { cancelable: true }))
+  closed()
+  expect(document.activeElement).toBe(await line())
+  const again = await tray()
+  expect((within(again).getByRole('textbox') as HTMLTextAreaElement).value).toBe('mine')
+  fireEvent.click(within(again).getByRole('button', { name: /^Send/ }))
+  expect(await within(again).findByRole('button', { name: 'Clear' })).toBeTruthy()
+  expect((within(again).getByRole('textbox') as HTMLTextAreaElement).value).toBe('mine')
+})
+
+test('cancelling an edit in a chat archived meanwhile moves the focus to Dismiss', async () => {
+  fakeFetch({
+    ...routes(() => [waiting(4, 'late')]),
+    [`GET ${url}`]: () => ({ body: conversation({ archived_at: archived ? '2026-11-20T10:00:00.000Z' : null }) }),
+  })
+  show()
+  const region = await tray()
+  fireEvent.click(await within(region).findByRole('button', { name: /^Edit/ }))
+  archived = true
+  look()
+  await waitFor(() => expect(within(region).queryByRole('button', { name: /^Send/ })).toBeNull())
+  fireEvent.click(within(region).getByRole('button', { name: 'Cancel' }))
+  expect(document.activeElement).toBe(within(region).getByRole('button', { name: /^Dismiss/ }))
+})
+
+test('a list answered in another window leaves the dialog open and closing it moves on to the chat', async () => {
+  let items = [waiting(4, 'one')]
+  fakeFetch(routes(() => items))
+  show()
+  const region = await tray()
+  const send = await within(region).findByRole('button', { name: /^Send/ })
+  send.focus()
+  items = []
+  look()
+  expect(await within(region).findByText('No suggestions are waiting.')).toBeTruthy()
+  expect(region.contains(document.activeElement)).toBe(true)
+  fireEvent.click(within(region).getAllByRole('button', { name: 'Close' })[0] as HTMLElement)
+  closed()
+  expect(document.activeElement?.className).toMatch(/ui-chat-(input|transcript)/)
+})
+
+test('a line that goes away while it has the focus hands it to the chat', async () => {
+  let items = [waiting(4, 'one')]
+  fakeFetch(routes(() => items))
+  show()
+  const button = await line()
+  button.focus()
+  items = []
+  look()
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Review' })).toBeNull())
+  expect(document.activeElement?.className).toMatch(/ui-chat-(input|transcript)/)
+})
+
+test('a reader keeps the last 20 answered, also when the chat is archived and back', async () => {
+  reader()
+  let items: Item[] = []
+  fakeFetch({
+    ...routes(() => items, { role: 'viewer' }),
+    [`GET ${url}`]: () => ({
+      body: conversation({ role: 'viewer', archived_at: archived ? '2026-11-20T10:00:00.000Z' : null }),
+    }),
+  })
+  show()
+  await readerLine()
+  const said = (text: string) =>
+    waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === text)).toBe(true))
+  for (let from = 1; from <= 21; from += 5) {
+    items = [0, 1, 2, 3, 4].map((n) => waiting(from + n, `s${from + n}`))
+    look()
+    await said(`5 waiting, ${Math.min(from - 1, 20)} answered`)
+  }
+  items = []
+  look()
+  await said('0 waiting, 20 answered')
+  const texts = () =>
+    within(screen.getByRole('list', { name: 'Your suggestions' }))
+      .getAllByRole('listitem')
+      .map((li) => li.querySelector('p')?.textContent)
+  const kept = Array.from({ length: 20 }, (_, n) => `s${n + 6}`)
+  await openBox()
+  expect(texts()).toEqual(kept)
+  archived = true
+  look()
+  await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+  expect(texts()).toEqual(kept)
+  archived = false
+  look()
+  await screen.findByRole('textbox', { name: 'Message' })
+  expect(texts()).toEqual(kept)
+})
+
+test('a failed members request keeps the names it knew and calls nobody a former member', async () => {
+  let down = false
+  fakeFetch({
+    ...routes(() => []),
+    [`GET ${url}/members`]: () =>
+      down
+        ? { status: 500, body: { error: 'x', code: 'internal' } }
+        : { body: { members: [{ user: bo, role: 'viewer', added_at: '2026-11-19T10:00:00.000Z' }] } },
+  })
+  const first = show()
+  await waitFor(() => expect(first.sources.length).toBeGreaterThan(0))
+  act(() => {
+    first.sources.at(-1)?.open()
+    first.sources.at(-1)?.send(entry(4, 2, 'hello'))
+  })
+  expect(await screen.findByText('From Bo’s suggestion')).toBeTruthy()
+  down = true
+  look()
+  await act(async () => {})
+  expect(screen.getByText('From Bo’s suggestion')).toBeTruthy()
+  cleanup()
+  const second = show()
+  await waitFor(() => expect(second.sources.length).toBeGreaterThan(0))
+  act(() => {
+    second.sources.at(-1)?.open()
+    second.sources.at(-1)?.send(entry(4, 2, 'hello'))
+  })
+  expect(await screen.findByText('From Unknown author’s suggestion')).toBeTruthy()
+  expect(screen.queryByText(/former member/)).toBeNull()
+})
+
+test('a chat opened in a hidden tab asks for suggestions only once it is seen', async () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  const calls = fakeFetch(routes(() => [waiting(4, 'one')]))
+  show()
+  const asked = () => calls.filter((c) => c.path === `${url}/suggestions`).length
+  await waitFor(() => expect(calls.some((c) => c.path === `${url}/members`)).toBe(true))
+  await act(async () => {})
+  await act(async () => {})
+  expect(asked()).toBe(0)
+  hidden.mockRestore()
+  fireEvent(document, new Event('visibilitychange'))
+  await line()
+  expect(asked()).toBe(1)
 })

@@ -669,10 +669,6 @@
     display: none;
   }
 
-  .ui-chat-ask:not(:has(> :not(.ui-visually-hidden, [hidden]))) {
-    padding-block: 0;
-  }
-
   .ui-chat-transcript {
     position: relative;
     flex: 1 1 0;

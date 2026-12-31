@@ -34,6 +34,7 @@ func New(socketPath string) *Client {
 type Input struct {
 	Unattended     bool         `json:"unattended,omitempty"`
 	Speaker        string       `json:"speaker,omitempty"`
+	Suggested      bool         `json:"suggested,omitempty"`
 	Content        string       `json:"content"`
 	WhenBusy       string       `json:"whenBusy,omitempty"`
 	RequestID      string       `json:"requestId,omitempty"`

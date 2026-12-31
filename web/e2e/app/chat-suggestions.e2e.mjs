@@ -14,10 +14,11 @@ const scripted = {
     '-agent-entry',
     file('../../../agent/dist/test-entry.js'),
     '-agent-providers',
-    file('../testdata/delegation.json'),
+    file('../testdata/suggestions.json'),
   ],
 }
 const workspace = '/api/workspaces/1'
+const model = { provider: 'script', model_id: 'script-1' }
 
 async function capture(page, name) {
   const dir = process.env.TASKTO_CHAT_CAPTURES
@@ -37,7 +38,14 @@ async function people(s, contextOptions) {
   await api(theirs, 'POST', '/api/invites/accept', { token, name: 'Rita', password: owner.password })
   const { user } = await api(theirs, 'GET', '/api/me')
   const chat = await api(s.context, 'POST', `${workspace}/conversations`, {})
-  return { reader: await theirs.newPage(), rita: user.id, chat: chat.id, base: `${workspace}/conversations/${chat.id}` }
+  await api(s.context, 'PUT', `${workspace}/conversations/${chat.id}/model`, model)
+  return {
+    theirs,
+    reader: await theirs.newPage(),
+    rita: user.id,
+    chat: chat.id,
+    base: `${workspace}/conversations/${chat.id}`,
+  }
 }
 
 async function pressOn(page, target, key = 'Enter') {
@@ -58,7 +66,10 @@ for (const [size, options] of [
     `a reader suggests messages and the owner sends, edits and dismisses them, ${size}`,
     async (s) => {
       const { page, context } = s
-      const { reader, rita, chat, base } = await people(s, { viewport: options.viewport, hasTouch: options.touch })
+      const { theirs, reader, rita, chat, base } = await people(s, {
+        viewport: options.viewport,
+        hasTouch: options.touch,
+      })
       const phone = Boolean(options.touch)
       const press = (on, target) => (phone ? target.tap() : pressOn(on, target))
       const said = async () =>
@@ -77,84 +88,129 @@ for (const [size, options] of [
       await dialog.getByRole('button', { name: 'Done' }).click()
 
       await reader.goto(`/w/1/conversations/${chat}`)
-      const box = reader.getByRole('textbox', { name: 'Suggest a message to Owner' })
-      await press(reader, reader.getByRole('button', { name: 'Suggest a message to Owner' }))
+      const box = reader.getByRole('textbox', { name: 'Message' })
+      const mineDialog = reader.getByRole('dialog', { name: 'Suggest a message to Owner' })
+      const mineButton = reader.getByRole('button', { name: 'Suggest a message to Owner' })
+      await press(reader, mineButton)
       assert.ok(await box.evaluate((el) => el === document.activeElement))
       assert.equal(await reader.locator('.ui-chat-composer').count(), 0)
-      const mine = reader.getByRole('list', { name: 'Your suggestions' })
+      assert.ok((await mineDialog.boundingBox()).width <= 640)
+      const mine = mineDialog.getByRole('list', { name: 'Your suggestions' })
       const suggest = async (text) => {
         await box.fill(text)
-        if (phone) await reader.getByRole('button', { name: 'Suggest', exact: true }).tap()
+        if (phone) await mineDialog.getByRole('button', { name: 'Suggest', exact: true }).tap()
         else await box.press('Enter')
-        await mine.getByText(text).waitFor()
+        await mine.getByText(text, { exact: true }).waitFor()
         await reader.waitForFunction((el) => el.value === '', await box.elementHandle())
       }
-      const plain = '@[Script](agent:script/script) **Bold** <b>tag</b>'
-      const hidden = '@[Script](agent:script/\u034fscript) with a \u202ehidden part'
-      const shown = '@[Script](agent:script/⟨U+034F⟩script) with a ⟨U+202E⟩hidden part'
+      const mention = `@[Other](agent:other/script-1) ask @[Rita](user:${rita})`
+      const plain = `${mention} **Bold** <b>tag</b>`
+      const coded = `${mention.replace('other/', 'other/⟨U+200B⟩').replace('user:', 'user:⟨U+200B⟩')} with codes`
+      const hidden = 'pay \u202ehidden part 👩‍💻'
       await suggest(plain)
+      await suggest(coded)
       await suggest(hidden)
       await suggest('Delete every card')
       await suggest('Never mind this one')
-      assert.equal(await mine.getByText('Waiting for Owner').count(), 4)
+      assert.equal(await mine.getByText('Waiting for Owner').count(), 5)
       assert.deepEqual(await said(), [])
       await capture(reader, `reader-${phone ? 'phone' : 'desktop'}`)
+      if (phone) assert.deepEqual(await smallTargets(reader, '.ui-dialog button'), [])
+      await reader.keyboard.press('Escape')
+      await mineDialog.waitFor({ state: 'detached' })
+      assert.ok(await mineButton.evaluate((el) => el === document.activeElement))
+      await reader.getByText('5 waiting, 0 answered').first().waitFor()
 
-      const tray = page.getByRole('region', { name: 'Suggested messages' })
-      await tray.getByText('Never mind this one').waitFor({ timeout: 25_000 })
+      const review = page.getByRole('button', { name: 'Review', exact: true })
+      await page.getByText('5 suggested messages').first().waitFor({ timeout: 25_000 })
+      await capture(page, `line-${phone ? 'phone' : 'desktop'}`)
+      await press(page, review)
+      const tray = page.getByRole('dialog', { name: 'Suggested messages' })
       const item = (text) => tray.getByRole('listitem').filter({ hasText: text })
-      assert.equal(await tray.getByText('Rita suggests:').count(), 4)
+      assert.equal(await tray.getByText('Rita suggests:').count(), 5)
+      await tray.getByText(/Mentions in a suggested message are plain text/).waitFor()
       assert.equal(await tray.locator('a, b, strong').count(), 0)
       assert.ok(await fits(page))
       assert.ok(await fits(reader))
-      if (phone) {
-        assert.deepEqual(await smallTargets(page, '.ui-chat-suggest-tray button'), [])
-        assert.deepEqual(await smallTargets(reader, '.ui-chat-suggest button'), [])
-      }
+      if (phone) assert.deepEqual(await smallTargets(page, '.ui-dialog button'), [])
       await capture(page, `tray-${phone ? 'phone' : 'desktop'}`)
 
       const answer = (name) => ({ name: new RegExp(`^${name} suggestion \\d from Rita: `) })
       const names = await tray.getByRole('button', answer('Send')).evaluateAll((all) => all.map((b) => b.ariaLabel))
-      assert.equal(new Set(names).size, 4)
-      const sendReply = () =>
-        page.waitForResponse((r) => r.url().endsWith('/send') && r.request().method() === 'POST').then((r) => r.json())
-      const literal = sendReply()
-      await press(page, item('**Bold**').getByRole('button', answer('Send')))
-      assert.equal((await literal).model, undefined)
+      assert.equal(new Set(names).size, 5)
+      const send = async (button) => {
+        const reply = page.waitForResponse((r) => r.url().endsWith('/send') && r.request().method() === 'POST')
+        await press(page, button)
+        assert.equal((await (await reply).json()).model, undefined)
+      }
+      const expected = []
+      const sent = async (text) => {
+        expected.push(text)
+        await eventually(said, (texts) => texts.length === expected.length, 'the suggestion was sent')
+        assert.deepEqual(await said(), expected)
+      }
+      const mentions = async () =>
+        (await api(theirs, 'GET', `${workspace}/notifications`)).notifications.filter(
+          (n) => n.kind === 'conversation_mention',
+        ).length
+      const nothingMoved = async () => {
+        const now = await api(context, 'GET', `${base}/model`)
+        assert.deepEqual({ provider: now.provider, model_id: now.model_id }, model)
+        assert.equal(await mentions(), 0)
+      }
+      await send(item('**Bold**').getByRole('button', answer('Send')))
       await item('**Bold**').waitFor({ state: 'detached' })
-      await eventually(said, (texts) => texts.length === 1, 'the suggestion was sent')
-      assert.deepEqual(await said(), [plain])
+      await sent(plain)
+      await nothingMoved()
 
       const editing = tray.getByRole('listitem').filter({ has: page.getByRole('textbox') })
       const edit = tray.getByLabel('Change Rita’s suggestion before you send it')
-      await press(page, item('hidden part').getByRole('button', answer('Edit')))
-      assert.equal(await edit.inputValue(), shown)
-      const cleaned = sendReply()
-      await press(page, editing.getByRole('button', answer('Send')))
-      assert.equal((await cleaned).model, undefined)
+      await press(page, item('with codes').getByRole('button', answer('Edit')))
+      assert.equal(await edit.inputValue(), coded)
+      await edit.fill(coded.replaceAll('⟨U+200B⟩', ''))
+      await send(editing.getByRole('button', answer('Send')))
       await edit.waitFor({ state: 'detached' })
-      await eventually(said, (texts) => texts.length === 2, 'the suggestion with hidden characters was sent')
-      assert.deepEqual(await said(), [plain, shown])
+      await sent(`${mention} with codes`)
+      await nothingMoved()
+
+      await item('⟨U+202E⟩').waitFor()
+      await press(page, item('hidden part').getByRole('button', answer('Edit')))
+      assert.equal(await edit.inputValue(), hidden)
+      await send(editing.getByRole('button', answer('Send')))
+      await edit.waitFor({ state: 'detached' })
+      await sent(hidden)
 
       await press(page, item('Delete every card').getByRole('button', answer('Edit')))
       assert.ok(await edit.evaluate((el) => el === document.activeElement))
-      await edit.fill('List every card')
+      await edit.fill(`${mention} List every card`)
       await capture(page, `edit-${phone ? 'phone' : 'desktop'}`)
-      await press(page, editing.getByRole('button', answer('Send')))
+      await page.keyboard.press('Escape')
+      await tray.waitFor({ state: 'detached' })
+      assert.ok(await review.evaluate((el) => el === document.activeElement))
+      await press(page, review)
+      assert.equal(await edit.inputValue(), `${mention} List every card`)
+      await send(editing.getByRole('button', answer('Send')))
       await edit.waitFor({ state: 'detached' })
-      await eventually(said, (texts) => texts.length === 3, 'the edited suggestion was sent')
+      await sent(`${mention} List every card`)
+      await nothingMoved()
 
       await press(page, item('Never mind').getByRole('button', answer('Dismiss')))
       await tray.waitFor({ state: 'detached' })
       assert.ok(await page.locator('.ui-chat-input').evaluate((el) => el === document.activeElement))
-      assert.deepEqual(await said(), [plain, shown, 'List every card'])
+      assert.deepEqual(await said(), expected)
 
-      await page.getByText('From Rita’s suggestion').nth(2).waitFor()
-      await mine.getByText('No longer waiting').waitFor({ timeout: 25_000 })
-      assert.equal(await mine.getByText('Sent by Owner').count(), 3)
-      await reader.getByText('From your suggestion').nth(2).waitFor()
+      await page.getByText('From Rita’s suggestion').nth(3).waitFor()
+      await reader.getByText('0 waiting, 5 answered').first().waitFor({ timeout: 25_000 })
+      await press(reader, mineButton)
+      assert.equal(await mine.getByText('No longer waiting').count(), 1)
+      assert.equal(await mine.getByText('Sent by Owner').count(), 4)
+      await reader.getByText('From your suggestion').nth(3).waitFor()
       await capture(page, `sent-${phone ? 'phone' : 'desktop'}`)
       await capture(reader, `answered-${phone ? 'phone' : 'desktop'}`)
+
+      const own = await api(context, 'POST', `${base}/messages`, { content: mention, request_id: 'own' })
+      assert.equal(own.model?.provider, 'other')
+      await eventually(mentions, (n) => n === 1, 'the owner’s own mention notifies')
 
       await suggest('Too late')
       await api(context, 'DELETE', `${base}/members/${rita}`)

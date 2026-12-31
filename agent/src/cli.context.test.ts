@@ -442,6 +442,15 @@ describe('splitTurn on a shared conversation', () => {
     ])
   })
 
+  it('gives a CLI no file mention from a suggested message, now or as history', () => {
+    const text = '@/etc/hosts "@notes.md" (@a) mail a@b.com \\@kept'
+    const quoted = '\\@/etc/hosts "\\@notes.md" (\\@a) mail a@b.com \\@kept'
+    const suggested = { role: 'user', content: speakerContent(text, 'Ana', true) }
+    expect(splitTurn([suggested]).prompt.split('\n\n')[1]).toBe(quoted)
+    expect(splitTurn([suggested, answer('ok'), user('go')]).history[0]?.text.split('\n\n')[1]).toBe(quoted)
+    expect(splitTurn([said(text, 'Ana')]).prompt.split('\n\n')[1]).toBe(text)
+  })
+
   it('leaves an unlabelled message as typed', () => {
     expect(splitTurn([user('plain')]).prompt).toBe('plain')
   })

@@ -4,9 +4,7 @@
       "to": "Suggest a message to {owner}",
       "hint": "{owner} sees your name with it and decides whether to send it. You can’t change or take back a suggestion.",
       "submit": "Suggest",
-      "submitted": "Suggested. It is waiting for {owner}.",
       "yours": "Your suggestions",
-      "yoursCount": "Your suggestions ({count})",
       "state": {
         "waiting": "Waiting for {owner}",
         "sent": "Sent by {owner}",
@@ -18,13 +16,12 @@
       "tooLong": "That is too long. Shorten it and try again.",
       "note": "A message to the agent can’t start with //, which starts a note hidden from the agent. Change the beginning.",
       "title": "Suggested messages",
-      "titleCount": "Suggested messages ({count})",
-      "waiting_one": "{count} suggested message is waiting for you.",
-      "waiting_other": "{count} suggested messages are waiting for you.",
+      "waiting_one": "{count} suggested message",
+      "waiting_other": "{count} suggested messages",
       "lead": "People who can read this chat wrote these. The agent gets one only if you send it, and then it runs as your message, with your access.",
       "unsure": "We couldn’t check who is in this chat, so you can’t answer suggestions right now. What you wrote is kept.",
       "by": "{name} suggests:",
-      "hidden": "It contains characters that don’t show, written here as codes. Editing keeps the codes until you delete them.",
+      "hidden": "It contains characters that don’t show. They are written here as codes, and editing keeps the characters.",
       "send": "Send",
       "sendOf": "Send suggestion {number} from {name}: {text}",
       "edit": "Edit",
@@ -38,7 +35,14 @@
       "uncertain": "The suggestion from {name} can’t be sent again. Check whether it is in the chat before you send this text yourself.",
       "close": "Close",
       "sentFrom": "From {name}’s suggestion",
-      "sentMine": "From your suggestion"
+      "sentMine": "From your suggestion",
+      "message": "Message",
+      "count": "{waiting} waiting, {answered} answered",
+      "review": "Review",
+      "problem": "Suggested messages need your attention.",
+      "none": "No suggestions are waiting.",
+      "clear": "Clear",
+      "mentions": "Mentions in a suggested message are plain text. To use one, write your own message."
     }
   }
 }

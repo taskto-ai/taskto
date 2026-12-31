@@ -547,9 +547,7 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	mentionText := req.Content
 	if suggestion != nil {
 		requestID = fmt.Sprintf("suggestion:%d", suggestion.ID)
-		if ref, ok := agentMention(req.Content); ok && strings.Contains(shownASCII(suggestion.Content), "(agent:"+ref.Provider+"/"+ref.ModelID+")") {
-			mentionText = ""
-		}
+		mentionText = ""
 	}
 	choice, ok := s.accountChoice(w, r, req)
 	if !ok {
@@ -722,9 +720,10 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 		Content: content, WhenBusy: busy, RequestID: requestID,
 		Entry: &agentrt.InputEntry{Kind: "taskto.input", Data: data},
 	}
-	if others {
+	if others || suggestion != nil {
 		author, _ := auth.UserFrom(r.Context())
 		in.Speaker = author.Name
+		in.Suggested = suggestion != nil
 	}
 	if s.language != nil {
 		in.Language = s.language(r, req.BrowserLocale)
@@ -847,11 +846,7 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 		sub, created, err = s.submitDelegated(ctx, rt, c.agentID, in, proof)
 	} else {
 		var sent agentrt.SubmitResult
-		if suggestion != nil {
-			sent, recipients, err = s.submitNewMentions(ctx, rt, c.ID, c.agentID, user, req.Content, suggestion.Content, in)
-		} else {
-			sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
-		}
+		sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, mentionText, in)
 		sub, created = sent.SubmissionID, sent.Created
 	}
 	mayRun = err == nil || !definitelyRefused(err)

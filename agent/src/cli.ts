@@ -15,7 +15,7 @@ import { ContinuePin, pinHolds } from './continue.js'
 import { Language } from './language.js'
 import { noticeText } from './notices.js'
 import { ModelRevision } from './revision.js'
-import { speakerLabelled } from './speaker.js'
+import { speakerLabelled, withoutFileMentions } from './speaker.js'
 import { ToolAccess } from './taskto-tools.js'
 import { classedTool } from './tool-class.js'
 
@@ -59,7 +59,8 @@ function textOf(content: unknown): string {
 }
 
 function userTextOf(m: Message): string {
-  return (m.role === 'user' ? speakerLabelled(m.content) : undefined) ?? textOf(m.content)
+  if (m.role !== 'user') return textOf(m.content)
+  return withoutFileMentions(m.content, speakerLabelled(m.content) ?? textOf(m.content))
 }
 
 export function installCliDriver(models: ReturnType<typeof createModels>, p: CliProviderConfig): void {

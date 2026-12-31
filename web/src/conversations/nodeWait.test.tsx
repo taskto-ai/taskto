@@ -60,7 +60,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function show(extra: Record<string, Parameters<typeof fakeFetch>[0][string]>, role = 'owner') {
+async function show(
+  extra: Record<string, Parameters<typeof fakeFetch>[0][string]>,
+  role = 'owner',
+  first: unknown = asked,
+) {
   const calls = fakeFetch({
     [`GET ${BASE}`]: { body: conversation(role) },
     'GET /api/workspaces/1/models': { body: models },
@@ -74,7 +78,7 @@ async function show(extra: Record<string, Parameters<typeof fakeFetch>[0][string
   await screen.findByRole('heading', { name: 'Talk' })
   await waitFor(() => expect(sources).toHaveLength(1))
   act(() => sources[0].open())
-  act(() => sources[0].send({ type: 'value', value: { entries: [asked, failed], docs: {} } }))
+  act(() => sources[0].send({ type: 'value', value: { entries: [first, failed], docs: {} } }))
   return calls
 }
 
@@ -129,4 +133,12 @@ test('a refused wait says why and leaves the offer', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Run when Studio connects' }))
   await screen.findByText(/Twenty messages are already waiting/)
   expect(screen.getByRole('button', { name: 'Run when Studio connects' })).toBeTruthy()
+})
+
+test('a message sent from a suggestion is not offered again as the owner’s own', async () => {
+  const suggested = { ...asked, kind: 'taskto.input', data: { v: 1, author: 1, suggested_by: 2, suggestion: 5 } }
+  const calls = await show({ [`GET ${WAITS}`]: { body: offer } }, 'owner', suggested)
+  await screen.findByText(/your computer is offline/)
+  expect(screen.queryByRole('button', { name: /Run when/ })).toBeNull()
+  expect(calls.filter((c) => c.path.startsWith('/api/me/nodes'))).toEqual([])
 })

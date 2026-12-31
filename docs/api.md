@@ -11996,10 +11996,15 @@ page notices that it was archived or unarchived somewhere else. Pending text sta
 In the owner's browser session, DELETE `/{id}` dismisses the suggestion. POST
 `/{id}/send` takes `{}` or replacement `{"content":"…"}` and returns the normal send
 reply. The id identifies an exact version. The server consumes it before submission,
-so even an uncertain submission cannot be repeated. Viewer-supplied mention targets
-stay literal, including after editing: a model or a person the suggestion names, also with
-other characters inside the name's address, is never the owner's own mention. New targets in the
-owner's edit use normal mention rules. The input entry records the owner as author, the viewer id in
+so even an uncertain submission cannot be repeated. No mention in a message sent from a
+suggestion takes effect, whether the viewer or the owner wrote it and whether the text was edited or
+not: it chooses no model, notifies nobody and attaches no document, card, conversation or skill. The
+server decides that from the message being a suggestion and compares no text, so the reply has no
+`model`. To use a mention, the owner writes a message of their own. For a coding CLI, which may read
+a file named as `@path`, the runtime writes such an `@` as `\@` in the prompt and in later history.
+That is as far as the server can go: the CLI is still free to open a file its text speaks of, under
+the permission rules of the chat. The offer to run a failed message when a computer is back is not
+made for a suggestion. The input entry records the owner as author, the viewer id in
 `suggested_by` and the suggestion's id in `suggestion`, which only the owner and that viewer
 get. No attachments. Losing the share, changing roles or trashing the chat
 discards pending suggestions.
@@ -12009,18 +12014,25 @@ app a viewer sees each suggestion as waiting until it leaves the list, then as s
 of the chat has its id in `suggestion`, and as no longer waiting otherwise. That state lasts while
 the page is open. The owner's page and the viewer's read the list again every 10 seconds while
 visible, on focus and when the chat gets an entry. A hidden page reads nothing until it is shown
-again. The viewer's last five answered suggestions stay listed, in the order they were answered.
+again. The viewer's last 20 answered suggestions stay listed, also when the chat is archived and
+unarchived. They are listed as they were suggested; the page doesn't know when each was answered.
 
-The owner sees suggestions above the message box with the author's name, as plain text with no
-links, formatting or mentions. Unicode's default-ignorable characters (such as direction
-overrides, zero-width spaces, fillers and tag characters), control characters and annotation marks
-appear as codes (`⟨U+202E⟩`). A joiner or an emoji selector stays as it is where a joined script or
-an emoji uses it. Letters that look alike are not marked. Editing starts from the text with those
-codes, so sending it untouched says what the owner saw and means no more than the original.
-**Send** without an edit sends the stored text exactly. A suggestion whose author the page
-can't name can't be sent or edited there. While the page can't read who is in the chat, it keeps
-an edit and holds Send, Edit and Dismiss. Both lists fold, and start folded in a low window. A sent
-suggestion stays plain text in the chat, marked as coming from the viewer's suggestion.
+The owner's page shows one line above the message box, with the number of suggested messages and
+**Review**, which opens them in a dialog. In a low window that line is beside the owner's name at the
+top, so it takes no room from the chat. The dialog shows each suggestion with its author's name, as
+plain text with no links, formatting or mentions. The viewer writes and follows suggestions in a
+dialog of their own.
+
+Unicode's default-ignorable characters (such as zero-width spaces, fillers and tag characters),
+control characters and bidirectional controls appear there as codes (`⟨U+202E⟩`). Joiners and
+variation selectors, which many scripts and emoji need, do not appear as codes. Nothing else is
+marked, such as letters that look alike. **Edit** starts from the exact text, and only what the owner
+types changes it; the text with its codes stays beside the box. An edit survives closing the dialog
+and a failed request, until the page is closed or the owner chooses **Cancel**.
+
+A suggestion whose author the page can't name can't be sent or edited there. While the page can't
+read who is in the chat, it keeps an edit and holds Send, Edit and Dismiss. A sent suggestion stays
+plain text in the chat, with the same codes, marked as coming from the viewer's suggestion.
 
 ### Sharing a conversation
 

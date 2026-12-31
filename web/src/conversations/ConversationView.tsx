@@ -194,9 +194,12 @@ export function ConversationView({
   const { turns, addTurns } = useTurns(base, Boolean(view), running, lastEntry)
   keepTurns.current = addTurns
   const membersKnown = members.data?.base === base && !('failed' in members.data)
-  const lastMembers = useRef({ base, people: [] as MentionPerson[] })
-  if (lastMembers.current.base !== base) lastMembers.current = { base, people: [] }
-  if (membersKnown && members.data) lastMembers.current.people = members.data.members.map((m) => m.user)
+  const lastMembers = useRef({ base, known: false, people: [] as MentionPerson[] })
+  if (lastMembers.current.base !== base) lastMembers.current = { base, known: false, people: [] }
+  if (membersKnown && members.data) {
+    lastMembers.current = { base, known: true, people: members.data.members.map((m) => m.user) }
+  }
+  const authors = refused || unreadable || membersKnown ? people : [...people, ...lastMembers.current.people]
   const archived = Boolean(meta.data?.archived_at)
   const reachable = meta.data?.id === id && !unreadable && !refused
   const mayDecide = reachable && meta.data?.role === 'owner' && lastMembers.current.people.length > 0
@@ -207,7 +210,14 @@ export function ConversationView({
     if (archivedElsewhere && suggestions.read > 0) reloadMeta()
   }, [archivedElsewhere, suggestions.read, reloadMeta])
   const [traySlot, setTraySlot] = useState<HTMLElement | null>(null)
-  const [suggestSlot, setSuggestSlot] = useState<HTMLElement | null>(null)
+  const lastUserMessage = messages.findLast((m) => m.role === 'user')
+  const focusChat = () => {
+    const chat = chatElement.current
+    const next =
+      chat?.querySelector<HTMLElement>('.ui-chat-input:enabled') ??
+      chat?.querySelector<HTMLElement>('.ui-chat-transcript')
+    next?.focus()
+  }
   const readOnly = meta.data?.role !== 'owner'
   const notice = useFirstUseNotice(workspace, !readOnly && !archived && !unreadable)
   const hideAgent = readOnly || refused || unreadable || meta.data?.id !== id || Boolean(myRole)
@@ -445,7 +455,17 @@ export function ConversationView({
               {meta.error}
             </Notice>
           )}
-          {maySuggest && !archived && <div ref={setSuggestSlot} className="ui-chat-suggest-slot" />}
+          {maySuggest && meta.data && (
+            <SuggestBox
+              key={`suggest-${base}`}
+              base={base}
+              owner={meta.data.owner.name}
+              list={suggestions}
+              messages={messages}
+              archived={archived}
+              onGone={focusChat}
+            />
+          )}
           {meta.data?.id === id && readOnly && !unreadable && !refused && (
             <GuestNotice key={base} conversation={meta.data} base={base} backHref={backHref} onChanged={onChanged} />
           )}
@@ -515,7 +535,8 @@ export function ConversationView({
           jobs={family.jobs}
           workspace={workspace}
           messages={messages}
-          people={people}
+          people={authors}
+          peopleKnown={lastMembers.current.known}
           started={Boolean(view)}
           running={running}
           truncated={truncated}
@@ -560,13 +581,13 @@ export function ConversationView({
                   onContinued={onChanged}
                   onPending={setContinuing}
                 />
-                {meta.data?.role === 'owner' && cliName && (
+                {meta.data?.role === 'owner' && cliName && !lastUserMessage?.suggested && (
                   <NodeWaitOffer
                     key={`wait-${lastEntry}`}
                     workspace={workspace}
                     conversation={id}
                     entry={lastEntry}
-                    content={messages.findLast((m) => m.role === 'user')?.text ?? ''}
+                    content={lastUserMessage?.text ?? ''}
                   />
                 )}
               </>
@@ -586,42 +607,23 @@ export function ConversationView({
         {running && !archived && !unreadable && meta.data?.id === id && meta.data.role === 'owner' && (
           <KeyRequest key={base} base={base} user={meta.data.owner.id} />
         )}
-        {(cliName || askable || mayDecide) && (
+        {(cliName || askable) && (
           <div className="ui-chat-ask">
             <CliQuestions url={base} cli={cliName ?? undefined} questions={questions} calls={waitingCalls} />
-            {mayDecide && (
-              <SuggestionTray
-                key={base}
-                base={base}
-                list={suggestions}
-                people={lastMembers.current.people}
-                archived={archived}
-                ready={membersKnown}
-                slot={traySlot}
-                onSent={(reply) => {
-                  if (reply.model) startRead()()
-                  sent()
-                }}
-                onUnknown={reloadMembers}
-                onEmptied={() => {
-                  const chat = chatElement.current
-                  const next =
-                    chat?.querySelector<HTMLElement>('.ui-chat-input:enabled') ??
-                    chat?.querySelector<HTMLElement>('.ui-chat-transcript')
-                  next?.focus()
-                }}
-              />
-            )}
           </div>
         )}
-        {maySuggest && !archived && meta.data && (
-          <SuggestBox
-            key={base}
+        {mayDecide && (
+          <SuggestionTray
+            key={`suggest-${base}`}
             base={base}
-            owner={meta.data.owner.name}
             list={suggestions}
-            messages={messages}
-            slot={suggestSlot}
+            people={lastMembers.current.people}
+            archived={archived}
+            ready={membersKnown}
+            slot={traySlot}
+            onSent={sent}
+            onUnknown={reloadMembers}
+            onGone={focusChat}
           />
         )}
         {(canPost || unavailableComposer) && (

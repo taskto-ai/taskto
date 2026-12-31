@@ -18,6 +18,7 @@ import { type Chip, chipView, sentChipPath } from './chips'
 import type { TurnFiles } from './cliFiles'
 import { ReplyMarkdown } from './ReplyMarkdown'
 import { NamedPictures, SavedPictures } from './SavedPictures'
+import { showHidden } from './suggestions'
 import { shownTools, ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
 import { TurnFilesLine } from './TurnFiles'
@@ -94,6 +95,7 @@ function SentPreviews({ text, workspace }: { text: string; workspace: number }) 
 export function Message({
   message,
   people = [],
+  peopleKnown = true,
   workspace,
   apps,
   changes,
@@ -107,6 +109,7 @@ export function Message({
 }: {
   message: ChatMessage
   people?: MentionPerson[]
+  peopleKnown?: boolean
   workspace: number
   apps: Set<ToolUse>
   changes?: Changed[]
@@ -152,10 +155,11 @@ export function Message({
     )
   }
   if (message.role === 'user') {
+    const missing = t(peopleKnown ? 'conversations.formerMember' : 'conversations.share.unknownAuthor')
     const suggested = message.suggested
     if (suggested) {
       const mine = suggested.by === sessionUser()
-      const name = people.find((p) => p.id === suggested.by)?.name ?? t('conversations.formerMember')
+      const name = people.find((p) => p.id === suggested.by)?.name ?? missing
       return (
         <article className="ui-chat-msg" data-role="user" data-other={Boolean(label) || undefined}>
           {byline ?? <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>}
@@ -163,7 +167,7 @@ export function Message({
             {mine ? t('conversations.suggest.sentMine') : t('conversations.suggest.sentFrom', { name })}
           </p>
           <div className="ui-chat-msg-text" dir="auto">
-            {message.text}
+            {showHidden(message.text)}
           </div>
           {message.error && <Notice tone="danger">{message.error}</Notice>}
         </article>
@@ -184,7 +188,7 @@ export function Message({
             {agent && text && ' '}
             {message.copied
               ? text.replace(humanMention, '$1@$2')
-              : renderSentText(text, workspace, people, t('conversations.formerMember'), beside)}
+              : renderSentText(text, workspace, people, missing, beside)}
           </div>
         )}
         <SentPreviews text={text} workspace={workspace} />

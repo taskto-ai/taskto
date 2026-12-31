@@ -276,12 +276,15 @@ agent keeps its tools. The words reach the agent only as a message the owner cho
 - A waiting suggestion is not in the history or in any model's input. Only the owner's own browser
   session can send or dismiss it, never a reader, an access token or an agent's tool.
 - The owner sees the author's name and the text as plain text, with
-  [characters that don't show](api.md#suggesting-a-message) written as codes. Editing keeps the codes
-  until the owner deletes them, so opening an edit and sending it never gives the text more meaning
-  than sending it unchanged. Letters that only look alike are not marked. The page sends nothing by itself: the owner presses **Send**, or edits first.
+  [characters that don't show](api.md#suggesting-a-message) written as codes, except joiners and
+  variation selectors. Letters that only look alike are not marked. The page sends nothing by itself:
+  the owner presses **Send**, or edits first, and an edit changes only what the owner types.
 - A sent suggestion runs as the owner's message, with the owner's access and tools, as if they had
-  typed it. The page says so. The name of a model or a person in the reader's text does nothing,
-  and the server keeps it that way after an edit, whatever characters were hidden in it.
+  typed it. The page says so.
+- No mention in it takes effect, not even one the owner types into it: it chooses no model, notifies
+  nobody and attaches no document, card or skill. The server decides this from the message being a
+  suggestion and never by comparing texts. Coding CLIs get its `@` escaped, so they don't read a file
+  because the text names it that way; what they open by themselves follows the chat's permissions.
 - What the owner read is what is sent: a suggestion can't change, and it is used up before it is
   sent, so it can't go out twice.
 

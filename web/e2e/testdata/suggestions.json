@@ -1,0 +1,6 @@
+{
+  "providers": [
+    { "id": "script", "kind": "script", "name": "Script" },
+    { "id": "other", "kind": "script", "name": "Other" }
+  ]
+}
