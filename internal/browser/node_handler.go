@@ -18,7 +18,7 @@ const nodeBodyLimit = 1 << 20
 
 const acceptDetailHeader = "X-Taskto-Accept-Detail"
 
-var nodeErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab"}
+var nodeErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab", "own_server"}
 
 type nodeOptions struct {
 	detail func(context.Context, Kind) string
@@ -77,6 +77,10 @@ func NewNodeHandler(b Browsers, pin cliowner.Account, reason func(context.Contex
 			sent := r.Header.Values(identityHeader)
 			if err != nil || id != pin.User || len(sent) != 1 || subtle.ConstantTimeCompare([]byte(sent[0]), []byte(pin.Identity)) != 1 {
 				nodeRefuse(w, http.StatusNotFound, "invalid", "invalid account")
+				return
+			}
+			if err := takeOwnHeader(r, b); err != nil {
+				nodeFail(w, err)
 				return
 			}
 			h(w, r)

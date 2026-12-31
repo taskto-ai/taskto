@@ -49,6 +49,8 @@ type targetInfo struct {
 	Type     string `json:"type"`
 	Title    string `json:"title"`
 	URL      string `json:"url"`
+
+	BrowserContextID string `json:"browserContextId"`
 }
 
 func (b *instance) tab(t targetInfo) Tab {
@@ -94,6 +96,9 @@ func (b *instance) do(ctx context.Context, a Action) (Result, error) {
 	case OpTabs:
 		tabs, err := b.tabs(ctx)
 		return Result{Tabs: tabs}, err
+	case OpLogins:
+		logins, err := b.logins(ctx)
+		return Result{Logins: logins}, err
 	case OpOpen:
 		return b.open(ctx, a.URL)
 	case OpClose:
@@ -273,6 +278,7 @@ func (b *instance) navigate(ctx context.Context, tab, session, url string) error
 	}
 	b.dropWorld(tab)
 	if out.ErrorText != "" {
+		b.settle(ctx, session)
 		return fmt.Errorf("the page didn't load: %s", out.ErrorText)
 	}
 	b.waitLoad(ctx, session, loadWait)

@@ -143,6 +143,7 @@ test('shows the computer and hides the live view', async () => {
       'The browser runs in a window on Studio Mac, which comes to the front when the agent clicks, types or presses a key. There is no live view here.',
     ),
   ).toBeTruthy()
+  expect(screen.getByText(/can’t open or stay signed in to this server/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
   expect(container.querySelector('.ui-browser-live')).toBeNull()

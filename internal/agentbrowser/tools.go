@@ -134,12 +134,9 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 	if err := action.Check(); err != nil {
 		return nil, toolError(ctx, name, err, false)
 	}
-	if rt, err = s.bound(ctx, user, rt); err != nil {
-		return nil, toolError(ctx, name, err, false)
-	}
-	res, err := rt.b.Do(ctx, rt.acct, action)
-	if err = s.released(ctx, user, rt, err); err != nil {
-		return nil, toolError(ctx, name, err, rt.computer)
+	res, err := s.act(ctx, user, rt, name, action)
+	if err != nil {
+		return nil, err
 	}
 	slog.DebugContext(ctx, "browser tool", "tool", name, "user", user, "conversation", conversation)
 	switch name {
@@ -167,6 +164,45 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 	return map[string]any{"tab": res.Tab}, nil
 }
 
+func (s *Service) act(ctx context.Context, user int64, rt route, name string, action browser.Action) (browser.Result, error) {
+	guarded := action.Op != browser.OpTabs
+	if guarded {
+		release, err := s.turns.take(ctx, user, action.Browser)
+		if err != nil {
+			return browser.Result{}, err
+		}
+		defer release()
+	}
+	rt, err := s.bound(ctx, user, rt)
+	if err == nil && guarded {
+		err = s.endLoginsBefore(ctx, user, rt, action)
+	}
+	if err != nil {
+		return browser.Result{}, toolError(ctx, name, err, false)
+	}
+	res, err := rt.b.Do(ctx, rt.acct, action)
+	if guarded {
+		late := s.endLoginsAfter(ctx, user, rt, action.Browser)
+		if errors.Is(late, errOwnLoginAfter) || (err == nil && late != nil) {
+			return browser.Result{}, actedError(toolError(ctx, name, late, rt.computer))
+		}
+	}
+	if err = s.released(ctx, user, rt, err); err != nil {
+		return browser.Result{}, toolError(ctx, name, err, rt.computer)
+	}
+	return res, nil
+}
+
+func actedError(err error) error {
+	var r *agenttools.Refusal
+	if !errors.As(err, &r) || strings.HasSuffix(r.Message, unconfirmed) {
+		return err
+	}
+	told := *r
+	told.Message = strings.TrimSuffix(told.Message, ".") + "." + unconfirmed
+	return &told
+}
+
 func toolError(ctx context.Context, name string, err error, computer bool) error {
 	var bad *browser.BadAction
 	if f, ok := routeFailure(err); ok {
@@ -189,6 +225,8 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 		return &agenttools.Refusal{Status: coded.Status, Message: coded.Msg + maybe, Code: coded.Code}
 	case errors.As(err, &nu):
 		return &agenttools.Refusal{Status: http.StatusConflict, Message: err.Error(), Code: unusable(err)}
+	case errors.Is(err, browser.ErrOwnServer):
+		return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeBrowserOwnServer, Message: ownServerNote}
 	case errors.Is(err, browser.ErrNodeOffline):
 		return &agenttools.Refusal{Status: http.StatusServiceUnavailable, Code: apierr.CodeBrowserNodeOffline,
 			Message: "The user's computer isn't answering. Don't retry in a loop: ask the user to check that it is on and online." + maybe}

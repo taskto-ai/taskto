@@ -50,6 +50,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `login_failed` | a wrong password, or an account with no password or that doesn't exist, or a right password for a disabled account, or a wrong code at the second step of a login | | user, if it exists | `method`, `reason` (`wrong_code` for the second step, `account_disabled` for a disabled account; the account is the target; no actor, since whoever typed isn't known to be its owner) |
 | `session_revoked` | a user signs out one of their other sessions from Settings | | user | |
 | `other_sessions_revoked` | a user signs out all their other sessions (none ended records nothing) | | user | `logins_ended` |
+| `agent_browser_login_ended` | the agent browser was about to act while signed in to this server, so that login was ended ([agent-browser.md](agent-browser.md#the-server-itself-is-out-of-reach)); one event per login, the actor being the person the agent works for | | the login's user | |
 | `logout` | logging out of a live session: one that has expired is no logout, and records nothing | | user | |
 | `password_changed` | a user changes their own password | | user | |
 | `password_change_failed` | the current password was wrong | | user | |

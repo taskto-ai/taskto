@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
@@ -59,6 +60,8 @@ type managedDesktop struct {
 }
 
 type Manager struct {
+	own atomic.Pointer[Own]
+
 	managed *managedDesktop
 	cfg     Config
 	desk    desktopHost
@@ -343,7 +346,10 @@ func (m *Manager) Do(ctx context.Context, acct cliowner.Account, a Action, opts 
 	if err != nil {
 		return Result{}, err
 	}
-	s, err := m.session(ctx, acct, a.Browser, a.Op != OpTabs, want)
+	if m.Own().CoversURL(a.URL) {
+		return Result{}, ErrOwnServer
+	}
+	s, err := m.session(ctx, acct, a.Browser, a.Starts(), want)
 	if errors.Is(err, ErrNotRunning) && a.Op == OpTabs {
 		return Result{Tabs: []Tab{}}, nil
 	}
@@ -355,7 +361,24 @@ func (m *Manager) Do(ctx context.Context, acct cliowner.Account, a Action, opts 
 	if errors.Is(err, errPipeClosed) {
 		return Result{}, errors.New("the browser stopped: try again")
 	}
+	if m.endedOnOwn(ctx, s.inst, a, res, err) {
+		return Result{}, ErrOwnServer
+	}
 	return res, err
+}
+
+func (m *Manager) endedOnOwn(ctx context.Context, inst *instance, a Action, res Result, err error) bool {
+	own := m.Own()
+	switch {
+	case len(own) == 0 || a.Op == OpClose:
+		return false
+	case res.Tab != nil:
+		return own.CoversURL(res.Tab.URL)
+	case err == nil || a.Tab == "":
+		return false
+	}
+	tab, err := inst.info(ctx, a.Tab)
+	return err == nil && own.CoversURL(tab.URL)
 }
 
 const MaxLive = 4
@@ -703,10 +726,12 @@ func (m *Manager) start(ctx context.Context, s *session) error {
 		return nil
 	}
 	h, acct := m.cfg.Host, s.acct
-	spec := ProcSpec{Program: Chromium, Kind: s.key.kind, NoSandbox: m.cfg.NoSandbox}
+	spec := ProcSpec{Program: Chromium, Kind: s.key.kind, NoSandbox: m.cfg.NoSandbox, Own: m.Own()}
 	var guard *Guard
 	if m.desk != nil && m.cfg.Filter != nil {
-		f, ferr := StartFilter(*m.cfg.Filter)
+		rules := *m.cfg.Filter
+		rules.own = m.Own
+		f, ferr := StartFilter(rules)
 		if ferr != nil {
 			return fmt.Errorf("starting the network filter: %w", ferr)
 		}

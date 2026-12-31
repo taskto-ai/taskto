@@ -5,13 +5,18 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net"
+	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 
@@ -88,6 +93,7 @@ func TestASavedRouteKeepsTheBrowserFromStartingDirectWhateverTheOperatorsSwitche
 	cfg := config.Config{Browser: true, DataDir: t.TempDir(), CLIWorkerSocket: filepath.Join(t.TempDir(), "none.sock")}
 	svc, _, stop := startBrowsers(cfg, cli, sqlDB, nil, nil)
 	t.Cleanup(stop)
+	svc.Routes(http.NewServeMux(), auth.New(sqlDB, auth.Options{}))
 	open := json.RawMessage(`{"url":"https://example.com"}`)
 	_, err = svc.Call(ctx, 1, 1, 1, "browser_open", open)
 	var refused *agenttools.Refusal
@@ -143,6 +149,7 @@ func TestWithPairedComputersOnTheRoutesTakeTheGuardsPlaceAndOffKeepsTheGuard(t *
 
 	on, _, stopOn := startBrowsers(cfg, cli, sqlDB, paired, paired)
 	t.Cleanup(stopOn)
+	on.Routes(http.NewServeMux(), auth.New(sqlDB, auth.Options{}))
 	if _, err := on.Call(ctx, 1, 1, 1, "browser_open", open); !errors.As(err, &refused) || refused.Code != apierr.CodeBrowserRouteNodeGone {
 		t.Fatalf("with the routes wired, a saved route to a computer that has gone: %v", err)
 	}
@@ -152,6 +159,7 @@ func TestWithPairedComputersOnTheRoutesTakeTheGuardsPlaceAndOffKeepsTheGuard(t *
 
 	off, _, stopOff := startBrowsers(cfg, cli, sqlDB, nil, nil)
 	t.Cleanup(stopOff)
+	off.Routes(http.NewServeMux(), auth.New(sqlDB, auth.Options{}))
 	if _, err := off.Call(ctx, 1, 1, 1, "browser_open", open); !errors.As(err, &refused) || refused.Code != apierr.CodeBrowserRouteUnavailable {
 		t.Fatalf("with paired computers off, a saved route is still kept: %v", err)
 	}
@@ -212,5 +220,71 @@ func TestTheBrowserServiceHasTheComputersWhenStartBrowsersReturnsIt(t *testing.T
 				t.Errorf("the service asked the computers %d times, want %d", got.asked, tc.asked)
 			}
 		})
+	}
+}
+
+func TestTheServersOwnAddressesForItsAgentsBrowser(t *testing.T) {
+	for name, c := range map[string]struct {
+		cfg      config.Config
+		own, not []string
+	}{
+		"behind a proxy": {config.Config{Addr: "127.0.0.1:8080", PublicURL: "https://tasks.example.com"},
+			[]string{"https://tasks.example.com", "http://127.0.0.1:8080", "http://localhost:8080", "http://[::1]:8080"},
+			[]string{"http://localhost:3000", "https://example.com"}},
+		"no public address": {config.Config{Addr: ":8080"}, []string{"http://localhost:8080"}, []string{"https://tasks.example.com"}},
+		"no fixed port":     {config.Config{Addr: "127.0.0.1:0"}, nil, []string{"http://localhost:8080", "http://localhost"}},
+	} {
+		own := ownAddresses(c.cfg)
+		for _, raw := range c.own {
+			if !own.CoversURL(raw) {
+				t.Errorf("%s: %s isn't covered by %v", name, raw, own)
+			}
+		}
+		for _, raw := range c.not {
+			if own.CoversURL(raw) {
+				t.Errorf("%s: %s is covered by %v", name, raw, own)
+			}
+		}
+	}
+}
+
+func TestTheAgentsBrowsersAreGivenTheServersAddress(t *testing.T) {
+	sqlDB, _ := routedFixture(t)
+	cfg := config.Config{Browser: true, Addr: "127.0.0.1:8080", PublicURL: "https://tasks.example.com", DataDir: t.TempDir()}
+
+	local := cliaccounts.New(sqlDB, cliaccounts.LocalUnsafe, nil)
+	t.Cleanup(local.Close)
+	_, here, stopHere := startBrowsers(cfg, local, sqlDB, nil, nil)
+	t.Cleanup(stopHere)
+	if m, ok := here.b.(*browser.Manager); !ok || !m.Own().CoversURL("https://tasks.example.com") || !m.Own().CoversURL("http://localhost:8080") {
+		t.Errorf("a browser in this process: %T", here.b)
+	}
+
+	dir, err := os.MkdirTemp("", "tt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	cfg.CLIWorkerSocket = filepath.Join(dir, "w.sock")
+	ln, err := net.Listen("unix", cfg.CLIWorkerSocket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	told := make(chan []string, 1)
+	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		told <- r.Header.Values("X-Taskto-Own-Address")
+		_, _ = w.Write([]byte("{}"))
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	cli := cliaccounts.New(sqlDB, cliaccounts.Container, nil)
+	t.Cleanup(cli.Close)
+	_, there, stopThere := startBrowsers(cfg, cli, sqlDB, nil, nil)
+	t.Cleanup(stopThere)
+	if _, err := there.b.Status(t.Context(), cliowner.Account{User: 1, Identity: strings.Repeat("0", 32)}); err != nil {
+		t.Fatal(err)
+	}
+	if own := <-told; !browser.Own(own).CoversURL("https://tasks.example.com") || browser.Own(own).CoversURL("http://localhost:8080") {
+		t.Errorf("the worker was told %v", own)
 	}
 }

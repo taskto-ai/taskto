@@ -1,7 +1,8 @@
 # The agent browser's tests against a real Chromium, Xvfb and x11vnc (docs/agent-browser.md), and
 # the filter in front of a person's own Chrome (docs/paired-computers.md): the proxy challenge in
 # every kind of tab, nothing leaving the browser but to the filter, a failed setup leaving
-# nothing running, and a killed node leaving no Chrome (its helper runs as an unprivileged user
+# nothing running, the server the agent works for never reached and its question never answered from
+# the agent's browser, and a killed node leaving no Chrome (its helper runs as an unprivileged user
 # with Chrome's sandbox on, which Docker's default seccomp profile forbids, so the container runs
 # with seccomp unconfined). Each of those must pass, not skip: the job greps for it.
 # They install Debian's packages each run (a few hundred MB), so they run only when the
@@ -19,6 +20,8 @@ on:
     branches: [main]
     paths:
       - "internal/browser/**"
+      - "internal/agentbrowser/**"
+      - "internal/server/agent_browser_approval_test.go"
       - "internal/winproc/**"
       - "internal/cliworker/**"
       - "Dockerfile"
@@ -27,6 +30,8 @@ on:
     branches: [main]
     paths:
       - "internal/browser/**"
+      - "internal/agentbrowser/**"
+      - "internal/server/agent_browser_approval_test.go"
       - "internal/winproc/**"
       - "internal/cliworker/**"
       - "Dockerfile"
@@ -69,8 +74,9 @@ jobs:
             sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium xvfb x11vnc fonts-liberation libnss3-tools >/dev/null \
               && mkdir -p /w && tar -x -C /w && cd /w \
               && { TASKTO_BROWSER_IT=1 go test -count=1 -v ./internal/browser/ > /tmp/out 2>&1; s=$?; \
-                   TASKTO_BROWSER_IT=1 go test -count=1 -v -run IsolationBrowser ./internal/cliworker/ >> /tmp/out 2>&1; s2=$?; cat /tmp/out; \
-                   [ $s -eq 0 ] && [ $s2 -eq 0 ] && grep -q -- "--- PASS: TestRealPersonalBrowser" /tmp/out \
+                   TASKTO_BROWSER_IT=1 go test -count=1 -v -run IsolationBrowser ./internal/cliworker/ >> /tmp/out 2>&1; s2=$?; \
+                   TASKTO_BROWSER_IT=1 go test -count=1 -v -run TestTheAgentsBrowserCannotAnswerTheAgentsQuestion ./internal/server/ >> /tmp/out 2>&1; s3=$?; cat /tmp/out; \
+                   [ $s -eq 0 ] && [ $s2 -eq 0 ] && [ $s3 -eq 0 ] && grep -q -- "--- PASS: TestRealPersonalBrowser" /tmp/out \
                      && grep -q -- "--- PASS: TestRealTestingBrowser" /tmp/out && grep -q -- "--- PASS: TestIsolationBrowser" /tmp/out \
                      && grep -q -- "--- PASS: TestRealChromeAnswersTheProxyChallengeInEveryTab" /tmp/out \
                      && grep -q -- "--- PASS: TestRealChromeSendsNothingButToTheFilter" /tmp/out \
@@ -80,4 +86,7 @@ jobs:
                      && grep -q -- "--- PASS: TestChromeEndsWhenTheNodeIsKilledAsSoonAsItIsRecorded" /tmp/out \
                      && grep -q -- "--- PASS: TestChromeEndsWhenTheNodeIsKilledWhileChromeIsSuspended" /tmp/out \
                      && grep -q -- "--- PASS: TestRealSnapshotScriptRefusesANonWebPage" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealChromeNeverReachesTheServerItWorksFor" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealChromeReportsTheLoginsOfEveryContext" /tmp/out \
+                     && grep -q -- "--- PASS: TestTheAgentsBrowserCannotAnswerTheAgentsQuestion/a_real_Chromium" /tmp/out \
                      && grep -q -- "--- PASS: TestIsolationBrowserRealChromiumRoutedThroughTheRelay" /tmp/out; }'

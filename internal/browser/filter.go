@@ -36,6 +36,7 @@ var filterPorts = []int{80, 443}
 type FilterConfig struct {
 	AllowLAN bool
 
+	own      func() Own
 	resolve  egress.Resolver
 	policy   *egress.Policy
 	ports    []int
@@ -50,6 +51,7 @@ type Filter struct {
 	ports   []int
 	idle    time.Duration
 	refused func(*url.URL)
+	own     func() Own
 	dialer  *egress.Dialer
 	tr      *http.Transport
 	ln      net.Listener
@@ -74,6 +76,7 @@ func StartFilter(cfg FilterConfig) (*Filter, error) {
 		ports:   cfg.ports,
 		idle:    cfg.idle,
 		refused: cfg.refused,
+		own:     cfg.own,
 		conns:   map[net.Conn]struct{}{},
 		done:    make(chan struct{}),
 	}
@@ -190,6 +193,10 @@ func (f *Filter) allowedPort(port string) bool {
 	return err == nil && slices.Contains(f.ports, n)
 }
 
+func (f *Filter) isOwn(host, port string) bool {
+	return f.own != nil && f.own().Covers(host, port)
+}
+
 func (f *Filter) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if !errors.Is(err, egress.ErrRefused) {
 		w.WriteHeader(http.StatusBadGateway)
@@ -207,7 +214,7 @@ func (f *Filter) tunnel(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if !f.allowedPort(port) {
+	if !f.allowedPort(port) || f.isOwn(host, port) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -298,7 +305,7 @@ func (f *Filter) forward(w http.ResponseWriter, r *http.Request) {
 	if _, p, err := net.SplitHostPort(r.URL.Host); err == nil {
 		port = p
 	}
-	if !f.allowedPort(port) {
+	if !f.allowedPort(port) || f.isOwn(r.URL.Hostname(), port) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}

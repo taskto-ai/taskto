@@ -380,6 +380,10 @@ const (
 	CodeBrowserNodeOffline    Code = "browser_node_offline"
 	CodeBrowserNoDisplay      Code = "browser_no_display"
 	CodeBrowserLocationMoved  Code = "browser_location_changed"
+	CodeBrowserOwnServer      Code = "browser_own_server"
+	CodeBrowserOwnLogin       Code = "browser_own_login"
+	CodeBrowserNodeOutdated   Code = "browser_node_outdated"
+	CodeBrowserWorkerOutdated Code = "browser_worker_outdated"
 
 	CodeBrowserRouteUnavailable Code = "browser_route_unavailable"
 	CodeBrowserRouteNodeGone    Code = "browser_route_node_gone"

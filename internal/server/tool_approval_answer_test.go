@@ -23,7 +23,9 @@ type approvalStack struct {
 	now   time.Time
 }
 
-func newApprovalStack(t *testing.T) *approvalStack {
+func newApprovalStack(t *testing.T) *approvalStack { return newApprovalStackWith(t, nil) }
+
+func newApprovalStackWith(t *testing.T, mod func(*Options), wrap ...func(http.Handler) http.Handler) *approvalStack {
 	t.Helper()
 	a := &approvalStack{now: time.Now()}
 	a.stack = newStackDB(t, func(o *Options, sqlDB *sql.DB) {
@@ -34,7 +36,10 @@ func newApprovalStack(t *testing.T) *approvalStack {
 		svc.SetCLIQuestions(questions)
 		o.Conversations = svc
 		a.tools = o.Tools
-	})
+		if mod != nil {
+			mod(o)
+		}
+	}, wrap...)
 	return a
 }
 

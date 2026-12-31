@@ -144,6 +144,11 @@ A conversation that a [connected assistant](mcp.md#asking-for-a-coding-cli) aske
 `ask` while the assistant controls it, whatever is stored: turning on `allow_all` is refused, the worker is
 told `ask`, and only the owner can answer, in the web app.
 
+The agent can't answer its own questions through its browser: the
+[agent browser](agent-browser.md#the-server-itself-is-out-of-reach) can't open the server it works for,
+and a sign-in to that server found in it is ended before the agent does anything there. That page also
+says what this doesn't cover.
+
 ### A personal default
 
 A person may choose `allow_all` as the permission their own new chats start with, in one workspace

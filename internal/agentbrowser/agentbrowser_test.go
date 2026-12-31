@@ -40,6 +40,12 @@ type fakeBrowsers struct {
 	}
 	lives []int64
 	down  bool
+
+	looked    []browser.Kind
+	logins    []string
+	loginsErr error
+	lateErr   error
+	onAct     func(browser.Action)
 }
 
 func (f *fakeBrowsers) unreachable() error {
@@ -109,11 +115,22 @@ func (f *fakeBrowsers) Do(_ context.Context, acct cliowner.Account, a browser.Ac
 		return browser.Result{}, err
 	}
 	f.mu.Lock()
+	if a.Op == browser.OpLogins {
+		defer f.mu.Unlock()
+		f.looked = append(f.looked, a.Browser)
+		if a.Running && f.lateErr != nil {
+			return browser.Result{}, f.lateErr
+		}
+		return browser.Result{Logins: f.logins}, f.loginsErr
+	}
 	f.actions = append(f.actions, struct {
 		user int64
 		a    browser.Action
 	}{user, a})
 	f.mu.Unlock()
+	if f.onAct != nil {
+		f.onAct(a)
+	}
 	switch {
 	case a.Tab == "gone":
 		return browser.Result{}, browser.ErrNoTab
@@ -605,6 +622,7 @@ func refusedWith(err error, status int, text string) bool {
 func TestTools(t *testing.T) {
 	f := newFake()
 	s := New(f, nil, testAccount)
+	s.logins = noLogins{}
 	ctx := context.Background()
 	call := func(name, args string) (map[string]any, error) {
 		out, err := s.Call(ctx, 1, 7, 3, name, json.RawMessage(args))

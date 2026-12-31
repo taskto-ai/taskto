@@ -33,7 +33,7 @@ type Browsers interface {
 var _ Browsers = (*Manager)(nil)
 var _ Browsers = (*Remote)(nil)
 
-var remoteErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab", "account_closing", "authority_lost", "other_installation", "census_needed", "route_unavailable", "route_changed"}
+var remoteErrorOrder = []string{"closed", "unavailable", "busy", "not_running", "too_many_live", "no_tab", "stale_ref", "not_agent_tab", "account_closing", "authority_lost", "other_installation", "census_needed", "route_unavailable", "route_changed", "own_server"}
 
 var remoteErrors = map[string]error{
 	"unavailable":        ErrUnavailable,
@@ -50,6 +50,7 @@ var remoteErrors = map[string]error{
 	"census_needed":      cliowner.ErrCensusNeeded,
 	"route_unavailable":  ErrRouteUnavailable,
 	"route_changed":      ErrRouteChanged,
+	"own_server":         ErrOwnServer,
 }
 
 const upgradeProtocol = "taskto-rfb"
@@ -65,6 +66,10 @@ func NewHandler(m *Manager) http.Handler {
 			a := cliowner.Account{User: id, Identity: r.Header.Get(identityHeader), Boot: r.Header.Get(bootHeader), Installation: r.Header.Get(installationHeader)}
 			if err != nil || id <= 0 || (a.Identity != "" && !a.Valid()) || (a.Identity == "" && !strings.HasSuffix(r.URL.Path, "/forget")) {
 				refuse(w, badf("invalid account"))
+				return
+			}
+			if err := takeOwnHeader(r, m); err != nil {
+				refuse(w, err)
 				return
 			}
 			h(w, r, a)
@@ -290,7 +295,10 @@ const maxReply = 8 << 20
 type Remote struct {
 	socket string
 	http   *http.Client
+	own    Own
 }
+
+func (c *Remote) SetOwn(own Own) { c.own = own }
 
 func NewRemote(socket string) *Remote {
 	tr := &http.Transport{
@@ -344,6 +352,7 @@ func (c *Remote) doWith(ctx context.Context, a cliowner.Account, method, path st
 	}
 	setAccount(req, a)
 	setRoute(req, want)
+	setOwnHeader(req, c.own)
 	res, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnreachable, err)

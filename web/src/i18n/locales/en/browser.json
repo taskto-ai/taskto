@@ -8,6 +8,7 @@
     "notRunning": "It isn’t running: it starts when the agent needs it, or now.",
     "start": "Start the browser",
     "youHaveIt": "Your clicks and typing go to the browser. Taking control here does not pause the agent.",
+    "ownServer": "It can’t open or stay signed in to this server: use your own browser for that.",
     "help": {
       "label": "The agent needs you in the browser",
       "login": "The agent needs you to sign in",

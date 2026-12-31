@@ -355,6 +355,7 @@ test('the action filter contains the actions written to a workspace log', () => 
     'logout',
     'session_revoked',
     'other_sessions_revoked',
+    'agent_browser_login_ended',
     'password_changed',
     'password_change_failed',
     'password_reset_requested',

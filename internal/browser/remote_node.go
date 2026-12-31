@@ -44,6 +44,7 @@ func (w *Withdrawn) Unwrap() error { return w.Err }
 
 type NodeRemote struct {
 	http *http.Client
+	own  Own
 }
 
 func NewRemoteWith(client *http.Client) *NodeRemote {
@@ -52,10 +53,15 @@ func NewRemoteWith(client *http.Client) *NodeRemote {
 	return &NodeRemote{http: &c}
 }
 
+func (c *NodeRemote) WithOwn(own Own) *NodeRemote {
+	c.own = own
+	return c
+}
+
 var nodeKeys = map[string]bool{
 	"personal": true, "testing": true, "available": true, "running": true, "live": true, "routed": true,
 	"stops_at": true, "tabs": true, "reason": true, "detail": true, "id": true, "title": true, "url": true, "agent": true,
-	"tab": true, "snapshot": true, "error": true, "code": true,
+	"tab": true, "snapshot": true, "error": true, "code": true, "logins": true,
 }
 
 func checkNodeKeys(data []byte) bool {
@@ -119,7 +125,8 @@ var nodeErrors = map[string]struct {
 	"too_many_live": {http.StatusConflict, ErrTooManyLive}, "no_tab": {http.StatusConflict, ErrNoTab},
 	"stale_ref": {http.StatusConflict, ErrStaleRef}, "not_agent_tab": {http.StatusConflict, ErrNotAgentTab},
 	"paused": {http.StatusConflict, ErrNodePaused}, "unsafe_account": {http.StatusConflict, ErrNodeUnsafe},
-	"invalid": {http.StatusBadRequest, &BadAction{"the computer refused the request"}}, "failed": {http.StatusInternalServerError, ErrNodeFailed},
+	"own_server": {http.StatusConflict, ErrOwnServer},
+	"invalid":    {http.StatusBadRequest, &BadAction{"the computer refused the request"}}, "failed": {http.StatusInternalServerError, ErrNodeFailed},
 }
 
 func nodeError(status int, data []byte) error {
@@ -157,6 +164,7 @@ func (c *NodeRemote) call(ctx context.Context, method, path string, in any, want
 	if method == http.MethodGet {
 		req.Header.Set(acceptDetailHeader, "1")
 	}
+	setOwnHeader(req, c.own)
 	res, err := c.http.Do(req)
 	if err != nil {
 		return c.transportError(ctx, err)
@@ -300,17 +308,18 @@ func (c *NodeRemote) Do(ctx context.Context, a cliowner.Account, act Action, opt
 }
 
 type nodeResult struct {
-	Tabs     []Tab   `json:"tabs"`
-	Tab      *Tab    `json:"tab"`
-	Snapshot *string `json:"snapshot"`
+	Tabs     []Tab    `json:"tabs"`
+	Tab      *Tab     `json:"tab"`
+	Snapshot *string  `json:"snapshot"`
+	Logins   []string `json:"logins"`
 }
 
 func checkNodeResult(act Action, res nodeResult) (Result, error) {
-	tabOp := act.Op != OpTabs && act.Op != OpSnapshot && act.Op != OpClose
-	if (res.Tab != nil) != tabOp || (res.Tabs != nil && act.Op != OpTabs) || (res.Snapshot != nil && (act.Op != OpSnapshot || len(*res.Snapshot) > nodeMaxSnapshot)) {
+	tabOp := act.Op != OpTabs && act.Op != OpSnapshot && act.Op != OpClose && act.Op != OpLogins
+	if (res.Tab != nil) != tabOp || (res.Tabs != nil && act.Op != OpTabs) || (res.Snapshot != nil && (act.Op != OpSnapshot || len(*res.Snapshot) > nodeMaxSnapshot)) || (res.Logins != nil && act.Op != OpLogins) || !validLogins(res.Logins) {
 		return Result{}, ErrNodeFailed
 	}
-	out := Result{}
+	out := Result{Logins: res.Logins}
 	if res.Snapshot != nil {
 		out.Snapshot = *res.Snapshot
 	}

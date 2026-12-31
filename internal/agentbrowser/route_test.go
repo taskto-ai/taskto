@@ -161,6 +161,9 @@ func (f *routeFake) Start(ctx context.Context, a cliowner.Account, kind browser.
 }
 
 func (f *routeFake) Do(ctx context.Context, a cliowner.Account, act browser.Action, opts ...browser.StartOption) (browser.Result, error) {
+	if act.Op == browser.OpLogins {
+		return f.fakeBrowsers.Do(ctx, a, act, opts...)
+	}
 	if act.Browser != browser.Personal {
 		f.log.add(fmt.Sprintf("do-%s routed=%v", act.Browser, secretOf(opts) != nil))
 		return f.fakeBrowsers.Do(ctx, a, act, opts...)

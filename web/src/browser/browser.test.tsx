@@ -364,6 +364,7 @@ test('taking control and giving it back only changes live input', async () => {
   expect(changed).toHaveBeenCalledWith(true)
   view.rerender(<BrowserPanel status={loaded(ON)} interactive onInteractive={changed} onClose={vi.fn()} />)
   expect(screen.getByText(/does not pause the agent/)).toBeTruthy()
+  expect(screen.getByText(/can’t open or stay signed in to this server/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Give the browser back' }))
   expect(changed).toHaveBeenCalledWith(false)
   expect(calls).toHaveLength(0)

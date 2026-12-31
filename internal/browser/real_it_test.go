@@ -29,7 +29,11 @@ func realHost(t *testing.T, needDisplay bool) *LocalHost {
 	if bins[Chromium] == "" || (needDisplay && (bins[Xvfb] == "" || bins[X11vnc] == "")) {
 		t.Fatalf("TASKTO_BROWSER_IT=1 but the programs aren't all installed: %v", bins)
 	}
-	root := t.TempDir()
+	root, err := os.MkdirTemp("/tmp", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	home := func(a cliowner.Account) (string, error) {
 		return filepath.Join(root, "h"+strconv.FormatInt(1<<30+a.User, 10)), nil
 	}
