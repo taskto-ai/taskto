@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,11 +43,15 @@ type section struct {
 }
 
 func main() {
-	split := flag.String("split", "", "the tests of the first process; the second runs every other test")
+	var splits []string
+	flag.Func("split", "the tests of one process, less those of the ones before it; may be given again, and a last process runs every other test", func(re string) error {
+		splits = append(splits, re)
+		return nil
+	})
 	timeout := flag.String("timeout", "20m", "the time limit of each process")
 	flag.Parse()
-	if flag.NArg() != 2 || *split == "" {
-		fmt.Fprintln(os.Stderr, "usage: race-tests -split regexp [-timeout duration] package.test directory")
+	if flag.NArg() != 2 || len(splits) == 0 || slices.Contains(splits, "") {
+		fmt.Fprintln(os.Stderr, "usage: race-tests -split regexp [-split regexp]... [-timeout duration] package.test directory")
 		os.Exit(2)
 	}
 	program, err := filepath.Abs(flag.Arg(0))
@@ -54,14 +59,25 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	parts := []*part{
-		{name: "tests matching " + *split, args: []string{"-test.timeout=" + *timeout, "-test.run=" + *split}},
-		{name: "every other test", args: []string{"-test.timeout=" + *timeout, "-test.skip=" + *split}},
-	}
+	parts := partsOf(splits, *timeout)
 	run(parts, program, flag.Arg(1), os.Stdout)
 	if !summarize(parts, os.Stdout) {
 		os.Exit(1)
 	}
+}
+
+func partsOf(splits []string, timeout string) []*part {
+	limit := "-test.timeout=" + timeout
+	var parts []*part
+	for i, split := range splits {
+		p := &part{name: "tests matching " + split, args: []string{limit, "-test.run=" + split}}
+		if i > 0 {
+			p.name = "other " + p.name
+			p.args = append(p.args, "-test.skip="+strings.Join(splits[:i], "|"))
+		}
+		parts = append(parts, p)
+	}
+	return append(parts, &part{name: "every other test", args: []string{limit, "-test.skip=" + strings.Join(splits, "|")}})
 }
 
 func run(parts []*part, program, dir string, live io.Writer) {
