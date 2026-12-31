@@ -10,7 +10,6 @@ export default defineConfig({
   timeout: 120_000,
   reporter: 'list',
   preserveOutput: 'failures-only',
-  // Playwright empties its output directory before running. Keep other captures intact.
   outputDir: join(process.env.TASKTO_WEB_E2E_RESULTS || 'e2e-results', 'playwright'),
   use: {
     actionTimeout: 15_000,

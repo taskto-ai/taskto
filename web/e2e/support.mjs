@@ -140,7 +140,6 @@ const appTest = test.extend({
         `${info.title}: page errors: ${messages.join(' | ') || 'none'}\nserver log (last lines):\n${server.logs().trim().split('\n').slice(-15).join('\n')}`,
       )
     }
-    // Some scenarios open additional windows as other users.
     await Promise.all(
       browser
         .contexts()
@@ -154,7 +153,15 @@ export function scenario(name, fn, options = {}) {
   const { viewport = { width: 1280, height: 900 }, touch = false, contextOptions = {} } = options
   const run = appTest.extend({ options, viewport, hasTouch: touch, ...contextOptions })
   run(name, async ({ page, context, browser, server, diagnostics }) => {
-    await fn({ page, context, browser, server, base: server.base, messages: diagnostics })
+    await fn({
+      page,
+      context,
+      browser,
+      server,
+      base: server.base,
+      messages: diagnostics,
+      skip: (why) => test.skip(true, why),
+    })
   })
 }
 

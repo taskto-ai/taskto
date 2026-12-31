@@ -1,5 +1,3 @@
-// Command testdb prepares an empty database for the web tests, before any
-// server has generated keys or stored values sealed with them.
 package main
 
 import (

@@ -1,7 +1,5 @@
 import { execFileSync } from 'node:child_process'
 
-// On a PR checkout HEAD is the merge commit. Only narrow a diff made entirely
-// of added or modified, standalone scenario files. Never interpret a path as a glob.
 export function scenarios(event, diff = changedFiles) {
   const all = '**/app/*.e2e.mjs'
   if (event !== 'pull_request') return all
