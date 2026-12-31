@@ -62,6 +62,7 @@ self.addEventListener('message', (event) => {
 const BRAND = 'taskto.ai'
 const KINDS = [
   'conversation_permission',
+  'conversation_reminder',
   'card_assigned',
   'card_comment',
   'card_mention',
