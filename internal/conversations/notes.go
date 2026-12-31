@@ -86,7 +86,7 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		if errors.As(err, &status) {
 			conversationError(w, r, c, &agentrt.StatusError{Code: status.Code, Message: "note refused"})
 		} else {
-			unavailable(w)
+			notReady(w, r, "the agent runtime did not answer a note", err, "conversation", c.ID)
 		}
 		return
 	}

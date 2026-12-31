@@ -203,7 +203,7 @@ func TestAgentMentionFailureOfTheSwitchSendsNothing(t *testing.T) {
 
 func TestAMentionWhoseSendFailsLeavesTheConversationOnItsAgent(t *testing.T) {
 	e := newEnv(t, false)
-	e.admitsBriefly()
+	e.admissionEndsAfterTheRuntimeReturns()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	send := path(ws, fmt.Sprintf("/%d/messages", c.ID))
@@ -226,7 +226,7 @@ func TestAMentionWhoseSendFailsLeavesTheConversationOnItsAgent(t *testing.T) {
 
 func TestAModelChosenWhileAMentionsSendFailsIsKept(t *testing.T) {
 	e := newEnv(t, false)
-	e.admitsBriefly()
+	e.admissionEndsAfterTheRuntimeReturns()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	send := path(ws, fmt.Sprintf("/%d/messages", c.ID))

@@ -301,7 +301,7 @@ func TestDelegationAnswerRefusesOtherMembers(t *testing.T) {
 
 func TestDelegationAbortsTheResumedRoundWhenTheReplyIsLost(t *testing.T) {
 	f := newChildEnv(t)
-	f.admitsBriefly()
+	f.admissionEndsAfterTheRuntimeReturns()
 	f.delegate()
 	id := f.open("a")
 	f.tick()
@@ -432,7 +432,7 @@ func TestDelegationFailedResumedRoundDoesNotShowTheEarlierReply(t *testing.T) {
 
 func TestDelegationDeletedChildStopsItsLaterRoundByThatRoundsRequest(t *testing.T) {
 	f := newChildEnv(t)
-	f.admitsBriefly()
+	f.admissionEndsAfterTheRuntimeReturns()
 	f.delegate()
 	id := f.open("a")
 	f.tick()
@@ -591,7 +591,7 @@ func TestOrdinaryTurnWithTheDelegatedRequestIDCannotBindAReservation(t *testing.
 
 func TestRetriedDelegatedSendAfterALostReplyMarksTheConversationUpdated(t *testing.T) {
 	f := newChildEnv(t)
-	f.admitsBriefly()
+	f.admissionEndsAfterTheRuntimeReturns()
 	completed := func() int {
 		return f.count("SELECT completed FROM conversations WHERE id=?", f.p.Conversation)
 	}

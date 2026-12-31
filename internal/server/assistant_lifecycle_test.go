@@ -1,11 +1,15 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"log/slog"
+	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -357,6 +361,38 @@ func TestAssistantCannotInheritToolsWhenOwnerTakesOver(t *testing.T) {
 	}
 }
 
+func captureWarnings(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	logs := &bytes.Buffer{}
+	logger, output, flags := slog.Default(), log.Writer(), log.Flags()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() {
+		slog.SetDefault(logger)
+		log.SetOutput(output)
+		log.SetFlags(flags)
+	})
+	return logs
+}
+
+func TestAnAssistantApprovalWhoseBrowserLeftIsNotLogged(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, _ := s.makeAssistant("ask")
+	req := id(s.toolOK(raw, "open_conversation", map[string]any{"prompt": "review me"})["request_id"])
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	rt.onSubmit = func(agentrt.Input) { leave() }
+	rt.submitErr = context.Canceled
+	logs := captureWarnings(t)
+	rec := s.request("POST", fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, req), map[string]any{"accept": true},
+		sameOrigin(s.alice.cookie), func(r *http.Request) { *r = *r.WithContext(ctx) })
+	if ctx.Err() == nil || rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("an approval whose browser left while it started answered %d, want 503", rec.Code)
+	}
+	if got := logs.String(); strings.Contains(got, "starting a conversation an assistant asked for") {
+		t.Fatalf("the log says %q for a browser that left, want nothing", got)
+	}
+}
+
 func TestAssistantAskApprovalSurvivesAFailedStart(t *testing.T) {
 	for _, failure := range []string{"runtime unavailable", "submission refused"} {
 		t.Run(failure, func(t *testing.T) {
@@ -372,8 +408,12 @@ func TestAssistantAskApprovalSurvivesAFailedStart(t *testing.T) {
 				rt.submitErr = errors.New("submit refused")
 				nextID++
 			}
+			logs := captureWarnings(t)
 			if code, _ := s.browser(s.alice.cookie, "POST", path, accept); code != 503 {
 				t.Fatalf("failed start answered %d, want 503", code)
+			}
+			if got := logs.String(); !strings.Contains(got, fmt.Sprintf("request=%d", req)) || !strings.Contains(got, "err=") || strings.Contains(got, "review me") {
+				t.Fatalf("the log says %q, want why the start failed and never its prompt", got)
 			}
 			if got := s.scalar("SELECT count(*) FROM audit_events WHERE action='assistant_request_decided'"); got != 0 {
 				t.Fatalf("%d decision events for a start that did not happen", got)

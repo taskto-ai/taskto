@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/routines"
@@ -126,18 +127,53 @@ func TestOnlyTheOwnerAnswersARoutinesQuestion(t *testing.T) {
 	}
 }
 
+type unfoundTurns struct {
+	Worker
+	why error
+}
+
+func (w unfoundTurns) FindTurn(cliowner.Account, string) (Turn, error) { return nil, w.why }
+
 func TestAnUnknownTurnIsNotTheEndOfAWait(t *testing.T) {
-	e := newRoutineEnv(t)
-	if _, err := e.svc.RoutineWait(t.Context(), e.owner.id, "c1-gone"); !errors.Is(err, errWaitUnknown) {
-		t.Fatalf("wait = %v", err)
+	for name, c := range map[string]struct{ why, want error }{
+		"unknown":     {cliworker.ErrNotFound, errWaitUnknown},
+		"unreachable": {cliworker.ErrUnreachable, cliworker.ErrUnreachable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newRoutineEnv(t)
+			a := e.asks()
+			e.swap.use(unfoundTurns{LocalWorker(e.worker), c.why})
+			if _, err := e.svc.RoutineWait(t.Context(), e.owner.id, e.turnID(a.chat, "a")); !errors.Is(err, c.want) {
+				t.Fatalf("wait = %v", err)
+			}
+			e.ahead.Store(int64(time.Minute))
+			e.due()
+			if state, reason := e.state(), e.waitReason(); state != "running" || reason != routines.WaitApproval {
+				t.Fatalf("the run is %s and waits for %q", state, reason)
+			}
+			e.swap.use(LocalWorker(e.worker))
+			if err := e.svc.Answer(t.Context(), e.owner.id, a.chat.id, a.q.ID, true); err != nil {
+				t.Fatal(err)
+			}
+			if d := <-a.ended; d.Status != cliworker.StatusOK {
+				t.Fatalf("done = %+v", d)
+			}
+		})
 	}
+}
+
+func TestAWaitOfATurnThatARestartedWorkerLostEndsAsUnknown(t *testing.T) {
+	e := newRoutineEnv(t)
 	e.asks()
 	e.swap.use(downWorker{LocalWorker(e.worker)})
 	e.restartWorker()
+	eventually(t, "the lost turn was never settled", func() bool {
+		return e.svc.FollowUnattended(t.Context()) == nil && e.state() == "running routine_effects_unknown"
+	})
 	e.ahead.Store(int64(time.Minute))
 	e.due()
-	if e.waitReason() != routines.WaitApproval {
-		t.Fatal("the run says that it no longer waits")
+	if state, reason := e.state(), e.waitReason(); state != "failed routine_effects_unknown" || reason != "" {
+		t.Fatalf("the run is %s and waits for %q", state, reason)
 	}
 }
 

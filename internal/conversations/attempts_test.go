@@ -150,7 +150,7 @@ func (a *attemptEnv) recordedNothing() {
 
 func TestAContinueWhoseAnswerWasLostIsAnsweredFromItsAttemptAndRecordedOnce(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.replyLands()
 	rec := a.continueOnBackup()
@@ -187,7 +187,7 @@ func (a *attemptEnv) attemptID() string {
 
 func TestAContinueAdmittedAfterTheWatchWouldHaveEndedIsSettledByTheJobAfterARestart(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.rt.attemptErr = errors.New("the runtime is restarting")
 	a.replyLands()
@@ -221,7 +221,7 @@ func TestAContinueAdmittedAfterTheWatchWouldHaveEndedIsSettledByTheJobAfterARest
 
 func TestAContinueAnsweredWith500AfterItWasAdmittedIsAnsweredFromItsAttempt(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.rt.lostWith = &agentrt.StatusError{Code: http.StatusInternalServerError, Message: "internal error"}
 	a.replyLands()
@@ -239,7 +239,7 @@ func TestAContinueAnsweredWith500AfterItWasAdmittedIsAnsweredFromItsAttempt(t *t
 
 func TestAModelChangedAfterTheCommitDoesNotHideAnAdmittedContinue(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.replyLands()
 	a.rt.onAttempt = func() {
@@ -258,12 +258,13 @@ func TestAModelChangedAfterTheCommitDoesNotHideAnAdmittedContinue(t *testing.T) 
 
 func TestARetryAfterARefusedAttemptIsNotTakenForTheFirst(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lateContinue, a.rt.enforceAdmitBy = true, true
 	a.replyLands()
 	if rec := a.continueOnBackup(); rec.code != http.StatusServiceUnavailable {
 		t.Fatalf("the continue the runtime held answered %d, want 503", rec.code)
 	}
+	a.mustHaveWaitedOutTheAdmission(time.Now())
 	a.mustBe(attemptRefused)
 	if rec := a.continueOnBackup(); rec.code != http.StatusAccepted {
 		t.Fatalf("the retry answered %d %s, want 202", rec.code, rec.body)
@@ -281,7 +282,7 @@ func TestARetryAfterARefusedAttemptIsNotTakenForTheFirst(t *testing.T) {
 
 func TestARetryThatTimesOutAfterAnAdmittedAttemptIsNotAnsweredWithItsSubmission(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.replyLands()
 	first := a.continueOnBackup()
 	if first.code != http.StatusAccepted {
@@ -323,9 +324,10 @@ func TestAContinueTheRuntimeRefusedIsRefusedAtOnceAndRecordsNothing(t *testing.T
 
 func TestAnUncertainContinueIsAnsweredAtOnceWhenTheServerShutsDownAndTheJobRefusesItLater(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.svc.admitLimit, a.svc.admitMargin = 200*time.Millisecond, 3*time.Second
+	const margin = 20 * time.Second
+	a.rt.onReturn = func(time.Time) { a.svc.admitMargin = margin }
 	a.rt.stallContinue = true
-	a.svc.endStreams()
+	a.rt.setOnContinue(a.svc.endStreams)
 	a.replyLands()
 
 	started := time.Now()
@@ -333,19 +335,39 @@ func TestAnUncertainContinueIsAnsweredAtOnceWhenTheServerShutsDownAndTheJobRefus
 	if rec.code != http.StatusServiceUnavailable {
 		t.Fatalf("the stalled continue answered %d, want 503", rec.code)
 	}
-	if took := time.Since(started); took > time.Second {
+	if took := time.Since(started); took >= margin {
 		t.Fatalf("the stalled continue was answered after %s: a server that is shutting down waits no longer than its runtime call", took)
 	}
 	a.mustBe(attemptPending)
-	a.clock.advance(time.Minute)
+	a.clock.advance(a.svc.admitLimit + margin/2)
+	a.sch.RunDue(t.Context())
+	a.mustBe(attemptPending)
+	if n := a.countRows(`SELECT COUNT(*) FROM scheduled_jobs WHERE kind = ? AND last_run_at IS NOT NULL`, string(KindSettleContinue)); n != 1 {
+		t.Fatalf("the settling job ran for %d attempts before the margin had passed, want 1", n)
+	}
+	a.clock.advance(margin + attemptEvery)
 	a.sch.RunDue(t.Context())
 	a.mustBe(attemptRefused)
 	a.recordedNothing()
 }
 
+func TestAContinuesSettlingJobIsDueOnlyAfterItsAdmitByTimeAndMargin(t *testing.T) {
+	a := newAttemptEnv(t)
+	a.svc.admitMargin = 5 * time.Second
+	a.rt.setOnContinue(func() {
+		if n := a.countRows(`SELECT COUNT(*) FROM scheduled_jobs j JOIN continue_attempts c ON c.id = j.dedupe_key
+			WHERE j.kind = ? AND CAST(round(unixepoch(j.run_at, 'subsec') * 1000) AS INTEGER) = c.admit_by + ?`, string(KindSettleContinue), a.svc.admitMargin.Milliseconds()); n != 1 {
+			t.Errorf("%d settling jobs are due when the attempt's admit-by time and margin have passed, want 1", n)
+		}
+	})
+	if rec := a.continueOnBackup(); rec.code != http.StatusAccepted {
+		t.Fatalf("the continue answered %d %s, want 202", rec.code, rec.body)
+	}
+}
+
 func TestAPendingAttemptWaitsWhileTheRuntimeCannotBeReadAndIsLostAfterItsBoundedAge(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.rt.attemptErr = errors.New("the runtime is down")
 	a.replyLands()
@@ -370,7 +392,7 @@ func TestAPendingAttemptWaitsWhileTheRuntimeCannotBeReadAndIsLostAfterItsBounded
 
 func TestAnAdmittedAttemptWhoseReplyNeverEndsIsLostAfterItsBoundedAge(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.rt.settle = make(chan struct{})
 	a.replyLands()
@@ -388,7 +410,7 @@ func TestAnAdmittedAttemptWhoseReplyNeverEndsIsLostAfterItsBoundedAge(t *testing
 
 func TestAnAttemptOfAnOwnerWhoseAccountIsDisabledWaitsUntilItIsEnabled(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.rt.attemptErr = errors.New("the runtime is down")
 	a.replyLands()
@@ -414,7 +436,7 @@ func TestAnAttemptOfAnOwnerWhoseAccountIsDisabledWaitsUntilItIsEnabled(t *testin
 
 func TestAJobOfAnotherUserNeverSettlesAnAttemptOfThisOwner(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.rt.attemptErr = errors.New("the runtime is down")
 	a.replyLands()
@@ -465,7 +487,7 @@ func TestAnEndedAttemptIsRemovedAfterItsRetentionAndWithItsConversation(t *testi
 
 func TestTheRuntimeIsAskedForAnAttemptByItsIdAndIdsAreNotReused(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.replyLands()
 	a.continueOnBackup()

@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -75,14 +76,14 @@ func (s *Service) confirmIdle(w http.ResponseWriter, r *http.Request, c Conversa
 	ctx, cancel := context.WithTimeout(r.Context(), s.listWait)
 	defer cancel()
 	busy, err := rt.Busy(ctx, c.agentID)
-	if err != nil || ctx.Err() != nil {
-		unavailable(w)
+	if err := cmp.Or(err, ctx.Err()); err != nil {
+		notReady(w, r, "the agent runtime did not say whether the conversation is active", err, "conversation", c.ID)
 		return false
 	}
 	if !busy && s.questions != nil {
 		questions, err := s.questions.Questions(ctx, c.Owner.ID, c.ID)
-		if err != nil || ctx.Err() != nil {
-			unavailable(w)
+		if err := cmp.Or(err, ctx.Err()); err != nil {
+			notReady(w, r, "the conversation's open questions could not be read", err, "conversation", c.ID)
 			return false
 		}
 		busy = len(questions) > 0

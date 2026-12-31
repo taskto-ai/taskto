@@ -209,6 +209,13 @@ func unavailable(w http.ResponseWriter) {
 	apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeAgentNotReady, "the agent runtime isn't ready: try again shortly")
 }
 
+func notReady(w http.ResponseWriter, r *http.Request, why string, err error, ids ...any) {
+	if r.Context().Err() == nil {
+		slog.WarnContext(r.Context(), "conversations: "+why, append(ids, "path", r.URL.Path, "err", err)...)
+	}
+	unavailable(w)
+}
+
 func conversationError(w http.ResponseWriter, r *http.Request, c Conversation, err error) {
 	var se *agentrt.StatusError
 	if errors.As(err, &se) && se.Code == http.StatusNotFound && r.Context().Err() == nil {

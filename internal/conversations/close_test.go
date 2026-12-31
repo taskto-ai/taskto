@@ -48,7 +48,7 @@ func TestCloseWaitsForATurnsBackgroundWork(t *testing.T) {
 
 func TestCloseWaitsForAContinuedRepliesSettling(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.replyLands()
 	reading, release := make(chan struct{}, 1), make(chan struct{})

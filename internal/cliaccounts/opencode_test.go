@@ -5,6 +5,7 @@ package cliaccounts
 import (
 	"bytes"
 	"context"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -183,9 +184,13 @@ func TestOpenCodeKeyNeverLeaks(t *testing.T) {
 	e, fx := newOpenCodeEnv(t)
 	owner, _ := e.setup()
 	var logs bytes.Buffer
-	prev := slog.Default()
+	logger, output, flags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	t.Cleanup(func() {
+		slog.SetDefault(logger)
+		log.SetOutput(output)
+		log.SetFlags(flags)
+	})
 
 	for _, key := range []string{keyReject, keyLost, keyGhost, keyGood} {
 		rec := owner.importKey("opencode", key)

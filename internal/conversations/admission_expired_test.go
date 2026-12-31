@@ -74,7 +74,6 @@ func admissionSteps() []admissionStep {
 		{"a send's model check", func(t *testing.T, refusal error) *httptest.ResponseRecorder {
 			e := newEnv(t, false)
 			e.admitsBriefly()
-			e.admitsBriefly()
 			owner, ws := e.setup()
 			c := owner.create(ws, nil)
 			e.svc.SetAccountSelector(lateSelection{testSelection{owner.id}, refusal})
@@ -83,7 +82,6 @@ func admissionSteps() []admissionStep {
 		{"a send's reservation", func(t *testing.T, refusal error) *httptest.ResponseRecorder {
 			e := newEnv(t, false)
 			e.admitsBriefly()
-			e.admitsBriefly()
 			owner, ws := e.setup()
 			id := e.fundedSend(owner, ws)
 			e.svc.SetBudgets(lateGate{refusal})
@@ -91,7 +89,6 @@ func admissionSteps() []admissionStep {
 		}},
 		{"a continue's reservation", func(t *testing.T, refusal error) *httptest.ResponseRecorder {
 			e := newEnv(t, false)
-			e.admitsBriefly()
 			e.admitsBriefly()
 			owner, ws := e.setup()
 			c := owner.create(ws, nil)

@@ -64,7 +64,7 @@ func TestAContinueAnsweredWith5xxThatTheRuntimeNeverAdmittedIsAnswered503AndRefu
 	for _, code := range []int{http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable} {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
 			a := newAttemptEnv(t)
-			a.admitsBriefly()
+			a.admissionEndsAfterTheRuntimeReturns()
 			a.rt.continueErr = &agentrt.StatusError{Code: code, Message: "the runtime failed"}
 			a.replyLands()
 			rec := a.continueOnBackup()
@@ -82,7 +82,7 @@ func TestAContinueAnsweredWith5xxThatTheRuntimeNeverAdmittedIsAnswered503AndRefu
 
 func TestAContinueAnsweredWith5xxWhoseLookupFailsIsAnswered503AndStaysPending(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.rt.lostAnswer = true
 	a.rt.lostWith = &agentrt.StatusError{Code: http.StatusInternalServerError, Message: "internal error"}
 	a.rt.attemptErr = errors.New("the runtime is restarting")
@@ -130,7 +130,7 @@ func TestAJobThatLostItsClaimWhileItReadsTheReplyWritesNeitherUsageNorSearch(t *
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newAttemptEnv(t)
-			a.admitsBriefly()
+			a.admissionEndsAfterTheRuntimeReturns()
 			a.pendingAttempt()
 			var once sync.Once
 			a.rt.mu.Lock()
@@ -176,7 +176,7 @@ func (a *attemptEnv) sweep() {
 
 func TestAnEndedAttemptWhoseJobIsGoneIsRemovedAfterItsRetentionAndNotBefore(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.pendingAttempt()
 	first := a.attemptID()
 	a.ownerLeaves()
@@ -195,7 +195,7 @@ func TestAnEndedAttemptWhoseJobIsGoneIsRemovedAfterItsRetentionAndNotBefore(t *t
 
 func TestALiveAttemptWhoseJobIsGoneIsRemovedOnlyAfterItsAgeAndRetention(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.pendingAttempt()
 	first := a.attemptID()
 	a.ownerLeaves()
@@ -213,7 +213,7 @@ func TestALiveAttemptWhoseJobIsGoneIsRemovedOnlyAfterItsAgeAndRetention(t *testi
 
 func TestALiveAttemptOfADisabledOwnerIsNeverRemovedByItsAge(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.pendingAttempt()
 	first := a.attemptID()
 	a.exec(`UPDATE users SET disabled_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, a.owner.id)
@@ -238,7 +238,7 @@ func TestAnAccountingFailureStillGivesTheFinalReplyItsSearchUpdateAndIsRecordedL
 	for _, how := range []string{"the answer", "the job"} {
 		t.Run(how, func(t *testing.T) {
 			a := newAttemptEnv(t)
-			a.admitsBriefly()
+			a.admissionEndsAfterTheRuntimeReturns()
 			a.exec(`CREATE TRIGGER no_usage BEFORE INSERT ON agent_usage_daily BEGIN SELECT RAISE(ABORT, 'accounting is down'); END`)
 			if how == "the job" {
 				a.pendingAttempt()
@@ -268,7 +268,7 @@ func TestAnAccountingFailureStillGivesTheFinalReplyItsSearchUpdateAndIsRecordedL
 
 func TestARestartWithTheAgentOffLeavesAPendingAttemptWaitingAndUsesNoTry(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.pendingAttempt()
 	off := New(a.db, nil)
 	off.admitLimit, off.admitMargin = a.svc.admitLimit, a.svc.admitMargin

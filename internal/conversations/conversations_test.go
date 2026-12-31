@@ -107,6 +107,9 @@ type fakeRuntime struct {
 	attemptErr  error
 	onAttempt   func()
 	attemptReqs []string
+
+	onReturn func(admitBy time.Time)
+	passed   time.Time
 }
 
 var errModelChanged = &agentrt.StatusError{Code: http.StatusConflict, Message: "the conversation is on another model", Reason: "model_changed"}
@@ -127,10 +130,27 @@ func (f *fakeRuntime) write(conv int64, model agentrt.ModelRef) int64 {
 }
 
 func (f *fakeRuntime) admitted(by time.Time) error {
-	if f.enforceAdmitBy && !by.IsZero() && time.Now().After(by) {
+	if f.enforceAdmitBy && !by.IsZero() && (time.Now().After(by) || !by.After(f.passed)) {
 		return errTooLate
 	}
 	return nil
+}
+
+func (f *fakeRuntime) returned(admitBy time.Time) {
+	if f.onReturn != nil {
+		f.onReturn(admitBy)
+	}
+}
+
+func (f *fakeRuntime) outlastAdmission(ctx context.Context) error {
+	if f.onReturn == nil {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.passed, _ = ctx.Deadline()
+	return context.DeadlineExceeded
 }
 
 var setupToken = auth.NewSetupToken()
@@ -202,6 +222,7 @@ func (f *fakeRuntime) submit(ctx context.Context, conv int64, in agentrt.Input) 
 	by, _ := ctx.Deadline()
 	f.deadlines = append(f.deadlines, by)
 	f.mu.Unlock()
+	defer f.returned(by)
 	if stall {
 		return 0, false, f.stallInto(ctx)
 	}
@@ -243,6 +264,8 @@ type continueCall struct {
 }
 
 func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, revision int64, model agentrt.ModelRef, after int64, opts ...agentrt.ContinueOption) (int64, agentrt.ModelRef, error) {
+	by, _ := ctx.Deadline()
+	defer f.returned(by)
 	var body agentrt.ContinueBody
 	for _, opt := range opts {
 		opt(&body)
@@ -259,12 +282,10 @@ func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, 
 		hook()
 	}
 	if f.stallContinue {
-		<-ctx.Done()
-		return 0, agentrt.ModelRef{}, ctx.Err()
+		return 0, agentrt.ModelRef{}, f.outlastAdmission(ctx)
 	}
 	f.mu.Lock()
 	f.continueCalls++
-	by, _ := ctx.Deadline()
 	f.deadlines = append(f.deadlines, by)
 	if f.lateContinue && f.continueCalls == 1 {
 		f.landing = func() error {
@@ -274,8 +295,7 @@ func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, 
 			return err
 		}
 		f.mu.Unlock()
-		<-ctx.Done()
-		return 0, agentrt.ModelRef{}, ctx.Err()
+		return 0, agentrt.ModelRef{}, f.outlastAdmission(ctx)
 	}
 	defer f.mu.Unlock()
 	if f.continueErr != nil {
@@ -793,7 +813,27 @@ func newEnv(t *testing.T, off bool) *env {
 	return e
 }
 
-func (e *env) admitsBriefly() { e.svc.admitLimit = 300 * time.Millisecond }
+const briefAdmission = 300 * time.Millisecond
+
+func (e *env) admitsBriefly() { e.svc.admitLimit = briefAdmission }
+
+func (e *env) admissionEndsAfterTheRuntimeReturns() {
+	e.rt.onReturn = func(admitBy time.Time) {
+		e.svc.admitMargin = briefAdmission - time.Until(admitBy)
+	}
+}
+
+func (e *env) mustHaveWaitedOutTheAdmission(answered time.Time) {
+	e.t.Helper()
+	e.rt.mu.Lock()
+	defer e.rt.mu.Unlock()
+	if len(e.rt.deadlines) == 0 {
+		e.t.Fatal("the message never reached the runtime")
+	}
+	if end := e.rt.deadlines[len(e.rt.deadlines)-1].Add(e.svc.admitMargin); answered.Before(end) {
+		e.t.Fatalf("answered %v before the admit-by time the runtime was given and its margin", end.Sub(answered))
+	}
+}
 
 type client struct {
 	e      *env

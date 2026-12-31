@@ -186,6 +186,9 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 			if isCLIProvider(p.Provider) && writeAssistantCLIRefusal(w, err) {
 				return
 			}
+			if ctx.Err() == nil {
+				slog.WarnContext(ctx, "conversations: starting a conversation an assistant asked for", "request", id, "workspace", ws, "err", err)
+			}
 			apierr.Write(w, 503, apierr.CodeAgentNotReady, "could not start conversation")
 			return
 		}
