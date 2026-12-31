@@ -162,6 +162,7 @@ const NOT_UNDONE = [
   'workspace_export_started',
   'server_update_requested',
   'server_restart_requested',
+  'cli_worker_turns_gone',
   'gallery_reviewed',
   'gallery_skill_submitted',
   'local_terminal_opened',
