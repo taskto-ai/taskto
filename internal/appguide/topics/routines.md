@@ -17,6 +17,12 @@ Choose **Once** for a single date, time and time zone. A missed one-time run sta
 
 `propose_routine` saves a routine for the person and `update_routine` changes one. Either way the routine is **paused** afterwards: the person turns it on themselves in Routines, because a routine runs with their access while they are away. `pause_routine` prevents future scheduled runs. **Run now** skips the check command and leaves the schedule alone. It also works for a routine you paused yourself, unless a run is still in progress or a limit prevents it.
 
+## On Claude Code or Codex
+
+Where the server runs coding agents in its worker container, a routine can use the person's own Claude Code or Codex login. The person reviews the routine and chooses **Accept this routine and account**, then **Resume** or **Run now**. Changing the instructions, check, schedule, model or account, or signing in again, needs a new acceptance. Only the person can accept, never the agent.
+
+Such a run always asks before it acts, and **allow everything** can't be chosen while it is going. It uses the same files and taskto tools as the person's chat, without their browser or the workspace's connectors. It never switches accounts or waits for a usage limit. If a restart interrupts it, the run ends saying that its effects are unknown and is not repeated: check what it did.
+
 ## Guardrails
 
 A run is skipped while the previous one still works. The routine pauses itself and tells its owner after five consecutive failures or 100 agent calls in 24 hours.

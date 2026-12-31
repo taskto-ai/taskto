@@ -16,12 +16,22 @@ import (
 
 func (w *runWorld) allowOnly(workspace, admin int64, models ...string) {
 	w.t.Helper()
+	w.savePolicy(workspace, admin, []string{}, models)
+}
+
+func (w *runWorld) denyClass(class string) {
+	w.t.Helper()
+	w.savePolicy(w.ws, w.ann, []string{class}, []string{})
+}
+
+func (w *runWorld) savePolicy(workspace, admin int64, denied, models []string) {
+	w.t.Helper()
 	service := policytest.Recording(w.db)
 	none, off, never := []string{}, false, agentpolicy.AllowAllOwnerMay
 	spaces := []agentpolicy.SpaceRef{}
 	version := int64(0)
 	if _, _, err := service.Save(context.Background(), workspace, admin, agentpolicy.Update{
-		Version: &version, DeniedClasses: &none, ApprovalClasses: &none, AllowedModels: &models, DenyPersonalProviders: &off, DenyPersonalCLILogins: &off, AllowAll: &never, DeniedSpaces: &spaces,
+		Version: &version, DeniedClasses: &denied, ApprovalClasses: &none, AllowedModels: &models, DenyPersonalProviders: &off, DenyPersonalCLILogins: &off, AllowAll: &never, DeniedSpaces: &spaces,
 	}); err != nil {
 		w.t.Fatal(err)
 	}

@@ -180,7 +180,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
           ]}
         />
       </p>
-      {r.paused_at !== null && !r.model.account && (
+      {r.paused_at !== null && (!r.model.account || r.accepted_at) && (
         <p className="ui-routine-help">
           {r.paused_reason
             ? t(`routines.pausedReason.${r.paused_reason}` as Key)
@@ -201,7 +201,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             {t('routines.settings')}
           </Button>
         )}
-        {!r.model.account && (
+        {(!r.model.account || r.accepted_at || r.paused_at === null) && (
           <>
             <Button
               disabled={busy || r.ended || (r.paused_at !== null && r.paused_reason === 'admin')}
@@ -209,9 +209,11 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             >
               {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
             </Button>
-            <Button disabled={busy || r.paused_reason === 'admin'} onClick={() => void act('run')}>
-              {t('routines.runNow')}
-            </Button>
+            {(!r.model.account || r.accepted_at) && (
+              <Button disabled={busy || r.paused_reason === 'admin'} onClick={() => void act('run')}>
+                {t('routines.runNow')}
+              </Button>
+            )}
           </>
         )}
         {r.precheck && (
@@ -310,7 +312,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
           </dl>
           {r.model.account && (
             <>
-              <p className="ui-routine-help">{t('routines.codingPaused')}</p>
+              <p className="ui-routine-help">{t('routines.codingRules')}</p>
               {r.accepted_at ? (
                 <Notice tone="success">{t('routines.codingAccepted')}</Notice>
               ) : (
@@ -420,7 +422,9 @@ export function Retry({ message, onRetry }: { message: string; onRetry: () => vo
   )
 }
 
-function refusedParams(run: RoutineRun, t: T) {
+function refusedParams(run: RoutineRun, t: T): Parameters<typeof codeText>[1] {
+  if (run.error_code === 'agent_policy_model_denied')
+    return { reason: t(`errors.agent_policy_model_denied_reason.${run.error_reason || 'unknown'}` as Key) }
   return run.refused_class
     ? { class: t(`settings.agentActivity.approvals.classes.${run.refused_class}` as Key) }
     : undefined

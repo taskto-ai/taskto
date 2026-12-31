@@ -72,8 +72,8 @@ func (s *Service) runNow(ctx context.Context, workspace, user, id int64, approve
 			return ErrCallLimit
 		}
 		var runID int64
-		err = tx.QueryRowContext(ctx, `INSERT INTO routine_runs (routine_id, occurrence, state, started_at, approved_version)
-			VALUES (?, 'manual:' || hex(randomblob(16)), 'starting', ?, ?) RETURNING id`, id, now.Format(timeFormat), approved).Scan(&runID)
+		err = tx.QueryRowContext(ctx, `INSERT INTO routine_runs (routine_id, occurrence, state, started_at, approved_version, acceptance)
+			VALUES (?, 'manual:' || hex(randomblob(16)), 'starting', ?, ?, ?) RETURNING id`, id, now.Format(timeFormat), approved, routine.accepted()).Scan(&runID)
 		if err != nil {
 			return err
 		}

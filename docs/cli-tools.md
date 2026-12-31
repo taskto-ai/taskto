@@ -51,6 +51,9 @@ Two other shapes were considered:
 - **Tools.** The knowledge-base, board and app tools of [agent-tools.md](agent-tools.md), and,
   while the server runs with `-browser`, the browser tools, which `/mcp` leaves out
   (`conversation_only`): a turn is in a conversation, where the hand-over happens.
+- **A routine's turn** gets neither the browser tools nor the workspace's connectors, and each call
+  checks again that its run is open and still what the owner accepted
+  ([api.md](api.md#routines-on-a-coding-agent)).
 - **Without a proxy listener** (container mode without `-cli-proxy-listen`), turns get no
   taskto tools, and the server says so in its log at start.
 

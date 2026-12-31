@@ -52,6 +52,9 @@ var (
 	ErrNoPrecheck   = apierr.New(http.StatusBadRequest, apierr.CodeRoutineNoPrecheck, "the routine has no check command")
 	ErrCheckBusy    = apierr.New(http.StatusTooManyRequests, apierr.CodeRoutineCheckBusy, "a check can be run by hand every ten seconds")
 	ErrAdminPaused  = apierr.New(http.StatusConflict, apierr.CodeRoutineAdminPaused, "an admin turned this routine off")
+	ErrOwnerResumes = apierr.New(http.StatusConflict, apierr.CodeRoutineAcceptance, "only the owner can resume a routine on their own coding account")
+	ErrRunTimedOut  = apierr.New(http.StatusConflict, apierr.CodeRoutineTimedOut, "the routine's run used its 30 minutes")
+	ErrRunOver      = apierr.New(http.StatusConflict, apierr.CodeRoutineRunOver, "the routine's run is over")
 	errNoFields     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change")
 )
 
@@ -66,6 +69,7 @@ type Run struct {
 	State          string  `json:"state"`
 	ConversationID *int64  `json:"conversation_id"`
 	ErrorCode      string  `json:"error_code"`
+	ErrorReason    string  `json:"error_reason"`
 	Note           string  `json:"note"`
 	RefusedClass   string  `json:"refused_class"`
 	StartedAt      string  `json:"started_at"`
@@ -221,7 +225,7 @@ func lastRun(ctx context.Context, q querier, routine int64) (*Run, error) {
 
 func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, state, CASE WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.id = routine_runs.conversation_id AND c.trashed_at IS NOT NULL)
-			THEN NULL ELSE conversation_id END, error_code, coalesce(note, ''), refused_class, started_at, finished_at
+			THEN NULL ELSE conversation_id END, error_code, error_reason, coalesce(note, ''), refused_class, started_at, finished_at
 		FROM routine_runs WHERE routine_id = ? ORDER BY id DESC LIMIT ?`, routine, limit)
 	if err != nil {
 		return nil, err
@@ -230,7 +234,7 @@ func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, 
 	runs := []Run{}
 	for rows.Next() {
 		var r Run
-		if err := rows.Scan(&r.ID, &r.State, &r.ConversationID, &r.ErrorCode, &r.Note, &r.RefusedClass, &r.StartedAt, &r.FinishedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.State, &r.ConversationID, &r.ErrorCode, &r.ErrorReason, &r.Note, &r.RefusedClass, &r.StartedAt, &r.FinishedAt); err != nil {
 			return nil, err
 		}
 		runs = append(runs, r)
@@ -654,15 +658,17 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, p Patch
 				return Routine{}, err
 			}
 		}
+		reviewed := current.AcceptedAt != nil && c.model == current.Model && !moved &&
+			c.title == current.Title && c.prompt == current.Prompt && c.precheck == current.Precheck
 		if p.Paused != nil && !*p.Paused {
-			if c.model != current.Model || moved {
+			if !reviewed {
 				return Routine{}, ErrAcceptance
 			}
 			if err = s.canStart(ctx, tx, user, current); err != nil {
 				return Routine{}, err
 			}
 		}
-		if paused == nil {
+		if paused == nil && !reviewed {
 			paused = &at
 		}
 	}
@@ -696,6 +702,9 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, p Patch
 		if err := s.cancelStarting(ctx, tx, user, r.ID); err != nil {
 			return Routine{}, err
 		}
+	}
+	if err := s.oweStops(ctx, tx, r); err != nil {
+		return Routine{}, err
 	}
 	if d := changesOf(current, r); d != nil {
 		if err := noteRoutine(ctx, tx, audit.RoutineUpdated, workspace, user, id, r.CreatedAt, d); err != nil {
@@ -732,6 +741,9 @@ func (s *Service) Delete(ctx context.Context, workspace, user, id int64) error {
 			return err
 		}
 		if err := s.disarm(ctx, tx, user, id); err != nil {
+			return err
+		}
+		if err := s.oweStopsOfDeleted(ctx, tx, id); err != nil {
 			return err
 		}
 		var created string

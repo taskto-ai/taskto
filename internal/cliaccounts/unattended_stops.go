@@ -15,7 +15,6 @@ const (
 	stopsEvery     = 5 * time.Second
 	stopsBatch     = 100
 	stopsAtOnce    = 8
-	claimedGrace   = 2 * time.Minute
 	endedSweep     = time.Hour
 	beginRetry     = time.Second
 	statusReadWait = 5 * time.Second
@@ -150,14 +149,10 @@ func (s *Service) followTurn(ctx context.Context, r unattended.Row) error {
 		return err
 	case found && t.Over():
 		return s.endOnWorker(ctx, r)
-	case found || !r.MayHaveRun() && s.clock().Sub(r.CreatedAt) < claimedGrace:
+	case found || !r.MayHaveRun():
 		return nil
 	}
-	reason := unattended.ReasonUnavailable
-	if r.MayHaveRun() {
-		reason = unattended.ReasonUnknown
-	}
-	if _, err := s.oweStop(ctx, r.Turn, reason); err != nil {
+	if _, err := s.oweStop(ctx, r.Turn, unattended.ReasonUnknown); err != nil {
 		return err
 	}
 	return s.endOnWorker(ctx, r)

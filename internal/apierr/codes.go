@@ -744,6 +744,13 @@ const (
 	CodeRoutineStartFailed      Code = "routine_start_failed"
 	CodeRoutineRunFailed        Code = "routine_run_failed"
 	CodeRoutineTimedOut         Code = "routine_timed_out"
+	CodeRoutineStopped          Code = "routine_stopped"
+	CodeRoutineEffectsUnknown   Code = "routine_effects_unknown"
+	CodeRoutineAcceptanceEnded  Code = "routine_acceptance_ended"
+	CodeRoutineSpaceLost        Code = "routine_space_lost"
+	CodeRoutineWorkerOutdated   Code = "routine_worker_outdated"
+	CodeRoutineRunOver          Code = "routine_run_over"
+	CodeRoutineAsksOnly         Code = "routine_asks_only"
 
 	CodeRoutinePrecheckInvalid     Code = "routine_precheck_invalid"
 	CodeRoutinePrecheckUnavailable Code = "routine_precheck_unavailable"

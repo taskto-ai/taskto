@@ -1072,6 +1072,9 @@ run also wrote to. The rules:
   the model checks before redoing work. The conversation shows it too: the turn's output
   starts with an "interrupted by a restart, resumed" marker, so the user sees why work may
   have run twice.
+- **A routine's turn is never resumed.** That it may start is recorded before it does, so a turn the worker no longer
+  knows ends the run with its effects unknown and nothing starts again
+  ([api.md](api.md#routines-on-a-coding-agent)).
 - **Stop** (the conversation's stop button) aborts the tool, and the server asks the worker
   to stop that turn's process group (`TERM`, then `KILL` after 5 s).
 - **Quit or Stop in the desktop app is a stop, not a restart**, once the person agreed that

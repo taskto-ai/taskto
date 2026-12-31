@@ -113,6 +113,16 @@ describe('the cli_turn tool and the model revision', () => {
     expect(posted[0]?.model_revision).toBe(7)
   })
 
+  it('says which submissions the turn answers', async () => {
+    const posted: Posted[] = []
+    const socket = await serve([], posted)
+    await run(
+      socket,
+      fakeApi(() => 7, [], new Map(), undefined, true),
+    )
+    expect(posted[0]?.inputs).toEqual([5])
+  })
+
   it('keeps the revision it first read when the tool runs again', async () => {
     const posted: Posted[] = []
     const socket = await serve([], posted)

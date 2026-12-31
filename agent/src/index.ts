@@ -46,7 +46,7 @@ import { writeMemory } from './memory.js'
 import { ConfigError, hasModel, installProviders, loadProviders, type ModelRef, redact } from './providers.js'
 import { purgeInFlight, purgeOnce, startCheckpointer, WalBusyError } from './purge.js'
 import { ModelRevision, modelRevision, pastDeadline, writeModel } from './revision.js'
-import { settledRuns } from './runs.js'
+import { answeredOutcome, settledRuns } from './runs.js'
 import { Skills, validSkills } from './skills.js'
 import { speakerContent } from './speaker.js'
 import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
@@ -852,9 +852,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!submission) throw new HttpError(404, 'unknown submission')
     const { status, answer, conversationId, requestId, reason } = await submission.status(context)
     const outcome =
-      status === 'done' || status === 'unanswered'
-        ? (await harness.snapshot(CliTurns, conversationId, context))?.bySubmission[id]?.outcome
-        : undefined
+      status === 'done' || status === 'unanswered' ? await outcomeOf(conversationId, id, answer) : undefined
     const proofs =
       requestId === undefined ? undefined : await harness.snapshot(AdmissionProofs, conversationId, context)
     return send(res, 200, {
@@ -872,13 +870,16 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const submission = await harness.submission(parseId(id) as SubmissionId, context)
     if (!submission) throw new HttpError(404, 'unknown submission')
     const settled = await submission.wait(context)
-    const outcome = (await harness.snapshot(CliTurns, settled.conversationId, context))?.bySubmission[
-      String(settled.id)
-    ]?.outcome
+    const outcome = await outcomeOf(settled.conversationId, String(settled.id), settled.answer)
     return send(res, 200, { ...settled, outcome })
   }
 
   throw new HttpError(404, 'not found')
+}
+
+async function outcomeOf(conversation: ConversationId, submission: string, answer: EntryId | undefined) {
+  const turns = await harness.snapshot(CliTurns, conversation, context)
+  return answeredOutcome(storage, answer, turns?.bySubmission[submission]?.outcome, context)
 }
 
 const server = createServer((req, res) => {

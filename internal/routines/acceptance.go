@@ -40,7 +40,7 @@ func (s *Service) currentLogin(ctx context.Context, tx *sql.Tx, workspace, owner
 		return 0, err
 	}
 	if !decision.Allowed {
-		return 0, ErrModelUnknown
+		return 0, (&agentpolicy.DeniedError{Reason: decision.Reason}).API()
 	}
 	return login, nil
 }
@@ -94,29 +94,8 @@ func (s *Service) acceptCoding(accounts *auth.Service) http.HandlerFunc {
 			if _, err := accounts.SessionSignIn(ctx, tx, req, owner); err != nil {
 				return ErrNotFound
 			}
-			r, err := s.ownedRoutine(ctx, tx, workspace, owner, id)
-			if err != nil {
-				return err
-			}
-			if r.Version != body.Version || r.Model != body.Model {
-				return ErrChanged
-			}
-			login, err := s.currentLogin(ctx, tx, workspace, owner, r.Model)
-			if err != nil {
-				return err
-			}
-			at := s.stamp()
-			res, err := tx.ExecContext(ctx, `UPDATE routines SET accepted_at=?,accepted_by=?,accepted_login=?,updated_at=?,version=version+1 WHERE id=? AND version=? AND `+mine, at, owner, login, at, id, body.Version, workspace, owner)
-			if err != nil {
-				return err
-			}
-			if err = affectedOne(res); err != nil {
-				return err
-			}
-			if err = audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: owner, Action: audit.RoutineCodingAccepted, TargetType: audit.TargetRoutine, Target: id, Details: audit.Details{"version": body.Version}}); err != nil {
-				return err
-			}
-			result, err = s.find(ctx, tx, workspace, owner, id)
+			var err error
+			result, err = s.accept(ctx, tx, workspace, owner, id, body.Version, body.Model)
 			return err
 		})
 		if err != nil {
@@ -127,21 +106,48 @@ func (s *Service) acceptCoding(accounts *auth.Service) http.HandlerFunc {
 	}
 }
 
+func (s *Service) accept(ctx context.Context, tx *sql.Tx, workspace, owner, id, version int64, model Model) (Routine, error) {
+	r, err := s.ownedRoutine(ctx, tx, workspace, owner, id)
+	if err != nil {
+		return Routine{}, err
+	}
+	if r.Version != version || r.Model != model {
+		return Routine{}, ErrChanged
+	}
+	login, err := s.currentLogin(ctx, tx, workspace, owner, r.Model)
+	if err != nil {
+		return Routine{}, err
+	}
+	at := s.stamp()
+	res, err := tx.ExecContext(ctx, `UPDATE routines SET accepted_at=?,accepted_by=?,accepted_login=?,updated_at=?,version=version+1 WHERE id=? AND version=? AND `+mine, at, owner, login, at, id, version, workspace, owner)
+	if err != nil {
+		return Routine{}, err
+	}
+	if err := affectedOne(res); err != nil {
+		return Routine{}, err
+	}
+	if err := audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: owner, Action: audit.RoutineCodingAccepted, TargetType: audit.TargetRoutine, Target: id, Details: audit.Details{"version": version}}); err != nil {
+		return Routine{}, err
+	}
+	accepted, err := s.find(ctx, tx, workspace, owner, id)
+	if err != nil {
+		return Routine{}, err
+	}
+	return accepted, s.oweStops(ctx, tx, accepted)
+}
+
 func (s *Service) canStart(ctx context.Context, tx *sql.Tx, owner int64, r Routine) error {
 	if r.Model.Account == "" {
 		return nil
 	}
-	if err := s.checkAcceptance(ctx, tx, owner, r); err != nil {
-		return err
-	}
-	return ErrModelCLI
+	return s.checkAcceptance(ctx, tx, owner, r)
 }
 
-func (s *Service) checkScheduled(ctx context.Context, owner int64, r Routine) error {
+func (s *Service) checkScheduled(ctx context.Context, owner int64, r Routine) (string, error) {
 	if r.Model.Account == "" {
-		return nil
+		return "", nil
 	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *sql.Tx) error {
 		current, err := s.ownedRoutine(ctx, tx, r.WorkspaceID, owner, r.ID)
 		if err != nil {
 			return err
@@ -151,4 +157,8 @@ func (s *Service) checkScheduled(ctx context.Context, owner int64, r Routine) er
 		}
 		return s.canStart(ctx, tx, owner, current)
 	})
+	if code, refused := refusalCode(err); refused {
+		return code, nil
+	}
+	return "", err
 }

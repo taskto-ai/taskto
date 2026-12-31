@@ -504,6 +504,11 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, title *
 		if mustAsk && cliPermissions != nil && *cliPermissions == agentpolicy.PermissionsAllowAll {
 			return errAccountToolsAsk
 		}
+		if cliPermissions != nil && *cliPermissions == "allow_all" {
+			if err := refuseRoutineAllowAll(ctx, tx, id); err != nil {
+				return err
+			}
+		}
 		err = tx.QueryRowContext(ctx, `UPDATE conversations SET
 			title = coalesce(?1, title),
 			archived_at = CASE WHEN ?2 IS NULL THEN archived_at WHEN ?2 THEN coalesce(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) END,

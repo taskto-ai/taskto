@@ -129,6 +129,17 @@ function outcomeAfter(entry: EntryRecord, before: CliOutcome | undefined, stored
   return (message.details as CliDetails | undefined)?.outcome ?? stored ?? (message.isError ? 'failed' : undefined)
 }
 
+export async function answeredOutcome(
+  storage: Storage,
+  answer: EntryId | undefined,
+  stored: CliOutcome | undefined,
+  context: Context,
+): Promise<CliOutcome | undefined> {
+  if (answer === undefined || stored === undefined || stored === 'effects_unknown') return stored
+  const entry = await storage.entry(answer, context)
+  return entry ? outcomeAfter(entry.entry, stored, stored) : stored
+}
+
 function groupByRun(triggers: Trigger[]): Map<number, Trigger[]> {
   const groups = new Map<number, Trigger[]>()
   for (const trigger of triggers) {

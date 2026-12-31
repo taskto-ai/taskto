@@ -529,6 +529,10 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	cliAccounts.SetPolicy(policy)
 	spendCaps := budgets.LimitTurnsAfter(cliAccounts.Counted(), budgets.New(sqlDB, usageprices.New(sqlDB)), turnLimit)
 	cliAccounts.SetBudgets(spendCaps)
+	routineSvc.SetPolicy(policy)
+	if cliAccounts.WorkerKind() == "container" {
+		routineSvc.SetLoginCheck(cliaccounts.RoutineLogin)
+	}
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	var jobTools agenttools.JobTools
 	if pairedComputers != nil {
@@ -555,6 +559,17 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	var agent agentRuntime
 	var convAgent conversations.Agent
 	if cfg.Agent {
+		convAgent = func(ctx context.Context) (conversations.Runtime, error) {
+			c, err := agent.ready(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return conversations.Client(c), nil
+		}
+	}
+	convs := conversations.New(sqlDB, convAgent)
+	cliAccounts.SetUnattended(routineSvc.Turns(), convs.ChildTurns())
+	if cfg.Agent {
 		agent, err = startAgent(ctx, cfg, store, toolsSocket(tools, cliAccounts, modelCalls), cliAccounts, modelComputers.list, ssoSecretEnv)
 		if err != nil {
 			return err
@@ -573,15 +588,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		})
 		cliAccounts.SetModelWriter(cliModelWriter(agent.ready))
 		tools.SetModelReader(toolModelReader(agent.ready))
-		convAgent = func(ctx context.Context) (conversations.Runtime, error) {
-			c, err := agent.ready(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return conversations.Client(c), nil
-		}
 	}
-	convs := conversations.New(sqlDB, convAgent)
 	defer func() {
 		convsCtx, stopConvs := context.WithTimeout(context.Background(), conversationsWait)
 		defer stopConvs()
@@ -593,10 +600,6 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	convs.SetPolicy(policy)
 	convs.SetBudgets(spendCaps)
 	appSvc.SetPolicy(policy)
-	routineSvc.SetPolicy(policy)
-	if cliAccounts.WorkerKind() == "container" {
-		routineSvc.SetLoginCheck(cliaccounts.RoutineLogin)
-	}
 	if pairedComputers != nil {
 		pairedComputers.SetWakeSender(wakeSender{conversations: convs})
 		cliAccounts.SetNodeOfflineHook(pairedComputers.JobTurnFailed)
@@ -644,7 +647,6 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	convs.SetAssistantCLIs(cliAccounts, tools.AssistantCLICapability)
 	cliAccounts.SetAssistantPrincipals(convs)
 	convs.SetChildCLICapability(tools.ChildCLICapability)
-	cliAccounts.SetUnattended(convs.ChildTurns())
 	convs.SetChildLogins(cliAccounts)
 	cliAccounts.SetLimitWaits(convs)
 	notifier.SetConversations(convs)

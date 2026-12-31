@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -164,6 +165,76 @@ func TestAStopWhileTheTurnWaitsForASlotIsKeptForAReplay(t *testing.T) {
 		t.Fatalf("replay = %+v", d)
 	}
 	x.neverRan("t1", 0, cliworker.Event{}, unattended.ReasonStopped)
+}
+
+func (x *errandEnv) claimedAndLeft() (free func(), later func(time.Duration)) {
+	x.t.Helper()
+	free, err := x.slots(1).Acquire()
+	if err != nil {
+		x.t.Fatal(err)
+	}
+	var ahead atomic.Int64
+	x.svc.clock = func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) }
+	ctx, cut := context.WithCancel(x.t.Context())
+	first := x.inBackground(ctx, x.body("t1", 1))
+	eventually(x.t, "the turn was never claimed", func() bool { s, _ := x.state("t1"); return s == "claimed" })
+	cut()
+	x.ends(first)
+	return free, func(d time.Duration) {
+		ahead.Store(int64(d))
+		if err := x.follow(); err != nil {
+			x.t.Fatal(err)
+		}
+	}
+}
+
+func TestAClaimedTurnThatWaitedLongForASlotStillStartsOnce(t *testing.T) {
+	x := newErrandEnv(t, nil)
+	free, later := x.claimedAndLeft()
+	later(24 * time.Hour)
+	if state, reason := x.state("t1"); state != "claimed" || reason != "" {
+		t.Fatalf("the turn is %s, stopped for %q", state, reason)
+	}
+	free()
+	x.runsOK("t1", 1)
+	x.recordedEnd("t1")
+	_ = x.turn(x.conv, x.body("t1", 1))
+	if n := x.runs(); n != 1 {
+		t.Fatalf("the CLI ran %d times", n)
+	}
+}
+
+func TestAClaimedTurnEndsWithItsWork(t *testing.T) {
+	for name, over := range map[string]func(x *errandEnv) string{
+		"a stop is owed": func(x *errandEnv) string {
+			if err := x.withdraw(); err != nil {
+				x.t.Fatal(err)
+			}
+			return "errand_over"
+		},
+		"its feature no longer allows it": func(x *errandEnv) string {
+			x.sql(`UPDATE errands SET allowed = 0`)
+			return ""
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newErrandEnv(t, nil)
+			free, later := x.claimedAndLeft()
+			reason := over(x)
+			later(3 * time.Minute)
+			free()
+			if d := done(x.turn(x.conv, x.body("t1", 1))); d.Status == cliworker.StatusOK || d.EffectsUnknown {
+				t.Fatalf("sent again = %+v", d)
+			}
+			if _, why := x.state("t1"); why == "" || reason != "" && why != reason {
+				t.Fatalf("stopped for %q", why)
+			}
+			x.recordedEnd("t1")
+			if n := x.runs(); n != 0 {
+				t.Fatalf("the CLI ran %d times", n)
+			}
+		})
+	}
 }
 
 func TestAccessThatComesBackDoesNotBringTheTurnBack(t *testing.T) {

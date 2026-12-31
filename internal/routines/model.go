@@ -43,7 +43,7 @@ func (s *Service) SetModels(models Models) { s.models = models }
 
 func (s *Service) runModel(ctx context.Context, owner int64, r Routine, run runRow) (agentrt.ModelRef, string, error) {
 	if r.Model.Provider != "" {
-		return agentrt.ModelRef{Provider: r.Model.Provider, ModelID: r.Model.ModelID}, "", nil
+		return agentrt.ModelRef{Provider: r.Model.Provider, ModelID: r.Model.ModelID, Account: r.Model.Account}, "", nil
 	}
 	found, err := s.defaultModel(ctx, r.WorkspaceID, owner)
 	if err != nil || found != (agentrt.ModelRef{}) {

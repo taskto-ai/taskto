@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"testing"
@@ -280,5 +281,80 @@ func TestAServerModelsAnswerReadBeforeAStopIsNotWrittenOverIt(t *testing.T) {
 	f.expect(id, "stopped")
 	if c := f.status(id); c.Reply != "" {
 		t.Fatalf("status %+v", c)
+	}
+}
+
+func (f *childEnv) claimOnly(id int64, turn string) {
+	f.t.Helper()
+	w := f.codingWork(id)
+	f.inTx(func(tx *sql.Tx) error {
+		_, _, err := unattended.Claim(f.t.Context(), tx, w, "", turn, "sent", time.Now())
+		return err
+	})
+}
+
+func TestAClaimedTurnThatNeverLaunchedEndsWithItsChild(t *testing.T) {
+	for name, c := range map[string]struct {
+		outcome       TurnResult
+		state, result string
+	}{
+		"another model answered": {TurnOK, "failed", unattended.ReasonUnavailable},
+		"failed":                 {TurnFailed, "failed", ""},
+		"limit":                  {TurnLimit, "failed", string(TurnLimit)},
+		"unknown effects":        {TurnEffectsUnknown, "failed", string(TurnEffectsUnknown)},
+		"stopped":                {TurnStopped, "failed", string(TurnStopped)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCodingEnv(t)
+			id := f.runningCodingChild(f.choose())
+			f.claimOnly(id, "c1-turn")
+			f.runtime.outcome = string(c.outcome)
+			f.finish(f.expect(id, "running"))
+			f.tick()
+			if got := f.owed("c1-turn"); got != unattended.ReasonStopped {
+				t.Fatalf("the stop that is owed = %q", got)
+			}
+			f.expect(id, "running")
+			f.ended("c1-turn", unattended.Outcome{Known: true})
+			f.tick()
+			f.expect(id, c.state)
+			if got := f.status(id); got.Reply != "" || got.Result != c.result {
+				t.Fatalf("status %+v", got)
+			}
+		})
+	}
+}
+
+func TestALaunchedTurnWhoseEndIsNotConfirmedIsNotStoppedByItsChild(t *testing.T) {
+	for name, c := range map[string]struct {
+		outcome       TurnResult
+		status        string
+		state, result string
+	}{
+		"done":    {TurnOK, "ok", "done", ""},
+		"failed":  {TurnFailed, "failed", "failed", ""},
+		"limit":   {TurnLimit, "failed", "failed", string(TurnLimit)},
+		"stopped": {TurnStopped, "stopped", "failed", string(TurnStopped)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCodingEnv(t)
+			id := f.runningCodingChild(f.choose())
+			f.claim(id, "c1-turn")
+			f.runtime.outcome = string(c.outcome)
+			f.finish(f.expect(id, "running"))
+			for range 3 {
+				f.tick()
+				f.expect(id, "running")
+				if got := f.owed("c1-turn"); got != "" {
+					t.Fatalf("the stop that is owed = %q", got)
+				}
+			}
+			f.ended("c1-turn", unattended.Outcome{Known: true, Launched: true, Status: c.status})
+			f.tick()
+			f.expect(id, c.state)
+			if got := f.status(id); got.Result != c.result || (got.Reply != "") != (c.state == "done") {
+				t.Fatalf("status %+v", got)
+			}
+		})
 	}
 }
