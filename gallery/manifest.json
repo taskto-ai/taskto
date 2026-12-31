@@ -1,0 +1,55 @@
+{
+  "sequence": 1,
+  "published_at": "2026-12-31T00:00:00Z",
+  "expires_at": "2027-03-31T00:00:00Z",
+  "apps": [
+    { "id": "bookings-en", "version": 1, "categories": ["office", "english"] },
+    { "id": "bookings-pt-br", "version": 1, "categories": ["office", "portuguese"] },
+    { "id": "quotes-en", "version": 1, "categories": ["sales", "english"] },
+    { "id": "quotes-pt-br", "version": 1, "categories": ["sales", "portuguese"] }
+  ],
+  "skills": [
+    {
+      "id": "contract-read-through-en",
+      "version": 1,
+      "title": "Contract read-through",
+      "description": "When someone wants to understand a contract or its terms before speaking to a lawyer: a plain summary, dates and amounts, points to look at and questions to ask. Not legal advice.",
+      "categories": ["office", "english"]
+    },
+    {
+      "id": "contract-read-through-pt-br",
+      "version": 1,
+      "title": "Leitura de contrato",
+      "description": "Quando alguém quer entender um contrato ou suas condições antes de falar com um advogado: resumo simples, datas e valores, pontos de atenção e perguntas a fazer. Não é aconselhamento jurídico.",
+      "categories": ["office", "portuguese"]
+    },
+    {
+      "id": "proposal-draft-en",
+      "version": 1,
+      "title": "Proposal draft",
+      "description": "When someone needs a proposal or an offer for a client: what is delivered, what isn’t, dates, price and the next step, using only the facts they give.",
+      "categories": ["sales", "english"]
+    },
+    {
+      "id": "proposal-draft-pt-br",
+      "version": 1,
+      "title": "Rascunho de proposta",
+      "description": "Quando alguém precisa de uma proposta ou oferta para um cliente: o que é entregue, o que não é, datas, preço e próximo passo, somente com os fatos informados.",
+      "categories": ["sales", "portuguese"]
+    },
+    {
+      "id": "social-post-en",
+      "version": 1,
+      "title": "Social post",
+      "description": "When someone wants to announce or share something on a social network: two versions ready to copy, without invented claims.",
+      "categories": ["marketing", "english"]
+    },
+    {
+      "id": "social-post-pt-br",
+      "version": 1,
+      "title": "Publicação para redes sociais",
+      "description": "Quando alguém quer anunciar ou contar algo em uma rede social: duas versões prontas para copiar, sem afirmações inventadas.",
+      "categories": ["marketing", "portuguese"]
+    }
+  ]
+}
