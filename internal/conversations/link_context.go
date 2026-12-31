@@ -75,10 +75,10 @@ func cutLine(text string, limit int) string {
 	return line[:room] + lineCutMarker
 }
 
-func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (attachedConversation, bool) {
+func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (attachedConversation, bool, error) {
 	c, err := s.reach(ctx, workspace, user, id)
 	if err != nil || c.Role != RoleOwner {
-		return attachedConversation{}, false
+		return attachedConversation{}, false, nil
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, s.linkWait)
 	defer cancel()
@@ -86,29 +86,39 @@ func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (at
 	if err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "conversations: a linked conversation's transcript could not be read", "conversation", id, "err", err)
 	}
-	if strings.TrimSpace(text) == "" {
-		return attachedConversation{}, false
-	}
 	again, err := s.reach(ctx, workspace, user, id)
 	if err != nil || again.Role != RoleOwner || again.agentID != c.agentID {
-		return attachedConversation{}, false
+		return attachedConversation{}, false, nil
 	}
-	return attachedConversation{Conversation: id, Title: again.Title, text: text}, true
+	held, err := HoldsAccountContent(ctx, s.db, id)
+	if err != nil {
+		return attachedConversation{}, false, err
+	}
+	if held {
+		return attachedConversation{}, false, errAccountLink
+	}
+	if strings.TrimSpace(text) == "" {
+		return attachedConversation{}, false, nil
+	}
+	return attachedConversation{Conversation: id, Title: again.Title, text: text}, true, nil
 }
 
-func (s *Service) attach(ctx context.Context, workspace, user, current int64, content string) ([]attachedConversation, []LinkSkip) {
+func (s *Service) attach(ctx context.Context, workspace, user, current int64, content string) ([]attachedConversation, []LinkSkip, error) {
 	ids := s.linkedIn(content, workspace, current)
 	if len(ids) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if s.othersCanRead(ctx, current) {
-		return nil, unavailableAll(ids)
+		return nil, unavailableAll(ids), nil
 	}
 	var attached []attachedConversation
 	var skipped []LinkSkip
 	budget := maxLinkedTotalBytes
 	for _, id := range ids {
-		a, ok := s.readLinked(ctx, workspace, user, id)
+		a, ok, err := s.readLinked(ctx, workspace, user, id)
+		if err != nil {
+			return nil, nil, err
+		}
 		if !ok {
 			skipped = append(skipped, LinkSkip{Conversation: id, Reason: skipUnavailable})
 			continue
@@ -122,9 +132,9 @@ func (s *Service) attach(ctx context.Context, workspace, user, current int64, co
 		attached = append(attached, a)
 	}
 	if len(attached) > 0 && s.othersCanRead(ctx, current) {
-		return nil, unavailableAll(ids)
+		return nil, unavailableAll(ids), nil
 	}
-	return attached, skipped
+	return attached, skipped, nil
 }
 
 func (s *Service) othersCanRead(ctx context.Context, current int64) bool {
@@ -154,7 +164,10 @@ func (s *Service) messageWithLinks(ctx context.Context, workspace, user, current
 	var attached []attachedConversation
 	var skipped []LinkSkip
 	if probe := probeFrom(ctx); probe == nil || !probe.plain {
-		attached, skipped = s.attach(ctx, workspace, user, current, typed)
+		var err error
+		if attached, skipped, err = s.attach(ctx, workspace, user, current, typed); err != nil {
+			return "", nil, nil, err
+		}
 	}
 	data, err := json.Marshal(inputData{V: 1, Author: user})
 	if err != nil || len(attached) == 0 {

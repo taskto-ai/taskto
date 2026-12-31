@@ -19,6 +19,10 @@ var (
 		"mail and calendar are read only in a private chat that its owner started and is in")
 	errAccountToolsAsk = apierr.New(http.StatusConflict, apierr.CodeConversationAccountToolsAsk,
 		"a chat with mail or calendar always asks before it acts: it can't allow everything")
+	errAccountLink = apierr.New(http.StatusConflict, apierr.CodeConversationAccountLink,
+		"a chat that has looked at mail or a calendar can't be linked in another chat: take the link out and send again")
+	ErrAccountRoutine = apierr.New(http.StatusForbidden, apierr.CodeConversationAccountRoutine,
+		"a chat that has looked at mail or a calendar can't propose or change a routine: the person asks for it in another chat")
 )
 
 func IsAccountTool(name string) bool {
@@ -54,20 +58,42 @@ func CheckAccountTools(ctx context.Context, q Querier, p Principal) error {
 	return nil
 }
 
-func MarkAccountContent(ctx context.Context, sqlDB *sql.DB, p Principal) (bool, error) {
+type TxCheck func(ctx context.Context, tx *sql.Tx) error
+
+func MarkAccountContent(ctx context.Context, sqlDB *sql.DB, p Principal, still TxCheck) (bool, error) {
 	var marked bool
 	err := db.Durable(ctx, sqlDB, func(ctx context.Context, conn *sql.Conn) error {
-		res, err := conn.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1, account_content = 1
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		res, err := tx.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1, account_content = 1
 			WHERE id IN (SELECT c.id `+activeOwnerFrom+` AND c.workspace_id = ? AND c.owner_id = ? AND `+accountToolsOn+`)`,
 			p.Conversation, p.Workspace, p.User)
 		if err != nil {
 			return err
 		}
 		n, err := res.RowsAffected()
-		marked = n == 1
-		return err
+		if err != nil || n != 1 {
+			return err
+		}
+		if err := still(ctx, tx); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		marked = true
+		return nil
 	})
 	return marked, err
+}
+
+func inheritAccountContent(ctx context.Context, tx *sql.Tx, parent, child int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1, account_content = 1, cli_permissions = 'ask'
+		WHERE id = ? AND EXISTS (SELECT 1 FROM conversations p WHERE p.id = ? AND p.account_content = 1)`, child, parent)
+	return err
 }
 
 func HoldsAccountContent(ctx context.Context, q Querier, id int64) (bool, error) {

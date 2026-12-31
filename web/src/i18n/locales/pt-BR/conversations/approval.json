@@ -9,6 +9,11 @@
       "allow": "Permitir esta chamada",
       "deny": "Negar",
       "expired": "O tempo desta pergunta acabou, então nada foi feito. O agente pode perguntar de novo.",
+      "cut": "Parte deste pedido não aparece acima.",
+      "cutHere": "Leia tudo antes de responder.",
+      "cutElsewhere": "Antes de responder, abra os Detalhes da etapa que está aguardando na conversa para ler tudo. Se não conseguir, negue.",
+      "cutByCli": "Parte deste pedido não aparece aqui. Se não der para saber o que ele faz, negue.",
+      "whole": "O pedido inteiro",
       "class": {
         "write": "escrita",
         "destructive": "exclusão",

@@ -5,7 +5,11 @@
       "loadCard": "Ver prévia de {host}",
       "loading": "Carregando a prévia…",
       "failed": "Não foi possível carregar a prévia.",
-      "imageFrom": "Imagem de {host}"
+      "imageFrom": "Imagem de {host}",
+      "addressBeyond": "O endereço também leva:",
+      "addressMore_one": "(mais 1 caractere)",
+      "addressMore_many": "(mais {count} de caracteres)",
+      "addressMore_other": "(mais {count} caracteres)"
     }
   }
 }

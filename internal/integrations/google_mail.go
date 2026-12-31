@@ -146,7 +146,7 @@ func (s *Service) SearchMail(ctx context.Context, q MailQuery) (MailPage, error)
 			Snippet: untrustedLine(html.UnescapeString(message.Snippet), maxMailLine),
 		})
 	}
-	if err := a.allowed(ctx, gmail); err != nil {
+	if err := a.release(ctx, gmail); err != nil {
 		return MailPage{}, err
 	}
 	return page, nil
@@ -168,7 +168,7 @@ func (s *Service) ReadMail(ctx context.Context, req AccountRequest, id string) (
 	body := mailBody{attachments: []MailAttachment{}}
 	text := body.text(message.Payload, 0)
 	text, long := shortened(strings.TrimSpace(untrustedText(text)), maxMailText)
-	if err := a.allowed(ctx, gmail); err != nil {
+	if err := a.release(ctx, gmail); err != nil {
 		return MailMessage{}, err
 	}
 	return MailMessage{

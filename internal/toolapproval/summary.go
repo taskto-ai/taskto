@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,6 +76,10 @@ func Summary(object map[string]json.RawMessage, hash string) (string, bool) {
 	b.WriteString("args sha256: " + hash[:8])
 	return b.String(), true
 }
+
+var cutMark = regexp.MustCompile(`(?m)^(?:[^\n]*…\(\+\d+ bytes\)|\(\d+ more bytes of arguments not shown\))$`)
+
+func Cut(summary string) bool { return cutMark.MatchString(summary) }
 
 func isScalar(raw json.RawMessage) bool {
 	t := bytes.TrimSpace(raw)

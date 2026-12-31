@@ -375,7 +375,10 @@ func TestSomeoneGivenTheConversationWhileALinkIsReadGetsNoText(t *testing.T) {
 	}
 	l.rt.mu.Unlock()
 
-	attached, skipped := l.svc.attach(context.Background(), l.ws, l.owner.id, l.conv.ID, "from "+linkEnv{l.env, l.ws}.link(earlier.ID))
+	attached, skipped, err := l.svc.attach(context.Background(), l.ws, l.owner.id, l.conv.ID, "from "+linkEnv{l.env, l.ws}.link(earlier.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if len(attached) != 0 || fmt.Sprint(skipped) != fmt.Sprint([]LinkSkip{{earlier.ID, skipUnavailable}}) {
 		t.Fatalf("attached %+v, skipped %+v: a reader who came while the text was read must not get it", attached, skipped)

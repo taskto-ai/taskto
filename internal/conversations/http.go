@@ -646,6 +646,10 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	} else {
 		data, err = json.Marshal(inputData{V: 1, Author: user, SuggestedBy: suggestion.Author})
 	}
+	if errors.Is(err, errAccountLink) {
+		apierr.WriteError(w, errAccountLink)
+		return
+	}
 	if err != nil {
 		apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
 		return

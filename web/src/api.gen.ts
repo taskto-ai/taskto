@@ -1637,6 +1637,7 @@ export type ConversationsCLIQuestion = {
   tool: string
   kind?: string
   input?: string
+  input_cut?: boolean
   asked_at: string
   class?: string
   expires_at?: string

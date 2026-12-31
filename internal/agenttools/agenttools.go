@@ -548,6 +548,9 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 		return Content{}, fileToolsOffRefusal
 	}
 	class, needsApproval, err := s.admitTool(ctx, c, name)
+	if err == nil {
+		err = s.admitFromAccountChat(ctx, c, name)
+	}
 	if err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}

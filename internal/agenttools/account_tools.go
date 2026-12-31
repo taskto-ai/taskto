@@ -2,6 +2,7 @@ package agenttools
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,7 +36,45 @@ func accountRefusal(err error) *Refusal {
 	return &Refusal{Status: coded.Status, Code: coded.Code, Message: coded.Msg}
 }
 
-var accountToolsRefusal = accountRefusal(conversations.ErrAccountToolsRefused)
+var (
+	accountToolsRefusal   = accountRefusal(conversations.ErrAccountToolsRefused)
+	accountRoutineRefusal = accountRefusal(conversations.ErrAccountRoutine)
+)
+
+func (s *Service) admitFromAccountChat(ctx context.Context, c Caller, name string) error {
+	if c.Conversation < 1 || s.o.DB == nil || name != "propose_routine" && name != "update_routine" {
+		return nil
+	}
+	held, err := conversations.HoldsAccountContent(ctx, s.o.DB, c.Conversation)
+	if err != nil {
+		return err
+	}
+	if held {
+		return accountRoutineRefusal
+	}
+	return nil
+}
+
+type releaseChecksKey struct{}
+
+type releaseChecks struct{ list []conversations.TxCheck }
+
+func withReleaseChecks(ctx context.Context) (context.Context, *releaseChecks) {
+	checks := &releaseChecks{}
+	return context.WithValue(ctx, releaseChecksKey{}, checks), checks
+}
+
+func (r *releaseChecks) hold(ctx context.Context, tx *sql.Tx) error {
+	if len(r.list) == 0 {
+		return accountToolsRefusal
+	}
+	for _, still := range r.list {
+		if err := still(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func (s *Service) admitAccountCall(ctx context.Context, c Caller, name string) error {
 	if !conversations.IsAccountTool(name) {
@@ -54,7 +93,7 @@ func (s *Service) admitAccountTools(ctx context.Context, c Caller) error {
 	return conversations.CheckAccountTools(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User})
 }
 
-func (s *Service) accountRequest(c *call, name string, integration int64) integrations.AccountRequest {
+func (s *Service) accountRequest(ctx context.Context, c *call, name, what string, integration int64) integrations.AccountRequest {
 	return integrations.AccountRequest{Workspace: c.Workspace, User: c.User, Integration: integration, Check: func(ctx context.Context) error {
 		if err := s.admitAccountTools(ctx, c.Caller); err != nil {
 			return err
@@ -63,6 +102,10 @@ func (s *Service) accountRequest(c *call, name string, integration int64) integr
 			return err
 		}
 		return c.last(ctx)
+	}, Release: func(still integrations.AccountTxCheck) {
+		if checks, ok := ctx.Value(releaseChecksKey{}).(*releaseChecks); ok {
+			checks.list = append(checks.list, func(ctx context.Context, tx *sql.Tx) error { return accountFailure(still(ctx, tx), what) })
+		}
 	}}
 }
 
@@ -133,7 +176,7 @@ func (s *Service) searchMail(ctx context.Context, c *call, args json.RawMessage)
 	if s.o.Accounts == nil {
 		return nil, accountFailure(integrations.ErrAccountNotConnected, "mail")
 	}
-	page, err := s.o.Accounts.SearchMail(ctx, integrations.MailQuery{AccountRequest: s.accountRequest(c, "search_mail", a.Integration), Text: a.Query, Page: a.Page})
+	page, err := s.o.Accounts.SearchMail(ctx, integrations.MailQuery{AccountRequest: s.accountRequest(ctx, c, "search_mail", "mail", a.Integration), Text: a.Query, Page: a.Page})
 	if err != nil {
 		return nil, accountFailure(err, "mail")
 	}
@@ -188,7 +231,7 @@ func (s *Service) readMail(ctx context.Context, c *call, args json.RawMessage) (
 	if s.o.Accounts == nil {
 		return nil, accountFailure(integrations.ErrAccountNotConnected, "mail")
 	}
-	m, err := s.o.Accounts.ReadMail(ctx, s.accountRequest(c, "read_mail", integration), id)
+	m, err := s.o.Accounts.ReadMail(ctx, s.accountRequest(ctx, c, "read_mail", "mail", integration), id)
 	if err != nil {
 		return nil, accountFailure(err, "mail")
 	}
@@ -229,7 +272,7 @@ func (s *Service) listCalendarEvents(ctx context.Context, c *call, args json.Raw
 		return nil, accountFailure(integrations.ErrAccountNotConnected, "calendar")
 	}
 	page, err := s.o.Accounts.CalendarEvents(ctx, integrations.CalendarQuery{
-		AccountRequest: s.accountRequest(c, "list_calendar_events", a.Integration), From: a.From, To: a.To, Zone: a.TimeZone,
+		AccountRequest: s.accountRequest(ctx, c, "list_calendar_events", "calendar", a.Integration), From: a.From, To: a.To, Zone: a.TimeZone,
 	})
 	if err != nil {
 		return nil, accountFailure(err, "calendar")

@@ -394,6 +394,8 @@
     "conversation_account_tools_off": "E-mail e agenda estão desativados nesta conversa. Quem é dono dela os ativa no menu da conversa.",
     "conversation_account_tools_refused": "O agente só lê e-mail e agenda numa conversa privada que o próprio dono iniciou e na qual está.",
     "conversation_account_tools_ask": "Uma conversa com e-mail ou agenda sempre pergunta antes de o agente agir, então não pode permitir tudo.",
+    "conversation_account_link": "Uma conversa em que o agente consultou e-mail ou agenda não pode ser vinculada a outra conversa. Tire o link da mensagem e envie de novo.",
+    "conversation_account_routine": "Uma conversa em que o agente consultou e-mail ou agenda não pode propor nem mudar uma rotina. Peça isso em outra conversa.",
     "conversation_moved": "Esta conversa mudou enquanto você escolhia: confira a resposta mais recente e tente de novo.",
     "model_unavailable": "Esse modelo não pode ser usado agora: conecte a conta dele ou escolha outro.",
     "computer_model_not_here": "Um modelo no seu computador só responde às conversas que você inicia e às suas próprias rotinas. Escolha outro modelo.",

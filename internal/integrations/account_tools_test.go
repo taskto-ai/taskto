@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -82,6 +83,7 @@ type accountWorld struct {
 	google *fakeGoogle
 	owner  *client
 	other  *client
+	still  AccountTxCheck
 	ws     int64
 	space  int64
 }
@@ -118,7 +120,8 @@ func (w *accountWorld) connect(p googleConsent, name string) (int64, string) {
 }
 
 func (w *accountWorld) as(user, integration int64) AccountRequest {
-	return AccountRequest{Workspace: w.ws, User: user, Integration: integration, Check: func(context.Context) error { return nil }}
+	return AccountRequest{Workspace: w.ws, User: user, Integration: integration, Check: func(context.Context) error { return nil },
+		Release: func(still AccountTxCheck) { w.still = still }}
 }
 
 func b64mail(s string) string { return base64.URLEncoding.EncodeToString([]byte(s)) }
@@ -300,16 +303,17 @@ func TestSeveralAccountsNeedAChoice(t *testing.T) {
 	}
 }
 
+var accountLoss = map[string]func(w *accountWorld, route string){
+	"the connection is removed": func(w *accountWorld, route string) { expect(w.t, w.owner.do("DELETE", route+"/connection", nil), 204) },
+	"the integration is switched off": func(w *accountWorld, route string) {
+		expect(w.t, w.owner.do("PATCH", route, map[string]any{"disabled": true}), 200)
+	},
+	"the space is no longer allowed": func(w *accountWorld, route string) {
+		expect(w.t, w.owner.do("PUT", route+"/spaces", map[string]any{"spaces": []int64{}}), 200)
+	},
+}
+
 func TestAccessLostDuringACallReleasesNothing(t *testing.T) {
-	loss := map[string]func(w *accountWorld, route string){
-		"the connection is removed": func(w *accountWorld, route string) { expect(w.t, w.owner.do("DELETE", route+"/connection", nil), 204) },
-		"the integration is switched off": func(w *accountWorld, route string) {
-			expect(w.t, w.owner.do("PATCH", route, map[string]any{"disabled": true}), 200)
-		},
-		"the space is no longer allowed": func(w *accountWorld, route string) {
-			expect(w.t, w.owner.do("PUT", route+"/spaces", map[string]any{"spaces": []int64{}}), 200)
-		},
-	}
 	reads := map[string]struct {
 		consent googleConsent
 		last    string
@@ -328,7 +332,7 @@ func TestAccessLostDuringACallReleasesNothing(t *testing.T) {
 			return p.Events, err
 		}},
 	}
-	for lost, lose := range loss {
+	for lost, lose := range accountLoss {
 		for name, c := range reads {
 			t.Run(name+" while "+lost, func(t *testing.T) {
 				w := newAccountWorld(t)
@@ -350,6 +354,29 @@ func TestAccessLostDuringACallReleasesNothing(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestAccessLostAfterTheLastCheckIsSeenWhenTheResultIsReleased(t *testing.T) {
+	for lost, lose := range accountLoss {
+		t.Run(lost, func(t *testing.T) {
+			w := newAccountWorld(t)
+			id, route := w.connect(gmail, "account")
+			w.google.mail = map[string]any{"m1": aMail("m1", textPart("text/plain", mailSecret))}
+			if _, err := w.svc.ReadMail(t.Context(), w.as(w.owner.id, id), "m1"); err != nil || w.still == nil {
+				t.Fatalf("a read with nothing to ask again: %v", err)
+			}
+			release := func() error {
+				return w.svc.store.read(t.Context(), func(tx *sql.Tx) error { return w.still(t.Context(), tx) })
+			}
+			if err := release(); err != nil {
+				t.Fatalf("before the loss: %v", err)
+			}
+			lose(w, route)
+			if err := release(); !errors.Is(err, ErrAccountNotConnected) {
+				t.Fatalf("after the loss: %v", err)
+			}
+		})
 	}
 }
 
@@ -379,6 +406,11 @@ func TestTheCallersCheckIsAskedBeforeEachRequestAndBeforeTheAnswer(t *testing.T)
 	req.Check = nil
 	if _, err := w.svc.ReadMail(t.Context(), req, "m1"); err == nil {
 		t.Fatal("a call with no check ran")
+	}
+	req = w.as(w.owner.id, id)
+	req.Release = nil
+	if _, err := w.svc.ReadMail(t.Context(), req, "m1"); err == nil {
+		t.Fatal("a call with no check at its release ran")
 	}
 }
 

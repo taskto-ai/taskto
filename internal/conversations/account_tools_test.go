@@ -1,6 +1,8 @@
 package conversations
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -21,9 +23,11 @@ func (e *env) accountTools(id int64) string {
 	return state
 }
 
+func allowRelease(context.Context, *sql.Tx) error { return nil }
+
 func (e *env) markAccountContent(c Conversation, owner int64) bool {
 	e.t.Helper()
-	marked, err := MarkAccountContent(e.t.Context(), e.db, Principal{Conversation: c.ID, Workspace: c.WorkspaceID, User: owner})
+	marked, err := MarkAccountContent(e.t.Context(), e.db, Principal{Conversation: c.ID, Workspace: c.WorkspaceID, User: owner}, allowRelease)
 	if err != nil {
 		e.t.Fatal(err)
 	}

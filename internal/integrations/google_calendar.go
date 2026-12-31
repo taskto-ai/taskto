@@ -223,7 +223,7 @@ func (s *Service) CalendarEvents(ctx context.Context, q CalendarQuery) (Calendar
 		}
 	}
 	page.Truncated = next != ""
-	if err := a.allowed(ctx, calendar); err != nil {
+	if err := a.release(ctx, calendar); err != nil {
 		return CalendarPage{}, err
 	}
 	return page, nil

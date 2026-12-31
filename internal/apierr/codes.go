@@ -342,6 +342,8 @@ const (
 	CodeConversationSharedTools         Code = "conversation_shared_tools"
 	CodeConversationFileSourcesPrivate  Code = "conversation_file_sources_private"
 	CodeConversationBrowserPrivate      Code = "conversation_browser_private"
+	CodeConversationAccountLink         Code = "conversation_account_link"
+	CodeConversationAccountRoutine      Code = "conversation_account_routine"
 	CodeModelUnavailable                Code = "model_unavailable"
 	CodeComputerModelNotHere            Code = "computer_model_not_here"
 	CodeComputerModelKeptText           Code = "computer_model_kept_text"

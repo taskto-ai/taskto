@@ -394,6 +394,8 @@
     "conversation_account_tools_off": "Mail and calendar are off in this chat. Its owner turns them on in the chat’s menu.",
     "conversation_account_tools_refused": "The agent reads mail and calendar only in a private chat that its owner started and is in.",
     "conversation_account_tools_ask": "A chat with mail or calendar always asks before the agent acts, so it can’t allow everything.",
+    "conversation_account_link": "A chat in which the agent looked at mail or a calendar can’t be linked in another chat. Take its link out of the message and send it again.",
+    "conversation_account_routine": "A chat in which the agent looked at mail or a calendar can’t propose or change a routine. Ask for it in another chat.",
     "conversation_moved": "This conversation changed while you were choosing: check its latest reply and try again.",
     "model_unavailable": "That model can’t be used right now: connect its account or choose another.",
     "computer_model_not_here": "A model on your computer only answers chats you start yourself and your own routines. Choose another model.",

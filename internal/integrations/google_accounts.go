@@ -25,11 +25,14 @@ func (*AccountChoiceError) Error() string { return "more than one account is con
 
 type AccountCheck func(ctx context.Context) error
 
+type AccountTxCheck func(ctx context.Context, tx *sql.Tx) error
+
 type AccountRequest struct {
 	Workspace   int64
 	User        int64
 	Integration int64
 	Check       AccountCheck
+	Release     func(still AccountTxCheck)
 }
 
 type accountCall struct {
@@ -90,7 +93,7 @@ func (s *Service) accountIDs(ctx context.Context, p googleConsent, workspace, us
 }
 
 func (s *Service) openAccount(ctx context.Context, p googleConsent, req AccountRequest) (*accountCall, error) {
-	if req.Check == nil {
+	if req.Check == nil || req.Release == nil {
 		return nil, ErrAccountNotConnected
 	}
 	if err := req.Check(ctx); err != nil {
@@ -125,6 +128,18 @@ func (a *accountCall) allowed(ctx context.Context, p googleConsent) error {
 	}
 	_, err := a.svc.accountRecord(ctx, p, a.req.Workspace, a.req.Integration, a.req.User, a.call.source.id, a.call.sealed)
 	return accountError(err)
+}
+
+func (a *accountCall) release(ctx context.Context, p googleConsent) error {
+	if err := a.allowed(ctx, p); err != nil {
+		return err
+	}
+	connection, sealed := a.call.source.id, a.call.sealed
+	a.req.Release(func(ctx context.Context, tx *sql.Tx) error {
+		_, err := a.svc.connectionAccessTx(ctx, tx, a.req.Workspace, a.req.Integration, a.req.User, 0, connection, sealed, false)
+		return accountError(err)
+	})
+	return nil
 }
 
 func (a *accountCall) get(ctx context.Context, p googleConsent, host, path string, values url.Values, limit int64, out any) error {

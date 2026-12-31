@@ -38,6 +38,11 @@ func (s *Service) actOnChild(ctx context.Context, p Principal, submission int64,
 	if err != nil || disposition != "" || round != a.Round || !owner && opened != submission {
 		return ErrChildRequest
 	}
+	if !owner && (op == "send" || op == "answer" || op == "rename") {
+		if err := inheritAccountContent(ctx, tx, p.Conversation, r.child.Conversation); err != nil {
+			return err
+		}
+	}
 	switch op {
 	case "stop":
 		if owner && (!r.waiting || r.state != "running" || a.Text != "") {

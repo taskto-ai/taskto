@@ -371,7 +371,10 @@ func TestAccessIsCheckedAgainAfterTheTranscriptWasRead(t *testing.T) {
 	}
 	l.rt.mu.Unlock()
 
-	attached, skipped := l.svc.attach(context.Background(), l.ws, owner.id, current.ID, "from "+l.link(earlier.ID))
+	attached, skipped, err := l.svc.attach(context.Background(), l.ws, owner.id, current.ID, "from "+l.link(earlier.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if fmt.Sprint(skipped) != fmt.Sprint([]LinkSkip{{earlier.ID, "unavailable"}}) || len(attached) != 0 {
 		t.Fatalf("attached %+v, skipped %+v: a conversation whose owner lost access while it was read must be left out as unavailable", attached, skipped)

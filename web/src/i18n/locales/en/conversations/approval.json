@@ -9,6 +9,11 @@
       "allow": "Allow this call",
       "deny": "Deny",
       "expired": "This question ran out of time, so nothing was done. The agent can ask again.",
+      "cut": "Part of this request isn’t shown above.",
+      "cutHere": "Read all of it before you answer.",
+      "cutElsewhere": "Before you answer, open Details under the step that is waiting in the chat to read all of it. If you can’t, deny it.",
+      "cutByCli": "Part of this request isn’t shown here. If you can’t tell what it does, deny it.",
+      "whole": "The whole request",
       "class": {
         "write": "write",
         "destructive": "destructive",

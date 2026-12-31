@@ -431,6 +431,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_account_tools_off` | 403 | The agent's `search_mail`, `read_mail` or `list_calendar_events` call in a chat whose owner hasn't turned mail and calendar on. Nothing was read. |
 | `conversation_account_tools_refused` | 403 | Mail and calendar in a chat that is shared, or that its owner didn't start (a routine's, an app's, a child or a connected assistant's), or a call of their tools by anyone but the built-in agent of the owner's own chat. Nothing was read or changed. |
 | `conversation_account_tools_ask` | 409 | Mail and calendar were turned on in a chat that allows everything, or `cli_permissions: "allow_all"` was sent for a chat that has them on or in which one of them gave a result, an empty one too: such a chat always asks. Nothing changed. |
+| `conversation_account_link` | 409 | The message links to one of the sender's own chats in which mail or calendar tools gave a result: such a chat can't be linked in another. Nothing was sent. |
+| `conversation_account_routine` | 403 | The agent's `propose_routine` or `update_routine` call in a chat in which mail or calendar tools gave a result: the routine's runs would be chats without its rules. Nothing changed. |
 | `conversation_browser_private` | 403 | The agent's call of a personal-browser tool that returns a page (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press` or `browser_help`) on the personal browser (the signed-in one) for a conversation that anyone else can read: its pages are private to the person signed in. The testing browser is not refused. Nothing was read. |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
 | `conversation_member_not_found` | 404 | That person doesn't have the conversation shared with them. |
@@ -12339,6 +12341,10 @@ at most 2 KiB, every space or board it names shown whole or no question is made)
 At most 8 are listed, and only while the conversation is its owner's, active and not shared. The list is never
 `null`.
 
+`input_cut` is `true` when `input` leaves out part of the call, and absent otherwise. For a question of the built-in
+agent, `input` ends with the first eight digits of the call's hash, with which the web app finds the call that waits in
+the chat and offers the whole of it.
+
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/cli-permissions/{id}`
 
 Answers one: `{"allow": true}` or `{"allow": false}`. `204`; `404` for a question that isn't
@@ -12610,6 +12616,10 @@ conversation's text with the message, so it can continue from there.
   participant): every link in the message is skipped as `unavailable`, whoever sends it, both before
   the text is read and again after, so a person who is given the conversation while it is read
   doesn't get the text. The text of a conversation can't reach people who couldn't read it.
+- A chat of the caller's in which mail or calendar tools gave a result can't be linked: the whole message is refused with
+  `409 conversation_account_link` and nothing is sent, whatever else it links to. This is checked after the linked text
+  was read, and the chat is marked before such a result is released, so the two can't cross. Someone else's chat is
+  `unavailable` as always ([agent-safety.md](agent-safety.md#what-is-and-isnt-carried-over)).
 - What the agent gets is the typed text, then for each conversation a separator, `Context from the
   conversation "<title>" (<id>), as the person attached it:` and the last whole lines of its user
   and assistant text: at most 24 KiB of each and 48 KiB in all. When even the last line alone

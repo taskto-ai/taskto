@@ -212,7 +212,7 @@ func TestATokenCannotReadAChatWithMailOrCalendarResults(t *testing.T) {
 		}
 	}
 	s.exec(`UPDATE conversations SET account_tools = 'on' WHERE id = ?`, conv)
-	marked, err := conversations.MarkAccountContent(t.Context(), s.db, conversations.Principal{Conversation: conv, Workspace: s.one, User: s.alice.id})
+	marked, err := conversations.MarkAccountContent(t.Context(), s.db, conversations.Principal{Conversation: conv, Workspace: s.one, User: s.alice.id}, func(context.Context, *sql.Tx) error { return nil })
 	if err != nil || !marked {
 		t.Fatalf("marked %v, %v", marked, err)
 	}

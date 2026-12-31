@@ -285,13 +285,44 @@ orders. The three tools (`search_mail`, `read_mail`, `list_calendar_events`,
   ([agent-policy.md](agent-policy.md#approval-classes)). The chat can't allow
   everything (`conversation_account_tools_ask`). Turning the tools off again doesn't lift this.
 - **Nowhere else.** The agent of another chat, a routine and an access token don't find such a chat in
-  `search_conversations` and can't read it with `read_conversation`.
+  `search_conversations` and can't read it with `read_conversation`. What happens on each other way out is
+  [below](#what-is-and-isnt-carried-over).
 - **Counts only for admins.** They see how often each tool was called, as for every tool. No query, address, subject or
   text is in a log, an error, an audit event or a counter.
 
-What this doesn't cover: the text goes to the chat's model provider, as the owner's own messages do. When the
-owner attaches or links such a chat in another chat, or approves an action that carries its text elsewhere (a
-document, a child chat), the new place doesn't inherit the rule about approvals.
+The connection, the space that allows it and the person's access are read once more in the very transaction that
+marks the chat. If one of them is gone, the chat isn't marked by that call and the result is dropped. What is left is
+the time between that commit and the arrival of the reply: a disconnect in those moments comes too late for that one
+result, which then reaches only its owner's own, marked chat.
+
+A question about a long call shows part of its text. The card then says that part is missing. In the built-in agent's
+chat it offers the whole request when the call that waits in the chat has the hash the question carries; otherwise it
+sends the owner to the **Details** of that step. For a coding agent's own tools the card only says that text is missing:
+the server doesn't have the rest.
+
+#### What is and isn't carried over
+
+| Way out of such a chat | What happens |
+|---|---|
+| A link to it in another chat's message | Refused, nothing is sent: `409 conversation_account_link`. The mark is read after the linked text was, and it is always set before a result is released, so a first result that arrives while the link is read is refused too. |
+| A child chat | Carries the mark: opened from such a chat, or given a message, an answer or a new title by its agent, the child holds the same content, can't be shared, linked, found or read by a token, and asks for every action. Nobody can be asked in a child, so its `write_doc` is refused. It stays marked after it is adopted. |
+| What a child gives back | Stays in the parent, which is marked already. |
+| Continuing, another model, a coding agent, a paired computer | The same chat, so the mark stays. |
+| A copy, sharing, publishing | Refused. |
+| A routine | The agent can't propose or change one there (`403 conversation_account_routine`): its runs would be chats without the mark. It can still pause one. |
+| An app, a document, a card, a message to a service | Only after the owner approved that very call. |
+
+Not covered:
+
+- The text goes to the chat's model provider, as the owner's own messages do.
+- What the owner approved is outside. A document, a card or an app's record written from such a chat is ordinary
+  content: whoever may open it reads it, other chats and an app's own agent may use it, and no mark follows it.
+- What the owner copies, types or answers by hand in another chat or a child is their own message.
+- When such a chat goes on with a coding agent, the agent's session and working files are in its owner's own directories,
+  on the server's worker or on the paired computer. A coding agent in another chat of the same person runs as the same
+  user and could read them.
+- These rules are for mail and calendar. Text of cloud files and of the personal browser's pages keeps a chat from being
+  shared, but doesn't bring the rules about approvals, links and child chats.
 
 ## Install checks
 

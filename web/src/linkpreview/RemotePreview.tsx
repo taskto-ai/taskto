@@ -33,6 +33,27 @@ export function RemoteImage({ url, alt }: { url: string; alt: string }) {
   return <AskedImage key={`${media.workspace} ${url}`} workspace={media.workspace} url={url} alt={alt} />
 }
 
+const MAX_ADDRESS = 300
+
+export function beyondHost(url: string): string {
+  const u = new URL(url)
+  const rest = u.pathname + u.search + u.hash
+  return rest === '/' ? '' : rest
+}
+
+function AddressBeyond({ url }: { url: string }) {
+  const t = useT()
+  const rest = beyondHost(url)
+  if (rest === '') return null
+  const hidden = rest.length - MAX_ADDRESS
+  return (
+    <span className="ui-remote-address">
+      {t('conversations.preview.addressBeyond')} <code dir="ltr">{rest.slice(0, MAX_ADDRESS)}</code>
+      {hidden > 0 && ` ${t('conversations.preview.addressMore', { count: hidden })}`}
+    </span>
+  )
+}
+
 function AskedImage({ workspace, url, alt }: { workspace: number; url: string; alt: string }) {
   const t = useT()
   const [open, setOpen] = useState(false)
@@ -43,6 +64,7 @@ function AskedImage({ workspace, url, alt }: { workspace: number; url: string; a
         {t('conversations.preview.loadImage', { host: webHost(url) })}
       </Button>
       {alt.trim() !== '' && <span className="ui-remote-alt">{alt}</span>}
+      <AddressBeyond url={url} />
     </span>
   )
 }

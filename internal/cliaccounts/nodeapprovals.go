@@ -279,6 +279,7 @@ func (s *Service) serverQuestions(ctx context.Context, user, conversation int64)
 			return nil, err
 		}
 		turn.execution = executionOf(turn.turnID, turn.attempt)
+		q.InputCut = toolapproval.Cut(q.Input)
 		q.Turn, q.CLI, q.AskedAt = turn.wire(), cliworker.CLI(cli), time.UnixMilli(asked)
 		out = append(out, q)
 	}
@@ -320,7 +321,7 @@ func (s *Service) toolQuestions(ctx context.Context, user, conversation int64) (
 	out := make([]cliworker.PermissionRequest, 0, len(pending))
 	for _, p := range pending {
 		expires := p.ExpiresAt
-		out = append(out, cliworker.PermissionRequest{ID: p.ID, Tool: p.Tool, Class: p.Class, Input: p.Summary, AskedAt: p.AskedAt, ExpiresAt: &expires})
+		out = append(out, cliworker.PermissionRequest{ID: p.ID, Tool: p.Tool, Class: p.Class, Input: p.Summary, InputCut: toolapproval.Cut(p.Summary), AskedAt: p.AskedAt, ExpiresAt: &expires})
 	}
 	return out, nil
 }

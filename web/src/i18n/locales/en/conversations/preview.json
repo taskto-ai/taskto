@@ -5,7 +5,10 @@
       "loadCard": "Preview {host}",
       "loading": "Loading the preview…",
       "failed": "The preview couldn’t be loaded.",
-      "imageFrom": "Image from {host}"
+      "imageFrom": "Image from {host}",
+      "addressBeyond": "The address also carries:",
+      "addressMore_one": "(1 more character)",
+      "addressMore_other": "({count} more characters)"
     }
   }
 }

@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { CliQuestions, type useCliQuestions } from './CliPermissions'
+import type { ToolUse } from './transcript'
 
 afterEach(async () => {
   cleanup()
@@ -28,10 +29,10 @@ function approval(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function show(request: Record<string, unknown>) {
+function show(request: Record<string, unknown>, calls: ToolUse[] = []) {
   const reload = vi.fn()
   const questions = { data: { requests: [request] }, reload } as unknown as ReturnType<typeof useCliQuestions>
-  render(<CliQuestions url="/chat" questions={questions} />)
+  render(<CliQuestions url="/chat" questions={questions} calls={calls} />)
   return { reload }
 }
 
@@ -136,4 +137,45 @@ test('a coding agent question that carries a class is never shown as an admin ap
   show(approval({ id: 'q1', class: 'write', expires_at: new Date(Date.now() - 60_000).toISOString() }))
   expect(screen.queryByText(/your admin asks for it/)).toBeNull()
   expect(screen.queryByRole('region', { name: 'Your approval is needed for write_doc' })).toBeNull()
+})
+
+const LONG = `${'a'.repeat(2000)} and then <b>delete</b> \u202e\u2028 it`
+const CUT_ARGS = { path: 'a.md', content: LONG, base: { z: 1, a: [true, null] } }
+const CUT_HASH = '91255e94'
+
+function call(input: unknown, overrides: Partial<ToolUse> = {}): ToolUse {
+  return { id: 'c1', key: 'c1', name: 'write_doc', running: true, input, ...overrides }
+}
+
+const cutRequest = (hash = CUT_HASH) =>
+  approval({ input: `path: "a.md"\ncontent: "aaa"…(+2020 bytes)\nargs sha256: ${hash}`, input_cut: true })
+
+test('a cut request says so and shows all of the very call that waits, with hidden characters escaped', async () => {
+  const other = call({ path: 'a.md', content: 'something harmless' }, { id: 'c0', key: 'c0' })
+  show(cutRequest(), [other, call(CUT_ARGS)])
+  expect(screen.getByText('Part of this request isn’t shown above.')).toBeTruthy()
+  const summary = await screen.findByText('The whole request')
+  const whole = summary.parentElement?.querySelector('pre')
+  expect(whole?.textContent).toContain('and then <b>delete</b> \\u202e\\u2028 it')
+  expect(whole?.querySelector('b')).toBeNull()
+  expect(screen.queryByText(/something harmless/)).toBeNull()
+  expect(screen.getByText(/Read all of it before you answer/)).toBeTruthy()
+})
+
+test('a cut request whose call is not the one in the chat never shows another call as its own', async () => {
+  show(cutRequest('00000000'), [call(CUT_ARGS)])
+  expect(screen.getByText(/open Details under the step that is waiting/)).toBeTruthy()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  expect(screen.queryByText('The whole request')).toBeNull()
+})
+
+test('a request shown whole says nothing of missing text', () => {
+  show(approval())
+  expect(screen.queryByText(/isn’t shown/)).toBeNull()
+})
+
+test('a cut request is explained in Brazilian Portuguese', async () => {
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  show(cutRequest('00000000'))
+  expect(await screen.findByText('Parte deste pedido não aparece acima.')).toBeTruthy()
 })

@@ -3,6 +3,7 @@ package agenttools
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,8 @@ type accountProbe struct {
 	during func()
 	err    error
 	text   string
+	silent bool
+	still  integrations.AccountTxCheck
 }
 
 func (p *accountProbe) run(ctx context.Context, req integrations.AccountRequest) error {
@@ -48,6 +51,13 @@ func (p *accountProbe) run(ctx context.Context, req integrations.AccountRequest)
 		return err
 	}
 	p.passed++
+	still := p.still
+	if still == nil {
+		still = func(context.Context, *sql.Tx) error { return nil }
+	}
+	if !p.silent {
+		req.Release(still)
+	}
 	return nil
 }
 
@@ -315,6 +325,62 @@ func TestAShareAfterTheLastCheckStillReleasesNothing(t *testing.T) {
 	}
 }
 
+func TestAccessIsAskedAgainInTheTransactionThatMarksTheChat(t *testing.T) {
+	for name, args := range accountCalls {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			probe, conv := w.accounts()
+			asked := 0
+			probe.still = func(ctx context.Context, tx *sql.Tx) error {
+				asked++
+				var marked bool
+				if err := tx.QueryRowContext(ctx, `SELECT account_content FROM conversations WHERE id = ?`, conv).Scan(&marked); err != nil || !marked {
+					t.Fatalf("not the marking transaction: %v, %v", marked, err)
+				}
+				return integrations.ErrAccountNotConnected
+			}
+			content, err := w.tools.CallContent(t.Context(), w.chatOf(w.alice, conv), name, rawArgs(t, args))
+			if refused := refusalOf(t, err); refused.Status != http.StatusNotFound || asked != 1 || content.JSON != nil || w.accountContent(conv) {
+				t.Fatalf("released %s after the access was lost: %v, asked %d", content.JSON, err, asked)
+			}
+			probe.still, probe.silent = nil, true
+			content, err = w.tools.CallContent(t.Context(), w.chatOf(w.alice, conv), name, rawArgs(t, args))
+			if refused := refusalOf(t, err); refused.Code != apierr.CodeConversationAccountToolsRefused || content.JSON != nil {
+				t.Fatalf("released %s with nothing to check: %v", content.JSON, err)
+			}
+			probe.silent = false
+			w.ok(conv, name, args)
+		})
+	}
+}
+
+func TestAChatWithAccountContentCantProposeOrChangeARoutine(t *testing.T) {
+	w := newWorld(t)
+	_, conv := w.accounts()
+	chat := w.chatOf(w.alice, conv)
+	routine := routineOf(t, w.ok(conv, "propose_routine", proposal("Mail")))
+	change := rawArgs(t, map[string]any{"routine_id": routine["id"], "prompt": accountText})
+	if err := w.invoke(chat, "update_routine", change); err != nil {
+		t.Fatalf("before any mail was read: %v", err)
+	}
+	w.ok(conv, "read_mail", accountCalls["read_mail"])
+	before := w.insert(`SELECT count(*) FROM routines`)
+	for who, c := range map[string]Caller{"the chat": chat, "a coding agent's turn": w.turnOf(w.one, w.alice, conv)} {
+		for name, args := range map[string]json.RawMessage{"propose_routine": rawArgs(t, proposal("Mail")), "update_routine": change} {
+			if refused := refusalOf(t, w.invoke(c, name, args)); refused.Status != http.StatusForbidden || refused.Code != apierr.CodeConversationAccountRoutine {
+				t.Errorf("%s from %s = %d %s", name, who, refused.Status, refused.Code)
+			}
+		}
+	}
+	if code, out := w.call(conv, "propose_routine", proposal("Mail")); code != http.StatusForbidden || out["code"] != string(apierr.CodeConversationAccountRoutine) {
+		t.Fatalf("over the tools socket = %d %v", code, out)
+	}
+	if after := w.insert(`SELECT count(*) FROM routines`); after != before {
+		t.Fatalf("%d routines, there were %d", after, before)
+	}
+	w.ok(w.aliceConv, "propose_routine", proposal("Mail"))
+}
+
 func TestADeniedClassStopsAnAccountReadThatIsRunning(t *testing.T) {
 	w := newWorld(t)
 	probe, conv := w.accounts()
@@ -336,7 +402,7 @@ func TestAfterAMailResultEveryToolThatDoesMoreThanReadAsksTheOwner(t *testing.T)
 	ran := armProbes(w)
 	checked := 0
 	for _, d := range Definitions() {
-		if d.Class == ClassRead || d.NoApproval || conversations.IsAccountTool(d.Name) {
+		if d.Class == ClassRead || d.NoApproval || conversations.IsAccountTool(d.Name) || d.Name == "propose_routine" || d.Name == "update_routine" {
 			continue
 		}
 		checked++
@@ -456,5 +522,21 @@ func TestAChatWithAccountContentIsNotFoundFromAnotherChat(t *testing.T) {
 	w.ok(conv, "read_mail", accountCalls["read_mail"])
 	if got := find(); len(got) != 0 {
 		t.Fatalf("found %v", got)
+	}
+}
+
+func TestAChildThatCarriesAccountContentCanWriteNothing(t *testing.T) {
+	w := newWorld(t)
+	token := w.childToken()
+	child := w.insert(`SELECT id FROM conversations WHERE origin_kind = 'child'`)
+	doc := func(name string) map[string]any {
+		return map[string]any{"space_id": w.shared, "path": "Drafts/" + name, "content": accountText}
+	}
+	if code, out := w.callWith(token, "write_doc", doc("before.md")); code != http.StatusOK {
+		t.Fatalf("a child with no mail in it = %d %v", code, out)
+	}
+	w.exec(`UPDATE conversations SET owner_only_content = 1, account_content = 1 WHERE id = ?`, child)
+	if code, out := w.callWith(token, "write_doc", doc("after.md")); code != http.StatusForbidden || out["code"] != string(apierr.CodeAgentApprovalUnavailable) {
+		t.Fatalf("a child that carries mail = %d %v", code, out)
 	}
 }

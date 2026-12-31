@@ -450,6 +450,7 @@ export type CliQuestion = {
   kind?: CliActionKind
   action?: Gen.ConversationsPermissionAction
   input?: string
+  input_cut?: boolean
   asked_at: string
   class?: string
   expires_at?: string
