@@ -760,6 +760,7 @@ const (
 	CodeRoutineNoPrecheck          Code = "routine_no_precheck"
 	CodeRoutineCheckBusy           Code = "routine_check_busy"
 	CodeRoutineAdminPaused         Code = "routine_admin_paused"
+	CodeRoutineRestorePaused       Code = "routine_restore_paused"
 	CodeRoutineRunning             Code = "routine_running"
 	CodeRoutineCallLimit           Code = "routine_call_limit"
 

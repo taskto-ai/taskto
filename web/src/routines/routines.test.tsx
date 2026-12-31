@@ -1218,6 +1218,23 @@ test('an existing routine keeps its stored time zone when edited', async () => {
   )
 })
 
+test('a routine that a restore paused says why and its owner resumes it', async () => {
+  const paused = routine(5, { paused_at: '2026-12-01T00:00:00.000Z', paused_reason: 'restore', next_run_at: null })
+  const calls = fakeFetch({
+    'GET /api/me': { body: me },
+    'GET /api/workspaces/1/models': { body: models },
+    'GET /api/workspaces/1/routines': { body: { routines: [paused] } },
+    'GET /api/workspaces/1/routines/5': { body: paused },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [] } },
+    'PATCH /api/workspaces/1/routines/5': { body: routine(5) },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByText(/^Paused because the server was restored from a backup/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ paused: false }))
+})
+
 const fix = (over: Record<string, unknown> = {}) => ({
   title: 'Morning summary',
   prompt: 'Summarize what changed on my boards',

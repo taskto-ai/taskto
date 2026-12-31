@@ -58,6 +58,7 @@ type fakeRuntime struct {
 	settle        chan struct{}
 	waited        atomic.Int64
 	waitErr       error
+	waitConv      int64
 	submitErr     error
 	onSubmit      func()
 	onNote        func()
@@ -445,7 +446,7 @@ func (f *fakeRuntime) Messages(_ context.Context, conv int64) ([]agentrt.Message
 func (f *fakeRuntime) Wait(ctx context.Context, _ int64) (agentrt.Settled, error) {
 	f.waited.Add(1)
 	f.mu.Lock()
-	hold, err := f.settle, f.err
+	hold, err, conv := f.settle, f.err, f.waitConv
 	if f.waitErr != nil {
 		err = f.waitErr
 	}
@@ -457,7 +458,7 @@ func (f *fakeRuntime) Wait(ctx context.Context, _ int64) (agentrt.Settled, error
 			return agentrt.Settled{}, ctx.Err()
 		}
 	}
-	return agentrt.Settled{Status: "done"}, err
+	return agentrt.Settled{Status: "done", ConversationID: conv}, err
 }
 
 func (f *fakeRuntime) SubmissionStatus(_ context.Context, _ int64) (agentrt.SubmissionStatus, error) {

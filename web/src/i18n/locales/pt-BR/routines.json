@@ -127,7 +127,8 @@
     "pausedReason": {
       "calls": "Desativada após chamadas demais ao agente em 24 horas. Ative de novo depois de ver o motivo.",
       "failures": "Desativada após execuções falhas demais seguidas. Ative de novo depois de corrigir a causa.",
-      "admin": "Um administrador desativou esta rotina. Só um administrador pode ativá-la."
+      "admin": "Um administrador desativou esta rotina. Só um administrador pode ativá-la.",
+      "restore": "Pausada porque o servidor foi restaurado de um backup, o que pode desfazer mudanças posteriores. Confira antes de ativar de novo: só o dono da rotina pode."
     },
     "check": {
       "title": "Comando de verificação",
@@ -170,7 +171,8 @@
         "owner": "pelo dono",
         "calls": "chamadas demais ao agente em 24 horas",
         "failures": "execuções falhas demais seguidas",
-        "admin": "por um administrador"
+        "admin": "por um administrador",
+        "restore": "o servidor foi restaurado de um backup"
       },
       "lastRun": "Última execução: {state} {detail}",
       "lastCheck": "Última verificação: {state} {exit}",

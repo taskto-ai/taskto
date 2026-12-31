@@ -645,6 +645,9 @@ func (s *Service) Outcome(ctx context.Context, ref Ref, submission int64, wait t
 		}
 		return Outcome{}, runtimeError(ctx, err)
 	}
+	if settled.ConversationID != 0 && settled.ConversationID != agentConversation {
+		return Outcome{}, ErrGone
+	}
 	messagesCtx, messagesCancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer messagesCancel()
 	out := settledOutcome(settled.Status, settled.Reason, settled.Outcome)

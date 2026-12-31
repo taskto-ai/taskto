@@ -127,7 +127,8 @@
     "pausedReason": {
       "calls": "Turned off after too many agent calls in 24 hours. Turn it on again when you have checked why.",
       "failures": "Turned off after too many failed runs in a row. Turn it on again when you have fixed the cause.",
-      "admin": "An admin turned this routine off. Only an admin can turn it on."
+      "admin": "An admin turned this routine off. Only an admin can turn it on.",
+      "restore": "Paused because the server was restored from a backup, which can undo later changes. Check it before you turn it on again: only the routine’s owner can."
     },
     "check": {
       "title": "Check command",
@@ -170,7 +171,8 @@
         "owner": "by its owner",
         "calls": "too many agent calls in 24 hours",
         "failures": "too many failed runs in a row",
-        "admin": "by an admin"
+        "admin": "by an admin",
+        "restore": "the server was restored from a backup"
       },
       "lastRun": "Last run: {state} {detail}",
       "lastCheck": "Last check: {state} {exit}",

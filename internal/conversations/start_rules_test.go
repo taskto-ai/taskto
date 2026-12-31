@@ -447,6 +447,30 @@ func TestOutcomeReportsARuntimeFailureAndACancelledCaller(t *testing.T) {
 	}
 }
 
+func TestOutcomeIsNeverThatOfAnotherConversationsSubmission(t *testing.T) {
+	e := newEnv(t, false)
+	owner, workspace := e.setup()
+	started, err := e.svc.Start(t.Context(), Start{
+		Workspace: workspace, User: owner.id, Prompt: "Do work", Origin: Origin{Kind: "routine", Key: "routine-run:71"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := refOf(owner, workspace, "routine-run:71", started.Conversation)
+	own, err := e.svc.agentConversation(t.Context(), ref, sql.NullInt64{Int64: started.Submission, Valid: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for conversation, want := range map[int64]error{own: nil, own + 1: ErrGone} {
+		e.rt.mu.Lock()
+		e.rt.waitConv = conversation
+		e.rt.mu.Unlock()
+		if out, err := e.svc.Outcome(t.Context(), ref, started.Submission, time.Second); !errors.Is(err, want) || out.Settled != (want == nil) {
+			t.Fatalf("a submission of agent conversation %d, asked for %d = %+v, %v", conversation, own, out, err)
+		}
+	}
+}
+
 func TestTheOriginIsShownWithoutItsKeyAndPeopleOwnConversationsHaveNone(t *testing.T) {
 	e := newEnv(t, false)
 	owner, workspace := e.setup()

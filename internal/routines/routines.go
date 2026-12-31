@@ -54,6 +54,7 @@ var (
 	ErrCheckBusy    = apierr.New(http.StatusTooManyRequests, apierr.CodeRoutineCheckBusy, "a check can be run by hand every ten seconds")
 	ErrAdminPaused  = apierr.New(http.StatusConflict, apierr.CodeRoutineAdminPaused, "an admin turned this routine off")
 	ErrOwnerResumes = apierr.New(http.StatusConflict, apierr.CodeRoutineAcceptance, "only the owner can resume a routine on their own coding account")
+	ErrRestored     = apierr.New(http.StatusConflict, apierr.CodeRoutineRestorePaused, "a restore paused this routine: only its owner can turn it on")
 	ErrRunTimedOut  = apierr.New(http.StatusConflict, apierr.CodeRoutineTimedOut, "the routine's run used its 30 minutes")
 	ErrRunOver      = apierr.New(http.StatusConflict, apierr.CodeRoutineRunOver, "the routine's run is over")
 	errNoFields     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "nothing to change")

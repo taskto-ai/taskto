@@ -776,6 +776,9 @@ func (s *Service) watch(ctx context.Context, job schedule.Job, run runRow) error
 	}
 	if err != nil {
 		out = conversations.Outcome{}
+		if errors.Is(err, conversations.ErrGone) && run.Acceptance == "" {
+			out = conversations.Outcome{Settled: true, Result: conversations.TurnEffectsUnknown}
+		}
 	}
 	if !out.Settled {
 		if _, err := s.readWait(ctx, job.UserID, run); err != nil {

@@ -490,6 +490,27 @@ func TestARestoreEndsEveryCodingChildThatWasNotOver(t *testing.T) {
 	})
 }
 
+func TestARestoreEndsTheCodingChildrenOfARoutinesConversation(t *testing.T) {
+	f := newCodingEnv(t)
+	d := f.choose()
+	running := f.runningCodingChild(d)
+	f.claim(running, "c1-turn")
+	r := f.codingRequest()
+	r.Key = "waits"
+	r.DependsOn = []int64{running}
+	waiting, err := f.svc.OpenChild(t.Context(), f.p, f.sub, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec("DROP TRIGGER conversations_fixed_identity")
+	f.exec("UPDATE conversations SET origin='routine-run:1', origin_kind='routine' WHERE id=?", f.p.Conversation)
+	f.inTx(func(tx *sql.Tx) error { return EndRestoredChildren(t.Context(), tx) })
+	f.tick()
+	for _, id := range []int64{running, waiting} {
+		f.expect(id, "failed")
+	}
+}
+
 func TestAnExpiredLoginIsWhyTheChildFailed(t *testing.T) {
 	const expired = "UPDATE cli_accounts SET state='reconnect'"
 	for name, c := range map[string]struct {

@@ -244,6 +244,7 @@
         "space_retention_changed": "Space retention changed",
         "audit_retention_changed": "Audit retention changed",
         "removals_replayed": "Removals re-applied after a restore",
+        "routines_paused_by_restore": "Routines paused after a restore",
         "restore_without_removals_log": "Restored without the removals log",
         "admin_granted_by_host": "Admin role given from the server’s host"
       },

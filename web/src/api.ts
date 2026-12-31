@@ -1075,7 +1075,7 @@ export type RoutineRun = {
   waiting_until: string | null
 }
 export type RoutineCheckState = 'news' | 'nothing_new' | 'failed' | 'timed_out' | 'unavailable'
-export type RoutinePausedReason = '' | 'calls' | 'failures' | 'admin'
+export type RoutinePausedReason = '' | 'calls' | 'failures' | 'admin' | 'restore'
 export type RoutineCheck = {
   state: RoutineCheckState
   exit: number | null

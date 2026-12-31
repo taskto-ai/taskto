@@ -169,6 +169,7 @@ export const AUDIT_ACTIONS = [
   'removals_replayed',
   'restore_without_removals_log',
   'admin_granted_by_host',
+  'routines_paused_by_restore',
   'directory_connected',
   'directory_disconnected',
   'agent_policy_changed',

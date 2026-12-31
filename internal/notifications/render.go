@@ -326,6 +326,9 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		}
 		return map[string]string{"integration": name}, target, true, nil
 	case KindRoutineDisabled:
+		if n.ref.Routine == 0 {
+			return r.routinesRestored(ctx, n)
+		}
 		var title, reason string
 		err := r.db.QueryRowContext(ctx, `SELECT routines.title, routines.paused_reason FROM routines
 			JOIN memberships m ON m.workspace_id = routines.workspace_id AND m.user_id = routines.owner_id
@@ -538,4 +541,13 @@ func (r *reader) heldParts(ctx context.Context, n stored) (map[string]string, Ta
 		return nil, Target{}, false, err
 	}
 	return map[string]string{"title": title}, Target{Section: "conversations", Item: strconv.FormatInt(n.ref.Conversation, 10)}, true, nil
+}
+
+func (r *reader) routinesRestored(ctx context.Context, n stored) (map[string]string, Target, bool, error) {
+	var member bool
+	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?)`, n.workspaceID, r.userID).Scan(&member)
+	if err != nil || !member {
+		return nil, Target{}, false, err
+	}
+	return map[string]string{"reason": n.ref.Result}, Target{Section: "conversations", Item: "routines"}, true, nil
 }

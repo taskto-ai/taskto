@@ -2428,7 +2428,9 @@ anything in it (a `taskto.lock` left on its own doesn't count), an archive that 
 taskto.ai backup or was cut short, and paths that would leave the directory. Stop the
 server first: restore takes the data directory's lock, so it refuses a directory a server
 runs on, and a server started on the directory before the restore is done is refused. A
-restore that fails removes what it wrote, so the directory is empty for the next try.
+restore that fails removes what it wrote, so the directory is empty for the next try. One that was
+killed before it finished can't: delete that directory's content and restore again, and never start
+a server on it, since its logins may still work and its routines may not be paused.
 
 **Check what was restored: `-verify`.** `taskto restore -verify [-report FILE] [-sample N] [-require-sealed] FILE|-`
 restores and then checks the data, still holding the data directory's lock and before the steps
@@ -2486,9 +2488,23 @@ removed and sent again at each conversation's next turn, so a document the resto
 taken for one an agent deleted. What an agent wrote there and was not in the backup is not saved.
 
 **Work that a coding agent does on its own is not repeated.** What ran after the backup is not known, so
-the restore ends the runs of [routines on a coding agent](api.md#routines-on-a-coding-agent) that were unfinished in the backup and
-skips their occurrences that are already due. Their owners get a notice for each run it ended, and should check what
-the agent had already done.
+the restore ends the runs of [routines on a coding agent](api.md#routines-on-a-coding-agent) that were unfinished in the backup.
+Their owners get a notice for each run it ended, and should check what
+the agent had already done. A [child chat](api.md#delegated-conversations) on a coding agent ends the same way, but one on the
+built-in agent that was queued or starting in the backup goes on, and may repeat what it did after the backup.
+
+**Every routine is paused.** A backup holds each [routine](api.md#routines) as it was, so one that its owner
+paused, edited or deleted later would be active again in its old form. `taskto restore` therefore
+pauses every active routine in the restored database, before any server can start on it. Each owner gets one notice
+per workspace, which opens their routines: they check each one and turn on those they still want. An admin
+can't do it for them. A routine that was already paused keeps its state and its reason. A run of the
+built-in agent whose message was not sent yet is dropped, and one already sent is followed to its end and never sent again; if the
+restored agent doesn't know that message, the run ends as failed, with what it did unknown. Each workspace's
+audit log gets one `routines_paused_by_restore` event with the number of routines. Restarting the server pauses
+nothing again. Every restore does it anew, also of a backup made after an earlier one, since a routine may
+have been changed after that backup too. A backup from a version without this pause gets the pause and the
+notice, but its routines show as paused with no reason, an admin can turn on those of the built-in agent,
+and no audit event is recorded.
 
 **Removals made after the backup are made again.** A backup holds the members, accounts and
 shared-space memberships as they were when it was made, so a member removed, an account disabled or

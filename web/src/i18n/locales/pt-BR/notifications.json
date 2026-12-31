@@ -208,6 +208,8 @@
     "accountGone": "A conta solicitada não está mais disponível.",
     "decline": "Recusar",
     "routineRequest": "<object>{client}</object> pede aprovação para uma rotina",
+    "routinesRestored": "Suas rotinas foram pausadas porque o servidor foi restaurado de um backup",
+    "routinesRestoredHelp": "As mudanças que você fez depois do backup podem ter sido desfeitas. Abra Rotinas, confira cada uma e ative as que ainda quiser.",
     "runRoutine": "Executar uma vez",
     "activateRoutine": "Ativar rotina",
     "deleteRoutine": "Excluir rotina",

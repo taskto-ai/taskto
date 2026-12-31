@@ -7,5 +7,5 @@ import (
 )
 
 func unfinishedWork() []backup.EndUnfinished {
-	return []backup.EndUnfinished{conversations.EndRestoredChildren, routines.EndRestored}
+	return []backup.EndUnfinished{conversations.EndRestoredChildren, routines.PauseRestored, routines.EndRestored}
 }
