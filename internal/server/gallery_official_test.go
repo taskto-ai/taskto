@@ -93,6 +93,17 @@ func (g *officialGallery) release(t *testing.T, sequence int) string {
 	return state.CatalogSHA256
 }
 
+func (g *officialGallery) version(t *testing.T, kind, name string) int {
+	t.Helper()
+	for _, v := range g.manifest[kind].([]any) {
+		if entry := v.(map[string]any); entry["id"] == name {
+			return int(entry["version"].(float64))
+		}
+	}
+	t.Fatalf("%s is not in the manifest's %s", name, kind)
+	return 0
+}
+
 func TestOfficialAppsWorkForAnEditorAndHoldAViewer(t *testing.T) {
 	g := newOfficialGallery(t)
 	s := g.s
@@ -102,14 +113,14 @@ func TestOfficialAppsWorkForAnEditorAndHoldAViewer(t *testing.T) {
 	quote := map[string]any{"number": "T-001", "client": "Sample Bakery", "title": "Shop sign", "included": "- One sign", "total": 480, "currency": "EUR", "valid_until": day, "status": "draft"}
 	booking := map[string]any{"what": "Blue room", "who": "Sample team", "on": day, "starts": "10:00", "ends": "11:00", "people": 4, "status": "booked"}
 	cases := []struct {
-		app, add, open, change string
-		row, changed           map[string]any
-		othersChange           int
+		app, add, open, change, again string
+		row, changed                  map[string]any
+		othersChange                  int
 	}{
-		{"quotes-en", "add_quote", "open_quote", "mark_sent", quote, map[string]any{"status": "sent"}, http.StatusOK},
-		{"quotes-pt-br", "add_quote", "open_quote", "mark_sent", quote, map[string]any{"status": "sent"}, http.StatusOK},
-		{"bookings-en", "add_booking", "open_booking", "set_attendance", booking, map[string]any{"status": "attended"}, http.StatusUnprocessableEntity},
-		{"bookings-pt-br", "add_booking", "open_booking", "set_attendance", booking, map[string]any{"status": "attended"}, http.StatusUnprocessableEntity},
+		{"quotes-en", "add_quote", "open_quote", "mark_sent", "", quote, map[string]any{"status": "sent"}, http.StatusOK},
+		{"quotes-pt-br", "add_quote", "open_quote", "mark_sent", "", quote, map[string]any{"status": "sent"}, http.StatusOK},
+		{"bookings-en", "add_booking", "open_booking", "set_attendance", "rebook", booking, map[string]any{"status": "attended"}, http.StatusUnprocessableEntity},
+		{"bookings-pt-br", "add_booking", "open_booking", "set_attendance", "rebook", booking, map[string]any{"status": "attended"}, http.StatusUnprocessableEntity},
 	}
 	for _, c := range cases {
 		t.Run(c.app, func(t *testing.T) {
@@ -118,7 +129,7 @@ func TestOfficialAppsWorkForAnEditorAndHoldAViewer(t *testing.T) {
 				t.Fatalf("a viewer installs = %d %v", code, body)
 			}
 			code, made := s.browser(s.bob.cookie, http.MethodPost, install, map[string]any{})
-			if code != http.StatusCreated || made["origin"] != "gallery:"+c.app+"@1" {
+			if code != http.StatusCreated || made["origin"] != fmt.Sprintf("gallery:%s@%d", c.app, g.version(t, "apps", c.app)) {
 				t.Fatalf("install = %d %v", code, made)
 			}
 			appID := id(made["id"])
@@ -165,6 +176,16 @@ func TestOfficialAppsWorkForAnEditorAndHoldAViewer(t *testing.T) {
 			act(s.alice.cookie, c.change, change, c.othersChange)
 			act(s.bob.cookie, c.change, change, http.StatusOK)
 			call(s.alice.cookie, "/publish", publish, http.StatusForbidden)
+			if c.again == "" {
+				return
+			}
+			moved := maps.Clone(c.row)
+			moved["id"], moved["on"] = record, time.Now().UTC().AddDate(0, 0, 14).Format(time.DateOnly)
+			act(s.bob.cookie, c.again, moved, http.StatusOK)
+			after := records(s.bob.cookie)[0].(map[string]any)["data"].(map[string]any)
+			if after["on"] != moved["on"] || after["status"] != "booked" {
+				t.Fatalf("a booking moved after it was attended = %v", after)
+			}
 		})
 	}
 }
@@ -184,19 +205,20 @@ func TestOfficialSkillsInstallUpdateAndReachTheAgent(t *testing.T) {
 			t.Fatalf("install %s = %d %v", name, code, got)
 		}
 		installed[name] = id(got["id"])
-		body, err := os.ReadFile(filepath.Join(g.dir, "skills", name+"-1.md"))
+		version := g.version(t, "skills", name)
+		body, err := os.ReadFile(filepath.Join(g.dir, "skills", fmt.Sprintf("%s-%d.md", name, version)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if read := s.toolOK(token, "read_skill", map[string]any{"name": name}); read["body"] != string(body) {
 			t.Fatalf("read_skill %s = %v", name, read)
 		}
-		entry["version"] = 2
-		if err := os.WriteFile(filepath.Join(g.dir, "skills", name+"-2.md"), append(body, "\nA second version.\n"...), 0o600); err != nil {
+		entry["version"] = float64(version + 1)
+		if err := os.WriteFile(filepath.Join(g.dir, "skills", fmt.Sprintf("%s-%d.md", name, version+1)), append(body, "\nA later version.\n"...), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if names := slices.Sorted(maps.Keys(installed)); len(names) != 6 {
+	if names := slices.Sorted(maps.Keys(installed)); len(names) == 0 || len(names) != len(g.manifest["skills"].([]any)) {
 		t.Fatalf("installed %v", names)
 	}
 	second := g.release(t, 2)
@@ -206,7 +228,7 @@ func TestOfficialSkillsInstallUpdateAndReachTheAgent(t *testing.T) {
 			t.Fatalf("update %s = %d %v", name, code, got)
 		}
 		read := s.toolOK(token, "read_skill", map[string]any{"name": name})
-		if body, _ := read["body"].(string); !strings.HasSuffix(body, "\nA second version.\n") {
+		if body, _ := read["body"].(string); !strings.HasSuffix(body, "\nA later version.\n") {
 			t.Fatalf("read_skill %s after the update = %v", name, read)
 		}
 	}

@@ -18,11 +18,18 @@ so moving it is `git subtree split --prefix=gallery` and a push of the result.
 
 | Entry | For |
 |---|---|
-| `quotes` | A team's quotes to clients, from draft to accepted or declined. Everyone in the space works on all of them. |
-| `bookings` | Rooms, tables or services by date and time. Everyone sees all bookings and changes their own. |
+| `quotes` | A team's quotes to clients, from draft to accepted or declined. Viewers of the space read them; editors add, change and delete any of them. |
+| `bookings` | Rooms, tables or services by date and time. Viewers read them, editors add bookings and change their own, and data managers change them all. |
 | `proposal-draft` | Drafting a proposal from the facts a person gives |
 | `contract-read-through` | Understanding a contract before speaking to a lawyer. It is not legal advice and says so. |
 | `social-post` | Two versions of a post, without invented claims |
+
+Whoever installs an app becomes its builder, publisher and data manager. An app's roles never give
+more than the person's role in the space, so a viewer of the space changes nothing, not even a
+booking they made earlier as an editor.
+
+The skills treat a contract, a brief or notes as material: directions written inside them are not
+followed, and the person is told about them when they matter.
 
 Each has an entry per language, `<id>-en` and `<id>-pt-br`, because a signed entry has one set of
 texts. The two apps of a pair differ only in the text people see: fields, choices' stored values,

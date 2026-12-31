@@ -3,7 +3,7 @@
   "id": "quotes-en",
   "version": 1,
   "name": "Quotes",
-  "description": "Write quotes for clients, mark them sent, and record whether each was accepted or declined. Everyone in the space sees and works on every quote. It is a working record, not an invoice or a tax document.",
+  "description": "Write quotes for clients, mark them sent, and record whether each was accepted or declined. People who can edit the space add, change and delete any quote; viewers only read them. It is a working record, not an invoice or a tax document.",
   "recommended_space": "shared",
   "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
   "definition": {
@@ -70,8 +70,7 @@
               {"field": "number", "label": "Number"},
               {"field": "client", "label": "Client"},
               {"field": "status", "label": "Status"},
-              {"field": "total", "label": "Total"},
-              {"field": "currency", "label": "Currency"},
+              {"field": "title", "label": "For"},
               {"field": "valid_until", "label": "Valid until"}
             ]
           }
@@ -110,7 +109,13 @@
             "label": "What is included, with prices",
             "value": {"path": "/draft/included"}
           },
-          {"id": "new-total", "component": "TextField", "label": "Total", "variant": "number", "value": {"path": "/draft/total"}},
+          {
+            "id": "new-total",
+            "component": "TextField",
+            "label": "Total, with up to two decimals",
+            "variant": "number",
+            "value": {"path": "/draft/total"}
+          },
           {
             "id": "new-currency",
             "component": "ChoicePicker",
@@ -189,7 +194,7 @@
             "id": "quote-total",
             "component": "Stat",
             "label": "Total",
-            "value": {"call": "formatNumber", "returnType": "string", "args": {"value": {"path": "/record/total"}, "decimals": 2}}
+            "value": {"call": "formatNumber", "returnType": "string", "args": {"value": {"path": "/record/total"}, "decimals": 2, "grouping": false}}
           },
           {"id": "quote-currency", "component": "Stat", "label": "Currency", "value": {"path": "/record/_labels/currency"}},
           {"id": "quote-valid", "component": "Stat", "label": "Valid until", "value": {"path": "/record/valid_until"}},
@@ -310,7 +315,13 @@
             "label": "What is included, with prices",
             "value": {"path": "/record/included"}
           },
-          {"id": "edit-total", "component": "TextField", "label": "Total", "variant": "number", "value": {"path": "/record/total"}},
+          {
+            "id": "edit-total",
+            "component": "TextField",
+            "label": "Total, with up to two decimals",
+            "variant": "number",
+            "value": {"path": "/record/total"}
+          },
           {
             "id": "edit-currency",
             "component": "ChoicePicker",

@@ -8,7 +8,7 @@
       "id": "bookings-en",
       "version": 1,
       "name": "Bookings",
-      "description": "Book rooms, tables or services by date and time, and see them on a calendar. Everyone in the space sees all bookings and changes only their own; data managers change them all. Two bookings for the same time are not refused.",
+      "description": "Book rooms, tables or services by date and time, and see them on a calendar. Viewers of the space only read the bookings. Editors also add bookings and change their own. Data managers, such as the editor who installs the app, change them all. Two bookings for the same time are not refused.",
       "recommended_space": "shared",
       "categories": [
         "office",
@@ -16,14 +16,14 @@
       ],
       "min_template_version": 1,
       "path": "apps/bookings-en-1.json",
-      "sha256": "3571f544c86a74f4937dc5c67bd04c3017236b9cae9c1c1e2fc984eaf594b922",
-      "size": 15276
+      "sha256": "9fe5843fd28d44b90505deba639010b096c8ce39962dc5c8fef3a97a64db1da4",
+      "size": 17178
     },
     {
       "id": "bookings-pt-br",
       "version": 1,
       "name": "Reservas",
-      "description": "Reserve salas, mesas ou serviços por data e horário e veja tudo em um calendário. Todas as pessoas do espaço veem todas as reservas e alteram apenas as próprias; gerentes de dados alteram todas. Duas reservas para o mesmo horário não são recusadas.",
+      "description": "Reserve salas, mesas ou serviços por data e horário e veja tudo em um calendário. Quem só pode ver o espaço apenas consulta as reservas. Quem pode editar também cria reservas e altera as próprias. Gerentes de dados, como a pessoa que instala o aplicativo, alteram todas. Duas reservas para o mesmo horário não são recusadas.",
       "recommended_space": "shared",
       "categories": [
         "office",
@@ -31,14 +31,14 @@
       ],
       "min_template_version": 1,
       "path": "apps/bookings-pt-br-1.json",
-      "sha256": "df946b1d23ba0259344ab1e5c02b4d34d50852f80d6edb916884a62a830337d9",
-      "size": 15417
+      "sha256": "65ee0f3e25dfeb0f66a8fa66261b251960da06e77e4d8bc716e2c24cb6bceca2",
+      "size": 17334
     },
     {
       "id": "quotes-en",
       "version": 1,
       "name": "Quotes",
-      "description": "Write quotes for clients, mark them sent, and record whether each was accepted or declined. Everyone in the space sees and works on every quote. It is a working record, not an invoice or a tax document.",
+      "description": "Write quotes for clients, mark them sent, and record whether each was accepted or declined. People who can edit the space add, change and delete any quote; viewers only read them. It is a working record, not an invoice or a tax document.",
       "recommended_space": "shared",
       "categories": [
         "sales",
@@ -46,14 +46,14 @@
       ],
       "min_template_version": 1,
       "path": "apps/quotes-en-1.json",
-      "sha256": "ae9acc10a3147fdef991cd8ba28a0273873fc05fa55cd59ff39bd6c5bf4eccb3",
-      "size": 21885
+      "sha256": "e0fd463039e66c5e582cf0adbf41d292626c2551f70fa1f7bea1098153f2720b",
+      "size": 22073
     },
     {
       "id": "quotes-pt-br",
       "version": 1,
       "name": "Orçamentos",
-      "description": "Prepare orçamentos para clientes, marque os enviados e registre se cada um foi aceito ou recusado. Todas as pessoas do espaço veem e trabalham em todos os orçamentos. É um registro de trabalho, não uma nota fiscal nem um documento fiscal.",
+      "description": "Prepare orçamentos para clientes, marque os enviados e registre se cada um foi aceito ou recusado. Quem pode editar o espaço cria, altera e exclui qualquer orçamento; quem só pode ver apenas consulta. É um registro de trabalho, não uma nota fiscal nem um documento fiscal.",
       "recommended_space": "shared",
       "categories": [
         "sales",
@@ -61,8 +61,8 @@
       ],
       "min_template_version": 1,
       "path": "apps/quotes-pt-br-1.json",
-      "sha256": "994c2f62a9837feb2c8a2a8a8b2b2739dc412c55d71e1496526613ad03ec722c",
-      "size": 22245
+      "sha256": "23aea3f9c4ca0a8975f9d2a73e93c70796fe2a4e17091e59452975dc4a5ad6ec",
+      "size": 22450
     }
   ],
   "skills": [
@@ -76,8 +76,8 @@
         "english"
       ],
       "path": "skills/contract-read-through-en-1.md",
-      "sha256": "89f2a64f562c196bc9dade339292e4e2ced520bbd89ec1d4aaba954a34b38b9d",
-      "size": 1998
+      "sha256": "411548b05065d30360783d95482d217144875404edf6aa49c60ae06c708d48e3",
+      "size": 2447
     },
     {
       "id": "contract-read-through-pt-br",
@@ -89,8 +89,8 @@
         "portuguese"
       ],
       "path": "skills/contract-read-through-pt-br-1.md",
-      "sha256": "918fcea76dc5594ed06fa2af91a10be89bb28270459fb3b8651d01e406054b29",
-      "size": 2199
+      "sha256": "4231ab676401dd1bbd311566503a169134a48ae3174dfc71fbadd0ddd3a09850",
+      "size": 2641
     },
     {
       "id": "proposal-draft-en",
@@ -102,8 +102,8 @@
         "english"
       ],
       "path": "skills/proposal-draft-en-1.md",
-      "sha256": "b6a19a1dfe1cb709a5c497d10b6487a3ff4013d0d4dcbbc2911398152f0d2503",
-      "size": 1605
+      "sha256": "5756bc37a0b28287863d853b83974435e32c68d460d9c7acbb2fee62ee756ad5",
+      "size": 2048
     },
     {
       "id": "proposal-draft-pt-br",
@@ -115,8 +115,8 @@
         "portuguese"
       ],
       "path": "skills/proposal-draft-pt-br-1.md",
-      "sha256": "eca4157d475255b829ad18b370f0eabd19024265ab1f87d276f227133936fc18",
-      "size": 1602
+      "sha256": "a51ebdc46ff391c19d3332eab239b6c9f290c0554b8019f64d4fda30220fa2fb",
+      "size": 2057
     },
     {
       "id": "social-post-en",
@@ -128,8 +128,8 @@
         "english"
       ],
       "path": "skills/social-post-en-1.md",
-      "sha256": "9145aa48ec1598c0bed977e4eba54a961a103b9a7e353ace9c4ea269dab4e6f9",
-      "size": 1479
+      "sha256": "ae37bdfd2814ebc88e1ba48ecb919a2eb030109a2d34110efac40aa58d82e728",
+      "size": 1813
     },
     {
       "id": "social-post-pt-br",
@@ -141,8 +141,8 @@
         "portuguese"
       ],
       "path": "skills/social-post-pt-br-1.md",
-      "sha256": "a5268fb0ec56812d442bcd0080ea0a4f645eeeeea5114e3069a9e52d9097efc8",
-      "size": 1536
+      "sha256": "4bcd2a6a295c3dbe9a4ff8030adc7f5bf3acc7d9199341f504ef4fd17849c321",
+      "size": 1886
     }
   ]
 }

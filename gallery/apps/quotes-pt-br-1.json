@@ -3,7 +3,7 @@
   "id": "quotes-pt-br",
   "version": 1,
   "name": "Orçamentos",
-  "description": "Prepare orçamentos para clientes, marque os enviados e registre se cada um foi aceito ou recusado. Todas as pessoas do espaço veem e trabalham em todos os orçamentos. É um registro de trabalho, não uma nota fiscal nem um documento fiscal.",
+  "description": "Prepare orçamentos para clientes, marque os enviados e registre se cada um foi aceito ou recusado. Quem pode editar o espaço cria, altera e exclui qualquer orçamento; quem só pode ver apenas consulta. É um registro de trabalho, não uma nota fiscal nem um documento fiscal.",
   "recommended_space": "shared",
   "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
   "definition": {
@@ -70,8 +70,7 @@
               {"field": "number", "label": "Número"},
               {"field": "client", "label": "Cliente"},
               {"field": "status", "label": "Situação"},
-              {"field": "total", "label": "Total"},
-              {"field": "currency", "label": "Moeda"},
+              {"field": "title", "label": "Assunto"},
               {"field": "valid_until", "label": "Válido até"}
             ]
           }
@@ -110,7 +109,13 @@
             "label": "O que está incluído, com preços",
             "value": {"path": "/draft/included"}
           },
-          {"id": "new-total", "component": "TextField", "label": "Total", "variant": "number", "value": {"path": "/draft/total"}},
+          {
+            "id": "new-total",
+            "component": "TextField",
+            "label": "Total, com até duas casas decimais",
+            "variant": "number",
+            "value": {"path": "/draft/total"}
+          },
           {
             "id": "new-currency",
             "component": "ChoicePicker",
@@ -195,7 +200,7 @@
             "id": "quote-total",
             "component": "Stat",
             "label": "Total",
-            "value": {"call": "formatNumber", "returnType": "string", "args": {"value": {"path": "/record/total"}, "decimals": 2}}
+            "value": {"call": "formatNumber", "returnType": "string", "args": {"value": {"path": "/record/total"}, "decimals": 2, "grouping": false}}
           },
           {"id": "quote-currency", "component": "Stat", "label": "Moeda", "value": {"path": "/record/_labels/currency"}},
           {"id": "quote-valid", "component": "Stat", "label": "Válido até", "value": {"path": "/record/valid_until"}},
@@ -316,7 +321,13 @@
             "label": "O que está incluído, com preços",
             "value": {"path": "/record/included"}
           },
-          {"id": "edit-total", "component": "TextField", "label": "Total", "variant": "number", "value": {"path": "/record/total"}},
+          {
+            "id": "edit-total",
+            "component": "TextField",
+            "label": "Total, com até duas casas decimais",
+            "variant": "number",
+            "value": {"path": "/record/total"}
+          },
           {
             "id": "edit-currency",
             "component": "ChoicePicker",
