@@ -289,8 +289,9 @@ older than this rule gets `browser_node_outdated` until it is updated, and an ol
   ([install.md](install.md#the-addresses-people-sign-in-at)). While it only warns, or with no public
   URL, a sign-in there is ended before the agent's next action, with the exception below.
 - What a sign-in there made before the server remembered it has no link, so it stays until the person ends
-  it in their settings. So does what it made if that sign-in was signed out, or replaced by a password
-  change, before the server found it.
+  it in their settings. So does what it made if that sign-in was signed out, or replaced in the same
+  browser, before the server found it: by a new sign-in, a desktop sign-in finished there, or a
+  password change or reset.
 - Anything else done with that sign-in stays: a new password, an invitation, a computer paired, a
   permission widened on a token the person already had.
 - A sign-in is found when its reply has arrived. One whose reply arrives between the look and the
