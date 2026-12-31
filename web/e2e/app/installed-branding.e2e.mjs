@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, uninterceptedScenario as scenario, setUp } from '../support.mjs'
 
 const BRANDING = '/api/workspaces/1/server-settings/branding'
 const NAME = '"Oak" & </title><b>Pine</b> \u200fעץ'

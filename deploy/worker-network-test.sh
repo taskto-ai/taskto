@@ -118,7 +118,16 @@ fail() { echo "FAIL  $*"; failed=1; }
 
 # reach <container> <user> <address> <port>: a TCP connection opens within 4 seconds.
 reach() {
-	docker exec -u "$2" "$1" timeout 4 bash -c "exec 3<>/dev/tcp/$3/$4" </dev/null >/dev/null 2>&1
+	opens_within 4 "$@"
+}
+# reach_name <container> <user> <name> <port>: the same for a public name, with time to look it
+# up. Docker's resolver asks the servers of `dns:` one after the other and gives each 4 seconds,
+# so while the first is down the second one's answer comes after that. Only for what must open.
+reach_name() {
+	opens_within 15 "$@"
+}
+opens_within() {
+	docker exec -u "$3" "$2" timeout "$1" bash -c "exec 3<>/dev/tcp/$4/$5" </dev/null >/dev/null 2>&1
 }
 # A connection that must open gets three tries: the internet, or a listener just started,
 # may miss one. The firewall refuses every time, so this can't hide a hole. One that must
@@ -271,7 +280,7 @@ EOF
 		pass "the per-turn proxy, through the relay (401 without a token)"
 	else fail "the per-turn proxy"; fi
 	if retry "DNS" docker exec -u "$cli" "$worker" getent hosts example.com >/dev/null 2>&1; then pass "DNS for a public name"; else fail "DNS for a public name"; fi
-	must_reach "$worker" "$cli" example.com 443 "the internet: example.com:443"
+	if retry "the internet: example.com:443" reach_name "$worker" "$cli" example.com 443; then pass "the internet: example.com:443"; else fail "the internet: example.com:443"; fi
 	must_reach "$worker" "$cli" 1.1.1.1 443 "the internet: 1.1.1.1:443"
 
 	echo "-- what the worker doesn't reach"

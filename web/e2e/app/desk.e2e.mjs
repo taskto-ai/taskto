@@ -6,7 +6,6 @@ import {
   focusOn,
   holdReply,
   inTime,
-  interceptFromTheStart,
   newTab,
   openDesksList,
   owner,
@@ -417,7 +416,6 @@ const pause = () => {
 }
 
 async function seed(s, layout) {
-  await interceptFromTheStart(s.page)
   await setUp(s)
   const { spaces } = await api(s.context, 'GET', '/api/workspaces/1/spaces')
   const space = spaces.find((x) => x.kind === 'private')
@@ -720,7 +718,6 @@ for (const [width, height] of [
     `at ${width}px a page with one tab has no Tabs button, and the Desks entry of the account menu holds the desk switcher: it switches desks, makes one in a dialog that works, and keeps its focus rules`,
     async (s) => {
       const { page, context } = s
-      await interceptFromTheStart(page)
       await setUp(s)
       await page.setViewportSize({ width, height })
       const acme = await api(context, 'POST', '/api/workspaces/1/desks', {

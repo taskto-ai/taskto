@@ -24,9 +24,11 @@ func goList(t *testing.T, system string, args ...string) []string {
 	}
 	cmd := exec.Command("go", append([]string{"list"}, args...)...)
 	cmd.Env = append(os.Environ(), "GOOS="+system, "CGO_ENABLED=0")
+	var complaints strings.Builder
+	cmd.Stderr = &complaints
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("go list for %s: %v", system, err)
+		t.Fatalf("go list for %s: %v\n%s", system, err, complaints.String())
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if len(lines) < 2 {
