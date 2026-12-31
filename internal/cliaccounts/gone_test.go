@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -416,13 +417,14 @@ func TestGoneTurnsAreStoppedSeveralAtOnce(t *testing.T) {
 	g.workerIs(cliworker.PresenceAnswers)
 	var now, most atomic.Int32
 	together := make(chan struct{})
+	meet := sync.OnceFunc(func() { close(together) })
 	put(g.relay, &g.relay.onEnd, func() {
 		n := now.Add(1)
 		defer now.Add(-1)
 		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
 		}
 		if n == stopsAtOnce {
-			close(together)
+			meet()
 		}
 		select {
 		case <-together:
