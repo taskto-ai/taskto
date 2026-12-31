@@ -24,6 +24,7 @@ import (
 
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/lockfile"
+	"taskto.ai/taskto/internal/unattended"
 )
 
 const (
@@ -66,6 +67,8 @@ type Extracted struct {
 }
 
 type After func(ctx context.Context, e Extracted) error
+
+type EndUnfinished func(ctx context.Context, tx *sql.Tx) error
 
 type Options struct {
 	Uncompressed bool
@@ -398,7 +401,7 @@ func Restore(ctx context.Context, r io.Reader, dataDir string) (Manifest, error)
 	return RestoreWith(ctx, r, dataDir, nil)
 }
 
-func RestoreWith(ctx context.Context, r io.Reader, dataDir string, after After) (Manifest, error) {
+func RestoreWith(ctx context.Context, r io.Reader, dataDir string, after After, unfinished ...EndUnfinished) (Manifest, error) {
 	var m Manifest
 	if err := emptyDir(dataDir); err != nil {
 		return m, err
@@ -411,7 +414,7 @@ func RestoreWith(ctx context.Context, r io.Reader, dataDir string, after After) 
 	if err := emptyDir(dataDir); err != nil {
 		return m, err
 	}
-	m, err = restore(ctx, r, dataDir, after)
+	m, err = restore(ctx, r, dataDir, after, unfinished...)
 	if err != nil {
 		if clearErr := clearDir(dataDir); clearErr != nil {
 			err = errors.Join(err, fmt.Errorf("remove what the failed restore wrote: %w", clearErr))
@@ -468,7 +471,7 @@ func openArchive(r io.Reader) (archive, Manifest, error) {
 	return a, m, nil
 }
 
-func restore(ctx context.Context, r io.Reader, dataDir string, after After) (Manifest, error) {
+func restore(ctx context.Context, r io.Reader, dataDir string, after After, unfinished ...EndUnfinished) (Manifest, error) {
 	started := time.Now()
 	root, err := os.OpenRoot(dataDir)
 	if err != nil {
@@ -571,7 +574,7 @@ func restore(ctx context.Context, r io.Reader, dataDir string, after After) (Man
 		if err := revokeCredentials(ctx, filepath.Join(dataDir, db.FileName)); err != nil {
 			return m, fmt.Errorf("revoke the restored provisioning credentials: %w", err)
 		}
-		if err := forgetWorkerHistory(ctx, filepath.Join(dataDir, db.FileName)); err != nil {
+		if err := forgetWorkerHistory(ctx, filepath.Join(dataDir, db.FileName), unfinished); err != nil {
 			return m, fmt.Errorf("mark the CLI workers' history unknown: %w", err)
 		}
 		if err := distrustWorkingFolders(ctx, filepath.Join(dataDir, db.FileName)); err != nil {
@@ -584,17 +587,43 @@ func restore(ctx context.Context, r io.Reader, dataDir string, after After) (Man
 	return m, nil
 }
 
-func forgetWorkerHistory(ctx context.Context, p string) error {
+func HasTable(ctx context.Context, tx *sql.Tx, name string) (bool, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
+	return n > 0, err
+}
+
+func forgetWorkerHistory(ctx context.Context, p string, unfinished []EndUnfinished) error {
 	sqlDB, err := open(p)
 	if err != nil {
 		return err
 	}
 	defer sqlDB.Close()
-	var n int
-	if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'cli_worker_history'`).Scan(&n); err != nil || n == 0 {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	_, err = sqlDB.ExecContext(ctx, `INSERT INTO cli_worker_history (worker, since)
+	defer func() { _ = tx.Rollback() }()
+	for _, step := range append([]EndUnfinished{unknownWorkers, unattendedMayHaveRun}, unfinished...) {
+		if err := step(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func unattendedMayHaveRun(ctx context.Context, tx *sql.Tx) error {
+	if has, err := HasTable(ctx, tx, "unattended_turns"); err != nil || !has {
+		return err
+	}
+	return unattended.Restored(ctx, tx)
+}
+
+func unknownWorkers(ctx context.Context, tx *sql.Tx) error {
+	if has, err := HasTable(ctx, tx, "cli_worker_history"); err != nil || !has {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO cli_worker_history (worker, since)
 		VALUES ('unknown', max(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), coalesce((SELECT max(created_at) FROM users), '')))
 		ON CONFLICT (worker) DO UPDATE SET since = max(since, excluded.since)`)
 	return err

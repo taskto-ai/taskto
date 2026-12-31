@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/unattended"
 )
 
 const (
@@ -128,7 +129,7 @@ func (s *Service) emitFiles(ctx context.Context, out *eventWriter, conversation 
 
 func (s *Service) finishFiles(ctx context.Context, p conversations.Principal, spec cliworker.TurnSpec) cliworker.FilesSummary {
 	archived := s.leaveFiles(p.Conversation)
-	if s.files == nil || fromAssistant(p) {
+	if s.files == nil || fromAssistant(p) || s.withoutFiles(ctx, spec.ID) {
 		return cliworker.FilesSummary{}
 	}
 	if archived {
@@ -138,6 +139,18 @@ func (s *Service) finishFiles(ctx context.Context, p conversations.Principal, sp
 		return cliworker.FilesSummary{}
 	}
 	return s.files.Finish(ctx, filesTurn(p, spec.CLI, 0))
+}
+
+func (s *Service) withoutFiles(ctx context.Context, turn string) bool {
+	if len(s.unattended) == 0 {
+		return false
+	}
+	r, found, err := unattended.ByTurn(ctx, s.db, turn)
+	if err != nil {
+		slog.WarnContext(ctx, "cli files: a turn's files are not saved, because what it may do could not be read", "turn", turn, "err", err)
+		return true
+	}
+	return found && !r.Files
 }
 
 func filesNote(p clifiles.Prepared) string {

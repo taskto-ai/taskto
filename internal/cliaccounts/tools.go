@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/unattended"
 )
 
 const ToolsPath = "/cli-mcp"
@@ -157,6 +158,9 @@ func (s *Service) ToolsCaller(r *http.Request) (agenttools.Caller, error) {
 	if err != nil {
 		return agenttools.Caller{}, fmt.Errorf("checking a tools token: %w", err)
 	}
+	if err := s.unattendedMayUseTools(r.Context(), c.Turn); err != nil {
+		return agenttools.Caller{}, err
+	}
 	caller := agenttools.Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, CLITurn: true}
 	if perms != cliworker.AllowAll {
 		for _, class := range c.Asks {
@@ -164,6 +168,32 @@ func (s *Service) ToolsCaller(r *http.Request) (agenttools.Caller, error) {
 		}
 	}
 	return caller, nil
+}
+
+var errToolsWithdrawn = &agenttools.Refusal{Status: http.StatusForbidden, Message: "this turn may not use taskto's tools any more: its work ended, or what its owner allowed changed"}
+
+func (s *Service) unattendedMayUseTools(ctx context.Context, turn string) error {
+	if len(s.unattended) == 0 {
+		return nil
+	}
+	r, found, err := unattended.ByTurn(ctx, s.db, turn)
+	if err != nil {
+		return fmt.Errorf("checking a tools token: %w", err)
+	}
+	if !found {
+		return nil
+	}
+	if !r.Tools || r.State == unattended.Ended || !r.MayHaveRun() {
+		return errToolsWithdrawn
+	}
+	reason, err := s.whyWithdrawn(ctx, turn)
+	if err != nil {
+		return fmt.Errorf("checking a tools token: %w", err)
+	}
+	if reason != "" {
+		return errToolsWithdrawn
+	}
+	return nil
 }
 
 func (s *Service) turnRunning(c toolsClaims) (cliworker.Permissions, bool, error) {

@@ -527,7 +527,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	policy := agentpolicy.New(sqlDB).WithRecorder(activity)
 	skillStore.WithPolicy(policy)
 	cliAccounts.SetPolicy(policy)
-	spendCaps := budgets.LimitTurns(budgets.New(sqlDB, usageprices.New(sqlDB)), turnLimit)
+	spendCaps := budgets.LimitTurnsAfter(cliAccounts.Counted(), budgets.New(sqlDB, usageprices.New(sqlDB)), turnLimit)
 	cliAccounts.SetBudgets(spendCaps)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	var jobTools agenttools.JobTools
@@ -648,6 +648,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	notifier.SetPermissions(convs)
 	convs.SetForeground(notifier.Foreground)
 	cliAccounts.SetPermissionWatch(notifier.WatchPermissions)
+	cliAccounts.StartUnattended()
 	stopPush := notifier.Start(ctx)
 	defer stopPush()
 	providerSvc := providerAPI(store, agent.feed, egressOf(cfg))

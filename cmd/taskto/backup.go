@@ -268,7 +268,7 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 		}
 		return err
 	}
-	m, err := backup.RestoreWith(ctx, r, cfg.DataDir, after)
+	m, err := backup.RestoreWith(ctx, r, cfg.DataDir, after, unfinishedWork()...)
 	var verifyErr error
 	if verifier != nil {
 		verifyErr = reportVerify(verifier, reportOut, stderr)

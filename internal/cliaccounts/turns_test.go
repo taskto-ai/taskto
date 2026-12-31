@@ -97,8 +97,10 @@ type turnBody struct {
 
 	ResumeAttempt string `json:"resume_attempt,omitempty"`
 
-	Account       string `json:"account,omitempty"`
-	ModelRevision *int64 `json:"model_revision,omitempty"`
+	Account       string  `json:"account,omitempty"`
+	ModelRevision *int64  `json:"model_revision,omitempty"`
+	Inputs        []int64 `json:"inputs,omitempty"`
+	Unattended    bool    `json:"unattended,omitempty"`
 }
 
 func (e *turnEnv) post(conversation int64, path string, body any) (int, []cliworker.Event, string) {

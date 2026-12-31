@@ -5,11 +5,18 @@ import { join } from 'node:path'
 import { LiveDoc } from '@earendil-works/pi-durable'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cliTools } from './cli.js'
+import { CliTurns } from './cli-outcome.js'
 import { ContinuePin } from './continue.js'
 import { ModelRevision } from './revision.js'
 import { ToolAccess } from './taskto-tools.js'
 
-type Posted = { account?: string; model_revision?: unknown; turn?: string }
+type Posted = {
+  account?: string
+  inputs?: unknown
+  model_revision?: unknown
+  turn?: string
+  unattended?: unknown
+}
 
 const dirs: string[] = []
 const servers: Server[] = []
@@ -55,12 +62,14 @@ function fakeApi(
   memos = new Map<string, unknown>(),
   account?: string,
   pinned = false,
+  unattended = false,
 ) {
   const snapshot = async (token: unknown) => {
     calls.push({ kind: 'snapshot', token: nameOf(token) })
     if (token === ModelRevision) return { n: revision(), ...(account ? { account } : {}) }
     if (token === ToolAccess) return { capability: 'cap' }
     if (token === ContinuePin && pinned) return { consumed: 1, submission: 5 }
+    if (token === CliTurns && unattended) return { bySubmission: { 5: { outcome: 'failed', unattended } } }
     if (token === LiveDoc && pinned) return { run: { inputs: [5] } }
     return undefined
   }
@@ -201,6 +210,40 @@ describe('the cli_turn tool and the model revision', () => {
     }
     expect(await outcome(true)).toMatchObject({ isError: true, details: { limited: true } })
     expect((await outcome(false)).details?.limited).toBeUndefined()
+  })
+
+  it('says which submissions the turn is for, so the server knows the work it may do', async () => {
+    const posted: Posted[] = []
+    const socket = await serve([], posted)
+    await run(
+      socket,
+      fakeApi(() => 7, [], new Map(), 'claude.1', true),
+    )
+    expect(posted.map((p) => p.inputs)).toEqual([[5]])
+  })
+
+  it('says that nobody is there for a turn, and nothing for one a person sent', async () => {
+    const posted: Posted[] = []
+    const socket = await serve([], posted)
+    for (const unattended of [true, false]) {
+      await run(
+        socket,
+        fakeApi(() => 7, [], new Map(), 'claude.1', true, unattended),
+      )
+    }
+    expect(posted.map((p) => p.unattended)).toEqual([true, undefined])
+  })
+
+  it('ends a turn nobody is there for at a missing sign-in, with no second round', async () => {
+    const posted: Posted[] = []
+    const waits: unknown[] = []
+    const socket = await serve(['login_required', 'ok'], posted, waits)
+    await run(
+      socket,
+      fakeApi(() => 7, [], new Map(), 'claude.1', true, true),
+    )
+    expect(posted).toHaveLength(1)
+    expect(waits).toEqual([])
   })
 
   it('waits for the sign-in of the account the person selected, not the automatic one', async () => {

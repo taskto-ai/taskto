@@ -272,6 +272,10 @@ func (x Expiry) expireNamed(dir *os.Root, name, cwd string, scan *transcriptScan
 	return absentOK(err)
 }
 
+func ranIn(dir, conversation string) bool {
+	return dir == conversation || dir == conversation+apartSuffix
+}
+
 func (x Expiry) expireTranscript(dir *os.Root, name, cwd string) error {
 	f, err := openSingle(dir, name)
 	if err != nil {
@@ -294,14 +298,14 @@ func (x Expiry) expireTranscript(dir *os.Root, name, cwd string) error {
 			return nil
 		}
 		if x.CLI == Codex {
-			if rec.Type != "session_meta" || rec.Payload.ID != x.Session || rec.Payload.Cwd != cwd {
+			if rec.Type != "session_meta" || rec.Payload.ID != x.Session || !ranIn(rec.Payload.Cwd, cwd) {
 				return nil
 			}
 		} else {
 			if rec.Type != "user" && rec.Type != "assistant" {
 				continue
 			}
-			if rec.Session != x.Session || rec.Cwd != cwd {
+			if rec.Session != x.Session || !ranIn(rec.Cwd, cwd) {
 				return nil
 			}
 		}

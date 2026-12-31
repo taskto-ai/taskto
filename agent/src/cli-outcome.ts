@@ -9,7 +9,7 @@ export type CliOutcome =
   | 'approval_expired'
   | 'effects_unknown'
 
-export const CliTurns = defineDoc<{ bySubmission: Record<string, { outcome: CliOutcome; unattended: boolean }> }>({
+export const CliTurns = defineDoc<{ bySubmission: Record<string, { outcome?: CliOutcome; unattended: boolean }> }>({
   kind: 'taskto.cli-turns',
   version: 1,
   scope: 'conversation',

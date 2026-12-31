@@ -505,17 +505,18 @@ func TestAReplayThatFindsTheReplacementBeforeItsStartIsSentDoesNotEndIt(t *testi
 		return true
 	}
 	n.mu.Unlock()
-	secondDone := make(chan []cliworker.Event, 1)
+	secondDone, watched := make(chan []cliworker.Event, 1), make(chan []cliworker.Event, 1)
 	e.svc.beforeNodeSend = func() {
 		once.Do(func() {
 			go func() {
 				_, events := e.replay(conv, id)
 				secondDone <- events
 			}()
+			go func() { watched <- e.watches(id) }()
 			select {
 			case <-absent:
 			case <-time.After(10 * time.Second):
-				t.Error("the computer never answered the second replay that the replacement is absent")
+				t.Error("the computer never answered a follower that the replacement is absent")
 			}
 		})
 	}
@@ -524,10 +525,28 @@ func TestAReplayThatFindsTheReplacementBeforeItsStartIsSentDoesNotEndIt(t *testi
 	if len(n.starts()) != 1 || e.rows() != 2 {
 		t.Fatalf("starts = %d, rows = %d, first = %+v, second = %+v", len(n.starts()), e.rows(), lastEvent(first), lastEvent(second))
 	}
-	for _, events := range [][]cliworker.Event{first, second} {
+	for _, events := range [][]cliworker.Event{first, second, <-watched} {
 		if d := lastEvent(events); d.Status != cliworker.StatusOK {
 			t.Fatalf("done = %+v", d)
 		}
+	}
+}
+
+func (e *turnEnv) watches(id string) (all []cliworker.Event) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	turn, found, err := e.svc.placed().FindTurn(ctx, e.owner.id, id, false)
+	if err != nil || !found {
+		e.t.Errorf("a follower found %v, %v", found, err)
+		return nil
+	}
+	for seen := 0; ; {
+		events, done, err := turn.Wait(ctx, seen)
+		all = append(all, events...)
+		if err != nil || done {
+			return all
+		}
+		seen = lastEvent(all).Seq
 	}
 }
 

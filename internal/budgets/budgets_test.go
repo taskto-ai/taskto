@@ -780,3 +780,37 @@ func TestAnOverviewShowsAnExemptedPersonAsUnlimitedWithNoEffectiveCap(t *testing
 		t.Errorf("bob's own view = %+v, %v, want no cap", mine, err)
 	}
 }
+
+func TestATurnThatRunsTakesOverItsOwnReservation(t *testing.T) {
+	w := newWorld(t)
+	w.cap("5")
+	ctx := context.Background()
+	turn := w.turn(usage.FundingWorkspaceCLIAccount)
+	turn.ID = "c1-t1"
+	first, err := w.svc.Reserve(ctx, turn)
+	if err != nil || first == nil {
+		t.Fatalf("reserve = %+v, %v", first, err)
+	}
+	w.spent(w.ws, w.bob, w.svc.now().UTC().Format(dayFormat), "claude", "sonnet", usage.FundingWorkspaceCLIAccount, 50_000_000)
+	other := turn
+	other.ID = "c1-t2"
+	if _, err := w.svc.Reserve(ctx, other); err == nil {
+		t.Fatal("another turn was admitted over the cap")
+	}
+	none, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.bob, ID: "c1-t2", AlreadyRuns: true})
+	if err != nil || none != nil {
+		t.Fatalf("a turn with no reservation took over %+v, %v", none, err)
+	}
+	again, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.bob, ID: "c1-t1", AlreadyRuns: true})
+	if err != nil || again == nil || w.reservations() != 1 {
+		t.Fatalf("taking over = %+v, %v with %d reservations", again, err, w.reservations())
+	}
+	first.Release(ctx)
+	if n := w.reservations(); n != 1 {
+		t.Fatalf("the earlier holder released what the turn has now: %d left", n)
+	}
+	again.Release(ctx)
+	if n := w.reservations(); n != 0 {
+		t.Fatalf("%d reservations left", n)
+	}
+}

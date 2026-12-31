@@ -93,6 +93,24 @@ func (s *swapWorker) FindTurn(a cliowner.Account, id string) (Turn, error) {
 
 func (s *swapWorker) StopTurn(a cliowner.Account, id string) error { return s.w().StopTurn(a, id) }
 
+func (s *swapWorker) Mark(ctx context.Context) (cliworker.Mark, error) { return s.w().Mark(ctx) }
+
+func (s *swapWorker) BeginTurn(ctx context.Context, a cliowner.Account, id string, launch int, m cliworker.Mark) error {
+	return s.w().BeginTurn(ctx, a, id, launch, m)
+}
+
+func (s *swapWorker) AllowQuestion(ctx context.Context, a cliowner.Account, id, question string, m cliworker.Mark) error {
+	return s.w().AllowQuestion(ctx, a, id, question, m)
+}
+
+func (s *swapWorker) EndTurn(ctx context.Context, a cliowner.Account, id string) (cliworker.TurnEnd, error) {
+	return s.w().EndTurn(ctx, a, id)
+}
+
+func (s *swapWorker) KnownTurns(ctx context.Context) ([]cliworker.KnownTurn, error) {
+	return s.w().KnownTurns(ctx)
+}
+
 func (s *swapWorker) Permissions(ctx context.Context, a cliowner.Account, conversation int64) ([]cliworker.PermissionRequest, error) {
 	return s.w().Permissions(ctx, a, conversation)
 }

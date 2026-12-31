@@ -85,6 +85,7 @@ const (
 	EventLoginRequired EventType = "login_required"
 	EventInterrupted   EventType = "interrupted"
 	EventFiles         EventType = "files"
+	EventReady         EventType = "ready"
 	EventDone          EventType = "done"
 )
 
@@ -111,6 +112,7 @@ type Event struct {
 	ApprovalExpired bool          `json:"approval_expired,omitempty"`
 	EffectsUnknown  bool          `json:"effects_unknown,omitempty"`
 	Seq             int           `json:"seq"`
+	Launch          int           `json:"launch,omitempty"`
 	Type            EventType     `json:"type"`
 	Text            string        `json:"text,omitempty"`
 	Code            NoticeCode    `json:"code,omitempty"`
@@ -236,6 +238,8 @@ type TurnSpec struct {
 	Effort       Effort      `json:"effort,omitempty"`
 	FreshPrompt  string      `json:"fresh_prompt,omitempty"`
 	KeepToolsURL string      `json:"keep_tools_url,omitempty"`
+	AwaitsStart  bool        `json:"awaits_start,omitempty"`
+	NoFiles      bool        `json:"no_files,omitempty"`
 }
 
 type Proxy struct {

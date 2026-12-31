@@ -149,6 +149,10 @@ The agent can't answer its own questions through its browser: the
 and a sign-in to that server found in it is ended before the agent does anything there. That page also
 says what this doesn't cover.
 
+A coding agent turn that [starts without its owner](architecture.md#turns-that-start-without-their-owner) is always `ask` too. Its owner's **Allow** counts only
+while the work it was started for is still allowed, and a question is answered once: a second answer is refused, not
+reported as accepted.
+
 ### A personal default
 
 A person may choose `allow_all` as the permission their own new chats start with, in one workspace

@@ -134,16 +134,20 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 		if errors.Is(err, cliworker.ErrStopped) {
 			return nil, false, errTurnStopped
 		}
+		shown := offline(err)
 		if errors.Is(err, cliworker.ErrBadReply) {
-			return nil, false, errNodeRefused
+			shown = errNodeRefused
 		}
-		return nil, false, offline(err)
+		if unknown {
+			shown = unknownStart{shown}
+		}
+		return nil, false, shown
 	}
 	if after, herr := remote.NodeHealth(ctx); herr == nil && after.Boot != health.Boot {
 		slog.WarnContext(ctx, "cli turn: a computer restarted while a turn was starting", "turn", row.execution)
 		_, _ = s.endNodeTurn(context.WithoutCancel(ctx), row.execution, nodeEnd{kind: "failed_start", status: cliworker.StatusFailed, unknown: true})
 		_, _ = s.stopOn(context.WithoutCancel(ctx), remote, acct, row)
-		return nil, false, errNodeRefused
+		return nil, false, unknownStart{errNodeRefused}
 	}
 	return s.newNodeTurn(row, spec.Session), false, nil
 }
@@ -248,7 +252,7 @@ func (s *Service) Answer(ctx context.Context, user, conversation int64, id strin
 	if s.worker == nil {
 		return cliworker.ErrNoPermission
 	}
-	err := s.worker.Answer(ctx, user, conversation, id, allow)
+	err := s.answerOnServer(ctx, user, conversation, id, allow)
 	if err == nil {
 		return nil
 	}

@@ -553,9 +553,11 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             ...(whenBusy ? { whenBusy } : {}),
             ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
           })
-          if (!existing && (await tx.doc(AgentDoc, conv.id)).model?.provider.startsWith('cli-')) {
+          const onCli = (await tx.doc(AgentDoc, conv.id)).model?.provider.startsWith('cli-') === true
+          const unattended = body.unattended === true
+          if (!existing && (onCli || unattended)) {
             const turns = await tx.doc(CliTurns, conv.id)
-            turns.bySubmission[String(submissionId)] = { outcome: 'failed', unattended: body.unattended === true }
+            turns.bySubmission[String(submissionId)] = { ...(onCli ? { outcome: 'failed' } : {}), unattended }
           }
           if (typeof body.requestId === 'string') {
             const proofs = await tx.doc(AdmissionProofs, conv.id)

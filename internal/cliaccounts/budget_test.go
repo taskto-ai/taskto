@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -301,30 +302,78 @@ func newReattachedChain(t *testing.T, cap string) *reattachedChain {
 	eventually(t, "the switch to Codex", func() bool { _, ok := e.worker.Turn(c.id + "-s1"); return ok })
 	cancel()
 	<-first1
-	eventually(t, "the first request's reservation released", func() bool { return e.reservations() == 0 })
 	return c
 }
 
-func TestAReattachedChainReservesForTheAccountItsTurnMovedToAndReleasesIt(t *testing.T) {
-	c := newReattachedChain(t, "100")
-	finished := make(chan []cliworker.Event, 1)
-	go func() { finished <- c.env.turn(c.conv, c.body) }()
-	eventually(t, "a reservation held for the turn that moved to Codex", func() bool { return c.env.reservations() == 1 })
-	if d := done(<-finished); d.Status != cliworker.StatusOK {
-		t.Fatalf("done = %+v", d)
+func (c *reattachedChain) serverRestarts() {
+	c.env.svc.mu.Lock()
+	defer c.env.svc.mu.Unlock()
+	c.env.svc.holds = map[string]*turnHold{}
+}
+
+func (c *reattachedChain) reservedFor() []string {
+	c.env.t.Helper()
+	rows, err := c.env.db.Query(`SELECT turn FROM usage_budget_reservations ORDER BY id`)
+	if err != nil {
+		c.env.t.Fatal(err)
 	}
-	if n := c.env.reservations(); n != 0 {
-		t.Errorf("%d reservations held after the request", n)
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var turn string
+		if err := rows.Scan(&turn); err != nil {
+			c.env.t.Fatal(err)
+		}
+		out = append(out, turn)
+	}
+	return out
+}
+
+func TestAReattachedChainReservesForTheAccountItsTurnMovedToAndReleasesIt(t *testing.T) {
+	for name, between := range map[string]func(*reattachedChain){
+		"the server went on": func(*reattachedChain) {},
+		"the server restarted": func(c *reattachedChain) {
+			c.serverRestarts()
+			c.env.recordSpend(5_000_000_000)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newReattachedChain(t, "100")
+			moved := []string{c.id + "-s1"}
+			if got := c.reservedFor(); !slices.Equal(got, moved) {
+				t.Fatalf("reserved for %v after the cut, want %v while that turn runs", got, moved)
+			}
+			between(c)
+			finished := make(chan []cliworker.Event, 1)
+			go func() { finished <- c.env.turn(c.conv, c.body) }()
+			eventually(t, "the chain follows the turn that moved to Codex", func() bool { return c.env.svc.holdsTurn(c.id + "-s1") })
+			if got := c.reservedFor(); !slices.Equal(got, moved) {
+				t.Fatalf("reserved for %v while the turn runs, want %v", got, moved)
+			}
+			if d := done(<-finished); d.Status != cliworker.StatusOK {
+				t.Fatalf("done = %+v", d)
+			}
+			eventually(t, "the reservation was never released", func() bool { return c.env.reservations() == 0 })
+		})
+	}
+}
+
+func (e *turnEnv) recordSpend(tokens int64) {
+	e.t.Helper()
+	if err := usage.Record(context.Background(), e.db, usage.Entry{
+		User: e.owner.id, Workspace: e.ws, Source: usage.SourceCLI, Engine: "codex", Model: pricedCodex, Funding: usage.FundingWorkspaceCLIAccount, Input: tokens, Turns: 1, At: time.Now(),
+	}); err != nil {
+		e.t.Fatal(err)
 	}
 }
 
 func TestAReattachedChainWhoseNextAccountIsOverTheCapStopsItsTurnAndHoldsNothing(t *testing.T) {
 	c := newReattachedChain(t, "1")
-	if err := usage.Record(context.Background(), c.env.db, usage.Entry{
-		User: c.env.owner.id, Workspace: c.env.ws, Source: usage.SourceCLI, Engine: "codex", Model: pricedCodex, Funding: usage.FundingWorkspaceCLIAccount, Input: 5_000_000, Turns: 1, At: time.Now(),
-	}); err != nil {
+	c.serverRestarts()
+	if _, err := c.env.db.Exec(`DELETE FROM usage_budget_reservations`); err != nil {
 		t.Fatal(err)
 	}
+	c.env.recordSpend(5_000_000)
 	events := c.env.turn(c.conv, c.body)
 	noticed := false
 	for _, ev := range events {

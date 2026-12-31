@@ -34,6 +34,7 @@ var remoteErrors = map[string]error{
 	"bad_code":              ErrBadCode,
 	"no_code_needed":        ErrNoCodeNeeded,
 	"no_permission":         ErrNoPermission,
+	"not_awaiting":          ErrNotAwaiting,
 	"forgotten":             ErrForgotten,
 	"removing":              ErrRemoving,
 	"busy":                  ErrBusy,
@@ -325,6 +326,7 @@ func (w *Worker) Handler() http.Handler {
 		}
 		rw.WriteHeader(http.StatusNoContent)
 	})
+	w.awaitingRoutes(mux)
 	mux.HandleFunc("GET /permissions", func(rw http.ResponseWriter, r *http.Request) {
 		conversation, err := strconv.ParseInt(r.URL.Query().Get("conversation"), 10, 64)
 		a := accountOf(r, queryUser(r))
@@ -342,6 +344,9 @@ func (w *Worker) Handler() http.Handler {
 		a := accountOf(r, req.User)
 		if !a.Valid() || req.Conversation <= 0 || req.ID == "" {
 			refuse(rw, badRequest{errors.New("invalid account, conversation or question")})
+			return
+		}
+		if r.Context().Err() != nil {
 			return
 		}
 		if err := w.Answer(a, req.Conversation, req.ID, req.Allow); err != nil {
@@ -416,7 +421,7 @@ func sentinelStatus(sentinel error) int {
 		return http.StatusGatewayTimeout
 	case errors.Is(sentinel, ErrForgotten):
 		return http.StatusGone
-	case errors.Is(sentinel, ErrHeld), errors.Is(sentinel, ErrUnsafeAccount), errors.Is(sentinel, ErrAsksAlways), errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrLoginInProgress), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrFilesForeign), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
+	case errors.Is(sentinel, ErrHeld), errors.Is(sentinel, ErrUnsafeAccount), errors.Is(sentinel, ErrAsksAlways), errors.Is(sentinel, ErrTurnClash), errors.Is(sentinel, ErrNotAwaiting), errors.Is(sentinel, ErrStopped), errors.Is(sentinel, ErrLoginInProgress), errors.Is(sentinel, ErrNoCodeNeeded), errors.Is(sentinel, ErrRemoving), errors.Is(sentinel, ErrBusy), errors.Is(sentinel, ErrFilesForeign), errors.Is(sentinel, ErrIncomplete), errors.Is(sentinel, ErrUnknownAccount), errors.Is(sentinel, ErrStaleBoot), errors.Is(sentinel, ErrTooManyBarredBoots), errors.Is(sentinel, cliowner.ErrAuthorityLost), errors.Is(sentinel, cliowner.ErrOtherInstallation), errors.Is(sentinel, cliowner.ErrCensusNeeded):
 		return http.StatusConflict
 	}
 	return http.StatusBadRequest
@@ -528,7 +533,10 @@ func (c *Remote) doLimit(ctx context.Context, a cliowner.Account, method, path s
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+		return fmt.Errorf("%w: %w", ErrBadReply, err)
+	}
+	return nil
 }
 
 func setAccountHeaders(req *http.Request, a cliowner.Account) {
@@ -691,7 +699,11 @@ func (c *Remote) StartTurn(spec TurnSpec) (*RemoteTurn, bool, error) {
 	var out struct {
 		Attached bool `json:"attached"`
 	}
-	if err := c.do(ctx, spec.Account(), http.MethodPost, "/turns", spec, &out); err != nil {
+	path := "/turns"
+	if spec.AwaitsStart {
+		path = awaitingPath
+	}
+	if err := c.do(ctx, spec.Account(), http.MethodPost, path, spec, &out); err != nil {
 		return nil, false, err
 	}
 	return &RemoteTurn{c: c, spec: spec}, out.Attached, nil

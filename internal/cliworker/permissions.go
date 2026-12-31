@@ -133,7 +133,7 @@ func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string, ki
 		t.mu.Unlock()
 		reason = "nobody answered in " + w.cfg.AskTimeout.String()
 	}
-	if ctx.Err() != nil || (t.work != nil && t.isStopping()) {
+	if ctx.Err() != nil || t.isStopping() {
 		allow, followed, reason = false, false, "the turn has ended"
 	}
 	p.followed = followed
@@ -189,26 +189,33 @@ func (w *Worker) Permissions(a cliowner.Account, conversation int64) []Permissio
 
 func (w *Worker) Answer(a cliowner.Account, conversation int64, id string, allow bool) error {
 	for _, t := range w.turnsOf(a, conversation) {
-		if p, asked := t.claimAnswer(id, allow); asked {
-			if p == nil {
-				return ErrNoPermission
-			}
-			<-p.settled
-			if !p.followed {
-				return ErrNoPermission
-			}
-			return nil
+		if p, asked := t.claimAnswer(id, allow, time.Time{}); asked {
+			return p.outcome()
 		}
 	}
 	return ErrNoPermission
 }
 
-func (t *Turn) claimAnswer(id string, allow bool) (claimed *pending, asked bool) {
+func (p *pending) outcome() error {
+	if p == nil {
+		return ErrNoPermission
+	}
+	<-p.settled
+	if !p.followed {
+		return ErrNoPermission
+	}
+	return nil
+}
+
+func (t *Turn) claimAnswer(id string, allow bool, until time.Time) (claimed *pending, asked bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	p, asked := t.pending[id]
 	if !asked || p.over || t.done || t.stopping {
 		return nil, asked
+	}
+	if allow && t.spec.AwaitsStart && !time.Now().Before(until) {
+		return nil, true
 	}
 	p.over = true
 	p.answer <- allow

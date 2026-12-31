@@ -33,6 +33,7 @@ type Service struct {
 	reads    *sql.Tx
 	now      func() time.Time
 	recorder Recorder
+	saved    func(ctx context.Context, tx *sql.Tx, workspace int64, denied []SpaceRef) error
 }
 
 func New(db *sql.DB) *Service { return &Service{db: db, now: time.Now} }
@@ -40,6 +41,10 @@ func New(db *sql.DB) *Service { return &Service{db: db, now: time.Now} }
 func (s *Service) WithClock(now func() time.Time) *Service {
 	s.now = now
 	return s
+}
+
+func (s *Service) OnSaved(saved func(ctx context.Context, tx *sql.Tx, workspace int64, denied []SpaceRef) error) {
+	s.saved = saved
 }
 
 func (s *Service) On(tx *sql.Tx) *Service {
@@ -236,10 +241,19 @@ func (s *Service) Save(ctx context.Context, workspace, admin int64, in Update) (
 		TargetType: audit.TargetWorkspace, Target: workspace, Details: changeDetails(current, saved)}); err != nil {
 		return Policy{}, false, err
 	}
+	if s.saved != nil {
+		if err := s.saved(ctx, tx, workspace, newlyDenied(current, saved)); err != nil {
+			return Policy{}, false, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return Policy{}, false, err
 	}
 	return saved, true, nil
+}
+
+func newlyDenied(before, after Policy) []SpaceRef {
+	return slices.DeleteFunc(slices.Clone(after.DeniedSpaces), func(r SpaceRef) bool { return slices.Contains(before.DeniedSpaces, r) })
 }
 
 func changeDetails(before, after Policy) audit.Details {

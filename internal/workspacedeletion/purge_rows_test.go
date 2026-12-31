@@ -88,6 +88,7 @@ var ownedKeys = []string{"workspace_id", "space_id", "conversation_id", "integra
 var removedByCode = map[string]string{
 	"node_turns":          "the purge deletes a workspace's turns that have ended and been confirmed stopped, and waits for the rest",
 	"node_tool_approvals": "the cascade of the turns the purge deletes",
+	"unattended_turns":    "the purge deletes a workspace's turns that ended, and waits for the rest",
 	"purge_anonymized":    "the space purge deletes it with the space",
 }
 
@@ -381,6 +382,8 @@ func TestOnlyTablesOfTheSizeOfAConfigurationAreLeftForTheFinalCascade(t *testing
 
 func TestEveryBatchedTableIsEmptyForTheWorkspaceBeforeItsRowIsDeleted(t *testing.T) {
 	w := newWorld(t, options{})
+	w.unattendedTurn(w.target, "t1", "ended")
+	w.unattendedTurn(w.other, "t2", "ended")
 	w.requestTarget()
 	w.backupAt(w.now)
 	type check struct{ table, from, where string }
@@ -394,6 +397,7 @@ func TestEveryBatchedTableIsEmptyForTheWorkspaceBeforeItsRowIsDeleted(t *testing
 		{"agent_activity_daily", "agent_activity_daily", "workspace_id = ?1"},
 		{"routine_runs", "routine_runs", "routine_id IN (SELECT id FROM routines WHERE workspace_id = ?1)"},
 		{"routine_agent_calls", "routine_agent_calls", "routine_id IN (SELECT id FROM routines WHERE workspace_id = ?1)"},
+		{"unattended_turns", "unattended_turns", "workspace_id = ?1"},
 		{"scim_users", "scim_users", "workspace_id = ?1"},
 		{"access_tokens", "access_tokens", "workspace_id = ?1"},
 		{"usage_budget_reservations", "usage_budget_reservations", "workspace_id = ?1"},
@@ -470,6 +474,35 @@ func TestAChildTurnStillToBeAbortedKeepsTheWorkspaceUntilItIsAborted(t *testing.
 		t.Fatalf("outcome = %v", out)
 	}
 	w.assertGone()
+}
+
+func (w *world) unattendedTurn(workspace int64, turn, state string) {
+	w.t.Helper()
+	w.exec(`INSERT INTO unattended_turns (kind, item, turn, user_id, workspace_id, conversation_id, cli, model, account, login, state, created_at, ended_at)
+		VALUES ('errand', ?, ?, ?, ?, ?, 'claude', 'default', 'claude.1', 1, ?, 1, CASE WHEN ? = 'ended' THEN 2 END)`, turn, turn, w.bob, workspace, 900+workspace, state, state)
+}
+
+func TestAnUnattendedTurnNotConfirmedStoppedKeepsTheWorkspace(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.unattendedTurn(w.target, "t1", "started")
+	w.unattendedTurn(w.target, "t2", "ended")
+	w.unattendedTurn(w.other, "t3", "started")
+	out, err := w.purger.Purge(context.Background(), w.deletion)
+	if err != nil || out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedCleanupsPending {
+		t.Fatalf("outcome %v, err %v, blocked %q", out, err, w.blocked())
+	}
+	if w.scalar(`SELECT count(*) FROM workspaces WHERE id = ?`, w.target) != 1 {
+		t.Fatal("the workspace went while a turn may still run")
+	}
+	w.exec(`UPDATE unattended_turns SET state = 'ended', ended_at = 2 WHERE turn = 't1'`)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if w.scalar(`SELECT count(*) FROM unattended_turns WHERE workspace_id = ?`, w.target) != 0 || w.scalar(`SELECT count(*) FROM unattended_turns`) != 1 {
+		t.Fatal("the purge kept its own records or took another workspace's")
+	}
 }
 
 func TestAnAbortOfAnotherWorkspaceDoesNotKeepThePurge(t *testing.T) {

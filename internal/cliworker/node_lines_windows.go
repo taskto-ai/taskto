@@ -129,6 +129,9 @@ func endLineTurn(record func(string) error, end string, cleaned bool, done Event
 
 func (d *windowsWork) lineTurn(ctx context.Context, w *Worker, t *Turn, spec TurnSpec, bin string) (done Event, missing bool) {
 	failed := Event{Status: StatusFailed, Text: "the CLI exchange failed"}
+	if spec.AwaitsStart {
+		return failed, false
+	}
 	c, err := d.command(t, spec, bin)
 	if err != nil {
 		return failed, false
@@ -138,7 +141,9 @@ func (d *windowsWork) lineTurn(ctx context.Context, w *Worker, t *Turn, spec Tur
 	if ctx.Err() != nil || t.isStopping() || d.Record("turn-start") != nil {
 		return failed, false
 	}
-	t.startSession(spec.Session)
+	t.mu.Lock()
+	t.startSessionLocked(spec.Session)
+	t.mu.Unlock()
 	var session string
 	p := newParser(spec.CLI, func(e Event) {
 		if e.Type == EventSession {

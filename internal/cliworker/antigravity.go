@@ -181,7 +181,7 @@ func (a AntigravityAccount) planTurnModels(s TurnSpec, models []string, haveCata
 	}
 	return AntigravityTurn{
 		AntigravityCommand: AntigravityCommand{Home: a.home, Args: args, Stdin: append(input, '\n')},
-		directory:          a.dirs.Conversation(s.Conversation),
+		directory:          a.dirs.WorkDir(s.Conversation, s.NoFiles),
 		model:              s.Model, session: s.Session,
 	}, nil
 }

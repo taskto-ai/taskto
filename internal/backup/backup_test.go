@@ -695,6 +695,63 @@ func TestRestoreMarksTheCLIWorkersHistoryUnknown(t *testing.T) {
 	}
 }
 
+func TestARestoreEndsWorkThatStartsWithoutItsOwner(t *testing.T) {
+	f := newFixture(t)
+	for _, q := range []string{
+		`INSERT INTO workspaces (name) VALUES ('One')`,
+		`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) SELECT w.id, u.id, 9, 'Chat' FROM workspaces w, users u LIMIT 1`,
+		`INSERT INTO unattended_turns (kind, item, turn, conversation_id, workspace_id, user_id, account, login, cli, model, state, submission, created_at)
+			SELECT 'errand', '1', 'c1-t1', id, workspace_id, owner_id, 'claude.1', 1, 'claude', 'default', 'claimed', 'sent', 1 FROM conversations LIMIT 1`,
+	} {
+		if _, err := f.server.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive, _ := backup(t, f.dir)
+	const unknown = `SELECT count(*) FROM unattended_turns WHERE launches > 0 AND stop_reason = 'effects_unknown'`
+	dst := t.TempDir()
+	seen := 0
+	if _, err := RestoreWith(t.Context(), bytes.NewReader(archive.Bytes()), dst, nil, func(ctx context.Context, tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, unknown).Scan(&seen); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE conversations SET title = 'ended by its feature'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if seen != 1 {
+		t.Fatalf("the feature's step saw %d rows of work that may have run", seen)
+	}
+	restored, err := open(filepath.Join(dst, db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { restored.Close() })
+	if n := count(t, restored, unknown); n != 1 {
+		t.Fatal("the restored work can start again")
+	}
+	if n := count(t, restored, `SELECT count(*) FROM conversations WHERE title = 'ended by its feature'`); n != 1 {
+		t.Fatal("the feature's own step didn't run")
+	}
+
+	failing := t.TempDir()
+	if _, err := RestoreWith(t.Context(), bytes.NewReader(archive.Bytes()), failing, nil, func(context.Context, *sql.Tx) error { return errors.New("no") }); err == nil {
+		t.Fatal("a restore went on after a feature couldn't end its work")
+	}
+}
+
+func TestARestoreReadsABackupFromBeforeUnattendedTurns(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.server.Exec(`DROP TABLE unattended_turns`); err != nil {
+		t.Fatal(err)
+	}
+	archive, _ := backup(t, f.dir)
+	if _, err := Restore(t.Context(), archive, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestARestoreDoesNotTrustTheWorkersFoldersItWasMadeWith(t *testing.T) {
 	f := newFixture(t)
 	for _, q := range []string{

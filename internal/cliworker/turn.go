@@ -29,6 +29,8 @@ type Turn struct {
 	sessions map[string]bool
 	unnamed  bool
 	pending  map[string]*pending
+	gates    []*launchGate
+	launched bool
 
 	work            *os.File
 	dir             string
@@ -107,19 +109,21 @@ func (t *Turn) freshSession() string {
 	return newUUID()
 }
 
-func (t *Turn) startSession(id string) {
-	t.mu.Lock()
+func (t *Turn) startSessionLocked(id string) {
 	t.unnamed = id == ""
-	t.mu.Unlock()
-	t.addSession(id)
+	t.addSessionLocked(id)
 }
 
 func (t *Turn) addSession(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.addSessionLocked(id)
+}
+
+func (t *Turn) addSessionLocked(id string) {
 	if id == "" {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	if t.sessions == nil {
 		t.sessions = map[string]bool{}
 	}
