@@ -31,11 +31,15 @@ func (s *Service) decideOnce(ctx context.Context, job schedule.Job, run runRow, 
 		if err != nil || !found {
 			return err
 		}
-		if now.Submission != run.Submission || now.Waiting != "" {
+		if now.Submission != run.Submission || now.Waiting != "" || now.waitsForLimit() {
 			return s.poll(ctx, tx, job, now)
 		}
-		if out.Succeeded() && now.Acceptance != "" && !now.Sent {
-			out.Result = conversations.TurnFailed
+		if out.Succeeded() && now.Acceptance != "" {
+			if sent, err := attemptSent(ctx, tx, now); err != nil {
+				return err
+			} else if !sent {
+				out.Result = conversations.TurnFailed
+			}
 		}
 		code, err := s.endCode(ctx, tx, job, now, out)
 		switch {
@@ -53,6 +57,8 @@ func (s *Service) decideOnce(ctx context.Context, job schedule.Job, run runRow, 
 				return err
 			}
 			return s.poll(ctx, tx, job, now)
+		case code == "" && now.Acceptance != "" && out.Result == conversations.TurnLimit:
+			return s.limitReached(ctx, tx, job, now)
 		case code == "":
 			code = resultCode(now, out.Result)
 		}
@@ -62,6 +68,14 @@ func (s *Service) decideOnce(ctx context.Context, job schedule.Job, run runRow, 
 		return err
 	}
 	return s.stopCut(ctx, job, run)
+}
+
+func attemptSent(ctx context.Context, tx *sql.Tx, run runRow) (bool, error) {
+	if run.Attempt < 2 || !run.Sent {
+		return run.Sent, nil
+	}
+	turn, _, err := unattended.ByWork(ctx, tx, run.work())
+	return turn.MayHaveRun(), err
 }
 
 func (s *Service) stopCut(ctx context.Context, job schedule.Job, run runRow) error {
@@ -98,7 +112,7 @@ func cutIn(ctx context.Context, tx *sql.Tx, run runRow, ended string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET error_code = ?, error_reason = ? WHERE id = ?`, code, reason, run.ID); err != nil {
 		return err
 	}
-	return unattended.Stop(ctx, tx, run.work(), ended)
+	return unattended.StopItems(ctx, tx, run.first(), ended)
 }
 
 func (s *Service) endCode(ctx context.Context, tx *sql.Tx, job schedule.Job, run runRow, out conversations.Outcome) (string, error) {

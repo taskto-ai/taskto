@@ -220,7 +220,7 @@ func TestRealAgentCountsARoutineAnotherModelAnsweredAfterTheLimitAsDone(t *testi
 	for name, tc := range map[string]struct {
 		switches bool
 		want     string
-	}{"another model answers": {true, "done"}, "it ends at the limit": {false, "failed routine_run_failed"}} {
+	}{"another model answers": {true, "done"}, "it ends at the limit": {false, "failed routine_limit_reached"}} {
 		t.Run(name, func(t *testing.T) {
 			it := newRoutineIT(t)
 			clitest.WriteScenario(t, it.claudeConfig(), clitest.Scenario{SleepMS: 2_000, RejectedWindow: "five_hour", Fail: "limit reached"})

@@ -17,6 +17,8 @@ import (
 
 var errUnrecorded = errors.New("the turn started, but its record could not be saved")
 
+var errSessionLost = unattended.Refuse(unattended.ReasonSessionLost, "the coding agent's session can't be continued, so the work it had begun is not sent again")
+
 const (
 	authorizeFor = 2 * time.Second
 	deliverRetry = 100 * time.Millisecond
@@ -255,6 +257,11 @@ func (s *Service) letGo(ctx context.Context, user int64, turn string, launch int
 	}
 	if err := s.mayGoOn(ctx, turn); err != nil {
 		return err
+	}
+	if launch > 1 {
+		if r, _, err := unattended.ByTurn(ctx, s.db, turn); err != nil || r.Continues {
+			return errors.Join(err, errSessionLost)
+		}
 	}
 	offered, err := unattended.Offer(ctx, s.db, turn, launch)
 	if err != nil {

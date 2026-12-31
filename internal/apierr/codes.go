@@ -749,6 +749,8 @@ const (
 	CodeRoutineEffectsUnknown   Code = "routine_effects_unknown"
 	CodeRoutineAcceptanceEnded  Code = "routine_acceptance_ended"
 	CodeRoutineApprovalExpired  Code = "routine_approval_expired"
+	CodeRoutineLimitReached     Code = "routine_limit_reached"
+	CodeRoutineLimitWaitEnded   Code = "routine_limit_wait_ended"
 	CodeRoutineSpaceLost        Code = "routine_space_lost"
 	CodeRoutineWorkerOutdated   Code = "routine_worker_outdated"
 	CodeRoutineRunOver          Code = "routine_run_over"

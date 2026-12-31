@@ -653,6 +653,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           await handoff?.()
           pin.consumed = afterEntry
           pin.submission = submissionId
+          if (body.unattended === true) {
+            const turns = await tx.doc(CliTurns, conv.id)
+            turns.bySubmission[String(submissionId)] = { outcome: 'failed', unattended: true }
+          }
           const attempts = await tx.doc(ContinueAttempts, conv.id)
           attempts.list = withAttempt(attempts.list, {
             id: attemptId,

@@ -161,6 +161,7 @@ type Service struct {
 	checker    Checker
 	policy     agentpolicy.Admitter
 	waits      Waits
+	limits     LimitCheck
 	waiting    *[16]sync.Mutex
 }
 

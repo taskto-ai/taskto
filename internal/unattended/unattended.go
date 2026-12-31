@@ -20,6 +20,9 @@ type Work struct {
 	Login        int64
 	Tools        bool
 	Files        bool
+	Waits        bool
+	AfterWait    string
+	Continues    bool
 }
 
 type Kind interface {
@@ -53,6 +56,8 @@ const (
 	ReasonStopped       = "stopped"
 	ReasonSpaceLost     = "space_lost"
 	ReasonOutdated      = "worker_outdated"
+	ReasonSessionLost   = "session_lost"
+	ReasonWaitOff       = "wait_off"
 )
 
 type Refusal struct {

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -41,7 +42,10 @@ func (w *codingWorld) offer(turn unattended.Work) {
 	}
 }
 
-func turnOf(turn unattended.Work) string { return "c" + itoa(turn.Conversation) + "-a" }
+func turnOf(turn unattended.Work) string {
+	_, attempt, _ := strings.Cut(turn.Item, ":")
+	return "c" + itoa(turn.Conversation) + "-a" + attempt
+}
 
 func (w *codingWorld) finishTurn(turn unattended.Work) {
 	w.t.Helper()

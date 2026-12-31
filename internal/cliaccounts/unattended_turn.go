@@ -217,12 +217,16 @@ func (s *Service) findSentTurn(ctx context.Context, user int64, id string) (Turn
 }
 
 func (s *Service) startUnattended(ctx context.Context, u *unattendedTurn) (Turn, bool) {
+	goesOn := u.work.AfterWait != "" && u.req.Pinned && u.req.ResumeAttempt != ""
+	if goesOn {
+		u.req.Pinned, u.req.ResumeAttempt = false, ""
+	}
 	req, w := u.req, u.work
 	if err := u.claim(ctx); err != nil {
 		u.stoppedBy(ctx, err)
 		return nil, false
 	}
-	if string(req.CLI) != w.CLI || req.Model != w.Model || w.Account == "" || req.Account != w.Account || req.Pinned || req.ResumeAttempt != "" {
+	if string(req.CLI) != w.CLI || req.Model != w.Model || w.Account == "" || req.Account != w.Account || req.Pinned || req.ResumeAttempt != "" || goesOn != (w.AfterWait != "") {
 		u.refuse(ctx, unattended.ReasonNotAllowed, cliworker.StatusFailed, unattendedOther)
 		return nil, false
 	}
@@ -301,6 +305,9 @@ func (u *unattendedTurn) claim(ctx context.Context) error {
 		return errors.Join(refusal, u.recordRefusal(ctx, tx, acct.Identity, refusal))
 	}
 	_, fresh, err := unattended.Claim(ctx, tx, u.work, acct.Identity, u.id, submissionOf(u.req), s.clock())
+	if _, refused := unattended.AsRefusal(err); refused {
+		return errors.Join(err, u.recordRefusal(ctx, tx, acct.Identity, err))
+	}
 	if err != nil {
 		return err
 	}

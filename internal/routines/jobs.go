@@ -44,6 +44,7 @@ type Starter interface {
 	Start(ctx context.Context, st conversations.Start) (conversations.Started, error)
 	Outcome(ctx context.Context, ref conversations.Ref, submission int64, wait time.Duration) (conversations.Outcome, error)
 	Stop(ctx context.Context, ref conversations.Ref) error
+	GoOn(ctx context.Context, g conversations.GoOn) error
 }
 
 func (s *Service) Enable(sch *schedule.Service) error {
@@ -184,6 +185,7 @@ func (s *Service) cancelStarting(ctx context.Context, tx *sql.Tx, owner, routine
 type runRow struct {
 	Waiting      string
 	WaitCount    int
+	Attempt      int
 	ID, Routine  int64
 	State, Code  string
 	Reason       string
@@ -249,17 +251,17 @@ func (s *Service) loadForRun(ctx context.Context, q querier, workspace, owner, i
 	return r, err == nil, err
 }
 
-const hasTurn = `EXISTS (SELECT 1 FROM unattended_turns t WHERE t.kind = 'routine' AND t.item = CAST(routine_runs.id AS TEXT))`
+const hasTurn = `EXISTS (SELECT 1 FROM unattended_turns t WHERE t.kind = 'routine' AND (t.item = CAST(routine_runs.id AS TEXT) OR t.item >= routine_runs.id || ':' AND t.item < routine_runs.id || ';'))`
 
-const sentTurn = `(rr.cli_ran = 1 OR EXISTS (SELECT 1 FROM unattended_turns t WHERE t.kind = 'routine' AND t.item = CAST(rr.id AS TEXT) AND t.state <> 'ended' AND t.launches > 0))`
+const sentTurn = `(rr.cli_ran = 1 OR EXISTS (SELECT 1 FROM unattended_turns t WHERE t.kind = 'routine' AND (t.item = CAST(rr.id AS TEXT) OR t.item >= rr.id || ':' AND t.item < rr.id || ';') AND t.state <> 'ended' AND t.launches > 0))`
 
-const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version, rr.context, rr.refused_class, rr.acceptance, ` + sentTurn + `, rr.error_reason, rr.wait_reason, coalesce(rr.wait_until, ''), rr.worked_ms`
+const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version, rr.context, rr.refused_class, rr.acceptance, ` + sentTurn + `, rr.error_reason, rr.wait_reason, coalesce(rr.wait_until, ''), rr.worked_ms, rr.attempt`
 
 func scanRun(row scanner) (runRow, error) {
 	var run runRow
 	var started, until string
 	var worked int64
-	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved, &run.Context, &run.Refused, &run.Acceptance, &run.Sent, &run.Reason, &run.WaitReason, &until, &worked); err != nil {
+	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved, &run.Context, &run.Refused, &run.Acceptance, &run.Sent, &run.Reason, &run.WaitReason, &until, &worked, &run.Attempt); err != nil {
 		return runRow{}, err
 	}
 	run.Worked = time.Duration(worked) * time.Millisecond
@@ -692,7 +694,7 @@ func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, sta
 	if err != nil || n == 0 {
 		return err
 	}
-	if err := unattended.Stop(ctx, tx, runRow{ID: run}.work(), string(apierr.CodeRoutineRunOver)); err != nil {
+	if err := unattended.StopItems(ctx, tx, runRow{ID: run}.work(), string(apierr.CodeRoutineRunOver)); err != nil {
 		return err
 	}
 	if err := s.noteFinish(ctx, tx, routine, run, state, code); err != nil {
@@ -764,6 +766,9 @@ func (s *Service) resume(ctx context.Context, job schedule.Job, run runRow) erro
 }
 
 func (s *Service) watch(ctx context.Context, job schedule.Job, run runRow) error {
+	if run.waitsForLimit() {
+		return s.followLimit(ctx, job, run)
+	}
 	if run.Waiting != "" {
 		return s.followWait(ctx, job, run)
 	}
