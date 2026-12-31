@@ -187,9 +187,11 @@ func childTurnOver(ctx context.Context, q unattended.Querier, job int64) (bool, 
 	return err == nil && !open, err
 }
 
+func (r *childRun) item() string { return fmt.Sprintf("%d:%d", r.id, r.start.round) }
+
 func (r *childRun) launched(ctx context.Context, tx *sql.Tx) (launched bool, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM unattended_turns WHERE kind = ? AND item = ? AND launches > 0)`,
-		childTurnKind, fmt.Sprintf("%d:%d", r.id, r.start.round)).Scan(&launched)
+		childTurnKind, r.item()).Scan(&launched)
 	return launched, err
 }
 
@@ -210,6 +212,9 @@ func stoppedChild(result string) string {
 }
 
 func (s *Service) settleCodingChild(ctx context.Context, tx *sql.Tx, r *childRun, state string) (string, error) {
+	if err := unattended.StopUnlaunched(ctx, tx, unattended.Work{Kind: childTurnKind, Item: r.item()}, unattended.ReasonStopped); err != nil {
+		return "", err
+	}
 	over, err := childTurnOver(ctx, tx, r.id)
 	if err != nil || !over && r.result == unattended.ReasonStopped {
 		return "", err

@@ -1322,7 +1322,10 @@ is promised: a change of access is saved at once and doesn't wait for a delivery
   has a place while the turn still waits for an instance slot. An ended row is kept as long as its
   conversation, since that is how long its work can be submitted again. The row also keeps a hash of the inputs, the
   prompt and the history it was claimed with, as the agent runtime sent them and before the server adds anything. The same submission may arrive again after a crash and goes on; anything else under that
-  turn or that item never starts.
+  turn or that item never starts. A row that is claimed and was never let go has no deadline of its own, however long it waits for a slot or for its
+  submission to come again. It ends when a stop is owed or when `Allowed` says no, which the server asks every five seconds. So a feature whose work
+  has a deadline says so in `Allowed`, and one whose work ends calls `unattended.Stop`,
+  or `unattended.StopUnlaunched` where a turn that did run still has to be confirmed with its own result, as for a child conversation.
 - **An unattended submission says so.** The agent runtime keeps a flag with the submission and sends it with the
   turn (`unattended`). The server looks for the turn's own row first and asks the features second. When neither knows the
   work, a flagged turn is refused and never runs as an ordinary one.

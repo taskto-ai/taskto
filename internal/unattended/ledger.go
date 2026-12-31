@@ -115,6 +115,11 @@ func Stop(ctx context.Context, tx *sql.Tx, w Work, reason string) error {
 	return err
 }
 
+func StopUnlaunched(ctx context.Context, tx *sql.Tx, w Work, reason string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE unattended_turns SET stop_reason = ? WHERE kind = ? AND item = ? AND state <> 'ended' AND launches = 0 AND stop_reason = ''`, owed(reason), w.Kind, w.Item)
+	return err
+}
+
 func StopTurn(ctx context.Context, tx *sql.Tx, turn, reason string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE unattended_turns SET stop_reason = ? WHERE turn = ? AND state <> 'ended' AND stop_reason = ''`, owed(reason), turn)
 	return err
