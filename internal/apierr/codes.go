@@ -336,6 +336,7 @@ const (
 	CodeConversationFileInvalid        Code = "conversation_file_invalid"
 	CodeAssistantRequestFiles          Code = "assistant_request_files"
 	CodeConversationNoHeldParts        Code = "conversation_no_held_parts"
+	CodeChildAccountUnavailable        Code = "child_account_unavailable"
 	CodeConversationFilesShared        Code = "conversation_files_shared"
 	CodeConversationSharedCLI          Code = "conversation_shared_cli"
 	CodeConversationSharedTools        Code = "conversation_shared_tools"

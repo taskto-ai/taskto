@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { api, type LinkSkip, type Member, ws } from '../api'
+import { ApiError, api, type LinkSkip, type Member, ws } from '../api'
 import { useRequestError } from '../connection'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -17,10 +17,12 @@ import type { MentionPerson } from '../mentions'
 import { usePlacePath } from '../router'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
 import { keyboardHint } from '../ui/keyboardHint'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import { Tooltip } from '../ui/Tooltip'
@@ -28,6 +30,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, readDraftJson, writeDraft } from '../uiState'
 import { AttachButton, AttachChips, type Attachments } from './Attach'
 import { type AgentChoice, agentHead, headLength, leadingAgent } from './agentMention'
+import { type ChildAccount, childAccountTitle } from './Children'
 import { ChipMirror } from './ChipMirror'
 import { type Chip, chipView, editThroughChips, withoutChip } from './chips'
 import { takeCitation } from './citation'
@@ -80,6 +83,8 @@ export function Composer({
   canNote = true,
   canDelegate = false,
   restoreDelegate = false,
+  childAccounts = [],
+  reloadChildAccounts,
   onSwitching,
   meter,
   attachments,
@@ -107,6 +112,8 @@ export function Composer({
   canNote?: boolean
   canDelegate?: boolean
   restoreDelegate?: boolean
+  childAccounts?: ChildAccount[]
+  reloadChildAccounts?: () => void
   onSwitching?: () => () => void
   meter?: ReactNode
   attachments?: Attachments
@@ -132,6 +139,8 @@ export function Composer({
   )
   const [allowChildren, setAllowChildren] = useState(restoreDelegate)
   const delegate = canDelegate && allowChildren && !running
+  const [pickedAccount, setPickedAccount] = useState('')
+  const codingAccount = delegate && childAccounts.some((a) => a.account === pickedAccount) ? pickedAccount : undefined
   const text = drafts[mode]
   const shortcut = mode === 'message' ? shortcutNote(text) : null
   const noting = mode === 'note' || shortcut !== null
@@ -408,7 +417,7 @@ export function Composer({
         pendingId.current ??= requestId()
         const reply = await (sendFirstMessage
           ? sendFirstMessage(content, pendingId.current, delegate)
-          : sendMessage(base, content, pendingId.current, whenBusy, files, undefined, delegate))
+          : sendMessage(base, content, pendingId.current, whenBusy, files, undefined, delegate, false, codingAccount))
         if (!same()) return
         if (reply?.not_notified?.length) setNotNotified({ base, ids: reply.not_notified })
         if (reply?.model) (readBack ?? onSwitching?.())?.()
@@ -422,12 +431,14 @@ export function Composer({
       if (!noting) {
         attachments?.clear(files)
         setAllowChildren(false)
+        setPickedAccount('')
       }
       onSent()
     } catch (err) {
       if (same()) {
         readBack?.()
         setError(err)
+        if (err instanceof ApiError && err.code === 'child_account_unavailable') reloadChildAccounts?.()
       }
     } finally {
       sending.current = false
@@ -711,6 +722,29 @@ export function Composer({
           {local?.chips?.(busy)}
           {attachments && !noting && <AttachChips attachments={attachments} />}
           {delegate && !noting && <div role="status">{t('conversations.children.enabled')}</div>}
+          {delegate && !noting && childAccounts.length > 0 && (
+            <Field
+              label={t('conversations.children.account')}
+              hint={codingAccount && t('conversations.children.accountChosen')}
+            >
+              <Select
+                size="sm"
+                value={codingAccount ?? ''}
+                disabled={busy}
+                onChange={(e) => {
+                  setPickedAccount(e.target.value)
+                  pendingId.current = null
+                }}
+              >
+                <option value="">{t('conversations.children.noAccount')}</option>
+                {childAccounts.map((a) => (
+                  <option key={a.account} value={a.account}>
+                    {childAccountTitle(a)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <div className="ui-chat-toolbar">
             <div className="ui-chat-toolbar-tools">
               {canDelegate && !off && !noting && !running && (
@@ -722,6 +756,7 @@ export function Composer({
                   aria-pressed={delegate}
                   onClick={() => {
                     setAllowChildren(!delegate)
+                    setPickedAccount('')
                     pendingId.current = null
                   }}
                 />

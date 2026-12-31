@@ -67,6 +67,8 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))
 	mux.Handle("POST "+base+"/{conversation}/children/answer", member(s.handleChildQuestion("answer")))
 	mux.Handle("POST "+base+"/{conversation}/children/stop", member(s.handleChildQuestion("stop")))
+	mux.Handle("POST "+base+"/{conversation}/children/withdraw-account", member(s.withdrawChildAccount(a)))
+	mux.Handle("GET "+base+"/child-accounts", member(s.handleChildAccounts))
 	mux.Handle("GET "+base+"/{conversation}/children", member(s.handleChildren))
 	mux.Handle("GET "+base+"/{conversation}/file-reads", member(s.handleFileReads))
 	mux.Handle("GET "+base+"/{conversation}/messages", member(s.handleMessages))
@@ -490,6 +492,7 @@ type messageRequest struct {
 	BrowserLocale string    `json:"browser_locale"`
 	Attachments   []FileRef `json:"attachments"`
 	Private       bool      `json:"private"`
+	CodingAccount string    `json:"coding_account"`
 }
 
 func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
@@ -542,6 +545,10 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 		if ref, ok := agentMention(req.Content); ok && strings.Contains(suggestion.Content, "(agent:"+ref.Provider+"/"+ref.ModelID+")") {
 			mentionText = ""
 		}
+	}
+	choice, ok := s.accountChoice(w, r, req)
+	if !ok {
+		return
 	}
 	if req.Delegate {
 		if requestID == "" || len(requestID) > maxRequestIDLen-len(delegateRequestPrefix) {
@@ -767,8 +774,11 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 			apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "delegation requires a private conversation with a server model")
 			return
 		}
-		if fresh, proof, err = s.reserveDelegation(ctx, principalOf(r, c), req.RequestID); err != nil {
+		if fresh, proof, err = s.reserveDelegation(ctx, principalOf(r, c), req.RequestID, choice); err != nil {
 			putBack()
+			if refuseChildAccount(w, err) {
+				return
+			}
 			conversationError(w, r, c, err)
 			return
 		}

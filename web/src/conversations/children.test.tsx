@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ConversationListItem } from '../api'
 import { fakeFetch } from '../test/fakes'
-import { type Child, ChildResults, ChildStrip } from './Children'
+import { type Child, ChildResults, ChildStrip, useChildAccounts } from './Children'
+import { Composer } from './Composer'
 
 afterEach(() => {
   cleanup()
@@ -80,4 +81,129 @@ test.each([
   const { container } = render(<ChildResults workspace={1} jobs={[{ ...job, state, question: undefined }]} />)
   expect(container.querySelectorAll('.ui-spinner')).toHaveLength(spinners)
   expect(container.querySelectorAll(`[data-state="${state}"] .ui-spinner`)).toHaveLength(spinners)
+})
+
+const account = { account: 'claude-2.96', cli: 'claude', label: 'Work', number: 2 }
+const composer = (accounts = [account]) => (
+  <Composer base={base} workspace={1} canDelegate childAccounts={accounts} onSent={() => {}} />
+)
+const sent = (calls: ReturnType<typeof fakeFetch>) => calls.filter((c) => c.path === `${base}/messages`)
+const box = () => document.querySelector('textarea') as HTMLTextAreaElement
+const write = () => fireEvent.change(box(), { target: { value: 'Open one' } })
+const allowChildren = () => fireEvent.click(screen.getByLabelText('Allow child conversations for this message'))
+const submit = () => fireEvent.submit(box().closest('form') as HTMLFormElement)
+
+test('allowing child conversations chooses no account, and an account is a choice of its own', async () => {
+  const calls = fakeFetch({ [`POST ${base}/messages`]: { status: 202, body: { submission_id: 1 } } })
+  render(composer())
+  expect(screen.queryByLabelText('Coding agent account for child conversations')).toBeNull()
+  write()
+  allowChildren()
+  submit()
+  await waitFor(() => expect(sent(calls)).toHaveLength(1))
+  expect(sent(calls)[0].body).toMatchObject({ delegate: true })
+  expect(sent(calls)[0].body).not.toHaveProperty('coding_account')
+
+  await waitFor(() => expect(box().value).toBe(''))
+  write()
+  allowChildren()
+  fireEvent.change(screen.getByLabelText('Coding agent account for child conversations'), {
+    target: { value: 'claude-2.96' },
+  })
+  submit()
+  await waitFor(() => expect(sent(calls)).toHaveLength(2))
+  expect(sent(calls)[1].body).toMatchObject({ delegate: true, coding_account: 'claude-2.96' })
+
+  await waitFor(() => expect(box().value).toBe(''))
+  allowChildren()
+  const again = screen.getByLabelText('Coding agent account for child conversations') as HTMLSelectElement
+  expect(again.value).toBe('')
+})
+
+test('with no account offered by the server the message box says nothing about coding agents', () => {
+  fakeFetch({})
+  render(composer([]))
+  allowChildren()
+  expect(screen.queryByLabelText('Coding agent account for child conversations')).toBeNull()
+  expect(screen.queryByText(/coding agent/i)).toBeNull()
+})
+
+test('an allowed account is named and can be taken back with no child running', async () => {
+  const calls = fakeFetch({ [`POST ${base}/children/withdraw-account`]: { status: 204 } })
+  const reload = vi.fn()
+  render(
+    <ChildStrip
+      base={base}
+      workspace={1}
+      jobs={[]}
+      reload={reload}
+      allowed={[{ delegation: 4, account: 'claude-2.96', message: 'Open one', chosen_at: '2026-01-05T10:00:00.000Z' }]}
+      accounts={[account]}
+    />,
+  )
+  expect(screen.getByText(/Child conversations of “Open one” .* may use your account .*Work/)).toBeTruthy()
+  fireEvent.click(screen.getByText('Take back'))
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  expect(calls).toEqual([{ method: 'POST', path: `${base}/children/withdraw-account`, body: { delegation: 4 } }])
+})
+
+test('two choices of one account are told apart, in the accessible name too', async () => {
+  const calls = fakeFetch({ [`POST ${base}/children/withdraw-account`]: { status: 204 } })
+  const allowed = [
+    { delegation: 4, account: 'claude-2.96', message: 'Compare the drafts', chosen_at: '2026-01-05T10:00:00.000Z' },
+    { delegation: 5, account: 'claude-2.96', message: 'Fix the tests', chosen_at: '2026-01-05T11:30:00.000Z' },
+  ]
+  render(<ChildStrip base={base} workspace={1} jobs={[]} reload={() => {}} allowed={allowed} accounts={[account]} />)
+  const names = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? '')
+  expect(names[0]).toMatch(/^Take back .*Work.*“Compare the drafts” \(.*:00.*\)/)
+  expect(names[1]).toMatch(/^Take back .*Work.*“Fix the tests” \(.*:30.*\)/)
+  expect(screen.getByText(/“Compare the drafts”/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Fix the tests/ }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0].body).toEqual({ delegation: 5 })
+})
+
+function Offered() {
+  const offered = useChildAccounts(1, true)
+  return (
+    <Composer
+      base={base}
+      workspace={1}
+      canDelegate
+      childAccounts={offered.accounts}
+      reloadChildAccounts={offered.reload}
+      onSent={() => {}}
+    />
+  )
+}
+const listUrl = '/api/workspaces/1/conversations/child-accounts'
+const picker = () => screen.findByLabelText<HTMLSelectElement>('Coding agent account for child conversations')
+const offeredNow = async () => Array.from((await picker()).options, (o) => o.value)
+
+test('the accounts are read again when the window gets the focus', async () => {
+  const routes = { [`GET ${listUrl}`]: { body: { accounts: [account] } } }
+  fakeFetch(routes)
+  render(<Offered />)
+  allowChildren()
+  expect(await offeredNow()).toEqual(['', 'claude-2.96'])
+  routes[`GET ${listUrl}`] = { body: { accounts: [{ ...account, account: 'claude-2.97' }] } }
+  fireEvent.focus(window)
+  await waitFor(async () => expect(await offeredNow()).toEqual(['', 'claude-2.97']))
+})
+
+test('a refused account is replaced in the picker without leaving the page', async () => {
+  const routes: Parameters<typeof fakeFetch>[0] = {
+    [`GET ${listUrl}`]: { body: { accounts: [account] } },
+    [`POST ${base}/messages`]: { status: 409, body: { error: 'x', code: 'child_account_unavailable' } },
+  }
+  fakeFetch(routes)
+  render(<Offered />)
+  write()
+  allowChildren()
+  fireEvent.change(await picker(), { target: { value: 'claude-2.96' } })
+  routes[`GET ${listUrl}`] = { body: { accounts: [{ ...account, account: 'claude-2.97' }] } }
+  submit()
+  await waitFor(async () => expect(await offeredNow()).toEqual(['', 'claude-2.97']))
+  expect((await picker()).value).toBe('')
+  expect(box().value).toBe('Open one')
 })

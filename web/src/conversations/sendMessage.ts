@@ -13,6 +13,7 @@ export function sendMessage(
   headers?: Record<string, string>,
   delegate = false,
   isPrivate = false,
+  codingAccount?: string,
 ) {
   return api<SendReply>(`${base}/messages`, {
     method: 'POST',
@@ -20,6 +21,7 @@ export function sendMessage(
     body: {
       content,
       ...(delegate ? { delegate: true } : {}),
+      ...(codingAccount ? { coding_account: codingAccount } : {}),
       ...(isPrivate ? { private: true } : {}),
       request_id: requestId,
       browser_locale: browserLocale(),

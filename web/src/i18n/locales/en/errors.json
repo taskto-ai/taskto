@@ -116,6 +116,7 @@
     "publication_form_not_eligible": "This screen can’t be published as a form. A form has only inputs and one button that adds a record.",
     "routine_not_found": "That routine isn’t there any more: it may have been deleted. Go back to your routines.",
     "routine_limit": "You already have 20 routines in this workspace. Delete one first.",
+    "child_account_unavailable": "That coding agent account can’t be used for child conversations. Choose again, or send without one.",
     "routine_acceptance_required": "Review and accept this routine and its coding agent account first.",
     "routine_model_cli": "This server cannot run routines on coding agents yet.",
     "routine_model_unknown": "That model isn’t available to you.",

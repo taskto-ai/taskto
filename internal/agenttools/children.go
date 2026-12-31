@@ -31,7 +31,7 @@ func (s *Service) childTool(op string) tool {
 		if errors.Is(err, conversations.ErrInactive) {
 			return nil, errInvalid("unavailable child or missing explicit delegation on this private owner turn")
 		}
-		if errors.Is(err, conversations.ErrChildRequest) || errors.Is(err, conversations.ErrChildDependency) || errors.Is(err, conversations.ErrChildFolder) || errors.Is(err, conversations.ErrChildLimit) || errors.Is(err, conversations.ErrModelUnknown) || errors.Is(err, conversations.ErrTitle) {
+		if errors.Is(err, conversations.ErrChildRequest) || errors.Is(err, conversations.ErrChildDependency) || errors.Is(err, conversations.ErrChildFolder) || errors.Is(err, conversations.ErrChildLimit) || errors.Is(err, conversations.ErrModelUnknown) || errors.Is(err, conversations.ErrTitle) || errors.Is(err, conversations.ErrChildAccount) || errors.Is(err, conversations.ErrChildCoding) {
 			return nil, errInvalid(err.Error())
 		}
 		if denied, ok := agentpolicy.AsDenied(err); ok {

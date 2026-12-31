@@ -1341,6 +1341,10 @@ export type ChatprefsModel = {
   model_id: string
 }
 
+export type ChildAccountList = {
+  accounts: ConversationsChildAccount[]
+}
+
 export type CliQuestions = {
   requests: ConversationsCLIQuestion[]
 }
@@ -1529,6 +1533,7 @@ export type ConversationEntriesPage = {
 export type ConversationFamily = {
   parent?: number
   children: ConversationsChildStatus[] | null
+  accounts?: ConversationsAllowedChildAccount[]
 }
 
 export type ConversationFileRead = {
@@ -1615,6 +1620,13 @@ export type ConversationTrashItem = {
   restore_before: string
 }
 
+export type ConversationsAllowedChildAccount = {
+  delegation: number
+  account: string
+  message: string
+  chosen_at: string
+}
+
 export type ConversationsCLIQuestion = {
   id: string
   turn: string
@@ -1632,6 +1644,13 @@ export type ConversationsCallUsage = {
   input_tokens: number
   cache_read_tokens: number
   cache_write_tokens: number
+}
+
+export type ConversationsChildAccount = {
+  account: string
+  cli: string
+  label: string
+  number: number
 }
 
 export type ConversationsChildQuestion = {

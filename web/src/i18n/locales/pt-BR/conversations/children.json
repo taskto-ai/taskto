@@ -3,6 +3,13 @@
     "children": {
       "delegate": "Permitir conversas filhas nesta mensagem",
       "enabled": "Esta mensagem pode abrir conversas privadas. Descreva o que cada uma deve fazer.",
+      "account": "Conta de agente de programação para conversas filhas",
+      "noAccount": "Nenhum agente de programação",
+      "accountChosen": "O agente também pode usar esta conta nas conversas filhas desta mensagem. Você pode retirá-la quando quiser.",
+      "accountAllowed": "As conversas filhas de “{message}” ({time}) podem usar a sua conta {account}.",
+      "takeBack": "Retirar",
+      "takeBackFor": "Retirar {account} de “{message}” ({time})",
+      "takeBackHelp": "Ao retirá-la, as conversas filhas que a usam são interrompidas.",
       "joined": "Resultados reunidos ({count})",
       "progress": "Conversas ({count})",
       "queued": "Na fila",

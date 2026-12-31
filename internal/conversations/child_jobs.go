@@ -270,6 +270,9 @@ func (s *Service) advanceChild(ctx context.Context, j schedule.Job, id int64) er
 			}
 			return err
 		}
+		if err := s.keepCodingChild(ctx, tx, &r); err != nil {
+			return err
+		}
 		if r.state == "queued" {
 			return r.reserve(ctx, tx)
 		}
@@ -355,6 +358,9 @@ func (s *Service) abortChild(ctx context.Context, r childRun) error {
 }
 
 func (s *Service) startChild(ctx context.Context, j schedule.Job, r childRun) (string, error) {
+	if isCLIProvider(r.start.Model.Provider) {
+		return "failed", nil
+	}
 	release, err := s.gate.Use(ctx, r.parent.Conversation)
 	if err != nil {
 		return "", err

@@ -35,8 +35,9 @@ type ChildStatus struct {
 }
 
 type Family struct {
-	Parent   int64         `json:"parent,omitempty"`
-	Children []ChildStatus `json:"children"`
+	Parent   int64                 `json:"parent,omitempty"`
+	Children []ChildStatus         `json:"children"`
+	Accounts []AllowedChildAccount `json:"accounts,omitempty"`
 }
 
 func (s *Service) familyMember(ctx context.Context, tx *sql.Tx, p Principal, id int64) (childRun, error) {
@@ -129,6 +130,10 @@ func (s *Service) handleChildren(w http.ResponseWriter, r *http.Request) {
 	f, err := s.Children(r.Context(), principalOf(r, c), nil)
 	if err != nil {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+		return
+	}
+	if f.Accounts, err = s.allowedChildAccounts(r.Context(), principalOf(r, c)); err != nil {
+		serverError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")

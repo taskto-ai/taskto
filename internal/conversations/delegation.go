@@ -37,7 +37,7 @@ func (s *Service) submitDelegated(ctx context.Context, rt Runtime, agent int64, 
 	return out.SubmissionID, err == nil && out.AdmissionProof == proof, err
 }
 
-func (s *Service) reserveDelegation(ctx context.Context, p Principal, request string) (bool, string, error) {
+func (s *Service) reserveDelegation(ctx context.Context, p Principal, request string, choice accountChoice) (bool, string, error) {
 	nonce := make([]byte, 32)
 	if _, err := rand.Read(nonce); err != nil {
 		return false, "", err
@@ -56,6 +56,9 @@ func (s *Service) reserveDelegation(ctx context.Context, p Principal, request st
 	}
 	fresh, err := res.RowsAffected()
 	if err != nil {
+		return false, "", err
+	}
+	if err := s.reserveAccount(ctx, tx, p, request, fresh == 1, choice); err != nil {
 		return false, "", err
 	}
 	var proof string
@@ -97,6 +100,9 @@ func (s *Service) beginDelegation(ctx context.Context, p Principal, sub int64, r
 		return false, err
 	}
 	if first == 1 {
+		if err := s.recordChildAccount(ctx, tx, p, request); err != nil {
+			return false, err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_delegations AS d WHERE d.parent_id=?1
  AND d.id NOT IN (SELECT id FROM conversation_delegations WHERE parent_id=?1 ORDER BY id DESC LIMIT ?2)
  AND NOT EXISTS (SELECT 1 FROM conversation_children WHERE delegation=d.id AND `+childOpen+`)
@@ -170,7 +176,7 @@ func (s *Service) OpenChild(ctx context.Context, p Principal, submission int64, 
 
 func (s *Service) finishDelegations(ctx context.Context, j schedule.Job) error {
 	rows, err := s.db.QueryContext(ctx, `SELECT d.id,d.submission,c.agent_id FROM conversation_delegations d JOIN conversations c ON c.id=d.parent_id
- WHERE c.owner_id=? AND c.workspace_id=? AND d.closed=0 AND EXISTS (SELECT 1 FROM conversation_children WHERE delegation=d.id)`, j.UserID, j.WorkspaceID)
+ WHERE c.owner_id=? AND c.workspace_id=? AND d.closed=0 AND (`+liveChildAccount+` OR EXISTS (SELECT 1 FROM conversation_children WHERE delegation=d.id))`, j.UserID, j.WorkspaceID)
 	if err != nil {
 		return err
 	}
@@ -212,7 +218,7 @@ func (s *Service) finishDelegations(ctx context.Context, j schedule.Job) error {
 	return s.underClaim(ctx, j, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE conversation_delegations AS d SET joined=1 WHERE closed=1 AND joined=0
    AND parent_id IN (SELECT id FROM conversations WHERE owner_id=? AND workspace_id=?)
-   AND EXISTS (SELECT 1 FROM conversation_children WHERE delegation=d.id)
+   AND (`+liveChildAccount+` OR EXISTS (SELECT 1 FROM conversation_children WHERE delegation=d.id))
    AND NOT EXISTS (SELECT 1 FROM conversation_children WHERE delegation=d.id AND `+childOpen+`)`, j.UserID, j.WorkspaceID)
 		return err
 	})
