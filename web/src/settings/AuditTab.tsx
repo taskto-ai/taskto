@@ -318,6 +318,8 @@ export const AUDIT_DETAILS = [
   'language',
   'locale',
   'logins_ended',
+  'desktop_logins_ended',
+  'access_ended',
   'entry',
   'members',
   'members_changed',

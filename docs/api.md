@@ -1399,6 +1399,10 @@ once it is older than `session_lifetime` from its creation, or has not been used
 (its last use is recorded at most once a minute). It is then `401` like any other unknown session, it is not
 listed, and the connections that stay open with it end. Access tokens are not sessions and ignore the policy.
 
+Ending a session leaves the desktop app's sessions and the access tokens made with it, with one
+exception: a session the server finds in the agent's browser takes them along
+([agent-browser.md](agent-browser.md#the-server-itself-is-out-of-reach)).
+
 ### `GET /api/me/sessions`
 
 `200` `{"sessions": [...]}` of the sessions that haven't expired, the current one first, then the
@@ -1949,7 +1953,8 @@ while there is none, which the web app's form shows; with a cap set, tokens olde
 characters, `expires_at` (RFC 3339, in the future) is optional; without it the token
 doesn't expire. `201` with the token as above plus `"token": "ttp_…"`, shown this once:
 the database keeps only its SHA-256. `400` for a missing name or a bad `expires_at`; `409`
-past 50 tokens per member of a workspace.
+past 50 tokens per member of a workspace; `401` `not_logged_in`, with nothing made, when the session
+making it has ended meanwhile.
 
 While the operator has set an [access token cap](install.md#access-token-lifetime)
 (`access_token_max_days`), a token with no `expires_at`, or one later than that many days from
