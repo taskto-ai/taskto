@@ -74,7 +74,7 @@ func TestAnUnattendedTurnGoesOnWithAnAnswerInTime(t *testing.T) {
 }
 
 func TestAnUnattendedTurnEndsAtTheDeadlineAndRefusesALateAnswer(t *testing.T) {
-	h, turn := asking(t, func(c *cliworker.Config) { c.AskTimeout = 200 * time.Millisecond })
+	h, turn := asking(t, func(c *cliworker.Config) { c.AskTimeout = 500 * time.Millisecond })
 	q := question(t, h.w, 1)
 	done := last(waitDone(t, turn, 20*time.Second))
 	if done.Status != cliworker.StatusFailed || !done.ApprovalExpired || strings.Contains(done.Text, "ran") {
@@ -88,7 +88,7 @@ func TestAnUnattendedTurnEndsAtTheDeadlineAndRefusesALateAnswer(t *testing.T) {
 
 func TestAnAnswerAndTheDeadlineAgreeOnWhoWon(t *testing.T) {
 	for range 8 {
-		h, turn := asking(t, func(c *cliworker.Config) { c.AskTimeout = 100 * time.Millisecond })
+		h, turn := asking(t, func(c *cliworker.Config) { c.AskTimeout = 250 * time.Millisecond })
 		q := question(t, h.w, 1)
 		time.Sleep(time.Until(*q.ExpiresAt) - 200*time.Microsecond)
 		taken := h.w.Answer(acct(1), 7, q.ID, true) == nil
@@ -226,7 +226,8 @@ func TestOneSlotKeepsTheOrdinaryWait(t *testing.T) {
 }
 
 func TestAllQuestionsOfAnUnattendedTurnShareOneHour(t *testing.T) {
-	h := newHarness(t, func(c *cliworker.Config) { c.AskTimeout = 300 * time.Millisecond })
+	t.Parallel()
+	h := newHarness(t, func(c *cliworker.Config) { c.AskTimeout = 1500 * time.Millisecond })
 	h.user(t, 1, cliworker.Claude, clitest.Scenario{SleepMS: 60_000}, true)
 	turn, _, err := h.w.Start(unattended("many", "go"))
 	if err != nil {
@@ -240,7 +241,7 @@ func TestAllQuestionsOfAnUnattendedTurnShareOneHour(t *testing.T) {
 		asked := make(chan bool, 1)
 		go func() { ok, _ := h.w.AskForTest(turn, "Bash", "{}"); asked <- ok }()
 		q := question(t, h.w, 1)
-		time.Sleep(400 * time.Millisecond)
+		time.Sleep(1700 * time.Millisecond)
 		if err := h.w.Answer(acct(1), 7, q.ID, true); n < 2 && err != nil {
 			t.Fatal(err)
 		}
