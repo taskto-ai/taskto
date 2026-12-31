@@ -317,7 +317,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       SLOW_GO_PACKAGES: '/(cmd/taskto|internal/(apps|cliworker|db))$'
     steps:
@@ -332,10 +332,10 @@ jobs:
           [ -n "$packages" ] || { echo "::error::every package is in SLOW_GO_PACKAGES"; exit 1; }
           mapfile -t targets <<< "$packages"
           go test -tags dbguard -timeout 6m -json "${targets[@]}" > go-test.json
-      # Only the packages that have a benchmark, each with its own 3-minute limit (they run
-      # together, so the step takes 3 minutes at most): with the go test step's 6-minute
-      # limit that is 9 minutes of the job's 15. They run without the tests' dbguard tag, as when
-      # someone measures, so a package that uses the database is compiled again for them.
+      # The 6-minute test and 3-minute benchmark limits apply to each package. The runner
+      # works through packages in batches. One run took 13m36s before the benchmarks even
+      # started and hit the old 15-minute job limit during them. Allow time for the benchmarks
+      # (compiled again without dbguard) and the test report on the same runner.
       - name: Benchmarks, once
         run: |
           set -o pipefail

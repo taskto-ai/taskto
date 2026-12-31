@@ -23,11 +23,11 @@ export async function openReply(s, text) {
     ],
     docs: { 'pi.live': {} },
   }
-  await page.route(/\/conversations\/1$/, (route) => route.fulfill({ json: conversation }))
-  await page.route(/\/conversations\/1\/model$/, (route) =>
+  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: conversation }))
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
     route.fulfill({ json: { provider: 'script', model_id: 'a-model' } }),
   )
-  await page.route(/\/conversations\/1\/events$/, (route) =>
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/events$/, (route) =>
     route.fulfill({
       status: 200,
       headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
@@ -55,8 +55,8 @@ export async function streamReply(s) {
       for (const source of live) source.onmessage?.({ data: JSON.stringify({ type: 'value', value }) })
     }
   })
-  await page.route(/\/conversations\/1$/, (route) => route.fulfill({ json: conversation }))
-  await page.route(/\/conversations\/1\/model$/, (route) =>
+  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: conversation }))
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
     route.fulfill({ json: { provider: 'script', model_id: 'a-model' } }),
   )
   await page.goto('/w/1/conversations/1')
