@@ -85,6 +85,7 @@
             "component": "Column",
             "children": [
               "new-heading",
+              "new-hint",
               "new-number",
               "new-client",
               "new-contact",
@@ -98,6 +99,12 @@
             ]
           },
           {"id": "new-heading", "component": "Text", "text": "Novo orçamento", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Depois que o orçamento é marcado como enviado, quem o criou recebe um lembrete no último dia de validade às 9h. Se for hoje depois das 9h, ou um dia que já passou, não há lembrete.",
+            "variant": "caption"
+          },
           {"id": "new-number", "component": "TextField", "label": "Número do orçamento", "value": {"path": "/draft/number"}},
           {"id": "new-client", "component": "TextField", "label": "Cliente", "value": {"path": "/draft/client"}},
           {"id": "new-contact", "component": "TextField", "label": "Contato", "value": {"path": "/draft/contact"}},
@@ -296,6 +303,7 @@
             "component": "Column",
             "children": [
               "edit-heading",
+              "edit-hint",
               "edit-number",
               "edit-client",
               "edit-contact",
@@ -310,6 +318,12 @@
             ]
           },
           {"id": "edit-heading", "component": "Text", "text": "Editar orçamento", "variant": "h2"},
+          {
+            "id": "edit-hint",
+            "component": "Text",
+            "text": "Depois que o orçamento é marcado como enviado, quem o criou recebe um lembrete no último dia de validade às 9h. Se for hoje depois das 9h, ou um dia que já passou, não há lembrete.",
+            "variant": "caption"
+          },
           {"id": "edit-number", "component": "TextField", "label": "Número do orçamento", "value": {"path": "/record/number"}},
           {"id": "edit-client", "component": "TextField", "label": "Cliente", "value": {"path": "/record/client"}},
           {"id": "edit-contact", "component": "TextField", "label": "Contato", "value": {"path": "/record/contact"}},

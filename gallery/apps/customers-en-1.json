@@ -1,0 +1,337 @@
+{
+  "template_version": 1,
+  "id": "customers-en",
+  "version": 1,
+  "name": "Customers",
+  "description": "Keep your customers with the last contact, the next one and what to talk about. Whoever added a customer gets a reminder on the day. People who can edit the space add, change and delete any customer; viewers only read them. A contact planned for an earlier day has to be looked up in the table. The same customer entered twice is not refused. Everyone in the space can read these records, so install the app in a space with only the people who need them.",
+  "recommended_space": "shared",
+  "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
+  "definition": {
+    "definition_version": 3,
+    "screens": [
+      {
+        "name": "today",
+        "root": "today-root",
+        "components": [
+          {"id": "today-root", "component": "Column", "children": ["today-stats", "today-actions", "today-heading", "today-list", "today-hint"]},
+          {"id": "today-stats", "component": "Row", "align": "center", "children": ["today-count", "today-active"]},
+          {"id": "today-count", "component": "Stat", "label": "To contact today", "value": {"path": "/contact_today"}},
+          {"id": "today-active", "component": "Stat", "label": "Customers", "value": {"path": "/active_customers"}},
+          {"id": "today-actions", "component": "Row", "align": "center", "children": ["today-new", "today-calendar", "today-all"]},
+          {"id": "today-new-label", "component": "Text", "text": "New customer"},
+          {"id": "today-new-icon", "component": "Icon", "name": {"svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"}},
+          {"id": "today-new-content", "component": "Row", "align": "center", "children": ["today-new-icon", "today-new-label"]},
+          {
+            "id": "today-new",
+            "component": "Button",
+            "variant": "primary",
+            "child": "today-new-content",
+            "action": {"event": {"name": "new_customer"}}
+          },
+          {"id": "today-calendar-label", "component": "Text", "text": "Calendar"},
+          {
+            "id": "today-calendar",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "today-calendar-label",
+            "action": {"event": {"name": "to_calendar"}}
+          },
+          {"id": "today-all-label", "component": "Text", "text": "All customers"},
+          {"id": "today-all", "component": "Button", "variant": "borderless", "child": "today-all-label", "action": {"event": {"name": "to_all"}}},
+          {"id": "today-heading", "component": "Text", "text": "To contact today", "variant": "h3"},
+          {"id": "today-list", "component": "List", "children": {"componentId": "item", "path": "/_items_today"}},
+          {"id": "item", "component": "Column", "children": ["item-head", "item-foot"]},
+          {"id": "item-head", "component": "Row", "align": "center", "justify": "spaceBetween", "children": ["item-name", "item-open"]},
+          {"id": "item-name", "component": "Text", "text": {"path": "name"}},
+          {"id": "item-open-label", "component": "Text", "text": "Open"},
+          {
+            "id": "item-open",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "item-open-label",
+            "action": {"event": {"name": "open_customer", "context": {"id": {"path": "id"}}}}
+          },
+          {"id": "item-foot", "component": "Row", "align": "center", "justify": "spaceBetween", "children": ["item-topic", "item-phone"]},
+          {"id": "item-topic", "component": "Text", "text": {"path": "next_topic"}, "variant": "caption"},
+          {"id": "item-phone", "component": "Text", "text": {"path": "phone"}, "variant": "caption"},
+          {
+            "id": "today-hint",
+            "component": "Text",
+            "text": "Contacts planned for an earlier day are not in this list. In All customers they come first.",
+            "variant": "caption"
+          }
+        ]
+      },
+      {
+        "name": "calendar",
+        "root": "calendar-root",
+        "components": [
+          {"id": "calendar-root", "component": "Column", "children": ["calendar-heading", "calendar-back", "calendar-view"]},
+          {"id": "calendar-heading", "component": "Text", "text": "Next contacts", "variant": "h2"},
+          {"id": "calendar-back-label", "component": "Text", "text": "Back"},
+          {"id": "calendar-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "calendar-back-content", "component": "Row", "align": "center", "children": ["calendar-back-icon", "calendar-back-label"]},
+          {"id": "calendar-back", "component": "Button", "child": "calendar-back-content", "action": {"event": {"name": "to_today"}}},
+          {
+            "id": "calendar-view",
+            "component": "Calendar",
+            "items": {"path": "/items"},
+            "label": "Next contacts",
+            "date": "next_contact",
+            "title": "name",
+            "open": "open_customer"
+          }
+        ]
+      },
+      {
+        "name": "all",
+        "root": "all-root",
+        "components": [
+          {"id": "all-root", "component": "Column", "children": ["all-heading", "all-back", "all-table"]},
+          {"id": "all-heading", "component": "Text", "text": "All customers", "variant": "h2"},
+          {"id": "all-back-label", "component": "Text", "text": "Back"},
+          {"id": "all-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "all-back-content", "component": "Row", "align": "center", "children": ["all-back-icon", "all-back-label"]},
+          {"id": "all-back", "component": "Button", "child": "all-back-content", "action": {"event": {"name": "to_today"}}},
+          {
+            "id": "all-table",
+            "component": "Table",
+            "items": {"path": "/items"},
+            "label": "Customers",
+            "open": "open_customer",
+            "sort": "next_contact",
+            "dir": "asc",
+            "columns": [{"field": "name", "label": "Name"}, {"field": "next_contact", "label": "Next contact"}]
+          }
+        ]
+      },
+      {
+        "name": "new",
+        "root": "new-root",
+        "components": [
+          {
+            "id": "new-root",
+            "component": "Column",
+            "children": [
+              "new-heading",
+              "new-hint",
+              "new-name",
+              "new-person",
+              "new-phone",
+              "new-email",
+              "new-status",
+              "new-last",
+              "new-next",
+              "new-topic",
+              "new-notes",
+              "new-actions"
+            ]
+          },
+          {"id": "new-heading", "component": "Text", "text": "New customer", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "After each contact, change the last contact and choose the next date. Whoever added the customer is reminded on the day of the next contact at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
+          {"id": "new-name", "component": "TextField", "label": "Company or person", "value": {"path": "/draft/name"}},
+          {"id": "new-person", "component": "TextField", "label": "Who to talk to", "value": {"path": "/draft/person"}},
+          {"id": "new-phone", "component": "TextField", "label": "Phone", "value": {"path": "/draft/phone"}},
+          {"id": "new-email", "component": "TextField", "label": "Email", "value": {"path": "/draft/email"}},
+          {
+            "id": "new-status",
+            "component": "ChoicePicker",
+            "label": "Status",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [
+              {"label": "Not a customer yet", "value": "prospect"},
+              {"label": "Customer", "value": "active"},
+              {"label": "Past customer", "value": "past"}
+            ],
+            "value": {"path": "/draft/status"}
+          },
+          {"id": "new-last", "component": "DateTimeInput", "label": "Last contact", "enableDate": true, "value": {"path": "/draft/last_contact"}},
+          {"id": "new-next", "component": "DateTimeInput", "label": "Next contact", "enableDate": true, "value": {"path": "/draft/next_contact"}},
+          {"id": "new-topic", "component": "TextField", "label": "What to talk about next", "value": {"path": "/draft/next_topic"}},
+          {"id": "new-notes", "component": "TextField", "label": "Notes", "variant": "longText", "value": {"path": "/draft/notes"}},
+          {"id": "new-actions", "component": "Row", "align": "center", "children": ["new-back", "new-save"]},
+          {"id": "new-back-label", "component": "Text", "text": "Back"},
+          {"id": "new-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "new-back-content", "component": "Row", "align": "center", "children": ["new-back-icon", "new-back-label"]},
+          {"id": "new-back", "component": "Button", "child": "new-back-content", "action": {"event": {"name": "to_today"}}},
+          {"id": "new-save-label", "component": "Text", "text": "Add"},
+          {
+            "id": "new-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "new-save-label",
+            "action": {
+              "event": {
+                "name": "add_customer",
+                "context": {
+                  "name": {"path": "/draft/name"},
+                  "person": {"path": "/draft/person"},
+                  "phone": {"path": "/draft/phone"},
+                  "email": {"path": "/draft/email"},
+                  "status": {"path": "/draft/status"},
+                  "last_contact": {"path": "/draft/last_contact"},
+                  "next_contact": {"path": "/draft/next_contact"},
+                  "next_topic": {"path": "/draft/next_topic"},
+                  "notes": {"path": "/draft/notes"}
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "record",
+        "root": "rec-root",
+        "record": true,
+        "components": [
+          {
+            "id": "rec-root",
+            "component": "Column",
+            "children": [
+              "rec-heading",
+              "rec-hint",
+              "rec-name",
+              "rec-person",
+              "rec-phone",
+              "rec-email",
+              "rec-status",
+              "rec-last",
+              "rec-next",
+              "rec-topic",
+              "rec-notes",
+              "rec-actions",
+              "rec-delete"
+            ]
+          },
+          {"id": "rec-heading", "component": "Text", "text": "Customer", "variant": "h2"},
+          {
+            "id": "rec-hint",
+            "component": "Text",
+            "text": "After each contact, change the last contact and choose the next date. Whoever added the customer is reminded on the day of the next contact at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
+          {"id": "rec-name", "component": "TextField", "label": "Company or person", "value": {"path": "/record/name"}},
+          {"id": "rec-person", "component": "TextField", "label": "Who to talk to", "value": {"path": "/record/person"}},
+          {"id": "rec-phone", "component": "TextField", "label": "Phone", "value": {"path": "/record/phone"}},
+          {"id": "rec-email", "component": "TextField", "label": "Email", "value": {"path": "/record/email"}},
+          {
+            "id": "rec-status",
+            "component": "ChoicePicker",
+            "label": "Status",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [
+              {"label": "Not a customer yet", "value": "prospect"},
+              {"label": "Customer", "value": "active"},
+              {"label": "Past customer", "value": "past"}
+            ],
+            "value": {"path": "/record/status"}
+          },
+          {"id": "rec-last", "component": "DateTimeInput", "label": "Last contact", "enableDate": true, "value": {"path": "/record/last_contact"}},
+          {"id": "rec-next", "component": "DateTimeInput", "label": "Next contact", "enableDate": true, "value": {"path": "/record/next_contact"}},
+          {"id": "rec-topic", "component": "TextField", "label": "What to talk about next", "value": {"path": "/record/next_topic"}},
+          {"id": "rec-notes", "component": "TextField", "label": "Notes", "variant": "longText", "value": {"path": "/record/notes"}},
+          {"id": "rec-actions", "component": "Row", "align": "center", "children": ["rec-back", "rec-save"]},
+          {"id": "rec-back-label", "component": "Text", "text": "Back"},
+          {"id": "rec-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "rec-back-content", "component": "Row", "align": "center", "children": ["rec-back-icon", "rec-back-label"]},
+          {"id": "rec-back", "component": "Button", "child": "rec-back-content", "action": {"event": {"name": "to_today"}}},
+          {"id": "rec-save-label", "component": "Text", "text": "Save"},
+          {
+            "id": "rec-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "rec-save-label",
+            "action": {
+              "event": {
+                "name": "save_customer",
+                "context": {
+                  "id": {"path": "/record/id"},
+                  "name": {"path": "/record/name"},
+                  "person": {"path": "/record/person"},
+                  "phone": {"path": "/record/phone"},
+                  "email": {"path": "/record/email"},
+                  "status": {"path": "/record/status"},
+                  "last_contact": {"path": "/record/last_contact"},
+                  "next_contact": {"path": "/record/next_contact"},
+                  "next_topic": {"path": "/record/next_topic"},
+                  "notes": {"path": "/record/notes"}
+                }
+              }
+            }
+          },
+          {"id": "rec-delete-label", "component": "Text", "text": "Delete customer"},
+          {
+            "id": "rec-delete",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "rec-delete-label",
+            "action": {"event": {"name": "delete_customer", "context": {"id": {"path": "/record/id"}}}}
+          }
+        ]
+      }
+    ],
+    "entry": "today",
+    "items_day_of": "next_contact",
+    "collection": {
+      "fields": [
+        {"name": "name", "type": "string", "required": true, "max_length": 120},
+        {"name": "person", "type": "string", "max_length": 120},
+        {"name": "phone", "type": "string", "max_length": 40},
+        {"name": "email", "type": "string", "max_length": 200},
+        {
+          "name": "status",
+          "type": "choice",
+          "required": true,
+          "options": ["prospect", "active", "past"],
+          "option_labels": {"prospect": "Not a customer yet", "active": "Customer", "past": "Past customer"}
+        },
+        {"name": "last_contact", "type": "date"},
+        {"name": "next_contact", "type": "date"},
+        {"name": "next_topic", "type": "string", "max_length": 200},
+        {"name": "notes", "type": "string", "max_length": 4000}
+      ]
+    },
+    "reminders": [{"name": "contact", "date": "next_contact", "at": "09:00", "title": "Contact {{name}} today"}],
+    "actions": {
+      "to_today": {"kind": "navigate", "screen": "today"},
+      "to_calendar": {"kind": "navigate", "screen": "calendar"},
+      "to_all": {"kind": "navigate", "screen": "all"},
+      "new_customer": {"kind": "navigate", "screen": "new"},
+      "open_customer": {"kind": "navigate", "screen": "record"},
+      "add_customer": {
+        "kind": "insert",
+        "then": "today",
+        "writes": ["name", "person", "phone", "email", "status", "last_contact", "next_contact", "next_topic", "notes"]
+      },
+      "save_customer": {
+        "kind": "update",
+        "then": "today",
+        "writes": ["name", "person", "phone", "email", "status", "last_contact", "next_contact", "next_topic", "notes"]
+      },
+      "delete_customer": {"kind": "delete", "then": "today"}
+    },
+    "summaries": {
+      "contact_today": {"kind": "count", "day_of": "next_contact"},
+      "active_customers": {"kind": "count", "where": {"field": "status", "op": "eq", "value": "active"}}
+    },
+    "contributions": {
+      "widgets": [
+        {
+          "id": "customers",
+          "title": "Customers",
+          "kind": "summaries",
+          "size": "small",
+          "summaries": [{"summary": "contact_today", "label": "To contact today"}, {"summary": "active_customers", "label": "Customers"}]
+        }
+      ],
+      "pin": {"label": "Customers"}
+    }
+  }
+}

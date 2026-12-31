@@ -1,0 +1,316 @@
+{
+  "template_version": 1,
+  "id": "suppliers-pt-br",
+  "version": 1,
+  "name": "Fornecedores",
+  "description": "Guarde quem fornece o quê, como falar com cada um e em quais condições. Quem cadastrou o fornecedor recebe um lembrete no dia escolhido para rever as condições. Quem pode editar o espaço cria, altera e exclui qualquer fornecedor; quem só pode ver apenas consulta. Ele não faz pedidos nem compara preços. Todos no espaço podem ler esses registros, então instale o app em um espaço só com quem precisa deles.",
+  "recommended_space": "shared",
+  "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
+  "definition": {
+    "definition_version": 3,
+    "screens": [
+      {
+        "name": "list",
+        "root": "list-root",
+        "components": [
+          {"id": "list-root", "component": "Column", "children": ["list-stats", "list-actions", "list-items"]},
+          {"id": "list-stats", "component": "Row", "align": "center", "children": ["list-used", "list-review"]},
+          {"id": "list-used", "component": "Stat", "label": "Em uso", "value": {"path": "/in_use"}},
+          {"id": "list-review", "component": "Stat", "label": "Para rever neste mês", "value": {"path": "/review_this_month"}},
+          {"id": "list-actions", "component": "Row", "align": "center", "children": ["list-new", "list-table"]},
+          {"id": "list-new-label", "component": "Text", "text": "Novo fornecedor"},
+          {"id": "list-new-icon", "component": "Icon", "name": {"svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"}},
+          {"id": "list-new-content", "component": "Row", "align": "center", "children": ["list-new-icon", "list-new-label"]},
+          {"id": "list-new", "component": "Button", "variant": "primary", "child": "list-new-content", "action": {"event": {"name": "new_supplier"}}},
+          {"id": "list-table-label", "component": "Text", "text": "Tabela"},
+          {"id": "list-table", "component": "Button", "variant": "borderless", "child": "list-table-label", "action": {"event": {"name": "to_table"}}},
+          {"id": "list-items", "component": "List", "children": {"componentId": "item", "path": "/items"}},
+          {"id": "item", "component": "Column", "children": ["item-head", "item-foot"]},
+          {"id": "item-head", "component": "Row", "align": "center", "justify": "spaceBetween", "children": ["item-name", "item-status"]},
+          {"id": "item-name", "component": "Text", "text": {"path": "name"}},
+          {"id": "item-status", "component": "Text", "text": {"path": "_labels/status"}, "variant": "caption"},
+          {
+            "id": "item-foot",
+            "component": "Row",
+            "align": "center",
+            "justify": "spaceBetween",
+            "children": ["item-supplies", "item-phone", "item-open"]
+          },
+          {"id": "item-supplies", "component": "Text", "text": {"path": "supplies"}, "variant": "caption"},
+          {"id": "item-phone", "component": "Text", "text": {"path": "phone"}, "variant": "caption"},
+          {"id": "item-open-label", "component": "Text", "text": "Abrir"},
+          {
+            "id": "item-open",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "item-open-label",
+            "action": {"event": {"name": "open_supplier", "context": {"id": {"path": "id"}}}}
+          }
+        ]
+      },
+      {
+        "name": "table",
+        "root": "table-root",
+        "components": [
+          {"id": "table-root", "component": "Column", "children": ["table-heading", "table-back", "table-view"]},
+          {"id": "table-heading", "component": "Text", "text": "Todos os fornecedores", "variant": "h2"},
+          {"id": "table-back-label", "component": "Text", "text": "Voltar"},
+          {"id": "table-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "table-back-content", "component": "Row", "align": "center", "children": ["table-back-icon", "table-back-label"]},
+          {"id": "table-back", "component": "Button", "child": "table-back-content", "action": {"event": {"name": "to_list"}}},
+          {
+            "id": "table-view",
+            "component": "Table",
+            "items": {"path": "/items"},
+            "label": "Fornecedores",
+            "open": "open_supplier",
+            "sort": "review_on",
+            "dir": "asc",
+            "columns": [{"field": "name", "label": "Nome"}, {"field": "supplies", "label": "Fornece"}, {"field": "review_on", "label": "Rever em"}]
+          }
+        ]
+      },
+      {
+        "name": "new",
+        "root": "new-root",
+        "components": [
+          {
+            "id": "new-root",
+            "component": "Column",
+            "children": [
+              "new-heading",
+              "new-hint",
+              "new-name",
+              "new-supplies",
+              "new-person",
+              "new-phone",
+              "new-email",
+              "new-status",
+              "new-terms",
+              "new-review",
+              "new-notes",
+              "new-actions"
+            ]
+          },
+          {"id": "new-heading", "component": "Text", "text": "Novo fornecedor", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Escolha uma data de revisão bem antes do último dia para dar aviso prévio. Quem cadastrou o fornecedor recebe um lembrete na data de revisão às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
+            "variant": "caption"
+          },
+          {"id": "new-name", "component": "TextField", "label": "Fornecedor", "value": {"path": "/draft/name"}},
+          {"id": "new-supplies", "component": "TextField", "label": "O que fornece", "value": {"path": "/draft/supplies"}},
+          {"id": "new-person", "component": "TextField", "label": "Com quem falar", "value": {"path": "/draft/person"}},
+          {"id": "new-phone", "component": "TextField", "label": "Telefone", "value": {"path": "/draft/phone"}},
+          {"id": "new-email", "component": "TextField", "label": "E-mail", "value": {"path": "/draft/email"}},
+          {
+            "id": "new-status",
+            "component": "ChoicePicker",
+            "label": "Situação",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [{"label": "Em uso", "value": "active"}, {"label": "Em teste", "value": "trial"}, {"label": "Não usamos mais", "value": "stopped"}],
+            "value": {"path": "/draft/status"}
+          },
+          {
+            "id": "new-terms",
+            "component": "TextField",
+            "label": "Condições: pedido mínimo, entrega, pagamento, aviso prévio",
+            "variant": "longText",
+            "value": {"path": "/draft/terms"}
+          },
+          {
+            "id": "new-review",
+            "component": "DateTimeInput",
+            "label": "Rever as condições em",
+            "enableDate": true,
+            "value": {"path": "/draft/review_on"}
+          },
+          {"id": "new-notes", "component": "TextField", "label": "Observações", "variant": "longText", "value": {"path": "/draft/notes"}},
+          {"id": "new-actions", "component": "Row", "align": "center", "children": ["new-back", "new-save"]},
+          {"id": "new-back-label", "component": "Text", "text": "Voltar"},
+          {"id": "new-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "new-back-content", "component": "Row", "align": "center", "children": ["new-back-icon", "new-back-label"]},
+          {"id": "new-back", "component": "Button", "child": "new-back-content", "action": {"event": {"name": "to_list"}}},
+          {"id": "new-save-label", "component": "Text", "text": "Adicionar"},
+          {
+            "id": "new-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "new-save-label",
+            "action": {
+              "event": {
+                "name": "add_supplier",
+                "context": {
+                  "name": {"path": "/draft/name"},
+                  "supplies": {"path": "/draft/supplies"},
+                  "person": {"path": "/draft/person"},
+                  "phone": {"path": "/draft/phone"},
+                  "email": {"path": "/draft/email"},
+                  "status": {"path": "/draft/status"},
+                  "terms": {"path": "/draft/terms"},
+                  "review_on": {"path": "/draft/review_on"},
+                  "notes": {"path": "/draft/notes"}
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "record",
+        "root": "rec-root",
+        "record": true,
+        "components": [
+          {
+            "id": "rec-root",
+            "component": "Column",
+            "children": [
+              "rec-heading",
+              "rec-hint",
+              "rec-name",
+              "rec-supplies",
+              "rec-person",
+              "rec-phone",
+              "rec-email",
+              "rec-status",
+              "rec-terms",
+              "rec-review",
+              "rec-notes",
+              "rec-actions",
+              "rec-delete"
+            ]
+          },
+          {"id": "rec-heading", "component": "Text", "text": "Fornecedor", "variant": "h2"},
+          {
+            "id": "rec-hint",
+            "component": "Text",
+            "text": "Escolha uma data de revisão bem antes do último dia para dar aviso prévio. Quem cadastrou o fornecedor recebe um lembrete na data de revisão às 9h. Se você escolher hoje depois das 9h, ou um dia que já passou, não há lembrete.",
+            "variant": "caption"
+          },
+          {"id": "rec-name", "component": "TextField", "label": "Fornecedor", "value": {"path": "/record/name"}},
+          {"id": "rec-supplies", "component": "TextField", "label": "O que fornece", "value": {"path": "/record/supplies"}},
+          {"id": "rec-person", "component": "TextField", "label": "Com quem falar", "value": {"path": "/record/person"}},
+          {"id": "rec-phone", "component": "TextField", "label": "Telefone", "value": {"path": "/record/phone"}},
+          {"id": "rec-email", "component": "TextField", "label": "E-mail", "value": {"path": "/record/email"}},
+          {
+            "id": "rec-status",
+            "component": "ChoicePicker",
+            "label": "Situação",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [{"label": "Em uso", "value": "active"}, {"label": "Em teste", "value": "trial"}, {"label": "Não usamos mais", "value": "stopped"}],
+            "value": {"path": "/record/status"}
+          },
+          {
+            "id": "rec-terms",
+            "component": "TextField",
+            "label": "Condições: pedido mínimo, entrega, pagamento, aviso prévio",
+            "variant": "longText",
+            "value": {"path": "/record/terms"}
+          },
+          {
+            "id": "rec-review",
+            "component": "DateTimeInput",
+            "label": "Rever as condições em",
+            "enableDate": true,
+            "value": {"path": "/record/review_on"}
+          },
+          {"id": "rec-notes", "component": "TextField", "label": "Observações", "variant": "longText", "value": {"path": "/record/notes"}},
+          {"id": "rec-actions", "component": "Row", "align": "center", "children": ["rec-back", "rec-save"]},
+          {"id": "rec-back-label", "component": "Text", "text": "Voltar"},
+          {"id": "rec-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "rec-back-content", "component": "Row", "align": "center", "children": ["rec-back-icon", "rec-back-label"]},
+          {"id": "rec-back", "component": "Button", "child": "rec-back-content", "action": {"event": {"name": "to_list"}}},
+          {"id": "rec-save-label", "component": "Text", "text": "Salvar"},
+          {
+            "id": "rec-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "rec-save-label",
+            "action": {
+              "event": {
+                "name": "save_supplier",
+                "context": {
+                  "id": {"path": "/record/id"},
+                  "name": {"path": "/record/name"},
+                  "supplies": {"path": "/record/supplies"},
+                  "person": {"path": "/record/person"},
+                  "phone": {"path": "/record/phone"},
+                  "email": {"path": "/record/email"},
+                  "status": {"path": "/record/status"},
+                  "terms": {"path": "/record/terms"},
+                  "review_on": {"path": "/record/review_on"},
+                  "notes": {"path": "/record/notes"}
+                }
+              }
+            }
+          },
+          {"id": "rec-delete-label", "component": "Text", "text": "Excluir fornecedor"},
+          {
+            "id": "rec-delete",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "rec-delete-label",
+            "action": {"event": {"name": "delete_supplier", "context": {"id": {"path": "/record/id"}}}}
+          }
+        ]
+      }
+    ],
+    "entry": "list",
+    "collection": {
+      "fields": [
+        {"name": "name", "type": "string", "required": true, "max_length": 120},
+        {"name": "supplies", "type": "string", "required": true, "max_length": 200},
+        {"name": "person", "type": "string", "max_length": 120},
+        {"name": "phone", "type": "string", "max_length": 40},
+        {"name": "email", "type": "string", "max_length": 200},
+        {
+          "name": "status",
+          "type": "choice",
+          "required": true,
+          "options": ["active", "trial", "stopped"],
+          "option_labels": {"active": "Em uso", "trial": "Em teste", "stopped": "Não usamos mais"}
+        },
+        {"name": "terms", "type": "string", "max_length": 4000},
+        {"name": "review_on", "type": "date"},
+        {"name": "notes", "type": "string", "max_length": 4000}
+      ]
+    },
+    "reminders": [
+      {
+        "name": "review",
+        "date": "review_on",
+        "at": "09:00",
+        "title": "Rever as condições de {{name}}",
+        "where": {"field": "status", "op": "ne", "value": "stopped"}
+      }
+    ],
+    "actions": {
+      "to_list": {"kind": "navigate", "screen": "list"},
+      "to_table": {"kind": "navigate", "screen": "table"},
+      "new_supplier": {"kind": "navigate", "screen": "new"},
+      "open_supplier": {"kind": "navigate", "screen": "record"},
+      "add_supplier": {"kind": "insert", "then": "list", "writes": ["name", "supplies", "person", "phone", "email", "status", "terms", "review_on", "notes"]},
+      "save_supplier": {"kind": "update", "then": "list", "writes": ["name", "supplies", "person", "phone", "email", "status", "terms", "review_on", "notes"]},
+      "delete_supplier": {"kind": "delete", "then": "list"}
+    },
+    "summaries": {
+      "in_use": {"kind": "count", "where": {"field": "status", "op": "eq", "value": "active"}},
+      "review_this_month": {"kind": "count", "month_of": "review_on", "where": {"field": "status", "op": "ne", "value": "stopped"}}
+    },
+    "contributions": {
+      "widgets": [
+        {
+          "id": "suppliers",
+          "title": "Fornecedores",
+          "kind": "summaries",
+          "size": "small",
+          "summaries": [{"summary": "in_use", "label": "Em uso"}, {"summary": "review_this_month", "label": "Para rever neste mês"}]
+        }
+      ],
+      "pin": {"label": "Fornecedores"}
+    }
+  }
+}

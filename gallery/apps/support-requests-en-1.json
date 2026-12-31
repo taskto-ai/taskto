@@ -1,0 +1,330 @@
+{
+  "template_version": 1,
+  "id": "support-requests-en",
+  "version": 1,
+  "name": "Support requests",
+  "description": "Write down customers’ problems and requests, who takes care of each and by when, and follow them on a board until they are solved. Whoever added a request gets a reminder on the day of the answer. People who can edit the space add, change and delete any request; viewers only read them. It sends nothing to customers, and requests don’t come in by themselves. Everyone in the space can read these records, so install the app in a space with only the people who need them.",
+  "recommended_space": "shared",
+  "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
+  "definition": {
+    "definition_version": 3,
+    "screens": [
+      {
+        "name": "board",
+        "root": "board-root",
+        "components": [
+          {"id": "board-root", "component": "Column", "children": ["board-stats", "board-actions", "board-view"]},
+          {"id": "board-stats", "component": "Row", "align": "center", "children": ["board-open", "board-today"]},
+          {"id": "board-open", "component": "Stat", "label": "Not solved yet", "value": {"path": "/unsolved"}},
+          {"id": "board-today", "component": "Stat", "label": "To answer today", "value": {"path": "/answer_today"}},
+          {"id": "board-actions", "component": "Row", "align": "center", "children": ["board-new", "board-table"]},
+          {"id": "board-new-label", "component": "Text", "text": "New request"},
+          {"id": "board-new-icon", "component": "Icon", "name": {"svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"}},
+          {"id": "board-new-content", "component": "Row", "align": "center", "children": ["board-new-icon", "board-new-label"]},
+          {"id": "board-new", "component": "Button", "variant": "primary", "child": "board-new-content", "action": {"event": {"name": "new_request"}}},
+          {"id": "board-table-label", "component": "Text", "text": "Table"},
+          {
+            "id": "board-table",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "board-table-label",
+            "action": {"event": {"name": "to_table"}}
+          },
+          {
+            "id": "board-view",
+            "component": "Kanban",
+            "items": {"path": "/items"},
+            "field": "status",
+            "title": "subject",
+            "label": "Requests",
+            "move": "set_status",
+            "open": "open_request",
+            "details": [{"field": "customer", "label": "Customer"}, {"field": "urgency", "label": "Urgency"}, {"field": "answer_by", "label": "Answer by"}]
+          }
+        ]
+      },
+      {
+        "name": "table",
+        "root": "table-root",
+        "components": [
+          {"id": "table-root", "component": "Column", "children": ["table-heading", "table-back", "table-view"]},
+          {"id": "table-heading", "component": "Text", "text": "All requests", "variant": "h2"},
+          {"id": "table-back-label", "component": "Text", "text": "Back"},
+          {"id": "table-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "table-back-content", "component": "Row", "align": "center", "children": ["table-back-icon", "table-back-label"]},
+          {"id": "table-back", "component": "Button", "child": "table-back-content", "action": {"event": {"name": "to_board"}}},
+          {
+            "id": "table-view",
+            "component": "Table",
+            "items": {"path": "/items"},
+            "label": "Requests",
+            "open": "open_request",
+            "sort": "answer_by",
+            "dir": "asc",
+            "columns": [{"field": "subject", "label": "Problem"}, {"field": "status", "label": "Status"}, {"field": "answer_by", "label": "By"}]
+          }
+        ]
+      },
+      {
+        "name": "new",
+        "root": "new-root",
+        "components": [
+          {
+            "id": "new-root",
+            "component": "Column",
+            "children": [
+              "new-heading",
+              "new-hint",
+              "new-subject",
+              "new-customer",
+              "new-contact",
+              "new-details",
+              "new-urgency",
+              "new-status",
+              "new-by",
+              "new-owner",
+              "new-answer",
+              "new-actions"
+            ]
+          },
+          {"id": "new-heading", "component": "Text", "text": "New request", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Whoever added the request is reminded on the day of the answer at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
+          {"id": "new-subject", "component": "TextField", "label": "What is the problem", "value": {"path": "/draft/subject"}},
+          {"id": "new-customer", "component": "TextField", "label": "Customer", "value": {"path": "/draft/customer"}},
+          {"id": "new-contact", "component": "TextField", "label": "Phone or email", "value": {"path": "/draft/contact"}},
+          {"id": "new-details", "component": "TextField", "label": "Details", "variant": "longText", "value": {"path": "/draft/details"}},
+          {
+            "id": "new-urgency",
+            "component": "ChoicePicker",
+            "label": "Urgency",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [{"label": "Normal", "value": "normal"}, {"label": "Urgent", "value": "urgent"}],
+            "value": {"path": "/draft/urgency"}
+          },
+          {
+            "id": "new-status",
+            "component": "ChoicePicker",
+            "label": "Status",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [{"label": "Open", "value": "open"}, {"label": "Waiting for the customer", "value": "waiting"}, {"label": "Solved", "value": "solved"}],
+            "value": {"path": "/draft/status"}
+          },
+          {"id": "new-by", "component": "DateTimeInput", "label": "Answer by", "enableDate": true, "value": {"path": "/draft/answer_by"}},
+          {"id": "new-owner", "component": "TextField", "label": "Who takes care of it", "value": {"path": "/draft/owner"}},
+          {
+            "id": "new-answer",
+            "component": "TextField",
+            "label": "What was answered or done",
+            "variant": "longText",
+            "value": {"path": "/draft/answer"}
+          },
+          {"id": "new-actions", "component": "Row", "align": "center", "children": ["new-back", "new-save"]},
+          {"id": "new-back-label", "component": "Text", "text": "Back"},
+          {"id": "new-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "new-back-content", "component": "Row", "align": "center", "children": ["new-back-icon", "new-back-label"]},
+          {"id": "new-back", "component": "Button", "child": "new-back-content", "action": {"event": {"name": "to_board"}}},
+          {"id": "new-save-label", "component": "Text", "text": "Add"},
+          {
+            "id": "new-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "new-save-label",
+            "action": {
+              "event": {
+                "name": "add_request",
+                "context": {
+                  "subject": {"path": "/draft/subject"},
+                  "customer": {"path": "/draft/customer"},
+                  "contact": {"path": "/draft/contact"},
+                  "details": {"path": "/draft/details"},
+                  "urgency": {"path": "/draft/urgency"},
+                  "status": {"path": "/draft/status"},
+                  "answer_by": {"path": "/draft/answer_by"},
+                  "owner": {"path": "/draft/owner"},
+                  "answer": {"path": "/draft/answer"}
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "record",
+        "root": "rec-root",
+        "record": true,
+        "components": [
+          {
+            "id": "rec-root",
+            "component": "Column",
+            "children": [
+              "rec-heading",
+              "rec-hint",
+              "rec-subject",
+              "rec-customer",
+              "rec-contact",
+              "rec-details",
+              "rec-urgency",
+              "rec-status",
+              "rec-by",
+              "rec-owner",
+              "rec-answer",
+              "rec-actions",
+              "rec-delete"
+            ]
+          },
+          {"id": "rec-heading", "component": "Text", "text": "Request", "variant": "h2"},
+          {
+            "id": "rec-hint",
+            "component": "Text",
+            "text": "Whoever added the request is reminded on the day of the answer at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
+          {"id": "rec-subject", "component": "TextField", "label": "What is the problem", "value": {"path": "/record/subject"}},
+          {"id": "rec-customer", "component": "TextField", "label": "Customer", "value": {"path": "/record/customer"}},
+          {"id": "rec-contact", "component": "TextField", "label": "Phone or email", "value": {"path": "/record/contact"}},
+          {"id": "rec-details", "component": "TextField", "label": "Details", "variant": "longText", "value": {"path": "/record/details"}},
+          {
+            "id": "rec-urgency",
+            "component": "ChoicePicker",
+            "label": "Urgency",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [{"label": "Normal", "value": "normal"}, {"label": "Urgent", "value": "urgent"}],
+            "value": {"path": "/record/urgency"}
+          },
+          {
+            "id": "rec-status",
+            "component": "ChoicePicker",
+            "label": "Status",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [{"label": "Open", "value": "open"}, {"label": "Waiting for the customer", "value": "waiting"}, {"label": "Solved", "value": "solved"}],
+            "value": {"path": "/record/status"}
+          },
+          {"id": "rec-by", "component": "DateTimeInput", "label": "Answer by", "enableDate": true, "value": {"path": "/record/answer_by"}},
+          {"id": "rec-owner", "component": "TextField", "label": "Who takes care of it", "value": {"path": "/record/owner"}},
+          {
+            "id": "rec-answer",
+            "component": "TextField",
+            "label": "What was answered or done",
+            "variant": "longText",
+            "value": {"path": "/record/answer"}
+          },
+          {"id": "rec-actions", "component": "Row", "align": "center", "children": ["rec-back", "rec-save"]},
+          {"id": "rec-back-label", "component": "Text", "text": "Back"},
+          {"id": "rec-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "rec-back-content", "component": "Row", "align": "center", "children": ["rec-back-icon", "rec-back-label"]},
+          {"id": "rec-back", "component": "Button", "child": "rec-back-content", "action": {"event": {"name": "to_board"}}},
+          {"id": "rec-save-label", "component": "Text", "text": "Save"},
+          {
+            "id": "rec-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "rec-save-label",
+            "action": {
+              "event": {
+                "name": "save_request",
+                "context": {
+                  "id": {"path": "/record/id"},
+                  "subject": {"path": "/record/subject"},
+                  "customer": {"path": "/record/customer"},
+                  "contact": {"path": "/record/contact"},
+                  "details": {"path": "/record/details"},
+                  "urgency": {"path": "/record/urgency"},
+                  "status": {"path": "/record/status"},
+                  "answer_by": {"path": "/record/answer_by"},
+                  "owner": {"path": "/record/owner"},
+                  "answer": {"path": "/record/answer"}
+                }
+              }
+            }
+          },
+          {"id": "rec-delete-label", "component": "Text", "text": "Delete request"},
+          {
+            "id": "rec-delete",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "rec-delete-label",
+            "action": {"event": {"name": "delete_request", "context": {"id": {"path": "/record/id"}}}}
+          }
+        ]
+      }
+    ],
+    "entry": "board",
+    "collection": {
+      "fields": [
+        {"name": "subject", "type": "string", "required": true, "max_length": 160},
+        {"name": "customer", "type": "string", "required": true, "max_length": 120},
+        {"name": "contact", "type": "string", "max_length": 200},
+        {"name": "details", "type": "string", "max_length": 4000},
+        {
+          "name": "urgency",
+          "type": "choice",
+          "required": true,
+          "options": ["normal", "urgent"],
+          "option_labels": {"normal": "Normal", "urgent": "Urgent"}
+        },
+        {
+          "name": "status",
+          "type": "choice",
+          "required": true,
+          "options": ["open", "waiting", "solved"],
+          "option_labels": {"open": "Open", "waiting": "Waiting for the customer", "solved": "Solved"}
+        },
+        {"name": "answer_by", "type": "date"},
+        {"name": "owner", "type": "string", "max_length": 120},
+        {"name": "answer", "type": "string", "max_length": 4000}
+      ]
+    },
+    "reminders": [
+      {
+        "name": "answer",
+        "date": "answer_by",
+        "at": "09:00",
+        "title": "Answer {{customer}} today: {{subject}}",
+        "where": {"field": "status", "op": "ne", "value": "solved"}
+      }
+    ],
+    "actions": {
+      "to_board": {"kind": "navigate", "screen": "board"},
+      "to_table": {"kind": "navigate", "screen": "table"},
+      "new_request": {"kind": "navigate", "screen": "new"},
+      "open_request": {"kind": "navigate", "screen": "record"},
+      "add_request": {
+        "kind": "insert",
+        "then": "board",
+        "writes": ["subject", "customer", "contact", "details", "urgency", "status", "answer_by", "owner", "answer"]
+      },
+      "save_request": {
+        "kind": "update",
+        "then": "board",
+        "writes": ["subject", "customer", "contact", "details", "urgency", "status", "answer_by", "owner", "answer"]
+      },
+      "set_status": {"kind": "update", "writes": ["status"]},
+      "delete_request": {"kind": "delete", "then": "board"}
+    },
+    "summaries": {
+      "unsolved": {"kind": "count", "where": {"field": "status", "op": "ne", "value": "solved"}},
+      "answer_today": {"kind": "count", "day_of": "answer_by", "where": {"field": "status", "op": "ne", "value": "solved"}}
+    },
+    "contributions": {
+      "widgets": [
+        {
+          "id": "support_requests",
+          "title": "Support requests",
+          "kind": "summaries",
+          "size": "small",
+          "summaries": [{"summary": "unsolved", "label": "Not solved yet"}, {"summary": "answer_today", "label": "To answer today"}]
+        }
+      ],
+      "pin": {"label": "Support requests"}
+    }
+  }
+}

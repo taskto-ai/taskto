@@ -85,6 +85,7 @@
             "component": "Column",
             "children": [
               "new-heading",
+              "new-hint",
               "new-number",
               "new-client",
               "new-contact",
@@ -98,6 +99,12 @@
             ]
           },
           {"id": "new-heading", "component": "Text", "text": "New quote", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Once a quote is marked as sent, whoever added it is reminded on its last valid day at 9:00. If that is today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
           {"id": "new-number", "component": "TextField", "label": "Quote number", "value": {"path": "/draft/number"}},
           {"id": "new-client", "component": "TextField", "label": "Client", "value": {"path": "/draft/client"}},
           {"id": "new-contact", "component": "TextField", "label": "Contact", "value": {"path": "/draft/contact"}},
@@ -290,6 +297,7 @@
             "component": "Column",
             "children": [
               "edit-heading",
+              "edit-hint",
               "edit-number",
               "edit-client",
               "edit-contact",
@@ -304,6 +312,12 @@
             ]
           },
           {"id": "edit-heading", "component": "Text", "text": "Edit quote", "variant": "h2"},
+          {
+            "id": "edit-hint",
+            "component": "Text",
+            "text": "Once a quote is marked as sent, whoever added it is reminded on its last valid day at 9:00. If that is today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
           {"id": "edit-number", "component": "TextField", "label": "Quote number", "value": {"path": "/record/number"}},
           {"id": "edit-client", "component": "TextField", "label": "Client", "value": {"path": "/record/client"}},
           {"id": "edit-contact", "component": "TextField", "label": "Contact", "value": {"path": "/record/contact"}},

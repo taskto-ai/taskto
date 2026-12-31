@@ -220,3 +220,71 @@ func TestOfficialSkillsKeepTheirPrivacyRules(t *testing.T) {
 		t.Errorf("not in the manifest: %v", want)
 	}
 }
+
+func TestOfficialAppsSayWhoReadsAndWhenTheyRemind(t *testing.T) {
+	dir, m := officialManifest(t)
+	readers := []string{"customers", "suppliers", "support-requests"}
+	reminding := append([]string{"content-calendar", "quotes"}, readers...)
+	for _, a := range m.Apps {
+		raw, err := dir.ReadFile(fmt.Sprintf("apps/%s-%d.json", a.ID, a.Version))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var app struct {
+			Description string `json:"description"`
+			Definition  struct {
+				Reminders []struct {
+					At   string `json:"at"`
+					Date string `json:"date"`
+				} `json:"reminders"`
+				Screens []struct {
+					Name       string           `json:"name"`
+					Components []map[string]any `json:"components"`
+				} `json:"screens"`
+			} `json:"definition"`
+		}
+		if err := json.Unmarshal(raw, &app); err != nil {
+			t.Fatal(err)
+		}
+		base, portuguese := strings.CutSuffix(a.ID, "-pt-br")
+		base = strings.TrimSuffix(base, "-en")
+		everyone, late := "Everyone in the space can read these records", "today after 9:00, or a day that has passed, there is no reminder"
+		if portuguese {
+			everyone, late = "Todos no espaço podem ler esses registros", "hoje depois das 9h, ou um dia que já passou, não há lembrete"
+		}
+		if slices.Contains(readers, base) && !strings.Contains(app.Description, everyone) {
+			t.Errorf("%s doesn't say who reads its records", a.ID)
+		}
+		if !slices.Contains(reminding, base) {
+			continue
+		}
+		if len(app.Definition.Reminders) == 0 {
+			t.Errorf("%s has no reminder", a.ID)
+		}
+		for _, r := range app.Definition.Reminders {
+			if r.At != "09:00" {
+				t.Errorf("%s reminds at %q, and its form says 9:00", a.ID, r.At)
+			}
+			forms := 0
+			for _, s := range app.Definition.Screens {
+				if !slices.ContainsFunc(s.Components, func(c map[string]any) bool {
+					value, _ := c["value"].(map[string]any)
+					path, _ := value["path"].(string)
+					return c["component"] == "DateTimeInput" && strings.HasSuffix(path, "/"+r.Date)
+				}) {
+					continue
+				}
+				forms++
+				if !slices.ContainsFunc(s.Components, func(c map[string]any) bool {
+					text, _ := c["text"].(string)
+					return strings.Contains(text, late)
+				}) {
+					t.Errorf("%s: the screen %s doesn't say when there is no reminder", a.ID, s.Name)
+				}
+			}
+			if forms != 2 {
+				t.Errorf("%s: %d forms ask for %s, want the new and the edit form", a.ID, forms, r.Date)
+			}
+		}
+	}
+}

@@ -1,0 +1,365 @@
+{
+  "template_version": 1,
+  "id": "content-calendar-en",
+  "version": 1,
+  "name": "Content calendar",
+  "description": "Plan posts, emails and articles from idea to published, on a board and in a calendar. Whoever added an entry gets a reminder on its publication day. People who can edit the space add, change and delete any entry; viewers only read them. It plans and keeps the text, but publishes nothing itself.",
+  "recommended_space": "shared",
+  "roles": {"installer": ["builder", "publisher", "data_manager"], "members": ["data_manager"]},
+  "definition": {
+    "definition_version": 3,
+    "screens": [
+      {
+        "name": "board",
+        "root": "board-root",
+        "components": [
+          {"id": "board-root", "component": "Column", "children": ["board-stats", "board-actions", "board-hint", "board-view"]},
+          {"id": "board-stats", "component": "Row", "align": "center", "children": ["board-today", "board-month"]},
+          {"id": "board-today", "component": "Stat", "label": "To publish today", "value": {"path": "/publish_today"}},
+          {"id": "board-month", "component": "Stat", "label": "Published this month", "value": {"path": "/published_this_month"}},
+          {"id": "board-actions", "component": "Row", "align": "center", "children": ["board-new", "board-calendar", "board-table"]},
+          {"id": "board-new-label", "component": "Text", "text": "New entry"},
+          {"id": "board-new-icon", "component": "Icon", "name": {"svgPath": "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"}},
+          {"id": "board-new-content", "component": "Row", "align": "center", "children": ["board-new-icon", "board-new-label"]},
+          {"id": "board-new", "component": "Button", "variant": "primary", "child": "board-new-content", "action": {"event": {"name": "new_entry"}}},
+          {"id": "board-calendar-label", "component": "Text", "text": "Calendar"},
+          {
+            "id": "board-calendar",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "board-calendar-label",
+            "action": {"event": {"name": "to_calendar"}}
+          },
+          {"id": "board-table-label", "component": "Text", "text": "Table"},
+          {
+            "id": "board-table",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "board-table-label",
+            "action": {"event": {"name": "to_table"}}
+          },
+          {
+            "id": "board-hint",
+            "component": "Text",
+            "text": "An entry needs a publication date before it can be ready or published.",
+            "variant": "caption"
+          },
+          {
+            "id": "board-view",
+            "component": "Kanban",
+            "items": {"path": "/items"},
+            "field": "status",
+            "title": "title",
+            "label": "Content",
+            "move": "set_status",
+            "open": "open_entry",
+            "details": [{"field": "channel", "label": "Where"}, {"field": "publish_on", "label": "Date"}, {"field": "owner", "label": "Who"}]
+          }
+        ]
+      },
+      {
+        "name": "calendar",
+        "root": "calendar-root",
+        "components": [
+          {"id": "calendar-root", "component": "Column", "children": ["calendar-heading", "calendar-back", "calendar-view"]},
+          {"id": "calendar-heading", "component": "Text", "text": "Calendar", "variant": "h2"},
+          {"id": "calendar-back-label", "component": "Text", "text": "Back"},
+          {"id": "calendar-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "calendar-back-content", "component": "Row", "align": "center", "children": ["calendar-back-icon", "calendar-back-label"]},
+          {"id": "calendar-back", "component": "Button", "child": "calendar-back-content", "action": {"event": {"name": "to_board"}}},
+          {
+            "id": "calendar-view",
+            "component": "Calendar",
+            "items": {"path": "/items"},
+            "label": "Publication dates",
+            "date": "publish_on",
+            "title": "title",
+            "open": "open_entry"
+          }
+        ]
+      },
+      {
+        "name": "table",
+        "root": "table-root",
+        "components": [
+          {"id": "table-root", "component": "Column", "children": ["table-heading", "table-back", "table-view"]},
+          {"id": "table-heading", "component": "Text", "text": "All entries", "variant": "h2"},
+          {"id": "table-back-label", "component": "Text", "text": "Back"},
+          {"id": "table-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "table-back-content", "component": "Row", "align": "center", "children": ["table-back-icon", "table-back-label"]},
+          {"id": "table-back", "component": "Button", "child": "table-back-content", "action": {"event": {"name": "to_board"}}},
+          {
+            "id": "table-view",
+            "component": "Table",
+            "items": {"path": "/items"},
+            "label": "Content",
+            "open": "open_entry",
+            "sort": "publish_on",
+            "dir": "desc",
+            "columns": [{"field": "title", "label": "Title"}, {"field": "publish_on", "label": "Date"}]
+          }
+        ]
+      },
+      {
+        "name": "new",
+        "root": "new-root",
+        "components": [
+          {
+            "id": "new-root",
+            "component": "Column",
+            "children": [
+              "new-heading",
+              "new-hint",
+              "new-title",
+              "new-channel",
+              "new-status",
+              "new-on",
+              "new-owner",
+              "new-body",
+              "new-link",
+              "new-notes",
+              "new-actions"
+            ]
+          },
+          {"id": "new-heading", "component": "Text", "text": "New entry", "variant": "h2"},
+          {
+            "id": "new-hint",
+            "component": "Text",
+            "text": "Whoever added the entry is reminded on the publication date at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
+          {"id": "new-title", "component": "TextField", "label": "Title", "value": {"path": "/draft/title"}},
+          {
+            "id": "new-channel",
+            "component": "ChoicePicker",
+            "label": "Where it goes",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [
+              {"label": "Website", "value": "website"},
+              {"label": "Email", "value": "email"},
+              {"label": "Social network", "value": "social"},
+              {"label": "Print", "value": "print"},
+              {"label": "Other", "value": "other"}
+            ],
+            "value": {"path": "/draft/channel"}
+          },
+          {
+            "id": "new-status",
+            "component": "ChoicePicker",
+            "label": "Status",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [
+              {"label": "Idea", "value": "idea"},
+              {"label": "Draft", "value": "draft"},
+              {"label": "Ready", "value": "ready"},
+              {"label": "Published", "value": "published"}
+            ],
+            "value": {"path": "/draft/status"}
+          },
+          {"id": "new-on", "component": "DateTimeInput", "label": "Publication date", "enableDate": true, "value": {"path": "/draft/publish_on"}},
+          {"id": "new-owner", "component": "TextField", "label": "Who takes care of it", "value": {"path": "/draft/owner"}},
+          {"id": "new-body", "component": "MarkdownInput", "field": "body", "label": "Text", "value": {"path": "/draft/body"}},
+          {"id": "new-link", "component": "TextField", "label": "Link once it is published", "value": {"path": "/draft/link"}},
+          {"id": "new-notes", "component": "TextField", "label": "Notes", "variant": "longText", "value": {"path": "/draft/notes"}},
+          {"id": "new-actions", "component": "Row", "align": "center", "children": ["new-back", "new-save"]},
+          {"id": "new-back-label", "component": "Text", "text": "Back"},
+          {"id": "new-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "new-back-content", "component": "Row", "align": "center", "children": ["new-back-icon", "new-back-label"]},
+          {"id": "new-back", "component": "Button", "child": "new-back-content", "action": {"event": {"name": "to_board"}}},
+          {"id": "new-save-label", "component": "Text", "text": "Add"},
+          {
+            "id": "new-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "new-save-label",
+            "action": {
+              "event": {
+                "name": "add_entry",
+                "context": {
+                  "title": {"path": "/draft/title"},
+                  "channel": {"path": "/draft/channel"},
+                  "status": {"path": "/draft/status"},
+                  "publish_on": {"path": "/draft/publish_on"},
+                  "owner": {"path": "/draft/owner"},
+                  "body": {"path": "/draft/body"},
+                  "link": {"path": "/draft/link"},
+                  "notes": {"path": "/draft/notes"}
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "record",
+        "root": "rec-root",
+        "record": true,
+        "components": [
+          {
+            "id": "rec-root",
+            "component": "Column",
+            "children": [
+              "rec-heading",
+              "rec-hint",
+              "rec-title",
+              "rec-channel",
+              "rec-status",
+              "rec-on",
+              "rec-owner",
+              "rec-body",
+              "rec-link",
+              "rec-notes",
+              "rec-actions",
+              "rec-delete"
+            ]
+          },
+          {"id": "rec-heading", "component": "Text", "text": "Entry", "variant": "h2"},
+          {
+            "id": "rec-hint",
+            "component": "Text",
+            "text": "Whoever added the entry is reminded on the publication date at 9:00. If you choose today after 9:00, or a day that has passed, there is no reminder.",
+            "variant": "caption"
+          },
+          {"id": "rec-title", "component": "TextField", "label": "Title", "value": {"path": "/record/title"}},
+          {
+            "id": "rec-channel",
+            "component": "ChoicePicker",
+            "label": "Where it goes",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [
+              {"label": "Website", "value": "website"},
+              {"label": "Email", "value": "email"},
+              {"label": "Social network", "value": "social"},
+              {"label": "Print", "value": "print"},
+              {"label": "Other", "value": "other"}
+            ],
+            "value": {"path": "/record/channel"}
+          },
+          {
+            "id": "rec-status",
+            "component": "ChoicePicker",
+            "label": "Status",
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips",
+            "options": [
+              {"label": "Idea", "value": "idea"},
+              {"label": "Draft", "value": "draft"},
+              {"label": "Ready", "value": "ready"},
+              {"label": "Published", "value": "published"}
+            ],
+            "value": {"path": "/record/status"}
+          },
+          {"id": "rec-on", "component": "DateTimeInput", "label": "Publication date", "enableDate": true, "value": {"path": "/record/publish_on"}},
+          {"id": "rec-owner", "component": "TextField", "label": "Who takes care of it", "value": {"path": "/record/owner"}},
+          {"id": "rec-body", "component": "MarkdownInput", "field": "body", "label": "Text", "value": {"path": "/record/body"}},
+          {"id": "rec-link", "component": "TextField", "label": "Link once it is published", "value": {"path": "/record/link"}},
+          {"id": "rec-notes", "component": "TextField", "label": "Notes", "variant": "longText", "value": {"path": "/record/notes"}},
+          {"id": "rec-actions", "component": "Row", "align": "center", "children": ["rec-back", "rec-save"]},
+          {"id": "rec-back-label", "component": "Text", "text": "Back"},
+          {"id": "rec-back-icon", "component": "Icon", "name": {"svgPath": "M3 12l8-8v5h10v6H11v5z"}},
+          {"id": "rec-back-content", "component": "Row", "align": "center", "children": ["rec-back-icon", "rec-back-label"]},
+          {"id": "rec-back", "component": "Button", "child": "rec-back-content", "action": {"event": {"name": "to_board"}}},
+          {"id": "rec-save-label", "component": "Text", "text": "Save"},
+          {
+            "id": "rec-save",
+            "component": "Button",
+            "variant": "primary",
+            "child": "rec-save-label",
+            "action": {
+              "event": {
+                "name": "save_entry",
+                "context": {
+                  "id": {"path": "/record/id"},
+                  "title": {"path": "/record/title"},
+                  "channel": {"path": "/record/channel"},
+                  "status": {"path": "/record/status"},
+                  "publish_on": {"path": "/record/publish_on"},
+                  "owner": {"path": "/record/owner"},
+                  "body": {"path": "/record/body"},
+                  "link": {"path": "/record/link"},
+                  "notes": {"path": "/record/notes"}
+                }
+              }
+            }
+          },
+          {"id": "rec-delete-label", "component": "Text", "text": "Delete entry"},
+          {
+            "id": "rec-delete",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "rec-delete-label",
+            "action": {"event": {"name": "delete_entry", "context": {"id": {"path": "/record/id"}}}}
+          }
+        ]
+      }
+    ],
+    "entry": "board",
+    "collection": {
+      "fields": [
+        {"name": "title", "type": "string", "required": true, "max_length": 160},
+        {
+          "name": "channel",
+          "type": "choice",
+          "required": true,
+          "options": ["website", "email", "social", "print", "other"],
+          "option_labels": {"website": "Website", "email": "Email", "social": "Social network", "print": "Print", "other": "Other"}
+        },
+        {
+          "name": "status",
+          "type": "choice",
+          "required": true,
+          "options": ["idea", "draft", "ready", "published"],
+          "option_labels": {"idea": "Idea", "draft": "Draft", "ready": "Ready", "published": "Published"}
+        },
+        {
+          "name": "publish_on",
+          "type": "date",
+          "required_when": {"any": [{"field": "status", "op": "eq", "value": "ready"}, {"field": "status", "op": "eq", "value": "published"}]}
+        },
+        {"name": "owner", "type": "string", "max_length": 120},
+        {"name": "body", "type": "string", "max_length": 10000},
+        {"name": "link", "type": "string", "max_length": 500},
+        {"name": "notes", "type": "string", "max_length": 2000}
+      ]
+    },
+    "reminders": [
+      {
+        "name": "publish",
+        "date": "publish_on",
+        "at": "09:00",
+        "title": "Planned for today: {{title}}",
+        "where": {"field": "status", "op": "ne", "value": "published"}
+      }
+    ],
+    "actions": {
+      "to_board": {"kind": "navigate", "screen": "board"},
+      "to_calendar": {"kind": "navigate", "screen": "calendar"},
+      "to_table": {"kind": "navigate", "screen": "table"},
+      "new_entry": {"kind": "navigate", "screen": "new"},
+      "open_entry": {"kind": "navigate", "screen": "record"},
+      "add_entry": {"kind": "insert", "then": "board", "writes": ["title", "channel", "status", "publish_on", "owner", "body", "link", "notes"]},
+      "save_entry": {"kind": "update", "then": "board", "writes": ["title", "channel", "status", "publish_on", "owner", "body", "link", "notes"]},
+      "set_status": {"kind": "update", "writes": ["status"]},
+      "delete_entry": {"kind": "delete", "then": "board"}
+    },
+    "summaries": {
+      "publish_today": {"kind": "count", "day_of": "publish_on", "where": {"field": "status", "op": "ne", "value": "published"}},
+      "published_this_month": {"kind": "count", "month_of": "publish_on", "where": {"field": "status", "op": "eq", "value": "published"}}
+    },
+    "contributions": {
+      "widgets": [
+        {
+          "id": "content_calendar",
+          "title": "Content calendar",
+          "kind": "summaries",
+          "size": "small",
+          "summaries": [{"summary": "publish_today", "label": "To publish today"}, {"summary": "published_this_month", "label": "Published this month"}]
+        }
+      ],
+      "pin": {"label": "Content calendar"}
+    }
+  }
+}

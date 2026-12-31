@@ -20,6 +20,10 @@ so moving it is `git subtree split --prefix=gallery` and a push of the result.
 |---|---|
 | `quotes` | A team's quotes to clients, from draft to accepted or declined. Viewers of the space read them; editors add, change and delete any of them. |
 | `bookings` | Rooms, tables or services by date and time. Viewers read them, editors add bookings and change their own, and data managers change them all. |
+| `customers` | Customers with the last contact, the next one and what to talk about. Viewers read them, editors add, change and delete any of them. |
+| `content-calendar` | Posts, emails and articles from idea to published. The same roles as `customers`. It publishes nothing itself. |
+| `support-requests` | Customers' problems, who takes care of each and by when. The same roles. Requests don't come in by themselves. |
+| `suppliers` | Who supplies what, on which terms, and when to review them. The same roles. |
 | `proposal-draft` | Drafting a proposal from the facts a person gives |
 | `contract-read-through` | Understanding a contract before speaking to a lawyer. It is not legal advice and says so. |
 | `social-post` | Two versions of a post, without invented claims |
@@ -32,6 +36,11 @@ so moving it is `git subtree split --prefix=gallery` and a push of the result.
 | `step-by-step-guide` | Writing down how a job is done so that someone else can do it |
 | `feedback-summary` | The themes in customers' comments, with counts that can be checked |
 | `week-plan` | Fitting the week's work into the hours there are, and saying what doesn't fit |
+
+An app's reminder goes to the person who added the record and to nobody else. In every app but
+`bookings` it goes out at 9:00, so a date set to today after that, or to a day that has passed,
+brings none. Everyone in a space reads its records, so customers, suppliers and support requests
+belong in a space with only the people who need them.
 
 Whoever installs an app becomes its builder, publisher and data manager. An app's roles never give
 more than the person's role in the space, so a viewer of the space changes nothing, not even a
