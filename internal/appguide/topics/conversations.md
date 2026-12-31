@@ -27,7 +27,11 @@ A message may carry up to 10 files of the person's own My files. While a convers
 
 ## What the agent may do
 
-The agent works with the person's access and nothing more: the spaces they read, the boards and apps they may change. A coding agent asks before it acts, and the person answers in the conversation. Only the owner can turn those questions off, for that one conversation or, on screen, as their own default for the chats they start. No tool changes that, for a conversation or for the default. A workspace's agent policy may deny a kind of tool or make the agent ask first.
+The agent works with the person's access and nothing more: the spaces they read, the boards and apps they may change. A workspace's agent policy may deny a kind of tool or make the agent ask first.
+
+Coding agents normally ask before they act. The owner answers in the conversation. Only the owner can turn those questions off, for one conversation or as their default for new chats. No tool can change either setting.
+
+Antigravity cannot ask for permission. Its turn fails unless the owner has chosen **Allow everything** for the conversation.
 
 ## Sharing
 
