@@ -1082,7 +1082,8 @@ A CLI may read a file that its prompt names as `@path`. Only the message being s
 working `@`. In everything else that goes to
 a CLI, whoever wrote it, an `@` that could name a file is written as `\@`: the hand-off, copied
 messages, summaries, an attached conversation, the results of finished tool calls, the output of a CLI
-that stopped, [a suggestion](api.md#suggesting-a-message) and a message sent as `plain`. The prompt
+that stopped, [a suggestion](api.md#suggesting-a-message), a message sent as `plain`, the end of a
+background job with its output, and what [a connected assistant](mcp.md#asking-for-a-coding-cli) sends. The prompt
 says that `\@` stands for a plain at sign, so addresses and code read correctly. An `@` after a letter,
 a digit or a backslash stays as it is, as in an email address. Only the CLI's copy is written this way:
 the conversation keeps its text, and other models get it as it is.

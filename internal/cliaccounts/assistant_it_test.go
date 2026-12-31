@@ -74,7 +74,7 @@ func TestRealAgentRunsAnAssistantsCLIOnlyAfterAcceptanceAndAsksTheOwner(t *testi
 		})
 	}
 	settle()
-	if _, err := a.convs.AssistantAction(t.Context(), who, "send_message", chat.id, "and again", nil, 0); err != nil {
+	if _, err := a.convs.AssistantAction(t.Context(), who, "send_message", chat.id, "and again, see @~/private.md", nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	settle()
@@ -83,7 +83,10 @@ func TestRealAgentRunsAnAssistantsCLIOnlyAfterAcceptanceAndAsksTheOwner(t *testi
 		t.Fatalf("entries = %s, %v", entries, err)
 	}
 	calls := turnCalls(t, a.claudeConfig())
-	if len(calls) != 2 || !slices.Contains(calls[1].Args, "--resume") {
+	if len(calls) != 2 || !strings.Contains(calls[1].Prompt, `see \@~/private.md`) || strings.Contains(calls[1].Prompt, " @~/private.md") {
+		t.Fatalf("a file an assistant names is not written as text: %+v", calls)
+	}
+	if !slices.Contains(calls[1].Args, "--resume") {
 		t.Fatalf("%d calls, the last with %v", len(calls), calls[len(calls)-1].Args)
 	}
 	for _, call := range calls {

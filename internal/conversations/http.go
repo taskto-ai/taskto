@@ -515,6 +515,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
 	}
+	if probe := probeFrom(r.Context()); probe != nil && probe.plain {
+		req.Plain = true
+	}
 	s.sendMessage(w, r, c, req, nil)
 }
 

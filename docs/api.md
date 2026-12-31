@@ -12483,8 +12483,9 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
 - `plain`: optional, `true` when no mention or link in the text may take effect: it chooses no model,
   notifies nobody and attaches no conversation, and a coding CLI gets its `@` as text. It only takes
   effects away, so any caller may send it, but not together with `delegate` or `coding_account` (`400`).
-  The entry keeps `plain`, and the web app shows the text as
-  plain text. The web app sends it when it repeats a message that came from a suggestion.
+  The entry keeps `plain`, and the web app shows the text as plain text. The web app sends it when it
+  repeats a message that came from a suggestion, and with **Fix with chat** of a routine, whose text holds
+  the output of a command. The server marks its own message about a background job that ended the same way.
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the
