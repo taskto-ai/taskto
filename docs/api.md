@@ -2635,9 +2635,9 @@ login and workspace policy again and records the acceptance and its audit event 
 routine has a new version and an `accepted_at` timestamp.
 
 Changing the title, prompt, precheck, schedule (including `once_on` or `end_date`), model or account
-clears acceptance. So does moving,
-disconnecting, replacing or signing in again on that account, even in the same slot. A change to
-notifications alone leaves it intact. The server checks the current policy again before a start.
+clears acceptance. So does moving, disconnecting, replacing or signing in again on that account,
+even in the same slot. A change to notifications alone leaves it intact.
+The server checks the current policy again before a start.
 Without acceptance, activation and Run now return `409 routine_acceptance_required`. Even after
 acceptance the draft stays paused. Running a coding agent on a schedule or on demand is not yet
 available (`400 routine_model_cli`). An admin can still pause the routine.

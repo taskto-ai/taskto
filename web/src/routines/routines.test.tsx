@@ -1255,7 +1255,14 @@ test('Fix with chat opens nothing when the login changes while the diagnostics l
 test('only an explicit review of the saved account and version sends acceptance', async () => {
   rememberLogin(1, 'first', 1000)
   const model = { provider: 'cli-claude', model_id: 'sonnet', account: 'claude-2.96' }
-  const draft = routine(5, { model, version: 7, paused_at: '2026-12-01T00:00:00Z', next_run_at: null })
+  const draft = routine(5, {
+    model,
+    version: 7,
+    calendar: { at: '09:00', time_zone: 'UTC' },
+    once_on: '2027-01-08',
+    paused_at: '2026-12-01T00:00:00Z',
+    next_run_at: null,
+  })
   const path = '/api/workspaces/1/routines/5'
   const calls = fakeFetch({
     [`GET ${path}`]: { body: draft },
@@ -1266,6 +1273,8 @@ test('only an explicit review of the saved account and version sends acceptance'
   at('routines%3A5')
   render(<Page />)
   expect(await screen.findByText(model.account)).toBeTruthy()
+  const review = within(screen.getByRole('region', { name: draft.title }))
+  expect(review.getByText(/Once on Jan 8, 2027/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
   expect(calls.some((c) => c.method === 'POST')).toBe(false)

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/routines"
 )
 
@@ -357,5 +359,56 @@ func TestRoutineDatesRoundTripAndCanBeClearedOnlyByTheOwner(t *testing.T) {
 	code, list := s.browser(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/admin/routines", s.one), nil)
 	if code != 200 || list["routines"].([]any)[0].(map[string]any)["end_date"] != change["end_date"] {
 		t.Fatal(code, list)
+	}
+}
+
+func TestRoutineAcceptanceTracksDateOnlyEdits(t *testing.T) {
+	s := newStackDB(t, func(o *Options, d *sql.DB) {
+		o.Routines = routines.New(d).WithClock(func() time.Time { return time.Date(2027, 1, 1, 6, 0, 0, 0, time.UTC) })
+		o.Routines.SetPolicy(agentpolicy.New(d))
+		o.Routines.SetLoginCheck(cliaccounts.RoutineLogin)
+		if err := o.Routines.Enable(o.Scheduler); err != nil {
+			t.Fatal(err)
+		}
+	})
+	s.exec("INSERT INTO cli_accounts (user_id,cli,slot,state,auth_method) VALUES (?,'claude',1,'connected','claude.ai')", s.bob.id)
+	account := fmt.Sprintf("claude.%d", s.scalar("SELECT generation FROM cli_accounts WHERE user_id=?", s.bob.id))
+	model := map[string]any{"provider": "cli-claude", "model_id": "default", "account": account}
+	for _, field := range []string{"once_on", "end_date"} {
+		t.Run(field, func(t *testing.T) {
+			body := routineBody("Report")
+			body["calendar"] = map[string]any{"at": "09:00", "time_zone": "UTC"}
+			body["model"] = model
+			body[field] = "2027-01-08"
+			code, draft := s.browser(s.bob.cookie, http.MethodPost, s.routinesPath(s.one, ""), body)
+			if code != 201 || draft[field] != body[field] || draft["paused_at"] == nil {
+				t.Fatal(code, draft)
+			}
+			path := s.routinesPath(s.one, fmt.Sprintf("/%d", id(draft["id"])))
+			accept := path + "/accept-coding-agent"
+			review := func(r map[string]any) map[string]any {
+				return map[string]any{"if_version": r["version"], "model": model}
+			}
+			code, accepted := s.browser(s.bob.cookie, http.MethodPost, accept, review(draft))
+			if code != 200 || accepted["accepted_at"] == nil {
+				t.Fatal(code, accepted)
+			}
+			code, same := s.browser(s.bob.cookie, http.MethodPatch, path, map[string]any{field: body[field], "notify": "always"})
+			if code != 200 || same["accepted_at"] != accepted["accepted_at"] || same["paused_at"] == nil {
+				t.Fatalf("unchanged schedule = %d %v", code, same)
+			}
+			s.refused(s.bob.cookie, http.MethodPatch, path, map[string]any{field: "2027-01-09", "paused": false}, 409, "routine_acceptance_required")
+			code, changed := s.browser(s.bob.cookie, http.MethodPatch, path, map[string]any{field: "2027-01-09"})
+			if code != 200 || changed[field] != "2027-01-09" || changed["accepted_at"] != nil || changed["paused_at"] == nil {
+				t.Fatalf("changed date = %d %v", code, changed)
+			}
+			s.refused(s.bob.cookie, http.MethodPost, accept, review(same), 409, "routine_changed")
+			s.refused(s.bob.cookie, http.MethodPost, path+"/run", map[string]any{}, 409, "routine_acceptance_required")
+			code, renewed := s.browser(s.bob.cookie, http.MethodPost, accept, review(changed))
+			if code != 200 || renewed["accepted_at"] == nil || renewed["paused_at"] == nil || renewed["next_run_at"] != nil {
+				t.Fatalf("new acceptance = %d %v", code, renewed)
+			}
+			s.refused(s.bob.cookie, http.MethodPost, path+"/run", map[string]any{}, 400, "routine_model_cli")
+		})
 	}
 }

@@ -67,3 +67,15 @@ test('editing a routine preserves the exact selected account and switching to au
   expect(bodyFrom(fields).model).toEqual(model)
   expect(bodyFrom({ ...fields, model: '' }).model).toEqual({ provider: '', model_id: '' })
 })
+
+test('changing a one-time date keeps the selected coding account and wall time', () => {
+  const model = { provider: 'cli-codex', model_id: 'default', account: 'codex-2.81' }
+  const calendar = { at: '09:00', time_zone: 'Europe/Lisbon' }
+  const fields = fieldsFrom(saved({ model, calendar, once_on: '2027-01-08' }))
+  expect(bodyFrom({ ...fields, onceOn: '2027-01-09' })).toMatchObject({
+    model,
+    calendar,
+    once_on: '2027-01-09',
+    end_date: '',
+  })
+})
