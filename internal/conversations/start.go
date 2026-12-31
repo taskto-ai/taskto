@@ -56,7 +56,37 @@ type Ref struct {
 	OriginKey    string
 }
 
+type TurnResult string
+
+const (
+	TurnOK              TurnResult = "ok"
+	TurnFailed          TurnResult = "failed"
+	TurnLoginRequired   TurnResult = "login_required"
+	TurnLimit           TurnResult = "limit"
+	TurnStopped         TurnResult = "stopped"
+	TurnApprovalExpired TurnResult = "approval_expired"
+	TurnEffectsUnknown  TurnResult = "effects_unknown"
+)
+
+func settledOutcome(status, reason, recorded string) Outcome {
+	out := Outcome{Settled: true, Status: status, Result: TurnFailed}
+	switch result := TurnResult(recorded); {
+	case reason == "aborted":
+		out.Result = TurnStopped
+	case result == TurnLoginRequired || result == TurnLimit || result == TurnStopped || result == TurnApprovalExpired || result == TurnEffectsUnknown:
+		out.Result = result
+	case status == "done" && (result == "" || result == TurnOK):
+		out.Result = TurnOK
+	}
+	return out
+}
+
+func (out Outcome) Succeeded() bool {
+	return out.Settled && out.Status == "done" && (out.Result == TurnOK || out.Result == "")
+}
+
 type Outcome struct {
+	Result  TurnResult
 	Limit   *LimitWait
 	Settled bool
 	Status  string
@@ -137,7 +167,7 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err := s.stillEligible(ctx, s.db, st, conversation); err != nil {
 		return Started{}, err
 	}
-	in := agentrt.Input{Content: st.Prompt, RequestID: originRequestID(st.Origin.Key, st.round)}
+	in := agentrt.Input{Unattended: st.Origin.Kind == "routine" || st.Origin.Kind == "child", Content: st.Prompt, RequestID: originRequestID(st.Origin.Key, st.round)}
 	if st.delegated && s.childCapability != nil {
 		in.Capability = s.childCapability(conversation.ID, conversation.agentID, st.round)
 		if in.DeniedClasses, err = s.deniedToolClasses(ctx, conversation.WorkspaceID); err != nil {
@@ -589,8 +619,8 @@ func (s *Service) Outcome(ctx context.Context, ref Ref, submission int64, wait t
 	}
 	messagesCtx, messagesCancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer messagesCancel()
-	out := Outcome{Settled: true, Status: settled.Status}
-	if settled.Status == "unanswered" && settled.Reason == "model_error" && strings.HasPrefix(ref.OriginKey, "routine-run:") {
+	out := settledOutcome(settled.Status, settled.Reason, settled.Outcome)
+	if settled.Outcome == "" && settled.Status == "unanswered" && settled.Reason == "model_error" && strings.HasPrefix(ref.OriginKey, "routine-run:") {
 		out.Limit = s.routineLimit(messagesCtx, rt, ref, agentConversation, submission, settled.Detail)
 	}
 	msgs, err := rt.Messages(messagesCtx, agentConversation)
@@ -620,7 +650,7 @@ func (s *Service) pollOutcome(ctx context.Context, rt Runtime, conversation, sub
 	case "queued", "placed":
 		return Outcome{}, nil
 	case "unanswered":
-		return Outcome{Settled: true, Status: state.Status}, nil
+		return settledOutcome(state.Status, state.Reason, state.Outcome), nil
 	case "done":
 	default:
 		return Outcome{}, fmt.Errorf("%w: %w: invalid submission status", ErrRuntimeDown, errSubmissionState)
@@ -639,7 +669,7 @@ func (s *Service) pollOutcome(ctx context.Context, rt Runtime, conversation, sub
 	if len(page.Entries) != 1 || page.Entries[0].ID != state.Answer {
 		return Outcome{}, fmt.Errorf("%w: %w: answer entry is missing", ErrRuntimeDown, errSubmissionState)
 	}
-	out := Outcome{Settled: true, Status: state.Status}
+	out := settledOutcome(state.Status, state.Reason, state.Outcome)
 	for _, m := range page.Entries[0].Model {
 		if m.Role == "assistant" {
 			out.Reply = textOf(m.Content)

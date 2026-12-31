@@ -356,6 +356,15 @@ sequenceDiagram
 - OpenCode asks over its own protocol instead of a hook. Antigravity can't ask, so it runs only in
   a conversation whose owner allowed everything, and it gets none of taskto's tools.
 
+The sidecar keeps the CLI result with each submission in the conversation's
+`taskto.cli-turns` document. Waiting and polling both return that submission's
+outcome. Only `ok` with a completed answer succeeds. A turn can also end as
+`failed`, `login_required`, `limit`, `stopped`, `approval_expired` or
+`effects_unknown`. The last means that the worker may have acted before contact
+was lost. The routine and child job watchers never infer success from the reply.
+Interactive chats still wait for a new sign-in. A routine or child submission
+reports the missing sign-in immediately.
+
 ### The parts
 
 - **Go server:** one binary with the frontend embedded. SQLite (no cgo); there is no other database.

@@ -166,3 +166,63 @@ func TestRealAgentLimitWait(t *testing.T) {
 		t.Fatalf("changed account: %+v %v", state, err)
 	}
 }
+
+func TestRealAgentRecordsTheCodingOutcomeForEachSubmission(t *testing.T) {
+	if os.Getenv("TASKTO_AGENT_IT") != "1" {
+		t.Skip("requires built sidecar")
+	}
+	e := newTurnEnv(t)
+	cases := map[string]cliworker.Event{
+		"ok":               {Status: cliworker.StatusOK},
+		"failed":           {Status: cliworker.StatusFailed},
+		"login_required":   {Status: cliworker.StatusLoginRequired},
+		"limit":            {Status: cliworker.StatusFailed, Limited: true},
+		"stopped":          {Status: cliworker.StatusStopped},
+		"approval_expired": {Status: cliworker.StatusOK, ApprovalExpired: true},
+		"effects_unknown":  {Status: cliworker.StatusFailed, EffectsUnknown: true},
+	}
+	rt := waitSidecar(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req turnRequest
+		if r.URL.Path != "/cli/turn" || json.NewDecoder(r.Body).Decode(&req) != nil {
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(400)
+			return
+		}
+		event, ok := cases[req.Prompt]
+		if !ok {
+			t.Errorf("unexpected prompt %q", req.Prompt)
+			w.WriteHeader(400)
+			return
+		}
+		event.Type = cliworker.EventDone
+		event.Text = "done"
+		event.Seq = 1
+		_ = json.NewEncoder(w).Encode(event)
+	}))
+	svc := conversations.New(e.db, func(context.Context) (conversations.Runtime, error) { return conversations.Client(rt), nil })
+	t.Cleanup(func() { _ = svc.Close(context.Background()) })
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	for want := range cases {
+		t.Run(want, func(t *testing.T) {
+			id, err := rt.CreateConversationOn(ctx, agentrt.ModelRef{Provider: "cli-claude", ModelID: "default"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sub, err := rt.Submit(ctx, id, agentrt.Input{Content: want, Capability: "test", Unattended: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ref := conversations.Ref{Workspace: e.ws, User: e.owner.id, OriginKey: fmt.Sprintf("routine-run:%d", id)}
+			if err = e.db.QueryRow(`INSERT INTO conversations (owner_id,workspace_id,agent_id,origin_kind,origin,origin_submission) VALUES (?,?,?,'routine',?,?) RETURNING id`, ref.User, ref.Workspace, id, ref.OriginKey, sub).Scan(&ref.Conversation); err != nil {
+				t.Fatal(err)
+			}
+			for _, wait := range []time.Duration{10 * time.Second, 0} {
+				out, err := svc.Outcome(ctx, ref, sub, wait)
+				if err != nil || !out.Settled || string(out.Result) != want || out.Succeeded() != (want == "ok") || (want == "failed" && out.Reply != "done") {
+					t.Fatalf("wait %s: %+v, %v", wait, out, err)
+				}
+			}
+		})
+	}
+}

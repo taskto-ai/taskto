@@ -435,3 +435,20 @@ func TestAStartWhoseDispatchCheckCannotBeReadSendsNothingAndLeavesNoOpenRow(t *t
 		t.Fatal("the refused start left an open row")
 	}
 }
+
+func TestAnEndedComputerTurnKeepsAnExpiredApproval(t *testing.T) {
+	f := newLossFixture(t, clitest.Scenario{})
+	e := f.e
+	id := fmtID(f.conv, "expired")
+	e.openNodeTurn(e.owner.id, e.ws, f.conv, f.n.id, f.account, id)
+	if ok, err := e.svc.endNodeTurn(t.Context(), id, nodeEnd{kind: "done", status: cliworker.StatusOK, approvalExpired: true}); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	row, err := e.svc.nodeRowByExecution(t.Context(), id)
+	if err != nil || !endedEvent(row).ApprovalExpired {
+		t.Fatal(row, err)
+	}
+	if _, err = e.db.Exec("UPDATE node_turns SET approval_expired=0 WHERE execution=?", id); err == nil {
+		t.Fatal("changed a settled turn")
+	}
+}

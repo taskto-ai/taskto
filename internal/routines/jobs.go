@@ -676,7 +676,7 @@ func (s *Service) watch(ctx context.Context, job schedule.Job, run runRow) error
 		return ctx.Err()
 	}
 	switch {
-	case err == nil && out.Settled && out.Status == settledStatus:
+	case err == nil && out.Succeeded():
 		return s.end(ctx, job, run, RunDone, "")
 	case err == nil && out.Settled:
 		if out.Limit != nil && out.Limit.User == job.UserID && out.Limit.Workspace == job.WorkspaceID && out.Limit.Submission == run.Submission.Int64 && out.Limit.Conversation == run.Conversation.Int64 {

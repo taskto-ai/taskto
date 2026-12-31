@@ -108,23 +108,25 @@ const (
 )
 
 type Event struct {
-	Seq        int           `json:"seq"`
-	Type       EventType     `json:"type"`
-	Text       string        `json:"text,omitempty"`
-	Code       NoticeCode    `json:"code,omitempty"`
-	Session    string        `json:"session,omitempty"`
-	Tool       *Tool         `json:"tool,omitempty"`
-	Permission *Permission   `json:"permission,omitempty"`
-	Tokens     *Tokens       `json:"tokens,omitempty"`
-	Last       *Tokens       `json:"last,omitempty"`
-	Model      string        `json:"model,omitempty"`
-	Limits     []Limit       `json:"limits,omitempty"`
-	Status     Status        `json:"status,omitempty"`
-	Exit       *int          `json:"exit,omitempty"`
-	Limited    bool          `json:"limited,omitempty"`
-	Continue   bool          `json:"continue,omitempty"`
-	Note       string        `json:"note,omitempty"`
-	Files      *FilesSummary `json:"files,omitempty"`
+	ApprovalExpired bool          `json:"approval_expired,omitempty"`
+	EffectsUnknown  bool          `json:"effects_unknown,omitempty"`
+	Seq             int           `json:"seq"`
+	Type            EventType     `json:"type"`
+	Text            string        `json:"text,omitempty"`
+	Code            NoticeCode    `json:"code,omitempty"`
+	Session         string        `json:"session,omitempty"`
+	Tool            *Tool         `json:"tool,omitempty"`
+	Permission      *Permission   `json:"permission,omitempty"`
+	Tokens          *Tokens       `json:"tokens,omitempty"`
+	Last            *Tokens       `json:"last,omitempty"`
+	Model           string        `json:"model,omitempty"`
+	Limits          []Limit       `json:"limits,omitempty"`
+	Status          Status        `json:"status,omitempty"`
+	Exit            *int          `json:"exit,omitempty"`
+	Limited         bool          `json:"limited,omitempty"`
+	Continue        bool          `json:"continue,omitempty"`
+	Note            string        `json:"note,omitempty"`
+	Files           *FilesSummary `json:"files,omitempty"`
 }
 
 type Tool struct {

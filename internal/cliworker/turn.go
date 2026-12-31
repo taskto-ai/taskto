@@ -30,16 +30,17 @@ type Turn struct {
 	unnamed  bool
 	pending  map[string]*pending
 
-	work     *os.File
-	dir      string
-	fallback string
-	pgid     int
-	reported int
-	ttl      time.Duration
-	timed    bool
-	stopping bool
-	released bool
-	began    time.Time
+	work            *os.File
+	dir             string
+	fallback        string
+	pgid            int
+	reported        int
+	ttl             time.Duration
+	timed           bool
+	approvalExpired bool
+	stopping        bool
+	released        bool
+	began           time.Time
 
 	endedHere bool
 	told      chan struct{}
@@ -260,6 +261,7 @@ func (t *Turn) finish(done Event) {
 		return
 	}
 	done.Type = EventDone
+	done.ApprovalExpired = t.approvalExpired
 	if t.endedHere && done.Status != StatusOK {
 		done.Status, done.Text = StatusStopped, StoppedOnComputer
 	}

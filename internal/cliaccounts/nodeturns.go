@@ -24,36 +24,37 @@ var errNodeRefused = errors.New("your computer can't run this turn now")
 const maxDoneText = 2048
 
 type nodeRow struct {
-	execution    string
-	turnID       string
-	attempt      int
-	nodeBoot     string
-	node         int64
-	user         int64
-	workspace    int64
-	conversation int64
-	account      int64
-	generation   int64
-	cli          cliworker.CLI
-	slot         int
-	startedAt    int64
-	deadlineAt   int64
-	endedAt      sql.NullInt64
-	endKind      sql.NullString
-	doneStatus   sql.NullString
-	doneText     sql.NullString
-	nonce        string
-	model        string
+	execution                     string
+	turnID                        string
+	attempt                       int
+	nodeBoot                      string
+	node                          int64
+	user                          int64
+	workspace                     int64
+	conversation                  int64
+	account                       int64
+	generation                    int64
+	cli                           cliworker.CLI
+	slot                          int
+	startedAt                     int64
+	deadlineAt                    int64
+	endedAt                       sql.NullInt64
+	endKind                       sql.NullString
+	doneStatus                    sql.NullString
+	doneText                      sql.NullString
+	startUnknown, approvalExpired bool
+	nonce                         string
+	model                         string
 }
 
 const nodeRowColumns = `execution, turn_id, attempt, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot,
-	started_at, deadline_at, ended_at, end_kind, done_status, done_text, tools_nonce, model`
+	started_at, deadline_at, ended_at, end_kind, done_status, done_text, tools_nonce, model, start_unknown, approval_expired`
 
 func scanNodeRow(sc interface{ Scan(...any) error }) (nodeRow, error) {
 	var r nodeRow
 	var cli string
 	err := sc.Scan(&r.execution, &r.turnID, &r.attempt, &r.nodeBoot, &r.node, &r.user, &r.workspace, &r.conversation, &r.account, &r.generation, &cli, &r.slot,
-		&r.startedAt, &r.deadlineAt, &r.endedAt, &r.endKind, &r.doneStatus, &r.doneText, &r.nonce, &r.model)
+		&r.startedAt, &r.deadlineAt, &r.endedAt, &r.endKind, &r.doneStatus, &r.doneText, &r.nonce, &r.model, &r.startUnknown, &r.approvalExpired)
 	r.cli = cliworker.CLI(cli)
 	return r, err
 }
@@ -160,10 +161,11 @@ func (s *Service) insertNodeTurn(ctx context.Context, p conversations.Principal,
 }
 
 type nodeEnd struct {
-	kind    string
-	status  cliworker.Status
-	text    string
-	unknown bool
+	kind            string
+	status          cliworker.Status
+	text            string
+	unknown         bool
+	approvalExpired bool
 }
 
 func cutText(text string, limit int) string {
@@ -175,9 +177,9 @@ func cutText(text string, limit int) string {
 
 func (s *Service) endNodeTurn(ctx context.Context, execution string, e nodeEnd) (bool, error) {
 	res, err := s.db.ExecContext(ctx, `UPDATE node_turns SET ended_at = max(started_at, ?), end_kind = ?, done_status = ?, done_text = ?,
-		start_unknown = CASE WHEN ? THEN 1 ELSE start_unknown END
+		approval_expired = ?, start_unknown = CASE WHEN ? THEN 1 ELSE start_unknown END
 		WHERE execution = ? AND ended_at IS NULL`,
-		s.clock().UnixMilli(), e.kind, string(e.status), cutText(e.text, maxDoneText), e.unknown, execution)
+		s.clock().UnixMilli(), e.kind, string(e.status), cutText(e.text, maxDoneText), e.approvalExpired, e.unknown, execution)
 	if err != nil {
 		return false, err
 	}
