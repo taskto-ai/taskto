@@ -144,6 +144,7 @@
     "routine_start_failed": "Não foi possível iniciar esta rotina.",
     "routine_run_failed": "O agente parou antes de terminar esta execução.",
     "routine_acceptance_ended": "A rotina ou a conta do agente de programação mudou durante esta execução, por isso ela foi interrompida. Confira o que ela já tinha feito e depois revise e aceite a rotina de novo.",
+    "routine_approval_expired": "O agente de programação pediu sua permissão e ninguém respondeu a tempo, por isso a execução foi interrompida. Confira o que ele já tinha feito.",
     "routine_effects_unknown": "O agente de programação foi interrompido e não se sabe o que ele já tinha feito. A execução não é repetida: confira o que ele fez.",
     "routine_space_lost": "Você perdeu o acesso a um espaço cujos arquivos o agente de programação podia usar, ou esse espaço foi fechado, por isso a execução foi interrompida. Confira o que ela pode já ter feito. Não é preciso aceitar a rotina de novo: a próxima execução usa os espaços que você ainda tem.",
     "routine_worker_outdated": "O worker de agentes de programação deste servidor é antigo demais para executar rotinas, por isso o agente não começou. Peça a quem opera o servidor para atualizá-lo.",

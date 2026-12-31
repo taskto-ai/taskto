@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { api, type Me, type RoutineList, ws } from '../api'
-import { type Key, useFormat, useT } from '../i18n'
+import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath, useNavigate } from '../router'
 import { browserTimeZone } from '../timezone'
@@ -19,6 +19,8 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { emptyFields, routineWhen } from './fields'
 import { BackLink, Retry, RoutineDetail } from './RoutineDetail'
 import { RoutineForm, type ZoneSource } from './RoutineForm'
+import { RunState } from './RunState'
+import { isOpen, useRunRefresh } from './runRefresh'
 import './Routines.css'
 
 export const ROUTINES_ITEM = 'routines'
@@ -28,8 +30,6 @@ const ITEM = new RegExp(`^${ROUTINES_ITEM}(:new|:[1-9]\\d*)?$`)
 export const isRoutinesItem = (item: string | undefined): item is string => item !== undefined && ITEM.test(item)
 
 export const routinesItem = (part?: number | 'new') => (part === undefined ? ROUTINES_ITEM : `${ROUTINES_ITEM}:${part}`)
-
-const RUN_TONES = { starting: 'info', running: 'info', done: 'success', failed: 'danger' } as const
 
 type Selected = { kind: 'none' } | { kind: 'new' } | { kind: 'one'; id: number }
 
@@ -44,6 +44,7 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
   const f = useFormat()
   const go = useNavigate()
   const list = useLoad(() => api<RoutineList>(`${ws(workspace)}/routines`).then((r) => r.routines), [workspace])
+  useRunRefresh(list, list.data?.some((r) => r.last_run !== null && isOpen(r.last_run)) ?? false)
   const chosen = selection(item)
   const showingList = chosen.kind === 'none'
   const link = (part?: number | 'new') => routePath({ workspace, section: 'conversations', item: routinesItem(part) })
@@ -124,9 +125,7 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
                         r.last_run ? (
                           <>
                             {t('routines.last', { when: f.relative(r.last_run.started_at) })}{' '}
-                            <Badge tone={RUN_TONES[r.last_run.state]}>
-                              {t(`routines.runs.state.${r.last_run.state}` as Key)}
-                            </Badge>{' '}
+                            <RunState run={r.last_run} />{' '}
                             {r.last_run.conversation_id && (
                               <Link
                                 href={routePath({

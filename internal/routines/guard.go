@@ -315,7 +315,10 @@ func (s *Service) trip(ctx context.Context, tx *sql.Tx, routine int64, reason st
 		Ref: notifications.Ref{Routine: routine, Run: run}, DedupeKey: fmt.Sprintf("disabled:%d:%s", routine, s.stamp())})
 }
 
-func (s *Service) noteFinish(ctx context.Context, tx *sql.Tx, routine, run int64, state string) error {
+func (s *Service) noteFinish(ctx context.Context, tx *sql.Tx, routine, run int64, state, code string) error {
+	if expiredApproval(code) {
+		return nil
+	}
 	if state == RunDone {
 		_, err := tx.ExecContext(ctx, `UPDATE routines SET failures_in_row = 0 WHERE id = ?`, routine)
 		return err

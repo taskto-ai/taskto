@@ -32,6 +32,10 @@ type Turn struct {
 	gates    []*launchGate
 	launched bool
 
+	asks      *askBudget
+	waitSince time.Time
+	waited    time.Duration
+
 	work            *os.File
 	dir             string
 	fallback        string
@@ -266,12 +270,16 @@ func (t *Turn) finish(done Event) {
 	}
 	done.Type = EventDone
 	done.ApprovalExpired = t.approvalExpired
+	if t.asks != nil && t.approvalExpired {
+		done.Status, done.Text = StatusFailed, unansweredText
+	}
 	if t.endedHere && done.Status != StatusOK {
 		done.Status, done.Text = StatusStopped, StoppedOnComputer
 	}
 	t.push(done)
 	t.done = true
 	clear(t.pending)
+	t.stopAsking()
 	close(t.ended)
 	t.cancel()
 }

@@ -1046,6 +1046,22 @@ per-conversation `allow_all` setting.
   - no supplementary groups;
   - `no_new_privs`, which the helper sets before it execs the CLI.
 
+### Routines that wait for an answer
+
+A [routine's turn](api.md#routines-on-a-coding-agent) runs while its owner may be away, so the server
+marks it `unattended` and the worker treats its questions in another way:
+
+- A question waits twice the usual time, 40 minutes, and all the time a turn waits is 60 minutes at most.
+  At a deadline every open question is refused, the CLI is stopped and the turn ends as failed with
+  `approval_expired`, instead of going on with the denial. An answer and the deadline are decided under
+  one lock, so exactly one of them counts, and an answer after the deadline or a stop is refused.
+- The time a turn waits doesn't count toward its time limit. `GET /turns/{id}` says since when it waits,
+  the first deadline and how long it had waited before.
+- A waiting turn keeps its slot, since its CLI is alive. So that it never keeps its owner's chats
+  from running, unattended turns may hold all but one of a person's slots (two of three) and three quarters of
+  the worker's (six of eight); one more waits for a slot like any turn. A worker set to one slot, for the person
+  or in all, has none to spare: there a question waits the usual 20 minutes in all.
+
 ### Stopping and resuming
 
 The spike's failure was a CLI outliving the sidecar and writing into a session the resumed

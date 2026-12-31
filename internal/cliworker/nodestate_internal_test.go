@@ -413,7 +413,7 @@ func TestNodePermissionEventsStayWithinTheTurnsEventLimit(t *testing.T) {
 		turn.emit(Event{Type: EventUsage})
 	}
 	p := &pending{req: PermissionRequest{ID: "p1", Tool: "Bash"}, answer: make(chan bool, 1)}
-	if !turn.addPending(p) {
+	if _, ok := turn.addPending(p, time.Minute); !ok {
 		t.Fatal("the question was refused")
 	}
 	turn.removePending(p, true, "")

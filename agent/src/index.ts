@@ -879,7 +879,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 
 async function outcomeOf(conversation: ConversationId, submission: string, answer: EntryId | undefined) {
   const turns = await harness.snapshot(CliTurns, conversation, context)
-  return answeredOutcome(storage, answer, turns?.bySubmission[submission]?.outcome, context)
+  return answeredOutcome(storage, answer, turns?.bySubmission[submission], context)
 }
 
 const server = createServer((req, res) => {

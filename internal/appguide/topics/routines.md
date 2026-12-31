@@ -21,6 +21,8 @@ Choose **Once** for a single date, time and time zone. A missed one-time run sta
 
 Where the server runs coding agents in its worker container, a routine can use the person's own Claude Code or Codex login. The person reviews the routine and chooses **Accept this routine and account**, then **Resume** or **Run now**. Changing the instructions, check, schedule, model or account, or signing in again, needs a new acceptance. Only the person can accept, never the agent.
 
+When the agent asks for permission, the routine shows **Needs you** and the time to answer by: open the run's conversation and answer there. A question waits up to 40 minutes, and waiting doesn't use the run's 30 minutes. If nobody answers, the run is stopped and ends, which doesn't count as a failure for the guardrails.
+
 Such a run always asks before it acts, and **allow everything** can't be chosen while it is going. It uses the same files and taskto tools as the person's chat, without their browser or the workspace's connectors. It never switches accounts or waits for a usage limit. If a restart interrupts it, the run ends saying that its effects are unknown and is not repeated: check what it did.
 
 ## Guardrails

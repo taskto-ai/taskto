@@ -3219,6 +3219,8 @@ export type RoutineRun = {
   refused_class: string
   started_at: string
   finished_at: string | null
+  waiting: string
+  waiting_until: string | null
 }
 
 export type RoutineRuns = {

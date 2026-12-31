@@ -195,6 +195,9 @@ type runRow struct {
 	Refused      string
 	Acceptance   string
 	Sent         bool
+	WaitReason   string
+	WaitUntil    sql.NullTime
+	Worked       time.Duration
 }
 
 func (run runRow) unlessSent(code string) string {
@@ -250,13 +253,22 @@ const hasTurn = `EXISTS (SELECT 1 FROM unattended_turns t WHERE t.kind = 'routin
 
 const sentTurn = `(rr.cli_ran = 1 OR EXISTS (SELECT 1 FROM unattended_turns t WHERE t.kind = 'routine' AND t.item = CAST(rr.id AS TEXT) AND t.state <> 'ended' AND t.launches > 0))`
 
-const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version, rr.context, rr.refused_class, rr.acceptance, ` + sentTurn + `, rr.error_reason`
+const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version, rr.context, rr.refused_class, rr.acceptance, ` + sentTurn + `, rr.error_reason, rr.wait_reason, coalesce(rr.wait_until, ''), rr.worked_ms`
 
 func scanRun(row scanner) (runRow, error) {
 	var run runRow
-	var started string
-	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved, &run.Context, &run.Refused, &run.Acceptance, &run.Sent, &run.Reason); err != nil {
+	var started, until string
+	var worked int64
+	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved, &run.Context, &run.Refused, &run.Acceptance, &run.Sent, &run.Reason, &run.WaitReason, &until, &worked); err != nil {
 		return runRow{}, err
+	}
+	run.Worked = time.Duration(worked) * time.Millisecond
+	if until != "" {
+		at, err := time.Parse(timeFormat, until)
+		if err != nil {
+			return runRow{}, err
+		}
+		run.WaitUntil = sql.NullTime{Time: at, Valid: true}
 	}
 	at, err := time.Parse(timeFormat, started)
 	run.StartedAt = at
@@ -670,7 +682,7 @@ func (s *Service) pauseEnded(ctx context.Context, tx *sql.Tx, routine, run int64
 func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, state, code string) error {
 	code, reason, _ := strings.Cut(code, reasonSeparator)
 	res, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = ?,
-		error_code = CASE WHEN ? = 'failed' AND ? = ? AND refused_class <> '' THEN ? ELSE ? END, error_reason = ?, finished_at = ?
+		error_code = CASE WHEN ? = 'failed' AND ? = ? AND refused_class <> '' THEN ? ELSE ? END, error_reason = ?, finished_at = ?, wait_reason = '', wait_until = NULL
 		WHERE id = ? AND routine_id = ? AND state IN ('starting', 'running')`, state,
 		state, code, string(apierr.CodeRoutineRunFailed), string(apierr.CodeAgentApprovalUnavailable), code, reason, s.stamp(), run, routine)
 	if err != nil {
@@ -683,7 +695,7 @@ func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, sta
 	if err := unattended.Stop(ctx, tx, runRow{ID: run}.work(), string(apierr.CodeRoutineRunOver)); err != nil {
 		return err
 	}
-	if err := s.noteFinish(ctx, tx, routine, run, state); err != nil {
+	if err := s.noteFinish(ctx, tx, routine, run, state, code); err != nil {
 		return err
 	}
 	if err := s.pauseEnded(ctx, tx, routine, run); err != nil {
@@ -764,6 +776,14 @@ func (s *Service) watch(ctx context.Context, job schedule.Job, run runRow) error
 	}
 	if err != nil {
 		out = conversations.Outcome{}
+	}
+	if !out.Settled {
+		if _, err := s.readWait(ctx, job.UserID, run); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			slog.Warn("routines: whether a run waits for its owner could not be read; trying again", "run", run.ID, "err", err)
+		}
 	}
 	return s.decide(ctx, job, run, out)
 }

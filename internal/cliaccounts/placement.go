@@ -173,10 +173,13 @@ func (s *Service) QuestionsRead(ctx context.Context, user, conversation int64) (
 	return append(append(asked, mine...), chat...), whole, nil
 }
 
-func withoutServerIDs(list []cliworker.PermissionRequest) []cliworker.PermissionRequest {
+func withoutServerIDs(list []cliworker.PermissionRequest, ownWorker bool) []cliworker.PermissionRequest {
 	list = slices.DeleteFunc(list, func(q cliworker.PermissionRequest) bool { return isApprovalID(q.ID) || toolapproval.IsID(q.ID) })
 	for i := range list {
-		list[i].Class, list[i].ExpiresAt = "", nil
+		list[i].Class = ""
+		if !ownWorker {
+			list[i].ExpiresAt = nil
+		}
 		list[i].InputCut = cliworker.InputWasCut(list[i].Input)
 	}
 	return list
@@ -207,7 +210,7 @@ func (s *Service) workerQuestions(ctx context.Context, user, conversation int64)
 		return nil, false, err
 	}
 	whole := err == nil
-	asked = withoutServerIDs(asked)
+	asked = withoutServerIDs(asked, true)
 	known := map[string]bool{}
 	for _, q := range asked {
 		known[q.ID] = true
@@ -239,7 +242,7 @@ func (s *Service) nodeQuestions(ctx context.Context, user, conversation int64, r
 		slog.WarnContext(ctx, "cli turn: a computer's questions could not be read", "node", row.node, "err", err)
 		return nil, false
 	}
-	return withoutServerIDs(theirs), true
+	return withoutServerIDs(theirs, false), true
 }
 
 func (s *Service) Answer(ctx context.Context, user, conversation int64, id string, allow bool) error {

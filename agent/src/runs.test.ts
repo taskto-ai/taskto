@@ -427,19 +427,24 @@ describe('the settled runs of a chat', () => {
     await open()
   })
 
-  it('says a submission ended as its answer did, and never forgets unknown effects', async () => {
+  it('says a submission ended as its answer did, and never forgets unknown effects or an approval nobody gave', async () => {
     const answered = (provider: string) =>
       ({ entry: async () => ({ entry: { model: [{ role: 'assistant', provider }] } }) }) as unknown as Storage
     const answer = 1 as EntryId
-    for (const [provider, stored, outcome] of [
-      ['script', 'limit', undefined],
-      ['script', 'failed', undefined],
-      ['cli-claude', 'limit', 'limit'],
-      ['script', 'effects_unknown', 'effects_unknown'],
-    ] as [string, CliOutcome, CliOutcome | undefined][]) {
-      expect(await answeredOutcome(answered(provider), answer, stored, context)).toBe(outcome)
+    for (const [provider, stored, unattended, outcome] of [
+      ['script', 'limit', true, undefined],
+      ['script', 'failed', true, undefined],
+      ['cli-claude', 'limit', true, 'limit'],
+      ['script', 'effects_unknown', true, 'effects_unknown'],
+      ['script', 'effects_unknown', false, 'effects_unknown'],
+      ['script', 'approval_expired', true, 'approval_expired'],
+      ['script', 'approval_expired', false, undefined],
+    ] as [string, CliOutcome, boolean, CliOutcome | undefined][]) {
+      expect(await answeredOutcome(answered(provider), answer, { outcome: stored, unattended }, context)).toBe(outcome)
     }
-    expect(await answeredOutcome(answered('script'), undefined, 'limit', context)).toBe('limit')
+    expect(await answeredOutcome(answered('script'), undefined, { outcome: 'limit', unattended: true }, context)).toBe(
+      'limit',
+    )
   })
 
   it('takes an older coding turn that failed, with no outcome on record, as failed', async () => {

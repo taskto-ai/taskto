@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"time"
 
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/clifiles"
@@ -18,6 +19,13 @@ type checkHost interface {
 }
 
 type routineChecker struct{ host checkHost }
+
+type routineWaits struct{ host *cliaccounts.Service }
+
+func (w routineWaits) RoutineWait(ctx context.Context, user int64, turn string) (routines.Wait, error) {
+	wait, err := w.host.RoutineWait(ctx, user, turn)
+	return routines.Wait{Since: wait.Since, Until: wait.Until, Waited: time.Duration(wait.WaitedMS) * time.Millisecond, Expired: wait.Expired}, err
+}
 
 type prechecker interface {
 	Precheck(ctx context.Context, a cliowner.Account, command string) (cliworker.PrecheckResult, error)

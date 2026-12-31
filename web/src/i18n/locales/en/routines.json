@@ -48,6 +48,8 @@
         "done": "Done",
         "failed": "Failed"
       },
+      "needsYou": "Needs you",
+      "answerBy": "Answer by {when}",
       "title": "Run history",
       "empty": "No runs yet.",
       "conversation": "Open conversation"

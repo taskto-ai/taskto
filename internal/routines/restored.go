@@ -18,14 +18,30 @@ func (s *Service) endRestored(ctx context.Context, tx *sql.Tx) error {
 	if err := s.Enable(schedule.New(s.db, nil, schedule.Options{Clock: s.clock})); err != nil {
 		return err
 	}
-	var known bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pragma_table_info('routine_runs') WHERE name = 'acceptance')`).Scan(&known); err != nil || !known {
+	if known, err := runsHave(ctx, tx, "acceptance"); err != nil || !known {
 		return err
 	}
 	if err := s.endRestoredRuns(ctx, tx); err != nil {
 		return err
 	}
+	if err := forgetRestoredWaits(ctx, tx); err != nil {
+		return err
+	}
 	return s.skipRestoredOccurrences(ctx, tx)
+}
+
+func runsHave(ctx context.Context, tx *sql.Tx, column string) (bool, error) {
+	var has bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pragma_table_info('routine_runs') WHERE name = ?)`, column).Scan(&has)
+	return has, err
+}
+
+func forgetRestoredWaits(ctx context.Context, tx *sql.Tx) error {
+	if waits, err := runsHave(ctx, tx, "wait_reason"); err != nil || !waits {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE routine_runs SET wait_reason = '', wait_until = NULL WHERE wait_reason <> '' AND state IN ('done', 'failed')`)
+	return err
 }
 
 func (s *Service) endRestoredRuns(ctx context.Context, tx *sql.Tx) error {

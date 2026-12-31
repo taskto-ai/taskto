@@ -110,28 +110,29 @@ func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string, ki
 		},
 		answer: make(chan bool, 1),
 	}
-	if ctx.Err() != nil || !t.addPending(p) {
+	if ctx.Err() != nil {
 		return false, "the turn has ended"
 	}
-	timer := time.NewTimer(w.cfg.AskTimeout)
+	wait, ok := t.addPending(p, w.cfg.AskTimeout)
+	if !ok {
+		return false, "the turn has ended"
+	}
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	var allow, followed bool
 	var reason string
 	select {
 	case allow = <-p.answer:
-		followed = true
-		if !allow {
-			reason = "the user denied it"
-		}
+		followed, reason = true, answered(allow)
 	case <-t.ended:
 		reason = "the turn has ended"
 	case <-ctx.Done():
 		reason = "the turn has ended"
 	case <-timer.C:
-		t.mu.Lock()
-		t.approvalExpired = true
-		t.mu.Unlock()
-		reason = "nobody answered in " + w.cfg.AskTimeout.String()
+		reason = "nobody answered in " + wait.Round(time.Millisecond).String()
+		if in, yes := t.expire(p); in {
+			allow, followed, reason = yes, true, answered(yes)
+		}
 	}
 	if ctx.Err() != nil || t.isStopping() {
 		allow, followed, reason = false, false, "the turn has ended"
@@ -141,12 +142,20 @@ func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string, ki
 	return allow, reason
 }
 
-func (t *Turn) addPending(p *pending) bool {
+func answered(allow bool) string {
+	if allow {
+		return ""
+	}
+	return "the user denied it"
+}
+
+func (t *Turn) addPending(p *pending, def time.Duration) (time.Duration, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.done {
-		return false
+	if t.done || t.stopping {
+		return 0, false
 	}
+	wait := t.startAsking(p, def)
 	if t.pending == nil {
 		t.pending = map[string]*pending{}
 	}
@@ -155,7 +164,7 @@ func (t *Turn) addPending(p *pending) bool {
 	if t.room() {
 		t.push(Event{Type: EventPermission, Permission: &Permission{ID: p.req.ID, Tool: p.req.Tool, Input: cut(p.req.Input, maxPermissionInput), Status: PermissionAsked}})
 	}
-	return true
+	return wait, true
 }
 
 func (t *Turn) removePending(p *pending, allowed bool, reason string) {
@@ -164,6 +173,7 @@ func (t *Turn) removePending(p *pending, allowed bool, reason string) {
 	p.over = true
 	close(p.settled)
 	delete(t.pending, p.req.ID)
+	t.stopAsking()
 	if t.done || !t.room() {
 		return
 	}
@@ -211,7 +221,7 @@ func (t *Turn) claimAnswer(id string, allow bool, until time.Time) (claimed *pen
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	p, asked := t.pending[id]
-	if !asked || p.over || t.done || t.stopping {
+	if !asked || p.over || t.done || t.stopping || t.anyExpired(time.Now()) {
 		return nil, asked
 	}
 	if allow && t.spec.AwaitsStart && !time.Now().Before(until) {
@@ -220,6 +230,15 @@ func (t *Turn) claimAnswer(id string, allow bool, until time.Time) (claimed *pen
 	p.over = true
 	p.answer <- allow
 	return p, true
+}
+
+func (t *Turn) anyExpired(now time.Time) bool {
+	for _, p := range t.pending {
+		if !p.over && p.req.ExpiresAt != nil && !now.Before(*p.req.ExpiresAt) {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *Worker) turnsOf(a cliowner.Account, conversation int64) []*Turn {

@@ -240,6 +240,7 @@ type TurnSpec struct {
 	KeepToolsURL string      `json:"keep_tools_url,omitempty"`
 	AwaitsStart  bool        `json:"awaits_start,omitempty"`
 	NoFiles      bool        `json:"no_files,omitempty"`
+	Unattended   bool        `json:"unattended,omitempty"`
 }
 
 type Proxy struct {

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -21,6 +22,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/routines"
@@ -336,5 +338,68 @@ func (it *routineIT) stopsClaimed(chat assistantChat) {
 	})
 	if !it.over(chat, strings.TrimPrefix(turn, it.turnID(chat, ""))) {
 		it.t.Fatal("the turn still runs")
+	}
+}
+
+func (it *routineIT) waitsForAnswer() (assistantChat, string) {
+	it.t.Helper()
+	it.routines.SetWaits(waitsOf{it.svc})
+	clitest.WriteScenario(it.t, it.claudeConfig(), clitest.Scenario{Tool: &clitest.ToolUse{Name: "Bash", Input: map[string]any{"command": "echo ran >> effects"}, AppendsTo: it.effects()}})
+	chat := it.startRun()
+	q := it.question(chat)
+	eventually(it.t, "the run doesn't say that it waits", func() bool {
+		it.due()
+		it.ahead.Add(int64(time.Second))
+		return it.waitReason() == routines.WaitApproval
+	})
+	return chat, q.ID
+}
+
+func TestRealAgentGoesOnWithAnAnswerInTime(t *testing.T) {
+	it := newRoutineIT(t)
+	chat, q := it.waitsForAnswer()
+	it.ahead.Store(int64(35 * time.Minute))
+	it.due()
+	if got := it.state(); got != "running" {
+		t.Fatalf("while it waits = %q", got)
+	}
+	it.ahead.Store(0)
+	if err := it.svc.Answer(t.Context(), it.owner.id, chat.id, q, true); err != nil {
+		t.Fatal(err)
+	}
+	it.ends("done")
+	it.ranOnce()
+}
+
+func TestRealAgentEndsAnUnansweredRoutineAnotherModelWentOnWith(t *testing.T) {
+	it := newRoutineIT(t)
+	it.restartWorkerWith(func(c *cliworker.Config) { c.AskTimeout = 2 * time.Second })
+	it.waitsForAnswer()
+	it.useAnotherModel()
+	eventually(t, "the worker did not end the turn", func() bool { return it.worker.Occupancy().Running == 0 })
+	it.settles()
+	it.ends("failed routine_approval_expired")
+}
+
+func TestRealAgentEndsAnUnansweredRoutine(t *testing.T) {
+	for name, restart := range map[string]bool{"in one go": false, "restarted at the deadline": true} {
+		t.Run(name, func(t *testing.T) {
+			it := newRoutineIT(t)
+			it.restartWorkerWith(func(c *cliworker.Config) { c.AskTimeout = 2 * time.Second })
+			chat, q := it.waitsForAnswer()
+			if restart {
+				it.stop()
+				eventually(t, "the worker did not end the turn", func() bool { return it.worker.Occupancy().Running == 0 })
+				it.startSidecar()
+			}
+			it.ends("failed routine_approval_expired")
+			it.freed()
+			if err := it.svc.Answer(t.Context(), it.owner.id, chat.id, q, true); !errors.Is(err, cliworker.ErrNoPermission) {
+				t.Fatalf("a late answer = %v", err)
+			}
+			if runs, effects := it.claudeRuns(), it.effectCount(); runs != 1 || effects != 0 {
+				t.Fatalf("the CLI ran %d times with %d effects", runs, effects)
+			}
+		})
 	}
 }

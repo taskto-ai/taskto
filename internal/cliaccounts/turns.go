@@ -519,7 +519,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if err != nil {
 		return nil, err
 	}
-	spec := cliworker.TurnSpec{NoFiles: req.work != nil && noFiles, ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms, Effort: effort}
+	spec := cliworker.TurnSpec{NoFiles: req.work != nil && noFiles, ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms, Effort: effort, Unattended: req.work != nil && s.waitsForAnswers(*req.work)}
 	spec.Model = c.modelFor(req.CLI, req.Model)
 	if cli.NeedsContainer() && perms != cliworker.AllowAll {
 		if s.allowAllCapped(ctx, p.Workspace) {
@@ -886,6 +886,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			}()
 			return res, false
 		}
+		asks := false
 		for _, e := range events {
 			seen = e.Seq
 			e.Seq -= hidden
@@ -925,6 +926,12 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			}
 			e.Seq += offset
 			out.write(e)
+			asks = asks || e.Type == cliworker.EventPermission
+		}
+		if asks && !done && req.work != nil {
+			if err := s.followWait(record, *req.work); err != nil {
+				slog.WarnContext(record, "cli turn: whether a turn waits for its owner could not be read; it is read again", "turn", spec.ID, "err", err)
+			}
 		}
 		if done {
 			return res, true

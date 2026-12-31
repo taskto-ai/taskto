@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -74,6 +75,8 @@ type Run struct {
 	RefusedClass   string  `json:"refused_class"`
 	StartedAt      string  `json:"started_at"`
 	FinishedAt     *string `json:"finished_at"`
+	Waiting        string  `json:"waiting"`
+	WaitingUntil   *string `json:"waiting_until"`
 }
 
 type Routine struct {
@@ -156,10 +159,12 @@ type Service struct {
 	models     Models
 	checker    Checker
 	policy     agentpolicy.Admitter
+	waits      Waits
+	waiting    *[16]sync.Mutex
 }
 
 func New(db *sql.DB) *Service {
-	return &Service{db: db, clock: time.Now}
+	return &Service{db: db, clock: time.Now, waiting: &[16]sync.Mutex{}}
 }
 
 func (s *Service) WithClock(clock func() time.Time) *Service {
@@ -225,7 +230,7 @@ func lastRun(ctx context.Context, q querier, routine int64) (*Run, error) {
 
 func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, state, CASE WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.id = routine_runs.conversation_id AND c.trashed_at IS NOT NULL)
-			THEN NULL ELSE conversation_id END, error_code, error_reason, coalesce(note, ''), refused_class, started_at, finished_at
+			THEN NULL ELSE conversation_id END, error_code, error_reason, coalesce(note, ''), refused_class, started_at, finished_at, wait_reason, wait_until
 		FROM routine_runs WHERE routine_id = ? ORDER BY id DESC LIMIT ?`, routine, limit)
 	if err != nil {
 		return nil, err
@@ -234,7 +239,7 @@ func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, 
 	runs := []Run{}
 	for rows.Next() {
 		var r Run
-		if err := rows.Scan(&r.ID, &r.State, &r.ConversationID, &r.ErrorCode, &r.ErrorReason, &r.Note, &r.RefusedClass, &r.StartedAt, &r.FinishedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.State, &r.ConversationID, &r.ErrorCode, &r.ErrorReason, &r.Note, &r.RefusedClass, &r.StartedAt, &r.FinishedAt, &r.Waiting, &r.WaitingUntil); err != nil {
 			return nil, err
 		}
 		runs = append(runs, r)

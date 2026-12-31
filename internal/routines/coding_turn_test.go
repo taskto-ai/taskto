@@ -15,6 +15,7 @@ import (
 type codingWorld struct {
 	*runWorld
 	login int64
+	asked *fakeWaits
 }
 
 func newCodingWorld(t *testing.T) *codingWorld {

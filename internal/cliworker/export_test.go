@@ -285,3 +285,15 @@ func SetLoginTimeoutForTest(d time.Duration) func() {
 	loginTimeout = d
 	return func() { loginTimeout = old }
 }
+
+func (w *Worker) AskForTest(t *Turn, tool, input string) (bool, string) { return w.ask(t, tool, input) }
+
+func (w *Worker) UnattendedForTest() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := 0
+	for _, v := range w.unattended {
+		n += v
+	}
+	return n
+}

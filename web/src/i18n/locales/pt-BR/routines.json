@@ -48,6 +48,8 @@
         "done": "Concluída",
         "failed": "Falhou"
       },
+      "needsYou": "Precisa de você",
+      "answerBy": "Responda até {when}",
       "title": "Histórico de execuções",
       "empty": "Nenhuma execução ainda.",
       "conversation": "Abrir conversa"

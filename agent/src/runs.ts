@@ -132,10 +132,12 @@ function outcomeAfter(entry: EntryRecord, before: CliOutcome | undefined, stored
 export async function answeredOutcome(
   storage: Storage,
   answer: EntryId | undefined,
-  stored: CliOutcome | undefined,
+  turn: { outcome?: CliOutcome; unattended: boolean } | undefined,
   context: Context,
 ): Promise<CliOutcome | undefined> {
+  const stored = turn?.outcome
   if (answer === undefined || stored === undefined || stored === 'effects_unknown') return stored
+  if (turn?.unattended && stored === 'approval_expired') return stored
   const entry = await storage.entry(answer, context)
   return entry ? outcomeAfter(entry.entry, stored, stored) : stored
 }
