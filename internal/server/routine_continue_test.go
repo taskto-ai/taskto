@@ -27,9 +27,10 @@ func TestOnlyTheOwnersBrowserReviewsAndContinuesARun(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create = %d %v", code, routine)
 	}
-	s.exec(`INSERT INTO routine_runs (routine_id, occurrence, state, error_code, acceptance, asked, started_at, finished_at)
-		VALUES (?, 'now', 'failed', 'routine_approval_expired', 'accepted', '{"attempt":1,"questions":[{"tool":"Bash","kind":"command","input":"make deploy"}]}',
-			strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))`, id(routine["id"]))
+	chat := s.scalar(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 9100, 'Nightly') RETURNING id`, s.one, s.bob.id)
+	s.exec(`INSERT INTO routine_runs (routine_id, conversation_id, occurrence, state, error_code, acceptance, asked, started_at, finished_at)
+		VALUES (?, ?, 'now', 'failed', 'routine_approval_expired', 'accepted', '{"attempt":1,"questions":[{"tool":"Bash","kind":"command","input":"make deploy"}]}',
+			strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))`, id(routine["id"]), chat)
 	run := s.scalar("SELECT id FROM routine_runs")
 	path := s.routinesPath(s.one, fmt.Sprintf("/%d/runs/%d", id(routine["id"]), run))
 	attempt := map[string]any{"if_attempt": 1}

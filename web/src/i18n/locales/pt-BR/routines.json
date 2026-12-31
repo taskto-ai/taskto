@@ -99,7 +99,6 @@
       "title": "Histórico de execuções",
       "empty": "Nenhuma execução ainda.",
       "conversation": "Abrir conversa",
-      "approvalExpired": "Aprovação expirada",
       "answer": "Responder",
       "askTitle": "O agente de programação precisa da sua resposta",
       "askUntil": "Responda até {when}, ou a execução será interrompida.",
@@ -238,14 +237,17 @@
       "asked": "O que ele perguntou",
       "askedNothing": "A pergunta não foi registrada. Talvez ela apareça na conversa.",
       "askedCut": "O restante era longo demais para guardar.",
+      "askedMaybe": "Talvez você já tenha respondido: o servidor perdeu o contato com o agente antes de saber.",
       "done": "O que ele já tinha feito",
       "doneUnknown": "Ele foi interrompido, então pode ter feito mais do que aparece aqui.",
       "doneNothing": "A conversa não tem registro do trabalho dele.",
+      "viewers": "Quem pode ler esta conversa verá a nova resposta.",
       "until": "Você pode continuar até {when}, ou até a rotina rodar de novo.",
       "paused": "A rotina continua pausada.",
       "chat": "Abrir conversa",
       "go": "Continuar na mesma conversa",
-      "history": "Você continuou em {when}, depois de: {after}"
+      "history": "Você continuou em {when}, depois de: {after}",
+      "notTaken": "Você tentou continuar em {when}, mas o agente não começou, então nada foi feito"
     }
   }
 }

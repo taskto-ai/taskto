@@ -53,6 +53,8 @@ const review = (over: Partial<RoutineRunReview> = {}): RoutineRunReview => ({
   run: run(),
   attempt: 1,
   asked: [{ tool: 'Bash', kind: 'command', input: 'make deploy', input_cut: false }],
+  unanswered: true,
+  viewers: false,
   refusal: null,
   ...over,
 })
@@ -185,7 +187,9 @@ test('unknown effects are not presented as everything the agent did', async () =
 })
 
 test('a paused routine says that it stays off, and the history says who went on and after what', async () => {
-  const again = run({ continued: [{ at: '2026-11-30T07:00:00.000Z', after: 'routine_effects_unknown' }] })
+  const again = run({
+    continued: [{ at: '2026-11-30T07:00:00.000Z', after: 'routine_effects_unknown', refused: false }],
+  })
   show({
     runs: [again],
     seen: review({ run: again }),
@@ -207,4 +211,24 @@ test('in Portuguese the offer and its dialog are translated', async () => {
   } finally {
     await act(() => setPreferences({ user: null }))
   }
+})
+
+test('people who can read the chat, and a question that may have been answered, are said only when it is so', async () => {
+  const lines = [/People who can read this chat will see the new answer/, /You may have answered this already/]
+  show()
+  let dialog = await opened()
+  await dialog.findByText('What it asked')
+  for (const line of lines) expect(dialog.queryByText(line)).toBeNull()
+  cleanup()
+  show({ seen: review({ viewers: true, unanswered: false }) })
+  dialog = await opened()
+  for (const line of lines) expect(await dialog.findByText(line)).toBeTruthy()
+})
+
+test('the history says when the agent did not take a new attempt', async () => {
+  show({
+    runs: [run({ continued: [{ at: '2026-11-30T07:00:00.000Z', after: 'routine_approval_expired', refused: true }] })],
+  })
+  expect(await screen.findByText(/You tried to continue it on .*, but the agent didn’t start/)).toBeTruthy()
+  expect(screen.queryByText(/You continued it on/)).toBeNull()
 })

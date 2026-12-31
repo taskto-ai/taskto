@@ -767,6 +767,7 @@ const (
 	CodeRoutineContinueMoved    Code = "routine_continue_moved"
 	CodeRoutineContinueStopping Code = "routine_continue_stopping"
 	CodeRoutineContinueLimit    Code = "routine_continue_limit"
+	CodeRoutineContinueSpace    Code = "routine_continue_space"
 
 	CodeRoutinePrecheckInvalid     Code = "routine_precheck_invalid"
 	CodeRoutinePrecheckUnavailable Code = "routine_precheck_unavailable"

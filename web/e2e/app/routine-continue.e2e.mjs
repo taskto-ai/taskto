@@ -82,6 +82,11 @@ function expiredAndContinued(language, phone) {
           await dialog.getByText(said, { exact: said === offer.done }).waitFor()
         await dialog.getByText('make deploy').first().waitFor()
         await dialog.getByText(offer.paused).waitFor()
+        assert.equal(
+          await dialog.getByText(offer.askedMaybe).count(),
+          0,
+          'an expired question is shown as maybe answered',
+        )
         await fits(page, 'the review')
         await shot('review')
         if (phone) assert.deepEqual(await smallTargets(page, '.ui-dialog :is(button, a.ui-button)'), [])

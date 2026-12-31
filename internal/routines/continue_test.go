@@ -40,6 +40,7 @@ func (w *limitedWorld) expires(turn unattended.Work, asks, over string) {
 	w.asked.wait = Wait{Since: &since, Until: &until, Asked: []Question{{Tool: "Bash", Kind: "command", Input: "make deploy"}}}
 	w.runDue()
 	w.finishTurn(turn)
+	w.asked.wait.Expired = true
 	w.settlesAs(conversations.TurnApprovalExpired, over)
 	w.asked.wait = Wait{}
 }
@@ -283,6 +284,7 @@ func TestARunIsNotContinuedAfterWhatItRanOnChanged(t *testing.T) {
 		"a participant": {func(w *limitedWorld) {
 			w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'participant')`, w.first.Conversation, w.ann)
 		}, ErrContinueMoved},
+		"a space it had is closed": {func(w *limitedWorld) { w.spaces = unattended.Refuse(unattended.ReasonSpaceLost, "closed") }, ErrContinueSpace},
 		"all attempts used": {func(w *limitedWorld) {
 			w.exec(`UPDATE routine_runs SET attempt = ?`, MaxAttempts)
 		}, ErrContinueLimit},
@@ -327,6 +329,7 @@ func TestARunWhoseTurnIsStillOwedItsStopIsNotContinued(t *testing.T) {
 func TestWhatChangesWhileARunIsSentOnRefusesIt(t *testing.T) {
 	for name, change := range map[string]func(w *limitedWorld){
 		"the login":           func(w *limitedWorld) { w.login++ },
+		"a space":             func(w *limitedWorld) { w.spaces = unattended.Refuse(unattended.ReasonSpaceLost, "closed") },
 		"the next occurrence": func(w *limitedWorld) { w.now = *at(w.t, "2026-12-02T11:00:00Z") },
 		"the chat":            func(w *limitedWorld) { w.exec(`UPDATE conversations SET routine_interrupted = 1`) },
 		"the membership":      func(w *limitedWorld) { w.exec(`DELETE FROM memberships WHERE user_id = ?`, w.bob) },
@@ -408,12 +411,15 @@ func TestARunTheAgentRuntimeRefusedIsPutBackAndNeverSentOnItsOwn(t *testing.T) {
 				t.Fatalf("went on %d times", n)
 			}
 			run := w.shown(w.r)
-			if tc.want == expired && (len(run.Continued) != 0 || run.ContinueUntil == nil || len(w.reviewed().Asked) != 1) {
+			if told := len(run.Continued) == 1 && run.Continued[0].Refused; tc.want == expired && (told != tc.crash || !told && len(run.Continued) != 0 || run.ContinueUntil == nil || len(w.reviewed().Asked) != 1) {
 				t.Fatalf("put back = %+v", run)
 			}
 			w.st.leaves = ""
 			if err := w.goesOn(1); err != nil {
 				t.Fatalf("again = %v", err)
+			}
+			if n := w.scalar(`SELECT count(DISTINCT json_extract(details, '$.sending')) FROM audit_events WHERE action = ?`, audit.RoutineRunContinued); n != 2 || w.events() != 2 {
+				t.Fatalf("%d events with %d numbers", w.events(), n)
 			}
 		})
 	}
@@ -577,4 +583,112 @@ func TestOnlyTheOwnerReviewsAndContinuesARun(t *testing.T) {
 			t.Fatal("an admin is offered to continue another person's run")
 		}
 	}
+}
+
+func (w *limitedWorld) kept() int64 {
+	return w.scalar(`SELECT count(*) FROM routine_runs WHERE asked <> ''`)
+}
+
+func TestTheQuestionGoesWithItsConversation(t *testing.T) {
+	w := newExpiredWorld(t)
+	w.exec(`DELETE FROM conversations WHERE id = ?`, w.first.Conversation)
+	if w.kept() != 0 || len(w.reviewed().Asked) != 0 {
+		t.Fatalf("%d questions kept, review %+v", w.kept(), w.reviewed().Asked)
+	}
+}
+
+func TestTheQuestionIsForgottenOnceTheOfferEnded(t *testing.T) {
+	w := newExpiredWorld(t)
+	w.pause("")
+	forget := func() {
+		t.Helper()
+		if err := w.svc.ForgetEndedOffers(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.at("2026-12-08T11:51:09Z")
+	if forget(); w.kept() != 1 || len(w.reviewed().Asked) != 1 {
+		t.Fatalf("%d questions kept while it is offered", w.kept())
+	}
+	w.at("2026-12-08T11:51:10Z")
+	if len(w.reviewed().Asked) != 0 {
+		t.Fatal("the review shows it after the offer")
+	}
+	if forget(); w.kept() != 0 {
+		t.Fatal("it is kept after the offer")
+	}
+}
+
+func TestANewRunForgetsTheQuestionWhenItStarts(t *testing.T) {
+	for name, start := range map[string]func(w *limitedWorld){
+		"by hand": func(w *limitedWorld) {
+			if _, err := w.svc.RunNow(w.t.Context(), w.ws, w.bob, w.r.ID); err != nil {
+				w.t.Fatal(err)
+			}
+		},
+		"on its schedule": func(w *limitedWorld) {
+			w.at("2026-12-02T11:00:05Z")
+			w.runDue()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newExpiredWorld(t)
+			start(w)
+			if w.runCount(w.r.ID) != 2 || w.kept() != 0 {
+				t.Fatalf("%d runs, %d questions kept", w.runCount(w.r.ID), w.kept())
+			}
+		})
+	}
+}
+
+func TestARunWithNoUsableConversationHasNoOffer(t *testing.T) {
+	for name, change := range map[string]string{
+		"deleted":        `DELETE FROM conversations`,
+		"in the trash":   `UPDATE conversations SET trashed_at = 1`,
+		"never made one": `UPDATE routine_runs SET conversation_id = NULL`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newExpiredWorld(t)
+			if w.shown(w.r).ContinueUntil == nil {
+				t.Fatal("no offer before")
+			}
+			w.exec(change)
+			if until := w.shown(w.r).ContinueUntil; until != nil {
+				t.Fatalf("offered until %s", *until)
+			}
+			w.refuses(ErrContinueMoved)
+			if asked := w.reviewed().Asked; len(asked) != 0 {
+				t.Fatalf("asked = %+v", asked)
+			}
+		})
+	}
+}
+
+func TestOnlyAQuestionTheWorkerSaysExpiredIsShownAsUnanswered(t *testing.T) {
+	if w := newExpiredWorld(t); !w.reviewed().Unanswered {
+		t.Fatal("the expired question is not shown as unanswered")
+	}
+	w := &limitedWorld{codingWorld: newCodingWorld(t)}
+	w.r = w.active(nil)
+	w.asked, w.first = w.waits(w.r)
+	w.asked.wait = Wait{Since: at(t, "2026-12-01T11:10:00Z"), Until: at(t, "2026-12-01T11:50:00Z"), Asked: []Question{{Tool: "Bash"}}}
+	w.later("2026-12-01T11:11:00Z")
+	w.asked.err = errors.New("the worker lost the turn")
+	w.finishTurn(w.first)
+	w.settlesAs(conversations.TurnEffectsUnknown, "2026-12-01T11:12:00Z")
+	if review := w.reviewed(); w.ended() != unknown || len(review.Asked) != 1 || review.Unanswered {
+		t.Fatalf("run %q, review %+v", w.ended(), review)
+	}
+}
+
+func TestTheReviewSaysWhenOthersCanReadTheChat(t *testing.T) {
+	w := newExpiredWorld(t)
+	if w.reviewed().Viewers {
+		t.Fatal("nobody else reads the chat")
+	}
+	w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, w.first.Conversation, w.ann)
+	if review := w.reviewed(); !review.Viewers || review.Refusal != nil {
+		t.Fatalf("review = %+v", review)
+	}
+	w.secondAttempt()
 }

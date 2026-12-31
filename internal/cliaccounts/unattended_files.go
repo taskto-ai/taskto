@@ -64,3 +64,7 @@ func (s *Service) copiesAllowed(ctx context.Context, tx *sql.Tx, r unattended.Ro
 	}
 	return nil
 }
+
+func (s *Service) RoutineSpaces(ctx context.Context, tx *sql.Tx, workspace, owner, conversation int64) error {
+	return s.copiesAllowed(ctx, tx, unattended.Row{Work: unattended.Work{Workspace: workspace, User: owner, Conversation: conversation}})
+}

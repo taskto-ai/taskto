@@ -1073,7 +1073,7 @@ export type RoutineRun = {
   finished_at: string | null
   waiting: string
   waiting_until: string | null
-  continued: { at: string; after: string }[]
+  continued: { at: string; after: string; refused: boolean }[]
   continue_until: string | null
 }
 export type RoutineRunReview = Omit<Gen.RoutineRunReview, 'run'> & { run: RoutineRun }

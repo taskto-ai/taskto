@@ -3250,6 +3250,8 @@ export type RoutineRunReview = {
   run: RoutineRun
   attempt: number
   asked: RoutinesQuestion[]
+  unanswered: boolean
+  viewers: boolean
   refusal: RoutinesRefusal | null
 }
 
@@ -3267,6 +3269,7 @@ export type RoutinesAdminCheck = {
 export type RoutinesContinued = {
   at: string
   after: string
+  refused: boolean
 }
 
 export type RoutinesModel = {

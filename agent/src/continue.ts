@@ -1,9 +1,11 @@
+import type { Context } from '@earendil-works/chord/context'
 import {
   type ContextEdit,
   type ConversationId,
   type Cursor,
   defineDoc,
   type EntryId,
+  type Storage,
   type SubmissionId,
   type Tx,
 } from '@earendil-works/pi-durable'
@@ -107,11 +109,32 @@ const placeOfEnded = (ended: Ended): number | undefined => {
   return ended.type === 'continue' ? Number(ended.id) : ended.entry === undefined ? undefined : Number(ended.entry)
 }
 
-export async function reopenEndedCLI(tx: Tx, conversation: ConversationId, submission: number) {
+async function latestTurn(storage: Storage, conversation: ConversationId, context: Context) {
+  let cursor: Cursor | undefined
+  do {
+    const page = await storage.scanSubmissions(
+      { conversationId: conversation, order: 'descending' },
+      SCAN_PAGE,
+      cursor,
+      context,
+    )
+    const turn = page.items.find((submission) => submission.type !== 'write')
+    if (turn) return Number(turn.id)
+    cursor = page.next
+  } while (cursor !== undefined)
+}
+
+export async function reopenEndedCLI(
+  tx: Tx,
+  storage: Storage,
+  conversation: ConversationId,
+  submission: number,
+  context: Context,
+) {
+  if ((await latestTurn(storage, conversation, context)) !== submission) return
   const ended = await tx.submission(submission as SubmissionId)
-  const place = ended?.conversationId === conversation ? placeOfEnded(ended) : undefined
-  if (!ended || place === undefined) return
-  if (ended.status === 'done' && (await latestReplyEntryId(tx, conversation)) !== ended.answer) return
+  const place = ended && placeOfEnded(ended)
+  if (place === undefined) return
   const edits: ContextEdit[] = []
   let cursor: Cursor | undefined
   do {

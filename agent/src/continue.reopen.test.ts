@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
-import { type Conversation, configure, createRegistry, Harness } from '@earendil-works/pi-durable'
+import { type Conversation, configure, createRegistry, Harness, type Storage } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type CliDetails, cliTools, installCliDriver } from './cli.js'
 import { continueDraft, reopenEndedCLI } from './continue.js'
+import { NOTE_KIND } from './input.js'
 import { openHarnessStorage } from './storage.js'
 import { ToolAccess } from './taskto-tools.js'
 
@@ -20,6 +21,7 @@ describe('going on from an attempt that ended', () => {
   let dir: string
   let server: Server
   let harness: Harness
+  let storage: Storage
   let conv: Conversation
   let turns: Record<string, unknown>[]
   let sent: { prompt: string; resume_attempt?: string }[]
@@ -34,7 +36,7 @@ describe('going on from an attempt that ended', () => {
   const goesOn = async (submission: number) => {
     let next = 0
     await conv.commit(async (tx) => {
-      const reopen = await reopenEndedCLI(tx, conv.id, submission)
+      const reopen = await reopenEndedCLI(tx, storage, conv.id, submission, context)
       next = Number(await conv.submit(tx, continueDraft('0'.repeat(32), false)))
       await reopen?.()
     }, context)
@@ -43,7 +45,7 @@ describe('going on from an attempt that ended', () => {
   }
   const reopened = (submission: number) =>
     conv.commit(async (tx) => {
-      const reopen = await reopenEndedCLI(tx, conv.id, submission)
+      const reopen = await reopenEndedCLI(tx, storage, conv.id, submission, context)
       await reopen?.()
       return reopen !== undefined
     }, context)
@@ -61,7 +63,7 @@ describe('going on from an attempt that ended', () => {
       req.on('end', () => {
         if (req.url === '/cli/turn') sent.push(JSON.parse(body))
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
-        const reply = req.url === '/cli/wait' ? { state: 'connected' } : turns.shift()
+        const reply = req.url === '/cli/turn' ? turns.shift() : { state: 'connected' }
         if (reply !== held) res.end(`${JSON.stringify(reply)}\n`)
       })
     })
@@ -76,11 +78,8 @@ describe('going on from an attempt that ended', () => {
     })
     const registry = createRegistry()
     registry.install(cliTools(socket, async () => (await conv.context(context)) as never))
-    harness = await Harness.open(
-      await openHarnessStorage(join(dir, 'agent.db')),
-      { models, registry, identity: { attribution: null } },
-      context,
-    )
+    storage = await openHarnessStorage(join(dir, 'agent.db'))
+    harness = await Harness.open(storage, { models, registry, identity: { attribution: null } }, context)
     harness.resume()
     conv = await harness.createConversation(
       {
@@ -142,7 +141,10 @@ describe('going on from an attempt that ended', () => {
     await conv.abort(context)
     const other = await harness.createConversation({ ownership: { kind: 'ownerless' }, agent: { model } }, context)
     const from = (id: Conversation['id']) =>
-      conv.commit(async (tx) => (await reopenEndedCLI(tx, id, Number(stopped.id))) !== undefined, context)
+      conv.commit(
+        async (tx) => (await reopenEndedCLI(tx, storage, id, Number(stopped.id), context)) !== undefined,
+        context,
+      )
     expect((await stopped.wait(context)).status).toBe('unanswered')
     expect(await from(conv.id)).toBe(true)
     await other.commit(async (tx) => {
@@ -161,5 +163,19 @@ describe('going on from an attempt that ended', () => {
       await tx.appendEntry(conv.id, { kind: 'pi.user', model: [{ role: 'user', content: 'wait', timestamp: 1 }] })
     }, context)
     expect(await from(conv.id)).toBe(false)
+  })
+  it('keeps the answer of an attempt that went on from the stopped one', async () => {
+    turns = [held]
+    const stopped = await conv.submit({ type: 'input', content: 'do the thing' }, context)
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    await conv.abort(context)
+    turns = [worked]
+    const second = await goesOn(Number(stopped.id))
+    expect(sent).toHaveLength(2)
+    const before = await messages()
+    expect(await reopened(Number(stopped.id))).toBe(false)
+    expect(await messages()).toEqual(before)
+    await conv.submit({ type: 'write', entry: { kind: NOTE_KIND } }, context)
+    expect(await reopened(second)).toBe(true)
   })
 })

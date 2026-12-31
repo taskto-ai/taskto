@@ -53,7 +53,7 @@ func TestRealAgentGoesOnFromAnExpiredRunAndAsksAgain(t *testing.T) {
 				it.startSidecar()
 			}
 			review, err := it.routines.Review(t.Context(), it.ws, it.owner.id, it.routine, it.run)
-			if err != nil || review.Refusal != nil || len(review.Asked) != 1 || !strings.Contains(review.Asked[0].Input, "echo ran >> effects") {
+			if err != nil || review.Refusal != nil || !review.Unanswered || len(review.Asked) != 1 || !strings.Contains(review.Asked[0].Input, "echo ran >> effects") {
 				t.Fatalf("review = %+v, %v", review, err)
 			}
 			if err := it.goesOnByOwner(); err != nil {

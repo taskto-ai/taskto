@@ -184,6 +184,7 @@
     "routine_continue_moved": "This run’s chat has changed since, for example with a new message, so the run can’t be continued from here. Go on in the chat, or run the routine again.",
     "routine_continue_stopping": "The last attempt isn’t confirmed as stopped yet. Try again in a moment.",
     "routine_continue_limit": "This run already had {max} attempts, the most a run can have. Run the routine again.",
+    "routine_continue_space": "This run had files of a space you can no longer open, or that was closed, so it can’t go on. Run the routine again: it uses the spaces you still have.",
     "routine_session_lost": "The coding agent no longer has this run’s session, so it couldn’t go on from there. Nothing was sent to a new one: check what was already done, then run the routine again.",
     "agent_activity_range": "Choose a start day that is not after the end day, covering at most {max} days and none before the last {retention} days.",
     "agent_activity_members_not_told": "Confirm that you told this workspace’s members before showing their agent activity by name.",

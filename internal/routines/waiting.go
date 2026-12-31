@@ -89,7 +89,7 @@ func (s *Service) saveWait(ctx context.Context, tx *sql.Tx, run runRow, now Wait
 		return err
 	}
 	if len(now.Asked) > 0 || !now.Expired {
-		if err := saveAsked(ctx, tx, run, now.Asked); err != nil {
+		if err := saveAsked(ctx, tx, run, now); err != nil {
 			return err
 		}
 	}

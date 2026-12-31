@@ -77,6 +77,9 @@ func (s *Service) runNow(ctx context.Context, workspace, user, id int64, approve
 		if err != nil {
 			return err
 		}
+		if err := forgetAsked(ctx, tx, id); err != nil {
+			return err
+		}
 		_, err = s.sch.Schedule(ctx, tx, s.finishJob(runID, user, workspace, now))
 		if err != nil {
 			return err

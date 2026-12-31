@@ -658,7 +658,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             ? undefined
             : ended === undefined
               ? await continueLimitedCLI(tx, conv.id, turn, body.limitFresh === true)
-              : await reopenEndedCLI(tx, conv.id, ended)
+              : await reopenEndedCLI(tx, storage, conv.id, ended, context)
           const resumes = turn !== undefined || ended !== undefined
           if (resumes && !handoff) throw new HttpError(409, 'the turn to go on from changed', 'moved')
           if (resumes) pin.resumeAttempt = attemptId

@@ -174,6 +174,7 @@ type Service struct {
 	policy       agentpolicy.Admitter
 	waits        Waits
 	limits       LimitCheck
+	spaces       SpacesCheck
 	waiting      *[16]sync.Mutex
 }
 

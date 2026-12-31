@@ -754,6 +754,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_continue_changed` | 409 | The routine, its acceptance, the account or the sign-in is not what the run was started with. |
 | `routine_continue_moved` | 409 | The run's conversation has a newer message, is archived, in Trash or shared with a participant, or its agent no longer has the turn to go on from. |
 | `routine_continue_stopping` | 409 | The CLI worker has not confirmed yet that the run's last turn is over. |
+| `routine_continue_space` | 409 | A space whose files the run had is no longer open to its owner, or the workspace's policy closed it. |
 | `routine_continue_limit` | 409 | The run used all its attempts. Params: `max`. |
 | `routine_session_lost` | none | A continued run's `error_code` when the coding agent no longer has its session. Nothing was sent to a new one. |
 | `routine_precheck_failed` | none | The check command exited with a status other than 0 and 10, or could not be run: the run is `failed` and the agent was not woken. |
@@ -2896,13 +2897,13 @@ theirs, with the chat's own settings.
 
 A run on a coding agent that ended as `routine_approval_expired` or `routine_effects_unknown` can be continued by its
 owner, for as long as `continue_until` says: until the routine's next occurrence or 7 days after the run ended,
-whichever is first. Only the newest run has the offer. The next occurrence then runs once, as usual.
+whichever is first. Only the newest run has the offer, and only while its conversation exists and isn't in the trash. The next occurrence then runs once, as usual.
 
 Continuing is a **new attempt, not a late answer**. It goes on in the same conversation and the same CLI session, the agent
 is told that the attempt before ended and that no old answer counts, and it asks again for every permission. The chat's
 `cli_permissions` is set back to `ask`.
 
-- **Checked twice.** The owner's access and browser session, the routine, its acceptance, the account, the workspace policy and the
+- **Checked twice.** The owner's access and browser session, the routine, its acceptance, the account, the workspace policy, the spaces whose files it had and the
   conversation are checked when it is asked and again in the transaction that records the sending. That transaction opens
   the run again, so a double click or two tabs send it once.
 - **It is the same run.** The history keeps one row, with its new state, and `continued` lists each time: `at`, and in `after` how the run had
@@ -2912,7 +2913,8 @@ is told that the attempt before ended and that no old answer counts, and it asks
 - **A paused routine stays paused**, also one a restore or the breaker paused. Its run can be continued, for 7 days since there is no next
   occurrence, but it doesn't wait for a usage limit. One that an admin turned off can't be (`409 routine_admin_paused`).
 - **An occurrence that comes due while it works** is skipped, like any other overlap.
-- **Nothing is sent twice.** When the agent refuses the sending, the run is put back to how it had ended. When it isn't known whether
+- **Nothing is sent twice.** When the agent refuses the sending, the run is put back to how it had ended. When the server learns that only after it had answered `202`, for example after a
+  restart, the entry stays in `continued` with `refused` set, and the history says so. When it isn't known whether
   the agent took it, the run ends as `routine_effects_unknown`. The server never sends either again by itself, also after a restart.
 - **Without its session it ends** as `routine_session_lost`; the work is never sent to a new session that doesn't know what was done.
 - A restore ends a continued run like any other. When the restore also changed the login or the acceptance, the offer is refused as
@@ -2948,7 +2950,7 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
 - `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
   now.
 - `last_run` is the newest run, or `null` before the first. A run is `{"id", "state" ("starting", "running", "done" or
-  "failed"), "conversation_id" (or `null`), "error_code", "error_reason", "note", "refused_class", "started_at", "finished_at", "waiting", "waiting_until", "continued", "continue_until"}`. `continued` is a list of `{"at", "after"}` and `continue_until` a time or `null` ([above](#continuing-a-run-that-ended)). `waiting` is `"approval"` while a coding agent waits for its owner's answer, with the deadline in `waiting_until`, `"limit"` while it waits for a usage limit to reset, with the next attempt there, else `""` and `null`. `refused_class` is `""` or
+  "failed"), "conversation_id" (or `null`), "error_code", "error_reason", "note", "refused_class", "started_at", "finished_at", "waiting", "waiting_until", "continued", "continue_until"}`. `continued` is a list of `{"at", "after", "refused"}` and `continue_until` a time or `null` ([above](#continuing-a-run-that-ended)). `waiting` is `"approval"` while a coding agent waits for its owner's answer, with the deadline in `waiting_until`, `"limit"` while it waits for a usage limit to reset, with the next attempt there, else `""` and `null`. `refused_class` is `""` or
   the first of `write`, `destructive`, `external`, `browser` and `computer` whose tool call the run's agent made while nobody was there to
   approve it ([agent-policy.md](agent-policy.md#approval-classes)); a run that fails after such a refusal has `error_code`
   `agent_approval_unavailable`, and its `routine_failed` notice has the params `reason` and `class`.
@@ -3115,9 +3117,11 @@ characters in any JSON encoding, `\uXXXX` escapes and surrogate pairs included.
 
 ### `GET /api/workspaces/{workspace}/routines/{routine}/runs/{run}/review`
 
-What the owner reads before [continuing a run](#continuing-a-run-that-ended): `{"run", "attempt", "asked", "refusal"}`. `asked` lists at
-most 8 questions that were open when the attempt expired, each `{"tool", "kind", "input", "input_cut"}`, and is empty when none was recorded.
-It is kept only for the newest run and is in no other reply. `refusal` is why it can't be continued now, `{"code", "params"}`, or `null`. It changes nothing.
+What the owner reads before [continuing a run](#continuing-a-run-that-ended): `{"run", "attempt", "asked", "unanswered", "viewers", "refusal"}`. `asked` lists at
+most 8 questions that were open when the attempt was last looked at, each `{"tool", "kind", "input", "input_cut"}`, and is empty when none was recorded.
+`unanswered` is `true` only when the CLI worker itself said that they expired; otherwise the owner may have answered one just before the server lost
+contact. They are kept only for the newest run, until its offer ends or its conversation is deleted ([data-retention.md](data-retention.md)), and are in no other reply.
+`viewers` is whether other people can read the conversation: continuing stays allowed, and they will see the new answer. `refusal` is why it can't be continued now, `{"code", "params"}`, or `null`. It changes nothing.
 The owner only, in a browser session: everyone else, an admin and an access token included, gets `404 routine_not_found`.
 
 ### `POST /api/workspaces/{workspace}/routines/{routine}/runs/{run}/continue`
@@ -12600,7 +12604,7 @@ step from before, or one with no time, is withheld.
 - **A CLI turn** has only the `details` a reader's page uses: `help`, and the items of `changes` and
   `apps` that name a readable space. When any was left out, `private` is `true`, and nothing says how
   many or which. Every other field is withheld (`tools`, `toolsPartial`, `transcript`, `files`,
-  `usage`, `turn`, `limited`, `continued` and the runtime's `reason`), and so is one that is new:
+  `usage`, `turn`, `limited`, `continued`, `reopened` and the runtime's `reason`), and so is one that is new:
   `internal/conversations/testdata/cli_details.json` lists what is written, and tests of the server
   and of the agent runtime fail for a field that isn't in it.
 

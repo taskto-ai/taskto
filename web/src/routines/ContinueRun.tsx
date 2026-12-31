@@ -128,6 +128,7 @@ function Review({ workspace, routine, run, onContinued, onClose }: Props & { onC
                 <Notice tone="info" live={false}>
                   {t('routines.continueRun.newAttempt')}
                 </Notice>
+                {seen.viewers && <p>{t('routines.continueRun.viewers')}</p>}
                 <p className="ui-continue-run-help">
                   {seen.run.continue_until &&
                     t('routines.continueRun.until', { when: f.dateTime(seen.run.continue_until) })}{' '}
@@ -143,15 +144,16 @@ function Review({ workspace, routine, run, onContinued, onClose }: Props & { onC
   )
 }
 
-function Asked({ review: { asked, run } }: { review: RoutineRunReview }) {
+function Asked({ review: { asked, run, unanswered, refusal } }: { review: RoutineRunReview }) {
   const t = useT()
-  if (asked.length === 0 && run.error_code !== 'routine_approval_expired') return null
+  if (asked.length === 0 && (refusal || run.error_code !== 'routine_approval_expired')) return null
   return (
     <section className="ui-continue-run-part">
       <Heading level={3} size="subsection">
         {t('routines.continueRun.asked')}
       </Heading>
       {asked.length === 0 && <p>{t('routines.continueRun.askedNothing')}</p>}
+      {asked.length > 0 && !unanswered && <p>{t('routines.continueRun.askedMaybe')}</p>}
       {byPlace(asked).map(({ key, item: question }) => (
         <div key={key} className="ui-continue-run-asked">
           <p>
@@ -195,9 +197,9 @@ function Done({ workspace, run }: { workspace: number; run: RoutineRun }) {
 export function ContinuedRun({ run }: { run: RoutineRun }) {
   const t = useT()
   const f = useFormat()
-  return run.continued.map(({ at, after }) => (
+  return run.continued.map(({ at, after, refused }) => (
     <span key={at} className="ui-continued-run">
-      {t('routines.continueRun.history', {
+      {t(refused ? 'routines.continueRun.notTaken' : 'routines.continueRun.history', {
         when: f.dateTime(at),
         after: t(
           after === 'routine_effects_unknown' ? 'routines.runs.effectsUnknown' : 'routines.runs.approvalExpired',

@@ -342,6 +342,9 @@ func (s *Service) open(ctx context.Context, job schedule.Job, id int64, check *o
 		if run.State != RunStarting {
 			return nil
 		}
+		if err := forgetAsked(ctx, tx, r.ID); err != nil {
+			return err
+		}
 		if refused != "" {
 			run.State = RunFailed
 			return s.close(ctx, tx, run.ID, r.ID, RunFailed, run.unlessSent(refused))
@@ -812,7 +815,7 @@ func (s *Service) watch(ctx context.Context, job schedule.Job, run runRow) error
 			out = conversations.Outcome{Settled: true, Result: conversations.TurnEffectsUnknown}
 		}
 	}
-	if !out.Settled {
+	if !out.Settled || out.Result == conversations.TurnApprovalExpired {
 		if _, err := s.readWait(ctx, job.UserID, run); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()

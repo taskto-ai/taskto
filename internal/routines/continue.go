@@ -30,13 +30,15 @@ var (
 	ErrContinueChanged  = apierr.New(http.StatusConflict, apierr.CodeRoutineContinueChanged, "the routine, its account or the sign-in changed since this run")
 	ErrContinueMoved    = apierr.New(http.StatusConflict, apierr.CodeRoutineContinueMoved, "the run's conversation went on without it")
 	ErrContinueStopping = apierr.New(http.StatusConflict, apierr.CodeRoutineContinueStopping, "the run's last attempt is still being stopped")
+	ErrContinueSpace    = apierr.New(http.StatusConflict, apierr.CodeRoutineContinueSpace, "a space whose files this run had is no longer open to it")
 	ErrContinueLimit    = apierr.New(http.StatusConflict, apierr.CodeRoutineContinueLimit, "the run used all its attempts", apierr.Params{"max": MaxAttempts})
 	errAgentUnavailable = apierr.New(http.StatusServiceUnavailable, apierr.CodeRoutineAgentUnavailable, "the agent isn't available")
 )
 
 type Continued struct {
-	At    string `json:"at"`
-	After string `json:"after"`
+	At      string `json:"at"`
+	After   string `json:"after"`
+	Refused bool   `json:"refused"`
 }
 
 type Refusal struct {
@@ -45,11 +47,17 @@ type Refusal struct {
 }
 
 type RunReview struct {
-	Run     Run        `json:"run"`
-	Attempt int        `json:"attempt"`
-	Asked   []Question `json:"asked" apitypes:"nonnull"`
-	Refusal *Refusal   `json:"refusal"`
+	Run        Run        `json:"run"`
+	Attempt    int        `json:"attempt"`
+	Asked      []Question `json:"asked" apitypes:"nonnull"`
+	Unanswered bool       `json:"unanswered"`
+	Viewers    bool       `json:"viewers"`
+	Refusal    *Refusal   `json:"refusal"`
 }
+
+type SpacesCheck func(ctx context.Context, tx *sql.Tx, workspace, owner, conversation int64) error
+
+func (s *Service) SetSpaces(check SpacesCheck) { s.spaces = check }
 
 func (run runRow) continuing() bool {
 	return run.State == RunRunning && run.Acceptance != "" && run.Waiting != "" && !run.waitsForLimit()
@@ -66,19 +74,27 @@ func (r Routine) offerEnd(finished time.Time) time.Time {
 	return end
 }
 
-func (s *Service) offer(r Routine, newest *Run) error {
+func (s *Service) offered(r Routine, newest Run) (*string, error) {
 	if newest.State != RunFailed || !continuable(newest.ErrorCode) || newest.acceptance == "" || newest.attempt >= MaxAttempts || newest.FinishedAt == nil {
-		return nil
+		return nil, nil
 	}
 	finished, err := time.Parse(timeFormat, *newest.FinishedAt)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if end := r.offerEnd(finished); s.clock().Before(end) {
-		text := end.UTC().Format(timeFormat)
-		newest.ContinueUntil = &text
+	end := r.offerEnd(finished)
+	if !s.clock().Before(end) {
+		return nil, nil
 	}
-	return nil
+	text := end.UTC().Format(timeFormat)
+	return &text, nil
+}
+
+func (s *Service) offer(r Routine, newest *Run) (err error) {
+	if newest.ConversationID != nil {
+		newest.ContinueUntil, err = s.offered(r, *newest)
+	}
+	return err
 }
 
 type continuation struct {
@@ -123,6 +139,9 @@ func (s *Service) mayContinue(ctx context.Context, tx *sql.Tx, owner int64, r Ro
 	if err := chatIsAsLeft(ctx, tx, r.WorkspaceID, owner, run); err != nil {
 		return c, err
 	}
+	if err := s.spacesAreOpen(ctx, tx, r.WorkspaceID, owner, run); err != nil {
+		return c, err
+	}
 	turn, found, err := unattended.ByWork(ctx, tx, run.work())
 	switch {
 	case err != nil:
@@ -141,6 +160,17 @@ func (s *Service) mayContinue(ctx context.Context, tx *sql.Tx, owner int64, r Ro
 		return c, ErrCallLimit
 	}
 	return c, nil
+}
+
+func (s *Service) spacesAreOpen(ctx context.Context, tx *sql.Tx, workspace, owner int64, run runRow) error {
+	if s.spaces == nil {
+		return errAgentUnavailable
+	}
+	err := s.spaces(ctx, tx, workspace, owner, run.Conversation.Int64)
+	if _, refused := unattended.AsRefusal(err); refused {
+		return ErrContinueSpace
+	}
+	return err
 }
 
 func chatIsAsLeft(ctx context.Context, tx *sql.Tx, workspace, owner int64, run runRow) error {
@@ -199,7 +229,13 @@ func (s *Service) review(ctx context.Context, tx *sql.Tx, r Routine, run runRow)
 			out.Run = shown
 		}
 	}
-	out.Asked, err = askedBy(ctx, tx, run)
+	out.Asked = []Question{}
+	if out.Run.ContinueUntil != nil || run.State == RunRunning {
+		if out.Asked, out.Unanswered, err = askedBy(ctx, tx, run); err != nil {
+			return out, err
+		}
+	}
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?)`, run.Conversation).Scan(&out.Viewers)
 	return out, err
 }
 
@@ -255,8 +291,9 @@ func (s *Service) Continue(ctx context.Context, workspace, owner, routine, id in
 
 func (s *Service) reopen(ctx context.Context, tx *sql.Tx, workspace, owner int64, c continuation, going string) error {
 	run, now := c.run, s.stamp()
-	if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = 'running', waiting = ?1, wait_reason = '', wait_until = NULL, worked_ms = 0, resumed_at = ?2,
-		continued = json_insert(continued, '$[#]', json_object('at', ?2, 'after', error_code)), error_code = '', error_reason = '' WHERE id = ?3`, going, now, run.ID); err != nil {
+	var sending int64
+	if err := tx.QueryRowContext(ctx, `UPDATE routine_runs SET state = 'running', waiting = ?1, wait_reason = '', wait_until = NULL, worked_ms = 0, resumed_at = ?2, sendings = sendings + 1,
+		continued = json_insert(continued, '$[#]', json_object('at', ?2, 'after', error_code)), error_code = '', error_reason = '' WHERE id = ?3 RETURNING sendings`, going, now, run.ID).Scan(&sending); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE conversations SET cli_permissions = 'ask' WHERE id = ? AND cli_permissions <> 'ask'`, run.Conversation.Int64); err != nil {
@@ -277,7 +314,7 @@ func (s *Service) reopen(ctx context.Context, tx *sql.Tx, workspace, owner int64
 		return err
 	}
 	return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: owner, Action: audit.RoutineRunContinued, TargetType: audit.TargetRoutine, Target: run.Routine,
-		Details: audit.Details{"run": run.ID, "attempt": run.Attempt + 1}})
+		Details: audit.Details{"run": run.ID, "sending": sending}})
 }
 
 func (s *Service) continued(ctx context.Context, workspace, owner, routine, id int64, sent error) (Run, error) {
@@ -292,7 +329,7 @@ func (s *Service) continued(ctx context.Context, workspace, owner, routine, id i
 			return err
 		}
 		if sent != nil && run.continuing() {
-			if err := s.settleSending(ctx, tx, run); err != nil {
+			if err := s.settleSending(ctx, tx, run, true); err != nil {
 				return err
 			}
 		}
@@ -329,20 +366,21 @@ func whyNotContinued(run int64, err error) error {
 	return errAgentUnavailable
 }
 
-func (s *Service) settleSending(ctx context.Context, tx *sql.Tx, run runRow) error {
+func (s *Service) settleSending(ctx context.Context, tx *sql.Tx, run runRow, clicking bool) error {
 	sending, err := conversations.GoingOn(ctx, tx, run.Conversation.Int64, run.Waiting)
 	switch {
 	case err != nil || sending == conversations.SendingUnsettled:
 		return err
 	case sending == conversations.SendingRefused:
-		return s.putBack(ctx, tx, run)
+		return s.putBack(ctx, tx, run, clicking)
 	}
 	return s.close(ctx, tx, run.ID, run.Routine, RunFailed, string(apierr.CodeRoutineEffectsUnknown))
 }
 
-func (s *Service) putBack(ctx context.Context, tx *sql.Tx, run runRow) error {
+func (s *Service) putBack(ctx context.Context, tx *sql.Tx, run runRow, clicking bool) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = 'failed', waiting = '', error_code = json_extract(continued, '$[#-1].after'), error_reason = '',
-		continued = json_remove(continued, '$[#-1]') WHERE id = ? AND state = 'running' AND waiting = ?`, run.ID, run.Waiting); err != nil {
+		continued = CASE WHEN ? THEN json_remove(continued, '$[#-1]') ELSE json_set(continued, '$[#-1].refused', json('true')) END
+		WHERE id = ? AND state = 'running' AND waiting = ?`, clicking, run.ID, run.Waiting); err != nil {
 		return err
 	}
 	return unattended.StopItems(ctx, tx, run.first(), string(apierr.CodeRoutineRunOver))
@@ -355,7 +393,7 @@ func (s *Service) followContinue(ctx context.Context, job schedule.Job, run runR
 			return err
 		}
 		if now.continuing() {
-			if err := s.settleSending(ctx, tx, now); err != nil {
+			if err := s.settleSending(ctx, tx, now, false); err != nil {
 				return err
 			}
 			if now, found, err = runningRun(ctx, tx, run); err != nil || !found {

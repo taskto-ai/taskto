@@ -704,3 +704,25 @@ func TestWorkOpenInARestoredDatabaseEndsAsWorkThatMayHaveRun(t *testing.T) {
 		t.Fatalf("told %d times: %+v", times, end)
 	}
 }
+
+func TestARunGoesOnOnlyWhileTheSpacesOfItsFilesAreOpen(t *testing.T) {
+	x := newErrandEnv(t, nil)
+	open := func() error {
+		tx, err := x.db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		return x.svc.RoutineSpaces(t.Context(), tx, x.ws, x.owner.id, x.conv)
+	}
+	space := x.space("Sales")
+	x.sql(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, space, x.owner.id)
+	x.copied(space)
+	if err := open(); err != nil {
+		t.Fatalf("an open space = %v", err)
+	}
+	x.sql(`DELETE FROM space_members WHERE space_id = ?`, space)
+	if refused, ok := unattended.AsRefusal(open()); !ok || refused.Reason != unattended.ReasonSpaceLost {
+		t.Fatalf("a lost space = %+v", refused)
+	}
+}

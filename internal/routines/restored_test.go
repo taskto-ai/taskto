@@ -130,7 +130,9 @@ func TestARestoreEndsARunOfABackupFromBeforeRunsCouldBeContinued(t *testing.T) {
 	w := newCodingWorld(t)
 	r := w.active(nil)
 	w.claimedRun(r)
+	w.exec(`DROP TRIGGER routine_asked_with_conversation`)
 	w.exec(`ALTER TABLE routine_runs DROP COLUMN asked`)
+	w.exec(`ALTER TABLE routine_runs DROP COLUMN sendings`)
 	w.exec(`ALTER TABLE routine_runs DROP COLUMN continued`)
 	w.restored()
 	if n := w.scalar(`SELECT count(*) FROM routine_runs WHERE state = 'failed' AND error_code = ?`, string(apierr.CodeRoutineEffectsUnknown)); n != 1 {
