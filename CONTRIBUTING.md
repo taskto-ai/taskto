@@ -46,7 +46,10 @@ has how each one runs, so you can reproduce a failure locally.
 ## Sending a change
 
 1. Fork the repository and branch from `main`.
-2. Keep each pull request about one thing. There is no size limit.
+2. Keep each pull request about one thing. There is no size limit. When several changes
+   belong together, share one draft PR. Have one contributor integrate the commits on the
+   branch, check the combined change and mark the PR ready for review. Keep unrelated work
+   separate so it can ship or be reverted on its own.
 3. Say in the description which rules the change keeps and which test fails when each
    rule's guard is removed (the template's "Rules this PR keeps"). Reviewers check the
    change against those rules.
@@ -91,38 +94,48 @@ has how each one runs, so you can reproduce a failure locally.
    another review or a fresh approval; a round with no findings is not a requirement.
    Every job your change selected must be green, also those that aren't required checks
    (Playwright, and the macOS or Windows jobs for their code), and review threads resolved,
-   before entering the merge queue.
-   The queue checks the combined changes against current `main` and squash-merges them.
+   before squash-merging into `main`. The GitHub merge queue is off.
 
 ## Which checks run
 
-A pull request checks the changes it would add to `main`. The merge queue compares its
-combined commit with the base recorded for the group, so earlier entries in the group
-also contribute checks. Each push to `main` gets the full suite unless a newer commit
-supersedes it. Releases and the host updater require successful CI on the exact commit.
+Every PR runs the secret scan and reference check. The [CI workflow](.github/workflows/ci.yml)
+uses at most six runners at once per run. Platform, packaging, browser and image workflows
+have their own runners and wait for a ready PR.
 
-The secret scan and reference check always run. [The path rules](.github/scripts/ci-scope.sh)
-combine checks across files. For example, changing a web component and the worker firewall
-runs both sets of checks.
+- **Draft** — [Quick checks](.github/scripts/ci-quick.sh) build the server for Go edits and
+  run short tests in changed packages. The four slow packages compile and run tests in
+  changed test files. Web or agent changes get Biome, type checks and edited unit tests.
+  The draft result has its own name and cannot satisfy the required Go check.
+- **Ready for review** — Marking a PR ready runs the checks for its whole diff against
+  `main`, even without a new commit. Pushing to a ready PR runs them again. Convert it
+  back to a draft if more development is needed.
+- **Documentation only** — Markdown under `docs/` and the top-level project guides use
+  quick checks. Go tests in files naming a changed guide run with the database guard.
+  The install and configuration guides also run the web settings test. Deployment
+  runbooks, embedded help and mixed changes still follow the normal path rules.
+- **Merged** — Each push to `main` gets the full suite unless a newer commit supersedes it.
+  Releases and the host updater require successful CI on the exact commit.
 
-| Change in a pull request or merge group | Checks added |
+[The path rules](.github/scripts/ci-scope.sh) combine checks across files. For example,
+changing a web component and the worker firewall runs both sets of checks.
+
+| Change in a ready pull request | Checks added |
 | --- | --- |
 | Web component or stylesheet | Biome, web and agent build and tests, Playwright |
 | Web unit test alone | Biome, web and agent build and tests |
 | Agent source | Go tests, Biome, web and agent build and tests, agent integration |
-| Docs | Go tests that include documentation checks. The installation and configuration guides also run web checks |
 | Worker firewall or network probe | Go tests, ShellCheck and the Docker network test |
 | Go test or fixture | Go tests and lint, plus the affected package's specialist jobs, such as the race detector for CLI accounts |
 | Server code or embedded files | Go tests, lint, Windows builds and tests, race detector, integration jobs and Playwright |
 
 The Go and web tests read some of each other's files, including translations and shared
-fixtures. Those changes run both sets of tests. When the Go suite is skipped, Lint runs
-the tests that check those dependencies. Files specific to Windows or macOS skip the
+fixtures. Those changes run both sets of tests. Outside quick checks, when the Go suite
+is skipped, Lint runs the tests that check those dependencies. Files specific to Windows or macOS skip the
 Linux server integrations. Native macOS tests run in a separate workflow.
 
-Workflow changes, unknown paths and missing or empty diffs select everything. If path
-selection fails, all checks run and the required `Go (test, build)` check fails. That
-check also rejects a skipped Go job that the path rules selected. Other jobs skipped by
+Workflow changes and unknown paths select everything on a ready PR. A missing or
+empty diff always selects everything. If path selection fails, all checks run and the required `Go (test, build)` check fails. That
+check also rejects a skipped job that the path rules selected. Other jobs skipped by
 their conditions still report to GitHub and satisfy their required checks.
 
 Docs and code comments explain the reasoning in the repository itself: don't refer to

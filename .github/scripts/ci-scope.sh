@@ -52,9 +52,14 @@ go_test() {
   esac
 }
 
+docs=true
 seen=false
 while IFS= read -r path; do
   seen=true
+  case "$path" in
+    docs/*.md | README.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | SECURITY.md | AGENTS.md | CLAUDE.md) ;;
+    *) docs=false ;;
+  esac
   case "$path" in
     .github/*)
       server
@@ -146,12 +151,28 @@ while IFS= read -r path; do
   esac
 done
 
-# Missing or unreadable diff, and pushes to main, take the full suite.
+# Quick checks still use the web flag to install the JS tools in lint.
+# An empty diff and a push to main take the full suite.
+quick=false
 if [ "$seen" = false ]; then
   server
   web=true
+elif [ "${1:-ready}" = draft ] || { [ "${1:-ready}" = ready ] && [ "$docs" = true ]; }; then
+  quick=true
+  go=false
+  e2e=false
+  golint=false
+  race=false
+  windows=false
+  agent=false
+  isolation=false
+  service=false
+  network=false
+  install=false
+  backup=false
 fi
 
+echo "quick=$quick"
 echo "go=$go"
 echo "web=$web"
 echo "e2e=$e2e"

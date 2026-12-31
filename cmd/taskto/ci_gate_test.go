@@ -45,8 +45,7 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	}
 	gate := workflowJobLines(t, workflow, "go-gate")
 	for _, want := range []string{
-		"    name: Go (test, build)",
-		"    needs: [changes, go, go-rest, go-race, go-race-chat, go-windows]",
+		"    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft checks' || 'Go (test, build)' }}",
 		"          CHANGES: ${{ needs.changes.result }}",
 		"          GO_NEEDED: ${{ needs.changes.outputs.go }}",
 		"          RACE_NEEDED: ${{ needs.changes.outputs.race }}",

@@ -33,6 +33,7 @@ on:
     branches: [main]
     paths: ['**.go', 'go.mod', 'go.sum', 'deploy/install-node.sh', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
     paths: ['cmd/taskto/**', 'internal/browser/**', 'internal/cliowner/**', 'internal/cliworker/**', 'internal/darwinsign/**', 'internal/egress/**', 'internal/hostmetrics/**', 'internal/lockfile/**', 'internal/nodeactivity/**', 'internal/nodefolders/**', 'internal/nodejobs/**', 'internal/nodemodels/**', 'internal/nodereport/**', 'internal/nodes/**', 'internal/nodeterminals/**', 'internal/ownport/**', 'internal/privcheck/**', 'internal/ptyio/**', 'internal/shellterm/**', 'go.mod', 'go.sum', 'deploy/install-node.sh', '.github/scripts/gotest-report.go', '.github/scripts/nodepack/**', '.github/workflows/ci-macos.yml', '.github/workflows/release.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh', '.github/scripts/macos-e2e-tests.sh', '.github/scripts/macos-without-sudo.sh', '.github/scripts/node-darwin-build.sh', '.github/scripts/node-release.sh', '.github/scripts/macos-runner-report.sh']
 
@@ -46,6 +47,7 @@ concurrency:
 jobs:
   go-macos:
     name: Go tests (macOS, paired computers)
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -81,6 +83,7 @@ jobs:
 
   go-macos-privileged:
     name: Go tests (macOS, paired computers, as root)
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -103,6 +106,7 @@ jobs:
 
   node-program-signature:
     name: The release's macOS program carries the hardened runtime
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -133,6 +137,7 @@ jobs:
 
   go-macos-full-install:
     name: The macOS node, installed for real
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -161,7 +166,7 @@ jobs:
   runners:
     name: Which macOS jobs got a runner
     needs: [go-macos, go-macos-privileged, node-program-signature, go-macos-full-install]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

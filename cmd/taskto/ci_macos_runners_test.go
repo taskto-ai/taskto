@@ -159,7 +159,7 @@ func TestCIMacOSReportsJobsWithoutARunnerAndCancelsSupersededRuns(t *testing.T) 
 	for _, want := range []string{
 		"    name: " + macosReportJob + "\n",
 		"    needs: [go-macos, go-macos-privileged, node-program-signature, go-macos-full-install]\n",
-		"    if: ${{ !cancelled() }}\n",
+		"    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}\n",
 		"      actions: read\n",
 		`bash .github/scripts/macos-runner-report.sh "$RUNNER_TEMP/jobs.jsonl" "` + macosReportJob + `" "$GITHUB_STEP_SUMMARY"`,
 	} {

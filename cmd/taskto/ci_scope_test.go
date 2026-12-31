@@ -37,7 +37,7 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		all     = "go web e2e golint race windows agent isolation service network install backup"
 		goBuilt = "go e2e golint race windows agent isolation service network install backup"
 		webOnly = "web e2e"
-		goWeb   = "go web"
+		guide   = "quick web"
 		harness = "go golint agent backup"
 		shared  = "go web e2e"
 	)
@@ -92,10 +92,13 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		{"a Go test of the web app's server", []string{"internal/webui/webui_test.go"}, "go golint"},
 		{"a Go test's fixture", []string{"cmd/taskto/testdata/fake-docker"}, "go golint windows agent backup"},
 		{"a deploy script", []string{"deploy/taskto-update.sh"}, "go"},
-		{"a doc", []string{"docs/api.md"}, "go"},
-		{"the install guide, which web tests read", []string{"docs/install.md"}, goWeb},
-		{"the configuration reference, which web tests read", []string{"docs/configuration.md"}, goWeb},
-		{"the readme", []string{"README.md"}, "go"},
+		{"a doc with tests", []string{"docs/api.md"}, "quick"},
+		{"prose", []string{"docs/architecture.md", "CONTRIBUTING.md"}, "quick"},
+		{"the install runbook", []string{"deploy/INSTALL.md"}, "go"},
+		{"a guide and a Go edit", []string{"docs/install.md", "internal/db/db.go"}, all},
+		{"the install guide, which web tests read", []string{"docs/install.md"}, guide},
+		{"the configuration reference, which web tests read", []string{"docs/configuration.md"}, guide},
+		{"the readme", []string{"README.md"}, "quick"},
 		{"the error codes, which the web app translates", []string{"internal/apierr/codes.go"}, all},
 		{"the audit schema", []string{"internal/audit/schema.go"}, all},
 		{"a settings test the web tests read", []string{"internal/serversettings/defaults_test.go"}, "go web golint"},

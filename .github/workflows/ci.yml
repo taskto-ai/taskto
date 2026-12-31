@@ -1,13 +1,13 @@
 # CI for taskto.ai: the Go server, the web app and the agent runtime, plus a secret scan.
 #
 # Every job runs on a GitHub-hosted runner. The Windows tests run on windows-latest.
-# Five jobs depend on the Ubuntu runners' Docker and passwordless sudo:
+# Four jobs depend on the Ubuntu runners' Docker and passwordless sudo:
 # - cli-isolation runs the isolation tests as root in a throwaway container;
 # - node-user-service makes an account with no sudo and its own systemd user manager, and
 #   installs, pairs, kills and uninstalls a real user service as that account;
 # - worker-network needs privileged Docker: it starts a Docker-in-Docker host
-#   (deploy/worker-network-test.sh, `docker run --privileged`) and sets its firewall;
-# - install-start starts the install's two Compose configurations in its own Docker-in-Docker
+#   (deploy/worker-network-test.sh, `docker run --privileged`) and sets its firewall,
+#   and starts the install's two Compose configurations in another Docker-in-Docker
 #   host (deploy/install-start-test.sh, `docker run --privileged`);
 # - gitleaks runs the scanner's container.
 #
@@ -19,6 +19,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
   # Every required check also reports on the queue's combined change.
   merge_group:
@@ -39,6 +40,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Six concurrent jobs at most per run. The six sequences are
+  # changes → web-e2e
+  # gitleaks → go → agent-it
+  # lint → go-windows (one at a time)
+  # go-rest → js
+  # superseded → go-race → cli-isolation → worker-network
+  # go-race-chat → node-user-service → backup-it
+  # Each sequence also waits for changes. !cancelled() lets a selected check
+  # run even if an earlier check in its sequence was skipped or failed.
   # Skip only on an explicit false. A failed selector runs the checks in
   # full and fails the required Go gate. A skipped job still reports to GitHub.
   changes:
@@ -46,6 +56,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      quick: ${{ steps.scope.outputs.quick }}
       go: ${{ steps.scope.outputs.go }}
       web: ${{ steps.scope.outputs.web }}
       e2e: ${{ steps.scope.outputs.e2e }}
@@ -66,6 +77,7 @@ jobs:
         id: scope
         env:
           EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           set -o pipefail
@@ -87,7 +99,12 @@ jobs:
           if [ -n "$base" ]; then
             files=$(git diff --name-only --no-renames "$base" HEAD) || files=
           fi
-          printf '%s\n' "$files" | .github/scripts/ci-scope.sh | tee -a "$GITHUB_OUTPUT"
+          tier=ready
+          if [ "$EVENT" = merge_group ]; then tier=group; fi
+          if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ] && [ -n "$files" ]; then
+            tier=draft
+          fi
+          printf '%s\n' "$files" | .github/scripts/ci-scope.sh "$tier" | tee -a "$GITHUB_OUTPUT"
 
   # A push to main whose commit is no longer main's head cancels its own run, and no other.
   # The run of main's head never does (the head is its own commit), whatever order the runs
@@ -129,6 +146,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -186,14 +205,14 @@ jobs:
       # templates), and a Go test checks that each one runs the web jobs. A change that only
       # touches the web app doesn't run the Go jobs, where that test is, so it runs here.
       - name: Cross-tree guard
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go != 'true' }}
+        if: ${{ needs.changes.result != 'success' || (needs.changes.outputs.go != 'true' && needs.changes.outputs.quick != 'true') }}
         run: go test -count=1 -run 'CIScope|CIChanged|EveryGoFile|EveryWebAndAgent|GoGate|EveryRequired' ./cmd/taskto
       # The host's updater, capacity collector and restore drill run as root on a VM
       # (deploy/taskto-update.sh, deploy/taskto-capacity.sh, deploy/taskto-restore-drill.sh); their
       # tests are cmd/taskto/update_test.go, capacity_test.go and restore_drill_test.go, in the Go job.
       - name: shellcheck
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.go != 'false' }}
-        run: shellcheck -S warning deploy/taskto-update.sh deploy/taskto-capacity.sh deploy/taskto-restore-drill.sh deploy/safety-check.sh cmd/taskto/testdata/fake-docker cmd/taskto/testdata/fake-docker-drill .github/scripts/ci-scope.sh .github/scripts/bench-env.sh .github/scripts/desktop-release.sh desktop/packaging/*.sh desktop/packaging/check/*.sh desktop/packaging/linux/AppRun desktop/packaging/linux/postinst desktop/packaging/linux/prerm
+        run: shellcheck -S warning deploy/taskto-update.sh deploy/taskto-capacity.sh deploy/taskto-restore-drill.sh deploy/safety-check.sh cmd/taskto/testdata/fake-docker cmd/taskto/testdata/fake-docker-drill .github/scripts/ci-scope.sh .github/scripts/ci-quick.sh .github/scripts/bench-env.sh .github/scripts/desktop-release.sh desktop/packaging/*.sh desktop/packaging/check/*.sh desktop/packaging/linux/AppRun desktop/packaging/linux/postinst desktop/packaging/linux/prerm
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web != 'false' }}
         with:
@@ -206,6 +225,12 @@ jobs:
       - name: Biome
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.web != 'false' }}
         run: pnpm run lint
+      - name: Quick checks
+        if: ${{ needs.changes.outputs.quick == 'true' }}
+        env:
+          WEB: ${{ needs.changes.outputs.web }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: bash .github/scripts/ci-quick.sh
 
   # The Go tests run as two jobs beside each other, each on its own runner, because the
   # packages together need more CPU than one 4-vCPU runner gives within the job's limit.
@@ -214,7 +239,7 @@ jobs:
   # Both read the same pattern.
   go:
     name: Go tests (test, build)
-    needs: changes
+    needs: [changes, gitleaks]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -340,7 +365,7 @@ jobs:
   # live state concurrently. Both must pass whenever the race checks are selected.
   go-race:
     name: Go race (CLI accounts)
-    needs: changes
+    needs: [changes, superseded]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.race != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -389,9 +414,10 @@ jobs:
 
   go-windows:
     name: Windows ${{ matrix.arch }} on ${{ matrix.runner }}
-    needs: changes
+    needs: [changes, lint]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.windows != 'false') }}
     strategy:
+      max-parallel: 1
       fail-fast: false
       matrix:
         include:
@@ -445,11 +471,12 @@ jobs:
           go test ./internal/browser -run '^Test(WindowsDesktop|ManagedDesktop|NodeBrowser|NodeReplies|ServerCannotLiftTheFilter|Filter|Guard|NetworkFlags)'
           go test ./internal/nodes -run '^Test(WindowsGate|TheGateCarriesTheServersProbe|TheGateRetriesEveryRefusal|TheGatePinsOnceAndAChangedRecord|BrowserCapability|GateIdentity|GateIDs|Compatibility|HandoffPolicyUnsupported|AFramesShape|TheReaderRefusesAHeader)'
 
-  # "Go (test, build)" is the name the main branch's ruleset requires. All Go jobs must
-  # match the plan, including the race detector and the Windows matrix.
+  # Keep the required check's public name. It also covers checks that
+  # have no separate branch rule, including Playwright. Draft feedback
+  # must never satisfy a required check on the same commit when marked ready.
   go-gate:
-    name: Go (test, build)
-    needs: [changes, go, go-rest, go-race, go-race-chat, go-windows]
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft checks' || 'Go (test, build)' }}
+    needs: [changes, go, go-rest, go-race, go-race-chat, go-windows, lint, gitleaks, js, web-e2e, agent-it, cli-isolation, node-user-service, worker-network, backup-it]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -479,11 +506,31 @@ jobs:
           check go-race "$RACE_NEEDED" "$RACE_RESULT"
           check go-race-chat "$RACE_NEEDED" "$CHAT_RACE_RESULT"
           check go-windows "$WINDOWS_NEEDED" "$WINDOWS_RESULT"
+      - name: Every selected integration passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            .changes.outputs as $plan |
+            def passed($job; $needed):
+              .[$job].result == (if $needed then "success" else "skipped" end);
+            ([$plan.web, $plan.quick, $plan.e2e, $plan.agent, $plan.isolation,
+              $plan.service, $plan.network, $plan.install, $plan.backup] |
+              all(. == "true" or . == "false")) and
+            passed("lint"; true) and passed("gitleaks"; true) and
+            passed("js"; $plan.web == "true" and $plan.quick == "false") and
+            passed("web-e2e"; $plan.e2e == "true") and
+            passed("agent-it"; $plan.agent == "true") and
+            passed("cli-isolation"; $plan.isolation == "true") and
+            passed("node-user-service"; $plan.service == "true") and
+            passed("worker-network"; $plan.network == "true" or $plan.install == "true") and
+            passed("backup-it"; $plan.backup == "true")
+          ' <<< "$RESULTS"
 
   js:
     name: Web + agent (typecheck, build, test)
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.web != 'false') }}
+    needs: [changes, go-rest]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.web != 'false' && needs.changes.outputs.quick != 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -591,7 +638,7 @@ jobs:
 
   agent-it:
     name: Agent runtime integration
-    needs: changes
+    needs: [changes, go]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.agent != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -639,7 +686,7 @@ jobs:
 
   cli-isolation:
     name: CLI worker isolation (root, Linux)
-    needs: changes
+    needs: [changes, go-race]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.isolation != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 16
@@ -661,7 +708,7 @@ jobs:
 
   node-user-service:
     name: Paired computer user service (Linux, systemd --user)
-    needs: changes
+    needs: [changes, go-race-chat]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.service != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -727,21 +774,24 @@ jobs:
 
   worker-network:
     name: CLI worker network (Docker in Docker, root)
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.network != 'false') }}
+    needs: [changes, cli-isolation]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.network != 'false' || needs.changes.outputs.install != 'false') }}
     # Needs privileged Docker: GitHub-hosted runners only.
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # Both probes build the same server. Each still uses a fresh Docker host.
+      - run: CGO_ENABLED=0 GOOS=linux go build -o "$RUNNER_TEMP/taskto" ./cmd/taskto
       # The pinned images the Docker-in-Docker host runs, so most runs pull none from a
       # registry (Docker Hub limits anonymous pulls by address, and hosted runners share theirs).
       # The key is the test script, which pins them; a pull request reads main's cache and
       # writes only its own, and the script checks every loaded image against its digest.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.network != 'false' }}
         with:
           path: ${{ runner.temp }}/worker-network-images
           key: worker-network-images-${{ hashFiles('deploy/worker-network-test.sh') }}
@@ -750,35 +800,22 @@ jobs:
       # worker, as a CLI's user, the internet and the proxy answer; the server, Ollama, the host
       # and a machine on its LAN don't, while the same listeners answer from elsewhere.
       - name: The worker reaches the internet and the proxy, nothing else
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.network != 'false' }}
         env:
           TASKTO_IMAGE_CACHE: ${{ runner.temp }}/worker-network-images
         run: |
-          CGO_ENABLED=0 GOOS=linux go build -o "$RUNNER_TEMP/taskto" ./cmd/taskto
           s=0
           sh deploy/worker-network-test.sh "$RUNNER_TEMP/taskto" > "$RUNNER_TEMP/worker-network.out" 2>&1 || s=$?
           cat "$RUNNER_TEMP/worker-network.out"
           [ $s -eq 0 ] && grep -q '^worker-network-test: OK$' "$RUNNER_TEMP/worker-network.out"
-
-  install-start:
-    name: Install starts (default and CLI profile)
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}
-    # Needs privileged Docker: GitHub-hosted runners only.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
       # docs/install.md: the real compose.yaml, started on clean volumes in a throwaway
       # privileged Docker-in-Docker host with a per-run Compose project name, once as
       # `docker compose up -d` (the server answers /healthz and no CLI worker is made) and once
       # with TASKTO_CLI_WORKERS=container and the cli profile (the server answers /healthz and
       # the worker runs).
       - name: The default install and the CLI profile start
+        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}
         run: |
-          CGO_ENABLED=0 GOOS=linux go build -o "$RUNNER_TEMP/taskto" ./cmd/taskto
           CGO_ENABLED=0 GOOS=linux go build -o "$RUNNER_TEMP/taskto-terminal" ./cmd/terminal-worker
           s=0
           sh deploy/install-start-test.sh "$RUNNER_TEMP/taskto" "$RUNNER_TEMP/taskto-terminal" > "$RUNNER_TEMP/install-start.out" 2>&1 || s=$?
@@ -787,7 +824,7 @@ jobs:
 
   backup-it:
     name: Append-only backup and restore
-    needs: changes
+    needs: [changes, node-user-service]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backup != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
