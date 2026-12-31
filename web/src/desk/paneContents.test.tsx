@@ -21,6 +21,10 @@ vi.mock('../browser/novnc', async (original) => {
     resizeSession = true
     focusOnClick = true
     background = ''
+    constructor() {
+      super()
+      queueMicrotask(() => this.dispatchEvent(new Event('connect')))
+    }
     disconnect() {
       disconnects.count += 1
     }
@@ -28,6 +32,17 @@ vi.mock('../browser/novnc', async (original) => {
   }
   return { ...(await original<object>()), loadRFB: () => Promise.resolve(Fake) }
 })
+
+class ConfirmingSocket extends EventTarget {
+  readyState = 1
+  send(data: string) {
+    const message = JSON.parse(data)
+    if (message.type !== 'take') return
+    queueMicrotask(() =>
+      this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'taken', id: message.id }) })),
+    )
+  }
+}
 
 vi.mock('../shell/SectionPage', () => ({
   Loading: () => null,
@@ -109,10 +124,11 @@ afterEach(() => {
 })
 
 test('the browser panel’s own Close closes its tab and ends the live view once', async () => {
+  vi.stubGlobal('WebSocket', ConfirmingSocket)
   await mount(beside, '/w/1/conversations/browser')
   await screen.findByRole('button', { name: 'Take over' })
   fireEvent.click(screen.getByRole('button', { name: 'Take over' }))
-  expect(screen.getByText(/Your clicks and typing go to the browser/)).toBeTruthy()
+  expect(await screen.findByText(/Your clicks and typing go to the browser/)).toBeTruthy()
   await waitFor(() => expect(document.querySelector('.ui-browser-live[data-interactive]')).toBeTruthy())
   expect(disconnects.count).toBe(0)
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))

@@ -31,6 +31,10 @@
     background: var(--color-surface);
   }
 
+  .ui-browser-control:empty {
+    margin-block-end: calc(-1 * var(--space-3));
+  }
+
   .ui-browser-head {
     display: flex;
     flex-wrap: wrap;

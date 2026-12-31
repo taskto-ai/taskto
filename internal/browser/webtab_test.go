@@ -175,7 +175,7 @@ func TestCancelledActionSendsNoMoreCommands(t *testing.T) {
 		return map[string]any{}, nil
 	})
 	b := newInstance(Personal, c)
-	if err := b.press(ctx, "session", "Enter"); !errors.Is(err, context.Canceled) {
+	if err := b.press(ctx, "T1", "session", "Enter"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("press: %v", err)
 	}
 	if n := log.count("Input.dispatchKeyEvent"); n != 1 {
@@ -335,5 +335,96 @@ func TestASnapshotThatTheScriptRefusesIsNoTab(t *testing.T) {
 	}
 	if _, ok := b.worlds["T1"]; ok {
 		t.Error("the refused page's world was kept")
+	}
+}
+
+func TestAPageThatStopsAnsweringIsGivenUpSoon(t *testing.T) {
+	hung := make(chan struct{})
+	t.Cleanup(func() { close(hung) })
+	for op, stuck := range map[Op]string{
+		OpSnapshot: "Page.getFrameTree",
+		OpClick:    "Page.bringToFront",
+		OpType:     "Page.bringToFront",
+		OpPress:    "Input.dispatchKeyEvent",
+		OpFront:    "Page.bringToFront",
+	} {
+		c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+			switch method {
+			case stuck:
+				<-hung
+			case "Target.getTargetInfo":
+				return map[string]any{"targetInfo": map[string]any{"targetId": "T1", "type": "page", "url": "https://example.com/"}}, nil
+			case "Target.attachToTarget":
+				return map[string]any{"sessionId": "s1"}, nil
+			}
+			return map[string]any{}, nil
+		})
+		b := newInstance(Personal, c)
+		b.pageWait = 50 * time.Millisecond
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		_, err := b.do(ctx, Action{Op: op, Browser: Personal, Tab: "T1", Ref: "e1", Text: "x", Key: "Enter"})
+		want := errActionSilent
+		if op == OpSnapshot || op == OpFront {
+			want = errPageSilent
+		}
+		if !errors.Is(err, want) {
+			t.Errorf("%s: %v", op, err)
+		}
+		gone, leave := context.WithCancel(context.Background())
+		leave()
+		if _, err := b.do(gone, Action{Op: op, Browser: Personal, Tab: "T1", Ref: "e1", Text: "x", Key: "Enter"}); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s after its caller left: %v", op, err)
+		}
+		cancel()
+	}
+}
+
+func TestASiteThatNeverAnswersIsGivenUpAndItsLoadingStopped(t *testing.T) {
+	log := &callLog{}
+	b := newInstance(Personal, fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+		log.add(method)
+		switch method {
+		case "Page.navigate":
+			time.Sleep(300 * time.Millisecond)
+		case "Target.createTarget":
+			return map[string]any{"targetId": "T1"}, nil
+		case "Target.getTargetInfo":
+			return map[string]any{"targetInfo": map[string]any{"targetId": "T1", "type": "page", "url": "https://example.com/"}}, nil
+		case "Target.attachToTarget":
+			return map[string]any{"sessionId": "s1"}, nil
+		}
+		return map[string]any{}, nil
+	}))
+	b.navigateWait = 50 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for i, a := range []Action{{Op: OpNavigate, Browser: Personal, Tab: "T1", URL: "https://example.com/"}, {Op: OpOpen, Browser: Personal, URL: "https://example.com/"}} {
+		if _, err := b.do(ctx, a); !errors.Is(err, errSiteSilent) {
+			t.Errorf("%s: %v", a.Op, err)
+		}
+		if n := log.count("Page.stopLoading"); n != i+1 {
+			t.Errorf("%s: the loading was stopped %d times", a.Op, n-i)
+		}
+	}
+	b.navigateWait = time.Hour
+	gone, leave := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer leave()
+	if _, err := b.do(gone, Action{Op: OpNavigate, Browser: Personal, Tab: "T1", URL: "https://example.com/"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("after its caller left: %v", err)
+	}
+}
+
+func TestWaitingForAPageThatCrashedWhileLoadingEnds(t *testing.T) {
+	hung := make(chan struct{})
+	t.Cleanup(func() { close(hung) })
+	b := newInstance(Personal, fakeBrowser(t, func(string, json.RawMessage) (any, *cdpError) {
+		<-hung
+		return map[string]any{}, nil
+	}))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	b.waitLoad(ctx, "s1", 50*time.Millisecond)
+	if ctx.Err() != nil {
+		t.Fatal("the wait lasted as long as its caller")
 	}
 }

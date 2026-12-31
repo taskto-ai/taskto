@@ -324,6 +324,9 @@ The hand-over works like this:
 2. Done or Not now sends a message to the conversation.
 3. The agent goes on from that message, taking a new snapshot first.
 
+While the person has taken over, the tools that act on their browser are held, in every chat of theirs
+([agent-browser.md](agent-browser.md#who-has-the-browser)).
+
 A tool call is bounded at 60 s, so the tool doesn't wait for the user itself.
 
 ### Private paths

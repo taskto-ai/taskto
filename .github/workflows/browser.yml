@@ -2,7 +2,9 @@
 # the filter in front of a person's own Chrome (docs/paired-computers.md): the proxy challenge in
 # every kind of tab, nothing leaving the browser but to the filter, a failed setup leaving
 # nothing running, the server the agent works for never reached and its question never answered from
-# the agent's browser, and a killed node leaving no Chrome (its helper runs as an unprivileged user
+# the agent's browser, what a person types after taking over never reaching the tab another chat
+# works in nor a window that a hung page opens late, a page that never answers closed, a crashed tab
+# given up and loaded again, and a killed node leaving no Chrome (its helper runs as an unprivileged user
 # with Chrome's sandbox on, which Docker's default seccomp profile forbids, so the container runs
 # with seccomp unconfined). Each of those must pass, not skip: the job greps for it.
 # They install Debian's packages each run (a few hundred MB), so they run only when the
@@ -75,8 +77,14 @@ jobs:
               && mkdir -p /w && tar -x -C /w && cd /w \
               && { TASKTO_BROWSER_IT=1 go test -count=1 -v ./internal/browser/ > /tmp/out 2>&1; s=$?; \
                    TASKTO_BROWSER_IT=1 go test -count=1 -v -run IsolationBrowser ./internal/cliworker/ >> /tmp/out 2>&1; s2=$?; \
-                   TASKTO_BROWSER_IT=1 go test -count=1 -v -run TestTheAgentsBrowserCannotAnswerTheAgentsQuestion ./internal/server/ >> /tmp/out 2>&1; s3=$?; cat /tmp/out; \
-                   [ $s -eq 0 ] && [ $s2 -eq 0 ] && [ $s3 -eq 0 ] && grep -q -- "--- PASS: TestRealPersonalBrowser" /tmp/out \
+                   TASKTO_BROWSER_IT=1 go test -count=1 -v -run TestTheAgentsBrowserCannotAnswerTheAgentsQuestion ./internal/server/ >> /tmp/out 2>&1; s3=$?; \
+                   TASKTO_BROWSER_IT=1 go test -count=1 -v -run TestRealTypingUnderControl ./internal/agentbrowser/ >> /tmp/out 2>&1; s4=$?; cat /tmp/out; \
+                   [ $s -eq 0 ] && [ $s2 -eq 0 ] && [ $s3 -eq 0 ] && [ $s4 -eq 0 ] && grep -q -- "--- PASS: TestRealPersonalBrowser" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealTypingUnderControlReachesNoOtherTab" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealTypingUnderControlIsSafeFromAPageThatWakesLate" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealPageThatNeverAnswersAnInputIsClosed" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealCrashedTabIsGivenUpAndLoadsAgain" /tmp/out \
+                     && grep -q -- "--- PASS: TestRealSiteThatNeverAnswersIsGivenUp" /tmp/out \
                      && grep -q -- "--- PASS: TestRealTestingBrowser" /tmp/out && grep -q -- "--- PASS: TestIsolationBrowser" /tmp/out \
                      && grep -q -- "--- PASS: TestRealChromeAnswersTheProxyChallengeInEveryTab" /tmp/out \
                      && grep -q -- "--- PASS: TestRealChromeSendsNothingButToTheFilter" /tmp/out \

@@ -2,17 +2,19 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { BrowserStatus } from '../api'
+import { type BrowserStatus, liveSocket } from '../api'
 import { ConversationsPage } from '../conversations/ConversationsPage'
 import { pendingHelp, transcript } from '../conversations/transcript'
 import { setPreferences } from '../i18n'
+import en from '../i18n/locales/en/browser.json'
+import pt from '../i18n/locales/pt-BR/browser.json'
 import { parseRoute, usePath } from '../router'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { BrowserPanel } from './BrowserPanel'
 import { ComputersContext } from './computers'
 import { notNowMessage } from './HelpCard'
 import { LiveView } from './LiveView'
-import { liveURL, type RFB, type RFBConstructor } from './novnc'
+import { LIVE_PROTOCOL, type RFB, type RFBConstructor } from './novnc'
 
 const conversation = {
   id: 7,
@@ -127,8 +129,7 @@ test('the help card shows the request as plain text, and Done answers the agent'
   expect(screen.getByText('Asked you to take over the browser')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Take over' }))
-  const panel = await screen.findByRole('region', { name: 'The agent’s browser' })
-  expect(panel.textContent).toContain('Taking control here does not pause the agent.')
+  await screen.findByRole('region', { name: 'The agent’s browser' })
   expect(screen.getByRole('button', { name: 'Give the browser back' })).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -211,8 +212,29 @@ test('the panel says why the browser is off, and starts it on request', async ()
   expect(calls[0]).toMatchObject({ method: 'POST', path: '/api/me/browser/start', body: { browser: 'personal' } })
 })
 
+class FakeSocket extends EventTarget {
+  readyState = 1
+  sent: unknown[] = []
+  constructor(
+    readonly url: string | URL,
+    readonly protocols: string[],
+  ) {
+    super()
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data))
+  }
+  says(message: object | string | ArrayBuffer) {
+    const data = typeof message === 'string' || message instanceof ArrayBuffer ? message : JSON.stringify(message)
+    act(() => {
+      this.dispatchEvent(new MessageEvent('message', { data }))
+    })
+  }
+}
+
 function fakeRFB() {
-  const made: { url: string; options: unknown; client: RFB & { disconnected: boolean } }[] = []
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const made: { socket: FakeSocket; got: unknown[]; client: RFB & { disconnected: boolean } }[] = []
   class Fake extends EventTarget {
     viewOnly = false
     scaleViewport = false
@@ -220,37 +242,145 @@ function fakeRFB() {
     focusOnClick = true
     background = ''
     disconnected = false
-    constructor(_target: HTMLElement, url: string, options?: unknown) {
+    focused: (FocusOptions | undefined)[] = []
+    constructor(_target: HTMLElement, channel: WebSocket) {
       super()
-      made.push({ url, options, client: this as unknown as RFB & { disconnected: boolean } })
+      const got: unknown[] = []
+      channel.addEventListener('message', (event) => got.push(event.data))
+      made.push({
+        socket: channel as unknown as FakeSocket,
+        got,
+        client: this as unknown as RFB & { disconnected: boolean },
+      })
     }
     disconnect() {
       this.disconnected = true
     }
-    focus() {}
+    focus(options?: FocusOptions) {
+      this.focused.push(options)
+    }
   }
   return { made, load: () => Promise.resolve(Fake as unknown as RFBConstructor) }
 }
 
-test('the live view watches until the user takes over, on this server’s WebSocket', async () => {
+async function connected(made: ReturnType<typeof fakeRFB>['made'], at = 0) {
+  await waitFor(() => expect(made).toHaveLength(at + 1))
+  act(() => {
+    made[at].client.dispatchEvent(new Event('connect'))
+  })
+  return made[at]
+}
+
+test('the live view watches on this server’s WebSocket, and takes input only once the server says so', async () => {
   const { made, load } = fakeRFB()
   const { rerender, unmount } = render(<LiveView interactive={false} load={load} />)
   await waitFor(() => expect(made).toHaveLength(1))
   expect(screen.getByRole('status').querySelector('.ui-spinner')).toBeTruthy()
-  expect(made[0].url).toBe(liveURL())
-  expect(made[0].url).toBe(`ws://${window.location.host}/api/me/browser/live`)
-  expect(made[0].options).toEqual({ wsProtocols: ['binary'] })
-  const client = made[0].client
-  act(() => {
-    client.dispatchEvent(new Event('connect'))
-  })
+  expect(made[0].client.viewOnly).toBe(true)
+  const { client, socket } = await connected(made)
   expect(document.querySelector('.ui-spinner')).toBeNull()
+  expect(String(socket.url)).toBe(`ws://${window.location.host}/api/me/browser/live`)
+  expect(socket.protocols).toEqual([LIVE_PROTOCOL])
   expect(client.viewOnly).toBe(true)
   expect(client.scaleViewport).toBe(true)
+  expect(socket.sent).toEqual([])
+
   rerender(<LiveView interactive load={load} />)
+  expect(socket.sent).toEqual([{ type: 'take', id: 1 }])
+  expect(client.viewOnly).toBe(true)
+  expect(screen.getByRole('img', { name: 'The browser, as the agent works' })).toBeTruthy()
+  socket.says({ type: 'taken', id: 1 })
   expect(client.viewOnly).toBe(false)
+  expect(screen.getByRole('img', { name: 'The browser, under your control' })).toBeTruthy()
+
+  rerender(<LiveView interactive={false} load={load} />)
+  expect(client.viewOnly).toBe(true)
+  expect(socket.sent.at(-1)).toEqual({ type: 'release' })
   unmount()
   expect(client.disconnected).toBe(true)
+})
+
+test('input stops before control is given back, and an answer to an earlier request is ignored', async () => {
+  const { made, load } = fakeRFB()
+  const view = render(<LiveView interactive load={load} />)
+  const { client, socket } = await connected(made)
+  socket.says({ type: 'taken', id: 1 })
+  let atRelease: boolean | undefined
+  const send = socket.send.bind(socket)
+  socket.send = (data) => {
+    if (data.includes('release')) atRelease = client.viewOnly
+    send(data)
+  }
+  view.rerender(<LiveView interactive={false} load={load} />)
+  expect(atRelease).toBe(true)
+  view.rerender(<LiveView interactive load={load} />)
+  expect(socket.sent.at(-1)).toEqual({ type: 'take', id: 2 })
+  socket.says({ type: 'taken', id: 1 })
+  expect(client.viewOnly).toBe(true)
+  socket.says({ type: 'taken', id: 2 })
+  expect(client.viewOnly).toBe(false)
+})
+
+test('the page answers pings, reports input at most every few seconds, and keeps control words from the picture', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  const { made, load } = fakeRFB()
+  render(<LiveView interactive load={load} />)
+  const { socket, got } = await connected(made)
+  socket.says({ type: 'taken', id: 1 })
+  const live = screen.getByRole('img')
+  fireEvent.keyDown(live, { key: 'a' })
+  expect(socket.sent).toHaveLength(1)
+  now.mockReturnValue(1_006_000)
+  fireEvent.keyDown(live, { key: 'a' })
+  fireEvent.pointerDown(live)
+  expect(socket.sent.slice(1)).toEqual([{ type: 'input' }])
+  socket.says({ type: 'ping' })
+  expect(socket.sent.at(-1)).toEqual({ type: 'pong' })
+  socket.says('not json')
+  expect(got).toEqual([])
+  const picture = new ArrayBuffer(1)
+  socket.says(picture)
+  expect(got).toEqual([picture])
+  now.mockRestore()
+})
+
+test('the panel says when control is coming, when it is yours and when it went back', async () => {
+  const { made, load } = fakeRFB()
+  const changed = vi.fn()
+  const status = loaded(ON)
+  const panel = (interactive: boolean) => (
+    <BrowserPanel status={status} interactive={interactive} onInteractive={changed} onClose={vi.fn()} load={load} />
+  )
+  const view = render(panel(true))
+  const { client, socket } = await connected(made)
+  expect(screen.getByText(/Waiting for the agent to finish its current step/)).toBeTruthy()
+  expect(screen.queryByText(/the agent can’t click, type or open pages/)).toBeNull()
+  socket.says({ type: 'taken', id: 1 })
+  expect(screen.getByText(/the agent can’t click, type or open pages/)).toBeTruthy()
+  expect(screen.getByText(/can’t open or stay signed in to this server/)).toBeTruthy()
+  socket.says({ type: 'idle', id: 1 })
+  expect(client.viewOnly).toBe(true)
+  expect(socket.sent.at(-1)).toEqual({ type: 'release' })
+  expect(changed).toHaveBeenCalledWith(false)
+  view.rerender(panel(false))
+  expect(screen.getByText(/the agent has it back/)).toBeTruthy()
+  view.rerender(panel(true))
+  expect(screen.queryByText(/the agent has it back/)).toBeNull()
+})
+
+test('a view that closed while in control asks again after Reconnect', async () => {
+  const { made, load } = fakeRFB()
+  render(<LiveView interactive load={load} />)
+  const first = await connected(made)
+  first.socket.says({ type: 'taken', id: 1 })
+  act(() => {
+    first.client.dispatchEvent(new Event('disconnect'))
+  })
+  expect(screen.queryByRole('img', { name: 'The browser, under your control' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
+  const second = await connected(made, 1)
+  expect(second.client.viewOnly).toBe(true)
+  expect(second.socket.sent).toEqual([{ type: 'take', id: 1 }])
 })
 
 test('a view the server closed can reconnect; our own teardown reports no close', async () => {
@@ -272,10 +402,109 @@ test('a view the server closed can reconnect; our own teardown reports no close'
   expect(onClosed).toHaveBeenCalledTimes(1)
 })
 
-test('the live view uses wss on https', () => {
-  expect(liveURL({ protocol: 'https:', host: 'tasks.example.com' } as Location)).toBe(
-    'wss://tasks.example.com/api/me/browser/live',
+test('while control is on its way the focus waits on the view, and the view takes it without scrolling', async () => {
+  const { made, load } = fakeRFB()
+  const view = (interactive: boolean) => (
+    <>
+      <textarea aria-label="Message" />
+      <button type="button">Take over</button>
+      <LiveView interactive={interactive} load={load} />
+    </>
   )
+  const { rerender } = render(view(false))
+  const { client, socket } = await connected(made)
+  const { focused } = client as unknown as { focused: (FocusOptions | undefined)[] }
+  const button = screen.getByRole('button', { name: 'Take over' })
+  const box = screen.getByRole('textbox', { name: 'Message' })
+  const live = screen.getByRole('img')
+  const moved = vi.spyOn(live, 'focus')
+  let id = 0
+  const takeFrom = (from: HTMLElement, then: () => void) => {
+    from.focus()
+    rerender(view(true))
+    const waiting = document.activeElement
+    then()
+    id += 1
+    const before = focused.length
+    socket.says({ type: 'taken', id })
+    expect(client.viewOnly).toBe(false)
+    const took = focused.length > before
+    rerender(view(false))
+    return { waiting, took }
+  }
+  expect(takeFrom(button, () => {})).toEqual({ waiting: live, took: true })
+  expect(moved).toHaveBeenLastCalledWith({ preventScroll: true })
+  expect(focused).toEqual([{ preventScroll: true }])
+  expect(takeFrom(button, () => live.blur())).toEqual({ waiting: live, took: true })
+  expect(takeFrom(button, () => box.focus())).toEqual({ waiting: live, took: false })
+  expect(takeFrom(button, () => button.focus())).toEqual({ waiting: live, took: false })
+  expect(takeFrom(box, () => {})).toEqual({ waiting: box, took: false })
+})
+
+test('Space on the waiting view neither scrolls the page nor cancels, and the button still cancels', async () => {
+  const { made, load } = fakeRFB()
+  const changed = vi.fn()
+  const panel = (interactive: boolean) => (
+    <BrowserPanel status={loaded(ON)} interactive={interactive} onInteractive={changed} onClose={vi.fn()} load={load} />
+  )
+  const { rerender } = render(panel(false))
+  await connected(made)
+  screen.getByRole('button', { name: 'Take over' }).focus()
+  rerender(panel(true))
+  const live = screen.getByRole('img')
+  expect(document.activeElement).toBe(live)
+  expect(fireEvent.keyDown(live, { key: ' ' })).toBe(false)
+  expect(fireEvent.keyDown(live, { key: 'Tab' })).toBe(true)
+  expect(changed).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Give the browser back' }))
+  expect(changed).toHaveBeenCalledWith(false)
+})
+
+test.each([en, pt])('the waiting text promises no few seconds and says that nothing typed arrives yet', (words) => {
+  const text = words.browser.takingOver
+  expect(text).not.toMatch(/few seconds|alguns segundos/)
+  expect(text).toMatch(/until this message changes|até este aviso mudar/)
+})
+
+test('a screen reader hears that control is coming and that it is there', async () => {
+  const { made, load } = fakeRFB()
+  const panel = (interactive: boolean) => (
+    <BrowserPanel status={loaded(ON)} interactive={interactive} onInteractive={vi.fn()} onClose={vi.fn()} load={load} />
+  )
+  const { rerender } = render(panel(false))
+  const { socket } = await connected(made)
+  const region = screen.getByRole('status')
+  expect(region.textContent).toBe('')
+  rerender(panel(true))
+  expect(region.textContent).toMatch(/Waiting for the agent to finish its current step/)
+  socket.says({ type: 'taken', id: 1 })
+  expect(region.textContent).toMatch(/the agent can’t click, type or open pages/)
+  expect(screen.getByRole('status')).toBe(region)
+})
+
+test('a message sent in the chat gives the browser back, a note doesn’t', async () => {
+  await open(helpEntries('Sign in'), ON, false, {
+    'POST /api/workspaces/1/conversations/7/notes': { status: 202, body: {} },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Take over' }))
+  expect(await screen.findByRole('button', { name: 'Give the browser back' })).toBeTruthy()
+  const box = screen.getByLabelText('Message') as HTMLTextAreaElement
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
+  fireEvent.change(box, { target: { value: 'for the record' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+  await waitFor(() => expect(box.value).toBe(''))
+  expect(screen.getByRole('button', { name: 'Give the browser back' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
+  fireEvent.change(box, { target: { value: 'I signed in' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Give the browser back' })).toBeNull())
+  expect(screen.getByRole('region', { name: 'The agent’s browser' })).toBeTruthy()
+})
+
+test('a live connection uses wss on https', () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const socket = liveSocket('https://tasks.example.com/api/me/browser/live') as unknown as FakeSocket
+  expect(String(socket.url)).toBe('wss://tasks.example.com/api/me/browser/live')
 })
 
 test('with computers on, the browser can be reached and moved back to the server while it is unavailable', async () => {
@@ -356,7 +585,7 @@ test('the conversation keeps Stop and the chooser waiting through a move, even w
   )
 })
 
-test('taking control and giving it back only changes live input', async () => {
+test('taking control and giving it back sends no request of its own', async () => {
   const calls = fakeFetch({})
   const changed = vi.fn()
   const view = render(
@@ -365,8 +594,6 @@ test('taking control and giving it back only changes live input', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Take over' }))
   expect(changed).toHaveBeenCalledWith(true)
   view.rerender(<BrowserPanel status={loaded(ON)} interactive onInteractive={changed} onClose={vi.fn()} />)
-  expect(screen.getByText(/does not pause the agent/)).toBeTruthy()
-  expect(screen.getByText(/can’t open or stay signed in to this server/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Give the browser back' }))
   expect(changed).toHaveBeenCalledWith(false)
   expect(calls).toHaveLength(0)

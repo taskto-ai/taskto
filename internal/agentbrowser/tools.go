@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agenttools"
@@ -167,7 +168,10 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 func (s *Service) act(ctx context.Context, user int64, rt route, name string, action browser.Action) (browser.Result, error) {
 	guarded := action.Op != browser.OpTabs
 	if guarded {
-		release, err := s.turns.take(ctx, user, action.Browser)
+		release, err := s.turn(ctx, user, rt, action)
+		if errors.Is(err, errUserInControl) {
+			return browser.Result{}, toolError(ctx, name, err, false)
+		}
 		if err != nil {
 			return browser.Result{}, err
 		}
@@ -192,6 +196,19 @@ func (s *Service) act(ctx context.Context, user int64, rt route, name string, ac
 	}
 	return res, nil
 }
+
+func (s *Service) turn(ctx context.Context, user int64, rt route, action browser.Action) (release func(), err error) {
+	if rt.computer || action.Op == browser.OpSnapshot {
+		return s.turns.take(ctx, user, action.Browser)
+	}
+	var linger time.Duration
+	if mayOpenWindows[action.Op] {
+		linger = s.times.popup
+	}
+	return s.turns.takeToAct(ctx, user, action.Browser, s.times, linger)
+}
+
+var mayOpenWindows = map[browser.Op]bool{browser.OpClick: true, browser.OpType: true, browser.OpPress: true}
 
 func actedError(err error) error {
 	var r *agenttools.Refusal
@@ -265,7 +282,7 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 	return refuse(http.StatusBadGateway, "the browser failed: try again, or ask the user to look at it")
 }
 
-var pageErrors = []string{"the page didn't load: ", "in the page: ", "the browser stopped"}
+var pageErrors = []string{"the page didn't load: ", "in the page: ", "the page stopped answering", "the browser stopped"}
 
 func firstLine(s string) string {
 	if i := strings.IndexByte(s, '\n'); i >= 0 {

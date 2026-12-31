@@ -175,7 +175,7 @@ test('a real model asks for help, the user signs in in the live view, and the ag
     await page.waitForURL(/\/w\/\d+\//)
     await page.goto(`${base}/w/${ws}/conversations/${conversation.id}`)
 
-    const box = page.getByRole('textbox', { name: 'Message', exact: true })
+    const box = page.getByRole('combobox', { name: 'Message', exact: true })
     await box.fill(`Open ${siteURL} in my personal browser and tell me the access code on its dashboard.`)
     await box.press('Enter')
 
@@ -206,10 +206,6 @@ test('a real model asks for help, the user signs in in the live view, and the ag
     await live.waitFor({ timeout: minute })
     const canvas = live.locator('canvas')
     await canvas.waitFor({ timeout: minute })
-    await page
-      .getByRole('region', { name: 'The agent’s browser' })
-      .getByRole('status')
-      .waitFor({ state: 'detached', timeout: minute })
     await page.waitForTimeout(2000)
     await shot('2-live')
 
@@ -237,7 +233,7 @@ test('a real model asks for help, the user signs in in the live view, and the ag
     await until(
       async () => {
         const { messages } = await call('GET', `/api/workspaces/${ws}/conversations/${conversation.id}/messages`)
-        const done = messages.findLastIndex((m) => m.role === 'user' && m.text.startsWith('Done:'))
+        const done = messages.findLastIndex((m) => m.role === 'user' && m.text === 'I signed in.')
         answer = messages.slice(done + 1).find((m) => m.role === 'assistant' && m.text.includes(code))
         return done >= 0 && answer
       },

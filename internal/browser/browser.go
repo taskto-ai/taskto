@@ -36,6 +36,7 @@ const (
 	OpClose    Op = "close"
 	OpFront    Op = "front"
 	OpLogins   Op = "logins"
+	OpCalm     Op = "calm"
 )
 
 type Action struct {
@@ -101,7 +102,7 @@ func (a Action) Check() error {
 		return nil
 	}
 	switch a.Op {
-	case OpTabs, OpLogins:
+	case OpTabs, OpLogins, OpCalm:
 		return nil
 	case OpOpen:
 		return checkURL(a.URL)

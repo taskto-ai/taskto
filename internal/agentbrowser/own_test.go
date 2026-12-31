@@ -142,6 +142,7 @@ func TestTheLookAfterAnActionNeedsAnAnswerUnlessTheBrowserStopped(t *testing.T) 
 
 func TestTheCallsOfOneBrowserTakeTurns(t *testing.T) {
 	e := newEnv(t, newFake(), nil)
+	e.svc.times.popup = 50 * time.Millisecond
 	owner, other := e.setup()
 	entered, leave := make(chan struct{}), make(chan struct{})
 	e.b.onAct = func(a browser.Action) {
@@ -183,8 +184,19 @@ func TestTheCallsOfOneBrowserTakeTurns(t *testing.T) {
 	if err := <-first; err != nil {
 		t.Errorf("the first call: %v", err)
 	}
-	if err := call(t.Context(), owner.id, "browser_click", actingCalls["browser_click"]); err != nil || len(e.svc.turns.open) != 0 {
-		t.Errorf("a call after it: %v, %d turns kept", err, len(e.svc.turns.open))
+	if err := call(t.Context(), owner.id, "browser_click", actingCalls["browser_click"]); err != nil {
+		t.Errorf("a call after it: %v", err)
+	}
+	kept := func() int {
+		e.svc.turns.mu.Lock()
+		defer e.svc.turns.mu.Unlock()
+		return len(e.svc.turns.open)
+	}
+	for end := time.Now().Add(5 * time.Second); kept() != 0 && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := kept(); n != 0 {
+		t.Errorf("%d turns kept", n)
 	}
 }
 

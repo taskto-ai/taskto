@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -286,5 +287,137 @@ func TestRealCap(t *testing.T) {
 	}
 	if status(t, m, 1)[Testing].Running || !status(t, m, 2)[Testing].Running {
 		t.Errorf("user 1: %+v, user 2: %+v", status(t, m, 1)[Testing], status(t, m, 2)[Testing])
+	}
+}
+
+func TestRealCrashedTabIsGivenUpAndLoadsAgain(t *testing.T) {
+	h := realHost(t, true)
+	site := testSite(t)
+	m := newRealManager(t, h, Config{})
+	tab := do(t, m, 1, Action{Op: OpOpen, Browser: Personal, URL: site.URL + "/"}).Tab.ID
+	snapshot(t, m, 1, Personal, tab)
+	s, err := m.session(context.Background(), acct(1), Personal, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.inst.pageWait = 2 * time.Second
+	var running struct {
+		ProcessInfo []struct {
+			Type string `json:"type"`
+			ID   int    `json:"id"`
+		} `json:"processInfo"`
+	}
+	if err := s.inst.cdp.Call(context.Background(), "", "SystemInfo.getProcessInfo", nil, &running); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range running.ProcessInfo {
+		if p.Type != "renderer" {
+			continue
+		}
+		if err := syscall.Kill(p.ID, syscall.SIGKILL); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		a    Action
+		want error
+	}{
+		{Action{Op: OpSnapshot, Browser: Personal, Tab: tab}, errPageSilent},
+		{Action{Op: OpClick, Browser: Personal, Tab: tab, Ref: "e1"}, errActionSilent},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		began := time.Now()
+		_, err := m.Do(ctx, acct(1), c.a)
+		cancel()
+		if !errors.Is(err, c.want) || time.Since(began) > 15*time.Second {
+			t.Errorf("%s in a crashed tab: %v after %s", c.a.Op, err, time.Since(began))
+		}
+	}
+	do(t, m, 1, Action{Op: OpNavigate, Browser: Personal, Tab: tab, URL: site.URL + "/"})
+	if snap := snapshot(t, m, 1, Personal, tab); !strings.Contains(snap, "Home page") {
+		t.Errorf("after loading it again:\n%s", snap)
+	}
+}
+
+func TestRealSiteThatNeverAnswersIsGivenUp(t *testing.T) {
+	h := realHost(t, true)
+	m := newRealManager(t, h, Config{})
+	silent, answer := make(chan struct{}), make(chan struct{})
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/silent" {
+			select {
+			case <-r.Context().Done():
+				close(silent)
+			case <-answer:
+			}
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, "<title>Home</title><p>Home page")
+	}))
+	t.Cleanup(site.Close)
+	t.Cleanup(func() { close(answer) })
+	tab := do(t, m, 1, Action{Op: OpOpen, Browser: Personal, URL: site.URL + "/"}).Tab.ID
+	s, err := m.session(context.Background(), acct(1), Personal, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.inst.navigateWait = 2 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	began := time.Now()
+	if _, err := m.Do(ctx, acct(1), Action{Op: OpNavigate, Browser: Personal, Tab: tab, URL: site.URL + "/silent"}); !errors.Is(err, errSiteSilent) || time.Since(began) > 10*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(began))
+	}
+	select {
+	case <-silent:
+	case <-time.After(5 * time.Second):
+		t.Error("the browser went on loading")
+	}
+	if snap := snapshot(t, m, 1, Personal, tab); !strings.Contains(snap, "Home page") {
+		t.Errorf("the page before is gone:\n%s", snap)
+	}
+}
+
+func TestRealPageThatNeverAnswersAnInputIsClosed(t *testing.T) {
+	host := realHost(t, true)
+	m := NewManager(Config{Host: host, NoSandbox: os.Geteuid() == 0, StartTimeout: 60 * time.Second})
+	t.Cleanup(m.Close)
+	mux := http.NewServeMux()
+	for name, script := range map[string]string{
+		"frozen": "addEventListener('keydown',()=>{for(;;);})",
+		"asking": "addEventListener('keydown',()=>confirm('Go on?'))",
+		"plain":  "",
+	} {
+		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprintf(w, "<!doctype html><title>%s</title><p>%s<script>%s</script>", name, name, script)
+		})
+	}
+	site := httptest.NewServer(mux)
+	t.Cleanup(site.Close)
+	tabs := map[string]string{}
+	for _, name := range []string{"plain", "asking", "frozen"} {
+		tabs[name] = do(t, m, 1, Action{Op: OpOpen, Browser: Personal, URL: site.URL + "/" + name}).Tab.ID
+	}
+	s, err := m.session(t.Context(), acct(1), Personal, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.inst.pageWait, s.inst.frozenWait, s.inst.windowWait = 2*time.Second, 3*time.Second, time.Second
+	for _, name := range []string{"asking", "frozen"} {
+		if _, err := m.Do(t.Context(), acct(1), Action{Op: OpPress, Browser: Personal, Tab: tabs[name], Key: "Enter"}); !errors.Is(err, errActionSilent) {
+			t.Fatalf("a key on the %s page: %v", name, err)
+		}
+	}
+	began := time.Now()
+	do(t, m, 1, Action{Op: OpCalm, Browser: Personal, Running: true})
+	t.Logf("calm after %s", time.Since(began).Round(time.Millisecond))
+	left := map[string]bool{}
+	for _, tab := range do(t, m, 1, Action{Op: OpTabs, Browser: Personal}).Tabs {
+		left[tab.ID] = true
+	}
+	if left[tabs["frozen"]] || !left[tabs["asking"]] || !left[tabs["plain"]] {
+		t.Errorf("the tabs left are %v of %v", left, tabs)
 	}
 }

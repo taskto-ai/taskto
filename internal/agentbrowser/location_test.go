@@ -331,7 +331,7 @@ func TestAComputerChoiceNeverFallsBackToTheServer(t *testing.T) {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
-	rec := l.owner.do(http.MethodGet, base+"/live", nil)
+	rec := l.owner.askLive()
 	if rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_on_computer" {
 		t.Errorf("live: %d %s", rec.Code, rec.Body)
 	}
@@ -629,7 +629,7 @@ func TestAFailedLocationReadIsNeverTheServer(t *testing.T) {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
-	if rec := l.owner.do(http.MethodGet, base+"/live", nil); rec.Code != http.StatusInternalServerError {
+	if rec := l.owner.askLive(); rec.Code != http.StatusInternalServerError {
 		t.Errorf("live: %d %s", rec.Code, rec.Body)
 	}
 	if _, err := l.svc.Call(context.Background(), 1, l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !refusedWith(err, http.StatusInternalServerError, "") {
@@ -676,7 +676,7 @@ func TestALiveViewIsRefusedWhenTheChoiceMovesBeforeItOpens(t *testing.T) {
 	n := l.node(l.owner.id, l.ws)
 	l.choose(n)
 	l.svc.WithLocations(&onceServer{Locations: l.nodes})
-	rec := l.owner.do(http.MethodGet, base+"/live", nil)
+	rec := l.owner.askLive()
 	if rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_on_computer" {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -692,7 +692,7 @@ func TestALiveViewIsRefusedWhenTheChoiceMovesDuringTheAccountLookup(t *testing.T
 		l.choose(n)
 		return testAccount(ctx, user)
 	}
-	rec := l.owner.do(http.MethodGet, base+"/live", nil)
+	rec := l.owner.askLive()
 	if rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_on_computer" {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -743,7 +743,7 @@ func TestTheOperatorsSwitchComesBeforeAComputerChoice(t *testing.T) {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
-	if rec := l.owner.do(http.MethodGet, base+"/live", nil); rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_off" {
+	if rec := l.owner.askLive(); rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_off" {
 		t.Errorf("live: %d %s", rec.Code, rec.Body)
 	}
 	if _, err := l.svc.Call(context.Background(), 1, l.owner.id, 1, "browser_tabs", json.RawMessage(`{}`)); !refusedWith(err, http.StatusConflict, "") || refusalCode(err) != apierr.CodeBrowserOff {
@@ -766,7 +766,7 @@ func TestALiveViewIsRefusedWhenTheChoiceMovesWhileTheConnectionOpens(t *testing.
 	n := l.node(l.owner.id, l.ws)
 	expect(t, l.owner.do(http.MethodPost, base+"/start", map[string]string{}), http.StatusOK)
 	l.svc.b = commitsWhileOpening{Browsers: l.b, during: func() { l.choose(n) }}
-	rec := l.owner.do(http.MethodGet, base+"/live", nil)
+	rec := l.owner.askLive()
 	if rec.Code != http.StatusConflict || codeOf(t, rec) != "browser_on_computer" {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

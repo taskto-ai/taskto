@@ -2033,10 +2033,10 @@ export const terminalsPath = (workspace: number) => `${ws(workspace)}/terminals`
 export function terminalSocket(workspace: number): WebSocket {
   return liveSocket(`${terminalsPath(workspace)}/live`)
 }
-export function liveSocket(path: string): WebSocket {
+export function liveSocket(path: string, protocols?: string[]): WebSocket {
   const url = new URL(path, window.location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  return new WebSocket(url)
+  return new WebSocket(url, protocols)
 }
 export const computerPath = (node: number) => `/api/me/nodes/${node}`
 export const computerTerminalsPath = (node: number) => `${computerPath(node)}/terminals`

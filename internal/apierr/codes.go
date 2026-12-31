@@ -387,6 +387,7 @@ const (
 	CodeBrowserOwnLogin       Code = "browser_own_login"
 	CodeBrowserNodeOutdated   Code = "browser_node_outdated"
 	CodeBrowserWorkerOutdated Code = "browser_worker_outdated"
+	CodeBrowserUserInControl  Code = "browser_user_in_control"
 
 	CodeBrowserRouteUnavailable Code = "browser_route_unavailable"
 	CodeBrowserRouteNodeGone    Code = "browser_route_node_gone"
