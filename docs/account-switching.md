@@ -384,7 +384,7 @@ Their limit reports have no structured reset time, so the retry is due in one ho
 A routine always keeps its original model and never switches into the CLI queue. A routine on a
 [coding agent](api.md#routines-on-a-coding-agent) waits on the account its owner accepted, until that account's
 windows reset or for one hour when no reset is known, and never uses another account. It goes on only in the
-same CLI session; if that is gone, the run ends and says that work may already have been done. For a routine on a model provider, the wait
+same CLI session; if that is gone, the run ends as `routine_effects_unknown`. It waits only while nobody else can read its conversation. For a routine on a model provider, the wait
 is bound to the provider account's credential (its endpoint and sealed key) as it was when
 the run failed: if an admin changes the key or endpoint, or removes and recreates the
 account, the wait ends and the run fails.

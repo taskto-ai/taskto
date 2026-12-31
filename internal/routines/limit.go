@@ -120,8 +120,8 @@ func (s *Service) mayWait(ctx context.Context, tx *sql.Tx, run runRow) (bool, er
 	if err != nil {
 		return false, err
 	}
-	_, err = conversations.PrincipalOf(ctx, tx, run.Conversation.Int64)
-	if errors.Is(err, conversations.ErrInactive) || errors.Is(err, conversations.ErrShared) {
+	_, err = conversations.PrivatePrincipalOf(ctx, tx, run.Conversation.Int64)
+	if errors.Is(err, conversations.ErrInactive) {
 		return false, nil
 	}
 	if err != nil {
@@ -232,8 +232,9 @@ func (s *Service) goOn(ctx context.Context, job schedule.Job, run runRow, turn u
 		Model: agentrt.ModelRef{Provider: "cli-" + turn.CLI, ModelID: turn.Model, Account: turn.Account},
 		Turn:  strings.TrimPrefix(turn.Turn, fmt.Sprintf("c%d-", turn.Conversation)),
 		Wait:  run.WaitCount,
+		Fresh: !run.Sent,
 		Guard: func(ctx context.Context, tx *sql.Tx, attempt string) error {
-			return s.sendsOn(ctx, tx, job, run, attempt)
+			return s.sendsOn(ctx, tx, job, run, turn, attempt)
 		},
 	})
 	switch {
@@ -253,7 +254,7 @@ func (s *Service) goOn(ctx context.Context, job schedule.Job, run runRow, turn u
 	return s.again(ctx, job, run)
 }
 
-func (s *Service) sendsOn(ctx context.Context, tx *sql.Tx, job schedule.Job, run runRow, attempt string) error {
+func (s *Service) sendsOn(ctx context.Context, tx *sql.Tx, job schedule.Job, run runRow, turn unattended.Row, attempt string) error {
 	if err := s.sch.Claim(ctx, tx, job); err != nil {
 		return err
 	}
@@ -269,6 +270,13 @@ func (s *Service) sendsOn(ctx context.Context, tx *sql.Tx, job schedule.Job, run
 		return err
 	}
 	if code != "" {
+		return errWaitMoved
+	}
+	limited, _, err := s.limitUntil(ctx, tx, turn)
+	if err != nil {
+		return err
+	}
+	if limited {
 		return errWaitMoved
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE routine_runs SET waiting = ? WHERE id = ?`, attempt, run.ID)

@@ -1381,10 +1381,11 @@ is promised: a change of access is saved at once and doesn't wait for a delivery
   over.
 - **A wait for a usage limit** (migration 0412) is a row too, with `waits` set, which can never launch. So whatever
   would owe a running turn a stop ends the wait in the same transaction, for good, and there is no worker to ask. Its triggers add what
-  ends a wait but not a running turn: the routine paused, the owner acting in the chat, the setting turned off. Each attempt is a work
+  ends a wait but not a running turn: the routine paused, the owner acting in the chat, the chat shared with anyone, the setting turned off. Each attempt is a work
   item of its own (`<run>`, `<run>:2`, and so on, with `<run>:w<n>` for the wait between), so an ended row never starts again. The claim of an
-  attempt names the wait it follows (`after_wait`) and ends it in its own transaction, and is refused when that wait is over; a unique index allows a run one open row, wait or turn.
-  `continues` marks an attempt after work had begun: it has one launch, in the session it had, and ends as `session_lost` when the CLI has lost it.
+  attempt names the wait it follows (`after_wait`) and ends it in its own transaction, and is refused when that wait is over; a unique index, with a trigger against replacing inserts, allows a run one open row, wait or turn.
+  `continues` marks an attempt after work had begun: it has one launch, in the session it had, and ends as `session_lost` when the CLI has lost it, which a routine's run shows as `routine_effects_unknown`.
+  A turn of this ledger counts as ended by the limit only when the CLI's own last message says so (`cliworker.Event.EndedAtLimit`), not when a limit was only reported on the way.
   A routine keeps the reason and moment of the wait beside those of the wait for an answer (`internal/routines/limit.go`), and `conversations.Service.GoOn`
   records the sending under the feature's own check before the agent runtime is asked.
 - **After a restore** nobody knows what ran since the backup. `taskto restore` therefore marks every open row as work that

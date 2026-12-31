@@ -53,6 +53,7 @@
       "waiting": "Aguardando",
       "limitUntil": "Espera a renovação do limite, até {when}",
       "limitSkips": "As execuções previstas para esse período são puladas.",
+      "limitStopped": "A espera acabou. Esta execução termina em até um minuto.",
       "stopWaiting": "Parar de esperar",
       "limitSetting": "Abrir Configurações → Agentes de programação",
       "title": "Histórico de execuções",

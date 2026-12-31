@@ -35,7 +35,7 @@ func (w *goOnWorld) runs(m agentrt.ModelRef) {
 func (w *goOnWorld) goOn(user int64) error {
 	w.t.Helper()
 	return w.svc.GoOn(w.t.Context(), GoOn{
-		Ref: Ref{Workspace: w.ws, User: user, Conversation: w.c.ID}, Model: codexModel, Turn: "a", Wait: 2,
+		Ref: Ref{Workspace: w.ws, User: user, Conversation: w.c.ID}, Model: codexModel, Turn: "a", Wait: 2, Fresh: true,
 		Guard: func(ctx context.Context, tx *sql.Tx, attempt string) error {
 			w.guarded = append(w.guarded, attempt)
 			if w.refusal != nil {
@@ -73,7 +73,7 @@ func TestGoingOnSendsTheLimitedTurnUnattendedOnTheSameModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := w.sent()
-	if len(sent) != 1 || !sent[0].Automatic || !sent[0].Unattended || sent[0].LimitTurn != "a" {
+	if len(sent) != 1 || !sent[0].Automatic || !sent[0].Unattended || sent[0].LimitTurn != "a" || !sent[0].LimitFresh {
 		t.Fatalf("sent %+v", sent)
 	}
 	if len(w.guarded) != 1 || w.countRows(`SELECT count(*) FROM continue_attempts WHERE id = ? AND wait_count = 2 AND wait_account = '' AND submission_id > 0`, w.guarded[0]) != 1 {
@@ -108,6 +108,11 @@ func TestGoingOnIsForTheSameOwnerModelAndAnUnsharedChatOnly(t *testing.T) {
 		"a participant": func(w *goOnWorld) int64 {
 			other := w.invite(w.owner, w.ws, "other@example.com")
 			w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'participant')`, w.c.ID, other.id)
+			return w.owner.id
+		},
+		"a viewer": func(w *goOnWorld) int64 {
+			other := w.invite(w.owner, w.ws, "other@example.com")
+			w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, w.c.ID, other.id)
 			return w.owner.id
 		},
 		"a disabled owner": func(w *goOnWorld) int64 {
@@ -190,5 +195,8 @@ func TestTheOwnerSeesAndStopsTheWaitOfACodingAgentsRun(t *testing.T) {
 	r.owner.expect(http.StatusNoContent, http.MethodDelete, url, nil)
 	if open() != 0 || r.countRows(`SELECT count(*) FROM unattended_turns WHERE stop_reason = 'stopped'`) != 1 {
 		t.Fatal("the wait goes on after its owner stopped it")
+	}
+	if at := decode[map[string]string](t, r.owner.expect(http.StatusOK, http.MethodGet, url, nil))["at"]; at != "" {
+		t.Fatalf("a stopped wait is still shown until %q", at)
 	}
 }

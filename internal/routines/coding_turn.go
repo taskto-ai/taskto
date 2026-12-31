@@ -93,7 +93,9 @@ func stopCode(reason string) (string, bool) {
 		return string(apierr.CodeRoutineSpaceLost), true
 	case unattended.ReasonStopped:
 		return string(apierr.CodeRoutineStopped), true
-	case unattended.ReasonSessionLost, unattended.ReasonWaitOff:
+	case unattended.ReasonSessionLost:
+		return string(apierr.CodeRoutineEffectsUnknown), true
+	case unattended.ReasonWaitOff:
 		return string(apierr.CodeRoutineLimitWaitEnded), true
 	case unattended.ReasonOutdated:
 		return string(apierr.CodeRoutineWorkerOutdated), true

@@ -59,7 +59,7 @@ func (it *routineIT) attempts() int {
 	return n
 }
 
-var limitedScenario = clitest.Scenario{RejectedWindow: "five_hour", SaidBeforeFail: "half of it is done", Fail: "limit reached"}
+var limitedScenario = clitest.Scenario{RejectedWindow: "five_hour", SaidBeforeFail: "half of it is done", Fail: "You've hit your limit · resets 3pm"}
 
 func TestRealAgentGoesOnInTheSameSessionWhenTheLimitResets(t *testing.T) {
 	it := newRoutineIT(t)
@@ -129,7 +129,7 @@ func TestRealAgentEndsALimitedRunWhoseSessionIsGone(t *testing.T) {
 			clitest.WriteScenario(t, it.claudeConfig(), clitest.Scenario{})
 			lose(it)
 			it.limitResets()
-			it.ends("failed routine_limit_wait_ended")
+			it.ends("failed routine_effects_unknown")
 			for _, c := range turnCalls(t, it.claudeConfig())[1:] {
 				if !slices.Contains(c.Args, "--resume") {
 					t.Fatalf("the work was sent to a new session: %q", c.Args)
@@ -210,5 +210,33 @@ func TestRealAgentEndsAWaitTheOwnerStops(t *testing.T) {
 	it.ends("failed routine_stopped")
 	if n := it.claudeRuns(); n != 1 {
 		t.Fatalf("the CLI ran %d times", n)
+	}
+}
+
+func TestRealAgentNeverWaitsForALimitThatDidNotEndTheTurn(t *testing.T) {
+	it := newRoutineIT(t)
+	it.waitsForLimits()
+	clitest.WriteScenario(t, it.claudeConfig(), clitest.Scenario{RejectedWindow: "five_hour", SaidBeforeFail: "half of it is done", Fail: "unrelated disk failure", FailWithUsage: true})
+	it.startRun()
+	it.exec(`UPDATE routines SET paused_at = NULL WHERE id = ?`, it.routine)
+	it.ends("failed routine_run_failed")
+	if n := it.claudeRuns(); n != 1 {
+		t.Fatalf("the CLI ran %d times", n)
+	}
+}
+
+func TestRealAgentIsSentTheRequestUnchangedWhenTheLimitWasKnownBeforeItStarted(t *testing.T) {
+	it := newRoutineIT(t)
+	it.waitsForLimits()
+	it.exec(`UPDATE cli_accounts SET limits = '[{"window":"five_hour","status":"rejected"}]', limits_at = ? WHERE user_id = ?`, time.Now().UTC().Format(time.RFC3339Nano), it.owner.id)
+	it.meetsLimit()
+	if n := it.claudeRuns(); n != 0 {
+		t.Fatalf("the CLI ran %d times before the reset", n)
+	}
+	it.limitResets()
+	it.ends("done")
+	calls := turnCalls(t, it.claudeConfig())
+	if len(calls) != 1 || !strings.Contains(calls[0].Prompt, "fix it") || strings.Contains(calls[0].Prompt, "Check what it already did") {
+		t.Fatalf("calls = %+v", calls)
 	}
 }

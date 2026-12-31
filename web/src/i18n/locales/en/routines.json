@@ -53,6 +53,7 @@
       "waiting": "Waiting",
       "limitUntil": "Waits for the limit to reset, until {when}",
       "limitSkips": "Runs that come due while it waits are skipped.",
+      "limitStopped": "The wait is over. This run ends within a minute.",
       "stopWaiting": "Stop waiting",
       "limitSetting": "Open Settings → Coding agents",
       "title": "Run history",

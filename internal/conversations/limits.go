@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/unattended"
 )
 
 const KindLimitWait schedule.Kind = "conversation.limit"
@@ -230,7 +231,7 @@ func (s *Service) handleLimitWait(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var at sql.NullString
-	err := s.db.QueryRowContext(r.Context(), `SELECT wait_until FROM routine_runs WHERE conversation_id = ? AND state = 'running' AND wait_reason = 'limit'`, c.ID).Scan(&at)
+	err := s.db.QueryRowContext(r.Context(), `SELECT wait_until FROM routine_runs WHERE conversation_id = ? AND state = 'running' AND wait_reason = 'limit' AND `+unattended.WaitsSQL(`routine_runs.conversation_id`), c.ID).Scan(&at)
 	if err == nil {
 		writeJSON(w, http.StatusOK, LimitWaitStatus{At: at.String})
 		return

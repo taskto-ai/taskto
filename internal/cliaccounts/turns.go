@@ -810,7 +810,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			}
 		}
 		if next == nil {
-			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && s.modelUnchanged(ctx, p, rev) == nil
+			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && (req.work == nil || res.done.EndedAtLimit()) && s.modelUnchanged(ctx, p, rev) == nil
 			if res.done.Limited && !fromAssistant(p) && req.work == nil && s.waits != nil && !s.isStopped(id) {
 				if c, ok := s.choiceOf(ctx, p, t.Spec()); ok && known && c.waitKey() == before.waitKey() && c.row.pin() == s.turnPin(ctx, p.User, t.Spec()) {
 					s.waitAfterLimit(ctx, p, req, c, rev)

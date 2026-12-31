@@ -19,6 +19,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/unattended"
 )
 
 const (
@@ -230,9 +231,12 @@ func lastRun(ctx context.Context, q querier, routine int64) (*Run, error) {
 	return &runs[0], nil
 }
 
+var waitShown = `(wait_reason <> 'limit' OR ` + unattended.WaitsSQL(`routine_runs.conversation_id`) + `)`
+
 func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, state, CASE WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.id = routine_runs.conversation_id AND c.trashed_at IS NOT NULL)
-			THEN NULL ELSE conversation_id END, error_code, error_reason, coalesce(note, ''), refused_class, started_at, finished_at, wait_reason, wait_until
+			THEN NULL ELSE conversation_id END, error_code, error_reason, coalesce(note, ''), refused_class, started_at, finished_at,
+			CASE WHEN `+waitShown+` THEN wait_reason ELSE '' END, CASE WHEN `+waitShown+` THEN wait_until END
 		FROM routine_runs WHERE routine_id = ? ORDER BY id DESC LIMIT ?`, routine, limit)
 	if err != nil {
 		return nil, err

@@ -70,7 +70,7 @@ export async function latestReplyEntryId(tx: Tx, conversation: ConversationId): 
   return (await latestEntries(tx, conversation, 1))[0]?.id
 }
 
-export async function continueLimitedCLI(tx: Tx, conversation: ConversationId, turn?: string) {
+export async function continueLimitedCLI(tx: Tx, conversation: ConversationId, turn?: string, fresh = false) {
   const [failure, entry] = await latestEntries(tx, conversation, 2)
   const reply = failure?.model?.[0]
   const result = entry?.model?.[0]
@@ -84,7 +84,7 @@ export async function continueLimitedCLI(tx: Tx, conversation: ConversationId, t
     return
   const details = result.details as CliDetails | undefined
   if (!details?.limited || (turn !== undefined && turn !== details.turn)) return
-  const continued: CliDetails = { ...details, continued: true }
+  const continued: CliDetails = { ...details, continued: true, ...(fresh ? { fresh: true } : {}) }
   return () =>
     tx.appendEntry(conversation, {
       kind: 'taskto.cli-continuation',

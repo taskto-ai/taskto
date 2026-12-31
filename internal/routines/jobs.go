@@ -666,7 +666,7 @@ func (s *Service) finishSchedule(ctx context.Context, tx *sql.Tx, job schedule.J
 	}
 	var final *int64
 	err := tx.QueryRowContext(ctx, `UPDATE routines SET final_run_id = (
-		SELECT id FROM routine_runs WHERE routine_id = ? AND occurrence = ? AND state IN ('starting', 'running')
+		SELECT id FROM routine_runs WHERE routine_id = ? AND state IN ('starting', 'running') ORDER BY occurrence = ? DESC, id DESC LIMIT 1
 	) WHERE id = ? RETURNING final_run_id`, routine, runKey(routine)+":"+job.Occurrence(), routine).Scan(&final)
 	if err != nil || final != nil {
 		return err

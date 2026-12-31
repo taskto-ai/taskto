@@ -11,6 +11,7 @@ const FIELDS: Record<keyof CliDetails, true> = {
   changes: true,
   continued: true,
   files: true,
+  fresh: true,
   handedOver: true,
   help: true,
   limited: true,

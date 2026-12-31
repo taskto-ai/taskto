@@ -59,6 +59,11 @@ func newWaitingWorld(t *testing.T) *limitedWorld {
 	return w
 }
 
+func (w *limitedWorld) shares() {
+	w.t.Helper()
+	w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, w.first.Conversation, w.ann)
+}
+
 func (w *limitedWorld) ended() string {
 	w.t.Helper()
 	run := w.shown(w.r)
@@ -247,10 +252,11 @@ func TestALimitedRunEndsWhenItMayNotWait(t *testing.T) {
 				w.t.Fatal(err)
 			}
 		}, limitHit},
-		"archived":          {func(w *limitedWorld) { w.exec(`UPDATE conversations SET archived_at = '2026-12-01T11:05:00.000Z'`) }, limitHit},
-		"edited":            {func(w *limitedWorld) { w.edits(w.r) }, "failed " + string(apierr.CodeRoutineAcceptanceEnded)},
-		"another login":     {func(w *limitedWorld) { w.login++ }, "failed " + string(apierr.CodeRoutineAcceptanceEnded)},
-		"the turn was lost": {func(w *limitedWorld) { w.losesTurn(w.first) }, "failed " + string(apierr.CodeRoutineEffectsUnknown)},
+		"someone else can read it": {func(w *limitedWorld) { w.shares() }, limitHit},
+		"archived":                 {func(w *limitedWorld) { w.exec(`UPDATE conversations SET archived_at = '2026-12-01T11:05:00.000Z'`) }, limitHit},
+		"edited":                   {func(w *limitedWorld) { w.edits(w.r) }, "failed " + string(apierr.CodeRoutineAcceptanceEnded)},
+		"another login":            {func(w *limitedWorld) { w.login++ }, "failed " + string(apierr.CodeRoutineAcceptanceEnded)},
+		"the turn was lost":        {func(w *limitedWorld) { w.losesTurn(w.first) }, "failed " + string(apierr.CodeRoutineEffectsUnknown)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newLimitedWorld(t)
@@ -317,6 +323,11 @@ func TestWhatEndsAWaitEndsItForGood(t *testing.T) {
 			w.exec(`UPDATE conversations SET archived_at = '2026-12-01T12:00:00.000Z'`)
 			w.exec(`UPDATE conversations SET archived_at = NULL`)
 		}, limitEnd},
+		"shared to be read": {func(w *limitedWorld) { w.shares() }, limitEnd},
+		"shared to be read and unshared": {func(w *limitedWorld) {
+			w.shares()
+			w.exec(`DELETE FROM conversation_members`)
+		}, limitEnd},
 		"a shared space was lost": {func(w *limitedWorld) {
 			space := w.scalar(`SELECT id FROM spaces WHERE workspace_id = ? AND owner_id = ?`, w.ws, w.bob)
 			w.inTx(func(tx *sql.Tx) error { return unattended.StopFilesOf(ctx, tx, w.ws, space) })
@@ -326,7 +337,113 @@ func TestWhatEndsAWaitEndsItForGood(t *testing.T) {
 			w := newWaitingWorld(t)
 			w.at("2026-12-01T12:00:00Z")
 			tc.change(w)
+			if run := w.shown(w.r); w.open() == 0 && (run.Waiting != "" || run.WaitingUntil != nil) {
+				t.Fatalf("the run still says that it waits: %+v", run)
+			}
 			w.neverGoesOn(tc.want)
+		})
+	}
+}
+
+func TestALimitThatMovedRightBeforeTheRunGoesOnIsWaitedForAndSendsNothing(t *testing.T) {
+	w := newWaitingWorld(t)
+	w.st.beforeGoOn = func() { w.until = *at(t, "2026-12-01T16:00:00Z") }
+	w.later(limitLate)
+	w.st.beforeGoOn = nil
+	w.later("2026-12-01T14:01:00Z")
+	if run := w.shown(w.r); run.Waiting != WaitLimit || run.WaitingUntil == nil || *run.WaitingUntil != "2026-12-01T16:00:00.000Z" || len(w.st.goOns) != 0 {
+		t.Fatalf("run = %+v, went on %d times", run, len(w.st.goOns))
+	}
+	if n := w.scalar(`SELECT attempt FROM routine_runs`); n != 1 {
+		t.Fatalf("attempt %d", n)
+	}
+	w.later("2026-12-01T16:00:01Z")
+	w.send(w.wentOn())
+}
+
+func TestARunWhoseSessionIsGoneEndsAsUnknown(t *testing.T) {
+	w := newWaitingWorld(t)
+	w.later(limitLate)
+	turn := w.wentOn()
+	w.send(turn)
+	w.inTx(func(tx *sql.Tx) error {
+		return unattended.StopTurn(t.Context(), tx, turnOf(turn), unattended.ReasonSessionLost)
+	})
+	w.finishTurn(turn)
+	w.st.outcome = conversations.Outcome{Settled: true, Status: "done", Result: conversations.TurnFailed}
+	w.later("2026-12-01T14:01:00Z")
+	if got := w.ended(); got != "failed "+string(apierr.CodeRoutineEffectsUnknown) {
+		t.Fatalf("run = %q", got)
+	}
+}
+
+func TestTheRequestIsSentUnchangedOnlyWhenNoAttemptStartedTheCLI(t *testing.T) {
+	for name, launched := range map[string]bool{"never started": false, "started": true} {
+		t.Run(name, func(t *testing.T) {
+			w := &limitedWorld{codingWorld: newCodingWorld(t)}
+			w.svc.SetLimits(func(context.Context, *sql.Tx, int64, string, string, time.Time) (bool, time.Time, error) {
+				return false, time.Time{}, nil
+			})
+			w.exec(`INSERT INTO cli_switching (user_id, wait_for_limit) VALUES (?, 1)`, w.bob)
+			w.r = w.active(nil)
+			w.first = w.started(w.r)
+			if launched {
+				w.send(w.first)
+				w.finishTurn(w.first)
+			} else {
+				w.inTx(func(tx *sql.Tx) error {
+					return unattended.Refused(t.Context(), tx, w.svc.Turns(), w.first, "identity", turnOf(w.first), "limited", "failed", w.svc.clock())
+				})
+			}
+			w.st.outcome = conversations.Outcome{Settled: true, Status: "done", Result: conversations.TurnLimit}
+			w.later("2026-12-01T11:10:00Z")
+			w.st.outcome = conversations.Outcome{}
+			w.later("2026-12-01T12:10:01Z")
+			if turn := w.wentOn(); w.st.goOns[0].Fresh == launched || turn.Continues != launched {
+				t.Fatalf("went on with %+v for %+v", w.st.goOns[0], turn)
+			}
+		})
+	}
+}
+
+func TestAWaitingRunGoesOnAfterTheLastOccurrenceWasSkipped(t *testing.T) {
+	for name, pauses := range map[string]bool{"left alone": false, "paused by its owner": true} {
+		t.Run(name, func(t *testing.T) {
+			w := &limitedWorld{codingWorld: newCodingWorld(t), until: *at(t, "2026-12-02T14:00:00Z")}
+			w.svc.SetLimits(func(_ context.Context, _ *sql.Tx, _ int64, _, _ string, now time.Time) (bool, time.Time, error) {
+				return w.until.After(now), w.until, nil
+			})
+			w.exec(`INSERT INTO cli_switching (user_id, wait_for_limit) VALUES (?, 1)`, w.bob)
+			w.r = w.active(func(in *Input) { in.EndDate = "2026-12-02" })
+			w.first = w.claimedRun(w.r)
+			w.limits(w.first, "2026-12-01T11:10:00Z")
+			w.later("2026-12-02T11:00:05Z")
+			if run := w.shown(w.r); run.State != RunRunning || run.Waiting != WaitLimit || w.open() != 1 {
+				t.Fatalf("after the skipped occurrence: %+v, %d open", run, w.open())
+			}
+			if pauses {
+				yes := true
+				if _, err := w.svc.Update(t.Context(), w.ws, w.bob, w.r.ID, Patch{Paused: &yes}); err != nil {
+					t.Fatal(err)
+				}
+				w.later("2026-12-02T14:00:05Z")
+				if got := w.ended(); got != "failed "+string(apierr.CodeRoutineStopped) || len(w.st.goOns) != 0 {
+					t.Fatalf("run = %q, went on %d times", got, len(w.st.goOns))
+				}
+				return
+			}
+			w.later("2026-12-02T14:00:05Z")
+			turn := w.wentOn()
+			w.send(turn)
+			w.finishTurn(turn)
+			w.st.outcome = conversations.Outcome{Settled: true, Status: "done", Result: conversations.TurnOK}
+			w.later("2026-12-02T14:01:00Z")
+			if got := w.ended(); got != RunDone {
+				t.Fatalf("run = %q", got)
+			}
+			if r, err := w.svc.Get(t.Context(), w.ws, w.bob, w.r.ID); err != nil || !r.Ended || r.PausedAt == nil || r.PausedReason != "" {
+				t.Fatalf("routine = %+v, %v", r, err)
+			}
 		})
 	}
 }
@@ -338,6 +455,8 @@ func TestAChangeRightBeforeTheRunGoesOnIsSeenInTheTransactionThatSendsIt(t *test
 		"waiting turned off": func(w *limitedWorld) { w.exec(`UPDATE cli_switching SET wait_for_limit = 0`) },
 		"the chat was used":  func(w *limitedWorld) { w.exec(`UPDATE conversations SET routine_interrupted = 1`) },
 		"the policy":         func(w *limitedWorld) { w.denyClass("external") },
+		"shared to be read":  func(w *limitedWorld) { w.shares() },
+		"the limit moved":    func(w *limitedWorld) { w.until = *at(w.t, "2026-12-01T16:00:00Z") },
 		"already sent":       func(w *limitedWorld) { w.exec(`UPDATE routine_runs SET waiting = ?`, strings.Repeat("f", 32)) },
 		"another wait":       func(w *limitedWorld) { w.exec(`UPDATE routine_runs SET wait_count = wait_count + 1`) },
 		"the next attempt":   func(w *limitedWorld) { w.exec(`UPDATE routine_runs SET attempt = 2`) },
@@ -483,11 +602,12 @@ func TestAWaitIsCheckedAgainEvenWhenNothingEndedItsRecord(t *testing.T) {
 		"turned off":     `UPDATE cli_switching SET wait_for_limit = 0`,
 		"routine paused": `UPDATE routines SET paused_at = '2026-12-01T12:00:00.000Z'`,
 		"the owner acts": `UPDATE conversations SET routine_interrupted = 1`,
+		"shared":         `INSERT INTO conversation_members (conversation_id, user_id, role) SELECT c.id, u.id, 'viewer' FROM conversations c JOIN users u ON u.id <> c.owner_id LIMIT 1`,
 		"nothing":        ``,
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWaitingWorld(t)
-			for _, trigger := range []string{"unattended_waits_routine_paused", "unattended_waits_conversation_used", "unattended_waits_turned_off"} {
+			for _, trigger := range []string{"unattended_waits_routine_paused", "unattended_waits_conversation_used", "unattended_waits_turned_off", "unattended_waits_shared"} {
 				w.exec(`DROP TRIGGER ` + trigger)
 			}
 			if change == "" {

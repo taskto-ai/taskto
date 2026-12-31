@@ -797,7 +797,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 A run's `error_code` is one of these codes, shown to the owner like an error: `agent_approval_unavailable` (with the `class` in the run's `refused_class`), `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed`,
 `routine_stopped` (its turn was stopped in the chat) and `routine_timed_out`, `routine_precheck_failed` and `routine_precheck_timed_out`, and for a [coding agent](#routines-on-a-coding-agent)
-`routine_acceptance_required`, `agent_policy_model_denied` (with the policy's reason in the run's `error_reason`), `routine_acceptance_ended` (what its owner accepted changed during the run, which was stopped), `routine_admin_paused` (an admin turned it off during the run), `routine_space_lost` (its owner lost a space of the workspace, or the right to write there, or such a space was archived, removed, about to be deleted or closed by the policy, so the run was stopped), `routine_worker_outdated` (the CLI worker is too old to start a turn on its own, so nothing ran), `routine_effects_unknown` (its turn was interrupted and what it had done is not known; it is never repeated; a run of the built-in agent ends so when the agent no longer knows its message, as after a restore), `routine_approval_expired` (nobody answered its question in time, so the turn was stopped), `routine_limit_reached` (its account reached a usage limit and the run didn't wait for the reset) and `routine_limit_wait_ended` (it waited for the reset and couldn't go on, for example because the coding agent's session was gone; work may already have been done);
+`routine_acceptance_required`, `agent_policy_model_denied` (with the policy's reason in the run's `error_reason`), `routine_acceptance_ended` (what its owner accepted changed during the run, which was stopped), `routine_admin_paused` (an admin turned it off during the run), `routine_space_lost` (its owner lost a space of the workspace, or the right to write there, or such a space was archived, removed, about to be deleted or closed by the policy, so the run was stopped), `routine_worker_outdated` (the CLI worker is too old to start a turn on its own, so nothing ran), `routine_effects_unknown` (its turn was interrupted and what it had done is not known; it is never repeated; also when a run that waited for a usage limit finds its coding agent's session gone; a run of the built-in agent ends so when the agent no longer knows its message, as after a restore), `routine_approval_expired` (nobody answered its question in time, so the turn was stopped), `routine_limit_reached` (its account reached a usage limit and the run didn't wait for the reset) and `routine_limit_wait_ended` (it waited for the reset and couldn't go on, for example because waiting was turned off or its conversation was shared; work may already have been done);
 `routine_run_over` is only said inside a refused turn. None of the run codes is a reply of the routes, except that `routine_acceptance_required`, `routine_model_cli` and `routine_admin_paused` also refuse a change.
 A routine's `last_check.error_code` is `routine_precheck_failed`, `routine_precheck_timed_out` or
 `routine_precheck_unavailable` in the same way.
@@ -2843,17 +2843,20 @@ A run keeps a fingerprint of what its owner had accepted when it began. These ru
 - **It can wait for a usage limit.** With the owner's own setting *Wait for the usage limit to reset and continue
   automatically* (`wait_for_limit` of [`/api/me/cli-switching`](account-switching.md#waiting-for-a-limit), off by default), a run whose turn ended
   at the account's limit stays `running`, with `waiting` `"limit"` and the next attempt in `waiting_until`: when every
-  window that applies has reset, or one hour later when no reset time is known. Without the setting, and for a run of a paused routine
-  (Run now), it fails at once with `routine_limit_reached`.
+  window that applies has reset, or one hour later when no reset time is known. Without the setting, for a run of a paused routine
+  (Run now), and while anyone else can read the conversation, it fails at once with `routine_limit_reached`.
+  - Only a turn that the limit itself ended waits: the message the CLI failed with has to say so. A turn that was told of a limit, worked on and then
+    failed for another reason, or for one that can't be told, ends as `routine_run_failed` and never waits.
   - The time waited is none of the 30 minutes; the time that every attempt worked counts together. A run waits five times at most, an attempt
     that finds the limit still there included, and one that is more than 24 hours overdue ends.
   - It goes on only when the turn before is confirmed as over. One whose effects are unknown ends the run and never waits.
   - When it goes on, the acceptance, the login, the policy, the owner's access, the admin's pause and the setting are checked
-    again in the transaction that records the sending. An edit, a pause, a deletion, a new sign-in, a lost space, a new message or the setting turned off ends the wait for good
+    again in the transaction that records the sending. An edit, a pause, a deletion, a new sign-in, a lost space, a new message, sharing the conversation with anyone, also only to read, or the setting turned off ends the wait for good
     when it happens, also when it is undone before the reset.
+  - The limit is read again in that transaction as well: when it is still there, or came back, nothing is sent and the run waits again.
   - The agent goes on in the same CLI session. When it had begun to work, it is told that it stopped before it finished, to check what
     it already did before repeating any work, and then the request again, with the end of its partial reply. If that session is gone, nothing is sent to a
-    new one, which would not know what was done: the run ends. A limit met before the CLI started sends the request as it was.
+    new one, which would not know what was done: the run ends as `routine_effects_unknown`. When no attempt had started the CLI, the request is sent as it was.
   - A run that can't go on is `failed` with `routine_limit_wait_ended` and counts as one failure; a wait counts as none. The owner stops
     a wait with [`DELETE …/limit-wait`](#get-and-delete-apiworkspacesworkspaceconversationsconversationlimit-wait), and the run ends as `routine_stopped`.
   - An occurrence that comes due during the wait is skipped, as for any run that is still going.
@@ -13114,7 +13117,8 @@ conversation_archived` for an archived one.
 
 The owner can see the due time of a pending automatic continuation as
 `{"at":"2026-11-19T18:00:00.000Z"}`, or `{"at":""}` when none is pending. The same routes show and cancel the
-wait of a routine's run [on a coding agent](#routines-on-a-coding-agent); cancelling ends that run as `routine_stopped`.
+wait of a routine's run [on a coding agent](#routines-on-a-coding-agent); cancelling ends that run as `routine_stopped`,
+within a minute, and from then on neither this route nor the run says that it waits.
 `DELETE` cancels a pending wait and returns `204` even when there is none.
 A new message or continue ends the wait once the runtime has taken it. One that is refused, or a
 replay of a message that was already taken, leaves it as it is.

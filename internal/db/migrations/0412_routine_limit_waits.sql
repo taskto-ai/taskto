@@ -22,6 +22,21 @@ ALTER TABLE unattended_turns ADD COLUMN continues INTEGER NOT NULL DEFAULT 0 CHE
 -- A run has its own conversation, so this is one open turn or wait per run.
 CREATE UNIQUE INDEX unattended_turns_one_per_run ON unattended_turns(conversation_id) WHERE kind = 'routine' AND state <> 'ended';
 
+-- INSERT OR REPLACE and UPDATE OR REPLACE would delete the row that index protects, without the triggers
+-- of a deletion, and what a row stands for never changes.
+CREATE TRIGGER unattended_turns_one_open BEFORE INSERT ON unattended_turns
+WHEN NEW.kind = 'routine' AND NEW.state <> 'ended'
+    AND EXISTS (SELECT 1 FROM unattended_turns WHERE conversation_id = NEW.conversation_id AND kind = 'routine' AND state <> 'ended')
+BEGIN
+    SELECT RAISE(ABORT, 'a run has one open turn or wait');
+END;
+
+CREATE TRIGGER unattended_turns_wait_kept BEFORE UPDATE ON unattended_turns
+WHEN NEW.waits <> OLD.waits OR NEW.continues <> OLD.continues OR NEW.after_wait <> OLD.after_wait OR NEW.conversation_id <> OLD.conversation_id
+BEGIN
+    SELECT RAISE(ABORT, 'what an unattended turn stands for never changes');
+END;
+
 -- Nothing runs during a wait, so one that is owed a stop is over at once, with no worker to ask.
 CREATE TRIGGER unattended_turns_wait_stopped AFTER UPDATE OF stop_reason ON unattended_turns
 WHEN NEW.waits = 1 AND NEW.stop_reason <> '' AND NEW.state <> 'ended'
@@ -29,8 +44,8 @@ BEGIN
     UPDATE unattended_turns SET state = 'ended', ended_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = NEW.id;
 END;
 
--- What ends a wait but not a running turn: the owner pauses the routine, acts in the run's conversation
--- or turns waiting for limits off. Undoing it later doesn't bring the wait back.
+-- What ends a wait but not a running turn: the owner pauses the routine, acts in the run's conversation,
+-- lets anyone else read it or turns waiting for limits off. Undoing it later doesn't bring the wait back.
 CREATE TRIGGER unattended_waits_routine_paused AFTER UPDATE OF paused_at ON routines
 WHEN NEW.paused_at IS NOT NULL
 BEGIN
@@ -42,6 +57,11 @@ CREATE TRIGGER unattended_waits_conversation_used AFTER UPDATE OF routine_interr
 WHEN NEW.routine_interrupted = 1
 BEGIN
     UPDATE unattended_turns SET stop_reason = 'stopped' WHERE waits = 1 AND state <> 'ended' AND stop_reason = '' AND conversation_id = NEW.id;
+END;
+
+CREATE TRIGGER unattended_waits_shared AFTER INSERT ON conversation_members
+BEGIN
+    UPDATE unattended_turns SET stop_reason = 'not_allowed' WHERE waits = 1 AND state <> 'ended' AND stop_reason = '' AND conversation_id = NEW.conversation_id;
 END;
 
 CREATE TRIGGER unattended_waits_turned_off AFTER UPDATE OF wait_for_limit ON cli_switching

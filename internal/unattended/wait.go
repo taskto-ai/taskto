@@ -10,6 +10,10 @@ const waitTurn = "wait-"
 
 func WaitTurn(kind, item string) string { return waitTurn + kind + "-" + item }
 
+func WaitsSQL(conversation string) string {
+	return `EXISTS (SELECT 1 FROM unattended_turns WHERE conversation_id = ` + conversation + ` AND waits = 1 AND state <> 'ended' AND stop_reason = '')`
+}
+
 func Wait(ctx context.Context, tx *sql.Tx, w Work, identity string, now time.Time) error {
 	w.Waits, w.AfterWait, w.Continues = true, "", false
 	_, _, err := insert(ctx, tx, w, identity, WaitTurn(w.Kind, w.Item), "", Claimed, "", now)

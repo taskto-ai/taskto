@@ -17,6 +17,7 @@ export function LimitWait({
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [stopped, setStopped] = useState(false)
   if (run.error_code === 'routine_limit_reached') {
     return (
       <>
@@ -27,6 +28,7 @@ export function LimitWait({
       </>
     )
   }
+  if (stopped && run.state === 'running') return <span role="status"> {t('routines.runs.limitStopped')}</span>
   if (run.waiting !== 'limit' || !run.conversation_id) return null
   const stop = async () => {
     const same = sameSession()
@@ -34,7 +36,10 @@ export function LimitWait({
     setError('')
     try {
       await api(`${ws(workspace)}/conversations/${run.conversation_id}/limit-wait`, { method: 'DELETE' })
-      if (same()) onStopped()
+      if (same()) {
+        setStopped(true)
+        onStopped()
+      }
     } catch (e) {
       if (same()) setError(errorText(e))
     } finally {

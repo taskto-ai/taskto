@@ -15,6 +15,7 @@ type GoOn struct {
 	Model agentrt.ModelRef
 	Turn  string
 	Wait  int
+	Fresh bool
 	Guard func(ctx context.Context, tx *sql.Tx, attempt string) error
 }
 
@@ -60,8 +61,8 @@ func (s *Service) GoOn(ctx context.Context, g GoOn) error {
 		return ctx.Err()
 	}
 	defer unlock()
-	p, err := PrincipalOf(ctx, s.db, g.Conversation)
-	if errors.Is(err, ErrShared) || err == nil && (p.User != g.User || p.Workspace != g.Workspace) {
+	p, err := PrivatePrincipalOf(ctx, s.db, g.Conversation)
+	if err == nil && (p.User != g.User || p.Workspace != g.Workspace) {
 		return ErrInactive
 	}
 	if err != nil {
@@ -107,7 +108,7 @@ func (s *Service) GoOn(ctx context.Context, g GoOn) error {
 		return err
 	}
 	sub, _, err := rt.Continue(ctx, p.AgentConversation, a.id, current.Revision, g.Model, entry, agentrt.WithEffort(effort), tools, func(b *agentrt.ContinueBody) {
-		b.Automatic, b.Unattended, b.LimitTurn = true, true, g.Turn
+		b.Automatic, b.Unattended, b.LimitTurn, b.LimitFresh = true, true, g.Turn, g.Fresh
 	})
 	if err != nil {
 		cause := err

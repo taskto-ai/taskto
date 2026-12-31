@@ -485,3 +485,30 @@ func TestAChildsTurnLeavesTheToolsOfTheOwnersTurn(t *testing.T) {
 		})
 	}
 }
+
+func TestAnUnattendedTurnEndsAtALimitOnlyWhenTheLimitEndedIt(t *testing.T) {
+	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex} {
+		for text, limited := range map[string]bool{"unrelated disk failure": false, "You've hit your usage limit": true} {
+			t.Run(string(cli)+" "+text, func(t *testing.T) {
+				a := newAssistantEnv(t, Container)
+				a.withChildren()
+				a.owner.connect(cli)
+				clitest.WriteScenario(t, a.dirs(a.owner.id).Config(cli), clitest.Scenario{RejectedWindow: "five_hour", SaidBeforeFail: "went on", Fail: text, FailWithUsage: true})
+				c := a.child(cli)
+				_, events, body := a.call(t.Context(), c.capability, "/cli/turn", c.turn("t1"))
+				if len(events) == 0 {
+					t.Fatalf("turn = %s", body)
+				}
+				rejected := false
+				for _, e := range events {
+					for _, l := range e.Limits {
+						rejected = rejected || l.ReachedFor(cli, "default")
+					}
+				}
+				if d := done(events); !rejected || d.Status != cliworker.StatusFailed || d.Limited != limited {
+					t.Fatalf("rejected %v, done = %+v", rejected, d)
+				}
+			})
+		}
+	}
+}

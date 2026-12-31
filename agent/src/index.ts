@@ -645,7 +645,9 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           }
           const turn = body.limitTurn
           if (turn !== undefined && typeof turn !== 'string') throw new HttpError(400, 'invalid limit turn')
-          const handoff = model.provider.startsWith('cli-') ? await continueLimitedCLI(tx, conv.id, turn) : undefined
+          const handoff = model.provider.startsWith('cli-')
+            ? await continueLimitedCLI(tx, conv.id, turn, body.limitFresh === true)
+            : undefined
           if (turn !== undefined && !handoff) throw new HttpError(409, 'the limited turn changed', 'moved')
           if (turn !== undefined) pin.resumeAttempt = attemptId
           else delete pin.resumeAttempt

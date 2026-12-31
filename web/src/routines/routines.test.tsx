@@ -1544,6 +1544,26 @@ test('a run that waits for the usage limit says until when, that others are skip
   await waitFor(() => expect(screen.queryByText(/Waits for the limit/)).toBeNull())
 })
 
+test('a run whose wait was stopped says so at once, before it has ended', async () => {
+  let current = run(1, { state: 'running', waiting: 'limit', waiting_until: '2026-11-30T14:50:00.000Z' })
+  fakeFetch({
+    'GET /api/workspaces/1/routines': () => ({ body: { routines: [routine(5, { last_run: current })] } }),
+    'GET /api/workspaces/1/routines/5': () => ({ body: routine(5, { last_run: current }) }),
+    'GET /api/workspaces/1/routines/5/runs': () => ({ body: { runs: [current] } }),
+    'GET /api/workspaces/1/models': { body: models },
+    [`DELETE /api/workspaces/1/conversations/${current.conversation_id}/limit-wait`]: () => {
+      current = run(1, { state: 'running' })
+      return { status: 204 }
+    },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop waiting' }))
+  expect(await screen.findByText(/The wait is over/)).toBeTruthy()
+  await waitFor(() => expect(screen.queryByText(/Waits for the limit/)).toBeNull())
+  expect(screen.queryByRole('button', { name: 'Stop waiting' })).toBeNull()
+})
+
 test('a stop of the wait that fails says so and leaves the wait', async () => {
   const waiting = run(1, { state: 'running', waiting: 'limit', waiting_until: '2026-11-30T14:50:00.000Z' })
   fakeFetch({
