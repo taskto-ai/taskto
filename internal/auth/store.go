@@ -287,6 +287,7 @@ func (s *Service) insertSession(ctx context.Context, tx *sql.Tx, userID int64) (
 type sessionOrigin struct {
 	method, binding  string
 	created, expires string
+	madeBy           string
 }
 
 func (s *Service) insertSessionVia(ctx context.Context, tx *sql.Tx, userID int64, method, binding string) (string, error) {
@@ -316,9 +317,9 @@ func (s *Service) insertSessionFrom(ctx context.Context, tx *sql.Tx, userID int6
 	token, hash := newToken()
 	browser, os := deviceOf(ctx)
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO sessions (public_id, token_hash, user_id, created_at, expires_at, last_seen_at, browser, os, login_method, sso_binding)
-		VALUES (?, ?, ?, ?, ?, NULLIF(?, ?), ?, ?, ?, ?)`,
-		newPublicID(), hash, userID, from.created, from.expires, stamp(now), from.created, browser, os, from.method, from.binding)
+		INSERT INTO sessions (public_id, token_hash, user_id, created_at, expires_at, last_seen_at, browser, os, login_method, sso_binding, made_by)
+		VALUES (?, ?, ?, ?, ?, NULLIF(?, ?), ?, ?, ?, ?, NULLIF(?, ''))`,
+		newPublicID(), hash, userID, from.created, from.expires, stamp(now), from.created, browser, os, from.method, from.binding, from.madeBy)
 	if err == nil {
 		s.hosts.note(RequestHost(ctx))
 	}

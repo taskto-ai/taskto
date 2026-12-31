@@ -231,11 +231,11 @@ func (s *Service) exchangeDesktop(ctx context.Context, proof desktopProof) (User
 		}
 		var from sessionOrigin
 		err = tx.QueryRowContext(ctx, `
-			SELECT u.id, u.email, u.name, s.login_method, s.sso_binding, s.created_at, s.expires_at
+			SELECT u.id, u.email, u.name, s.login_method, s.sso_binding, s.created_at, s.expires_at, s.public_id
 			FROM sessions s JOIN users u ON u.id = s.user_id
 			WHERE s.id = ? AND s.expires_at > ?`+sessionInPolicy,
 			append([]any{session, stamp(now)}, s.policyArgs(now)...)...).
-			Scan(&u.ID, &u.Email, &u.Name, &from.method, &from.binding, &from.created, &from.expires)
+			Scan(&u.ID, &u.Email, &u.Name, &from.method, &from.binding, &from.created, &from.expires, &from.madeBy)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errDesktopSignIn
 		}

@@ -319,6 +319,8 @@
         "language": "Idioma",
         "locale": "Idioma",
         "logins_ended": "Sessões encerradas",
+        "desktop_logins_ended": "Sessões do app encerradas",
+        "access_ended": "Tokens de acesso revogados",
         "entry": "ID da chave do espaço de trabalho",
         "members": "Membros com acesso",
         "members_changed": "Membros alterados",

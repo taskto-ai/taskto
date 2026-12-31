@@ -682,7 +682,9 @@ as the person that asks for a sign-in of its own; the approval page says to cont
 The new session keeps how and when the person signed in, so the two-factor requirement and the session policy hold, it ends
 when the browser's sign-in would have, and it is no fresh sign-in for what asks for one. To start a new period, the person
 chooses **Use another account** on the approval page and signs in again. A code ends with the browser's session. Once made, the app's
-session is one of its own: signing out in one leaves the other. Making and using a code are audited.
+session is one of its own: signing out in one leaves the other. Only a browser sign-in that the server
+finds and ends in the agent's browser takes the app's along ([agent-browser.md](agent-browser.md#the-server-itself-is-out-of-reach)).
+Making and using a code are audited.
 
 ## Local connections
 

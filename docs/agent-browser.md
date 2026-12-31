@@ -263,6 +263,13 @@ sessions of this server are ended, for whichever account, with an `agent_browser
 and the tool is refused once with `browser_own_login`. The next call goes on. A sign-in to another
 taskto server isn't one of this server's sessions and is left alone.
 
+What was made with that sign-in ends in the same transaction: the desktop app's sign-ins approved
+with it, the access tokens and assistants' connections made with it, what those desktop sign-ins made
+in turn, and a desktop code or an assistant's approval not used yet. The event says how many, and each
+token is also an `access_token_revoked` in its own workspace's log. Each of them remembers the session
+that made it (`made_by`), which no route returns. A sign-in that ends in any other way, such as signing
+out, expiry or a password change, leaves what it made as it is.
+
 The server asks again after the tool, without starting a browser that was stopped meanwhile. A
 sign-in that the tool caused is ended at once, and the answer is `browser_own_login` in words that
 say the action may have happened. The two looks and the action between them are one turn: the calls
@@ -281,8 +288,11 @@ older than this rule gets `browser_node_outdated` until it is updated, and an ol
   a public URL starts with, nobody can sign in there at all
   ([install.md](install.md#the-addresses-people-sign-in-at)). While it only warns, or with no public
   URL, a sign-in there is ended before the agent's next action, with the exception below.
-- Ending a sign-in doesn't end what was made with it: a desktop app's login approved there, or an access
-  token or assistant's connection made there, stays until the person ends it in their settings.
+- What a sign-in there made before the server remembered it has no link, so it stays until the person ends
+  it in their settings. So does what it made if that sign-in was signed out, or replaced by a password
+  change, before the server found it.
+- Anything else done with that sign-in stays: a new password, an invitation, a computer paired, a
+  permission widened on a token the person already had.
 - A sign-in is found when its reply has arrived. One whose reply arrives between the look and the
   action can still be used for that one action, and only on an address of the server that the first
   line doesn't refuse. It is ended right after the action.

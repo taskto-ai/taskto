@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -182,52 +181,4 @@ func (s *Service) revokeOtherSessions(ctx context.Context, userID int64, token s
 	}
 	s.endLiveHashes(userID, ended...)
 	return int64(len(ended)), nil
-}
-
-func (s *Service) EndAgentBrowserLogins(ctx context.Context, actor int64, hashes []string) (int, error) {
-	list, err := json.Marshal(hashes)
-	if err != nil {
-		return 0, err
-	}
-	const matching = ` FROM sessions WHERE token_hash IN (SELECT value FROM json_each(?))`
-	var held bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1`+matching+`)`, string(list)).Scan(&held); err != nil || !held {
-		return 0, err
-	}
-	type login struct {
-		user int64
-		hash string
-	}
-	var ended []login
-	err = s.write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `DELETE`+matching+` RETURNING user_id, token_hash`, string(list))
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var l login
-			if err := rows.Scan(&l.user, &l.hash); err != nil {
-				return err
-			}
-			ended = append(ended, l)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			return err
-		}
-		for _, l := range ended {
-			if err := audit.Record(ctx, tx, audit.Event{Actor: actor, Action: audit.AgentBrowserLoginEnded,
-				TargetType: audit.TargetUser, Target: l.user}); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	for _, l := range ended {
-		s.endLiveHashes(l.user, l.hash)
-	}
-	return len(ended), nil
 }

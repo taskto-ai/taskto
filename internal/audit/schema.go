@@ -145,7 +145,7 @@ var schemas = map[string]map[string]kind{
 	Logout:                 {},
 	SessionRevoked:         {},
 	OtherSessionsRevoked:   {"logins_ended": number},
-	AgentBrowserLoginEnded: {},
+	AgentBrowserLoginEnded: {"desktop_logins_ended": number, "access_ended": number},
 	PasswordChanged:        {},
 	PasswordChangeFailed:   {},
 	PasswordResetCreated:   {},

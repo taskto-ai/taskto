@@ -267,7 +267,7 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		e := stamp(at)
 		expires = &e
 	}
-	t, token, err := s.createToken(r.Context(), m.WorkspaceID, u.ID, name, expires, tokenScopes{readConversations: req.ReadConversations, auditRead: req.AuditRead, fileTools: fileTools, appControl: req.AppControl}, req.Assistant)
+	t, token, err := s.createToken(r.Context(), s.sessionToken(r), m.WorkspaceID, u.ID, name, expires, tokenScopes{readConversations: req.ReadConversations, auditRead: req.AuditRead, fileTools: fileTools, appControl: req.AppControl}, req.Assistant)
 	if err != nil {
 		tokenCreationError(w, r, err)
 		return
@@ -279,6 +279,10 @@ func tokenCreationError(w http.ResponseWriter, r *http.Request, err error) {
 	var over tokenOverLimit
 	if errors.As(err, &over) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeTokenExpiryOverLimit, err.Error(), apierr.Params{"max_days": over.days})
+		return
+	}
+	if errors.Is(err, errSessionGone) {
+		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return
 	}
 	if errors.Is(err, errAuditReadAdmin) {
@@ -348,12 +352,12 @@ type tokenScopes struct {
 	readConversations, auditRead, fileTools, appControl bool
 }
 
-func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, scopes tokenScopes, grant *AssistantGrant) (Token, string, error) {
+func (s *Service) createToken(ctx context.Context, session string, workspaceID, userID int64, name string, expires *string, scopes tokenScopes, grant *AssistantGrant) (Token, string, error) {
 	secret, _ := newToken()
-	return s.issueToken(ctx, workspaceID, userID, name, expires, scopes, grant, AccessTokenPrefix+secret)
+	return s.issueToken(ctx, session, workspaceID, userID, name, expires, scopes, grant, AccessTokenPrefix+secret)
 }
 
-func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, scopes tokenScopes, grant *AssistantGrant, token string) (Token, string, error) {
+func (s *Service) issueToken(ctx context.Context, session string, workspaceID, userID int64, name string, expires *string, scopes tokenScopes, grant *AssistantGrant, token string) (Token, string, error) {
 	readConversations, auditRead := scopes.readConversations, scopes.auditRead
 	fileTools := scopes.fileTools && !auditRead && grant == nil
 	appControl := scopes.appControl && !auditRead && grant == nil
@@ -363,7 +367,12 @@ func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, nam
 	}
 	t := Token{Assistant: grant, WorkspaceID: workspaceID, Name: name, CreatedAt: stamp(now), ExpiresAt: expires,
 		ReadConversations: readConversations, AuditRead: auditRead, FileTools: fileTools, AppControl: appControl, ScopeRevision: newPublicID()}
+	s.at("token-requested")
 	err := s.write(ctx, func(tx *sql.Tx) error {
+		madeBy, err := s.callerSession(ctx, tx, userID, session)
+		if err != nil {
+			return err
+		}
 		if err := grant.authorize(ctx, tx, workspaceID, userID); err != nil {
 			return err
 		}
@@ -389,8 +398,8 @@ func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, nam
 			return errTooManyTokens
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO access_tokens (user_id, workspace_id, name, token_hash, created_at, expires_at, read_conversations, audit_read, file_tools, app_control, scope_revision, assistant)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, userID, workspaceID, name, hashToken(token), t.CreatedAt, expires, t.ReadConversations, t.AuditRead, t.FileTools, t.AppControl, t.ScopeRevision, grant)
+			INSERT INTO access_tokens (user_id, workspace_id, name, token_hash, created_at, expires_at, read_conversations, audit_read, file_tools, app_control, scope_revision, assistant, made_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, userID, workspaceID, name, hashToken(token), t.CreatedAt, expires, t.ReadConversations, t.AuditRead, t.FileTools, t.AppControl, t.ScopeRevision, grant, madeBy)
 		if err != nil {
 			return err
 		}
