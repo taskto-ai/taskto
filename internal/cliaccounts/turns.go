@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -974,7 +975,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		"Some of its steps may already have run, and it may have changed files in the working directory: " +
 		"check before you redo anything, then carry on with the request."
 	if strings.TrimSpace(res.text) != "" {
-		note += "\n\nWhat it had said so far:\n\n" + strings.TrimSpace(res.text)
+		note += "\n\nWhat it had said so far, where \\@ stands for a plain at sign:\n\n" + quoteAtSigns(strings.TrimSpace(res.text))
 	}
 	var next choice
 	ok := false
@@ -1642,6 +1643,20 @@ func knownModel(cli cliworker.CLI, model string) bool {
 	return false
 }
 
+func quoteAtSigns(text string) string {
+	var b strings.Builder
+	before := ' '
+	for i, r := range text {
+		if r == '@' && before != '\\' && before != '_' && !unicode.IsLetter(before) && !unicode.IsNumber(before) {
+			b.WriteByte('\\')
+		}
+		_, size := utf8.DecodeRuneInString(text[i:])
+		b.WriteString(text[i : i+size])
+		before = r
+	}
+	return b.String()
+}
+
 func handOff(history []historyEntry, prompt string) string {
 	var lines []string
 	size := 0
@@ -1667,8 +1682,12 @@ func handOff(history []historyEntry, prompt string) string {
 	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
 		lines[i], lines[j] = lines[j], lines[i]
 	}
+	before, note := strings.Join(lines, "\n"), ""
+	if strings.Contains(before, `\@`) {
+		note = "\n\n" + `In the conversation above, \@ stands for a plain at sign.`
+	}
 	return "Earlier in this conversation the user worked with another agent. The conversation so far:\n\n" +
-		strings.Join(lines, "\n") + "\n\nThe user's new message:\n\n" + prompt
+		before + note + "\n\nThe user's new message:\n\n" + prompt
 }
 
 func (s *Service) session(ctx context.Context, conversation int64, at pin) (string, bool, error) {
@@ -1840,7 +1859,7 @@ func capPrompt(note, prompt string) string {
 	}
 	if room := maxPromptBytes - len(note); len(prompt) > room {
 		prompt = prompt[len(prompt)-room:]
-		for len(prompt) > 0 && !utf8.RuneStart(prompt[0]) {
+		for len(prompt) > 0 && (!utf8.RuneStart(prompt[0]) || prompt[0] == '@') {
 			prompt = prompt[1:]
 		}
 	}

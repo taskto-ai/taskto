@@ -1,5 +1,5 @@
 title: Conversations with the agent
-summary: Starting a conversation, attaching files, sharing it with viewers or participants, answering the agent's questions, and which engine answers.
+summary: Starting a conversation, attaching files, sharing it with people who read and suggest or who post, answering the agent's questions, and which engine answers.
 screens: conversations, routines, settings/chat-defaults, settings/providers, settings/cli-accounts
 tools: open_in_app, run_app_command, search_conversations, show_settings, update_my_settings
 
@@ -45,7 +45,14 @@ Any mail search, message read or calendar look-up that gets an answer changes th
 
 ## Sharing
 
-The owner can invite other workspace members as viewers or participants. Viewers follow the chat live. Participants can also send messages and stop a turn. Only the owner can change the model, answer permission questions or invite others.
+The owner can invite other workspace members with one of two kinds of access, chosen in **Share**. Only the owner can change the model, answer permission questions or invite others.
+
+- **Read and suggest** (a viewer): follows the chat live and can choose **Suggest a message to** the owner. The agent's tools stay on.
+- **Post, agent's tools off** (a participant): sends messages straight to the agent and can stop a turn.
+
+The owner sees how many **Suggested messages** wait in one line above the message box (at the top in a low window) and opens them with **Review**. The agent gets one only if the owner chooses **Send**, or **Edit** and then **Send**. It then runs as the owner's message, with the owner's access. **Dismiss** removes it. Mentions in a suggested message are plain text, also after an edit: to use one, the owner writes their own message. Characters that don't show appear as codes such as ⟨U+202E⟩. A viewer can have 5 suggestions waiting, sees whether each was sent, and can't change or take one back. No tool can send or dismiss a suggestion.
+
+While anyone else can read the chat, even without posting, the agent can't use the owner's skills, cloud files or the pages of their personal browser there, and files can't be attached.
 
 A chat that holds text only its owner may read, such as cloud files or pages of the personal browser, can't be shared. The same is true of a chat that gets that text from another one: through a link to it, a search of earlier conversations, or a conversation the agent opened. The conversation shows a notice when this is the case. The way to share is a new conversation without that link.
 

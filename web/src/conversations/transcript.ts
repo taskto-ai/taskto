@@ -73,6 +73,8 @@ export type ChatMessage = {
   text: string
   tools: ToolUse[]
   author?: number
+  suggested?: { by: number; id?: number }
+  plain?: boolean
   copied?: boolean
   error?: string
   detail?: string
@@ -276,6 +278,8 @@ function toMessage(key: string, message: unknown, kept: Kept, pending = false): 
 
 function inputData(value: unknown): {
   author?: number
+  suggested?: ChatMessage['suggested']
+  plain?: boolean
   text?: string
   attached?: { conversation: number; title: string }[]
   files?: FileRef[]
@@ -284,11 +288,17 @@ function inputData(value: unknown): {
   const data = value as Record<string, unknown>
   const parsed: {
     author?: number
+    suggested?: ChatMessage['suggested']
+    plain?: boolean
     text?: string
     attached?: { conversation: number; title: string }[]
     files?: FileRef[]
   } = {}
   if (isId(data.author)) parsed.author = data.author
+  if (isId(data.suggested_by)) {
+    parsed.suggested = { by: data.suggested_by, ...(isId(data.suggestion) ? { id: data.suggestion } : {}) }
+  }
+  if (parsed.suggested || data.plain === true) parsed.plain = true
   if (typeof data.text === 'string') parsed.text = data.text
   if (Array.isArray(data.attached)) {
     const attached = data.attached.flatMap((item) => {
@@ -430,6 +440,8 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
         const data = inputData(entry.data)
         if (data.text !== undefined) m.text = data.text
         if (data.author !== undefined) m.author = data.author
+        if (data.suggested !== undefined) m.suggested = data.suggested
+        if (data.plain) m.plain = true
         if (data.attached !== undefined) m.attached = data.attached
         if (data.files !== undefined) {
           m.files = data.files

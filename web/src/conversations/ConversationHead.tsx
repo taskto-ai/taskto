@@ -289,6 +289,7 @@ export function ConversationHead({
           owner={conversation.owner.id}
           open={sharing}
           onClose={() => setSharing(false)}
+          onChanged={onChanged}
         />
       )}
     </div>

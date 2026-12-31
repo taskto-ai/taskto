@@ -498,6 +498,7 @@ type messageRequest struct {
 	Attachments   []FileRef `json:"attachments"`
 	Private       bool      `json:"private"`
 	CodingAccount string    `json:"coding_account"`
+	Plain         bool      `json:"plain"`
 }
 
 func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
@@ -547,9 +548,13 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	mentionText := req.Content
 	if suggestion != nil {
 		requestID = fmt.Sprintf("suggestion:%d", suggestion.ID)
-		if ref, ok := agentMention(req.Content); ok && strings.Contains(suggestion.Content, "(agent:"+ref.Provider+"/"+ref.ModelID+")") {
-			mentionText = ""
-		}
+	}
+	if suggestion != nil || req.Plain {
+		mentionText = ""
+	}
+	if req.Plain && (req.Delegate || req.CodingAccount != "") {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "a plain message can't delegate or choose a coding account")
+		return
 	}
 	choice, ok := s.accountChoice(w, r, req)
 	if !ok {
@@ -642,10 +647,13 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	var data json.RawMessage
 	var skipped []LinkSkip
 	var getsOwnerOnly bool
-	if suggestion == nil {
+	switch {
+	case suggestion != nil:
+		data, err = json.Marshal(inputData{V: 1, Author: user, SuggestedBy: suggestion.Author, Suggestion: suggestion.ID})
+	case req.Plain:
+		data, err = json.Marshal(inputData{V: 1, Author: user, Plain: true})
+	default:
 		content, data, skipped, getsOwnerOnly, err = s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
-	} else {
-		data, err = json.Marshal(inputData{V: 1, Author: user, SuggestedBy: suggestion.Author})
 	}
 	if errors.Is(err, errAccountLink) {
 		apierr.WriteError(w, errAccountLink)
@@ -722,7 +730,7 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 		Content: content, WhenBusy: busy, RequestID: requestID,
 		Entry: &agentrt.InputEntry{Kind: "taskto.input", Data: data},
 	}
-	if others {
+	if others || suggestion != nil {
 		author, _ := auth.UserFrom(r.Context())
 		in.Speaker = author.Name
 	}
@@ -847,11 +855,7 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 		sub, created, err = s.submitDelegated(ctx, rt, c.agentID, in, proof)
 	} else {
 		var sent agentrt.SubmitResult
-		if suggestion != nil {
-			sent, recipients, err = s.submitNewMentions(ctx, rt, c.ID, c.agentID, user, req.Content, suggestion.Content, in)
-		} else {
-			sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
-		}
+		sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, mentionText, in)
 		sub, created = sent.SubmissionID, sent.Created
 	}
 	mayRun = err == nil || !definitelyRefused(err)

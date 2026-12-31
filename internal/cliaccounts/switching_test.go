@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -191,6 +192,24 @@ func switchEnv(t *testing.T, enabled bool) (*turnEnv, int64, *modelCalls) {
 }
 
 var history = []historyEntry{{Role: "user", Text: "remember zup"}, {Role: "assistant", Text: "ok: zup"}}
+
+func TestASwitchWritesTheAtSignsOfTheStoppedAnswerAsText(t *testing.T) {
+	e, conv, _ := switchEnv(t, true)
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm", SaidBeforeFail: `See @secret.md, \@kept and a@b.com`})
+	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do @now.md", History: history})
+	calls := clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Codex))
+	calls = slices.DeleteFunc(calls, func(c clitest.Call) bool { return len(c.Args) == 0 || c.Args[0] != "exec" })
+	if len(calls) != 1 || !strings.Contains(calls[0].Prompt, `See \@secret.md, \@kept and a@b.com`) || !strings.HasSuffix(calls[0].Prompt, "do @now.md") {
+		t.Fatalf("Codex got %+v", calls)
+	}
+}
+
+func TestAPromptCutToSizeNeverStartsWithAnAtSign(t *testing.T) {
+	cut := capPrompt("note ", strings.Repeat("x", 9)+`\@secret.md`+strings.Repeat("y", maxPromptBytes-5-len("@secret.md")))
+	if !strings.HasPrefix(cut, "note secret.md") {
+		t.Fatalf("a cut prompt starts with %q", cut[:20])
+	}
+}
 
 func TestSwitchOnALimit(t *testing.T) {
 	e, conv, models := switchEnv(t, true)

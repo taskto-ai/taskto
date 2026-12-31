@@ -39,6 +39,7 @@ type attachedConversation struct {
 
 type inputData struct {
 	SuggestedBy int64                  `json:"suggested_by,omitempty"`
+	Suggestion  int64                  `json:"suggestion,omitempty"`
 	V           int                    `json:"v"`
 	Author      int64                  `json:"author"`
 	Provider    string                 `json:"provider,omitempty"`
@@ -47,6 +48,7 @@ type inputData struct {
 	Files       []FileRef              `json:"files,omitempty"`
 	Cited       bool                   `json:"cited,omitempty"`
 	Private     bool                   `json:"private,omitempty"`
+	Plain       bool                   `json:"plain,omitempty"`
 }
 
 func tail(text string, limit int) string {

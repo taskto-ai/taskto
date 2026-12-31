@@ -20,6 +20,7 @@ import { useChatPreferences } from '../chatPreferences'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged, useKept } from '../memo'
+import type { MentionPerson } from '../mentions'
 import { sameSession, sessionUser } from '../session'
 import { useFirstUseNotice } from '../settings/AgentActivityNotice'
 import { Button } from '../ui/Button'
@@ -55,7 +56,10 @@ import { beingRead, withoutComputers } from './modelReadiness'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
 import { StateNotices } from './StateNotices'
+import { SuggestBox } from './SuggestBox'
+import { SuggestionTray } from './SuggestionTray'
 import { lastSavedApp, liveApps } from './savedApps'
+import { useSuggestions } from './suggestions'
 import { conversationListTitle } from './title'
 import { type AppRef, pendingHelp, type ToolUse, transcript } from './transcript'
 import { Unarchive } from './Unarchive'
@@ -189,7 +193,31 @@ export function ConversationView({
   )
   const { turns, addTurns } = useTurns(base, Boolean(view), running, lastEntry)
   keepTurns.current = addTurns
+  const membersKnown = members.data?.base === base && !('failed' in members.data)
+  const lastMembers = useRef({ base, known: false, people: [] as MentionPerson[] })
+  if (lastMembers.current.base !== base) lastMembers.current = { base, known: false, people: [] }
+  if (membersKnown && members.data) {
+    lastMembers.current = { base, known: true, people: members.data.members.map((m) => m.user) }
+  }
+  const authors = refused || unreadable || membersKnown ? people : [...people, ...lastMembers.current.people]
   const archived = Boolean(meta.data?.archived_at)
+  const reachable = meta.data?.id === id && !unreadable && !refused
+  const mayDecide = reachable && meta.data?.role === 'owner' && lastMembers.current.people.length > 0
+  const maySuggest = reachable && meta.data?.role === 'viewer'
+  const suggestions = useSuggestions(base, maySuggest || mayDecide, status === 'live', lastEntry)
+  const archivedElsewhere = suggestions.archived !== null && suggestions.archived !== archived
+  useEffect(() => {
+    if (archivedElsewhere && suggestions.read > 0) reloadMeta()
+  }, [archivedElsewhere, suggestions.read, reloadMeta])
+  const [traySlot, setTraySlot] = useState<HTMLElement | null>(null)
+  const lastUserMessage = messages.findLast((m) => m.role === 'user')
+  const focusChat = () => {
+    const chat = chatElement.current
+    const next =
+      chat?.querySelector<HTMLElement>('.ui-chat-input:enabled') ??
+      chat?.querySelector<HTMLElement>('.ui-chat-transcript')
+    next?.focus()
+  }
   const readOnly = meta.data?.role !== 'owner'
   const notice = useFirstUseNotice(workspace, !readOnly && !archived && !unreadable)
   const hideAgent = readOnly || refused || unreadable || meta.data?.id !== id || Boolean(myRole)
@@ -403,12 +431,13 @@ export function ConversationView({
               }}
             />
           )}
-          {people.length > 1 && meta.data?.id === id && (
+          {(people.length > 1 || mayDecide) && meta.data?.id === id && (
             <div className="ui-chat-presence">
               <span>{t('conversations.share.owner', { name: meta.data.owner.name })}</span>
               {status === 'live' && viewers.length > 0 && (
                 <span>{t('conversations.share.viewing', { names: format.list(viewers.map((p) => p.name)) })}</span>
               )}
+              {mayDecide && <div ref={setTraySlot} className="ui-chat-tray-slot" />}
             </div>
           )}
           <StateNotices status={status} unreadable={unreadable} backHref={backHref} />
@@ -425,6 +454,17 @@ export function ConversationView({
             >
               {meta.error}
             </Notice>
+          )}
+          {maySuggest && meta.data && (
+            <SuggestBox
+              key={`suggest-${base}`}
+              base={base}
+              owner={meta.data.owner.name}
+              list={suggestions}
+              messages={messages}
+              archived={archived}
+              onGone={focusChat}
+            />
           )}
           {meta.data?.id === id && readOnly && !unreadable && !refused && (
             <GuestNotice key={base} conversation={meta.data} base={base} backHref={backHref} onChanged={onChanged} />
@@ -495,7 +535,8 @@ export function ConversationView({
           jobs={family.jobs}
           workspace={workspace}
           messages={messages}
-          people={people}
+          people={authors}
+          peopleKnown={lastMembers.current.known}
           started={Boolean(view)}
           running={running}
           truncated={truncated}
@@ -540,13 +581,13 @@ export function ConversationView({
                   onContinued={onChanged}
                   onPending={setContinuing}
                 />
-                {meta.data?.role === 'owner' && cliName && (
+                {meta.data?.role === 'owner' && cliName && !lastUserMessage?.plain && (
                   <NodeWaitOffer
                     key={`wait-${lastEntry}`}
                     workspace={workspace}
                     conversation={id}
                     entry={lastEntry}
-                    content={messages.findLast((m) => m.role === 'user')?.text ?? ''}
+                    content={lastUserMessage?.text ?? ''}
                   />
                 )}
               </>
@@ -570,6 +611,20 @@ export function ConversationView({
           <div className="ui-chat-ask">
             <CliQuestions url={base} cli={cliName ?? undefined} questions={questions} calls={waitingCalls} />
           </div>
+        )}
+        {mayDecide && (
+          <SuggestionTray
+            key={`suggest-${base}`}
+            base={base}
+            list={suggestions}
+            people={lastMembers.current.people}
+            archived={archived}
+            ready={membersKnown}
+            slot={traySlot}
+            onSent={sent}
+            onUnknown={reloadMembers}
+            onGone={focusChat}
+          />
         )}
         {(canPost || unavailableComposer) && (
           <Composer

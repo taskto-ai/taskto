@@ -120,16 +120,10 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         if (!mine() || !mounted.current) return
         const conversation = await createConversation(workspace, { defaults: 'model' }, headers)
         if (!mine() || !mounted.current) return
-        await sendMessage(
-          `${ws(workspace)}/conversations/${conversation.id}`,
-          fixMessage(t, fix),
-          requestId(),
-          undefined,
-          [],
+        await sendMessage(`${ws(workspace)}/conversations/${conversation.id}`, fixMessage(t, fix), requestId(), {
           headers,
-          false,
-          true,
-        )
+          isPrivate: true,
+        })
         if (!mine() || !mounted.current) return
         go(routePath({ workspace, section: 'conversations', item: String(conversation.id) }))
         return

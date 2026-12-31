@@ -67,3 +67,9 @@ export function agentChoices(
 export function matchingAgents(choices: AgentChoice[], query: string): AgentChoice[] {
   return choices.filter((c) => c.label.toLowerCase().includes(query) || c.menu.toLowerCase().includes(query))
 }
+
+export function noteText(text: string): string | null {
+  const trimmed = text.trim()
+  const body = (agentHead(trimmed)?.rest ?? trimmed).trimStart()
+  return body.startsWith('//') ? body.slice(2).trimStart() : null
+}

@@ -11989,17 +11989,53 @@ files and other CLI stores can retain data. Expiry does not guarantee erasure of
 Under `/api/workspaces/{workspace}/conversations/{conversation}/suggestions`, a viewer
 can POST `{"content":"…"}` (8192 bytes, five pending per viewer, 50 per chat,
 30 attempts per viewer per chat per ten minutes). The response is the immutable
-`{id,author,content}`. GET returns `{suggestions:[…]}` for the owner and only the
-caller's own suggestions otherwise. Pending text stays out of history and model input.
+`{id,author,content}`. GET returns `{suggestions:[…],archived}` for the owner and only the
+caller's own suggestions otherwise. `archived` says whether the chat is archived now, so an open
+page notices that it was archived or unarchived somewhere else. Pending text stays out of history and model input.
 
 In the owner's browser session, DELETE `/{id}` dismisses the suggestion. POST
 `/{id}/send` takes `{}` or replacement `{"content":"…"}` and returns the normal send
 reply. The id identifies an exact version. The server consumes it before submission,
-so even an uncertain submission cannot be repeated. Viewer-supplied mention targets
-stay literal, including after editing. New targets in the owner's edit use normal
-mention rules. The input entry records the owner as author and the viewer id in
-`suggested_by`. No attachments. Losing the share, changing roles or trashing the chat
+so even an uncertain submission cannot be repeated. It takes no other field, so a suggestion can't
+allow child conversations or choose an account (`400`, and the suggestion stays). No mention in a message sent from a
+suggestion takes effect, whether the viewer or the owner wrote it and whether the text was edited or
+not: it chooses no model, notifies nobody and attaches no document, card, conversation or skill. The
+server decides that from the message being a suggestion and compares no text, so the reply has no
+`model`. To use a mention, the owner writes a message of their own. **Answer again** and **Try
+again** send such a text with [`plain`](#post-apiworkspacesworkspaceconversationsconversationmessages),
+so it stays plain. A coding CLI, which may read a file named as `@path`,
+[gets its `@` as text](cli-workers.md#file-mentions), now and in later history. That is as far as the
+server can go: the CLI is still free to open a file its text speaks of, under the permission rules of
+the chat. The offer to run a failed message when a computer is back is not
+made for a suggestion. The input entry records the owner as author, the viewer id in
+`suggested_by` and the suggestion's id in `suggestion`, which only the owner and that viewer
+get. No attachments. Losing the share, changing roles or trashing the chat
 discards pending suggestions.
+
+The server keeps no record of a dismissal, so the list holds only what is waiting. In the web
+app a viewer sees each suggestion as waiting until it leaves the list, then as sent once an entry
+of the chat has its id in `suggestion`, and as no longer waiting otherwise. That state lasts while
+the page is open. The owner's page and the viewer's read the list again every 10 seconds while
+visible, on focus and when the chat gets an entry. A hidden page reads nothing until it is shown
+again. The viewer's last 20 answered suggestions stay listed, also when the chat is archived and
+unarchived. They are listed as they were suggested; the page doesn't know when each was answered.
+
+The owner's page shows one line above the message box, with the number of suggested messages and
+**Review**, which opens them in a dialog. In a low window that line is beside the owner's name at the
+top, so it takes no room from the chat. The dialog shows each suggestion with its author's name, as
+plain text with no links, formatting or mentions. The viewer writes and follows suggestions in a
+dialog of their own.
+
+Unicode's default-ignorable characters (such as zero-width spaces, fillers and tag characters),
+control characters and bidirectional controls appear there as codes (`⟨U+202E⟩`). Joiners and
+variation selectors, which many scripts and emoji need, do not appear as codes. Nothing else is
+marked, such as letters that look alike. **Edit** starts from the exact text, and only what the owner
+types changes it; the text with its codes stays beside the box. An edit survives closing the dialog
+and a failed request, until the page is closed or the owner chooses **Cancel**.
+
+A suggestion whose author the page can't name can't be sent or edited there. While the page can't
+read who is in the chat, it keeps an edit and holds Send, Edit and Dismiss. A sent suggestion stays
+plain text in the chat, with the same codes, marked as coming from the viewer's suggestion.
 
 ### Sharing a conversation
 
@@ -12443,6 +12479,11 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
   shared, copied or published (`409 conversation_private_attachments`), and the message is refused
   while others can read the conversation (`409 conversation_files_shared`). A routine run whose prompt
   carries a check's output is started the same way.
+- `plain`: optional, `true` when no mention or link in the text may take effect: it chooses no model,
+  notifies nobody and attaches no conversation, and a coding CLI gets its `@` as text. It only takes
+  effects away, so any caller may send it, but not together with `delegate` or `coding_account` (`400`).
+  The entry keeps `plain`, and the web app shows the text as
+  plain text. The web app sends it when it repeats a message that came from a suggestion.
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the

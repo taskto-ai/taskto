@@ -7,9 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
@@ -47,23 +45,9 @@ func submitInput(ctx context.Context, rt Runtime, agent int64, in agentrt.Input)
 }
 
 func (s *Service) submitMentions(ctx context.Context, rt Runtime, conversation, agent, sender int64, original string, in agentrt.Input) (agentrt.SubmitResult, []int64, error) {
-	return s.submitNewMentions(ctx, rt, conversation, agent, sender, original, "", in)
-}
-
-var suggestedUser = regexp.MustCompile(`\(user:([0-9]{1,18})\)`)
-
-func (s *Service) submitNewMentions(ctx context.Context, rt Runtime, conversation, agent, sender int64, original, suggested string, in agentrt.Input) (agentrt.SubmitResult, []int64, error) {
 	var recipients []int64
 	if _, ok := rt.(proofRuntime); ok && in.RequestID != "" {
 		recipients = mentions.Parse(original)
-		if suggested != "" {
-			present := map[int64]bool{}
-			for _, match := range suggestedUser.FindAllStringSubmatch(suggested, -1) {
-				id, _ := strconv.ParseInt(match[1], 10, 64)
-				present[id] = true
-			}
-			recipients = slices.DeleteFunc(recipients, func(id int64) bool { return present[id] })
-		}
 	}
 	if len(recipients) == 0 {
 		result, err := submitInput(ctx, rt, agent, in)

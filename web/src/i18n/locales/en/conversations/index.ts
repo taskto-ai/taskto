@@ -46,6 +46,7 @@ import startMessages from './start.json'
 import staticPageMessages from './staticPage.json'
 import statusMessages from './status.json'
 import stepsMessages from './steps.json'
+import suggestMessages from './suggest.json'
 import toolMessages from './tool.json'
 import unavailableMessages from './unavailable.json'
 import voiceMessages from './voice.json'
@@ -98,6 +99,7 @@ export default merge(
   staticPageMessages,
   statusMessages,
   stepsMessages,
+  suggestMessages,
   toolMessages,
   unavailableMessages,
   voiceMessages,

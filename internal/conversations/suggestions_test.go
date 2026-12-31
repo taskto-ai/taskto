@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"taskto.ai/taskto/internal/agentrt"
 )
 
 func (l liveEnv) suggest(text string) string {
@@ -42,7 +40,7 @@ func TestSuggestionIsPrivateLiteralAndConsumedOnce(t *testing.T) {
 		t.Fatal(sent)
 	}
 	var data inputData
-	if err := json.Unmarshal(sent[0].Entry.Data, &data); err != nil || data.Author != l.owner.id || data.SuggestedBy != l.reader.id || data.Provider != "cli-claude" {
+	if err := json.Unmarshal(sent[0].Entry.Data, &data); err != nil || data.Author != l.owner.id || data.SuggestedBy != l.reader.id || !strings.HasSuffix(url, fmt.Sprintf("/%d", data.Suggestion)) || data.Provider != "cli-claude" {
 		t.Fatalf("entry %+v, %v", data, err)
 	}
 	if l.count("SELECT count(*) FROM conversation_mention_bindings") != 0 {
@@ -91,16 +89,6 @@ func TestSuggestionViewerRemovedDuringSend(t *testing.T) {
 	}
 }
 
-func TestSuggestionOnlyNewMentionTargetsNotify(t *testing.T) {
-	l := newLiveEnv(t)
-	rt := &mentionRuntime{results: map[string]agentrt.SubmitResult{}}
-	old := "@[A](user:042)"
-	_, ids, err := l.svc.submitNewMentions(t.Context(), rt, l.conv.ID, l.conv.agentIDForTest(t, l.env), l.owner.id, old+" @[B](user:43)", old, agentrt.Input{RequestID: "suggestion:1"})
-	if err != nil || len(ids) != 1 || ids[0] != 43 {
-		t.Fatalf("%v %v", ids, err)
-	}
-}
-
 func TestSuggestionConcurrentSend(t *testing.T) {
 	l := newLiveEnv(t)
 	url := l.suggest("pick one") + "/send"
@@ -111,5 +99,90 @@ func TestSuggestionConcurrentSend(t *testing.T) {
 	a, b := <-results, <-results
 	if min(a, b) != 202 || max(a, b) != 404 || len(l.inputs()) != 1 {
 		t.Fatalf("statuses %d and %d, inputs %d", a, b, len(l.inputs()))
+	}
+}
+
+func TestAMessageFromASuggestionMakesNoMentionTakeEffect(t *testing.T) {
+	l := newLiveEnv(t)
+	l.grant(l.poster, "viewer")
+	l.setRuntimeModel("other")
+	l.cliChoice()
+	mention := fmt.Sprintf("@[Claude](agent:cli-claude/m-1) ask @[P](user:%d)", l.poster.id)
+	coded := strings.NewReplacer("agent:", "agent:\u200b", "user:", "user:\u200b").Replace(mention)
+	written := strings.NewReplacer("agent:", "agent:⟨U+200B⟩", "user:", "user:⟨U+200B⟩").Replace(mention)
+	notified := func() int {
+		return l.count("SELECT (SELECT count(*) FROM notifications WHERE kind = 'conversation_mention') + (SELECT count(*) FROM conversation_mention_bindings)")
+	}
+	edited := map[string]string{"content": mention}
+	linked := decode[Conversation](t, l.owner.expect(201, "POST", fmt.Sprintf("/api/workspaces/%d/conversations", l.ws), map[string]string{"title": "other"})).ID
+	for name, c := range map[string]struct {
+		text string
+		send map[string]string
+	}{
+		"sent as it is":                {mention, map[string]string{}},
+		"sent again as the same text":  {mention, edited},
+		"with a hidden character gone": {coded, edited},
+		"with a written code removed":  {written, edited},
+		"typed by the owner":           {"list the boards", edited},
+	} {
+		before := len(l.inputs())
+		reply := decode[SendReply](t, l.owner.expect(202, "POST", l.suggest(c.text)+"/send", c.send))
+		sent := l.inputs()
+		if len(sent) != before+1 || sent[before].Content != mention {
+			t.Fatalf("%s: sent %+v", name, sent[before:])
+		}
+		if model := l.rt.models[l.conv.agentIDForTest(t, l.env)]; reply.Model != nil || model.Provider != "other" || notified() != 0 {
+			t.Errorf("%s: a mention took effect: %+v, model %+v, notified %d", name, reply, model, notified())
+		}
+	}
+	again := fmt.Sprintf("%s /w/%d/conversations/%d", mention, l.ws, linked)
+	reply := decode[SendReply](t, l.owner.expect(202, "POST", l.one("/messages"), map[string]any{"content": again, "request_id": "again", "plain": true}))
+	sent := l.inputs()[len(l.inputs())-1]
+	if reply.Model != nil || len(reply.Skipped) != 0 || notified() != 0 || sent.Content != again || !strings.Contains(string(sent.Entry.Data), `"plain":true`) {
+		t.Fatalf("a text sent again as plain took effect: %+v, notified %d, sent %+v", reply, notified(), sent)
+	}
+	reply = decode[SendReply](t, l.owner.expect(202, "POST", l.one("/messages"), map[string]string{"content": mention, "request_id": "own"}))
+	if reply.Model == nil || notified() == 0 {
+		t.Fatalf("the owner's own message lost its mentions: %+v, notified %d", reply, notified())
+	}
+}
+
+func TestSuggestionsSayWhetherTheChatIsArchived(t *testing.T) {
+	l := newLiveEnv(t)
+	l.suggest("late")
+	for _, archived := range []bool{true, false} {
+		l.owner.expect(200, "PATCH", l.one(""), map[string]any{"archived": archived})
+		for _, who := range []*client{l.owner, l.reader} {
+			if got := decode[Suggestions](t, who.expect(200, "GET", l.one("/suggestions"), nil)); got.Archived != archived {
+				t.Fatalf("archived %v is listed as %v", archived, got.Archived)
+			}
+		}
+	}
+}
+
+func TestASuggestionsNumberIsOnlyForItsAuthorAndTheOwner(t *testing.T) {
+	entry := `{"id":3,"kind":"taskto.input","data":{"v":1,"author":1,"suggested_by":2,"suggestion":77},"model":[]}`
+	for name, raw := range map[string]string{
+		"a page":     `{"entries":[` + entry + `]}`,
+		"a snapshot": `{"type":"value","value":{"entries":[` + entry + `],"docs":{}}}`,
+		"an update":  `{"type":"ops","ops":[["p",["entries"],0,0,[` + entry + `]]]}`,
+	} {
+		for viewer, seen := range map[int64]bool{2: true, 3: false, 0: false} {
+			got, err := redactForReader([]byte(raw), 0, readerSpaces{viewer: viewer})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(got), `"suggestion":77`) != seen || !strings.Contains(string(got), `"suggested_by":2`) {
+				t.Errorf("%s for reader %d: %s", name, viewer, got)
+			}
+		}
+		owner, err := redactForOwner([]byte(raw))
+		if err != nil || !strings.Contains(string(owner), `"suggestion":77`) {
+			t.Errorf("%s for the owner: %s, %v", name, owner, err)
+		}
+	}
+	l := newLiveEnv(t)
+	if got := l.svc.spacesReadBy(t.Context(), l.ws, l.reader.id).viewer; got != l.reader.id {
+		t.Fatalf("a reader's filter is for %d", got)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -394,5 +395,54 @@ func TestAChoiceNeedsTheSessionToLastUntilItIsRecorded(t *testing.T) {
 	f.sendChoice(409, "late", f.handle(f.owner.id), true)
 	if f.delegationRows() != 0 || f.audited("child_account_chosen") != 0 || len(f.rt.inputs[f.p.AgentConversation]) != 0 {
 		t.Fatal("a session that had ended chose an account")
+	}
+}
+
+func TestASuggestedOrPlainMessageNeitherDelegatesNorChoosesAnAccount(t *testing.T) {
+	f := newCodingEnv(t)
+	account := f.handle(f.owner.id)
+	choices := map[string]map[string]any{
+		"delegate": {"delegate": true},
+		"account":  {"coding_account": account},
+		"both":     {"delegate": true, "coding_account": account},
+	}
+	inputs := func() (n int) {
+		for _, sent := range f.rt.inputs {
+			n += len(sent)
+		}
+		return n
+	}
+	for name, choice := range choices {
+		plain := map[string]any{"content": "Open conversations", "request_id": "plain-" + name, "plain": true}
+		maps.Copy(plain, choice)
+		if reply := f.owner.expect(400, "POST", f.endpoint("messages"), plain); !strings.Contains(reply.Body.String(), "a plain message can't delegate") {
+			t.Errorf("%s: a plain message was refused for another reason: %s", name, reply.Body)
+		}
+	}
+	if inputs() != 0 || f.delegationRows() != 0 {
+		t.Error("a refused plain message was sent or delegated")
+	}
+	f.sendChoice(202, "own", account, true)
+	if inputs() != 1 || f.delegationRows() != 1 {
+		t.Error("the owner's own message didn't delegate")
+	}
+
+	author := f.invite(f.owner, f.p.Workspace, "author@example.com")
+	f.exec("INSERT INTO conversation_members (conversation_id,user_id,role) VALUES (?,?,'viewer')", f.p.Conversation, author.id)
+	f.exec("INSERT INTO conversation_suggestions(conversation_id,author_id,content) VALUES (?,?,'Open conversations')", f.p.Conversation, author.id)
+	var id int64
+	if err := f.db.QueryRow("SELECT id FROM conversation_suggestions").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	suggested := f.endpoint(fmt.Sprintf("suggestions/%d/send", id))
+	for name, choice := range choices {
+		f.owner.expect(400, "POST", suggested, choice)
+		if inputs() != 1 || f.delegationRows() != 1 || f.count("SELECT count(*) FROM conversation_suggestions") != 1 {
+			t.Errorf("%s: a refused suggestion was sent, delegated or lost", name)
+		}
+	}
+	f.owner.expect(202, "POST", suggested, map[string]any{})
+	if inputs() != 2 || f.delegationRows() != 1 {
+		t.Error("a suggestion wasn't sent as an ordinary message")
 	}
 }

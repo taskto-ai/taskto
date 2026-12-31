@@ -22,6 +22,7 @@ type Suggestion struct {
 
 type Suggestions struct {
 	Suggestions []Suggestion `json:"suggestions" apitypes:"nonnull"`
+	Archived    bool         `json:"archived"`
 }
 
 const suggestionBytes = 8192
@@ -40,7 +41,7 @@ func (s *Service) suggestions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer rows.Close()
-		out := Suggestions{Suggestions: []Suggestion{}}
+		out := Suggestions{Suggestions: []Suggestion{}, Archived: c.ArchivedAt != nil}
 		for rows.Next() {
 			var v Suggestion
 			if err := rows.Scan(&v.ID, &v.Author, &v.Content); err != nil {

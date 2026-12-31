@@ -25,6 +25,7 @@ export function ChatTranscript({
   workspace,
   messages,
   people,
+  peopleKnown,
   started,
   running,
   truncated,
@@ -49,6 +50,7 @@ export function ChatTranscript({
   jobs?: Child[]
   messages: ChatMessage[]
   people: MentionPerson[]
+  peopleKnown?: boolean
   started: boolean
   running: boolean
   truncated: boolean
@@ -172,6 +174,7 @@ export function ChatTranscript({
               <Message
                 message={m}
                 people={people}
+                peopleKnown={peopleKnown}
                 workspace={workspace}
                 apps={apps}
                 changes={changes.get(m.key)}

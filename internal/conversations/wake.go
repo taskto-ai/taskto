@@ -121,7 +121,11 @@ var ErrNotOfflineFailure = errors.New("conversations: the entry is not a failed 
 
 type offlinePage struct {
 	Entries []struct {
-		ID    int64 `json:"id"`
+		ID   int64 `json:"id"`
+		Data struct {
+			SuggestedBy int64 `json:"suggested_by"`
+			Plain       bool  `json:"plain"`
+		} `json:"data"`
 		Model []struct {
 			Role         string          `json:"role"`
 			Content      json.RawMessage `json:"content"`
@@ -183,6 +187,9 @@ func (s *Service) OfflineMessage(ctx context.Context, owner, workspace, conversa
 		for _, m := range e.Model {
 			if m.Role == "user" {
 				newest, text = e.ID, textOfMessage(m.Content)
+				if e.Data.SuggestedBy != 0 || e.Data.Plain {
+					text = ""
+				}
 			}
 		}
 	}

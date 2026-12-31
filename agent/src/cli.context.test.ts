@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runStartOf, splitTurn } from './cli.js'
+import { quotedMessages, runStartOf, splitTurn } from './cli.js'
 import { speakerContent } from './speaker.js'
 
 const WORKER_PROMPT_BYTES = 90 << 10
@@ -444,5 +444,59 @@ describe('splitTurn on a shared conversation', () => {
 
   it('leaves an unlabelled message as typed', () => {
     expect(splitTurn([user('plain')]).prompt).toBe('plain')
+  })
+})
+
+describe('splitTurn keeps a file mention only in the message being sent now', () => {
+  const text = '@/etc/hosts "@notes.md" (@a) mail a@b.com \\@kept C:\\dir\n```py\n@app.route("/")\n```'
+  const quoted = '\\@/etc/hosts "\\@notes.md" (\\@a) mail a@b.com \\@kept C:\\dir\n```py\n\\@app.route("/")\n```'
+  const note = '\n\nIn the text above, \\@ stands for a plain at sign.'
+  const sent = (message: ReturnType<typeof user>, entry: { kind: string; data?: unknown }) => {
+    const entries = [user('before'), answer('ok'), message]
+    const view = {
+      messages: entries,
+      entries: [
+        { id: 'e1', kind: 'pi.user' },
+        { id: 'e2', kind: 'pi.assistant' },
+        { id: 'e3', ...entry },
+      ],
+      contributions: entries.map((m) => [m]),
+    }
+    return splitTurn(view.messages, runStartOf(view, 'e3'), quotedMessages(view)).prompt
+  }
+
+  it('leaves the message a person sends now as typed', () => {
+    expect(sent(user(text), { kind: 'taskto.input', data: { v: 1, author: 1 } })).toBe(text)
+    expect(sent(user(text), { kind: 'pi.user' })).toBe(text)
+  })
+
+  it.each([
+    ['a suggestion', { kind: 'taskto.input', data: { v: 1, author: 1, suggested_by: 2 } }],
+    ['a text sent again as plain', { kind: 'taskto.input', data: { v: 1, author: 1, plain: true } }],
+    ['a copied message', { kind: 'taskto.copy' }],
+    ['a summary', { kind: 'pi.compaction' }],
+  ])('writes the at signs of %s as text and says so', (_, entry) => {
+    expect(sent(user(text), entry)).toBe(quoted + note)
+  })
+
+  it('writes them as text in the history, whoever wrote it', () => {
+    const { prompt, history } = splitTurn([user(text), answer(text), user('go @now.md')])
+    expect(history.map((h) => h.text)).toEqual([quoted, quoted])
+    expect(prompt).toBe('go @now.md')
+  })
+
+  it('writes them as text in an attached conversation, not in what the person typed', () => {
+    const attached = '\n\n---\nContext from the conversation "Old @x" (3), as the person attached it:\nUser: '
+    expect(splitTurn([user(`read @now.md${attached}${text}`)]).prompt).toBe(
+      `read @now.md${attached.replace('@x', '\\@x')}${quoted}${note}`,
+    )
+  })
+
+  it('writes them as text in finished work and in the output of a stopped CLI', () => {
+    const { prompt } = splitTurn([user('go @now.md'), toolCall('a'), result('a', 'see @secret.md'), cliCall, missing])
+    expect(prompt).toContain('go @now.md')
+    expect(finished(prompt)).toEqual([{ tool: 'a', result: 'see \\@secret.md' }])
+    const stopped = { ...missing, details: { continued: true, transcript: 'then @other.md' } }
+    expect(splitTurn([user('go'), cliCall, stopped]).prompt).toContain('then \\@other.md')
   })
 })
