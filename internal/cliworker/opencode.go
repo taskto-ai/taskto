@@ -20,7 +20,7 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 		return Event{Status: StatusFailed, Text: "OpenCode's worker initialization failed"}
 	}
 	turn := opencodeacp.Turn{
-		Directory:      w.cfg.Layout.Home(t.acct.home).Conversation(spec.Conversation),
+		Directory:      w.workDir(t.acct, spec),
 		Model:          spec.Model,
 		Prompt:         spec.Prompt,
 		CheckApprovals: spec.Permissions != AllowAll,

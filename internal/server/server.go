@@ -353,6 +353,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		opts.Conversations.Routes(mux, accounts)
 	}
 	if opts.CLIAccounts != nil {
+		policy.OnSaved(opts.CLIAccounts.PolicySaved)
 		opts.CLIAccounts.Routes(mux, accounts)
 		opts.CLIAccounts.SharedRoutes(mux, accounts)
 		opts.CLIAccounts.OperatorRoutes(mux, accounts)

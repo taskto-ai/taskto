@@ -26,8 +26,10 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/guidance"
 	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/unattended"
 	"taskto.ai/taskto/internal/usage"
 )
 
@@ -56,6 +58,24 @@ func (l localWorker) FindTurn(a cliowner.Account, id string) (Turn, error) {
 func (l localWorker) StopTurn(a cliowner.Account, id string) error {
 	l.StopTurnOf(a, id)
 	return nil
+}
+
+func (l localWorker) Mark(context.Context) (cliworker.Mark, error) { return l.Worker.Mark(), nil }
+
+func (l localWorker) BeginTurn(ctx context.Context, a cliowner.Account, id string, launch int, m cliworker.Mark) error {
+	return l.BeginTurnOf(ctx, a, id, launch, m)
+}
+
+func (l localWorker) AllowQuestion(_ context.Context, a cliowner.Account, id, question string, m cliworker.Mark) error {
+	return l.AllowQuestionOf(a, id, question, m)
+}
+
+func (l localWorker) EndTurn(ctx context.Context, a cliowner.Account, id string) (cliworker.TurnEnd, error) {
+	return l.EndTurnOf(ctx, a, id)
+}
+
+func (l localWorker) KnownTurns(context.Context) ([]cliworker.KnownTurn, error) {
+	return l.Worker.KnownTurns(), nil
 }
 
 type Authorizer func(*http.Request) (conversations.Principal, error)
@@ -152,6 +172,11 @@ type turnRequest struct {
 
 	Account       string `json:"account,omitempty"`
 	ModelRevision *int64 `json:"model_revision"`
+
+	Inputs     []int64 `json:"inputs"`
+	Unattended bool    `json:"unattended,omitempty"`
+
+	work *unattended.Work
 }
 
 type historyEntry struct {
@@ -186,6 +211,23 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			return
 		}
 	}
+	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
+	work, err := s.workOf(r.Context(), p.Conversation, id, req.Inputs)
+	if err != nil {
+		(&unattendedTurn{s: s, out: out, p: p, id: id}).lost(r.Context(), "whether it is unattended could not be read", err)
+		return
+	}
+	if work != nil {
+		req.work = work
+		s.handleUnattended(r.Context(), out, p, req, id)
+		return
+	}
+	if req.Unattended {
+		slog.WarnContext(r.Context(), "cli turn: refused, no work was found for an unattended submission", "conversation", p.Conversation, "turn", id)
+		fail(cliworker.StatusFailed, unattendedNoWork)
+		return
+	}
+	defer s.runsAsOrdinary(id)()
 	external, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: p.Workspace, Kind: agentpolicy.KindToolCall, Class: string(agenttools.ClassExternal)})
 	if err != nil {
 		serverError(w, r, err)
@@ -201,7 +243,6 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		fail(cliworker.StatusFailed, req.CLI.Name()+" runs only where every person is a Unix user of their own: the operator's CLI worker container")
 		return
 	}
-	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
 	onComputer := func() bool { return s.runsOnComputer(r.Context(), p, req, id) }
 	serverOK := true
 	if err := s.Usable(r.Context()); err != nil {
@@ -227,6 +268,11 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		serverOK = false
 	}
 
+	admitted, err := s.lockTurn(r.Context(), id)
+	if err != nil {
+		return
+	}
+	defer admitted()
 	t, found, err := s.placed().FindTurn(r.Context(), p.User, id, serverOK)
 	if err != nil {
 		workerError(w, r, ref{cli: req.CLI}, err)
@@ -242,7 +288,8 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			return
 		}
 		rev, owned := s.revisionAfter(r.Context(), p, id, *req.ModelRevision)
-		s.chain(r.Context(), out, p, req, id, t, rev, true, owned, nil)
+		admitted()
+		s.chain(r.Context(), out, p, req, id, t, rev, true, owned)
 		return
 	}
 
@@ -301,7 +348,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Limited: true, Text: "the account has reached its usage limit"})
 		return
 	}
-	reserved, err := s.reserveTurn(r.Context(), p, c, req.CLI, req.Model)
+	reserved, err := s.reserveTurn(r.Context(), p, id, c, req.CLI, req.Model)
 	if err != nil {
 		if exceeded, ok := budgets.AsExceeded(err); ok {
 			apierr.WriteError(w, exceeded.API())
@@ -314,7 +361,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		serverError(w, r, err)
 		return
 	}
-	defer reserved.Release(r.Context())
+	hold := s.holdTurn(r.Context(), id, p, reserved)
 	note := ""
 	if req.Replay {
 		note = "Your previous turn was interrupted by a restart, so some of its steps may already have run: " +
@@ -322,6 +369,9 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	}
 	if err = s.waitForComputer(r.Context(), out, p, req, id, c); err == nil {
 		t, err = s.startFirst(r.Context(), p, req, id, c, note)
+	}
+	if err != nil {
+		s.settleHold(r.Context(), hold, err)
 	}
 	if errors.Is(err, errAssistantBusy) {
 		fail(cliworker.StatusFailed, err.Error())
@@ -363,6 +413,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		next, wrote, err := s.switchModel(r.Context(), p, req.CLI, c.cli(), rev)
 		if err != nil {
 			_ = s.placed().StopTurn(r.Context(), p.User, id)
+			s.watchHold(hold)
 			s.returnFiles(p.Conversation, id)
 			fail(cliworker.StatusFailed, modelRefusal(err))
 			return
@@ -373,7 +424,8 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		}
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Text: notice})
 	}
-	s.chain(r.Context(), out, p, req, id, t, rev, false, true, reserved)
+	admitted()
+	s.chain(r.Context(), out, p, req, id, t, rev, false, true)
 }
 
 func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn) (Turn, bool) {
@@ -382,6 +434,9 @@ func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversation
 		return t, true
 	}
 	next, err := s.replaceLost(ctx, p, req, lost)
+	if startUnknown(err) && !s.holdsTurn(lost.turnID) {
+		s.watchRunning(context.WithoutCancel(ctx), p, lost.turnID)
+	}
 	switch {
 	case err == nil:
 		out.write(cliworker.Event{Type: cliworker.EventInterrupted, Text: "the previous run of this turn was interrupted by a restart; resuming"})
@@ -399,7 +454,7 @@ func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversation
 	return nil, false
 }
 
-func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, id string, spec cliworker.TurnSpec, resumed bool) (Turn, bool, error) {
+func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, id string, spec cliworker.TurnSpec, resumed bool, work *unattended.Work) (Turn, bool, error) {
 	if err := s.Usable(ctx); err != nil {
 		return nil, false, err
 	}
@@ -417,6 +472,9 @@ func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, 
 		return nil, false, err
 	}
 	spec.Effort = effort
+	if work != nil {
+		return s.sendUnattended(spec)
+	}
 	return s.worker.StartTurn(spec)
 }
 
@@ -437,7 +495,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	}
 	acct, cli := c.row, c.cli()
 	assistant := fromAssistant(p)
-	if assistant {
+	noFiles := assistant || req.work != nil && !req.work.Files
+	noTools := assistant || req.work != nil && !req.work.Tools
+	if noFiles {
 		note += filesNote(clifiles.Prepared{})
 	} else {
 		note += s.prepareFiles(ctx, p, id, cli, acct.node)
@@ -452,14 +512,14 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if err != nil {
 		return nil, err
 	}
-	if assistant {
+	if assistant || req.work != nil {
 		perms = cliworker.Ask
 	}
 	effort, err := s.conversationEffort(ctx, p.Conversation, cli)
 	if err != nil {
 		return nil, err
 	}
-	spec := cliworker.TurnSpec{ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms, Effort: effort}
+	spec := cliworker.TurnSpec{NoFiles: req.work != nil && noFiles, ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms, Effort: effort}
 	spec.Model = c.modelFor(req.CLI, req.Model)
 	if cli.NeedsContainer() && perms != cliworker.AllowAll {
 		if s.allowAllCapped(ctx, p.Workspace) {
@@ -468,12 +528,12 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		}
 		return nil, errNeedsConsent
 	}
-	if acct.node == 0 && !cli.NeedsContainer() && !assistant {
+	if acct.node == 0 && !cli.NeedsContainer() && !noTools {
 		if spec.Tools, err = s.toolsFor(ctx, id, p); err != nil {
 			return nil, err
 		}
 	}
-	if assistant && s.tools.Load() != nil && s.ToolsReachable() {
+	if noTools && s.tools.Load() != nil && s.ToolsReachable() {
 		spec.KeepToolsURL = s.toolsURL()
 	}
 	if c.shared != nil {
@@ -508,9 +568,12 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		}
 		found = last == at
 	}
-	sections, private, err := s.carrySkills(ctx, p, spec.Tools != nil)
-	if err != nil {
-		return nil, err
+	var sections guidance.Sections
+	private := false
+	if !noTools {
+		if sections, private, err = s.carrySkills(ctx, p, spec.Tools != nil); err != nil {
+			return nil, err
+		}
 	}
 	switch {
 	case found && private == (told != sharedSession):
@@ -576,7 +639,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if acct.node != 0 {
 		t, attached, err = s.startOnNode(ctx, p, c, id, spec, req.ResumeAttempt != "")
 	} else {
-		t, attached, err = s.startOnServer(ctx, p, id, spec, req.ResumeAttempt != "")
+		t, attached, err = s.startOnServer(ctx, p, id, spec, req.ResumeAttempt != "", req.work)
 	}
 	s.finishStart(id, claim, attached, err)
 	if err != nil {
@@ -650,26 +713,47 @@ func (s *Service) watchTurn(p conversations.Principal) func() {
 	return s.watchPermissions(p.User, p.Conversation)
 }
 
-func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64, reattach, ownsModel bool, held *budgets.Reservation) {
+func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64, reattach, ownsModel bool) {
 	defer s.watchTurn(p)()
 	tried := map[string]bool{}
 	offset := 0
 	var total cliworker.Tokens
 	var last *cliworker.Tokens
 	engine := t.Spec().CLI
-	defer func() { held.Release(ctx) }()
+	settling := context.WithoutCancel(ctx)
+	var unrecorded []*budgets.Reservation
+	defer func() {
+		for _, reserved := range unrecorded {
+			reserved.Release(settling)
+		}
+	}()
 	for n := 0; ; n++ {
+		segment := t.Spec().ID
+		hold, err := s.joinHold(ctx, p, segment, t.Over())
+		if err != nil {
+			s.watchHoldOf(segment)
+			return
+		}
 		before, known := s.choiceOf(ctx, p, t.Spec())
 		if known {
 			tried[before.key()] = true
 		}
 		s.emitFiles(ctx, out, p.Conversation, t.Spec().ID)
-		res, ok := s.pass(ctx, out, p, t, req, offset)
+		res, ok := s.pass(ctx, out, p, t, req, offset, hold)
 		if !ok {
 			return
 		}
-		if res.hasUsage {
-			held.Release(ctx)
+		s.leaveHold(hold)
+		switch {
+		case !s.confirmedOver(settling, t):
+			s.watchHold(hold)
+		case res.hasUsage:
+			s.endHold(settling, hold)
+		default:
+			unrecorded = append(unrecorded, s.endSlot(hold))
+		}
+		if req.work != nil {
+			s.settleNow(segment)
 		}
 		total = total.Plus(res.tokens)
 		if t.Spec().CLI != engine {
@@ -703,29 +787,19 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			}
 			rev = recorded
 			ownsModel = ownsModel || written
-			if reserved, kept := s.reserveFound(ctx, p, req, nextID, next, &res); kept {
-				if reserved != nil {
-					held.Release(ctx)
-					held = reserved
-				}
-			} else {
+			if !next.Over() && !s.holdsTurn(nextID) && !s.reserveFound(ctx, p, req, nextID, next, &res) {
 				next = nil
 			}
 		}
-		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
+		if !found && req.work == nil && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
-			if res.reserved != nil {
-				held.Release(ctx)
-				held = res.reserved
-				res.reserved = nil
-			}
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
 			}
 		}
 		if next == nil {
 			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && s.modelUnchanged(ctx, p, rev) == nil
-			if res.done.Limited && !fromAssistant(p) && s.waits != nil && !s.isStopped(id) {
+			if res.done.Limited && !fromAssistant(p) && req.work == nil && s.waits != nil && !s.isStopped(id) {
 				if c, ok := s.choiceOf(ctx, p, t.Spec()); ok && known && c.waitKey() == before.waitKey() && c.row.pin() == s.turnPin(ctx, p.User, t.Spec()) {
 					s.waitAfterLimit(ctx, p, req, c, rev)
 				}
@@ -753,7 +827,6 @@ type passed struct {
 	call     *cliworker.Tokens
 	hasUsage bool
 	hop      *modelHop
-	reserved *budgets.Reservation
 	refused  bool
 }
 
@@ -781,12 +854,12 @@ func (s *Service) finish(out *eventWriter, res passed, total cliworker.Tokens, l
 	out.write(res.done)
 }
 
-func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Principal, t Turn, req turnRequest, offset int) (passed, bool) {
+func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Principal, t Turn, req turnRequest, offset int, hold *turnHold) (passed, bool) {
 	record := context.WithoutCancel(ctx)
 	spec := t.Spec()
 	at := s.turnPin(record, p.User, spec)
 	res := passed{model: spec.Model}
-	for seen := 0; ; {
+	for seen, hidden := 0, 0; ; {
 		events, done, err := t.Wait(ctx, seen)
 		if err != nil {
 			release := s.watchTurn(p)
@@ -794,31 +867,38 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			go func() {
 				defer s.wg.Done()
 				defer release()
-				s.drain(record, p, t, seen, at, res)
+				over := s.drain(record, p, t, seen, at, res)
+				s.leaveHold(hold)
+				if over && s.confirmedOver(record, t) {
+					s.endHold(record, hold)
+					if req.work != nil {
+						s.settleNow(spec.ID)
+					}
+					return
+				}
+				s.watchHold(hold)
 			}()
 			return res, false
 		}
 		for _, e := range events {
 			seen = e.Seq
+			e.Seq -= hidden
 			e = s.seen(spec, e)
 			s.recordEvent(record, p, at, spec.ID, e)
 			switch e.Type {
 			case cliworker.EventUsage:
-				if e.Tokens != nil {
-					res.tokens = res.tokens.Plus(*e.Tokens)
-					res.hasUsage = true
-				}
+				res.count(e)
 				if e.Last != nil {
 					res.call = e.Last
-				}
-				if e.Model != "" {
-					res.reported = e.Model
 				}
 				for _, l := range e.Limits {
 					if l.ReachedFor(spec.CLI, res.model) {
 						res.limited = true
 					}
 				}
+			case cliworker.EventReady:
+				hidden++
+				continue
 			case cliworker.EventText:
 				if len(res.text) < 8<<10 {
 					res.text += e.Text
@@ -998,7 +1078,15 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
-	reserved, err := s.reserveContinuation(ctx, p, next, req.CLI, req.Model)
+	admitted, err := s.lockTurn(ctx, nextID)
+	if err != nil {
+		return nil, ""
+	}
+	defer admitted()
+	if t, found, err := s.placed().FindTurn(ctx, p.User, nextID, s.Usable(ctx) == nil); err != nil || found {
+		return t, s.switchNotice(nextID)
+	}
+	reserved, err := s.reserveContinuation(ctx, p, nextID, next, req.CLI, req.Model)
 	if err != nil {
 		if _, exceeded := budgets.AsExceeded(err); exceeded {
 			slog.InfoContext(ctx, "cli turn: not switching, the monthly spending cap is reached", "conversation", p.Conversation)
@@ -1008,14 +1096,11 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		}
 		return nil, ""
 	}
-	kept := false
-	defer func() {
-		if !kept {
-			reserved.Release(ctx)
-		}
-	}()
+	settling := context.WithoutCancel(ctx)
+	hold := s.holdTurn(settling, nextID, p, reserved)
 	tn, err := s.start(ctx, p, req, nextID, next, note)
 	if err != nil {
+		s.settleHold(settling, hold, err)
 		slog.ErrorContext(ctx, "cli turn: switching", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
@@ -1023,6 +1108,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		written, wrote, err := s.switchModel(ctx, p, t.Spec().CLI, next.cli(), *rev)
 		if err != nil {
 			_ = s.placed().StopTurn(ctx, p.User, nextID)
+			s.watchHold(hold)
 			s.returnFiles(p.Conversation, nextID)
 			slog.WarnContext(ctx, "cli turn: not switching, the model changed while the next account started", "conversation", p.Conversation, "err", err)
 			return nil, ""
@@ -1039,19 +1125,28 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	s.mu.Lock()
 	s.switches[nextID] = notice
 	s.mu.Unlock()
-	kept = true
-	res.reserved = reserved
 	return tn, notice
 }
 
-func (s *Service) reserveFound(ctx context.Context, p conversations.Principal, req turnRequest, nextID string, next Turn, res *passed) (*budgets.Reservation, bool) {
+func (s *Service) reserveFound(ctx context.Context, p conversations.Principal, req turnRequest, nextID string, next Turn, res *passed) bool {
+	settling := context.WithoutCancel(ctx)
+	admitted, err := s.lockTurn(settling, nextID)
+	if err != nil {
+		return false
+	}
+	defer admitted()
+	if s.holdsTurn(nextID) {
+		return true
+	}
 	c, ok := s.choiceOf(ctx, p, next.Spec())
 	if !ok {
-		return nil, true
+		_, _ = s.holdRunning(settling, p, nextID)
+		return true
 	}
-	reserved, err := s.reserveContinuation(ctx, p, c, req.CLI, req.Model)
+	reserved, err := s.reserveContinuation(ctx, p, nextID, c, req.CLI, req.Model)
 	if err == nil {
-		return reserved, true
+		s.holdTurn(settling, nextID, p, reserved)
+		return true
 	}
 	if _, exceeded := budgets.AsExceeded(err); exceeded {
 		slog.InfoContext(ctx, "cli turn: not continuing, the monthly spending cap is reached", "conversation", p.Conversation)
@@ -1060,7 +1155,8 @@ func (s *Service) reserveFound(ctx context.Context, p conversations.Principal, r
 		slog.ErrorContext(ctx, "cli turn: reserving for the account the turn moved to", "conversation", p.Conversation, "err", err)
 	}
 	_ = s.placed().StopTurn(ctx, p.User, nextID)
-	return nil, false
+	s.watchRunning(settling, p, nextID)
+	return false
 }
 
 func (s *Service) stillActive(ctx context.Context, p conversations.Principal) bool {
@@ -1494,7 +1590,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 	}
 }
 
-func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, res passed) {
+func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, res passed) (over bool) {
 	defer func() {
 		if t.Spec().Proxy != nil {
 			s.mu.Lock()
@@ -1516,15 +1612,15 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 		events, done, err := t.Wait(ctx, seen)
 		if err != nil {
 			if errors.Is(err, errTurnLost) {
-				return
+				return true
 			}
 			if failures++; failures > 5 || ctx.Err() != nil {
-				return
+				return false
 			}
 			select {
 			case <-ctx.Done():
-				return
-			case <-time.After(2 * time.Second):
+				return false
+			case <-time.After(s.drainEvery):
 			}
 			continue
 		}
@@ -1533,22 +1629,14 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 			seen = e.Seq
 			e = s.seen(t.Spec(), e)
 			s.recordEvent(ctx, p, at, t.Spec().ID, e)
-			if e.Type == cliworker.EventUsage {
-				if e.Tokens != nil {
-					res.tokens = res.tokens.Plus(*e.Tokens)
-					res.hasUsage = true
-				}
-				if e.Model != "" {
-					res.reported = e.Model
-				}
-			}
+			res.count(e)
 			if e.Type == cliworker.EventDone {
 				s.recordTokens(ctx, p, t, res)
 				s.finishFiles(ctx, p, t.Spec())
 			}
 		}
 		if done {
-			return
+			return true
 		}
 	}
 }
@@ -1566,11 +1654,25 @@ func (s *Service) handleStop(w http.ResponseWriter, r *http.Request, p conversat
 	}
 	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
 	s.markStopped(id)
+	governed, err := s.stopOrRemember(r.Context(), p.Conversation, id)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	var failure error
+	ran := false
 	for n := 0; n <= maxSwitches; n++ {
-		if err := s.stopSegment(context.WithoutCancel(r.Context()), p, chainID(id, n)); err != nil && failure == nil {
+		found, err := s.stopSegment(context.WithoutCancel(r.Context()), p, chainID(id, n))
+		ran = ran || found
+		if err != nil && failure == nil {
 			failure = err
 		}
+	}
+	if ran && !governed {
+		s.dropEarlyStop(r.Context(), id)
+	}
+	if governed {
+		s.settleNow(id)
 	}
 	if failure != nil {
 		workerError(w, r, ref{}, failure)
@@ -1824,29 +1926,27 @@ func (s *Service) conversationEffort(ctx context.Context, conversation int64, cl
 	return "", nil
 }
 
-func (s *Service) stopSegment(ctx context.Context, p conversations.Principal, seg string) error {
+func (s *Service) stopSegment(ctx context.Context, p conversations.Principal, seg string) (found bool, err error) {
 	row, found, err := s.nodeRowOf(ctx, p.User, seg)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if found {
 		if err := s.stopNodeRow(ctx, row); err != nil {
-			return err
+			return true, err
 		}
 		slog.InfoContext(ctx, "cli turn stopped", "conversation", p.Conversation, "turn", seg)
-		return nil
+		return true, nil
 	}
 	t, ok, err := s.worker.FindTurn(p.User, seg)
-	if err != nil || !ok {
-		return err
+	if err != nil || !ok || t.Spec().User != p.User || t.Spec().Conversation != p.Conversation {
+		return false, err
 	}
-	if t.Spec().User == p.User && t.Spec().Conversation == p.Conversation {
-		if err := s.placed().StopTurn(ctx, p.User, seg); err != nil {
-			return err
-		}
-		slog.InfoContext(ctx, "cli turn stopped", "conversation", p.Conversation, "turn", seg)
+	if err := s.placed().StopTurn(ctx, p.User, seg); err != nil {
+		return true, err
 	}
-	return nil
+	slog.InfoContext(ctx, "cli turn stopped", "conversation", p.Conversation, "turn", seg)
+	return true, nil
 }
 
 func capPrompt(note, prompt string) string {

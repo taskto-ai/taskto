@@ -112,9 +112,11 @@ func TestExpiryRequiresMatchingTranscriptMetadataAndRefusesLinks(t *testing.T) {
 		}
 		checkExpiryFixture(t, target, false)
 	}
-	if err := os.Remove(target); err != nil {
+	putExpiryFixture(t, target, strings.Replace(body, "c7", "c7-apart", 1))
+	if err := h.w.Expire(ctx, acct(1), conv, x); err != nil {
 		t.Fatal(err)
 	}
+	checkExpiryFixture(t, target, true)
 	for _, link := range []func(string, string) error{os.Symlink, os.Link} {
 		if err := link(others[1], target); err != nil {
 			t.Fatal(err)

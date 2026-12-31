@@ -60,7 +60,7 @@ is unknown or when the usage can't be recorded, the row is left to expire two ho
 admission. Every admission of a workspace-funded turn first removes the expired rows of everyone,
 capped or not.
 
-Three rules keep a reservation from holding more than its turn needs, and a fourth keeps a stale
+Five rules keep a reservation from holding more than its turn needs, and a sixth keeps a stale
 handle from touching another admission's row:
 
 - **A CLI turn's hop.** A pass of a CLI turn releases its reservation as soon as its usage has been
@@ -71,9 +71,23 @@ handle from touching another admission's row:
   whether the chain starts it (`switchAfter`) or finds it already started, as a reattached request
   does; a refusal of the cap in either case ends the chain with the budget notice (and stops a turn
   that was already started), and the reservation made is the one handed on and released at the end
-  of the chain. The chain's last reservation is released when the chain ends, even if the turn
-  waited on in the background is still recording its usage (`drain`), unlike the conversation paths,
-  which release only after the usage is recorded or leave the row to expire.
+  of the chain.
+- **A CLI turn's hold lasts as long as the worker's turn.** The reservation and the instance slot belong to one
+  turn of the worker (one segment of a chain), not to the request that started it, and every request
+  that follows the turn shares them (`internal/cliaccounts/turn_holds.go`). They end once: when a
+  follower has read the turn's end and its usage is recorded, or when a watcher finds the turn over or
+  twice in a row unknown to the worker. The watcher takes over when nobody follows: the sidecar went
+  away and the background reader gave up, or the answer to a start was lost or cut short. While the worker can't be
+  reached they stay, for two hours at most.
+- **A restart.** A reservation names its turn (`turn`, migration 0404), so a turn that is followed again after
+  the server restarted takes over the row it has. It isn't admitted a second time, and its own row
+  never counts against it. At its start the server asks the worker which turns it has (`RebuildHolds`): a turn that still
+  runs is held again with no request, and one that finished meanwhile has its usage recorded and its reservation
+  released.
+- **One request at a time admits a turn.** A second request for the same turn waits until the first has started it and then
+  follows it. A hold is given back only by its own, never by a request that lost.
+- **A computer's turn** that was ended only on the server keeps its hold until the computer confirms the stop, for two
+  hours at most.
 - **A continue admitted on another model.** The model the runtime admitted is reserved for first and
   the reservation of the requested model is released after, so the two are briefly both counted,
   never neither. If the admitted model needs no reservation (a coding agent's provider, a person's

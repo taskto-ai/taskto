@@ -423,6 +423,7 @@ var batches = []batchStep{
 	{"agent_activity_daily", []string{deleteByKey("agent_activity_daily", "user_id, workspace_id, day, kind, name", "workspace_id = @workspace")}},
 	{"routine_runs", []string{deleteWhere("routine_runs", "routine_id IN (SELECT id FROM routines WHERE workspace_id = @workspace)")}},
 	{"routine_agent_calls", []string{deleteWhere("routine_agent_calls", "routine_id IN (SELECT id FROM routines WHERE workspace_id = @workspace)")}},
+	{"unattended_turns", []string{deleteWhere("unattended_turns", "workspace_id = @workspace AND state = 'ended'")}},
 	{"scim_users", []string{deleteWhere("scim_users", "workspace_id = @workspace")}},
 	{"access_tokens", []string{deleteWhere("access_tokens", "workspace_id = @workspace")}},
 	{"usage_budget_reservations", []string{deleteWhere("usage_budget_reservations", "workspace_id = @workspace")}},
@@ -502,7 +503,8 @@ func (p *Purger) outsideWorkOpen(ctx context.Context, t purgeRow, guard spacedel
 			return err
 		}
 		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM node_turns WHERE workspace_id = ?)
-			OR EXISTS (SELECT 1 FROM conversation_child_aborts WHERE workspace_id = ?)`, t.workspace, t.workspace).Scan(&open)
+			OR EXISTS (SELECT 1 FROM conversation_child_aborts WHERE workspace_id = ?)
+			OR EXISTS (SELECT 1 FROM unattended_turns WHERE workspace_id = ? AND state <> 'ended')`, t.workspace, t.workspace, t.workspace).Scan(&open)
 	})
 	return open, err
 }

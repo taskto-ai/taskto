@@ -49,6 +49,7 @@ type Config struct {
 	StopGrace                 time.Duration
 	Keep                      time.Duration
 	AskTimeout                time.Duration
+	StartTimeout              time.Duration
 }
 
 type Worker struct {
@@ -56,6 +57,9 @@ type Worker struct {
 
 	mu                   sync.Mutex
 	turns                map[string]*Turn
+	stoppedTurns         map[turnKey]time.Time
+	born                 time.Time
+	markBoot             string
 	expiring             int64
 	copyOps              map[int64]int
 	terminals            map[string]*Terminal
@@ -173,6 +177,9 @@ func New(cfg Config) (*Worker, error) {
 	if cfg.AskTimeout <= 0 {
 		cfg.AskTimeout = 20 * time.Minute
 	}
+	if cfg.StartTimeout <= 0 {
+		cfg.StartTimeout = time.Minute
+	}
 	cfg.AskTimeout = min(cfg.AskTimeout, replyWait-5*time.Minute)
 	if cfg.Helper == "" {
 		exe, err := os.Executable()
@@ -209,7 +216,7 @@ func New(cfg Config) (*Worker, error) {
 	if err := os.MkdirAll(cfg.Layout.Root, rootMode); err != nil {
 		return nil, err
 	}
-	w := &Worker{cfg: cfg, turns: map[string]*Turn{}, logins: map[loginKey]*Login{}, perUser: map[string]int{}, accounts: map[string]accountRecord{}, freed: make(chan struct{}), named: make(chan struct{}), helpers: map[*helperRun]struct{}{}, groups: map[int]groupRec{}, groupWait: defaultGroupWait, loginRuns: map[*Login]struct{}{}}
+	w := &Worker{cfg: cfg, born: time.Now(), markBoot: randomBoot(), turns: map[string]*Turn{}, logins: map[loginKey]*Login{}, perUser: map[string]int{}, accounts: map[string]accountRecord{}, freed: make(chan struct{}), named: make(chan struct{}), helpers: map[*helperRun]struct{}{}, groups: map[int]groupRec{}, groupWait: defaultGroupWait, loginRuns: map[*Login]struct{}{}}
 	w.setGroupCheck(cfg.groupExists)
 	if err := w.openVolume(); err != nil {
 		w.closeVolume()
@@ -417,6 +424,9 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	}
 	if _, ok := w.turns[spec.ID]; !ok && w.node != nil && opts.work == nil {
 		return nil, false, errNodeDir
+	}
+	if w.barredTurn(turnKey{acct.id, spec.ID}) {
+		return nil, false, ErrStopped
 	}
 	if old, ok := w.turns[spec.ID]; ok {
 		if old.acct.id != acct.id || old.spec.User != spec.User || old.spec.CLI != spec.CLI || old.spec.Slot != spec.Slot || old.spec.Conversation != spec.Conversation {
@@ -700,7 +710,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		agy, c = &turn, command{args: turn.Args}
 	}
 	req := helperRequest{
-		Op: "exec", CLI: spec.CLI, Slot: spec.Slot, Proxy: spec.Proxy, Tools: spec.Tools, Bin: bin, Args: c.args, Conversation: spec.Conversation, PromptFile: c.promptFile, Permissions: spec.Permissions, KeepToolsURL: spec.KeepToolsURL,
+		Op: "exec", CLI: spec.CLI, Slot: spec.Slot, Proxy: spec.Proxy, Tools: spec.Tools, Bin: bin, Args: c.args, Conversation: spec.Conversation, PromptFile: c.promptFile, Permissions: spec.Permissions, KeepToolsURL: spec.KeepToolsURL, Apart: spec.NoFiles,
 	}
 	if t.work != nil {
 		req.Conversation, req.HeldDir = 0, true
@@ -726,16 +736,18 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	} else {
 		cmd.Stdin = io.MultiReader(bytes.NewReader(header), strings.NewReader(spec.Prompt))
 	}
-	t.startSession(spec.Session)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return failed("%v", err)
 	}
 	stderr := &tailBuffer{max: 4 << 10}
 	cmd.Stderr = stderr
-	if err := w.launch(cmd); err != nil {
-		if errors.Is(err, ErrRevoked) {
+	if err := w.launchTurn(ctx, t, spec.Session, cmd); err != nil {
+		switch {
+		case errors.Is(err, ErrRevoked), errors.Is(err, ErrStopped):
 			return Event{Type: EventDone, Status: StatusStopped, Text: "stopped before it started"}, false
+		case errors.Is(err, errUnconfirmed):
+			return Event{Type: EventDone, Status: StatusStopped, Text: errUnconfirmed.Error()}, false
 		}
 		return failed("%v", err)
 	}

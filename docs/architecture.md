@@ -1280,6 +1280,76 @@ end it when the login, the sharing or the owner's access changes, and one more t
 children that use it, so every way of ending it stops them. It is switched off in the server
 until such a child can run.
 
+### Turns that start without their owner
+
+A coding agent turn that starts with nobody there shares one base, `internal/unattended` with
+`internal/cliaccounts/unattended_*.go` and `turn_order.go`. It holds no feature. A feature registers a
+`Kind` (`Service.SetUnattended`): `Find` says which work item a submission is, `Allowed` whether it may
+still run and why not, and `Ended` records the end in the transaction that ends it. The base checks
+the rest itself: the conversation and its owner (`conversations.PrincipalOf`, so a suspended workspace or a
+disabled account too), the agent policy, and the account and login the owner chose. Such a turn runs
+only on the CLI worker container, always asks, and never switches or waits for a limit.
+
+**The guarantee.** Once a stop is confirmed, nothing starts and nothing is allowed for that turn. Before that, at
+most one authorization that is already on its way can still take effect, within its short validity. Nothing more
+is promised: a change of access is saved at once and doesn't wait for a delivery.
+
+- **One record per work item.** `unattended_turns` (migration 0404) has one row for each item, whatever
+  turn id it arrives under, and moves only from `claimed` to `started` to `ended`. A second turn for an item is
+  refused, also after the first ended, and no statement replaces a row. The row is written before anything else, so a stop
+  has a place while the turn still waits for an instance slot. An ended row is kept as long as its
+  conversation, since that is how long its work can be submitted again. The row also keeps a hash of the inputs, the
+  prompt and the history it was claimed with, as the agent runtime sent them and before the server adds anything. The same submission may arrive again after a crash and goes on; anything else under that
+  turn or that item never starts.
+- **An unattended submission says so.** The agent runtime keeps a flag with the submission and sends it with the
+  turn (`unattended`). The server looks for the turn's own row first and asks the features second. When neither knows the
+  work, a flagged turn is refused and never runs as an ordinary one.
+- **The worker orders everything.** It is the one place that sees a stop, a start and an answer in one order, under
+  the lock that launches the process or claims the question ([cli-workers.md](cli-workers.md#turns-that-wait-for-the-servers-word)).
+  A stop for a turn is remembered there, also when the worker doesn't have the turn yet.
+- **A start.** The worker takes its queue slot, says it is ready for launch 1 and waits. The server saves on the disk that
+  launch 1 is authorized (`launches`, with `db.Durable`), checks the work again in a read of its own and then
+  tells the worker, outside every transaction. Before the check, the server asks the worker for a mark
+  (`GET /mark`: the worker's start and its own clock) and sends it back with the authorization. The worker refuses a mark that is older than two seconds
+  or from another start of it, at the moment it launches. So the check is never older than that, however long the
+  delivery took. A worker too old to give a mark is never sent the turn, which ends as `worker_outdated` and never ran. Each launch, also the second one after a lost CLI
+  session, has the next number and is authorized on its own. A number is authorized once, so neither a
+  crash nor a worker that restarted makes it usable again. A start whose reply was lost is sent again with the same number, and the
+  worker answers with what that launch really did. When the outcome stays unknown, the turn is stopped and ends as `effects_unknown`.
+- **An answer.** Allowing a question of such a turn is checked and delivered in the same way, for the exact turn and
+  question. A turn has one authorization on its way at a time, starts and answers together, so a second one is
+  checked only when the outcome of the first is known. A question that two running turns could have asked is refused for good. A denial always goes through. An Allow whose outcome is unknown stops the turn.
+- **A stop** is owed from the moment `stop_reason` is set on an open row, and is never taken back, so access that is
+  removed and given back before anything looked doesn't bring the turn back. Triggers set it in the transaction that archives, trashes, holds,
+  shares or deletes the conversation, disables or removes the owner, suspends the workspace, or replaces or removes the
+  login. For a turn with files they also do so when its owner is removed from any shared space of the workspace or loses the
+  right to write in one, and when such a space is archived, removed or about to be deleted. This stop has a reason of its own, `space_lost`, since accepting the work again doesn't help. The last check before a launch also reads
+  the spaces that were really copied. Saving the agent policy does it for the turns the new policy refuses (`agentpolicy.Service.OnSaved`), and, for each
+  space it newly denies, for every open turn with files of the people who have that space, whether it was started or
+  copied the space or not. A feature that ends its work calls
+  `unattended.Stop` in that same transaction. A loop tries every five seconds, the least recently tried first, and a row ends only when
+  the worker confirms that the turn is over (`POST /turns/{id}/end`). The row keeps the worker's name for the owner, so
+  this also works after the account is gone. With coding agents off or the worker away nothing is proven, so the
+  row stays, and so does a workspace whose purge waits for it. A stop that comes before its turn has a row is kept in
+  `unattended_early_stops`, and the claim takes it in its own transaction. None is kept for a turn that is known as an
+  ordinary one, from its request, its slot or its worker. One that nothing claims stays as long as its conversation: the agent
+  runtime may send a turn again after the server was away for days, so no age makes a claim impossible.
+- **After a server restart** the running turns are counted again from the database and from the worker. With an instance
+  limit set, a new turn waits until every open row has a slot and the worker was asked once, 3 seconds at most. A row that a request is
+  busy with, or whose reservation can't be taken over yet, gets a slot at once and is settled later. New turns wait 10 seconds
+  at most, whatever fails: the limit protects against load, so it may be passed for a short time rather than keep people
+  waiting ([sizing.md](sizing.md#per-instance-limits)). The worker's list has that deadline each time, so a worker that doesn't answer it
+  never holds back an owed stop. The count is repeated until every known turn holds its slot and its reservation or is confirmed
+  over.
+- **After a restore** nobody knows what ran since the backup. `taskto restore` therefore marks every open row as work that
+  may have run, in the transaction that marks the workers' history unknown, so none of it starts again and each feature is told of the end
+  (`effects_unknown`). A feature must also end its own unfinished items there, those with no row yet
+  included: it adds its step to `unfinishedWork` in `cmd/taskto/restore_unfinished.go`, which runs in that same transaction. `Ended`
+  comes later for the items that had a row, so it has to accept an item that is already over.
+- **The end.** `Ended` gets `MayHaveRun`: whether the CLI was launched, or may have been when the worker no longer knows.
+- **Tools and files** are off unless the work asks for them, and a tool call checks the work again. A turn without
+  files runs in a directory of its own, away from the folder that earlier turns of the conversation filled.
+
 ### Turns of a connected assistant
 
 A conversation that a connected assistant opened holds the owner's tools off

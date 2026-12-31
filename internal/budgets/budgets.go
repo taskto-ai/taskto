@@ -36,8 +36,10 @@ type Turn struct {
 	Engine    string
 	Model     string
 	Funding   usage.Funding
+	ID        string
 
 	Continuation bool
+	AlreadyRuns  bool
 }
 
 type Gate interface {
@@ -189,7 +191,7 @@ func capScaled(micro int64) *big.Int {
 }
 
 func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
-	if !t.Funding.WorkspacePaid() {
+	if !t.Funding.WorkspacePaid() && !t.AlreadyRuns || t.AlreadyRuns && t.ID == "" {
 		return nil, nil
 	}
 	now := s.now().UTC()
@@ -200,6 +202,12 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 	defer func() { _ = tx.Rollback() }()
 	if err := sweepExpired(ctx, tx, now); err != nil {
 		return nil, err
+	}
+	if own, err := s.ownReservation(ctx, tx, t); err != nil || own != nil || t.AlreadyRuns {
+		if err == nil {
+			err = tx.Commit()
+		}
+		return own, err
 	}
 	eff, err := effectiveCapOf(ctx, tx, t.Workspace, t.User)
 	if err != nil || !eff.capped {
@@ -231,8 +239,8 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at, token) VALUES (?, ?, ?, ?, ?)`,
-		t.Workspace, t.User, held, now.Add(ReservationTTL).Format(timeFormat), token)
+	res, err := tx.ExecContext(ctx, `INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at, token, turn) VALUES (?, ?, ?, ?, ?, ?)`,
+		t.Workspace, t.User, held, now.Add(ReservationTTL).Format(timeFormat), token, t.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -244,6 +252,43 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 		return nil, err
 	}
 	return &Reservation{s: s, id: id, workspace: t.Workspace, user: t.User, token: token}, nil
+}
+
+func (s *Service) ownReservation(ctx context.Context, tx *sql.Tx, t Turn) (*Reservation, error) {
+	if t.ID == "" {
+		return nil, nil
+	}
+	token, err := newToken()
+	if err != nil {
+		return nil, err
+	}
+	own := &Reservation{s: s, workspace: t.Workspace, user: t.User, token: token}
+	err = tx.QueryRowContext(ctx, `UPDATE usage_budget_reservations SET token = ? WHERE workspace_id = ? AND user_id = ? AND turn = ? AND unknown = 0 RETURNING id`,
+		token, t.Workspace, t.User, t.ID).Scan(&own.id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return own, nil
+}
+
+func HeldTurns(ctx context.Context, db *sql.DB) ([]Turn, error) {
+	rows, err := db.QueryContext(ctx, `SELECT workspace_id, user_id, turn FROM usage_budget_reservations WHERE turn <> '' AND unknown = 0`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Turn
+	for rows.Next() {
+		var t Turn
+		if err := rows.Scan(&t.Workspace, &t.User, &t.ID); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 func newToken() (string, error) {

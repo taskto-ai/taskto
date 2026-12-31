@@ -10,10 +10,27 @@ import (
 type turnLimited struct {
 	inner Gate
 	turns *instancelimits.Counter
+	ready <-chan struct{}
 }
 
 func LimitTurns(inner Gate, turns *instancelimits.Counter) Gate {
 	return &turnLimited{inner: inner, turns: turns}
+}
+
+func LimitTurnsAfter(ready <-chan struct{}, inner Gate, turns *instancelimits.Counter) Gate {
+	return &turnLimited{inner: inner, turns: turns, ready: ready}
+}
+
+func (g *turnLimited) counted(ctx context.Context) error {
+	if g.ready == nil || g.turns.Limit() == 0 {
+		return nil
+	}
+	select {
+	case <-g.ready:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (g *turnLimited) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
@@ -21,6 +38,9 @@ func (g *turnLimited) Reserve(ctx context.Context, t Turn) (*Reservation, error)
 	if t.Continuation {
 		release = g.turns.Force()
 	} else {
+		if err := g.counted(ctx); err != nil {
+			return nil, err
+		}
 		var err error
 		if release, err = g.turns.Acquire(); err != nil {
 			return nil, err

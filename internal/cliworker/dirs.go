@@ -1,6 +1,7 @@
 package cliworker
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,6 +29,34 @@ func (d Dirs) ConfigOf(cli CLI, slot Slot) string {
 
 func (d Dirs) Conversation(id int64) string {
 	return filepath.Join(d.Work, "c"+strconv.FormatInt(id, 10))
+}
+
+const apartSuffix = "-apart"
+
+func (d Dirs) WorkDir(conversation int64, noFiles bool) string {
+	dir := d.Conversation(conversation)
+	if noFiles {
+		return dir + apartSuffix
+	}
+	return dir
+}
+
+func (w *Worker) workDir(a account, s TurnSpec) string {
+	return w.cfg.Layout.Home(a.home).WorkDir(s.Conversation, s.NoFiles)
+}
+
+func makeWorkDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return errors.New("the conversation's directory is not a directory")
+	}
+	return nil
 }
 
 func (l Layout) Home(home int64) Dirs {

@@ -10297,9 +10297,10 @@ and messages and the audit events. What is left to the final delete's cascade is
 conversation's agent runtime copy is recorded for removal in the batch that deletes the conversation, and removed after the
 batches by the same retried steps as [an account's purge](#deleting-an-account); an agent runtime that is down delays that
 step and not the purge. The CLI's own session files in the members' CLI homes are not removed, as when a conversation is
-deleted. Two things outside the database keep the workspace (`purge_blocked`: `cleanups_pending`) until they are done: a
-turn of the workspace on a member's paired computer that has not been confirmed stopped, and a child turn that was running
-when its conversation was deleted and whose abort has not been sent. A computer that never comes back therefore holds the
+deleted. Three things outside the database keep the workspace (`purge_blocked`: `cleanups_pending`) until they are done: a
+turn of the workspace on a member's paired computer that has not been confirmed stopped, a child turn that was running
+when its conversation was deleted and whose abort has not been sent, and a coding agent turn that started without its owner
+and that its worker has not confirmed ended ([stops that are owed](architecture.md#turns-that-start-without-their-owner)). A computer that never comes back therefore holds the
 purge, and there is no operator action that releases it: its owner removes it (`DELETE /api/me/nodes/{node}`, Settings → Computers: [unpairing](paired-computers.md)), which stops the
 purge waiting for that computer's turns (the CLI process on the computer, if it is still running, is not stopped by the
 server; the computer's credential is revoked). The workspace's directory goes next, and then, in

@@ -536,7 +536,7 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   conversation is free again only once the turn's process group is confirmed gone (up to 5 s after
   the kill; a group that is still there then keeps the conversation reserved, and a missing-session
   retry is not started beside it, for as long as the group exists), so the folder is never shared by two. When two running turns of one CLI have the hook's
-  session string, the hook is denied instead of choosing one.
+  session string, the hook waits for one of them to end and is then denied, instead of choosing one.
 - **What an earlier run left.** The helper itself publishes `<state>/cli/.worker/turn-<id>-<n>.pid`
   (`login-…` for a sign-in) as the last step before it execs the CLI: written whole to a temporary
   file, synced and linked into place, holding the boot id, its pid and its start time, so there is
@@ -962,6 +962,30 @@ CPU and memory:
 - Stopping a turn never depends on a cgroup: it uses the process group and the uid sweep
   below.
 
+### Turns that wait for the server's word
+
+A turn that starts without its owner present is sent to `POST /awaiting-turns` instead of `POST /turns`. The worker
+takes its queue slot for it, adds the event `ready` with the number of the launch (`launch`, 1 for the first) and starts
+nothing until the server authorizes that launch (`internal/cliworker/awaitstart.go`). A CLI that has to be launched again, because its
+session was gone, says `ready` for launch 2 and waits again. A turn that gets no word within a minute ends and never ran.
+
+| Route | What it does |
+|---|---|
+| `POST /turns/{id}/begin` `{launch, mark}` | Authorizes one launch and answers when it is decided: `204` when the process started, otherwise `not_awaiting`. Sent again for the same launch, it answers with that launch's outcome and launches nothing. |
+| `POST /turns/{id}/allow` `{question, mark}` | Allows one question of this turn. The ordinary answer route refuses an Allow for such a turn. |
+| `POST /turns/{id}/end` | Stops the turn, waits up to two seconds for it and answers `{known, over, launched, status}`. The id is remembered for an hour, also when the worker doesn't have the turn: from then on nothing is launched or allowed for it. |
+| `GET /mark` | The worker's mark: a random name for this start of the worker and the time on its monotonic clock since then. |
+| `GET /known-turns` | The turns the worker has and whether they are over, for a server that restarted. Ids only. |
+
+The server asks for the `mark` first, then checks the work, and sends the mark with the authorization. The worker refuses a mark
+older than two seconds, or one that another start of the worker gave. It checks that, and the stop, under the lock that starts
+the process or claims the question, after every wait, so time spent on the way counts too. An older worker doesn't know the routes and answers `404`, so it can't run such a turn
+unasked. What the server does around these calls is in
+[architecture.md](architecture.md#turns-that-start-without-their-owner).
+
+Such a turn whose work has no files runs in `work/c<conversation>-apart`, not in `work/c<conversation>`, where an
+earlier turn's `files/` can still hold copies of spaces the person no longer reads.
+
 ### The person's files in a turn
 
 Before it starts a turn on a worker of the server, the server asks `internal/clifiles` to prepare the
@@ -1003,6 +1027,11 @@ per-conversation `allow_all` setting.
     closed.
   For Codex and Grok, a small read-only policy in the worker lets reads in the working
   directory through without asking.
+- **Whose question it is.** The worker knows the turn that asks by the CLI's session. Two running
+  turns can have the same session: a turn that started without its owner and is still being
+  stopped, and the owner's next one, which resumes it. The worker then never picks one, since the
+  answer's check depends on the turn: it waits up to 10 seconds for one of them to end, and denies
+  the call when both go on.
 - **`allow_all`** (one conversation, the owner's choice, or that person's own
   [default for new chats](agent-safety.md#a-personal-default)): Claude Code runs with
   `bypassPermissions`, and the worker answers Codex's and Grok's hooks with "allow" at once.

@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/toolapproval"
+	"taskto.ai/taskto/internal/unattended"
 	"taskto.ai/taskto/internal/usage"
 )
 
@@ -65,6 +66,11 @@ type Worker interface {
 	StartTurn(spec cliworker.TurnSpec) (t Turn, attached bool, err error)
 	FindTurn(a cliowner.Account, id string) (Turn, error)
 	StopTurn(a cliowner.Account, id string) error
+	Mark(ctx context.Context) (cliworker.Mark, error)
+	BeginTurn(ctx context.Context, a cliowner.Account, id string, launch int, m cliworker.Mark) error
+	AllowQuestion(ctx context.Context, a cliowner.Account, id, question string, m cliworker.Mark) error
+	EndTurn(ctx context.Context, a cliowner.Account, id string) (cliworker.TurnEnd, error)
+	KnownTurns(ctx context.Context) ([]cliworker.KnownTurn, error)
 
 	Permissions(ctx context.Context, a cliowner.Account, conversation int64) ([]cliworker.PermissionRequest, error)
 	Answer(ctx context.Context, a cliowner.Account, conversation int64, id string, allow bool) error
@@ -166,6 +172,7 @@ type Service struct {
 	terminals        *terminalHub
 	waits            *conversations.Service
 	assistants       AssistantPrincipals
+	unattended       []unattended.Kind
 	db               *sql.DB
 	mode             Mode
 	worker           userWorker
@@ -206,6 +213,20 @@ type Service struct {
 	catalog       ModelCatalog
 	stops         map[string]time.Time
 	sending       map[string]int
+	holds         map[string]*turnHold
+	holdEvery     time.Duration
+	holdFor       time.Duration
+	admitting     turnLocks
+	authorizing   turnLocks
+	provisional   map[string]*budgets.Reservation
+	ordinary      map[string]int
+	inventoryWait time.Duration
+	countWithin   time.Duration
+	counted       chan struct{}
+	countOnce     sync.Once
+	recount       atomic.Bool
+	drainEvery    time.Duration
+	beginning     map[string]bool
 	guidance      *conversations.Service
 	gate          *conversations.Gate
 	policy        agentpolicy.Gate
@@ -297,7 +318,7 @@ func New(sqlDB *sql.DB, mode Mode, worker Worker) *Service {
 	if mode == Off {
 		worker = nil
 	}
-	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}, fundings: map[string]usage.Funding{}, logins: map[watchKey]loginPin{}, begun: map[watchKey]begin{}, health: map[int64]healthEntry{}, probes: map[probeKey]probe{}, clock: time.Now, reapEvery: reapEvery}
+	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}, fundings: map[string]usage.Funding{}, logins: map[watchKey]loginPin{}, begun: map[watchKey]begin{}, health: map[int64]healthEntry{}, probes: map[probeKey]probe{}, clock: time.Now, reapEvery: reapEvery, holds: map[string]*turnHold{}, provisional: map[string]*budgets.Reservation{}, ordinary: map[string]int{}, inventoryWait: inventoryWait, countWithin: countWithin, holdEvery: holdEvery, holdFor: holdFor, counted: make(chan struct{}), drainEvery: drainEvery, beginning: map[string]bool{}}
 	if worker != nil {
 		s.worker = accountWorker{w: worker, s: s}
 	}

@@ -112,7 +112,7 @@ func (s *Service) AdmitAssistantCLI(ctx context.Context, p conversations.Princip
 			return err
 		}
 	}
-	held, err := s.reserveTurn(ctx, p, d.c, cli, model)
+	held, err := s.reserveTurn(ctx, p, "", d.c, cli, model)
 	if err != nil {
 		return err
 	}

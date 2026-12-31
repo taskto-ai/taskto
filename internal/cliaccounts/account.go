@@ -118,6 +118,9 @@ type userWorker interface {
 	StopTurn(user int64, id string) error
 	Permissions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error)
 	Answer(ctx context.Context, user, conversation int64, id string, allow bool) error
+	reach(ctx context.Context, user int64) (reached, error)
+	endAs(ctx context.Context, user int64, identity, id string) (cliworker.TurnEnd, error)
+	knownTurns(ctx context.Context) ([]cliworker.KnownTurn, error)
 	availabilityMap(ctx context.Context) (map[cliworker.CLI]bool, error)
 	openCodeInstalled() (bool, error)
 	openCodeStatus(ctx context.Context, user int64, slot cliworker.Slot) (cliworker.AuthStatus, error)
@@ -268,6 +271,40 @@ func (a accountWorker) Answer(ctx context.Context, user, conversation int64, id 
 		return err
 	}
 	return a.w.Answer(ctx, acct, conversation, id, allow)
+}
+
+type reached struct {
+	mark  func(ctx context.Context) (cliworker.Mark, error)
+	allow func(ctx context.Context, turn, question string, m cliworker.Mark) error
+	begin func(ctx context.Context, turn string, launch int, m cliworker.Mark) error
+}
+
+func (a accountWorker) reach(ctx context.Context, user int64) (reached, error) {
+	acct, err := a.s.Account(ctx, user)
+	if err != nil {
+		return reached{}, err
+	}
+	return reached{
+		mark: a.w.Mark,
+		allow: func(ctx context.Context, turn, question string, m cliworker.Mark) error {
+			return a.w.AllowQuestion(ctx, acct, turn, question, m)
+		},
+		begin: func(ctx context.Context, turn string, launch int, m cliworker.Mark) error {
+			return a.w.BeginTurn(ctx, acct, turn, launch, m)
+		},
+	}, nil
+}
+
+func (a accountWorker) endAs(ctx context.Context, user int64, identity, id string) (cliworker.TurnEnd, error) {
+	inst, err := a.s.Installation(ctx)
+	if err != nil {
+		return cliworker.TurnEnd{}, err
+	}
+	return a.w.EndTurn(ctx, cliowner.Account{User: user, Identity: identity, Boot: a.s.boot, Installation: inst}, id)
+}
+
+func (a accountWorker) knownTurns(ctx context.Context) ([]cliworker.KnownTurn, error) {
+	return a.w.KnownTurns(ctx)
 }
 
 type availability struct {

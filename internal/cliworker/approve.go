@@ -169,8 +169,8 @@ func (w *Worker) waitTurnForHook(home int64, cli CLI, session string) *Turn {
 		w.mu.Lock()
 		named, freed := w.named, w.freed
 		w.mu.Unlock()
-		t, unnamed := w.turnForHook(home, cli, session)
-		if t != nil || !unnamed {
+		t, undecided := w.turnForHook(home, cli, session)
+		if t != nil || !undecided {
 			return t
 		}
 		select {
@@ -182,11 +182,11 @@ func (w *Worker) waitTurnForHook(home int64, cli CLI, session string) *Turn {
 	}
 }
 
-func (w *Worker) turnForHook(home int64, cli CLI, session string) (turn *Turn, unnamed bool) {
+func (w *Worker) turnForHook(home int64, cli CLI, session string) (turn *Turn, undecided bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var only, named *Turn
-	count, sessions := 0, 0
+	count, sessions, unnamed := 0, 0, false
 	for _, t := range w.turns {
 		if home != 0 && t.acct.home != home {
 			continue
@@ -200,9 +200,6 @@ func (w *Worker) turnForHook(home int64, cli CLI, session string) (turn *Turn, u
 		}
 		if session != "" {
 			if has && t.spec.CLI == cli {
-				if w.node == nil {
-					return t, false
-				}
 				named = t
 				sessions++
 			}
@@ -219,11 +216,11 @@ func (w *Worker) turnForHook(home int64, cli CLI, session string) (turn *Turn, u
 	if count == 1 {
 		return only, false
 	}
-	return nil, unnamed && session != ""
+	return nil, session != "" && unnamed && sessions == 0
 }
 
 func (w *Worker) decide(t *Turn, h hookInput) (bool, string) {
-	if t.work != nil && t.isStopping() {
+	if t.isStopping() {
 		return false, "the turn is stopping"
 	}
 	if t.spec.Permissions == AllowAll {
@@ -244,7 +241,7 @@ func (w *Worker) decide(t *Turn, h hookInput) (bool, string) {
 		}
 		return w.askRecorded(t, h)
 	}
-	if h.Event == hookPreToolUse && readOnly(h.Tool, h.Input, w.cfg.Layout.Home(t.acct.home).Conversation(t.spec.Conversation)) {
+	if h.Event == hookPreToolUse && readOnly(h.Tool, h.Input, w.workDir(t.acct, t.spec)) {
 		return true, ""
 	}
 	return w.ask(t, h.Tool, permissionInput(h.Tool, h.Input))

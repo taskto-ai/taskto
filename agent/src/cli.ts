@@ -988,6 +988,8 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context)) ?? { n: 0 }
       const firstRevision = await revisionNow()
       const inputs = (await toolApi.snapshot(LiveDoc, toolApi.conversationId, context))?.run?.inputs ?? []
+      const submitted = (await toolApi.snapshot(CliTurns, toolApi.conversationId, context))?.bySubmission
+      const unattended = inputs.some((id) => submitted?.[String(id)]?.unattended)
       let outcome: CliOutcome = 'failed'
       const finish = async (...a: Parameters<typeof result>) => {
         await toolApi.commit(async (tx) => {
@@ -1052,6 +1054,8 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
               resume_attempt: pinned ? pin?.resumeAttempt : undefined,
               account: account || undefined,
               model_revision: modelRevision,
+              inputs,
+              ...(unattended ? { unattended } : {}),
             },
             cli,
             helps,
@@ -1080,8 +1084,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           )
         }
         if (done.status === 'login_required') {
-          const turns = await api.snapshot(CliTurns, api.conversationId, context)
-          if (inputs.some((id) => turns?.bySubmission[String(id)]?.unattended)) {
+          if (unattended) {
             return finish(
               done.text || `${PRODUCT[cli]} needs you to sign in again`,
               rec.text(),

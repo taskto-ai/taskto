@@ -453,3 +453,30 @@ func TestOnlyTheFirstAnswerToAQuestionCounts(t *testing.T) {
 		})
 	}
 }
+
+func TestAQuestionInASessionTwoTurnsHaveIsRefusedAtOnce(t *testing.T) {
+	h := newHarness(t, nil)
+	dirs := h.user(t, 1, cliworker.Claude, clitest.Scenario{}, true)
+	session, _ := find(run(t, h.w, spec("before", 1, cliworker.Claude, "one")), cliworker.EventSession)
+	resume := func(id string, s clitest.Scenario) *cliworker.Turn {
+		clitest.WriteScenario(t, dirs.Config(cliworker.Claude), s)
+		calls := len(clitest.Calls(t, dirs.Config(cliworker.Claude)))
+		sp := spec(id, 1, cliworker.Claude, "go on")
+		sp.Session, sp.Resume = session.Session, true
+		turn, _, err := h.w.Start(sp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "the CLI never started", func() bool { return len(clitest.Calls(t, dirs.Config(cliworker.Claude))) > calls })
+		return turn
+	}
+	resume("other", clitest.Scenario{SleepMS: 60_000})
+	asks := resume("asks", clitest.Scenario{Tool: touch})
+	if got := toolOutcome(last(waitDone(t, asks, 6*time.Second)).Text); !strings.HasPrefix(got, "denied") {
+		t.Fatalf("tool: %s", got)
+	}
+	h.w.Stop("other")
+	if qs := h.w.Permissions(acct(1), 7); len(qs) != 0 {
+		t.Fatalf("a question of a shared session was listed: %+v", qs)
+	}
+}

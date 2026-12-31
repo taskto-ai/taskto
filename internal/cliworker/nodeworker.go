@@ -29,6 +29,10 @@ func (w *Worker) launch(cmd *exec.Cmd) error {
 	if w.revoked {
 		return ErrRevoked
 	}
+	return w.startProcess(cmd)
+}
+
+func (w *Worker) startProcess(cmd *exec.Cmd) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}

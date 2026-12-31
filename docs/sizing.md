@@ -192,7 +192,7 @@ as they are, and a limit only narrows: it grants no access and lifts no quota, b
 
 | Setting | What it counts | A request over it | Suggested value |
 |---|---|---|---|
-| `max_concurrent_turns` | agent turns running at once, the built-in agent's and the coding agents' together | `429 instance_turns_busy`, before anything is sent; a routine run and an app's agent turn wait and start when a slot frees, never failing or counting toward the routine breaker, and a tool that starts a turn is refused with the same code | not yet measured |
+| `max_concurrent_turns` | agent turns running at once, the built-in agent's and the coding agents' together | `429 instance_turns_busy`, before anything is sent; a routine run and an app's agent turn wait and start when a slot frees, never failing or counting toward the routine breaker, and a tool that starts a turn is refused with the same code; after a server start a new turn waits up to 10 seconds for the coding agents' turns that still run to be counted | not yet measured |
 | `max_open_streams` | open live streams at once, the conversations' and the live resources' (whiteboards, presence) together | `429 instance_streams_full` | not yet measured |
 | `search_max_documents` | documents in the search index | the document is left out of the index and a search says `corpus_full` | not yet measured |
 
@@ -200,11 +200,17 @@ What each one does, exactly:
 
 - **Turns.** A turn takes a slot when it is admitted, in the one place every turn is admitted (the
   spending-cap gate that the conversations and the coding-agent accounts both call), and gives it back
-  when its reply is settled or refused. A turn that continues one already running (a switch to another
+  when its reply is settled or refused. A coding agent's turn keeps its slot as long as the worker runs it,
+  also while nothing follows it ([budgets.md](budgets.md)). A turn that continues one already running (a switch to another
   account, a continue the runtime already admitted) is counted but never refused. A slot is also given
   back when the turn's spending reservation would have expired (two hours), so a turn lost with its
   process can't keep a slot for ever. Routines, apps and the agent's own tools that start a turn get
   the same refusal as an error; nothing is recorded as sent.
+- **Turns after a restart.** With a limit set, a new turn waits after a server start until every coding agent turn
+  the database has open is counted and the CLI worker was asked once, for 3 seconds at most, what it still runs. It
+  waits 10 seconds at most, whatever fails. So the limit **can be passed for a short time after a restart** when the
+  worker or the database doesn't answer: the turns that run are counted as soon as they are found, none is stopped,
+  and the next new turn is refused as usual. Without a limit nothing waits.
 - **Streams.** A stream takes a slot when it opens and gives it back when it closes. The per-person cap
   of 16 is checked first, so a person at their cap still sees `too_many_streams`.
 - **Search.** Documents are indexed after they are saved, so the limit can't refuse a save: past it a

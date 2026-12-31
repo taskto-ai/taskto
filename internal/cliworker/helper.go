@@ -39,6 +39,7 @@ type helperRequest struct {
 	Path         string            `json:"path,omitempty"`
 	Overrides    Overrides         `json:"overrides,omitzero"`
 	Conversation int64             `json:"conversation,omitempty"`
+	Apart        bool              `json:"apart,omitempty"`
 	PromptFile   bool              `json:"prompt_file,omitempty"`
 	Sandbox      string            `json:"sandbox,omitempty"`
 	After        int64             `json:"after,omitempty"`
@@ -192,8 +193,8 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	}
 	dir := dirs.Home
 	if req.Conversation > 0 {
-		dir = dirs.Conversation(req.Conversation)
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+		dir = dirs.WorkDir(req.Conversation, req.Apart)
+		if err := makeWorkDir(dir); err != nil {
 			return err
 		}
 	}
