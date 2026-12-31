@@ -39,7 +39,7 @@ const (
 )
 
 func EmailKinds() []string {
-	return []string{KindPermission, KindConversationFinished, KindConversationBrowser, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppScheduleFailed, KindAppReminder, KindConversationMention, KindRoutineFinished, KindRoutineFailed}
+	return []string{KindPermission, KindQuestion, KindConversationFinished, KindConversationBrowser, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppScheduleFailed, KindAppReminder, KindConversationMention, KindRoutineFinished, KindRoutineFailed}
 }
 
 func emailKind(kind string) bool {
@@ -556,7 +556,7 @@ func (s *Service) digestPlanIn(ctx context.Context, tx *sql.Tx, job schedule.Job
 			if turnKind(it.Kind) {
 				p.turns = append(p.turns, n)
 			}
-			if it.Kind == KindPermission {
+			if questionKind(it.Kind) {
 				p.questions = append(p.questions, n)
 			}
 			p.count++
@@ -700,7 +700,7 @@ func (s *Service) digestOnce(ctx context.Context, job schedule.Job) error {
 	}
 	reader := s.readerFor(job.UserID)
 	for _, question := range plan.questions {
-		waiting, err := reader.permissionWaiting(ctx, question)
+		waiting, err := reader.questionWaiting(ctx, question)
 		if err != nil {
 			return errors.Join(err, s.settleLedger(ctx, key, ledgerRefused, plan.upto))
 		}
@@ -926,8 +926,8 @@ func (s *Service) runEmail(ctx context.Context, d emailDelivery) error {
 	} else if !stands {
 		return errors.Join(s.settleLedger(ctx, key, ledgerCancelled, 0), s.settleEmail(ctx, d, "failed"))
 	}
-	if target.kind == KindPermission {
-		waiting, err := s.readerFor(target.userID).permissionWaiting(ctx, target.notice)
+	if questionKind(target.kind) {
+		waiting, err := s.readerFor(target.userID).questionWaiting(ctx, target.notice)
 		if err != nil {
 			return s.retryEmail(ctx, d, errors.Join(err, s.settleLedger(ctx, key, ledgerRefused, 0)))
 		}

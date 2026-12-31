@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
+  ApiError,
   api,
   CLI_PRODUCTS,
   type CliName,
@@ -178,11 +179,17 @@ export function CliQuestions({
   cli,
   questions,
   calls = NO_CALLS,
+  describedBy,
+  onGone,
+  onAnswered,
 }: {
   url: string
   cli?: CliName
   calls?: ToolUse[]
   questions: ReturnType<typeof useCliQuestions>
+  describedBy?: string
+  onGone?: () => void
+  onAnswered?: () => void
 }) {
   const t = useT()
   const reload = questions.reload
@@ -196,8 +203,10 @@ export function CliQuestions({
     setError(null)
     try {
       await api(`${url}/cli-permissions/${encodeURIComponent(q.id)}`, { method: 'POST', body: { allow } })
+      onAnswered?.()
     } catch (e) {
-      setError(errorText(e))
+      if (onGone && e instanceof ApiError && [403, 404, 409, 410].includes(e.status)) onGone()
+      else setError(errorText(e))
     } finally {
       sending.current = false
       setBusy(null)
@@ -231,6 +240,7 @@ export function CliQuestions({
                 <Button
                   size="sm"
                   variant="primary"
+                  aria-describedby={describedBy}
                   loading={busy?.id === q.id && busy.allow}
                   disabled={busy?.id === q.id && !busy.allow}
                   onClick={() => answer(q, true)}
@@ -239,6 +249,7 @@ export function CliQuestions({
                 </Button>
                 <Button
                   size="sm"
+                  aria-describedby={describedBy}
                   loading={busy?.id === q.id && !busy.allow}
                   disabled={busy?.id === q.id && busy.allow}
                   onClick={() => answer(q, false)}

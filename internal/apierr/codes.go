@@ -340,6 +340,7 @@ const (
 	CodeAssistantRequestFiles           Code = "assistant_request_files"
 	CodeConversationNoHeldParts         Code = "conversation_no_held_parts"
 	CodeChildAccountUnavailable         Code = "child_account_unavailable"
+	CodeChildQuestionGone               Code = "child_question_gone"
 	CodeConversationFilesShared         Code = "conversation_files_shared"
 	CodeConversationSharedCLI           Code = "conversation_shared_cli"
 	CodeConversationSharedTools         Code = "conversation_shared_tools"

@@ -736,6 +736,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
 | `routine_changed` | 409 | The version or model being reviewed has changed. Reload the routine before trying again. |
 | `child_account_unavailable` | 409 | The coding agent account can't be used for child conversations: it isn't the caller's own, its login changed, the choice has ended, or this server doesn't offer any. |
+| `child_question_gone` | 409 | The question of a child conversation can't be answered any more: it was answered already, or the child was stopped, deleted, shared or is no longer the caller's to reach. |
 | `routine_acceptance_required` | 409 | The owner must review the routine and the selected login again. Also the answer to an admin who turns on a coding agent routine that an admin did not turn off: only its owner resumes it. |
 | `routine_busy` | 429 | The routine has already been run manually within the past minute. |
 | `routine_precheck_invalid` | 400 | A routine's `precheck` is blank, over 1000 characters, or has a control character other than a line break or a tab. |
@@ -4562,9 +4563,14 @@ workspace's home as its target, and a push for it says the same. Notifications a
   conversation). One per conversation, made when its classification holds it (or at the first start
   after an upgrade, for one held already), and shown only to its owner while the choice waits: once
   chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
-- `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths. If a question cannot be checked, instant email retries and a digest retries as a whole before sending or advancing its cursor.
+- `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths. If a question cannot be checked, instant email retries and a digest retries as a whole before sending or advancing its cursor. For a child conversation the notice links to its parent, whose strip shows the request, and nothing is told while the parent or the child is in front of the owner.
+- `conversation_question` tells only the owner that a child conversation asked for information and the turn of its parent has ended, so
+  only the owner can answer. One notice per question, with a link to the parent. `params.title` is the parent's title and `params.state` is `waiting`, or `closed`
+  once the question was answered or the child was stopped. It is not made while the parent is in front of the owner. A push or
+  email says nothing of the question;
 - `conversation_finished` tells only the owner that the turn of a message they sent has ended after it ran
-  for at least three minutes. `params.result` is `finished`, `failed` or `stopped`, from the recorded
+  for at least three minutes. It is left out when a child conversation of that turn waits for the owner at
+  that moment, since the notice of the question or the permission request already tells it. `params.result` is `finished`, `failed` or `stopped`, from the recorded
   outcome, and `params.title` is read live. A push or email says the result and nothing of the chat.
   The length is measured by the agent runtime's own stored times, from the start of its run
   to the end, so a restart changes nothing. If those times are missing there is no notice.
@@ -13240,6 +13246,14 @@ separately from the transcript so each read can check current access. A child's
 joined result never shows an earlier round's reply. A job waiting on a question
 retains its folder reservation and releases its execution slot.
 
+A child waits for its owner in one of two ways, and its `state` says which. `needs_you` is a
+server model that asked for information: `question` has the text, and the owner answers it with
+the route below. `needs_permission` is a coding agent that wants to run a command or change
+something: the request itself is read and answered on the child's own `cli-permissions` routes,
+never here. The state is asked of the worker for at most three seconds in all. When the worker doesn't answer,
+the child stays `running`. A coding child also has its `cli` and, in the owner's list only, the
+`account` it runs on. The parent agent gets the `cli`, never the account.
+
 A child of a conversation that holds text only its owner may read is marked the same way
 (`owner_only_content`) in the transaction that creates it, and when the parent agent sends it
 text, answers it or renames it; that mark is on the disk before the text reaches the child. Before
@@ -13272,14 +13286,20 @@ question or files.
 Send `{ "id": 4, "round": 1, "text": "Blue" }` to `POST …/children/answer`
 as the owner to continue a waiting job. A stale or repeated answer returns 409.
 To stop only that waiting job, the owner can send `{"id":4,"round":1}` to
-`POST …/children/stop`. A question that is no longer waiting returns 409.
+`POST …/children/stop`. A question that is no longer waiting returns
+`409 child_question_gone`: it was answered already, or the child was stopped, deleted or shared.
+An answer that is empty or over 16,000 bytes is `400`.
 An owner's answer becomes a user message. Replies from the parent agent carry
 their source explicitly. Neither route answers a CLI permission request.
 
 In the web app choose **Allow child conversations for this message** beside the
 message box, then describe the conversations to open and the work for each.
 The choice resets after sending. A link on each child returns to its parent.
-Use **Later** to fold a question and **Answer** to bring it back. **Stop all**
+The strip above the message box lists every running child with its title, its coding agent
+and account, and its state. A question for information and a request for permission are separate
+blocks: the first has a text field, the second names what the coding agent wants to do and has
+**Allow this request** and **Deny**. When either is gone before the answer arrives, the strip says so and keeps
+the text that was typed. Use **Later** to fold a question and **Answer** to bring it back. **Stop all**
 stops the parent and its outstanding children. Delegated turns use server
 models, or the coding agent account the owner chose for the message (below). A
 pending permission of a coding agent shown in the strip requires the owner's

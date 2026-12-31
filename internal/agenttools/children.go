@@ -102,6 +102,7 @@ func callChildAs(ctx context.Context, svc *conversations.Service, p conversation
 		if _, err := svc.ReceiveChildren(ctx, p, family); err != nil {
 			return nil, err
 		}
+		svc.MarkPermissionWaits(ctx, p, family)
 		return fenceReplies(family, 0), nil
 	case "wait":
 		var a struct {
@@ -161,6 +162,7 @@ func waitChildren(ctx context.Context, svc *conversations.Service, p conversatio
 		if ready == len(ids) || first && ready > 0 || left <= 0 {
 			notReady, err := svc.ReceiveChildren(ctx, p, family)
 			if err != nil || notReady == 0 || first && ready > notReady || time.Until(deadline) <= 0 {
+				svc.MarkPermissionWaits(ctx, p, family)
 				return fenceReplies(family, len(ids)), err
 			}
 		}

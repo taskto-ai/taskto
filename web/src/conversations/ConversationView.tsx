@@ -533,6 +533,7 @@ export function ConversationView({
         {family.parent && <ParentBanner workspace={workspace} parent={family.parent} />}
         <ChatTranscript
           jobs={family.jobs}
+          childAccounts={childAccounts.accounts}
           workspace={workspace}
           messages={messages}
           people={authors}
@@ -599,6 +600,7 @@ export function ConversationView({
           base={base}
           workspace={workspace}
           jobs={family.jobs}
+          known={family.known}
           reload={family.reload}
           rows={rows}
           allowed={family.accounts}

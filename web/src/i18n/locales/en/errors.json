@@ -129,6 +129,7 @@
     "routine_not_found": "That routine isn’t there any more: it may have been deleted. Go back to your routines.",
     "routine_limit": "You already have 20 routines in this workspace. Delete one first.",
     "child_account_unavailable": "That coding agent account can’t be used for child conversations. Choose again, or send without one.",
+    "child_question_gone": "This question can no longer be answered.",
     "routine_acceptance_required": "Review and accept this routine and its coding agent account first.",
     "routine_model_cli": "A routine can only use your own Claude Code or Codex account, on a server that runs coding agents in its worker container.",
     "routine_model_unknown": "That model isn’t available to you.",

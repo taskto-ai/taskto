@@ -129,6 +129,7 @@
     "routine_not_found": "Essa rotina não existe mais: pode ter sido excluída. Volte para as suas rotinas.",
     "routine_limit": "Você já tem 20 rotinas neste espaço de trabalho. Exclua uma antes.",
     "child_account_unavailable": "Essa conta de agente de programação não pode ser usada em conversas filhas. Escolha de novo ou envie sem uma conta.",
+    "child_question_gone": "Esta pergunta não pode mais ser respondida.",
     "routine_acceptance_required": "Revise e aceite primeiro esta rotina e a conta do agente de programação.",
     "routine_model_cli": "Uma rotina só pode usar a sua própria conta do Claude Code ou do Codex, em um servidor que executa agentes de programação no contêiner próprio.",
     "routine_model_unknown": "Esse modelo não está disponível para você.",

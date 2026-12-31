@@ -417,6 +417,8 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		return nil, target, ok, err
 	case KindPermission:
 		return r.permission(ctx, n)
+	case KindQuestion:
+		return r.question(ctx, n)
 	case KindConversationFinished, KindConversationBrowser:
 		return r.turnNotice(ctx, n)
 	case KindConversationHeldParts:

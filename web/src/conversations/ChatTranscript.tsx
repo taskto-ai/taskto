@@ -6,7 +6,7 @@ import type { MentionPerson } from '../mentions'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { type Child, ChildResults, groupChildren } from './Children'
+import { type Child, type ChildAccount, ChildResults, groupChildren } from './Children'
 import { turnChanges } from './changes'
 import { turnFiles } from './cliFiles'
 import { follow, identityOf, NO_IDENTITIES } from './identities'
@@ -22,6 +22,7 @@ const FIRST = ''
 
 export function ChatTranscript({
   jobs = [],
+  childAccounts,
   workspace,
   messages,
   people,
@@ -48,6 +49,7 @@ export function ChatTranscript({
 }: {
   workspace: number
   jobs?: Child[]
+  childAccounts?: ChildAccount[]
   messages: ChatMessage[]
   people: MentionPerson[]
   peopleKnown?: boolean
@@ -189,14 +191,18 @@ export function ChatTranscript({
                 }
               />
               {groups.has(entryOf(m.key) ?? -1) && m.role === 'assistant' && (
-                <ChildResults jobs={groups.get(entryOf(m.key) ?? -1) ?? []} workspace={workspace} />
+                <ChildResults
+                  jobs={groups.get(entryOf(m.key) ?? -1) ?? []}
+                  workspace={workspace}
+                  accounts={childAccounts}
+                />
               )}
               {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
               {m.key === noticeAfter && told}
             </Fragment>
           )
         })}
-        <ChildResults jobs={groups.get(0) ?? []} workspace={workspace} />
+        <ChildResults jobs={groups.get(0) ?? []} workspace={workspace} accounts={childAccounts} />
         {!toldInPlace && told}
         {footer}
         <FollowNewest

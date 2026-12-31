@@ -55,11 +55,12 @@ Any mail search, message read or calendar look-up that gets an answer changes th
 
 ## Child conversations
 
-The agent can split work into private child conversations, but only for a message where the person ticked **Allow child conversations for this message**. Each child shows its state and reply in the parent chat. **Stop all** ends the parent and its children.
+The agent can open private child conversations only for a message where the person ticked **Allow child conversations for this message**. The parent chat shows each one's state, agent and reply, and the person answers there. **Stop all** ends the parent and its children.
 
-A child uses the model of the chat. The person can also choose a **Coding agent account for child conversations** for that message: their own Claude Code or Codex on the server's worker, never a paired computer or a shared account.
+- **Server model** (the chat's): for documents, or when the child may need to ask for information.
+- **Coding agent account for child conversations**: the person's own Claude Code or Codex on the server's worker, for code or commands when the request says everything. It gets no documents, taskto tools or skills, can't ask for information, and always asks permission: only the person can allow or deny. **Take back** stops the children on it.
 
-Such a child gets no documents, taskto tools or skills. It always asks before it acts, and only the person can answer. **Take back** ends the permission and stops the children that use the account. A child that failed or was stopped says why when that is known. An interrupted one isn't run again on its own.
+A child that failed or was stopped says why when known. An interrupted one isn't run again on its own.
 
 ## Sharing
 

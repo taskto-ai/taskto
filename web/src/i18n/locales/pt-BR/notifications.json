@@ -19,6 +19,7 @@
     "linkFailed": "Não foi possível abrir a notificação: o servidor não respondeu. Verifique sua conexão e tente de novo.",
     "openInbox": "Abrir suas notificações",
     "permissionClosed": "Este pedido de permissão foi respondido ou expirou.",
+    "questionClosed": "Uma pergunta em <object>{title}</object> não espera mais por você",
     "browserClosed": "Você continuou <object>{title}</object> depois que o agente passou o navegador para você.",
     "permissionUnknown": "O estado deste pedido de permissão está indisponível.",
     "kind": {
@@ -53,6 +54,7 @@
       "conversation_stopped": "Seu agente parou em <object>{title}</object>",
       "conversation_browser": "Seu agente precisa de você no navegador em <object>{title}</object>",
       "conversation_permission": "Seu agente precisa de permissão",
+      "conversation_question": "Seu agente tem uma pergunta para você em <object>{title}</object>",
       "approval_requested": "<object>{app}</object> precisa da sua aprovação para publicar",
       "assistant_request": "<object>{client}</object> quer iniciar uma conversa",
       "node_wake": "Seu computador <object>{name}</object> se conectou, e a mensagem que estava esperando está em andamento",
@@ -91,6 +93,7 @@
       "conversation_stopped": "Uma conversa longa com seu agente parou",
       "conversation_browser": "Seu agente precisa de você no navegador",
       "conversation_permission": "Seu agente precisa de permissão",
+      "conversation_question": "Seu agente tem uma pergunta para você",
       "approval_requested": "Um app aguarda aprovação",
       "assistant_request": "Um assistente precisa da sua aprovação",
       "node_wake": "Seu computador se conectou, e a mensagem que estava esperando está em andamento",
@@ -138,6 +141,7 @@
         "conversation_finished": "Uma conversa longa terminou",
         "conversation_browser": "Seu agente precisa de você no navegador",
         "conversation_permission": "Seu agente precisa de permissão",
+        "conversation_question": "Seu agente tem uma pergunta para você",
         "approval_requested": "Um app aguarda aprovação"
       },
       "emailSaved": "Salvo",
