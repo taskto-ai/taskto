@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, owner, scenario, setUp } from '../support.mjs'
+import { api, focusOn, owner, scenario, setUp } from '../support.mjs'
 
 const workspace = '/api/workspaces/1'
 const pack = `${workspace}/starter-packs/team-basics`
@@ -101,7 +101,7 @@ scenario(
     await page.keyboard.press('Enter')
     const done = dialog.getByRole('status')
     await done.getByText('Created 4, already applied 0').waitFor()
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Applied: Team basics')
+    await focusOn(dialog.getByText('Applied: Team basics', { exact: true }))
     await dialog.getByRole('link', { name: 'Open the space Team' }).waitFor()
     await dialog.getByRole('link', { name: 'Open the board Team tasks' }).waitFor()
     await dialog.getByRole('link', { name: 'Open the app Team tasks' }).waitFor()

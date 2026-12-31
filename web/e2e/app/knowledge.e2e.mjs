@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
-import { api, holdReply, scenario, setUp, smallTargets } from '../support.mjs'
+import { api, focusOn, holdReply, scenario, setUp, smallTargets } from '../support.mjs'
 
 scenario(
   'on a phone Files returns to the same nested folder from the document and browser Back',
@@ -114,7 +114,7 @@ async function newDocumentWithEditorHeld({ page, context }) {
   const form = page.getByLabel('Edit the document')
   const text = form.getByLabel('Text')
   await text.waitFor()
-  assert.equal(await text.evaluate((el) => el === document.activeElement), true, 'a person can type at once')
+  await focusOn(text, 'a person can type at once')
   const saved = async () => {
     const done = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/docs/notes/plan.md'))
     await form.getByRole('button', { name: 'Save', exact: true }).click()

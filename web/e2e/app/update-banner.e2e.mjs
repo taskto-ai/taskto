@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { scenario, setUp } from '../support.mjs'
+import { focusOn, scenario, setUp } from '../support.mjs'
 
 scenario(
   'the update notice reserves space on desktop and phone and Later restores keyboard focus',
@@ -44,7 +44,7 @@ scenario(
     await later.focus()
     await page.keyboard.press('Space')
     await notice.waitFor({ state: 'detached' })
-    assert.ok(await settings.evaluate((link) => document.activeElement === link))
+    await focusOn(settings)
     assert.ok(Math.abs((await shell.boundingBox()).height - 1440) < 1, 'the workspace recovers the full height')
   },
   { viewport: { width: 1920, height: 925 }, touch: true },

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, focusOn, scenario, setUp } from '../support.mjs'
 
 for (const locale of ['en', 'pt-BR']) {
   scenario(
@@ -35,10 +35,10 @@ for (const locale of ['en', 'pt-BR']) {
       assert.equal(await page.locator('.ui-board-column-nav').count(), 0)
       await menu.tap()
       await page.keyboard.press('Escape')
-      assert.equal(await menu.evaluate((el) => el === document.activeElement), true)
+      await focusOn(menu)
       await back.tap()
       await page.locator('.ui-board-column-nav').waitFor()
-      assert.equal(await menu.evaluate((el) => el === document.activeElement), true)
+      await focusOn(menu)
     },
     { viewport: { width: 390, height: 844 }, touch: true },
   )

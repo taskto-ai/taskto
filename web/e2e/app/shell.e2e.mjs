@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, installExpenseTracker, owner, scenario, setUp } from '../support.mjs'
+import { api, focusOn, installExpenseTracker, owner, scenario, setUp } from '../support.mjs'
 
 scenario(
   'in the rail every sidebar link and button has its name, the pinned apps too',
@@ -85,10 +85,7 @@ scenario(
     await page.getByRole('button', { name: 'Close the menu' }).waitFor()
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Open the menu' }).waitFor()
-    assert.equal(
-      await page.getByRole('button', { name: 'Open the menu' }).evaluate((el) => el === document.activeElement),
-      true,
-    )
+    await focusOn(page.getByRole('button', { name: 'Open the menu' }))
   },
   { viewport: { width: 820, height: 1100 }, touch: true, contextOptions: { isMobile: true } },
 )
@@ -182,7 +179,7 @@ scenario(
       await list.waitFor({ state: 'hidden' })
       if (width === 320) {
         await page.keyboard.press('Escape')
-        assert.equal(await menu.evaluate((el) => el === document.activeElement), true)
+        await focusOn(menu)
       }
     }
   },
@@ -431,7 +428,7 @@ for (const [where, width] of [
     assert.equal(await list.getByRole('button', { name: 'Boards', exact: true }).count(), 1)
     await page.keyboard.press('Escape')
     await list.waitFor({ state: 'detached' })
-    assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
+    await focusOn(button, 'focus is back on the button')
 
     await button.click()
     await list.getByRole('button', { name: 'Boards', exact: true }).click()
@@ -477,7 +474,7 @@ scenario('at 390px Tab and Shift+Tab stay in the open Tabs list, never reaching 
   }
   await page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })
-  assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
+  await focusOn(button, 'focus is back on the button')
 })
 
 scenario('at 390px dismissing the desktop tip with the keyboard keeps the focus in the open Tabs list', async (s) => {
@@ -614,7 +611,7 @@ scenario('at 820px a press on the page behind the open Tabs list keeps the focus
   assert.equal(await inside(), true, 'after a second Shift+Tab the focus is still in the list')
   await list.getByRole('button', { name: 'Close', exact: true }).click()
   await list.waitFor({ state: 'detached' })
-  assert.equal(await button.evaluate((el) => el === document.activeElement), true, 'focus is back on the button')
+  await focusOn(button, 'focus is back on the button')
 })
 
 scenario(

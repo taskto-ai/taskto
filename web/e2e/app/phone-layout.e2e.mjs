@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { addExpense, api, installExpenseTracker, openRecords, scenario, setUp } from '../support.mjs'
+import { addExpense, api, focusOn, installExpenseTracker, openRecords, scenario, setUp } from '../support.mjs'
 
 const meta = {
   id: 1,
@@ -127,7 +127,7 @@ for (const width of [320, 360, 393, 412]) {
         await picker.getByText('No files available to attach').waitFor()
         await s.page.keyboard.press('Escape')
         await picker.waitFor({ state: 'hidden' })
-        assert.equal(await attach.evaluate((el) => el === document.activeElement), true)
+        await focusOn(attach)
         await attach.tap()
         const [chooser] = await Promise.all([
           s.page.waitForEvent('filechooser'),

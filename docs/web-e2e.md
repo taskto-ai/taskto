@@ -136,6 +136,10 @@ the job fails.
   `getByLabel`), which the `t()` keys in `web/src/i18n/locales/en/` give. The browser's
   language is English. Don't use CSS classes where a role or a label exists.
 - Wait for what the person would see (`waitFor()`, a `getByText`), never for a fixed time.
+- To wait for text a scenario has typed to be sent, look for it where it ends up, such as the list of
+  comments. `getByText` also finds the text box it was typed into, so it returns at once.
+- After something opens, closes or loads, check the focus with `focusOn(locator)`, which gives it five
+  seconds to arrive, not by reading `document.activeElement` once.
 - Before pressing Tab and Enter through a page, close the notices on it and wait for them to go:
   a key pressed while one is still closing can open its link.
 - A click that makes a page navigate again, to the address it is already at, is a navigation
@@ -143,6 +147,15 @@ the job fails.
   `evaluate` fails with "Execution context was destroyed" when the new one commits. Start
   waiting for the page's `framenavigated` before the click, then for its `load` after it
   (`reopenInWindow` in `apps.e2e.mjs`).
+- A scenario that holds or answers requests with `page.route` after a page has loaded calls
+  `interceptFromTheStart(page)` before `setUp(s)`. Otherwise Chromium can lose the route: when
+  the interception is first turned on at the moment the service worker takes over the page, or
+  while an already controlled page sends its first requests, that page's requests go past every
+  route to the server, with no error, until the next page load. Waiting for the worker or
+  reloading doesn't help; with the interception on before the first page there is nothing to turn on.
+- Wait for a held request with `inTime(promise, 'no save of …')` (`holdReply` does so itself), so a
+  request that never comes fails in 15 seconds and says which one, not at the scenario's
+  limit of two minutes.
 - Check what the server stored through the API (`api(context, …)` uses the browser's own session),
   not only what the screen shows.
 - Keep one scenario to a few seconds: they run on most pull requests, and the CI job's limit is

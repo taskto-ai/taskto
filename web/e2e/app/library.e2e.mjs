@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, focusOn, scenario, setUp } from '../support.mjs'
 
 for (const viewport of [
   { width: 1280, height: 900 },
@@ -156,7 +156,7 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
   await page.setViewportSize({ width: 1920, height: 1080 })
   await page.locator('.desk-grid .files-preview').waitFor()
   await pane.getByRole('button', { name: 'Close preview', exact: true }).click()
-  assert.ok(await document.evaluate((el) => el === el.ownerDocument.activeElement))
+  await focusOn(document)
   assert.ok(new TextEncoder().encode(new URL(page.url()).pathname).length <= 512)
   await page.goBack()
   await page.getByRole('button', { name: 'Nested folder', exact: true }).waitFor()

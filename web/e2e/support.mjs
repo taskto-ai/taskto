@@ -5,7 +5,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { test } from 'playwright/test'
+import { expect, test } from 'playwright/test'
 import { copyTemplate } from './prepare.mjs'
 
 const repo = fileURLToPath(new URL('../..', import.meta.url))
@@ -207,6 +207,24 @@ export async function api(context, method, path, body) {
   return res.status() === 204 ? null : res.json()
 }
 
+export async function inTime(promise, missing, ms = 15_000) {
+  const late = Promise.withResolvers()
+  const giveUp = setTimeout(() => late.reject(new Error(`${missing} in ${ms / 1000} seconds`)), ms)
+  try {
+    return await Promise.race([promise, late.promise])
+  } finally {
+    clearTimeout(giveUp)
+  }
+}
+
+export async function focusOn(locator, what = 'the focus is on it') {
+  await expect(locator, what).toBeFocused({ timeout: 5_000 })
+}
+
+export async function interceptFromTheStart(page) {
+  await page.route('**/matches-no-request', (route) => route.fallback())
+}
+
 export async function holdReply(page, method, matches) {
   const held = Promise.withResolvers()
   const released = Promise.withResolvers()
@@ -217,17 +235,11 @@ export async function holdReply(page, method, matches) {
     await route.continue()
   })
   const waitForHeld = async () => {
-    const giveUp = setTimeout(
-      () => held.reject(new Error(`no ${method} request matching ${matches} in 15 seconds`)),
-      15_000,
-    )
     try {
-      await held.promise
+      await inTime(held.promise, `no ${method} request matching ${matches}`)
     } catch (err) {
       released.resolve()
       throw err
-    } finally {
-      clearTimeout(giveUp)
     }
   }
   return { waitForHeld, release: released.resolve }
