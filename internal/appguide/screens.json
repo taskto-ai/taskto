@@ -130,6 +130,15 @@
   "group": "Agent, files and notifications"
  },
  {
+  "id": "settings/memory",
+  "area": "settings",
+  "section": "settings",
+  "item": "memory",
+  "title": "Memory",
+  "label": "settings.memory.title",
+  "group": "Agent, files and notifications"
+ },
+ {
   "id": "settings/providers",
   "area": "settings",
   "section": "settings",

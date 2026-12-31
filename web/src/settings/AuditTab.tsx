@@ -56,6 +56,7 @@ export const AUDIT_ACTIONS = [
   'conversation_share_changed',
   'conversation_unshared',
   'conversation_held_parts_shown',
+  'memory_switched',
   'conversation_trashed',
   'conversation_restored',
   'provider_account_created',

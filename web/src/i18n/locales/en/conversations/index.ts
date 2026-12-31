@@ -23,6 +23,7 @@ import foldMessages from './fold.json'
 import footerMessages from './footer.json'
 import linkSkippedMessages from './linkSkipped.json'
 import listMessages from './list.json'
+import memoryMessages from './memory.json'
 import mentionGroupMessages from './mentionGroup.json'
 import modelMessages from './model.json'
 import nodeWaitMessages from './nodeWait.json'
@@ -75,6 +76,7 @@ export default merge(
   footerMessages,
   linkSkippedMessages,
   listMessages,
+  memoryMessages,
   mentionGroupMessages,
   modelMessages,
   nodeWaitMessages,

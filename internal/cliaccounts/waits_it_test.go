@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
@@ -103,6 +104,7 @@ func TestRealAgentLimitWait(t *testing.T) {
 	if err := svc.EnableSettling(sch); err != nil {
 		t.Fatal(err)
 	}
+	svc.SetPolicy(agentpolicy.New(e.db))
 	svc.SetAccountSelector(e.svc)
 	e.svc.SetLimitWaits(svc)
 	e.svc.SetModelWriter(ModelWriter{Revision: func(ctx context.Context, id int64) (int64, error) {

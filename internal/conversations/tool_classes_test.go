@@ -92,7 +92,7 @@ func TestDeniedToolClassesOfOneWorkspaceNeverReachAnothers(t *testing.T) {
 	}
 }
 
-func TestStartCarriesTheDeniedToolClassesWithTheCapability(t *testing.T) {
+func TestStartAlwaysCarriesTheDeniedToolClasses(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
 	e.svc.capability = func(conversation, agentConversation int64) string { return "taskto-capability" }
@@ -102,8 +102,8 @@ func TestStartCarriesTheDeniedToolClassesWithTheCapability(t *testing.T) {
 	if _, err := e.svc.Start(context.Background(), base); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.rt.inputs[101][0].DeniedClasses; got != nil {
-		t.Fatalf("without tools, DeniedClasses = %v, want none sent", got)
+	if got := e.rt.inputs[101][0].DeniedClasses; !slices.Equal(got, []string{"external"}) {
+		t.Fatalf("without tools, DeniedClasses = %v, want [external]", got)
 	}
 	base.Origin.Key = "routine-run:2"
 	base.Tools = true

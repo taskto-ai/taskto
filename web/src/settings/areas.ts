@@ -29,6 +29,7 @@ export type Tab =
   | 'cli-accounts'
   | 'skills'
   | 'chat-defaults'
+  | 'memory'
   | 'agent-profiles'
   | 'search'
   | 'dictation'
@@ -161,6 +162,7 @@ export const TABS: readonly TabInfo[] = [
     area: 'settings',
     group: 'settings.groups.yourWorkspace',
   },
+  { tab: 'memory', label: 'settings.memory.title', area: 'settings', group: 'settings.groups.yourWorkspace' },
   { tab: 'providers', label: 'settings.scope.yourProviders', area: 'settings', group: 'settings.groups.yourWorkspace' },
   {
     tab: 'cli-accounts',

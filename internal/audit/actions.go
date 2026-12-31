@@ -75,6 +75,7 @@ const (
 	ConversationPermissionsChanged  = "conversation_permissions_changed"
 	ChatDefaultPermissionChanged    = "chat_default_permission_changed"
 	ConversationAccountToolsChanged = "conversation_account_tools_changed"
+	MemorySwitched                  = "memory_switched"
 
 	DocumentVersionsRemoved = "document_versions_removed"
 	RecordFieldErased       = "record_field_erased"

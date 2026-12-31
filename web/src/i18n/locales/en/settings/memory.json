@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "memory": {
+      "title": "Memory",
+      "help": "Short notes the agent uses in chats you start in this workspace.",
+      "switch": "Use notes in new chats",
+      "how": "In a chat, the agent can propose a note. It’s saved only when you choose Remember. Coding agents, routines, apps and models on your computers never get your notes.",
+      "sharing": "A chat that starts with notes is only for you: it can’t be shared, copied or published, and neither can a chat that gets its text, through a link or a search. To share a chat, turn this off before you start it.",
+      "secrets": "Don’t save passwords or keys: the check for them can miss one.",
+      "notes": "Your notes",
+      "count": "{count} of {max}",
+      "offKept": "Kept, and not used while memory is off. Chats that had them still hold what the agent wrote.",
+      "empty": "No notes yet.",
+      "chatGone": "From a deleted chat",
+      "untitled": "Untitled chat",
+      "onlyAgent": "Only with {agent}",
+      "onlyOneAgent": "Only with one agent",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteAll": "Delete all",
+      "deleteTitle": "Delete this note?",
+      "deleteAllTitle": "Delete all your notes?",
+      "deleteBody": "New messages no longer use it. What the agent already wrote stays in its chat, and can still influence that chat.",
+      "deleted": "Note deleted.",
+      "deletedAll": "All notes deleted.",
+      "editTitle": "Edit note",
+      "editHelp": "New chats get the new text. Chats that started with the old text no longer use this note.",
+      "note": "Note",
+      "save": "Save",
+      "saved": "Note saved."
+    }
+  }
+}

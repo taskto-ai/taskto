@@ -29,7 +29,7 @@ export function validOfferedTools(value: unknown): value is string[] {
   )
 }
 
-type PendingPolicy = { denied: ToolClass[] | null; offered?: string[] | null }
+type PendingPolicy = { denied: ToolClass[] | null; hide?: string[] | null; offered?: string[] | null }
 
 export const PendingToolPolicy = defineDoc({
   kind: 'taskto.pending-tool-policy',
@@ -45,8 +45,13 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((name, index) => name === b[index])
 }
 
-async function hideClasses(tx: Tx, conversation: ConversationId, denied: readonly ToolClass[]): Promise<void> {
-  const hidden = serverToolNamesOfClasses(denied)
+async function hideTools(
+  tx: Tx,
+  conversation: ConversationId,
+  denied: readonly ToolClass[],
+  also: readonly string[],
+): Promise<void> {
+  const hidden = [...new Set([...serverToolNamesOfClasses(denied), ...also])]
   const state = await tx.doc(AgentDoc, conversation)
   const current = state.modelTools
   if (hidden.length === 0) {
@@ -85,15 +90,17 @@ export async function writeToolPolicy(
   conversation: ConversationId,
   denied: readonly ToolClass[],
   replyRunning: boolean,
+  also: readonly string[] = [],
 ): Promise<void> {
   const pending = await tx.doc(PendingToolPolicy, conversation)
   if (pending.offered != null) pending.offered = null
   if (replyRunning) {
     pending.denied = [...denied]
+    pending.hide = [...also]
     return
   }
   if (pending.denied !== null) pending.denied = null
-  await hideClasses(tx, conversation, denied)
+  await hideTools(tx, conversation, denied, also)
 }
 
 const ApplyPendingToolPolicy = defineTask<Record<string, never>, { phase: 'apply' }, null>({
@@ -105,7 +112,7 @@ const ApplyPendingToolPolicy = defineTask<Record<string, never>, { phase: 'apply
       await runtime.commit(async (tx) => {
         const pending = await tx.doc(PendingToolPolicy, runtime.conversationId)
         if (pending.denied !== null) {
-          await hideClasses(tx, runtime.conversationId, pending.denied)
+          await hideTools(tx, runtime.conversationId, pending.denied, pending.hide ?? [])
           pending.denied = null
         }
         if (pending.offered != null) {

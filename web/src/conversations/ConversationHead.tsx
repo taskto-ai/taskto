@@ -19,6 +19,7 @@ import { cliDefaultName } from './modelNames'
 import { ReminderDialog } from './ReminderDialog'
 import { ownerAgent, SavedAgent } from './SavedAgent'
 import { ShareDialog } from './ShareDialog'
+import { StartedNotesDialog } from './StartedNotes'
 import { conversationListTitle } from './title'
 import type { StreamStatus } from './useConversationStream'
 
@@ -85,6 +86,7 @@ export function ConversationHead({
   const [sharing, setSharing] = useState(false)
   const [sources, setSources] = useState(false)
   const [accountTools, setAccountTools] = useState(false)
+  const [startedNotes, setStartedNotes] = useState(false)
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -252,6 +254,11 @@ export function ConversationHead({
               </MenuItem>
             )}
             {conversation && !reader && (
+              <MenuItem icon="sticky" onSelect={() => setStartedNotes(true)}>
+                {t('conversations.memory.started.open')}
+              </MenuItem>
+            )}
+            {conversation && !reader && (
               <MenuItem icon="bell" onSelect={() => setReminder(true)}>
                 {t('conversations.reminder.title')}
               </MenuItem>
@@ -280,6 +287,14 @@ export function ConversationHead({
           on={conversation.account_tools === 'on'}
           onChanged={onChanged}
           onClose={() => setAccountTools(false)}
+        />
+      )}
+      {conversation && !reader && startedNotes && (
+        <StartedNotesDialog
+          workspace={workspace}
+          url={url}
+          open={startedNotes}
+          onClose={() => setStartedNotes(false)}
         />
       )}
       {conversation && !reader && sharing && (

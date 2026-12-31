@@ -429,6 +429,7 @@ var batches = []batchStep{
 	{"usage_budget_alerts", []string{deleteByKey("usage_budget_alerts", "workspace_id, user_id, month, threshold", "workspace_id = @workspace")}},
 	{"usage_budgets", []string{deleteWhere("usage_budgets", "workspace_id = @workspace")}},
 	{"usage_group_budgets", []string{deleteWhere("usage_group_budgets", "workspace_id = @workspace")}},
+	{"memory_notes", []string{deleteWhere("memory_notes", "workspace_id = @workspace")}},
 	{"integration_events", []string{deleteWhere("integration_events", "integration_id IN (SELECT id FROM integrations WHERE workspace_id = @workspace)")}},
 	{"integration_messages", []string{deleteWhere("integration_messages", "integration_id IN (SELECT id FROM integrations WHERE workspace_id = @workspace)")}},
 	{"audit_events", []string{deleteWhere("audit_events", "workspace_id = @workspace")}},

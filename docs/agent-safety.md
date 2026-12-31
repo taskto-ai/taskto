@@ -104,8 +104,8 @@ the enforcement, and the list is only what the model is told.
   The answer grants no approval. Remote errors still return a fixed status.
 - **The owner-only mark follows the text.** A chat that holds text only its owner may read (cloud
   files, pages of the personal browser, connector answers), that is about the owner's personal
-  files (attached files, or a link to one in a message, a note or the title) or that is bound to a
-  skill folder can't be shared, and
+  files (attached files, or a link to one in a message, a note or the title), that started with the
+  person's [notes](agent-memory.md) or that is bound to a skill folder can't be shared, and
   neither can a chat that receives its text: one it is linked in, a child conversation it opens or
   writes to, a parent that reads such a child's answer, and a chat whose agent finds it with
   `search_conversations`. The receiving chat is marked before the text is released, by a write
@@ -359,6 +359,7 @@ the server doesn't have the rest.
 | Continuing, another model, a coding agent, a paired computer | The same chat, so the mark stays. |
 | A copy, sharing, publishing | Refused. |
 | A routine | The agent can't propose or change one there (`403 conversation_account_routine`): its runs would be chats without the mark. It can still pause one. |
+| A note for later chats | The agent can't propose one there (`403 memory_not_here`, [agent-memory.md](agent-memory.md)). |
 | An app, a document, a card, a message to a service | Only after the owner approved that very call. |
 
 Not covered:
@@ -372,6 +373,14 @@ Not covered:
   user and could read them.
 - These rules are for mail and calendar. Text of cloud files and of the personal browser's pages keeps a chat from being
   shared, but doesn't bring the rules about approvals, links and child chats.
+
+## 6. What the agent remembers is the person's to approve
+
+A note that carries over into later chats is a way for a document or a page to speak to the agent
+again. So the agent only proposes one, the person approves its exact text in their browser, and the note
+goes in as fenced, untrusted text, only in private chats they started on a model of the server
+([agent-memory.md](agent-memory.md)). It is off by default. Don't add a tool, a token scope or a default
+that saves a note or turns it on.
 
 ## Install checks
 

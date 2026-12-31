@@ -158,11 +158,12 @@ describe('the tool classes a policy denies', () => {
       denied: ToolClass[],
       content: string,
       whenBusy?: 'followUp',
+      hide: string[] = [],
     ) =>
       conv.commit(async (tx) => {
         const replyRunning = await replyRuns(tx, conv.id)
         await conv.submit(tx, { type: 'input', content, ...(whenBusy ? { whenBusy } : {}) })
-        await writeToolPolicy(tx, conv.id, denied, replyRunning)
+        await writeToolPolicy(tx, conv.id, denied, replyRunning, hide)
       }, context)
     const offer = async (
       conv: Awaited<ReturnType<typeof conversationOf>>,
@@ -210,6 +211,35 @@ describe('the tool classes a policy denies', () => {
       )
       const stored = await storedFilter(conv)
       expect(stored).toBeUndefined()
+    } finally {
+      await harness.close(context)
+    }
+  })
+
+  it('are joined by a tool the server hides by name, until it no longer does', async () => {
+    const { api, harness, offered, release, running, reply, conversationOf, send } = await setUp()
+    try {
+      api.setResponses([
+        (request: Request) => {
+          offered.push(offeredIn(request))
+          return fauxAssistantMessage(fauxToolCall('hold', { n: 1 }), { stopReason: 'toolUse' })
+        },
+        reply('first'),
+        reply('second'),
+        reply('third'),
+      ] as never)
+      const conv = await conversationOf(harness)
+      await send(conv, [], 'first')
+      await running
+      await send(conv, ['browser'], 'again', 'followUp', ['propose_memory'])
+      release()
+      await conv.waitForIdle(context)
+      await send(conv, [], 'last')
+      await conv.waitForIdle(context)
+      expect(offered[0]).toContain('propose_memory')
+      expect(offered[2]).not.toContain('propose_memory')
+      expect(offered[2]).not.toEqual(expect.arrayContaining(namesOf(['browser'])))
+      expect(offered[3]).toContain('propose_memory')
     } finally {
       await harness.close(context)
     }

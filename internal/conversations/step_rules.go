@@ -108,6 +108,7 @@ var stepRules = map[string]stepRule{
 	"read_mail":                 stepWithheld,
 	"list_calendar_events":      stepWithheld,
 	"request_secret":            stepOpen,
+	"propose_memory":            stepWithheld,
 	"app_catalog":               stepOpen,
 	"list_gallery_apps":         stepOpen,
 	"list_app_templates":        stepOpen,

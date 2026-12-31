@@ -45,6 +45,7 @@ import { IntegrationsTab } from './IntegrationsTab'
 import { KeysTab } from './KeysTab'
 import { LegalHoldsTab } from './LegalHoldsTab'
 import { MembersTab } from './MembersTab'
+import { MemoryTab } from './MemoryTab'
 import { MyAgentActivityTab } from './MyAgentActivityTab'
 import { NotificationsTab } from './NotificationsTab'
 import { OrganizationMembersTab } from './OrganizationMembersTab'
@@ -313,6 +314,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       )
     case 'chat-defaults':
       return <ChatDefaultsTab key={workspace.id} workspace={workspace.id} />
+    case 'memory':
+      return <MemoryTab key={workspace.id} workspace={workspace.id} />
     case 'agent-profiles':
       return <AgentsTab key={workspace.id + scope} workspace={workspace.id} scope={scope} />
     case 'skills':

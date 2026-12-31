@@ -370,6 +370,10 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 			held.Release(ctx)
 		}
 	}()
+	tools, err := s.continueTools(ctx, w.Principal, plan.Model.Provider)
+	if err != nil {
+		return err
+	}
 	a, err := s.beginAttempt(ctx, w.Principal, plan.Model, entry, w.Revision, by, func(tx *sql.Tx, id string) error {
 		if err := s.sched.Claim(ctx, tx, j); err != nil {
 			return err
@@ -397,7 +401,7 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 		}
 		sent.held = func(ctx context.Context, tx *sql.Tx) error { return s.sched.Claim(ctx, tx, j) }
 	}
-	sub, _, err := rt.Continue(ctx, w.AgentConversation, a.id, w.Revision, plan.Model, entry, agentrt.WithEffort(effort), func(b *agentrt.ContinueBody) {
+	sub, _, err := rt.Continue(ctx, w.AgentConversation, a.id, w.Revision, plan.Model, entry, agentrt.WithEffort(effort), tools, func(b *agentrt.ContinueBody) {
 		if w.Run == 0 {
 			b.LimitTurn = w.Turn
 		} else {

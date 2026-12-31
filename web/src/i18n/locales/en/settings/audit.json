@@ -84,6 +84,7 @@
         "conversation_permissions_changed": "Conversation permissions changed",
         "conversation_account_tools_changed": "Mail and calendar in a chat changed",
         "chat_default_permission_changed": "Default permission of new chats changed",
+        "memory_switched": "Agent memory turned on or off",
         "conversation_trashed": "Conversation moved to Trash",
         "conversation_restored": "Conversation restored from Trash",
         "provider_account_created": "AI service added",

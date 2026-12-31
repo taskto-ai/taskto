@@ -1,0 +1,33 @@
+{
+  "conversations": {
+    "memory": {
+      "label": "Proposed note",
+      "title": "Remember this in later chats?",
+      "note": "Note",
+      "remember": "Remember",
+      "edit": "Edit",
+      "no": "No",
+      "discard": "Discard edit",
+      "agentOnly": "Use only with {agent}",
+      "source": "The agent wrote this, perhaps from something it read.",
+      "help": "Only you see your notes. A chat that starts with notes can’t be shared.",
+      "secrets": "Don’t save passwords or keys.",
+      "openSettings": "Memory settings",
+      "off": "Memory is off, so this note can’t be saved.",
+      "remembered": "Remembered for your later chats",
+      "refused": "Not remembered",
+      "deleted": "This note has been deleted",
+      "gone": "This note can no longer be answered. Nothing was saved.",
+      "started": {
+        "open": "Notes at the start",
+        "title": "Notes this chat started with",
+        "description": "What the agent knew about you when this chat began. Only you see this.",
+        "empty": "This chat started without notes.",
+        "gone": "Deleted note",
+        "deleted": "No longer used in this chat.",
+        "changed": "Edited since, so no longer used in this chat.",
+        "off": "Not used while memory is off."
+      }
+    }
+  }
+}

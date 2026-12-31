@@ -123,6 +123,7 @@ func (w *world) everything(user, workspace int64) {
 		workspace, user, marker)
 	w.exec(`INSERT INTO agent_profiles (workspace_id, scope, user_id, name, title, description, instructions) VALUES (?, 'user', ?, 'helper', 'Helper', 'd', ?)`,
 		workspace, user, marker)
+	w.exec(`INSERT INTO memory_notes (workspace_id, user_id, text) VALUES (?, ?, ?), (?, ?, ?)`, workspace, user, marker, workspace, user, marker)
 	integration := w.scalar(`INSERT INTO integrations (workspace_id, public_id, provider, name, display_name, mode, max_amount_minor, currencies)
 		VALUES (?, lower(hex(randomblob(16))), 'google_drive', 'drive', 'Company Drive', 'live', 1, '["USD"]') RETURNING id`, workspace)
 	w.exec(`INSERT INTO integration_connections (integration_id, user_id, subject, label) VALUES (?, ?, ?, ?)`, integration, user, marker, marker+"@example.com")
@@ -148,7 +149,7 @@ func TestTheReplyHoldsOnlyMetadataFields(t *testing.T) {
 	allowed := []string{
 		"Report.Member", "Report.Routines", "Report.AppSchedules", "Report.AccessTokens", "Report.CLIAccounts",
 		"Report.ProviderAccounts", "Report.Connections", "Report.Conversations", "Report.Computers", "Report.Skills",
-		"Report.AgentProfiles", "Report.Reminders",
+		"Report.AgentProfiles", "Report.Reminders", "Report.MemoryNotes",
 		"Member.ID", "Member.Name", "Member.Role", "Member.Disabled",
 		"Routine.ID", "Routine.Title", "Routine.Paused",
 		"AppSchedule.SpaceID", "AppSchedule.SpaceName", "AppSchedule.AppID", "AppSchedule.AppName", "AppSchedule.Schedule", "AppSchedule.Paused",
@@ -208,6 +209,9 @@ func TestTheReportCountsWhatStopsWithNamesAndNoContent(t *testing.T) {
 	if len(r.Routines) != 2 || r.Routines[0].Title != "Weekly digest" || r.Routines[0].Paused || !r.Routines[1].Paused {
 		t.Fatalf("routines = %+v", r.Routines)
 	}
+	if r.MemoryNotes != 2 {
+		t.Fatalf("memory notes = %d", r.MemoryNotes)
+	}
 	if r.AccessTokens != (AccessTokens{Count: 2, Assistants: 1}) {
 		t.Fatalf("tokens = %+v", r.AccessTokens)
 	}
@@ -260,7 +264,7 @@ func TestAnotherWorkspacesObjectsAreNotInTheReport(t *testing.T) {
 	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, space, w.bob)
 	w.schedule(space, "Elsewhere app", "hourly", false)
 	r := w.report(w.bob)
-	if len(r.Routines)+len(r.AppSchedules)+len(r.Connections)+r.AccessTokens.Count+r.Skills+r.AgentProfiles+r.Reminders != 0 ||
+	if len(r.Routines)+len(r.AppSchedules)+len(r.Connections)+r.AccessTokens.Count+r.Skills+r.AgentProfiles+r.Reminders+r.MemoryNotes != 0 ||
 		r.Conversations != (Conversations{}) {
 		t.Fatalf("another workspace's objects are listed: %+v", r)
 	}

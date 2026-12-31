@@ -490,6 +490,36 @@ test('a result for a call the transcript has not seen is not given to another ca
   expect(t.messages.flatMap((m) => m.tools).map((u) => u.changed)).toEqual([undefined])
 })
 
+test('a proposed note is named only by a successful propose_memory', () => {
+  const call = (id: string, name: string) => ({ type: 'toolCall', id, name, arguments: {} })
+  const result = (toolCallId: string, toolName: string, text: string, isError = false) => ({
+    role: 'toolResult',
+    toolCallId,
+    toolName,
+    content: [{ type: 'text', text }],
+    isError,
+  })
+  const proposed = JSON.stringify({ proposal: 4, needs_confirmation: true })
+  const calls = ['new', 'refused', 'odd', 'bad-id'].map((id) => call(id, 'propose_memory'))
+  const t = transcript({
+    entries: [
+      {
+        id: 1,
+        kind: 'pi.assistant',
+        model: [
+          { role: 'assistant', content: [...calls, call('other', 'read_doc')] },
+          result('new', 'propose_memory', proposed),
+          result('refused', 'propose_memory', proposed, true),
+          result('odd', 'propose_memory', 'not JSON'),
+          result('bad-id', 'propose_memory', JSON.stringify({ proposal: '4' })),
+          result('other', 'read_doc', proposed),
+        ],
+      },
+    ],
+  })
+  expect(t.messages[0].tools.map((tool) => tool.memory ?? null)).toEqual([{ id: 4 }, null, null, null, null])
+})
+
 test('a tool use names a routine only from a successful propose or update result', () => {
   const call = (id: string, name: string) => ({ type: 'toolCall', id, name, arguments: { routine_id: 9 } })
   const result = (toolCallId: string, toolName: string, text: string, isError = false) => ({

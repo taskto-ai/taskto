@@ -171,10 +171,11 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	in := agentrt.Input{Unattended: st.Origin.Kind == "routine" || st.Origin.Kind == "child", Content: st.Prompt, RequestID: originRequestID(st.Origin.Key, st.round)}
 	if st.delegated && s.childCapability != nil {
 		in.Capability = s.childCapability(conversation.ID, conversation.agentID, st.round)
-		if in.DeniedClasses, err = s.deniedToolClasses(ctx, conversation.WorkspaceID); err != nil {
-			return Started{}, err
-		}
 	}
+	if in.DeniedClasses, err = s.deniedToolClasses(ctx, conversation.WorkspaceID); err != nil {
+		return Started{}, err
+	}
+	in.HiddenTools = []string{memoryTool}
 	if st.round > 1 {
 		if st.fromOwner {
 			data, err := json.Marshal(inputData{V: 1, Author: st.User})
@@ -196,9 +197,6 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	}
 	if st.Tools && s.capability != nil {
 		in.Capability = s.capability(conversation.ID, conversation.agentID)
-		if in.DeniedClasses, err = s.deniedToolClasses(ctx, conversation.WorkspaceID); err != nil {
-			return Started{}, err
-		}
 	}
 	model, _ := rt.Model(ctx, conversation.agentID)
 	if err := s.admitModel(ctx, st.User, conversation.WorkspaceID, model.ModelRef); err != nil {

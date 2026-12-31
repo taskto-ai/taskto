@@ -63,13 +63,14 @@ test('hidden activity leaves nothing of a step that only used tools', () => {
   expect(document.querySelector('.ui-chat-msg')).toBeNull()
 })
 
-test('hidden activity still shows failures, apps, routine proposals and requests for help', () => {
+test('hidden activity still shows failures, apps, routine proposals, proposed notes and requests for help', () => {
   const failed = tool('f', { failed: true })
   const app = tool('p', { name: 'create_app', app: { space: 1, app: 2 } })
   const routine = tool('r', { name: 'propose_routine', routine: { id: 3 } })
+  const note = tool('m', { name: 'propose_memory', memory: { id: 4 } })
   const help = tool('h', { name: 'browser_help', help: { reason: 'other', message: 'Sign in for me' } })
-  const all = [tool('a'), failed, app, tool('b', { running: true }), routine, help]
-  expect(shownTools(all, 'hidden')).toEqual([failed, app, routine, help])
+  const all = [tool('a'), failed, app, tool('b', { running: true }), routine, note, help]
+  expect(shownTools(all, 'hidden')).toEqual([failed, app, routine, note, help])
   expect(shownTools(all, 'collapsed')).toEqual(all)
   expect(shownTools(all, 'while_working')).toEqual(all)
   render(view(reply({ tools: [tool('a'), failed] }), 'hidden'))

@@ -1,0 +1,12 @@
+@layer screens {
+  .memory-note,
+  .memory-quote {
+    overflow-wrap: anywhere;
+    white-space: break-spaces;
+  }
+
+  .memory-quote {
+    margin: 0;
+    font: var(--type-ui-strong);
+  }
+}

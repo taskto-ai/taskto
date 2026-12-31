@@ -82,6 +82,7 @@
         "browser_close": "Fechar uma aba do navegador",
         "browser_help": "Pedir ajuda no navegador",
         "list_routines": "Listar rotinas",
+        "propose_memory": "Propor uma lembrança",
         "propose_routine": "Propor uma rotina",
         "update_routine": "Editar uma rotina",
         "pause_routine": "Pausar uma rotina",

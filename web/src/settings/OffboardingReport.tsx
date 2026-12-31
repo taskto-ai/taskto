@@ -22,6 +22,7 @@ const ITEMS = [
   'sharedWithThem',
   'computers',
   'reminders',
+  'memoryNotes',
   'skills',
   'agentProfiles',
   'cliAccounts',
@@ -104,6 +105,7 @@ function lines(r: Report, action: OffboardingAction, t: T): Line[] {
     of('sharedWithThem', r.conversations.shared_with_them),
     of('computers', action === 'remove' ? r.computers.granted : r.computers.paired),
     of('reminders', r.reminders),
+    of('memoryNotes', r.memory_notes),
     of('skills', r.skills),
     of('agentProfiles', r.agent_profiles),
     of(

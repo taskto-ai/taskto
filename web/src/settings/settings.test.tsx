@@ -174,6 +174,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     'Your data and account',
     'Notification settings',
     'Chat defaults',
+    'Memory',
     'AI and voice',
     'Personal keys',
     'Cloud files',

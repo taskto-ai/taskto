@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "memory": {
+      "title": "Memória",
+      "help": "Lembranças curtas que o agente usa nas conversas que você inicia neste espaço de trabalho.",
+      "switch": "Usar lembranças em novas conversas",
+      "how": "Em uma conversa, o agente pode propor uma lembrança. Ela só é salva quando você escolhe Lembrar. Agentes de programação, rotinas, apps e modelos nos seus computadores nunca recebem suas lembranças.",
+      "sharing": "Uma conversa que começa com lembranças é só sua: não pode ser compartilhada, copiada nem publicada, e uma conversa que recebe o texto dela, por um link ou uma busca, também não. Para compartilhar uma conversa, desative isto antes de iniciá-la.",
+      "secrets": "Não guarde senhas nem chaves: a verificação pode deixar passar alguma.",
+      "notes": "Suas lembranças",
+      "count": "{count} de {max}",
+      "offKept": "Guardadas, e sem uso enquanto a memória está desativada. As conversas que as tiveram ainda têm o que o agente escreveu.",
+      "empty": "Nenhuma lembrança ainda.",
+      "chatGone": "De uma conversa excluída",
+      "untitled": "Conversa sem título",
+      "onlyAgent": "Só com {agent}",
+      "onlyOneAgent": "Só com um agente",
+      "edit": "Editar",
+      "delete": "Excluir",
+      "deleteAll": "Excluir todas",
+      "deleteTitle": "Excluir esta lembrança?",
+      "deleteAllTitle": "Excluir todas as suas lembranças?",
+      "deleteBody": "Novas mensagens não a usam mais. O que o agente já escreveu continua na conversa, e ainda pode influenciá-la.",
+      "deleted": "Lembrança excluída.",
+      "deletedAll": "Todas as lembranças foram excluídas.",
+      "editTitle": "Editar lembrança",
+      "editHelp": "Novas conversas recebem o novo texto. As que começaram com o texto antigo deixam de usar esta lembrança.",
+      "note": "Lembrança",
+      "save": "Salvar",
+      "saved": "Lembrança salva."
+    }
+  }
+}

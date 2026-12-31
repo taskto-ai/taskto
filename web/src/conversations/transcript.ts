@@ -40,6 +40,7 @@ export type ToolUse = {
   input?: unknown
   app?: AppRef
   routine?: { id: number }
+  memory?: { id: number }
   cli?: CliName
   changed?: Changed
   changes?: Changed[]
@@ -64,6 +65,8 @@ export const PRIVATE_STEP = 'private_step'
 const PENDING_STEP = 'pending_step'
 
 export const APP_TOOLS = new Set(['create_app', 'update_app'])
+
+export const MEMORY_TOOL = 'propose_memory'
 
 export const ROUTINE_TOOLS = new Set(['propose_routine', 'update_routine'])
 
@@ -127,12 +130,13 @@ type CliKept = {
 type Kept = {
   saved: Map<string, AppRef>
   routines: Map<string, number>
+  notes: Map<string, number>
   done: Map<string, CliKept>
   changed: Map<string, Changed>
   errors: Map<string, string>
 }
 
-function toolsOf(content: unknown, key: string, { saved, routines, done, changed, errors }: Kept): ToolUse[] {
+function toolsOf(content: unknown, key: string, { saved, routines, notes, done, changed, errors }: Kept): ToolUse[] {
   return callsOf(content, key).flatMap(({ part, at }) => {
     const use: ToolUse = { id: String(part.id ?? part.name), key: at, name: part.name as string }
     if (use.name === PRIVATE_STEP) return [use]
@@ -141,6 +145,8 @@ function toolsOf(content: unknown, key: string, { saved, routines, done, changed
     if (app) use.app = app
     const routine = ROUTINE_TOOLS.has(use.name) ? routines.get(at) : undefined
     if (routine !== undefined) use.routine = { id: routine }
+    const note = use.name === MEMORY_TOOL ? notes.get(at) : undefined
+    if (note !== undefined) use.memory = { id: note }
     const change = changed.get(at)
     if (change) use.changed = change
     const cli = use.name === CLI_TOOL ? (part.arguments as { cli?: unknown } | undefined)?.cli : undefined
@@ -235,6 +241,18 @@ function proposedRoutine(message: unknown): [string, number] | null {
   try {
     const result = JSON.parse(textOf((message as { content?: unknown }).content)) as { routine?: { id?: unknown } }
     return isId(result?.routine?.id) ? [m.toolCallId, result.routine.id] : null
+  } catch {
+    return null
+  }
+}
+
+function proposedNote(message: unknown): [string, number] | null {
+  const m = message as { role?: unknown; toolCallId?: unknown; toolName?: unknown; isError?: unknown }
+  if (m?.role !== 'toolResult' || m.isError || typeof m.toolCallId !== 'string' || m.toolName !== MEMORY_TOOL)
+    return null
+  try {
+    const result = JSON.parse(textOf((message as { content?: unknown }).content)) as { proposal?: unknown }
+    return isId(result?.proposal) ? [m.toolCallId, result.proposal] : null
   } catch {
     return null
   }
@@ -396,6 +414,7 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
   const entries = (view?.entries ?? []).filter((e) => Array.isArray(e?.model) || e?.kind === NOTE_KIND)
   const saved = new Map<string, AppRef>()
   const proposed = new Map<string, number>()
+  const notes = new Map<string, number>()
   const done = new Map<string, CliKept>()
   const changed = new Map<string, Changed>()
   const errors = new Map<string, string>()
@@ -417,6 +436,8 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
       if (at && app) saved.set(at, app[1])
       const routine = proposedRoutine(message)
       if (at && routine) proposed.set(at, routine[1])
+      const note = proposedNote(message)
+      if (at && note) notes.set(at, note[1])
       const kept = cliKept(message)
       if (at && kept) done.set(at, kept)
       const change = changeOfResult(call, message)
@@ -426,7 +447,7 @@ export function transcript(view: ConversationView | null | undefined): Transcrip
       }
     })
   }
-  const results: Kept = { saved, routines: proposed, done, changed, errors }
+  const results: Kept = { saved, routines: proposed, notes, done, changed, errors }
   for (const entry of entries) {
     const note = toNote(entry)
     if (note) messages.push(note)

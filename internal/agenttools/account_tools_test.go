@@ -381,6 +381,30 @@ func TestAChatWithAccountContentCantProposeOrChangeARoutine(t *testing.T) {
 	w.ok(w.aliceConv, "propose_routine", proposal("Mail"))
 }
 
+func TestAChatWithAccountContentCantProposeANote(t *testing.T) {
+	for name, args := range accountCalls {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			probe, conv := w.accounts()
+			probe.empty = true
+			w.memoryOn(conv)
+			w.ok(conv, "propose_memory", map[string]any{"text": "Prefers tables"})
+			w.ok(conv, name, args)
+			w.exec(`UPDATE conversations SET account_tools = 'off' WHERE id = ?`, conv)
+			if code, out := w.call(conv, "propose_memory", map[string]any{"text": accountText}); code != http.StatusForbidden || out["code"] != string(apierr.CodeMemoryNotHere) {
+				t.Fatalf("over the tools socket = %d %v", code, out)
+			}
+			if n := w.proposals(); n != 1 {
+				t.Fatalf("%d proposals, want only the one from before", n)
+			}
+			owned := w.conversation(w.one, w.alice)
+			w.memoryOn(owned)
+			w.exec(`UPDATE conversations SET owner_only_content = 1 WHERE id = ?`, owned)
+			w.ok(owned, "propose_memory", map[string]any{"text": "Prefers lists"})
+		})
+	}
+}
+
 func TestADeniedClassStopsAnAccountReadThatIsRunning(t *testing.T) {
 	w := newWorld(t)
 	probe, conv := w.accounts()

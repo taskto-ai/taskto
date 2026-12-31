@@ -35,6 +35,7 @@ type Report struct {
 	Skills           int           `json:"skills"`
 	AgentProfiles    int           `json:"agent_profiles"`
 	Reminders        int           `json:"reminders"`
+	MemoryNotes      int           `json:"memory_notes"`
 }
 
 type Member struct {
@@ -260,9 +261,10 @@ func counts(ctx context.Context, tx *sql.Tx, r *Report, workspace, user int64) e
 		(SELECT count(*) FROM skills WHERE scope = 'user' AND workspace_id = ?2 AND user_id = ?1),
 		(SELECT count(*) FROM agent_profiles WHERE scope = 'user' AND workspace_id = ?2 AND user_id = ?1),
 		(SELECT count(*) FROM scheduled_jobs WHERE workspace_id = ?2 AND user_id = ?1
-			AND state IN ('pending', 'running') AND kind IN (?3, ?4, ?5))`,
+			AND state IN ('pending', 'running') AND kind IN (?3, ?4, ?5)),
+		(SELECT count(*) FROM memory_notes WHERE workspace_id = ?2 AND user_id = ?1)`,
 		append([]any{user, workspace}, reminderKinds...)...).
-		Scan(&r.ProviderAccounts, &r.Computers.Granted, &r.Computers.Paired, &r.Skills, &r.AgentProfiles, &r.Reminders)
+		Scan(&r.ProviderAccounts, &r.Computers.Granted, &r.Computers.Paired, &r.Skills, &r.AgentProfiles, &r.Reminders, &r.MemoryNotes)
 }
 
 func connections(ctx context.Context, tx *sql.Tx, r *Report, workspace, user int64) error {

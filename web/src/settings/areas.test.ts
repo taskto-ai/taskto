@@ -35,6 +35,7 @@ const MAP: readonly [Area, string, string][] = [
   ['settings', 'data', 'settings.groups.account'],
   ['settings', 'notifications', 'settings.groups.yourWorkspace'],
   ['settings', 'chat-defaults', 'settings.groups.yourWorkspace'],
+  ['settings', 'memory', 'settings.groups.yourWorkspace'],
   ['settings', 'providers', 'settings.groups.yourWorkspace'],
   ['settings', 'cli-accounts', 'settings.groups.yourWorkspace'],
   ['settings', 'keys', 'settings.groups.yourWorkspace'],

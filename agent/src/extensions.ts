@@ -4,6 +4,7 @@ import { cliTools } from './cli.js'
 import { ComputerSessions } from './computer-model.js'
 import { EffortExtension } from './effort.js'
 import { LanguageSection } from './language.js'
+import { memoryExtension } from './memory.js'
 import { ReplySection } from './reply.js'
 import { SkillsSection } from './skills.js'
 import { SpeakerExtension } from './speaker.js'
@@ -30,6 +31,7 @@ export function installExtensions(registry: Pick<ReturnType<typeof createRegistr
     registry.install(tasktoTools(o.toolsSocket, { browser: o.browser }))
     registry.install(cliTools(o.toolsSocket, o.messagesOf))
     registry.install(ToolPolicyExtension)
+    registry.install(memoryExtension(o.toolsSocket))
     registry.install(ComputerSessions)
   }
 }

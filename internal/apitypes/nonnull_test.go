@@ -43,6 +43,7 @@ var kept = map[string]struct {
 	},
 	"taskto.ai/taskto/internal/agentactivity": {"agentactivity/nonnull_test.go", []string{"TestTheReplyListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/offboarding":   {"offboarding/report_test.go", []string{"TestTheReportListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/memory":        {"conversations/memory_test.go", []string{"TestTheMemoryListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/scimgroups":    {"scimgroups/nonnull_test.go", []string{"TestMappingListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/agentpolicy":   {"agentpolicy/nonnull_test.go", []string{"TestAgentPolicyListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/agentprivate":  {"agentprivate/nonnull_test.go", []string{"TestMarkListsAreNeverNil"}},

@@ -52,6 +52,7 @@ type newConversation struct {
 	profile                  int64
 	profileIsDefault         bool
 	defaultPermission        bool
+	memory                   bool
 	notes                    []string
 }
 
@@ -209,7 +210,8 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	fresh := newConversation{workspace: workspace, user: user, title: title, defaultPermission: req.Defaults == defaultsAll && req.Permissions == nil}
+	fresh := newConversation{workspace: workspace, user: user, title: title,
+		defaultPermission: req.Defaults == defaultsAll && req.Permissions == nil, memory: req.Defaults == defaultsAll}
 	switch {
 	case req.AgentID != nil:
 		fresh.profile = *req.AgentID
@@ -296,9 +298,9 @@ func (s *Service) insert(ctx context.Context, n newConversation) (Conversation, 
 		if err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark, effort, cli_permissions, start_notes)
-			VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, 0, nullif(?, ''), ?, ?) RETURNING id`,
-			n.workspace, n.user, n.agentID, n.title, n.effort, permission, notes).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark, effort, cli_permissions, start_notes, memory_ok)
+			VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, 0, nullif(?, ''), ?, ?, ?) RETURNING id`,
+			n.workspace, n.user, n.agentID, n.title, n.effort, permission, notes, n.memory).Scan(&id); err != nil {
 			return err
 		}
 		if err := markCited(ctx, tx, id, cited); err != nil {

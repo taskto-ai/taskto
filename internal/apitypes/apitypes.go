@@ -35,6 +35,7 @@ import (
 	"taskto.ai/taskto/internal/linkpreview"
 	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/localterm"
+	"taskto.ai/taskto/internal/memory"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/offboarding"
@@ -284,6 +285,11 @@ func Roots() []Root {
 		root[agentactivity.Mine]("AgentActivityMine"),
 		root[agentactivity.Notice]("AgentActivityNotice"),
 		root[offboarding.Report]("OffboardingReport"),
+		root[memory.Memory]("Memory"),
+		root[memory.Note]("MemoryNote"),
+		root[memory.Proposal]("MemoryProposal"),
+		root[memory.ChatNotes]("ChatMemory"),
+		root[memory.ChatNote]("ChatMemoryNote"),
 		root[desk.NewDesk]("NewDesk"),
 		root[desk.DeskRename]("DeskRename"),
 		root[desk.DeskOrder]("DeskOrder"),

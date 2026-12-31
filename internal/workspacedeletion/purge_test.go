@@ -317,6 +317,8 @@ func (w *world) workspaceRows(ws, agentBase int64) {
 	w.exec(`INSERT INTO routine_agent_calls (routine_id, run_id, at) VALUES (?, ?, '2026-12-01T00:00:00.000Z')`, routine, ws)
 	w.exec(`INSERT INTO scim_users (workspace_id, user_id, issuer, external_id) VALUES (?, ?, 'https://idp.example.test', ?)`, ws, w.bob, fmt.Sprintf("ext-%d", ws))
 	w.exec(`INSERT INTO usage_budgets (workspace_id, user_id, cap_micro) VALUES (?, ?, 5), (?, NULL, 9)`, ws, w.bob, ws)
+	w.exec(`INSERT INTO memory_settings (workspace_id, user_id, enabled) VALUES (?, ?, 1)`, ws, w.bob)
+	w.exec(`INSERT INTO memory_notes (workspace_id, user_id, text) VALUES (?, ?, 'Prefers tables')`, ws, w.bob)
 	w.exec(`INSERT INTO usage_budget_alerts (workspace_id, user_id, month, threshold) VALUES (?, ?, '2026-12', 80)`, ws, w.bob)
 	w.exec(`INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at) VALUES (?, ?, 1, '2027-01-01T00:00:00.000Z')`, ws, w.bob)
 	w.exec(`INSERT INTO usage_group_budgets (group_id, workspace_id, cap_micro) SELECT id, workspace_id, 3 FROM scim_groups WHERE workspace_id = ?`, ws)
