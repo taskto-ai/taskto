@@ -264,6 +264,14 @@ terminal still opens. On Windows it is a [kill-on-close job](#windows-as-built),
 socket close and does the same; on Windows, the job closes with the node. The container's `kill(-1)` can't be used: it would end everything the
 person is running.
 
+**The last output is kept.** On macOS, whoever closes a terminal's device last waits about 0.6 seconds
+for its output to be read, and then the system throws the rest away. A program that printed and exited
+while its terminal was still opening left that close to the node itself, before it had begun to read:
+the opening stalled and the output was lost. A sign-in that fails at once is such a program. The helper
+therefore holds the device open until the program and everything it started have ended, and lets go of
+it first when the terminal is ended from outside, where nobody reads the rest. Linux keeps the
+output without this, so there the helper closes the device as soon as the shell has it.
+
 What can survive:
 
 | System | Survives |

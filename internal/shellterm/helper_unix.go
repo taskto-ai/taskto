@@ -93,11 +93,14 @@ func RunHelper() int {
 		_ = say(answer{Refused: refusedFolder})
 		return exitRefused
 	}
-	shell, err := startShell(req, os.NewFile(ttyFD, "terminal"))
+	tty := os.NewFile(ttyFD, "terminal")
+	shell, err := startShell(req, tty)
 	if err != nil {
 		_ = say(answer{Refused: refusedStart})
 		return exitRefused
 	}
+	release := holdOutput(tty)
+	defer release()
 	_ = os.Chdir("/")
 	exited := make(chan struct{})
 	tree := newTree(shell, startOf(shell), os.Getpid())
@@ -115,7 +118,9 @@ func RunHelper() int {
 	select {
 	case <-exited:
 	case <-closed:
+		release()
 	case <-stops:
+		release()
 		code = exitStopped
 	}
 	tree.hangUp()
@@ -157,7 +162,6 @@ func enterFolder(dir *os.File) error {
 }
 
 func startShell(req request, tty *os.File) (int, error) {
-	defer func() { _ = tty.Close() }()
 	cmd := &exec.Cmd{
 		Path: req.Program, Args: req.Argv, Env: req.Env,
 		Stdin: tty, Stdout: tty, Stderr: tty,
