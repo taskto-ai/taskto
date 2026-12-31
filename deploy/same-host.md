@@ -22,8 +22,9 @@ URL on another site so you can check it again.
   `taskto-edge`, the bridge name `taskto-worker` and the chosen loopback port are free. Compare
   `ip route` and Docker's networks with TaskTo's default `172.29.80.0/24` and the subnet
   below. Choose non-overlapping addresses before continuing.
-- Confirm the server has the packages used below, including Bash, curl, jq, iptables,
-  systemd and the Docker Compose plugin. Keep the panel on its supported versions.
+- Confirm the server has Bash, curl, jq, OpenSSL, CA certificates, iptables, systemd
+  and the Docker Compose plugin. Keep the panel on its supported versions and check
+  that the host receives security updates.
 - Check both Compose commands. Some packages support waiting on `up` alone. The updater
   uses `start` for the new version and for rollback. Docker Compose 5.8.1 passed both
   checks in the test installation. Ubuntu's Compose 2.40.3 lacked the second flag.
@@ -31,12 +32,13 @@ URL on another site so you can check it again.
 ```sh
 docker compose up --help | grep -- --wait-timeout
 docker compose start --help | grep -- --wait-timeout
-ss -Hltn 'sport = :8080 or sport = :18080'
+ss -Hltn 'sport = :8080 or sport = :18080 or sport = :8081'
 docker network ls
 ```
 
-Both flag checks should print a match and the chosen port must be free. If either
-flag is missing, upgrade the Compose plugin through your panel's supported packages first.
+Both flag checks should print a match. If either flag is missing, upgrade the Compose
+plugin through your panel's supported packages first. Choose a free loopback port.
+Leave 8081 unused on the host. Step 13 checks that the CLI proxy stays inside the worker.
 
 ## Connect the proxy
 
@@ -128,9 +130,10 @@ panel recreated the service without it.
 3. If you want paired computers, add `TASKTO_PAIRED_COMPUTERS=true` to
    `/srv/taskto/.env` after step 6 and repeat that edit if you regenerate the file.
    See [paired computers](../docs/paired-computers.md).
-4. Run steps 7 through 9. Skip step 10. There is no LAN listener to protect. Complete
-   account setup and the safety checks in steps 11 through 13. Keep the panel’s
-   management ports restricted to administrators.
+4. Run steps 7 through 9. Skip step 10. There is no LAN listener to protect. Run the
+   setup and checks in steps 11 through 13 over SSH. The owner can sign in through
+   the browser and change the password once the public address passes step 14.
+   Keep the panel’s management ports restricted to administrators.
 
 ## Route the whole hostname
 
@@ -177,8 +180,10 @@ curl -fsS https://tasks.example.com/healthz | jq '{status,version,agent}'
 
 Expect the proxy and server, plus Docker's own endpoints, on the private network.
 Expect `127.0.0.1:8080` or `127.0.0.1:18080` for Coolify. Both responses must give the same
-version and `ok`. Check the other site you recorded earlier. Complete steps 14 through
-18 of the runbook, including the backup, the host updater and a restore drill.
+version and `ok`. Check the other site you recorded earlier. Run the public address
+checks in step 14, then have the owner sign in and change the generated password as
+described in step 11. Complete steps 15 through 18, including the backup, the host
+updater and a restore drill.
 
 Send a chat message that produces a long answer and check that text arrives while the
 answer is still being written. With pairing enabled, pair a computer, confirm it and check

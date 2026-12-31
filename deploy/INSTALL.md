@@ -1143,7 +1143,8 @@ For an existing proxy on this host, the updater accepts `TASKTO_MODE=local-proxy
 `/etc/taskto/install.env`. Set `TASKTO_DOMAIN` in `/srv/taskto/.env` and leave the
 `https` profile off. The updater checks both loopback and public HTTPS before the
 update, after startup and after a rollback. Only remote Traefik needs a LAN port.
-This setting applies to the updater. The earlier installation steps assume a dedicated VM.
+Follow the [same-host guide](same-host.md) for the proxy network and the installation
+steps to use on an existing host.
 
 **This step is required again on a VM set up before the release that added the update status
 to Server admin → Updates and backups.** The updater is a script of the VM, and its timer runs the copy that is
