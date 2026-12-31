@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Routine, RoutineRun } from '../api'
 import { ConversationsPage } from '../conversations/ConversationsPage'
+import { setPreferences } from '../i18n'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
@@ -1297,4 +1298,47 @@ test('a personal server account is selectable separately from a computer login',
   const choice = (await screen.findByRole('option', { name: /Claude Code.*Sonnet.*claude\.3/ })) as HTMLOptionElement
   expect(JSON.parse(choice.value)).toEqual(['cli-claude', 'sonnet', 'claude.3'])
   expect(screen.queryByRole('option', { name: /claude-2\.4/ })).toBeNull()
+})
+
+test('in Portuguese the default model of a personal account has its Portuguese name', async () => {
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  try {
+    const named = [
+      { id: 'default', name: 'Claude Code (its default model)' },
+      { id: 'opus', name: 'opus' },
+    ]
+    fakeFetch({
+      'GET /api/me': { body: me },
+      'GET /api/workspaces/1/models': {
+        body: { providers: [{ provider: 'cli-claude', name: 'Claude Code', scope: 'cli', models: named }] },
+      },
+      'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
+      'GET /api/me/cli-accounts': {
+        body: {
+          enabled: true,
+          mode: 'container',
+          accounts: [
+            {
+              cli: 'claude',
+              name: 'Claude Code',
+              state: 'connected',
+              slot: 1,
+              available: true,
+              selection: 'claude.3',
+            },
+          ],
+        },
+      },
+      'GET /api/workspaces/1/routines': { body: { routines: [] } },
+    })
+    at('routines%3Anew')
+    render(<Page />)
+    const choices = (await screen.findAllByRole('option', { name: /claude\.3/ })) as HTMLOptionElement[]
+    expect(choices.map((o) => [o.textContent, JSON.parse(o.value)])).toEqual([
+      ['Claude Code, Modelo padrão (claude.3)', ['cli-claude', 'default', 'claude.3']],
+      ['Claude Code, opus (claude.3)', ['cli-claude', 'opus', 'claude.3']],
+    ])
+  } finally {
+    await act(() => setPreferences({ user: null }))
+  }
 })
