@@ -223,9 +223,8 @@ func (f *childEnv) childOf(job int64) Conversation {
 
 func TestAChildOfAnOwnerOnlyConversationIsMarkedWhenItIsCreated(t *testing.T) {
 	for name, mark := range map[string]string{
-		"marked":         `UPDATE conversations SET owner_only_content = 1 WHERE id = ?`,
-		"not classified": `UPDATE conversations SET owner_only_scan = 1 WHERE id = ?`,
-		"ordinary":       "",
+		"marked":   `UPDATE conversations SET owner_only_content = 1 WHERE id = ?`,
+		"ordinary": "",
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newChildEnv(t)

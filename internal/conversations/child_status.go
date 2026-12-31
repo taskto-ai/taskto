@@ -34,6 +34,10 @@ type ChildStatus struct {
 	Disposition  string         `json:"disposition,omitempty"`
 }
 
+func (c ChildStatus) carriesText() bool {
+	return c.Reply != "" || c.Question != nil || len(c.Files) > 0
+}
+
 const (
 	childShared   = "shared"
 	childWithheld = "withheld"
@@ -149,7 +153,7 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 func (s *Service) ReceiveChildren(ctx context.Context, p Principal, f Family) error {
 	sources := make([]int64, 0, len(f.Children))
 	for _, c := range f.Children {
-		if c.Conversation != 0 && (c.Reply != "" || c.Question != nil || len(c.Files) > 0) {
+		if c.Conversation != 0 && c.carriesText() {
 			sources = append(sources, c.Conversation)
 		}
 	}

@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/db"
 )
 
 var ErrCitesPrivateFile = errors.New("the text cites a personal file and other people can read the conversation")
@@ -77,19 +79,21 @@ func (c *citationScan) private(ctx context.Context, user, space int64) (bool, er
 	return private, nil
 }
 
-func (s *Service) refuseCitation(w http.ResponseWriter, r *http.Request, c Conversation, workspace, user int64, text string) bool {
+func (s *Service) admitCitation(w http.ResponseWriter, r *http.Request, c Conversation, workspace, user int64, text string) bool {
 	cited, err := s.citesPrivateFiles(r.Context(), workspace, user, text)
 	if err == nil && cited {
-		var others bool
-		if others, err = s.hasOtherPeople(r.Context(), c.ID); err == nil && others {
-			apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
-			return true
-		}
+		err = db.Durable(r.Context(), s.db, func(ctx context.Context, conn *sql.Conn) error {
+			return markCited(ctx, conn, c.ID, true)
+		})
+	}
+	if errors.Is(err, ErrCitesPrivateFile) {
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
+		return false
 	}
 	if err != nil {
 		serverError(w, r, err)
 	}
-	return err != nil
+	return err == nil
 }
 
 func routeMatches(content string) [][]string {

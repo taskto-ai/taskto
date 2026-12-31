@@ -676,6 +676,10 @@ func (s *Service) AssistantManage(ctx context.Context, a auth.AssistantClient, n
 			return AssistantResult{}, ErrAssistantRequest
 		}
 	}
+	cited, err := s.citesPrivateFiles(ctx, a.Token.WorkspaceID, a.User, clean)
+	if err != nil {
+		return AssistantResult{}, err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return AssistantResult{}, err
@@ -694,6 +698,9 @@ func (s *Service) AssistantManage(ctx context.Context, a auth.AssistantClient, n
 		}
 		if n, err := res.RowsAffected(); err != nil || n != 1 {
 			return AssistantResult{}, ErrGone
+		}
+		if err := markCited(ctx, tx, id, cited); err != nil {
+			return AssistantResult{}, err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE assistant_batch_items SET title=? WHERE conversation_id=?`, clean, id); err != nil {
 			return AssistantResult{}, err

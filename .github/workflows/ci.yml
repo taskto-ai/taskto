@@ -680,7 +680,7 @@ jobs:
           go test -timeout 10m -count=1 -v ./internal/agentrt/ ./internal/providers/ &
           sidecar=$!
           status=0
-          go test -timeout 8m -count=1 -v -run '^TestRealAgent' ./internal/conversations/ ./internal/cliaccounts/ ./internal/routines/ ./internal/nodes/ || status=1
+          go test -timeout 8m -count=1 -v -run '^TestRealAgent' ./internal/conversations/ ./internal/cliaccounts/ ./internal/routines/ ./internal/nodes/ ./internal/server/ || status=1
           go test -timeout 8m -count=1 -v -run "^($its)\$" ./cmd/taskto/ || status=1
           go test -timeout 3m -count=1 -v -run '^TestChat' ./internal/loadtest/ || status=1
           wait "$sidecar" || status=1

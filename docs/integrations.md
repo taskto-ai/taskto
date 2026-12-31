@@ -1952,12 +1952,20 @@ tools are refused (`conversation_file_sources_private`). A conversation that hol
 file (a `read_file` or `search_files` result) can't be shared, copied or published, and its readers
 never receive those results in the entries or the live stream.
 
-Conversations that existed before that rule are classified once, from their history (a background
+Conversations that existed before that rule are classified from their history, and all unmarked ones
+once more by the upgrade that made the mark follow text between conversations (a background
 pass at start, and on demand, under the conversation's gate, when one is shared, copied or
 published; the "can it be shared" read only reports and writes nothing): a conversation is marked
 when it holds a file-source result, a personal-browser result, a CLI turn that may have used these
-tools, an input that recorded a linked conversation, a file or a private citation, a copy made
-before the upgrade, or an entry the scan can't read. A browser result counts as the testing
+tools, an input that recorded a file or a private citation, a message, a note or a title that links to a
+personal file, a copy made before the upgrade, or an entry the scan can't read, and when it is bound to a skill folder.
+It is also marked when it received text of a conversation that is marked, that is gone, or that is
+itself not classified yet and would be marked: one linked in a message, one in a result of
+`search_conversations`, a child whose answer its agent read, or the parent that opened it. A result
+that doesn't say which conversations it holds counts as private, and so does a CLI turn that used one
+of those tools, since its history has only the tools' names. A conversation that received only
+ordinary text stays unmarked. The sources are read before the conversation's gate is taken, each
+history once per pass, so a person can go on using a conversation while its sources are read. A browser result counts as the testing
 browser's only when the call that precedes it in the same turn names that browser and no other call
 of the turn has its id; any other result, including one whose call is missing, is personal. A CLI
 turn is clean only on evidence: the list of tools the turn ran (`details.tools`, written by the

@@ -35,6 +35,31 @@ func markPrivate(ctx context.Context, sqlDB *sql.DB, p Principal, toolsHeldToo b
 	return marked, err
 }
 
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func markUnshared(ctx context.Context, e execer, id int64) (bool, error) {
+	res, err := e.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1
+		WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?1)`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+func markCited(ctx context.Context, e execer, id int64, cited bool) error {
+	if !cited {
+		return nil
+	}
+	marked, err := markUnshared(ctx, e, id)
+	if err == nil && !marked {
+		return ErrCitesPrivateFile
+	}
+	return err
+}
+
 func holdsOwnerOnly(ctx context.Context, q Querier, id int64) (bool, error) {
 	var held bool
 	err := q.QueryRowContext(ctx, `SELECT owner_only_content = 1 OR owner_only_scan = 1 FROM conversations WHERE id = ?`, id).Scan(&held)
@@ -46,7 +71,13 @@ func holdsOwnerOnly(ctx context.Context, q Querier, id int64) (bool, error) {
 
 func inheritContentMarks(ctx context.Context, tx *sql.Tx, from, to int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1
-		WHERE id = ?1 AND EXISTS (SELECT 1 FROM conversations f WHERE f.id = ?2 AND (f.owner_only_content = 1 OR f.owner_only_scan = 1))`, to, from)
+		WHERE id = ?1 AND EXISTS (SELECT 1 FROM conversations f WHERE f.id = ?2 AND f.owner_only_content = 1)`, to, from)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE conversations SET owner_only_scan = 1
+		WHERE id = ?1 AND owner_only_content = 0
+		AND EXISTS (SELECT 1 FROM conversations f WHERE f.id = ?2 AND f.owner_only_scan = 1)`, to, from)
 	if err != nil {
 		return err
 	}

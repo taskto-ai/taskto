@@ -271,19 +271,23 @@ func TestAConversationThatGrewWhileItWasScannedStaysPending(t *testing.T) {
 	agent := l.current.agentIDForTest(t, l.env)
 	var reads atomic.Int64
 	l.rt.setOnRead(func(op string) {
-		if op != "entries" || reads.Add(1) != 2 {
+		if op != "entries" {
+			return
+		}
+		grown := map[int64]string{2: legacyReply(3, earlyAnswer), 4: resultEntry(4, "f1", "read_file")}[reads.Add(1)]
+		if grown == "" {
 			return
 		}
 		l.rt.mu.Lock()
 		defer l.rt.mu.Unlock()
-		l.rt.rawEntries[agent] = append(l.rt.rawEntries[agent], json.RawMessage(resultEntry(3, "f1", "read_file")))
+		l.rt.rawEntries[agent] = append(l.rt.rawEntries[agent], json.RawMessage(grown))
 	})
 	l.classify()
 	if scan, marked, _ := l.state(); !scan || marked {
 		t.Fatalf("a history that grew during the scan = scan %v, marked %v; want it still pending", scan, marked)
 	}
 	l.classify()
-	if scan, marked, hold := l.state(); scan || !marked || hold.Int64 != 3 {
+	if scan, marked, hold := l.state(); scan || !marked || hold.Int64 != 4 {
 		t.Fatalf("the next scan = scan %v, marked %v, hold %v; want the new file result found", scan, marked, hold)
 	}
 }

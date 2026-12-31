@@ -12642,8 +12642,8 @@ conversation's text with the message, so it can continue from there.
 - The reply lists what was left out: `202 {"submission_id": 12, "skipped": [{"conversation": 13,
   "reason": "unavailable"}]}` (`skipped` is absent when nothing was).
 - The owner-only mark follows the text. When a linked conversation holds text only its owner may
-  read (`owner_only_content`: cloud files, pages of the personal browser, connector answers; one
-  with mail or calendar results is refused, as above), the
+  read (`owner_only_content`: cloud files, pages of the personal browser, connector answers, or the
+  person's own files, below; one with mail or calendar results is refused, as above), the
   receiving conversation gets the same mark, for the first message of a new conversation as for a
   later one. It is the last step before the message is sent, committed before anything reaches the
   agent runtime, so a message refused before that (the model, the policy, the spending cap) leaves
@@ -12653,6 +12653,10 @@ conversation's text with the message, so it can continue from there.
   answer is `409 conversation_busy` and nothing is sent, and a share that comes after it is refused.
   The mark is never removed, also when the send then fails. The conversation itself says it, with
   `owner_only`, and the web app shows a notice in every conversation that has it.
+- A conversation about the person's own files has the mark too, from the moment it is accepted: a
+  message with `attachments`, with `private: true` or with a link to a personal file, a note or a title
+  with such a link, and a routine's, an app's or a connected assistant's start or message of that kind. For a
+  message or a note the mark is committed before anything reaches the agent runtime.
 
 `GET …/messages` of the receiving conversation returns the attached text, as the model saw it, to
 whoever may read that conversation, and the search index holds it as part of that conversation's
@@ -12913,7 +12917,9 @@ retains its folder reservation and releases its execution slot.
 A child of a conversation that holds text only its owner may read is marked the same way
 (`owner_only_content`) in the transaction that creates it, and when the parent agent sends it
 text, answers it or renames it; that mark is on the disk before the text reaches the child. Before
-the parent agent receives the answer, question or files of a marked child, the parent is marked. A
+the parent agent receives the answer, question or files of a marked child, the parent is marked. While
+the parent's own history isn't classified yet, the child isn't marked but waits with it: it can't be
+shared until it is classified, by what its parent turns out to hold. A
 child that has none of them yet leaves the parent as it is. When other people can read the parent
 by then, the call is refused with `403 conversation_child_withheld` and no text of the child. What
 the owner types to a child carries no mark.
