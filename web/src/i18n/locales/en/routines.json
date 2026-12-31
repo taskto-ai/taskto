@@ -50,6 +50,11 @@
       },
       "needsYou": "Needs you",
       "answerBy": "Answer by {when}",
+      "waiting": "Waiting",
+      "limitUntil": "Waits for the limit to reset, until {when}",
+      "limitSkips": "Runs that come due while it waits are skipped.",
+      "stopWaiting": "Stop waiting",
+      "limitSetting": "Open Settings → Coding agents",
       "title": "Run history",
       "empty": "No runs yet.",
       "conversation": "Open conversation"

@@ -146,6 +146,8 @@
     "routine_run_failed": "The agent stopped before it finished this run.",
     "routine_acceptance_ended": "The routine or its coding agent account changed while this run was going, so the run was stopped. Check what it had already done, then review and accept the routine again.",
     "routine_approval_expired": "The coding agent asked for your permission and nobody answered in time, so the run was stopped. Check what it had already done.",
+    "routine_limit_reached": "The coding agent’s account reached its usage limit, and this run didn’t wait for it to reset. Runs wait only when “Wait for the usage limit to reset and continue automatically” is on, in Settings → Coding agents, and never while the routine is paused. Check what the agent had already done.",
+    "routine_limit_wait_ended": "This run waited for its account’s usage limit to reset, but couldn’t go on: the wait was turned off or lasted too long, or the coding agent’s session was gone. Work may already have been done, and it isn’t repeated: check what the agent did.",
     "routine_effects_unknown": "The agent was interrupted, and what it had already done isn’t known. The run is not repeated: check what it did.",
     "routine_space_lost": "You lost access to a space whose files the coding agent could use, or that space was closed, so the run was stopped. Check what it may already have done. You don’t need to accept the routine again: its next run uses the spaces you still have.",
     "routine_worker_outdated": "This server’s coding agent worker is too old to run routines, so the coding agent didn’t start. Ask the server’s operator to update it.",

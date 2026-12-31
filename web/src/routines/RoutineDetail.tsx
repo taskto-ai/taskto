@@ -33,6 +33,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { fieldsFrom, routineWhen } from './fields'
 import { fixMessage } from './fixMessage'
+import { LimitWait } from './LimitWait'
 import { RoutineForm } from './RoutineForm'
 import { RunState } from './RunState'
 import { isOpen, useRunRefresh } from './runRefresh'
@@ -337,6 +338,15 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
                       {run.refused_class && run.error_code !== 'agent_approval_unavailable' && (
                         <> {codeText('agent_approval_unavailable', refusedParams(run, t), '')}</>
                       )}
+                      <LimitWait
+                        workspace={workspace}
+                        run={run}
+                        onStopped={() => {
+                          runs.reload()
+                          routine.reload()
+                          onChanged()
+                        }}
+                      />
                       {run.conversation_id && (
                         <>
                           {' '}

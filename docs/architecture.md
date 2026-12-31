@@ -1315,7 +1315,7 @@ A coding agent turn that starts with nobody there shares one base, `internal/una
 still run and why not, and `Ended` records the end in the transaction that ends it. The base checks
 the rest itself: the conversation and its owner (`conversations.PrincipalOf`, so a suspended workspace or a
 disabled account too), the agent policy, and the account and login the owner chose. Such a turn runs
-only on the CLI worker container, always asks, and never switches or waits for a limit.
+only on the CLI worker container, always asks, and never switches account. A feature may let its work wait for a usage limit (below).
 
 **The guarantee.** Once a stop is confirmed, nothing starts and nothing is allowed for that turn. Before that, at
 most one authorization that is already on its way can still take effect, within its short validity. Nothing more
@@ -1379,6 +1379,14 @@ is promised: a change of access is saved at once and doesn't wait for a delivery
   waiting ([sizing.md](sizing.md#per-instance-limits)). The worker's list has that deadline each time, so a worker that doesn't answer it
   never holds back an owed stop. The count is repeated until every known turn holds its slot and its reservation or is confirmed
   over.
+- **A wait for a usage limit** (migration 0412) is a row too, with `waits` set, which can never launch. So whatever
+  would owe a running turn a stop ends the wait in the same transaction, for good, and there is no worker to ask. Its triggers add what
+  ends a wait but not a running turn: the routine paused, the owner acting in the chat, the setting turned off. Each attempt is a work
+  item of its own (`<run>`, `<run>:2`, and so on, with `<run>:w<n>` for the wait between), so an ended row never starts again. The claim of an
+  attempt names the wait it follows (`after_wait`) and ends it in its own transaction, and is refused when that wait is over; a unique index allows a run one open row, wait or turn.
+  `continues` marks an attempt after work had begun: it has one launch, in the session it had, and ends as `session_lost` when the CLI has lost it.
+  A routine keeps the reason and moment of the wait beside those of the wait for an answer (`internal/routines/limit.go`), and `conversations.Service.GoOn`
+  records the sending under the feature's own check before the agent runtime is asked.
 - **After a restore** nobody knows what ran since the backup. `taskto restore` therefore marks every open row as work that
   may have run, in the transaction that marks the workers' history unknown, so none of it starts again and each feature is told of the end
   (`effects_unknown`). A feature must also end its own unfinished items there, those with no row yet

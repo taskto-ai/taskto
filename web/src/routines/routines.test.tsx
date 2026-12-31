@@ -1520,3 +1520,63 @@ test('the list and the run say that a run needs its owner, and until when', asyn
   expect(screen.getAllByText(/Answer by .*50/)).toHaveLength(3)
   expect(screen.queryByText('Running')).toBeNull()
 })
+
+test('a run that waits for the usage limit says until when, that others are skipped, and can be stopped', async () => {
+  let current = run(1, { state: 'running', waiting: 'limit', waiting_until: '2026-11-30T14:50:00.000Z' })
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/routines': () => ({ body: { routines: [routine(5, { last_run: current })] } }),
+    'GET /api/workspaces/1/routines/5': () => ({ body: routine(5, { last_run: current }) }),
+    'GET /api/workspaces/1/routines/5/runs': () => ({ body: { runs: [current] } }),
+    'GET /api/workspaces/1/models': { body: models },
+    [`DELETE /api/workspaces/1/conversations/${current.conversation_id}/limit-wait`]: () => {
+      current = run(1, { state: 'failed', error_code: 'routine_stopped' })
+      return { status: 204 }
+    },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  await waitFor(() => expect(screen.getAllByText(/Waits for the limit to reset, until .*50/)).toHaveLength(3))
+  expect(screen.queryByText('Running')).toBeNull()
+  expect(screen.getByText(/come due while it waits are skipped/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Stop waiting' }))
+  expect(await screen.findByText(/stopped before it finished/)).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+  await waitFor(() => expect(screen.queryByText(/Waits for the limit/)).toBeNull())
+})
+
+test('a stop of the wait that fails says so and leaves the wait', async () => {
+  const waiting = run(1, { state: 'running', waiting: 'limit', waiting_until: '2026-11-30T14:50:00.000Z' })
+  fakeFetch({
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5, { last_run: waiting })] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5, { last_run: waiting }) },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [waiting] } },
+    'GET /api/workspaces/1/models': { body: models },
+    [`DELETE /api/workspaces/1/conversations/${waiting.conversation_id}/limit-wait`]: {
+      status: 409,
+      body: { error: 'x', code: 'conversation_archived' },
+    },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop waiting' }))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Stop waiting' })).toBeTruthy()
+})
+
+test('a run that met a limit and did not wait says why and links to the setting', async () => {
+  const limited = run(1, { state: 'failed', error_code: 'routine_limit_reached' })
+  const ended = run(2, { state: 'failed', error_code: 'routine_limit_wait_ended' })
+  fakeFetch({
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5, { last_run: ended })] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5, { last_run: ended }) },
+    'GET /api/workspaces/1/routines/5/runs': { body: { runs: [ended, limited] } },
+    'GET /api/workspaces/1/models': { body: models },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findByText(/didn’t wait for it to reset/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: /Settings → Coding agents/ }).getAttribute('href')).toBe(
+    '/w/1/settings/cli-accounts',
+  )
+  expect(screen.getByText(/Work may already have been done/)).toBeTruthy()
+})
