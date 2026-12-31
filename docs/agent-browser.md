@@ -277,15 +277,19 @@ older than this rule gets `browser_node_outdated` until it is updated, and an ol
 **What stays uncovered.**
 
 - The server's pages can still be opened under a name or address it doesn't know. Only its public
-  pages and the sign-in page are there, since a sign-in is ended before the agent's next action, with
-  the exception below.
+  pages and the sign-in page are there. With `sign_in_host_check` on `refuse`, which a new server with
+  a public URL starts with, nobody can sign in there at all
+  ([install.md](install.md#the-addresses-people-sign-in-at)). While it only warns, or with no public
+  URL, a sign-in there is ended before the agent's next action, with the exception below.
+- Ending a sign-in doesn't end what was made with it: a desktop app's login approved there, or an access
+  token or assistant's connection made there, stays until the person ends it in their settings.
 - A sign-in is found when its reply has arrived. One whose reply arrives between the look and the
   action can still be used for that one action, and only on an address of the server that the first
   line doesn't refuse. It is ended right after the action.
 - Behind a system proxy, in local mode or where a managed Chrome policy sets one, the proxy resolves
   the names, so the first line doesn't cover the public URL there. The second line still does.
 - A page [published](publishing.md) by this server can't be opened by its agents' browsers.
-- After a change of the public URL, a browser that is already running keeps the old list until it
+- After a change of the public URL or of `sign_in_hosts`, a browser that is already running keeps the old list until it
   stops. The second line covers that time.
 - This is about the agent's browser only. A coding agent's shell runs as the same system user as that
   browser and, on the person's own computer, as the person: a command that is allowed there can read

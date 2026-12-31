@@ -1010,6 +1010,7 @@ export type PendingDeletion = Gen.PendingDeletion
 export type Invite = { id: number; email: string; role: 'admin' | 'member'; created_at: string; expires_at: string }
 export type InviteCreated = Invite & { token: string; email_sent?: boolean }
 export type AssistantConsent = Gen.AssistantConsent
+export type LoginMethods = Gen.LoginMethods
 export type DesktopReturn = Gen.DesktopReturn
 export type DesktopAccount = Gen.DesktopAccount
 export type TokenCreated = Token & { token: string }
@@ -1959,6 +1960,7 @@ export type ServerSetting = {
   default?: string
   install?: string
   models?: LocalmodelInfo[]
+  other_hosts?: string[]
 }
 export type ServerSettings = Gen.ServerSettings
 export type ServerRestartStarted = Gen.ServerRestartStarted

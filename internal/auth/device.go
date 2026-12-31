@@ -2,23 +2,11 @@ package auth
 
 import (
 	"context"
-	"net/http"
 	"strings"
 )
 
-type userAgentKey struct{}
-
-func withUserAgent(r *http.Request) *http.Request {
-	ua := r.UserAgent()
-	if ua == "" {
-		return r
-	}
-	return r.WithContext(context.WithValue(r.Context(), userAgentKey{}, ua))
-}
-
 func deviceOf(ctx context.Context) (browser, os string) {
-	ua, _ := ctx.Value(userAgentKey{}).(string)
-	return parseUserAgent(ua)
+	return parseUserAgent(factsOf(ctx).agent)
 }
 
 func parseUserAgent(ua string) (browser, os string) {

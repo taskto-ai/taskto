@@ -19,6 +19,7 @@ type Consumers struct {
 	Accounts      interface{ SetWorkspaceCreation(string) }
 	Sessions      interface{ SetSessionPolicy(auth.SessionPolicy) }
 	Tokens        interface{ SetAccessTokenMaxAge(time.Duration) }
+	Hosts         interface{ SetSignInHostCheck(string) }
 	Turns         interface{ SetLimit(int) }
 	Streams       interface{ SetLimit(int) }
 	Search        interface{ SetMaxDocuments(int) }
@@ -64,6 +65,9 @@ func (s *Service) BindLive(c Consumers) {
 		}
 		if c.Tokens != nil {
 			c.Tokens.SetAccessTokenMaxAge(cfg.AccessTokenMaxAge())
+		}
+		if c.Hosts != nil {
+			c.Hosts.SetSignInHostCheck(cfg.SignInHostCheckMode())
 		}
 		if c.Turns != nil {
 			c.Turns.SetLimit(cfg.MaxConcurrentTurns)

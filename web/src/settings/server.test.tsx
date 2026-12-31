@@ -215,6 +215,7 @@ const WORDS: Record<string, string> = {
   app_gallery_url: 'Off',
   trusted_proxies: 'None (the server trusts no proxy)',
   config: 'None',
+  sign_in_hosts: 'None',
   public_url: 'Not set',
   smtp_from: 'Not set',
   smtp_username: 'Not set',
@@ -894,4 +895,15 @@ test.each([
     screen.getByRole('button', { name: 'Send a test email' }).compareDocumentPosition(rowOf('smtp_from')) &
       Node.DOCUMENT_POSITION_PRECEDING,
   ).toBeTruthy()
+})
+
+test.each([
+  ['warn', /Since the last start, people were also signed in at: old\.example\.net/],
+  ['refuse', /people also signed in, or tried to, at: old\.example\.net/],
+])('with %s, the other addresses people used are named under the setting', async (value, words) => {
+  const check = setting({ name: 'sign_in_host_check', group: 'signin', value, other_hosts: ['old.example.net'] })
+  fakeFetch({ [route]: { body: { settings: [check, setting({ name: 'sign_in_hosts', group: 'signin' })] } } })
+  render(<ServerTab workspace={1} groups={['signin']} />)
+  await screen.findByText(words)
+  expect(screen.getAllByText(/old\.example\.net/)).toHaveLength(1)
 })

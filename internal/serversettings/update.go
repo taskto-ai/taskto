@@ -72,6 +72,7 @@ const (
 	ReasonNotInstalled     Reason = "not_installed"
 	ReasonProxyBlocked     Reason = "proxy_blocked"
 	ReasonAgentUnavailable Reason = "agent_unavailable"
+	ReasonThisAddress      Reason = "this_address"
 )
 
 type Error struct {
@@ -220,6 +221,9 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, actor int64, changes []C
 	}
 	if largeFileThreshold(p.after.cfg) < largeFileThreshold(p.before.cfg) {
 		return plan{}, &Error{Setting: "kb_large_file_size", Kind: KindInvalid, Reason: ReasonShortensHistory}
+	}
+	if err := s.keepsThisHost(ctx, p); err != nil {
+		return plan{}, err
 	}
 	if p.cuts, err = s.cuts(ctx, tx, p); err != nil {
 		return plan{}, err

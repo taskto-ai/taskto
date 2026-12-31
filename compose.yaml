@@ -109,6 +109,10 @@ services:
       # server's external https address, and whether to turn passwords off. Empty is unset.
       TASKTO_SSO_PROVIDERS: ${TASKTO_SSO_PROVIDERS:-}
       TASKTO_PUBLIC_URL: ${TASKTO_PUBLIC_URL:-}
+      # Other host names people sign in at, and whether every other name is refused or only
+      # noted (docs/install.md#the-addresses-people-sign-in-at). Empty leaves both to Server admin.
+      TASKTO_SIGN_IN_HOSTS: ${TASKTO_SIGN_IN_HOSTS:-}
+      TASKTO_SIGN_IN_HOST_CHECK: ${TASKTO_SIGN_IN_HOST_CHECK:-}
       TASKTO_DISABLE_PASSWORD_LOGIN: ${TASKTO_DISABLE_PASSWORD_LOGIN:-}
       # Who may create more workspaces (docs/install.md#who-may-create-a-workspace): admins,
       # anyone or off. Empty is the default, admins.

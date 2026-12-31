@@ -972,6 +972,11 @@ export type AuthDeletionBlocker = {
   operator: boolean
 }
 
+export type AuthLoginProvider = {
+  id: string
+  name: string
+}
+
 export type AuthMeUser = {
   id: number
   email: string
@@ -1003,6 +1008,11 @@ export type AuthOrganizationWorkspaceView = {
   id: number
   name: string
   members: number
+}
+
+export type AuthSignInAddress = {
+  address: string
+  host: string
 }
 
 export type AuthUser = {
@@ -2455,6 +2465,14 @@ export type LocalmodelInfo = {
   error_params?: Record<string, string | number>
 }
 
+export type LoginMethods = {
+  password: boolean
+  sso: AuthLoginProvider[]
+  reset_by_email: boolean
+  desktop_sign_in: boolean
+  sign_in_at?: AuthSignInAddress
+}
+
 export type ManagedConnectResult = {
   state: string
 }
@@ -3398,6 +3416,7 @@ export type ServersettingsSetting = {
   guarded: boolean
   install?: string
   models?: LocalmodelInfo[]
+  other_hosts?: string[]
 }
 
 export type SharedSearchPage = {

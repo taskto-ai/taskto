@@ -313,17 +313,31 @@ func (s *Service) ssoRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/sso/{provider}/callback", refuseTokens(s.handleSSOCallback))
 }
 
-func (s *Service) handleLoginMethods(w http.ResponseWriter, _ *http.Request) {
-	type method struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
-	list := []method{}
+type LoginMethods struct {
+	Password      bool            `json:"password"`
+	SSO           []LoginProvider `json:"sso" apitypes:"nonnull"`
+	ResetByEmail  bool            `json:"reset_by_email"`
+	DesktopSignIn bool            `json:"desktop_sign_in"`
+	SignInAt      *SignInAddress  `json:"sign_in_at,omitempty"`
+}
+
+type LoginProvider struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (s *Service) handleLoginMethods(w http.ResponseWriter, r *http.Request) {
+	methods := LoginMethods{Password: !s.opts.DisablePasswordLogin, SSO: []LoginProvider{},
+		ResetByEmail: s.ResetByEmail(), DesktopSignIn: s.key != nil}
 	for _, c := range s.sso.providers {
-		list = append(list, method{c.cfg.ID, c.cfg.Name})
+		methods.SSO = append(methods.SSO, LoginProvider{ID: c.cfg.ID, Name: c.cfg.Name})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"password": !s.opts.DisablePasswordLogin, "sso": list, "reset_by_email": s.ResetByEmail(), "desktop_sign_in": s.key != nil})
+	if s.hosts.refuses(r.Host) {
+		refused := s.hosts.refusal(r.Host)
+		methods.DesktopSignIn = false
+		methods.SignInAt = &SignInAddress{Address: refused.address, Host: refused.host}
+	}
+	writeJSON(w, http.StatusOK, methods)
 }
 
 func (s *Service) ssoCookiePrefix() string {
@@ -557,6 +571,9 @@ func (s *Service) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 			code = apierr.CodeSSOAccountLinkedElsewhere
 		case errors.Is(err, errAccountDisabled):
 			code = apierr.CodeAccountDisabled
+		}
+		if _, refused := refusedHost(err); refused {
+			code = apierr.CodeSignInAddress
 		}
 		if code == apierr.CodeSSOFailed {
 			slog.ErrorContext(r.Context(), "sso: the login failed", "provider", c.cfg.ID, "err", err)

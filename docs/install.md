@@ -227,7 +227,8 @@ nginx, Traefik, HAProxy or a load balancer work the same way. The proxy must:
 
 - terminate HTTPS and forward to the server's port;
 - pass the original `Host` header (the server compares it with the browser's `Origin` to
-  refuse cross-site requests);
+  refuse cross-site requests, and with [its own names](#the-addresses-people-sign-in-at) before it
+  accepts a sign-in);
 - append the client's address to `X-Forwarded-For`;
 - not buffer responses, since agent replies stream;
 - pass WebSocket upgrades (`Connection: Upgrade`, `Upgrade: websocket`) on `GET /node/tunnel`, over
@@ -256,6 +257,80 @@ with `map $http_upgrade $connection_upgrade { default upgrade; "" close; }` in t
 A proxy on the host reaching a published port shows up with the address of Docker's bridge
 gateway, which can be shared with other local traffic; prefer running the proxy in the
 Compose project, as the bundled Caddy does.
+
+### The addresses people sign in at
+
+With a public URL set, a server can refuse to sign anyone in under any other host name. Another DNS
+name that happens to point at the same machine then opens the sign-in page and nothing more. This
+also keeps the [agent's browser](agent-browser.md#the-server-itself-is-out-of-reach) from signing in
+to the server it works for under a name the server didn't know about.
+
+**The server's own names** are:
+
+- the host name and port of the public URL (`public_url`);
+- the names in `sign_in_hosts` (`-sign-in-hosts`, `TASKTO_SIGN_IN_HOSTS`): exact host names or
+  addresses, comma-separated, at most 20, no wildcards, such as `tasks.example.net,tasks.lan:8443`;
+- `localhost` and the loopback addresses, on any port, always. So a tunnel is a way in whatever is
+  configured, for signing in with a password: `ssh -L 8080:127.0.0.1:8080 server`, then `http://localhost:8080`.
+
+Names are compared without regard to case, a trailing dot or the way an international name or an
+IPv6 address is written. No port, 80 and 443 count as the same; any other port has to match. The address
+the server listens on isn't one of its names: browsers don't keep the `Secure` session cookie over plain
+http there. List it if you do serve HTTPS on it.
+
+**What happens under another name** is `sign_in_host_check` (`-sign-in-host-check`,
+`TASKTO_SIGN_IN_HOST_CHECK`):
+
+- `warn`, the default: signing in works. Each such name is logged once per start and listed under the
+  setting in *Server admin → Accounts and sign-in*: at most 20 names, only those a real sign-in used, kept
+  in memory, with nothing about who used them.
+- `refuse`: no login is made, and the cookie of an existing one isn't accepted. The page says which address
+  to open, with a link that keeps the page asked for (an invitation, a password reset). A refused sign-in
+  uses nothing up: the invitation, reset link or code still works at the right address. Live pages open
+  under another name end within a minute of the change. Signing out always works.
+
+**A new server refuses from the start** when it has a public URL the first time it starts: before
+anyone has set it up, it saves `refuse` for itself. **An upgraded server keeps signing people in** at
+every name it did before, and only warns. To turn the refusal on:
+
+1. Look at the names listed under **Sign-ins at any other address**, after a few days of normal use.
+2. Add those you want to keep to **Other addresses people may sign in at**, and restart. That list, like
+   the public URL, is read at start, so that the sign-in check and the agent's browsers always agree.
+3. Set **Sign-ins at any other address** to refuse. It applies at once.
+
+A server set up without a public URL also stays at `warn` when it is given one later. Without a public
+URL there is no check at all.
+
+Each change asks for the operator's password. One that would refuse the very address it is made from is
+not saved. If you are shut out anyway (the domain is gone, say), use the tunnel above, or set
+`TASKTO_SIGN_IN_HOST_CHECK=warn` on the host and start the server again: the host's value wins over the
+saved one. Neither helps someone who signs in only through a provider while the public URL is down, since the
+provider sends the browser back there: turn passwords on at the host if they are off
+([sso.md](sso.md#turning-passwords-off)) and make a reset link for the tunnel's address, with
+`-url http://localhost:8080` ([locked out](#locked-out)).
+
+**Behind a reverse proxy** the name is the one in the `Host` header the server receives, so the proxy
+has to pass the browser's on. `X-Forwarded-Host` and `Forwarded` are never read, not even from a
+trusted proxy: a proxy that sends its own upstream name as `Host` has to be changed, as the check of the
+`Origin` header already requires. When the public URL has a port other than 443, the `Host` header must
+carry it: in nginx that is `proxy_set_header Host $http_host`, since `$host` drops the port.
+
+**What it covers.** The check is in two places every sign-in passes: where a login is made and where
+its cookie is read. For everything the server answers:
+
+| | Under another name, with `refuse` |
+|---|---|
+| Password, two-factor code, first setup, invitation, reset link | refused, at the server's own names only |
+| [Single sign-on](sso.md) | finishes at the public URL only, as before: that is where the provider sends the browser back. Another name in `sign_in_hosts` is for passwords; a provider sign-in started there ends with "expired" and starts over at the public URL |
+| [The desktop app](desktop-app.md#signing-in) | the browser approves with its login, so at an own name. The app's window signs in at the address set in the app, which has to be an own name too; refused, the code isn't used up |
+| [An assistant's](mcp.md) consent page | needs a login, so at an own name. The addresses assistants are told are the public URL's |
+| Access tokens, `/mcp`, `/oauth/register` and `/oauth/token` | not checked: they carry a token or a code, never the cookie |
+| [Paired computers](paired-computers.md) and `/node/tunnel` | not checked: a computer proves itself with its own key |
+| [SCIM](scim.md), and webhooks under `/hooks` | not checked: a token or the provider's signature |
+| [Published links](publishing.md) under `/p`, and custom domains | public ones and those with a password open under any name. A link for workspace members only, or skipping the password as a member, needs a login, so an own name |
+| Health checks (`/healthz…`) and the app's files | not checked: no login is read |
+| The coding CLIs' proxy and the agent runtime's socket | not checked: internal listeners with a token per turn |
+| `local` mode, and the development server | open on loopback, so always accepted; with no public URL there is nothing to check |
 
 ### Restricting access by client address
 
@@ -1029,6 +1104,9 @@ its value. A secret whose sealed value can't be opened (a restored database with
 **Every change is an [audit event](audit.md)**, `server_setting_changed`, in the setup workspace:
 who, which setting and, for a setting whose values are numbers, sizes or words of a fixed list,
 the value before and after; for text a person types and for a secret, only that it changed.
+
+**`sign_in_hosts` and `sign_in_host_check` are guarded** in the same way ([the addresses people sign in
+at](#the-addresses-people-sign-in-at)).
 
 **The network group is guarded.** `trusted_proxies`, `provider_egress_workspace`,
 `provider_egress_personal`, `integration_egress` and the three `app_gallery_*` settings can be changed from the screen by the operator
@@ -3371,6 +3449,8 @@ docker compose up -d taskto
 ```
 
 Use the actual browser origin and account email. Outside Compose, stop the server and run `taskto password-reset -data-dir /path/to/data -url https://taskto.example.com person@example.com` as the server's user, then start the server again. If the server uses a config file, add `-config /path/to/config`. Open the printed link privately after the server has restarted. Password sign-in must be enabled for the link to work.
+
+If the page says that the server signs people in only at another address, open that address, or see [the addresses people sign in at](#the-addresses-people-sign-in-at): a tunnel to `localhost` always works for signing in with a password.
 
 Resetting the password does not remove two-factor authentication. If enabled, enter an authenticator code or an unused recovery code after resetting the password. Recovery when both the authenticator and recovery codes are lost is not covered by this procedure.
 

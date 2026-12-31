@@ -8,6 +8,7 @@ import (
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/gallery"
+	"taskto.ai/taskto/internal/hostaddr"
 )
 
 const (
@@ -47,6 +48,12 @@ func (s *Service) confirm(d Descriptor, before, after config.Config, proof *Proo
 	}
 	if d.Name == "trusted_proxies" {
 		return s.confirmProxies(d, before, after, proof)
+	}
+	if d.Name == signInHostCheck {
+		return before.SignInHostCheckMode() == hostaddr.Refuse && after.SignInHostCheckMode() != hostaddr.Refuse, nil
+	}
+	if d.Name == signInHostNames {
+		return addsHosts(before.SignInHostList(), after.SignInHostList()), nil
 	}
 	if !isEgress(d) {
 		return false, nil

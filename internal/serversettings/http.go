@@ -63,6 +63,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.addInstalls(r.Context(), list)
+	s.addOtherHosts(list)
 	sendList(w, list)
 }
 
@@ -77,6 +78,7 @@ func (s *Service) writeList(w http.ResponseWriter, r *http.Request, list List) {
 		slog.ErrorContext(r.Context(), "server settings: reading what waits for a restart", "err", err)
 	}
 	s.addInstalls(r.Context(), list)
+	s.addOtherHosts(list)
 	sendList(w, list)
 }
 

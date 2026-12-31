@@ -31,7 +31,7 @@ func CSRF(next http.Handler, rawBody ...string) http.Handler {
 		next.ServeHTTP(w, r)
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r = withUserAgent(r)
+		r = withRequestFacts(r)
 		if isAPI(r.URL.Path) && !safeMethod(r.Method) {
 			checked.ServeHTTP(w, r)
 			return

@@ -456,6 +456,9 @@ func (s *Service) issueSignIn(ctx context.Context, tx *sql.Tx, userID int64) (si
 	} else if off {
 		return signIn{}, errAccountDisabled
 	}
+	if err := s.hosts.check(RequestHost(ctx)); err != nil {
+		return signIn{}, err
+	}
 	on, err := s.twoFactorOn(ctx, tx, userID)
 	if err != nil {
 		return signIn{}, err

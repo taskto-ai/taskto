@@ -24,6 +24,7 @@ import (
 
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/hostaddr"
 	"taskto.ai/taskto/internal/mail"
 )
 
@@ -47,6 +48,8 @@ type Config struct {
 	SSOProviders            string
 	SSORows                 bool
 	PublicURL               string
+	SignInHosts             string
+	SignInHostCheck         string
 	DisablePasswordLogin    bool
 	WorkspaceCreation       string
 	ProviderEgressWorkspace string
@@ -321,6 +324,30 @@ var settings = []setting{
 		usage: "the server's external https origin, such as https://taskto.example.com, for single sign-on's redirect URIs and integrations' webhook addresses (the proxy must forward POST /hooks/*)",
 		get:   func(c Config) string { return c.PublicURL },
 		set:   func(c *Config, v string) error { c.PublicURL = v; return nil },
+	},
+	{
+		flag: "sign-in-hosts", env: "TASKTO_SIGN_IN_HOSTS", key: "sign_in_hosts",
+		usage: "other host names people sign in at besides -public-url's: exact names, comma-separated, with the port when it isn't 443 (docs/install.md)",
+		get:   func(c Config) string { return c.SignInHosts },
+		set: func(c *Config, v string) error {
+			if _, err := hostaddr.ParseList(v); err != nil {
+				return err
+			}
+			c.SignInHosts = v
+			return nil
+		},
+	},
+	{
+		flag: "sign-in-host-check", env: "TASKTO_SIGN_IN_HOST_CHECK", key: "sign_in_host_check",
+		usage: "what a sign-in under a host name that is neither -public-url's, nor in -sign-in-hosts, nor loopback gets: warn (default; it works and is noted) or refuse",
+		get:   func(c Config) string { return c.SignInHostCheckMode() },
+		set: func(c *Config, v string) error {
+			if v != hostaddr.Warn && v != hostaddr.Refuse {
+				return fmt.Errorf("want %s or %s, got %q", hostaddr.Warn, hostaddr.Refuse, v)
+			}
+			c.SignInHostCheck = v
+			return nil
+		},
 	},
 	{
 		flag: "disable-password-login", env: "TASKTO_DISABLE_PASSWORD_LOGIN", key: "disable_password_login", isBool: true,
@@ -1035,6 +1062,18 @@ func ParseTrustedProxies(list string) ([]netip.Prefix, error) {
 		prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
 	}
 	return prefixes, nil
+}
+
+func (c Config) SignInHostCheckMode() string {
+	if c.SignInHostCheck == hostaddr.Refuse {
+		return hostaddr.Refuse
+	}
+	return hostaddr.Warn
+}
+
+func (c Config) SignInHostList() hostaddr.List {
+	list, _ := hostaddr.ParseList(c.SignInHosts)
+	return list
 }
 
 func (c Config) Egress() (workspace, personal egress.Policy) {

@@ -89,6 +89,10 @@ func (s *Service) WatchSession(r *http.Request, every time.Duration) (context.Co
 				return
 			case <-t.C:
 				s.at("watch-session-checking")
+				if s.hosts.refuses(r.Host) {
+					cancel()
+					return
+				}
 				if _, err := s.lookupSessionUser(ctx, token, false); err != nil {
 					if errors.Is(err, errNotFound) {
 						cancel()

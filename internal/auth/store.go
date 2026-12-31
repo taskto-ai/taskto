@@ -310,12 +310,18 @@ func (s *Service) insertSessionFrom(ctx context.Context, tx *sql.Tx, userID int6
 	if disabled {
 		return "", errAccountDisabled
 	}
+	if err := s.hosts.check(RequestHost(ctx)); err != nil {
+		return "", err
+	}
 	token, hash := newToken()
 	browser, os := deviceOf(ctx)
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO sessions (public_id, token_hash, user_id, created_at, expires_at, last_seen_at, browser, os, login_method, sso_binding)
 		VALUES (?, ?, ?, ?, ?, NULLIF(?, ?), ?, ?, ?, ?)`,
 		newPublicID(), hash, userID, from.created, from.expires, stamp(now), from.created, browser, os, from.method, from.binding)
+	if err == nil {
+		s.hosts.note(RequestHost(ctx))
+	}
 	return token, err
 }
 

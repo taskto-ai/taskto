@@ -114,6 +114,8 @@
         "sso_providers": "Arquivo de provedores de acesso único",
         "public_url": "Endereço público",
         "disable_password_login": "Entrar com senha",
+        "sign_in_hosts": "Outros endereços em que se pode entrar",
+        "sign_in_host_check": "Acessos em qualquer outro endereço",
         "workspace_creation": "Quem pode criar um espaço de trabalho",
         "provider_egress_workspace": "Onde os serviços de IA do espaço de trabalho podem se conectar",
         "provider_egress_personal": "Onde os serviços de IA pessoais podem se conectar",
@@ -289,7 +291,13 @@
         "needsHost": "Defina antes um servidor SMTP.",
         "destination": "O teste é enviado ao seu próprio endereço de e-mail. A entrega depende do servidor de envio."
       },
+      "otherHosts": {
+        "warn": "Desde o último início, pessoas também usaram o servidor em: {list}. Antes de recusar outros endereços, inclua na lista acima os que quer manter.",
+        "refuse": "Desde o último início, pessoas também entraram, ou tentaram entrar, em: {list}."
+      },
       "choice": {
+        "warn": "Permitidos e listados aqui",
+        "refuse": "Recusados",
         "starttls": "STARTTLS (promovido a TLS)",
         "tls": "TLS",
         "none": "Sem criptografia",
@@ -426,6 +434,8 @@
         "smtp_password_file": "Um arquivo no host com a senha de e-mail, lido na inicialização. Uma senha fornecida pelo host tem prioridade sobre a salva aqui.",
         "push_contact": "Um contato para os serviços de notificações dos navegadores, como mailto:ops@example.com ou um endereço HTTPS. A maioria dos servidores pode manter o padrão.",
         "sso_providers": "Um arquivo no host que lista os provedores de acesso único. Quando definido, os provedores nesta página ficam somente para leitura; o acesso também precisa do endereço do servidor.",
+        "sign_in_hosts": "Nomes de host em que as pessoas entram além do endereço público, separados por vírgulas, como tasks.example.net. Escreva cada nome por inteiro, com a porta quando não for a 443. O navegador do agente também não consegue abri-los.",
+        "sign_in_host_check": "O que acontece quando alguém entra por um endereço que não é o público nem está na lista acima. Recusar impede que o navegador do agente entre neste servidor com outro nome. Precisa de um endereço público. localhost sempre funciona para entrar com senha, então um túnel SSH é um caminho de volta; quem entra por um provedor sempre volta ao endereço público.",
         "disable_password_login": "Desativa o acesso por senha para todos. Primeiro confirme que você consegue entrar por um provedor para não perder o acesso.",
         "workspace_creation": "Escolha quem pode criar espaços de trabalho: pessoas administradoras, qualquer pessoa que tenha entrado ou ninguém. Ninguém impede novas criações; os espaços existentes permanecem.",
         "account_deletion_days": "Dias até uma conta excluída ser apagada definitivamente, de {min} a {max} (padrão: {days}). A conta é desativada imediatamente e um operador pode cancelar a exclusão até a data prevista.",

@@ -46,6 +46,8 @@ type Setting struct {
 	Install Install `json:"install,omitempty"`
 
 	Models []localmodel.Info `json:"models,omitempty"`
+
+	OtherHosts []string `json:"other_hosts,omitempty"`
 }
 
 type List struct {

@@ -37,7 +37,7 @@ func newBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB, rou
 	if container {
 		slog.Info("agent browser on, in the CLI worker")
 		remote := browser.NewRemote(cfg.CLIWorkerSocket)
-		remote.SetOwn(browser.PublicAddress(cfg.PublicURL))
+		remote.SetOwn(browser.PublicAddress(cfg.PublicURL, cfg.SignInHostList()...))
 		return withBrowserRoutes(agentbrowser.New(remote, browserUsable(cli), cli.Account), sqlDB, routes), purgeBrowsers{remote, cli}, func() {}
 	}
 	bins := browser.FindBins(cfg.BrowserChromium)
@@ -66,7 +66,7 @@ func withBrowserRoutes(s *agentbrowser.Service, sqlDB *sql.DB, routes agentbrows
 }
 
 func ownAddresses(cfg config.Config) browser.Own {
-	own := browser.PublicAddress(cfg.PublicURL)
+	own := browser.PublicAddress(cfg.PublicURL, cfg.SignInHostList()...)
 	_, name, err := net.SplitHostPort(cfg.Addr)
 	if err != nil {
 		return own

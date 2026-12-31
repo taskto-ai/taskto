@@ -17,6 +17,7 @@ export type Contract = [
   Is<Check<Gen.TokenCreated, Api.TokenCreated>>,
   Is<Check<Gen.TokenList, Api.TokenList>>,
   Is<Check<Gen.AssistantConsent, Api.AssistantConsent>>,
+  Is<Check<Gen.LoginMethods, Api.LoginMethods>>,
   Is<Check<Gen.DesktopReturn, Api.DesktopReturn>>,
   Is<Check<Gen.DesktopAccount, Api.DesktopAccount>>,
   Is<Check<Gen.DeletionStatus, Api.DeletionStatus, 'method' | 'blockers[]'>>,

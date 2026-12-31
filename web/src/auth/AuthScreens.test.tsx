@@ -1139,3 +1139,34 @@ for (const locale of [
     })
   }
 }
+
+const elsewhere = { ...both, sign_in_at: { address: 'https://tasks.example.com', host: 'other.example.net' } }
+
+test.each([
+  ['/w/1/boards?view=list#card-4', '/w/1/boards?view=list#card-4', <LoginScreen key="login" onDone={() => {}} />],
+  ['/?sso_error=sign_in_address', '/', <LoginScreen key="sso" onDone={() => {}} />],
+  [
+    '/password-reset#fake-reset-token',
+    '/password-reset#fake-reset-token',
+    <ResetPasswordScreen key="reset" token="fake-reset-token" onDone={() => {}} />,
+  ],
+  ['/invite#fake-invite-token', '/invite#fake-invite-token', invite()],
+])('at an address where the server signs nobody in, %s leads to the right one', async (here, there, page) => {
+  window.history.replaceState(null, '', here)
+  fakeFetch({ 'GET /api/login/methods': { body: elsewhere } })
+  render(page)
+  const link = await screen.findByRole('link', { name: 'Continue to https://tasks.example.com' })
+  expect(link.getAttribute('href')).toBe(`https://tasks.example.com${there}`)
+  screen.getByText('This page reached the server as other.example.net.')
+  expect(screen.queryByLabelText('Password')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull()
+})
+
+test('an address to sign in at that isn’t a web address is not followed', async () => {
+  fakeFetch({
+    'GET /api/login/methods': { body: { ...both, sign_in_at: { address: 'javascript:void(0)', host: '' } } },
+  })
+  render(<LoginScreen onDone={() => {}} />)
+  await screen.findByRole('button', { name: 'Retry' })
+  expect(screen.queryByRole('link', { name: /Continue to/ })).toBeNull()
+})

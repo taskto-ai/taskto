@@ -29,6 +29,7 @@ const BLANK_WORDS: Partial<Record<SettingName, BlankWord>> = {
   app_gallery_url: 'off',
   trusted_proxies: 'noProxies',
   config: 'none',
+  sign_in_hosts: 'none',
 }
 
 export const blankWord = (name: string): BlankWord => (isSettingName(name) ? BLANK_WORDS[name] : undefined) ?? 'notSet'
@@ -79,6 +80,7 @@ export const CHOICES: Readonly<Record<string, readonly string[]>> = {
   smtp_security: ['starttls', 'tls', 'none'],
   workspace_creation: ['admins', 'anyone', 'off'],
   cli_workers: ['off', 'container'],
+  sign_in_host_check: ['warn', 'refuse'],
 }
 
 export const WORDED: Readonly<Record<string, readonly string[]>> = {
@@ -233,6 +235,7 @@ export const INVALID_REASONS = [
   'not_installed',
   'proxy_blocked',
   'agent_unavailable',
+  'this_address',
 ] as const
 
 export const RESTART_REASONS = ['program', 'host_config', 'address', 'already', 'unavailable'] as const

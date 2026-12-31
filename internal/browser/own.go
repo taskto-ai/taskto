@@ -9,10 +9,9 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 
-	"golang.org/x/net/idna"
+	"taskto.ai/taskto/internal/hostaddr"
 )
 
 const (
@@ -45,15 +44,22 @@ func ParseOwn(entries []string) (Own, error) {
 	return own, nil
 }
 
-func PublicAddress(publicURL string) Own {
-	u, err := url.Parse(publicURL)
-	if err != nil || u.Hostname() == "" {
-		return nil
+func PublicAddress(publicURL string, others ...hostaddr.Address) Own {
+	var own Own
+	add := func(a hostaddr.Address) {
+		own = append(own, net.JoinHostPort(a.Host, a.Port))
+		if a.Port == "443" {
+			own = append(own, net.JoinHostPort(a.Host, "80"))
+		}
 	}
-	host, port := ownHost(u.Hostname()), portOf(u)
-	own := Own{net.JoinHostPort(host, port)}
-	if port == "443" {
-		own = append(own, net.JoinHostPort(host, "80"))
+	if a, ok := hostaddr.OfURL(publicURL); ok {
+		add(a)
+	}
+	for _, a := range others {
+		if a.Port == "" {
+			a.Port = "443"
+		}
+		add(a)
 	}
 	return own
 }
@@ -61,13 +67,13 @@ func PublicAddress(publicURL string) Own {
 func LocalAddresses(port string) Own {
 	hosts := []string{"localhost", "*.localhost", loopbackV4, "::1", "0.0.0.0", "::"}
 	if name, err := os.Hostname(); err == nil && name != "" {
-		name = ownHost(name)
+		name = hostaddr.Host(name)
 		hosts = append(hosts, name, strings.TrimSuffix(name, ".local")+".local")
 	}
 	addrs, _ := net.InterfaceAddrs()
 	for _, addr := range addrs {
 		if prefix, err := netip.ParsePrefix(addr.String()); err == nil && !prefix.Addr().IsLoopback() {
-			hosts = append(hosts, ownHost(prefix.Addr().String()))
+			hosts = append(hosts, hostaddr.Host(prefix.Addr().String()))
 		}
 	}
 	var own Own
@@ -77,17 +83,6 @@ func LocalAddresses(port string) Own {
 		}
 	}
 	return own
-}
-
-func ownHost(host string) string {
-	host = strings.TrimRight(strings.ToLower(host), ".")
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return addr.Unmap().WithZone("").String()
-	}
-	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
-		return ascii
-	}
-	return host
 }
 
 func mappedPattern(host string) string {
@@ -102,25 +97,8 @@ func mappedPattern(host string) string {
 	return fmt.Sprintf("::ffff:%x:%x", uint16(b[0])<<8|uint16(b[1]), uint16(b[2])<<8|uint16(b[3]))
 }
 
-func plainPort(port string) string {
-	if n, err := strconv.Atoi(port); err == nil {
-		return strconv.Itoa(n)
-	}
-	return port
-}
-
-func portOf(u *url.URL) string {
-	switch {
-	case u.Port() != "":
-		return plainPort(u.Port())
-	case strings.EqualFold(u.Scheme, "https"):
-		return "443"
-	}
-	return "80"
-}
-
 func (o Own) Covers(host, port string) bool {
-	target := net.JoinHostPort(ownHost(host), plainPort(port))
+	target := net.JoinHostPort(hostaddr.Host(host), hostaddr.Port(port))
 	for _, entry := range o {
 		before, after, wild := strings.Cut(entry, "*")
 		if target == entry || (wild && len(target) > len(entry)-1 && strings.HasPrefix(target, before) && strings.HasSuffix(target, after)) {
@@ -135,7 +113,7 @@ func (o Own) CoversURL(raw string) bool {
 	if err != nil || u.Hostname() == "" || !webURL(raw) {
 		return false
 	}
-	return o.Covers(u.Hostname(), portOf(u))
+	return o.Covers(u.Hostname(), hostaddr.PortOf(u))
 }
 
 func (o Own) flags() []string {
