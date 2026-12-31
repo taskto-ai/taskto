@@ -371,6 +371,7 @@ func TestTheRuntimeIsAskedOnlyAboutChatsWithSomethingLeft(t *testing.T) {
 
 func TestAMessageOnItsWayKeepsTheChatWatched(t *testing.T) {
 	e := newTurnEnv(t)
+	e.admitsBriefly()
 	e.turns.onRefuse = func() {
 		e.look()
 		e.clock.advance(turnNoticeUnsent - time.Second)
@@ -607,6 +608,7 @@ func TestARefusedContinueLeavesTheFailureUnread(t *testing.T) {
 
 func TestAMessageTakenAtItsSecondTryAnswersWhatEndedBefore(t *testing.T) {
 	e := newTurnEnv(t)
+	e.admitsBriefly()
 	first := e.send(e.owner)
 	e.rt.submitErr = &agentrt.StatusError{Code: http.StatusServiceUnavailable}
 	e.owner.do("POST", e.messages(), e.message("hi", "again"))

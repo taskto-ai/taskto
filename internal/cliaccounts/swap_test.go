@@ -129,7 +129,7 @@ func TestAWorkerIsSwappedOnlyBeforeTheFirstLogin(t *testing.T) {
 		t.Error("a second call made a second swap")
 	}
 	owner, _ := e.setup()
-	owner.connect(cliworker.Claude)
+	owner.signIn(cliworker.Claude)
 	if e.canSwap() {
 		t.Error("a service with a login's watcher can still be swapped")
 	}

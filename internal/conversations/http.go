@@ -196,6 +196,7 @@ func (s *Service) runtime(w http.ResponseWriter, r *http.Request) (Runtime, bool
 	rt, err := s.agent(ctx)
 	if err != nil {
 		if r.Context().Err() == nil {
+			slog.WarnContext(r.Context(), "conversations: the agent runtime did not become ready", "path", r.URL.Path, "err", err)
 			unavailable(w)
 		}
 		return nil, false
@@ -237,6 +238,7 @@ func agentError(w http.ResponseWriter, r *http.Request, err error) {
 		}
 		apierr.Write(w, se.Code, code, se.Message)
 	case errors.As(err, &se) && se.Code == http.StatusServiceUnavailable:
+		slog.WarnContext(r.Context(), "conversations: the agent runtime refused a request for now", "path", r.URL.Path, "reason", se.Reason, "err", err)
 		unavailable(w)
 	case errors.As(err, &se):
 		serverError(w, r, err)
@@ -1110,6 +1112,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	unlock, ok := s.lock(lockCtx, c.ID)
 	if !ok {
 		if r.Context().Err() == nil {
+			slog.WarnContext(r.Context(), "conversations: the conversation was held until the time to admit a message ran out", "path", r.URL.Path, "err", lockCtx.Err())
 			unavailable(w)
 		}
 		return

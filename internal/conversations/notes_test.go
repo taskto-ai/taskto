@@ -291,6 +291,7 @@ func TestRealAgentNoteRetryDoesNotNotifyAgainOrReachALaterReader(t *testing.T) {
 
 func TestRefusedNoteDisclosesNoContentAndNotifiesNobody(t *testing.T) {
 	l := newLiveEnv(t)
+	l.admitsBriefly()
 	logs := captureLogs(t)
 	const text = "note content sentinel"
 	l.rt.err = &agentrt.StatusError{Code: http.StatusInternalServerError, Message: text}

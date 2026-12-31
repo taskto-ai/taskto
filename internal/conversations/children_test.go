@@ -311,6 +311,7 @@ func TestChildrenReserveFoldedFolderTreeUntilSettled(t *testing.T) {
 
 func TestChildrenRetryAfterLostSubmissionAndRestart(t *testing.T) {
 	f := newChildEnv(t)
+	f.admitsBriefly()
 	a := f.queue("a")
 	if f.queue("a") != a {
 		t.Fatal("new job on duplicate")

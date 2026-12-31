@@ -330,6 +330,7 @@ func TestASendRefusedBeforeItsTextIsSentLeavesNoMark(t *testing.T) {
 
 func TestAMarkOfASendThatFailsAtTheAgentIsShownToTheOwnerOnly(t *testing.T) {
 	l, owner := newLinkEnv(t)
+	l.admitsBriefly()
 	source := l.withTranscript(owner, "Private talk", ownerOnlyLine)
 	l.setOwnerOnly(source.ID)
 	current := owner.create(l.ws, nil)

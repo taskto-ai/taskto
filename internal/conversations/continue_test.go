@@ -602,6 +602,7 @@ func TestAContinueThatLandsAfterAMentionCannotChangeTheModel(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, false)
+			e.admitsBriefly()
 			owner, ws := e.setup()
 			c := owner.create(ws, nil)
 			e.rt.mu.Lock()
@@ -633,6 +634,7 @@ func TestAContinueThatLandsAfterAMentionCannotChangeTheModel(t *testing.T) {
 
 func TestAnAnswerOf503MeansNothingIsAdmittedAfterItNotEvenAfterAnArchive(t *testing.T) {
 	e := newEnv(t, false)
+	e.admitsBriefly()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	e.rt.mu.Lock()
@@ -682,6 +684,7 @@ func TestEverySubmissionAndContinueCarriesTheTimeItMustBeAdmittedBy(t *testing.T
 
 func TestASendWhoseOutcomeIsUnknownIsAnsweredOnlyAfterItsAdmitByTimeAndMargin(t *testing.T) {
 	e := newEnv(t, false)
+	e.admitsBriefly()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	e.rt.mu.Lock()
@@ -789,6 +792,7 @@ func TestAModelChangeIsRefusedWhenTheModelChangedAfterItWasRead(t *testing.T) {
 
 func TestAContinueThatCouldNotReachTheRuntimeIsNotRetriedAfterAnArchive(t *testing.T) {
 	e := newEnv(t, false)
+	e.admitsBriefly()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	e.rt.mu.Lock()
@@ -841,6 +845,7 @@ func TestAMentionIsRefusedWhenAContinueChangedTheModelBeforeItsSwitch(t *testing
 
 func TestAMentionThatFailsDoesNotPutTheModelBackOverAnotherRequest(t *testing.T) {
 	e := newEnv(t, false)
+	e.admitsBriefly()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	continued := agentrt.ModelRef{Provider: "backup", ModelID: "b-1"}
