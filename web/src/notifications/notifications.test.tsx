@@ -1866,6 +1866,36 @@ test('a routine that failed for want of an approval says so with the kind of too
   ).toBeTruthy()
 })
 
+test('the notice of a restore says that the routines were paused and opens them', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [
+          item(2, {
+            kind: 'routine_disabled',
+            params: { reason: 'restore' },
+            target: { section: 'conversations', item: 'routines' },
+          }),
+          item(1, {
+            kind: 'routine_disabled',
+            params: { title: 'Nightly', reason: 'restore' },
+            target: { section: 'conversations', item: 'routines:5' },
+          }),
+        ],
+        more: false,
+        unread: 2,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  const [restored, broken] = within(list).getAllByRole('link')
+  expect(restored?.textContent).toBe('Unread: Your routines were paused because the server was restored from a backup')
+  expect(restored?.getAttribute('href')).toBe('/w/1/conversations/routines')
+  expect(broken?.textContent).toBe('Unread: Routine Nightly was turned off after too many calls or failures')
+  expect(within(list).getByText(/check each one and turn on those you still want/)).toBeTruthy()
+})
+
 test('an effect failure shows a typed record value in the reader’s format', async () => {
   fakeFetch({
     'GET /api/workspaces/1/notifications': {

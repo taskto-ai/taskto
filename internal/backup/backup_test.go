@@ -627,6 +627,8 @@ func TestRestoreEndsEveryLogin(t *testing.T) {
 		`INSERT INTO push_subscriptions (user_id, session_id, endpoint, p256dh, auth_sealed) VALUES (1, 1, 'https://push.example/1', x'01', x'02')`,
 		`INSERT INTO workspaces (name) VALUES ('Home')`,
 		`INSERT INTO access_tokens (user_id, workspace_id, name, token_hash) VALUES (1, 1, 'laptop', 't1')`,
+		`INSERT INTO assistant_starts (id, token_id, revision, state) VALUES (1, 1, 'r', 'pending')`,
+		`INSERT INTO assistant_batches (id, token_id, revision, state) VALUES (1, 1, 'r', 'pending')`,
 		`INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (1, 'r1', '2999-01-01T00:00:00Z')`,
 		`INSERT INTO login_challenges (token_hash, user_id, expires_at) VALUES ('c1', 1, '2999-01-01T00:00:00Z')`,
 		`INSERT INTO invites (workspace_id, token_hash, email, role, expires_at) VALUES (1, 'i1', 'a@example.com', 'member', '2999-01-01T00:00:00Z')`,
@@ -654,6 +656,34 @@ func TestRestoreEndsEveryLogin(t *testing.T) {
 		if n := count(t, server, `SELECT count(*) FROM `+table); n != want {
 			t.Errorf("%s has %d rows after the restore, want %d", table, n, want)
 		}
+	}
+}
+
+func TestEveryTableThatGoesWithALoginIsClearedWithIt(t *testing.T) {
+	f := newFixture(t)
+	cleared := map[string]bool{}
+	for _, table := range loginTables {
+		cleared[table.name] = true
+	}
+	for _, table := range credentialTables {
+		cleared[table.name] = true
+	}
+	rows, err := f.server.Query(`SELECT m.name, f."table" FROM sqlite_master m, pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var table, parent string
+		if err := rows.Scan(&table, &parent); err != nil {
+			t.Fatal(err)
+		}
+		if cleared[parent] && !cleared[table] {
+			t.Errorf("a restore clears %s and leaves the rows of %s that name it", parent, table)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 }
 

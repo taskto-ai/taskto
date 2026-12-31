@@ -72,7 +72,11 @@ export function RoutinesTab({ workspace }: { workspace: number }) {
                   </Badge>
                 }
                 actions={
-                  <Button size="sm" disabled={busy === r.id || r.ended} onClick={() => void switchTo(r, !on)}>
+                  <Button
+                    size="sm"
+                    disabled={busy === r.id || r.ended || r.paused_reason === 'restore'}
+                    onClick={() => void switchTo(r, !on)}
+                  >
                     {t(on ? 'routines.admin.off' : 'routines.admin.on')}
                   </Button>
                 }

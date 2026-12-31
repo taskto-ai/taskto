@@ -10,8 +10,8 @@ step took in a practice run is in [sizing.md](sizing.md#measured-on-named-hardwa
 
 **The one rule: the old server is stopped, and you have proof, before the new one starts.** Two
 running servers don't share anything: each takes writes the other never sees, and nobody can merge
-them afterwards. Moving the address last doesn't prevent that. A restored server runs routines,
-sends reminders and emails and asks payment providers for news from the moment it starts, whether or
+them afterwards. Moving the address last doesn't prevent that. A restored server sends
+reminders and emails and asks payment providers for news from the moment it starts, whether or
 not anyone can reach it.
 
 ## Before you need it
@@ -75,6 +75,8 @@ such as:
 - people removed after the newest backup. No copy knows about them;
 - a role that was lowered, a conversation's share or an app's role that was ended;
 - a public link that was withdrawn, an invitation that was revoked, a computer that was unpaired;
+- a routine that its owner edited or deleted, in its old form, but paused: the restore
+  [pauses every routine](install.md#restore) until its owner turns it on again;
 - a password or two-factor setting as it was before the person changed it, and a provider or
   integration key that was replaced or removed;
 - a shared space's or a workspace's deletion that had been cancelled;
@@ -377,7 +379,7 @@ Do all of this before step 7: once the address moves, whoever came back can sign
 3. There, `docker compose up -d`, then `rm /etc/taskto/update.hold` and `systemctl enable --now` for
    the units step 2 disabled.
 
-What the new server did meanwhile (a routine's run, an email) stays done.
+What the new server did meanwhile (a reminder, an email) stays done.
 
 ## 7. Move the address
 
@@ -410,6 +412,7 @@ begins at once. When step 14 prints `OK`, people can work.
 - everyone signs in again, with the password and the two-factor codes they had at the time of the
   backup;
 - what they wrote after that time (say it, with the time zone) is gone, so they enter it again;
+- their routines are paused: each person checks theirs and turns on the ones they still want;
 - people make new access tokens for their agents and scripts, and sign in to their CLIs again;
 - a paired computer should connect again by itself, once paired computers are turned on again (step
   3). One that was paired after the backup is paired again.

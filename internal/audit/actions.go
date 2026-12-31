@@ -266,6 +266,7 @@ const (
 	RemovalsReplayed          = "removals_replayed"
 	RestoreWithoutRemovalsLog = "restore_without_removals_log"
 	AdminGrantedByHost        = "admin_granted_by_host"
+	RoutinesPausedByRestore   = "routines_paused_by_restore"
 )
 
 const (

@@ -25,6 +25,10 @@ When the agent asks for permission, the routine shows **Needs you** and the time
 
 Such a run always asks before it acts, and **allow everything** can't be chosen while it is going. It uses the same files and taskto tools as the person's chat, without their browser or the workspace's connectors. It never switches accounts or waits for a usage limit. If a restart interrupts it, the run ends saying that its effects are unknown and is not repeated: check what it did.
 
+## After a restore
+
+When the server is restored from a backup, every active routine is paused, because changes made after the backup may be undone. Each owner gets a notice that opens **Routines**: check each routine, then choose **Resume** on those still wanted. An admin can't turn them on for their owner.
+
 ## Guardrails
 
 A run is skipped while the previous one still works. The routine pauses itself and tells its owner after five consecutive failures or 100 agent calls in 24 hours.

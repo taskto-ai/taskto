@@ -138,6 +138,9 @@ func (s *Service) SetEnabled(ctx context.Context, workspace, admin, id int64, en
 		if err != nil {
 			return err
 		}
+		if enabled && current.PausedAt != nil && current.PausedReason == PauseRestore {
+			return ErrRestored
+		}
 		if enabled && current.Model.Account != "" && current.PausedAt != nil && current.PausedReason != PauseAdmin {
 			return ErrOwnerResumes
 		}

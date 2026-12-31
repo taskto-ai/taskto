@@ -1,11 +1,11 @@
 package routines
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"testing"
-	"time"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/conversations"
@@ -15,9 +15,40 @@ import (
 
 func (w *codingWorld) restored() {
 	w.t.Helper()
-	w.inTx(func(tx *sql.Tx) error {
-		return errors.Join(unattended.Restored(w.t.Context(), tx), w.svc.endRestored(w.t.Context(), tx))
+	asARestore(w.t, w.db, func(tx *sql.Tx) error {
+		ctx := w.t.Context()
+		return cmp.Or(unattended.Restored(ctx, tx), w.svc.pauseRestored(ctx, tx), w.svc.endRestored(ctx, tx))
 	})
+}
+
+func asARestore(t *testing.T, d *sql.DB, step func(tx *sql.Tx) error) {
+	t.Helper()
+	ctx := t.Context()
+	conn, err := d.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := step(tx); err != nil {
+		t.Fatal(errors.Join(err, tx.Rollback()))
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var broken int
+	if err := conn.QueryRowContext(ctx, `SELECT count(*) FROM pragma_foreign_key_check`).Scan(&broken); err != nil || broken != 0 {
+		t.Fatalf("%d references to rows the restore removed, %v", broken, err)
+	}
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (w *codingWorld) startsAgain() {
@@ -80,54 +111,6 @@ func TestARestoreEndsEveryUnfinishedRunOfACodingAgent(t *testing.T) {
 	}
 }
 
-func TestARestoreSkipsAnOccurrenceThatMayHaveRunSinceTheBackup(t *testing.T) {
-	w := newCodingWorld(t)
-	r := w.active(nil)
-	w.at("2026-12-01T11:30:00Z")
-	w.restored()
-	w.startsAgain()
-	if runs := w.runs(r.ID); len(runs) != 0 || len(w.st.starts) != 0 {
-		t.Fatalf("a missed occurrence ran: %+v", runs)
-	}
-	if j := w.runJob(r, w.bob); runAt(j) != "2026-12-02T11:00:00Z" {
-		t.Fatalf("next = %+v", j)
-	}
-	w.at("2026-12-02T11:00:05Z")
-	w.runDue()
-	if run := w.onlyRun(r.ID); run.state != RunRunning {
-		t.Fatalf("the next occurrence = %+v", run)
-	}
-}
-
-func TestARestoreKeepsTheNextOccurrenceEvenWhenTheServerStartsAfterIt(t *testing.T) {
-	w := newCodingWorld(t)
-	r := w.active(func(in *Input) { in.EndDate = "2026-12-02" })
-	w.at("2026-12-02T10:59:50Z")
-	w.restored()
-	if j := w.runJob(r, w.bob); runAt(j) != "2026-12-02T11:00:00Z" {
-		t.Fatalf("next = %+v", j)
-	}
-	w.at("2026-12-02T11:00:10Z")
-	w.startsAgain()
-	if run := w.onlyRun(r.ID); run.state != RunRunning || len(w.st.starts) != 1 {
-		t.Fatalf("run = %+v, %d starts", run, len(w.st.starts))
-	}
-}
-
-func TestARestoreUsesOneMomentForEverythingItDecides(t *testing.T) {
-	w := newCodingWorld(t)
-	r := w.active(func(in *Input) { in.EndDate = "2026-12-02" })
-	moment := time.Date(2026, 12, 2, 10, 59, 59, 0, time.UTC)
-	w.svc.WithClock(func() time.Time {
-		moment = moment.Add(time.Second)
-		return moment.Add(-time.Second)
-	})
-	w.restored()
-	if j := w.runJob(r, w.bob); runAt(j) != "2026-12-02T11:00:00Z" {
-		t.Fatalf("next = %+v", j)
-	}
-}
-
 func TestARestoreKeepsNoMoreRunsThanUsual(t *testing.T) {
 	w := newCodingWorld(t)
 	r := w.active(nil)
@@ -141,52 +124,4 @@ func TestARestoreKeepsNoMoreRunsThanUsual(t *testing.T) {
 	if len(runs) != MaxRuns || runs[len(runs)-1].code != string(apierr.CodeRoutineEffectsUnknown) {
 		t.Fatalf("%d runs kept, the last %+v", len(runs), runs[len(runs)-1])
 	}
-}
-
-func TestARestoreKeepsAnOccurrenceThatIsNotDueYet(t *testing.T) {
-	w := newCodingWorld(t)
-	r := w.active(nil)
-	before := w.runJob(r, w.bob)
-	w.restored()
-	if after := w.runJob(r, w.bob); after.ID != before.ID || after.Revision != before.Revision {
-		t.Fatalf("job = %+v, was %+v", after, before)
-	}
-}
-
-func TestARestoreEndsAScheduleWhoseLastOccurrenceItSkips(t *testing.T) {
-	w := newCodingWorld(t)
-	r := w.active(func(in *Input) {
-		in.OnceOn = "2026-12-01"
-		in.Calendar.Days = nil
-	})
-	w.at("2026-12-01T11:30:00Z")
-	w.restored()
-	w.startsAgain()
-	got, err := w.svc.Get(t.Context(), w.ws, w.bob, r.ID)
-	if err != nil || got.PausedAt == nil || !got.Ended || len(w.st.starts) != 0 {
-		t.Fatalf("routine = %+v, %v", got, err)
-	}
-}
-
-func TestARestoreLeavesTheBuiltInAgentsRoutinesAlone(t *testing.T) {
-	w := newCodingWorld(t)
-	due, running := w.create(w.ann, "Due"), w.create(w.ann, "Running")
-	w.exec(`UPDATE scheduled_jobs SET run_at = '2026-12-01T12:00:00.000Z' WHERE dedupe_key = ?`, runKey(due.ID))
-	w.at(firstDue)
-	w.runDue()
-	w.at("2026-12-01T12:00:05Z")
-	w.restored()
-	if run := w.onlyRun(running.ID); run.state != RunRunning {
-		t.Fatalf("run = %+v", run)
-	}
-	w.runDue()
-	if run := w.onlyRun(due.ID); run.state != RunRunning {
-		t.Fatalf("run = %+v", run)
-	}
-}
-
-func TestARestoreReadsABackupFromBeforeRoutinesOnACodingAgent(t *testing.T) {
-	w := newCodingWorld(t)
-	w.exec(`ALTER TABLE routine_runs DROP COLUMN acceptance`)
-	w.restored()
 }

@@ -743,6 +743,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_no_precheck` | 400 | `POST …/check` on a routine that has no `precheck`. |
 | `routine_check_busy` | 429 | The check was tested by hand within the past ten seconds. |
 | `routine_admin_paused` | 409 | The owner tried to turn on, or to run now, a routine that a workspace admin turned off. |
+| `routine_restore_paused` | 409 | An admin tried to turn on a routine that a [restore](install.md#restore) paused. Only its owner can. |
 | `routine_running` | 409 | Run now was asked while the routine's previous run is still going. |
 | `routine_call_limit` | 409 | Run now was asked after the routine used its agent calls of the last 24 hours. |
 | `routine_precheck_failed` | none | The check command exited with a status other than 0 and 10, or could not be run: the run is `failed` and the agent was not woken. |
@@ -796,7 +797,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 A run's `error_code` is one of these codes, shown to the owner like an error: `agent_approval_unavailable` (with the `class` in the run's `refused_class`), `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed`,
 `routine_stopped` (its turn was stopped in the chat) and `routine_timed_out`, `routine_precheck_failed` and `routine_precheck_timed_out`, and for a [coding agent](#routines-on-a-coding-agent)
-`routine_acceptance_required`, `agent_policy_model_denied` (with the policy's reason in the run's `error_reason`), `routine_acceptance_ended` (what its owner accepted changed during the run, which was stopped), `routine_admin_paused` (an admin turned it off during the run), `routine_space_lost` (its owner lost a space of the workspace, or the right to write there, or such a space was archived, removed, about to be deleted or closed by the policy, so the run was stopped), `routine_worker_outdated` (the CLI worker is too old to start a turn on its own, so nothing ran) and `routine_effects_unknown` (its turn was interrupted and what it had done is not known; it is never repeated) and `routine_approval_expired` (nobody answered its question in time, so the turn was stopped);
+`routine_acceptance_required`, `agent_policy_model_denied` (with the policy's reason in the run's `error_reason`), `routine_acceptance_ended` (what its owner accepted changed during the run, which was stopped), `routine_admin_paused` (an admin turned it off during the run), `routine_space_lost` (its owner lost a space of the workspace, or the right to write there, or such a space was archived, removed, about to be deleted or closed by the policy, so the run was stopped), `routine_worker_outdated` (the CLI worker is too old to start a turn on its own, so nothing ran) and `routine_effects_unknown` (its turn was interrupted and what it had done is not known; it is never repeated; a run of the built-in agent ends so when the agent no longer knows its message, as after a restore) and `routine_approval_expired` (nobody answered its question in time, so the turn was stopped);
 `routine_run_over` is only said inside a refused turn. None of the run codes is a reply of the routes, except that `routine_acceptance_required`, `routine_model_cli` and `routine_admin_paused` also refuse a change.
 A routine's `last_check.error_code` is `routine_precheck_failed`, `routine_precheck_timed_out` or
 `routine_precheck_unavailable` in the same way.
@@ -2831,9 +2832,9 @@ A run keeps a fingerprint of what its owner had accepted when it began. These ru
   worker is told to start it. After a restart, a turn the worker still knows goes on; one it doesn't know ends the run as
   `routine_effects_unknown`. It is never started a second time and the agent is never told to continue.
 - **A restore repeats nothing.** Nobody knows what ran after the backup, so `taskto restore` ends every
-  unfinished run as `routine_effects_unknown`, also one whose turn had not started, and tells the owner. It skips an
-  occurrence that was already due, which may have run too: the routine goes on with its next one
-  after the moment of the restore, which is saved then and so runs even when the server starts later, and a schedule with no other one ends.
+  unfinished run as `routine_effects_unknown`, also one whose turn had not started, and tells the owner. An
+  occurrence that was already due may have run too, so it is not made up for: like every active routine, this one is [paused](install.md#restore)
+  until its owner turns it on again, and then goes on with its next occurrence. A schedule with no other one ends.
 - **It stops when a space is lost.** The turn has files of the spaces its owner writes in. When the owner loses one, or one is
   closed, the run ends as `routine_space_lost`. The acceptance still holds, so the next occurrence runs with the spaces that are left.
 - **An answer counts only while the run may go on.** Allowing a question is checked like an attempt, right before
@@ -2872,8 +2873,9 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
 - `paused_at` is when the routine was paused, or `null`; a paused routine has no `next_run_at`.
   `ended: true` appears on a paused schedule with no future occurrence.
   `paused_reason` is `""` for an ordinary pause or an ended schedule, `calls` or `failures` (the breaker turned it
-  off), or `admin` (a workspace admin did; only an admin turns it on again, and the owner's resume is
-  `409 routine_admin_paused`). Turning a routine on again clears the reason and the breaker's counts.
+  off), `admin` (a workspace admin did; only an admin turns it on again, and the owner's resume is
+  `409 routine_admin_paused`) or `restore` ([`taskto restore`](install.md#restore) paused it; only the owner turns it on
+  again, and an admin's attempt is `409 routine_restore_paused`). Turning a routine on again clears the reason and the breaker's counts.
 - `precheck` is the [check command](#routine-guardrails), or `""` for none. Setting it is the owner's
   own choice and the agent's routine tools never set it (a routine made by `propose_routine` has none).
 - `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
@@ -2946,6 +2948,9 @@ cheap and keep a broken one from running away:
   conversation (so asking twice for one run counts once, and a run that is refused counts nothing), the
   101st is refused before it starts, and the same transaction pauses the routine, removes its next
   occurrence and writes the notice, so it happens once however many runs race.
+- **Paused by a restore.** `taskto restore` pauses every active routine (`paused_reason` `restore`) and each
+  owner gets one `routine_disabled` notice per workspace, with the param `reason` `restore`, no `title`, and the
+  list of routines as its target ([install.md](install.md#restore)).
 - **One start path.** Scheduled runs and Run now both end in the same write under the scheduler's live
   claim, which refuses a run when an admin turned the routine off (`routine_admin_paused`), when
   another run is going (`routine_running`, a run still `starting` that is older goes first) or when the
@@ -2996,7 +3001,8 @@ in the same transaction as the list.
 
 Admins only. `{"enabled": true|false}` turns a member's routine on or off and returns the same
 object. An admin can pause a [coding agent routine](#routines-on-a-coding-agent) but cannot accept it, and
-turns on only one that an admin turned off and whose acceptance still holds. Off sets `paused_reason` to `admin`, removes the next occurrence and the occurrences not sent yet;
+turns on only one that an admin turned off and whose acceptance still holds. A routine that a
+[restore](install.md#restore) paused is turned on by its owner only (`409 routine_restore_paused`). Off sets `paused_reason` to `admin`, removes the next occurrence and the occurrences not sent yet;
 on clears the reason and the breaker's counts and arms the next time. It is [audited](audit.md)
 (`routine_admin_set`) in the same transaction (which reads the caller's admin role again, so an admin
 demoted after the request began changes nothing: `403 admin_only`), and nothing is recorded when the

@@ -210,6 +210,8 @@
     "accountGone": "The account it asked for is no longer available.",
     "decline": "Decline",
     "routineRequest": "<object>{client}</object> requests approval for a routine",
+    "routinesRestored": "Your routines were paused because the server was restored from a backup",
+    "routinesRestoredHelp": "Changes you made after the backup may be undone. Open Routines, check each one and turn on those you still want.",
     "runRoutine": "Run once",
     "activateRoutine": "Enable routine",
     "deleteRoutine": "Delete routine",

@@ -70,10 +70,11 @@ type Message struct {
 }
 
 type Settled struct {
-	Outcome string          `json:"outcome,omitempty"`
-	Detail  json.RawMessage `json:"detail,omitempty"`
-	Status  string          `json:"status"`
-	Reason  string          `json:"reason,omitempty"`
+	ConversationID int64           `json:"conversationId,omitempty"`
+	Outcome        string          `json:"outcome,omitempty"`
+	Detail         json.RawMessage `json:"detail,omitempty"`
+	Status         string          `json:"status"`
+	Reason         string          `json:"reason,omitempty"`
 }
 
 type SubmissionStatus struct {

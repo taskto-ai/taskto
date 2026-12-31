@@ -79,6 +79,9 @@ export function useNotificationText(item: NotificationItem): NotificationText {
       place,
     }
   }
+  if (item.kind === 'routine_disabled' && params.reason === 'restore' && !params.title) {
+    return { sentence: t('notifications.routinesRestored'), after: t('notifications.routinesRestoredHelp'), place }
+  }
   if (item.kind === 'app_effect_failed') {
     const detailed = params.record_id && has(`notifications.step.${params.effect_kind}`)
     if (detailed) {

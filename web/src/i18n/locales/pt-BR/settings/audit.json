@@ -245,6 +245,7 @@
         "space_retention_changed": "Retenção do espaço alterada",
         "audit_retention_changed": "Retenção da auditoria alterada",
         "removals_replayed": "Remoções reaplicadas após uma restauração",
+        "routines_paused_by_restore": "Rotinas pausadas após uma restauração",
         "restore_without_removals_log": "Restaurado sem o registro de remoções",
         "admin_granted_by_host": "Função de administrador dada na máquina do servidor"
       },

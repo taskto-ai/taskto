@@ -214,6 +214,7 @@ const NOT_UNDONE = [
   'agent_tool_approval_answered',
   'removals_replayed',
   'restore_without_removals_log',
+  'routines_paused_by_restore',
   'admin_granted_by_host',
 ]
 
