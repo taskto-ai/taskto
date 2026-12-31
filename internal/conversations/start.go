@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -227,6 +228,15 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	}
 	if err := s.markHasMessages(ctx, conversation.ID, conversation.agentID); err != nil {
 		return Started{}, err
+	}
+	if cited || st.Private {
+		marked, err := markPrivate(ctx, s.db, principal, true)
+		if err != nil {
+			return Started{}, err
+		}
+		if !marked {
+			return Started{}, cmp.Or(s.stillEligible(ctx, s.db, st, conversation), ErrCitesPrivateFile)
+		}
 	}
 	admitBy := time.Now().Add(s.admitLimit)
 	submitCtx, cancel := context.WithDeadline(ctx, admitBy)
@@ -502,6 +512,10 @@ func (o ownerFirst) Scan(dest ...any) error {
 }
 
 func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (Conversation, error) {
+	cited, err := s.citesPrivateFiles(ctx, st.Workspace, st.User, st.Title)
+	if err != nil {
+		return Conversation{}, err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Conversation{}, err
@@ -531,6 +545,9 @@ func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (C
 	}
 	if err == nil && st.parentID != 0 {
 		err = inheritContentMarks(ctx, tx, st.parentID, c.ID)
+	}
+	if err == nil {
+		err = markCited(ctx, tx, c.ID, cited)
 	}
 	if err != nil {
 		return Conversation{}, err

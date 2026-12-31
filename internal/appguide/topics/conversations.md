@@ -54,7 +54,9 @@ The owner sees how many **Suggested messages** wait in one line above the messag
 
 While anyone else can read the chat, even without posting, the agent can't use the owner's skills, cloud files or the pages of their personal browser there, and files can't be attached.
 
-A chat that holds text only its owner may read, such as cloud files or pages of the personal browser, can't be shared. The same is true of a chat that gets that text from another one: through a link to it, a search of earlier conversations, or a conversation the agent opened. The conversation shows a notice when this is the case. The way to share is a new conversation without that link.
+A chat that holds text only its owner may read, such as cloud files, pages of the personal browser, or files of their own that they attached or linked in the chat, can't be shared. Neither can a chat that uses a skill folder. The same is true of a chat that gets that text from another one: through a link to it, a search of earlier conversations, or a conversation the agent opened. The conversation shows a notice when this is the case. The way to share is a new conversation without that text.
+
+A chat in which the agent itself read a private document of the owner, without the owner attaching or linking it, can still be shared. Its readers don't see that step, but they do see the agent's replies, and a reply may quote the document. The owner should check the replies before sharing.
 
 While anyone else may post, the agent's tools are off for everyone, including the owner. A chat using a coding agent or a model on a paired computer can have viewers only.
 

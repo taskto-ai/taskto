@@ -267,8 +267,12 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) insert(ctx context.Context, n newConversation) (Conversation, error) {
+	cited, err := s.citesPrivateFiles(ctx, n.workspace, n.user, n.title)
+	if err != nil {
+		return Conversation{}, err
+	}
 	var id int64
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		permission := agentpolicy.PermissionsAsk
 		if n.defaultPermission {
 			prefs, _, err := chatprefs.Load(ctx, tx, n.workspace, n.user)
@@ -295,6 +299,9 @@ func (s *Service) insert(ctx context.Context, n newConversation) (Conversation, 
 		if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark, effort, cli_permissions, start_notes)
 			VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, 0, nullif(?, ''), ?, ?) RETURNING id`,
 			n.workspace, n.user, n.agentID, n.title, n.effort, permission, notes).Scan(&id); err != nil {
+			return err
+		}
+		if err := markCited(ctx, tx, id, cited); err != nil {
 			return err
 		}
 		if n.profile != 0 {

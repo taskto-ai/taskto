@@ -135,9 +135,9 @@ func TestSearchHitsOfAConversationNotClassifiedYetAreClassifiedFirst(t *testing.
 		entries string
 		marked  bool
 	}{
-		"clean history":       {question, false},
-		"a file was read":     {question + "," + fileRead, true},
-		"it can't be settled": {"", true},
+		"clean history":      {question, false},
+		"a file was read":    {question + "," + fileRead, true},
+		"it can't be judged": {"", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -156,9 +156,37 @@ func TestSearchHitsOfAConversationNotClassifiedYetAreClassifiedFirst(t *testing.
 			w.tools.SetConversations(conversations.New(w.db, func(context.Context) (conversations.Runtime, error) { return rt, nil }))
 
 			out := w.ok(w.aliceConv, "search_conversations", map[string]any{"query": "zanzibar"})
-			if got := hits(out, "conversation_id"); len(got) != 1 || (out["notice"] != nil) != tc.marked || w.isOwnerOnly(w.aliceConv) != tc.marked {
+			want, notice := 1, any(nil)
+			switch {
+			case tc.marked:
+				notice = ownerOnlyHitsNotice
+			case tc.entries == "":
+				want, notice = 0, hitsLeftOutNotice
+			}
+			if got := hits(out, "conversation_id"); len(got) != want || out["notice"] != notice || w.isOwnerOnly(w.aliceConv) != tc.marked {
 				t.Fatalf("hits = %v, caller marked %v; want %v", out, w.isOwnerOnly(w.aliceConv), tc.marked)
 			}
 		})
+	}
+}
+
+func TestTheAnswerOfAChildThatCannotBeJudgedYetIsLeftOut(t *testing.T) {
+	const secret = "the figure in the cloud file"
+	w := newWorld(t)
+	w.childToken()
+	job := w.insert(`SELECT id FROM conversation_children`)
+	child := w.insert(`SELECT id FROM conversations WHERE origin = 'child:' || ?`, job)
+	w.exec(`UPDATE conversation_children SET state = 'done', reply = ? WHERE id = ?`, secret, job)
+	w.exec(`UPDATE conversations SET owner_only_scan = 1 WHERE id = ?`, child)
+	for name, args := range map[string]map[string]any{"read_child_conversation": {"id": job}, "wait_conversations": {"ids": []int64{job}}} {
+		out := fmt.Sprint(w.ok(w.aliceConv, name, args))
+		if strings.Contains(out, secret) || !strings.Contains(out, "state:not_ready") || w.isOwnerOnly(w.aliceConv) {
+			t.Fatalf("%s = %s, parent marked %v", name, out, w.isOwnerOnly(w.aliceConv))
+		}
+	}
+	settle := time.AfterFunc(time.Second, func() { w.exec(`UPDATE conversations SET owner_only_scan = 0 WHERE id = ?`, child) })
+	defer settle.Stop()
+	if out := fmt.Sprint(w.ok(w.aliceConv, "wait_conversations", map[string]any{"ids": []int64{job}, "seconds": 20})); !strings.Contains(out, secret) {
+		t.Fatalf("the wait ended before the child could be judged: %s", out)
 	}
 }

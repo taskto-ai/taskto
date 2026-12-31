@@ -216,6 +216,11 @@ func conversationError(w http.ResponseWriter, r *http.Request, c Conversation, e
 		apierr.Write(w, http.StatusGone, apierr.CodeConversationLost, "the agent runtime no longer has this conversation's content")
 		return
 	}
+	if refusal := unreadableRefusal(err); refusal != nil && r.Context().Err() == nil {
+		slog.ErrorContext(r.Context(), "conversations: a conversation's history can't be read", "conversation", c.ID, "err", err)
+		apierr.WriteError(w, refusal)
+		return
+	}
 	agentError(w, r, err)
 }
 
@@ -412,7 +417,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer release()
-		if s.refuseCitation(w, r, c, workspace, user, *req.Title) {
+		if !s.admitCitation(w, r, c, workspace, user, *req.Title) {
 			return
 		}
 	}
@@ -833,7 +838,7 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 		putBack()
 		return
 	}
-	if getsOwnerOnly {
+	if getsOwnerOnly || cited || req.Private || len(req.Attachments) > 0 {
 		if marked, err := markPrivate(ctx, s.db, principalOf(r, c), true); err != nil || !marked {
 			if req.Delegate && fresh {
 				s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
@@ -843,7 +848,7 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 				admissionError(ctx, w, r, err)
 				return
 			}
-			apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation changed while the linked ones were read: send the message again")
+			apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation changed while the message was prepared: send the message again")
 			return
 		}
 	}

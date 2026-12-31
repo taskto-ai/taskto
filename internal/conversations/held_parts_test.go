@@ -257,6 +257,7 @@ func TestAConversationCopiedBeforeTheUpgradeHasTheSameChoice(t *testing.T) {
 		map[string]any{"role": "assistant", "stopReason": "stop", "content": []any{textPart(afterReply)}},
 	}})
 	l := newLegacyEnv(t, legacyQuestion(1), copied, legacyReply(3, otherReply))
+	l.exec(`UPDATE conversations SET unchecked_copy = 1 WHERE id = ?`, l.current.ID)
 	l.classify()
 	if hold := l.count(`SELECT reader_hold_from FROM conversations WHERE id = ?`, l.current.ID); hold != 2 {
 		t.Fatalf("hold = %d, want the copy's entry", hold)

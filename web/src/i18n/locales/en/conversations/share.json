@@ -4,7 +4,7 @@
       "button": "Share",
       "title": "Share this conversation",
       "attachmentsBlocked": "This conversation uses folder skills, contains private attachments or holds text read from cloud files or from another conversation, and can’t be shared.",
-      "ownerOnly": "Only you can read this conversation, and it can’t be shared: it holds text from your cloud files, your mail or calendar, your browser, a connector or another conversation of yours.",
+      "ownerOnly": "Only you can read this conversation, and it can’t be shared: it uses folder skills or files of yours that were attached or linked here, or it holds text from your cloud files, your mail or calendar, your browser, a connector or another conversation of yours.",
       "people": "People it is shared with",
       "none": "It isn’t shared with anyone.",
       "person": "Add a person",

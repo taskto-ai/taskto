@@ -368,6 +368,7 @@
     "conversation_note_invalid": "A note must have 1 to {max} characters.",
     "conversation_title_invalid": "A title can have at most {max} characters, and no control characters.",
     "conversation_lost": "The agent no longer has this conversation’s content. An operator can find out why in the server’s log.",
+    "conversation_unreadable": "The history of this conversation, or of one its text came from, can’t be read, so it can’t be shared, copied or published. An operator can find out why in the server’s log.",
     "conversation_no_model": "This conversation has no model: choose one.",
     "conversation_read_only": "This conversation is shared with you to read. Only its owner can do that.",
     "conversation_members_limit": "A conversation can be shared with at most {max} people.",

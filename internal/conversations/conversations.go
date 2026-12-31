@@ -89,6 +89,10 @@ type Service struct {
 	closing    context.Context
 	endStreams context.CancelFunc
 
+	historyMu  sync.Mutex
+	histories  map[int64]history
+	unreadable map[int64]int
+
 	mu         sync.Mutex
 	background sync.WaitGroup
 	spawnMu    sync.Mutex
@@ -146,7 +150,7 @@ func (s *Service) Gate() *Gate { return s.gate }
 func New(sqlDB *sql.DB, agent Agent) *Service {
 	closing, end := context.WithCancel(context.Background())
 	return &Service{
-		db: sqlDB, access: access.New(sqlDB, nil), agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, viewing: map[streamViewer]map[*viewerStream]struct{}{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{}, originGuards: map[string]*originGuard{},
+		db: sqlDB, access: access.New(sqlDB, nil), agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, viewing: map[streamViewer]map[*viewerStream]struct{}{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{}, histories: map[int64]history{}, unreadable: map[int64]int{}, originGuards: map[string]*originGuard{},
 		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, linkWait: 10 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
 		maxStreams: 16, listWait: listLiveWait, sharedWait: sharedSearchWait, excerptWait: excerptWait, postLimiter: ratelimit.New(maxParticipantPosts, participantPostWindow, time.Now), gate: NewGate(),
 		assistantCLIs: assistantCLIs{known: make(chan struct{})},

@@ -3975,7 +3975,7 @@
   },
   {
     "name": "wait_conversations",
-    "description": "Check child job IDs for state, last reply, files and questions. Wait up to seconds (0 to 45, default 0) for all, or for any with first set. Use read_child_conversation for a longer reply. State \"shared\" means other people can read that child, so its reply is not given. State \"withheld\" means that child has mail or calendar text this conversation can't receive.",
+    "description": "Check child job IDs for state, last reply, files and questions. Wait up to seconds (0 to 45, default 0) for all, or for any with first set. Use read_child_conversation for a longer reply. State \"shared\" means other people can read that child, so its reply is not given. State \"withheld\" means that child has mail or calendar text this conversation can't receive. State \"not_ready\" means its answer can't be given yet: ask again in a moment.",
     "read_only": true,
     "class": "read",
     "conversation_only": true,
@@ -3994,7 +3994,7 @@
   },
   {
     "name": "read_child_conversation",
-    "description": "Read one child job by ID, including state, round, last reply, question and changed files. State \"shared\" means other people can read that child, so its reply is not given. State \"withheld\" means that child has mail or calendar text this conversation can't receive.",
+    "description": "Read one child job by ID, including state, round, last reply, question and changed files. State \"shared\" means other people can read that child, so its reply is not given. State \"withheld\" means that child has mail or calendar text this conversation can't receive. State \"not_ready\" means its answer can't be given yet: ask again in a moment.",
     "read_only": true,
     "class": "read",
     "conversation_only": true,

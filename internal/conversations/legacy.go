@@ -21,8 +21,9 @@ const (
 	inputKind           = "taskto.input"
 )
 
-var ownerOnlyMarks = [][]byte{[]byte("read_file"), []byte("search_files"), []byte("browser_"),
-	[]byte("search_mail"), []byte("read_mail"), []byte("list_calendar_events")}
+var privateToolMarks = [][]byte{[]byte("read_file"), []byte("search_files"), []byte("browser_"),
+	[]byte("search_mail"), []byte("read_mail"), []byte("list_calendar_events"),
+	[]byte(searchConversationsTool), []byte(readChildTool), []byte(waitChildrenTool)}
 
 var errClassifyBusy = errors.New("the conversation is in use and cannot be classified now")
 
@@ -42,10 +43,12 @@ type scanEvent struct {
 }
 
 type legacyScan struct {
-	first  int64
-	newest int64
-	page   []scanEvent
-	pages  [][]scanEvent
+	first   int64
+	page    []scanEvent
+	pages   [][]scanEvent
+	sources map[int64]int64
+
+	uncheckedCopy bool
 }
 
 type legacyEntry struct {
@@ -76,11 +79,23 @@ type cliTurnDetails struct {
 }
 
 func newLegacyScan() *legacyScan {
-	return &legacyScan{first: math.MaxInt64}
+	return &legacyScan{first: math.MaxInt64, sources: map[int64]int64{}}
 }
 
 func (l *legacyScan) note(entry int64) {
 	l.first = min(l.first, max(entry, 1))
+}
+
+func (l *legacyScan) received(entry int64, sources []int64, known bool) {
+	if !known {
+		l.note(entry)
+		return
+	}
+	for _, id := range sources {
+		if at, seen := l.sources[id]; !seen || entry < at {
+			l.sources[id] = max(entry, 1)
+		}
+	}
 }
 
 func (l *legacyScan) endPage() {
@@ -97,12 +112,16 @@ func (l *legacyScan) observe(raw json.RawMessage) {
 	}
 	switch entry.Kind {
 	case copyKind:
-		l.note(entry.ID)
+		if l.uncheckedCopy {
+			l.note(entry.ID)
+		}
 	case inputKind:
 		l.page = append(l.page, scanEvent{kind: scanTurn})
 		if recordsPrivateInput(entry.Data) {
 			l.note(entry.ID)
 		}
+		linked, known := linkedSources(entry.Data)
+		l.received(entry.ID, linked, known)
 	}
 	for _, m := range entry.Model {
 		switch {
@@ -116,6 +135,9 @@ func (l *legacyScan) observe(raw json.RawMessage) {
 		case m.IsError:
 		case IsFileSourceTool(m.ToolName), IsAccountTool(m.ToolName), isConnectorAnswer(m.ToolName):
 			l.note(entry.ID)
+		case isConversationTextTool(m.ToolName):
+			sources, known := resultSources(m.ToolName, m.Content)
+			l.received(entry.ID, sources, known)
 		case IsBrowserPageTool(m.ToolName):
 			l.page = append(l.page, scanEvent{kind: scanBrowserResult, entry: entry.ID, call: m.ToolCallID})
 		}
@@ -140,12 +162,11 @@ func recordsPrivateInput(data json.RawMessage) bool {
 		return false
 	}
 	var in struct {
-		Attached []json.RawMessage `json:"attached"`
-		Files    []json.RawMessage `json:"files"`
-		Cited    bool              `json:"cited"`
-		Private  bool              `json:"private"`
+		Files   []json.RawMessage `json:"files"`
+		Cited   bool              `json:"cited"`
+		Private bool              `json:"private"`
 	}
-	return json.Unmarshal(data, &in) != nil || len(in.Attached) > 0 || len(in.Files) > 0 || in.Cited || in.Private
+	return json.Unmarshal(data, &in) != nil || len(in.Files) > 0 || in.Cited || in.Private
 }
 
 func cliTurnMayHavePrivateUse(failed bool, details json.RawMessage) bool {
@@ -155,13 +176,13 @@ func cliTurnMayHavePrivateUse(failed bool, details json.RawMessage) bool {
 	}
 	if d.Tools != nil {
 		return d.ToolsPartial || slices.ContainsFunc(*d.Tools, func(name string) bool {
-			return mentionsOwnerOnlyTool([]byte(name))
+			return mentionsPrivateTool([]byte(name))
 		})
 	}
 	if failed || d.Transcript == nil || len(*d.Transcript) >= maxLegacyTranscript {
 		return true
 	}
-	return mentionsOwnerOnlyTool([]byte(*d.Transcript))
+	return mentionsPrivateTool([]byte(*d.Transcript))
 }
 
 func UsesPersonalBrowser(args json.RawMessage) bool {
@@ -174,15 +195,8 @@ func UsesPersonalBrowser(args json.RawMessage) bool {
 	return a.Browser != browser.Testing
 }
 
-func mentionsOwnerOnlyTool(parts ...json.RawMessage) bool {
-	for _, p := range parts {
-		for _, mark := range ownerOnlyMarks {
-			if bytes.Contains(p, mark) {
-				return true
-			}
-		}
-	}
-	return false
+func mentionsPrivateTool(text []byte) bool {
+	return slices.ContainsFunc(privateToolMarks, func(mark []byte) bool { return bytes.Contains(text, mark) })
 }
 
 func (l *legacyScan) firstAffected() (int64, bool) {
@@ -209,49 +223,17 @@ func (l *legacyScan) firstAffected() (int64, bool) {
 
 type legacyVerdict struct {
 	first    int64
-	newest   int64
 	affected bool
 	settled  bool
 }
 
-func (s *Service) scanLegacy(ctx context.Context, rt Runtime, c Conversation) (legacyVerdict, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
-	defer cancel()
-	scan := newLegacyScan()
-	var before int64
-	for {
-		entries, more, err := s.exportPageOf(ctx, rt, c, before)
-		if err != nil {
-			return legacyVerdict{}, err
-		}
-		if before == 0 && len(entries) > 0 {
-			if scan.newest, err = entryID(entries[len(entries)-1]); err != nil {
-				return legacyVerdict{}, ErrNoTranscript
-			}
-		}
-		for _, raw := range entries {
-			scan.observe(raw)
-		}
-		scan.endPage()
-		if !more {
-			first, found := scan.firstAffected()
-			return legacyVerdict{first: first, newest: scan.newest, affected: found}, nil
-		}
-		if len(entries) == 0 {
-			return legacyVerdict{}, ErrNoTranscript
-		}
-		first, err := entryID(entries[0])
-		if err != nil || first < 1 || (before != 0 && first >= before) {
-			return legacyVerdict{}, ErrNoTranscript
-		}
-		before = first
-	}
-}
-
 func (s *Service) historyEndsAt(ctx context.Context, rt Runtime, c Conversation, newest int64) (bool, error) {
 	busy, err := rt.Busy(ctx, c.agentID)
-	if err != nil || busy {
-		return false, err
+	if err != nil {
+		return false, historyReadError(c.ID, err)
+	}
+	if busy {
+		return false, nil
 	}
 	entries, _, err := s.exportPageOf(ctx, rt, c, 0)
 	if err != nil {
@@ -260,19 +242,41 @@ func (s *Service) historyEndsAt(ctx context.Context, rt Runtime, c Conversation,
 	var last int64
 	if len(entries) > 0 {
 		if last, err = entryID(entries[len(entries)-1]); err != nil {
-			return false, ErrNoTranscript
+			return false, &UnreadableHistory{c.ID, errBrokenHistory}
 		}
 	}
 	return last == newest, nil
 }
 
 func (s *Service) legacyVerdictOf(ctx context.Context, rt Runtime, c Conversation) (legacyVerdict, error) {
-	v, err := s.scanLegacy(ctx, rt, c)
-	if err != nil || v.affected {
-		return v, err
+	limited, cancel := context.WithTimeout(ctx, s.exportTimeout)
+	defer cancel()
+	v, err := s.verdictWithin(limited, rt, c)
+	if err != nil && ctx.Err() == nil && limited.Err() != nil {
+		return legacyVerdict{}, errClassifyBusy
 	}
-	v.settled, err = s.historyEndsAt(ctx, rt, c, v.newest)
 	return v, err
+}
+
+func (s *Service) verdictWithin(ctx context.Context, rt Runtime, c Conversation) (legacyVerdict, error) {
+	for {
+		h, kept, err := s.historyOf(ctx, rt, c)
+		if err != nil {
+			return legacyVerdict{}, err
+		}
+		first, affected, err := s.firstPrivate(ctx, rt, c.ID, h)
+		if err != nil || affected {
+			return legacyVerdict{first: first, affected: affected}, err
+		}
+		settled, err := s.historyEndsAt(ctx, rt, c, h.newest)
+		if err != nil || settled || !kept {
+			if !settled {
+				s.forgetHistory(c.ID)
+			}
+			return legacyVerdict{settled: settled}, err
+		}
+		s.forgetHistory(c.ID)
+	}
 }
 
 func (s *Service) classifyLegacy(ctx context.Context, rt Runtime, c Conversation) error {
@@ -280,23 +284,31 @@ func (s *Service) classifyLegacy(ctx context.Context, rt Runtime, c Conversation
 	if err != nil || !v.affected && !v.settled {
 		return err
 	}
+	return s.recordVerdict(ctx, c, v)
+}
+
+func (s *Service) recordVerdict(ctx context.Context, c Conversation, v legacyVerdict) error {
 	var hold sql.NullInt64
 	if v.affected {
 		hold = sql.NullInt64{Int64: v.first, Valid: true}
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE conversations SET owner_only_scan = 0,
+	_, err := s.db.ExecContext(ctx, `UPDATE conversations SET owner_only_scan = 0,
 			owner_only_content = owner_only_content OR ?2,
 			reader_hold_from = CASE WHEN ?2 = 1 AND EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?1)
 				THEN ?3 ELSE reader_hold_from END
 		WHERE id = ?1 AND owner_only_scan = 1`, c.ID, v.affected, hold)
-	if err == nil && v.affected {
+	if err != nil {
+		return err
+	}
+	s.forgetHistory(c.ID)
+	if v.affected {
 		s.noticeAfterClassifying(ctx, c.ID)
 	}
-	return err
+	return nil
 }
 
 func (s *Service) legacyState(ctx context.Context, id int64) (pending, marked bool, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT owner_only_scan = 1, owner_only_content = 1 FROM conversations WHERE id = ?`, id).Scan(&pending, &marked)
+	err = s.db.QueryRowContext(ctx, `SELECT owner_only_scan = 1, `+ownerOnlySQL+` FROM conversations WHERE id = ?`, id).Scan(&pending, &marked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
@@ -396,11 +408,12 @@ type pendingConversation struct {
 	id, workspace, owner, agent int64
 }
 
-func (s *Service) pendingScans(ctx context.Context, shared bool, after int64) ([]pendingConversation, error) {
+func (s *Service) pendingScans(ctx context.Context, open bool, after int64) ([]pendingConversation, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.workspace_id, c.owner_id, c.agent_id FROM conversations c
 		WHERE c.owner_only_scan = 1 AND c.id > ?1
-		AND EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c.id) = ?2
-		ORDER BY c.id LIMIT 50`, after, shared)
+		AND (EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c.id)
+			OR EXISTS (SELECT 1 FROM conversation_publications p WHERE p.conversation_id = c.id AND p.token_hash IS NOT NULL)) = ?2
+		ORDER BY c.id LIMIT ?3`, after, open, classifyBatch)
 	if err != nil {
 		return nil, err
 	}
@@ -414,46 +427,4 @@ func (s *Service) pendingScans(ctx context.Context, shared bool, after int64) ([
 		out = append(out, p)
 	}
 	return out, rows.Err()
-}
-
-func (s *Service) classifyPending(ctx context.Context) error {
-	rt, err := s.exportRuntime(ctx)
-	if err != nil {
-		return err
-	}
-	var failed error
-	for _, shared := range []bool{true, false} {
-		var after int64
-		for {
-			batch, err := s.pendingScans(ctx, shared, after)
-			if err != nil {
-				return err
-			}
-			if len(batch) == 0 {
-				break
-			}
-			for _, p := range batch {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if err := s.classifyHeld(ctx, rt, p); err != nil {
-					failed = err
-				}
-				after = p.id
-			}
-		}
-	}
-	return failed
-}
-
-func (s *Service) classifyHeld(ctx context.Context, rt Runtime, p pendingConversation) error {
-	gateCtx, cancel := context.WithTimeout(ctx, s.admitLimit)
-	defer cancel()
-	release, err := s.gate.Change(gateCtx, p.id)
-	if err != nil {
-		return err
-	}
-	defer release()
-	c := Conversation{ID: p.id, WorkspaceID: p.workspace, Owner: Person{ID: p.owner}, viewer: p.owner, agentID: p.agent}
-	return s.classifyLegacy(ctx, rt, c)
 }

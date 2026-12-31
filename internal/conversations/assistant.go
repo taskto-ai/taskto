@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -99,6 +100,10 @@ func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p 
 }
 
 func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt, request, item, agent int64) (int64, error) {
+	cited, err := s.citesPrivateFiles(ctx, a.Token.WorkspaceID, a.User, p.Title)
+	if err != nil {
+		return 0, err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -112,6 +117,9 @@ func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p
 	err = tx.QueryRowContext(ctx, `INSERT INTO conversations(id,workspace_id,owner_id,agent_id,title,usage_mark,tools_held,effort)
  VALUES((SELECT id FROM next_conversation),?,?,?,?,0,1,nullif(?,'')) RETURNING id`, t.WorkspaceID, a.User, agent, p.Title, p.Effort).Scan(&id)
 	if err != nil {
+		return 0, err
+	}
+	if err := markCited(ctx, tx, id, cited); err != nil {
 		return 0, err
 	}
 	switch cli := assistantCLI(p.Provider); {
@@ -293,6 +301,10 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if err != nil {
 		return AssistantResult{}, err
 	}
+	cited, err := s.citesPrivateFiles(ctx, p.Workspace, p.User, turn.prompt)
+	if err != nil {
+		return AssistantResult{}, err
+	}
 	held, err := s.reserveTurn(ctx, p, model.ModelRef)
 	if err != nil {
 		return AssistantResult{}, err
@@ -301,6 +313,16 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 		if waiting, err = s.takeQuestion(ctx, a, id, turn.answers); err != nil {
 			held.Release(ctx)
 			return AssistantResult{}, err
+		}
+	}
+	if cited || len(turn.files) > 0 {
+		marked, err := markPrivate(ctx, s.db, p, true)
+		if err != nil || !marked {
+			held.Release(ctx)
+			if waiting.id != 0 {
+				s.putQuestionBack(ctx, a, id, waiting)
+			}
+			return AssistantResult{}, cmp.Or(err, ErrGone)
 		}
 	}
 	sub, err := rt.Submit(ctx, p.AgentConversation, in)

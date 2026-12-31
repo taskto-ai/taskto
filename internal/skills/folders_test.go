@@ -72,6 +72,9 @@ func TestFolderSkillTrustIsPersonalExactAndLive(t *testing.T) {
 	if err := s.choose(ctx, sp, w.bob, bind); err != nil {
 		t.Fatal(err)
 	}
+	if w.scalar("SELECT owner_only_content FROM conversations WHERE id = ?", chat) != 1 || w.scalar("SELECT owner_only_content FROM conversations WHERE id = ?", another) != 0 {
+		t.Fatal("only the bound chat is for its owner alone")
+	}
 	if s.choose(ctx, sp, w.bob, bind) == nil {
 		t.Fatal("changed binding")
 	}

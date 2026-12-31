@@ -20,17 +20,28 @@ func (s *Service) ActOnChild(ctx context.Context, p Principal, submission int64,
 	return s.actOnChild(ctx, p, submission, op, a, false)
 }
 
+func (s *Service) citedByRename(ctx context.Context, p Principal, op string, a ChildAction) (bool, error) {
+	if op != "rename" {
+		return false, nil
+	}
+	return s.citesPrivateFiles(ctx, p.Workspace, p.User, a.Text)
+}
+
 func (s *Service) actOnChild(ctx context.Context, p Principal, submission int64, op string, a ChildAction, owner bool) error {
 	if s.childAccess == nil {
 		return ErrInactive
 	}
-	err := db.Durable(ctx, s.db, func(ctx context.Context, conn *sql.Conn) error {
+	cited, err := s.citedByRename(ctx, p, op, a)
+	if err != nil {
+		return err
+	}
+	err = db.Durable(ctx, s.db, func(ctx context.Context, conn *sql.Conn) error {
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = tx.Rollback() }()
-		if err := s.changeChild(ctx, tx, p, submission, op, a, owner); err != nil {
+		if err := s.changeChild(ctx, tx, p, submission, op, a, owner, cited); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -42,7 +53,7 @@ func (s *Service) actOnChild(ctx context.Context, p Principal, submission int64,
 	return nil
 }
 
-func (s *Service) changeChild(ctx context.Context, tx *sql.Tx, p Principal, submission int64, op string, a ChildAction, owner bool) error {
+func (s *Service) changeChild(ctx context.Context, tx *sql.Tx, p Principal, submission int64, op string, a ChildAction, owner, cited bool) error {
 	r, err := s.familyMember(ctx, tx, p, a.ID)
 	if err != nil {
 		return err
@@ -75,7 +86,12 @@ func (s *Service) changeChild(ctx context.Context, tx *sql.Tx, p Principal, subm
 		if _, err := tx.ExecContext(ctx, "UPDATE conversation_children SET title=? WHERE id=?", title, a.ID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE conversations SET title=? WHERE id=? AND agent_id=?", title, r.child.Conversation, r.child.AgentConversation)
+		if _, err = tx.ExecContext(ctx, "UPDATE conversations SET title=? WHERE id=? AND agent_id=?", title, r.child.Conversation, r.child.AgentConversation); err != nil {
+			return err
+		}
+		if r.child.Conversation != 0 {
+			err = markCited(ctx, tx, r.child.Conversation, cited)
+		}
 	case "adopt", "conclude":
 		if r.state != "done" && r.state != "failed" && r.state != "stopped" {
 			return ErrChildRequest

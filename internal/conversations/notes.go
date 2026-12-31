@@ -60,7 +60,7 @@ func (s *Service) handleNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, workspace := caller(r)
-	if s.refuseCitation(w, r, c, workspace, user, req.Content) {
+	if !s.admitCitation(w, r, c, workspace, user, req.Content) {
 		return
 	}
 	members, err := s.members(r.Context(), c)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -34,9 +35,14 @@ type ChildStatus struct {
 	Disposition  string         `json:"disposition,omitempty"`
 }
 
+func (c ChildStatus) carriesText() bool {
+	return c.Reply != "" || c.Question != nil || len(c.Files) > 0
+}
+
 const (
 	childShared   = "shared"
 	childWithheld = "withheld"
+	childNotReady = "not_ready"
 )
 
 type Family struct {
@@ -146,18 +152,27 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 	return f, nil
 }
 
-func (s *Service) ReceiveChildren(ctx context.Context, p Principal, f Family) error {
+func (s *Service) ReceiveChildren(ctx context.Context, p Principal, f Family) (notReady int, err error) {
 	sources := make([]int64, 0, len(f.Children))
 	for _, c := range f.Children {
-		if c.Conversation != 0 && (c.Reply != "" || c.Question != nil || len(c.Files) > 0) {
+		if c.Conversation != 0 && c.carriesText() {
 			sources = append(sources, c.Conversation)
 		}
 	}
 	got, err := s.ReceiveText(ctx, p, sources...)
 	if err == nil && got.Refused {
-		return ErrShared
+		err = ErrShared
 	}
-	return err
+	if err != nil {
+		return 0, err
+	}
+	for i, c := range f.Children {
+		if slices.Contains(got.Unsettled, c.Conversation) {
+			f.Children[i] = ChildStatus{ID: c.ID, Conversation: c.Conversation, Round: c.Round, Title: c.Title, State: childNotReady, Space: c.Space}
+			notReady++
+		}
+	}
+	return notReady, nil
 }
 
 func (s *Service) handleChildren(w http.ResponseWriter, r *http.Request) {

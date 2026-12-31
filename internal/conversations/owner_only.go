@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"taskto.ai/taskto/internal/db"
 )
+
+const ownerOnlySQL = `(owner_only_content = 1 OR EXISTS (SELECT 1 FROM skill_folders b WHERE b.conversation_id = conversations.id))`
 
 var errOwnerOnlyContent = errors.New("conversation holds content only its owner may read")
 
@@ -35,9 +38,34 @@ func markPrivate(ctx context.Context, sqlDB *sql.DB, p Principal, toolsHeldToo b
 	return marked, err
 }
 
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func markUnshared(ctx context.Context, e execer, id int64) (bool, error) {
+	res, err := e.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1
+		WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?1)`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+func markCited(ctx context.Context, e execer, id int64, cited bool) error {
+	if !cited {
+		return nil
+	}
+	marked, err := markUnshared(ctx, e, id)
+	if err == nil && !marked {
+		return ErrCitesPrivateFile
+	}
+	return err
+}
+
 func holdsOwnerOnly(ctx context.Context, q Querier, id int64) (bool, error) {
 	var held bool
-	err := q.QueryRowContext(ctx, `SELECT owner_only_content = 1 OR owner_only_scan = 1 FROM conversations WHERE id = ?`, id).Scan(&held)
+	err := q.QueryRowContext(ctx, `SELECT `+ownerOnlySQL+` OR owner_only_scan = 1 FROM conversations WHERE id = ?`, id).Scan(&held)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -46,7 +74,13 @@ func holdsOwnerOnly(ctx context.Context, q Querier, id int64) (bool, error) {
 
 func inheritContentMarks(ctx context.Context, tx *sql.Tx, from, to int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1
-		WHERE id = ?1 AND EXISTS (SELECT 1 FROM conversations f WHERE f.id = ?2 AND (f.owner_only_content = 1 OR f.owner_only_scan = 1))`, to, from)
+		WHERE id = ?1 AND (SELECT `+ownerOnlySQL+` FROM conversations WHERE id = ?2)`, to, from)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE conversations SET owner_only_scan = 1
+		WHERE id = ?1 AND owner_only_content = 0
+		AND EXISTS (SELECT 1 FROM conversations f WHERE f.id = ?2 AND f.owner_only_scan = 1)`, to, from)
 	if err != nil {
 		return err
 	}
@@ -56,12 +90,16 @@ func inheritContentMarks(ctx context.Context, tx *sql.Tx, from, to int64) error 
 type Receipt struct {
 	Refused   bool
 	OwnerOnly bool
+	Unsettled []int64
 }
 
 func (s *Service) ReceiveText(ctx context.Context, p Principal, sources ...int64) (Receipt, error) {
-	held, err := s.anyOwnerOnly(ctx, p.Conversation, sources)
-	if err != nil || !held {
+	private, unsettled, err := s.judgeSources(ctx, p.Conversation, sources)
+	if err != nil {
 		return Receipt{}, err
+	}
+	if !private {
+		return s.withoutUnsettled(ctx, p.Conversation, unsettled)
 	}
 	marked, err := markPrivate(ctx, s.db, p, true)
 	if err != nil {
@@ -70,27 +108,57 @@ func (s *Service) ReceiveText(ctx context.Context, p Principal, sources ...int64
 	return Receipt{Refused: !marked, OwnerOnly: marked}, nil
 }
 
-func (s *Service) anyOwnerOnly(ctx context.Context, receiver int64, sources []int64) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.linkWait)
+func (s *Service) withoutUnsettled(ctx context.Context, receiver int64, unsettled []int64) (Receipt, error) {
+	if len(unsettled) == 0 {
+		return Receipt{}, nil
+	}
+	var markedAlready bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations WHERE id = ?1 AND owner_only_content = 1
+		AND NOT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?1))`, receiver).Scan(&markedAlready)
+	if err != nil || markedAlready {
+		return Receipt{}, err
+	}
+	return Receipt{Unsettled: unsettled}, nil
+}
+
+func (s *Service) judgeSources(ctx context.Context, receiver int64, sources []int64) (private bool, unsettled []int64, err error) {
+	limited, cancel := context.WithTimeout(ctx, s.linkWait)
 	defer cancel()
 	for _, id := range sources {
 		if id == receiver {
 			continue
 		}
-		c := Conversation{ID: id}
-		err := s.db.QueryRowContext(ctx, `SELECT workspace_id, owner_id, agent_id FROM conversations WHERE id = ?`, id).Scan(&c.WorkspaceID, &c.Owner.ID, &c.agentID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return true, nil
+		held, err := s.countsAsOwnerOnly(limited, id, receiver)
+		if ctx.Err() != nil {
+			return false, nil, ctx.Err()
 		}
 		if err != nil {
-			return false, err
+			slog.WarnContext(ctx, "conversations: whether a conversation holds private text can't be told now", "conversation", id, "err", err)
+			unsettled = append(unsettled, id)
+			continue
 		}
-		c.viewer = c.Owner.ID
-		if s.countsAsOwnerOnly(ctx, c) {
-			return true, nil
+		if held {
+			return true, nil, nil
 		}
 	}
-	return false, nil
+	return false, unsettled, nil
+}
+
+func (s *Service) countsAsOwnerOnly(ctx context.Context, id, receiver int64) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.linkWait)
+	defer cancel()
+	pending, marked, err := s.legacyState(ctx, id)
+	if err != nil || marked {
+		return marked, err
+	}
+	var rt Runtime
+	if pending {
+		s.forgetHistory(id)
+		if rt, err = s.transcriptRuntime(ctx); err != nil {
+			return false, err
+		}
+	}
+	return s.privateSource(ctx, rt, id, map[int64]bool{receiver: true})
 }
 
 func privateToolResult(role, tool string, failed bool) bool {

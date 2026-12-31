@@ -112,14 +112,14 @@ func (s *Service) exportPageOf(ctx context.Context, rt Runtime, c Conversation, 
 		if ctx.Err() != nil {
 			return nil, false, ctx.Err()
 		}
-		return nil, false, fmt.Errorf("%w: %w", ErrNoTranscript, err)
+		return nil, false, historyReadError(c.ID, err)
 	}
 	var page struct {
 		Entries []json.RawMessage `json:"entries"`
 		Before  *int64            `json:"before"`
 	}
 	if err := json.Unmarshal(raw, &page); err != nil {
-		return nil, false, fmt.Errorf("%w: %w", ErrNoTranscript, err)
+		return nil, false, &UnreadableHistory{c.ID, fmt.Errorf("%w: %w", errBrokenHistory, err)}
 	}
 	return page.Entries, page.Before != nil, nil
 }

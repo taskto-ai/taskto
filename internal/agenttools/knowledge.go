@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -599,6 +600,8 @@ func (s *Service) searchConversations(ctx context.Context, c *call, args json.Ra
 
 const ownerOnlyHitsNotice = "Some of this text comes from a conversation only its owner may read, so this conversation can't be shared any more: tell the user so."
 
+const hitsLeftOutNotice = "Some conversations that match were left out, because the server is still finding out who may read their text: search again in a moment."
+
 func (s *Service) receiveHits(ctx context.Context, p conversations.Principal, results map[string]any, refused *Refusal) (any, error) {
 	hits, _ := results["results"].([]conversationHit)
 	sources := make([]int64, 0, len(hits))
@@ -618,6 +621,10 @@ func (s *Service) receiveHits(ctx context.Context, p conversations.Principal, re
 	}
 	if got.OwnerOnly {
 		results["notice"] = ownerOnlyHitsNotice
+	}
+	if len(got.Unsettled) > 0 {
+		results["results"] = slices.DeleteFunc(hits, func(h conversationHit) bool { return slices.Contains(got.Unsettled, h.ConversationID) })
+		results["notice"] = hitsLeftOutNotice
 	}
 	return results, nil
 }

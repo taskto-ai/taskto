@@ -103,21 +103,27 @@ the enforcement, and the list is only what the model is told.
   the literal key and common encodings cannot prevent every disclosure.
   The answer grants no approval. Remote errors still return a fixed status.
 - **The owner-only mark follows the text.** A chat that holds text only its owner may read (cloud
-  files, pages of the personal browser, connector answers) can't be shared, and neither can a chat
-  that receives that text: one it is linked in, a child conversation it opens or writes to, a
-  parent that reads such a child's answer, and a chat whose agent finds it with
+  files, pages of the personal browser, connector answers), that is about the owner's personal
+  files (attached files, or a link to one in a message, a note or the title) or that is bound to a
+  skill folder can't be shared, and
+  neither can a chat that receives its text: one it is linked in, a child conversation it opens or
+  writes to, a parent that reads such a child's answer, and a chat whose agent finds it with
   `search_conversations`. The receiving chat is marked before the text is released, by a write
   that holds only while nobody else can read it, so a share at the same moment is refused, the
   text is left out or the message isn't sent. The mark is never removed
-  ([api.md](api.md#linked-conversations-as-context)). Two kinds of chat are not covered:
-  - A chat that received such text before the server had this rule has no mark for it. If the text
-    came from a child conversation, a parent or a search, the chat can still be shared.
-  - A chat about personal files (attached files, or a link to a personal file) can't be shared
-    itself, but it has no mark that follows its text. A child it opens, a parent that reads its
-    answer and a chat that finds it by a search can still be shared.
-
-  A chat that has another chat's text through a link is refused in both cases, because the link's
-  text is in its own messages.
+  ([api.md](api.md#linked-conversations-as-context)). Chats from before this rule are classified
+  once from their history, which says where their text came from, and count as marked until then
+  ([integrations.md](integrations.md#provenance-of-what-the-agent-read)). When it can't be told now
+  whether a chat holds such text, its text is left out of the other one, which gets no mark, and the
+  agent can ask again. A chat whose history can't be read at all is marked after three passes.
+- **What the mark doesn't cover.** A chat whose agent read a document of the owner's private space
+  with `read_doc`, or found one with `search_docs`, has no mark for it and can be shared: its readers
+  see the agent's replies, which may quote that document, but not the step that read it
+  ([api.md](api.md#the-agents-steps-in-a-shared-conversation)). Only files the person attached or
+  linked count as personal files here. Also, a guest's copy of a shared chat has no reference to the
+  chat it came from. It was checked when it was made and is judged by what is in the copy, so a copy of
+  text that had reached the shared chat through a search or a child conversation, made before the mark
+  followed such text, has no mark.
 
 ## 3. Permission prompts, unless the user turns them off
 

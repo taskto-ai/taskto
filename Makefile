@@ -76,7 +76,7 @@ agent-it: export GOFLAGS = -tags=dbguard
 agent-it:
 	$(PNPM) --filter @taskto/agent build
 	TASKTO_AGENT_IT=1 go test -count=1 ./internal/agentrt/ ./internal/providers/ ./cmd/taskto/
-	TASKTO_AGENT_IT=1 go test -count=1 -run '^TestRealAgent' ./internal/conversations/ ./internal/cliaccounts/ ./internal/routines/ ./internal/nodes/
+	TASKTO_AGENT_IT=1 go test -count=1 -run '^TestRealAgent' ./internal/conversations/ ./internal/cliaccounts/ ./internal/routines/ ./internal/nodes/ ./internal/server/
 	TASKTO_AGENT_IT=1 go test -count=1 -run '^TestChat' ./internal/loadtest/
 
 # Chromium runs the web app's component tests and Playwright scenarios (docs/web-e2e.md).
