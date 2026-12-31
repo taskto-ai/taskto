@@ -86,15 +86,16 @@ has how each one runs, so you can reproduce a failure locally.
    - a conventional title: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`;
    - a description that says what changed, why, and how you checked it;
    - a reason for any new dependency: we keep them few.
-8. Get one independent review (a maintainer or CodeRabbit) by default. Check each finding
-   against the code, fix it or reply with a reason, and resolve the thread once answered.
-   Verify fixes with relevant checks; ask for targeted follow-up where correctness remains
-   uncertain. Another full review is needed only for substantial changes after review or
-   unresolved serious concerns. Routine fixes, rebases and CI-only changes do not require
-   another review or a fresh approval; a round with no findings is not a requirement.
-   Every job your change selected must be green, also those that aren't required checks
-   (Playwright, and the macOS or Windows jobs for their code), and review threads resolved,
-   before squash-merging into `main`. The GitHub merge queue is off.
+8. Get one independent review (a maintainer or a Pi coding agent) by default. There is no
+   need to wait for CodeRabbit. Check each finding against the code, fix it or reply with
+   a reason, and resolve the thread once answered. Verify fixes with relevant checks; ask
+   for targeted follow-up where correctness remains uncertain. Another full review is
+   needed only for substantial changes after review or unresolved serious concerns.
+   Routine fixes, rebases and CI-only changes do not require another review or a fresh
+   approval; a round with no findings is not a requirement. Every job your change selected
+   must be green, also those that aren't required checks (Playwright, and the macOS or
+   Windows jobs for their code), and review threads resolved, before squash-merging into
+   `main`. The GitHub merge queue is off.
 
 ## Which checks run
 
