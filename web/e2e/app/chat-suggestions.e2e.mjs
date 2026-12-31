@@ -49,9 +49,12 @@ async function people(s, contextOptions) {
 }
 
 const settled = (page) =>
-  page
-    .locator('.ui-dialog')
-    .evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)))
+  page.locator('.ui-dialog').evaluate(async (el) => {
+    const moving = () => el.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running')
+    for (let running = moving(); running.length > 0; running = moving()) {
+      await Promise.allSettled(running.map((animation) => animation.finished))
+    }
+  })
 
 async function pressOn(page, target, key = 'Enter') {
   for (let i = 0; i < 80; i++) {
