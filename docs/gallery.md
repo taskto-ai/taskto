@@ -62,6 +62,39 @@ gallery's catalog, which must not be older than the checked one, and replaces th
 skills together and removes the staging row. If it fails, the old catalog stays, with the old gallery's
 floor. To turn the gallery off, clear the address, the keys and the policy in one change.
 
+## Building an unsigned catalog
+
+Keep the source in a separate, reviewed repository, for example `taskto-ai/gallery`.
+Publish just the versioned files, catalog and signature on a static HTTPS host.
+Change them together by switching the published directory atomically. Keep the URL
+stable across renewals. No server points there by default.
+
+Start from the [example repository](../internal/gallery/testdata/repository/manifest.json).
+Use short release windows in production and renew before expiry. Give each language
+a distinct stable id such as `checklist-en` and `checklist-pt-br`, with translated
+metadata and content. Versions and updates follow that id. List every release file
+in the manifest. App labels come from the templates. The manifest supplies the
+skill labels. Keep the order and timestamps fixed for a byte-identical rebuild.
+
+From this checkout, with the last published catalog saved outside the source tree,
+run the following commands. For the initial publication only, replace
+`-previous last.json` with `-first`.
+
+```sh
+go build -o bin/taskto-gallery ./cmd/taskto-gallery
+bin/taskto-gallery -dir gallery -previous last.json >gallery/catalog.new &&
+  mv gallery/catalog.new gallery/catalog.json
+bin/taskto-gallery -dir gallery -previous last.json -check
+```
+
+In the catalog repository's CI, run the check against a trusted copy of the previous
+release. It requires a larger sequence, checks the server formats and compares the
+whole generated file, including every size and SHA-256. The server repository's Go
+tests also rebuild the example, install both entries and rehearse renewal and key
+rotation with temporary keys. CI never needs the signing key. Recheck the release
+offline, then sign the exact bytes using the instructions below. For a renewal,
+advance the sequence and dates even when all entry versions stay the same.
+
 ## The catalog
 
 ```

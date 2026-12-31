@@ -120,6 +120,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `dictation_settings_changed` | an admin saves the workspace's dictation settings | the workspace | workspace | `engine`, `language`, `base_host`, `api_key_changed`, `api_key_set`, `notice_confirmed` |
 | `speech_settings_changed` | an admin saves the workspace's spoken-reply settings | the workspace | workspace | `engine`, `base_host`, `api_key_changed`, `api_key_set` |
 | `integration_created` | an admin connects an integration | the integration's | integration | `provider`, `kind`, `mode`; `api_key_set` for a provider with an API key, `webhook_secret_set` for one with a webhook secret (payments and messages), `client_secret_set` for an OAuth client |
+| `integration_connection_removed` | a member disconnects their own account | the integration’s workspace | integration | `provider` and `integration_id` only |
 | `integration_connection_created` | a person completes OAuth consent and their connection is saved | the integration's, visible to workspace admins | integration | `provider` identifies the OAuth provider, and `integration_id` identifies its workspace integration |
 | `integration_updated` | an admin changes an integration's display name, settings, ceiling, currencies or secrets (a request that changes nothing records nothing; a secret that is sent counts as changed, even if it is the one already stored) | the integration's | integration | `provider`, `mode`, `fields`; `api_key_changed` for a provider with an API key, `webhook_secret_changed` for one with a webhook secret (payments and messages), `client_secret_changed` and `connections_removed` (how many people's connections the change ended) for an OAuth client |
 | `integration_disabled`, `integration_enabled` | an admin switches an integration off or on | the integration's | integration | `provider` |
@@ -547,3 +548,7 @@ Workspace vault changes record `shared_key_added`, `shared_key_changed` or
 `shared_key_removed` in the same transaction. The target is the workspace.
 Details contain the numeric entry ID and member count only. The list of
 names, endpoints, headers and credentials stays out of the log.
+
+`connector_answers_changed` records the workspace key entry ID and the new
+`enabled` value. A change detected in the resolved credential turns answers
+off and records the same event. Neither the key nor the answer enters the log.

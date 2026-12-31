@@ -333,3 +333,36 @@ test('an app conversation is marked with its origin and an ordinary one has no o
     expect([...ordinary.container.querySelectorAll('.ui-chat-chip')].map((c) => c.textContent)).toEqual(['Scripted S']),
   )
 })
+
+test('a reader sets, changes and cancels their own reminder in local time', async () => {
+  const path = '/api/workspaces/1/conversations/7/reminder'
+  let at = ''
+  const calls = fakeFetch({
+    ...MODELS,
+    'GET /api/workspaces/1/conversations/7': { body: conversation({ role: 'viewer' }) },
+    [`GET ${path}`]: () => ({ body: { at } }),
+    [`PUT ${path}`]: () => ({ body: { at } }),
+    [`DELETE ${path}`]: { status: 204 },
+  })
+  render(view(fakeStreams().factory))
+  const open = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Remind me about this chat' }))
+    return (await screen.findByLabelText('Local date and time')) as HTMLInputElement
+  }
+  for (const [label, value] of [
+    ['Set reminder', '2098-01-15T14:00'],
+    ['Change reminder', '2098-07-15T15:00'],
+  ] as const) {
+    const input = await open()
+    if (at) expect(new Date(input.value).toISOString()).toBe(at)
+    fireEvent.change(input, { target: { value } })
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    at = new Date(value).toISOString()
+    expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({ at })
+  }
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel reminder' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === path)).toBe(true))
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})

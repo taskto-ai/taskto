@@ -22,36 +22,63 @@ var (
 	googleDomain   = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 )
 
-type googleDrive struct{}
+type googleDrive struct{ googleConsent }
+type googleConsent string
 
-func (googleDrive) ID() string                            { return "google_drive" }
-func (googleDrive) Kinds() []string                       { return []string{KindFiles} }
-func (googleDrive) Mode(map[string]string, string) string { return ModeLive }
-func (googleDrive) APIVersion() string                    { return "" }
-func (googleDrive) Hosts(map[string]string) []string {
+const (
+	gmail    googleConsent = "gmail"
+	calendar googleConsent = "calendar"
+)
+
+func (p googleConsent) readScope() string {
+	switch p {
+	case gmail:
+		return "https://www.googleapis.com/auth/gmail.readonly"
+	case calendar:
+		return "https://www.googleapis.com/auth/calendar.readonly"
+	default:
+		return driveScope
+	}
+}
+
+func (p googleConsent) ID() string {
+	if p == "" {
+		return "google_drive"
+	}
+	return "google_" + string(p)
+}
+func (p googleConsent) Kinds() []string {
+	if p == "" {
+		return []string{KindFiles}
+	}
+	return []string{string(p)}
+}
+func (googleConsent) Mode(map[string]string, string) string { return ModeLive }
+func (googleConsent) APIVersion() string                    { return "" }
+func (googleConsent) Hosts(map[string]string) []string {
 	return []string{"accounts.google.com", "oauth2.googleapis.com", driveHost}
 }
-func (googleDrive) Settings() []SettingSpec {
+func (googleConsent) Settings() []SettingSpec {
 	return []SettingSpec{
 		{Name: SettingClientID, Options: []string{}, Required: true, pattern: googleClientID},
 		{Name: settingHostedDomain, Options: []string{}, pattern: googleDomain},
 	}
 }
-func (googleDrive) Secrets() []SecretSpec {
+func (googleConsent) Secrets() []SecretSpec {
 	return []SecretSpec{{Name: SecretClientSecret, Required: true}}
 }
-func (googleDrive) CheckSecret(name, value string) error {
+func (googleConsent) CheckSecret(name, value string) error {
 	if name != SecretClientSecret || len(value) < 8 || len(value) > 250 || !printable(value) {
 		return invalidSecret(name)
 	}
 	return nil
 }
-func (googleDrive) AuthURL(map[string]string) string {
+func (googleConsent) AuthURL(map[string]string) string {
 	return "https://accounts.google.com/o/oauth2/v2/auth"
 }
-func (googleDrive) TokenURL(map[string]string) string { return "https://oauth2.googleapis.com/token" }
-func (googleDrive) scopes() []string                  { return []string{driveScope, "openid", "email"} }
-func (googleDrive) authOptions(settings map[string]string) []oauth2.AuthCodeOption {
+func (googleConsent) TokenURL(map[string]string) string { return "https://oauth2.googleapis.com/token" }
+func (p googleConsent) scopes() []string                { return []string{p.readScope(), "openid", "email"} }
+func (googleConsent) authOptions(settings map[string]string) []oauth2.AuthCodeOption {
 	opts := []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent")}
 	if domain := settings[settingHostedDomain]; domain != "" {
 		opts = append(opts, oauth2.SetAuthURLParam("hd", domain))
@@ -59,7 +86,7 @@ func (googleDrive) authOptions(settings map[string]string) []oauth2.AuthCodeOpti
 	return opts
 }
 
-func (p googleDrive) grantedScopes(token *oauth2.Token) ([]string, error) {
+func (p googleConsent) grantedScopes(token *oauth2.Token) ([]string, error) {
 	raw := token.Extra("scope")
 	if raw == nil {
 		// OAuth omits scope when the granted set equals the requested set.
@@ -74,7 +101,7 @@ func (p googleDrive) grantedScopes(token *oauth2.Token) ([]string, error) {
 		switch scope {
 		case "https://www.googleapis.com/auth/userinfo.email":
 			scope = "email"
-		case driveScope, "openid", "email":
+		case p.readScope(), "openid", "email":
 		default:
 			return nil, errOAuthRefused
 		}
@@ -82,13 +109,13 @@ func (p googleDrive) grantedScopes(token *oauth2.Token) ([]string, error) {
 			verified = append(verified, scope)
 		}
 	}
-	if !slices.Contains(verified, driveScope) {
+	if len(verified) != len(p.scopes()) {
 		return nil, errOAuthRefused
 	}
 	return verified, nil
 }
 
-func (googleDrive) account(ctx context.Context, client *Client, settings map[string]string, token *oauth2.Token) (string, string, error) {
+func (googleConsent) account(ctx context.Context, client *Client, settings map[string]string, token *oauth2.Token) (string, string, error) {
 	data, err := (driveReader{client: client, token: token.AccessToken}).get(ctx, "/oauth2/v3/userinfo", nil, 16<<10)
 	if err != nil {
 		return "", "", errOAuthRefused

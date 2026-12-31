@@ -15,6 +15,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { CloudSourcesDialog } from './CloudSources'
 import type { ModelProvider } from './ModelPicker'
 import { cliDefaultName } from './modelNames'
+import { ReminderDialog } from './ReminderDialog'
 import { ownerAgent, SavedAgent } from './SavedAgent'
 import { ShareDialog } from './ShareDialog'
 import { conversationListTitle } from './title'
@@ -79,6 +80,7 @@ export function ConversationHead({
   const agent = hideAgent ? undefined : ownerAgent(conversation)
   const archived = Boolean(conversation?.archived_at)
   const reader = Boolean(conversation) && conversation?.role !== 'owner'
+  const [reminder, setReminder] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [sources, setSources] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -222,6 +224,9 @@ export function ConversationHead({
             )}
           </span>
         )}
+        {conversation && reader && (
+          <IconButton icon="bell" label={t('conversations.reminder.title')} onClick={() => setReminder(true)} />
+        )}
         {(conversation && !reader) || showBuild || showBrowser ? (
           <MoreMenu>
             {conversation && !reader && (
@@ -239,6 +244,11 @@ export function ConversationHead({
                 {t('conversations.cloudSources.open')}
               </MenuItem>
             )}
+            {conversation && !reader && (
+              <MenuItem icon="bell" onSelect={() => setReminder(true)}>
+                {t('conversations.reminder.title')}
+              </MenuItem>
+            )}
             {showBuild && buildHref && (
               <MenuLink icon="apps" href={buildHref}>
                 {t(resumeBuilder ? 'apps.builder.continue' : 'apps.builder.buildHere')}
@@ -253,6 +263,7 @@ export function ConversationHead({
         ) : null}
       </div>
       {error && <Notice tone="danger">{error}</Notice>}
+      {conversation && reminder && <ReminderDialog key={url} url={url} onClose={() => setReminder(false)} />}
       {conversation && !reader && sources && (
         <CloudSourcesDialog url={url} open={sources} onClose={() => setSources(false)} />
       )}

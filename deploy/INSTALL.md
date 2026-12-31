@@ -1463,6 +1463,16 @@ EOF
 fi
 ```
 
+## Optional app and skill gallery
+
+Leave this off unless the operator supplied a trusted HTTPS directory and its
+Ed25519 public key through an independent channel. In server settings, enter
+`app_gallery_url` and `app_gallery_key`, keep public egress and confirm the
+[verified change](../docs/gallery.md#changing-the-gallery-from-the-screen).
+Restart the server during the agreed maintenance window. Open the app gallery
+and refresh it. Check that the expected sequence appears and the catalog has
+time left before expiry. The server never needs the signing key.
+
 ## Step 18: report
 
 To whoever asked for the install, report: the mode, `TASKTO_VERSION`, the image digests from step 7,

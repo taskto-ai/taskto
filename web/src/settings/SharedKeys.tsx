@@ -29,6 +29,31 @@ export function SharedKeys({ workspace, user }: { workspace: number; user: numbe
   const [edit, setEdit] = useState<VaultSharedEntry | 'new'>()
   const [dialog, confirm] = useConfirm()
   const action = useAction()
+  const toggleAnswers = async (entry: VaultSharedEntry) => {
+    const same = sameLogin()
+    const enabled = !entry.answers
+    if (
+      enabled &&
+      !(await confirm({
+        title: t('settings.keys.allowAnswers', { name: entry.name }),
+        body: t('settings.keys.answerWarning'),
+        tone: 'danger',
+        confirmLabel: t('settings.keys.acceptAnswers'),
+      }))
+    )
+      return
+    if (!same()) return
+    if (
+      await action.run(() =>
+        api(`${path}/${entry.id}/answers`, {
+          method: 'PUT',
+          headers: forAccount(user),
+          body: { version: entry.version, enabled, accept_risk: enabled },
+        }),
+      )
+    )
+      list.reload()
+  }
   const remove = async (entry: VaultSharedEntry) => {
     const same = sameLogin()
     if (
@@ -75,6 +100,11 @@ export function SharedKeys({ workspace, user }: { workspace: number; user: numbe
                 })}
                 actions={
                   <>
+                    {entry.connector && (
+                      <Button size="sm" disabled={action.busy} onClick={() => toggleAnswers(entry)}>
+                        {t(entry.answers ? 'settings.keys.stopAnswers' : 'settings.keys.acceptAnswers')}
+                      </Button>
+                    )}
                     <Button size="sm" onClick={() => setEdit(entry)}>
                       {t('settings.keys.manage')}
                     </Button>

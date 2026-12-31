@@ -169,11 +169,16 @@ func (s *Service) connectionClient(ctx context.Context, tx *sql.Tx, actor connec
 	if err != nil {
 		return oauthClient{}, errOAuthRefused
 	}
+	var existing int64
+	if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(id),0) FROM integration_connections WHERE integration_id=? AND user_id=?", actor.integration, actor.user).Scan(&existing); err != nil {
+		return oauthClient{}, err
+	}
 	snapshot, err := json.Marshal(struct {
+		Existing                   int64
 		PublicID, UpdatedAt, Login string
 		Settings                   map[string]string
 		Ciphertext                 []byte
-	}{rec.publicID, rec.UpdatedAt, login, rec.Settings, sealed})
+	}{existing, rec.publicID, rec.UpdatedAt, login, rec.Settings, sealed})
 	if err != nil {
 		return oauthClient{}, err
 	}
@@ -388,4 +393,32 @@ func (s *Service) exchangeConnection(ctx context.Context, pending pendingConnect
 			Details: audit.Details{"provider": client.provider.ID(), "integration_id": actor.integration},
 		})
 	})
+}
+
+func (s *Service) disconnect(a *auth.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := integrationID(w, r)
+		if !ok {
+			return
+		}
+		workspace := workspaceOf(r)
+		done, err := a.InSession(w, r, func(ctx context.Context, tx *sql.Tx, user int64) error {
+			var provider string
+			err := tx.QueryRowContext(ctx, `DELETE FROM integration_connections WHERE user_id=? AND integration_id=? AND EXISTS (SELECT 1 FROM integrations WHERE id=? AND workspace_id=?) RETURNING (SELECT provider FROM integrations WHERE id=?)`, user, id, id, workspace, id).Scan(&provider)
+			if errors.Is(err, sql.ErrNoRows) {
+				return errConnectionNotFound
+			}
+			if err != nil {
+				return err
+			}
+			return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: audit.IntegrationConnectionRemoved, TargetType: audit.TargetIntegration, Target: id, Details: audit.Details{"provider": provider, "integration_id": id}})
+		})
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		if done {
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
 }

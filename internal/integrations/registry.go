@@ -79,7 +79,7 @@ func settingPattern(name string) *regexp.Regexp {
 	return settingRe
 }
 
-var registry = []Provider{stripe{}, square{}, googleDrive{}, microsoftOAuth{}, emailIMAP{}, meta{}}
+var registry = []Provider{stripe{}, square{}, googleDrive{}, microsoftOAuth{}, emailIMAP{}, meta{}, gmail, calendar}
 
 func pays(p Provider) bool { return slices.Contains(p.Kinds(), KindPayments) }
 

@@ -447,6 +447,11 @@ func (s *Store) create(ctx context.Context, workspace, user int64, d draft) (rec
 		if err != nil {
 			return err
 		}
+		if _, personal := d.provider.(googleConsent); personal {
+			if _, err := tx.ExecContext(ctx, "UPDATE integrations SET disabled_at=?, disabled_by=? WHERE id=?", now, user, id); err != nil {
+				return err
+			}
+		}
 		ref := sealRef{workspace: workspace, id: id, publicID: publicID}
 		if d.provider.ID() == "meta" {
 			token, err := newPublicID()
@@ -1047,7 +1052,7 @@ func (s *Store) forSpace(ctx context.Context, workspace, space int64) ([]SpaceIn
 		}
 		if p := Lookup(provider); p != nil && len(p.Kinds()) > 0 {
 			si.Kind = p.Kinds()[0]
-			if si.Kind == KindFiles {
+			if _, ok := p.(consentProvider); ok {
 				si.Provider = provider
 			}
 		}

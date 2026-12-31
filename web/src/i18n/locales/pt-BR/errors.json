@@ -362,6 +362,7 @@
     "search_query_no_words": "Não há palavras para buscar.",
     "conversation_not_found": "Essa conversa não existe mais: pode ter sido excluída, ou deixaram de compartilhá-la com você. Volte para as suas conversas.",
     "conversation_archived": "Esta conversa está arquivada: desarquive-a primeiro.",
+    "conversation_reminder_limit": "Há muitas tarefas agendadas. Cancele uma e tente novamente.",
     "conversation_note_invalid": "Uma nota deve ter de 1 a {max} caracteres.",
     "conversation_title_invalid": "O título pode ter no máximo {max} caracteres, sem caracteres de controle.",
     "conversation_lost": "O agente não tem mais o conteúdo desta conversa. Um operador pode ver o motivo no log do servidor.",

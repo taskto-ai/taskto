@@ -1590,8 +1590,22 @@ export type ConversationOrigin = {
   routine_id?: number
 }
 
+export type ConversationReminder = {
+  at: string
+}
+
 export type ConversationShareAvailability = {
   private_attachments: boolean
+}
+
+export type ConversationSuggestion = {
+  id: number
+  author: number
+  content: string
+}
+
+export type ConversationSuggestions = {
+  suggestions: ConversationSuggestion[]
 }
 
 export type ConversationTrash = {
@@ -3889,6 +3903,7 @@ export type VaultSharedEntry = {
   name: string
   version: number
   source: string
+  answers: boolean
   connector: boolean
   users: number[]
 }

@@ -143,7 +143,7 @@ type catalog struct {
 	PublishedAt string       `json:"published_at"`
 	ExpiresAt   string       `json:"expires_at"`
 	Apps        []entry      `json:"apps"`
-	Skills      []skillEntry `json:"skills,omitempty"`
+	Skills      []skillEntry `json:"skills,omitzero"`
 }
 
 type entry struct {
@@ -535,6 +535,17 @@ func (e skillEntry) check() error {
 	return skills.ValidateInput(skills.Input{Name: e.ID, Title: e.Title, Description: e.Description, Body: "placeholder"})
 }
 
+func (e skillEntry) verify(raw []byte) error {
+	sum := sha256.Sum256(raw)
+	if int64(len(raw)) != e.Size || hex.EncodeToString(sum[:]) != e.SHA256 || strings.HasPrefix(string(raw), "---\n") || strings.HasPrefix(string(raw), "---\r\n") {
+		return fail(CodeAppInvalid, nil, "skill does not match catalog")
+	}
+	if err := skills.ValidateInput(skills.Input{Name: e.ID, Title: e.Title, Description: e.Description, Body: string(raw)}); err != nil {
+		return fail(CodeAppInvalid, err, "invalid skill")
+	}
+	return nil
+}
+
 func (s *Service) fetchSkills(ctx context.Context, c parsed) ([]GallerySkill, error) {
 	out := []GallerySkill{}
 	for _, e := range c.Skills {
@@ -545,12 +556,8 @@ func (s *Service) fetchSkills(ctx context.Context, c parsed) ([]GallerySkill, er
 			}
 			return nil, fail(CodeUnreachable, err, "skill could not be read")
 		}
-		sum := sha256.Sum256(raw)
-		if int64(len(raw)) != e.Size || hex.EncodeToString(sum[:]) != e.SHA256 || strings.HasPrefix(string(raw), "---\n") || strings.HasPrefix(string(raw), "---\r\n") {
-			return nil, fail(CodeAppInvalid, nil, "skill does not match catalog")
-		}
-		if err := skills.ValidateInput(skills.Input{Name: e.ID, Title: e.Title, Description: e.Description, Body: string(raw)}); err != nil {
-			return nil, fail(CodeAppInvalid, err, "invalid skill")
+		if err := e.verify(raw); err != nil {
+			return nil, err
 		}
 		out = append(out, GallerySkill{ID: e.ID, Version: e.Version, Title: e.Title, Description: e.Description, Categories: e.Categories, Body: string(raw), SHA256: e.SHA256})
 	}

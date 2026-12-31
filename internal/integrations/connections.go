@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -355,7 +357,15 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 		ClientID: creds.Settings[SettingClientID], ClientSecret: creds.ClientSecret.Reveal(),
 		Endpoint: oauth2.Endpoint{TokenURL: c.provider.TokenURL(c.settings), AuthStyle: oauth2.AuthStyleInParams},
 	}
-	hc := &http.Client{Transport: transport{s.Client(c.provider, creds.Settings, s.clientOpts...)}}
+	guarded := s.Client(c.provider, creds.Settings, s.clientOpts...)
+	if guarded.testHost != "" {
+		u, err := url.Parse(cfg.Endpoint.TokenURL)
+		if err != nil {
+			return nil, nil, errConnectionRefused
+		}
+		cfg.Endpoint.TokenURL = guarded.BaseURL(u.Hostname()) + u.EscapedPath()
+	}
+	hc := &http.Client{Transport: transport{guarded}}
 	fresh, err := cfg.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, hc), &oauth2.Token{RefreshToken: old.RefreshToken}).Token()
 	if err != nil {
 		var re *oauth2.RetrieveError
@@ -369,6 +379,22 @@ func (s *Service) refresh(ctx context.Context, c connection, user int64, old *oa
 			return nil, nil, errConnectionRefused
 		}
 		return nil, nil, errConnectionUnreachable
+	}
+	if p, ok := c.provider.(interface {
+		readScope() string
+		grantedScopes(*oauth2.Token) ([]string, error)
+	}); ok {
+		grant := fresh
+		if fresh.Extra("scope") == nil {
+			var scopes []string
+			if err := json.Unmarshal([]byte(c.scopes), &scopes); err != nil {
+				return nil, nil, s.refreshFailed(ctx, c, user, false)
+			}
+			grant = fresh.WithExtra(map[string]any{"scope": strings.Join(scopes, " ")})
+		}
+		if _, err := p.grantedScopes(grant); err != nil {
+			return nil, nil, s.refreshFailed(ctx, c, user, false)
+		}
 	}
 	if fresh.ExpiresIn > 0 {
 		fresh.Expiry = s.now().Add(time.Duration(fresh.ExpiresIn) * time.Second)

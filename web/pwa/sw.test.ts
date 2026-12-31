@@ -568,3 +568,17 @@ test('a permission push shows only the saved translation', async () => {
     ['taskto.ai', expect.objectContaining({ body: 'Your agent needs permission', data: { id: 5 } })],
   ])
 })
+
+test.each([
+  ['Your chat reminder is due', { ...WORDS, conversation_reminder: 'Your chat reminder is due' }],
+  [WORDS.changed, WORDS],
+] as const)('a chat reminder push shows only the cached text “%s”', async (body, strings) => {
+  await sw.emit('message', { data: { type: 'PUSH_STRINGS', strings } })
+  await sw.emit(
+    'push',
+    pushOf({ id: 17, kind: 'conversation_reminder', title: 'Private chat', content: 'Private note' }),
+  )
+  expect(shown(sw)).toEqual([
+    ['taskto.ai', { body, tag: 'taskto-notification-17', data: { id: 17 }, icon: '/icons/icon-192.png' }],
+  ])
+})

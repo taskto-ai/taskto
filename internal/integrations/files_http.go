@@ -46,6 +46,10 @@ type FileList struct {
 }
 
 func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, session, connectionID int64, sealed []byte) (record, error) {
+	return s.connectionAccess(ctx, workspace, integration, user, session, connectionID, sealed, true)
+}
+
+func (s *Service) connectionAccess(ctx context.Context, workspace, integration, user, session, connectionID int64, sealed []byte, filesOnly bool) (record, error) {
 	var rec record
 	err := s.store.read(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -53,7 +57,7 @@ func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, 
 		if err != nil {
 			return err
 		}
-		if rec.Disabled || filesProvider(rec.Provider) == nil {
+		if _, consent := Lookup(rec.Provider).(consentProvider); rec.Disabled || filesOnly && filesProvider(rec.Provider) == nil || !filesOnly && !consent {
 			return errNotFound
 		}
 		readable := false
@@ -256,7 +260,7 @@ func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accou
 		return
 	}
 	workspace, user := workspaceOf(r), actorOf(r)
-	rec, err := s.fileAccess(r.Context(), workspace, id, user, session, 0, nil)
+	rec, err := s.connectionAccess(r.Context(), workspace, id, user, session, 0, nil, false)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -284,7 +288,7 @@ func (s *Service) connectionStatus(w http.ResponseWriter, r *http.Request, accou
 		fail(w, r, err)
 		return
 	}
-	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, 0, nil); err != nil {
+	if _, err = s.connectionAccess(r.Context(), workspace, id, user, session, 0, nil, false); err != nil {
 		fail(w, r, err)
 		return
 	}

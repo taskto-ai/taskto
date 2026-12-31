@@ -1,0 +1,20 @@
+{
+  "template_version": 1,
+  "id": "checklist",
+  "version": 1,
+  "name": "Checklist",
+  "description": "Check the room before leaving.",
+  "recommended_space": "private",
+  "definition": {
+    "actions":{"check":{"kind":"insert"}},
+    "entry":"list","collection":{"fields":[{"name":"item","type":"string","max_length":100}]},
+    "screens": [{
+      "name": "list",
+      "root": "items",
+      "components": [
+        {"id":"items","component":"Column","children":["lights"]},
+        {"id":"lights","component":"Text","text":"Turn off the lights."}
+      ]
+    }]
+  }
+}

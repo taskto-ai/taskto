@@ -130,6 +130,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service, spaces *access.Che
 	mux.Handle("POST "+base+"/{integration}/events/{event}/retry", admin(s.handleRetryEvent))
 	mux.Handle("GET "+base+"/{integration}/payment-links/unresolved", admin(s.handleUnresolved))
 	mux.Handle("POST "+base+"/{integration}/payment-links/{effect}/confirm-no-link", admin(s.handleConfirmNoLink))
+	mux.Handle("DELETE "+base+"/{integration}/connection", a.RequireMember(s.disconnect(a)))
 	mux.Handle("GET "+base+"/{integration}/connection", a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.connectionStatus(w, r, a)
 	})))

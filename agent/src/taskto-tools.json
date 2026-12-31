@@ -18,6 +18,19 @@
     }
   },
   {
+    "name": "remind_me",
+    "description": "When the owner asks, set or replace their one reminder for this chat. Supply a future RFC 3339 time with the user's UTC offset. Ask if the date or time zone is unclear. The reminder sends a notification without starting a turn.",
+    "read_only": false,
+    "class": "write",
+    "no_token": true,
+    "input_schema": {
+      "type": "object",
+      "properties": { "at": { "type": "string", "maxLength": 40 } },
+      "required": ["at"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "list_spaces",
     "description": "List the spaces of the knowledge base and boards the user can read: their private space (the app calls it Personal) and the shared spaces they belong to (the app calls them team spaces), with whether they may write each. The app calls the knowledge base Files & Docs.",
     "read_only": true,

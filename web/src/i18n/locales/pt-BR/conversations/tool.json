@@ -85,6 +85,7 @@
         "propose_routine": "Propor uma rotina",
         "update_routine": "Editar uma rotina",
         "pause_routine": "Pausar uma rotina",
+        "remind_me": "Criar um lembrete para esta conversa",
         "list_file_sources": "Listar fontes de arquivos na nuvem",
         "search_files": "Buscar arquivos na nuvem",
         "read_file": "Ler um arquivo na nuvem",

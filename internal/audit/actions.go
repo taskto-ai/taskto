@@ -1,9 +1,10 @@
 package audit
 
 const (
-	SharedKeyAdded   = "shared_key_added"
-	SharedKeyRemoved = "shared_key_removed"
-	SharedKeyChanged = "shared_key_changed"
+	ConnectorAnswersChanged = "connector_answers_changed"
+	SharedKeyAdded          = "shared_key_added"
+	SharedKeyRemoved        = "shared_key_removed"
+	SharedKeyChanged        = "shared_key_changed"
 
 	SetupCompleted         = "setup_completed"
 	LoginSucceeded         = "login_succeeded"
@@ -105,6 +106,7 @@ const (
 	IntegrationSpacesChanged     = "integration_spaces_changed"
 	IntegrationSpacesKept        = "integration_spaces_kept"
 	IntegrationNewLinkAllowed    = "integration_new_link_allowed"
+	IntegrationConnectionRemoved = "integration_connection_removed"
 	IntegrationConnectionCreated = "integration_connection_created"
 	IntegrationEventRetried      = "integration_event_retried"
 

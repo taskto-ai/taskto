@@ -1,0 +1,14 @@
+{
+  "conversations": {
+    "reminder": {
+      "title": "Lembrar desta conversa",
+      "when": "Data e hora locais",
+      "hint": "Só você receberá a notificação. Nenhuma mensagem será enviada ao agente.",
+      "current": "Lembrete para {when}",
+      "future": "Escolha uma data e hora futuras válidas.",
+      "save": "Criar lembrete",
+      "change": "Alterar lembrete",
+      "cancel": "Cancelar lembrete"
+    }
+  }
+}

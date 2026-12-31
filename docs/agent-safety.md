@@ -95,9 +95,13 @@ the enforcement, and the list is only what the model is told.
   conversation's owner, and nothing in a skill changes `cli_permissions`, an approval or what a
   tool allows.
 - For [delegated MCP actions](cli-tools.md#workspace-connectors), the server sends the
-  credential only to the destination fixed at creation. It discards remote content and
-  error text. Only a fixed status returns to the CLI. The administrator and the remote
-  service must be trusted with the key and the selected action.
+  credential only to the destination fixed at creation. By default only a fixed status returns to
+  the CLI. An admin can allow text answers for one connector. This sends up to
+  16 KiB of untrusted text to the agent and chat after a fresh policy, grant,
+  key and private-chat check. The chat becomes owner-only before release.
+  The service could echo the key or send misleading instructions. Masking
+  the literal key and common encodings cannot prevent every disclosure.
+  The answer grants no approval. Remote errors still return a fixed status.
 
 ## 3. Permission prompts, unless the user turns them off
 

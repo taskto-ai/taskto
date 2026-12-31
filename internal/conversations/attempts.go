@@ -95,6 +95,9 @@ func (s *Service) EnableSettling(sch *schedule.Service) error {
 	if err := sch.Register(KindLimitWait, s.wakeLimit); err != nil {
 		return err
 	}
+	if err := sch.Register(KindReminder, s.remind); err != nil {
+		return err
+	}
 	s.sched = sch
 	return nil
 }

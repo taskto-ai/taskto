@@ -329,8 +329,21 @@ overall timeout. HTTPS on port 443 is required. Integration egress restrictions
 apply with additional exclusions for special and own addresses. Redirects and
 environment proxies are disabled.
 
-The CLI gets a fixed success or failure message. Remote content, MCP session
-headers and error text never reach the agent. A timeout can occur after an
+By default the CLI gets a fixed success or failure message and the server
+discards the answer. An admin in a browser can select **Allow answers** on one
+connector after reading the warning. This changes its tool name to
+`team_answer_<entry id>_<label>`. The answer goes to the agent and into the
+chat. The remote service knows the key and may echo it. The server masks
+literal, common URL-encoded, hexadecimal and base64 forms before cutting the
+text to 16 KiB. No filter catches every representation. The text is untrusted
+and could try to trick the agent. It grants no permissions. Only successful
+text results can pass. Remote error text and session headers stay private.
+
+Before release the server rechecks the turn, policy, key version, grant and
+private chat, and marks the conversation permanently owner-only. It can no
+longer be shared, copied or published. A new binding starts with answers off.
+If a resolved 1Password value changes, the next use turns answers off and
+refuses that call. A timeout can occur after an
 action has run. Check its effect before retrying.
 
 ### Enabling 1Password

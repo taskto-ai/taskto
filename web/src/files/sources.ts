@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Space, type SpaceIntegration, ws } from '../api'
 
-export function useFileSources(workspace: number, known?: Space[]) {
+export function useFileSources(workspace: number, known?: Space[], includeAccounts = false) {
   const [sources, setSources] = useState<SpaceIntegration[] | null>(null)
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -27,7 +27,11 @@ export function useFileSources(workspace: number, known?: Space[]) {
         const unique = new Map<number, SpaceIntegration>()
         for (const list of lists)
           for (const source of list.integrations) {
-            if (source.kind === 'files' && source.status === 'active') unique.set(source.id, source)
+            if (
+              (source.kind === 'files' || (includeAccounts && ['gmail', 'calendar'].includes(source.kind))) &&
+              source.status === 'active'
+            )
+              unique.set(source.id, source)
           }
         setSources([...unique.values()])
       })
@@ -35,6 +39,6 @@ export function useFileSources(workspace: number, known?: Space[]) {
         if (!controller.signal.aborted) setError(true)
       })
     return () => controller.abort()
-  }, [workspace, known])
+  }, [workspace, known, includeAccounts])
   return { sources, error }
 }

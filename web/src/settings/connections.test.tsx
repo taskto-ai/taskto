@@ -1009,7 +1009,9 @@ test('a member is told to ask an admin when no cloud files are available', async
 test('an admin gets a link to outside services when no cloud files are available', async () => {
   fakeFetch({ 'GET /api/workspaces/1/spaces': { body: { spaces: [] } } })
   render(<SettingsPage me={settingsMe} workspace={{ id: 1, name: 'Home', role: 'admin' }} tab="connections" />)
-  expect(await screen.findByText(/Set up Google Drive or Microsoft Files in Workspace admin/)).toBeTruthy()
+  expect(
+    await screen.findByText(/Set up Google Drive, Gmail, Google Calendar or Microsoft Files in Workspace admin/),
+  ).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Open outside services' }).getAttribute('href')).toContain(
     '/admin/integrations',
   )
@@ -1023,4 +1025,32 @@ test('the introduction says files are browsed in Files & Docs and sent to a conv
   const more = screen.getByText(/send a file reference to a conversation/)
   expect(more.closest('.ui-info-tip-panel')?.hasAttribute('data-open')).toBe(false)
   expect(more.textContent).not.toMatch(/attach/i)
+})
+
+test('Gmail disconnect leaves Calendar available and uses the signed-in account', async () => {
+  beginSession(1)
+  let connected = true
+  const calls = fakeFetch({
+    ...spaces,
+    'GET /api/workspaces/1/spaces/2/integrations': {
+      body: {
+        integrations: [
+          { id: 7, display_name: 'Mail', kind: 'gmail', provider: 'google_gmail', status: 'active' },
+          { id: 8, display_name: 'Agenda', kind: 'calendar', provider: 'google_calendar', status: 'active' },
+        ],
+      },
+    },
+    [statusPath]: () => ({ body: status({ state: connected ? 'connected' : 'disconnected' }) }),
+    'GET /api/workspaces/1/integrations/8/connection': { body: status() },
+    'DELETE /api/workspaces/1/integrations/7/connection': () => {
+      connected = false
+      return { status: 204 }
+    },
+  })
+  render(<ConnectionsTab workspace={1} />)
+  expect(await screen.findByText('Read-only Gmail (gmail.readonly)')).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }))
+  expect(await screen.findByRole('button', { name: 'Connect Gmail' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Connect Google Calendar' })).toBeTruthy()
+  expect(count(calls, 'DELETE', '/api/workspaces/1/integrations/7/connection')).toBe(1)
 })

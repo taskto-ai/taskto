@@ -467,6 +467,7 @@ function IntegrationRow({
 }
 
 function switchOffConsequences(t: Translate, kind: string): string {
+  if (kind === 'gmail' || kind === 'calendar') return t('settings.integrations.switchOffAccount')
   if (kind === 'files') return t('settings.integrations.switchOffFiles')
   if (kind === 'messages') return t('settings.integrations.switchOffMessages')
   return t('settings.integrations.switchOffPayments')
@@ -710,6 +711,9 @@ function IntegrationForm({
         {provider?.id === 'email_imap' && <p className="settings-text">{t('settings.integrations.emailImap.help')}</p>}
         {provider?.id === 'meta' && <p className="settings-text">{t('settings.integrations.meta.channelsHelp')}</p>}
         {provider?.id === 'meta' && <p className="settings-text">{t('settings.integrations.meta.tokensHelp')}</p>}
+        {(provider?.id === 'google_gmail' || provider?.id === 'google_calendar') && (
+          <p className="settings-text">{t('settings.integrations.googleAccountHelp')}</p>
+        )}
         {provider?.id === 'microsoft_files' && (
           <p className="settings-text">{t('settings.integrations.microsoftHelp')}</p>
         )}

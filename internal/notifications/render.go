@@ -415,7 +415,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		return r.permission(ctx, n)
 	case KindConversationHeldParts:
 		return r.heldParts(ctx, n)
-	case KindLimitWaitEnded, KindConversationShared, KindConversationNote, KindConversationMention:
+	case KindLimitWaitEnded, KindConversationShared, KindConversationReminder, KindConversationNote, KindConversationMention:
 		if r.s.conversations == nil || (n.kind != KindConversationShared && n.ref.ConversationRuntime <= 0) {
 			return nil, Target{}, false, nil
 		}

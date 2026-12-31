@@ -76,6 +76,15 @@ func TestAConversationNotificationShowsNothingWithoutAReader(t *testing.T) {
 }
 
 func TestAConversationMentionIsHiddenWhenAccessEnds(t *testing.T) {
+	testConversationLink(t, notifications.KindConversationMention, "by")
+}
+
+func TestAConversationReminderLinksOnlyWhileReadable(t *testing.T) {
+	testConversationLink(t, notifications.KindConversationReminder, "owner")
+}
+
+func testConversationLink(t *testing.T, kind, nameKey string) {
+	t.Helper()
 	w := newWorld(t, true)
 	w.svc.SetConversations(conversations.New(w.db, nil))
 	var conv int64
@@ -89,14 +98,14 @@ func TestAConversationMentionIsHiddenWhenAccessEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := notifications.Add(context.Background(), tx, notifications.Notice{UserID: w.bob.id, WorkspaceID: w.ws, Kind: notifications.KindConversationMention, Ref: notifications.Ref{Conversation: conv, ConversationRuntime: 42, User: w.owner.id}, DedupeKey: "msg:42"}); err != nil {
+	if err := notifications.Add(context.Background(), tx, notifications.Notice{UserID: w.bob.id, WorkspaceID: w.ws, Kind: kind, Ref: notifications.Ref{Conversation: conv, ConversationRuntime: 42, User: w.owner.id}, DedupeKey: "msg:42"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	got := w.inbox(w.bob, "").Notifications
-	if len(got) != 1 || got[0].Kind != notifications.KindConversationMention || got[0].Params["title"] != "Plan" || got[0].Params["by"] != "Owner" || got[0].Target.Section != "conversations" || got[0].Target.Item != fmt.Sprint(conv) {
+	if len(got) != 1 || got[0].Kind != kind || got[0].Params["title"] != "Plan" || got[0].Params[nameKey] != "Owner" || got[0].Target.Section != "conversations" || got[0].Target.Item != fmt.Sprint(conv) {
 		t.Fatalf("inbox = %+v", got)
 	}
 	if _, err := w.db.Exec(`DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?`, conv, w.bob.id); err != nil {

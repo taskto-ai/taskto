@@ -23,6 +23,7 @@ type SharedEntry struct {
 	Name      string  `json:"name"`
 	Version   int64   `json:"version"`
 	Source    string  `json:"source"`
+	Answers   bool    `json:"answers"`
 	Connector bool    `json:"connector"`
 	Users     []int64 `json:"users" apitypes:"nonnull"`
 }
@@ -60,6 +61,7 @@ func (s store) sharedRoutes(mux *http.ServeMux) {
 	const base = "/api/workspaces/{workspace}/shared-keys"
 	mux.Handle("GET "+base, s.accounts.RequireAdmin(http.HandlerFunc(s.sharedList)))
 	mux.Handle("POST "+base, s.accounts.RequireAdmin(http.HandlerFunc(s.addShared)))
+	mux.Handle("PUT "+base+"/{key}/answers", s.accounts.RequireAdmin(http.HandlerFunc(s.answers)))
 	mux.Handle("PATCH "+base+"/{key}", s.accounts.RequireAdmin(http.HandlerFunc(s.changeShared)))
 	mux.Handle("DELETE "+base+"/{key}", s.accounts.RequireAdmin(http.HandlerFunc(s.changeShared)))
 }
@@ -68,7 +70,7 @@ func (s store) sharedList(w http.ResponseWriter, r *http.Request) {
 	m, _ := auth.MembershipFrom(r.Context())
 	u, _ := auth.UserFrom(r.Context())
 	rows, err := s.db.QueryContext(r.Context(), `
- SELECT k.id,k.name,k.version,k.source,k.endpoint<>'',g.user_id
+ SELECT k.id,k.name,k.version,k.source,k.endpoint<>'',k.answer_pin IS NOT NULL,g.user_id
  FROM workspace_keys k LEFT JOIN workspace_key_users g ON g.key_id=k.id AND g.workspace_id=k.workspace_id
  JOIN memberships m ON m.workspace_id=k.workspace_id AND m.user_id=? AND m.role='admin'
  JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
@@ -82,7 +84,7 @@ func (s store) sharedList(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var e SharedEntry
 		var id sql.NullInt64
-		if err := rows.Scan(&e.ID, &e.Name, &e.Version, &e.Source, &e.Connector, &id); err != nil {
+		if err := rows.Scan(&e.ID, &e.Name, &e.Version, &e.Source, &e.Connector, &e.Answers, &id); err != nil {
 			apierr.Internal(w)
 			return
 		}

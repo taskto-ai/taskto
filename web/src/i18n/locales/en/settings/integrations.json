@@ -24,7 +24,9 @@
         "square": "Square",
         "email_imap": "Email (IMAP)",
         "microsoft_files": "Microsoft Files",
-        "google_drive": "Google Drive"
+        "google_drive": "Google Drive",
+        "google_gmail": "Gmail",
+        "google_calendar": "Google Calendar"
       },
       "drive": {
         "custom": "Workspace Google app",
@@ -35,7 +37,9 @@
       "kind": {
         "payments": "Payments",
         "files": "Files",
-        "messages": "Messages"
+        "messages": "Messages",
+        "gmail": "Read-only mail",
+        "calendar": "Read-only calendar"
       },
       "mode": {
         "test": "Test mode",
@@ -164,7 +168,9 @@
       },
       "microsoftHelp": "Enter the Entra app registration details, exact download hosts, and optional comma-separated SharePoint library IDs. Microsoft admin consent may be required.",
       "managedHelp": "Leave the client ID and secret empty to let members sign in with Google through taskto.ai, or fill in both to use your own Google app.",
-      "currencyRequired": "Choose at least one currency."
+      "currencyRequired": "Choose at least one currency.",
+      "googleAccountHelp": "Use the workspace OAuth client. This integration starts switched off. Choose spaces and switch it on to allow individual read-only connections.",
+      "switchOffAccount": "People cannot connect or use this service until you switch it back on."
     }
   }
 }

@@ -36,14 +36,15 @@ type attachedConversation struct {
 }
 
 type inputData struct {
-	V        int                    `json:"v"`
-	Author   int64                  `json:"author"`
-	Provider string                 `json:"provider,omitempty"`
-	Text     string                 `json:"text,omitempty"`
-	Attached []attachedConversation `json:"attached,omitempty"`
-	Files    []FileRef              `json:"files,omitempty"`
-	Cited    bool                   `json:"cited,omitempty"`
-	Private  bool                   `json:"private,omitempty"`
+	SuggestedBy int64                  `json:"suggested_by,omitempty"`
+	V           int                    `json:"v"`
+	Author      int64                  `json:"author"`
+	Provider    string                 `json:"provider,omitempty"`
+	Text        string                 `json:"text,omitempty"`
+	Attached    []attachedConversation `json:"attached,omitempty"`
+	Files       []FileRef              `json:"files,omitempty"`
+	Cited       bool                   `json:"cited,omitempty"`
+	Private     bool                   `json:"private,omitempty"`
 }
 
 func tail(text string, limit int) string {

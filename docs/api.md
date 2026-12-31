@@ -418,6 +418,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_copy_empty` | 409 | There is no message or reply text to copy. |
 | `conversation_copy_large` | 413 | The copy would exceed 4,096 messages or 1 MiB of text. |
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
+| `conversation_reminder_limit` | 429 | The caller has reached the scheduled job limit. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation is bound to a skill folder, or contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start), or a successful result of the agent's `read_file` or `search_files` (text from a cloud file source) or of any of its personal-browser tools that returns a page's title, URL or text (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_help`; a refused call is not one), and cannot be shared, copied or published. The server records the read in the conversation itself (`owner_only_content`), in one conditional write made after the reply is built and size-checked and right before it is released (a reply refused for its size, or one that finds a reader, leaves no mark), over the agent runtime's tools and over MCP alike, so a CLI turn's read is covered too. |
 | `conversation_no_held_parts` | 409 | A [choice about hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts) of a conversation that has none waiting: it was chosen already, nobody reads it, it is trashed, or it is still being classified. Nothing changed. |
@@ -4333,6 +4334,9 @@ workspace's home as its target, and a push for it says the same. Notifications a
   after an upgrade, for one held already), and shown only to its owner while the choice waits: once
   chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
 - `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths. If a question cannot be checked, instant email retries and a digest retries as a whole before sending or advancing its cursor.
+- `conversation_reminder` opens the chat at the recipient's request. Only the recipient
+  receives it. The inbox resolves the title and target while the same conversation is
+  readable and shows `changed` after it becomes inaccessible. There is no email option.
 - `conversation_note` tells existing viewers and participants that the owner added a note.
   Only references are stored. The inbox resolves `params.title` and `params.owner` and links
   to the conversation while the recipient can still read that same conversation. After
@@ -7339,7 +7343,7 @@ something names it (an app's approval): disable it instead.
 
 ### `GET /api/workspaces/{workspace}/integrations/{integration}/connection`
 
-A browser session member may read their own file connection state (Google Drive or Microsoft Files) for an
+A browser session member may read their own connection state (Google Drive, Gmail, Google Calendar or Microsoft Files) for an
 enabled integration allowed in a space they can read. The response is `{"state", "account",
 "managed_available", "custom_available"}`. `state` is `connected`, `disconnected`, or `reconnect` after a failed
 renewal, or when a token that has ended cannot be renewed (a managed connection when no broker, or another
@@ -7357,6 +7361,13 @@ The web app names the provider in its text: "Google account" or "Microsoft accou
 client secret and no `hosted_domain`; `custom_available` is true only when it has both a client ID and a client
 secret. It contains no credentials and is not cached. An inaccessible integration is `404`; access tokens are
 refused.
+
+### `DELETE /api/workspaces/{workspace}/integrations/{integration}/connection`
+
+A member in their own browser session can remove just their connection and its
+sealed tokens, including after the integration is disabled. Returns `204` and
+records `integration_connection_removed`, or `404 integration_connection_not_found`
+when they have no connection here. No provider-wide revocation is requested.
 
 ### `POST /api/workspaces/{workspace}/integrations/{integration}/connect`
 
@@ -11817,6 +11828,20 @@ conversation still accepts messages. An accepted message from the owner or a par
 a note or a new continuation reopens it. A rename leaves it complete. Bulk changes send
 one request per conversation in order and stop on the first refusal.
 
+### `GET`, `PUT` and `DELETE /api/workspaces/{workspace}/conversations/{conversation}/reminder`
+
+Each person who can read a conversation can set one private reminder for themselves.
+`GET` returns `{"at":""}` when none is pending. `PUT` sets or replaces the reminder with
+a future RFC 3339 time including an offset, such as `{"at":"2030-05-16T09:00:00-04:00"}`.
+Both return the scheduled instant in UTC with millisecond precision. The browser uses
+its local time zone. `DELETE` cancels the reminder and returns 204, even if none is set.
+
+The scheduler checks access again when the reminder falls due, including after a restart.
+It sends one `conversation_reminder` notification without starting a model turn. Ending
+the share or putting the conversation in the bin clears pending reminders for those
+who lose access. The `remind_me` tool can set a reminder for the owner in the current
+conversation. It accepts no recipient or conversation ID.
+
 ### `PATCH /api/workspaces/{workspace}/conversations/{conversation}`
 
 Renames, archives or unarchives: `{"title": "New title"}`, `{"archived": true}`,
@@ -11875,6 +11900,23 @@ It covers marked working copies and identifiable Claude Code and Codex transcrip
 the server's CLI worker or a still-authorized paired computer. Offline computers can
 retain their copies until they reconnect. Unpaired computers, unmarked folders, unrelated
 files and other CLI stores can retain data. Expiry does not guarantee erasure of every copy.
+
+### Suggesting a message
+
+Under `/api/workspaces/{workspace}/conversations/{conversation}/suggestions`, a viewer
+can POST `{"content":"…"}` (8192 bytes, five pending per viewer, 50 per chat,
+30 attempts per viewer per chat per ten minutes). The response is the immutable
+`{id,author,content}`. GET returns `{suggestions:[…]}` for the owner and only the
+caller's own suggestions otherwise. Pending text stays out of history and model input.
+
+In the owner's browser session, DELETE `/{id}` dismisses the suggestion. POST
+`/{id}/send` takes `{}` or replacement `{"content":"…"}` and returns the normal send
+reply. The id identifies an exact version. The server consumes it before submission,
+so even an uncertain submission cannot be repeated. Viewer-supplied mention targets
+stay literal, including after editing. New targets in the owner's edit use normal
+mention rules. The input entry records the owner as author and the viewer id in
+`suggested_by`. No attachments. Losing the share, changing roles or trashing the chat
+discards pending suggestions.
 
 ### Sharing a conversation
 
@@ -13099,7 +13141,7 @@ Workspace keys and personal keys are independent. Neither vault enters personal
 or workspace exports. Back up the database and server key securely.
 
 - `GET /api/workspaces/{workspace}/shared-keys` lists `keys` with `id`, `name`,
-  `version`, `source`, `connector` and `users` (member IDs). Values and connection
+  `version`, `source`, `connector`, `answers` and `users` (member IDs). Values and connection
   settings are write-only. Clients must discard cached lists when accounts change.
 - POST to the same URL with a short `name` (personal key rules, up to 40 characters),
   `source` set to `local`, `value` and `users`. The maximum is 100 keys and 100
@@ -13108,6 +13150,10 @@ or workspace exports. Back up the database and server key securely.
   `header` (`bearer` or `x-api-key`). Keep credentials exclusively in `value`.
   Without a connector the entry grants no tool access. Registration stores a
   binding without contacting the destination.
+- PUT `…/shared-keys/{id}/answers` with `{"version":1,"enabled":true,"accept_risk":true}`
+  after the admin confirms the [warning](cli-tools.md#workspace-connectors). Only
+  a browser session can change it. To disable, send the latest version and
+  `"enabled":false`. Each change advances the version and records an audit event.
 - PATCH `…/shared-keys/{id}` with the latest `version` and replacement `users`.
   An empty list revokes every grant. Leaving a workspace removes the grant.
   Rejoining does not restore it. The version changes when grants are removed.

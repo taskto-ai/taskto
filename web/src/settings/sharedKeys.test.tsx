@@ -113,3 +113,24 @@ test('a failed 1Password check clears both fields and never falls back to sendin
   change(/Key source/, 'local')
   expect((dialog.getByLabelText(/Key value/) as HTMLInputElement).value).toBe('')
 })
+
+test('answers require a separate warning and bind the admin decision to the key version', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/members': { body: { members } },
+    [`GET ${path}`]: {
+      body: {
+        keys: [{ id: 2, version: 7, name: 'LOOKUP', source: 'local', connector: true, answers: false, users: [9] }],
+      },
+    },
+    [`PUT ${path}/2/answers`]: { status: 204 },
+  })
+  render(<SharedKeys workspace={1} user={4} />)
+  fireEvent.click(await screen.findByText('Allow answers'))
+  const warning = await screen.findByText(/The answer goes to the agent/)
+  expect(warning.textContent).toMatch(/key.*untrusted/)
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  fireEvent.click(screen.getAllByText('Allow answers').at(-1) as HTMLElement)
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ version: 7, enabled: true, accept_risk: true }),
+  )
+})
