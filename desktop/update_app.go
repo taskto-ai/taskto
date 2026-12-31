@@ -49,6 +49,7 @@ func (d *desktop) prepareUpdates(data string, at place, outcome refusedUpdate) (
 	u.changed, u.ends = d.tray.refresh, sessionEnds
 	u.begin(outcome)
 	d.panel.updates = u
+	d.panel.trial = d.trial
 	if d.trial != nil {
 		d.trial.answers = func() bool { return d.client.doing() != nil }
 		if !d.trial.journal.AsStart {

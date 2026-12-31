@@ -479,6 +479,7 @@
       "noneText": "Lines show here once the connection starts."
     },
     "updates": {
+      "restarted": "Updated to {version}.",
       "title": "Updates",
       "version": "Version {version}",
       "available": "{version} is out",

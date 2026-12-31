@@ -1,12 +1,13 @@
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Switch } from '../ui/Switch'
 import type { Bridge, Update } from './bridge'
 import { usePanelT } from './i18n'
 import { ActionError, Section, useAct } from './parts'
 
-const BUSY: Update['state'][] = ['checking', 'downloading', 'installing']
+const BUSY: Update['state'][] = ['checking', 'downloading']
 const BY_HAND: Update['state'][] = ['manual', 'failed']
 
 function About({ update }: { update: Update }) {
@@ -29,6 +30,7 @@ export function Updates({ bridge, update, refresh }: { bridge: Bridge; update: U
   }
   const installable = state === 'ready' || state === 'waiting'
   const failed = state === 'failed'
+  const restarted = update.restarted && state === 'unchecked'
   return (
     <Section
       title={t('panel.updates.title')}
@@ -37,7 +39,7 @@ export function Updates({ bridge, update, refresh }: { bridge: Bridge; update: U
           {available !== '' && BY_HAND.includes(state) && (
             <Button onClick={() => run(bridge.openRelease)}>{t('panel.updates.open')}</Button>
           )}
-          {state !== 'unsupported' && !installable && (
+          {state !== 'unsupported' && state !== 'installing' && !installable && (
             <Button loading={act.busy || BUSY.includes(state)} onClick={() => run(bridge.checkForUpdates)}>
               {t('panel.updates.check')}
             </Button>
@@ -51,7 +53,8 @@ export function Updates({ bridge, update, refresh }: { bridge: Bridge; update: U
       }
     >
       <p className="desktop-panel-text">
-        {t('panel.updates.version', { version: update.version })}{' '}
+        {restarted && <PaperPlane landing compact />}{' '}
+        {t(restarted ? 'panel.updates.restarted' : 'panel.updates.version', { version: update.version })}{' '}
         {available !== '' && <Badge tone="info">{t('panel.updates.available', { version: available })}</Badge>}
       </p>
       <div role="status">
@@ -61,7 +64,8 @@ export function Updates({ bridge, update, refresh }: { bridge: Bridge; update: U
           </Notice>
         ) : (
           <p className="desktop-panel-help">
-            <About update={update} />
+            {state === 'ready' && <PaperPlane key={available} compact landing />}
+            {state === 'installing' && <PaperPlane compact />} <About update={update} />
           </p>
         )}
       </div>
@@ -70,7 +74,7 @@ export function Updates({ bridge, update, refresh }: { bridge: Bridge; update: U
         <Switch
           label={t('panel.updates.auto')}
           checked={update.auto}
-          disabled={act.busy}
+          disabled={act.busy || state === 'installing'}
           onChange={(e) => run(() => bridge.setAutoUpdates(e.target.checked))}
         />
       )}

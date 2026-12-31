@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
+import { Spinner } from '../ui/Spinner'
 import { liveURL, loadRFB, type RFB, type RFBConstructor } from './novnc'
 
 type State = 'loading' | 'connecting' | 'connected' | 'closed' | 'failed'
@@ -74,6 +75,11 @@ function LiveSession({ interactive, load = loadRFB, onClosed, onReconnect }: Liv
     <div className="ui-browser-live" data-interactive={interactive || undefined}>
       {label && (
         <p className="ui-browser-note" role="status">
+          {(state === 'loading' || state === 'connecting') && (
+            <>
+              <Spinner size="sm" />{' '}
+            </>
+          )}
           {t(label)}{' '}
           {(state === 'closed' || state === 'failed') && (
             <Button size="sm" onClick={onReconnect}>

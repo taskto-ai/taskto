@@ -6,6 +6,7 @@ import { onSessionChange, sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Notice } from '../ui/Notice'
+import { Spinner } from '../ui/Spinner'
 import { dropFiles } from './dropFiles'
 import './dropUpload.css'
 
@@ -155,6 +156,7 @@ export function useDropUpload(options: {
       {(scanning > 0 || uploading > 0) && (
         <div className="kb-drop-progress">
           <span role="status">
+            <Spinner size="sm" />{' '}
             {scanning ? t('knowledge.drop.scanning') : t('knowledge.drop.uploading', { count: uploading })}
           </span>
           <Button size="sm" onClick={cancel}>

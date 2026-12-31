@@ -19,6 +19,7 @@ import { LogoutGuard } from './LogoutGuard'
 import { itemsOf } from './local'
 import { OfflinePanel } from './OfflinePanel'
 import { OfflineApp as OfflineAppView, OfflineShell } from './OfflineShell'
+import { SyncNotice } from './OutboxList'
 import { recordSignOut, settleSignOut } from './pendingSignOut'
 import { revalidate } from './revalidate'
 import {
@@ -1893,4 +1894,14 @@ test('a sign-out that becomes certain between two photos stops the send before t
   expect(uploads).toBe(1)
   expect(calls.filter((c) => c.path === `${base}/actions`)).toHaveLength(0)
   settleSignOut(7)
+})
+
+test('only a running online sync flies, once for the queue', () => {
+  const running = { online: true, paused: null, running: true }
+  const { container, rerender } = render(<SyncNotice waiting={12} status={running} />)
+  expect(container.querySelectorAll('.ui-spinner')).toHaveLength(1)
+  for (const change of [{ running: false }, { online: false }, { paused: 'session' }, { paused: 'account' }] as const) {
+    rerender(<SyncNotice waiting={12} status={{ ...running, ...change }} />)
+    expect(container.querySelector('.ui-spinner')).toBeNull()
+  }
 })

@@ -107,7 +107,13 @@ test('Reload to update asks the waiting worker, and reloads only once it has tak
   const reloadButton = screen.getByRole('button', { name: 'Reload to update' })
   expect(reloadButton.getAttribute('aria-describedby')).toBe(screen.getByRole('status').id)
   expect(screen.getByRole('status').textContent).toContain('Unsaved changes will be lost when you reload.')
+  expect(document.querySelector('.ui-update .ui-plane-landing')).toBeTruthy()
   fireEvent.click(reloadButton)
+  expect(reloadButton.getAttribute('aria-busy')).toBe('true')
+  expect(reloadButton.querySelector('.ui-spinner')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Later' })).toHaveProperty('disabled', true)
+  fireEvent.click(reloadButton)
+  expect(waiting.worker.postMessage).toHaveBeenCalledOnce()
   expect(waiting.worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' })
   expect(reload).not.toHaveBeenCalled()
   act(() => handlers.controllerchange())
@@ -555,4 +561,24 @@ test('Later on a worker prompt does not hide a later worker once the first has g
     next.handlers.statechange()
   })
   expect(screen.getByRole('status')).toBeTruthy()
+})
+
+test('a stalled worker releases the reload button and cannot reload a later edit', () => {
+  vi.useFakeTimers()
+  try {
+    const reload = vi.fn()
+    const { reg } = fakeRegistration(fakeWorker('installed').worker)
+    const { container, handlers } = fakeContainer({} as ServiceWorker)
+    track(reg, container, reload)
+    render(<UpdateBanner />)
+    const button = screen.getByRole('button', { name: 'Reload to update' })
+    fireEvent.click(button)
+    act(() => vi.advanceTimersByTime(15000))
+    expect(button.hasAttribute('aria-busy')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+    act(() => handlers.controllerchange())
+    expect(reload).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })

@@ -7,6 +7,7 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Tabs, tabPanelProps } from '../ui/Tabs'
 import { Folders, SignIns, Terminal } from './Access'
 import { type Bridge, isServiceWord, type Overview, watchingTheService } from './bridge'
@@ -165,7 +166,9 @@ function Offer({
   }, [replaced, offer])
   if (connecting !== null)
     return (
-      <Notice>{t.rich('panel.offer.connecting', { server: <strong key="server">{connecting.server}</strong> })}</Notice>
+      <Notice icon={connecting.link ? <PaperPlane compact /> : undefined}>
+        {t.rich('panel.offer.connecting', { server: <strong key="server">{connecting.server}</strong> })}
+      </Notice>
     )
   const accept = async () => {
     onConnecting({ server: pending, link: true })

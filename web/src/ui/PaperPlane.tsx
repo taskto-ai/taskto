@@ -3,11 +3,11 @@ import './PaperPlane.css'
 
 const ROUTE = 'M4 19C16 22 25 20 32 15C40 9 36 3 31 5C25 8 31 17 42 16C53 15 60 10 68 6'
 
-export function PaperPlane({ landing = false }: { landing?: boolean }) {
+export function PaperPlane({ landing = false, compact = false }: { landing?: boolean; compact?: boolean }) {
   const mask = useId()
   return (
     <svg
-      className={landing ? 'ui-plane ui-plane-landing' : 'ui-plane'}
+      className={`ui-plane${landing ? ' ui-plane-landing' : ''}${compact ? ' ui-plane-compact' : ''}`}
       viewBox="0 0 72 24"
       fill="none"
       aria-hidden="true"

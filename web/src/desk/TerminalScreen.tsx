@@ -10,6 +10,7 @@ import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { IconButton } from '../ui/IconButton'
+import { Spinner } from '../ui/Spinner'
 import { readState, writeState } from '../uiState'
 import { failure } from './deskApi'
 import '@xterm/xterm/css/xterm.css'
@@ -296,7 +297,14 @@ export default function TerminalScreen({
           <span className="desk-terminal-name">
             {shell?.name ?? (id ? t('desk.terminalName', { id: id.slice(0, 6) }) : t('desk.terminal'))}
           </span>
-          <span role="status">{status()}</span>
+          <span role="status">
+            {state === 'connecting' && (
+              <>
+                <Spinner size="sm" />{' '}
+              </>
+            )}
+            {status()}
+          </span>
           {problem && (
             <span role="alert" className="desk-terminal-problem">
               {problem}

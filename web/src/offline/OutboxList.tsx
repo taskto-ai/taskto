@@ -6,6 +6,7 @@ import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
+import { Spinner } from '../ui/Spinner'
 import { holdItem, releaseItem, retryItem } from './choices'
 import { DiscardButton } from './DiscardButton'
 import { useWriter } from './hooks'
@@ -39,15 +40,17 @@ export function SyncNotice({ status, waiting }: { status: SyncStatus; waiting: n
   if (waiting === 0 && !status.paused) return null
   return (
     <p className="ui-outbox-note" role="status">
-      {status.paused === 'session'
-        ? t('offline.sync.paused')
-        : status.paused === 'account'
-          ? t('offline.sync.account')
-          : !status.online
-            ? t('offline.sync.offline')
-            : status.running
-              ? t('offline.sync.running')
-              : null}
+      {status.paused === 'session' ? (
+        t('offline.sync.paused')
+      ) : status.paused === 'account' ? (
+        t('offline.sync.account')
+      ) : !status.online ? (
+        t('offline.sync.offline')
+      ) : status.running ? (
+        <>
+          <Spinner size="sm" /> {t('offline.sync.running')}
+        </>
+      ) : null}
     </p>
   )
 }

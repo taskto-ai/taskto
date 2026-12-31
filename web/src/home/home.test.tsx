@@ -113,7 +113,8 @@ test.each([false, true])('a fresh member sees a usable first step with shortcuts
     'GET /api/workspaces/1/home/available': { body: { apps: [] } },
   })
   render(<Shell me={member} onLogout={() => {}} />)
-  expect(await screen.findByText('Start with Files & Docs')).toBeTruthy()
+  const welcome = await screen.findByText('Start with Files & Docs')
+  expect(welcome.closest('.ui-empty')?.querySelector('.ui-plane-landing')).toBeTruthy()
   expect(await screen.findByText(/Ask a workspace admin to connect one/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Open Files & Docs' }).getAttribute('href')).toBe('/w/1/knowledge')
   expect(screen.queryByText('Workspace admin')).toBeNull()

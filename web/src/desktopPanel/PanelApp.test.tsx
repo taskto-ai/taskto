@@ -707,6 +707,7 @@ test('an accepted offer says it is connecting until the server answers, with no 
   fireEvent.click(await button('Connect'))
   await poll()
   expect(document.body.textContent).toContain('Connecting to https://first.example…')
+  expect(document.querySelector('.desktop-panel-notices .ui-plane')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Pair' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull()
   view = offered('https://evil.example', 2)

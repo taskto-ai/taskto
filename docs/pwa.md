@@ -176,8 +176,10 @@ the spinner has text to translate.
 A new version of the app installs in the background, then **waits**: the worker doesn't call
 `skipWaiting()` by itself, and the page doesn't reload by itself. `UpdateBanner` says *A new
 version of taskto.ai is ready* with **Reload to update** and **Later**. Only **Reload to update**
-sends the worker a `SKIP_WAITING` message; once it has taken over (`controllerchange`) the page
-that asked reloads. **Later** hides the prompt until the page is opened again. An open
+sends the worker a `SKIP_WAITING` message. The button shows a small plane while the worker
+takes over (`controllerchange`). Only the page that asked reloads. If the worker hasn't taken
+over after 15 seconds, the buttons become available again. A late response won't reload the
+page while someone is editing. **Later** hides the prompt until the page is opened again. An open
 installed app checks for a new version when it comes back to the foreground (at most every
 half hour); the browser checks at each navigation too. Another open tab is never reloaded for
 a tab that updated.

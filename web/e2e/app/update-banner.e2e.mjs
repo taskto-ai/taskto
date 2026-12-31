@@ -12,6 +12,7 @@ scenario(
       const response = await route.fetch()
       await route.fulfill({ response, headers: { ...response.headers(), 'x-taskto-version': version } })
     })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     await setUp(s)
     const shell = page.locator('.ui-shell')
     const before = await shell.boundingBox()
@@ -21,6 +22,16 @@ scenario(
     const reload = page.getByRole('button', { name: 'Reload to update' })
     const notice = page.locator('.ui-update')
     await reload.waitFor()
+    const plane = notice.locator('.ui-plane-landing .ui-plane-body')
+    const motion = () =>
+      plane.evaluate((wing) => {
+        const style = getComputedStyle(wing)
+        return [style.animationName, style.animationIterationCount, style.offsetDistance]
+      })
+    assert.deepEqual((await motion()).slice(0, 2), ['ui-plane-fly', '1'])
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    assert.deepEqual(await motion(), ['none', '1', '100%'])
+    await plane.waitFor({ state: 'visible' })
     assert.ok((await shell.boundingBox()).height < before.height, 'the workspace gives the notice its own space')
     for (const viewport of [
       { width: 1920, height: 925 },

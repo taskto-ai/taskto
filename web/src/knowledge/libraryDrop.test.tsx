@@ -326,6 +326,7 @@ test('cancel during a shared folder upload keeps the finished file, stops the qu
   fireEvent.click(await screen.findByRole('button', { name: 'Upload files' }))
   const writes = () => calls.filter((c) => c.method === 'PUT')
   await waitFor(() => expect(writes()).toHaveLength(2))
+  expect(document.querySelector('.kb-drop-progress .ui-spinner')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(writes()[1].signal?.aborted).toBe(true)
   await waitFor(() => expect(screen.queryByText(/^Uploading/)).toBeNull())

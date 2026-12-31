@@ -12,6 +12,12 @@
     block-size: var(--space-10);
   }
 
+  .ui-plane-compact {
+    inline-size: calc(var(--space-5) * 3);
+    block-size: var(--space-5);
+    vertical-align: middle;
+  }
+
   .ui-plane:dir(rtl) {
     scale: -1 1;
   }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 const SW_URL = '/sw.js'
+const ACTIVATION_TIMEOUT_MS = 15_000
 const CHECK_EVERY_MS = 30 * 60 * 1000
 
 export const SERVER_VERSION_HEADER = 'X-Taskto-Version'
@@ -12,7 +13,7 @@ let dismissal: Dismissal | null = null
 let builtFor: string | null = null
 let lastSeen: string | null = null
 let outdated = false
-let asked = false
+let applying: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
 let waiting: ServiceWorker | null = null
 
@@ -55,8 +56,11 @@ export function track(registration: Registration, container: Container, reload: 
     })
   })
   container.addEventListener('controllerchange', () => {
+    const requested = applying !== undefined
+    clearTimeout(applying)
+    applying = undefined
     setWaiting(null)
-    if (asked) reload()
+    if (requested) reload()
   })
 }
 
@@ -109,8 +113,18 @@ export function applyUpdate(reload: () => void = () => location.reload()) {
     if (outdated) reload()
     return
   }
-  asked = true
-  waiting.postMessage({ type: 'SKIP_WAITING' })
+  if (applying !== undefined) return
+  applying = setTimeout(() => {
+    applying = undefined
+    emit()
+  }, ACTIVATION_TIMEOUT_MS)
+  try {
+    waiting.postMessage({ type: 'SKIP_WAITING' })
+  } catch {
+    clearTimeout(applying)
+    applying = undefined
+  }
+  emit()
 }
 
 export function dismissUpdate() {
@@ -123,16 +137,19 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-export function useUpdatePrompt(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => (ready || outdated) && dismissal === null,
-    () => false,
-  )
+function promptState() {
+  if (applying !== undefined) return 'applying'
+  return (ready || outdated) && dismissal === null ? 'ready' : null
+}
+
+export function useUpdatePrompt() {
+  return useSyncExternalStore(subscribe, promptState, () => null)
 }
 
 export function resetUpdateState() {
-  ready = asked = outdated = false
+  clearTimeout(applying)
+  applying = undefined
+  ready = outdated = false
   dismissal = null
   builtFor = lastSeen = null
   waiting = null

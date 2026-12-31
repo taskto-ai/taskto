@@ -834,6 +834,10 @@ same key is never the app's, nor the reverse. The rules are the node's: never an
 major version or protocol by itself (the panel links to the release), nothing expired. A preview may move to any
 release, a development build never updates, and a release without packages of the app is not an error.
 
+The panel shows a small plane while checking and downloading. It lands when the package is ready.
+During installation the plane flies until the app closes. After the new version passes its startup
+health check, the panel shows the installed version with a landing until the next update check.
+
 **When it fails.** The app looks again after an hour, then after two, four and so on up to a day. A package that
 isn't the file the manifest names, or that isn't an app of that version, is refused after three tries, also across
 restarts, until the person chooses **Check now** or another version is out, and so is one whose installation fails three

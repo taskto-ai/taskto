@@ -284,17 +284,22 @@ func TestWhatTheNextStartDoesWithAnUnfinishedUpdate(t *testing.T) {
 func TestANewVersionIsHealthyOnceItsPanelAndClientAnswer(t *testing.T) {
 	folder := updateFolder(t.TempDir())
 	answers := false
+	panel, _ := says(t, "")
+	if panel.Overview().Update.Restarted {
+		t.Fatal("a normal launch was marked as an update")
+	}
 	on := &trial{folder: folder, journal: journal{ID: "one", ClientRan: true}, answers: func() bool { return answers }}
+	panel.trial = on
 	steps := []func(){on.panelShown, func() { on.beginDone(nil) }, on.heard}
 	for i, step := range steps {
 		step()
-		if folder.isHealthy("one") || !on.waits() {
+		if folder.isHealthy("one") || !on.waits() || panel.Overview().Update.Restarted {
 			t.Fatalf("healthy after step %d with no answer from the client", i)
 		}
 	}
 	answers = true
 	on.heard()
-	if !folder.isHealthy("one") || folder.isHealthy("two") || on.waits() {
+	if !folder.isHealthy("one") || folder.isHealthy("two") || on.waits() || !panel.Overview().Update.Restarted {
 		t.Fatal("not healthy, or healthy for another update")
 	}
 	refused := &trial{folder: updateFolder(t.TempDir()), journal: journal{ID: "one", ClientRan: true}, answers: func() bool { return true }}

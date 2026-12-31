@@ -1,4 +1,16 @@
 @layer screens {
+  .desktop-panel-start {
+    display: grid;
+    place-items: center;
+    min-block-size: 100dvh;
+    color: var(--color-accent-edge);
+  }
+
+  .desktop-panel-start .ui-spinner {
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
+  }
+
   .desktop-panel-body,
   .desktop-panel-section,
   .desktop-panel-form,
