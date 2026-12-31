@@ -224,7 +224,7 @@ func TestOfficialSkillsKeepTheirPrivacyRules(t *testing.T) {
 func TestOfficialAppsSayWhoReadsAndWhenTheyRemind(t *testing.T) {
 	dir, m := officialManifest(t)
 	readers := []string{"customers", "suppliers", "support-requests"}
-	reminding := append([]string{"content-calendar"}, readers...)
+	reminding := append([]string{"content-calendar", "quotes"}, readers...)
 	for _, a := range m.Apps {
 		raw, err := dir.ReadFile(fmt.Sprintf("apps/%s-%d.json", a.ID, a.Version))
 		if err != nil {
@@ -234,7 +234,8 @@ func TestOfficialAppsSayWhoReadsAndWhenTheyRemind(t *testing.T) {
 			Description string `json:"description"`
 			Definition  struct {
 				Reminders []struct {
-					At string `json:"at"`
+					At   string `json:"at"`
+					Date string `json:"date"`
 				} `json:"reminders"`
 				Screens []struct {
 					Name       string           `json:"name"`
@@ -264,16 +265,25 @@ func TestOfficialAppsSayWhoReadsAndWhenTheyRemind(t *testing.T) {
 			if r.At != "09:00" {
 				t.Errorf("%s reminds at %q, and its form says 9:00", a.ID, r.At)
 			}
+			forms := 0
 			for _, s := range app.Definition.Screens {
-				if s.Name != "new" && s.Name != "record" {
+				if !slices.ContainsFunc(s.Components, func(c map[string]any) bool {
+					value, _ := c["value"].(map[string]any)
+					path, _ := value["path"].(string)
+					return c["component"] == "DateTimeInput" && strings.HasSuffix(path, "/"+r.Date)
+				}) {
 					continue
 				}
+				forms++
 				if !slices.ContainsFunc(s.Components, func(c map[string]any) bool {
 					text, _ := c["text"].(string)
 					return strings.Contains(text, late)
 				}) {
 					t.Errorf("%s: the screen %s doesn't say when there is no reminder", a.ID, s.Name)
 				}
+			}
+			if forms != 2 {
+				t.Errorf("%s: %d forms ask for %s, want the new and the edit form", a.ID, forms, r.Date)
 			}
 		}
 	}

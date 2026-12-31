@@ -106,8 +106,8 @@
       ],
       "min_template_version": 1,
       "path": "apps/quotes-en-1.json",
-      "sha256": "0f400681fcdc130b3dbaceb77d24607a6a6ba943d0b3b23f0eb44376b849f831",
-      "size": 22054
+      "sha256": "f261c7f8c878b1901ce2289df6919d820753ee5e532c101fcec382311568a664",
+      "size": 22734
     },
     {
       "id": "quotes-pt-br",
@@ -121,8 +121,8 @@
       ],
       "min_template_version": 1,
       "path": "apps/quotes-pt-br-1.json",
-      "sha256": "b1d271b38f065715887c25fedb3bc1bcd1347fcf9bee937337c64311fcced43a",
-      "size": 22431
+      "sha256": "10371e88c1c72c15f6f6f18368aa84ca933ffa08ea1820cfb036fbfa71de6161",
+      "size": 23149
     },
     {
       "id": "suppliers-en",

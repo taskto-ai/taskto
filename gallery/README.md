@@ -37,10 +37,10 @@ so moving it is `git subtree split --prefix=gallery` and a push of the result.
 | `feedback-summary` | The themes in customers' comments, with counts that can be checked |
 | `week-plan` | Fitting the week's work into the hours there are, and saying what doesn't fit |
 
-An app's reminder goes to the person who added the record and to nobody else. In the last four apps it
-goes out at 9:00, so a date set to today after that, or to a day that has passed, brings none. Everyone
-in a space reads its records, so customers, suppliers and support requests belong in a space with only
-the people who need them.
+An app's reminder goes to the person who added the record and to nobody else. In every app but
+`bookings` it goes out at 9:00, so a date set to today after that, or to a day that has passed,
+brings none. Everyone in a space reads its records, so customers, suppliers and support requests
+belong in a space with only the people who need them.
 
 Whoever installs an app becomes its builder, publisher and data manager. An app's roles never give
 more than the person's role in the space, so a viewer of the space changes nothing, not even a
