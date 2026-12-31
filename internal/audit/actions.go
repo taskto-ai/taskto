@@ -12,6 +12,7 @@ const (
 	Logout                 = "logout"
 	SessionRevoked         = "session_revoked"
 	OtherSessionsRevoked   = "other_sessions_revoked"
+	AgentBrowserLoginEnded = "agent_browser_login_ended"
 	PasswordChanged        = "password_changed"
 	PasswordChangeFailed   = "password_change_failed"
 	PasswordResetCreated   = "password_reset_created"

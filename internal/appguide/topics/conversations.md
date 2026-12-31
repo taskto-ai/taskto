@@ -35,6 +35,8 @@ Coding agents normally ask before they act. The owner answers in the conversatio
 
 For changes to cards, boards, documents and apps that the server recognizes, the question describes the action and names the item when available. Open **Details** to check the tool and its input. Commands appear above **Details**. **Allow this request** permits the action once. **Deny** refuses it.
 
+The agent's browser can't open the taskto.ai server the agent works for, and a sign-in to that server found in it is ended. Answer the agent's questions and change settings in your own browser.
+
 Antigravity cannot ask for permission. Its turn fails unless the owner has chosen **Allow everything** for the conversation.
 
 ## Mail and calendar

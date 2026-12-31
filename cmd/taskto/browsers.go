@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/browser"
@@ -35,6 +37,7 @@ func newBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB, rou
 	if container {
 		slog.Info("agent browser on, in the CLI worker")
 		remote := browser.NewRemote(cfg.CLIWorkerSocket)
+		remote.SetOwn(browser.PublicAddress(cfg.PublicURL))
 		return withBrowserRoutes(agentbrowser.New(remote, browserUsable(cli), cli.Account), sqlDB, routes), purgeBrowsers{remote, cli}, func() {}
 	}
 	bins := browser.FindBins(cfg.BrowserChromium)
@@ -47,6 +50,7 @@ func newBrowsers(cfg config.Config, cli *cliaccounts.Service, sqlDB *sql.DB, rou
 		host.Home, host.Found = cli.LocalHome, cli.LocalHomeFound
 	}
 	m := browser.NewManager(browser.Config{Host: host})
+	m.SetOwn(ownAddresses(cfg))
 	slog.Info("agent browser on, in this process", "personal", m.Available(browser.Personal), "testing", m.Available(browser.Testing))
 	if !m.Available(browser.Testing) {
 		slog.Warn("agent browser: no Chromium found (chromium on the PATH, or -browser-chromium)")
@@ -59,6 +63,18 @@ func withBrowserRoutes(s *agentbrowser.Service, sqlDB *sql.DB, routes agentbrows
 		return s.WithRoutes(routes)
 	}
 	return s.WithSavedRoutesGuard(sqlDB)
+}
+
+func ownAddresses(cfg config.Config) browser.Own {
+	own := browser.PublicAddress(cfg.PublicURL)
+	_, name, err := net.SplitHostPort(cfg.Addr)
+	if err != nil {
+		return own
+	}
+	if port, err := net.DefaultResolver.LookupPort(context.Background(), "tcp", name); err == nil && port > 0 {
+		own = append(own, browser.LocalAddresses(strconv.Itoa(port))...)
+	}
+	return own
 }
 
 type purgeBrowsers struct {

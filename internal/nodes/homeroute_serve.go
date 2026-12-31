@@ -287,6 +287,10 @@ func (s *Service) serveHomeConn(ctx context.Context, conn net.Conn, uid uint32, 
 	}
 	defer m.leave(st)
 	give()
+	if host, port, err := net.SplitHostPort(target); err != nil || s.own.Covers(host, port) {
+		homeReply(conn, homeStatusRefused)
+		return
+	}
 	_ = conn.SetReadDeadline(time.Time{})
 	s.at("home-registered")
 	identity, err := s.boundedHomeRowAt(st.ctx, st.g.node, st.g.user, st.g.epochs)

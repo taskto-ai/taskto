@@ -70,6 +70,7 @@ type ProcSpec struct {
 	ProxyPort int                    `json:"proxy_port,omitempty"`
 	Route     *[RouteSecretSize]byte `json:"-"`
 	NetFlags  []string               `json:"-"`
+	Own       Own                    `json:"own,omitempty"`
 }
 
 func (s ProcSpec) check() error {
@@ -89,7 +90,8 @@ func (s ProcSpec) check() error {
 	case s.ProxyPort != 0 && (s.Program != Chromium || s.Kind != Personal || s.ProxyPort < 1 || s.ProxyPort > 65535):
 		return errors.New("invalid proxy port")
 	}
-	return nil
+	_, err := ParseOwn(s.Own)
+	return err
 }
 
 func Prepare(p Paths, spec ProcSpec) error {
@@ -234,6 +236,8 @@ func Command(p Paths, spec ProcSpec, bin, path string) (argv, env []string, err 
 		}
 		if spec.ProxyPort > 0 {
 			argv = append(argv, routeFlags(spec.ProxyPort)...)
+		} else {
+			argv = append(argv, spec.Own.flags()...)
 		}
 		argv = append(argv, "about:blank")
 	default:

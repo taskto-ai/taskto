@@ -206,15 +206,22 @@ export function BrowserPanel({
         />
       )}
       {personal?.running && onComputer && (
-        <p className="ui-browser-note">
-          {t('browser.location.running', {
-            name: where.name ?? t('browser.location.unknownComputer'),
-          })}
-        </p>
+        <>
+          <p className="ui-browser-note">
+            {t('browser.location.running', {
+              name: where.name ?? t('browser.location.unknownComputer'),
+            })}
+          </p>
+          <p className="ui-browser-note">{t('browser.ownServer')}</p>
+        </>
       )}
       {personal?.running && onServer && (
         <>
-          {interactive && <Notice tone="neutral">{t('browser.youHaveIt')}</Notice>}
+          {interactive && (
+            <Notice tone="neutral">
+              {t('browser.youHaveIt')} {t('browser.ownServer')}
+            </Notice>
+          )}
           <LiveView interactive={interactive} load={load} onClosed={status.reload} />
         </>
       )}

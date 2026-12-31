@@ -72,6 +72,9 @@ func (c *computerFake) Start(ctx context.Context, a cliowner.Account, kind brows
 }
 
 func (c *computerFake) Do(ctx context.Context, a cliowner.Account, act browser.Action, o ...browser.StartOption) (browser.Result, error) {
+	if act.Op == browser.OpLogins {
+		return c.fakeBrowsers.Do(ctx, a, act, o...)
+	}
 	c.did.Add(1)
 	if c.onDo != nil {
 		c.onDo()

@@ -224,6 +224,55 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   browser's record is kept, because the system may not have closed the process's files in the
   profile yet: the next start gives the group the grace period to go, and then goes on.
 
+## The server itself is out of reach
+
+The agent asks its person before it does certain things, and the person answers in the web app. An
+agent's browser that is signed in to the same server could give that answer itself. So the agent's
+browsers, the personal and the testing one, can't use the server they work for, in two lines.
+
+**1. The connection.** `browser.Own` ([`internal/browser/own.go`](../internal/browser/own.go)) is the
+list of the server's own addresses, each a host and a port, so another site or another port of the
+same machine still opens. It is refused where the connection is made, so it doesn't matter whether the
+address was typed, linked, redirected to, or asked for by a frame, a script, a WebSocket or a worker:
+
+| Where the browser runs | What is refused | Where |
+|---|---|---|
+| Local mode | the public URL, and on the port the server listens on: the loopback names and addresses, the machine's name and its addresses | Chromium's own resolver (`--host-resolver-rules`) |
+| The CLI worker | the public URL | the same |
+| The CLI worker, [routed through a computer](#routing-through-a-paired-computer) | the public URL | the server, before the computer is asked (`internal/nodes/homeroute_serve.go`) |
+| A paired computer | the public URL | the filter in front of Chrome, which already refuses private addresses |
+
+The server sends its list to the worker and to a computer with each request
+(`X-Taskto-Own-Address`); an entry that isn't a host and a port is refused, so it can't carry another
+rule. A tool whose tab ends on such an address answers `browser_own_server`, in words that tell the
+agent to use its taskto tools instead. A server with no public URL blocks only its local addresses,
+and only in local mode.
+
+**2. The sign-in.** A list of addresses can't be complete: the server may answer under a name it
+doesn't know, or on the address of a proxy that other sites share. And a profile may hold a sign-in
+from before this rule. So before every tool except `browser_tabs`, the server asks the browser which
+taskto sign-ins it holds. The browser answers with SHA-256 hashes of the session cookies' values, from
+every window, private ones included, whatever address they were made under. The ones that are sessions
+of this server are ended, for whichever account, with an `agent_browser_login_ended` event, and the
+tool is refused once with `browser_own_login`. The next call goes on. A click needs a reference from an
+earlier look at the page, so a page that was signed in is always found before anything on it is
+clicked. A sign-in to another taskto server isn't one of this server's sessions and is left alone.
+
+If the browser can't answer, nothing is done: a computer whose taskto program is older than this rule
+gets `browser_node_outdated` until it is updated, and an older CLI worker `cli_worker_not_ready`.
+
+**What stays uncovered.**
+
+- The server's pages can still be opened under a name or address it doesn't know. Only its public
+  pages and the sign-in page are there, since a sign-in is ended before the agent's next action.
+- A page [published](publishing.md) by this server can't be opened by its agents' browsers.
+- After a change of the public URL, a browser that is already running keeps the old list until it
+  stops. The second line covers that time.
+- This is about the agent's browser only. A coding agent's shell runs as the same system user as that
+  browser and, on the person's own computer, as the person: a command that is allowed there can read
+  what that user can read, a browser's files included
+  ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)).
+
 ## Routing through a paired computer
 
 The server switches it on only when it runs `-paired-computers` and `-browser`: `cmd/taskto` then
@@ -451,6 +500,8 @@ They are in `internal/agenttools/tools.json`, run by `internal/agentbrowser`, an
   entries and live stream. The result is built and size-checked first and the mark is made
   last, in one conditional write that also finds a reader, so a result that is refused leaves
   no mark. The codes are in [api.md](api.md).
+- **Not this server.** No tool can use the server the agent works for, and a sign-in to it in the
+  browser is ended first ([above](#the-server-itself-is-out-of-reach)).
 - **Refs** live in a CDP isolated world, out of the page scripts' reach. They are the last
   snapshot's. A ref from before a navigation is refused with "take a new snapshot".
 - **Not done on purpose:** no flags or scripts to hide automation, no captcha solving, no

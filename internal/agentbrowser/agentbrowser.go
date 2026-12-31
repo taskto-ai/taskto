@@ -31,6 +31,7 @@ type Service struct {
 	locs    Locations
 	rt      *routed
 	comps   Computers
+	logins  Logins
 }
 
 func (s *Service) Occupancy(ctx context.Context) (running, limit int, ok bool, err error) {
@@ -79,6 +80,7 @@ func (s *Service) usableHere(ctx context.Context, user int64) error {
 }
 
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
+	s.logins = a
 	me := func(h http.HandlerFunc) http.Handler { return a.RequireUser(h) }
 	const base = "/api/me/browser"
 	mux.Handle("GET "+base, me(s.handleStatus))

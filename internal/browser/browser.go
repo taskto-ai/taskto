@@ -35,6 +35,7 @@ const (
 	OpPress    Op = "press"
 	OpClose    Op = "close"
 	OpFront    Op = "front"
+	OpLogins   Op = "logins"
 )
 
 type Action struct {
@@ -49,9 +50,10 @@ type Action struct {
 }
 
 type Result struct {
-	Tabs     []Tab  `json:"tabs,omitempty"`
-	Tab      *Tab   `json:"tab,omitempty"`
-	Snapshot string `json:"snapshot,omitempty"`
+	Tabs     []Tab    `json:"tabs,omitempty"`
+	Tab      *Tab     `json:"tab,omitempty"`
+	Snapshot string   `json:"snapshot,omitempty"`
+	Logins   []string `json:"logins,omitempty"`
 }
 
 var (
@@ -96,7 +98,7 @@ func (a Action) Check() error {
 		return nil
 	}
 	switch a.Op {
-	case OpTabs:
+	case OpTabs, OpLogins:
 		return nil
 	case OpOpen:
 		return checkURL(a.URL)

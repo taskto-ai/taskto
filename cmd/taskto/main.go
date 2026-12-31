@@ -31,6 +31,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
+	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/clifiles"
@@ -436,6 +437,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	if cfg.PairedComputers {
 		pairedComputers = nodes.New(sqlDB, key)
 		pairedComputers.SetServerVersion(version)
+		pairedComputers.SetOwnAddresses(browser.PublicAddress(cfg.PublicURL))
 		if cfg.ComputerTerminals {
 			pairedComputers.EnableTerminals(cfg.InsecureCookies)
 		}

@@ -137,6 +137,11 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 	if rt, err = s.bound(ctx, user, rt); err != nil {
 		return nil, toolError(ctx, name, err, false)
 	}
+	if op != browser.OpTabs {
+		if err := s.endOwnLogins(ctx, user, rt, a.Browser); err != nil {
+			return nil, toolError(ctx, name, err, false)
+		}
+	}
 	res, err := rt.b.Do(ctx, rt.acct, action)
 	if err = s.released(ctx, user, rt, err); err != nil {
 		return nil, toolError(ctx, name, err, rt.computer)
@@ -189,6 +194,8 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 		return &agenttools.Refusal{Status: coded.Status, Message: coded.Msg + maybe, Code: coded.Code}
 	case errors.As(err, &nu):
 		return &agenttools.Refusal{Status: http.StatusConflict, Message: err.Error(), Code: unusable(err)}
+	case errors.Is(err, browser.ErrOwnServer):
+		return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeBrowserOwnServer, Message: ownServerNote}
 	case errors.Is(err, browser.ErrNodeOffline):
 		return &agenttools.Refusal{Status: http.StatusServiceUnavailable, Code: apierr.CodeBrowserNodeOffline,
 			Message: "The user's computer isn't answering. Don't retry in a loop: ask the user to check that it is on and online." + maybe}

@@ -253,6 +253,7 @@ func NewWindowsNodeHandlerChecked(pin cliowner.Account, state, explicit string, 
 	}
 	program, err := WindowsChrome(explicit)
 	detail := ChromeDetail(err)
+	var m *Manager
 	host := &managedDesktop{
 		available: func(kind Kind) bool {
 			return program != "" && (kind == Testing || kind == Personal && windowsDisplay())
@@ -261,7 +262,9 @@ func NewWindowsNodeHandlerChecked(pin cliowner.Account, state, explicit string, 
 			if allowed() != nil {
 				return nil, nil, ErrUnavailable
 			}
-			b, err := launchWindowsChrome(ctx, state, program, kind, account, options.filter)
+			rules := options.filter
+			rules.own = m.Own
+			b, err := launchWindowsChrome(ctx, state, program, kind, account, rules)
 			if err != nil {
 				if errors.Is(err, ErrBrowserInUse) {
 					return nil, nil, ErrBusy
@@ -271,7 +274,7 @@ func NewWindowsNodeHandlerChecked(pin cliowner.Account, state, explicit string, 
 			return b.client, b, nil
 		},
 	}
-	m := newManager(Config{Max: 2}, host)
+	m = newManager(Config{Max: 2}, host)
 	h, err := NewNodeHandler(m, pin, func(context.Context, Kind) string {
 		if program == "" {
 			return "no_chrome"

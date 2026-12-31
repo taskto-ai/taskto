@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/serverkey"
@@ -62,6 +63,7 @@ type Service struct {
 	version     atomic.Pointer[string]
 	desk        *deskTerminals
 	signIns     SignIns
+	own         browser.Own
 
 	modelsChanged func(context.Context) error
 	modelReads    *ratelimit.Limiter
@@ -72,6 +74,8 @@ type Service struct {
 }
 
 func (s *Service) SetServerVersion(version string) { s.version.Store(&version) }
+
+func (s *Service) SetOwnAddresses(own browser.Own) { s.own = own }
 
 func (s *Service) serverVersion() string {
 	if v := s.version.Load(); v != nil {

@@ -484,6 +484,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `browser_node_offline` | 503 | The computer the agent browser runs on isn't connected, or didn't answer in time. Nothing falls back to the server's browser and nothing is retried; for a tool that changes the page the answer says the action may or may not have happened, unless the call never reached the computer (its tunnel was lost while it waited for a free slot), which says nothing of the kind. |
 | `browser_no_display` | 409 | The personal browser can't open on the computer because nobody is signed in to its desktop (the testing browser still works). |
 | `browser_location_changed` | 409 | The choice of where the browser runs changed while a call was in flight: its result is dropped. If the computer's access to the workspace was removed instead, the call ends with `node_workspace_removed`, and if its tunnel was replaced or closed, with `browser_node_offline`. |
+| `browser_own_server` | 409 | The agent browser can't open the server it works for: the address asked for, or the one a link or redirect led to, is this server's ([agent-browser.md](agent-browser.md#the-server-itself-is-out-of-reach)). |
+| `browser_own_login` | 409 | The agent browser was signed in to this server. That sign-in was ended and the action wasn't done; the next call goes on. |
+| `browser_node_outdated` | 409 | The taskto program on the person's computer is too old to say whether its browser is signed in to this server, so the agent can't use that browser until it is updated. |
 | `local_terminal_elsewhere` | 403 | A local terminal was asked for from somewhere other than a browser on the server's own machine. |
 | `local_terminal_folder` | 409 | The folder a local terminal should start in isn't in the server's list, is gone or was replaced. |
 | `local_terminal_limit` | 409 | Four local terminals are open. |

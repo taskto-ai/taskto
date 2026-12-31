@@ -37,6 +37,7 @@
         "logout": "Saiu",
         "session_revoked": "Encerrou uma de suas outras sessões",
         "other_sessions_revoked": "Encerrou todas as suas outras sessões",
+        "agent_browser_login_ended": "Encerrou um acesso a este servidor no navegador do agente",
         "password_changed": "Senha alterada",
         "password_change_failed": "Troca de senha recusada (senha atual errada)",
         "password_reset_created": "Link de redefinição de senha criado",

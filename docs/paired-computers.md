@@ -1860,6 +1860,11 @@ runs a `browser.Manager` ([`internal/browser/manager.go`](../internal/browser/ma
   running Chrome by a second process, none of which `Fetch` can reach. **Limit:** if Chrome's
   network service restarts, the cached credentials are gone: pages are challenged again and
   answered, but a service worker's requests fail (closed, never open) until the next start.
+- **Not the server itself.** The filter also refuses the server's public address, which the server
+  sends with each request, and before each action the server asks the node for the hashes of the taskto
+  sign-ins in the browser and ends its own
+  ([agent-browser.md](agent-browser.md#the-server-itself-is-out-of-reach)). A node that is too old to
+  answer runs no agent browser until it is updated (`browser_node_outdated`).
 - **Downloads** go to a folder under the state directory.
 
 **The node's side of the routes.** `internal/browser/node_handler.go` is the handler the node mounts
@@ -1879,7 +1884,7 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
 - A body is one JSON value and then its end, at most 1 MiB, with unknown fields refused: a start
   with `allow_lan` is a `400`, so nothing the server sends can lift the filter.
 - An error is `{"error","code"}` with a code of the closed list (`unavailable`, `busy`,
-  `not_running`, `no_tab`, `stale_ref`, `not_agent_tab`, `closed`, `too_many_live`, `invalid`);
+  `not_running`, `no_tab`, `stale_ref`, `not_agent_tab`, `closed`, `too_many_live`, `own_server`, `invalid`);
   anything else is `500 failed` with fixed text, so no path or process text leaves the node. A
   status never says `live`; an unavailable browser says why (`reason`: `no_chrome` or `no_display`; a `no_chrome` from the node's own search of its `PATH` also carries `detail`, the search's first refusal as one word of a closed list: `not_found`, `not_absolute`, `not_a_program`, `writable`, `foreign_owner`, `in_working_directory`, `unreadable` or `not_signed` (macOS: the application is not Google's signed Chrome), so the page can tell a Chrome that is missing from one that was found and refused; the server drops any other detail, and one beside another reason, as a failed reply, and the node never sends a path; the node sends `detail` only to a status read that carries `X-Taskto-Accept-Detail: 1`, which this server's client sets on that read alone, so a computer updated before its server still gets a reply the older server accepts).
 - **Display discovery** (`internal/nodes/display_linux.go`, run at each personal start; the node's

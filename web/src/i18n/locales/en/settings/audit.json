@@ -36,6 +36,7 @@
         "logout": "Signed out",
         "session_revoked": "Signed out one of their other sessions",
         "other_sessions_revoked": "Signed out all their other sessions",
+        "agent_browser_login_ended": "Ended a sign-in to this server in the agent’s browser",
         "password_changed": "Password changed",
         "password_change_failed": "Password change refused (wrong current password)",
         "password_reset_created": "Password reset link made",

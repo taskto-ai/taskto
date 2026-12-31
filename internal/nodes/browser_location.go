@@ -185,7 +185,7 @@ func (s *Service) BrowserRemote(ctx context.Context, user, workspace, node int64
 	}
 	epoch := s.choices.of(user).Load()
 	check := func(ctx context.Context) error { return s.selectionHolds(ctx, user, workspace, node, epoch, client) }
-	return browser.NewRemoteWith(&http.Client{Transport: checkedTransport{check: check, to: client}}), nil
+	return browser.NewRemoteWith(&http.Client{Transport: checkedTransport{check: check, to: client}}).WithOwn(s.own), nil
 }
 
 func (s *Service) selectionHolds(ctx context.Context, user, workspace, node int64, epoch uint64, client *NodeClient) error {
