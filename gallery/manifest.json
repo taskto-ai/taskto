@@ -24,6 +24,76 @@
       "categories": ["office", "portuguese"]
     },
     {
+      "id": "customer-email-en",
+      "version": 1,
+      "title": "Email to customers",
+      "description": "When someone wants to tell their customers something by email, such as news, an offer or a change: subject lines and one short email with a single thing to do.",
+      "categories": ["marketing", "english"]
+    },
+    {
+      "id": "customer-email-pt-br",
+      "version": 1,
+      "title": "E-mail para clientes",
+      "description": "Quando alguém quer contar algo aos clientes por e-mail, como uma novidade, uma oferta ou uma mudança: opções de assunto e um e-mail curto com uma única ação.",
+      "categories": ["marketing", "portuguese"]
+    },
+    {
+      "id": "customer-reply-en",
+      "version": 1,
+      "title": "Customer reply",
+      "description": "When someone has to answer a customer’s question, request or complaint: a reply ready to send that answers every point and promises nothing the person hasn’t decided.",
+      "categories": ["support", "english"]
+    },
+    {
+      "id": "customer-reply-pt-br",
+      "version": 1,
+      "title": "Resposta a cliente",
+      "description": "Quando alguém precisa responder a uma pergunta, um pedido ou uma reclamação de cliente: uma resposta pronta para enviar, que trata de cada ponto e não promete nada que a pessoa não tenha decidido.",
+      "categories": ["support", "portuguese"]
+    },
+    {
+      "id": "feedback-summary-en",
+      "version": 1,
+      "title": "Customer feedback summary",
+      "description": "When someone has a pile of customer comments, survey answers or reviews and wants to know what they say: themes with counts and quotes, and what to look at first.",
+      "categories": ["support", "english"]
+    },
+    {
+      "id": "feedback-summary-pt-br",
+      "version": 1,
+      "title": "Resumo de comentários de clientes",
+      "description": "Quando alguém tem muitos comentários, respostas de pesquisa ou avaliações de clientes e quer saber o que dizem: temas com contagens e citações, e o que olhar primeiro.",
+      "categories": ["support", "portuguese"]
+    },
+    {
+      "id": "payment-reminder-en",
+      "version": 1,
+      "title": "Payment reminder",
+      "description": "When a customer’s payment is late and someone has to ask for it: a polite, clear message with the exact invoice, amount and date, without threats.",
+      "categories": ["finance", "english"]
+    },
+    {
+      "id": "payment-reminder-pt-br",
+      "version": 1,
+      "title": "Lembrete de pagamento",
+      "description": "Quando o pagamento de um cliente está atrasado e alguém precisa cobrar: uma mensagem educada e clara, com a fatura, o valor e a data exatos, sem ameaças.",
+      "categories": ["finance", "portuguese"]
+    },
+    {
+      "id": "product-description-en",
+      "version": 1,
+      "title": "Product description",
+      "description": "When someone needs the text that sells a product or service in a shop, a catalog or on a site: a title, a short text and the facts, with nothing invented.",
+      "categories": ["sales", "english"]
+    },
+    {
+      "id": "product-description-pt-br",
+      "version": 1,
+      "title": "Descrição de produto",
+      "description": "Quando alguém precisa do texto que vende um produto ou serviço em uma loja, um catálogo ou um site: um título, um texto curto e os dados, sem nada inventado.",
+      "categories": ["sales", "portuguese"]
+    },
+    {
       "id": "proposal-draft-en",
       "version": 1,
       "title": "Proposal draft",
@@ -38,6 +108,20 @@
       "categories": ["sales", "portuguese"]
     },
     {
+      "id": "review-reply-en",
+      "version": 1,
+      "title": "Review reply",
+      "description": "When someone wants to answer a public review, good or bad: a short reply that other customers can read too, without private details or arguments.",
+      "categories": ["support", "english"]
+    },
+    {
+      "id": "review-reply-pt-br",
+      "version": 1,
+      "title": "Resposta a avaliação",
+      "description": "Quando alguém quer responder a uma avaliação pública, boa ou ruim: uma resposta curta que outros clientes também possam ler, sem dados privados nem discussão.",
+      "categories": ["support", "portuguese"]
+    },
+    {
       "id": "social-post-en",
       "version": 1,
       "title": "Social post",
@@ -50,6 +134,48 @@
       "title": "Publicação para redes sociais",
       "description": "Quando alguém quer anunciar ou contar algo em uma rede social: duas versões prontas para copiar, sem afirmações inventadas.",
       "categories": ["marketing", "portuguese"]
+    },
+    {
+      "id": "step-by-step-guide-en",
+      "version": 1,
+      "title": "Step-by-step guide",
+      "description": "When someone wants to write down how a job is done so that another person can do it: numbered steps, what to have ready, how to tell it went well and what to do when it doesn’t.",
+      "categories": ["office", "english"]
+    },
+    {
+      "id": "step-by-step-guide-pt-br",
+      "version": 1,
+      "title": "Guia passo a passo",
+      "description": "Quando alguém quer registrar como um trabalho é feito para que outra pessoa consiga fazê-lo: passos numerados, o que ter à mão, como saber se deu certo e o que fazer quando não dá.",
+      "categories": ["office", "portuguese"]
+    },
+    {
+      "id": "supplier-comparison-en",
+      "version": 1,
+      "title": "Supplier comparison",
+      "description": "When someone has two or more suppliers’ quotes or offers and has to choose: one table with the same facts for each, the differences that matter and the questions to ask.",
+      "categories": ["purchasing", "english"]
+    },
+    {
+      "id": "supplier-comparison-pt-br",
+      "version": 1,
+      "title": "Comparação de fornecedores",
+      "description": "Quando alguém tem dois ou mais orçamentos ou ofertas de fornecedores e precisa escolher: uma tabela com os mesmos dados de cada um, as diferenças que importam e as perguntas a fazer.",
+      "categories": ["purchasing", "portuguese"]
+    },
+    {
+      "id": "week-plan-en",
+      "version": 1,
+      "title": "Week plan",
+      "description": "When someone has more to do than fits in the week and wants a realistic plan: what goes on which day, what waits, and what to tell whom.",
+      "categories": ["office", "english"]
+    },
+    {
+      "id": "week-plan-pt-br",
+      "version": 1,
+      "title": "Plano da semana",
+      "description": "Quando alguém tem mais a fazer do que cabe na semana e quer um plano realista: o que fica em cada dia, o que espera e o que avisar a quem.",
+      "categories": ["office", "portuguese"]
     }
   ]
 }

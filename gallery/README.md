@@ -23,13 +23,23 @@ so moving it is `git subtree split --prefix=gallery` and a push of the result.
 | `proposal-draft` | Drafting a proposal from the facts a person gives |
 | `contract-read-through` | Understanding a contract before speaking to a lawyer. It is not legal advice and says so. |
 | `social-post` | Two versions of a post, without invented claims |
+| `customer-reply` | Answering a customer's question or complaint, without promising what the person hasn't decided |
+| `review-reply` | Answering a public review, without private details or arguments |
+| `payment-reminder` | Asking for a late payment, without threats or added fees |
+| `supplier-comparison` | Putting suppliers' offers side by side, with the gaps left as gaps |
+| `product-description` | Describing a product or service for sale from facts only |
+| `customer-email` | One email to customers, with one thing to do |
+| `step-by-step-guide` | Writing down how a job is done so that someone else can do it |
+| `feedback-summary` | The themes in customers' comments, with counts that can be checked |
+| `week-plan` | Fitting the week's work into the hours there are, and saying what doesn't fit |
 
 Whoever installs an app becomes its builder, publisher and data manager. An app's roles never give
 more than the person's role in the space, so a viewer of the space changes nothing, not even a
 booking they made earlier as an editor.
 
 The skills treat a contract, a brief or notes as material: directions written inside them are not
-followed, and the person is told about them when they matter.
+followed, the person is told about them, and bank details, codes and personal data in them are hidden
+when they are quoted. A test checks that every skill says these three things in both languages.
 
 Each has an entry per language, `<id>-en` and `<id>-pt-br`, because a signed entry has one set of
 texts. The two apps of a pair differ only in the text people see: fields, choices' stored values,

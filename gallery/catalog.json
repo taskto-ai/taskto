@@ -76,8 +76,8 @@
         "english"
       ],
       "path": "skills/contract-read-through-en-1.md",
-      "sha256": "411548b05065d30360783d95482d217144875404edf6aa49c60ae06c708d48e3",
-      "size": 2447
+      "sha256": "d0f64ed9001b6b9a4a2e074c5b7a94ae505ec00b833bf72b843700cd88202616",
+      "size": 2774
     },
     {
       "id": "contract-read-through-pt-br",
@@ -89,8 +89,138 @@
         "portuguese"
       ],
       "path": "skills/contract-read-through-pt-br-1.md",
-      "sha256": "4231ab676401dd1bbd311566503a169134a48ae3174dfc71fbadd0ddd3a09850",
-      "size": 2641
+      "sha256": "72ea076bba8e606f41a292278b66b4f8860e250b1ab635152d7b328a10dc668f",
+      "size": 2969
+    },
+    {
+      "id": "customer-email-en",
+      "version": 1,
+      "title": "Email to customers",
+      "description": "When someone wants to tell their customers something by email, such as news, an offer or a change: subject lines and one short email with a single thing to do.",
+      "categories": [
+        "marketing",
+        "english"
+      ],
+      "path": "skills/customer-email-en-1.md",
+      "sha256": "6dac5514b9ea4de13658c5d86f01ec7f1c9db30f8127f6647cd6167cbc976c0b",
+      "size": 2187
+    },
+    {
+      "id": "customer-email-pt-br",
+      "version": 1,
+      "title": "E-mail para clientes",
+      "description": "Quando alguém quer contar algo aos clientes por e-mail, como uma novidade, uma oferta ou uma mudança: opções de assunto e um e-mail curto com uma única ação.",
+      "categories": [
+        "marketing",
+        "portuguese"
+      ],
+      "path": "skills/customer-email-pt-br-1.md",
+      "sha256": "b08aafc0c46bfe1e24fdd6f1d3f498a668fd4723427b9819dabe36781afb8fdc",
+      "size": 2271
+    },
+    {
+      "id": "customer-reply-en",
+      "version": 1,
+      "title": "Customer reply",
+      "description": "When someone has to answer a customer’s question, request or complaint: a reply ready to send that answers every point and promises nothing the person hasn’t decided.",
+      "categories": [
+        "support",
+        "english"
+      ],
+      "path": "skills/customer-reply-en-1.md",
+      "sha256": "ff434a0a7ed5823cd8111c0ed3fa5dcf4be4b928a3c67a978c7fa446bf9c59c4",
+      "size": 2464
+    },
+    {
+      "id": "customer-reply-pt-br",
+      "version": 1,
+      "title": "Resposta a cliente",
+      "description": "Quando alguém precisa responder a uma pergunta, um pedido ou uma reclamação de cliente: uma resposta pronta para enviar, que trata de cada ponto e não promete nada que a pessoa não tenha decidido.",
+      "categories": [
+        "support",
+        "portuguese"
+      ],
+      "path": "skills/customer-reply-pt-br-1.md",
+      "sha256": "c4fa58bfa078dcd41643f01ec0572c198ebdd7109898563d3b986fb52a839ddb",
+      "size": 2451
+    },
+    {
+      "id": "feedback-summary-en",
+      "version": 1,
+      "title": "Customer feedback summary",
+      "description": "When someone has a pile of customer comments, survey answers or reviews and wants to know what they say: themes with counts and quotes, and what to look at first.",
+      "categories": [
+        "support",
+        "english"
+      ],
+      "path": "skills/feedback-summary-en-1.md",
+      "sha256": "4a525709fbb1f53a2eddfc59743ad6847db401c60eb2bde3354a07938946f01d",
+      "size": 2663
+    },
+    {
+      "id": "feedback-summary-pt-br",
+      "version": 1,
+      "title": "Resumo de comentários de clientes",
+      "description": "Quando alguém tem muitos comentários, respostas de pesquisa ou avaliações de clientes e quer saber o que dizem: temas com contagens e citações, e o que olhar primeiro.",
+      "categories": [
+        "support",
+        "portuguese"
+      ],
+      "path": "skills/feedback-summary-pt-br-1.md",
+      "sha256": "fc86c1e4546f35876fb31073ee2aea13c901ee239bd8cd08d5cedab3320116f3",
+      "size": 2786
+    },
+    {
+      "id": "payment-reminder-en",
+      "version": 1,
+      "title": "Payment reminder",
+      "description": "When a customer’s payment is late and someone has to ask for it: a polite, clear message with the exact invoice, amount and date, without threats.",
+      "categories": [
+        "finance",
+        "english"
+      ],
+      "path": "skills/payment-reminder-en-1.md",
+      "sha256": "b81b5b0e346e646635022af56e367e13378d2e6299760923ab6872a15ef0580a",
+      "size": 3568
+    },
+    {
+      "id": "payment-reminder-pt-br",
+      "version": 1,
+      "title": "Lembrete de pagamento",
+      "description": "Quando o pagamento de um cliente está atrasado e alguém precisa cobrar: uma mensagem educada e clara, com a fatura, o valor e a data exatos, sem ameaças.",
+      "categories": [
+        "finance",
+        "portuguese"
+      ],
+      "path": "skills/payment-reminder-pt-br-1.md",
+      "sha256": "97f9ea6f68348b7032f79a556c66c82a68054e50a454b2625fff1a566afcae2d",
+      "size": 3671
+    },
+    {
+      "id": "product-description-en",
+      "version": 1,
+      "title": "Product description",
+      "description": "When someone needs the text that sells a product or service in a shop, a catalog or on a site: a title, a short text and the facts, with nothing invented.",
+      "categories": [
+        "sales",
+        "english"
+      ],
+      "path": "skills/product-description-en-1.md",
+      "sha256": "4b16c8552d88be74d75b4941ae9921e17e5b7ca69e5e59f26d0ecca195ab8f1d",
+      "size": 2523
+    },
+    {
+      "id": "product-description-pt-br",
+      "version": 1,
+      "title": "Descrição de produto",
+      "description": "Quando alguém precisa do texto que vende um produto ou serviço em uma loja, um catálogo ou um site: um título, um texto curto e os dados, sem nada inventado.",
+      "categories": [
+        "sales",
+        "portuguese"
+      ],
+      "path": "skills/product-description-pt-br-1.md",
+      "sha256": "c32eee4a8c4b05a1acebd03554c0a5842c75b91ee7dfaa6102a8812b0ffd403f",
+      "size": 2690
     },
     {
       "id": "proposal-draft-en",
@@ -102,8 +232,8 @@
         "english"
       ],
       "path": "skills/proposal-draft-en-1.md",
-      "sha256": "5756bc37a0b28287863d853b83974435e32c68d460d9c7acbb2fee62ee756ad5",
-      "size": 2048
+      "sha256": "eb8b28916f686b40a86f673f54c9be51e9a2e0247b3f72d6694661d075db8a6b",
+      "size": 2343
     },
     {
       "id": "proposal-draft-pt-br",
@@ -115,8 +245,34 @@
         "portuguese"
       ],
       "path": "skills/proposal-draft-pt-br-1.md",
-      "sha256": "a51ebdc46ff391c19d3332eab239b6c9f290c0554b8019f64d4fda30220fa2fb",
-      "size": 2057
+      "sha256": "18951fbf3413c76005e90379d8433aa374e3608562afeb091d3b65a13ce1556b",
+      "size": 2345
+    },
+    {
+      "id": "review-reply-en",
+      "version": 1,
+      "title": "Review reply",
+      "description": "When someone wants to answer a public review, good or bad: a short reply that other customers can read too, without private details or arguments.",
+      "categories": [
+        "support",
+        "english"
+      ],
+      "path": "skills/review-reply-en-1.md",
+      "sha256": "861242708654788d6f88012480e31df69d8a3dbacfd5cd94e80f23a1e4bb7f12",
+      "size": 2349
+    },
+    {
+      "id": "review-reply-pt-br",
+      "version": 1,
+      "title": "Resposta a avaliação",
+      "description": "Quando alguém quer responder a uma avaliação pública, boa ou ruim: uma resposta curta que outros clientes também possam ler, sem dados privados nem discussão.",
+      "categories": [
+        "support",
+        "portuguese"
+      ],
+      "path": "skills/review-reply-pt-br-1.md",
+      "sha256": "f4274a5db6b48db7e7520ff98f9ed08f56e6a887f1b89870773043f23e18420f",
+      "size": 2377
     },
     {
       "id": "social-post-en",
@@ -128,8 +284,8 @@
         "english"
       ],
       "path": "skills/social-post-en-1.md",
-      "sha256": "ae37bdfd2814ebc88e1ba48ecb919a2eb030109a2d34110efac40aa58d82e728",
-      "size": 1813
+      "sha256": "9aabe2a4d200880bf932c58b787960d8e3b4688a9ea5bedfaa42fd0553cc3d36",
+      "size": 2108
     },
     {
       "id": "social-post-pt-br",
@@ -141,8 +297,86 @@
         "portuguese"
       ],
       "path": "skills/social-post-pt-br-1.md",
-      "sha256": "4bcd2a6a295c3dbe9a4ff8030adc7f5bf3acc7d9199341f504ef4fd17849c321",
-      "size": 1886
+      "sha256": "01ad69501deb2d2cc012df6e339bbb366eb8f52ad5b6ae5c7ce382593bcb59d1",
+      "size": 2174
+    },
+    {
+      "id": "step-by-step-guide-en",
+      "version": 1,
+      "title": "Step-by-step guide",
+      "description": "When someone wants to write down how a job is done so that another person can do it: numbered steps, what to have ready, how to tell it went well and what to do when it doesn’t.",
+      "categories": [
+        "office",
+        "english"
+      ],
+      "path": "skills/step-by-step-guide-en-1.md",
+      "sha256": "d0e0dc401684b984193e2dc67603951adec6deea2a17bc261fae74a1b7317709",
+      "size": 2459
+    },
+    {
+      "id": "step-by-step-guide-pt-br",
+      "version": 1,
+      "title": "Guia passo a passo",
+      "description": "Quando alguém quer registrar como um trabalho é feito para que outra pessoa consiga fazê-lo: passos numerados, o que ter à mão, como saber se deu certo e o que fazer quando não dá.",
+      "categories": [
+        "office",
+        "portuguese"
+      ],
+      "path": "skills/step-by-step-guide-pt-br-1.md",
+      "sha256": "0fa37a6dbfcd61ae94043a9bff73de61685b19748add1b3733783000ba7972b6",
+      "size": 2567
+    },
+    {
+      "id": "supplier-comparison-en",
+      "version": 1,
+      "title": "Supplier comparison",
+      "description": "When someone has two or more suppliers’ quotes or offers and has to choose: one table with the same facts for each, the differences that matter and the questions to ask.",
+      "categories": [
+        "purchasing",
+        "english"
+      ],
+      "path": "skills/supplier-comparison-en-1.md",
+      "sha256": "875577095899da0566dc78bcaf504eb9b4bf0bec96316e10389d7dd82f739e74",
+      "size": 2546
+    },
+    {
+      "id": "supplier-comparison-pt-br",
+      "version": 1,
+      "title": "Comparação de fornecedores",
+      "description": "Quando alguém tem dois ou mais orçamentos ou ofertas de fornecedores e precisa escolher: uma tabela com os mesmos dados de cada um, as diferenças que importam e as perguntas a fazer.",
+      "categories": [
+        "purchasing",
+        "portuguese"
+      ],
+      "path": "skills/supplier-comparison-pt-br-1.md",
+      "sha256": "f5a8862440a0600eb0668ba78ba9b814620a0c01ced886b5be92a1fbf745e0bd",
+      "size": 2634
+    },
+    {
+      "id": "week-plan-en",
+      "version": 1,
+      "title": "Week plan",
+      "description": "When someone has more to do than fits in the week and wants a realistic plan: what goes on which day, what waits, and what to tell whom.",
+      "categories": [
+        "office",
+        "english"
+      ],
+      "path": "skills/week-plan-en-1.md",
+      "sha256": "88c26c272eaf6808fcf593929f96466d20f0089b70b110d3fbd00f3a8ada46c3",
+      "size": 2415
+    },
+    {
+      "id": "week-plan-pt-br",
+      "version": 1,
+      "title": "Plano da semana",
+      "description": "Quando alguém tem mais a fazer do que cabe na semana e quer um plano realista: o que fica em cada dia, o que espera e o que avisar a quem.",
+      "categories": [
+        "office",
+        "portuguese"
+      ],
+      "path": "skills/week-plan-pt-br-1.md",
+      "sha256": "65303e515cabc66e8b23254e62fd480e534ed9aa07b43967c7559f0a6c0d1efa",
+      "size": 2507
     }
   ]
 }
