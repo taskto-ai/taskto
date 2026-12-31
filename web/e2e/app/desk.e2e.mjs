@@ -4,6 +4,8 @@ import {
   DESK_SWITCHER,
   deskReady,
   holdReply,
+  inTime,
+  interceptFromTheStart,
   newTab,
   openDesksList,
   owner,
@@ -414,6 +416,7 @@ const pause = () => {
 }
 
 async function seed(s, layout) {
+  await interceptFromTheStart(s.page)
   await setUp(s)
   const { spaces } = await api(s.context, 'GET', '/api/workspaces/1/spaces')
   const space = spaces.find((x) => x.kind === 'private')
@@ -519,7 +522,7 @@ scenario(
       { times: 1 },
     )
     await page.getByRole('button', { name: 'Close Home' }).click()
-    await seen.wait
+    await inTime(seen.wait, 'no save of the layout after “Close Home”')
     await draft(page)
     await page.getByRole('button', { name: 'Close Boards' }).click()
     deliver.release()
@@ -548,7 +551,7 @@ scenario('the newest layout is saved when the page is hidden while an older save
     { times: 1 },
   )
   await newTab(page)
-  await seen.wait
+  await inTime(seen.wait, 'no save of the layout after a new tab')
   await newTab(page)
   const saved = answered(page, 200)
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
@@ -604,11 +607,11 @@ scenario(
       await route.continue()
     })
     await page.getByRole('button', { name: 'Close Home' }).click()
-    await seen.wait
+    await inTime(seen.wait, 'no save of the layout after “Close Home”')
     await draft(page)
     await page.getByRole('button', { name: 'Close Boards' }).click()
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
-    await refused.wait
+    await inTime(refused.wait, 'the newer save and then the refusal of the older one did not both come')
     await new Promise((resolve) => setTimeout(resolve, 2000))
     assert.equal(await asking(page).count(), 0)
     assert.equal(await draftText(page), 'unsaved draft')
@@ -636,7 +639,7 @@ scenario('a reply of an older save that arrives after a newer one does not make 
     { times: 1 },
   )
   await newTab(page)
-  await seen.wait
+  await inTime(seen.wait, 'no save of the layout after a new tab')
   await newTab(page)
   const current = await api(context, 'GET', desk)
   const second = await api(context, 'PUT', `${desk}/layout`, { version: current.version, layout: current.layout })
@@ -690,7 +693,7 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
     { times: 1 },
   )
   await page.getByRole('button', { name: 'Close Boards' }).click()
-  await seen.wait
+  await inTime(seen.wait, 'no save of the layout after “Close Boards”')
   await page.getByRole('button', { name: 'Workspace' }).click()
   await page.getByText('Second workspace', { exact: true }).click()
   await page.waitForURL(`**/w/${other}/home`)
@@ -716,6 +719,7 @@ for (const [width, height] of [
     `at ${width}px a page with one tab has no Tabs button, and the Desks entry of the account menu holds the desk switcher: it switches desks, makes one in a dialog that works, and keeps its focus rules`,
     async (s) => {
       const { page, context } = s
+      await interceptFromTheStart(page)
       await setUp(s)
       await page.setViewportSize({ width, height })
       const acme = await api(context, 'POST', '/api/workspaces/1/desks', {
