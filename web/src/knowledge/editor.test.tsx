@@ -309,6 +309,7 @@ test('saving and switching views wait for an image upload to finish', async () =
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/shot.png'))).toBe(true))
   const save = within(article).getByRole('button', { name: 'Save' }) as HTMLButtonElement
   expect(save.disabled).toBe(true)
+  expect(within(article).getByText('An image is still uploading.').querySelector('.ui-spinner')).toBeTruthy()
   expect((within(article).getByRole('radio', { name: 'Write' }) as HTMLInputElement).disabled).toBe(true)
   await act(async () => finish())
   await waitFor(() =>

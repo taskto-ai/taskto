@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useState } from 'react'
-
 import {
   ApiError,
   api,
@@ -30,6 +29,7 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Icon } from '../ui/Icon'
 import { Notice, type NoticeTone } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { PaperPlane } from '../ui/PaperPlane'
 import { Alert, CopyButton, CopyField, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
 import { ReleaseHistory } from './ReleaseHistory'
@@ -509,7 +509,14 @@ function UpdatesPanel({
           <HostCommand command="journalctl -u taskto-update" />
         </Panel>
       )}
-      {!updates.error && st?.available && <AvailableUpdate available={st.available} notesUrl={u?.notes_url} />}
+      {!updates.error && st?.available && (
+        <AvailableUpdate
+          key={st.available.version}
+          available={st.available}
+          notesUrl={u?.notes_url}
+          showLanding={!request.busy && !request.gaveUp && !issues.length && !mismatch}
+        />
+      )}
       {mismatch && <Notice tone="warning">{t('settings.about.updates.mismatch')}</Notice>}
       {exceptionalRun && <div className="settings-text">{run(st?.last_run)}</div>}
       {st?.available && request.button}
@@ -518,7 +525,15 @@ function UpdatesPanel({
   )
 }
 
-function AvailableUpdate({ available: a, notesUrl }: { available: UpdateAvailable; notesUrl?: string }) {
+function AvailableUpdate({
+  available: a,
+  notesUrl,
+  showLanding,
+}: {
+  available: UpdateAvailable
+  notesUrl?: string
+  showLanding: boolean
+}) {
   const t = useT()
   const f = useFormat()
   const commit = isCommit(a.version)
@@ -528,7 +543,10 @@ function AvailableUpdate({ available: a, notesUrl }: { available: UpdateAvailabl
     </code>
   )
   return (
-    <Notice tone={a.manual_upgrade ? 'warning' : 'info'}>
+    <Notice
+      tone={a.manual_upgrade ? 'warning' : 'info'}
+      icon={showLanding && !a.manual_upgrade ? <PaperPlane landing compact /> : undefined}
+    >
       <p className="settings-text">
         {a.published
           ? t.rich(commit ? 'settings.about.updates.available.lineMerged' : 'settings.about.updates.available.line', {
@@ -667,7 +685,7 @@ function useUpdateNow({
     history: routine && result,
     button: !busy && report?.configured && st && req?.available && !loadError && !cannot && (
       <FormActions>
-        <Button disabled={action.busy} onClick={press}>
+        <Button loading={action.busy} onClick={press}>
           {t('settings.about.updates.now.button')}
         </Button>
       </FormActions>
@@ -675,7 +693,7 @@ function useUpdateNow({
     feedback: report?.configured && st && (
       <>
         {busy && (
-          <Notice tone="info">
+          <Notice tone="info" icon={<PaperPlane compact />}>
             {t(running ? 'settings.about.updates.now.updating' : 'settings.about.updates.now.requested')}
           </Notice>
         )}

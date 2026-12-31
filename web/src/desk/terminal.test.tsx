@@ -77,9 +77,11 @@ test('the desk sends resizes and control input, lets the browser paste and resum
   act(() => ws.close())
   fireEvent.click(screen.getByRole('button', { name: t('desk.reconnectTerminal') }))
   const next = sockets[1]
+  expect(document.querySelector('.desk-terminal .ui-spinner')).toBeTruthy()
   next.onopen()
   expect(next.sent[0]).toMatchObject({ op: 'attach', id: ids[0], after: 2 })
   next.emit({ type: 'ready', id: ids[0] })
+  expect(document.querySelector('.desk-terminal .ui-spinner')).toBeNull()
   next.emit({ type: 'output', start: 100, data: btoa('ok') })
   expect(view.resets).toBe(1)
   expect(screen.getByText(t('desk.terminalGap'))).toBeTruthy()

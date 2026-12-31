@@ -3,6 +3,7 @@ import { useBrand } from '../BrandLogo'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
+import { PaperPlane } from '../ui/PaperPlane'
 import { applyUpdate, dismissUpdate, useUpdatePrompt } from './update'
 import './UpdateBanner.css'
 
@@ -11,7 +12,9 @@ export function UpdateBanner() {
   const { name: brand } = useBrand()
   const messageId = useId()
   const previousFocus = useRef<HTMLElement | null>(null)
-  if (!useUpdatePrompt()) return null
+  const prompt = useUpdatePrompt()
+  if (!prompt) return null
+  const applying = prompt === 'applying'
   const rememberFocus = (event: FocusEvent<HTMLButtonElement>) => {
     const from = event.relatedTarget
     if (!event.currentTarget.closest('.ui-update')?.contains(from)) {
@@ -22,10 +25,12 @@ export function UpdateBanner() {
     <div className="ui-update">
       <Notice
         live={false}
+        icon={<PaperPlane landing compact />}
         action={
           <div className="ui-update-actions">
             <Button
               variant="ghost"
+              disabled={applying}
               onFocus={rememberFocus}
               onClick={(event) => {
                 const fallback = event.currentTarget
@@ -42,6 +47,7 @@ export function UpdateBanner() {
             </Button>
             <Button
               variant="primary"
+              loading={applying}
               onFocus={rememberFocus}
               aria-describedby={messageId}
               onClick={() => applyUpdate()}

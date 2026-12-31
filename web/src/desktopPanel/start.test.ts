@@ -32,3 +32,20 @@ test('with its bridge it shows the panel', async () => {
   language.mockReturnValue(['en-US'])
   expect(await started(async () => fakeBridge())).toContain('Quit')
 })
+
+test('the panel shows the plane while the bridge starts and removes it on failure', async () => {
+  const root = document.createElement('div')
+  let fail!: (reason: Error) => void
+  const bridge = new Promise<Bridge>((_, reject) => {
+    fail = reject
+  })
+  let started!: ReturnType<typeof start>
+  await act(async () => {
+    started = start(root, () => bridge)
+  })
+  expect(root.querySelector('.desktop-panel-start .ui-spinner')).toBeTruthy()
+  fail(new Error('no runtime'))
+  const page = await act(() => started)
+  expect(root.querySelector('.ui-spinner')).toBeNull()
+  await act(async () => page.unmount())
+})

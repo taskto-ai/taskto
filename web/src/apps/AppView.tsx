@@ -359,7 +359,11 @@ function UpdateRequired({
         tone="warning"
         title={t('apps.updateRequired.title')}
         action={
-          <Button variant="primary" onClick={() => (waiting ? applyUpdate() : window.location.reload())}>
+          <Button
+            variant="primary"
+            loading={waiting === 'applying'}
+            onClick={() => (waiting ? applyUpdate() : window.location.reload())}
+          >
             {t('apps.updateRequired.update')}
           </Button>
         }

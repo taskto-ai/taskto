@@ -236,6 +236,7 @@ test('the live view watches until the user takes over, on this server’s WebSoc
   const { made, load } = fakeRFB()
   const { rerender, unmount } = render(<LiveView interactive={false} load={load} />)
   await waitFor(() => expect(made).toHaveLength(1))
+  expect(screen.getByRole('status').querySelector('.ui-spinner')).toBeTruthy()
   expect(made[0].url).toBe(liveURL())
   expect(made[0].url).toBe(`ws://${window.location.host}/api/me/browser/live`)
   expect(made[0].options).toEqual({ wsProtocols: ['binary'] })
@@ -243,6 +244,7 @@ test('the live view watches until the user takes over, on this server’s WebSoc
   act(() => {
     client.dispatchEvent(new Event('connect'))
   })
+  expect(document.querySelector('.ui-spinner')).toBeNull()
   expect(client.viewOnly).toBe(true)
   expect(client.scaleViewport).toBe(true)
   rerender(<LiveView interactive load={load} />)

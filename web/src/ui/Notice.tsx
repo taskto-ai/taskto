@@ -18,15 +18,16 @@ export interface NoticeProps {
   tone?: NoticeTone
   title?: ReactNode
   children: ReactNode
+  icon?: ReactNode
   action?: ReactNode
   live?: boolean
 }
 
-export function Notice({ tone = 'info', title, children, action, live = true }: NoticeProps) {
+export function Notice({ tone = 'info', title, children, icon, action, live = true }: NoticeProps) {
   return (
     <div className="ui-notice" data-tone={tone} role={live ? ROLES[tone] : undefined}>
       <span className="ui-notice-icon" aria-hidden="true">
-        <Icon name={ICONS[tone]} />
+        {icon ?? <Icon name={ICONS[tone]} />}
       </span>
       <div className="ui-notice-body">
         {title && <p className="ui-notice-title">{title}</p>}

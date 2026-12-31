@@ -31,13 +31,9 @@
         display: grid;
         place-items: center;
       }
-      .boot span {
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        border: 3px solid rgb(128 128 128 / 0.3);
-        border-top-color: #00a86b;
-        animation: boot-spin 0.9s linear infinite;
+      .boot svg {
+        color: #00a86b;
+        animation: boot-spin 1.44s linear infinite;
       }
       @keyframes boot-spin {
         to {
@@ -50,7 +46,7 @@
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .boot span {
+        .boot svg {
           animation: none;
         }
       }
@@ -70,7 +66,15 @@
     <title>taskto.ai</title>
   </head>
   <body>
-    <div id="root"><div class="boot"><span></span></div></div>
+    <div id="root">
+      <div class="boot">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+          <path d="M4.6 9A8 8 0 1 0 19.9 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4" />
+          <path d="M21 4 4-2.5 8.5 4.5Z" />
+          <path d="M21 4 8.5 4.5 7.5 10.5Z" opacity=".6" />
+        </svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

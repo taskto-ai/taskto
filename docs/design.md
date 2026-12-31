@@ -771,7 +771,11 @@ never the only way: the card's Move menu and the tab menus do the same with a ke
   in the colour of the text around it: a busy button, a running tool, a conversation or a child at
   work, an upload. `PaperPlane` is the long flight, for a wait that has the space to itself (signing
   out, a restarting server, a voice reply). `PaperPlane landing` flies in once and stays, as the icon
-  of an `EmptyState` where nothing exists yet. The send button's icon is a plane too. It never marks
+  of an `EmptyState` where nothing exists yet, including the Home welcome. The compact flight fits a
+  status line during a server update, computer pairing or desktop installation. It lands when an
+  update is ready or the restarted desktop app has passed its health check. Keep the words beside it.
+  On startup the small plane gives way to the page skeleton. Use one spinner for the active sync
+  queue, and stop it when paused or offline. The send button's icon is a plane too. It never marks
   an error, a refusal, a search with no match or something the person can't open, and content that is
   loading stays a `Skeleton`. While a reply is on its way the chat shows `PaperPlane`, one flight of 14 times
   `--duration-slow`, beside a `ShimmerText` phrase that changes every five seconds

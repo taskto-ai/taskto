@@ -34,6 +34,7 @@ type Panel struct {
 	quit       func()
 	hasTray    func() bool
 	updates    *updater
+	trial      *trial
 	openPage   func(address string) error
 	pairingOff func(server string) bool
 	askFolder  func() (string, error)
@@ -109,6 +110,7 @@ func (p *Panel) Overview() Overview {
 	saved := p.settings.load()
 	view := Overview{Server: saved.Server, Paired: paired(p.stateDir), Client: state, Log: log, Activity: p.client.doing(), Refuses: p.client.refuses(), Update: p.updates.look()}
 	view.Update.Unread = saved.unread
+	view.Update.Restarted = p.trial != nil && !p.trial.waits()
 	status := readTunnel(p.stateDir, time.Now())
 	if view.Paired && status.Server != "" {
 		view.Server = status.Server

@@ -43,3 +43,12 @@ test('the spinner stays still with reduced motion', () => {
   const css = readFileSync(resolve(__dirname, 'Spinner.css'), 'utf8')
   expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.ui-spinner \{\s*animation: none;/)
 })
+
+test('first paint uses the same decorative plane before React is available', () => {
+  const source = readFileSync(resolve(__dirname, '../../index.html'), 'utf8')
+  const boot = new DOMParser().parseFromString(source, 'text/html').querySelector('.boot')
+  const paths = (root: Element | null) =>
+    Array.from(root?.querySelectorAll('path') ?? [], (path) => path.getAttribute('d'))
+  expect(boot?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+  expect(paths(boot)).toEqual(paths(render(<Spinner />).container))
+})

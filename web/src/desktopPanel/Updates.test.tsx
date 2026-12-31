@@ -97,3 +97,26 @@ test('a state or a reason the page doesn’t know is refused', async () => {
   await expect(read({ state: 'exploded' })).rejects.toThrow('unexpected_reply')
   await expect(read({ reason: 'because' })).rejects.toThrow('unexpected_reply')
 })
+
+test('the update flies while installing and lands only on a ready release or a confirmed restart', () => {
+  const bridge = fakeBridge()
+  const section = (change: Partial<Update>) => <Updates bridge={bridge} update={at(change)} refresh={async () => {}} />
+  const { container, rerender } = render(section({ state: 'downloading' }))
+  expect(container.querySelectorAll('.ui-spinner')).toHaveLength(1)
+  rerender(section({ state: 'ready', available: 'v1.3.0' }))
+  expect(container.querySelector('.ui-plane-landing')).toBeTruthy()
+  rerender(section({ state: 'installing', available: 'v1.3.0' }))
+  expect(container.querySelector('.ui-plane:not(.ui-plane-landing)')).toBeTruthy()
+  expect(container.querySelector('.ui-spinner')).toBeNull()
+  for (const state of ['failed', 'waiting', 'current', 'unchecked'] as const) {
+    rerender(section({ state }))
+    expect(container.querySelector('.ui-plane')).toBeNull()
+  }
+  const success = { restarted: true, state: 'unchecked' } as const
+  rerender(section(success))
+  const landed = container.querySelector('.ui-plane-landing')
+  expect(landed).toBeTruthy()
+  expect(screen.getByText('Updated to v1.2.0.')).toBeTruthy()
+  rerender(section(success))
+  expect(container.querySelector('.ui-plane-landing')).toBe(landed)
+})

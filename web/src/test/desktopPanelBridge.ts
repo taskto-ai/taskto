@@ -15,7 +15,16 @@ export const overview = (change: Partial<Overview> = {}): Overview => ({
   failure: '',
   activity: { paused: false, running: [] },
   refuses: '',
-  update: { version: 'v1.2.0', available: '', state: 'current', reason: '', auto: true, unread: false, command: '' },
+  update: {
+    version: 'v1.2.0',
+    available: '',
+    state: 'current',
+    reason: '',
+    auto: true,
+    restarted: false,
+    unread: false,
+    command: '',
+  },
   ...change,
 })
 

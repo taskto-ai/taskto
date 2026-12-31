@@ -30,10 +30,6 @@
     margin-inline: auto;
   }
 
-  .ui-update .ui-notice-body {
-    flex-basis: min(16rem, calc(100% - var(--space-8)));
-  }
-
   .ui-update p {
     overflow-wrap: anywhere;
   }

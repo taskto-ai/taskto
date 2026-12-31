@@ -108,4 +108,5 @@ type Update struct {
 	Auto      bool         `json:"auto"`
 	Command   string       `json:"command"`
 	Unread    bool         `json:"unread"`
+	Restarted bool         `json:"restarted"`
 }

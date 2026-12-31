@@ -9,6 +9,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { PaperPlane } from '../ui/PaperPlane'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { HomeBuiltIns } from './HomeBuiltIns'
 import { HomeComposer, Starters } from './HomeComposer'
@@ -266,6 +267,7 @@ function WelcomeHome({ workspace, onDismiss }: { workspace: number; onDismiss: (
   return (
     <EmptyState
       level={2}
+      icon={<PaperPlane landing />}
       title={t('home.startTitle')}
       actions={
         <>

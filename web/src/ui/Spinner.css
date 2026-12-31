@@ -1,6 +1,7 @@
 @layer components {
   .ui-spinner {
     display: inline-block;
+    vertical-align: middle;
     flex: none;
     inline-size: var(--mark-check);
     block-size: var(--mark-check);

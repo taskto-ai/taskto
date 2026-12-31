@@ -484,6 +484,7 @@
       "noneText": "As linhas aparecem aqui quando a conexão começa."
     },
     "updates": {
+      "restarted": "Atualizado para {version}.",
       "title": "Atualizações",
       "version": "Versão {version}",
       "available": "{version} disponível",

@@ -31,6 +31,7 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
+import { Spinner } from '../ui/Spinner'
 import { Textarea } from '../ui/Textarea'
 import type { Change } from './docs'
 import { canVisualEdit, encodePath, localImageSrc } from './docs'
@@ -436,7 +437,7 @@ export function Editor({
       )}
       {uploading && (
         <p className="kb-note" role="status">
-          {t('knowledge.editor.uploading')}
+          <Spinner size="sm" /> {t('knowledge.editor.uploading')}
         </p>
       )}
       <Field label={t('knowledge.editor.message')}>

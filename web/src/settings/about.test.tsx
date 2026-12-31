@@ -469,13 +469,17 @@ test('while an update runs the page says so, and the failed reads of its restart
   }
   fakeFetch({ ...noBackups, 'GET /api/workspaces/1/updates': () => answer })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect(await screen.findByText(/Updating\. The server restarts during this/)).toBeTruthy()
+  const updating = await screen.findByText(/Updating\. The server restarts during this/)
+  const flight = updating.closest('.ui-notice')?.querySelector('.ui-plane')
+  expect(flight).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
   answer = { status: 502, body: { error: 'bad gateway' } }
   await act(async () => {
     await new Promise((r) => setTimeout(r, 3300))
   })
   expect(await screen.findByText(/The server isn’t answering/)).toBeTruthy()
+  expect(updating.isConnected).toBe(true)
+  expect(updating.closest('.ui-notice')?.querySelector('.ui-plane')).toBe(flight)
   expect(screen.queryByRole('alert')).toBeNull()
   answer = {
     body: updates(
@@ -619,6 +623,7 @@ test('an update that waits shows its version, when it was published and its rele
   })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
   const line = await screen.findByText(/^Update available:/)
+  expect(line.closest('.ui-notice')?.querySelector('.ui-plane-landing')).toBeTruthy()
   expect(line.textContent).toMatch(/Update available: v0\.4\.0 \(published .*2026/)
   expect(screen.getByText('v0.4.0').tagName).toBe('CODE')
   const notes = screen.getByRole('link', { name: 'Release notes' })
