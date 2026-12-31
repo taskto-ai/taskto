@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/cliworker"
 )
 
 func TestARequestAnsweredNotReadySaysWhyInTheLog(t *testing.T) {
@@ -54,6 +57,87 @@ func TestARequestAnsweredNotReadySaysWhyInTheLog(t *testing.T) {
 			logs := captureLogs(t)
 			expectNotReady(t, owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/%s", c.ID, tc.action)), body))
 			if got := logs.String(); !strings.Contains(got, "level=WARN") || !strings.Contains(got, tc.logged) {
+				t.Errorf("the log says %q, want a warning with %q", got, tc.logged)
+			}
+		})
+	}
+}
+
+type failingQuestions struct{ askedQuestions }
+
+func (*failingQuestions) Questions(context.Context, int64, int64) ([]cliworker.PermissionRequest, error) {
+	return nil, errors.New("the questions are gone")
+}
+
+func TestANoteACompletionATrashAndAReminderAnsweredNotReadySayWhyInTheLog(t *testing.T) {
+	const text = "text of the note"
+	note := map[string]any{"content": text, "request_id": "one"}
+	complete := func(c Conversation) map[string]any { return completion(c, true) }
+	empty := func(Conversation) map[string]any { return map[string]any{} }
+	busyUnknown := func(e *env) { e.rt.busyErr = errors.New("no status") }
+	questionsUnknown := func(e *env) { e.svc.SetCLIQuestions(&failingQuestions{}) }
+	for name, tc := range map[string]struct {
+		keep   func(e *env)
+		method string
+		action string
+		body   func(c Conversation) map[string]any
+		logged []string
+	}{
+		"a note without an answer": {func(e *env) { e.admitsBriefly(); e.rt.err = errors.New("connection reset") }, http.MethodPost, "notes",
+			func(Conversation) map[string]any { return note }, []string{"did not answer a note", "connection reset"}},
+		"a completion without the runtime's state": {busyUnknown, http.MethodPut, "completion", complete, []string{"whether the conversation is active", "no status"}},
+		"a completion without the questions":       {questionsUnknown, http.MethodPut, "completion", complete, []string{"open questions", "the questions are gone"}},
+		"a completion that took too long": {func(e *env) { e.svc.listWait = time.Nanosecond }, http.MethodPut, "completion", complete,
+			[]string{"whether the conversation is active", "deadline exceeded"}},
+		"a trash without the runtime's state": {busyUnknown, http.MethodPost, "trash", empty, []string{"to trash is in use", "no status"}},
+		"a reminder without the scheduler":    {func(*env) {}, http.MethodPut, "reminder", empty, []string{"needs the scheduler", "scheduler is off"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, false)
+			owner, ws := e.setup()
+			c := owner.create(ws, map[string]any{"title": privateTitle})
+			tc.keep(e)
+			logs := captureLogs(t)
+			expectNotReady(t, owner.do(tc.method, path(ws, fmt.Sprintf("/%d/%s", c.ID, tc.action)), tc.body(c)))
+			got := logs.String()
+			for _, want := range append(tc.logged, "level=WARN", fmt.Sprintf("conversation=%d", c.ID)) {
+				if !strings.Contains(got, want) {
+					t.Errorf("the log says %q, want %q in it", got, want)
+				}
+			}
+			for _, private := range []string{text, privateTitle, "owner@example.com"} {
+				if strings.Contains(got, private) {
+					t.Errorf("the log says %q, which has %q in it", got, private)
+				}
+			}
+		})
+	}
+}
+
+func TestAConversationsTextThatCannotBeReadForNowSaysWhyInTheLog(t *testing.T) {
+	for name, tc := range map[string]struct {
+		agent  Agent
+		logged string
+	}{
+		"the agent runtime is off":       {nil, "the agent runtime is off"},
+		"the agent runtime is not up":    {func(context.Context) (Runtime, error) { return nil, errors.New("still starting") }, "still starting"},
+		"the agent runtime is not there": {func(context.Context) (Runtime, error) { return &fakeRuntime{err: errors.New("connection reset")}, nil }, "connection reset"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, false)
+			owner, ws := e.setup()
+			c := owner.create(ws, nil)
+			p, err := e.svc.PublicSource(t.Context(), ws, owner.id, c.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.svc.agent = tc.agent
+			logs := captureLogs(t)
+			var refused *apierr.Error
+			if _, err := e.svc.PublicText(t.Context(), p); !errors.As(err, &refused) || refused.Code != apierr.CodeAgentNotReady {
+				t.Fatalf("the text was answered with %v, want agent_not_ready", err)
+			}
+			if got := logs.String(); !strings.Contains(got, "level=WARN") || !strings.Contains(got, tc.logged) || !strings.Contains(got, fmt.Sprintf("conversation=%d", c.ID)) {
 				t.Errorf("the log says %q, want a warning with %q", got, tc.logged)
 			}
 		})

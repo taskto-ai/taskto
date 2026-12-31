@@ -388,7 +388,7 @@ func TestASendWhoseTurnCannotBeAwaitedKeepsItsReservationToExpire(t *testing.T) 
 
 func TestASendWhoseOutcomeIsUnknownKeepsItsReservationAndADefiniteRefusalReleasesIt(t *testing.T) {
 	e := newEnv(t, false)
-	e.admitsBriefly()
+	e.admissionEndsAfterTheRuntimeReturns()
 	owner, ws := e.setup()
 	id := e.fundedSend(owner, ws)
 	send := path(ws, fmt.Sprintf("/%d/messages", id))
@@ -556,7 +556,7 @@ func TestAContinueAdmittedOnAnotherModelKeepsTheRunningTurnsBoundWhenTheAdmitted
 
 func TestRepeatedSendsWithUnknownOutcomesAreKeptInTheGraceAndHoldOnlyTheNewestFewBoundsAfterIt(t *testing.T) {
 	e := newEnv(t, false)
-	e.admitsBriefly()
+	e.admissionEndsAfterTheRuntimeReturns()
 	owner, ws := e.setup()
 	id := e.fundedSend(owner, ws)
 	send := path(ws, fmt.Sprintf("/%d/messages", id))

@@ -48,12 +48,18 @@ func (p Principal) CheckPublishable(ctx context.Context, tx *sql.Tx) error {
 
 func (s *Service) PublicText(ctx context.Context, p Principal) ([]agentrt.Message, error) {
 	unavailable := apierr.New(http.StatusServiceUnavailable, apierr.CodeAgentNotReady, "conversation unavailable")
-	if s.agent == nil {
+	refuse := func(err error) ([]agentrt.Message, error) {
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "conversations: a conversation's text can't be read for now", "conversation", p.Conversation, "err", err)
+		}
 		return nil, unavailable
+	}
+	if s.agent == nil {
+		return refuse(ErrRuntimeOff)
 	}
 	rt, err := s.exportRuntime(ctx)
 	if err != nil {
-		return nil, unavailable
+		return refuse(err)
 	}
 	held, err := s.heldUnderGate(ctx, rt, p.source())
 	if err == nil && held {
@@ -80,7 +86,7 @@ func (s *Service) PublicText(ctx context.Context, p Principal) ([]agentrt.Messag
 		slog.ErrorContext(ctx, "conversations: a conversation's history can't be read", "conversation", p.Conversation, "err", err)
 		return nil, unreadableRefusal(err)
 	case err != nil:
-		return nil, unavailable
+		return refuse(err)
 	}
 	include := false
 	messages := history[:0]

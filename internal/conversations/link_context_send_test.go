@@ -30,7 +30,6 @@ type linkResult struct {
 
 func TestSharingCannotCommitDuringLinkedTextAdmission(t *testing.T) {
 	l, owner := newLinkEnv(t)
-	l.admitsBriefly()
 	reader := l.invite(owner, l.ws, "reader@example.com")
 	earlier := l.withTranscript(owner, "Earlier", "private context")
 	current := owner.create(l.ws, nil)
@@ -39,6 +38,7 @@ func TestSharingCannotCommitDuringLinkedTextAdmission(t *testing.T) {
 	l.rt.mu.Lock()
 	l.rt.onSubmit = func() {
 		called = true
+		l.admitsBriefly()
 		owner.expectCode(http.StatusConflict, "conversation_busy", http.MethodPut, member, map[string]any{"role": "viewer"})
 	}
 	l.rt.mu.Unlock()

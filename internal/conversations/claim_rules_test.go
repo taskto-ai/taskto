@@ -76,7 +76,7 @@ func (a *attemptEnv) finishThroughTheRequest() func() {
 
 func TestACallbackThatLostItsLeaseWritesNothingForAnEndedAttemptAndItsReplacementRemovesTheRow(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.pendingAttempt()
 	first := a.attemptID()
 	a.exec(`UPDATE continue_attempts SET state = 'refused', ended_at = ? WHERE id = ?`, a.clock.now().Add(-2*attemptRetention).UnixMilli(), first)
@@ -98,7 +98,7 @@ func TestACallbackThatLostItsLeaseWritesNothingForAnEndedAttemptAndItsReplacemen
 
 func TestAReplyFinishedThroughTheRequestWhileTheJobReadsItLeavesTheRowToItsExpiry(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.pendingAttempt()
 	var once sync.Once
 	finish := a.finishThroughTheRequest()
@@ -147,7 +147,7 @@ func TestDisablingTheOwnerWhileTheJobReadsTheReplyMakesItWriteNothingUntilTheyAr
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newAttemptEnv(t)
-			a.admitsBriefly()
+			a.admissionEndsAfterTheRuntimeReturns()
 			a.pendingAttempt()
 			var once sync.Once
 			a.rt.mu.Lock()
@@ -197,7 +197,7 @@ func TestAnEndedAttemptOfAnOwnerRemovedFromTheWorkspaceIsRemovedWithNoFurtherCon
 
 func TestALiveAttemptOfAnOwnerRemovedFromTheWorkspaceIsKeptInsideItsAge(t *testing.T) {
 	a := newAttemptEnv(t)
-	a.admitsBriefly()
+	a.admissionEndsAfterTheRuntimeReturns()
 	a.pendingAttempt()
 	a.ownerLeaves()
 	if a.rows() != 1 {

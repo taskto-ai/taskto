@@ -602,7 +602,7 @@ func TestAContinueThatLandsAfterAMentionCannotChangeTheModel(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, false)
-			e.admitsBriefly()
+			e.admissionEndsAfterTheRuntimeReturns()
 			owner, ws := e.setup()
 			c := owner.create(ws, nil)
 			e.rt.mu.Lock()
@@ -634,7 +634,7 @@ func TestAContinueThatLandsAfterAMentionCannotChangeTheModel(t *testing.T) {
 
 func TestAnAnswerOf503MeansNothingIsAdmittedAfterItNotEvenAfterAnArchive(t *testing.T) {
 	e := newEnv(t, false)
-	e.admitsBriefly()
+	e.admissionEndsAfterTheRuntimeReturns()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	e.rt.mu.Lock()
@@ -644,12 +644,14 @@ func TestAnAnswerOf503MeansNothingIsAdmittedAfterItNotEvenAfterAnArchive(t *test
 
 	started := time.Now()
 	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))
+	answered := time.Now()
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("the stalled continue answered %d, want 503", rec.Code)
 	}
-	if took, least := time.Since(started), e.svc.admitLimit+e.svc.admitMargin; took < least {
+	if took, least := answered.Sub(started), e.svc.admitLimit+e.svc.admitMargin; took < least {
 		t.Fatalf("the 503 came after %v, before the admit-by time and its margin (%v) had passed: the runtime could still admit the turn", took, least)
 	}
+	e.mustHaveWaitedOutTheAdmission(answered)
 	owner.expect(http.StatusOK, http.MethodPatch, path(ws, fmt.Sprintf("/%d", c.ID)), map[string]any{"archived": true})
 	err := e.rt.landLate()
 	var refused *agentrt.StatusError
@@ -684,7 +686,7 @@ func TestEverySubmissionAndContinueCarriesTheTimeItMustBeAdmittedBy(t *testing.T
 
 func TestASendWhoseOutcomeIsUnknownIsAnsweredOnlyAfterItsAdmitByTimeAndMargin(t *testing.T) {
 	e := newEnv(t, false)
-	e.admitsBriefly()
+	e.admissionEndsAfterTheRuntimeReturns()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	e.rt.mu.Lock()
@@ -792,7 +794,7 @@ func TestAModelChangeIsRefusedWhenTheModelChangedAfterItWasRead(t *testing.T) {
 
 func TestAContinueThatCouldNotReachTheRuntimeIsNotRetriedAfterAnArchive(t *testing.T) {
 	e := newEnv(t, false)
-	e.admitsBriefly()
+	e.admissionEndsAfterTheRuntimeReturns()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	e.rt.mu.Lock()
@@ -845,7 +847,7 @@ func TestAMentionIsRefusedWhenAContinueChangedTheModelBeforeItsSwitch(t *testing
 
 func TestAMentionThatFailsDoesNotPutTheModelBackOverAnotherRequest(t *testing.T) {
 	e := newEnv(t, false)
-	e.admitsBriefly()
+	e.admissionEndsAfterTheRuntimeReturns()
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	continued := agentrt.ModelRef{Provider: "backup", ModelID: "b-1"}

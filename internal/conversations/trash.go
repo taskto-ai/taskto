@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -113,8 +114,8 @@ func (s *Service) handleTrash(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.readyWait)
 	defer cancel()
 	busy, err := s.trashBusy(ctx, rt, c)
-	if err != nil || ctx.Err() != nil {
-		unavailable(w)
+	if err := cmp.Or(err, ctx.Err()); err != nil {
+		notReady(w, r, "it is unknown whether the conversation to trash is in use", err, "conversation", c.ID)
 		return
 	}
 	if !busy {

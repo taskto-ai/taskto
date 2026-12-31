@@ -14,6 +14,8 @@ import (
 
 const KindReminder schedule.Kind = "conversation.reminder"
 
+var errNoScheduler = errors.New("the scheduler is off")
+
 type Reminder struct {
 	At string `json:"at"`
 }
@@ -25,7 +27,7 @@ func (s *Service) handleReminder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.sched == nil {
-		unavailable(w)
+		notReady(w, r, "a reminder needs the scheduler", errNoScheduler, "conversation", c.ID)
 		return
 	}
 	user, workspace := caller(r)
