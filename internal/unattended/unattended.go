@@ -32,6 +32,7 @@ type Kind interface {
 type End struct {
 	Turn       string
 	MayHaveRun bool
+	Confirmed  bool
 	Reason     string
 	Status     string
 }

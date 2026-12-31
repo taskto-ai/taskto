@@ -29,7 +29,19 @@
       "needed": "Esperando por você ({count})",
       "working": "Conversas filhas em andamento",
       "stopOne": "Parar esta conversa",
-      "stop": "Parar todas"
+      "stop": "Parar todas",
+      "failure": {
+        "login_required": "A conta do agente de programação foi desconectada ou mudou. Verifique-a em Configurações e peça de novo.",
+        "limit": "A conta do agente de programação atingiu o limite de uso.",
+        "budget": "O seu limite mensal de gastos foi atingido.",
+        "unavailable": "O agente de programação não estava disponível. Peça de novo mais tarde.",
+        "stopped": "A resposta foi interrompida.",
+        "approval_expired": "Uma pergunta de permissão não foi respondida a tempo.",
+        "effects_unknown": "O agente de programação foi interrompido. Parte do trabalho pode ter sido feita, e ele não será iniciado de novo.",
+        "space_lost": "Você não pode mais editar o espaço desta conversa, por isso o agente de programação foi interrompido.",
+        "worker_outdated": "O serviço dos agentes de programação está mais antigo que este servidor. Peça a quem administra o servidor que o atualize e depois peça de novo.",
+        "not_allowed": "Esta conversa não pode mais usar o agente de programação, porque o compartilhamento, o acesso ou as regras do espaço de trabalho mudaram."
+      }
     }
   }
 }

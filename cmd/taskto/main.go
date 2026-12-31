@@ -643,12 +643,14 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	convs.SetComputerLoads(modelCalls)
 	convs.SetAssistantCLIs(cliAccounts, tools.AssistantCLICapability)
 	cliAccounts.SetAssistantPrincipals(convs)
+	convs.SetChildCLICapability(tools.ChildCLICapability)
+	cliAccounts.SetUnattended(convs.ChildTurns())
+	convs.SetChildLogins(cliAccounts)
 	cliAccounts.SetLimitWaits(convs)
 	notifier.SetConversations(convs)
 	notifier.SetPermissions(convs)
 	convs.SetForeground(notifier.Foreground)
 	cliAccounts.SetPermissionWatch(notifier.WatchPermissions)
-	cliAccounts.StartUnattended()
 	stopPush := notifier.Start(ctx)
 	defer stopPush()
 	providerSvc := providerAPI(store, agent.feed, egressOf(cfg))
@@ -708,6 +710,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	}
 	stopDirectoryReconciling := directoryPull.StartReconciling(ctx)
 	defer stopDirectoryReconciling()
+	cliAccounts.StartUnattended()
 	stopSchedule := scheduler.Start(ctx)
 	defer func() {
 		if !stopSchedule() {

@@ -13163,6 +13163,10 @@ A child that other people can read itself is reported to the parent agent with t
 and no answer, since the agent doesn't read shared conversations. `wait_conversations` counts it as
 finished, and the other children in the same call are reported as usual.
 
+A child whose conversation was deleted keeps its row, but its answer, question and files are given to nobody: the
+marks that said who may read them went with the conversation. The parent agent gets the state `gone`, which
+`wait_conversations` counts as finished, and the owner's list keeps the child's state without the text.
+
 When it can't be told yet whether a child's text is only for its owner, the parent agent gets the state
 `not_ready`, no answer, question or files, and the parent gets no mark: the agent asks again.
 `wait_conversations` goes on waiting for it while it has time left. In the same way
@@ -13186,18 +13190,16 @@ message box, then describe the conversations to open and the work for each.
 The choice resets after sending. A link on each child returns to its parent.
 Use **Later** to fold a question and **Answer** to bring it back. **Stop all**
 stops the parent and its outstanding children. Delegated turns use server
-models. If a linked conversation subsequently uses a CLI, a pending permission
-shown in the strip still requires the owner's separate Allow or Deny action
-on that conversation.
+models, or the coding agent account the owner chose for the message (below). A
+pending permission of a coding agent shown in the strip requires the owner's
+separate Allow or Deny action on that conversation.
 
 ### A coding agent account for child conversations
 
-Child conversations can't run on a coding agent yet. This section describes the owner's
-permission for it, which the server keeps switched off until they can: the list below is
-empty, a choice is refused with `409 child_account_unavailable`, and the web app shows no
-control for it. `SetChildLogins` (`internal/conversations/child_account.go`) is the switch,
-and `cmd/taskto` doesn't call it. Even with it on, a child that names a coding agent is
-refused after every check has passed, and a stored one fails without starting.
+A child conversation can run on the owner's own Claude Code or Codex, on the CLI worker
+container only. The owner has to allow that for each delegated message. Without a container
+worker, or without a connected account, the list below is empty, a choice is refused with
+`409 child_account_unavailable`, and the web app shows no control for it.
 
 Allowing child conversations for a message and choosing an account are two decisions, and
 neither implies the other. A delegated message may carry `coding_account`, the exact
@@ -13224,6 +13226,49 @@ removes it, shares the conversation, leaves the workspace or is disabled. Repeat
 send never brings it back, and repeating it with another account is refused. The login and the
 policy are checked again when a child is opened and on every pass while it runs. Choosing and
 taking back are [audited](audit.md), each in the transaction that makes the change.
+
+The parent agent opens such a child with `provider` `cli-claude` or `cli-codex` and `model_id`
+`default` in `open_conversation`. What it runs with is narrower than an ordinary turn:
+
+- It gets no space files, taskto tools, skills or connectors, and no reserved folder: a request
+  that names a `folder` is refused. It runs on the chosen account and model only, never
+  switches accounts and never waits for a usage limit.
+- It always asks before it acts. Only the owner answers, on the child conversation, and the
+  parent agent can't. `allow_all` is refused on the child while it is managed, and the owner's
+  default for new chats doesn't reach it.
+- A round has one coding agent turn ([how](architecture.md#turns-that-start-without-their-owner)). A
+  turn that still runs after the agent runtime restarts is picked up again. One that was lost is
+  never repeated, and the child fails with `effects_unknown`. So does every child on a coding
+  agent that wasn't over when a backup that is restored was taken.
+- Access, privacy, the choice and the workspace policy are checked until the child has settled,
+  and once more before its reply is kept. When one of them ends, the server stops the turn on
+  the worker and keeps no reply. The child is `stopping` until the worker confirms that the turn
+  is over, and the stop is tried again until then.
+- The owner's stop in the parent or in the child itself, and moving the parent to the trash, stop the child in the same
+  way. A parent taken out of the trash doesn't bring its children back.
+- A reply counts only when the chosen coding agent was started for that round. When the chat is on another
+  model by then, the message isn't sent and the child fails with `unavailable`.
+- It counts toward the limits of child conversations and toward the worker's own caps.
+
+In `GET …/{conversation}/children` such a child has `cli` (`claude` or `codex`). One that failed or was
+stopped may have `result`, which says why:
+
+| `result` | Why |
+|---|---|
+| `login_required` | the account was signed out, expired, or was replaced by another login |
+| `limit` | the account reached its usage limit |
+| `budget` | the owner reached their monthly spending cap |
+| `unavailable` | the worker or the coding agent wasn't available |
+| `stopped` | the turn was stopped |
+| `approval_expired` | a permission question wasn't answered in time |
+| `effects_unknown` | the turn was lost and may have done part of the work; a later stop or change of login doesn't replace this |
+| `space_lost` | the owner can no longer write in the child's space |
+| `worker_outdated` | the worker is older than the server and was never sent the turn |
+| `not_allowed` | sharing, access or the workspace policy no longer allows it |
+
+A failed or stopped child has no `reply`, so a failure never reads as an answer. The parent agent gets
+the reply inside a fence that marks it as untrusted data, not instructions. The marks of a conversation
+that must stay with its owner pass to such a child and back like to any other.
 
 ### Folder skill discovery and private chat binding
 

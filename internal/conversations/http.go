@@ -408,7 +408,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if p := req.CLIPermissions; p != nil && *p == "allow_all" && !s.allowAllAdmitted(w, r, workspace) {
 		return
 	}
-	if p := req.CLIPermissions; p != nil && *p == "allow_all" && s.refuseAssistantAllowAll(w, r, c.ID) {
+	if p := req.CLIPermissions; p != nil && *p == "allow_all" && (s.childBusy(w, r, c) || s.refuseAssistantAllowAll(w, r, c.ID)) {
 		return
 	}
 	if req.Title != nil {

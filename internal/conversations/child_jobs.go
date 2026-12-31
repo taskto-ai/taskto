@@ -9,6 +9,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -172,7 +173,8 @@ type childRun struct {
 	parent, child              Principal
 	state                      string
 	waiting                    bool
-	reply, request             string
+	reply, request, result     string
+	delegation                 int64
 	start                      Start
 }
 
@@ -182,13 +184,14 @@ func (s *Service) loadChild(ctx context.Context, tx *sql.Tx, j schedule.Job, id 
 	st := &r.start
 	st.Workspace, st.User = j.WorkspaceID, j.UserID
 	st.Origin = Origin{Kind: "child", Key: "child:" + strconv.FormatInt(id, 10)}
-	err := tx.QueryRowContext(ctx, `SELECT b.parent_id, b.parent_agent, b.space_id, b.generation, b.state, b.title, b.prompt, b.provider, b.model,b.effort,b.waiting,b.round,b.from_owner,b.delegation IS NOT NULL,
+	err := tx.QueryRowContext(ctx, `SELECT b.parent_id, b.parent_agent, b.space_id, b.generation, b.state, b.title, b.prompt, b.provider, b.model,b.effort,b.waiting,b.round,b.from_owner,b.delegation IS NOT NULL,coalesce(b.delegation,0),
+		CASE WHEN b.provider LIKE 'cli-%' THEN coalesce((SELECT account FROM conversation_delegations WHERE id=b.delegation),'') ELSE '' END, b.result,
 		coalesce(c.id, 0), coalesce(c.agent_id, 0), coalesce(c.origin_submission, 0)
 		FROM conversation_children b LEFT JOIN conversations c ON c.origin = ? AND c.origin_kind = 'child'
 		AND c.owner_id = b.owner_id AND c.workspace_id = b.workspace_id AND c.origin_space_id = b.space_id
 		WHERE b.id = ? AND b.owner_id = ? AND b.workspace_id = ?`, st.Origin.Key, id, j.UserID, j.WorkspaceID).
 		Scan(&r.parent.Conversation, &r.parent.AgentConversation, &st.Origin.SpaceID, &r.generation, &r.state, &st.Title, &st.Prompt,
-			&st.Model.Provider, &st.Model.ModelID, &st.effort, &r.waiting, &st.round, &st.fromOwner, &st.delegated, &r.child.Conversation, &r.child.AgentConversation, &r.submission)
+			&st.Model.Provider, &st.Model.ModelID, &st.effort, &r.waiting, &st.round, &st.fromOwner, &st.delegated, &r.delegation, &st.Model.Account, &r.result, &r.child.Conversation, &r.child.AgentConversation, &r.submission)
 	r.request = originRequestID(st.Origin.Key, st.round)
 	return r, err
 }
@@ -219,13 +222,13 @@ func (s *Service) childGuard(j schedule.Job, id int64) claim {
 		if r.state != "starting" {
 			return ErrInactive
 		}
-		return s.childEligible(ctx, tx, r)
+		return s.childMayRun(ctx, tx, r)
 	}
 }
 
 func (r *childRun) set(ctx context.Context, tx *sql.Tx, state string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE conversation_children SET state = ?, prompt = CASE WHEN ? IN ('queued', 'starting') THEN prompt ELSE '' END
-		WHERE id = ? AND state = ?`, state, state, r.id, r.state)
+		WHERE id = ? AND round = ? AND state = ?`, state, state, r.id, r.start.round, r.state)
 	r.state = state
 	return err
 }
@@ -264,13 +267,7 @@ func (s *Service) advanceChild(ctx context.Context, j schedule.Job, id int64) er
 				return err
 			}
 		}
-		if err := s.childEligible(ctx, tx, r); err != nil {
-			if errors.Is(err, ErrInactive) || errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrDisabled) {
-				return r.set(ctx, tx, "stopping")
-			}
-			return err
-		}
-		if err := s.keepCodingChild(ctx, tx, &r); err != nil {
+		if err := s.keepChild(ctx, tx, &r); err != nil || r.state == "stopping" {
 			return err
 		}
 		if r.state == "queued" {
@@ -295,9 +292,16 @@ func (s *Service) advanceChild(ctx context.Context, j schedule.Job, id int64) er
 		return err
 	}
 	return s.underClaim(ctx, j, func(tx *sql.Tx) error {
+		if r.coding() && state != "running" {
+			settled, err := s.settleCodingChild(ctx, tx, &r, state)
+			if err != nil || settled == "" {
+				return err
+			}
+			state = settled
+		}
 		if state == "done" {
 			_, err := tx.ExecContext(ctx, `UPDATE conversation_children SET reply=?,waiting=question<>'',
-      state=CASE WHEN question='' THEN 'done' ELSE 'running' END WHERE id=? AND state='running'`, r.reply, r.id)
+      state=CASE WHEN question='' THEN 'done' ELSE 'running' END WHERE id=? AND round=? AND state='running'`, r.reply, r.id, r.start.round)
 			return err
 		}
 		return r.set(ctx, tx, state)
@@ -306,7 +310,7 @@ func (s *Service) advanceChild(ctx context.Context, j schedule.Job, id int64) er
 
 func (s *Service) driveChild(ctx context.Context, j schedule.Job, r *childRun) (string, error) {
 	if r.state == "starting" {
-		return s.startChild(ctx, j, *r)
+		return s.startChild(ctx, j, r)
 	}
 	if r.state == "running" {
 		if r.child.Conversation == 0 || r.submission == 0 {
@@ -327,6 +331,9 @@ func (s *Service) driveChild(ctx context.Context, j schedule.Job, r *childRun) (
 			}
 			return "done", nil
 		default:
+			if out.Result != TurnFailed && (r.result == "" || out.Result == TurnEffectsUnknown) {
+				r.result = string(out.Result)
+			}
 			return "failed", nil
 		}
 	}
@@ -357,16 +364,13 @@ func (s *Service) abortChild(ctx context.Context, r childRun) error {
 	return nil
 }
 
-func (s *Service) startChild(ctx context.Context, j schedule.Job, r childRun) (string, error) {
-	if isCLIProvider(r.start.Model.Provider) {
-		return "failed", nil
-	}
+func (s *Service) startChild(ctx context.Context, j schedule.Job, r *childRun) (string, error) {
 	release, err := s.gate.Use(ctx, r.parent.Conversation)
 	if err != nil {
 		return "", err
 	}
 	defer release()
-	choices, err := s.runnableModels(ctx, r.parent)
+	choices, err := s.childModels(ctx, *r)
 	if err != nil {
 		return "", ErrRuntimeDown
 	}
@@ -382,10 +386,12 @@ func (s *Service) startChild(ctx context.Context, j schedule.Job, r childRun) (s
 		case err == nil:
 			return "running", nil
 		case errors.Is(err, ErrModelUnknown), errors.Is(err, ErrRuntimeOff), isPolicyDenied(err), isBudgetExceeded(err):
+			r.result = notStarted(err)
 			return "failed", nil
 		case errors.Is(err, ErrRuntimeDown), errors.Is(err, schedule.ErrClaimLost), ctx.Err() != nil:
 			return "", err
 		default:
+			r.result = notStarted(err)
 			return "stopping", nil
 		}
 	}
@@ -393,6 +399,16 @@ func (s *Service) startChild(ctx context.Context, j schedule.Job, r childRun) (s
 		return "stopping", nil
 	}
 	return "failed", nil
+}
+
+func (s *Service) childModels(ctx context.Context, r childRun) ([]providers.Choice, error) {
+	if !r.coding() {
+		return s.runnableModels(ctx, r.parent)
+	}
+	if s.childLogins == nil || s.childCLICapability == nil {
+		return nil, nil
+	}
+	return []providers.Choice{{Provider: r.start.Model.Provider, Models: []providers.ModelChoice{{ID: r.start.Model.ModelID}}}}, nil
 }
 
 func (s *Service) lockChildQueue(ctx context.Context, parent int64) (func(), error) {
@@ -417,8 +433,9 @@ func (s *Service) stopChildren(ctx context.Context, p Principal) error {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE conversation_children SET state = 'stopping', prompt = ''
-		WHERE parent_id = ? AND owner_id = ? AND workspace_id = ? AND parent_agent = ? AND state IN ('queued','starting','running')`,
-		p.Conversation, p.User, p.Workspace, p.AgentConversation)
+		WHERE owner_id = ?1 AND workspace_id = ?2 AND state IN ('queued','starting','running') AND (parent_id = ?3 AND parent_agent = ?4
+			OR 'child:' || id = (SELECT origin FROM conversations WHERE id = ?3 AND agent_id = ?4 AND origin_kind = 'child' AND owner_id = ?1 AND workspace_id = ?2))`,
+		p.User, p.Workspace, p.Conversation, p.AgentConversation)
 	if err != nil {
 		return err
 	}

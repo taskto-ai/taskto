@@ -147,7 +147,7 @@ func record(ctx context.Context, tx *sql.Tx, kind Kind, r Row, o Outcome) error 
 	if o.Known {
 		ran = o.Launched
 	}
-	return kind.Ended(ctx, tx, r.Work, End{Turn: r.Turn, MayHaveRun: ran, Reason: r.StopReason, Status: o.Status})
+	return kind.Ended(ctx, tx, r.Work, End{Turn: r.Turn, MayHaveRun: ran, Confirmed: o.Known, Reason: r.StopReason, Status: o.Status})
 }
 
 func StopFilesOf(ctx context.Context, tx *sql.Tx, workspace, space int64) error {

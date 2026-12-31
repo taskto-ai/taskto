@@ -29,7 +29,19 @@
       "needed": "Waiting for you ({count})",
       "working": "Child conversations in progress",
       "stopOne": "Stop this child",
-      "stop": "Stop all"
+      "stop": "Stop all",
+      "failure": {
+        "login_required": "The coding agent account was signed out or changed. Check it in Settings, then ask again.",
+        "limit": "The coding agent account reached its usage limit.",
+        "budget": "Your monthly spending limit was reached.",
+        "unavailable": "The coding agent was not available. Ask again later.",
+        "stopped": "The reply was stopped.",
+        "approval_expired": "A permission question was not answered in time.",
+        "effects_unknown": "The coding agent was interrupted. It may have done part of the work, and it is not started again.",
+        "space_lost": "You can no longer edit the space this conversation belongs to, so the coding agent was stopped.",
+        "worker_outdated": "The coding agent service is older than this server. Ask whoever runs the server to update it, then ask again.",
+        "not_allowed": "This conversation may no longer use the coding agent, because sharing, access or the workspace rules changed."
+      }
     }
   }
 }

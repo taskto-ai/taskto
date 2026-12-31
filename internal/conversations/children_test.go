@@ -17,13 +17,15 @@ import (
 
 type childRuntime struct {
 	*fakeRuntime
-	status     map[int64]string
-	statusFail map[int64]error
-	loseReply  bool
-	proofs     map[int64]string
-	requests   map[int64]string
-	settled    map[int64]string
-	afterSend  func(id int64)
+	status      map[int64]string
+	statusFail  map[int64]error
+	loseReply   bool
+	proofs      map[int64]string
+	requests    map[int64]string
+	settled     map[int64]string
+	afterSend   func(id int64)
+	outcome     string
+	afterStatus func(id int64)
 }
 
 const submissionStride = 100000
@@ -74,6 +76,9 @@ func (r *childRuntime) SubmitWithProof(ctx context.Context, conv int64, in agent
 
 func (r *childRuntime) SubmissionStatus(_ context.Context, id int64) (agentrt.SubmissionStatus, error) {
 	conv := (id - 1000) % submissionStride
+	if r.afterStatus != nil {
+		r.afterStatus(id)
+	}
 	if err := r.statusFail[conv]; err != nil {
 		return agentrt.SubmissionStatus{}, err
 	}
@@ -91,7 +96,7 @@ func (r *childRuntime) SubmissionStatus(_ context.Context, id int64) (agentrt.Su
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return agentrt.SubmissionStatus{ConversationID: conv, Status: state, Answer: 11, RequestID: r.requests[id], AdmissionProof: r.proofs[id]}, nil
+	return agentrt.SubmissionStatus{ConversationID: conv, Status: state, Outcome: r.outcome, Answer: 11, RequestID: r.requests[id], AdmissionProof: r.proofs[id]}, nil
 }
 
 type childEnv struct {

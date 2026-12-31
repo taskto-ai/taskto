@@ -64,6 +64,47 @@ test('permission decisions use the requesting conversation and require a separat
   )
 })
 
+test('a failed child says why and never shows as an answer', () => {
+  const failed: Child = { ...job, state: 'failed', question: undefined, cli: 'claude', result: 'effects_unknown' }
+  const { rerender } = render(<ChildResults jobs={[failed]} workspace={1} />)
+  expect(screen.getByText('Failed')).toBeTruthy()
+  expect(screen.getByText(/It may have done part of the work/)).toBeTruthy()
+  rerender(<ChildResults jobs={[{ ...failed, result: 'something new' }]} workspace={1} />)
+  expect(screen.queryByText(/conversations\.children/)).toBeNull()
+  rerender(<ChildResults jobs={[{ ...failed, state: 'done', reply: 'Fixed it' }]} workspace={1} />)
+  expect(screen.getByText('Fixed it')).toBeTruthy()
+  expect(screen.queryByText(/part of the work/)).toBeNull()
+})
+
+test('every reason a coding child ended without a reply has words of its own', () => {
+  const reasons = {
+    login_required: /signed out or changed/,
+    limit: /usage limit/,
+    budget: /monthly spending limit/,
+    unavailable: /was not available/,
+    stopped: /reply was stopped/,
+    approval_expired: /not answered in time/,
+    effects_unknown: /may have done part of the work/,
+    space_lost: /can no longer edit the space/,
+    worker_outdated: /older than this server/,
+    not_allowed: /sharing, access or the workspace rules/,
+  }
+  const child: Child = { ...job, question: undefined, cli: 'claude' }
+  for (const [result, words] of Object.entries(reasons)) {
+    const { unmount } = render(<ChildResults jobs={[{ ...child, state: 'failed', result }]} workspace={1} />)
+    expect(screen.getByText(words)).toBeTruthy()
+    unmount()
+  }
+  const { rerender } = render(
+    <ChildResults jobs={[{ ...child, state: 'stopped', result: 'space_lost' }]} workspace={1} />,
+  )
+  expect(screen.getByText(reasons.space_lost)).toBeTruthy()
+  rerender(<ChildResults jobs={[{ ...child, state: 'stopped', result: 'stopped' }]} workspace={1} />)
+  expect(screen.queryByText(reasons.stopped)).toBeNull()
+  rerender(<ChildResults jobs={[{ ...child, state: 'done', reply: 'Fixed it', result: 'limit' }]} workspace={1} />)
+  expect(screen.queryByText(reasons.limit)).toBeNull()
+})
+
 test('stopping a waiting child targets just that question and sends no answer', async () => {
   const calls = fakeFetch({ [`POST ${base}/children/stop`]: { status: 204 } })
   const reload = vi.fn()

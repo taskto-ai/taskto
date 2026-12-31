@@ -134,7 +134,7 @@ func (s *Service) changeChild(ctx context.Context, tx *sql.Tx, p Principal, subm
 		if _, err := tx.ExecContext(ctx, "UPDATE conversations SET origin_submission=NULL WHERE id=? AND agent_id=?", r.child.Conversation, r.child.AgentConversation); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE conversation_children SET round=round+1,state='queued',prompt=?,from_owner=?,waiting=0,question='',reply='',failures=0 WHERE id=?`, a.Text, owner, a.ID)
+		_, err = tx.ExecContext(ctx, `UPDATE conversation_children SET round=round+1,state='queued',prompt=?,from_owner=?,waiting=0,question='',reply='',failures=0,result='' WHERE id=?`, a.Text, owner, a.ID)
 		if err == nil {
 			err = s.armChildren(ctx, tx, p.User, p.Workspace)
 		}

@@ -143,6 +143,7 @@ type assistantEnv struct {
 	agent    *agenttools.Service
 	rt       *scriptedRuntime
 	files    *fakeFiles
+	relay    *relayWorker
 }
 
 func newAssistantEnv(t *testing.T, mode Mode) *assistantEnv {
@@ -821,7 +822,7 @@ func TestAnAssistantsTurnNeverMovesToAnotherAccount(t *testing.T) {
 	if _, events, body := a.call(t.Context(), chat.capability, "/cli/turn", claudeTurn("t2")); len(events) == 0 || done(events).Status != cliworker.StatusFailed {
 		t.Fatalf("a turn on an account known to be limited = %s", body)
 	}
-	if n := len(turnCalls(t, a.dirs(a.owner.id).Config(cliworker.Codex))); n != 0 || len(models.list()) != 0 {
+	if n := len(cliTurns(t, a.dirs(a.owner.id).Config(cliworker.Codex))); n != 0 || len(models.list()) != 0 {
 		t.Fatalf("Codex ran %d turns, model changes %v", n, models.list())
 	}
 }

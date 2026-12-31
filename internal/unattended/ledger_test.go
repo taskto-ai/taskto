@@ -124,7 +124,7 @@ func TestAStopBeforeTheStartKeepsTheTurnFromStarting(t *testing.T) {
 			return err
 		})
 	}
-	if len(k.ends) != 1 || k.ends[0] != (End{Turn: "t1", Reason: "first", Status: "stopped"}) {
+	if len(k.ends) != 1 || k.ends[0] != (End{Turn: "t1", Confirmed: true, Reason: "first", Status: "stopped"}) {
 		t.Fatalf("told %+v", k.ends)
 	}
 }

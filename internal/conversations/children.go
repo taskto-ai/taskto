@@ -192,7 +192,9 @@ func (s *Service) insertChild(ctx context.Context, p Principal, r ChildRequest, 
 		if err := s.mayUseChildAccount(ctx, tx, p, r.delegation, r.Model); err != nil {
 			return 0, err
 		}
-		return 0, ErrChildCoding
+		if r.Folder != "" {
+			return 0, ErrChildCoding
+		}
 	}
 	folder := norm.NFC.String(cases.Fold().String(r.Folder))
 	if err := childRoom(ctx, tx, p, gen, folder); err != nil {
