@@ -47,6 +47,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("POST /api/workspaces/{workspace}/assistant-routines/{request}", member(s.routineDecision(accounts)))
 	mux.Handle("GET "+base, member(s.handleList))
 	mux.Handle("POST "+base, member(s.handleCreate))
+	mux.Handle("GET "+base+"/coding-agents", member(s.handleCodingAgents))
 	mux.Handle("GET "+base+"/{routine}", member(s.handleGet))
 	mux.Handle("PATCH "+base+"/{routine}", member(s.handleUpdate))
 	mux.Handle("DELETE "+base+"/{routine}", member(s.handleDelete))

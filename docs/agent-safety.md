@@ -199,12 +199,31 @@ A routine's turn on Claude Code or Codex runs with nobody watching, so it is hel
 
 - it starts only while the owner's acceptance of that exact routine, model and login holds, which only the
   owner gives, in a browser session;
-- it always asks, whatever the chat or the owner's default says, and the chat can't be changed to `allow_all`
+- the agent may propose Claude Code or Codex, never which account: such a routine is stored paused, without one,
+  and a coding agent that can't be used is an error, never another model in its place;
+- it asks before it acts, except for [what runs without a question](#what-runs-without-a-question), which the owner reads before
+  accepting; the owner's check command also runs before each scheduled run without one;
+- it asks whatever the chat or the owner's default says, and the chat can't be changed to `allow_all`
   while the run is open; a class the policy makes mandatory is refused;
 - the run, the acceptance and the workspace policy are checked again on every attempt and every tool call;
 - a turn that a restart interrupted is never repeated: the run ends with its effects unknown;
 - it runs only on the container worker, on the accepted login, without the owner's browser or the
   workspace's connectors.
+
+### What runs without a question
+
+In `ask`, a turn on the server's CLI worker does these without a question. The screen where an owner accepts a routine on a
+coding agent says the same, so change both together:
+
+| What | Claude Code | Codex |
+|---|---|---|
+| taskto's read-only tools | the person's spaces, other chats, cloud files and folders shared from their computers | the same |
+| Files in the working directory | reads | reads |
+| Commands | those Claude Code itself knows as read-only, such as `ls`, `grep` and `git status` | one program of the worker's list, such as `ls`, `cat` and `grep`, never `git` |
+| Web | pages of the documentation sites Claude Code trusts; a search or another page asks | **web search**, which is on by default |
+
+Codex's web search runs at its provider and [never calls the hook](https://learn.chatgpt.com/docs/hooks), so the worker can't ask first or
+refuse it. A search query can carry what the agent has read.
 
 ### How a CLI asks
 
@@ -215,7 +234,7 @@ program asks the worker, and the worker asks the user:
 | CLI | Mode in `ask` | The hook | What reaches the user |
 |---|---|---|---|
 | Claude Code | `--permission-mode default`, `--setting-sources user` | `PermissionRequest`, in `CLAUDE_CONFIG_DIR/settings.json` | Exactly what Claude Code would have asked, by its own rules |
-| Codex | `approval_policy = "never"`, the sandbox as before | `PreToolUse`, in `CODEX_HOME/hooks.json` (run with `--dangerously-bypass-hook-trust`) | Every tool call, minus what the worker's read-only policy allows |
+| Codex | `approval_policy = "never"`, the sandbox as before | `PreToolUse`, in `CODEX_HOME/hooks.json` (run with `--dangerously-bypass-hook-trust`) | Every tool call that reaches the hook, minus what the worker's read-only policy allows. Codex's own web search doesn't reach it |
 | Grok Build | `--permission-mode bypassPermissions` | `PreToolUse`, in `GROK_HOME/config.toml`, `failClosed = true` | As for Codex |
 
 - **OpenCode** has no hook: it asks through ACP, and its own settings can switch that off,

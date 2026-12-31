@@ -102,3 +102,41 @@ func TestRoutineAcceptanceIsTheOwnersBrowserDecisionAboutOneVersionAndLogin(t *t
 		t.Fatalf("shared login = %d", code)
 	}
 }
+
+func TestTheCodingAgentsOfARoutineAreTheCallersOwnInABrowserSession(t *testing.T) {
+	s := newStackDB(t, func(o *Options, d *sql.DB) {
+		o.Routines = routines.New(d)
+		o.Routines.SetPolicy(agentpolicy.New(d))
+		o.Routines.SetLoginCheck(cliaccounts.RoutineLogin)
+		o.Routines.SetCodingLogins(cliaccounts.New(d, cliaccounts.Container, nil).RoutineAccounts, cliaccounts.ModelsOf)
+	})
+	s.exec("INSERT INTO cli_accounts (user_id,cli,slot,state,auth_method,label) VALUES (?,'claude',1,'connected','claude.ai','Mine')", s.bob.id)
+	path := s.routinesPath(s.one, "/coding-agents")
+	claude := func(cookie string) map[string]any {
+		t.Helper()
+		code, got := s.browser(cookie, http.MethodGet, path, nil)
+		if code != 200 {
+			t.Fatalf("agents = %d %v", code, got)
+		}
+		return got["agents"].([]any)[0].(map[string]any)
+	}
+	mine := claude(s.bob.cookie)
+	if accounts := mine["accounts"].([]any); mine["state"] != "ready" || len(accounts) != 1 || accounts[0].(map[string]any)["label"] != "Mine" {
+		t.Fatalf("bob's = %v", mine)
+	}
+	if other := claude(s.alice.cookie); other["state"] != "not_connected" || len(other["accounts"].([]any)) != 0 {
+		t.Fatalf("alice sees %v", other)
+	}
+	token, _ := s.newToken(s.bob.cookie, s.one, "agent")
+	if code, reply := s.api(token, http.MethodGet, path, nil); code != 403 || reply["code"] != "token_refused" {
+		t.Fatalf("token = %d %v", code, reply)
+	}
+	base := s.routinesPath(s.one, "")
+	if code, reply := s.api(token, http.MethodPatch, base+"/1", map[string]any{"model": map[string]any{"provider": "cli-claude", "model_id": "default", "account": "claude.1"}}); code != 403 || reply["code"] != "token_refused" {
+		t.Fatalf("a token chose an account = %d %v", code, reply)
+	}
+	s.exec("INSERT INTO cli_workspace_modes (workspace_id, default_mode) VALUES (?, 'shared')", s.one)
+	if shared := claude(s.bob.cookie); shared["state"] != "shared_only" || len(shared["accounts"].([]any)) != 0 {
+		t.Fatalf("shared accounts only = %v", shared)
+	}
+}

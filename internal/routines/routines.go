@@ -138,12 +138,16 @@ type Patch struct {
 	IfVersion *int64
 }
 
-func (p Patch) onlyPausesAPausedRoutine(current Routine) bool {
-	if p.Paused == nil || !*p.Paused || current.PausedAt == nil {
+func (p Patch) onlyPauses() bool {
+	if p.Paused == nil || !*p.Paused {
 		return false
 	}
 	p.Paused = nil
 	return p.empty()
+}
+
+func (r Routine) stored() checked {
+	return checked{title: r.Title, prompt: r.Prompt, precheck: r.Precheck, notify: r.Notify, calendar: r.Calendar, model: r.Model}
 }
 
 func (p Patch) empty() bool {
@@ -152,18 +156,20 @@ func (p Patch) empty() bool {
 }
 
 type Service struct {
-	login      LoginCheck
-	writeGuard func(context.Context, *sql.Tx) error
-	db         *sql.DB
-	clock      func() time.Time
-	sch        *schedule.Service
-	starter    Starter
-	models     Models
-	checker    Checker
-	policy     agentpolicy.Admitter
-	waits      Waits
-	limits     LimitCheck
-	waiting    *[16]sync.Mutex
+	login        LoginCheck
+	logins       CodingLogins
+	codingModels CodingModels
+	writeGuard   func(context.Context, *sql.Tx) error
+	db           *sql.DB
+	clock        func() time.Time
+	sch          *schedule.Service
+	starter      Starter
+	models       Models
+	checker      Checker
+	policy       agentpolicy.Admitter
+	waits        Waits
+	limits       LimitCheck
+	waiting      *[16]sync.Mutex
 }
 
 func New(db *sql.DB) *Service {
@@ -508,14 +514,14 @@ func (s *Service) check(ctx context.Context, tx *sql.Tx, in Input, workspace, us
 }
 
 func (s *Service) Create(ctx context.Context, workspace, user int64, in Input) (Routine, error) {
-	return s.create(ctx, workspace, user, in, false)
+	return s.create(ctx, workspace, user, in, false, nil)
 }
 
 func (s *Service) CreatePaused(ctx context.Context, workspace, user int64, in Input) (Routine, error) {
-	return s.create(ctx, workspace, user, in, true)
+	return s.create(ctx, workspace, user, in, true, nil)
 }
 
-func (s *Service) create(ctx context.Context, workspace, user int64, in Input, paused bool) (Routine, error) {
+func (s *Service) create(ctx context.Context, workspace, user int64, in Input, paused bool, proposed *Model) (Routine, error) {
 	c, err := s.check(ctx, nil, in, workspace, user, true)
 	if err != nil {
 		if c.refused != "" {
@@ -534,6 +540,11 @@ func (s *Service) create(ctx context.Context, workspace, user int64, in Input, p
 	defer func() { _ = tx.Rollback() }()
 	at := s.stamp()
 	var pausedAt *string
+	if proposed != nil {
+		if c.model, err = s.proposedModel(ctx, tx, workspace, user, *proposed); err != nil {
+			return Routine{}, err
+		}
+	}
 	if c.model.Account != "" {
 		if _, err = s.currentLogin(ctx, tx, workspace, user, c.model); err != nil {
 			return Routine{}, err
@@ -605,7 +616,7 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, p Patch
 	if p.empty() {
 		return Routine{}, errNoFields
 	}
-	if p.onlyPausesAPausedRoutine(current) {
+	if p.onlyPauses() && current.PausedAt != nil {
 		return current, nil
 	}
 	currentCalendar, err := json.Marshal(current.Calendar)
@@ -640,10 +651,19 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, p Patch
 	if p.Notify != nil {
 		in.Notify = *p.Notify
 	}
-	c, err := s.check(ctx, tx, in, workspace, user, p.Model != nil && *p.Model != current.Model)
-	if err != nil {
-		*refused = c.refused
-		return Routine{}, err
+	proposed := current.proposed() && in.Model == current.Model
+	if proposed {
+		in.Model = Model{}
+	}
+	c := current.stored()
+	if !p.onlyPauses() {
+		if c, err = s.check(ctx, tx, in, workspace, user, p.Model != nil && *p.Model != current.Model); err != nil {
+			*refused = c.refused
+			return Routine{}, err
+		}
+	}
+	if proposed {
+		c.model = current.Model
 	}
 	calendar, err := json.Marshal(c.calendar)
 	if err != nil {
@@ -663,7 +683,7 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, p Patch
 		paused, reason, resumed = nil, "", true
 	}
 	moved := string(calendar) != string(currentCalendar) || in.OnceOn != current.OnceOn || in.EndDate != current.EndDate
-	if c.model.Account != "" {
+	if c.model.Account != "" || proposed {
 		if c.model != current.Model {
 			if _, err = s.currentLogin(ctx, tx, workspace, user, c.model); err != nil {
 				return Routine{}, err

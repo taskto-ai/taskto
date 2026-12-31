@@ -97,6 +97,7 @@ export type Contract = [
       'routines[].notify' | 'routines[].last_run.state' | 'routines[].paused_reason' | 'routines[].last_check.state'
     >
   >,
+  Is<Check<Gen.RoutineCodingAgentList, Api.RoutineCodingAgentList>>,
   Is<Check<Gen.RoutineRuns, Api.RoutineRuns, 'runs[].state'>>,
   Is<Check<Gen.CapacityReport, Api.CapacityReport>>,
   Is<Check<Gen.UsagePrices, Api.UsagePrices>>,

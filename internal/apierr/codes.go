@@ -742,6 +742,9 @@ const (
 	CodeRoutineChanged      Code = "routine_changed"
 	CodeRoutineBusy         Code = "routine_busy"
 
+	CodeRoutineChatModel         Code = "routine_chat_model"
+	CodeRoutineCodingUnavailable Code = "routine_coding_unavailable"
+
 	CodeRoutineAgentUnavailable Code = "routine_agent_unavailable"
 	CodeRoutineStartFailed      Code = "routine_start_failed"
 	CodeRoutineRunFailed        Code = "routine_run_failed"

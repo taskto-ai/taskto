@@ -738,6 +738,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_changed` | 409 | The version or model being reviewed has changed. Reload the routine before trying again. |
 | `child_account_unavailable` | 409 | The coding agent account can't be used for child conversations: it isn't the caller's own, its login changed, the choice has ended, or this server doesn't offer any. |
 | `child_question_gone` | 409 | The question of a child conversation can't be answered any more: it was answered already, or the child was stopped, deleted, shared or is no longer the caller's to reach. |
+| `routine_coding_unavailable` | 409 | Said only by the tool `propose_routine`: a routine can't run on the coding agent `cli` (`claude` or `codex`), for the `reason` `no_worker`, `shared_only`, `policy` or `not_connected` ([states](#get-apiworkspacesworkspaceroutinescoding-agents)). Nothing was saved and no other model was chosen. |
+| `routine_chat_model` | 409, 503 | Said only by the tool `propose_routine`: the routine was to run on the chat's own model, which a routine can't use (`reason` `unsupported`, 409) or which couldn't be read just now (`unread`, 503). Nothing was saved and no other model was chosen. |
 | `routine_acceptance_required` | 409 | The owner must review the routine and the selected login again. Also the answer to an admin who turns on a coding agent routine that an admin did not turn off: only its owner resumes it. |
 | `routine_busy` | 429 | The routine has already been run manually within the past minute. |
 | `routine_precheck_invalid` | 400 | A routine's `precheck` is blank, over 1000 characters, or has a control character other than a line break or a tab. |
@@ -2752,7 +2754,7 @@ Use one of these optional fields on the routine, alongside `calendar`. Both date
   provider account's key or endpoint, or cancelling the wait in chat ends pending retries;
   a participant's message does not. A disabled owner's job waits for access to return, and a
   wake more than a day overdue expires. A final failure uses the usual routine notification.
-  A run on a [coding agent](#routines-on-a-coding-agent) never waits for a limit: it fails.
+  Runs on a [coding agent](#routines-on-a-coding-agent) follow the usage limit rules below.
 - Otherwise a run is `running` until the turn settles, `done` when it ended normally, `failed` otherwise
   (`routine_run_failed`, or `routine_stopped` when its turn was stopped in the chat), and a turn still going 30 minutes after it started is stopped and `failed`
   (`routine_timed_out`; while the agent is being asked to stop it the run is still `running` and already carries
@@ -2776,7 +2778,8 @@ workspace, and is not restored if they are added again.
 ### Routines on a coding agent
 
 With container workers, an owner can save a routine, **paused** at first, with their own connected Claude Code
-or Codex account on the server. Include the account's current `selection` from `GET /api/me/cli-accounts`
+or Codex account on the server. The accounts that can run one are in
+[`GET …/routines/coding-agents`](#get-apiworkspacesworkspaceroutinescoding-agents). Include its `account`
 in the model, for example `{"provider":"cli-claude","model_id":"sonnet","account":"claude-2.96"}`.
 Shared accounts and logins on paired computers are ineligible. Automatic model choice always skips
 coding agents.
@@ -2789,11 +2792,19 @@ Access tokens, connected assistants and tools cannot accept. The server checks t
 login and workspace policy again and records the acceptance and its audit event together. The updated
 routine has a new version and an `accepted_at` timestamp.
 
+The agent may [propose](#routines-made-by-the-agent) such a routine, but never its account. The proposal is
+stored paused with `{"provider":"cli-claude","model_id":"default"}` and no `account`, and stays so through
+other edits. It can't be turned on, run or accepted until its owner saves an account with
+`PATCH {"model": …, "if_version": …}` and accepts the version that answers, which the web app's review
+screen does in one press. Only a proposal has no account: a `POST` or `PATCH` that sends a
+coding agent without one is `400 routine_model_cli`.
+
 Changing the title, prompt, precheck, schedule (including `once_on` or `end_date`), model or account
 clears acceptance. So does moving, disconnecting, replacing or signing in again on that account,
 even in the same slot. A change to notifications alone leaves it intact.
 The server checks the current policy again before a start.
-Without acceptance, activation and Run now return `409 routine_acceptance_required`. Accepting does
+Without acceptance, activation and Run now return `409 routine_acceptance_required`. A `PATCH` with only
+`{"paused": true}` always works, whatever the saved model. Accepting does
 not turn the routine on: its owner then resumes it or runs it now. A change that clears acceptance also
 pauses the routine; one made elsewhere, such as a new sign-in, leaves it on, and each occurrence is a
 failed run with that code, and a notice, until the owner accepts again or five failures pause it. An
@@ -2801,7 +2812,8 @@ admin can turn the routine off, and on again only when an admin turned it off.
 
 A run keeps a fingerprint of what its owner had accepted when it began. These rules hold for its turn:
 
-- **It always asks.** The turn runs with permission prompts whatever the chat or the owner's default
+- **It asks before it acts.** What needs no question is [reading and, on Codex, web search](agent-safety.md#what-runs-without-a-question);
+  the owner's `precheck` also runs before each scheduled run without one, and the review screen says all of it. The turn runs with permission prompts whatever the chat or the owner's default
   says, and `cli_permissions: "allow_all"` is refused with `409 routine_asks_only` while the run is open.
   The questions reach the owner as in any chat, with the same single notice per question.
 - **It waits for its owner's answer.** While a question is open the run stays `running`, with `waiting`
@@ -2915,6 +2927,24 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
 ### `POST /api/workspaces/{workspace}/routines`
 
 `{"title", "prompt", "calendar", "notify"}` with optional `model`, `precheck`, `once_on` or `end_date`. `201` with the routine.
+
+### `GET /api/workspaces/{workspace}/routines/coding-agents`
+
+The caller's own coding agents for routines, in a browser session only (`403 token_refused` with an access
+token). It asks no CLI and writes nothing:
+
+```json
+{"agents": [
+  {"cli": "claude", "state": "ready", "reason": "", "models": ["default", "opus"],
+   "accounts": [{"account": "claude.96", "label": "Work", "number": 1}]},
+  {"cli": "codex", "state": "not_connected", "reason": "", "models": [], "accounts": []}]}
+```
+
+The policy is asked about every model of the agent, whether or not an account is connected, so an agent with no
+permitted model is `policy` and never `not_connected`. `state` is `ready`, `no_worker` (the server has no CLI worker container), `shared_only` (the workspace lets
+this person use only its shared accounts), `policy` (the workspace's agent policy denies it, with the policy's
+reason in `reason`) or `not_connected` (no own account connected on this server). Only a `ready` agent has
+`models`, those the policy allows, and `accounts`, whose `account` goes in the routine's model.
 
 ### `GET`, `PATCH` and `DELETE /api/workspaces/{workspace}/routines/{routine}`
 
@@ -3039,7 +3069,8 @@ routines for the person, but they **only propose**: a routine made by `propose_r
 already paused (one insert with `paused_at` set, so there is no moment it could run), and
 `update_routine` pauses the routine again in the same write as the change. No tool turns a routine on
 or deletes one; only the person does, with the routes above (in the chat, the "Turn on" button of the
-card the conversation shows). The routes themselves are unchanged: a routine a person creates with
+card the conversation shows; for a routine on a [coding agent](#routines-on-a-coding-agent) the card leads to the
+screen where its owner chooses the account and accepts it). The routes themselves are unchanged: a routine a person creates with
 `POST` is on.
 
 A request body may be up to 128 KiB (`400 invalid_json` above that), enough for a prompt of 8000

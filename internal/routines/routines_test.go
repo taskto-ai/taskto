@@ -498,7 +498,7 @@ func TestACreateForADisabledOwnerNeverReachesTheInsert(t *testing.T) {
 	}
 }
 
-func TestAnUpdateChecksTheStoredModelEvenWhenItIsNotChanged(t *testing.T) {
+func TestAnUpdateChecksTheStoredModelEvenWhenItIsNotChangedButAPauseAlwaysWorks(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	yes := true
@@ -517,7 +517,7 @@ func TestAnUpdateChecksTheStoredModelEvenWhenItIsNotChanged(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for what, patch := range map[string]Patch{"a title": {Title: &title}, "a pause": {Paused: &yes}} {
+		for what, patch := range map[string]Patch{"a title": {Title: &title}, "a pause with a title": {Title: &title, Paused: &yes}} {
 			if _, err := w.svc.Update(ctx, w.ws, w.ann, r.ID, patch); code(err) != stored.want {
 				t.Errorf("%s held, %s changed: err = %v, want %s", name, what, err, stored.want)
 			}
@@ -525,6 +525,10 @@ func TestAnUpdateChecksTheStoredModelEvenWhenItIsNotChanged(t *testing.T) {
 		after, err := w.svc.Get(ctx, w.ws, w.ann, r.ID)
 		if err != nil || after.Title != before.Title || after.PausedAt != nil || after.UpdatedAt != before.UpdatedAt || after.Model != before.Model {
 			t.Errorf("%s held: row changed to %+v from %+v (%v)", name, after, before, err)
+		}
+		paused, err := w.svc.Update(ctx, w.ws, w.ann, r.ID, Patch{Paused: &yes})
+		if err != nil || paused.PausedAt == nil || paused.NextRunAt != nil || paused.Title != before.Title || paused.Model != before.Model {
+			t.Errorf("%s held: paused = %+v, %v", name, paused, err)
 		}
 	}
 }

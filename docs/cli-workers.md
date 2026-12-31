@@ -1048,6 +1048,9 @@ per-conversation `allow_all` setting.
 
 ### Routines that wait for an answer
 
+Only this mode, `container`, runs routines on a coding agent. In the others the routine's form says that the server
+has no worker for it ([states](api.md#get-apiworkspacesworkspaceroutinescoding-agents)).
+
 A [routine's turn](api.md#routines-on-a-coding-agent) runs while its owner may be away, so the server
 marks it `unattended` and the worker treats its questions in another way:
 

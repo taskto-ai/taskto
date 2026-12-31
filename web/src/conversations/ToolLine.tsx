@@ -5,6 +5,7 @@ import { has, type Key, type T, useT } from '../i18n'
 import { Link, useOpenBeside } from '../router'
 import { Details } from '../ui/Details'
 import { Icon } from '../ui/Icon'
+import { Notice } from '../ui/Notice'
 import { ShimmerText } from '../ui/ShimmerText'
 import { Skeleton } from '../ui/Skeleton'
 import { Spinner } from '../ui/Spinner'
@@ -13,6 +14,7 @@ import { CliWork } from './CliWork'
 import { useDisclosure } from './disclosure'
 import { MemoryProposal } from './MemoryProposal'
 import { RoutineProposal } from './RoutineProposal'
+import { refusedRoutine } from './refusedRoutine'
 import {
   APP_TOOLS,
   type AppRef,
@@ -174,6 +176,7 @@ export function ToolLine({
   }
   const label = toolLabel(t, tool, showToolInput)
   const failed = Boolean(tool.failed) && !tool.running
+  const refused = failed ? refusedRoutine(t, tool) : null
   const line = (
     <>
       {tool.running ? (
@@ -231,6 +234,11 @@ export function ToolLine({
         </p>
       )}
       {!tool.output && details}
+      {refused && (
+        <Notice tone="warning" live={false}>
+          {refused}
+        </Notice>
+      )}
       {tool.app && launched && <InlineApp workspace={workspace} app={tool.app} />}
       {tool.memory && <MemoryProposal workspace={workspace} proposal={tool.memory.id} />}
       {tool.routine && <RoutineProposal workspace={workspace} routine={tool.routine.id} />}

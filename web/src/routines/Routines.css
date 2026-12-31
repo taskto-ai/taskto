@@ -124,6 +124,45 @@
     min-inline-size: 0;
   }
 
+  .ui-routine-coding {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    align-items: start;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
+
+  .ui-routine-review {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .ui-routine-review-intro {
+    margin: 0;
+  }
+
+  .ui-routine-rules {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+  }
+
+  .ui-routine-rules > dt {
+    font: var(--type-ui-strong);
+  }
+
+  .ui-routine-rules > dd {
+    margin: 0;
+    margin-block-end: var(--space-2);
+    color: var(--color-text-soft);
+    overflow-wrap: anywhere;
+  }
+
   .ui-routine-summary-facts {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);

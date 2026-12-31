@@ -309,3 +309,42 @@ test('a proposed date is shown before confirmation and an ended schedule needs a
   expect(await screen.findByText('Every weekday at 8:00 AM (Europe/Lisbon), through Mar 31, 2027')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull()
 })
+
+test('a routine proposed on a coding agent is reviewed by its owner, never turned on from the card', async () => {
+  const model = { provider: 'cli-codex', model_id: 'default' }
+  fakeFetch({ [`GET ${PATH}`]: { body: routine({ model }) } })
+  render(card())
+  const review = await screen.findByRole('link', { name: 'Review and accept Overdue summary' })
+  expect(review.getAttribute('href')).toBe('/w/1/conversations/routines%3A5')
+  expect(screen.getByText('It does nothing until you choose the account and accept it.')).toBeTruthy()
+  expect(screen.getByText(/on Codex$/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull()
+  cleanup()
+  const accepted = { model: { ...model, account: 'codex.1' }, accepted_at: '2026-12-01T07:00:00.000Z' }
+  fakeFetch({ [`GET ${PATH}`]: { body: routine(accepted) } })
+  render(card())
+  expect(await screen.findByRole('button', { name: 'Turn on Overdue summary' })).toBeTruthy()
+})
+
+test.each([
+  [
+    '[routine_coding_unavailable:codex:not_connected]',
+    /Codex can’t run it, because you have no account of it connected/,
+  ],
+  ['[routine_coding_unavailable:claude:new_reason]', /Claude Code can’t run it, because it isn’t available right now/],
+  ['[routine_chat_model:unsupported]', /a routine can’t run on this chat’s model/],
+])('a refused choice of agent is explained to the owner: %s', (mark, said) => {
+  const tool = { id: 'a', key: 'a', name: 'propose_routine', failed: true, reason: `why. ${mark}` }
+  render(<ToolLine tool={tool} workspace={1} launched={false} />)
+  expect(screen.getByText(said).textContent).toMatch(/No other model was chosen in its place/)
+  cleanup()
+  for (const other of [
+    { ...tool, name: 'read_doc' },
+    { ...tool, failed: false },
+    { ...tool, reason: 'why' },
+  ]) {
+    render(<ToolLine tool={other} workspace={1} launched={false} />)
+    expect(screen.queryByText(/No other model was chosen/)).toBeNull()
+    cleanup()
+  }
+})

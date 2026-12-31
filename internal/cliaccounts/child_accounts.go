@@ -32,6 +32,17 @@ func (s *Service) ChildAccounts(ctx context.Context, tx *sql.Tx, workspace, user
 	return out, nil
 }
 
+func (s *Service) RoutineAccounts(ctx context.Context, tx *sql.Tx, workspace, user int64) (bool, []conversations.ChildAccount, error) {
+	mode, err := modeIn(ctx, tx, workspace, user)
+	if err != nil || !mode.usesOwn() {
+		return false, nil, err
+	}
+	accounts, err := s.ChildAccounts(ctx, tx, workspace, user)
+	return true, accounts, err
+}
+
+func ModelsOf(cli string) []string { return Models[cliworker.CLI(cli)] }
+
 func personalRows(ctx context.Context, tx *sql.Tx, user int64) ([]row, error) {
 	found, err := tx.QueryContext(ctx, `SELECT `+rowColumns+` FROM cli_accounts WHERE user_id = ? AND cli IN (?, ?) AND slot IS NOT NULL ORDER BY cli, slot`,
 		user, string(cliworker.Claude), string(cliworker.Codex))

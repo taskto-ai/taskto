@@ -593,6 +593,8 @@ directly when it accepts images.
 
 With the routines grant, use `list_routines`, `propose_routine`, `update_routine`
 and `pause_routine`. Proposals and edits always leave the routine paused.
+A proposal may name Claude Code or Codex (`runs_on`); only the owner chooses the account and accepts it, in the web app.
+The reply's `confirm_in` says where the owner finds the routine: **Conversations → Routines**.
 `activate_routine`, `run_routine` and `delete_routine` each take a `routine_id` and
 request a one-time owner decision. Blocked mode removes activation and run requests.
 Even automatic mode needs approval here because a routine can use its owner's

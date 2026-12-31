@@ -369,6 +369,9 @@ func Roots() []Root {
 		root[routines.Check]("RoutineCheck"),
 		root[routines.Fix]("RoutineFix"),
 		root[routines.AdminRoutine]("AdminRoutine"),
+		root[routines.CodingAgentList]("RoutineCodingAgentList"),
+		root[routines.CodingAgent]("RoutineCodingAgent"),
+		root[routines.CodingAccount]("RoutineCodingAccount"),
 		root[routines.AdminRoutineList]("AdminRoutineList"),
 
 		root[publish.Domain]("PublicationDomain"),

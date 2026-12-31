@@ -384,3 +384,25 @@ func TestTrashPausesUntilEnabledAndBackInWorkspace(t *testing.T) {
 		}
 	}
 }
+
+func TestAChatWhoseRoutineRunIsOpenOrWaitsStaysOutOfTheTrash(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := e.db.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO routines (id,workspace_id,owner_id,title,prompt,calendar,notify,created_at,updated_at) VALUES (17,?,?,'r','p','{}','agent','now','now')`, ws, owner.id)
+	started, err := e.svc.Start(t.Context(), Start{Workspace: ws, User: owner.id, Title: "Daily", Prompt: "do work", Origin: Origin{Kind: "routine", Key: "routine-run:42", RoutineID: 17}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := trashPath(ws, started.Conversation.ID)
+	exec(`INSERT INTO routine_runs (id,routine_id,occurrence,state,conversation_id,started_at,wait_reason) VALUES (42,17,'o','running',?,'now','approval')`, started.Conversation.ID)
+	owner.expect(409, "POST", one+"/trash", map[string]any{})
+	owner.expect(200, "GET", one, nil)
+	exec(`UPDATE routine_runs SET state='done', wait_reason='' WHERE id=42`)
+	owner.expect(204, "POST", one+"/trash", map[string]any{})
+}

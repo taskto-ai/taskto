@@ -1071,7 +1071,7 @@ export type RoutineRun = {
   error_reason: string
   started_at: string
   finished_at: string | null
-  waiting: '' | 'approval' | 'limit'
+  waiting: string
   waiting_until: string | null
 }
 export type RoutineCheckState = 'news' | 'nothing_new' | 'failed' | 'timed_out' | 'unavailable'
@@ -1096,6 +1096,9 @@ export type Routine = Omit<Gen.Routine, 'notify' | 'last_check' | 'last_run' | '
   last_check: RoutineCheck | null
 }
 export type RoutineList = { routines: Routine[] }
+export type RoutineCodingAccount = Gen.RoutineCodingAccount
+export type RoutineCodingAgent = Gen.RoutineCodingAgent
+export type RoutineCodingAgentList = Gen.RoutineCodingAgentList
 export type AdminRoutine = Omit<Gen.AdminRoutine, 'last_check' | 'last_run' | 'paused_reason'> & {
   paused_reason: RoutinePausedReason
   last_run: RoutineRun | null

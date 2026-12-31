@@ -3249,7 +3249,7 @@
   },
   {
     "name": "propose_routine",
-    "description": "Propose a routine for the user, such as \"every weekday at 8:00, give me a summary of my overdue cards\". A routine acts on its own later, so this only proposes it: it is saved paused and does nothing until the user turns it on with the button on the card the chat shows, which only they can press. The routine runs on the model of this conversation when it is a model provider, otherwise on a model provider chosen when it runs, never a command-line agent. Say in your reply what the routine will do and when, and that the user confirms it in the chat. Refused in a chat where mail or calendar tools gave a result. Returns the routine and needs_confirmation: true.",
+    "description": "Propose a routine for the user, such as \"every weekday at 8:00, give me a summary of my overdue cards\". A routine acts on its own later, so this only proposes it: it is saved paused and does nothing until the user turns it on with the button on the card the chat shows, which only they can press. When the reply has confirm_in, this chat shows no card: follow what it says, so the user finds the routine under Conversations, Routines. The routine runs on this chat's own model or coding agent unless you give runs_on. On a coding agent (Claude Code or Codex) you only propose which one: the user chooses their account when they review and accept the routine, which you can't do for them. If the choice isn't available the call fails and nothing is saved: say why, and never pick another one without the user's agreement. Say in your reply what the routine will do and when, what it runs on, and where the user confirms it. Refused in a chat where mail or calendar tools gave a result. Returns the routine and needs_confirmation: true.",
     "read_only": false,
     "class": "write",
     "input_schema": {
@@ -3266,6 +3266,11 @@
           "minLength": 1,
           "maxLength": 8000,
           "description": "what the agent is to do on each run, written as the instruction the user would give it, complete on its own: a run starts a new conversation that sees nothing of this one"
+        },
+        "runs_on": {
+          "type": "string",
+          "enum": ["automatic", "claude", "codex"],
+          "description": "what runs it, only when the user asked for something other than this chat's own model: claude (Claude Code) or codex (Codex) on an account the user chooses, or automatic for a model provider chosen when it runs"
         },
         "once_on": {
           "type": "string",
