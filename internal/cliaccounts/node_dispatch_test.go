@@ -133,6 +133,7 @@ var losses = []loss{
 			f.e.t.Fatal(err)
 		}
 		f.exec(`DELETE FROM search_conversation_revisions WHERE conversation_id = ?`, f.conv)
+		f.exec(`DELETE FROM conversation_private_reads WHERE conversation_id = ?`, f.conv)
 		f.exec(`DROP TRIGGER conversations_keep_purged_id`)
 		f.withoutForeignKeys(`DELETE FROM conversations WHERE id = ?`, f.conv)
 		f.exec(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id) VALUES (?, ?, ?, ?)`, f.conv, f.e.ws, f.e.other.id, agent)
