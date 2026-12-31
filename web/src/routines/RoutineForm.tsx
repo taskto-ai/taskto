@@ -107,7 +107,11 @@ export function RoutineForm({
           if (!provider) return []
           return provider.models.map((m) => ({
             value: modelKey(provider.provider, m.id, selection),
-            label: t('routines.codingChoice', { account: cliAccountTitle(a), model: m.name, selection }),
+            label: t('routines.codingChoice', {
+              account: cliAccountTitle(a),
+              model: modelName(t, provider, m),
+              selection,
+            }),
           }))
         })
       : []
