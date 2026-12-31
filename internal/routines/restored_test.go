@@ -125,3 +125,15 @@ func TestARestoreKeepsNoMoreRunsThanUsual(t *testing.T) {
 		t.Fatalf("%d runs kept, the last %+v", len(runs), runs[len(runs)-1])
 	}
 }
+
+func TestARestoreEndsARunOfABackupFromBeforeRunsCouldBeContinued(t *testing.T) {
+	w := newCodingWorld(t)
+	r := w.active(nil)
+	w.claimedRun(r)
+	w.exec(`ALTER TABLE routine_runs DROP COLUMN asked`)
+	w.exec(`ALTER TABLE routine_runs DROP COLUMN continued`)
+	w.restored()
+	if n := w.scalar(`SELECT count(*) FROM routine_runs WHERE state = 'failed' AND error_code = ?`, string(apierr.CodeRoutineEffectsUnknown)); n != 1 {
+		t.Fatalf("%d runs ended by the restore", n)
+	}
+}

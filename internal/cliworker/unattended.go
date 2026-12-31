@@ -1,8 +1,11 @@
 package cliworker
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -102,6 +105,7 @@ func (t *Turn) expire(p *pending) (answered, allow bool) {
 	ends := !t.done && !t.stopping
 	if ends {
 		t.approvalExpired, t.stopping = true, true
+		t.unanswered = t.openQuestions()
 		for _, q := range t.pending {
 			q.over = true
 		}
@@ -113,17 +117,41 @@ func (t *Turn) expire(p *pending) (answered, allow bool) {
 	return false, false
 }
 
+const maxOpenQuestions = 8
+
+type Question struct {
+	Tool     string     `json:"tool"`
+	Kind     ActionKind `json:"kind,omitempty"`
+	Input    string     `json:"input,omitempty"`
+	InputCut bool       `json:"input_cut,omitempty"`
+}
+
+func (t *Turn) openQuestions() []Question {
+	open := slices.SortedFunc(maps.Values(t.pending), func(a, b *pending) int {
+		return cmp.Or(a.req.AskedAt.Compare(b.req.AskedAt), cmp.Compare(a.req.ID, b.req.ID))
+	})
+	var out []Question
+	for _, p := range open[:min(len(open), maxOpenQuestions)] {
+		out = append(out, Question{Tool: p.req.Tool, Kind: p.req.Kind, Input: p.req.Input, InputCut: p.req.InputCut})
+	}
+	return out
+}
+
 type AskWait struct {
 	Since    *time.Time `json:"since,omitempty"`
 	Until    *time.Time `json:"until,omitempty"`
 	WaitedMS int64      `json:"waited_ms"`
 	Expired  bool       `json:"expired,omitempty"`
+	Asked    []Question `json:"asked,omitempty"`
 }
 
 func (t *Turn) AskWait(context.Context) (AskWait, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	out := AskWait{WaitedMS: t.waited.Milliseconds(), Expired: t.asks != nil && t.approvalExpired}
+	out := AskWait{WaitedMS: t.waited.Milliseconds(), Expired: t.asks != nil && t.approvalExpired, Asked: t.unanswered}
+	if !out.Expired {
+		out.Asked = t.openQuestions()
+	}
 	if t.waitSince.IsZero() {
 		return out, nil
 	}

@@ -44,6 +44,7 @@ import {
   useCodingAgents,
   waitsForOwner,
 } from './coding'
+import { ContinuedRun, ContinueRun } from './ContinueRun'
 import { fieldsFrom, modelKey, routineWhen } from './fields'
 import { fixMessage } from './fixMessage'
 import { LimitWait } from './LimitWait'
@@ -486,9 +487,15 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
                           </Link>
                         </>
                       )}
+                      <ContinuedRun run={run} />
                     </>
                   }
                   status={<RunState run={run} />}
+                  actions={
+                    run.continue_until && (
+                      <ContinueRun workspace={workspace} routine={r} run={run} onContinued={onChanged} />
+                    )
+                  }
                 />
               ))}
             </Rows>

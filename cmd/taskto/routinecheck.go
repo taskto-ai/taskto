@@ -24,7 +24,11 @@ type routineWaits struct{ host *cliaccounts.Service }
 
 func (w routineWaits) RoutineWait(ctx context.Context, user int64, turn string) (routines.Wait, error) {
 	wait, err := w.host.RoutineWait(ctx, user, turn)
-	return routines.Wait{Since: wait.Since, Until: wait.Until, Waited: time.Duration(wait.WaitedMS) * time.Millisecond, Expired: wait.Expired}, err
+	out := routines.Wait{Since: wait.Since, Until: wait.Until, Waited: time.Duration(wait.WaitedMS) * time.Millisecond, Expired: wait.Expired}
+	for _, q := range wait.Asked {
+		out.Asked = append(out.Asked, routines.Question{Tool: q.Tool, Kind: string(q.Kind), Input: q.Input, InputCut: q.InputCut})
+	}
+	return out, err
 }
 
 type prechecker interface {

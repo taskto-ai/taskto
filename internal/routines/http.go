@@ -53,6 +53,8 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("DELETE "+base+"/{routine}", member(s.handleDelete))
 	mux.Handle("GET "+base+"/{routine}/runs", member(s.handleRuns))
 	mux.Handle("POST "+base+"/{routine}/accept-coding-agent", member(s.acceptCoding(accounts)))
+	mux.Handle("GET "+base+"/{routine}/runs/{run}/review", member(s.handleReview))
+	mux.Handle("POST "+base+"/{routine}/runs/{run}/continue", member(s.handleContinue(accounts)))
 	mux.Handle("POST "+base+"/{routine}/run", member(s.handleRunNow))
 	mux.Handle("POST "+base+"/{routine}/check", member(s.handleCheckNow))
 	mux.Handle("GET "+base+"/{routine}/fix", member(s.handleFix))

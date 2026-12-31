@@ -20,15 +20,22 @@ import (
 
 func main() {
 	clitest.Main()
-	if len(os.Args) != 2 {
-		log.Fatal("usage: testworker <empty directory>")
+	if len(os.Args) != 2 && len(os.Args) != 3 {
+		log.Fatal("usage: testworker <empty directory> [<how long a question waits>]")
 	}
-	if err := serve(os.Args[1]); err != nil {
+	var ask time.Duration
+	if len(os.Args) == 3 {
+		var err error
+		if ask, err = time.ParseDuration(os.Args[2]); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if err := serve(os.Args[1], ask); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func serve(dir string) error {
+func serve(dir string, ask time.Duration) error {
 	bins, err := fakes(dir)
 	if err != nil {
 		return err
@@ -37,6 +44,8 @@ func serve(dir string) error {
 		Layout: cliworker.Layout{Root: filepath.Join(dir, "homes")},
 		Bins:   bins,
 		Path:   os.Getenv("PATH"),
+
+		AskTimeout: ask,
 	})
 	if err != nil {
 		return err

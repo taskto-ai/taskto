@@ -291,6 +291,7 @@ type ContinueBody struct {
 	LimitSubmission int64    `json:"limitSubmission,omitempty"`
 	LimitTurn       string   `json:"limitTurn,omitempty"`
 	LimitFresh      bool     `json:"limitFresh,omitempty"`
+	EndedSubmission int64    `json:"endedSubmission,omitempty"`
 	Model           ModelRef `json:"model"`
 	AfterEntry      int64    `json:"afterEntry"`
 	ExpectRevision  int64    `json:"expectRevision"`

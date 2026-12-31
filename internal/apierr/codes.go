@@ -760,6 +760,13 @@ const (
 	CodeRoutineWorkerOutdated   Code = "routine_worker_outdated"
 	CodeRoutineRunOver          Code = "routine_run_over"
 	CodeRoutineAsksOnly         Code = "routine_asks_only"
+	CodeRoutineSessionLost      Code = "routine_session_lost"
+
+	CodeRoutineContinueOver     Code = "routine_continue_over"
+	CodeRoutineContinueChanged  Code = "routine_continue_changed"
+	CodeRoutineContinueMoved    Code = "routine_continue_moved"
+	CodeRoutineContinueStopping Code = "routine_continue_stopping"
+	CodeRoutineContinueLimit    Code = "routine_continue_limit"
 
 	CodeRoutinePrecheckInvalid     Code = "routine_precheck_invalid"
 	CodeRoutinePrecheckUnavailable Code = "routine_precheck_unavailable"

@@ -1060,6 +1060,8 @@ marks it `unattended` and the worker treats its questions in another way:
   one lock, so exactly one of them counts, and an answer after the deadline or a stop is refused.
 - The time a turn waits doesn't count toward its time limit. `GET /turns/{id}` says since when it waits,
   the first deadline and how long it had waited before.
+- What was asked is kept with the turn: `GET /turns/{id}` lists the open questions (at most 8, with the tool and its input), and after the deadline the ones that
+  expired. The server shows them to the owner before they [continue the run](api.md#continuing-a-run-that-ended).
 - A waiting turn keeps its slot, since its CLI is alive. So that it never keeps its owner's chats
   from running, unattended turns may hold all but one of a person's slots (two of three) and three quarters of
   the worker's (six of eight); one more waits for a slot like any turn. A worker set to one slot, for the person
@@ -1093,7 +1095,7 @@ run also wrote to. The rules:
   have run twice.
 - **A routine's turn is never resumed.** That it may start is recorded before it does, so a turn the worker no longer
   knows ends the run with its effects unknown and nothing starts again
-  ([api.md](api.md#routines-on-a-coding-agent)).
+  ([api.md](api.md#routines-on-a-coding-agent)). When its owner continues that run, it is a new turn with an id of its own in the same CLI session.
 - **Stop** (the conversation's stop button) aborts the tool, and the server asks the worker
   to stop that turn's process group (`TERM`, then `KILL` after 5 s).
 - **Quit or Stop in the desktop app is a stop, not a restart**, once the person agreed that

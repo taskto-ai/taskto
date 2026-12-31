@@ -1331,6 +1331,11 @@ is promised: a change of access is saved at once and doesn't wait for a delivery
   submission to come again. It ends when a stop is owed or when `Allowed` says no, which the server asks every five seconds. So a feature whose work
   has a deadline says so in `Allowed`, and one whose work ends calls `unattended.Stop`,
   or `unattended.StopUnlaunched` where a turn that did run still has to be confirmed with its own result, as for a child conversation.
+- **Going on is a new item.** A run that goes on, after a usage limit or because its owner
+  [continues it](api.md#continuing-a-run-that-ended), gets a row of its own (`<run>:2`, `<run>:3`), and both go through
+  `conversations.Service.GoOn`, whose guard checks the work and opens the run again in the transaction that records the sending. In between, a row that is only a
+  wait holds the place, so a stop has somewhere to be owed. The agent runtime marks the turn before as one that was gone on
+  from (`reopened` in its details for the owner's act), leaves its failure out of the context and refuses when the conversation has moved on.
 - **An unattended submission says so.** The agent runtime keeps a flag with the submission and sends it with the
   turn (`unattended`). The server looks for the turn's own row first and asks the features second. When neither knows the
   work, a flagged turn is refused and never runs as an ordinary one.

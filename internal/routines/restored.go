@@ -38,8 +38,13 @@ func (s *Service) endRestoredRuns(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
+	known, err := runsHave(ctx, tx, "continued")
+	if err != nil {
+		return err
+	}
 	for _, run := range open {
 		var routine int64
+		var again int
 		if err := tx.QueryRowContext(ctx, `UPDATE routine_runs SET state = 'failed', error_code = ?, error_reason = '', finished_at = ?
 			WHERE id = ? RETURNING routine_id`, string(apierr.CodeRoutineEffectsUnknown), s.stamp(), run).Scan(&routine); err != nil {
 			return err
@@ -47,7 +52,15 @@ func (s *Service) endRestoredRuns(ctx context.Context, tx *sql.Tx) error {
 		if err := s.pauseEnded(ctx, tx, routine, run); err != nil {
 			return err
 		}
-		if err := s.tellOwner(ctx, tx, routine, run, RunFailed); err != nil {
+		if known {
+			if err := tx.QueryRowContext(ctx, `SELECT json_array_length(continued) FROM routine_runs WHERE id = ?`, run).Scan(&again); err != nil {
+				return err
+			}
+			if err := forgetAsked(ctx, tx, routine); err != nil {
+				return err
+			}
+		}
+		if err := s.tellOwner(ctx, tx, routine, run, again, RunFailed); err != nil {
 			return err
 		}
 		if err := prune(ctx, tx, routine); err != nil {

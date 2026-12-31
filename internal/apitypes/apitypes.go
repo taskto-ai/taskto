@@ -366,6 +366,7 @@ func Roots() []Root {
 		root[routines.Run]("RoutineRun"),
 		root[routines.RoutineList]("RoutineList"),
 		root[routines.RunList]("RoutineRuns"),
+		root[routines.RunReview]("RoutineRunReview"),
 		root[routines.Check]("RoutineCheck"),
 		root[routines.Fix]("RoutineFix"),
 		root[routines.AdminRoutine]("AdminRoutine"),

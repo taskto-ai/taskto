@@ -32,6 +32,7 @@ import {
   continueLimitedCLI,
   latestReplyEntryId,
   pinHolds,
+  reopenEndedCLI,
   validAttemptId,
   withAttempt,
 } from './continue.js'
@@ -645,11 +646,22 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           }
           const turn = body.limitTurn
           if (turn !== undefined && typeof turn !== 'string') throw new HttpError(400, 'invalid limit turn')
-          const handoff = model.provider.startsWith('cli-')
-            ? await continueLimitedCLI(tx, conv.id, turn, body.limitFresh === true)
-            : undefined
-          if (turn !== undefined && !handoff) throw new HttpError(409, 'the limited turn changed', 'moved')
-          if (turn !== undefined) pin.resumeAttempt = attemptId
+          const ended = body.endedSubmission
+          if (
+            ended !== undefined &&
+            (typeof ended !== 'number' || !Number.isSafeInteger(ended) || turn !== undefined)
+          ) {
+            throw new HttpError(400, 'invalid ended submission')
+          }
+          const toCLI = model.provider.startsWith('cli-')
+          const handoff = !toCLI
+            ? undefined
+            : ended === undefined
+              ? await continueLimitedCLI(tx, conv.id, turn, body.limitFresh === true)
+              : await reopenEndedCLI(tx, conv.id, ended)
+          const resumes = turn !== undefined || ended !== undefined
+          if (resumes && !handoff) throw new HttpError(409, 'the turn to go on from changed', 'moved')
+          if (resumes) pin.resumeAttempt = attemptId
           else delete pin.resumeAttempt
           submissionId = await conv.submit(tx, continueDraft(attemptId, body.automatic === true))
           await handoff?.()

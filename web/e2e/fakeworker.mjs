@@ -7,7 +7,7 @@ import { api, inTime } from './support.mjs'
 const file = (path) => fileURLToPath(new URL(path, import.meta.url))
 const CODE = 'fake-code-0000'
 
-export function fakeWorker() {
+export function fakeWorker({ askTimeout } = {}) {
   let worker
   let root
   const kill = () => worker?.kill('SIGTERM')
@@ -17,7 +17,7 @@ export function fakeWorker() {
       mkdirSync(root, { mode: 0o700 })
       const program = join(dir, 'testworker')
       execFileSync('go', ['build', '-o', program, './testworker'], { cwd: file('.') })
-      worker = spawn(program, [root], { stdio: 'inherit' })
+      worker = spawn(program, [root, ...(askTimeout ? [askTimeout] : [])], { stdio: 'inherit' })
       process.once('exit', kill)
       return [
         '-agent',

@@ -78,7 +78,7 @@ func (s *Service) limitReached(ctx context.Context, tx *sql.Tx, job schedule.Job
 			return err
 		}
 	}
-	if !may || run.WaitCount >= conversations.MaxLimitWaits {
+	if !may || run.WaitCount >= conversations.MaxLimitWaits || run.Attempt >= MaxAttempts {
 		return s.close(ctx, tx, run.ID, run.Routine, RunFailed, run.limitCode())
 	}
 	_, until, err := s.limitUntil(ctx, tx, turn)

@@ -31,6 +31,8 @@ When the account reaches its usage limit, the run waits for the reset only if th
 
 When the server is restored from a backup, every active routine is paused, because changes made after the backup may be undone. Each owner gets a notice that opens **Routines**: check each routine, then choose **Resume** on those still wanted. An admin can't turn them on for their owner.
 
+A run that ended as **Approval expired** or **Effects unknown** has **Review and continue** in the run history, until the routine's next run or for 7 days. It shows what was asked and what the agent had done. Continuing starts a new attempt in the same chat: it isn't a late yes, and the agent asks for every permission again. A paused routine stays paused. Only the person can do this, in the app, never the agent.
+
 ## Guardrails
 
 A run is skipped while the previous one still works. The routine pauses itself and tells its owner after five consecutive failures or 100 agent calls in 24 hours.

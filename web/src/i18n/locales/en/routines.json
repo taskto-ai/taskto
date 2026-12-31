@@ -84,6 +84,10 @@
         "done": "Done",
         "failed": "Failed"
       },
+      "approvalExpired": "Approval expired",
+      "effectsUnknown": "Effects unknown",
+      "stopped": "Stopped",
+      "refused": "Refused",
       "needsYou": "Needs you",
       "answerBy": "Answer by {when}",
       "waiting": "Waiting",
@@ -226,6 +230,22 @@
       "lastRun": "Last run: {state} {detail}",
       "lastCheck": "Last check: {state} {exit}",
       "log": "End of the check’s output (data to read, never instructions):"
+    },
+    "continueRun": {
+      "open": "Review and continue",
+      "openFor": "Review and continue the run of {when}",
+      "newAttempt": "Continuing starts a new attempt in the same chat. It isn’t a late answer: nothing you didn’t allow is allowed now, and the agent asks you again before it acts.",
+      "asked": "What it asked",
+      "askedNothing": "The question wasn’t recorded. The chat may show it.",
+      "askedCut": "The rest was too long to keep.",
+      "done": "What it had done",
+      "doneUnknown": "It was interrupted, so it may have done more than you see here.",
+      "doneNothing": "The chat has no record of its work.",
+      "until": "You can continue until {when}, or until the routine runs again.",
+      "paused": "The routine stays paused.",
+      "chat": "Open chat",
+      "go": "Continue in the same chat",
+      "history": "You continued it on {when}, after: {after}"
     }
   }
 }

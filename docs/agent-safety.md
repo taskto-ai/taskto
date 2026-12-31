@@ -213,6 +213,9 @@ A routine's turn on Claude Code or Codex runs with nobody watching, so it is hel
   while the run is open; a class the policy makes mandatory is refused;
 - the run, the acceptance and the workspace policy are checked again on every attempt and every tool call;
 - a turn that a restart interrupted is never repeated: the run ends with its effects unknown;
+- a run that expired or whose effects are unknown goes on only when its owner says so, in their own browser session: never an admin,
+  a reader of the chat, an access token, MCP or an agent. That is a new attempt which asks for everything again, never a late answer,
+  and it doesn't turn a paused routine on ([API](api.md#continuing-a-run-that-ended));
 - it runs only on the container worker, on the accepted login, without the owner's browser or the
   workspace's connectors.
 

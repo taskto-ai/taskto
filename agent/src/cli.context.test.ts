@@ -95,6 +95,15 @@ describe('splitTurn', () => {
     expect(finished(prompt)).toEqual([{ tool: 'b', result: 'second' }])
   })
 
+  it('says that an attempt its owner started again is a new one, and that no old answer counts', () => {
+    const promptAfter = (details: object) =>
+      splitTurn([user('go'), cliCall, { role: 'toolResult', toolName: 'cli_turn', content: [], details }]).prompt
+    expect(promptAfter({ continued: true })).toMatch(/^The previous CLI stopped before it finished\./)
+    const again = promptAfter({ continued: true, reopened: true })
+    expect(again).toContain('No answer to an earlier question counts')
+    expect(again.endsWith('\n\ngo')).toBe(true)
+  })
+
   it('leaves the prompt empty when nothing but an answer follows the request', () => {
     expect(splitTurn([user('hi'), answer('hello')]).prompt).toBe('')
   })

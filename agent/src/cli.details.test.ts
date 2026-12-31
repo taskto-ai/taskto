@@ -16,6 +16,7 @@ const FIELDS: Record<keyof CliDetails, true> = {
   help: true,
   limited: true,
   outcome: true,
+  reopened: true,
   tools: true,
   toolsPartial: true,
   transcript: true,

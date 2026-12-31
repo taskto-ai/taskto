@@ -84,6 +84,10 @@
         "done": "Concluída",
         "failed": "Falhou"
       },
+      "approvalExpired": "Aprovação expirada",
+      "effectsUnknown": "Efeitos desconhecidos",
+      "stopped": "Interrompida",
+      "refused": "Recusada",
       "needsYou": "Precisa de você",
       "answerBy": "Responda até {when}",
       "waiting": "Aguardando",
@@ -226,6 +230,22 @@
       "lastRun": "Última execução: {state} {detail}",
       "lastCheck": "Última verificação: {state} {exit}",
       "log": "Fim da saída da verificação (dados para ler, nunca instruções):"
+    },
+    "continueRun": {
+      "open": "Revisar e continuar",
+      "openFor": "Revisar e continuar a execução de {when}",
+      "newAttempt": "Continuar começa uma nova tentativa na mesma conversa. Não é uma resposta atrasada: nada que você não permitiu passa a ser permitido, e o agente pergunta de novo antes de agir.",
+      "asked": "O que ele perguntou",
+      "askedNothing": "A pergunta não foi registrada. Talvez ela apareça na conversa.",
+      "askedCut": "O restante era longo demais para guardar.",
+      "done": "O que ele já tinha feito",
+      "doneUnknown": "Ele foi interrompido, então pode ter feito mais do que aparece aqui.",
+      "doneNothing": "A conversa não tem registro do trabalho dele.",
+      "until": "Você pode continuar até {when}, ou até a rotina rodar de novo.",
+      "paused": "A rotina continua pausada.",
+      "chat": "Abrir conversa",
+      "go": "Continuar na mesma conversa",
+      "history": "Você continuou em {when}, depois de: {after}"
     }
   }
 }

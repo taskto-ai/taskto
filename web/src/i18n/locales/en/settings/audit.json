@@ -172,6 +172,7 @@
         "routine_updated": "Routine changed",
         "routine_removed": "Routine deleted",
         "routine_coding_accepted": "Routine and coding agent account accepted by the owner",
+        "routine_run_continued": "Routine run continued by the owner",
         "routine_admin_set": "Routine turned on or off by an admin",
         "usage_prices_changed": "Model price table changed",
         "usage_budget_changed": "Monthly spending cap changed",

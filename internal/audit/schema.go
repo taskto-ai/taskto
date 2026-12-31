@@ -351,6 +351,7 @@ var schemas = map[string]map[string]kind{
 	RoutineUpdated:        {"fields": someOf("title", "prompt", "precheck", "schedule", "model", "notify", "paused"), "paused": boolean},
 	RoutineRemoved:        {},
 	RoutineCodingAccepted: {"version": number},
+	RoutineRunContinued:   {"run": number, "attempt": number},
 	RoutineAdminSet:       {"user_id": number, "enabled": boolean},
 
 	UsagePricesChanged:  {"version": number, "currency": currencyCode, "models": number, "effective_from": isoDate},

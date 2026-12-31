@@ -1,0 +1,44 @@
+@layer screens {
+  .ui-continue-run {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .ui-continue-run-part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .ui-continue-run-part > p,
+  .ui-continue-run-asked > p {
+    margin: 0;
+  }
+
+  .ui-continue-run-asked {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .ui-continue-run-input {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-sunken);
+    font: var(--type-code);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-continue-run-help {
+    margin: 0;
+    color: var(--color-text-muted);
+    font: var(--type-small);
+  }
+
+  .ui-continued-run {
+    display: block;
+  }
+}
