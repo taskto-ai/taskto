@@ -90,6 +90,7 @@ type Ref struct {
 	Node                int64  `json:"node,omitempty"`
 	Address             string `json:"address,omitempty"`
 	Percent             int64  `json:"percent,omitempty"`
+	Result              string `json:"result,omitempty"`
 }
 
 type Notice struct {
@@ -103,7 +104,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindPermission, KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindMailboxStalled, KindConversationShared, KindConversationHeldParts, KindConversationReminder, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindBudgetReached, KindBudgetMemberReached, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress:
+	case KindConversationFinished, KindConversationBrowser, KindPermission, KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindMailboxStalled, KindConversationShared, KindConversationHeldParts, KindConversationReminder, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindBudgetReached, KindBudgetMemberReached, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress:
 	default:
 		return errUnknownKind
 	}
@@ -159,6 +160,8 @@ type Options struct {
 
 type ConversationReader interface {
 	ReadableIn(ctx context.Context, q access.Querier, workspace, user, conversation, runtimeID int64) (title, owner string, ok bool, err error)
+	TurnStands(ctx context.Context, q access.Querier, user int64, ref Ref) (bool, error)
+	TurnStandsNow(ctx context.Context, user int64, ref Ref) (bool, error)
 }
 
 func (s *Service) SetConversations(c ConversationReader) { s.conversations = c }

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { request } from 'node:http'
+import type { Context } from '@earendil-works/chord/context'
 import type { createModels } from '@earendil-works/pi-ai/models'
 import {
   type FauxResponseFactory,
@@ -8,7 +9,7 @@ import {
   fauxText,
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux'
-import { defineExtension, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
+import { defineExtension, InboxDoc, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
 import { obj, str } from '@earendil-works/pi-schema'
 import { type CliOutcome, CliTurns, cliOutcome } from './cli-outcome.js'
 import { ContinuePin, pinHolds } from './continue.js'
@@ -381,10 +382,12 @@ export function keptFiles(value: unknown): CliFiles | undefined {
 export class Helps {
   private summaries: CliFiles[] = []
   private help?: Help
+  private asked = new Set<string>()
   private apps = new Map<string, SavedApp>()
   private mutations: CliChange[] = []
   private used = new Set<string>()
   private usedPartial = false
+  constructor(private readonly handedOver: (call: string) => void = () => {}) {}
   see(tool: NonNullable<CliEvent['tool']>): void {
     this.seeName(tool.name)
     if (tool.name === 'use_tool') {
@@ -411,8 +414,13 @@ export class Helps {
       if (this.mutations.length === MAX_CHANGES) this.mutations.shift()
       this.mutations.push(changed)
     }
-    if (tool.status !== 'in_progress') return
-    this.help = helpOf(tool) ?? this.help
+    const help = helpOf(tool)
+    if (tool.status === 'in_progress') {
+      if (help && tool.id) this.asked.add(tool.id)
+      this.help = help ?? this.help
+      return
+    }
+    if (tool.status === 'completed' && (help || this.asked.has(tool.id ?? ''))) this.handedOver(tool.id ?? '')
   }
   private seeName(name: unknown): void {
     if (typeof name !== 'string' || !name) {
@@ -497,6 +505,8 @@ export type CliDetails = {
   turn?: string
   transcript?: string
   help?: Help
+  handedOver?: number
+  outcome?: CliOutcome
   apps?: SavedApp[]
   changes?: CliChange[]
   usage?: CliUsage
@@ -536,11 +546,22 @@ export function result(
   }
 }
 
-function withTools<T extends { details?: CliDetails }>(r: T, helps: Helps) {
+function withTools<T extends { details?: CliDetails }>(r: T, helps: Helps, outcome: CliOutcome, handedOver?: number) {
   const { tools, toolsPartial } = helps.toolsUsed()
-  const details: CliDetails = { ...r.details, tools }
+  const details: CliDetails = { ...r.details, tools, outcome }
   if (toolsPartial) details.toolsPartial = toolsPartial
+  if (handedOver !== undefined) details.handedOver = handedOver
   return { ...r, details }
+}
+
+export async function handOverPlace(api: ToolExecutionApi, call: string, context: Context): Promise<number> {
+  const last = await api.commit(async (tx) => {
+    const { run } = await tx.doc(LiveDoc, api.conversationId)
+    const placed = run ? [run.taskId, ...run.inputs] : []
+    const queued = (await tx.doc(InboxDoc, api.conversationId)).items.map((item) => item.id)
+    return Math.max(0, ...placed.map(Number), ...queued.map(Number))
+  }, context)
+  return api.memo(`handed-over-${call}`, last, context)
 }
 
 function recorder(api: ToolExecutionApi): { api: ToolExecutionApi; text: () => string } {
@@ -958,7 +979,11 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     replay: 'safe',
     execute: async (args, toolApi, context) => {
       const rec = recorder(toolApi)
-      const helps = new Helps()
+      let handedOver: Promise<number> | undefined
+      const helps = new Helps((call) => {
+        handedOver = handOverPlace(toolApi, call, context)
+        handedOver.catch(() => {})
+      })
       const api = rec.api
       const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context)) ?? { n: 0 }
       const firstRevision = await revisionNow()
@@ -972,7 +997,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             turns.bySubmission[String(id)] = { outcome, unattended: prior?.unattended ?? false }
           }
         }, context)
-        return withTools(result(...a), helps)
+        return withTools(result(...a), helps, outcome, await handedOver)
       }
       if (!(CLI_NAMES as readonly string[]).includes(args.cli)) return finish(`unknown CLI ${args.cli}`, '', true)
       const cli = args.cli as CliName

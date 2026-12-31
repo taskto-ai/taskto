@@ -384,11 +384,11 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 		if _, err := tx.ExecContext(ctx, `UPDATE continue_attempts SET wait_count=?,wait_account=? WHERE id=?`, w.Count, plan.Account, id); err != nil {
 			return err
 		}
-		if w.Run != 0 {
-			_, err := tx.ExecContext(ctx, `UPDATE routine_runs SET waiting=? WHERE id=?`, id, w.Run)
-			return err
+		if w.Run == 0 {
+			return s.watchRuns(ctx, tx, w.Conversation)
 		}
-		return nil
+		_, err := tx.ExecContext(ctx, `UPDATE routine_runs SET waiting=? WHERE id=?`, id, w.Run)
+		return err
 	})
 	if err != nil {
 		return err
@@ -402,6 +402,7 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 		sent.held = func(ctx context.Context, tx *sql.Tx) error { return s.sched.Claim(ctx, tx, j) }
 	}
 	sub, _, err := rt.Continue(ctx, w.AgentConversation, a.id, w.Revision, plan.Model, entry, agentrt.WithEffort(effort), tools, func(b *agentrt.ContinueBody) {
+		b.Automatic = true
 		if w.Run == 0 {
 			b.LimitTurn = w.Turn
 		} else {

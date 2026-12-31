@@ -902,3 +902,16 @@ test.each([
     ['taskto.ai', { body, tag: 'taskto-notification-17', data: { id: 17 }, icon: '/icons/icon-192.png' }],
   ])
 })
+
+test.each([
+  ['conversation_finished', 'Your agent finished a long chat'],
+  ['conversation_failed', 'A long chat with your agent failed'],
+  ['conversation_stopped', 'A long chat with your agent stopped'],
+  ['conversation_browser', 'Your agent needs you in the browser'],
+])('a %s push shows only the saved translation', async (kind, body) => {
+  await sw.emit('message', { data: { type: 'PUSH_STRINGS', strings: { ...WORDS, [kind]: body } } })
+  await sw.emit('push', pushOf({ id: 21, kind, title: 'Private chat' }))
+  expect(shown(sw)).toEqual([
+    ['taskto.ai', { body, tag: 'taskto-notification-21', data: { id: 21 }, icon: '/icons/icon-192.png' }],
+  ])
+})

@@ -6,13 +6,13 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { configure, createRegistry, Harness } from '@earendil-works/pi-durable'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cliTools, installCliDriver } from './cli.js'
+import { type CliDetails, cliTools, installCliDriver } from './cli.js'
 import { openHarnessStorage } from './storage.js'
 import { ToolAccess } from './taskto-tools.js'
 
 const context = BACKGROUND_CONTEXT
 
-type Message = { role: string; toolName?: string; details?: { tools?: string[]; toolsPartial?: boolean } }
+type Message = { role: string; toolName?: string; details?: CliDetails }
 
 describe('the tools a CLI turn is known to have used, when its event lines are damaged', () => {
   let dir: string
@@ -83,6 +83,26 @@ describe('the tools a CLI turn is known to have used, when its event lines are d
 
   const line = (event: Record<string, unknown>) => JSON.stringify(event)
   const done = line({ seq: 3, type: 'done', status: 'ok', text: 'hi' })
+
+  it('keeps with its result how a turn ended and where it handed the browser over', async () => {
+    const help = { id: 'x', name: 'mcp__taskto__browser_help', input: '{"message":"sign in"}' }
+    const asks = line({ seq: 1, type: 'tool', tool: { ...help, status: 'in_progress' } })
+    const asked = (status: string) => line({ seq: 2, type: 'tool', tool: { id: 'x', name: help.name, status } })
+    const worked = await run([asks, asked('completed'), done])
+    expect(worked?.details).toMatchObject({ outcome: 'ok', handedOver: expect.any(Number) })
+    expect(worked?.details?.handedOver).toBeGreaterThan(0)
+  })
+
+  it('has no place for a hand-over that did not work, and says that the turn hit its limit', async () => {
+    const help = { id: 'x', name: 'mcp__taskto__browser_help', input: '{"message":"sign in"}' }
+    const kept = await run([
+      line({ seq: 1, type: 'tool', tool: { ...help, status: 'in_progress' } }),
+      line({ seq: 2, type: 'tool', tool: { id: 'x', name: help.name, status: 'failed' } }),
+      line({ seq: 3, type: 'done', status: 'error', limited: true, text: '' }),
+    ])
+    expect(kept?.details?.outcome).toBe('limit')
+    expect(kept?.details?.handedOver).toBeUndefined()
+  })
 
   it('is not partial when every line parses and the sequence has no gap', async () => {
     const kept = await run([line({ seq: 1, type: 'text', text: 'a' }), line({ seq: 2, type: 'text', text: 'b' }), done])

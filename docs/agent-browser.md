@@ -20,6 +20,7 @@ The design in short:
 - **A live view of it in the page.** It is a VNC stream drawn by noVNC, not a screenshot loop.
   The user can look on while the agent works, or take over with mouse and keyboard.
 - **Hand-over.** On a login, captcha or 2FA the agent calls `browser_help` and ends its turn.
+  The owner is [notified](api.md#notifications) when the chat isn't in front.
   The page shows a card with **Take over** (opens the live view), **Done** and **Not now**.
   Done or Not now sends a message to the conversation, so the agent carries on from there.
   The card says in one line that the agent is waiting; what Done and Not now do is the

@@ -49,6 +49,7 @@ type inputData struct {
 	Cited       bool                   `json:"cited,omitempty"`
 	Private     bool                   `json:"private,omitempty"`
 	Plain       bool                   `json:"plain,omitempty"`
+	ByServer    bool                   `json:"by_server,omitempty"`
 }
 
 func tail(text string, limit int) string {

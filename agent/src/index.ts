@@ -28,6 +28,7 @@ import { computerCompaction, fitTools, giveToolsBack, reachComputers, rememberSe
 import {
   ContinueAttempts,
   ContinuePin,
+  continueDraft,
   continueLimitedCLI,
   latestReplyEntryId,
   pinHolds,
@@ -45,6 +46,7 @@ import { writeMemory } from './memory.js'
 import { ConfigError, hasModel, installProviders, loadProviders, type ModelRef, redact } from './providers.js'
 import { purgeInFlight, purgeOnce, startCheckpointer, WalBusyError } from './purge.js'
 import { ModelRevision, modelRevision, pastDeadline, writeModel } from './revision.js'
+import { settledRuns } from './runs.js'
 import { Skills, validSkills } from './skills.js'
 import { speakerContent } from './speaker.js'
 import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
@@ -102,8 +104,9 @@ installExtensions(registry, {
 
 const compaction = compactOnce(dbPath as string)
 if (compaction === 'compacted') console.error('agent.db compacted once, so content deleted before is gone from it')
+const storage = await openHarnessStorage(dbPath as string)
 const harness = await Harness.open(
-  await openHarnessStorage(dbPath as string),
+  storage,
   {
     models,
     registry,
@@ -344,6 +347,12 @@ async function watch(id: string, req: IncomingMessage, res: ServerResponse): Pro
   if (!res.writableEnded && !res.destroyed) {
     res.end(`${JSON.stringify({ type: 'end', kind: end.kind })}\n`)
   }
+}
+
+function queryCount(url: URL, name: string): number {
+  const value = Number(url.searchParams.get(name) ?? 0)
+  if (!Number.isSafeInteger(value) || value < 0) throw new HttpError(400, `${name} must be a whole number`)
+  return value
 }
 
 async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -638,7 +647,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           if (turn !== undefined && !handoff) throw new HttpError(409, 'the limited turn changed', 'moved')
           if (turn !== undefined) pin.resumeAttempt = attemptId
           else delete pin.resumeAttempt
-          submissionId = await conv.submit(tx, { type: 'continue' })
+          submissionId = await conv.submit(tx, continueDraft(attemptId, body.automatic === true))
           await handoff?.()
           pin.consumed = afterEntry
           pin.submission = submissionId
@@ -828,6 +837,12 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     }, context)
     if (!found) throw new HttpError(404, 'no continue was admitted under this attempt', 'unknown_attempt')
     return send(res, 200, found)
+  }
+
+  if (req.method === 'GET' && resource === 'conversations' && action === 'runs' && parts.length === 3) {
+    const conv = await conversation(id)
+    const query = { after: queryCount(url, 'after'), since: queryCount(url, 'since') }
+    return send(res, 200, await settledRuns(storage, (run) => conv.commit(run, context), conv.id, query, context))
   }
 
   if (req.method === 'GET' && resource === 'submissions' && parts.length === 2) {

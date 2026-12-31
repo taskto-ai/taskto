@@ -414,6 +414,8 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		return map[string]string{"name": name, "address": n.ref.Address}, Target{Section: "settings", Item: "computers"}, true, nil
 	case KindPermission:
 		return r.permission(ctx, n)
+	case KindConversationFinished, KindConversationBrowser:
+		return r.turnNotice(ctx, n)
 	case KindConversationHeldParts:
 		return r.heldParts(ctx, n)
 	case KindLimitWaitEnded, KindConversationShared, KindConversationReminder, KindConversationNote, KindConversationMention:

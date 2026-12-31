@@ -145,6 +145,42 @@
       ],
       "action": "Open the notification"
     },
+    "notification_conversation_finished": {
+      "subject": "Your agent finished a long chat",
+      "title": "Your agent finished a long chat",
+      "paragraphs": [
+        "Open the conversation in taskto.ai to see the result.",
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
+      ],
+      "action": "Open the notification"
+    },
+    "notification_conversation_failed": {
+      "subject": "A long chat with your agent failed",
+      "title": "A long chat with your agent failed",
+      "paragraphs": [
+        "Open the conversation in taskto.ai to see the result.",
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
+      ],
+      "action": "Open the notification"
+    },
+    "notification_conversation_stopped": {
+      "subject": "A long chat with your agent stopped",
+      "title": "A long chat with your agent stopped",
+      "paragraphs": [
+        "Open the conversation in taskto.ai to see the result.",
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
+      ],
+      "action": "Open the notification"
+    },
+    "notification_conversation_browser": {
+      "subject": "Your agent needs you in the browser",
+      "title": "Your agent needs you in the browser",
+      "paragraphs": [
+        "Open the conversation in taskto.ai to take over the browser.",
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
+      ],
+      "action": "Open the notification"
+    },
     "notification_conversation_permission": {
       "subject": "Your agent needs permission",
       "title": "Your agent needs permission",

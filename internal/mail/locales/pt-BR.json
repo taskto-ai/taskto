@@ -145,6 +145,42 @@
       ],
       "action": "Abrir a notificação"
     },
+    "notification_conversation_finished": {
+      "subject": "Seu agente terminou uma conversa longa",
+      "title": "Seu agente terminou uma conversa longa",
+      "paragraphs": [
+        "Abra a conversa no taskto.ai para ver o resultado.",
+        "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
+    },
+    "notification_conversation_failed": {
+      "subject": "Uma conversa longa com seu agente falhou",
+      "title": "Uma conversa longa com seu agente falhou",
+      "paragraphs": [
+        "Abra a conversa no taskto.ai para ver o resultado.",
+        "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
+    },
+    "notification_conversation_stopped": {
+      "subject": "Uma conversa longa com seu agente parou",
+      "title": "Uma conversa longa com seu agente parou",
+      "paragraphs": [
+        "Abra a conversa no taskto.ai para ver o resultado.",
+        "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
+    },
+    "notification_conversation_browser": {
+      "subject": "Seu agente precisa de você no navegador",
+      "title": "Seu agente precisa de você no navegador",
+      "paragraphs": [
+        "Abra a conversa no taskto.ai para assumir o navegador.",
+        "Você recebe este e-mail porque o ativou em Configurações → Configurações de notificações. Ele diz apenas o que aconteceu, nunca o conteúdo."
+      ],
+      "action": "Abrir a notificação"
+    },
     "notification_conversation_permission": {
       "subject": "Seu agente precisa de permissão",
       "title": "Seu agente precisa de permissão",
