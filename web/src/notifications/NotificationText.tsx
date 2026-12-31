@@ -45,6 +45,13 @@ export function useNotificationText(item: NotificationItem): NotificationText {
     object,
   }
   const place = (PLACES[item.kind] && params[PLACES[item.kind] ?? '']) || ''
+  if (item.kind === 'conversation_permission' && params.state !== 'waiting') {
+    return {
+      sentence: t(params.state === 'closed' ? 'notifications.permissionClosed' : 'notifications.permissionUnknown'),
+      after: null,
+      place,
+    }
+  }
   if (item.kind === 'assistant_request' && params.action)
     return {
       sentence: t.rich(

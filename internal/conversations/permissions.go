@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"strings"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/cliworker"
 )
 
@@ -113,4 +115,47 @@ func (s *Service) handleAnswer(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+func (s *Service) SetForeground(f func(int64, int64, string, int64, bool)) { s.foreground = f }
+
+func (s *Service) handleForeground(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.ownedInPath(w, r)
+	if !ok {
+		return
+	}
+	if _, token := auth.TokenFrom(r.Context()); token {
+		apierr.Write(w, http.StatusForbidden, apierr.CodeTokenRefused, "only a browser can report presence")
+		return
+	}
+	var body struct {
+		Tab     string `json:"tab"`
+		Seq     int64  `json:"seq"`
+		Visible *bool  `json:"visible"`
+	}
+	if !apierr.ReadJSON(w, r, &body, maxBody) {
+		return
+	}
+	if body.Seq < 1 || body.Visible == nil || body.Tab == "" || len(body.Tab) > 64 {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "tab, a positive seq and visible are required")
+		return
+	}
+	if s.foreground != nil {
+		user, _ := caller(r)
+		s.foreground(user, c.ID, body.Tab, body.Seq, *body.Visible)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) PermissionOwner(ctx context.Context, q access.Querier, user, id int64) (int64, int64, error) {
+	var workspace, agent int64
+	err := q.QueryRowContext(ctx, `SELECT c.workspace_id, c.agent_id `+activeOwnerFrom+` AND c.owner_id = ?`, id, user).Scan(&workspace, &agent)
+	return workspace, agent, err
+}
+
+func (s *Service) QuestionsRead(ctx context.Context, user, id int64) ([]cliworker.PermissionRequest, bool, error) {
+	if s.questions == nil {
+		return nil, false, nil
+	}
+	return s.questions.QuestionsRead(ctx, user, id)
 }

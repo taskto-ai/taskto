@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/toolapproval"
 )
 
@@ -558,8 +559,11 @@ func TestAHangingComputerDoesNotHideTheServersQuestions(t *testing.T) {
 	if err != nil || time.Since(started) > 5*time.Second {
 		t.Fatalf("%v after %v", err, time.Since(started))
 	}
-	if _, whole, err := e.svc.QuestionsRead(context.Background(), e.owner.id, conv); err != nil || whole {
-		t.Fatalf("a computer that doesn't answer is read as whole: %v, %v", whole, err)
+	ctx, cancel := context.WithTimeout(t.Context(), nodeQuestionWindow/2)
+	defer cancel()
+	partial, whole, err := e.svc.QuestionsRead(ctx, e.owner.id, conv)
+	if err != nil || whole || len(partial) != 1 || partial[0].Tool != "write_doc" {
+		t.Fatalf("local approvals when the computer exhausts the read deadline: %+v, %v, %v", partial, whole, err)
 	}
 	found := false
 	for _, q := range qs {
@@ -567,5 +571,45 @@ func TestAHangingComputerDoesNotHideTheServersQuestions(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("the server's question is not in %+v", qs)
+	}
+}
+
+func TestAHangingComputerDoesNotHideAnotherComputersQuestion(t *testing.T) {
+	e := newTurnEnv(t)
+	conv := e.conversation(e.owner)
+	slow := e.realNode(e.owner.id, clitest.Scenario{})
+	first := e.accountOnNode(slow, "claude", cliworker.Claude, 1)
+	e.openNodeTurn(e.owner.id, e.ws, conv, slow.id, first, fmtID(conv, "first"))
+	fast := e.realNode(e.owner.id, clitest.Scenario{})
+	second := e.accountOnNode(fast, "codex", cliworker.Codex, 1)
+	turn := fmtID(conv, "second")
+	e.openNodeTurn(e.owner.id, e.ws, conv, fast.id, second, turn)
+	release := make(chan struct{})
+	defer close(release)
+	slow.mu.Lock()
+	slow.enter = func(r *http.Request) {
+		if r.URL.Path == "/permissions" {
+			<-release
+		}
+	}
+	slow.mu.Unlock()
+	fast.mu.Lock()
+	fast.tamper = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/permissions" {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(cliworker.NodePermissionList{Requests: []cliworker.PermissionRequest{
+			{ID: "other", Turn: fmtID(conv, "first")},
+			{ID: "waiting", Turn: turn},
+		}})
+		return true
+	}
+	fast.mu.Unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	got, whole, err := e.svc.QuestionsRead(ctx, e.owner.id, conv)
+	if err != nil || whole || len(got) != 1 || got[0].ID != "waiting" || slow.count(http.MethodGet, "/permissions") != 1 {
+		t.Fatalf("questions with a stalled computer: %+v, whole %v, err %v", got, whole, err)
 	}
 }

@@ -7,6 +7,7 @@ import { format } from '../i18n'
 import { parseRoute, usePath } from '../router'
 import { LOGIN_POLL_MS } from '../settings/CliAccountsTab'
 import { chatPreferences, PREFERENCES } from '../test/chatPreferences'
+import { isNonPresenceWrite } from '../test/chatRequests'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { QUESTIONS_POLL_MS } from './CliPermissions'
 import { ConversationsPage } from './ConversationsPage'
@@ -801,7 +802,7 @@ test('a // note after an agent chip never steers or switches the running CLI', a
   expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(box.value).toBe(''))
-  const writes = calls.filter((call) => call.method !== 'GET')
+  const writes = calls.filter(isNonPresenceWrite)
   expect(writes.map((call) => call.path)).toEqual(['/api/workspaces/1/conversations/7/notes'])
   expect(writes[0].body).toEqual({ content: 'private', request_id: expect.any(String) })
 })

@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { endSession } from '../session'
+import { isNonPresencePost } from '../test/chatRequests'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { claimDrafts, forgetDrafts } from '../uiState'
 import { ConversationView } from './ConversationView'
@@ -56,8 +57,8 @@ test('a My Files citation becomes an attached file with its version, which the s
   fireEvent.change(box(), { target: { value: 'read it' } })
   fireEvent.click(await screen.findByRole('button', { name: 'Send' }))
 
-  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
-  expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+  await waitFor(() => expect(calls.filter(isNonPresencePost)).toHaveLength(1))
+  expect(calls.find(isNonPresencePost)?.body).toMatchObject({
     content: 'read it',
     attachments: [{ space: 3, path: file.path, version: file.version }],
   })

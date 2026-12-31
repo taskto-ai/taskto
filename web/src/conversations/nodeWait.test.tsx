@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { endSession } from '../session'
+import { isNonPresencePost, isNonPresenceWrite } from '../test/chatRequests'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { ConversationView } from './ConversationView'
 
@@ -77,7 +78,7 @@ async function show(extra: Record<string, Parameters<typeof fakeFetch>[0][string
   return calls
 }
 
-const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)
+const writes = (calls: Call[]) => calls.filter(isNonPresenceWrite).map((c) => `${c.method} ${c.path}`)
 
 test('a failed message of an offline computer offers to run when it connects, and sends the message once', async () => {
   const calls = await show({
@@ -86,7 +87,7 @@ test('a failed message of an offline computer offers to run when it connects, an
   })
   fireEvent.click(await screen.findByRole('button', { name: 'Run when Studio connects' }))
   await waitFor(() => expect(writes(calls)).toEqual(['POST /api/me/nodes/4/waits']))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+  expect(calls.find(isNonPresencePost)?.body).toEqual({
     workspace: 1,
     conversation: 7,
     entry: 2,

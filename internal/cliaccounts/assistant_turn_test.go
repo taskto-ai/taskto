@@ -550,6 +550,9 @@ func TestAnAssistantsTurnAlwaysAsksTheOwner(t *testing.T) {
 		ended <- events
 	}()
 	q := a.question(chat)
+	if workspace, agent, err := a.convs.PermissionOwner(t.Context(), a.db, a.owner.id, chat.id); err != nil || workspace != a.ws || agent == 0 {
+		t.Fatalf("permission notice owner: workspace %d, agent %d, error %v", workspace, agent, err)
+	}
 	if _, err := a.convs.AssistantAction(t.Context(), who, "wait_conversation", chat.id, "", nil, 1); err != nil {
 		t.Fatal(err)
 	}

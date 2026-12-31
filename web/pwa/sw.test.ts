@@ -555,3 +555,16 @@ test('an offline share cannot be picked up when connectivity returns', async () 
   expect(await take(worker)).toBeNull()
   expect(await worker.caches.keys()).toEqual([])
 })
+
+test('a permission push shows only the saved translation', async () => {
+  await sw.emit('message', {
+    data: {
+      type: 'PUSH_STRINGS',
+      strings: { conversation_permission: 'Your agent needs permission', changed: 'Something changed' },
+    },
+  })
+  await sw.emit('push', pushOf({ id: 5, kind: 'conversation_permission', input: 'private command' }))
+  expect(shown(sw)).toEqual([
+    ['taskto.ai', expect.objectContaining({ body: 'Your agent needs permission', data: { id: 5 } })],
+  ])
+})

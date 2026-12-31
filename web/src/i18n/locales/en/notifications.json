@@ -16,6 +16,8 @@
     "unavailable": "This notification isn’t available any more.",
     "linkFailed": "The notification couldn’t be opened: the server didn’t answer. Check your connection and try again.",
     "openInbox": "Open your notifications",
+    "permissionClosed": "This permission request was answered or expired.",
+    "permissionUnknown": "The status of this permission request is unavailable.",
     "kind": {
       "card_assigned": "{by} assigned you <object>{title}</object>",
       "card_due": "<object>{title}</object> is due {due}",
@@ -42,6 +44,7 @@
       "changed": "Something changed. Open it to see what you can still see.",
       "limit_wait_ended": "Automatic retries stopped for <object>{title}</object>",
       "conversation_mention": "{by} mentioned you in <object>{title}</object>",
+      "conversation_permission": "Your agent needs permission",
       "approval_requested": "<object>{app}</object> needs your approval to publish",
       "assistant_request": "<object>{client}</object> wants to start a conversation",
       "node_wake": "Your computer <object>{name}</object> connected, and the waiting message is running",
@@ -73,6 +76,7 @@
       "changed": "Something changed",
       "limit_wait_ended": "Automatic retries stopped for a conversation",
       "conversation_mention": "You were mentioned in a conversation",
+      "conversation_permission": "Your agent needs permission",
       "approval_requested": "An app is waiting for approval",
       "assistant_request": "An assistant needs your approval",
       "node_wake": "Your computer connected, and the waiting message is running",
@@ -116,6 +120,7 @@
         "routine_finished": "A routine finished",
         "routine_failed": "A routine failed",
         "conversation_mention": "You were mentioned in a conversation",
+        "conversation_permission": "Your agent needs permission",
         "approval_requested": "An app is waiting for approval"
       },
       "emailSaved": "Saved",

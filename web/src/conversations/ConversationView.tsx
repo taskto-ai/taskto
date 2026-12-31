@@ -40,6 +40,7 @@ import { ConversationStart } from './ConversationStart'
 import { DefaultNotes, notesOf } from './NewChatDefaults'
 import { NodeWaitOffer } from './NodeWaitOffer'
 import { ownerAgent } from './SavedAgent'
+import { useChatPresence } from './useChatPresence'
 import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { GuestNotice } from './GuestNotice'
@@ -295,6 +296,8 @@ export function ConversationView({
   )
 
   const askable = !readOnly && !archived && meta.data?.role === 'owner'
+  const chatElement = useRef<HTMLElement>(null)
+  useChatPresence(base, askable && meta.data?.id === id, chatElement)
   const questions = useCliQuestions(base, `${questionLines}-${running}`, running, Boolean(cliName) || askable)
   const asking = Boolean(cliName) && (questions.data?.requests.length ?? 0) > 0
 
@@ -343,7 +346,7 @@ export function ConversationView({
 
   return (
     <SpeechScope workspace={workspace} conversation={id}>
-      <section className="ui-chat" aria-label={t('conversations.conversation')}>
+      <section ref={chatElement} className="ui-chat" aria-label={t('conversations.conversation')}>
         <ConversationHead
           workspace={workspace}
           backHref={backHref}

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
 import { beginSession, endSession } from '../session'
+import { isNonPresenceWrite } from '../test/chatRequests'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { ptBR } from '../test/locales'
 import { ConversationsPage } from './ConversationsPage'
@@ -517,7 +518,7 @@ test.each([
   fireEvent.change(access, { target: { value: 'participant' } })
   expect(await screen.findByText(message)).toBeTruthy()
   expect(access.value).toBe('viewer')
-  expect(calls.filter((c) => c.method !== 'GET').map((c) => c.body)).toEqual([{ role: 'participant' }])
+  expect(calls.filter(isNonPresenceWrite).map((c) => c.body)).toEqual([{ role: 'participant' }])
 })
 
 test('an owner picks a new reader by name and confirms read-only access only after sending', async () => {

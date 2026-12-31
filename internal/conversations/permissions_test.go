@@ -118,3 +118,35 @@ func TestPermissionTextIsOwnerOnlyAndPending(t *testing.T) {
 		t.Fatal("answered question accepted")
 	}
 }
+
+func TestOnlyTheOwnerReportsAChatInFront(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	viewer := e.invite(owner, ws, "viewer@example.com")
+	conv := owner.create(ws, nil)
+	if _, err := e.db.Exec("INSERT INTO conversation_members (conversation_id,user_id,role,added_by) VALUES (?,?,'viewer',?)", conv.ID, viewer.id, owner.id); err != nil {
+		t.Fatal(err)
+	}
+	route := path(ws, fmt.Sprintf("/%d/foreground", conv.ID))
+	seen := false
+	e.svc.SetForeground(func(user, id int64, tab string, seq int64, visible bool) {
+		if user != owner.id || id != conv.ID || tab != "one" || visible && seq != 1 || !visible && seq != 2 {
+			t.Fatal(user, id, tab, seq, visible)
+		}
+		seen = visible
+	})
+	viewer.expect(http.StatusForbidden, http.MethodPost, route, map[string]any{"tab": "one", "seq": 1, "visible": true})
+	if seen {
+		t.Fatal("viewer suppressed the owner's notice")
+	}
+	owner.expect(http.StatusBadRequest, http.MethodPost, route, map[string]any{"tab": "one", "visible": true})
+	owner.expect(http.StatusBadRequest, http.MethodPost, route, map[string]any{"tab": "one", "seq": -1, "visible": true})
+	owner.expect(http.StatusNoContent, http.MethodPost, route, map[string]any{"tab": "one", "seq": 1, "visible": true})
+	if !seen {
+		t.Fatal("missing presence")
+	}
+	owner.expect(http.StatusNoContent, http.MethodPost, route, map[string]any{"tab": "one", "seq": 2, "visible": false})
+	if seen {
+		t.Fatal("presence after blur")
+	}
+}

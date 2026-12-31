@@ -18,6 +18,8 @@
     "unavailable": "Esta notificação não está mais disponível.",
     "linkFailed": "Não foi possível abrir a notificação: o servidor não respondeu. Verifique sua conexão e tente de novo.",
     "openInbox": "Abrir suas notificações",
+    "permissionClosed": "Este pedido de permissão foi respondido ou expirou.",
+    "permissionUnknown": "O estado deste pedido de permissão está indisponível.",
     "kind": {
       "card_assigned": "{by} atribuiu a você <object>{title}</object>",
       "card_due": "<object>{title}</object> vence em {due}",
@@ -44,6 +46,7 @@
       "changed": "Algo mudou. Abra para ver o que você ainda pode ver.",
       "limit_wait_ended": "As tentativas automáticas de <object>{title}</object> foram encerradas",
       "conversation_mention": "{by} mencionou você em <object>{title}</object>",
+      "conversation_permission": "Seu agente precisa de permissão",
       "approval_requested": "<object>{app}</object> precisa da sua aprovação para publicar",
       "assistant_request": "<object>{client}</object> quer iniciar uma conversa",
       "node_wake": "Seu computador <object>{name}</object> se conectou, e a mensagem que estava esperando está em andamento",
@@ -75,6 +78,7 @@
       "changed": "Algo mudou",
       "limit_wait_ended": "As tentativas automáticas de uma conversa foram encerradas",
       "conversation_mention": "Mencionaram você em uma conversa",
+      "conversation_permission": "Seu agente precisa de permissão",
       "approval_requested": "Um app aguarda aprovação",
       "assistant_request": "Um assistente precisa da sua aprovação",
       "node_wake": "Seu computador se conectou, e a mensagem que estava esperando está em andamento",
@@ -118,6 +122,7 @@
         "routine_finished": "Uma rotina foi concluída",
         "routine_failed": "Uma rotina falhou",
         "conversation_mention": "Mencionaram você em uma conversa",
+        "conversation_permission": "Seu agente precisa de permissão",
         "approval_requested": "Um app aguarda aprovação"
       },
       "emailSaved": "Salvo",

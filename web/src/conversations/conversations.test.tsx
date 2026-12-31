@@ -10,6 +10,7 @@ import { confirmDelete } from '../apps/confirmDelete.testing'
 import { setTabHandler } from '../desk/open'
 import { navigate, type Place, PlaceContext, parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
+import { isNonPresencePost } from '../test/chatRequests'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { modelKey, modelPicker, type PickerModel } from '../test/modelPicker'
 import { wholeText } from '../test/text'
@@ -479,6 +480,30 @@ test('a conversation made after the session ended, the page still showing, is no
   expect(window.location.pathname).toBe('/w/1/conversations')
 })
 
+test.each(['owner', 'participant'])('a focused chat reports presence only for its owner (%s)', async (role) => {
+  window.history.replaceState(null, '', '/w/1/conversations/7')
+  const chat = { ...conversation(7, 'Hello'), role }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/conversations': { body: { conversations: [chat] } },
+    'GET /api/workspaces/1/conversations/7': { body: chat },
+    'POST /api/workspaces/1/conversations/7/foreground': { status: 204 },
+  })
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  try {
+    render(<Page streams={fakeStreams().factory} />)
+    await screen.findByRole('heading', { name: 'Hello' })
+    fireEvent.focus(window)
+    const reports = () => calls.filter((c) => c.method === 'POST' && c.path.endsWith('/foreground'))
+    if (role === 'owner') {
+      await waitFor(() => expect(reports()[0]?.body).toMatchObject({ visible: true, tab: expect.any(String), seq: 1 }))
+    } else {
+      expect(reports()).toEqual([])
+    }
+  } finally {
+    focus.mockRestore()
+  }
+})
+
 test('shows the stream as it comes, and sends a message', async () => {
   window.history.replaceState(null, '', '/w/1/conversations/7')
   const calls = fakeFetch({
@@ -506,7 +531,7 @@ test('shows the stream as it comes, and sends a message', async () => {
   fireEvent.change(box, { target: { value: '  What next?  ' } })
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe(''))
-  const sent = calls.find((c) => c.method === 'POST')
+  const sent = calls.find(isNonPresencePost)
   expect(sent?.path).toBe('/api/workspaces/1/conversations/7/messages')
   expect(sent?.body).toMatchObject({ content: 'What next?' })
   expect(typeof (sent?.body as { request_id?: unknown } | undefined)?.request_id).toBe('string')
@@ -1363,12 +1388,12 @@ test('"@" at the start offers the agents, a choice inserts its token, and a send
   expect(box.value).toBe('')
   expect(screen.getByText('@Codex')).toBeTruthy()
   expect(screen.queryByRole('listbox')).toBeNull()
-  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  expect(calls.some(isNonPresencePost)).toBe(false)
 
   fireEvent.change(box, { target: { value: 'review this' } })
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(box.value).toBe(''))
-  expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+  expect(calls.find(isNonPresencePost)?.body).toMatchObject({
     content: '@[Codex](agent:cli-codex/default) review this',
   })
   await waitFor(() => expect(select.value).toBe(modelKey('cli-codex', 'default')))
@@ -1532,7 +1557,7 @@ test('a send reply that arrives after the person picked another model leaves the
 
   fireEvent.change(box, { target: { value: '@[Codex](agent:cli-codex/default) one' } })
   fireEvent.keyDown(box, { key: 'Enter' })
-  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  await waitFor(() => expect(calls.some(isNonPresencePost)).toBe(true))
   await select.choose(modelKey('script', 'script-2'))
   await waitFor(() => expect(select.value).toBe(modelKey('script', 'script-2')))
   const reads = () => calls.filter((c) => c.method === 'GET' && c.path.endsWith('/conversations/7/model')).length

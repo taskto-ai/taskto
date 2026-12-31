@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"regexp"
 	"slices"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/cliworker"
@@ -153,16 +154,16 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 }
 
 func (s *Service) QuestionsRead(ctx context.Context, user, conversation int64) (asked []cliworker.PermissionRequest, whole bool, err error) {
-	asked, whole, err = s.workerQuestions(ctx, user, conversation)
-	if err != nil {
-		return nil, false, err
-	}
 	mine, err := s.serverQuestions(ctx, user, conversation)
 	if err != nil {
 		return nil, false, err
 	}
 	chat, err := s.toolQuestions(ctx, user, conversation)
 	if err != nil {
+		return nil, false, err
+	}
+	asked, whole, err = s.workerQuestions(ctx, user, conversation)
+	if err != nil && len(mine) == 0 && len(chat) == 0 {
 		return nil, false, err
 	}
 	return append(append(asked, mine...), chat...), whole, nil
@@ -180,13 +181,25 @@ func (s *Service) workerQuestions(ctx context.Context, user, conversation int64)
 	if s.worker == nil {
 		return nil, true, nil
 	}
-	open, nodeErr := s.openNodeTurns(ctx, user, conversation)
-	asked, err := s.worker.Permissions(ctx, user, conversation)
-	if err != nil && (nodeErr != nil || len(open) == 0) {
+	open, err := s.openNodeTurns(ctx, user, conversation)
+	if err != nil {
 		return nil, false, err
 	}
-	if nodeErr != nil {
-		return nil, false, nodeErr
+	type reply struct {
+		questions []cliworker.PermissionRequest
+		whole     bool
+	}
+	replies := make([]reply, len(open))
+	var wg sync.WaitGroup
+	for i, row := range open {
+		wg.Go(func() {
+			replies[i].questions, replies[i].whole = s.nodeQuestions(ctx, user, conversation, row)
+		})
+	}
+	asked, err := s.worker.Permissions(ctx, user, conversation)
+	wg.Wait()
+	if err != nil && len(open) == 0 {
+		return nil, false, err
 	}
 	whole := err == nil
 	asked = withoutServerIDs(asked)
@@ -194,25 +207,9 @@ func (s *Service) workerQuestions(ctx context.Context, user, conversation int64)
 	for _, q := range asked {
 		known[q.ID] = true
 	}
-	for _, row := range open {
-		remote, acct, err := nodeLogins{s: s, node: row.node}.remote(ctx, user)
-		if err != nil {
-			whole = false
-			continue
-		}
-		if ok, derr := s.dispatchReadable(ctx, row.execution); derr != nil || !ok {
-			whole = whole && derr == nil
-			continue
-		}
-		window, cancel := context.WithTimeout(ctx, nodeQuestionWindow)
-		theirs, err := remote.NodePermissions(window, acct, conversation)
-		cancel()
-		if err != nil {
-			slog.WarnContext(ctx, "cli turn: a computer's questions could not be read", "node", row.node, "err", err)
-			whole = false
-			continue
-		}
-		for _, q := range withoutServerIDs(theirs) {
+	for i, row := range open {
+		whole = whole && replies[i].whole
+		for _, q := range replies[i].questions {
 			if q.Turn == row.wire() && !known[q.ID] {
 				known[q.ID] = true
 				asked = append(asked, q)
@@ -220,6 +217,24 @@ func (s *Service) workerQuestions(ctx context.Context, user, conversation int64)
 		}
 	}
 	return asked, whole, nil
+}
+
+func (s *Service) nodeQuestions(ctx context.Context, user, conversation int64, row nodeRow) ([]cliworker.PermissionRequest, bool) {
+	remote, acct, err := nodeLogins{s: s, node: row.node}.remote(ctx, user)
+	if err != nil {
+		return nil, false
+	}
+	if ok, err := s.dispatchReadable(ctx, row.execution); err != nil || !ok {
+		return nil, err == nil
+	}
+	window, cancel := context.WithTimeout(ctx, nodeQuestionWindow)
+	defer cancel()
+	theirs, err := remote.NodePermissions(window, acct, conversation)
+	if err != nil {
+		slog.WarnContext(ctx, "cli turn: a computer's questions could not be read", "node", row.node, "err", err)
+		return nil, false
+	}
+	return withoutServerIDs(theirs), true
 }
 
 func (s *Service) Answer(ctx context.Context, user, conversation int64, id string, allow bool) error {

@@ -182,6 +182,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       app_reminder: 'A reminder from one of your apps',
       app_schedule_failed: 'A scheduled app action needs your attention',
       assistant_request: 'An assistant needs your approval',
+      conversation_permission: 'Your agent needs permission',
       approval_requested: 'An app is waiting for approval',
       routine_finished: 'A routine finished',
       routine_failed: 'A routine failed',
@@ -810,6 +811,7 @@ const emailChoices = (over: Record<string, unknown> = {}) => ({
   available: true,
   address: { email: 'owner@example.com', state: 'verified' },
   kinds: {
+    conversation_permission: 'off',
     approval_requested: 'off',
     card_assigned: 'off',
     card_comment: 'off',
@@ -881,6 +883,7 @@ test('every kind that can be mailed has a choice of its own, off until chosen', 
   })
   render(<NotificationsTab me={1} workspace={1} />)
   const labels: Record<string, string> = {
+    conversation_permission: 'Your agent needs permission',
     approval_requested: 'An app is waiting for approval',
     card_assigned: 'A card was assigned to you',
     card_comment: 'A card of yours has a new comment',

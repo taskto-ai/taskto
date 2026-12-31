@@ -145,6 +145,15 @@
       ],
       "action": "Open the notification"
     },
+    "notification_conversation_permission": {
+      "subject": "Your agent needs permission",
+      "title": "Your agent needs permission",
+      "paragraphs": [
+        "Open the conversation in taskto.ai to review the request.",
+        "You get this email because you turned it on in Settings → Notification settings. It says only what happened, never what is in it."
+      ],
+      "action": "Open the notification"
+    },
     "notification_approval_requested": {
       "subject": "An app is waiting for approval",
       "title": "An app is waiting for approval",

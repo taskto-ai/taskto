@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { beginSession, endSession } from '../session'
+import { isNonPresencePost } from '../test/chatRequests'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { claimDrafts, forgetDrafts } from '../uiState'
 import { useAttachments } from './Attach'
@@ -84,7 +85,7 @@ function setup(
 
 type Calls = Call[]
 const puts = (calls: Calls) => calls.filter((c) => c.method === 'PUT')
-const posts = (calls: Calls) => calls.filter((c) => c.method === 'POST')
+const posts = (calls: Calls) => calls.filter(isNonPresencePost)
 const box = () => screen.getByLabelText('Message') as HTMLTextAreaElement
 const send = () => screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement
 const pdf = (name = 'report.pdf') => new File(['%PDF'], name, { type: 'application/pdf' })

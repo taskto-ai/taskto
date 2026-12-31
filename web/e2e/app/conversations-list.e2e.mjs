@@ -342,7 +342,11 @@ scenario(
     const base = '**/api/workspaces/1/conversations'
     const writes = []
     page.on('request', (request) => {
-      if (request.method() === 'POST' && request.url().includes('/conversations')) writes.push(request.url())
+      if (request.method() !== 'POST') return
+      const path = new URL(request.url()).pathname
+      if (path.includes('/conversations') && path !== `/api/workspaces/1/conversations/${chat.id}/foreground`) {
+        writes.push(path)
+      }
     })
     await page.route(base, (route) => route.fulfill({ json: { conversations: [chat, rows[3]] } }))
     await page.route(`${base}/7`, (route) => route.fulfill({ json: chat }))

@@ -39,7 +39,7 @@ const (
 )
 
 func EmailKinds() []string {
-	return []string{KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppScheduleFailed, KindAppReminder, KindConversationMention, KindRoutineFinished, KindRoutineFailed}
+	return []string{KindPermission, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppScheduleFailed, KindAppReminder, KindConversationMention, KindRoutineFinished, KindRoutineFailed}
 }
 
 func emailKind(kind string) bool {
@@ -485,6 +485,7 @@ func submitted(err error) submission {
 }
 
 type digestPlan struct {
+	questions       []stored
 	count           int
 	upto            int64
 	address, locale string
@@ -547,6 +548,9 @@ func (s *Service) digestPlanIn(ctx context.Context, tx *sql.Tx, job schedule.Job
 			return p, false, err
 		}
 		if it.Kind != KindChanged {
+			if it.Kind == KindPermission {
+				p.questions = append(p.questions, n)
+			}
 			p.count++
 		}
 	}
@@ -683,11 +687,24 @@ func (s *Service) digestOnce(ctx context.Context, job schedule.Job) error {
 		}
 		return errors.Join(err, s.settleLedger(ctx, key, state, plan.upto))
 	}
-	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
-	defer cancel()
 	if s.beforeSend != nil {
 		s.beforeSend()
 	}
+	reader := s.readerFor(job.UserID)
+	for _, question := range plan.questions {
+		waiting, err := reader.permissionWaiting(ctx, question)
+		if err != nil {
+			return errors.Join(err, s.settleLedger(ctx, key, ledgerRefused, plan.upto))
+		}
+		if !waiting {
+			plan.count--
+		}
+	}
+	if plan.count == 0 {
+		return errors.Join(s.settleLedger(ctx, key, ledgerCancelled, plan.upto), s.advanceDigest(ctx, job, plan.upto))
+	}
+	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
+	defer cancel()
 	res := submitted(s.mail.SendTemplate(sendCtx, plan.address, plan.locale, "digest", map[string]string{
 		"count":      strconv.Itoa(plan.count),
 		"action_url": s.publicURL + "/w/" + strconv.FormatInt(job.WorkspaceID, 10) + "/notifications",
@@ -754,6 +771,7 @@ func (s *Service) settleEmail(ctx context.Context, d emailDelivery, state string
 }
 
 type instantTarget struct {
+	notice          stored
 	userID          int64
 	kind            string
 	address, locale string
@@ -815,7 +833,7 @@ func (s *Service) instantEligibleIn(ctx context.Context, tx *sql.Tx, id int64) (
 	if !readable || n.read || !member || mode.String != ModeInstant || s.clock().Sub(created) > emailTTL || !emailKind(n.kind) || !s.emailReady() {
 		return t, false, nil
 	}
-	t = instantTarget{userID: n.userID, kind: n.kind}
+	t = instantTarget{userID: n.userID, kind: n.kind, notice: n}
 	t.address, t.locale, err = s.confirmedRecipientOf(ctx, tx, n.userID, n.workspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return instantTarget{}, false, nil
@@ -878,10 +896,17 @@ func (s *Service) runEmail(ctx context.Context, d emailDelivery) error {
 		}
 		return s.settleEmail(ctx, d, "failed")
 	}
-	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
-	defer cancel()
 	if s.beforeSend != nil {
 		s.beforeSend()
+	}
+	if target.kind == KindPermission {
+		waiting, err := s.readerFor(target.userID).permissionWaiting(ctx, target.notice)
+		if err != nil {
+			return s.retryEmail(ctx, d, errors.Join(err, s.settleLedger(ctx, key, ledgerRefused, 0)))
+		}
+		if !waiting {
+			return errors.Join(s.settleLedger(ctx, key, ledgerCancelled, 0), s.settleEmail(ctx, d, "failed"))
+		}
 	}
 	params := map[string]string{
 		"action_url": s.publicURL + "/notification/" + strconv.FormatInt(d.notificationID, 10),
@@ -892,6 +917,8 @@ func (s *Service) runEmail(ctx context.Context, d emailDelivery) error {
 			params["by"] = s.mail.Catalog().Someone(target.locale)
 		}
 	}
+	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
+	defer cancel()
 	res := submitted(s.mail.SendTemplate(sendCtx, target.address, target.locale, "notification_"+target.kind, params))
 	if err := s.settleLedger(ctx, key, res.state, 0); err != nil {
 		return err

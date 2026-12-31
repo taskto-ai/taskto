@@ -4305,6 +4305,7 @@ workspace's home as its target, and a push for it says the same. Notifications a
   conversation). One per conversation, made when its classification holds it (or at the first start
   after an upgrade, for one held already), and shown only to its owner while the choice waits: once
   chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
+- `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths. If a question cannot be checked, instant email retries and a digest retries as a whole before sending or advancing its cursor.
 - `conversation_note` tells existing viewers and participants that the owner added a note.
   Only references are stored. The inbox resolves `params.title` and `params.owner` and links
   to the conversation while the recipient can still read that same conversation. After
@@ -12154,6 +12155,17 @@ A CLI turn in an `ask` conversation waits while the CLI asks whether it may use 
 Only the conversation's owner sees and answers its questions: the same `404` as for any
 other route for anyone else. A question nobody answers is denied after 20 minutes, or when
 the turn ends.
+
+#### `POST /api/workspaces/{workspace}/conversations/{conversation}/foreground`
+
+The owner's browser reports `{"tab":"an opaque tab id","seq":1,"visible":true}`
+every ten seconds while this chat is visible and focused. The tab ID is 1–64 bytes.
+Increase the positive integer `seq` with each report for that tab, including
+`visible: false` on blur or when leaving. The server remembers the latest sequence
+for 25 seconds even after a blur. Older and duplicate reports have no effect.
+Returns `204`. Each tab expires after 25 seconds without a new report. While any
+tab is in front, permission notices for this chat are suppressed. A question that
+still waits when the owner leaves can trigger a notice.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/cli-permissions`
 

@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CliAccount } from '../api'
+import { isNonPresencePost } from '../test/chatRequests'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { ConversationView } from './ConversationView'
 import { ModelPicker } from './ModelPicker'
@@ -138,7 +139,7 @@ test('a long list is searchable: the search takes focus, typing stays in it, Ent
       { provider: 'script', model_id: 'gamma' },
     ]),
   )
-  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+  expect(calls.filter(isNonPresencePost)).toHaveLength(0)
   await waitFor(() => expect(value(chip)).toBe('Gamma'))
   expect(document.activeElement).toBe(chip)
 })
