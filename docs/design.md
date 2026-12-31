@@ -6,7 +6,7 @@ live](#where-styles-live), and how to [add a screen](#adding-a-screen), a compon
 brand](#light-dark-and-the-brand). Every screen is built from these: a screen that needs something
 they don't have adds it to them, not to itself.
 
-The app uses near-white paper, pine ink and mint for the primary action. Bricolage Grotesque
+The app uses a cream page, dark green ink and leaf green for the primary action. Bricolage Grotesque
 sets page titles and section headings apart from the Inter text of lists, forms and controls.
 Soft rules divide the page. Controls have a stronger edge so their boundaries stay visible.
 
@@ -130,29 +130,29 @@ The old name each replaces is in brackets.
 
 | Role | Light | Dark | For |
 |---|---|---|---|
-| `bg` (`--tt-canvas`) | paper `#fcfdfb` | night `#111110` | the page |
-| `bg-sunken` | stone `#eff5f1` | `#181816` | the sidebar, a board's columns, quiet bands |
+| `bg` (`--tt-canvas`) | cream `#faf8ef` | night `#111110` | the page |
+| `bg-sunken` | sage `#eceee4` | `#181816` | the sidebar, a board's columns, quiet bands |
 | `surface` (`--tt-surface`) | white | `#1b1b19` | cards, inputs, menus |
-| `surface-own` | stone | `#262624` | the person's own message |
+| `surface-own` | sage | `#262624` | the person's own message |
 | `paper`, `paper-ink`, `media` | white, near-black, black | the same | a QR code or a signature (dark ink on light paper, to be read); the ground behind a camera's picture |
 | `hover`, `selected` | ink at 5% / 8% | cream at 7% / 12% | tints laid over a ground |
 | `scrim`, `shadow` | ink at 42% / 35% | black at 60% / 80% | under a dialog; the colour of the shadows |
-| `text` / `text-soft` / `text-muted` | pine `#132921` / `#354b42` / `#586962` | cream / `#d6d3cc` / `#aba89f` | the three levels of text |
-| `border` (`--tt-line`) | `#dfe6e1` | cream at 14% | hairlines between things |
-| `border-strong` (`--tt-line-strong`) | `#748078` | `#8a877f` | the edge of a control (3:1) |
+| `text` / `text-soft` / `text-muted` | ink `#132f21` / `#354b3e` / `#53645a` | cream / `#d6d3cc` / `#aba89f` | the three levels of text |
+| `border` (`--tt-line`) | `#dcdfd2` | cream at 14% | hairlines between things |
+| `border-strong` (`--tt-line-strong`) | `#6d7a70` | `#8a877f` | the edge of a control (3:1) |
 | `rule` | ink | cream at 24% | a rule that sets the page apart |
-| `accent`, `accent-hover`, `on-accent` | `#58e6a8`, `#46d59a`, `#0c3024` | `#4cefa8`, `#6bf5b8`, `#111110` | the primary button: a mint fill with ink on it |
-| `accent-edge` | `#25825e` | `#1fc98a` | primary button edge and selection marks |
-| `accent-soft` | mint soft `#dcf7e9` | mint at 14% | the current item of the side navigation, the rail, the drawer and the settings menu (a tab keeps its ink underline) |
-| `focus` | deep green `#00664c` | mint | the focus ring (2.5px, offset 2px) and any thin line meaning "current" |
-| `link` | deep green `#00664c` | mint | links |
+| `accent`, `accent-hover`, `on-accent` | leaf `#145736`, `#0f452a`, white | `#4cefa8`, `#6bf5b8`, `#111110` | the primary button: leaf with white on it (dark: mint with night on it) |
+| `accent-edge` | leaf `#145736` | `#1fc98a` | primary button edge and selection marks |
+| `accent-soft` | soft leaf `#d8e9ce` | mint at 14% | the current item of the side navigation, the rail, the drawer and the settings menu (a tab keeps its ink underline) |
+| `focus` | leaf `#145736` | mint | the focus ring (2.5px, offset 2px) and any thin line meaning "current" |
+| `link` | leaf `#145736` | mint | links |
 | `node`, `node-edge` | mint, `#1fc98a` | the same | the agent's dot and its ring |
 | `logo` (`--tt-logo-dot`) | `#00a86b` | the same | the logo's green, in the logo only |
 | `success`, `success-soft` | `#006b45`, `#dcfceb` | mint, mint at 14% | live, done, saved |
 | `warning`, `warning-soft` | `#9a4700`, `#fbeccb` | `#ffb04d`, at 15% | due soon, a draft |
 | `danger`, `danger-soft`, `on-danger` | `#b42318`, `#fde5e1`, white | `#ff8a82`, at 15%, night | overdue, errors, what deletes |
 | `info`, `info-soft` | `#1c4f9c`, `#e1ebfa` | `#9cc2ff`, blue at 16% | information |
-| `neutral`, `neutral-soft` | `#586962`, `#e6eee9` | `#aba89f`, cream at 4% | what is off or inactive |
+| `neutral`, `neutral-soft` | `#53645a`, `#e4e8dc` | `#aba89f`, cream at 4% | what is off or inactive |
 | `label-<hue>`, `label-<hue>-soft` | see the contrast table | | a board label, by a hue picked from its name: `green`, `blue`, `violet`, `pink`, `amber`, `teal` |
 | `column-todo`, `-doing`, `-review`, `-done` | `#2f6fde`, `#b86e00`, `#7c5ce0`, `#0e8a58` | `#7aa7ff`, `#ffb04d`, `#b9a5ff`, mint | the dot beside a board column's name |
 | `diff-add`, `diff-add-soft`, `diff-add-text`; `diff-del`, `diff-del-soft`, `diff-del-text` | `#a9e8c0`, `#e2f6e9`, `#0a3d22`; `#f6b9b2`, `#fde8e5`, `#5a0e07` | green and red at 34% and 14%, `#e1fcee`; red at 36% and 15%, `#ffe6e3` | a document history's diff: the soft role is a changed line, the plain one the words that changed inside it, the text role is the text on both (4.5:1, checked on every ground); the meaning is also in the markup (`ins`, `del` and a hidden word), never in the colour alone |
@@ -185,13 +185,15 @@ roles and nothing else: the app doesn't import it and has no brand picker; the t
 so does the gallery, whose brand switch shows every component in it. `THEME_COLOR` in `theme.ts`, the `theme-color` metas and the
 manifest are the default brand's ground.
 
-### How the mint is used
+### How the leaf and the mint are used
 
-**Use mint as a fill on light grounds.** Mint against paper measures only 1.5:1. Its dark
-label measures 9.1:1 on mint and 7.7:1 on the hover fill. Use the accent edge for the outline.
+**Leaf is the action on light grounds, mint is the agent.** The primary button is the website's:
+leaf with a white label, 8.6:1, and 11.0:1 on the hover fill. Leaf against the page is 8.1:1.
 
-- Links and focus rings use deep green (`#00664c`) on light grounds. Success text keeps its
-  own green (`#006b45`). In dark mode all three use mint (12.8:1 on night).
+- Links and focus rings use leaf too. Success text keeps its own green (`#006b45`). In dark mode
+  the action, links, focus and success all use mint (12.8:1 on night).
+- Mint against the cream page is only 1.4:1, so in the light theme it is a fill inside a drawn
+  edge: the agent's dot and the paper planes, which take it from `node`.
 - The logo's green (`#00a86b`) belongs to the logo alone.
 - **The AI's dot** is the website's node: mint with the mint edge as a ring. It marks what the
   agent did (the dot before a tool line in a conversation) beside words that say it, so it never
@@ -207,22 +209,22 @@ minimum, 4.5:1 for text and 3:1 for a control's edge, the focus ring and a mark 
 values, for every brand, in light and in dark, and fails under the minimum. A screen that puts a
 role on a ground not listed adds the pair there first.
 
-The six grounds below are the page, stone, surface, own message, selected tint on stone and
-soft mint on stone, in that order.
+The six grounds below are the page, sage, surface, own message, selected tint on sage and
+soft leaf on sage, in that order (in dark, their counterparts).
 
-| Light theme | Page | Stone | Surface | Own | Selected | Soft mint |
+| Light theme | Page | Sage | Surface | Own | Selected | Soft leaf |
 |---|---|---|---|---|---|---|
-| `text` | 15.1 | 13.9 | 15.4 | 13.9 | 12.0 | 13.6 |
-| `text-muted`, `neutral` | 5.7 | 5.3 | 5.8 | 5.3 | 4.5 | 5.1 |
-| `link`, `focus` | 6.8 | 6.3 | 7.0 | 6.3 | 5.4 | 6.2 |
-| `success` | 6.5 | 6.0 | 6.6 | 6.0 | 5.1 | 5.8 |
-| `danger` | 6.4 | 5.9 | 6.6 | 5.9 | 5.1 | 5.8 |
-| `warning` | 6.3 | 5.8 | 6.4 | 5.8 | 5.0 | 5.7 |
-| `info` | 7.8 | 7.2 | 7.9 | 7.2 | 6.2 | 7.0 |
-| `border-strong` | 4.0 | 3.7 | 4.1 | 3.7 | 3.2 | 3.6 |
-| `accent-edge` | 4.6 | 4.3 | 4.7 | 4.3 | 3.7 | 4.2 |
+| `text` | 13.6 | 12.3 | 14.4 | 12.3 | 10.6 | 11.3 |
+| `text-muted`, `neutral` | 5.9 | 5.4 | 6.3 | 5.4 | 4.6 | 4.9 |
+| `link`, `focus` | 8.1 | 7.3 | 8.6 | 7.3 | 6.3 | 6.7 |
+| `success` | 6.2 | 5.6 | 6.6 | 5.6 | 4.9 | 5.2 |
+| `danger` | 6.2 | 5.6 | 6.6 | 5.6 | 4.8 | 5.2 |
+| `warning` | 6.0 | 5.5 | 6.4 | 5.5 | 4.7 | 5.0 |
+| `info` | 7.5 | 6.8 | 7.9 | 6.8 | 5.8 | 6.2 |
+| `border-strong` | 4.2 | 3.8 | 4.5 | 3.8 | 3.3 | 3.5 |
+| `accent-edge` | 8.1 | 7.3 | 8.6 | 7.3 | 6.3 | 6.7 |
 
-Column dots on stone measure 4.3 for todo, 3.6 for doing, 4.3 for review and 4.0 for done.
+Column dots on sage measure 4.0 for todo, 3.4 for doing, 4.0 for review and 3.7 for done.
 
 Dark:
 
@@ -241,7 +243,7 @@ grounds are opaque, so one number):
 | `warning` on `warning-soft` | 5.5 | 6.9 / 7.2 / 7.8 |
 | `danger` on `danger-soft` | 5.5 | 5.8 / 6.0 / 6.5 |
 | `info` on `info-soft` | 6.6 | 7.3 / 7.6 / 8.2 |
-| `neutral` on `neutral-soft` | 4.9 | 5.6 / 5.9 / 6.4 |
+| `neutral` on `neutral-soft` | 5.1 | 5.6 / 5.9 / 6.4 |
 | `label-green` `#00633f` on `#d5f7e4` (dark `#7df7c1` on mint at 16%) | 6.4 | 9.0 / 9.3 / 10.1 |
 | `label-blue` `#1c4f9c` on `#dfe9fa` (dark `#a9c9ff` on blue at 18%) | 6.5 | 7.6 / 7.8 / 8.5 |
 | `label-violet` `#5334a3` on `#e9e3fa` (dark `#cbbcff` on violet at 20%) | 7.0 | 7.3 / 7.6 / 8.2 |
@@ -249,11 +251,11 @@ grounds are opaque, so one number):
 | `label-amber` `#7a4a00` on `#f9eac6` (dark `#ffd27a` on amber at 16%) | 6.3 | 8.4 / 8.8 / 9.5 |
 | `label-teal` `#0b5f5a` on `#d5f1ee` (dark `#8be6de` on teal at 15%) | 6.3 | 8.6 / 8.9 / 9.6 |
 
-Text of every kind meets 4.5:1, a placeholder (`::placeholder` is `text-muted`, 5.8 light and 7.3
+Text of every kind meets 4.5:1, a placeholder (`::placeholder` is `text-muted`, 6.3 light and 7.3
 dark on a field) and an app's validation message (`--a2ui-textfield-color-error` is `danger`:
-6.4 / 6.6 light, 8.3 / 7.6 dark on the page / the field; the renderer's own `red` was 4.0 and 4.3).
+6.2 / 6.6 light, 8.3 / 7.6 dark on the page / the field; the renderer's own `red` was 4.0 and 4.3).
 A field's focus is the ring, not a change of its border, so an invalid field (whose border is the
-error's) shows it too: `.ui-app .a2ui-textfield:focus-visible`, 6.8 light and 12.8 dark.
+error's) shows it too: `.ui-app .a2ui-textfield:focus-visible`, 8.1 light and 12.8 dark.
 
 When you change a colour, the test checks the pairs again; a literal that "looks close" is how a
 dark-mode badge ended up white on salmon.
@@ -675,7 +677,7 @@ a rule with no test is kept by review. The words (names, wording, tone, the two 
 ### The identity's two marks
 
 The ink line and the hard lift mark the primary action and the message box, the place where the
-person talks to the agent, and nothing else is drawn that way. The current item is soft mint
+person talks to the agent, and nothing else is drawn that way. The current item is soft leaf
 (`accent-soft`): the sidebar's current page, the rail's, the drawer's and the settings menu's, with a
 destination that holds several pages marked while one of its pages is open; a tab keeps its ink
 underline. Everything else is a plain surface with a hairline.
@@ -800,7 +802,7 @@ targets on a touch screen, and a `<Name>.gallery.tsx` of its variants, which the
 Buttons, fields and segmented controls share the 10px radius. Small buttons and fields use
 6px corners. Keep regular controls 36px high, small controls 28px and touch targets at least 44px.
 
-Use **one primary action** per group. It has a mint fill, a dark label and a 1px accent edge.
+Use **one primary action** per group. In the light theme it has a leaf fill and a white label; in dark, a mint fill and a dark label.
 Secondary actions use soft text on the surface with the same 1px control edge as a field.
 Hover changes the fill and pressing adds the selected tint. The button stays in place and
 `prefers-reduced-motion` turns off the colour transition.
@@ -1349,16 +1351,16 @@ component's rules (`a2ui-basic-button .a2ui-button { … }`) at run time, in no 
 page's own stylesheets; a rule in no layer beats every rule in one. So the overrides are in none
 either, and each takes one more class than the renderer's rule it overrides.
 
-The renderer colours several things with its primary, which is the mint: a borderless button's text,
+The renderer colours several things with its primary, which is the accent (leaf, or mint in dark): a borderless button's text,
 a focused field's border, the picked tab, a slider's thumb, a check box's mark. Each is pointed at a
-token that can be seen on the page instead (the deep green, or the focus colour), because mint there
-would be 1.5:1 on paper. When the renderer gains another use of its primary, check it the same way.
+token that can be seen on the page in every brand instead (the link or focus colour): a light accent there
+could vanish into it. When the renderer gains another use of its primary, check it the same way.
 
 A button's label is a Text component, and the renderer colours Text from `--_a2ui-text-color` (a
 caption, from its own muted colour, over that). So the label is pointed at the button's ink: the
-borderless button sets that variable to the deep green as well as its own `color`, a disabled one to
-the muted text, and a label in a button inherits it in every variant, so a caption on a mint button
-uses the same dark label (9.1:1 in light mode, 12.8:1 in dark mode).
+borderless button sets that variable to the link colour as well as its own `color`, a disabled one to
+the muted text, and a label in a button inherits it in every variant, so a caption on a primary button
+uses the same label (white in light mode, 8.6:1; night in dark mode, 12.8:1).
 
 taskto.ai's own components in an app (`web/src/apps/catalog.tsx`) are styled with the screens
 (`web/src/apps/AppView.css`): a number (`Stat`, drawn by `StatTile.tsx`, which chat replies share) is a tile, its label small and muted over a large
@@ -1374,7 +1376,7 @@ screen readers. The drawing's text sits inside the SVG and scales with it, so it
 
 ## Installed app
 
-`web/public/manifest.webmanifest` sets `theme_color` and `background_color` to paper (`#fcfdfb`).
+`web/public/manifest.webmanifest` sets `theme_color` and `background_color` to cream (`#faf8ef`).
 The `theme-color` metas in `web/index.html` use paper in light mode and night (`#111110`)
 in dark mode. The metas follow the OS through their media queries in the System theme.
 When the person picks Light or Dark in the account menu, `web/src/theme.ts` sets both metas to that

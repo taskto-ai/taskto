@@ -6,8 +6,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#fcfdfb",
-  "theme_color": "#fcfdfb",
+  "background_color": "#faf8ef",
+  "theme_color": "#faf8ef",
   "shortcuts": [
     { "name": "New conversation", "name_localized": { "pt-BR": "Nova conversa" }, "url": "/new" },
     { "name": "Files & Docs", "name_localized": { "pt-BR": "Arquivos e documentos" }, "url": "/library" }
