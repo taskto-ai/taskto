@@ -121,7 +121,8 @@ before you pull.
 The Compose file still needs to match the image: use the `compose.yaml` of the same
 commit or tag. [deploy/INSTALL.md](../deploy/INSTALL.md) is a step-by-step install of
 published images on a fresh Ubuntu VM, written for an agent to run over SSH, behind the
-bundled Caddy or another machine's reverse proxy.
+bundled Caddy or another machine's reverse proxy. For an existing reverse proxy on this same server,
+follow [the shared-server instructions](../deploy/same-host.md).
 
 Settings are `TASKTO_*` environment variables (every one is in the [configuration reference](configuration.md#settings)). Put
 them in `compose.override.yaml`, which Compose reads next to `compose.yaml`:

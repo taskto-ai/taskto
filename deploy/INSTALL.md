@@ -6,6 +6,9 @@ everything specific comes from the inputs below. The general self-host guide, wi
 reasons behind each setting, is [docs/install.md](../docs/install.md). This file doesn't
 repeat it; it links to it.
 
+**Already running a proxy on this host?** Start with [the same-host guide](same-host.md).
+It uses only the steps that leave your panel, Docker installation and public listeners in place.
+
 How to follow it:
 
 - Run the steps in order. Each step has a **Run** block and a **Check** block. Go on only
@@ -24,12 +27,13 @@ How to follow it:
   workers in `local` or `local-unsafe` mode, anywhere. They are for development
   ([agent-safety.md](../docs/agent-safety.md)), and steps 6 and 12 fail if one is set.
 
-There are two network layouts. Choose one with `TASKTO_MODE`:
+There are three network layouts. Choose one with `TASKTO_MODE`:
 
 | `TASKTO_MODE` | When | TLS | The server listens on |
 |---|---|---|---|
 | `caddy` | The VM has its own public IP, with ports 80 and 443 open to it | The bundled Caddy, with a Let's Encrypt certificate | `127.0.0.1:8080`, and Caddy on `:80` and `:443` |
 | `traefik` | A Traefik on another machine forwards the domain to the VM | Traefik | `127.0.0.1:8080`, and `<TASKTO_LAN_IP>:80` in plain HTTP, open to Traefik's address only |
+| `local-proxy` | [An existing proxy on this host](same-host.md) | The existing proxy | `127.0.0.1:8080` by default (set `TASKTO_PORT` to change it) and an internal Docker network |
 
 ## Inputs
 
@@ -39,15 +43,16 @@ here is a secret. The published images are public, so no token is needed to pull
 | Variable | Example | What |
 |---|---|---|
 | `TASKTO_SSH` | `deploy@203.0.113.10` | How you SSH to the VM. That user needs passwordless `sudo`. |
-| `TASKTO_MODE` | `caddy` | `caddy` or `traefik` (above). |
+| `TASKTO_MODE` | `caddy` | `caddy`, `traefik` or `local-proxy` (above). |
 | `TASKTO_DOMAIN` | `tasks.example.com` | The public hostname. |
 | `TASKTO_VERSION` | `v0.2.0` or a full 40-character commit SHA | The image tag to install. It must be published (see [Images](#images)), and be a commit of this repository. |
 | `TASKTO_REGISTRY` | `ghcr.io/taskto-ai` | Where the images are: the registry host and the organisation that publishes them, with no trailing `/`. Change it only for a fork or a private registry. |
 | `TASKTO_ADMIN_EMAIL` | `owner@example.com` | The first account, the owner and admin of the first workspace. |
 | `TASKTO_ADMIN_NAME` | `Owner` | Their name. |
 | `TASKTO_WORKSPACE` | `taskto` | The first workspace's name. |
+| `TASKTO_PORT` | `8080` | Loopback port for the host checks. Choose a free one such as `18080` if a panel already uses 8080. |
 | `TASKTO_LAN_IP` | `10.0.0.20` | `traefik` only: the VM's private address, the one Traefik forwards to. |
-| `TASKTO_PROXY_IP` | `10.0.0.2` | `traefik` only: Traefik's address as the VM sees it. Only it may reach the port, and only it is trusted for `X-Forwarded-For`. |
+| `TASKTO_PROXY_IP` | `10.0.0.2` | For `local-proxy`, use the [dedicated proxy address or subnet](same-host.md). For `traefik`, use Traefik's address as the VM sees it. Only it may reach the port, and only it is trusted for `X-Forwarded-For`. |
 | `TASKTO_CLI_WORKER_MEMORY` | `6g` | The CLI worker's memory cap. The CLIs take 250–400 MB each, and the agent browser 300–500 MB each. |
 | `TASKTO_CLI_WORKER_CPUS` | `3` | The CLI worker's CPUs. |
 | `TASKTO_BROWSER` | `true` | The agent browser ([agent-browser.md](../docs/agent-browser.md)). |
@@ -101,6 +106,7 @@ TASKTO_PULL_TOKEN_FILE=
 TASKTO_ADMIN_EMAIL=owner@example.com
 TASKTO_ADMIN_NAME='The Owner'
 TASKTO_WORKSPACE=taskto
+TASKTO_PORT=8080
 TASKTO_LAN_IP=
 TASKTO_PROXY_IP=
 TASKTO_CLI_WORKER_MEMORY=6g
@@ -131,10 +137,12 @@ for v in TASKTO_SSH TASKTO_MODE TASKTO_DOMAIN TASKTO_VERSION TASKTO_REGISTRY \
   TASKTO_CLI_WORKER_MEMORY TASKTO_CLI_WORKER_CPUS TASKTO_BROWSER; do
   [ -n "$(eval "printf %s \"\${$v:-}\"")" ] || fail "$v is empty"
 done
+printf '%s\n' "${TASKTO_PORT:-8080}" | grep -Eq '^[1-9][0-9]{0,4}$' && [ "${TASKTO_PORT:-8080}" -le 65535 ] || fail "choose a numeric TASKTO_PORT from 1 to 65535"
 case "$TASKTO_MODE" in
   caddy) ;;
   traefik) [ -n "$TASKTO_LAN_IP" ] && [ -n "$TASKTO_PROXY_IP" ] || fail "traefik needs TASKTO_LAN_IP and TASKTO_PROXY_IP" ;;
-  *) fail "TASKTO_MODE is $TASKTO_MODE, not caddy or traefik" ;;
+  local-proxy) [ -n "$TASKTO_PROXY_IP" ] && [ -z "${TASKTO_LAN_IP:-}" ] || fail "local-proxy needs TASKTO_PROXY_IP and an empty TASKTO_LAN_IP" ;;
+  *) fail "unknown TASKTO_MODE: $TASKTO_MODE" ;;
 esac
 printf '%s' "$TASKTO_VERSION" | grep -Eq '^(v[0-9A-Za-z._-]+|[0-9a-f]{40})$' || fail "TASKTO_VERSION isn't a v* tag or a full SHA"
 case "$TASKTO_REGISTRY" in
@@ -150,6 +158,9 @@ git cat-file -e "$TASKTO_VERSION^{commit}" 2>/dev/null || fail "$TASKTO_VERSION 
 git cat-file -e "${TASKTO_VERSION}:compose.yaml" && git cat-file -e "${TASKTO_VERSION}:deploy/Caddyfile" || fail "$TASKTO_VERSION has no compose.yaml or deploy/Caddyfile"
 git show "${TASKTO_VERSION}:compose.yaml" | grep -q 'TASKTO_IMAGE_PREFIX' || fail "$TASKTO_VERSION's compose.yaml predates published images"
 git cat-file -e "${TASKTO_VERSION}:deploy/worker-firewall.sh" || fail "$TASKTO_VERSION predates the CLI worker's own network"
+if [ "$TASKTO_MODE" = local-proxy ]; then
+  git show "${TASKTO_VERSION}:deploy/taskto-update.sh" | grep -q local-proxy || fail "this version of the updater lacks local-proxy support"
+fi
 mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 case "${TASKTO_BACKUP_DIR:-}" in
   "") fail "TASKTO_BACKUP_DIR is empty: an install open to the internet has backups (see Inputs)" ;;
@@ -204,7 +215,7 @@ TASKTO_BACKUPS=on TASKTO_BACKUP_CLIENT_CERT=off
   echo 'install -d -m 755 /etc/taskto'
   echo "cat > /etc/taskto/install.env.new <<'VARS'"
   for v in TASKTO_MODE TASKTO_DOMAIN TASKTO_VERSION TASKTO_REGISTRY TASKTO_REGISTRY_USER \
-    TASKTO_ADMIN_EMAIL TASKTO_ADMIN_NAME TASKTO_WORKSPACE TASKTO_LAN_IP TASKTO_PROXY_IP \
+    TASKTO_ADMIN_EMAIL TASKTO_ADMIN_NAME TASKTO_WORKSPACE TASKTO_PORT TASKTO_LAN_IP TASKTO_PROXY_IP \
     TASKTO_CLI_WORKER_MEMORY TASKTO_CLI_WORKER_CPUS TASKTO_BROWSER TASKTO_BACKUPS TASKTO_BACKUP_AT TASKTO_BACKUP_EVERY \
     TASKTO_BACKUP_CLIENT_CERT TASKTO_UPDATE_CHANNEL TASKTO_UPDATE_AT TASKTO_UPDATE_REPO; do
     echo "$v=$(q "$(eval "printf %s \"\${$v:-}\"")")"
@@ -228,6 +239,8 @@ EOF
 ```
 
 ## Step 2: the VM fits
+
+For `local-proxy`, use the [same-host preflight](same-host.md) instead of steps 2 through 4.
 
 **Run**: nothing to change. This step only looks.
 
@@ -424,6 +437,7 @@ COMPOSE_PROFILES=$profiles
 TASKTO_IMAGE_PREFIX=$TASKTO_REGISTRY/
 TASKTO_VERSION=$TASKTO_VERSION
 TASKTO_DOMAIN=$TASKTO_DOMAIN
+TASKTO_PORT=${TASKTO_PORT:-8080}
 TASKTO_CLI_WORKERS=container
 TASKTO_BROWSER=$TASKTO_BROWSER
 TASKTO_CLI_WORKER_MEMORY=$TASKTO_CLI_WORKER_MEMORY
@@ -442,6 +456,13 @@ ENV
     echo "      TASKTO_TRUSTED_PROXIES: \"$TASKTO_PROXY_IP\""
     echo '    ports:'
     echo "      - \"$TASKTO_LAN_IP:80:8080\""
+  elif [ "$TASKTO_MODE" = local-proxy ]; then
+    echo "      TASKTO_TRUSTED_PROXIES: \"$TASKTO_PROXY_IP\""
+    echo '      TASKTO_PAIRED_COMPUTERS: ${TASKTO_PAIRED_COMPUTERS:-false}'
+    echo '    networks:'
+    echo '      default: {}'
+    echo '      edge:'
+    echo '        aliases: [taskto-upstream]'
   fi
   if [ "${TASKTO_BACKUPS:-}" = on ] && [ "${TASKTO_BACKUP_CLIENT_CERT:-}" = on ]; then
     for s in backup backup-schedule; do
@@ -449,6 +470,12 @@ ENV
       echo '    environment:'
       echo '      RESTIC_TLS_CLIENT_CERT: /run/taskto-backup/client.pem'
     done
+  fi
+  if [ "$TASKTO_MODE" = local-proxy ]; then
+    echo 'networks:'
+    echo '  edge:'
+    echo '    external: true'
+    echo '    name: taskto-edge'
   fi
 } > compose.override.yaml.new
 chmod 644 .env.new compose.override.yaml.new
@@ -481,6 +508,14 @@ if [ "$TASKTO_MODE" = caddy ]; then
   jq -e '.services.caddy' <<<"$cfg" >/dev/null || fail "no caddy service in the https profile"
   caddy_ip=$(jq -r '[.services.caddy.networks[]?.ipv4_address // empty][0] // empty' <<<"$cfg")
   [ -n "$caddy_ip" ] && [ "$(jq -r '.services.taskto.environment.TASKTO_TRUSTED_PROXIES' <<<"$cfg")" = "$caddy_ip" ] || fail "trusted proxy isn't Caddy's fixed address"
+elif [ "$TASKTO_MODE" = local-proxy ]; then
+  jq -e --arg ip "$TASKTO_PROXY_IP" --arg port "${TASKTO_PORT:-8080}" '
+    (.services.caddy == null) and (.services.taskto.environment.TASKTO_TRUSTED_PROXIES == $ip)
+    and (.networks.edge.external == true and .networks.edge.name == "taskto-edge")
+    and (.services.taskto.networks.edge.aliases | index("taskto-upstream") != null)
+    and (.services["cli-worker"].networks | keys == ["worker"])
+    and (.services.taskto.ports | length == 1 and .[0].host_ip == "127.0.0.1" and .[0].target == 8080 and .[0].published == $port)
+  ' <<<"$cfg" >/dev/null || fail "check the local proxy network, trusted address and ports"
 else
   jq -e '.services.caddy' <<<"$cfg" >/dev/null && fail "caddy is on in traefik mode"
   [ "$(jq -r '.services.taskto.environment.TASKTO_TRUSTED_PROXIES' <<<"$cfg")" = "$TASKTO_PROXY_IP" ] || fail "trusted proxy isn't Traefik"
@@ -629,8 +664,8 @@ CLI worker (and Caddy) run.
 vm <<'EOF'
 . /etc/taskto/install.env
 cd /srv/taskto
-timeout 120 bash -c 'until curl -fsS http://127.0.0.1:8080/healthz | jq -e ".agent == \"ready\"" >/dev/null; do sleep 2; done' || { echo "FAIL: the agent runtime isn't ready"; docker compose logs --tail 50 taskto | grep -v setup_token; exit 1; }
-h=$(curl -fsS http://127.0.0.1:8080/healthz)
+TASKTO_PORT=${TASKTO_PORT:-8080} timeout 120 bash -c 'until curl -fsS http://127.0.0.1:${TASKTO_PORT:-8080}/healthz | jq -e ".agent == \"ready\"" >/dev/null; do sleep 2; done' || { echo "FAIL: the agent runtime isn't ready"; docker compose logs --tail 50 taskto | grep -v setup_token; exit 1; }
+h=$(curl -fsS http://127.0.0.1:${TASKTO_PORT:-8080}/healthz)
 echo "$h"
 [ "$(jq -r .status <<<"$h")" = ok ] && [ "$(jq -r .version <<<"$h")" = "$TASKTO_VERSION" ] || { echo "FAIL: /healthz"; exit 1; }
 services="taskto cli-worker"
@@ -752,7 +787,7 @@ readable by root only. Neither the password nor the setup token is printed.
 vm <<'EOF'
 . /etc/taskto/install.env
 cd /srv/taskto
-if [ "$(curl -fsS http://127.0.0.1:8080/api/setup | jq -r .needed)" != true ]; then
+if [ "$(curl -fsS http://127.0.0.1:${TASKTO_PORT:-8080}/api/setup | jq -r .needed)" != true ]; then
   echo "setup is already done"; exit 0
 fi
 [ -s /etc/taskto/admin-password ] || (umask 077; openssl rand -base64 24 | tr -d '\n' > /etc/taskto/admin-password)
@@ -762,14 +797,14 @@ if [ -z "$token" ]; then
   # The line rotated out of the log: the server prints a new token each time it starts
   # without an account.
   docker compose restart taskto >/dev/null
-  timeout 120 bash -c 'until curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; do sleep 2; done'
+  TASKTO_PORT=${TASKTO_PORT:-8080} timeout 120 bash -c 'until curl -fsS http://127.0.0.1:${TASKTO_PORT:-8080}/healthz >/dev/null 2>&1; do sleep 2; done'
   token=$(setup_token)
 fi
 [ -n "$token" ] || { echo "FAIL: no setup token in the log"; exit 1; }
 code=$(jq -n --arg email "$TASKTO_ADMIN_EMAIL" --arg name "$TASKTO_ADMIN_NAME" --arg ws "$TASKTO_WORKSPACE" \
     --rawfile password /etc/taskto/admin-password --arg token "$token" \
     '{email: $email, name: $name, password: $password, workspace_name: $ws, setup_token: $token}' \
-  | curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8080/api/setup)
+  | curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:${TASKTO_PORT:-8080}/api/setup)
 [ "$code" = 201 ] || { echo "FAIL: setup answered $code"; exit 1; }
 echo "setup done"
 EOF
@@ -783,10 +818,10 @@ as below, only the first part runs.)
 . ~/.config/taskto-install.env
 vm <<'EOF'
 . /etc/taskto/install.env
-[ "$(curl -fsS http://127.0.0.1:8080/api/setup | jq -r .needed)" = false ] || { echo "FAIL: setup is still open"; exit 1; }
+[ "$(curl -fsS http://127.0.0.1:${TASKTO_PORT:-8080}/api/setup | jq -r .needed)" = false ] || { echo "FAIL: setup is still open"; exit 1; }
 if [ -s /etc/taskto/admin-password ]; then
   headers=$(jq -n --arg email "$TASKTO_ADMIN_EMAIL" --rawfile password /etc/taskto/admin-password '{email: $email, password: $password}' \
-    | curl -sS -D - -o /dev/null -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8080/api/login)
+    | curl -sS -D - -o /dev/null -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:${TASKTO_PORT:-8080}/api/login)
   grep -q '^HTTP/[0-9.]* 200' <<<"$headers" || { echo "FAIL: the owner can't sign in with /etc/taskto/admin-password (if they changed it, they delete the file): $(head -1 <<<"$headers")"; exit 1; }
   grep -i '^set-cookie: __Host-taskto_session=' <<<"$headers" | grep -i '; secure' | grep -qi '; httponly' || { echo "FAIL: the session cookie isn't __Host-, Secure and HttpOnly"; exit 1; }
 fi
@@ -862,7 +897,7 @@ of them; this runs the rest against the live server.
 | 7 | CLI workers in container mode only; the worker never sees the server's data | steps 6, 12 |
 | 8 | Provider accounts can't reach private addresses (egress `public`) | step 6 |
 | 9 | No passwordless root for anyone's agents; no shared subscription logins (shared CLI accounts are API keys, behind the proxy); the images are public, so updates need no credential (with a private registry, a read-only pull token in a root-only file, never a source token); backups go to an append-only repository the server can't delete from (below) | steps 5, 12, 15 |
-| 10 | Only the expected ports listen: 22, Caddy's 80/443 (or `TASKTO_LAN_IP:80`), and `127.0.0.1:8080`; the CLI proxy (8081) is never published | here |
+| 10 | Only the expected ports listen: 22, Caddy's 80/443 (or `TASKTO_LAN_IP:80`), and TaskTo on loopback at `TASKTO_PORT`. The CLI proxy (8081) is never published | here |
 | 11 | The CLI worker and the agent browser reach the internet and the per-turn proxy, nothing else: not the server, Ollama or another service, not this VM, its LAN or a metadata service | step 8, and here |
 
 **Run**: nothing to change.
@@ -874,12 +909,12 @@ of them; this runs the rest against the live server.
 vm <<'EOF'
 . /etc/taskto/install.env
 fail() { echo "FAIL: $*"; exit 1; }
-[ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/api/setup)" = 409 ] || fail "setup isn't closed"
-code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"token":"not-an-invite","name":"x","password":"not a real password"}' http://127.0.0.1:8080/api/invites/accept)
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:${TASKTO_PORT:-8080}/api/setup)" = 409 ] || fail "setup isn't closed"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"token":"not-an-invite","name":"x","password":"not a real password"}' http://127.0.0.1:${TASKTO_PORT:-8080}/api/invites/accept)
 case "$code" in 4??) ;; *) fail "a made-up invite answered $code" ;; esac
 listening=$(ss -Hltn | awk '{print $4}' | sort -u)
 echo "$listening" | grep -q ':8081$' && fail "the CLI proxy's port listens on the host"
-echo "$listening" | grep -E ':8080$' | grep -vqE '^127\.0\.0\.1:8080$' && fail "8080 listens beyond 127.0.0.1"
+echo "$listening" | grep -E ":${TASKTO_PORT:-8080}$" | grep -vqE "^127[.]0[.]0[.]1:${TASKTO_PORT:-8080}$" && fail "the TaskTo port listens beyond loopback"
 echo "$listening"
 # From the worker, as a CLI's user would: what it must reach, and real listeners it mustn't.
 cd /srv/taskto
@@ -1057,7 +1092,7 @@ s=$(docker compose ps -q backup-schedule)
 [ -n "$s" ] && [ "$(docker inspect -f '{{.State.Running}}' "$s")" = true ] || fail "the backup schedule isn't running"
 docker inspect --format '{{.Config.User}} {{json .HostConfig.CapDrop}} {{.HostConfig.ReadonlyRootfs}}' "$s" \
   | grep -q '^65532:65532 \["ALL"\] true$' || fail "the backup schedule isn't unprivileged"
-h=$(curl -sS http://127.0.0.1:8080/healthz/backup)
+h=$(curl -sS http://127.0.0.1:${TASKTO_PORT:-8080}/healthz/backup)
 echo "$h"
 [ "$(jq -r .status <<<"$h")" = ok ] || fail "the last backup didn't succeed, or saved the data without its removals log (incomplete): docker compose logs backup-schedule"
 url=$(sed -n 's|^rest:||p' backup/repository | head -1)
@@ -1108,7 +1143,8 @@ For an existing proxy on this host, the updater accepts `TASKTO_MODE=local-proxy
 `/etc/taskto/install.env`. Set `TASKTO_DOMAIN` in `/srv/taskto/.env` and leave the
 `https` profile off. The updater checks both loopback and public HTTPS before the
 update, after startup and after a rollback. Only remote Traefik needs a LAN port.
-This setting applies to the updater. The earlier installation steps assume a dedicated VM.
+Follow the [same-host guide](same-host.md) for the proxy network and the installation
+steps to use on an existing host.
 
 **This step is required again on a VM set up before the release that added the update status
 to Server admin → Updates and backups.** The updater is a script of the VM, and its timer runs the copy that is
