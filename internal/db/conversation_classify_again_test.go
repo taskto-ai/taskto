@@ -19,7 +19,9 @@ func conversationsBefore0403(t *testing.T, more ...string) *sql.DB {
 
 func TestEveryUnmarkedConversationIsClassifiedAgainAndAMarkedOneIsLeftAlone(t *testing.T) {
 	sqlDB := conversationsBefore0403(t,
-		`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, owner_only_content, reader_hold_from) VALUES (10, 1, 1, 90, 0, NULL), (11, 1, 1, 91, 1, 4), (12, 1, 1, 92, 0, NULL)`,
+		`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, owner_only_content, reader_hold_from) VALUES (10, 1, 1, 90, 0, NULL), (11, 1, 1, 91, 1, 4), (12, 1, 1, 92, 0, NULL), (14, 1, 1, 94, 0, NULL), (15, 1, 1, 95, 0, NULL)`,
+		`UPDATE conversations SET owner_only_scan = 1 WHERE id = 14`,
+		`INSERT INTO skill_folders (conversation_id, space_id, generation, folder) VALUES (15, 7, 1, 'work')`,
 		`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (12, 2, 'viewer', 1)`,
 	)
 	if _, err := dbtest.Migrate(t.Context(), sqlDB); err != nil {
@@ -28,11 +30,11 @@ func TestEveryUnmarkedConversationIsClassifiedAgainAndAMarkedOneIsLeftAlone(t *t
 	if _, err := sqlDB.ExecContext(t.Context(), `INSERT INTO conversations (id, workspace_id, owner_id, agent_id) VALUES (13, 1, 1, 93)`); err != nil {
 		t.Fatal(err)
 	}
-	type state struct{ pending, marked, hold, members int }
-	for id, want := range map[int64]state{10: {1, 0, 0, 0}, 11: {0, 1, 4, 0}, 12: {1, 0, 0, 1}, 13: {}} {
+	type state struct{ pending, marked, hold, members, copy int }
+	for id, want := range map[int64]state{10: {pending: 1}, 11: {marked: 1, hold: 4}, 12: {pending: 1, members: 1}, 13: {}, 14: {pending: 1, copy: 1}, 15: {marked: 1}} {
 		var got state
 		if err := sqlDB.QueryRowContext(t.Context(), `SELECT owner_only_scan, owner_only_content, coalesce(reader_hold_from, 0),
-			(SELECT count(*) FROM conversation_members WHERE conversation_id = c.id) FROM conversations c WHERE id = ?`, id).Scan(&got.pending, &got.marked, &got.hold, &got.members); err != nil {
+			(SELECT count(*) FROM conversation_members WHERE conversation_id = c.id), unchecked_copy FROM conversations c WHERE id = ?`, id).Scan(&got.pending, &got.marked, &got.hold, &got.members, &got.copy); err != nil {
 			t.Fatal(err)
 		}
 		if got != want {

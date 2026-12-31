@@ -119,9 +119,8 @@ func TestALinkedConversationWhoseHistoryIsNotClassifiedIsClassifiedFirst(t *test
 		entries []string
 		marked  bool
 	}{
-		"clean history":       {[]string{legacyQuestion(1), legacyReply(2, earlyAnswer)}, false},
-		"a file was read":     {[]string{legacyQuestion(1), resultEntry(2, "f1", "read_file"), legacyReply(3, quotedPage)}, true},
-		"it can't be settled": {nil, true},
+		"clean history":   {[]string{legacyQuestion(1), legacyReply(2, earlyAnswer)}, false},
+		"a file was read": {[]string{legacyQuestion(1), resultEntry(2, "f1", "read_file"), legacyReply(3, quotedPage)}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l, owner := newLinkEnv(t)
@@ -136,20 +135,7 @@ func TestALinkedConversationWhoseHistoryIsNotClassifiedIsClassifiedFirst(t *test
 			}
 			l.rt.mu.Lock()
 			l.rt.rawEntries = map[int64][]json.RawMessage{source.agentIDForTest(t, l.env): raw}
-			if tc.entries == nil {
-				l.rt.onEntries = func() { l.rt.setErr(errors.New("entries unavailable")) }
-			}
 			l.rt.mu.Unlock()
-			if tc.entries == nil {
-				c, err := l.svc.reach(t.Context(), l.ws, owner.id, source.ID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !l.svc.countsAsOwnerOnly(t.Context(), c) {
-					t.Fatal("a history that can't be read counted as clean")
-				}
-				return
-			}
 			if reply := l.send(owner, current, l.link(source.ID)); l.isOwnerOnly(current.ID) != tc.marked || len(reply.Skipped) != 0 {
 				t.Fatalf("reply = %+v, marked %v; want %v", reply, l.isOwnerOnly(current.ID), tc.marked)
 			}
@@ -306,20 +292,20 @@ func TestAParentIsMarkedBeforeItReceivesAnOwnerOnlyChildsAnswer(t *testing.T) {
 		return family
 	}
 
-	if err := f.svc.ReceiveChildren(t.Context(), f.p, read(a)); err != nil || f.isOwnerOnly(f.p.Conversation) {
+	if _, err := f.svc.ReceiveChildren(t.Context(), f.p, read(a)); err != nil || f.isOwnerOnly(f.p.Conversation) {
 		t.Fatalf("an ordinary child marked its parent, %v", err)
 	}
-	if err := f.svc.ReceiveChildren(t.Context(), f.p, read(b)); err != nil || f.isOwnerOnly(f.p.Conversation) {
+	if _, err := f.svc.ReceiveChildren(t.Context(), f.p, read(b)); err != nil || f.isOwnerOnly(f.p.Conversation) {
 		t.Fatalf("a child with no answer yet marked its parent, %v", err)
 	}
 	f.exec(`UPDATE conversation_children SET reply = 'the figure' WHERE id = ?`, b)
-	if err := f.svc.ReceiveChildren(t.Context(), f.p, read(b)); err != nil || !f.isOwnerOnly(f.p.Conversation) {
+	if _, err := f.svc.ReceiveChildren(t.Context(), f.p, read(b)); err != nil || !f.isOwnerOnly(f.p.Conversation) {
 		t.Fatalf("the parent has no mark, %v", err)
 	}
 	f.exec(`UPDATE conversations SET owner_only_content = 0 WHERE id = ?`, f.p.Conversation)
 	family := read(b)
 	f.exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`, f.p.Conversation, reader.id, f.owner.id)
-	if err := f.svc.ReceiveChildren(t.Context(), f.p, family); !errors.Is(err, ErrShared) {
+	if _, err := f.svc.ReceiveChildren(t.Context(), f.p, family); !errors.Is(err, ErrShared) {
 		t.Fatalf("a parent shared by then = %v, want ErrShared", err)
 	}
 }

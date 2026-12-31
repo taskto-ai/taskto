@@ -216,6 +216,11 @@ func conversationError(w http.ResponseWriter, r *http.Request, c Conversation, e
 		apierr.Write(w, http.StatusGone, apierr.CodeConversationLost, "the agent runtime no longer has this conversation's content")
 		return
 	}
+	if refusal := unreadableRefusal(err); refusal != nil && r.Context().Err() == nil {
+		slog.ErrorContext(r.Context(), "conversations: a conversation's history can't be read", "conversation", c.ID, "err", err)
+		apierr.WriteError(w, refusal)
+		return
+	}
 	agentError(w, r, err)
 }
 

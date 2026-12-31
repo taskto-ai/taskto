@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -73,6 +74,11 @@ func (s *Service) PublicText(ctx context.Context, p Principal) ([]agentrt.Messag
 		return nil, apierr.New(http.StatusConflict, apierr.CodeConversationBusy, "the conversation is in use: try again in a moment")
 	case errors.Is(err, errCopyLarge):
 		return nil, apierr.New(http.StatusRequestEntityTooLarge, apierr.CodeConversationPreviewLarge, err.Error())
+	case gone(err):
+		return nil, apierr.New(http.StatusGone, apierr.CodeConversationLost, "the agent runtime no longer has this conversation's content")
+	case unreadableRefusal(err) != nil:
+		slog.ErrorContext(ctx, "conversations: a conversation's history can't be read", "conversation", p.Conversation, "err", err)
+		return nil, unreadableRefusal(err)
 	case err != nil:
 		return nil, unavailable
 	}

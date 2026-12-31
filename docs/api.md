@@ -410,6 +410,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_note_invalid` | 400 | A note must have 1 to `max` characters. |
 | `conversation_title_invalid` | 400 | A title must have at most `max` printable characters. |
 | `conversation_lost` | 410 | The agent runtime no longer has the conversation's content. |
+| `conversation_unreadable` | 409 | The history of the conversation, or of an older one its text came from, can't be read, so it can't be shared, copied or published. The server's log names the conversation. |
 | `conversation_no_model` | 409 | The conversation has no model: choose one. |
 | `conversation_preview_changed` | 409 | The reviewed text or public link version changed. Reload the link and preview again. |
 | `conversation_preview_empty` | 409 | The conversation has no publishable owner request. |
@@ -12647,8 +12648,8 @@ conversation's text with the message, so it can continue from there.
   receiving conversation gets the same mark, for the first message of a new conversation as for a
   later one. It is the last step before the message is sent, committed before anything reaches the
   agent runtime, so a message refused before that (the model, the policy, the spending cap) leaves
-  no mark. The linked conversation's mark is read after its text; an older one whose history isn't classified yet is classified first, and
-  counts as marked when that can't be settled within ten seconds. The write that marks the
+  no mark. The linked conversation's mark is read after its text; an older one whose history isn't classified yet is judged by its history first, also while
+  it is working, and is left out (`unavailable`, with no mark) when that can't be done within ten seconds. The write that marks the
   receiving conversation holds only while nobody else can read it: when it can't be made, the
   answer is `409 conversation_busy` and nothing is sent, and a share that comes after it is refused.
   The mark is never removed, also when the send then fails. The conversation itself says it, with
@@ -12927,6 +12928,11 @@ the owner types to a child carries no mark.
 A child that other people can read itself is reported to the parent agent with the state `shared`
 and no answer, since the agent doesn't read shared conversations. `wait_conversations` counts it as
 finished, and the other children in the same call are reported as usual.
+
+When it can't be told yet whether a child's text is only for its owner, the parent agent gets the state
+`not_ready`, no answer, question or files, and the parent gets no mark: the agent asks again.
+`wait_conversations` goes on waiting for it while it has time left. In the same way
+`search_conversations` leaves such conversations out of its results, and says so in `notice`.
 
 A parent with mail or calendar results gives its children that mark too (`account_content`), in the
 same three ways and the same transactions, so a child keeps the rules of such a chat: it always asks

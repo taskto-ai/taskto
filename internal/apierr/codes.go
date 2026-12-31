@@ -320,6 +320,7 @@ const (
 	CodeConversationReminderLimit       Code = "conversation_reminder_limit"
 	CodeConversationNoteInvalid         Code = "conversation_note_invalid"
 	CodeConversationLost                Code = "conversation_lost"
+	CodeConversationUnreadable          Code = "conversation_unreadable"
 	CodeConversationNoModel             Code = "conversation_no_model"
 	CodeConversationReadOnly            Code = "conversation_read_only"
 	CodeConversationMembersLimit        Code = "conversation_members_limit"

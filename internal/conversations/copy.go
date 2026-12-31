@@ -98,7 +98,7 @@ func (s *Service) textHistory(ctx context.Context, rt Runtime, c Conversation, e
 		for _, raw := range slices.Backward(entries) {
 			id, err := entryID(raw)
 			if err != nil || id <= 0 || before != 0 && id >= before {
-				return nil, ErrNoTranscript
+				return nil, &UnreadableHistory{c.ID, errBrokenHistory}
 			}
 			before = id
 			m, err := extract(raw)
@@ -119,7 +119,7 @@ func (s *Service) textHistory(ctx context.Context, rt Runtime, c Conversation, e
 			return messages, nil
 		}
 		if len(entries) == 0 {
-			return nil, ErrNoTranscript
+			return nil, &UnreadableHistory{c.ID, errBrokenHistory}
 		}
 	}
 }

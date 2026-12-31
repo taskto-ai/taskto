@@ -1,12 +1,17 @@
 package conversations
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 
 	"taskto.ai/taskto/internal/agentrt"
 )
@@ -130,8 +135,16 @@ func (s *Service) forgetHistories() {
 }
 
 func (s *Service) readHistory(ctx context.Context, rt Runtime, c Conversation) (history, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
+	limited, cancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer cancel()
+	h, err := s.readEntries(limited, rt, c)
+	if err != nil && ctx.Err() == nil && limited.Err() != nil {
+		return history{}, &UnreadableHistory{c.ID, errSlowHistory}
+	}
+	return h, err
+}
+
+func (s *Service) readEntries(ctx context.Context, rt Runtime, c Conversation) (history, error) {
 	scan, citations := newLegacyScan(), s.newCitationScan(c.WorkspaceID)
 	if err := s.observeRecord(ctx, scan, citations, c); err != nil {
 		return history{}, err
@@ -144,7 +157,7 @@ func (s *Service) readHistory(ctx context.Context, rt Runtime, c Conversation) (
 		}
 		if before == 0 && len(entries) > 0 {
 			if newest, err = entryID(entries[len(entries)-1]); err != nil {
-				return history{}, ErrNoTranscript
+				return history{}, &UnreadableHistory{c.ID, errBrokenHistory}
 			}
 		}
 		for _, raw := range entries {
@@ -159,23 +172,25 @@ func (s *Service) readHistory(ctx context.Context, rt Runtime, c Conversation) (
 			return history{first: first, newest: newest, sources: scan.sources}, nil
 		}
 		if len(entries) == 0 {
-			return history{}, ErrNoTranscript
+			return history{}, &UnreadableHistory{c.ID, errBrokenHistory}
 		}
 		first, err := entryID(entries[0])
 		if err != nil || first < 1 || (before != 0 && first >= before) {
-			return history{}, ErrNoTranscript
+			return history{}, &UnreadableHistory{c.ID, errBrokenHistory}
 		}
 		before = first
 	}
 }
 
+const childParentSQL = `SELECT parent_id FROM conversation_children WHERE id = ?`
+
 func (s *Service) observeRecord(ctx context.Context, scan *legacyScan, citations *citationScan, c Conversation) error {
 	var title string
+	var origin sql.NullString
 	var bound, child bool
-	var parent sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT c.title, EXISTS (SELECT 1 FROM skill_folders WHERE conversation_id = c.id),
-			coalesce(c.origin_kind = 'child', 0), (SELECT b.parent_id FROM conversation_children b WHERE 'child:' || b.id = c.origin)
-		FROM conversations c WHERE c.id = ?`, c.ID).Scan(&title, &bound, &child, &parent)
+	err := s.db.QueryRowContext(ctx, `SELECT title, EXISTS (SELECT 1 FROM skill_folders WHERE conversation_id = conversations.id),
+			coalesce(origin_kind = 'child', 0), origin, unchecked_copy
+		FROM conversations WHERE id = ?`, c.ID).Scan(&title, &bound, &child, &origin, &scan.uncheckedCopy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errNotFound
 	}
@@ -183,13 +198,27 @@ func (s *Service) observeRecord(ctx context.Context, scan *legacyScan, citations
 		return err
 	}
 	if child {
-		scan.received(1, []int64{parent.Int64}, parent.Valid)
+		parent, known, err := s.parentOf(ctx, origin.String)
+		if err != nil {
+			return err
+		}
+		scan.received(1, []int64{parent}, known)
 	}
 	cited, err := citations.cites(ctx, c.Owner.ID, title)
 	if err == nil && (cited || bound) {
 		scan.note(1)
 	}
 	return err
+}
+
+func (s *Service) parentOf(ctx context.Context, origin string) (parent int64, known bool, err error) {
+	job, _ := strings.CutPrefix(origin, "child:")
+	id, _ := strconv.ParseInt(job, 10, 64)
+	err = s.db.QueryRowContext(ctx, childParentSQL, id).Scan(&parent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return parent, err == nil, err
 }
 
 func (l *legacyScan) observeCitations(ctx context.Context, citations *citationScan, owner int64, raw json.RawMessage) error {
@@ -211,21 +240,24 @@ func viewOf(raw json.RawMessage) (e entryView, readable bool) {
 	return e, readable
 }
 
+func (h history) inOrder() []int64 {
+	return slices.SortedFunc(maps.Keys(h.sources), func(a, b int64) int {
+		return cmp.Or(cmp.Compare(h.sources[a], h.sources[b]), cmp.Compare(a, b))
+	})
+}
+
 func (s *Service) firstPrivate(ctx context.Context, rt Runtime, id int64, h history) (int64, bool, error) {
-	first := h.first
-	for source, at := range h.sources {
-		if at >= first {
-			continue
+	seen := map[int64]bool{id: true}
+	for _, source := range h.inOrder() {
+		at := h.sources[source]
+		if at >= h.first {
+			break
 		}
-		private, err := s.privateSource(ctx, rt, source, map[int64]bool{id: true})
-		if err != nil {
-			return 0, false, err
-		}
-		if private {
-			first = at
+		if private, err := s.privateSource(ctx, rt, source, seen); err != nil || private {
+			return at, private, err
 		}
 	}
-	return first, first != math.MaxInt64, nil
+	return h.first, h.private(), nil
 }
 
 func (s *Service) privateSource(ctx context.Context, rt Runtime, id int64, seen map[int64]bool) (bool, error) {
@@ -235,7 +267,7 @@ func (s *Service) privateSource(ctx context.Context, rt Runtime, id int64, seen 
 	seen[id] = true
 	c := Conversation{ID: id}
 	var pending, marked bool
-	err := s.db.QueryRowContext(ctx, `SELECT workspace_id, owner_id, agent_id, owner_only_scan, owner_only_content FROM conversations WHERE id = ?`, id).
+	err := s.db.QueryRowContext(ctx, `SELECT workspace_id, owner_id, agent_id, owner_only_scan, `+ownerOnlySQL+` FROM conversations WHERE id = ?`, id).
 		Scan(&c.WorkspaceID, &c.Owner.ID, &c.agentID, &pending, &marked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil

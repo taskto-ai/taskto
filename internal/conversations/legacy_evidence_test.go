@@ -132,6 +132,7 @@ func TestACopyMadeBeforeTheUpgradeIsHeldFromItsFirstEntry(t *testing.T) {
 		map[string]any{"role": "assistant", "content": []any{textPart(quotedPage)}},
 	}})
 	l := newLegacyEnv(t, legacyQuestion(1), legacyReply(2, earlyAnswer), copied, legacyReply(4, quotedPage))
+	l.exec(`UPDATE conversations SET unchecked_copy = 1 WHERE id = ?`, l.current.ID)
 	l.classify()
 	scan, marked, hold := l.state()
 	if scan || !marked || hold.Int64 != 3 {

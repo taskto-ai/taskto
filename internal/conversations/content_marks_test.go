@@ -112,7 +112,7 @@ func TestAChildsMailTextNeverReachesAParentWithoutItsMark(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.svc.ReceiveChildren(t.Context(), f.p, family); err != nil {
+		if _, err := f.svc.ReceiveChildren(t.Context(), f.p, family); err != nil {
 			t.Fatal(err)
 		}
 		return family.Children

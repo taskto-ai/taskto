@@ -77,7 +77,7 @@ func cutLine(text string, limit int) string {
 	return line[:room] + lineCutMarker
 }
 
-func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (attachedConversation, bool, error) {
+func (s *Service) readLinked(ctx context.Context, workspace, user, current, id int64) (attachedConversation, bool, error) {
 	c, err := s.reach(ctx, workspace, user, id)
 	if err != nil || c.Role != RoleOwner {
 		return attachedConversation{}, false, nil
@@ -102,22 +102,12 @@ func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (at
 	if strings.TrimSpace(text) == "" {
 		return attachedConversation{}, false, nil
 	}
-	return attachedConversation{Conversation: id, Title: again.Title, text: text, ownerOnly: s.countsAsOwnerOnly(ctx, again)}, true, nil
-}
-
-func (s *Service) countsAsOwnerOnly(ctx context.Context, c Conversation) bool {
-	pending, marked, err := s.legacyState(ctx, c.ID)
-	if err != nil || !pending || marked {
-		return marked || err != nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, s.linkWait)
-	defer cancel()
-	rt, err := s.transcriptRuntime(ctx)
+	ownerOnly, err := s.countsAsOwnerOnly(ctx, id, current)
 	if err != nil {
-		return true
+		slog.WarnContext(ctx, "conversations: a linked conversation is left out, since whether it holds private text can't be told now", "conversation", id, "err", err)
+		return attachedConversation{}, false, nil
 	}
-	held, err := s.heldWithoutWriting(ctx, rt, c)
-	return held || err != nil
+	return attachedConversation{Conversation: id, Title: again.Title, text: text, ownerOnly: ownerOnly}, true, nil
 }
 
 func (s *Service) attach(ctx context.Context, workspace, user, current int64, content string) ([]attachedConversation, []LinkSkip, error) {
@@ -132,7 +122,7 @@ func (s *Service) attach(ctx context.Context, workspace, user, current int64, co
 	var skipped []LinkSkip
 	budget := maxLinkedTotalBytes
 	for _, id := range ids {
-		a, ok, err := s.readLinked(ctx, workspace, user, id)
+		a, ok, err := s.readLinked(ctx, workspace, user, current, id)
 		if err != nil {
 			return nil, nil, err
 		}

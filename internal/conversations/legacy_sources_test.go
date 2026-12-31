@@ -248,7 +248,7 @@ func TestTheSourcesOfAConversationAreReadBeforeItIsHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := pendingConversation{id: current.ID, workspace: c.ws, owner: c.owner.id, agent: current.agentIDForTest(t, c.env)}
-	if err := c.svc.classifyHeld(t.Context(), rt, p); err != nil {
+	if err := c.svc.classifyHeld(t.Context(), rt, p, c.svc.admitLimit); err != nil {
 		t.Fatal(err)
 	}
 	if !free.Load() {
@@ -354,7 +354,7 @@ func TestASourceTheAgentRuntimeNoLongerHasCountsAsPrivate(t *testing.T) {
 	current := c.older(searchResult(1, source.ID))
 	rt := runtimeWithout{c.rt, source.agentIDForTest(t, c.env)}
 	p := pendingConversation{id: current.ID, workspace: c.ws, owner: c.owner.id, agent: current.agentIDForTest(t, c.env)}
-	if err := c.svc.classifyHeld(t.Context(), rt, p); err != nil {
+	if err := c.svc.classifyHeld(t.Context(), rt, p, c.svc.admitLimit); err != nil {
 		t.Fatal(err)
 	}
 	c.settled(current, true)

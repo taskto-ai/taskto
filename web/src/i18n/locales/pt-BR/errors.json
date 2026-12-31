@@ -368,6 +368,7 @@
     "conversation_note_invalid": "Uma nota deve ter de 1 a {max} caracteres.",
     "conversation_title_invalid": "O título pode ter no máximo {max} caracteres, sem caracteres de controle.",
     "conversation_lost": "O agente não tem mais o conteúdo desta conversa. Um operador pode ver o motivo no log do servidor.",
+    "conversation_unreadable": "Não foi possível ler o histórico desta conversa ou de uma conversa de onde veio o texto dela, então ela não pode ser compartilhada, copiada nem publicada. Um operador pode ver o motivo no log do servidor.",
     "conversation_no_model": "Esta conversa não tem modelo: escolha um.",
     "conversation_read_only": "Esta conversa foi compartilhada com você só para leitura. Apenas o dono pode fazer isso.",
     "conversation_members_limit": "Uma conversa pode ser compartilhada com no máximo {max} pessoas.",

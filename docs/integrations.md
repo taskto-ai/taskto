@@ -1958,7 +1958,8 @@ pass at start, and on demand, under the conversation's gate, when one is shared,
 published; the "can it be shared" read only reports and writes nothing): a conversation is marked
 when it holds a file-source result, a personal-browser result, a CLI turn that may have used these
 tools, an input that recorded a file or a private citation, a message, a note or a title that links to a
-personal file, a copy made before the upgrade, or an entry the scan can't read, and when it is bound to a skill folder.
+personal file, a copy whose source was never checked (below), or an entry the scan can't read, and when it is
+bound to a skill folder.
 It is also marked when it received text of a conversation that is marked, that is gone, or that is
 itself not classified yet and would be marked: one linked in a message, one in a result of
 `search_conversations`, a child whose answer its agent read, or the parent that opened it. A result
@@ -1971,12 +1972,20 @@ of the turn has its id; any other result, including one whose call is missing, i
 turn is clean only on evidence: the list of tools the turn ran (`details.tools`, written by the
 sidecar, with `toolsPartial` when it can't be complete, for example after a replay), or, for a turn
 written before that list existed, a successful turn whose whole transcript (under its 64 KiB cap)
-names none of them; a failed, truncated or unreadable legacy turn is held. A copy made before the
-upgrade is flattened with no reference to its source, so its provenance is unknown and it is held
-for readers like any other marked conversation until its owner reviews it.
+names none of them; a failed, truncated or unreadable legacy turn is held. A copy
+is flattened with no reference to its source. One made before copies were checked has an unknown
+provenance (`unchecked_copy`), so it is held for readers like any other marked conversation until its
+owner reviews it. One made since then was checked when it was made, and is judged by its other entries.
 
 A conversation is classified clean only when its runtime is idle and the end of its history is the
-one the scan started at; otherwise it stays pending (held) and the next pass tries again. Until a
+one the scan started at; otherwise it stays pending (held) and the next pass tries again.
+Conversations that other people read or that have a public link come first, and one that was busy is
+tried again after every 50 others. While the agent runtime is down the pass stops and nothing is
+counted. A conversation whose own history can't be read, although the runtime reads others, is named
+in the server's log, sharing, copying or publishing it is refused with `409 conversation_unreadable`,
+and after three such passes in one run of the server it is marked, so the ones that received its text
+can settle. A source is judged from its history as it is, also while it is working. When that
+can't be done, its text is left out and the receiving conversation gets no mark. Until a
 conversation is classified it can't gain readers, and its readers see the questions only. For a
 conversation that was already shared and is marked, its readers see everything before the first
 such entry and, from that entry on, no assistant reply, tool result (of any tool, in the entries

@@ -98,7 +98,8 @@ func callChildAs(ctx context.Context, svc *conversations.Service, p conversation
 		if err != nil {
 			return nil, err
 		}
-		return family, svc.ReceiveChildren(ctx, p, family)
+		_, err = svc.ReceiveChildren(ctx, p, family)
+		return family, err
 	case "wait":
 		var a struct {
 			IDs     []int64 `json:"ids"`
@@ -139,7 +140,10 @@ func waitChildren(ctx context.Context, svc *conversations.Service, p conversatio
 		}
 		left := time.Until(deadline)
 		if ready == len(ids) || first && ready > 0 || left <= 0 {
-			return family, svc.ReceiveChildren(ctx, p, family)
+			notReady, err := svc.ReceiveChildren(ctx, p, family)
+			if err != nil || notReady == 0 || first && ready > notReady || time.Until(deadline) <= 0 {
+				return family, err
+			}
 		}
 		select {
 		case <-ctx.Done():

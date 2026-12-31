@@ -191,7 +191,11 @@ func (s *Store) choose(ctx context.Context, sp access.Space, user int64, in fold
 			if isUniqueViolation(err) {
 				return ErrNotFound
 			}
-			return exactlyOne(res, err)
+			if err := exactlyOne(res, err); err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1 WHERE id = ?`, in.Conversation)
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE user_id=? AND space_id=? AND generation=? AND (path=? OR (folder=? AND name=?))`, user, sp.ID, sp.Generation, in.Path, folder, name); err != nil {
 			return err
