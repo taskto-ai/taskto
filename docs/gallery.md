@@ -27,7 +27,9 @@ Network access**, edit the app gallery and fill in:
 first catalog is published. They are in two repositories on purpose, so that someone who can change
 only the gallery's can't hand you a key of their own. If the two places differ, or one has no keys,
 don't turn the gallery on. A server that already has it on trusts only the keys its operator typed in,
-whatever either place says later.
+whatever either place says later. The two keys are meant to stay as they are: the gallery's own checks
+refuse any change of its list, and its owner may sign with either. They are replaced only if a private
+key was exposed or both were lost. This page then says so, and every operator has to put in the new ones.
 
 Your password is asked again, and the server checks the catalog before it saves. Restart the server to
 apply it. On the host, set `TASKTO_APP_GALLERY_URL` and `TASKTO_APP_GALLERY_KEY` instead
