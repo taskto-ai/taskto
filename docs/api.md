@@ -2832,7 +2832,7 @@ A run keeps a fingerprint of what its owner had accepted when it began. These ru
   worker is told to start it. After a restart, a turn the worker still knows goes on; one it doesn't know ends the run as
   `routine_effects_unknown`. It is never started a second time, and after a restart the agent is never told to continue.
 - **A restore repeats nothing.** Nobody knows what ran after the backup, so `taskto restore` ends every
-  unfinished run as `routine_effects_unknown`, also one whose turn had not started, and tells the owner. An
+  unfinished run as `routine_effects_unknown`, also one whose turn had not started or that waits for its owner or for a usage limit, and tells the owner. An
   occurrence that was already due may have run too, so it is not made up for: like every active routine, this one is [paused](install.md#restore)
   until its owner turns it on again, and then goes on with its next occurrence. A schedule with no other one ends.
 - **It stops when a space is lost.** The turn has files of the spaces its owner writes in. When the owner loses one, or one is
