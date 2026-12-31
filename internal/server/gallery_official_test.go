@@ -112,6 +112,10 @@ func TestOfficialAppsWorkForAnEditorAndHoldAViewer(t *testing.T) {
 	day := time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly)
 	quote := map[string]any{"number": "T-001", "client": "Sample Bakery", "title": "Shop sign", "included": "- One sign", "total": 480, "currency": "EUR", "valid_until": day, "status": "draft"}
 	booking := map[string]any{"what": "Blue room", "who": "Sample team", "on": day, "starts": "10:00", "ends": "11:00", "people": 4, "status": "booked"}
+	customer := map[string]any{"name": "Sample Bakery", "person": "Ana Example", "status": "active", "next_contact": day, "next_topic": "Spring order"}
+	entry := map[string]any{"title": "Spring opening", "channel": "email", "status": "ready", "publish_on": day, "body": "- Open again"}
+	request := map[string]any{"subject": "Broken handle", "customer": "Sample Guest", "urgency": "urgent", "status": "open", "answer_by": day}
+	supplier := map[string]any{"name": "Sample Paper", "supplies": "Paper bags", "status": "active", "terms": "Minimum 500", "review_on": day}
 	cases := []struct {
 		app, add, open, change, again string
 		row, changed                  map[string]any
@@ -121,6 +125,23 @@ func TestOfficialAppsWorkForAnEditorAndHoldAViewer(t *testing.T) {
 		{"quotes-pt-br", "add_quote", "open_quote", "mark_sent", "", quote, map[string]any{"status": "sent"}, http.StatusOK},
 		{"bookings-en", "add_booking", "open_booking", "set_attendance", "rebook", booking, map[string]any{"status": "attended"}, http.StatusUnprocessableEntity},
 		{"bookings-pt-br", "add_booking", "open_booking", "set_attendance", "rebook", booking, map[string]any{"status": "attended"}, http.StatusUnprocessableEntity},
+		{"customers-en", "add_customer", "open_customer", "save_customer", "", customer, customer, http.StatusOK},
+		{"customers-pt-br", "add_customer", "open_customer", "save_customer", "", customer, customer, http.StatusOK},
+		{"content-calendar-en", "add_entry", "open_entry", "save_entry", "", entry, entry, http.StatusOK},
+		{"content-calendar-pt-br", "add_entry", "open_entry", "save_entry", "", entry, entry, http.StatusOK},
+		{"support-requests-en", "add_request", "open_request", "save_request", "", request, request, http.StatusOK},
+		{"support-requests-pt-br", "add_request", "open_request", "save_request", "", request, request, http.StatusOK},
+		{"suppliers-en", "add_supplier", "open_supplier", "save_supplier", "", supplier, supplier, http.StatusOK},
+		{"suppliers-pt-br", "add_supplier", "open_supplier", "save_supplier", "", supplier, supplier, http.StatusOK},
+	}
+	tried := []string{}
+	for _, c := range cases {
+		tried = append(tried, c.app)
+	}
+	for _, v := range g.manifest["apps"].([]any) {
+		if name := v.(map[string]any)["id"].(string); !slices.Contains(tried, name) {
+			t.Errorf("%s is in the manifest and nobody tries it here", name)
+		}
 	}
 	for _, c := range cases {
 		t.Run(c.app, func(t *testing.T) {

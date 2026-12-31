@@ -5,8 +5,16 @@
   "apps": [
     { "id": "bookings-en", "version": 1, "categories": ["office", "english"] },
     { "id": "bookings-pt-br", "version": 1, "categories": ["office", "portuguese"] },
+    { "id": "content-calendar-en", "version": 1, "categories": ["marketing", "english"] },
+    { "id": "content-calendar-pt-br", "version": 1, "categories": ["marketing", "portuguese"] },
+    { "id": "customers-en", "version": 1, "categories": ["sales", "english"] },
+    { "id": "customers-pt-br", "version": 1, "categories": ["sales", "portuguese"] },
     { "id": "quotes-en", "version": 1, "categories": ["sales", "english"] },
-    { "id": "quotes-pt-br", "version": 1, "categories": ["sales", "portuguese"] }
+    { "id": "quotes-pt-br", "version": 1, "categories": ["sales", "portuguese"] },
+    { "id": "suppliers-en", "version": 1, "categories": ["purchasing", "english"] },
+    { "id": "suppliers-pt-br", "version": 1, "categories": ["purchasing", "portuguese"] },
+    { "id": "support-requests-en", "version": 1, "categories": ["support", "english"] },
+    { "id": "support-requests-pt-br", "version": 1, "categories": ["support", "portuguese"] }
   ],
   "skills": [
     {

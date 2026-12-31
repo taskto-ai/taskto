@@ -35,6 +35,66 @@
       "size": 17334
     },
     {
+      "id": "content-calendar-en",
+      "version": 1,
+      "name": "Content calendar",
+      "description": "Plan posts, emails and articles from idea to published, on a board and in a calendar. Whoever added an entry gets a reminder on its publication day. People who can edit the space add, change and delete any entry; viewers only read them. It plans and keeps the text, but publishes nothing itself.",
+      "recommended_space": "shared",
+      "categories": [
+        "marketing",
+        "english"
+      ],
+      "min_template_version": 1,
+      "path": "apps/content-calendar-en-1.json",
+      "sha256": "43304ff7ec545fc7adca894ef4d233adb006ff24a29c8e0d19331964b2d8767d",
+      "size": 16162
+    },
+    {
+      "id": "content-calendar-pt-br",
+      "version": 1,
+      "name": "Calendário de conteúdo",
+      "description": "Planeje publicações, e-mails e artigos da ideia à publicação, em um quadro e em um calendário. Quem criou o item recebe um lembrete no dia de publicar. Quem pode editar o espaço cria, altera e exclui qualquer item; quem só pode ver apenas consulta. Ele planeja e guarda o texto, mas não publica nada sozinho.",
+      "recommended_space": "shared",
+      "categories": [
+        "marketing",
+        "portuguese"
+      ],
+      "min_template_version": 1,
+      "path": "apps/content-calendar-pt-br-1.json",
+      "sha256": "45f780e325c487b52f556c0f0269adecce38cfd5bf471b4d2ec98a4e6522514b",
+      "size": 16296
+    },
+    {
+      "id": "customers-en",
+      "version": 1,
+      "name": "Customers",
+      "description": "Keep your customers with the last contact, the next one and what to talk about. Whoever added a customer gets a reminder on the day. People who can edit the space add, change and delete any customer; viewers only read them. A contact planned for an earlier day has to be looked up in the table. The same customer entered twice is not refused.",
+      "recommended_space": "shared",
+      "categories": [
+        "sales",
+        "english"
+      ],
+      "min_template_version": 1,
+      "path": "apps/customers-en-1.json",
+      "sha256": "17f158eebeb613c08218c9f05e8d8881a363bc8a0d2df5f636070a9867e20af2",
+      "size": 16604
+    },
+    {
+      "id": "customers-pt-br",
+      "version": 1,
+      "name": "Clientes",
+      "description": "Guarde seus clientes com o último contato, o próximo e o assunto. Quem cadastrou o cliente recebe um lembrete no dia. Quem pode editar o espaço cria, altera e exclui qualquer cliente; quem só pode ver apenas consulta. Um contato planejado para um dia anterior precisa ser procurado na tabela. O mesmo cliente cadastrado duas vezes não é recusado.",
+      "recommended_space": "shared",
+      "categories": [
+        "sales",
+        "portuguese"
+      ],
+      "min_template_version": 1,
+      "path": "apps/customers-pt-br-1.json",
+      "sha256": "bd2beb873ede2e29791e4af067335b7ee73fd7814cb546d3b299c92ff085d2dd",
+      "size": 16628
+    },
+    {
       "id": "quotes-en",
       "version": 1,
       "name": "Quotes",
@@ -63,6 +123,66 @@
       "path": "apps/quotes-pt-br-1.json",
       "sha256": "b1d271b38f065715887c25fedb3bc1bcd1347fcf9bee937337c64311fcced43a",
       "size": 22431
+    },
+    {
+      "id": "suppliers-en",
+      "version": 1,
+      "name": "Suppliers",
+      "description": "Keep who supplies what, how to reach them and on which terms. Whoever added a supplier gets a reminder on the day chosen to review the terms. People who can edit the space add, change and delete any supplier; viewers only read them. It places no orders and compares no prices.",
+      "recommended_space": "shared",
+      "categories": [
+        "purchasing",
+        "english"
+      ],
+      "min_template_version": 1,
+      "path": "apps/suppliers-en-1.json",
+      "sha256": "eea0d83caac2ec7a4517d9fd1bec6ca1249373127071beff48dde03617c80254",
+      "size": 14934
+    },
+    {
+      "id": "suppliers-pt-br",
+      "version": 1,
+      "name": "Fornecedores",
+      "description": "Guarde quem fornece o quê, como falar com cada um e em quais condições. Quem cadastrou o fornecedor recebe um lembrete no dia escolhido para rever as condições. Quem pode editar o espaço cria, altera e exclui qualquer fornecedor; quem só pode ver apenas consulta. Ele não faz pedidos nem compara preços.",
+      "recommended_space": "shared",
+      "categories": [
+        "purchasing",
+        "portuguese"
+      ],
+      "min_template_version": 1,
+      "path": "apps/suppliers-pt-br-1.json",
+      "sha256": "f290af3063e50ee993d7739ceb248caa590e654073be222a7865646027d0f2fe",
+      "size": 15247
+    },
+    {
+      "id": "support-requests-en",
+      "version": 1,
+      "name": "Support requests",
+      "description": "Write down customers’ problems and requests, who takes care of each and by when, and follow them on a board until they are solved. Whoever added a request gets a reminder on the day of the answer. People who can edit the space add, change and delete any request; viewers only read them. It sends nothing to customers, and requests don’t come in by themselves.",
+      "recommended_space": "shared",
+      "categories": [
+        "support",
+        "english"
+      ],
+      "min_template_version": 1,
+      "path": "apps/support-requests-en-1.json",
+      "sha256": "f025a1a81a643371e2247b78a1a52701a3f899876028dc302e43cf475ec4bdbb",
+      "size": 14676
+    },
+    {
+      "id": "support-requests-pt-br",
+      "version": 1,
+      "name": "Pedidos de suporte",
+      "description": "Registre problemas e pedidos de clientes, quem cuida de cada um e até quando, e acompanhe em um quadro até a solução. Quem registrou o pedido recebe um lembrete no dia da resposta. Quem pode editar o espaço cria, altera e exclui qualquer pedido; quem só pode ver apenas consulta. Ele não envia nada aos clientes, e os pedidos não entram sozinhos.",
+      "recommended_space": "shared",
+      "categories": [
+        "support",
+        "portuguese"
+      ],
+      "min_template_version": 1,
+      "path": "apps/support-requests-pt-br-1.json",
+      "sha256": "7f63ec3349605e2f3ca5df3f576f8e727a43fccd2f56c7119d6ba810fc8b7533",
+      "size": 14765
     }
   ],
   "skills": [
