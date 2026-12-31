@@ -28,7 +28,10 @@ const (
 	loadWait         = 15 * time.Second
 	settleWait       = 300 * time.Millisecond
 	mouseReleaseWait = 2 * time.Second
+	pageWait         = 20 * time.Second
 )
+
+var errPageSilent = errors.New("the page crashed or stopped answering: load it again with browser_navigate, or open it in a new tab")
 
 type instance struct {
 	kind Kind
@@ -38,10 +41,11 @@ type instance struct {
 	sessions map[string]string
 	worlds   map[string]int64
 	agent    map[string]bool
+	pageWait time.Duration
 }
 
 func newInstance(kind Kind, c *cdp) *instance {
-	return &instance{kind: kind, cdp: c, sessions: map[string]string{}, worlds: map[string]int64{}, agent: map[string]bool{}}
+	return &instance{kind: kind, cdp: c, sessions: map[string]string{}, worlds: map[string]int64{}, agent: map[string]bool{}, pageWait: pageWait}
 }
 
 type targetInfo struct {
@@ -113,33 +117,45 @@ func (b *instance) do(ctx context.Context, a Action) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	switch a.Op {
-	case OpNavigate:
+	if a.Op == OpNavigate {
 		err = b.navigate(ctx, a.Tab, session, a.URL)
-	case OpSnapshot:
+	} else {
 		var text string
-		text, err = b.snapshot(ctx, a.Tab, session)
-		if err == nil {
+		text, err = b.inPage(ctx, session, a)
+		if err == nil && a.Op == OpSnapshot {
 			return Result{Snapshot: text}, nil
 		}
-	case OpClick:
-		err = b.click(ctx, a.Tab, session, a.Ref)
-	case OpType:
-		err = b.typeText(ctx, a.Tab, session, a.Ref, a.Text, a.Submit)
-	case OpPress:
-		err = b.front(ctx, a.Tab, session)
-		if err == nil {
-			err = b.press(ctx, session, a.Key)
-			b.settle(ctx, session)
-		}
-	case OpFront:
-		err = b.front(ctx, a.Tab, session)
 	}
 	if err != nil {
 		return Result{}, err
 	}
 	tab, err := b.info(ctx, a.Tab)
 	return Result{Tab: &tab}, err
+}
+
+func (b *instance) inPage(ctx context.Context, session string, a Action) (text string, err error) {
+	page, cancel := context.WithTimeout(ctx, b.pageWait)
+	defer cancel()
+	switch a.Op {
+	case OpSnapshot:
+		text, err = b.snapshot(page, a.Tab, session)
+	case OpClick:
+		err = b.click(page, a.Tab, session, a.Ref)
+	case OpType:
+		err = b.typeText(page, a.Tab, session, a.Ref, a.Text, a.Submit)
+	case OpPress:
+		err = b.front(page, a.Tab, session)
+		if err == nil {
+			err = b.press(page, session, a.Key)
+			b.settle(page, session)
+		}
+	case OpFront:
+		err = b.front(page, a.Tab, session)
+	}
+	if err != nil && page.Err() != nil && ctx.Err() == nil {
+		return "", errPageSilent
+	}
+	return text, err
 }
 
 func (b *instance) tabs(ctx context.Context) ([]Tab, error) {
@@ -324,8 +340,9 @@ func (b *instance) eval(ctx context.Context, session string, context int64, expr
 }
 
 func (b *instance) waitLoad(ctx context.Context, session string, max time.Duration) {
-	deadline := time.Now().Add(max)
-	for time.Now().Before(deadline) {
+	ctx, cancel := context.WithTimeout(ctx, max)
+	defer cancel()
+	for ctx.Err() == nil {
 		v, err := b.eval(ctx, session, 0, "document.readyState")
 		if err == nil && string(v) == `"complete"` {
 			return

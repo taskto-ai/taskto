@@ -12,7 +12,7 @@ import { BrowserLocation } from './BrowserLocation'
 import { BrowserRoute } from './BrowserRoute'
 import './Browser.css'
 import { useComputers, type Where, whereOf } from './computers'
-import { LiveView } from './LiveView'
+import { type ControlState, LiveView } from './LiveView'
 import type { RFBConstructor } from './novnc'
 import { useNodeList } from './useNodeList'
 
@@ -64,6 +64,8 @@ export function BrowserPanel({
   const setLocating = onLocating ?? setOwn
   const [error, setError] = useState<string | null>(null)
   const [confirmStop, setConfirmStop] = useState<Place | null>(null)
+  const [control, setControl] = useState<ControlState>('none')
+  const [lapsed, setLapsed] = useState(false)
   const st = status.data
   const computers = useComputers()
   const nodes = useNodeList(computers && Boolean(st?.location || st?.route))
@@ -217,12 +219,26 @@ export function BrowserPanel({
       )}
       {personal?.running && onServer && (
         <>
-          {interactive && (
+          {interactive && control === 'held' && (
             <Notice tone="neutral">
               {t('browser.youHaveIt')} {t('browser.ownServer')}
             </Notice>
           )}
-          <LiveView interactive={interactive} load={load} onClosed={status.reload} />
+          {interactive && control === 'asking' && <Notice tone="neutral">{t('browser.takingOver')}</Notice>}
+          {!interactive && lapsed && <Notice tone="info">{t('browser.lapsed')}</Notice>}
+          <LiveView
+            interactive={interactive}
+            load={load}
+            onClosed={status.reload}
+            onControl={(state) => {
+              setControl(state)
+              if (state === 'held') setLapsed(false)
+            }}
+            onIdle={() => {
+              setLapsed(true)
+              onInteractive(false)
+            }}
+          />
         </>
       )}
     </section>

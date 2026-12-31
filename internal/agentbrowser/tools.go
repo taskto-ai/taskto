@@ -167,7 +167,10 @@ func (s *Service) Call(ctx context.Context, workspace, user, conversation int64,
 func (s *Service) act(ctx context.Context, user int64, rt route, name string, action browser.Action) (browser.Result, error) {
 	guarded := action.Op != browser.OpTabs
 	if guarded {
-		release, err := s.turns.take(ctx, user, action.Browser)
+		release, err := s.turn(ctx, user, rt, action)
+		if errors.Is(err, errUserInControl) {
+			return browser.Result{}, toolError(ctx, name, err, false)
+		}
 		if err != nil {
 			return browser.Result{}, err
 		}
@@ -191,6 +194,13 @@ func (s *Service) act(ctx context.Context, user int64, rt route, name string, ac
 		return browser.Result{}, toolError(ctx, name, err, rt.computer)
 	}
 	return res, nil
+}
+
+func (s *Service) turn(ctx context.Context, user int64, rt route, action browser.Action) (release func(), err error) {
+	if rt.computer || action.Op == browser.OpSnapshot {
+		return s.turns.take(ctx, user, action.Browser)
+	}
+	return s.turns.takeToAct(ctx, user, action.Browser, s.times)
 }
 
 func actedError(err error) error {
@@ -265,7 +275,7 @@ func toolError(ctx context.Context, name string, err error, computer bool) error
 	return refuse(http.StatusBadGateway, "the browser failed: try again, or ask the user to look at it")
 }
 
-var pageErrors = []string{"the page didn't load: ", "in the page: ", "the browser stopped"}
+var pageErrors = []string{"the page didn't load: ", "in the page: ", "the page crashed", "the browser stopped"}
 
 func firstLine(s string) string {
 	if i := strings.IndexByte(s, '\n'); i >= 0 {

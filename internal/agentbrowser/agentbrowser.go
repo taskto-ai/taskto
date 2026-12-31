@@ -33,6 +33,7 @@ type Service struct {
 	comps   Computers
 	logins  Logins
 	turns   turns
+	times   controlTimes
 }
 
 func (s *Service) Occupancy(ctx context.Context) (running, limit int, ok bool, err error) {
@@ -53,7 +54,7 @@ func (s *Service) Occupancy(ctx context.Context) (running, limit int, ok bool, e
 }
 
 func New(b browser.Browsers, usable func(ctx context.Context, user int64) error, account func(ctx context.Context, user int64) (cliowner.Account, error)) *Service {
-	return &Service{b: b, usable: usable, account: account}
+	return &Service{b: b, usable: usable, account: account, times: defaultControlTimes}
 }
 
 func (s *Service) acct(ctx context.Context, user int64) (cliowner.Account, error) {
@@ -393,8 +394,10 @@ func (s *Service) live(a *auth.Service, w http.ResponseWriter, r *http.Request) 
 				_ = live.Close()
 				closeWS(ws)
 			}()
-			browser.Bridge(live, ws)
+			control := s.newLiveControl(ctx, user, ws, live)
+			browser.Bridge(live, control)
 			closeWS(ws)
+			control.finish()
 			slog.InfoContext(r.Context(), "browser live view closed", "user", user, "after", time.Since(start).Round(time.Second))
 		},
 	}

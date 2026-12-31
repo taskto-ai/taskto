@@ -337,3 +337,55 @@ func TestASnapshotThatTheScriptRefusesIsNoTab(t *testing.T) {
 		t.Error("the refused page's world was kept")
 	}
 }
+
+func TestAPageThatStopsAnsweringIsGivenUpSoon(t *testing.T) {
+	hung := make(chan struct{})
+	t.Cleanup(func() { close(hung) })
+	for op, stuck := range map[Op]string{
+		OpSnapshot: "Page.getFrameTree",
+		OpClick:    "Page.bringToFront",
+		OpType:     "Page.bringToFront",
+		OpPress:    "Input.dispatchKeyEvent",
+		OpFront:    "Page.bringToFront",
+	} {
+		c := fakeBrowser(t, func(method string, _ json.RawMessage) (any, *cdpError) {
+			switch method {
+			case stuck:
+				<-hung
+			case "Target.getTargetInfo":
+				return map[string]any{"targetInfo": map[string]any{"targetId": "T1", "type": "page", "url": "https://example.com/"}}, nil
+			case "Target.attachToTarget":
+				return map[string]any{"sessionId": "s1"}, nil
+			}
+			return map[string]any{}, nil
+		})
+		b := newInstance(Personal, c)
+		b.pageWait = 50 * time.Millisecond
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		_, err := b.do(ctx, Action{Op: op, Browser: Personal, Tab: "T1", Ref: "e1", Text: "x", Key: "Enter"})
+		if !errors.Is(err, errPageSilent) {
+			t.Errorf("%s: %v", op, err)
+		}
+		gone, leave := context.WithCancel(context.Background())
+		leave()
+		if _, err := b.do(gone, Action{Op: op, Browser: Personal, Tab: "T1", Ref: "e1", Text: "x", Key: "Enter"}); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s after its caller left: %v", op, err)
+		}
+		cancel()
+	}
+}
+
+func TestWaitingForAPageThatCrashedWhileLoadingEnds(t *testing.T) {
+	hung := make(chan struct{})
+	t.Cleanup(func() { close(hung) })
+	b := newInstance(Personal, fakeBrowser(t, func(string, json.RawMessage) (any, *cdpError) {
+		<-hung
+		return map[string]any{}, nil
+	}))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	b.waitLoad(ctx, "s1", 50*time.Millisecond)
+	if ctx.Err() != nil {
+		t.Fatal("the wait lasted as long as its caller")
+	}
+}

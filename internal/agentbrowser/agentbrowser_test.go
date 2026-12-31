@@ -375,7 +375,11 @@ func liveView(t *testing.T, srv *httptest.Server, c *client, origin string, head
 	if c != nil && c.cookie != nil {
 		cfg.Header.Set("Cookie", c.cookie.Name+"="+c.cookie.Value)
 	}
-	return websocket.DialConfig(cfg)
+	ws, err := websocket.DialConfig(cfg)
+	if err == nil {
+		ws.PayloadType = websocket.BinaryFrame
+	}
+	return ws, err
 }
 
 func readLine(t *testing.T, r io.Reader) string {

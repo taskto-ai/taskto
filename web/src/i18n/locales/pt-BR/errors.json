@@ -473,6 +473,7 @@
     "browser_own_login": "O navegador do agente estava conectado a este servidor, então esse acesso foi encerrado. Entre neste servidor só pelo seu próprio navegador.",
     "browser_node_outdated": "O programa taskto.ai no seu computador é antigo demais para o navegador do agente. Atualize-o lá e tente de novo.",
     "browser_worker_outdated": "O worker de CLI deste servidor é antigo demais para o navegador do agente. Peça a quem administra o servidor que atualize o worker.",
+    "browser_user_in_control": "A pessoa assumiu o navegador do agente, então o agente espera até que ela o devolva.",
     "local_terminal_elsewhere": "Um terminal deste servidor só abre em um navegador no mesmo computador, no endereço do próprio servidor (localhost).",
     "local_terminal_folder": "Essa pasta não existe mais ou saiu da lista do servidor. Escolha outra.",
     "local_terminal_limit": "Quatro terminais já estão abertos. Encerre um para abrir outro.",

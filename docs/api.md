@@ -490,6 +490,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `browser_own_login` | 409 | The agent browser was signed in to this server. That sign-in was ended. Found before the action, the action wasn't done; found after it, the action may have happened, and the message says so. The next call goes on. |
 | `browser_node_outdated` | 409 | The taskto program on the person's computer is too old to say whether its browser is signed in to this server, so the agent can't use that browser until it is updated. |
 | `browser_worker_outdated` | 409 | The server's CLI worker is too old to say whether the agent browser is signed in to this server, so the agent can't use that browser until the worker is updated. |
+| `browser_user_in_control` | 409 | The person has taken over the agent's browser in the live view, so the agent's tool did nothing. It works again once they give it back ([agent-browser.md](agent-browser.md#who-has-the-browser)). |
 | `local_terminal_elsewhere` | 403 | A local terminal was asked for from somewhere other than a browser on the server's own machine. |
 | `local_terminal_folder` | 409 | The folder a local terminal should start in isn't in the server's list, is gone or was replaced. |
 | `local_terminal_limit` | 409 | Four local terminals are open. |
@@ -11995,6 +11996,20 @@ its display over RFB (VNC) both ways, for noVNC in the page.
 - The browser must be running (start it first); if it isn't, the route answers `409`.
 - At most 4 live views of one browser are open at once; another answers `429`.
 - While the view is open, the browser doesn't stop for being idle.
+- Binary messages are RFB. Text messages are JSON about **control**
+  ([agent-browser.md](agent-browser.md#who-has-the-browser)): while a view has it, the agent's acting
+  tools are held for that person's personal browser, in every chat of theirs. A view starts by watching.
+
+| Message | From | Meaning |
+|---|---|---|
+| `{"type": "take", "id": 1}` | the page | Asks for control. The page picks the `id` and sends no click or key before the answer |
+| `{"type": "taken", "id": 1}` | the server | The page has control: no acting tool runs, and none starts |
+| `{"type": "input"}` | the page | The person is using the browser; sent at most every 5 seconds |
+| `{"type": "ping"}` | the server | Sent every 5 seconds while the page has control; any message answers it, such as `{"type": "pong"}`. After 30 seconds of silence the view is closed |
+| `{"type": "idle", "id": 1}` | the server | 5 minutes went by without input: the page stops its input and sends `release` within 5 seconds, or the view is closed |
+| `{"type": "release"}` | the page | Gives control back, after its last click or key |
+
+  Anything else in a text message is ignored. Control also ends with the view, however that ends.
 
 ## Conversations
 

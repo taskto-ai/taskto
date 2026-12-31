@@ -8,7 +8,7 @@ export type RFB = EventTarget & {
   focus(): void
 }
 
-export type RFBConstructor = new (target: HTMLElement, url: string, options?: { wsProtocols?: string[] }) => RFB
+export type RFBConstructor = new (target: HTMLElement, channel: WebSocket) => RFB
 
 export const NOVNC_URL = '/vendor/novnc/core/rfb.js'
 
@@ -25,3 +25,5 @@ export function loadRFB(): Promise<RFBConstructor> {
 export function liveURL(loc: Location = window.location): string {
   return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/api/me/browser/live`
 }
+
+export const openLive = (): WebSocket => new WebSocket(liveURL(), ['binary'])

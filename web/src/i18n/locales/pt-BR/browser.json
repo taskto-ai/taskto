@@ -7,7 +7,9 @@
     "notInstalled": "O navegador não está instalado neste servidor.",
     "notRunning": "Ele não está aberto: abre quando o agente precisar, ou agora mesmo.",
     "start": "Abrir o navegador",
-    "youHaveIt": "Seus cliques e sua digitação vão para o navegador. Assumir o controle aqui não pausa o agente.",
+    "youHaveIt": "Seus cliques e sua digitação vão para o navegador. Enquanto ele estiver com você, o agente não pode clicar, digitar nem abrir páginas nele, em nenhuma das suas conversas. O agente o recebe de volta quando você o devolver, fechar esta visualização ou ficar 5 minutos sem usá-lo aqui.",
+    "takingOver": "Aguardando o agente terminar a etapa atual. Seus cliques e sua digitação vão funcionar em instantes.",
+    "lapsed": "Você ficou 5 minutos sem usar o navegador, então ele voltou para o agente. Assuma de novo quando precisar.",
     "ownServer": "Ele não pode abrir este servidor nem ficar conectado a ele: use o seu próprio navegador para isso.",
     "help": {
       "label": "O agente precisa de você no navegador",
