@@ -37,11 +37,13 @@ func startCLIWorkers(ctx context.Context, cfg config.Config, sqlDB *sql.DB, key 
 	}
 	if mode == cliaccounts.Off {
 		svc := cliaccounts.New(sqlDB, mode, nil)
+		svc.SetWorkerSocket(cfg.CLIWorkerSocket)
 		svc.SetShared(cliaccounts.Shared{Key: key, Egress: egressOf(cfg).Workspace})
 		return svc, func() error { svc.Close(); return nil }, nil
 	}
 	if mode == cliaccounts.Container {
 		svc := cliaccounts.New(sqlDB, mode, cliaccounts.RemoteWorker(cliworker.NewRemote(cfg.CLIWorkerSocket)))
+		svc.SetWorkerSocket(cfg.CLIWorkerSocket)
 		if cfg.Terminals {
 			svc.EnableTerminals(ctx, cfg.InsecureCookies)
 		}
@@ -95,6 +97,7 @@ func startCLIWorkers(ctx context.Context, cfg config.Config, sqlDB *sql.DB, key 
 		slog.Warn("cli workers in local-unsafe mode: every user's CLI runs as this server's OS user and can read other users' CLI logins and the server's data, server.key included; use this for development only")
 	}
 	svc := cliaccounts.New(sqlDB, mode, cliaccounts.LocalWorker(worker))
+	svc.SetWorkerSocket(cfg.CLIWorkerSocket)
 	if err := svc.Usable(ctx); err != nil && mode == cliaccounts.Local {
 		slog.Warn("cli workers are refused while this server has more than one user (local mode has no OS boundary between users)")
 	}

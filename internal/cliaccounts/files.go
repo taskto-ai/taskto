@@ -150,7 +150,14 @@ func (s *Service) withoutFiles(ctx context.Context, turn string) bool {
 		slog.WarnContext(ctx, "cli files: a turn's files are not saved, because what it may do could not be read", "turn", turn, "err", err)
 		return true
 	}
-	return found && !r.Files
+	if found && !r.Files {
+		return true
+	}
+	gone, err := unattended.IsGone(ctx, s.db, turn)
+	if err != nil {
+		slog.WarnContext(ctx, "cli files: a turn's files are not saved, because whether its worker was declared gone could not be read", "turn", turn, "err", err)
+	}
+	return gone || err != nil
 }
 
 func filesNote(p clifiles.Prepared) string {

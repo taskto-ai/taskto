@@ -56,6 +56,9 @@ func (s *Service) StartUnattended() {
 			if err := s.FollowUnattended(ctx); err != nil && ctx.Err() == nil {
 				slog.Warn("cli turn: following the unattended turns; trying again", "err", err)
 			}
+			if err := s.StopGone(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("cli turn: stopping the turns that were declared gone; trying again", "err", err)
+			}
 			if time.Since(swept) > endedSweep {
 				swept = time.Now()
 				if err := unattended.Sweep(ctx, s.db); err != nil && ctx.Err() == nil {

@@ -1891,12 +1891,51 @@ owner keeps the purge waiting (`cleanups_pending`) until the computer or the wor
 sent. If a computer never comes back, ask its owner to remove it (unpair it) in
 Settings → Computers: the purge then stops waiting for it (the server can't stop a process still running there; the
 computer's credential is revoked). The CLI's own session files in the members' CLI homes are not removed, as when a
-conversation is deleted.
+conversation is deleted. A coding agent turn whose CLI worker doesn't answer, or that is left from before coding agents were
+switched off, has a reason of its own (`cli_worker_away`): [below](#when-the-cli-worker-is-gone-for-good).
 While the request is pending, SCIM, the directory pull, the organization's admins' membership writes and an app's scheduled
 actions stop for that workspace, so nothing new accumulates in it. Members' accounts are never deleted by it (a person with no workspace left is left to the
 account rules), and the workspace the server was set up with can't be purged. The request, the cancel and the end are audited
 in the setup workspace's log, since the deleted workspace's own log goes with it; the workspace is in the backup taken before
 the purge, so a restore of that backup brings it back.
+
+### When the CLI worker is gone for good
+
+A coding agent turn that started without its owner counts as running until the CLI worker confirms that it ended. If you
+switched coding agents off or removed the worker for good, nobody can confirm, and a workspace that is being deleted waits.
+**Server admin → Workspaces** then shows how many turns are left, with **Declare runs gone**.
+
+Two ways need no declaration, and are better when you can use them:
+
+- The worker is only stopped or restarting: start it again. It confirms within seconds.
+- You removed its container but can run it again: start it on a new, empty volume with `-cli-workers container`. A worker that
+  doesn't know a turn confirms that it isn't running.
+
+Declaring is safe once the worker's container is **stopped and removed** on the host, so that none of its processes can still
+run, and it won't be started again. Do it in this order:
+
+1. Switch coding agents off (`-cli-workers off`) and restart the server.
+2. Stop and remove the worker's container. Don't only delete its socket: the server would take the worker for removed
+   while its processes go on.
+3. Under **Server admin → Workspaces**, choose **Declare runs gone** and prove your password again.
+
+The server asks at the worker's socket (`-cli-worker-socket`, which Compose always sets) for 45 seconds, once a second, and
+refuses when the worker answers at any of them: a worker that is only stopping closes its socket first, while its processes can go on for a
+while. A proxy in front of the server that gives up on a request sooner ends the check, and nothing is declared. The server also refuses when it
+can't tell, for example with no socket set, a folder it can't open or a link left at the socket's path. Set the socket
+to where the worker had it, in a folder that exists, and try again.
+
+The turns are recorded as work that may have run. What they changed outside the server stays, and the work never starts again by itself. It covers
+every workspace of the server and can't be undone. A turn on a paired computer is never included: its owner unpairs
+the computer. If the worker comes back after all, the server stops those turns there as soon as it uses the worker again
+(`-cli-workers container`), and shows none of their output. A page that was still following such a turn stops showing it, and the
+turn's changes to the working folder are not saved when it ends.
+
+While coding agents are still in `container` mode, a purge also needs the worker to remove the working folders it kept for the
+workspace's conversations, and waits with `files_not_removed` before it gets to the turns. A removed worker is one possible cause of that
+reason, not the only one (a disk that refuses a removal is another), and the declaration doesn't end that wait. Switching coding agents off (step 1) does, also with
+paired computers on: the purge then forgets the copies on the server's own worker, and still waits for a paired computer that is offline.
+The copies themselves stay in the worker's volume (`cli-homes`) until you remove it.
 
 ## Backups
 

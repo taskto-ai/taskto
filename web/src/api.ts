@@ -2019,6 +2019,8 @@ export type ServerSettingsImpact = {
 export type SettingsReceipt = { setting: string; count: number; receipt: string }
 
 export type CLIWorkerStatus = Gen.CLIWorkerStatus
+export type CLIWorkerTurns = Omit<Gen.CLIWorkerTurns, 'worker'> & { worker: 'answers' | 'away' | 'unknown' }
+export type CLIWorkerTurnsGone = Gen.CLIWorkerTurnsGone
 export const terminalsPath = (workspace: number) => `${ws(workspace)}/terminals`
 export function terminalSocket(workspace: number): WebSocket {
   return liveSocket(`${terminalsPath(workspace)}/live`)
@@ -2032,6 +2034,7 @@ export const computerPath = (node: number) => `/api/me/nodes/${node}`
 export const computerTerminalsPath = (node: number) => `${computerPath(node)}/terminals`
 export const LOCAL_TERMINALS = '/api/me/local-terminals'
 export const cliWorkerPath = (workspace: number) => `${ws(workspace)}/cli-worker`
+export const cliWorkerTurnsPath = (workspace: number) => `${cliWorkerPath(workspace)}/turns`
 export const updateRequestPath = (workspace: number) => `${ws(workspace)}/updates/request`
 
 export type StorageLimits = { workspace: number; user: number }

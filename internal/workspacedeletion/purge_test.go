@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/backup"
+	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
@@ -38,6 +39,7 @@ type files struct {
 
 type hooks struct {
 	afterFiles func()
+	workerAway bool
 }
 
 func (f *files) StashSpace(sp access.Space) error {
@@ -50,11 +52,15 @@ func (f *files) StashSpace(sp access.Space) error {
 
 type folders struct {
 	onRelease func(space int64)
+	real      *clifiles.Service
 }
 
-func (f *folders) ReleaseSpace(_ context.Context, space, _ int64) error {
+func (f *folders) ReleaseSpace(ctx context.Context, space, generation int64) error {
 	if f.onRelease != nil {
 		f.onRelease(space)
+	}
+	if f.real != nil {
+		return f.real.ReleaseSpace(ctx, space, generation)
 	}
 	return nil
 }
@@ -186,7 +192,7 @@ func newWorld(t *testing.T, o options) *world {
 		Agent: func(context.Context) (conversations.Purger, error) { return w.agent, nil },
 	})
 	w.purger = workspacedeletion.NewPurger(workspacedeletion.PurgeOptions{
-		DB: d, DataDir: dir, Scheduler: w.sched, Spaces: spaces, Cleanups: w.cleanups, Clock: clock, Batch: o.batch, Slice: o.slice,
+		DB: d, DataDir: dir, Scheduler: w.sched, Spaces: spaces, Cleanups: w.cleanups, WorkerAway: func(context.Context) bool { return w.hooks.workerAway }, Clock: clock, Batch: o.batch, Slice: o.slice,
 		RemoveAll: func(path string) error {
 			err := os.RemoveAll(path)
 			if w.hooks.afterFiles != nil {

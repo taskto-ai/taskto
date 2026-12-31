@@ -42,7 +42,7 @@ func TestKillUIDStopsTheUIDBeforeItLooksAndAgainWhileAnyIsLeft(t *testing.T) {
 	if len(swept.uids) != 1 || swept.uids[0] != 1234567 {
 		t.Errorf("an empty look was trusted before the uid was swept: %v", swept.uids)
 	}
-	writeStatus(t, 4300, 1234567)
+	writeStatus(t, 5004300, 1234567)
 	if err := killUID(1234567, 50*time.Millisecond, swept.sweep); !errors.Is(err, ErrBusy) {
 		t.Errorf("a process that stays: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestKillUIDsSweepsOnlyUIDsInItsRangeAndNotThoseSkipped(t *testing.T) {
 	t.Cleanup(func() { procRoot = old })
 	procRoot = t.TempDir()
 	swept := &sweeps{}
-	for pid, uid := range map[int]int{4400: 999, 4401: 1000, 4402: 1999, 4403: 2000, 4404: 1500, 4405: 1501} {
+	for pid, uid := range map[int]int{5004400: 999, 5004401: 1000, 5004402: 1999, 5004403: 2000, 5004404: 1500, 5004405: 1501} {
 		writeStatus(t, pid, uid)
 	}
 	n, err := killUIDs(1000, 2000, func(uid int) bool { return uid == 1500 }, swept.sweep)
@@ -81,20 +81,20 @@ func TestKillUIDCountsOnlyAFullLookAsNoneLeft(t *testing.T) {
 	}
 
 	procRoot = t.TempDir()
-	if err := os.MkdirAll(filepath.Join(procRoot, "4242", "status"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(procRoot, "5004242", "status"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := killUID(uid, 100*time.Millisecond, swept.sweep); err == nil {
 		t.Error("a process whose state couldn't be read counted as none left")
 	}
 
-	if err := os.RemoveAll(filepath.Join(procRoot, "4242")); err != nil {
+	if err := os.RemoveAll(filepath.Join(procRoot, "5004242")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(procRoot, "4243"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(procRoot, "5004243"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(procRoot, "4243", "status"), []byte("Name:\tsleep\nState:\tS (sleeping)\nUid:\t1000\t1000\t1000\t1000\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(procRoot, "5004243", "status"), []byte("Name:\tsleep\nState:\tS (sleeping)\nUid:\t1000\t1000\t1000\t1000\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := killUID(uid, 100*time.Millisecond, swept.sweep); err != nil {
@@ -123,7 +123,7 @@ func TestTheStartUpSweepCountsOnlyAFullLook(t *testing.T) {
 		t.Error("with no list of the processes, the sweep counted as done")
 	}
 	procRoot = t.TempDir()
-	if err := os.MkdirAll(filepath.Join(procRoot, "4242", "status"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(procRoot, "5004242", "status"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := killUIDs(1234567, 1<<32, nil, swept.sweep); err == nil {

@@ -596,6 +596,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_not_installed` | 503 | The CLI, `cli`, isn't installed on this server. |
 | `cli_worker_closing` | 503 | The CLI worker is shutting down. |
 | `cli_worker_not_ready` | 503 | The CLI worker can't be reached (it is starting, or restarting). This comes before any other answer about the CLIs or the agent browser: the settings' list, a sign-in, a turn and its stop, the browser's routes and its live view. Try again in a moment. |
+| `cli_worker_answers` | 409 | The CLI worker still answers, so [its runs can't be declared gone](#post-apiworkspacesworkspacecli-workerturnsgone). |
+| `cli_worker_unknown` | 409 | The server can't tell whether the CLI worker still answers (no socket is set, its folder isn't there, or it gives no reply), so its runs can't be declared gone. |
+| `cli_worker_turns_none` | 409 | No run waits for the CLI worker. |
+| `cli_worker_turns_paired` | 409 | The runs that are left are on computers that are still paired. |
+| `cli_worker_turns_changed` | 409 | More runs wait for the CLI worker than the request said. |
 | `cli_account_removing` | 409 | The account's CLI files are being removed (it is being disconnected): a sign-in or a check can't start on it meanwhile. |
 | `cli_account_busy` | 409 | A process of the account's CLI is still running after it was stopped: nothing was removed, try again. |
 | `cli_opencode_key_invalid` | 400 | The OpenCode key must be one line of up to 4096 bytes with no spaces. |
@@ -8322,6 +8327,46 @@ directory). `boot` and `installation` are this server's, present only when the w
 handing over: what `taskto cli-worker trust-server -boot … -installation …` takes (Settings →
 About shows the command with both).
 
+### `GET /api/workspaces/{workspace}/cli-worker/turns`
+
+[Operators](#operators) only, with a browser session, never cached. How many
+[coding agent turns that started without their owner](architecture.md#turns-that-start-without-their-owner) the CLI worker has not
+confirmed as ended, on the whole server and as counts only: no name, title, id or content of anybody's work.
+
+```json
+{"turns": 3, "workspaces": 2, "on_computers": 0, "worker": "away", "unconfirmed": true}
+```
+
+`turns` and `workspaces` count what a declaration would settle, also what is left of deleted accounts and spaces.
+`on_computers` are turns on computers that are still paired, which it never settles. `worker` is what the server finds at
+the worker's socket (`-cli-worker-socket`) at that moment, whatever `-cli-workers` says:
+
+- `answers`: something replies there.
+- `away`: the socket isn't there, though its folder is, or nothing listens at it.
+- `unknown`: anything else, such as no socket set, a folder that is missing or can't be opened, a link at the socket's path that leads
+  to nothing, or a connection without a reply in three seconds.
+
+`unconfirmed` is true when nobody can confirm the end: coding agents don't run in `container` mode, or the worker is `away`.
+
+### `POST /api/workspaces/{workspace}/cli-worker/turns/gone`
+
+Declares the turns of a CLI worker that was removed for good gone ([when it is safe](install.md#when-the-cli-worker-is-gone-for-good)). Operators
+only, with a browser session. Body: `{"turns": 3, "password": "…", "code": "…"}`: the count that was shown, and the operator's
+password again (and the two-factor code when it is on), refused as for [a workspace's deletion](#deleting-a-workspace).
+Nothing in the server ever does this by itself.
+
+Only a worker that stays `away` can be declared gone. The request asks once a second for 45 seconds, longer than a worker that is stopping can keep
+its turns after it closed its socket, and is refused at the first other answer: `409 cli_worker_answers` when the worker answers and `409
+cli_worker_unknown` when that can't be decided. A request that ends before that changes nothing. `409 cli_worker_turns_paired` when all that is left runs on paired computers,
+`409 cli_worker_turns_none` when nothing is left, and `409 cli_worker_turns_changed` when there are more than `turns`. A
+refused request changes nothing and records nothing.
+
+It covers the whole server, since a server has one CLI worker. In one transaction each turn ends as work that **may have run**, never as done, its
+feature is told so (`effects_unknown`, unless a stop already had a reason), and `cli_worker_turns_gone` is recorded in the
+setup workspace's log. Answers `200` with `{"turns": 3}`. The same work never starts again. If the worker comes back, the
+server doesn't show or follow such a turn, and a request that already follows it ends as work that may have run, with no more output and
+none of its files saved. The server sends the stop until the worker confirms that the process ended.
+
 ### `GET /api/branding`
 
 Public, no session required, `Cache-Control: no-store`. The answer contains only
@@ -10280,7 +10325,7 @@ checks the same gates as [a shared space's purge](#the-purge-of-a-deleted-shared
   (`purge_blocked`: `setup_workspace`) and removes nothing.
 
 `purge_blocked` is one of `legal_hold`, `no_backup_schedule`, `backup_pending`, `backup_unreadable`, `files_not_removed`,
-`cleanups_pending`, `setup_workspace`, `purge_failed`, or `null` while nothing holds the purge back, and `purge_checked_at` is
+`cleanups_pending`, `cli_worker_away`, `setup_workspace`, `purge_failed`, or `null` while nothing holds the purge back, and `purge_checked_at` is
 the time of the last pass. Both are only read: they are set by the job, never by a route. `purge_failed` means a pass failed
 for a reason none of the others names (the server's log has it); the job keeps trying, and the value goes when a pass goes on.
 Server admin → Workspaces shows the reason in plain words, translated, with the time of the last pass, beside the workspace's
@@ -10300,8 +10345,12 @@ step and not the purge. The CLI's own session files in the members' CLI homes ar
 deleted. Three things outside the database keep the workspace (`purge_blocked`: `cleanups_pending`) until they are done: a
 turn of the workspace on a member's paired computer that has not been confirmed stopped, a child turn that was running
 when its conversation was deleted and whose abort has not been sent, and a coding agent turn that started without its owner
-and that its worker has not confirmed ended ([stops that are owed](architecture.md#turns-that-start-without-their-owner)). A computer that never comes back therefore holds the
-purge, and there is no operator action that releases it: its owner removes it (`DELETE /api/me/nodes/{node}`, Settings → Computers: [unpairing](paired-computers.md)), which stops the
+and that its worker has not confirmed ended ([stops that are owed](architecture.md#turns-that-start-without-their-owner)). When the
+last of these is left and nobody can confirm it, because coding agents don't run in `container` mode or the CLI worker is away, the
+reason is `cli_worker_away` instead: the purge goes on when the worker is back and confirms, or at the next pass after the operator
+[declared its turns gone](#post-apiworkspacesworkspacecli-workerturnsgone). The purges of an account and of a shared space don't wait for these turns, and
+what they leave is settled by the same two ways. A computer that never comes back therefore holds the
+purge, and there is no operator action that releases it, the declaration included: its owner removes it (`DELETE /api/me/nodes/{node}`, Settings → Computers: [unpairing](paired-computers.md)), which stops the
 purge waiting for that computer's turns (the CLI process on the computer, if it is still running, is not stopped by the
 server; the computer's credential is revoked). The workspace's directory goes next, and then, in
 one transaction, the purge records the audit event `workspace_purged`, queues the agent's providers file to be written

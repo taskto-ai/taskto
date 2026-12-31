@@ -20,6 +20,7 @@ type WorkerStatus struct {
 
 func (s *Service) OperatorRoutes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET /api/workspaces/{workspace}/cli-worker", a.RequireOperator(http.HandlerFunc(s.handleWorkerStatus)))
+	s.goneRoutes(mux, a)
 }
 
 func (s *Service) handleWorkerStatus(w http.ResponseWriter, r *http.Request) {

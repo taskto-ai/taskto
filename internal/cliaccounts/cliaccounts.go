@@ -173,6 +173,9 @@ type Service struct {
 	waits            *conversations.Service
 	assistants       AssistantPrincipals
 	unattended       []unattended.Kind
+	presence         func(ctx context.Context) cliworker.Presence
+	awayFor          time.Duration
+	awayEvery        time.Duration
 	db               *sql.DB
 	mode             Mode
 	worker           userWorker
@@ -318,7 +321,7 @@ func New(sqlDB *sql.DB, mode Mode, worker Worker) *Service {
 	if mode == Off {
 		worker = nil
 	}
-	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}, fundings: map[string]usage.Funding{}, logins: map[watchKey]loginPin{}, begun: map[watchKey]begin{}, health: map[int64]healthEntry{}, probes: map[probeKey]probe{}, clock: time.Now, reapEvery: reapEvery, holds: map[string]*turnHold{}, provisional: map[string]*budgets.Reservation{}, ordinary: map[string]int{}, inventoryWait: inventoryWait, countWithin: countWithin, holdEvery: holdEvery, holdFor: holdFor, counted: make(chan struct{}), drainEvery: drainEvery, beginning: map[string]bool{}}
+	s := &Service{db: sqlDB, mode: mode, boot: newBoot(), identities: map[int64]string{}, watching: map[watchKey]bool{}, started: map[watchKey]time.Time{}, unrecorded: map[watchKey]bool{}, settled: map[watchKey]time.Time{}, locks: map[watchKey]*sync.Mutex{}, changed: make(chan struct{}), closing: make(chan struct{}), poll: time.Second, ended: map[string]time.Time{}, tokens: map[string]string{}, switches: map[string]string{}, hops: map[string]*hopClaim{}, modelWait: modelWriteTimeout, stops: map[string]time.Time{}, pins: map[string]pin{}, pinEnds: map[string]time.Time{}, fundings: map[string]usage.Funding{}, logins: map[watchKey]loginPin{}, begun: map[watchKey]begin{}, health: map[int64]healthEntry{}, probes: map[probeKey]probe{}, clock: time.Now, reapEvery: reapEvery, holds: map[string]*turnHold{}, provisional: map[string]*budgets.Reservation{}, ordinary: map[string]int{}, inventoryWait: inventoryWait, countWithin: countWithin, holdEvery: holdEvery, holdFor: holdFor, counted: make(chan struct{}), drainEvery: drainEvery, awayFor: awayFor, awayEvery: awayEvery, beginning: map[string]bool{}}
 	if worker != nil {
 		s.worker = accountWorker{w: worker, s: s}
 	}

@@ -25,6 +25,7 @@ const PURGE_BLOCKED = {
   backup_unreadable: 'settings.workspaceDirectory.deletion.purge.blocked.backup_unreadable',
   files_not_removed: 'settings.workspaceDirectory.deletion.purge.blocked.files_not_removed',
   cleanups_pending: 'settings.workspaceDirectory.deletion.purge.blocked.cleanups_pending',
+  cli_worker_away: 'settings.workspaceDirectory.deletion.purge.blocked.cli_worker_away',
   setup_workspace: 'settings.workspaceDirectory.deletion.purge.blocked.setup_workspace',
   purge_failed: 'settings.workspaceDirectory.deletion.purge.blocked.purge_failed',
 } as const

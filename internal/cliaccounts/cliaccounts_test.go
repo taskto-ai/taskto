@@ -97,7 +97,7 @@ func newEnvOn(t *testing.T, dir string, sqlDB *sql.DB, mode Mode, tune func(*cli
 	}
 	e.svc.SetModelCatalog(providers.New(store, feed))
 	mux := http.NewServeMux()
-	a := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}, SetupToken: setupToken})
+	a := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}, SetupToken: setupToken, Key: key})
 	a.Routes(mux)
 	e.svc.Routes(mux, a)
 	e.svc.SharedRoutes(mux, a)

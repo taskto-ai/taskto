@@ -754,6 +754,9 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		}
 		if req.work != nil {
 			s.settleNow(segment)
+			if s.shownAsLost(ctx, out, p, segment) {
+				return
+			}
 		}
 		total = total.Plus(res.tokens)
 		if t.Spec().CLI != engine {
@@ -861,6 +864,9 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 	res := passed{model: spec.Model}
 	for seen, hidden := 0, 0; ; {
 		events, done, err := t.Wait(ctx, seen)
+		if req.work != nil && s.shownAsLost(ctx, out, p, spec.ID) {
+			err = errors.Join(err, errDeclaredGone)
+		}
 		if err != nil {
 			release := s.watchTurn(p)
 			s.wg.Add(1)

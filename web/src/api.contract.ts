@@ -140,6 +140,7 @@ export type Contract = [
   Is<Check<Gen.UsagePricesChange, Api.UsagePricesChange>>,
   Is<Check<Gen.UsageEstimate, Api.UsageEstimate, 'unpriced[].reason' | 'priced[].price_source'>>,
   Is<Check<Gen.WorkspaceDirectory, Api.WorkspaceDirectory>>,
+  Is<Check<Gen.CLIWorkerTurns, Api.CLIWorkerTurns>>,
   Is<Check<Gen.OrganizationState, Api.OrganizationState>>,
   Is<Check<Gen.OrganizationAdmin, Api.OrganizationAdmin>>,
   Is<Check<Gen.OrganizationView, Api.OrganizationView>>,

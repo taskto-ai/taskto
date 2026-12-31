@@ -98,8 +98,12 @@ func (u *unattendedTurn) done(status cliworker.Status, text string) {
 }
 
 func (u *unattendedTurn) lost(ctx context.Context, why string, err error) {
-	slog.WarnContext(ctx, "cli turn: an unattended turn has unknown effects", "conversation", u.p.Conversation, "turn", u.id, "why", why, "err", err)
-	u.out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, EffectsUnknown: true, Text: unattendedLostText})
+	writeLost(ctx, u.out, u.p, u.id, why, err)
+}
+
+func writeLost(ctx context.Context, out *eventWriter, p conversations.Principal, turn, why string, err error) {
+	slog.WarnContext(ctx, "cli turn: an unattended turn has unknown effects", "conversation", p.Conversation, "turn", turn, "why", why, "err", err)
+	out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, EffectsUnknown: true, Text: unattendedLostText})
 }
 
 func (u *unattendedTurn) refuse(ctx context.Context, reason string, status cliworker.Status, text string) {
@@ -135,6 +139,9 @@ func (u *unattendedTurn) end(ctx context.Context, reason string, status cliworke
 
 func (s *Service) handleUnattended(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string) {
 	u := &unattendedTurn{s: s, out: out, p: p, req: req, work: *req.work, id: id, sent: true}
+	if s.shownAsLost(ctx, out, p, id) {
+		return
+	}
 	if s.mode != Container || s.worker == nil {
 		u.done(cliworker.StatusFailed, unattendedPlace)
 		return
@@ -172,6 +179,9 @@ func (s *Service) handleUnattended(ctx context.Context, out *eventWriter, p conv
 
 func (s *Service) followUnattended(ctx context.Context, u *unattendedTurn, row unattended.Row) {
 	t, found, err := s.findSentTurn(ctx, u.p.User, u.id)
+	if s.shownAsLost(ctx, u.out, u.p, u.id) {
+		return
+	}
 	switch {
 	case err == nil && found:
 		s.showUnattended(ctx, u, t)

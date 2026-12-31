@@ -114,7 +114,7 @@ func TestAPendingDeletionShowsWhyItsPurgeWaitsForEachCodeAndNullWhenNothingDoes(
 		t.Fatalf("before the first pass the reply has %+v", got)
 	}
 	checked := "2030-01-31T00:15:00.000Z"
-	for _, code := range []string{"legal_hold", "no_backup_schedule", "backup_pending", "backup_unreadable", "files_not_removed", "cleanups_pending", "setup_workspace", "purge_failed"} {
+	for _, code := range []string{"legal_hold", "no_backup_schedule", "backup_pending", "backup_unreadable", "files_not_removed", "cleanups_pending", "cli_worker_away", "setup_workspace", "purge_failed"} {
 		exec(`UPDATE workspace_deletions SET purge_blocked = ?, purge_checked_at = ? WHERE workspace_id = 2`, code, checked)
 		got := deletion()
 		if got.PurgeBlocked == nil || *got.PurgeBlocked != code || got.PurgeCheckedAt == nil || *got.PurgeCheckedAt != checked {

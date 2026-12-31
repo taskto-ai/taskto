@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { Me, Workspace, WorkspaceDirectory } from '../api'
+import type { CLIWorkerTurns, Me, Workspace, WorkspaceDirectory } from '../api'
 import { setPreferences } from '../i18n'
 import { forgetLogin } from '../offline/pendingSignOut'
 import { resetSession } from '../session'
@@ -19,6 +19,8 @@ const me: Me = {
 }
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
 const path = '/api/workspaces/1/workspace-directory'
+const turnsPath = '/api/workspaces/1/cli-worker/turns'
+const noTurns: CLIWorkerTurns = { turns: 0, workspaces: 0, on_computers: 0, worker: 'answers', unconfirmed: false }
 
 afterEach(() => {
   cleanup()
@@ -30,7 +32,7 @@ afterEach(() => {
 })
 
 function show(body: WorkspaceDirectory) {
-  const calls = fakeFetch({ [`GET ${path}`]: { body } })
+  const calls = fakeFetch({ [`GET ${path}`]: { body }, [`GET ${turnsPath}`]: { body: noTurns } })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="workspaces" />)
   return calls
 }
@@ -135,7 +137,11 @@ test('a refresh refused after a load, then tried again, never shows the old dire
   ]
   vi.stubGlobal(
     'fetch',
-    vi.fn(() => (answers.shift() ?? answers[answers.length - 1])()),
+    vi.fn((input: RequestInfo | URL) =>
+      String(input) === turnsPath
+        ? Promise.resolve(json(200, noTurns))
+        : (answers.shift() ?? answers[answers.length - 1])(),
+    ),
   )
   render(<SettingsPage me={me} workspace={admin} area="server" tab="workspaces" />)
   await screen.findByRole('table', { name: 'Workspaces on this server' })
