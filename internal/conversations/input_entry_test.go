@@ -60,7 +60,7 @@ func TestAnEntrysAuthorIsTheUserGivenAndNotTheConversationsOwner(t *testing.T) {
 		"typed text only":    "plain",
 		"with an attachment": "from " + l.link(linked.ID),
 	} {
-		_, data, _, err := l.svc.messageWithLinks(context.Background(), l.ws, other.id, theirs.ID, typed)
+		_, data, _, _, err := l.svc.messageWithLinks(context.Background(), l.ws, other.id, theirs.ID, typed)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +111,7 @@ func TestTheAttachBoundIsExactlyTheEntryLimitLessTheProviderReserveInBytes(t *te
 			if unit == "é" && utf8.RuneCountInString(exact) >= bound {
 				t.Fatalf("the multi-byte fixture has %d characters, want fewer than the bytes", utf8.RuneCountInString(exact))
 			}
-			content, data, skipped, err := l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, exact)
+			content, data, skipped, _, err := l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, exact)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -120,7 +120,7 @@ func TestTheAttachBoundIsExactlyTheEntryLimitLessTheProviderReserveInBytes(t *te
 			}
 
 			over := typedForEntrySize(t, bound+1, unit, link, owner.id, earlier)
-			content, data, skipped, err = l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, over)
+			content, data, skipped, _, err = l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, over)
 			if err != nil {
 				t.Fatal(err)
 			}

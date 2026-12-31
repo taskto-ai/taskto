@@ -102,6 +102,22 @@ the enforcement, and the list is only what the model is told.
   The service could echo the key or send misleading instructions. Masking
   the literal key and common encodings cannot prevent every disclosure.
   The answer grants no approval. Remote errors still return a fixed status.
+- **The owner-only mark follows the text.** A chat that holds text only its owner may read (cloud
+  files, pages of the personal browser, connector answers) can't be shared, and neither can a chat
+  that receives that text: one it is linked in, a child conversation it opens or writes to, a
+  parent that reads such a child's answer, and a chat whose agent finds it with
+  `search_conversations`. The receiving chat is marked before the text is released, by a write
+  that holds only while nobody else can read it, so a share at the same moment is refused, the
+  text is left out or the message isn't sent. The mark is never removed
+  ([api.md](api.md#linked-conversations-as-context)). Two kinds of chat are not covered:
+  - A chat that received such text before the server had this rule has no mark for it. If the text
+    came from a child conversation, a parent or a search, the chat can still be shared.
+  - A chat about personal files (attached files, or a link to a personal file) can't be shared
+    itself, but it has no mark that follows its text. A child it opens, a parent that reads its
+    answer and a chat that finds it by a search can still be shared.
+
+  A chat that has another chat's text through a link is refused in both cases, because the link's
+  text is in its own messages.
 
 ## 3. Permission prompts, unless the user turns them off
 

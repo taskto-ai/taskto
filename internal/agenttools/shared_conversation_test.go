@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+
+	"taskto.ai/taskto/internal/conversations"
 )
 
 func (w *world) share(conv, user int64, role string) {
@@ -78,6 +80,7 @@ func TestAParticipantsOwnConversationKeepsItsToolsAndNeverReachesTheOwners(t *te
 
 func TestConversationSearchStaysPrivateEvenWithOnlyAViewer(t *testing.T) {
 	w := newWorld(t)
+	w.tools.SetConversations(conversations.New(w.db, nil))
 	args := map[string]any{"query": "zanzibar"}
 	w.ok(w.aliceConv, "search_conversations", args)
 	w.share(w.aliceConv, w.bob, "viewer")
@@ -102,6 +105,7 @@ func (s shareDuringSearch) Transcript(context.Context, int64) (string, error) {
 
 func TestConversationSearchWithholdsResultsWhenAViewerJoins(t *testing.T) {
 	w := newWorld(t)
+	w.tools.SetConversations(conversations.New(w.db, nil))
 	w.tools.o.Search.SetConversations(shareDuringSearch{share: sync.OnceFunc(func() { w.share(w.aliceConv, w.bob, "viewer") })})
 	w.status(http.StatusForbidden, w.aliceConv, "search_conversations", map[string]any{"query": "zanzibar"})
 }

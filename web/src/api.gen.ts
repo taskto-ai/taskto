@@ -1501,6 +1501,7 @@ export type Conversation = {
   role: string
   owner: ConversationsPerson
   held_parts_pending?: boolean
+  owner_only?: boolean
   start_notes?: string[]
   account_tools?: string
 }
@@ -1521,6 +1522,7 @@ export type ConversationDetail = {
   role: string
   owner: ConversationsPerson
   held_parts_pending?: boolean
+  owner_only?: boolean
   start_notes?: string[]
   account_tools?: string
   excerpt?: string
@@ -1566,6 +1568,7 @@ export type ConversationListItem = {
   role: string
   owner: ConversationsPerson
   held_parts_pending?: boolean
+  owner_only?: boolean
   start_notes?: string[]
   account_tools?: string
   running: boolean

@@ -269,6 +269,17 @@ export function ConversationView({
   useEffect(() => {
     if (hasView && !running && lastEntry !== undefined) readModel(base)
   }, [base, hasView, running, lastEntry])
+  const refreshMeta = useEffectEvent(() => {
+    if (meta.data?.role === 'owner' && !meta.data.owner_only) meta.reload()
+  })
+  const ranBefore = useRef('')
+  useEffect(() => {
+    if (running) ranBefore.current = base
+    else if (ranBefore.current === base) {
+      ranBefore.current = ''
+      refreshMeta()
+    }
+  }, [base, running])
   const [continuing, setContinuing] = useState(false)
   const model = picked?.base === base ? picked.model : undefined
   const recoverable = !readOnly && !archived && !unreadable && !model
@@ -428,6 +439,9 @@ export function ConversationView({
               }}
             />
           )}
+          {privateOwner && meta.data?.id === id && meta.data.owner_only && (
+            <Notice>{t('conversations.share.ownerOnly')}</Notice>
+          )}
           {modelFailed && (
             <Notice
               tone="danger"
@@ -571,6 +585,7 @@ export function ConversationView({
             running={running}
             asking={asking}
             onSent={sent}
+            onSendFailed={meta.reload}
             agents={readOnly ? [] : agents}
             people={people}
             sharingOwner={meta.data?.id === id && meta.data.role === 'owner' ? meta.data.owner.id : undefined}

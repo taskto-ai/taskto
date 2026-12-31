@@ -391,6 +391,7 @@ export type Conversation = {
   role: 'owner' | 'viewer' | 'participant'
   owner: { id: number; name: string }
   held_parts_pending?: boolean
+  owner_only?: boolean
   start_notes?: string[]
   account_tools?: string
 }

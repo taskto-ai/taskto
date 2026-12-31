@@ -153,7 +153,7 @@ test('the Share dialog still says that attached files stop sharing, and that sha
   render(<ShareDialog workspace={1} url={url} owner={1} open onClose={() => {}} />)
   expect(
     await screen.findByText(
-      /uses folder skills, contains private attachments or holds text read from cloud files, and can’t be shared/,
+      /uses folder skills, contains private attachments or holds text read from cloud files or from another conversation, and can’t be shared/,
     ),
   ).toBeTruthy()
   const disclosure = screen.getByText('What they see').closest('details') as HTMLDetailsElement

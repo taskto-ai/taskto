@@ -230,6 +230,7 @@ export function FirstMessage({
         </Notice>
       )}
       <DefaultNotes workspace={workspace} notes={retry ? notesOf(started.data) : notes} />
+      {retry && started.data?.owner_only && <Notice>{t('conversations.share.ownerOnly')}</Notice>}
       {setupHint && !needsModel && !picked?.account && providers.data && (
         <AgentSetupHint workspace={workspace} providers={providers.data} />
       )}
@@ -271,6 +272,7 @@ export function FirstMessage({
         fill={fill}
         sendFirstMessage={sendFirstMessage}
         held={permissionUnknown}
+        onSendFailed={started.reload}
         local={local}
         onSent={() => {
           const id = sent.current

@@ -510,6 +510,7 @@ func TestAChatWithAccountContentIsNotFoundFromAnotherChat(t *testing.T) {
 	w := newWorld(t)
 	_, conv := w.accounts()
 	src := &fakeTranscripts{text: map[int64]string{}}
+	w.tools.SetConversations(conversations.New(w.db, nil))
 	w.tools.o.Search.SetConversations(src)
 	src.text[w.insert(`SELECT agent_id FROM conversations WHERE id = ?`, conv)] = "zanzibar tickets\n"
 	src.text[w.insert(`SELECT agent_id FROM conversations WHERE id = ?`, w.aliceConv)] = "nothing\n"

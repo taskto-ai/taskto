@@ -344,6 +344,7 @@ const (
 	CodeConversationBrowserPrivate      Code = "conversation_browser_private"
 	CodeConversationAccountLink         Code = "conversation_account_link"
 	CodeConversationAccountRoutine      Code = "conversation_account_routine"
+	CodeConversationChildWithheld       Code = "conversation_child_withheld"
 	CodeModelUnavailable                Code = "model_unavailable"
 	CodeComputerModelNotHere            Code = "computer_model_not_here"
 	CodeComputerModelKeptText           Code = "computer_model_kept_text"

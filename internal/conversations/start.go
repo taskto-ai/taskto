@@ -530,7 +530,7 @@ func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (C
 		err = inheritAgent(ctx, tx, st.parentID, c.ID)
 	}
 	if err == nil && st.parentID != 0 {
-		err = inheritAccountContent(ctx, tx, st.parentID, c.ID)
+		err = inheritContentMarks(ctx, tx, st.parentID, c.ID)
 	}
 	if err != nil {
 		return Conversation{}, err

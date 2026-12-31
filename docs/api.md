@@ -434,6 +434,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_account_link` | 409 | The message links to one of the sender's own chats in which mail or calendar tools gave a result: such a chat can't be linked in another. This request sent nothing; if it repeats a request whose answer was lost, look at the chat before sending again. |
 | `conversation_account_routine` | 403 | The agent's `propose_routine` or `update_routine` call in a chat in which mail or calendar tools gave a result: the routine's runs would be chats without its rules. Nothing changed. |
 | `conversation_browser_private` | 403 | The agent's call of a personal-browser tool that returns a page (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press` or `browser_help`) on the personal browser (the signed-in one) for a conversation that anyone else can read: its pages are private to the person signed in. The testing browser is not refused. Nothing was read. |
+| `conversation_child_withheld` | 403 | The agent's `read_child_conversation` or `wait_conversations` call in a parent conversation that other people can read by now: what its child conversations answered is withheld, with no text of a child in the refusal. The owner reads it in the child itself. |
 | `conversation_members_limit` | 409 | A conversation is shared with at most `max` people. |
 | `conversation_member_not_found` | 404 | That person doesn't have the conversation shared with them. |
 | `conversation_member_exists` | 409 | A share request with `"if_new": true` named a person who already has the conversation shared with them. Nothing changed. |
@@ -11741,6 +11742,9 @@ A conversation as the API shows it:
   runtime it is the reasoning effort sent to a provider that accepts one; for Claude Code it is
   the CLI's `--effort`, for Grok Build its `--effort` too and for Codex `-c model_reasoning_effort`, on a local, a container and a
   paired computer's turn alike. A CLI with no such control (OpenCode) ignores it.
+- `owner_only`: `true` when the conversation is marked as holding text only its owner may read, so
+  it can't be shared ([how it gets the mark](#linked-conversations-as-context)). Only the owner is
+  told; it is absent otherwise.
 - `id` is the server's, not the agent runtime's (which the API never shows): a board card
   links a conversation by this `id`, as a string, and only its owner can add the link
   ([Cards](#cards)).
@@ -12633,6 +12637,18 @@ conversation's text with the message, so it can continue from there.
   message goes as typed.
 - The reply lists what was left out: `202 {"submission_id": 12, "skipped": [{"conversation": 13,
   "reason": "unavailable"}]}` (`skipped` is absent when nothing was).
+- The owner-only mark follows the text. When a linked conversation holds text only its owner may
+  read (`owner_only_content`: cloud files, pages of the personal browser, connector answers; one
+  with mail or calendar results is refused, as above), the
+  receiving conversation gets the same mark, for the first message of a new conversation as for a
+  later one. It is the last step before the message is sent, committed before anything reaches the
+  agent runtime, so a message refused before that (the model, the policy, the spending cap) leaves
+  no mark. The linked conversation's mark is read after its text; an older one whose history isn't classified yet is classified first, and
+  counts as marked when that can't be settled within ten seconds. The write that marks the
+  receiving conversation holds only while nobody else can read it: when it can't be made, the
+  answer is `409 conversation_busy` and nothing is sent, and a share that comes after it is refused.
+  The mark is never removed, also when the send then fails. The conversation itself says it, with
+  `owner_only`, and the web app shows a notice in every conversation that has it.
 
 `GET …/messages` of the receiving conversation returns the attached text, as the model saw it, to
 whoever may read that conversation, and the search index holds it as part of that conversation's
@@ -12889,6 +12905,24 @@ separately from the transcript so each read can check current access. A child's
 `reply` is at most 8,192 characters, and it is cleared when the job is resumed, so a
 joined result never shows an earlier round's reply. A job waiting on a question
 retains its folder reservation and releases its execution slot.
+
+A child of a conversation that holds text only its owner may read is marked the same way
+(`owner_only_content`) in the transaction that creates it, and when the parent agent sends it
+text, answers it or renames it; that mark is on the disk before the text reaches the child. Before
+the parent agent receives the answer, question or files of a marked child, the parent is marked. A
+child that has none of them yet leaves the parent as it is. When other people can read the parent
+by then, the call is refused with `403 conversation_child_withheld` and no text of the child. What
+the owner types to a child carries no mark.
+
+A child that other people can read itself is reported to the parent agent with the state `shared`
+and no answer, since the agent doesn't read shared conversations. `wait_conversations` counts it as
+finished, and the other children in the same call are reported as usual.
+
+A parent with mail or calendar results gives its children that mark too (`account_content`), in the
+same three ways and the same transactions, so a child keeps the rules of such a chat: it always asks
+and can't write a document. A child has no mail or calendar tools, so it doesn't have such results
+when its parent has none. If it ever does, the parent agent gets the state `withheld` and no answer,
+question or files.
 
 Send `{ "id": 4, "round": 1, "text": "Blue" }` to `POST …/children/answer`
 as the owner to continue a waiting job. A stale or repeated answer returns 409.
