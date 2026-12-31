@@ -38,6 +38,7 @@ type sentFake struct {
 	rejectsCapabilityAfterLogin  bool
 	answersCapabilityInPairs     bool
 	loginCapabilities            string
+	dropsAtLogout                bool
 }
 
 func newSentFake(t *testing.T, listed string) *sentFake {
@@ -147,6 +148,9 @@ func (f *sentFake) serve(conn net.Conn, listed string) {
 			f.mu.Unlock()
 			_, _ = fmt.Fprintf(conn, "%s OK [APPENDUID 1 1] done\r\n", fields[0])
 		case "LOGOUT":
+			if f.dropsAtLogout {
+				return
+			}
 			_, _ = fmt.Fprintf(conn, "* BYE done\r\n%s OK done\r\n", fields[0])
 			return
 		default:
@@ -175,6 +179,23 @@ func TestASentReplyIsCopiedToTheMailboxsSentFolder(t *testing.T) {
 	}
 	if imap.appended[0] != sent[0].Data {
 		t.Errorf("the Sent copy differs from what was mailed:\n%s\n---\n%s", imap.appended[0], sent[0].Data)
+	}
+}
+
+func TestAServerThatHangsUpAtSignOutChangesNoOutcome(t *testing.T) {
+	f := newSentFake(t, "* LIST (\\Sent \\HasNoChildren) \"/\" \"Sent\"\r\n")
+	f.dropsAtLogout = true
+	client := &imapCheckClient{dialer: egress.Dialer{Policy: egress.MustParse("any")}, roots: f.roots, timeout: 2 * time.Second}
+	if got := client.check(t.Context(), f.host, f.port, "user@example.com", "password", "INBOX"); got != imapCheckOK {
+		t.Errorf("the check of a mailbox that opened = %q", got)
+	}
+	if err := client.appendSent(t.Context(), f.host, f.port, "user@example.com", "password", []byte("Subject: Hi\r\n\r\nHello\r\n")); err != nil {
+		t.Errorf("a copy the server took = %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.appended) != 1 {
+		t.Errorf("appended %d", len(f.appended))
 	}
 }
 
