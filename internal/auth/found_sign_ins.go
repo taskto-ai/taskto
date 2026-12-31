@@ -227,8 +227,8 @@ func foundAction(ctx context.Context, tx *sql.Tx, user int64, e audit.FoundEvent
 			allowed := permissions == "allow_all"
 			a.AllowAll = &allowed
 		}
-		if e.Conversation != nil {
-			return a, a.findChat(ctx, tx, user, *e.Conversation)
+		if chat := chatOf(e); chat != nil {
+			return a, a.findChat(ctx, tx, user, *chat)
 		}
 	}
 	if e.TargetID == nil || e.TargetCreatedAt == nil {
@@ -247,10 +247,14 @@ func foundAction(ctx context.Context, tx *sql.Tx, user int64, e audit.FoundEvent
 		return a, err
 	}
 	a.Name = &name
-	if e.TargetType == audit.TargetConversation {
-		a.Conversation = e.TargetID
-	}
 	return a, nil
+}
+
+func chatOf(e audit.FoundEvent) *int64 {
+	if e.TargetType == audit.TargetConversation {
+		return e.TargetID
+	}
+	return e.Conversation
 }
 
 func (a *FoundAction) findChat(ctx context.Context, tx *sql.Tx, user, conversation int64) error {
@@ -274,5 +278,4 @@ var ownNames = map[string]string{
 	audit.TargetSkill:        `SELECT title FROM skills WHERE id = ? AND user_id = ? AND created_at = ?`,
 	audit.TargetAgentProfile: `SELECT title FROM agent_profiles WHERE id = ? AND user_id = ? AND created_at = ?`,
 	audit.TargetRoutine:      `SELECT title FROM routines WHERE id = ? AND owner_id = ? AND created_at = ?`,
-	audit.TargetConversation: `SELECT title FROM conversations WHERE id = ? AND owner_id = ? AND created_at = ?`,
 }

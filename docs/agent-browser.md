@@ -331,7 +331,8 @@ ended with it, only those where the person is the actor, and names only things o
 A change of "allow everything" says whether it was turned on or off and opens the chat it was changed in,
 whose id the event keeps since migration 0410 (`audit_events.conversation_id`, which no admin reads). For an
 older event, and for a chat that was deleted, is in Trash or can't be opened by the person any more, the report
-says so and has no link.
+says so and has no link. The other actions about a chat open it under the same conditions, and otherwise lead to
+Conversations, where Trash is.
 
 It can't show everything, and says so:
 

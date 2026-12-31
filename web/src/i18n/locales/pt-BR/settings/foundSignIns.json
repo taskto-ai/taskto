@@ -11,7 +11,7 @@
       "noUndo": "Não pode ser desfeito no app",
       "open": "Abrir {place}",
       "openChat": "Abrir a conversa",
-      "noChat": "A conversa foi excluída, está na Lixeira ou não foi registrada",
+      "noChat": "A conversa foi excluída, está na Lixeira, não pode ser aberta agora ou não foi registrada",
       "allowAllOn": "“Permitir tudo” ativado",
       "allowAllOff": "“Permitir tudo” desativado",
       "left": "Um espaço de trabalho em que você não está mais",

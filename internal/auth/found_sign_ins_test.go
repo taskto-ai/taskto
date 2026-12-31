@@ -218,6 +218,59 @@ func TestTheReportOpensOnlyAChatThePersonCanStillOpen(t *testing.T) {
 	}
 }
 
+func TestNoActionOfAChatOpensOneThePersonCannotOpen(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, other := e.setup()
+	ownerID := e.userID(owner)
+	ws := e.addWorkspace(ownerID, "Second")
+	alice, _ := e.join(e.invite(owner, ws, "alice@example.com", RoleMember), "Alice")
+	inBrowser := e.loginAs("owner@example.com", ownerPassword, safariIOS)
+	e.endInBrowser(ownerID, inBrowser)
+	const mine, elsewhere, hers, gone = 101, 102, 103, 104
+	for id, at := range map[int64][2]int64{mine: {ws, ownerID}, elsewhere: {other, ownerID}, hers: {ws, e.userID(alice)}} {
+		e.run(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title) VALUES (?, ?, ?, ?, ?)`, id, at[0], at[1], id, fmt.Sprint("Chat ", id))
+	}
+	actions := []string{audit.ConversationShared, audit.ConversationTrashed, audit.ConversationRestored, audit.ConversationPublished, audit.ChildAccountChosen}
+	did := func(chat int64) {
+		t.Helper()
+		e.run(`DELETE FROM audit_events WHERE target_type = 'conversation'`)
+		for _, action := range actions {
+			e.run(`INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, target_id, target_created_at, details, session)
+				SELECT ?, ?, 'user', ?, 'conversation', ?, coalesce((SELECT created_at FROM conversations WHERE id = ?), 'x'), '{}', session
+				FROM found_sign_in_sessions`, ws, ownerID, action, chat, chat)
+		}
+	}
+	check := func(what string, opens bool) {
+		t.Helper()
+		seen := 0
+		for _, a := range shownIn(e.found(owner)[0]) {
+			if !slices.Contains(actions, a.Action) {
+				continue
+			}
+			seen++
+			if (a.Conversation != nil) != opens || (a.Name != nil) != opens {
+				t.Errorf("%s of %s = %+v, want it to open: %v", a.Action, what, a, opens)
+			}
+		}
+		if seen != len(actions) {
+			t.Errorf("%d actions of %s, want %d", seen, what, len(actions))
+		}
+	}
+	for what, chat := range map[string]int64{"a chat of another workspace": elsewhere, "another person's chat": hers, "a deleted chat": gone} {
+		did(chat)
+		check(what, false)
+	}
+	did(mine)
+	check("the person's own chat", true)
+	e.run(`UPDATE conversations SET trashed_at = 1 WHERE id = ?`, mine)
+	check("a chat in Trash", false)
+	e.run(`UPDATE conversations SET trashed_at = NULL WHERE id = ?`, mine)
+	check("a restored chat", true)
+	e.run(`INSERT INTO workspace_deletions (workspace_id, workspace_created_at, requested_at, purge_after)
+		SELECT id, created_at, '2026-12-30T10:00:00.000Z', '2027-01-30T10:00:00.000Z' FROM workspaces WHERE id = ?`, ws)
+	check("a chat of a suspended workspace", false)
+}
+
 func TestWhatADesktopLoginThatLeftFirstDidIsInTheReport(t *testing.T) {
 	e := newEnv(t, Options{})
 	owner, ws := e.setup()

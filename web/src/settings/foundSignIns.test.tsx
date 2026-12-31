@@ -115,8 +115,8 @@ test('a found sign-in lists what it did, each with where to undo it', async () =
 })
 
 test.each([
-  ['en', 'Open the chat', '“Allow everything” turned on', '“Allow everything” turned off', 'The chat was deleted'],
-  ['pt-BR', 'Abrir a conversa', '“Permitir tudo” ativado', '“Permitir tudo” desativado', 'A conversa foi excluída'],
+  ['en', 'Open the chat', '“Allow everything” turned on', '“Allow everything” turned off', 'can’t be opened now'],
+  ['pt-BR', 'Abrir a conversa', '“Permitir tudo” ativado', '“Permitir tudo” desativado', 'não pode ser aberta agora'],
 ] as const)(
   'a changed chat permission says on or off and opens that chat (%s)',
   async (language, open, on, off, gone) => {
@@ -138,6 +138,16 @@ test.each([
     expect(within(rows[2]).queryByRole('link')).toBeNull()
   },
 )
+
+test('a chat moved to Trash leads to the conversations, where Trash is', async () => {
+  const actions = ['conversation_trashed', 'conversation_shared'].map((a) =>
+    group(action({ action: a, workspace_id: 2 })),
+  )
+  show([found({ groups: actions })])
+  const links = await screen.findAllByRole('link', { name: 'Open Conversations' })
+  expect(links.map((a) => a.getAttribute('href'))).toEqual(['/w/2/conversations', '/w/2/conversations'])
+  expect(screen.queryByRole('link', { name: 'Open the chat' })).toBeNull()
+})
 
 test('a report with no action does not claim nothing was done, and a person with no report sees none', async () => {
   show([found({})])

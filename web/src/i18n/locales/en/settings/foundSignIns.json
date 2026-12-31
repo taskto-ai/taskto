@@ -11,7 +11,7 @@
       "noUndo": "Cannot be undone in the app",
       "open": "Open {place}",
       "openChat": "Open the chat",
-      "noChat": "The chat was deleted, is in Trash or was not recorded",
+      "noChat": "The chat was deleted, is in Trash, can’t be opened now or was not recorded",
       "allowAllOn": "“Allow everything” turned on",
       "allowAllOff": "“Allow everything” turned off",
       "left": "A workspace you are no longer in",

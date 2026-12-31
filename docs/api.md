@@ -1441,9 +1441,10 @@ newest five. The rest is the route below. `name` is set only for an access token
 skill or agent of the caller's own that still exists, `conversation` is that conversation's id, and `personal`
 marks a skill or agent of the person's own. `allow_all` is whether "allow everything" was turned on (`true`) or off
 (`false`), for a chat (`conversation_permissions_changed`) or as the default of new chats
-(`chat_default_permission_changed`), and `null` for every other action. For a chat's change, `conversation` and `name` are
-set only while the caller can open that chat: not when it was deleted, is in Trash or the event is from before the
-server recorded it. For a workspace the caller has left, `workspace_left` is true and nothing else is
+(`chat_default_permission_changed`), and `null` for every other action. For every action
+about a chat, `conversation` and `name` are set only while the caller can open that chat: not when it was deleted, is in
+Trash or can't be opened now (its workspace is waiting to be deleted), nor for a change of "allow everything" from before
+the server recorded the chat. For a workspace the caller has left, `workspace_left` is true and nothing else is
 told. No address, detail or login id is returned.
 
 ### `GET /api/me/found-sign-ins/{found}/actions`
