@@ -72,6 +72,8 @@ type relayWorker struct {
 	onStart   func()
 	onBegin   func()
 	onAllow   func()
+	onFind    func()
+	onEnd     func()
 	eachAllow func()
 	eachKnown func(ctx context.Context)
 	noMark    bool
@@ -143,6 +145,7 @@ func (r *relayWorker) StartTurn(spec cliworker.TurnSpec) (Turn, bool, error) {
 }
 
 func (r *relayWorker) FindTurn(a cliowner.Account, id string) (Turn, error) {
+	r.hook(func() *func() { return &r.onFind })
 	if err := r.out(); err != nil {
 		return nil, err
 	}
@@ -175,7 +178,11 @@ func (r *relayWorker) EndTurn(ctx context.Context, a cliowner.Account, id string
 	}
 	r.mu.Lock()
 	r.stops = append(r.stops, id)
+	onEnd := r.onEnd
 	r.mu.Unlock()
+	if onEnd != nil {
+		onEnd()
+	}
 	return r.Worker.EndTurn(ctx, a, id)
 }
 

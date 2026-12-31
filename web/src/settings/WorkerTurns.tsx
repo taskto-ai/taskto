@@ -26,39 +26,40 @@ export function WorkerTurns({
 }) {
   const t = useT()
   const f = useFormat()
-  const [asking, setAsking] = useState(false)
-  const now = turns.data
+  const [asked, setAsked] = useState<CLIWorkerTurns | null>(null)
+  const now = turns.data ?? asked
   if (!now) return <Alert error={turns.error} />
-  if (now.turns === 0 || !now.unconfirmed) return null
   const counts = { turns: f.number(now.turns), workspaces: f.number(now.workspaces) }
   return (
     <>
-      <Notice
-        tone="warning"
-        title={t('settings.workspaceDirectory.workerTurns.title')}
-        action={
-          now.worker === 'away' && (
-            <Button size="sm" onClick={() => setAsking(true)}>
-              {t('settings.workspaceDirectory.workerTurns.declare')}
-            </Button>
-          )
-        }
-      >
-        <p>{t('settings.workspaceDirectory.workerTurns.counts', counts)}</p>
-        <p>{t(WORKER[now.worker])}</p>
-        {now.on_computers > 0 && (
-          <p>{t('settings.workspaceDirectory.workerTurns.onComputers', { turns: f.number(now.on_computers) })}</p>
-        )}
-      </Notice>
-      {asking && (
+      {now.turns > 0 && now.unconfirmed && (
+        <Notice
+          tone="warning"
+          title={t('settings.workspaceDirectory.workerTurns.title')}
+          action={
+            now.worker === 'away' && (
+              <Button size="sm" onClick={() => setAsked(now)}>
+                {t('settings.workspaceDirectory.workerTurns.declare')}
+              </Button>
+            )
+          }
+        >
+          <p>{t('settings.workspaceDirectory.workerTurns.counts', counts)}</p>
+          <p>{t(WORKER[now.worker])}</p>
+          {now.on_computers > 0 && (
+            <p>{t('settings.workspaceDirectory.workerTurns.onComputers', { turns: f.number(now.on_computers) })}</p>
+          )}
+        </Notice>
+      )}
+      {asked && (
         <TurnsGoneDialog
           workspace={workspace}
           turns={now.turns}
           counts={counts}
-          onClose={() => setAsking(false)}
+          onClose={() => setAsked(null)}
           onRefused={turns.reload}
           onDone={() => {
-            setAsking(false)
+            setAsked(null)
             onDone()
           }}
         />
@@ -129,6 +130,7 @@ function TurnsGoneDialog({
     >
       <form id={formId} className="settings-form" onSubmit={submit}>
         <Notice tone="warning">{t('settings.workspaceDirectory.workerTurns.warning')}</Notice>
+        <p>{t('settings.workspaceDirectory.workerTurns.takes')}</p>
         <ul className="settings-list">
           <li>{t('settings.workspaceDirectory.workerTurns.scope', counts)}</li>
           <li>{t('settings.workspaceDirectory.workerTurns.effects')}</li>

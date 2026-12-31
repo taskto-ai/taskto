@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/clifiles"
+	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/unattended"
 	"taskto.ai/taskto/internal/workspacedeletion"
 )
@@ -567,6 +570,21 @@ func TestAComputerThatWasUnpairedNoLongerKeepsThePurge(t *testing.T) {
 	w.assertGone()
 }
 
+func (w *world) declareGone() {
+	w.t.Helper()
+	tx, err := w.db.Begin()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if n, err := unattended.DeclareGone(context.Background(), tx, func(string) unattended.Kind { return nil }, w.now); err != nil || n != 1 {
+		w.t.Fatalf("declared %d, err %v", n, err)
+	}
+	if err := tx.Commit(); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
 func TestAPurgeNamesTheTurnsOfAWorkerThatCantConfirm(t *testing.T) {
 	w := newWorld(t, options{})
 	w.requestTarget()
@@ -583,22 +601,40 @@ func TestAPurgeNamesTheTurnsOfAWorkerThatCantConfirm(t *testing.T) {
 	if out := w.purge(); out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedCleanupsPending {
 		t.Fatalf("with a worker that answers: outcome %v, blocked %q", out, w.blocked())
 	}
-	tx, err := w.db.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if n, err := unattended.DeclareGone(context.Background(), tx, func(string) unattended.Kind { return nil }, w.now); err != nil || n != 1 {
-		t.Fatalf("declared %d, err %v", n, err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
+	w.declareGone()
 	if out := w.purge(); out != workspacedeletion.OutcomePurged {
 		t.Fatalf("outcome = %v", out)
 	}
 	if w.scalar(`SELECT count(*) FROM unattended_gone_stops`) != 1 {
 		t.Fatal("the stop owed to a worker that comes back went with the workspace")
+	}
+}
+
+type noComputers struct{}
+
+func (noComputers) Node(context.Context, int64, int64, int64) (clifiles.Worker, cliowner.Account, error) {
+	return nil, cliowner.Account{}, clifiles.ErrNodeGone
+}
+
+func TestAWorkspaceWithFoldersOfARemovedWorkerIsPurgedAfterTheDeclaration(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.folders.real = clifiles.New(clifiles.Options{DB: w.db, Spaces: access.New(w.db, nil), Knowledge: w.kb, Nodes: noComputers{}})
+	w.exec(`INSERT INTO cli_file_copies (conversation_id, space_id, generation, folder, base_commit, ready)
+		SELECT c.id, s.id, s.generation, s.name, '', 1 FROM conversations c JOIN spaces s ON s.workspace_id = c.workspace_id AND s.kind = 'shared'`)
+	kept := w.scalar(`SELECT count(*) FROM cli_file_copies WHERE space_id = ?`, w.keep)
+	w.unattendedTurn(w.target, "t1", "started")
+	w.hooks.workerAway = true
+	if out := w.purge(); out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedCLIWorkerAway {
+		t.Fatalf("outcome %v, blocked %q", out, w.blocked())
+	}
+	w.declareGone()
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v, blocked %q", out, w.blocked())
+	}
+	if n := w.scalar(`SELECT count(*) FROM cli_file_copies`); n != kept || kept == 0 {
+		t.Fatalf("%d copies are left, want the other workspace's %d", n, kept)
 	}
 }
 

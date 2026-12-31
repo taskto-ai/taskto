@@ -31,6 +31,7 @@ type fakeFiles struct {
 	prepare  clifiles.Prepared
 	finish   cliworker.FilesSummary
 	onPrep   func()
+	onFinish func()
 	released chan int64
 	async    chan int64
 	saved    []bool
@@ -73,6 +74,9 @@ func (f *fakeFiles) GiveBack(_ int64, summary cliworker.FilesSummary) {
 }
 
 func (f *fakeFiles) Finish(_ context.Context, t clifiles.Turn) cliworker.FilesSummary {
+	if f.onFinish != nil {
+		f.onFinish()
+	}
 	f.finished <- t
 	return f.finish
 }

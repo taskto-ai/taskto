@@ -163,6 +163,17 @@ func (e *turnEnv) end(state agentrt.SettledRun, ran time.Duration, submissions .
 	return e.turns.end(state, submissions...)
 }
 
+func (e *turnEnv) endedAt(run int64) time.Time {
+	e.t.Helper()
+	e.turns.lock.Lock()
+	defer e.turns.lock.Unlock()
+	i := slices.IndexFunc(e.turns.runs, func(r agentrt.SettledRun) bool { return r.ID == run })
+	if i < 0 {
+		e.t.Fatalf("run %d didn't end", run)
+	}
+	return time.UnixMilli(e.turns.runs[i].EndedAt)
+}
+
 func (e *turnEnv) handOver() {
 	e.turns.lock.Lock()
 	defer e.turns.lock.Unlock()
@@ -668,7 +679,7 @@ func TestNothingIsToldOfARunItsOwnerSaw(t *testing.T) {
 				e.handOver()
 			}
 			run := e.end(turnDone, longEnough, sub)
-			e.front(e.clock.now().Add(tc.until), tc.now)
+			e.front(e.endedAt(run).Add(tc.until), tc.now)
 			e.clock.advance(time.Minute)
 			e.look()
 			if len(e.told()) != tc.want || browser != (e.waiting() == 1) || e.stands(run) != (tc.want == 1) {

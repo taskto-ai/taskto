@@ -344,6 +344,7 @@ test('turns nobody can confirm are shown as counts, and declaring them gone send
   })
   expect(await screen.findByText(/not confirmed as ended: 3\. Workspaces: 2\./)).toBeTruthy()
   const dialog = await openGone()
+  expect(within(dialog).getByText(/^Stop and remove the worker’s container on the host first\./)).toBeTruthy()
   expect(within(dialog).getByText(/only when the worker was removed for good/)).toBeTruthy()
   expect(within(dialog).getByText(/recorded as work that may have run/)).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Declare gone' }))
@@ -395,10 +396,31 @@ test('a refused declaration is shown translated and the count is read again', as
   expect(await within(dialog).findByText(/Runs: 4\./)).toBeTruthy()
 })
 
+test.each([
+  ['cli_worker_answers', left({ worker: 'answers', unconfirmed: false }), /still answers/],
+  ['cli_worker_turns_none', NO_TURNS, /^No coding agent run waits/],
+] as const)('a declaration refused with %s keeps its dialog and says why', async (code, after, why) => {
+  let refused = false
+  server(pending, {
+    [`GET ${TURNS}`]: () => ({ body: refused ? after : left() }),
+    [`POST ${TURNS}/gone`]: () => {
+      refused = true
+      return { status: 409, body: { error: 'refused', code } }
+    },
+  })
+  const dialog = await openGone()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Declare gone' }))
+  await waitFor(() => expect(screen.queryByText('Coding agent runs nobody can confirm')).toBeNull())
+  expect(within(screen.getByRole('dialog')).getByText(why)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
 test('the declaration is in Brazilian Portuguese too', async () => {
   setPreferences({ user: 'pt-BR' })
   server(pending, { [`GET ${TURNS}`]: { body: left() } })
   fireEvent.click(await screen.findByRole('button', { name: 'Declarar execuções perdidas' }))
   const dialog = await screen.findByRole('dialog', { name: 'Declarar estas execuções perdidas?' })
   expect(within(dialog).getByRole('button', { name: 'Declarar perdidas' })).toBeTruthy()
+  expect(within(dialog).getByText(/^Primeiro pare e remova o contêiner do worker no host\./)).toBeTruthy()
 })

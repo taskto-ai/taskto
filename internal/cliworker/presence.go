@@ -29,7 +29,7 @@ func PresenceAt(ctx context.Context, socket string) Presence {
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	switch {
-	case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, fs.ErrNotExist) && isDir(filepath.Dir(socket)):
+	case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, fs.ErrNotExist) && nothingAt(socket):
 		return PresenceAway
 	case err != nil:
 		return PresenceUnknown
@@ -43,7 +43,10 @@ func PresenceAt(ctx context.Context, socket string) Presence {
 	return PresenceAnswers
 }
 
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+func nothingAt(socket string) bool {
+	if _, err := os.Lstat(socket); !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	folder, err := os.Stat(filepath.Dir(socket))
+	return err == nil && folder.IsDir()
 }

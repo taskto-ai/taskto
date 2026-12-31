@@ -8343,8 +8343,8 @@ the worker's socket (`-cli-worker-socket`) at that moment, whatever `-cli-worker
 
 - `answers`: something replies there.
 - `away`: the socket isn't there, though its folder is, or nothing listens at it.
-- `unknown`: anything else, such as no socket set, a folder that is missing or can't be opened, or a connection without a reply in
-  three seconds.
+- `unknown`: anything else, such as no socket set, a folder that is missing or can't be opened, a link at the socket's path that leads
+  to nothing, or a connection without a reply in three seconds.
 
 `unconfirmed` is true when nobody can confirm the end: coding agents don't run in `container` mode, or the worker is `away`.
 
@@ -8355,15 +8355,17 @@ only, with a browser session. Body: `{"turns": 3, "password": "â€¦", "code": "â€
 password again (and the two-factor code when it is on), refused as for [a workspace's deletion](#deleting-a-workspace).
 Nothing in the server ever does this by itself.
 
-Only a worker that is `away`, asked again when the request comes, can be declared gone: `409 cli_worker_answers` when it answers and `409
-cli_worker_unknown` when that can't be decided. `409 cli_worker_turns_paired` when all that is left runs on paired computers,
+Only a worker that stays `away` can be declared gone. The request asks once a second for 45 seconds, longer than a worker that is stopping can keep
+its turns after it closed its socket, and is refused at the first other answer: `409 cli_worker_answers` when the worker answers and `409
+cli_worker_unknown` when that can't be decided. A request that ends before that changes nothing. `409 cli_worker_turns_paired` when all that is left runs on paired computers,
 `409 cli_worker_turns_none` when nothing is left, and `409 cli_worker_turns_changed` when there are more than `turns`. A
 refused request changes nothing and records nothing.
 
 It covers the whole server, since a server has one CLI worker. In one transaction each turn ends as work that **may have run**, never as done, its
 feature is told so (`effects_unknown`, unless a stop already had a reason), and `cli_worker_turns_gone` is recorded in the
 setup workspace's log. Answers `200` with `{"turns": 3}`. The same work never starts again. If the worker comes back, the
-server doesn't show or follow such a turn. It sends the stop until the worker confirms that the process ended.
+server doesn't show or follow such a turn, and a request that already follows it ends as work that may have run, with no more output and
+none of its files saved. The server sends the stop until the worker confirms that the process ended.
 
 ### `GET /api/branding`
 

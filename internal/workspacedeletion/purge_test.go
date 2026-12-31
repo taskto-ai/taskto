@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/backup"
+	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
@@ -51,11 +52,15 @@ func (f *files) StashSpace(sp access.Space) error {
 
 type folders struct {
 	onRelease func(space int64)
+	real      *clifiles.Service
 }
 
-func (f *folders) ReleaseSpace(_ context.Context, space, _ int64) error {
+func (f *folders) ReleaseSpace(ctx context.Context, space, generation int64) error {
 	if f.onRelease != nil {
 		f.onRelease(space)
+	}
+	if f.real != nil {
+		return f.real.ReleaseSpace(ctx, space, generation)
 	}
 	return nil
 }

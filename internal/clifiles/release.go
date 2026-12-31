@@ -176,6 +176,10 @@ func joined(before, now cliworker.FilesSummary) cliworker.FilesSummary {
 }
 
 func (s *Service) releaseSpaceFolder(ctx context.Context, conversation, space int64, rows []*copyRow) error {
+	purged := rows[slices.IndexFunc(rows, func(r *copyRow) bool { return r.space == space })]
+	if purged.node == 0 && s.o.Worker == nil {
+		return s.deleteCopies(ctx, purged.id)
+	}
 	t, ok, err := s.turnOf(ctx, conversation)
 	if err != nil || !ok {
 		return err
@@ -183,7 +187,6 @@ func (s *Service) releaseSpaceFolder(ctx context.Context, conversation, space in
 	if !slices.ContainsFunc(rows, func(r *copyRow) bool { return r.space != space && r.ready }) {
 		return s.releaseLocked(ctx, t, rows)
 	}
-	purged := rows[slices.IndexFunc(rows, func(r *copyRow) bool { return r.space == space })]
 	key, err := s.distrustRow(ctx, conversation, purged)
 	if err != nil {
 		return err

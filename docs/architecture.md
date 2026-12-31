@@ -1335,11 +1335,11 @@ is promised: a change of access is saved at once and doesn't wait for a delivery
   ordinary one, from its request, its slot or its worker. One that nothing claims stays as long as its conversation: the agent
   runtime may send a turn again after the server was away for days, so no age makes a claim impossible.
 - **A worker that is gone for good** confirms nothing, so the server's operator can
-  [declare its turns gone](install.md#when-the-cli-worker-is-gone-for-good) (`unattended.DeclareGone`, migration 0409). It never happens by itself. Only a worker that is
-  away at that moment qualifies: `cliworker.PresenceAt` asks at its socket, and what it can't decide counts as present. Turns on a computer that is
+  [declare its turns gone](install.md#when-the-cli-worker-is-gone-for-good) (`unattended.DeclareGone`, migration 0409). It never happens by itself. Only a worker that
+  stays away for 45 seconds qualifies: `cliworker.PresenceAt` asks at its socket every second, since a stopping worker closes the socket before its turns end, and what it can't decide counts as present. Turns on a computer that is
   still paired are left out. The row ends with `gone` set and at least one launch, so it is work that may have run and is never claimed
   again. The stop moves to `unattended_gone_stops`, which holds back no purge and outlives the workspace: `StopGone` sends it
-  when the worker is back, until the worker confirms the end. `followUnattended` refuses to show a turn that is gone, so a
+  when the worker is back, until the worker confirms the end. No request shows a turn that is gone (`shownAsLost`), not even one that already followed it, and `finishFiles` saves nothing of it, so a
   returned process is stopped and not adopted. The worker is asked before the transaction, and one that comes back in between is covered by
   the same stops.
 - **After a server restart** the running turns are counted again from the database and from the worker. With an instance

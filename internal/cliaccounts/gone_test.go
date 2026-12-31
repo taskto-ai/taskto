@@ -5,12 +5,15 @@ package cliaccounts
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
@@ -32,6 +35,7 @@ func newGoneEnv(t *testing.T) *goneEnv {
 	t.Helper()
 	x := newErrandEnv(t, nil)
 	x.workerIs(cliworker.PresenceAway)
+	x.svc.awayFor, x.svc.awayEvery = 0, time.Millisecond
 	return &goneEnv{errandEnv: x, setup: x.number(`SELECT id FROM workspaces WHERE is_setup = 1`)}
 }
 
@@ -264,6 +268,175 @@ func TestAStuckGoneTurnDoesntKeepTheOthersRunning(t *testing.T) {
 	}
 	if !slices.Equal(left, []string{"stuck"}) {
 		t.Fatalf("still owed = %v", left)
+	}
+}
+
+func TestAWorkerThatDoesntStayAwayKeepsItsTurns(t *testing.T) {
+	for back, code := range map[cliworker.Presence]apierr.Code{
+		cliworker.PresenceAnswers: apierr.CodeCLIWorkerAnswers,
+		cliworker.PresenceUnknown: apierr.CodeCLIWorkerUnknown,
+	} {
+		t.Run(string(back), func(t *testing.T) {
+			g := newGoneEnv(t)
+			g.open("t1")
+			g.svc.awayFor = 10 * time.Second
+			var asked atomic.Int32
+			g.svc.presence = func(context.Context) cliworker.Presence {
+				if asked.Add(1) < 4 {
+					return cliworker.PresenceAway
+				}
+				return back
+			}
+			g.refused(g.declare(g.owner, 1), http.StatusConflict, code)
+		})
+	}
+	t.Run("the request ends first", func(t *testing.T) {
+		g := newGoneEnv(t)
+		g.svc.awayFor = time.Hour
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+		if err := g.svc.staysAway(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("the whole time", func(t *testing.T) {
+		g := newGoneEnv(t)
+		g.open("t1")
+		g.svc.awayFor = 50 * time.Millisecond
+		from := time.Now()
+		expect(t, g.declare(g.owner, 1), http.StatusOK)
+		if took := time.Since(from); took < g.svc.awayFor {
+			t.Fatalf("declared after %s", took)
+		}
+	})
+	if e := newEnv(t, Container, nil); e.svc.awayFor != awayFor || awayFor < 45*time.Second {
+		t.Fatalf("a worker that stops may still run turns after %s", e.svc.awayFor)
+	}
+}
+
+func (g *goneEnv) files() *fakeFiles {
+	g.t.Helper()
+	g.withFiles(nil)
+	files := g.svc.files.(*fakeFiles)
+	files.finish = cliworker.FilesSummary{Changes: refusedPenguin}
+	return files
+}
+
+func (g *goneEnv) lost(d cliworker.Event) {
+	g.t.Helper()
+	if !d.EffectsUnknown || d.Status != cliworker.StatusFailed || d.Text != unattendedLostText {
+		g.t.Fatalf("a gone turn ended as %+v", d)
+	}
+}
+
+func TestARequestThatFollowsATurnShowsNothingOnceItIsGone(t *testing.T) {
+	g := newGoneEnv(t)
+	files := g.files()
+	g.scenario(clitest.Scenario{SleepMS: 1500})
+	shown := make(chan []cliworker.Event, 1)
+	go func() {
+		_, events, _ := g.postWith(context.Background(), g.conv, "/cli/turn", g.body("t1", 1))
+		shown <- events
+	}()
+	eventually(t, "the CLI didn't start", func() bool { return g.runs() == 1 })
+	expect(t, g.declare(g.owner, 1), http.StatusOK)
+	events := receive(t, shown, "the turn's events")
+	g.lost(done(events))
+	for _, e := range events {
+		if e.Type == cliworker.EventText {
+			t.Fatalf("the output of a gone turn was shown: %+v", e)
+		}
+	}
+	eventually(t, "the turn was never let go", func() bool { return !g.svc.holdsTurn(g.id("t1")) })
+	if len(files.finished) != 0 {
+		t.Fatal("the files of a gone turn were saved")
+	}
+}
+
+func TestAGoneTurnNobodyFollowsSavesNoFiles(t *testing.T) {
+	g := newGoneEnv(t)
+	files := g.files()
+	g.scenario(clitest.Scenario{SleepMS: 1500})
+	ctx, cancel := context.WithCancel(context.Background())
+	left := g.inBackground(ctx, g.body("t1", 1))
+	eventually(t, "the CLI didn't start", func() bool { return g.runs() == 1 })
+	cancel()
+	<-left
+	expect(t, g.declare(g.owner, 1), http.StatusOK)
+	eventually(t, "the turn was never let go", func() bool { return !g.svc.holdsTurn(g.id("t1")) })
+	if turn, ok := g.worker.Turn(g.id("t1")); !ok || !turn.Over() {
+		t.Fatal("the turn was let go before it ended")
+	}
+	if len(files.finished) != 0 {
+		t.Fatal("the files of a gone turn were saved")
+	}
+}
+
+func TestATurnDeclaredGoneWhileItsFilesAreSavedIsNotShownAsDone(t *testing.T) {
+	g := newGoneEnv(t)
+	files := g.files()
+	var code atomic.Int64
+	files.onFinish = func() { code.Store(int64(g.declare(g.owner, 1).Code)) }
+	d := done(g.turn(g.conv, g.body("t1", 1)))
+	if code.Load() != http.StatusOK {
+		t.Fatalf("the declaration = %d", code.Load())
+	}
+	g.lost(d)
+}
+
+func TestAGoneTurnSentAgainMayHaveRunWhateverTheModeIs(t *testing.T) {
+	g := newGoneEnv(t)
+	g.open(g.id("t1"))
+	expect(t, g.declare(g.owner, 1), http.StatusOK)
+	g.svc.mode = Off
+	g.lost(done(g.turn(g.conv, g.body("t1", 1))))
+}
+
+func TestATurnDeclaredGoneWhileItIsLookedForMayHaveRun(t *testing.T) {
+	g := newGoneEnv(t)
+	turn := g.id("t1")
+	g.sql(`INSERT INTO unattended_turns (kind, item, turn, user_id, workspace_id, conversation_id, cli, model, account, login, state, stop_reason, created_at)
+		VALUES ('errand', '1', ?, ?, ?, ?, 'claude', 'default', 'claude.1', 1, 'claimed', 'errand_over', 1)`, turn, g.owner.id, g.ws, g.conv)
+	var code atomic.Int64
+	put(g.relay, &g.relay.onFind, func() { code.Store(int64(g.declare(g.owner, 1).Code)) })
+	d := done(g.turn(g.conv, g.body("t1", 1)))
+	if code.Load() != http.StatusOK {
+		t.Fatalf("the declaration = %d", code.Load())
+	}
+	g.lost(d)
+}
+
+func TestGoneTurnsAreStoppedSeveralAtOnce(t *testing.T) {
+	g := newGoneEnv(t)
+	const turns = stopsAtOnce + 3
+	for i := range turns {
+		g.open(fmt.Sprintf("t%d", i))
+	}
+	expect(t, g.declare(g.owner, turns), http.StatusOK)
+	g.workerIs(cliworker.PresenceAnswers)
+	var now, most atomic.Int32
+	together := make(chan struct{})
+	put(g.relay, &g.relay.onEnd, func() {
+		n := now.Add(1)
+		defer now.Add(-1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		if n == stopsAtOnce {
+			close(together)
+		}
+		select {
+		case <-together:
+		case <-time.After(3 * time.Second):
+		}
+	})
+	if err := g.svc.StopGone(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if most.Load() != stopsAtOnce {
+		t.Fatalf("%d stops at once, want %d", most.Load(), stopsAtOnce)
+	}
+	if n := g.number(`SELECT count(*) FROM unattended_gone_stops`); n != 0 {
+		t.Fatalf("%d stops are still owed", n)
 	}
 }
 

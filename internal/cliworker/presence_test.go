@@ -56,6 +56,18 @@ func TestAWorkerIsAwayOnlyWhenNothingListensAtItsSocket(t *testing.T) {
 	t.Run("the socket's folder isn't there", func(t *testing.T) {
 		want(t, filepath.Join(socketDir(t), "missing", "worker.sock"), cliworker.PresenceUnknown)
 	})
+	t.Run("a link is left at the socket", func(t *testing.T) {
+		dir := socketDir(t)
+		for name, to := range map[string]string{"a missing folder": filepath.Join(dir, "missing", "worker.sock"), "a missing socket": filepath.Join(dir, "other.sock")} {
+			link := filepath.Join(socketDir(t), "worker.sock")
+			if err := os.Symlink(to, link); err != nil {
+				t.Fatal(err)
+			}
+			if got := cliworker.PresenceAt(ctx, link); got != cliworker.PresenceUnknown {
+				t.Errorf("a link to %s: presence = %s", name, got)
+			}
+		}
+	})
 	t.Run("the socket's folder can't be opened", func(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("root opens every folder")

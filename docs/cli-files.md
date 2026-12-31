@@ -387,6 +387,9 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   failed stays in it and is tried again, like an edit. The manifest is stored even when the turn was
   cancelled, for the spaces saved by then, so a saved deletion isn't made again after the person brings
   the document back.
+- **A space's purge** (`ReleaseSpace`) removes that space's folder at the worker or computer that has it, and waits while that can't be
+  reached. With no worker configured (coding agents off, paired computers on) there is nobody to ask for the server's own copies, so the purge
+  drops that space's row and leaves the other spaces' rows. Any other release still fails and keeps its rows.
 - The summary (`cliworker.FilesSummary`) has what was changed, added, moved, deleted, copied beside,
   kept, restored or refused (with its code), what the worker skipped, what was left out over a limit,
   and, when there is no folder, why (`shared`, `disabled`, `computer`, `failed` or `collect_failed`), or that

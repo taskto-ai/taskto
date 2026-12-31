@@ -1919,18 +1919,23 @@ run, and it won't be started again. Do it in this order:
    while its processes go on.
 3. Under **Server admin → Workspaces**, choose **Declare runs gone** and prove your password again.
 
-The server asks at the worker's socket (`-cli-worker-socket`, which Compose always sets) at that moment, and refuses while the
-worker answers. It also refuses when it can't tell, for example with no socket set or a folder it can't open. Set the socket
+The server asks at the worker's socket (`-cli-worker-socket`, which Compose always sets) for 45 seconds, once a second, and
+refuses when the worker answers at any of them: a worker that is only stopping closes its socket first, while its processes can go on for a
+while. A proxy in front of the server that gives up on a request sooner ends the check, and nothing is declared. The server also refuses when it
+can't tell, for example with no socket set, a folder it can't open or a link left at the socket's path. Set the socket
 to where the worker had it, in a folder that exists, and try again.
 
 The turns are recorded as work that may have run. What they changed outside the server stays, and the work never starts again by itself. It covers
 every workspace of the server and can't be undone. A turn on a paired computer is never included: its owner unpairs
 the computer. If the worker comes back after all, the server stops those turns there as soon as it uses the worker again
-(`-cli-workers container`), and shows none of their output.
+(`-cli-workers container`), and shows none of their output. A page that was still following such a turn stops showing it, and the
+turn's changes to the working folder are not saved when it ends.
 
 While coding agents are still in `container` mode, a purge also needs the worker to remove the working folders it kept for the
-workspace's conversations, and waits with `files_not_removed` before it gets to the turns. Switching coding agents off
-ends that wait, unless paired computers are on (`-paired-computers`): then a worker on a new, empty volume is the way.
+workspace's conversations, and waits with `files_not_removed` before it gets to the turns. A removed worker is one possible cause of that
+reason, not the only one (a disk that refuses a removal is another), and the declaration doesn't end that wait. Switching coding agents off (step 1) does, also with
+paired computers on: the purge then forgets the copies on the server's own worker, and still waits for a paired computer that is offline.
+The copies themselves stay in the worker's volume (`cli-homes`) until you remove it.
 
 ## Backups
 

@@ -7,15 +7,25 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/unattended"
 )
 
-const maxGoneBody = 4 << 10
+const (
+	maxGoneBody = 4 << 10
+	awayFor     = 45 * time.Second
+	awayEvery   = time.Second
+)
+
+var errDeclaredGone = errors.New("the turn's worker was declared gone")
 
 type WorkerTurns struct {
 	Turns       int    `json:"turns"`
@@ -74,7 +84,7 @@ func (s *Service) handleTurnsGone(a *auth.Service) http.HandlerFunc {
 		if !apierr.ReadJSON(w, r, &req, maxGoneBody) {
 			return
 		}
-		if err := mustBeAway(s.WorkerPresence(r.Context())); err != nil {
+		if err := s.staysAway(r.Context()); err != nil {
 			failGone(w, r, err)
 			return
 		}
@@ -92,6 +102,31 @@ func (s *Service) handleTurnsGone(a *auth.Service) http.HandlerFunc {
 			writeGone(w, WorkerTurnsGone{Turns: gone})
 		}
 	}
+}
+
+func (s *Service) staysAway(ctx context.Context) error {
+	for until := time.Now().Add(s.awayFor); ; {
+		if err := mustBeAway(s.WorkerPresence(ctx)); err != nil {
+			return err
+		}
+		left := time.Until(until)
+		if left <= 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(min(left, s.awayEvery)):
+		}
+	}
+}
+
+func (s *Service) shownAsLost(ctx context.Context, out *eventWriter, p conversations.Principal, turn string) bool {
+	gone, err := unattended.IsGone(context.WithoutCancel(ctx), s.db, turn)
+	if gone || err != nil {
+		writeLost(ctx, out, p, turn, errDeclaredGone.Error(), err)
+	}
+	return gone || err != nil
 }
 
 func mustBeAway(p cliworker.Presence) error {
@@ -143,20 +178,36 @@ func (s *Service) StopGone(ctx context.Context) error {
 	if err != nil || len(owed) == 0 || s.WorkerPresence(ctx) == cliworker.PresenceAway {
 		return err
 	}
-	var confirmed, waiting []string
-	var failures error
+	var (
+		wg                 sync.WaitGroup
+		mu                 sync.Mutex
+		confirmed, waiting []string
+		failures           error
+		unreachable        atomic.Bool
+		slots              = make(chan struct{}, stopsAtOnce)
+	)
 	for _, g := range owed {
-		over, err := s.endGone(ctx, g)
-		if over {
-			confirmed = append(confirmed, g.Turn)
-			continue
-		}
-		waiting = append(waiting, g.Turn)
-		failures = errors.Join(failures, err)
-		if errors.Is(err, cliworker.ErrUnreachable) {
+		slots <- struct{}{}
+		if unreachable.Load() {
 			break
 		}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			over, err := s.endGone(ctx, g)
+			if errors.Is(err, cliworker.ErrUnreachable) {
+				unreachable.Store(true)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if over {
+				confirmed = append(confirmed, g.Turn)
+				return
+			}
+			waiting = append(waiting, g.Turn)
+			failures = errors.Join(failures, err)
+		})
 	}
+	wg.Wait()
 	return errors.Join(failures, unattended.GoneStopsTried(ctx, s.db, confirmed, waiting, s.clock()))
 }
 
