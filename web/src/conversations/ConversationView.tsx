@@ -29,6 +29,7 @@ import { availableAccounts, ConversationAccount, usePersonalAccounts } from './A
 import { AgentPicker } from './AgentPicker'
 import { useAttachments } from './Attach'
 import { agentChoices } from './agentMention'
+import { runningCalls } from './approvalCall'
 import { ChatTranscript } from './ChatTranscript'
 import { ChildStrip, ParentBanner, useChildAccounts, useFamily } from './Children'
 import { CliPermissionsChip, CliQuestions, useCliQuestions } from './CliPermissions'
@@ -299,6 +300,7 @@ export function ConversationView({
   const askable = !readOnly && !archived && meta.data?.role === 'owner'
   const chatElement = useRef<HTMLElement>(null)
   useChatPresence(base, askable && meta.data?.id === id, chatElement)
+  const waitingCalls = useMemo(() => runningCalls(messages), [messages])
   const questions = useCliQuestions(base, `${questionLines}-${running}`, running, Boolean(cliName) || askable)
   const asking = Boolean(cliName) && (questions.data?.requests.length ?? 0) > 0
 
@@ -552,7 +554,7 @@ export function ConversationView({
         )}
         {(cliName || askable) && (
           <div className="ui-chat-ask">
-            <CliQuestions url={base} cli={cliName ?? undefined} questions={questions} />
+            <CliQuestions url={base} cli={cliName ?? undefined} questions={questions} calls={waitingCalls} />
           </div>
         )}
         {(canPost || unavailableComposer) && (

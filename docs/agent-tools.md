@@ -209,8 +209,8 @@ results, `error: <message>`.
 | `delete_record` | `space_id`, `app_id`?, `collection`, `id`, `version` | Deletes a record the user may delete; its history stays, read with `get_record` and `history` by those who may read it. |
 | `routine_notify` | `message` | During the owner’s routine run, request a completion notice with a message of at most 500 characters. Available only inside that conversation, never through MCP. |
 | `list_routines` | | The user's routines in the conversation's workspace ([api.md](api.md#routines)): `id`, `title`, `calendar`, any `once_on`, `end_date` or `ended`, `notify`, `paused` and `next_run_at`; never the prompt. Read-only. |
-| `propose_routine` | `title`, `prompt`, `calendar` (`days`?, `at` or `every_minutes`, `time_zone`?), `once_on`?, `end_date`?, `notify` | Proposes a routine, such as "every weekday at 8:00, give me a summary of my overdue cards": it is stored **paused** and does nothing until the user turns it on with the button of the card the chat shows. `time_zone` is the user's own when left out. The routine runs on the conversation's model when that is a model provider the user may use, and otherwise on a model provider the server picks when each run starts, never a command-line agent (a CLI conversation, a provider that isn't theirs, an access token, which has no conversation). Returns `{routine, needs_confirmation: true}`. At most 20 routines a person has (`409 routine_limit`). |
-| `update_routine` | `routine_id`, `title`?, `prompt`?, `calendar`?, `once_on`?, `end_date`?, `notify`? | Changes one of the user's routines and **pauses it again**, in the same write, so the user confirms the new version; nothing to change is `400`, and the model can't be changed. Returns `{routine, needs_confirmation: true}`, where `routine` is its `id`, `title`, `paused` and `version`, and only the fields this call set (never the stored prompt of a call that didn't set it: the reply is part of the conversation, which may be shared). |
+| `propose_routine` | `title`, `prompt`, `calendar` (`days`?, `at` or `every_minutes`, `time_zone`?), `once_on`?, `end_date`?, `notify` | Proposes a routine, such as "every weekday at 8:00, give me a summary of my overdue cards": it is stored **paused** and does nothing until the user turns it on with the button of the card the chat shows. `time_zone` is the user's own when left out. The routine runs on the conversation's model when that is a model provider the user may use, and otherwise on a model provider the server picks when each run starts, never a command-line agent (a CLI conversation, a provider that isn't theirs, an access token, which has no conversation). Returns `{routine, needs_confirmation: true}`. At most 20 routines a person has (`409 routine_limit`). Refused in a chat in which mail or calendar tools gave a result ([agent-safety.md](agent-safety.md#what-is-and-isnt-carried-over)). |
+| `update_routine` | `routine_id`, `title`?, `prompt`?, `calendar`?, `once_on`?, `end_date`?, `notify`? | Changes one of the user's routines and **pauses it again**, in the same write, so the user confirms the new version; nothing to change is `400`, and the model can't be changed. Returns `{routine, needs_confirmation: true}`, where `routine` is its `id`, `title`, `paused` and `version`, and only the fields this call set (never the stored prompt of a call that didn't set it: the reply is part of the conversation, which may be shared). Refused in a chat in which mail or calendar tools gave a result ([agent-safety.md](agent-safety.md#what-is-and-isnt-carried-over)). |
 | `pause_routine` | `routine_id` | Pauses one of the user's routines, and repeating it changes nothing, its version included. A routine whose saved model can't be used any more (`routine_model_unknown`, `routine_model_cli`) is refused even for a pause, as every change to it is, until the person fixes the model. Returns `{routine}` with `id`, `title`, `paused` and `version`. |
 
 ### The app itself
@@ -437,6 +437,25 @@ the whole server.
 An app action may declare `run_agent` with a `prompt` template of up to 4000 characters using `{{field}}` holes and a `result_field` naming a string field with `max_length` at least 200. Keep that result field out of screen inputs. The person who acts must consent to the model used, and the agent has no tools for the turn.
 
 The read-only file tools use the caller's own connection and current space access. `list_file_sources` lists connected sources, `search_files` searches one source (with an optional `page` from the previous result), and each search item includes a `ref` that can be passed to `read_file`. Text files up to 200 KiB are returned in pieces; pass `next_offset` as `offset` to read the next piece. PDF files and presentations need a text export before the agent can read them.
+
+### Mail and calendar tools
+
+Three read-only tools read the Google account a person connected
+([integrations.md](integrations.md#gmail-and-google-calendar)), only in a private chat whose owner turned them on.
+[agent-safety.md](agent-safety.md#mail-and-calendar) has the rules, among them that any result, an empty one too, keeps
+the chat private for good, and that every later tool that does more than read asks the owner. Only the built-in agent has them: they are `no_mcp`, `no_token` and `no_computer`, with no `grant`.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `search_mail` | `query` (Gmail's own search words, at most 500 characters), `integration`?, `page`? | Ten messages, newest first, each with its `ref`, `received_at`, `unread` and, under `untrusted`, `from`, `to`, `subject` and `snippet`; `next` is the `page` of the next ten. |
+| `read_mail` | `ref`, `offset`? | One message: under `untrusted` its `from`, `to`, `cc`, `subject`, plain `text` (8 KiB at a time, `next_offset` while there is more, at most 200 KiB, `incomplete` when some was left out or couldn't be decoded) and up to 50 `attachments` by `name` (empty when it has none), `type` and `size`, which can't be opened. |
+| `list_calendar_events` | `from`, `to` (days, the last one included, or local times; at most 62 days), `time_zone`?, `integration`? | The primary calendar's events in time order: `start` and `end`, or `first_day` and `last_day` with `all_day`, `weekday`, `busy`, `my_response`, and under `untrusted` the `title`, `description`, `place`, `organizer` and up to 20 `guests`. `truncated` says there were more. |
+
+Times are in `time_zone`, else the person's saved zone, else the calendar's own, with the offset of that day, so daylight
+saving is counted. A local time that a clock change repeats covers both occurrences, and one that it skips is widened to the
+clock change, so `from` and `to` in the result, which carry their offsets, never cover less than was asked. A repeating event comes as its single occurrences: a cancelled one is left out, and a moved one says where
+it was in `moved_from`. An event marked private or confidential comes with its time and `private: true`, and none of its text.
+With more than one account connected, a call without `integration` is refused with their numbers.
 
 ## Shared computer folders
 

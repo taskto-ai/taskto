@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { setPreferences } from '../i18n'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { forgetDrafts } from '../uiState'
 import { ConversationView } from './ConversationView'
@@ -20,10 +21,11 @@ const conversation = (id: number) => ({
 })
 
 beforeEach(() => window.history.replaceState(null, '', '/w/1/conversations/7'))
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   forgetDrafts()
   vi.unstubAllGlobals()
+  await act(() => setPreferences({ user: null }))
 })
 
 function view(id: number) {
@@ -139,4 +141,27 @@ test('a notice for one conversation never shows in another', async () => {
   release?.()
   await waitFor(() => expect(box().value).toBe(''))
   expect(screen.queryByText(/didn’t get the linked conversation/)).toBeNull()
+})
+
+test('a link to a chat with mail or a calendar in it is refused in words, in both languages, and the draft stays', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/conversations/7': { body: conversation(7) },
+    'POST /api/workspaces/1/conversations/7/messages': {
+      status: 409,
+      body: { error: 'x', code: 'conversation_account_link' },
+    },
+  })
+  render(view(7))
+  await screen.findByRole('heading', { name: 'Talk 7' })
+  fireEvent.change(box(), { target: { value: 'from /w/1/conversations/12' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByText(/looked at mail or a calendar can’t be linked in another chat/)).toBeTruthy()
+  expect(box().value).toBe('from /w/1/conversations/12')
+  cleanup()
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  render(view(7))
+  await screen.findByRole('heading', { name: 'Talk 7' })
+  fireEvent.change(screen.getByLabelText('Mensagem'), { target: { value: 'de /w/1/conversations/12' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Enviar' }))
+  expect(await screen.findByText(/não pode ser vinculada a outra conversa/)).toBeTruthy()
 })

@@ -21,7 +21,8 @@ const (
 	inputKind           = "taskto.input"
 )
 
-var ownerOnlyMarks = [][]byte{[]byte("read_file"), []byte("search_files"), []byte("browser_")}
+var ownerOnlyMarks = [][]byte{[]byte("read_file"), []byte("search_files"), []byte("browser_"),
+	[]byte("search_mail"), []byte("read_mail"), []byte("list_calendar_events")}
 
 var errClassifyBusy = errors.New("the conversation is in use and cannot be classified now")
 
@@ -113,7 +114,7 @@ func (l *legacyScan) observe(raw json.RawMessage) {
 				l.note(entry.ID)
 			}
 		case m.IsError:
-		case IsFileSourceTool(m.ToolName), isConnectorAnswer(m.ToolName):
+		case IsFileSourceTool(m.ToolName), IsAccountTool(m.ToolName), isConnectorAnswer(m.ToolName):
 			l.note(entry.ID)
 		case IsBrowserPageTool(m.ToolName):
 			l.page = append(l.page, scanEvent{kind: scanBrowserResult, entry: entry.ID, call: m.ToolCallID})

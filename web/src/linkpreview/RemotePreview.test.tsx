@@ -174,3 +174,18 @@ test('a link straight to a picture shows the picture after one click, through th
   expect(container.querySelector('img')).toBeNull()
   expect(container.querySelector('.ui-remote-note a')?.getAttribute('href')).toBe(picture)
 })
+
+test('the button to load an image shows what its address carries beyond the host', () => {
+  chat('![x](https://example.net/a.png?q=secret%20words)')
+  expect(screen.getByText('/a.png?q=secret%20words')).toBeTruthy()
+  expect(screen.getByText(/The address also carries:/)).toBeTruthy()
+  expect(requests).toEqual([])
+})
+
+test('a long address is cut and says how much is left out, and a bare host shows nothing more', () => {
+  chat(`![x](https://example.net/${'a'.repeat(400)})`)
+  expect(screen.getByText(/\(101 more characters\)/)).toBeTruthy()
+  cleanup()
+  chat('![x](https://example.net/)')
+  expect(screen.queryByText(/The address also carries:/)).toBeNull()
+})

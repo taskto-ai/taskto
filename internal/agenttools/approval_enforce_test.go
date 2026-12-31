@@ -113,7 +113,7 @@ func TestNoToolOfAnApprovalClassRunsWithoutALiveApproval(t *testing.T) {
 			if !ok || string(toolClass) != class || noApproval(name) {
 				continue
 			}
-			caller := w.chatOf(w.alice, w.conversation(w.one, w.alice))
+			caller := w.chatOf(w.alice, w.accountChat(w.one, w.alice))
 			before, rows := len(*ran), w.rows("")
 			id := w.asked(caller, name, []byte(`{}`))
 			if refused := refusalOf(t, w.invoke(caller, name, []byte(`{}`))); refused.Params["id"] != id || refused.Params["class"] != class {

@@ -104,6 +104,9 @@ var stepRules = map[string]stepRule{
 	"open_in_app":               stepInReadableSpaces,
 
 	"remind_me":                 stepWithheld,
+	"search_mail":               stepWithheld,
+	"read_mail":                 stepWithheld,
+	"list_calendar_events":      stepWithheld,
 	"request_secret":            stepOpen,
 	"app_catalog":               stepOpen,
 	"list_gallery_apps":         stepOpen,

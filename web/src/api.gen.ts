@@ -1502,6 +1502,7 @@ export type Conversation = {
   owner: ConversationsPerson
   held_parts_pending?: boolean
   start_notes?: string[]
+  account_tools?: string
 }
 
 export type ConversationDetail = {
@@ -1521,6 +1522,7 @@ export type ConversationDetail = {
   owner: ConversationsPerson
   held_parts_pending?: boolean
   start_notes?: string[]
+  account_tools?: string
   excerpt?: string
 }
 
@@ -1565,6 +1567,7 @@ export type ConversationListItem = {
   owner: ConversationsPerson
   held_parts_pending?: boolean
   start_notes?: string[]
+  account_tools?: string
   running: boolean
   pending_questions: number
   model: ConversationsModelRef | null
@@ -1634,6 +1637,7 @@ export type ConversationsCLIQuestion = {
   tool: string
   kind?: string
   input?: string
+  input_cut?: boolean
   asked_at: string
   class?: string
   expires_at?: string

@@ -62,6 +62,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
 		mux.Handle(method+" "+base+"/{conversation}/reminder", member(s.handleReminder))
 	}
+	mux.Handle("PUT "+base+"/{conversation}/account-tools", member(s.handleAccountTools))
 	mux.Handle("PUT "+base+"/{conversation}/completion", member(s.handleCompletion))
 	mux.Handle("POST "+base+"/{conversation}/copy", member(s.handleCopy))
 	mux.Handle("POST "+base+"/{conversation}/notes", member(s.handleNote))
@@ -423,6 +424,10 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		defer unlock()
 	}
 	c, err := s.update(r.Context(), workspace, user, c.ID, req.Title, req.Archived, req.CLIPermissions, req.Effort)
+	if errors.Is(err, errAccountToolsAsk) {
+		apierr.WriteError(w, errAccountToolsAsk)
+		return
+	}
 	if errors.Is(err, errNotFound) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
@@ -640,6 +645,10 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 		content, data, skipped, err = s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	} else {
 		data, err = json.Marshal(inputData{V: 1, Author: user, SuggestedBy: suggestion.Author})
+	}
+	if errors.Is(err, errAccountLink) {
+		apierr.WriteError(w, errAccountLink)
+		return
 	}
 	if err != nil {
 		apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")

@@ -37,13 +37,14 @@ type Permission struct {
 }
 
 type PermissionRequest struct {
-	ID      string     `json:"id"`
-	Turn    string     `json:"turn"`
-	CLI     CLI        `json:"cli"`
-	Tool    string     `json:"tool"`
-	Kind    ActionKind `json:"kind,omitempty"`
-	Input   string     `json:"input,omitempty"`
-	AskedAt time.Time  `json:"asked_at"`
+	ID       string     `json:"id"`
+	Turn     string     `json:"turn"`
+	CLI      CLI        `json:"cli"`
+	Tool     string     `json:"tool"`
+	Kind     ActionKind `json:"kind,omitempty"`
+	Input    string     `json:"input,omitempty"`
+	InputCut bool       `json:"input_cut,omitempty"`
+	AskedAt  time.Time  `json:"asked_at"`
 
 	Class        string     `json:"class,omitempty"`
 	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
@@ -80,6 +81,10 @@ type pending struct {
 }
 
 const maxPermissionInput = 2 << 10
+
+func InputWasCut(input string) bool {
+	return len(input) > maxPermissionInput-8 && len(input) <= maxPermissionInput && strings.HasSuffix(input, "…")
+}
 
 func (w *Worker) ask(t *Turn, tool, input string) (bool, string) {
 	return w.askContext(context.Background(), t, tool, input, hookActionKind(tool))

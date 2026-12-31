@@ -51,12 +51,19 @@ func (s *Service) fileAccess(ctx context.Context, workspace, integration, user, 
 
 func (s *Service) connectionAccess(ctx context.Context, workspace, integration, user, session, connectionID int64, sealed []byte, filesOnly bool) (record, error) {
 	var rec record
-	err := s.store.read(ctx, func(tx *sql.Tx) error {
-		var err error
-		rec, err = s.store.get(ctx, tx, workspace, integration)
-		if err != nil {
-			return err
-		}
+	err := s.store.read(ctx, func(tx *sql.Tx) (err error) {
+		rec, err = s.connectionAccessTx(ctx, tx, workspace, integration, user, session, connectionID, sealed, filesOnly)
+		return err
+	})
+	return rec, err
+}
+
+func (s *Service) connectionAccessTx(ctx context.Context, tx *sql.Tx, workspace, integration, user, session, connectionID int64, sealed []byte, filesOnly bool) (record, error) {
+	rec, err := s.store.get(ctx, tx, workspace, integration)
+	if err != nil {
+		return rec, err
+	}
+	err = func() error {
 		if _, consent := Lookup(rec.Provider).(consentProvider); rec.Disabled || filesOnly && filesProvider(rec.Provider) == nil || !filesOnly && !consent {
 			return errNotFound
 		}
@@ -97,7 +104,7 @@ func (s *Service) connectionAccess(ctx context.Context, workspace, integration, 
 			}
 		}
 		return nil
-	})
+	}()
 	return rec, err
 }
 

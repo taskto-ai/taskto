@@ -173,6 +173,7 @@ func withoutServerIDs(list []cliworker.PermissionRequest) []cliworker.Permission
 	list = slices.DeleteFunc(list, func(q cliworker.PermissionRequest) bool { return isApprovalID(q.ID) || toolapproval.IsID(q.ID) })
 	for i := range list {
 		list[i].Class, list[i].ExpiresAt = "", nil
+		list[i].InputCut = cliworker.InputWasCut(list[i].Input)
 	}
 	return list
 }

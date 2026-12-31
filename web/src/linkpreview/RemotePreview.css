@@ -13,6 +13,11 @@
     overflow-wrap: anywhere;
   }
 
+  .ui-remote-address {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+
   .ui-remote-image {
     display: block;
     max-inline-size: min(100%, 36rem);

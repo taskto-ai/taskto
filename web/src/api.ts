@@ -392,6 +392,7 @@ export type Conversation = {
   owner: { id: number; name: string }
   held_parts_pending?: boolean
   start_notes?: string[]
+  account_tools?: string
 }
 
 export type ConversationDetail = Conversation & { excerpt?: string }
@@ -449,6 +450,7 @@ export type CliQuestion = {
   kind?: CliActionKind
   action?: Gen.ConversationsPermissionAction
   input?: string
+  input_cut?: boolean
   asked_at: string
   class?: string
   expires_at?: string

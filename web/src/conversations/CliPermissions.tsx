@@ -18,6 +18,7 @@ import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { DefaultPermissionItems, useDefaultPermission } from './NewChatDefaults'
 import { ToolApprovalCard } from './ToolApprovalCard'
+import type { ToolUse } from './transcript'
 
 export const QUESTIONS_POLL_MS = 10_000
 
@@ -159,6 +160,7 @@ function QuestionBody({ question }: { question: CliQuestion }) {
   return (
     <>
       {upfront}
+      {question.input_cut && <p>{t('conversations.approval.cutByCli')}</p>}
       <details>
         <summary>{t('conversations.question.details')}</summary>
         <p>{t('conversations.question.tool', { tool: question.tool })}</p>
@@ -169,13 +171,17 @@ function QuestionBody({ question }: { question: CliQuestion }) {
   )
 }
 
+const NO_CALLS: ToolUse[] = []
+
 export function CliQuestions({
   url,
   cli,
   questions,
+  calls = NO_CALLS,
 }: {
   url: string
   cli?: CliName
+  calls?: ToolUse[]
   questions: ReturnType<typeof useCliQuestions>
 }) {
   const t = useT()
@@ -205,7 +211,7 @@ export function CliQuestions({
       {error && <Notice tone="danger">{error}</Notice>}
       {list.map((q) => {
         if (q.class && q.id.startsWith('ta_'))
-          return <ToolApprovalCard key={q.id} question={q} busy={busy} onAnswer={answer} />
+          return <ToolApprovalCard key={q.id} question={q} calls={calls} busy={busy} onAnswer={answer} />
         if (!cli) return null
         const action = questionKind(q) === 'unknown' ? permissionAction(q, CLI_PRODUCTS[cli], t) : null
         return (

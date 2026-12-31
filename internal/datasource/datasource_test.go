@@ -85,6 +85,10 @@ func (f *fakeConversations) Recent(_ context.Context, workspace, user int64, lim
 	return f.recent, f.err
 }
 
+func (f *fakeConversations) RecentForToken(ctx context.Context, workspace, user int64, limit int) ([]conversations.Conversation, error) {
+	return f.Recent(ctx, workspace, user, limit)
+}
+
 func (f *fakeConversations) Counts(_ context.Context, workspace, user int64, since time.Time) (int, int, map[string]int, error) {
 	f.asked = append(f.asked, "counts")
 	f.viewer, f.since = [2]int64{workspace, user}, since

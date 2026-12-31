@@ -16,6 +16,7 @@ const (
 
 type ConversationReader interface {
 	Recent(ctx context.Context, workspace, user int64, limit int) ([]conversations.Conversation, error)
+	RecentForToken(ctx context.Context, workspace, user int64, limit int) ([]conversations.Conversation, error)
 	Counts(ctx context.Context, workspace, user int64, since time.Time) (open, archived int, byDay map[string]int, err error)
 }
 
@@ -36,7 +37,11 @@ func (s Sources) conversations(ctx context.Context, v Viewer, outputs []string) 
 	}
 	out := map[string]any{}
 	if slices.Contains(outputs, "recent") {
-		list, err := s.Conversations.Recent(ctx, v.WorkspaceID, v.UserID, recentConversations)
+		recent := s.Conversations.RecentForToken
+		if v.Session {
+			recent = s.Conversations.Recent
+		}
+		list, err := recent(ctx, v.WorkspaceID, v.UserID, recentConversations)
 		if err != nil {
 			return nil, err
 		}

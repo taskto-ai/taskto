@@ -300,3 +300,26 @@ func TestASourceTableColumnIsNotTypedByTheSameNamedFieldOfTheRecords(t *testing.
 		}
 	}
 }
+
+func TestAChatWithAccountContentIsListedOnlyInItsOwnersSession(t *testing.T) {
+	x := newConversationWorld(t)
+	x.conversation(x.alice, "plain", time.Hour, false)
+	mail := x.conversation(x.alice, "from a mail", time.Minute, false)
+	if _, err := x.e.db.Exec(`UPDATE conversations SET owner_only_content = 1, account_content = 1 WHERE id = ?`, mail); err != nil {
+		t.Fatal(err)
+	}
+	for session, want := range map[bool][]string{true: {"from a mail", "plain"}, false: {"plain"}} {
+		got, err := datasource.Sources{Conversations: x.watch}.Read(t.Context(),
+			datasource.Viewer{UserID: x.alice.id, WorkspaceID: x.ws, Session: session}, datasource.Conversations, []string{"recent"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		titles := []string{}
+		for _, item := range got["recent"].([]map[string]any) {
+			titles = append(titles, item["title"].(string))
+		}
+		if !slices.Equal(titles, want) {
+			t.Fatalf("session %v lists %v, want %v", session, titles, want)
+		}
+	}
+}

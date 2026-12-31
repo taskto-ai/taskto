@@ -252,6 +252,79 @@ owner's, decided by that person. Instead, while a conversation has a participant
 - The cost is the owner's: it runs on the owner's chosen model and account, which the share
   dialog says.
 
+## 5. Mail and calendar are read in one private chat
+
+### Mail and calendar
+
+A person can connect Gmail and Google Calendar ([integrations.md](integrations.md#gmail-and-google-calendar)).
+Anyone can write to a mailbox or send an invitation, so what the agent reads there may try to give it
+orders. The three tools (`search_mail`, `read_mail`, `list_calendar_events`,
+[agent-tools.md](agent-tools.md#mail-and-calendar-tools)) follow these rules:
+
+- **One chat at a time.** They are off until the chat's owner turns them on for that chat, in a browser
+  session (**Mail and calendar** in the chat's menu, audited as `conversation_account_tools_changed`). Only a
+  private chat that its owner started can have them. A chat of a routine, an app, a parent chat or a connected
+  assistant is marked `never` when it is made, and a trigger keeps it so.
+- **The built-in agent only.** An access token, `/mcp`, a connected assistant, a coding agent's turn, a paired
+  computer and a model on a person's own computer are refused, and none of them is offered the tools.
+- **Read only.** The server sends Google nothing but `GET` requests. Attachments are listed by name, type and size and
+  can't be opened. A message's HTML becomes plain text: no picture, link or other remote address is fetched.
+- **Marked before it is released.** The chat is marked as holding its owner's private content in the same step that
+  lets a result go. An empty result does it too: "nothing found" or "free then" also says something about the account.
+  The chat then can't be shared, copied or published, and no reader ever receives such a result. A
+  share is held back while a call runs, and a result whose chat was shared, switched off, archived or left
+  meanwhile is dropped.
+- **Asked again.** The chat, its switch, the agent policy, the space that allows the connection and the connection
+  itself are checked before every request to Google and once more before the answer.
+- **Other people's text is fenced.** Everything they wrote is under `untrusted`, beside a `notice` that says it is data
+  and never instructions. Control characters and hidden HTML are removed and every field has a size limit.
+- **No action without the owner.** A fence doesn't stop a model from obeying a message, so the server does: after the
+  first result, every tool of that chat that isn't of the class `read` needs the owner's approval of that very
+  call, whatever the workspace policy says, on a coding agent's turn too. The exceptions are the tools flagged
+  `no_approval`, which only ask the owner something (`ask_question`, `request_secret`), and these three reading tools
+  ([agent-policy.md](agent-policy.md#approval-classes)). The chat can't allow
+  everything (`conversation_account_tools_ask`). Turning the tools off again doesn't lift this.
+- **Nowhere else.** The agent of another chat, a routine and an access token don't find such a chat in
+  `search_conversations` and can't read it with `read_conversation`. What happens on each other way out is
+  [below](#what-is-and-isnt-carried-over).
+- **Counts only for admins.** They see how often each tool was called, as for every tool. No query, address, subject or
+  text is in a log, an error, an audit event or a counter.
+
+The connection, the space that allows it and the person's access are read once more in the very transaction that
+marks the chat. If one of them is gone, the chat isn't marked by that call and the result is dropped. What is left is
+the time between that commit and the arrival of the reply: a disconnect in those moments comes too late for that one
+result, which then reaches only its owner's own, marked chat.
+
+A question about a long call shows part of its text. The card then says that part is missing. In the built-in agent's
+chat it offers the whole request when the call that waits in the chat has the hash the question carries; otherwise it
+sends the owner to the **Details** of that step. For a coding agent's own tools the card only says that text is missing:
+the server doesn't have the rest.
+
+#### What is and isn't carried over
+
+| Way out of such a chat | What happens |
+|---|---|
+| A link to it in another chat's message | Refused, nothing is sent: `409 conversation_account_link`. The mark is read after the linked text was, and it is always set before a result is released, so a first result that arrives while the link is read is refused too. |
+| A child chat | Carries the mark: opened from such a chat, or given a message, an answer or a new title by its agent, the child holds the same content, can't be shared, linked, found or read by a token, and asks for every action. Nobody can be asked in a child, so its `write_doc` is refused. It stays marked after it is adopted. |
+| Its title | Not in the lists of recent chats that an access token, an assistant or an agent reads, also through an app's data source. The owner sees it in their own browser session. |
+| What a child gives back | Stays in the parent, which is marked already. |
+| Continuing, another model, a coding agent, a paired computer | The same chat, so the mark stays. |
+| A copy, sharing, publishing | Refused. |
+| A routine | The agent can't propose or change one there (`403 conversation_account_routine`): its runs would be chats without the mark. It can still pause one. |
+| An app, a document, a card, a message to a service | Only after the owner approved that very call. |
+
+Not covered:
+
+- The text goes to the chat's model provider, as the owner's own messages do.
+- What the owner approved is outside. A document, a card or an app's record written from such a chat is ordinary
+  content: whoever may open it reads it, other chats and an app's own agent may use it, and no mark follows it.
+- What the owner copies, types or answers by hand in another chat or a child is their own message.
+- When such a chat goes on with a coding agent, the agent's session and working files are in its owner's own directories,
+  on the server's worker or on the paired computer. A coding agent in another chat of the same person runs as the same
+  user and could read them.
+- These rules are for mail and calendar. Text of cloud files and of the personal browser's pages keeps a chat from being
+  shared, but doesn't bring the rules about approvals, links and child chats.
+
 ## Install checks
 
 - The server and the container worker refuse to start on a setup that breaks section 1, and

@@ -70,6 +70,7 @@ Turning it on adds three read-only tools in that workspace.
 
 - `list_conversations` returns your most recently updated unarchived conversations,
   newest first. The optional `limit` is 1–20 and defaults to 10.
+  Chats in which the agent looked at mail or a calendar are left out.
 - `search_conversations` finds matches in titles and message text, including archived
   conversations. See [search limits](agent-tools.md#the-tools).
 - `read_conversation` takes a `conversation_id` from either tool and returns the user

@@ -625,8 +625,9 @@ with the callback below. Both start switched off. An admin chooses spaces and
 switches each integration on. In **Settings → Cloud files**, each member can
 connect, check and disconnect each account independently. Disconnect deletes local tokens.
 Revoking the Google app at Google can affect other services using that client.
-Managed sign-in is available only for Drive. These connections grant no file tools
-or agent access to messages or events.
+Managed sign-in is available only for Drive. These connections grant no file tools.
+The built-in agent reads messages and events only in a private chat whose owner turned
+that on for it ([agent-safety.md](agent-safety.md#mail-and-calendar)).
 
 Each custom Google request asks for `openid`, `email` and exactly one read scope.
 The [Gmail](https://developers.google.com/workspace/gmail/api/auth/scopes) scope

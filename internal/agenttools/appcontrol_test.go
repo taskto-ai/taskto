@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/appguide"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/uploadscan"
 )
 
@@ -109,7 +110,7 @@ func TestEveryToolAGuideTopicNamesExists(t *testing.T) {
 
 func TestTheControlToolsAreTheOnesKeptOffComputersAndTokensWithoutTheSwitch(t *testing.T) {
 	for _, d := range Definitions() {
-		if IsAppControlTool(d.Name) != d.NoComputer {
+		if (IsAppControlTool(d.Name) || conversations.IsAccountTool(d.Name)) != d.NoComputer {
 			t.Errorf("%s: a control tool %v, kept off computers %v", d.Name, IsAppControlTool(d.Name), d.NoComputer)
 		}
 		if IsAppControlTool(d.Name) && (d.ReadOnly || d.Class != ClassWrite || d.OnComputers()) {

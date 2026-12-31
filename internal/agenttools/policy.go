@@ -32,7 +32,7 @@ func approvalUnavailable(class Class) *Refusal {
 	return &Refusal{
 		Status:  http.StatusForbidden,
 		Code:    apierr.CodeAgentApprovalUnavailable,
-		Message: "this workspace's agent policy requires approval for " + string(class) + " tools, which this way of calling them can't ask for",
+		Message: "the owner's approval is required for " + string(class) + " tools here, which this way of calling them can't ask for",
 		Params:  apierr.Params{"class": string(class)},
 	}
 }
@@ -152,6 +152,11 @@ func (s *Service) admitTool(ctx context.Context, c Caller, name string) (Class, 
 	needs, err := admitClass(ctx, s.o.Policy, c.Workspace, c.User, class, exempt)
 	if err != nil {
 		return class, false, err
+	}
+	if !needs && !exempt {
+		if needs, err = s.asksAfterAccountContent(ctx, c, name, class); err != nil {
+			return class, false, err
+		}
 	}
 	asked := needs || (c.CLITurn && !exempt && slices.Contains(c.TurnAsked, class))
 	return class, asked && (!c.OnComputer || !c.Approved), nil

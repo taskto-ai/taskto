@@ -38,6 +38,7 @@ func (s *Service) holdSharing(ctx context.Context, conversation int64) (context.
 type ownerOnlyPolicy struct {
 	refusal *Refusal
 	marks   bool
+	account bool
 }
 
 func ownerOnlyPolicyOf(name string, args json.RawMessage) *ownerOnlyPolicy {
@@ -46,6 +47,8 @@ func ownerOnlyPolicyOf(name string, args json.RawMessage) *ownerOnlyPolicy {
 		return &ownerOnlyPolicy{refusal: fileSourcesRefusal}
 	case conversations.IsFileSourceTool(name):
 		return &ownerOnlyPolicy{refusal: fileSourcesRefusal, marks: true}
+	case conversations.IsAccountTool(name):
+		return &ownerOnlyPolicy{refusal: accountToolsRefusal, marks: true, account: true}
 	case conversations.IsBrowserPageTool(name) && conversations.UsesPersonalBrowser(args):
 		return &ownerOnlyPolicy{refusal: browserRefusal, marks: true}
 	}
@@ -59,6 +62,7 @@ func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args
 	}
 	defer release()
 	ctx, reads := withFileReads(ctx)
+	ctx, checks := withReleaseChecks(ctx)
 	k := &call{Caller: c}
 	if err := s.stillPrivate(ctx, k, policy.refusal); err != nil {
 		return Content{}, s.refusal(ctx, name, err)
@@ -67,7 +71,7 @@ func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args
 	if err != nil {
 		return Content{}, err
 	}
-	if err := s.commitOwnerOnly(ctx, k, policy); err != nil {
+	if err := s.commitOwnerOnly(ctx, k, policy, checks); err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}
 	if err := recheck(ctx, granted); err != nil {
@@ -83,11 +87,18 @@ func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args
 	return content, nil
 }
 
-func (s *Service) commitOwnerOnly(ctx context.Context, c *call, policy *ownerOnlyPolicy) error {
+func (s *Service) commitOwnerOnly(ctx context.Context, c *call, policy *ownerOnlyPolicy, checks *releaseChecks) error {
 	if !policy.marks {
 		return s.stillPrivate(ctx, c, policy.refusal)
 	}
-	marked, err := conversations.MarkOwnerOnly(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User})
+	p := conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User}
+	var marked bool
+	var err error
+	if policy.account {
+		marked, err = conversations.MarkAccountContent(ctx, s.o.DB, p, checks.hold)
+	} else {
+		marked, err = conversations.MarkOwnerOnly(ctx, s.o.DB, p)
+	}
 	if err != nil {
 		return err
 	}

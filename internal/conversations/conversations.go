@@ -280,6 +280,7 @@ type Conversation struct {
 
 	HeldPartsPending bool     `json:"held_parts_pending,omitempty"`
 	StartNotes       []string `json:"start_notes,omitempty"`
+	AccountTools     string   `json:"account_tools,omitempty"`
 
 	agentID int64
 	viewer  int64
@@ -305,7 +306,7 @@ var errNotFound = errors.New("conversation not found")
 const reachColumns = `c.id, c.workspace_id, c.agent_id, c.title, c.archived_at, c.created_at, c.updated_at, c.cli_permissions, c.effort,
 	CASE WHEN c.origin IS NULL THEN NULL ELSE json_object('kind', c.origin_kind, 'space_id', c.origin_space_id, 'app_id', c.origin_app_id, 'routine_id', c.origin_routine_id) END,
 	CASE WHEN c.owner_id = ?1 THEN 'owner' ELSE m.role END, c.owner_id, o.name, c.owner_id = ?1 AND c.completed = 1, CASE WHEN c.owner_id = ?1 THEN c.completion_version ELSE 0 END,
-	` + heldPartsPendingSQL + `, CASE WHEN c.owner_id = ?1 THEN c.start_notes END, ` + ownerAgentBadge
+	` + heldPartsPendingSQL + `, CASE WHEN c.owner_id = ?1 THEN c.start_notes END, ` + ownerAgentBadge + `, ` + accountToolsShown
 
 const columns = `id, workspace_id, agent_id, title, archived_at, created_at, updated_at, cli_permissions, effort,
 	CASE WHEN origin IS NULL THEN NULL ELSE json_object('kind', origin_kind, 'space_id', origin_space_id, 'app_id', origin_app_id, 'routine_id', origin_routine_id) END`
@@ -339,7 +340,7 @@ func scanReach(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
 	var origin, notes, badge sql.NullString
 	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions, &c.Effort, &origin,
-		&c.Role, &c.Owner.ID, &c.Owner.Name, &c.Completed, &c.CompletionSeq, &c.HeldPartsPending, &notes, &badge)
+		&c.Role, &c.Owner.ID, &c.Owner.Name, &c.Completed, &c.CompletionSeq, &c.HeldPartsPending, &notes, &badge, &c.AccountTools)
 	if err == nil && notes.Valid {
 		err = json.Unmarshal([]byte(notes.String), &c.StartNotes)
 	}
@@ -417,21 +418,26 @@ func (s *Service) list(ctx context.Context, workspace, user int64, archived, sha
 const maxRecent = 100
 
 func (s *Service) Recent(ctx context.Context, workspace, user int64, limit int) ([]Conversation, error) {
-	return s.recent(ctx, workspace, user, limit, false)
+	return s.recent(ctx, workspace, user, limit, false, false)
+}
+
+func (s *Service) RecentForToken(ctx context.Context, workspace, user int64, limit int) ([]Conversation, error) {
+	return s.recent(ctx, workspace, user, limit, false, true)
 }
 
 func (s *Service) RecentShared(ctx context.Context, workspace, user int64, limit int) ([]Conversation, error) {
-	return s.recent(ctx, workspace, user, limit, true)
+	return s.recent(ctx, workspace, user, limit, true, true)
 }
 
-func (s *Service) recent(ctx context.Context, workspace, user int64, limit int, shared bool) ([]Conversation, error) {
+func (s *Service) recent(ctx context.Context, workspace, user int64, limit int, shared, forToken bool) ([]Conversation, error) {
 	limit = min(limit, maxRecent)
 	if limit < 1 {
 		return []Conversation{}, nil
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+reachColumns+` `+reachFrom+`
 		WHERE `+reachWhere+` AND (c.owner_id <> ?1) = ?4 AND c.archived_at IS NULL AND `+hasWords+`
-		ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3`, user, workspace, limit, shared)
+		AND (?5 = 0 OR c.account_content = 0)
+		ORDER BY c.updated_at DESC, c.id DESC LIMIT ?3`, user, workspace, limit, shared, forToken)
 	if err != nil {
 		return nil, err
 	}
@@ -479,13 +485,17 @@ func (s *Service) Counts(ctx context.Context, workspace, user int64, since time.
 func (s *Service) update(ctx context.Context, workspace, user, id int64, title *string, archived *bool, cliPermissions, effort *string) (Conversation, error) {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		var before string
-		err := tx.QueryRowContext(ctx, `SELECT cli_permissions FROM conversations WHERE trashed_at IS NULL AND id = ? AND workspace_id = ? AND owner_id = ?`,
-			id, workspace, user).Scan(&before)
+		var mustAsk bool
+		err := tx.QueryRowContext(ctx, `SELECT cli_permissions, account_tools = 'on' OR account_content = 1 FROM conversations WHERE trashed_at IS NULL AND id = ? AND workspace_id = ? AND owner_id = ?`,
+			id, workspace, user).Scan(&before, &mustAsk)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if mustAsk && cliPermissions != nil && *cliPermissions == agentpolicy.PermissionsAllowAll {
+			return errAccountToolsAsk
 		}
 		err = tx.QueryRowContext(ctx, `UPDATE conversations SET
 			title = coalesce(?1, title),

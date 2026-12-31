@@ -29,7 +29,7 @@ func toolApprovalRequired(class Class, id string) *Refusal {
 	return &Refusal{
 		Status:  http.StatusConflict,
 		Code:    apierr.CodeAgentToolApproval,
-		Message: "this workspace's agent policy requires the owner's approval for " + string(class) + " tools: the question is waiting for them, and nothing was done: once they have answered, call again with the same arguments",
+		Message: "the owner's approval is required for " + string(class) + " tools here: the question is waiting for them, and nothing was done: once they have answered, call again with the same arguments",
 		Params:  apierr.Params{"id": id, "class": string(class)},
 	}
 }
@@ -96,6 +96,9 @@ func (s *Service) beforeAsking(ctx context.Context, c Caller, name string, args 
 	} else if errors.Is(err, conversations.ErrInactive) {
 		return &Refusal{Status: http.StatusForbidden, Message: err.Error()}
 	} else if err != nil {
+		return err
+	}
+	if err := s.admitAccountCall(ctx, c, name); err != nil {
 		return err
 	}
 	if _, shaped := toolapproval.ArgumentObject(args); !shaped {

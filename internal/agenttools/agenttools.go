@@ -70,6 +70,7 @@ type Options struct {
 	Search       *search.Index
 	Integrations *integrations.Store
 	FileService  FileTools
+	Accounts     AccountTools
 	Skills       *skills.Store
 	Routines     *routines.Service
 	Browser      BrowserTools
@@ -242,6 +243,9 @@ func New(o Options) *Service {
 		"list_file_sources":    s.listFileSources,
 		"search_files":         s.searchFiles,
 		"read_file":            s.readFile,
+		"search_mail":          s.searchMail,
+		"read_mail":            s.readMail,
+		"list_calendar_events": s.listCalendarEvents,
 
 		"list_computer_folders": s.computerFolderTool,
 		"list_computer_files":   s.listComputerFiles,
@@ -544,10 +548,16 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 		return Content{}, fileToolsOffRefusal
 	}
 	class, needsApproval, err := s.admitTool(ctx, c, name)
+	if err == nil {
+		err = s.admitFromAccountChat(ctx, c, name)
+	}
 	if err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}
 	if !needsApproval {
+		if err := s.admitAccountCall(ctx, c, name); err != nil {
+			return Content{}, s.refusal(ctx, name, err)
+		}
 		return s.dispatch(ctx, c, name, args)
 	}
 	granted, err := s.askOwner(ctx, &c, name, class, args)

@@ -41,7 +41,7 @@ func holdsOwnerOnly(ctx context.Context, q Querier, id int64) (bool, error) {
 }
 
 func privateToolResult(role, tool string, failed bool) bool {
-	return role == "toolResult" && !failed && (IsFileSourceTool(tool) || isConnectorAnswer(tool))
+	return role == "toolResult" && !failed && (IsFileSourceTool(tool) || IsAccountTool(tool) || isConnectorAnswer(tool))
 }
 
 func IsFileSourceTool(name string) bool {
@@ -59,5 +59,5 @@ func IsBrowserPageTool(name string) bool {
 func isConnectorAnswer(name string) bool { return strings.HasPrefix(name, "team_answer_") }
 
 func IsOwnerOnlyTool(name string) bool {
-	return isConnectorAnswer(name) || IsFileSourceTool(name) || IsBrowserPageTool(name)
+	return isConnectorAnswer(name) || IsAccountTool(name) || IsFileSourceTool(name) || IsBrowserPageTool(name)
 }
