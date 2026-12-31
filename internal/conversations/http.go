@@ -1106,7 +1106,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 			held.Release(ctx)
 		}
 	}()
-	waits, err := s.armedLimitTurn(ctx, s.db, c)
+	waits, err := s.armedLimitTurn(r.Context(), s.db, c)
 	if err != nil {
 		serverError(w, r, err)
 		return
