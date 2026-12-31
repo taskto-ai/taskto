@@ -186,7 +186,7 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		}
 	}
 	if st.Private {
-		data, err := json.Marshal(inputData{V: 1, Author: st.User, Private: true})
+		data, err := json.Marshal(inputData{V: 1, Author: st.User, Private: true, ByServer: true})
 		if err != nil {
 			return Started{}, err
 		}

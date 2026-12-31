@@ -663,6 +663,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	if err := convs.EnableChildren(ctx, scheduler, spaces); err != nil {
 		return err
 	}
+	convs.StartTurnNotices()
 	convs.StartTrashCleanup()
 	convs.StartLegacyClassification()
 	convs.StartExpirySweep(cliAccounts.SweepExpired)

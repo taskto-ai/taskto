@@ -37,6 +37,8 @@ type permissions struct {
 	mu     sync.Mutex
 	active map[chat]int
 	front  map[chat]map[string]tabPresence
+	fronts map[chat]frontRecord
+	writes sync.Mutex
 }
 
 func (s *Service) SetPermissions(source PermissionSource) {
@@ -60,24 +62,6 @@ func (s *Service) WatchPermissions(user, id int64) func() {
 			delete(p.active, c)
 		}
 	}
-}
-
-func (s *Service) Foreground(user, id int64, tab string, seq int64, visible bool) {
-	p := &s.permissions
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	c := chat{user, id}
-	if p.front == nil {
-		p.front = make(map[chat]map[string]tabPresence)
-	}
-	if p.front[c] == nil {
-		p.front[c] = make(map[string]tabPresence)
-	}
-	previous, known := p.front[c][tab]
-	if seq <= previous.seq || !known && len(p.front[c]) >= 32 {
-		return
-	}
-	p.front[c][tab] = tabPresence{seq: seq, visible: visible, until: s.clock().Add(25 * time.Second)}
 }
 
 func (s *Service) inFront(c chat) bool {
@@ -111,21 +95,15 @@ func (s *Service) permissionLoop(ctx context.Context) {
 }
 
 func (s *Service) CheckPermissions(ctx context.Context) error {
+	return errors.Join(s.keepFronts(ctx), s.checkPermissions(ctx))
+}
+
+func (s *Service) checkPermissions(ctx context.Context) error {
 	p := &s.permissions
 	targets := make(map[chat]bool)
 	p.mu.Lock()
 	for c := range p.active {
 		targets[c] = true
-	}
-	for c, tabs := range p.front {
-		for tab, report := range tabs {
-			if !report.until.After(s.clock()) {
-				delete(tabs, tab)
-			}
-		}
-		if len(tabs) == 0 {
-			delete(p.front, c)
-		}
 	}
 	p.mu.Unlock()
 	rows, err := s.db.QueryContext(ctx, `SELECT user_id,conversation_id FROM agent_tool_approvals WHERE state='pending' AND expires_at>?

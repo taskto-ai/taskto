@@ -65,7 +65,7 @@ func TestAStartedPrivatePromptStopsTheConversationFromBeingSharedOrCopied(t *tes
 		t.Fatalf("the prompt carries no input entry: %+v", in.Entry)
 	}
 	var data inputData
-	if err := json.Unmarshal(in.Entry.Data, &data); err != nil || !data.Private {
+	if err := json.Unmarshal(in.Entry.Data, &data); err != nil || !data.Private || !data.ByServer {
 		t.Fatalf("the entry = %s, %v", in.Entry.Data, err)
 	}
 	c.transcript(started.Conversation, fmt.Sprintf(`{"id":1,"kind":"taskto.input","data":%s}`, in.Entry.Data))

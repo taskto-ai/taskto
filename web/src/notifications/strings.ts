@@ -4,6 +4,10 @@ export function pushStrings(t: T): Record<string, string> {
   return {
     assistant_request: t('notifications.push.assistant_request'),
     conversation_permission: t('notifications.push.conversation_permission'),
+    conversation_finished: t('notifications.push.conversation_finished'),
+    conversation_failed: t('notifications.push.conversation_failed'),
+    conversation_stopped: t('notifications.push.conversation_stopped'),
+    conversation_browser: t('notifications.push.conversation_browser'),
     approval_requested: t('notifications.push.approval_requested'),
     card_assigned: t('notifications.push.card_assigned'),
     card_due: t('notifications.push.card_due'),

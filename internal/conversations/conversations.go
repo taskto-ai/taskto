@@ -74,6 +74,7 @@ type Service struct {
 	capability   func(conversation, agentConversation int64) string
 	questions    CLIQuestions
 	foreground   func(int64, int64, string, int64, bool)
+	longTurn     time.Duration
 	models       Models
 	modelFilter  providers.Filter
 	accounts     AccountSelector
@@ -151,7 +152,7 @@ func New(sqlDB *sql.DB, agent Agent) *Service {
 	closing, end := context.WithCancel(context.Background())
 	return &Service{
 		db: sqlDB, access: access.New(sqlDB, nil), agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, viewing: map[streamViewer]map[*viewerStream]struct{}{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{}, histories: map[int64]history{}, unreadable: map[int64]int{}, originGuards: map[string]*originGuard{},
-		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, linkWait: 10 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
+		readyWait: 5 * time.Second, longTurn: longTurn, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, linkWait: 10 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
 		maxStreams: 16, listWait: listLiveWait, sharedWait: sharedSearchWait, excerptWait: excerptWait, postLimiter: ratelimit.New(maxParticipantPosts, participantPostWindow, time.Now), gate: NewGate(),
 		assistantCLIs: assistantCLIs{known: make(chan struct{})},
 	}

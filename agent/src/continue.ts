@@ -26,6 +26,14 @@ export const ContinueAttempts = defineDoc<{ list: Attempt[] }>({
   checkpointWhen: () => true,
 })
 
+const BY_SERVER = 'automatic:'
+
+export function continueDraft(attempt: string, automatic: boolean) {
+  return { type: 'continue' as const, ...(automatic ? { requestId: `${BY_SERVER}${attempt}` } : {}) }
+}
+
+export const madeByServer = (requestId: string | undefined): boolean => requestId?.startsWith(BY_SERVER) === true
+
 export const ATTEMPT_KEPT_MS = 24 * 60 * 60 * 1000
 
 export function withAttempt(list: readonly Attempt[], attempt: Attempt): Attempt[] {

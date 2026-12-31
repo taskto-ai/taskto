@@ -843,6 +843,14 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 			reserved.Release(ctx)
 		}
 	}()
+	if err := s.watchRuns(ctx, s.db, c.ID); err != nil {
+		if req.Delegate && fresh {
+			s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
+		}
+		putBack()
+		admissionError(ctx, w, r, err)
+		return
+	}
 	if suggestion != nil && !suggestion.consume(w, r.WithContext(ctx), c) {
 		putBack()
 		return
@@ -1137,7 +1145,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	a, err := s.beginAttempt(r.Context(), p, model, req.AfterEntry, current.Revision, admitBy)
+	a, err := s.beginAttempt(r.Context(), p, model, req.AfterEntry, current.Revision, admitBy, s.watchContinued(r.Context(), c.ID))
 	if err != nil {
 		serverError(w, r, err)
 		return

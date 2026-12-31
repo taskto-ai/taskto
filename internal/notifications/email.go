@@ -39,7 +39,7 @@ const (
 )
 
 func EmailKinds() []string {
-	return []string{KindPermission, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppScheduleFailed, KindAppReminder, KindConversationMention, KindRoutineFinished, KindRoutineFailed}
+	return []string{KindPermission, KindConversationFinished, KindConversationBrowser, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindCardDue, KindCardOverdue, KindAppEffectFailed, KindAppScheduleFailed, KindAppReminder, KindConversationMention, KindRoutineFinished, KindRoutineFailed}
 }
 
 func emailKind(kind string) bool {
@@ -486,6 +486,7 @@ func submitted(err error) submission {
 
 type digestPlan struct {
 	questions       []stored
+	turns           []stored
 	count           int
 	upto            int64
 	address, locale string
@@ -547,7 +548,14 @@ func (s *Service) digestPlanIn(ctx context.Context, tx *sql.Tx, job schedule.Job
 		if err != nil {
 			return p, false, err
 		}
-		if it.Kind != KindChanged {
+		stands, err := s.turnStands(ctx, tx, n)
+		if err != nil {
+			return p, false, err
+		}
+		if it.Kind != KindChanged && stands {
+			if turnKind(it.Kind) {
+				p.turns = append(p.turns, n)
+			}
 			if it.Kind == KindPermission {
 				p.questions = append(p.questions, n)
 			}
@@ -700,6 +708,15 @@ func (s *Service) digestOnce(ctx context.Context, job schedule.Job) error {
 			plan.count--
 		}
 	}
+	for _, turn := range plan.turns {
+		stands, err := s.turnStandsNow(ctx, turn)
+		if err != nil {
+			return errors.Join(err, s.settleLedger(ctx, key, ledgerRefused, plan.upto))
+		}
+		if !stands {
+			plan.count--
+		}
+	}
 	if plan.count == 0 {
 		return errors.Join(s.settleLedger(ctx, key, ledgerCancelled, plan.upto), s.advanceDigest(ctx, job, plan.upto))
 	}
@@ -776,6 +793,7 @@ type instantTarget struct {
 	kind            string
 	address, locale string
 	by              string
+	template        string
 }
 
 const maxActorNameRunes = 60
@@ -848,6 +866,10 @@ func (s *Service) instantEligibleIn(ctx context.Context, tx *sql.Tx, id int64) (
 	if err != nil || it.Kind == KindChanged {
 		return instantTarget{}, false, err
 	}
+	if stands, err := s.turnStands(ctx, tx, n); err != nil || !stands {
+		return instantTarget{}, false, err
+	}
+	t.template = "notification_" + toldKind(it.Kind, it.Params["result"])
 	if namesActor(n.kind) {
 		t.by = mailName(it.Params["by"])
 	}
@@ -899,6 +921,11 @@ func (s *Service) runEmail(ctx context.Context, d emailDelivery) error {
 	if s.beforeSend != nil {
 		s.beforeSend()
 	}
+	if stands, err := s.turnStandsNow(ctx, target.notice); err != nil {
+		return s.retryEmail(ctx, d, errors.Join(err, s.settleLedger(ctx, key, ledgerRefused, 0)))
+	} else if !stands {
+		return errors.Join(s.settleLedger(ctx, key, ledgerCancelled, 0), s.settleEmail(ctx, d, "failed"))
+	}
 	if target.kind == KindPermission {
 		waiting, err := s.readerFor(target.userID).permissionWaiting(ctx, target.notice)
 		if err != nil {
@@ -919,7 +946,7 @@ func (s *Service) runEmail(ctx context.Context, d emailDelivery) error {
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
 	defer cancel()
-	res := submitted(s.mail.SendTemplate(sendCtx, target.address, target.locale, "notification_"+target.kind, params))
+	res := submitted(s.mail.SendTemplate(sendCtx, target.address, target.locale, target.template, params))
 	if err := s.settleLedger(ctx, key, res.state, 0); err != nil {
 		return err
 	}

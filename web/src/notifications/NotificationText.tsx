@@ -52,6 +52,12 @@ export function useNotificationText(item: NotificationItem): NotificationText {
       place,
     }
   }
+  if (item.kind === 'conversation_browser' && params.state === 'closed') {
+    return { sentence: t.rich('notifications.browserClosed', shown), after: null, place }
+  }
+  if (item.kind === 'conversation_finished' && (params.result === 'failed' || params.result === 'stopped')) {
+    return { sentence: t.rich(`notifications.kind.conversation_${params.result}`, shown), after: null, place }
+  }
   if (item.kind === 'assistant_request' && params.action)
     return {
       sentence: t.rich(

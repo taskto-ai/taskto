@@ -31,6 +31,9 @@ const (
 
 func (s *Service) Start(ctx context.Context) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
+	if err := s.endOldFronts(ctx); err != nil {
+		slog.WarnContext(ctx, "notifications: ending the presence of the last run", "err", err)
+	}
 	var running sync.WaitGroup
 	running.Add(4)
 	go func() { defer running.Done(); s.permissionLoop(ctx) }()
@@ -229,7 +232,7 @@ func (s *Service) send(ctx context.Context, d delivery) (out outcome, status int
 			return failed, 0, 0
 		}
 	}
-	body, err := json.Marshal(payload{ID: n.id, Kind: it.Kind})
+	body, err := json.Marshal(payload{ID: n.id, Kind: toldKind(it.Kind, it.Params["result"])})
 	if err != nil {
 		return failed, 0, 0
 	}
@@ -261,6 +264,11 @@ func (s *Service) send(ctx context.Context, d delivery) (out outcome, status int
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("TTL", strconv.Itoa(int(pushTTL/time.Second)))
 	req.Header.Set("Urgency", "normal")
+	if stands, err := s.turnStandsNow(ctx, n); err != nil {
+		return retry, 0, 0
+	} else if !stands {
+		return failed, 0, 0
+	}
 	resp, err := s.client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {

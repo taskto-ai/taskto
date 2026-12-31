@@ -3,7 +3,9 @@ summary: The inbox, and the optional email and push notifications each person ch
 screens: notifications, settings/notifications
 tools: open_in_app, comment_card
 
-The **inbox** lists what needs the person: a mention on a card, a card assigned to them, something an app sent, a request of a connected assistant, a paused routine.
+The **inbox** lists what needs the person: a mention on a card, a card assigned to them, something an app sent, a request of a connected assistant, a paused routine, a long chat that finished, failed or stopped, or an agent that needs them in the browser.
+
+The notice about a long chat goes only to the chat's owner, for a message whose answer took at least three minutes, and not when the chat was in front of them at the end or they have already answered. A routine's run gives only the routine's own notice.
 
 - **Email** is off by default. Under **Settings → Notification settings**, choose instant email, a daily summary or neither for each eligible kind in this workspace. The summary gives an unread count and links to the inbox. It works only where the server's operator has set up outgoing email, and only to an address its owner confirmed.
 - **Push** notifications can be turned on in a browser or the installed app, on that device. Delivery can be late or missed, so check the inbox for anything outstanding.

@@ -206,6 +206,7 @@ type world struct {
 	owner, bob, mallory *user
 	space               access.Space
 	board               int64
+	agent               *turnAgent
 }
 
 func newWorld(t *testing.T, tls bool) *world { return worldOn(t, newEnv(t, tls)) }

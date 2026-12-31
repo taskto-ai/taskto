@@ -4449,6 +4449,47 @@ workspace's home as its target, and a push for it says the same. Notifications a
   after an upgrade, for one held already), and shown only to its owner while the choice waits: once
   chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
 - `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths. If a question cannot be checked, instant email retries and a digest retries as a whole before sending or advancing its cursor.
+- `conversation_finished` tells only the owner that the turn of a message they sent has ended after it ran
+  for at least three minutes. `params.result` is `finished`, `failed` or `stopped`, from the recorded
+  outcome, and `params.title` is read live. A push or email says the result and nothing of the chat.
+  The length is measured by the agent runtime's own stored times, from the start of its run
+  to the end, so a restart changes nothing. If those times are missing there is no notice.
+  Messages answered together make one notice, and each separate turn has its own result. A turn that hit a
+  usage limit and goes on by itself makes one at the end of its continuation, for the time of both. The
+  runtime keeps which continue the server made by itself, so this holds however late the server looks. When
+  a coding agent hit its limit or needed a sign-in and another model then answered in the same run, the result
+  is that of the answer.
+- `conversation_browser` tells only the owner that the agent handed over the browser with `browser_help`
+  and its turn ended, however short it was. It replaces `conversation_finished` for that turn. `params.state` is `waiting`
+  until the owner writes in the chat again, archives it or puts it in the trash, and `closed` after.
+  The server keeps a hand-over as waiting for at most 30 days.
+
+  Both kinds are made at most once per run of the agent, also across a server restart. What ran, how it
+  ended and whether it handed the browser over is read from what the agent runtime has stored, never from
+  a record of the server's own: before a message or a continue is sent the server only marks the chat as
+  one to look at (a send whose mark can't be written is refused; a participant's message marks it too, since
+  it can start what the owner left in the queue), then asks the runtime for the runs that
+  ended after the last one it handled (`GET /conversations/{id}/runs` on the runtime), and writes the
+  notice, the run's record and the moved position in one transaction. A handled run is never looked at again.
+  A chat in which nothing runs is no longer asked about, also with a message left in its queue after a
+  failure, until the next message or continue marks it.
+
+  There is none when the chat was in front at any moment since the run ended, which is kept over a
+  restart, or when the owner has already answered: the runtime took a later message or continue of theirs.
+  A send that was refused or replayed is no answer, and neither is a message sent before the hand-over, also
+  when it was still in the queue then: the runtime keeps the place of the hand-over among the messages. Right before each push, email or line of a summary the
+  server checks once more, asking the runtime again, that the owner's account is enabled and in the
+  workspace, that the workspace isn't suspended, that the chat is neither archived, in the trash nor
+  deleted, that it hasn't been in front since and that the owner hasn't answered. If the runtime can't be
+  asked, the push or email is tried again later. An answer marks the notices of the runs it came after as
+  read, and closes a hand-over for good, as archiving the chat or moving it to the trash does. A chat that
+  was put away and taken back tells nothing of the runs that ended before, also when the server hadn't
+  looked at them yet, and a hand-over in a run that began before doesn't wait.
+
+  Runs that participants, a routine, a finished background job or another part of the server started, and
+  everything in chats started by an app, by another chat or by a connected assistant (also after the owner
+  takes it over), make none. Whether the server wrote a message in the owner's name is a mark the server
+  stores with the message, never read from the `request_id`, which the sender chooses. A chat shared with others still tells its owner. Email is off until chosen.
 - `conversation_reminder` opens the chat at the recipient's request. Only the recipient
   receives it. The inbox resolves the title and target while the same conversation is
   readable and shows `changed` after it becomes inaccessible. There is no email option.
