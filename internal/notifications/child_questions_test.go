@@ -2,8 +2,10 @@ package notifications_test
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/notifications"
 )
@@ -84,8 +86,9 @@ func TestAChildsQuestionIsToldOnceAndOnlyWhileItWaits(t *testing.T) {
 				}
 				return
 			}
-			if len(pushes) != 1 || len(pushes[0]) != 2 || pushes[0]["kind"] != notifications.KindQuestion {
-				t.Fatalf("push %+v", pushes)
+			want := map[string]any{"kind": notifications.KindQuestion, "id": float64(got[0].ID)}
+			if len(pushes) != 1 || !maps.Equal(pushes[0], want) {
+				t.Fatalf("push %+v, want %+v", pushes, want)
 			}
 			if len(mails) != 1 || mails[0].Subject != "Your agent has a question for you" || strings.Contains(mails[0].Text+mails[0].HTML, "secret") || strings.Contains(mails[0].Text+mails[0].HTML, "Launch") {
 				t.Fatalf("mail %+v", mails)
@@ -131,5 +134,43 @@ func TestAChildsPermissionRequestIsToldOfItsParent(t *testing.T) {
 	q.waiting = nil
 	if got := w.inbox(w.bob, "").Notifications[0].Params["state"]; got != "closed" {
 		t.Fatalf("an answered request is %s", got)
+	}
+}
+
+func TestAPermissionRequestInAChildWhoseRoundEndedIsItsOwn(t *testing.T) {
+	w := newWorld(t, true)
+	_, other := w.waitingPermission()
+	w.svc.Foreground(w.bob.id, other, "one", 1, true)
+	f := w.family("cli-claude", "")
+	w.exec("UPDATE conversation_children SET state='done' WHERE id=?", f.job)
+	w.t.Cleanup(w.svc.WatchPermissions(w.bob.id, f.child))
+	w.svc.Foreground(w.bob.id, f.parent, "two", 1, true)
+	w.checkPermissions()
+	got := w.inbox(w.bob, "").Notifications
+	if len(got) != 1 || got[0].Kind != notifications.KindPermission || got[0].Target.Item != fmt.Sprint(f.child) {
+		t.Fatalf("inbox %+v", got)
+	}
+}
+
+func TestTheSummaryDoesNotCountAQuestionThatIsAnswered(t *testing.T) {
+	for state, want := range map[string]string{"waiting": "2 of your notifications", "answered": "1 of your notifications"} {
+		t.Run(state, func(t *testing.T) {
+			w := newMailWorld(t)
+			w.choose(w.bob, map[string]any{"kinds": map[string]string{notifications.KindQuestion: "digest", notifications.KindCardAssigned: "digest"}})
+			q, _ := w.waitingPermission()
+			q.waiting = nil
+			w.svc.SetConversations(q.Service)
+			f := w.family("script", `{"text":"Which?"}`)
+			w.checkPermissions()
+			w.assign("Also waiting", w.bob)
+			if state == "answered" {
+				w.exec("UPDATE conversation_children SET waiting=0 WHERE id=?", f.job)
+			}
+			w.later(26 * time.Hour)
+			w.sched.RunDue(t.Context())
+			if mails := w.box.messages(); len(mails) != 1 || !strings.Contains(mails[0].Text, want) {
+				t.Fatalf("mails %+v, want %q", mails, want)
+			}
+		})
 	}
 }

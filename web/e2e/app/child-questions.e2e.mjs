@@ -96,7 +96,7 @@ scenario(
       await api(context, 'POST', `${chat}/children/answer`, { id: asked.id, round: asked.round, text: 'Small' })
       await page.getByText('This question can no longer be answered.', { exact: false }).waitFor()
       await page.getByText('The large one', { exact: true }).waitFor()
-      await page.getByRole('button', { name: 'Close', exact: true }).click()
+      await page.getByRole('button', { name: 'Close: Size', exact: true }).click()
 
       await parser.getByRole('button', { name: 'Allow this request' }).focus()
       await page.keyboard.press('Enter')

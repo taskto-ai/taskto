@@ -4563,14 +4563,14 @@ workspace's home as its target, and a push for it says the same. Notifications a
   conversation). One per conversation, made when its classification holds it (or at the first start
   after an upgrade, for one held already), and shown only to its owner while the choice waits: once
   chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
-- `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths. If a question cannot be checked, instant email retries and a digest retries as a whole before sending or advancing its cursor. For a child conversation the notice links to its parent, whose strip shows the request, and nothing is told while the parent or the child is in front of the owner.
+- `conversation_permission` tells only the owner that a worker, paired computer or tool needs permission. One notice per question links to the conversation. A live read reports `waiting`, `closed` (answered or expired) or `unknown` when a computer cannot be reached. Push and optional email check that the question still waits and the chat is out of view. Neither carries chat text, commands or paths. If a question cannot be checked, instant email retries and a digest retries as a whole before sending or advancing its cursor. While the round of a child conversation on a coding agent runs, the notice links to its parent, whose strip shows the request, and nothing is told while the parent or the child is in front of the owner. After that round the conversation is told and linked like any other.
 - `conversation_question` tells only the owner that a child conversation asked for information and the turn of its parent has ended, so
   only the owner can answer. One notice per question, with a link to the parent. `params.title` is the parent's title and `params.state` is `waiting`, or `closed`
   once the question was answered or the child was stopped. It is not made while the parent is in front of the owner. A push or
   email says nothing of the question;
 - `conversation_finished` tells only the owner that the turn of a message they sent has ended after it ran
-  for at least three minutes. It is left out when a child conversation of that turn waits for the owner at
-  that moment, since the notice of the question or the permission request already tells it. `params.result` is `finished`, `failed` or `stopped`, from the recorded
+  for at least three minutes. It is left out when a child conversation that this very turn opened waits for the owner at
+  that moment, or has recorded a question that is about to, since the notice of the question or the permission request already tells it. `params.result` is `finished`, `failed` or `stopped`, from the recorded
   outcome, and `params.title` is read live. A push or email says the result and nothing of the chat.
   The length is measured by the agent runtime's own stored times, from the start of its run
   to the end, so a restart changes nothing. If those times are missing there is no notice.
@@ -13250,8 +13250,10 @@ A child waits for its owner in one of two ways, and its `state` says which. `nee
 server model that asked for information: `question` has the text, and the owner answers it with
 the route below. `needs_permission` is a coding agent that wants to run a command or change
 something: the request itself is read and answered on the child's own `cli-permissions` routes,
-never here. The state is asked of the worker for at most three seconds in all. When the worker doesn't answer,
-the child stays `running`. A coding child also has its `cli` and, in the owner's list only, the
+never here. It is only the state of a coding child whose round is running: once the round has ended, a request in
+that conversation is an ordinary one of its own, with its own notice and link. The worker is asked about all the
+children at the same time, for at most three seconds, so one that is slow doesn't hide another. When it doesn't answer,
+the child stays `running`. `wait_conversations` counts both states as ready, and asks within its own `seconds`. A coding child also has its `cli` and, in the owner's list only, the
 `account` it runs on. The parent agent gets the `cli`, never the account.
 
 A child of a conversation that holds text only its owner may read is marked the same way

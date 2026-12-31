@@ -1,6 +1,7 @@
 package agenttools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -195,5 +197,70 @@ func TestAnAgentIsToldAtOnceThatAChildIsGone(t *testing.T) {
 	}
 	if took := time.Since(began); took > 10*time.Second {
 		t.Errorf("waited %s for a child that is gone", took)
+	}
+}
+
+type workerQuestions struct {
+	asks map[int64]bool
+	hang bool
+}
+
+func (q workerQuestions) Questions(ctx context.Context, _, conversation int64) ([]cliworker.PermissionRequest, error) {
+	if q.hang {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if q.asks[conversation] {
+		return []cliworker.PermissionRequest{{ID: "q", Tool: "Bash"}}, nil
+	}
+	return nil, nil
+}
+
+func (q workerQuestions) QuestionsRead(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, bool, error) {
+	asked, err := q.Questions(ctx, user, conversation)
+	return asked, err == nil, err
+}
+
+func (workerQuestions) Answer(context.Context, int64, int64, string, bool) error {
+	return cliworker.ErrNoPermission
+}
+
+func TestWaitingForAChildEndsWhenItsCodingAgentAsksForPermission(t *testing.T) {
+	w := newWorld(t)
+	svc := conversations.New(w.db, nil)
+	w.tools.SetConversations(svc)
+	if err := svc.EnableChildren(t.Context(), schedule.New(w.db, w.tools.o.Access, schedule.Options{}), w.tools.o.Access); err != nil {
+		t.Fatal(err)
+	}
+	asking, working := w.answeredChild("cli-claude", ""), w.answeredChild("cli-codex", "")
+	w.exec("UPDATE conversation_children SET state='running'")
+	chat := w.insert("SELECT id FROM conversations WHERE origin='child:'||?", asking)
+	states := func(tool string, args map[string]any) (out []string, took time.Duration) {
+		t.Helper()
+		began := time.Now()
+		for _, c := range w.ok(w.aliceConv, tool, args)["children"].([]any) {
+			out = append(out, c.(map[string]any)["state"].(string))
+		}
+		return out, time.Since(began)
+	}
+	svc.SetCLIQuestions(workerQuestions{asks: map[int64]bool{chat: true}})
+	for name, c := range map[string]struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		"first of two": {"wait_conversations", map[string]any{"ids": []int64{working, asking}, "first": true, "seconds": 20}, "[running needs_permission]"},
+		"all of one":   {"wait_conversations", map[string]any{"ids": []int64{asking}, "seconds": 20}, "[needs_permission]"},
+		"no waiting":   {"wait_conversations", map[string]any{"ids": []int64{asking, working}}, "[needs_permission running]"},
+		"all of two":   {"wait_conversations", map[string]any{"ids": []int64{asking, working}, "seconds": 1}, "[needs_permission running]"},
+		"read":         {"read_child_conversation", map[string]any{"id": asking}, "[needs_permission]"},
+	} {
+		if got, took := states(c.tool, c.args); fmt.Sprint(got) != c.want || took > 5*time.Second {
+			t.Errorf("%s: %v after %s, want %s", name, got, took, c.want)
+		}
+	}
+	svc.SetCLIQuestions(workerQuestions{hang: true})
+	if got, took := states("wait_conversations", map[string]any{"ids": []int64{asking}, "seconds": 1}); fmt.Sprint(got) != "[running]" || took > 2*time.Second {
+		t.Errorf("a worker that doesn't answer: %v after %s", got, took)
 	}
 }

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ConversationListItem } from '../api'
 import { fakeFetch } from '../test/fakes'
-import { type Child, ChildResults, ChildStrip, useChildAccounts } from './Children'
+import { type Child, ChildResults, ChildStrip, useChildAccounts, useFamily } from './Children'
 import { Composer } from './Composer'
 
 afterEach(() => {
@@ -28,7 +28,7 @@ test('a text answer is bound to the job and round and cannot approve a tool', as
   const calls = fakeFetch({ [`POST ${base}/children/answer`]: { status: 204 } })
   const reload = vi.fn()
   render(<ChildStrip base={base} workspace={1} jobs={[job]} reload={reload} />)
-  fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Allow this request' } })
+  fireEvent.change(screen.getByLabelText('Your answer: Plan'), { target: { value: 'Allow this request' } })
   fireEvent.click(screen.getByText('Reply'))
   await waitFor(() => expect(reload).toHaveBeenCalledOnce())
   expect(calls).toEqual([
@@ -49,7 +49,7 @@ test('permission decisions use the requesting conversation and require a separat
     <ChildStrip
       base={base}
       workspace={1}
-      jobs={[{ ...job, state: 'done', joined: true, question: undefined }]}
+      jobs={[{ ...job, state: 'running', question: undefined }]}
       rows={rows}
       reload={vi.fn()}
     />,
@@ -292,11 +292,11 @@ test('an answer to a question that is gone is kept on the screen and said not to
     [`POST ${base}/children/answer`]: { status: 409, body: { error: 'x', code: 'child_question_gone' } },
   })
   const { rerender } = render(strip([job]))
-  fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Blue sky' } })
+  fireEvent.change(screen.getByLabelText('Your answer: Plan'), { target: { value: 'Blue sky' } })
   fireEvent.click(screen.getByText('Reply'))
   expect(await screen.findByText(/This question can no longer be answered/)).toBeTruthy()
   expect(screen.getByText('Blue sky')).toBeTruthy()
-  expect(screen.queryByLabelText('Your answer')).toBeNull()
+  expect(screen.queryByLabelText('Your answer: Plan')).toBeNull()
   rerender(strip([{ ...job, state: 'done', joined: true, question: undefined }]))
   expect(screen.getByText('Blue sky')).toBeTruthy()
   fireEvent.click(screen.getByText('Close'))
@@ -306,11 +306,11 @@ test('an answer to a question that is gone is kept on the screen and said not to
 test('a question that disappears while its answer is typed says so, but a failed read is not that', () => {
   fakeFetch({})
   const { rerender } = render(strip([job]))
-  fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Blue sky' } })
+  fireEvent.change(screen.getByLabelText('Your answer: Plan'), { target: { value: 'Blue sky' } })
   rerender(strip([], { known: false }))
   expect(screen.queryByText(/can no longer be answered/)).toBeNull()
   rerender(strip([job]))
-  expect((screen.getByLabelText('Your answer') as HTMLInputElement).value).toBe('Blue sky')
+  expect((screen.getByLabelText('Your answer: Plan') as HTMLInputElement).value).toBe('Blue sky')
   rerender(strip([{ ...job, state: 'running', question: undefined }]))
   expect(screen.getByText(/can no longer be answered/)).toBeTruthy()
   expect(screen.getByText('Blue sky')).toBeTruthy()
@@ -319,11 +319,11 @@ test('a question that disappears while its answer is typed says so, but a failed
 test('a server error keeps the question open', async () => {
   fakeFetch({ [`POST ${base}/children/answer`]: { status: 500, body: { error: 'x', code: 'internal' } } })
   render(strip([job]))
-  fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Blue sky' } })
+  fireEvent.change(screen.getByLabelText('Your answer: Plan'), { target: { value: 'Blue sky' } })
   fireEvent.click(screen.getByText('Reply'))
   await screen.findByRole('alert')
   expect(screen.queryByText(/can no longer be answered/)).toBeNull()
-  expect((screen.getByLabelText('Your answer') as HTMLInputElement).value).toBe('Blue sky')
+  expect((screen.getByLabelText('Your answer: Plan') as HTMLInputElement).value).toBe('Blue sky')
 })
 
 test('a permission request that is gone says that the choice was not used', async () => {
@@ -341,9 +341,122 @@ test('after an answer the focus goes to the heading of the strip', async () => {
   const other = { ...job, id: 7, conversation: 13, title: 'Other' }
   const { rerender } = render(strip([job, other]))
   const one = within(screen.getByRole('region', { name: 'Question from Plan' })).getByText('One')
-  one.focus()
+  one.closest('button')?.focus()
   fireEvent.click(one)
   await waitFor(() => expect((one.closest('button') as HTMLButtonElement).disabled).toBe(true))
   rerender(strip([{ ...job, state: 'running', question: undefined }, other]))
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Waiting for you (1)'))
+})
+
+test('a child whose round has ended is not shown as asking, whatever runs in it now', async () => {
+  const calls = fakeFetch({ [`GET ${permissionUrl}`]: oneRequest })
+  const rows = [
+    { id: 12, role: 'owner', pending_questions: 1, model: { provider: 'cli-codex', model_id: 'm' } },
+  ] as ConversationListItem[]
+  const { container } = render(strip([{ ...coding, state: 'done', joined: true }], { rows }))
+  await act(async () => {})
+  expect(container.textContent).toBe('')
+  expect(calls).toEqual([])
+})
+
+test('a text that was typed is kept when a suggested answer comes too late', async () => {
+  fakeFetch({
+    [`POST ${base}/children/answer`]: { status: 409, body: { error: 'x', code: 'child_question_gone' } },
+  })
+  const { unmount } = render(strip([job]))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Blue sky' } })
+  fireEvent.click(screen.getByText('One'))
+  await screen.findByText(/can no longer be answered/)
+  expect(screen.getByText('Blue sky')).toBeTruthy()
+  unmount()
+  render(strip([job]))
+  fireEvent.click(screen.getByText('One'))
+  await screen.findByText(/can no longer be answered/)
+  expect(screen.getByText('One')).toBeTruthy()
+})
+
+const working: Child = { ...job, state: 'running', question: undefined }
+const headingHasFocus = () => {
+  expect(document.activeElement?.getAttribute('role')).toBe('status')
+  expect(document.activeElement?.textContent).toMatch(/^(Waiting for you|Child conversations in progress)/)
+}
+
+test('the focus goes to the heading when the block it was in is answered elsewhere', () => {
+  fakeFetch({})
+  const other = { ...job, id: 7, conversation: 13, title: 'Other' }
+  const { rerender } = render(strip([job, other]))
+  within(screen.getByRole('region', { name: 'Question from Plan' }))
+    .getByRole('textbox')
+    .focus()
+  rerender(strip([working, other]))
+  headingHasFocus()
+})
+
+test('the focus goes to the heading when a permission request is answered elsewhere', async () => {
+  const routes: Parameters<typeof fakeFetch>[0] = { [`GET ${permissionUrl}`]: oneRequest }
+  fakeFetch(routes)
+  const { rerender } = render(strip([coding]))
+  ;(await screen.findByText('Allow this request')).closest('button')?.focus()
+  expect(document.activeElement?.tagName).toBe('BUTTON')
+  rerender(strip([{ ...coding, state: 'running' }]))
+  headingHasFocus()
+})
+
+test('the focus is left alone when it was not in the block that went away', async () => {
+  fakeFetch({})
+  const other = { ...job, id: 7, conversation: 13, title: 'Other' }
+  const { rerender } = render(strip([job, other]))
+  const kept = within(screen.getByRole('region', { name: 'Question from Other' })).getByRole('textbox')
+  kept.focus()
+  rerender(strip([working, other]))
+  expect(document.activeElement).toBe(kept)
+  await act(async () => kept.blur())
+  rerender(strip([working]))
+  expect(document.activeElement).toBe(document.body)
+})
+
+test('every control of a child is told apart by its accessible name', async () => {
+  const approval = { id: 'ta_1', tool: 'write_doc', class: 'write', input: '{}', input_cut: true }
+  fakeFetch({ [`GET ${permissionUrl}`]: { body: { requests: [...oneRequest.body.requests, approval] } } })
+  const { container } = render(strip([job, { ...job, id: 7, conversation: 13, title: 'Other' }, coding]))
+  await screen.findByText('Allow this request')
+  const named = Array.from(container.querySelectorAll('section button, section input, section summary'))
+  expect(named.length).toBeGreaterThan(15)
+  for (const control of named) {
+    const name = control.getAttribute('aria-label') ?? ''
+    expect(name).toMatch(/: (Plan|Other|Fix)$/)
+    expect(name.startsWith(control.textContent ?? '')).toBe(true)
+  }
+  expect(screen.getByRole('button', { name: 'Reply: Plan' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Reply: Other' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Allow this request: Fix' })).toBeTruthy()
+})
+
+function Asked() {
+  const family = useFamily(base, true, true, () => {})
+  return strip(family.jobs, { known: family.known, reload: family.reload })
+}
+
+test('a children list that answers slower than it is asked for is still shown', async () => {
+  vi.useFakeTimers()
+  try {
+    const calls = fakeFetch({
+      [`GET ${base}/children`]: () =>
+        new Promise((resolve) => setTimeout(() => resolve({ body: { children: [job] } }), 3200)),
+    })
+    render(<Asked />)
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    fireEvent.focus(window)
+    expect(calls).toHaveLength(1)
+    await act(() => vi.advanceTimersByTimeAsync(300))
+    expect(screen.getByRole('region', { name: 'Question from Plan' })).toBeTruthy()
+    expect(calls).toHaveLength(1)
+    await act(() => vi.advanceTimersByTimeAsync(2600))
+    expect(calls).toHaveLength(2)
+    await act(() => vi.advanceTimersByTimeAsync(3300))
+    fireEvent.focus(window)
+    expect(calls).toHaveLength(3)
+  } finally {
+    vi.useRealTimers()
+  }
 })

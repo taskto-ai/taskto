@@ -18,7 +18,7 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { DefaultPermissionItems, useDefaultPermission } from './NewChatDefaults'
-import { ToolApprovalCard } from './ToolApprovalCard'
+import { type AskingChild, controlOf, ToolApprovalCard } from './ToolApprovalCard'
 import type { ToolUse } from './transcript'
 
 export const QUESTIONS_POLL_MS = 10_000
@@ -148,7 +148,7 @@ function permissionAction(q: CliQuestion, cli: string, t: T) {
   }
 }
 
-function QuestionBody({ question }: { question: CliQuestion }) {
+function QuestionBody({ question, child }: { question: CliQuestion; child?: AskingChild }) {
   const t = useT()
   const command = questionKind(question) === 'command'
   const input =
@@ -163,7 +163,9 @@ function QuestionBody({ question }: { question: CliQuestion }) {
       {upfront}
       {question.input_cut && <p>{t('conversations.approval.cutByCli')}</p>}
       <details>
-        <summary>{t('conversations.question.details')}</summary>
+        <summary aria-label={controlOf(t, child)(t('conversations.question.details'))}>
+          {t('conversations.question.details')}
+        </summary>
         <p>{t('conversations.question.tool', { tool: question.tool })}</p>
         <p>{t('conversations.question.setting')}</p>
         {!upfront && input}
@@ -179,7 +181,7 @@ export function CliQuestions({
   cli,
   questions,
   calls = NO_CALLS,
-  describedBy,
+  child,
   onGone,
   onAnswered,
 }: {
@@ -187,7 +189,7 @@ export function CliQuestions({
   cli?: CliName
   calls?: ToolUse[]
   questions: ReturnType<typeof useCliQuestions>
-  describedBy?: string
+  child?: AskingChild
   onGone?: () => void
   onAnswered?: () => void
 }) {
@@ -214,13 +216,14 @@ export function CliQuestions({
     }
   }
   const list = questions.data?.requests ?? []
+  const named = controlOf(t, child)
   if (list.length === 0 && !error) return null
   return (
     <>
       {error && <Notice tone="danger">{error}</Notice>}
       {list.map((q) => {
         if (q.class && q.id.startsWith('ta_'))
-          return <ToolApprovalCard key={q.id} question={q} calls={calls} busy={busy} onAnswer={answer} />
+          return <ToolApprovalCard key={q.id} question={q} calls={calls} busy={busy} child={child} onAnswer={answer} />
         if (!cli) return null
         const action = questionKind(q) === 'unknown' ? permissionAction(q, CLI_PRODUCTS[cli], t) : null
         return (
@@ -233,14 +236,15 @@ export function CliQuestions({
               tone="warning"
               title={action?.title ?? t(`conversations.question.${questionKind(q)}`, { cli: CLI_PRODUCTS[cli] })}
             >
+              {child?.head}
               {action && <p>{action.detail}</p>}
               <p>{t('conversations.question.explanation')}</p>
-              <QuestionBody question={q} />
+              <QuestionBody question={q} child={child} />
               <span className="ui-chat-question-actions">
                 <Button
                   size="sm"
                   variant="primary"
-                  aria-describedby={describedBy}
+                  aria-label={named(t('conversations.question.allow'))}
                   loading={busy?.id === q.id && busy.allow}
                   disabled={busy?.id === q.id && !busy.allow}
                   onClick={() => answer(q, true)}
@@ -249,7 +253,7 @@ export function CliQuestions({
                 </Button>
                 <Button
                   size="sm"
-                  aria-describedby={describedBy}
+                  aria-label={named(t('conversations.question.deny'))}
                   loading={busy?.id === q.id && !busy.allow}
                   disabled={busy?.id === q.id && busy.allow}
                   onClick={() => answer(q, false)}

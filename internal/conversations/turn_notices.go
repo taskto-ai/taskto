@@ -243,7 +243,7 @@ type handledRun struct {
 }
 
 func (s *Service) handleRun(ctx context.Context, c watchedChat, found agentrt.Runs, run agentrt.SettledRun) error {
-	childAsks, err := s.childAsks(ctx, c.Principal)
+	childAsks, err := s.childAsks(ctx, c.Principal, delegationsOf(found, run.ID))
 	if err != nil {
 		return err
 	}

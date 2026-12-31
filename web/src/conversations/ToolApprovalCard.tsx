@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import type { CliQuestion } from '../api'
-import { useFormat, useT } from '../i18n'
+import { type T, useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { wholeRequest } from './approvalCall'
@@ -8,6 +8,13 @@ import type { ToolUse } from './transcript'
 
 const CLASSES = ['write', 'destructive', 'external', 'browser', 'computer'] as const
 const TICK_MS = 15_000
+
+export type AskingChild = { title: string; head: ReactNode }
+
+export function controlOf(t: T, child?: AskingChild) {
+  return (control: string) =>
+    child === undefined ? undefined : t('conversations.children.controlOf', { control, title: child.title })
+}
 
 function useNow() {
   const [now, setNow] = useState(() => Date.now())
@@ -18,7 +25,7 @@ function useNow() {
   return now
 }
 
-function CutRequest({ question, calls }: { question: CliQuestion; calls: ToolUse[] }) {
+function CutRequest({ question, calls, child }: { question: CliQuestion; calls: ToolUse[]; child?: AskingChild }) {
   const t = useT()
   const [whole, setWhole] = useState<string | null>(null)
   useEffect(() => {
@@ -39,7 +46,9 @@ function CutRequest({ question, calls }: { question: CliQuestion; calls: ToolUse
       </p>
       {whole !== null && (
         <details>
-          <summary>{t('conversations.approval.whole')}</summary>
+          <summary aria-label={controlOf(t, child)(t('conversations.approval.whole'))}>
+            {t('conversations.approval.whole')}
+          </summary>
           <pre className="ui-chat-output" dir="ltr">
             {whole}
           </pre>
@@ -53,16 +62,19 @@ export function ToolApprovalCard({
   question,
   calls,
   busy,
+  child,
   onAnswer,
 }: {
   question: CliQuestion
   calls: ToolUse[]
   busy: { id: string; allow: boolean } | null
+  child?: AskingChild
   onAnswer: (q: CliQuestion, allow: boolean) => void
 }) {
   const t = useT()
   const f = useFormat()
   const now = useNow()
+  const named = controlOf(t, child)
   const left = question.expires_at ? Date.parse(question.expires_at) - now : Number.POSITIVE_INFINITY
   const kind = CLASSES.find((c) => c === question.class)
   const mine = busy?.id === question.id
@@ -76,6 +88,7 @@ export function ToolApprovalCard({
   return (
     <section className="ui-chat-question" aria-label={t('conversations.approval.label', { tool: question.tool })}>
       <Notice tone="warning" title={t('conversations.approval.title', { tool: question.tool })}>
+        {child?.head}
         <p>
           {kind
             ? t('conversations.approval.setByAdmin', { class: t(`conversations.approval.class.${kind}`) })
@@ -86,12 +99,13 @@ export function ToolApprovalCard({
             {question.input}
           </pre>
         )}
-        {question.input_cut && <CutRequest question={question} calls={calls} />}
+        {question.input_cut && <CutRequest question={question} calls={calls} child={child} />}
         {Number.isFinite(left) && <p>{t('conversations.approval.timeLeft', { time: f.duration(left) })}</p>}
         <span className="ui-chat-question-actions">
           <Button
             size="sm"
             variant="primary"
+            aria-label={named(t('conversations.approval.allow'))}
             loading={mine && busy.allow}
             disabled={mine && !busy.allow}
             onClick={() => onAnswer(question, true)}
@@ -100,6 +114,7 @@ export function ToolApprovalCard({
           </Button>
           <Button
             size="sm"
+            aria-label={named(t('conversations.approval.deny'))}
             loading={mine && !busy.allow}
             disabled={mine && busy.allow}
             onClick={() => onAnswer(question, false)}

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -112,26 +112,29 @@ export function useChildAccounts(workspace: number, enabled: boolean) {
   return { accounts: enabled && !list.error ? (list.data ?? []) : [], reload }
 }
 
+const READ_MS = 15_000
+
 export function useFamily(base: string, enabled: boolean, running: boolean, onChanged: () => void) {
   const family = useLoad(async () => {
     if (!enabled) return undefined
-    const data = await api<Family>(`${base}/children`).catch(() => undefined)
+    const signal = AbortSignal.timeout(READ_MS)
+    const data = await api<Family>(`${base}/children`, { signal }).catch(() => undefined)
     return data ? { ...data, base } : undefined
   }, [base, enabled, running])
   const data = enabled && !family.error && family.data?.base === base ? family.data : undefined
   const jobs = data?.children ?? []
   const accounts = data?.accounts ?? []
-  const reload = family.reload
+  const { reload, loading } = family
   const active = running || accounts.length > 0 || jobs.some((c) => !c.joined)
   useEffect(() => {
-    if (!enabled) return
-    const timer = window.setInterval(reload, active ? 2500 : 30000)
+    if (!enabled || loading) return
+    const timer = window.setTimeout(reload, active ? 2500 : 30000)
     window.addEventListener('focus', reload)
     return () => {
-      window.clearInterval(timer)
+      window.clearTimeout(timer)
       window.removeEventListener('focus', reload)
     }
-  }, [enabled, active, reload])
+  }, [enabled, active, loading, reload])
   const stamp = jobs.map((c) => [c.id, c.conversation, c.state, c.title].join('/')).join(',')
   const previous = useRef('')
   const changed = useEffectEvent(onChanged)
@@ -150,21 +153,11 @@ function agentOf(job: Child, accounts: ChildAccount[]) {
   return job.cli && isCliName(job.cli) ? CLI_PRODUCTS[job.cli] : undefined
 }
 
-function ChildHead({
-  job,
-  workspace,
-  accounts,
-  id,
-}: {
-  job: Child
-  workspace: number
-  accounts: ChildAccount[]
-  id?: string
-}) {
+function ChildHead({ job, workspace, accounts }: { job: Child; workspace: number; accounts: ChildAccount[] }) {
   const t = useT()
   const agent = agentOf(job, accounts)
   return (
-    <div className="ui-chat-child-heading" id={id}>
+    <div className="ui-chat-child-heading">
       <span className="ui-chat-child-name">
         {job.conversation ? (
           <Link href={link(workspace, job.conversation)}>
@@ -256,6 +249,7 @@ function Question({
   draft,
   onDraft,
   onDone,
+  onShown,
 }: {
   job: Child
   base: string
@@ -264,13 +258,15 @@ function Question({
   draft?: Draft
   onDraft: (draft: Draft) => void
   onDone: () => void
+  onShown: () => void
 }) {
   const t = useT()
-  const head = useId()
   const [later, setLater] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const text = draft?.text ?? ''
+  useEffect(onShown)
+  const named = (control: string) => t('conversations.children.controlOf', { control, title: job.title })
   const write = (value: string, gone?: boolean) => onDraft({ title: job.title, kind: 'question', text: value, gone })
   const respond = async (value: string | null) => {
     if (busy || (value !== null && !value.trim())) return
@@ -283,7 +279,7 @@ function Question({
       onDone()
     } catch (e) {
       setBusy(false)
-      if (isGone(e)) write(value ?? text, true)
+      if (isGone(e)) write(text.trim() ? text : (value ?? ''), true)
       else setError(errorText(e))
     }
   }
@@ -295,13 +291,13 @@ function Question({
     )
   return (
     <section className="ui-chat-question" aria-label={t('conversations.children.questionOf', { title: job.title })}>
-      <ChildHead job={job} workspace={workspace} accounts={accounts} id={head} />
       <Notice tone="info" live={false} title={t('conversations.children.asks')}>
+        <ChildHead job={job} workspace={workspace} accounts={accounts} />
         <p dir="auto">{job.question?.text}</p>
         {!!job.question?.options?.length && (
           <div className="ui-chat-question-actions">
             {job.question.options.map((option) => (
-              <Button key={option} size="sm" disabled={busy} aria-describedby={head} onClick={() => respond(option)}>
+              <Button key={option} size="sm" disabled={busy} aria-label={named(option)} onClick={() => respond(option)}>
                 {option}
               </Button>
             ))}
@@ -314,14 +310,18 @@ function Question({
           }}
         >
           <Input
-            aria-label={t('conversations.children.answer')}
-            aria-describedby={head}
+            aria-label={named(t('conversations.children.answer'))}
             value={text}
             onChange={(e) => write(e.target.value)}
             disabled={busy}
           />
           <div className="ui-chat-question-actions">
-            <Button type="submit" size="sm" disabled={busy || !text.trim()} aria-describedby={head}>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={busy || !text.trim()}
+              aria-label={named(t('conversations.children.reply'))}
+            >
               {t('conversations.children.reply')}
             </Button>
             <Button
@@ -329,12 +329,18 @@ function Question({
               size="sm"
               variant="ghost"
               disabled={busy}
-              aria-describedby={head}
+              aria-label={named(t('conversations.children.stopOne'))}
               onClick={() => respond(null)}
             >
               {t('conversations.children.stopOne')}
             </Button>
-            <Button type="button" size="sm" variant="ghost" aria-describedby={head} onClick={() => setLater(true)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={named(t('conversations.children.later'))}
+              onClick={() => setLater(true)}
+            >
               {t('conversations.children.later')}
             </Button>
           </div>
@@ -352,6 +358,7 @@ function Permission({
   accounts,
   onGone,
   onDone,
+  onShown,
 }: {
   job: Child
   workspace: number
@@ -359,23 +366,33 @@ function Permission({
   accounts: ChildAccount[]
   onGone: () => void
   onDone: () => void
+  onShown: () => void
 }) {
   const t = useT()
-  const head = useId()
   const url = `${ws(workspace)}/conversations/${job.conversation}`
   const questions = useCliQuestions(url, '', true, true)
+  useEffect(onShown)
+  const head = (
+    <ChildHead
+      job={{ ...job, cli: job.cli ?? cli, state: 'needs_permission' }}
+      workspace={workspace}
+      accounts={accounts}
+    />
+  )
   return (
     <section
       className="ui-chat-question"
       aria-label={t('conversations.children.permissionOf', { title: job.title, cli: CLI_PRODUCTS[cli] })}
     >
-      <ChildHead
-        job={{ ...job, cli: job.cli ?? cli, state: 'needs_permission' }}
-        workspace={workspace}
-        accounts={accounts}
-        id={head}
+      {!questions.data?.requests.length && head}
+      <CliQuestions
+        url={url}
+        cli={cli}
+        questions={questions}
+        child={{ title: job.title, head }}
+        onGone={onGone}
+        onAnswered={onDone}
       />
-      <CliQuestions url={url} cli={cli} questions={questions} describedBy={head} onGone={onGone} onAnswered={onDone} />
     </section>
   )
 }
@@ -387,7 +404,15 @@ function Gone({ draft, onClose }: { draft: Draft; onClose: () => void }) {
       tone="warning"
       title={<bdi>{draft.title}</bdi>}
       action={
-        <Button size="sm" variant="ghost" onClick={onClose}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={t('conversations.children.controlOf', {
+            control: t('conversations.children.close'),
+            title: draft.title,
+          })}
+          onClick={onClose}
+        >
           {t('conversations.children.close')}
         </Button>
       }
@@ -476,13 +501,13 @@ export function ChildStrip({
   const t = useT()
   const heading = useRef<HTMLElement>(null)
   const strip = useRef<HTMLDivElement>(null)
-  const answered = useRef(false)
+  const focused = useRef<HTMLElement | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [error, setError] = useState('')
   const asking = jobs.filter((c) => c.question)
   const permissions = jobs.flatMap((job) => {
     const row = rows.find((r) => r.id === job.conversation)
-    const pending = row?.role === 'owner' && row.pending_questions > 0 && !job.question
+    const pending = job.state === 'running' && row?.role === 'owner' && row.pending_questions > 0
     const cli = job.cli && isCliName(job.cli) ? job.cli : cliOfProvider(row?.model?.provider)
     return job.conversation && cli && (job.state === 'needs_permission' || pending) ? [{ job, cli }] : []
   })
@@ -491,17 +516,34 @@ export function ChildStrip({
   const open = new Set(asking.map(questionKey))
   const gone = Object.entries(drafts).filter(([key, d]) => d.gone || (known && !open.has(key) && d.text.trim() !== ''))
   const active = jobs.some((c) => !c.joined)
+  const keepFocus = () => {
+    if (!focused.current || focused.current.isConnected) return
+    focused.current = null
+    if (document.activeElement === document.body) (heading.current ?? strip.current)?.focus()
+  }
+  useEffect(keepFocus)
   useEffect(() => {
-    if (!answered.current) return
-    const focused = document.activeElement
-    if (focused !== document.body && strip.current?.contains(focused)) return
-    answered.current = false
-    if (focused === document.body) heading.current?.focus()
-  })
+    const enter = ({ target }: FocusEvent) => {
+      const el = target instanceof HTMLElement ? target : null
+      focused.current = strip.current?.contains(el) ? el : null
+    }
+    const leave = () => {
+      const el = focused.current
+      queueMicrotask(() => {
+        const moved = el?.isConnected && !el.matches(':disabled') && document.activeElement !== el
+        if (moved && focused.current === el) focused.current = null
+      })
+    }
+    document.addEventListener('focusin', enter)
+    document.addEventListener('focusout', leave)
+    return () => {
+      document.removeEventListener('focusin', enter)
+      document.removeEventListener('focusout', leave)
+    }
+  }, [])
   const drop = (key: string) => setDrafts(({ [key]: _, ...rest }) => rest)
   const done = (key: string) => {
     drop(key)
-    answered.current = true
     reload()
   }
   const stop = async () => {
@@ -514,7 +556,7 @@ export function ChildStrip({
   }
   if (!active && !permissions.length && !allowed.length && !gone.length) return null
   return (
-    <div className="ui-chat-ask" ref={strip}>
+    <div className="ui-chat-ask" ref={strip} tabIndex={-1}>
       {(active || permissions.length > 0) && (
         <div className="ui-chat-child-heading">
           <strong ref={heading} tabIndex={-1} role="status">
@@ -546,6 +588,7 @@ export function ChildStrip({
               setDrafts((all) => ({ ...all, [key]: { title: job.title, kind: 'permission', text: '', gone: true } }))
             }
             onDone={() => done(key)}
+            onShown={keepFocus}
           />
         )
       })}
@@ -566,6 +609,7 @@ export function ChildStrip({
                 if (draft.gone) reload()
               }}
               onDone={() => done(key)}
+              onShown={keepFocus}
             />
           )
         })}

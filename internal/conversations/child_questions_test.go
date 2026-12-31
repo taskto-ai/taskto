@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -187,15 +188,15 @@ func TestAViewerOfTheParentIsRefusedItsChildren(t *testing.T) {
 	f.exec("INSERT INTO conversation_members (conversation_id,user_id,role,added_by) VALUES (?,?,'viewer',?)", f.p.Conversation, viewer.id, f.owner.id)
 	viewer.expect(http.StatusOK, "GET", path(f.p.Workspace, fmt.Sprintf("/%d", f.p.Conversation)), nil)
 	for method, route := range map[string]string{"GET": "children", "POST": "children/answer"} {
-		if rec := viewer.do(method, f.endpoint(route), ChildAction{ID: id, Round: 1, Text: "Blue"}); rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound {
+		if rec := viewer.do(method, f.endpoint(route), ChildAction{ID: id, Round: 1, Text: "Blue"}); rec.Code != http.StatusForbidden {
 			t.Errorf("%s %s = %d %s", method, route, rec.Code, rec.Body)
 		}
 	}
 }
 
-func TestTheParentOfAChildIsFoundForItsOwnerWhileItIsManaged(t *testing.T) {
-	f := newChildEnv(t)
-	id, _ := f.askedQuestion()
+func TestTheParentOfAChildIsFoundForItsOwnerOnlyWhileItsCodingRoundRuns(t *testing.T) {
+	f := newCodingEnv(t)
+	id := f.runningCodingChild(f.choose())
 	chat := f.childChat(id).ID
 	if got := f.parentOf(f.owner.id, chat); got != f.p.Conversation {
 		t.Fatalf("parent %d, want %d", got, f.p.Conversation)
@@ -208,8 +209,11 @@ func TestTheParentOfAChildIsFoundForItsOwnerWhileItIsManaged(t *testing.T) {
 	}
 	reader := f.invite(f.owner, f.p.Workspace, "reader@example.com")
 	for name, change := range map[string][2]string{
-		"an adopted": {"UPDATE conversation_children SET disposition='adopted'", "UPDATE conversation_children SET disposition=''"},
-		"a trashed":  {fmt.Sprintf("UPDATE conversations SET trashed_at=1 WHERE id=%d", chat), "UPDATE conversations SET trashed_at=NULL"},
+		"a finished":     {"UPDATE conversation_children SET state='done'", "UPDATE conversation_children SET state='running'"},
+		"a stopping":     {"UPDATE conversation_children SET state='stopping'", "UPDATE conversation_children SET state='running'"},
+		"a server model": {"UPDATE conversation_children SET provider='script'", "UPDATE conversation_children SET provider='cli-claude'"},
+		"an adopted":     {"UPDATE conversation_children SET disposition='adopted'", "UPDATE conversation_children SET disposition=''"},
+		"a trashed":      {fmt.Sprintf("UPDATE conversations SET trashed_at=1 WHERE id=%d", chat), "UPDATE conversations SET trashed_at=NULL"},
 		"a shared": {fmt.Sprintf("INSERT INTO conversation_members (conversation_id,user_id,role,added_by) VALUES (%d,%d,'viewer',%d)", chat, reader.id, f.owner.id),
 			"DELETE FROM conversation_members"},
 	} {
@@ -218,49 +222,112 @@ func TestTheParentOfAChildIsFoundForItsOwnerWhileItIsManaged(t *testing.T) {
 			t.Errorf("%s child still has the parent %d", name, got)
 		}
 		f.exec(change[1])
+		f.exec("UPDATE conversation_children SET state='running'")
 		if got := f.parentOf(f.owner.id, chat); got != f.p.Conversation {
 			t.Fatalf("after %s child was put back its parent is %d", name, got)
 		}
 	}
 }
 
-func (e *turnEnv) child(provider string, waiting bool) int64 {
+func TestASlowChildDoesNotHideWhatAnotherAsks(t *testing.T) {
+	const slow, asks = 1, 40
+	e := newEnv(t, false)
+	var now, most atomic.Int64
+	asked := &askedQuestions{slow: map[int64]bool{slow: true}, waits: map[int64]int{asks: 1}, onAsk: func() {
+		most.Store(max(most.Load(), now.Add(1)))
+		time.Sleep(time.Millisecond)
+		now.Add(-1)
+	}}
+	e.svc.SetCLIQuestions(asked)
+	family := Family{}
+	for chat := int64(slow); chat <= asks; chat++ {
+		family.Children = append(family.Children, ChildStatus{Conversation: chat, CLI: "claude", State: "running"})
+	}
+	soon, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	e.svc.MarkPermissionWaits(soon, Principal{User: 1}, family)
+	for _, c := range family.Children {
+		want := "running"
+		if c.Conversation == asks {
+			want = childAsksToAct
+		}
+		if c.State != want {
+			t.Errorf("child %d is %s, want %s", c.Conversation, c.State, want)
+		}
+	}
+	if most.Load() > listLiveWorkers {
+		t.Errorf("%d children were asked about at once", most.Load())
+	}
+}
+
+type turnChild struct {
+	provider, request, question string
+	waiting                     bool
+}
+
+func (e *turnEnv) child(c turnChild) int64 {
 	e.t.Helper()
-	e.exec("INSERT INTO conversation_delegations (parent_id, recorded) VALUES (?, 1)", e.c.ID)
+	e.exec("INSERT INTO conversation_delegations (parent_id, request_id, recorded) VALUES (?, ?, 1)", e.c.ID, c.request)
 	e.exec(`INSERT INTO conversation_children (parent_id, owner_id, workspace_id, parent_agent, request_key, fingerprint, space_id, generation, folder, title, prompt, provider, model, effort, state, delegation, waiting, question)
-		SELECT ?, ?, ?, ?, 'k', x'00', 1, 1, '', 'Child', '', ?, 'm', '', 'running', max(id), ?, iif(?, '{"text":"Which?"}', '') FROM conversation_delegations`,
-		e.c.ID, e.owner.id, e.ws, e.agent, provider, waiting, waiting)
+		SELECT ?, ?, ?, ?, ?, x'00', 1, 1, '', 'Child', '', ?, 'm', '', 'running', max(id), ?, ? FROM conversation_delegations`,
+		e.c.ID, e.owner.id, e.ws, e.agent, c.request, c.provider, c.waiting, c.question)
 	var chat int64
 	if err := e.db.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title, origin, origin_kind)
-		SELECT ?, ?, 9001, 'Child', 'child:' || max(id), 'child' FROM conversation_children RETURNING id`, e.ws, e.owner.id).Scan(&chat); err != nil {
+		SELECT ?, ?, 9000 + max(id), 'Child', 'child:' || max(id), 'child' FROM conversation_children RETURNING id`, e.ws, e.owner.id).Scan(&chat); err != nil {
 		e.t.Fatal(err)
 	}
 	return chat
 }
 
-func TestALongTurnThatEndsWhileAChildWaitsForTheOwnerIsNotToldTwice(t *testing.T) {
+func (e *turnEnv) sendDelegated(request string) int64 {
+	e.t.Helper()
+	sub := e.send(e.owner)
+	e.turns.lock.Lock()
+	defer e.turns.lock.Unlock()
+	for i := range e.turns.messages {
+		if e.turns.messages[i].ID == e.turns.members[sub] {
+			e.turns.messages[i].RequestID = delegateRequestPrefix + request
+		}
+	}
+	return sub
+}
+
+func TestALongTurnThatEndsWhileAChildOfItWaitsForTheOwnerIsNotToldTwice(t *testing.T) {
+	const which = `{"text":"Which?"}`
+	finished := []string{"conversation_finished finished"}
 	for name, c := range map[string]struct {
-		provider string
-		waiting  bool
+		child    turnChild
 		requests int
 		handOver bool
 		want     []string
 	}{
-		"a child asks for information": {provider: "script", waiting: true},
-		"a coding child asks to act":   {provider: "cli-claude", requests: 1},
-		"a coding child just works":    {provider: "cli-claude", want: []string{"conversation_finished finished"}},
-		"a child just works":           {provider: "script", want: []string{"conversation_finished finished"}},
-		"the browser is handed over":   {provider: "script", waiting: true, handOver: true, want: []string{"conversation_browser"}},
+		"a child asks for information":            {child: turnChild{provider: "script", request: "now", question: which, waiting: true}},
+		"a question is recorded, not settled yet": {child: turnChild{provider: "script", request: "now", question: which}},
+		"a coding child asks to act":              {child: turnChild{provider: "cli-claude", request: "now"}, requests: 1},
+		"a coding child just works":               {child: turnChild{provider: "cli-claude", request: "now"}, want: finished},
+		"a child just works":                      {child: turnChild{provider: "script", request: "now"}, want: finished},
+		"a child of an earlier turn asks":         {child: turnChild{provider: "script", request: "before", question: which, waiting: true}, want: finished},
+		"a coding child of an earlier turn asks":  {child: turnChild{provider: "cli-claude", request: "before"}, requests: 1, want: finished},
+		"the browser is handed over": {child: turnChild{provider: "script", request: "now", question: which, waiting: true}, handOver: true,
+			want: []string{"conversation_browser"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newTurnEnv(t)
-			sub := e.send(e.owner)
-			chat := e.child(c.provider, c.waiting)
-			e.svc.SetCLIQuestions(&askedQuestions{waits: map[int64]int{chat: c.requests}})
+			sub := e.sendDelegated("now")
+			chat := e.child(c.child)
+			asked := &askedQuestions{waits: map[int64]int{chat: c.requests}, onAsk: func() {
+				soon, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				if _, err := e.db.ExecContext(soon, "SELECT 1"); err != nil {
+					t.Errorf("the worker was asked while the only database connection was held: %v", err)
+				}
+			}}
+			e.svc.SetCLIQuestions(asked)
 			if c.handOver {
 				e.handOver()
 			}
 			e.end(turnDone, 5*time.Minute, sub)
+			e.db.SetMaxOpenConns(1)
 			e.look()
 			e.want(c.want...)
 		})

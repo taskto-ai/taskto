@@ -25,6 +25,7 @@
       "asks": "O agente faz uma pergunta a você.",
       "questionOf": "Pergunta de {title}",
       "permissionOf": "{cli} pede permissão em {title}",
+      "controlOf": "{control}: {title}",
       "answer": "Sua resposta",
       "reply": "Responder",
       "later": "Mais tarde",
