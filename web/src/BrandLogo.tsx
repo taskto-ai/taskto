@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { readPublicBranding } from './api'
 import type { Branding } from './api.gen'
 import { useLoad } from './load'
 import { BRAND } from './shell/nav'
@@ -14,14 +15,8 @@ const BrandContext = createContext<{
   retry: () => void
 } | null>(null)
 
-async function loadBrand(): Promise<Branding> {
-  const response = await fetch('/api/branding', { credentials: 'omit' })
-  if (!response.ok) throw new Error()
-  return response.json()
-}
-
 export function BrandProvider({ children }: { children: ReactNode }) {
-  const { data, error, reload } = useLoad(loadBrand, [])
+  const { data, error, reload } = useLoad(readPublicBranding, [])
   const [saved, setBrand] = useState<Branding>()
   const brand = saved ?? data ?? defaultBrand
   useEffect(() => {

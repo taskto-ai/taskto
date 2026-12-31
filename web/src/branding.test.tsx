@@ -38,6 +38,7 @@ test('the sign-in page, sidebar and tab titles show a server name as text, and A
   )
   await screen.findByRole('heading', { name: 'Sign in' })
   const logo = await screen.findByRole('img', { name: custom.name })
+  expect(fetch).toHaveBeenCalledWith('/api/branding', expect.objectContaining({ credentials: 'omit' }))
   expect(logo.textContent).toBe(custom.name)
   expect(logo.querySelector('em')).toBeNull()
   expect(logo.querySelector('img')?.getAttribute('src')).toBe(custom.icon_url)

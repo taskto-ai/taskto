@@ -2104,6 +2104,12 @@ export type PublicPage = Gen.PublicPage
 
 export const publicationsPath = (workspace: number) => `${ws(workspace)}/publications`
 
+export async function readPublicBranding(): Promise<Gen.Branding> {
+  const response = await fetch('/api/branding', { credentials: 'omit' })
+  if (!response.ok) throw new Error()
+  return response.json()
+}
+
 export const readPublicPage = (token: string, signal: AbortSignal): Promise<Response> =>
   fetch(`/api/public/p/${encodeURIComponent(token)}`, {
     cache: 'no-store',

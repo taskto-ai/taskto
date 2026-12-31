@@ -35,8 +35,33 @@ async function radiosAreTouchTargets(page, what) {
   const heights = await page
     .locator('.ui-routine-form input[type=radio]')
     .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))
-  assert.equal(heights.length, 5, `${what}: five radios expected`)
+  assert.equal(heights.length, 6, `${what}: six radios expected`)
   for (const h of heights) assert.ok(h >= TARGET - 0.5, `${what}: a radio is ${h}px high`)
+}
+
+async function phoneSchedule(page, what, { once, at, date, endDate, zone }) {
+  const form = page.locator('.ui-routine-form')
+  await radiosAreTouchTargets(page, what)
+  const end = form.getByLabel(endDate, { exact: true })
+  await end.fill('2035-08-15')
+  await paneFits(page, `${what} with an end date`)
+  await noSideScroll(page, `${what} with an end date`)
+  await end.clear()
+
+  const single = form.getByRole('radio', { name: once, exact: true })
+  await single.tap()
+  assert.ok(await single.isChecked())
+  assert.equal(await end.count(), 0)
+  await form.getByLabel(date, { exact: true }).fill('2035-08-15')
+  const zones = form.getByRole('combobox', { name: zone, exact: true })
+  const original = await zones.inputValue()
+  await zones.selectOption('America/Sao_Paulo')
+  await radiosAreTouchTargets(page, `${what} set to ${once}`)
+  await paneFits(page, `${what} set to ${once}`)
+  await noSideScroll(page, `${what} set to ${once}`)
+  await zones.selectOption(original)
+  await form.getByRole('radio', { name: at, exact: true }).tap()
+  assert.equal(await end.inputValue(), '')
 }
 
 const newZoneHelp = /This routine will use, and keep, .*/
@@ -138,7 +163,15 @@ for (const [label, viewport, contextOptions] of [
       await noSideScroll(page, 'the new routine form')
       await page.locator('.ui-routine-form').getByText(newZoneHelp).waitFor()
       await page.locator('.ui-routine-form').getByText(promptHelp).waitFor()
-      if (phone) await radiosAreTouchTargets(page, 'the new routine form')
+      if (phone) {
+        await phoneSchedule(page, 'the new routine form', {
+          once: 'Once',
+          at: 'At a time',
+          date: 'Run date',
+          endDate: 'End date (optional)',
+          zone: 'Time zone',
+        })
+      }
 
       const name = page.getByLabel('Name')
       await name.fill('😀'.repeat(150))
@@ -303,7 +336,15 @@ for (const [label, viewport, contextOptions] of [
         await page.locator('.ui-routine-form').waitFor()
         await paneFits(page, `the new form in ${scheme}`)
         await noSideScroll(page, `the new form in ${scheme}`)
-        if (phone) await radiosAreTouchTargets(page, `the new form in ${scheme}`)
+        if (phone) {
+          await phoneSchedule(page, `the new form in ${scheme}`, {
+            once: 'Uma vez',
+            at: 'Em um horário',
+            date: 'Data da execução',
+            endDate: 'Data de término (opcional)',
+            zone: 'Fuso horário',
+          })
+        }
       }
       const made = await api(context, 'POST', '/api/workspaces/1/routines', {
         title: 'Resumo',
