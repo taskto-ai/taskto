@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 )
@@ -419,6 +420,12 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 	}
 	s.mu.Unlock()
 	s.watch(user, a, attempt)
+	started := personalEvent(audit.CLIAccountSignInStarted, user, a)
+	started.Details["node"] = node != 0
+	if err := audit.Record(context.WithoutCancel(r.Context()), s.db, started); err != nil {
+		serverError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, info)
 }
 

@@ -43,6 +43,8 @@ const (
 	actorKey ctxKey = iota
 	clientKey
 	provisioningKey
+	sessionKey
+	cookieKey
 )
 
 const (
@@ -65,6 +67,33 @@ func WithActor(ctx context.Context, user int64) context.Context {
 
 func WithClient(ctx context.Context, addr string) context.Context {
 	return context.WithValue(ctx, clientKey, addr)
+}
+
+type login struct {
+	user int64
+	id   string
+}
+
+func WithSession(ctx context.Context, user int64, publicID string) context.Context {
+	return context.WithValue(ctx, sessionKey, login{user, publicID})
+}
+
+func WithSessionCookie(ctx context.Context, tokenHash string) context.Context {
+	return context.WithValue(ctx, cookieKey, tokenHash)
+}
+
+func sessionOf(ctx context.Context, e Event) (id, cookie any) {
+	if e.Actor == 0 || e.Action == AccessTokenUsed {
+		return nil, nil
+	}
+	if l, ok := ctx.Value(sessionKey).(login); ok {
+		if l.user != e.Actor {
+			return nil, nil
+		}
+		return nullString(l.id), nil
+	}
+	hash, _ := ctx.Value(cookieKey).(string)
+	return nil, nullString(hash)
 }
 
 func ActorFrom(ctx context.Context) int64 {
@@ -122,7 +151,9 @@ func Record(ctx context.Context, x Execer, e Event) error {
 	} else if e.Actor == 0 {
 		e.Actor = ActorFrom(ctx)
 	}
-	args := []any{nullID(e.Workspace), nullID(e.Actor), kind, e.Action, e.TargetType, nullID(e.Target), details, nullString(clientFrom(ctx))}
+	session, cookie := sessionOf(ctx, e)
+	args := []any{nullID(e.Workspace), nullID(e.Actor), kind, e.Action, e.TargetType, nullID(e.Target), details, nullString(clientFrom(ctx)),
+		session, cookie, nullID(e.Actor)}
 	lookup := `NULL`
 	table, known := targetTables[e.TargetType]
 	switch {
@@ -134,8 +165,8 @@ func Record(ctx context.Context, x Execer, e Event) error {
 		args = append(args, e.Target)
 	}
 	_, err = x.ExecContext(ctx, `
-		INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, target_id, details, client_addr, target_created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, `+lookup+`)`, args...)
+		INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, target_id, details, client_addr, session, target_created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, (SELECT public_id FROM sessions WHERE token_hash = ? AND user_id = ?)), `+lookup+`)`, args...)
 	return err
 }
 

@@ -34,6 +34,7 @@ export type NotificationKind =
   | 'publication_form'
   | 'node_wake'
   | 'node_new_address'
+  | 'sign_in_found'
   | 'changed'
 
 export type NotificationItem = {

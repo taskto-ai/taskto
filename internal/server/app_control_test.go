@@ -151,6 +151,11 @@ func TestOnlyTheOwnerTurnsATokensAppControlOnAndItGatesTheToolsOverMCP(t *testin
 		t.Fatal("a refused change was recorded or applied")
 	}
 
+	s.refused(s.alice.cookie, http.MethodPatch, path, on, http.StatusForbidden, "access_reauth_required")
+	if changes() != 0 || listed() != 0 {
+		t.Fatal("a change with no password was recorded or applied")
+	}
+	on["password"] = fakePassword
 	if code, body := s.browser(s.alice.cookie, http.MethodPatch, path, on); code != http.StatusNoContent {
 		t.Fatalf("turning the switch on = %d %v", code, body)
 	}

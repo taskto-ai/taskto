@@ -355,6 +355,11 @@ func TestDeviceLoginRecordedWithoutPolling(t *testing.T) {
 	if info.Code != "GR0K-FAKE" || !info.URLTrusted {
 		t.Fatalf("login = %+v", info)
 	}
+	var started int
+	if err := e.db.QueryRow(`SELECT count(*) FROM audit_events WHERE action = 'cli_account_sign_in_started' AND actor_id = ? AND workspace_id IS NULL
+		AND details ->> 'cli' = 'grok' AND details ->> 'node' = 0`, owner.id).Scan(&started); err != nil || started != 1 {
+		t.Errorf("%d events of the started sign-in, %v; want 1", started, err)
+	}
 	clitest.Approve(t, e.dirs(owner.id).Config(cliworker.Grok))
 	eventually(t, "the login wasn't recorded", func() bool {
 		var state string

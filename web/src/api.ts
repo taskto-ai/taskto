@@ -1018,6 +1018,9 @@ export type SpaceMember = { id: number; email: string; name: string; role: 'edit
 
 export type Token = Gen.Token
 export type TokenList = Gen.TokenList
+export type FoundAction = Gen.AuthFoundAction
+export type FoundSignIn = Gen.AuthFoundSignIn
+export type FoundSignInList = Gen.FoundSignInList
 
 export type SkillScope = 'user' | 'space' | 'workspace'
 export type Skill = {

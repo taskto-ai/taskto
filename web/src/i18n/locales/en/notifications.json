@@ -54,7 +54,8 @@
       "approval_requested": "<object>{app}</object> needs your approval to publish",
       "assistant_request": "<object>{client}</object> wants to start a conversation",
       "node_wake": "Your computer <object>{name}</object> connected, and the waiting message is running",
-      "node_new_address": "Your computer <object>{name}</object> connected from a new address: {address}"
+      "node_new_address": "Your computer <object>{name}</object> connected from a new address: {address}",
+      "sign_in_found": "The server ended a sign-in of yours that it found in your agent’s browser. See what it had done and where to undo it"
     },
     "push": {
       "card_assigned": "A card was assigned to you",
@@ -91,7 +92,8 @@
       "approval_requested": "An app is waiting for approval",
       "assistant_request": "An assistant needs your approval",
       "node_wake": "Your computer connected, and the waiting message is running",
-      "node_new_address": "A computer of yours connected from a new address"
+      "node_new_address": "A computer of yours connected from a new address",
+      "sign_in_found": "A sign-in of yours was ended for safety"
     },
     "settings": {
       "inbox": "Notifications always appear on the Notifications page, with or without push.",

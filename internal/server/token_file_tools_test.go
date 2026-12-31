@@ -130,7 +130,7 @@ func TestOnlyTheOwnerTurnsATokensFileToolsOffAndEachChangeIsAudited(t *testing.T
 		t.Fatalf("token list = %v", list)
 	}
 	revision := tokens[0].(map[string]any)["scope_revision"]
-	if code, _ := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]any{"scope_revision": revision, "read_conversations": true}); code != http.StatusNoContent {
+	if code, _ := s.browser(s.alice.cookie, http.MethodPatch, path, map[string]any{"scope_revision": revision, "read_conversations": true, "password": fakePassword}); code != http.StatusNoContent {
 		t.Fatalf("a change without file_tools = %d", code)
 	}
 	if fileTools() != 0 {

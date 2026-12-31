@@ -36,6 +36,7 @@ export function pushStrings(t: T): Record<string, string> {
     publication_form: t('notifications.push.publication_form'),
     node_wake: t('notifications.push.node_wake'),
     node_new_address: t('notifications.push.node_new_address'),
+    sign_in_found: t('notifications.push.sign_in_found'),
     changed: t('notifications.push.changed'),
   }
 }

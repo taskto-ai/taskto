@@ -11,6 +11,8 @@ import (
 const (
 	EndedRetention = 30 * 24 * time.Hour
 	endedBatch     = 1000
+
+	FoundSignInRetention = 180 * 24 * time.Hour
 )
 
 func SweepEnded(ctx context.Context, db *sql.DB, now time.Time) (int64, error) {
@@ -23,6 +25,8 @@ func SweepEnded(ctx context.Context, db *sql.DB, now time.Time) (int64, error) {
 			(SELECT id FROM password_resets WHERE expires_at < ? LIMIT ?)`},
 		{"desktop sign-in codes", stamp(now), `DELETE FROM desktop_sign_ins WHERE session_id IN
 			(SELECT session_id FROM desktop_sign_ins WHERE expires_at <= ? LIMIT ?)`},
+		{"found sign-ins", stamp(now.Add(-FoundSignInRetention)), `DELETE FROM found_sign_ins WHERE id IN
+			(SELECT id FROM found_sign_ins WHERE ended_at < ? LIMIT ?)`},
 	} {
 		for {
 			res, err := db.ExecContext(ctx, q.sql, q.before, endedBatch)
@@ -48,9 +52,9 @@ func RetainEnded(ctx context.Context, db *sql.DB, every time.Duration) {
 	for {
 		switch n, err := SweepEnded(ctx, db, time.Now()); {
 		case err != nil && ctx.Err() == nil:
-			slog.Warn("auth: removing ended invitations, reset links and desktop sign-in codes", "err", err)
+			slog.Warn("auth: removing ended invitations, reset links, desktop sign-in codes and found sign-ins", "err", err)
 		case n > 0:
-			slog.Info("auth: removed ended invitations, reset links and desktop sign-in codes", "rows", n)
+			slog.Info("auth: removed ended invitations, reset links, desktop sign-in codes and found sign-ins", "rows", n)
 		}
 		select {
 		case <-ctx.Done():

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 	"unicode"
@@ -14,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -557,6 +559,9 @@ func (s *Service) create(ctx context.Context, workspace, user int64, in Input, p
 	if err := s.arm(ctx, tx, user, r, true); err != nil {
 		return Routine{}, err
 	}
+	if err := noteRoutine(ctx, tx, audit.RoutineCreated, workspace, user, id, r.CreatedAt, nil); err != nil {
+		return Routine{}, err
+	}
 	return r, tx.Commit()
 }
 
@@ -692,7 +697,33 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, p Patch
 			return Routine{}, err
 		}
 	}
+	if d := changesOf(current, r); d != nil {
+		if err := noteRoutine(ctx, tx, audit.RoutineUpdated, workspace, user, id, r.CreatedAt, d); err != nil {
+			return Routine{}, err
+		}
+	}
 	return r, tx.Commit()
+}
+
+func changesOf(before, after Routine) audit.Details {
+	fields := audit.Changed(map[string]bool{
+		"title":    before.Title != after.Title,
+		"prompt":   before.Prompt != after.Prompt,
+		"precheck": before.Precheck != after.Precheck,
+		"schedule": !reflect.DeepEqual(before.Calendar, after.Calendar) || before.OnceOn != after.OnceOn || before.EndDate != after.EndDate,
+		"model":    before.Model != after.Model,
+		"notify":   before.Notify != after.Notify,
+		"paused":   (before.PausedAt == nil) != (after.PausedAt == nil),
+	})
+	if len(fields) == 0 {
+		return nil
+	}
+	return audit.Details{"fields": fields, "paused": after.PausedAt != nil}
+}
+
+func noteRoutine(ctx context.Context, tx *sql.Tx, action string, workspace, user, id int64, created string, details audit.Details) error {
+	return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: action,
+		TargetType: audit.TargetRoutine, Target: id, TargetCreated: created, Details: details})
 }
 
 func (s *Service) Delete(ctx context.Context, workspace, user, id int64) error {
@@ -703,11 +734,15 @@ func (s *Service) Delete(ctx context.Context, workspace, user, id int64) error {
 		if err := s.disarm(ctx, tx, user, id); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `DELETE FROM routines WHERE routines.id = ? AND `+mine, id, workspace, user)
+		var created string
+		err := tx.QueryRowContext(ctx, `DELETE FROM routines WHERE routines.id = ? AND `+mine+` RETURNING created_at`, id, workspace, user).Scan(&created)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
 		if err != nil {
 			return err
 		}
-		return affectedOne(res)
+		return noteRoutine(ctx, tx, audit.RoutineRemoved, workspace, user, id, created, nil)
 	})
 }
 

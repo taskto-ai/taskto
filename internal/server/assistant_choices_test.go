@@ -299,7 +299,7 @@ func TestOnlyTheOwnersBrowserChangesAChoiceAndEachIsAudited(t *testing.T) {
 		t.Fatalf("the list shows %v", grant)
 	}
 	path := fmt.Sprintf("%s/%d", base, id(token["id"]))
-	patch := map[string]any{"read_conversations": false, "scope_revision": token["scope_revision"], "assistant": map[string]any{"open": "blocked", "apps": true}}
+	patch := map[string]any{"read_conversations": false, "scope_revision": token["scope_revision"], "assistant": map[string]any{"open": "blocked", "apps": true}, "password": fakePassword}
 	if code, _ := s.browser(s.bob.cookie, http.MethodPatch, path, patch); code != http.StatusNotFound {
 		t.Fatalf("another member's change = %d", code)
 	}

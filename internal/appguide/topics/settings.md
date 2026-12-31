@@ -23,7 +23,7 @@ Open the screen for them with `open_in_app` and say what to do there. An info bu
 
 - **Profile**: name and picture.
 - **Password**, two-factor sign-in and **Sessions**: signing other devices out.
-- **Access tokens**: tokens for their own agents and connected assistants, and what each may do.
+- **Access tokens**: tokens for their own agents and connected assistants, and what each may do. Giving one more access than it has asks for the password again.
 - **Notification settings**: email and push.
 - **Chat defaults**: the permission their new chats start with, ask or act without asking. `show_settings` reads it, and a tool call that tries to set it is refused and changes nothing. The other defaults on this screen can be changed there or by `update_my_settings`.
 - **Memory**: whether new chats start with the short notes the person approved, and each note, to edit or delete. No tool turns it on, saves a note or changes one.

@@ -1206,6 +1206,20 @@ test('only an admin is offered the audit log scope, and an audit token has no ot
   expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toMatchObject([{ name: 'siem', audit_read: true }])
 })
 
+const proof = { password: 'fake-password', code: '' }
+
+async function prove(name: string) {
+  const dialog = within(await screen.findByRole('dialog'))
+  const allow = dialog.getByRole('button', { name }) as HTMLButtonElement
+  expect(allow.disabled).toBe(true)
+  fireEvent.change(dialog.getByLabelText('Your password'), { target: { value: proof.password } })
+  fireEvent.click(allow)
+}
+
+async function leave() {
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+}
+
 test('conversation reads need confirmation per token and can be disabled immediately', async () => {
   let client = token({})
   const calls = fakeFetch({
@@ -1221,10 +1235,10 @@ test('conversation reads need confirmation per token and can be disabled immedia
   })) as HTMLInputElement
   expect(toggle.checked).toBe(false)
   fireEvent.click(toggle)
-  await answer('Cancel')
+  await leave()
   expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([])
   fireEvent.click(toggle)
-  await answer('Allow access')
+  await prove('Allow access')
   await waitFor(() => expect(toggle.checked).toBe(true))
   expect(
     (screen.getByRole('switch', { name: 'Read my conversations via MCP other' }) as HTMLInputElement).checked,
@@ -1232,7 +1246,7 @@ test('conversation reads need confirmation per token and can be disabled immedia
   fireEvent.click(toggle)
   await waitFor(() => expect(toggle.checked).toBe(false))
   expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([
-    { read_conversations: true, scope_revision: 'initial' },
+    { read_conversations: true, scope_revision: 'initial', ...proof },
     { read_conversations: false, scope_revision: 'changed' },
   ])
 })
@@ -1262,14 +1276,14 @@ test('the cloud file tools are on for a new token, and on a token they go off at
   fireEvent.click(toggle)
   await waitFor(() => expect(toggle.checked).toBe(false))
   fireEvent.click(toggle)
-  await answer('Cancel')
+  await leave()
   expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toHaveLength(1)
   fireEvent.click(toggle)
-  await answer('Allow access')
+  await prove('Allow access')
   await waitFor(() => expect(toggle.checked).toBe(true))
   expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([
     { read_conversations: false, file_tools: false, scope_revision: 'initial' },
-    { read_conversations: false, file_tools: true, scope_revision: 'changed' },
+    { read_conversations: false, file_tools: true, scope_revision: 'changed', ...proof },
   ])
 
   fireEvent.click(screen.getByRole('button', { name: 'Create token' }))
@@ -1306,15 +1320,15 @@ test('opening screens and changing settings is off for a new token, turns on aft
   }) as HTMLInputElement
   expect(toggle.checked).toBe(false)
   fireEvent.click(toggle)
-  await answer('Cancel')
+  await leave()
   expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toHaveLength(0)
   fireEvent.click(toggle)
-  await answer('Allow')
+  await prove('Allow')
   await waitFor(() => expect(toggle.checked).toBe(true))
   fireEvent.click(toggle)
   await waitFor(() => expect(toggle.checked).toBe(false))
   expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([
-    { read_conversations: false, app_control: true, scope_revision: 'initial' },
+    { read_conversations: false, app_control: true, scope_revision: 'initial', ...proof },
     { read_conversations: false, app_control: false, scope_revision: 'changed' },
   ])
 
@@ -1880,6 +1894,43 @@ test('admins edit one connected assistant using the displayed revision', async (
       },
     ]),
   )
+})
+
+test('widening a connected assistant asks for the password only once the server says so', async () => {
+  const assistant = { open: 'blocked', host: '', files: false, change: false, shared: false, routines: false }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [token({ assistant })] } },
+    'PATCH /api/workspaces/1/tokens/3': (call) =>
+      (call.body as { password?: string }).password
+        ? { status: 204 }
+        : { status: 403, body: { code: 'access_reauth_required', error: 'x' } },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit permissions' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  fireEvent.click(dialog.getByRole('switch', { name: 'Manage my routines' }))
+  expect(dialog.queryByLabelText('Your password')).toBeNull()
+  fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
+  const password = await dialog.findByLabelText('Your password')
+  const save = dialog.getByRole('button', { name: 'Save permissions' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  fireEvent.change(password, { target: { value: proof.password } })
+  fireEvent.click(save)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([
+    expect.not.objectContaining({ password: expect.anything() }),
+    expect.objectContaining({ ...proof, assistant: { ...assistant, routines: true } }),
+  ])
+})
+
+test('an account with no password is told it cannot widen a token', async () => {
+  const calls = fakeFetch({ 'GET /api/workspaces/1/tokens': { body: { tokens: [token({})] } } })
+  render(<SettingsPage me={{ ...me, has_password: false }} workspace={member} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('switch', { name: 'Read my conversations via MCP laptop: Claude Code' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText(/this account has none/)).toBeTruthy()
+  expect(dialog.queryByRole('button', { name: 'Allow access' })).toBeNull()
+  expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([])
 })
 
 test('the consent page leaves out the load switch, for an operator too', () => {

@@ -128,6 +128,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `locale_invalid` | 400 | Not a BCP 47 tag such as `pt-BR`, or `""`. |
 | `time_zone_invalid` | 400 | Not an IANA time zone name such as `Europe/Lisbon`, or `""`. |
 | `token_not_found` | 404 | No such access token of the caller's. |
+| `access_reauth_required` | 403 | The change gives an access token or a connected assistant more than it has, and the request has no `password` ([below](#patch-apiworkspacesworkspacetokenstoken)). Nothing is changed. |
 | `token_expiry_invalid` | 400 | `expires_at` isn't a future time in RFC 3339. |
 | `token_expiry_over_limit` | 400 | The server's access token cap is set (`access_token_max_days`) and `expires_at` is missing or later than that many days from now; `params.max_days` is the cap. Nothing is created ([below](#post-apiworkspacesworkspacetokens)). |
 | `too_many_tokens` | 409 | The caller has `max` access tokens in the workspace: revoke one first. |
@@ -157,7 +158,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `two_factor_not_on` | 409 | Two-factor login isn't on, for this user. |
 | `two_factor_not_started` | 409 | No secret waits to be confirmed: start with `enrol`. |
 | `two_factor_no_password` | 403 | The account has no password (it signs in with a provider), so there is no password login to protect. |
-| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, or adding a workspace to one) and the account has none. |
+| `reauth_unavailable` | 403 | The action asks for the current password again (pairing a computer, adding a workspace to one, or giving an access token more) and the account has none. |
 | `reauth_sign_in_required` | 403 | The server settings routes, for an account with no password: the session didn't sign in with a provider, or did so more than five minutes ago. Sign in with the provider again and repeat the change. |
 | `node_name_invalid` | 400 | A computer's new name is blank, over 200 bytes, not valid text, holds a control character or holds a pairing code. |
 | `node_pairing_limit` | 409 | Three pairing codes are already open for this person. |
@@ -1421,6 +1422,24 @@ most recently used:
 `browser` and `os` are `""` when the `User-Agent` didn't say. `last_seen_at` is `created_at` for a
 session not used since its login.
 
+### `GET /api/me/found-sign-ins`
+
+The sign-ins of the caller that the server found in the agent's browser and ended
+([agent-browser.md](agent-browser.md#what-the-person-is-told)), the newest first, at most 20 and none older than 180
+days. A browser session only, `no-store`:
+
+```json
+{"sign_ins": [{"id": 5, "browser": "Chrome", "os": "Linux", "started_at": "…", "ended_at": "…",
+  "desktop_logins_ended": 1, "access_ended": 2, "more": false,
+  "actions": [{"at": "…", "action": "invite_created", "workspace_id": 1, "workspace_left": false, "name": null, "conversation": null}]}]}
+```
+
+`actions` are the [audit events](audit.md) made with that sign-in or with what it made, where the caller is
+the actor, the newest first and at most 200 (`more` says there were others). `name` is set only for an
+access token, a routine or a conversation of the caller's that still exists, and `conversation` is that
+conversation's id. For a workspace the caller has left, `workspace_left` is true and nothing else is
+told. No address, detail or login id is returned.
+
 ### `DELETE /api/me/sessions/{session}`
 
 Signs that session out at once, with its push subscriptions. `204`; `404` `session_not_found`; `400`
@@ -2025,6 +2044,14 @@ latest token list. Only the token owner can make this change. A successful updat
 returns `204` and replaces the revision. Refresh the list before the next change.
 A missing field returns `400`. A stale revision, a revoked token or a token outside
 the caller's account or workspace returns `404 token_not_found`.
+
+A change that gives the token more than it has needs the caller's `password` in the request, and `code` for an
+account with two-factor login: turning on `read_conversations`, `file_tools`, `app_control` or any choice of
+`assistant`, a higher `open` (`blocked`, `ask`, `automatic`), or `cli` from `off` to `ask`. For a general token that
+becomes an assistant's, more is anything beyond the cloud files, documents, boards and apps it already reaches.
+Without the password the answer is `403 access_reauth_required`; a wrong one is refused and counted as on the
+other routes that ask again, and an account with no password gets `403 reauth_unavailable`: it can narrow a
+token, or make a new one. A change that only takes away needs no password.
 
 The optional boolean `file_tools` turns the token's [cloud file tools](mcp.md#cloud-file-tools) on
 or off; left out, it stays as it is. An assistant's token always has it false: `"file_tools": true`
@@ -4485,6 +4512,9 @@ workspace's home as its target, and a push for it says the same. Notifications a
   runtime keeps which continue the server made by itself, so this holds however late the server looks. When
   a coding agent hit its limit or needed a sign-in and another model then answered in the same run, the result
   is that of the answer.
+- `sign_in_found` tells a person that the server ended a sign-in of theirs that it found in the agent's browser
+  ([agent-browser.md](agent-browser.md#what-the-person-is-told)). It is made once per sign-in, in the transaction that ends it, in the workspace
+  of the person's latest conversation, has no `params`, links to Settings → Sessions and can't be mailed;
 - `conversation_browser` tells only the owner that the agent handed over the browser with `browser_help`
   and its turn ended, however short it was. It replaces `conversation_finished` for that turn. `params.state` is `waiting`
   until the owner writes in the chat again, archives it or puts it in the trash, and `closed` after.

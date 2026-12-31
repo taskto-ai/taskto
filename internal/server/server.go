@@ -147,6 +147,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.AccountsReady != nil {
 		opts.AccountsReady(accounts)
 	}
+	accounts.OnSignInFound(notifications.NoteFoundSignIn)
 	accounts.Routes(mux)
 	if err := releaseRoutes(mux, accounts, sqlDB, version, packagedRelease); err != nil {
 		return nil, err

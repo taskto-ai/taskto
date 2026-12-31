@@ -95,6 +95,7 @@ const (
 	SharedCLIAccountUpdated   = "shared_cli_account_updated"
 	SharedCLIAccountRemoved   = "shared_cli_account_removed"
 	CLIModesChanged           = "cli_account_modes_changed"
+	CLIAccountSignInStarted   = "cli_account_sign_in_started"
 	CLIAccountConnected       = "cli_account_connected"
 	CLIAccountDisconnected    = "cli_account_disconnected"
 	CLIAccountLocationChanged = "cli_account_location_changed"
@@ -182,6 +183,9 @@ const (
 	PersonalKeySaved   = "personal_key_saved"
 	PersonalKeyDeleted = "personal_key_deleted"
 
+	RoutineCreated        = "routine_created"
+	RoutineUpdated        = "routine_updated"
+	RoutineRemoved        = "routine_removed"
 	RoutineCodingAccepted = "routine_coding_accepted"
 	RoutineAdminSet       = "routine_admin_set"
 

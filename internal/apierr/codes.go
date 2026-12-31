@@ -84,6 +84,7 @@ const (
 	CodeTwoFactorNotOn          Code = "two_factor_not_on"
 	CodeTwoFactorNotStarted     Code = "two_factor_not_started"
 	CodeTwoFactorNoPassword     Code = "two_factor_no_password"
+	CodeAccessReauth            Code = "access_reauth_required"
 	CodeReauthUnavailable       Code = "reauth_unavailable"
 	CodeReauthSignInRequired    Code = "reauth_sign_in_required"
 	CodeNodeNameInvalid         Code = "node_name_invalid"

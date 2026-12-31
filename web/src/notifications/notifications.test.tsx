@@ -197,6 +197,7 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       publication_form: 'One of your forms has a new submission',
       node_wake: 'Your computer connected, and the waiting message is running',
       node_new_address: 'A computer of yours connected from a new address',
+      sign_in_found: 'A sign-in of yours was ended for safety',
       integration_event: 'A payment needs an admin',
       mailbox_login_refused: 'A mailbox needs an admin',
       mailbox_stalled: 'Mail is waiting behind a message that can’t be read',

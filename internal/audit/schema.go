@@ -273,6 +273,7 @@ var schemas = map[string]map[string]kind{
 	},
 	SharedCLIAccountRemoved:   {"cli": clis, "members_signed_out": number},
 	CLIModesChanged:           {"default_mode": modes, "members_changed": number},
+	CLIAccountSignInStarted:   {"cli": oneOf("claude", "codex", "grok", "antigravity"), "slot": number, "node": boolean},
 	CLIAccountConnected:       {"cli": personalCLIs, "slot": number},
 	CLIAccountDisconnected:    {"cli": personalCLIs, "slot": number},
 	CLIAccountLocationChanged: {"cli": clis, "slot": number, "node": boolean},
@@ -339,6 +340,9 @@ var schemas = map[string]map[string]kind{
 	PersonalKeySaved:   {},
 	PersonalKeyDeleted: {},
 
+	RoutineCreated:        {},
+	RoutineUpdated:        {"fields": someOf("title", "prompt", "precheck", "schedule", "model", "notify", "paused"), "paused": boolean},
+	RoutineRemoved:        {},
 	RoutineCodingAccepted: {"version": number},
 	RoutineAdminSet:       {"user_id": number, "enabled": boolean},
 

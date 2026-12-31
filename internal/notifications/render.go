@@ -412,6 +412,9 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			return map[string]string{"name": name}, Target{Section: "conversations", Item: strconv.FormatInt(n.ref.Conversation, 10)}, true, nil
 		}
 		return map[string]string{"name": name, "address": n.ref.Address}, Target{Section: "settings", Item: "computers"}, true, nil
+	case KindSignInFound:
+		target, ok, err := r.foundSignIn(ctx, n)
+		return nil, target, ok, err
 	case KindPermission:
 		return r.permission(ctx, n)
 	case KindConversationFinished, KindConversationBrowser:

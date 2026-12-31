@@ -1,0 +1,18 @@
+{
+  "settings": {
+    "foundSignIns": {
+      "title": "Sessão encontrada no navegador do seu agente, encerrada em {date}",
+      "intro": "O navegador do seu agente estava conectado a este servidor como você ({device}, desde {date}). O agente poderia usá-la em seu nome, então o servidor a encerrou.",
+      "ended": "Encerrados junto: sessões do app de desktop: {apps}; tokens de acesso e assistentes conectados: {access}. Nada mais foi desfeito. Confira a lista abaixo e desfaça o que você não queria que acontecesse.",
+      "did": "O que fez a sessão encerrada em {date}",
+      "none": "O registro de auditoria não tem outra ação desta sessão. Isso não quer dizer que nada foi feito: veja abaixo o que ele não mostra.",
+      "more": "Houve mais ações do que as mostradas aqui. Estas são as mais recentes.",
+      "endedWithIt": "Encerrado com a sessão",
+      "askAdmin": "Peça a um administrador desse espaço de trabalho",
+      "noUndo": "Não pode ser desfeito no app",
+      "open": "Abrir {place}",
+      "left": "Um espaço de trabalho em que você não está mais",
+      "unknown": "O que isto não mostra: o que foi lido; mensagens, documentos, quadros, arquivos e registros de apps que foram alterados; o que um agente, conversa ou rotina iniciada ali fez depois por conta própria; o que foi feito antes de o servidor começar a associar ações a sessões; e ações mais antigas do que o servidor guarda no registro de auditoria. Uma sessão que saiu ou foi substituída antes de o servidor encontrá-la não aparece."
+    }
+  }
+}
