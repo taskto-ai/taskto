@@ -26,7 +26,9 @@ const member = (id: number, name: string) => ({
 
 const routes = (attached: boolean, notNotified: number[] = [99]) => ({
   [`POST ${base}/messages`]: { status: 202, body: { submission_id: 1, not_notified: notNotified } },
-  [`GET ${base}/share-availability`]: { body: { private_attachments: attached } },
+  [`GET ${base}/share-availability`]: {
+    body: { private_attachments: attached, private_reads: 'none', private_reads_causes: [] },
+  },
   [`GET ${base}/members`]: { body: { members: [] } },
   'GET /api/workspaces/1/members': { body: { members: [member(1, 'Ana'), member(99, 'Bea'), member(98, 'Cy')] } },
   [`PUT ${base}/members/99`]: { status: 204 },
@@ -75,8 +77,8 @@ test('Share with them opens the share dialog with the mentioned people picked, a
   fireEvent.click(within(dialog).getByRole('button', { name: 'Share with them' }))
   await waitFor(() => expect(puts(calls).map((c) => c.path)).toEqual([`${base}/members/99`, `${base}/members/98`]))
   expect(puts(calls).map((c) => c.body)).toEqual([
-    { role: 'viewer', if_new: true },
-    { role: 'viewer', if_new: true },
+    { role: 'viewer', if_new: true, private_reads: 'none' },
+    { role: 'viewer', if_new: true, private_reads: 'none' },
   ])
   await waitFor(() => expect(screen.queryByText(/can’t see this conversation/)).toBeNull())
 })
@@ -267,8 +269,8 @@ test('the shortcut sends every share as create-only and treats a person who join
   fireEvent.click(confirm)
   await waitFor(() => expect(puts(calls).map((c) => c.path)).toEqual([`${base}/members/99`, `${base}/members/98`]))
   expect(puts(calls).map((c) => c.body)).toEqual([
-    { role: 'viewer', if_new: true },
-    { role: 'viewer', if_new: true },
+    { role: 'viewer', if_new: true, private_reads: 'none' },
+    { role: 'viewer', if_new: true, private_reads: 'none' },
   ])
   await waitFor(() => expect(screen.queryByText(/can’t see this conversation/)).toBeNull())
   expect(screen.queryByRole('dialog')?.textContent ?? '').not.toContain('already')
@@ -393,7 +395,9 @@ test('attachments the dialog finds withdraw the notice offer when it closes', as
   let attached = false
   fakeFetch({
     ...routes(false),
-    [`GET ${base}/share-availability`]: () => ({ body: { private_attachments: attached } }),
+    [`GET ${base}/share-availability`]: () => ({
+      body: { private_attachments: attached, private_reads: 'none', private_reads_causes: [] },
+    }),
   })
   await send(1)
   const shortcut = await screen.findByRole('button', { name: 'Share with them' })

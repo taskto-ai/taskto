@@ -47,6 +47,7 @@ type AgentTurn struct {
 	Workspace, User, SpaceID, AppID, EffectID int64
 	OriginKey, Title, Provider, ModelID       string
 	Prompt                                    string
+	PromptSpace                               int64
 }
 
 type AgentTurnStarted struct {
@@ -150,7 +151,7 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 	started, err := (*turns).StartAppTurn(ctx, AgentTurn{
 		Workspace: adm.workspace, User: e.userID, SpaceID: adm.space, AppID: e.appID, EffectID: e.id,
 		OriginKey: agentOrigin(e.id), Title: agentTitle(adm.name, e.recordID), Provider: adm.provider, ModelID: adm.model,
-		Prompt: e.payload.Prompt,
+		Prompt: e.payload.Prompt, PromptSpace: e.payload.PromptSpace,
 	})
 	if err != nil {
 		if errors.Is(err, ErrAgentModelUnknown) || errors.Is(err, ErrAgentNotMember) || isPolicyDenied(err) || isBudgetExceeded(err) || isInstanceFull(err) {

@@ -155,6 +155,7 @@ func (s *Service) searchCards(ctx context.Context, c *call, args json.RawMessage
 			snippet.WriteString(seg.Text)
 		}
 		text, _ := cut(snippet.String(), 1000)
+		c.found(spaces, r.SpaceID)
 		hits = append(hits, cardHit{SpaceID: r.SpaceID, SpaceName: r.SpaceName, BoardID: r.BoardID, BoardName: r.BoardName,
 			CardID: r.CardID, Title: r.Title, Column: r.Column, Snippet: text})
 	}
@@ -184,6 +185,7 @@ func (s *Service) searchDocs(ctx context.Context, c *call, args json.RawMessage)
 			snippet.WriteString(seg.Text)
 		}
 		text, _ := cut(snippet.String(), 1000)
+		c.found(spaces, r.SpaceID)
 		hits = append(hits, searchHit{SpaceID: r.SpaceID, SpaceName: r.SpaceName, Path: r.Path, Title: r.Title, Snippet: text, Version: r.Version})
 	}
 	reply := map[string]any{"results": hits, "mode": res.Mode}
@@ -558,6 +560,7 @@ func (s *Service) searchRecords(ctx context.Context, c *call, args json.RawMessa
 	hits := []recordHit{}
 	for _, r := range res.Results {
 		text, _ := cut(snippetText(r.Snippet), 1000)
+		c.found(spaces, r.SpaceID)
 		hits = append(hits, recordHit{SpaceID: r.SpaceID, SpaceName: r.SpaceName, AppID: r.AppID, AppName: r.AppName,
 			RecordID: r.RecordID, Snippet: text})
 	}

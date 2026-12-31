@@ -584,6 +584,7 @@ type payload struct {
 	URLField      string            `json:"url_field,omitempty"`
 	IDField       string            `json:"id_field,omitempty"`
 	Prompt        string            `json:"prompt,omitempty"`
+	PromptSpace   int64             `json:"prompt_space,omitempty"`
 	ResultField   string            `json:"result_field,omitempty"`
 	Describes     []string          `json:"describes,omitempty"`
 	DescribesID   bool              `json:"describes_id,omitempty"`

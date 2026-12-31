@@ -11,6 +11,7 @@ import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
+import { PrivateReadsNotice } from './PrivateReadsNotice'
 import { PublicChatLink } from './PublicChatLink'
 import './Conversations.css'
 
@@ -61,21 +62,28 @@ export function ShareDialog({
     try {
       await run()
       shared.reload()
+      availability.reload()
       onChanged?.()
       return true
     } catch (e) {
       setError(errorText(e))
+      if (e instanceof ApiError && e.code === 'conversation_private_reads_unseen') availability.reload()
       return false
     } finally {
       setBusy(false)
     }
   }
+  const give = (user: number, access: { role: string; if_new?: true }) =>
+    api(`${url}/members/${user}`, {
+      method: 'PUT',
+      body: { ...access, private_reads: availability.data?.private_reads },
+    })
   const add = async (e: FormEvent) => {
     e.preventDefault()
     e.stopPropagation()
     if (!chosen) return
     const person = Number(chosen)
-    if (await change(() => api(`${url}/members/${person}`, { method: 'PUT', body: { role } }))) {
+    if (await change(() => give(person, { role }))) {
       setRole('viewer')
       setChosen('')
       onShared?.([person])
@@ -110,7 +118,7 @@ export function ShareDialog({
       for (const m of mentioned) {
         if (!live.current || !same()) break
         try {
-          await api(`${url}/members/${m.id}`, { method: 'PUT', body: { role: 'viewer', if_new: true } })
+          await give(m.id, { role: 'viewer', if_new: true })
         } catch (e) {
           if (!(e instanceof ApiError && e.code === 'conversation_member_exists')) throw e
         }
@@ -135,10 +143,18 @@ export function ShareDialog({
       }
     >
       <div className="ui-chat-share">
-        {(error ?? loadError) && <Notice tone="danger">{error ?? loadError}</Notice>}
+        {(error ?? loadError) && (
+          <Notice
+            tone="danger"
+            action={availability.error && <Button onClick={availability.reload}>{t('app.tryAgain')}</Button>}
+          >
+            {error ?? loadError}
+          </Notice>
+        )}
         {availability.data?.private_attachments && (
           <Notice tone="warning">{t('conversations.share.attachmentsBlocked')}</Notice>
         )}
+        {availability.data?.private_attachments === false && <PrivateReadsNotice reads={availability.data} />}
         {mentioned.length > 0 && (
           <div className="ui-chat-share-mentioned">
             <p className="ui-chat-share-note">
@@ -194,7 +210,7 @@ export function ShareDialog({
                     disabled={busy || blocked}
                     onChange={(event) => {
                       const role = event.target.value
-                      change(() => api(`${url}/members/${p.user.id}`, { method: 'PUT', body: { role } }))
+                      change(() => give(p.user.id, { role }))
                     }}
                   >
                     <option value="viewer">{t('conversations.share.viewer')}</option>
@@ -237,6 +253,8 @@ export function ShareDialog({
             key={url}
             url={`${url}/publication`}
             attached={availability.data?.private_attachments !== false}
+            privateReads={availability.loading || availability.error ? undefined : availability.data}
+            onReview={availability.reload}
           />
         )}
       </div>

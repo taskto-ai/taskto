@@ -75,6 +75,7 @@ type Knowledge interface {
 
 type Conversations interface {
 	OthersCanRead(ctx context.Context, conversation int64) (bool, error)
+	MayReadPrivateSpace(ctx context.Context, conversation int64) error
 }
 
 type Options struct {

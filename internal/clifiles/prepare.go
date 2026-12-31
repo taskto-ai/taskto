@@ -164,6 +164,11 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	if err != nil {
 		return Prepared{Summary: summary}, err
 	}
+	if pl.sendsPrivateFiles() {
+		if err := s.o.Conversations.MayReadPrivateSpace(ctx, t.Conversation); err != nil {
+			return Prepared{Summary: summary}, fmt.Errorf("noting that the agent gets files of the private space: %w", err)
+		}
+	}
 	remove := s.withStray(pl.remove, done.stray)
 	acct.CopyKey, acct.CopyAdopt = pl.copyKey, len(rows) > 0
 	lim := s.limits()
@@ -222,6 +227,10 @@ func (pl folderPlan) readOnly() []string {
 		}
 	}
 	return out
+}
+
+func (pl folderPlan) sendsPrivateFiles() bool {
+	return slices.ContainsFunc(pl.spaces, func(p *spacePlan) bool { return p.sp.Kind == access.Private && len(p.want) > 0 })
 }
 
 func (pl folderPlan) privateFolder() string {

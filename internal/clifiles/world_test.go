@@ -22,6 +22,7 @@ import (
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
@@ -220,6 +221,10 @@ func (c convs) OthersCanRead(ctx context.Context, id int64) (bool, error) {
 	var found bool
 	err := c.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?)`, id).Scan(&found)
 	return found, err
+}
+
+func (c convs) MayReadPrivateSpace(ctx context.Context, id int64) error {
+	return conversations.NotePrivateFilesSent(ctx, c.db, id)
 }
 
 type world struct {

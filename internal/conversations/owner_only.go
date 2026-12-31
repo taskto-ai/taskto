@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"taskto.ai/taskto/internal/db"
@@ -84,6 +85,9 @@ func inheritContentMarks(ctx context.Context, tx *sql.Tx, from, to int64) error 
 	if err != nil {
 		return err
 	}
+	if err := inheritPrivateReads(ctx, tx, from, to); err != nil {
+		return err
+	}
 	return inheritAccountContent(ctx, tx, from, to)
 }
 
@@ -96,6 +100,10 @@ type Receipt struct {
 func (s *Service) ReceiveText(ctx context.Context, p Principal, sources ...int64) (Receipt, error) {
 	private, unsettled, err := s.judgeSources(ctx, p.Conversation, sources)
 	if err != nil {
+		return Receipt{}, err
+	}
+	given := slices.DeleteFunc(slices.Clone(sources), func(id int64) bool { return slices.Contains(unsettled, id) })
+	if err := s.receivePrivateReads(ctx, p.Conversation, given); err != nil {
 		return Receipt{}, err
 	}
 	if !private {

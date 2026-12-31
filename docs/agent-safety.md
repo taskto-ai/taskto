@@ -120,7 +120,13 @@ the enforcement, and the list is only what the model is told.
   with `read_doc`, or found one with `search_docs`, has no mark for it and can be shared: its readers
   see the agent's replies, which may quote that document, but not the step that read it
   ([api.md](api.md#the-agents-steps-in-a-shared-conversation)). Only files the person attached or
-  linked count as personal files here. Also, a guest's copy of a shared chat has no reference to the
+  linked count as personal files here. The share dialog tells the owner, and only the owner, that the
+  agent read, or may have read, their private space before they add a person or publish a snapshot
+  ([api.md](api.md#get-apiworkspacesworkspaceconversationsconversationshare-availability)). The server
+  refuses a share or a snapshot whose owner wasn't shown the current warning yet. A chat shared
+  earlier gets no new warning when the agent reads there later, until the owner opens **Share** again.
+  The warning covers taskto's tools and the working folder, not the person's own skills, folders of
+  their computer, or text that they or an assistant they connected wrote in the chat. Also, a guest's copy of a shared chat has no reference to the
   chat it came from. It was checked when it was made and is judged by what is in the copy, so a copy of
   text that had reached the shared chat through a search or a child conversation, made before the mark
   followed such text, has no mark.

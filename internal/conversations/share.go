@@ -212,10 +212,10 @@ func (s *Service) member(ctx context.Context, q interface {
 }
 
 func (s *Service) share(ctx context.Context, c Conversation, actor, target int64, role string, ifNew bool) (Member, error) {
-	return s.shareThen(ctx, c, actor, target, role, ifNew, nil)
+	return s.shareThen(ctx, c, actor, target, role, ifNew, PrivateReadsRead, nil)
 }
 
-func (s *Service) shareThen(ctx context.Context, c Conversation, actor, target int64, role string, ifNew bool, beforeCommit func(context.Context) error) (Member, error) {
+func (s *Service) shareThen(ctx context.Context, c Conversation, actor, target int64, role string, ifNew bool, seen PrivateReads, beforeCommit func(context.Context) error) (Member, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Member{}, err
@@ -238,6 +238,9 @@ func (s *Service) shareThen(ctx context.Context, c Conversation, actor, target i
 		return Member{}, err
 	} else if held {
 		return Member{}, errOwnerOnlyContent
+	}
+	if err := ConfirmPrivateReads(ctx, tx, c.ID, seen); err != nil {
+		return Member{}, err
 	}
 	var inWorkspace bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships JOIN users ON users.id = memberships.user_id WHERE workspace_id = ? AND user_id = ? AND users.disabled_at IS NULL)`,
@@ -354,7 +357,9 @@ func (s *Service) handleMembers(w http.ResponseWriter, r *http.Request) {
 }
 
 type ShareAvailability struct {
-	PrivateAttachments bool `json:"private_attachments"`
+	PrivateAttachments bool                `json:"private_attachments"`
+	PrivateReads       PrivateReads        `json:"private_reads"`
+	PrivateReadsCauses []PrivateReadsCause `json:"private_reads_causes" apitypes:"nonnull"`
 }
 
 func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request) {
@@ -382,7 +387,12 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, ShareAvailability{PrivateAttachments: attached})
+	reads, err := privateMarksOf(r.Context(), s.db, c.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ShareAvailability{PrivateAttachments: attached, PrivateReads: reads.level(), PrivateReadsCauses: reads.causes()})
 }
 
 func (s *Service) currentTitle(ctx context.Context, id int64) (title string, err error) {
@@ -484,8 +494,9 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Role  string `json:"role"`
-		IfNew bool   `json:"if_new"`
+		Role         string       `json:"role"`
+		IfNew        bool         `json:"if_new"`
+		PrivateReads PrivateReads `json:"private_reads"`
 	}
 	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
@@ -595,7 +606,8 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 			return clearFailed
 		}
 	}
-	m, err := s.shareThen(r.Context(), c, user, target, req.Role, req.IfNew, beforeCommit)
+	m, err := s.shareThen(r.Context(), c, user, target, req.Role, req.IfNew, req.PrivateReads, beforeCommit)
+	var refused *apierr.Error
 	switch {
 	case clearFailed != nil:
 		conversationError(w, r, c, clearFailed)
@@ -603,6 +615,8 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 	case errors.Is(err, errOwnerOnlyContent):
 		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with folder skills or private attachments cannot be shared")
+	case errors.As(err, &refused):
+		apierr.WriteError(w, refused)
 	case errors.Is(err, errNotWorkspaceMember):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
 	case errors.Is(err, errAlreadyShared):

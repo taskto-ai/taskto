@@ -35,6 +35,7 @@ type Start struct {
 	Title          string
 	Model          agentrt.ModelRef
 	Prompt         string
+	PromptSpace    int64
 	Tools          bool
 	Private        bool
 	parentID       int64
@@ -553,6 +554,9 @@ func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (C
 	}
 	if err == nil && st.parentID != 0 {
 		err = inheritContentMarks(ctx, tx, st.parentID, c.ID)
+	}
+	if err == nil {
+		err = notePrivateApp(ctx, tx, c.ID, st)
 	}
 	if err == nil {
 		err = markCited(ctx, tx, c.ID, cited)

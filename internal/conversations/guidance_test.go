@@ -43,7 +43,7 @@ func TestStartAndSendUseTheSnapshotWithoutChangingToolAccess(t *testing.T) {
 	e.svc.SetCapabilities(func(int64, int64) string { return "cap" })
 	calls := &indexCalls{text: map[int64]string{owner.id: "- quote (yours): Quote. Prices.\n"}}
 	e.svc.SetSkillIndex(calls.index)
-	st := Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "app", Key: "sales"}, AgentProfileID: profile, Prompt: "Quote ten seats. Use a formal voice."}
+	st := Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "app", Key: "sales"}, AgentProfileID: profile, PromptSpace: 3, Prompt: "Quote ten seats. Use a formal voice."}
 	started, err := e.svc.Start(t.Context(), st)
 	if err != nil {
 		t.Fatal(err)

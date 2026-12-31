@@ -217,6 +217,11 @@ func enqueueEffects(ctx context.Context, tx *sql.Tx, actor Actor, appID, opID in
 				return 0, err
 			}
 		}
+		if e.Kind == EffectRunAgent {
+			if err := tx.QueryRowContext(ctx, `SELECT space_id FROM apps WHERE id = ?`, appID).Scan(&p.PromptSpace); err != nil {
+				return 0, err
+			}
+		}
 		if e.Card != "" {
 			if maker, ok := def.cardMaker(e.Card); ok {
 				p.SpaceID, p.BoardID = maker.SpaceID, maker.BoardID

@@ -372,6 +372,8 @@ func (c *call) last(ctx context.Context) error {
 
 type call struct {
 	Caller
+	tool       string
+	gotPrivate bool
 }
 
 var errNotFound = errors.New("not found")
@@ -388,6 +390,9 @@ func (s *Service) space(ctx context.Context, c *call, spaceID int64) (access.Spa
 		return access.Space{}, err
 	}
 	if err := s.admitSpace(ctx, c.Caller, sp.ID); err != nil {
+		return access.Space{}, err
+	}
+	if err := s.entered(ctx, c, sp); err != nil {
 		return access.Space{}, err
 	}
 	return sp, nil
@@ -668,7 +673,7 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 	if c.OnComputer || c.ComputerModel {
 		ctx = access.ForComputerTurn(ctx)
 	}
-	k := &call{Caller: c}
+	k := &call{Caller: c, tool: name}
 	if err := k.last(ctx); err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}
@@ -684,6 +689,11 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 	}
 	if err != nil {
 		return Content{}, s.refusal(ctx, name, err)
+	}
+	if k.gotPrivate {
+		if err := s.notePrivateRead(ctx, k); err != nil {
+			return Content{}, s.refusal(ctx, name, err)
+		}
 	}
 	if img, ok := res.(*Image); ok {
 		return Content{JSON: img.Meta, Image: img}, nil

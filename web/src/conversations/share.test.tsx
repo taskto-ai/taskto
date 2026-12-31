@@ -39,7 +39,9 @@ const workspaceMembers = {
 }
 
 const MODELS = {
-  'GET /api/workspaces/1/conversations/7/share-availability': { body: { private_attachments: false } },
+  'GET /api/workspaces/1/conversations/7/share-availability': {
+    body: { private_attachments: false, private_reads: 'none', private_reads_causes: [] },
+  },
   'GET /api/workspaces/1/models': {
     body: {
       providers: [{ provider: 'script', name: 'Scripted', scope: 'instance', models: [{ id: 's', name: 'S' }] }],
@@ -98,7 +100,7 @@ test('the owner shares with a member of the workspace and stops sharing again', 
   fireEvent.change(picker, { target: { value: '2' } })
   fireEvent.click(within(dialog).getAllByRole('button', { name: 'Share' }).at(-1) as HTMLElement)
   await waitFor(() => expect(within(dialog).getByText('Bo')).toBeTruthy())
-  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ role: 'viewer' })
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ role: 'viewer', private_reads: 'none' })
   expect(await within(dialog).findByText('There is no one else to add.')).toBeTruthy()
   expect(within(dialog).queryByText(/can already read/)).toBeNull()
 
@@ -453,8 +455,8 @@ test('sharing defaults to read only and an owner can grant or withdraw participa
   fireEvent.change(access, { target: { value: 'viewer' } })
   await waitFor(() => expect(access.value).toBe('viewer'))
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([
-    { role: 'participant' },
-    { role: 'viewer' },
+    { role: 'participant', private_reads: 'none' },
+    { role: 'viewer', private_reads: 'none' },
   ])
 })
 
@@ -518,7 +520,7 @@ test.each([
   fireEvent.change(access, { target: { value: 'participant' } })
   expect(await screen.findByText(message)).toBeTruthy()
   expect(access.value).toBe('viewer')
-  expect(calls.filter(isNonPresenceWrite).map((c) => c.body)).toEqual([{ role: 'participant' }])
+  expect(calls.filter(isNonPresenceWrite).map((c) => c.body)).toEqual([{ role: 'participant', private_reads: 'none' }])
 })
 
 test('an owner picks a new reader by name and confirms read-only access only after sending', async () => {
@@ -551,7 +553,11 @@ test('an owner picks a new reader by name and confirms read-only access only aft
   fireEvent.click(confirm)
   await waitFor(() =>
     expect(calls.filter((c) => c.method === 'PUT')).toEqual([
-      { method: 'PUT', path: '/api/workspaces/1/conversations/7/members/3', body: { role: 'viewer', if_new: true } },
+      {
+        method: 'PUT',
+        path: '/api/workspaces/1/conversations/7/members/3',
+        body: { role: 'viewer', if_new: true, private_reads: 'none' },
+      },
     ]),
   )
 })
@@ -604,8 +610,8 @@ test('an admin owner reviews each public snapshot before creating, updating and 
   fireEvent.click(withdraw)
   await waitFor(() => expect(panel.queryByDisplayValue(link)).toBeNull())
   expect(calls.filter((c) => c.method === 'PUT' || c.method === 'DELETE').map((c) => c.body)).toEqual([
-    { version: 0, proof: 'approved-0' },
-    { version: 1, proof: 'approved-1' },
+    { version: 0, proof: 'approved-0', private_reads: 'none' },
+    { version: 1, proof: 'approved-1', private_reads: 'none' },
     { version: 2 },
   ])
 })
