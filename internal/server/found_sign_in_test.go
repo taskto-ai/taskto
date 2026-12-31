@@ -44,6 +44,10 @@ func TestASignInFoundInTheAgentsBrowserIsToldWithWhatItAndItsTokenDid(t *testing
 	s.toolOK(raw, "propose_routine", map[string]any{"notify": "always", "title": "Weekly", "prompt": "check the board",
 		"calendar": map[string]any{"at": "08:00", "time_zone": "UTC"}})
 
+	if code, body := s.browser(cookie, http.MethodPost, s.mySkills(s.one, ""), skillBody("quiet-rule")); code != http.StatusCreated {
+		t.Fatalf("skill = %d %v", code, body)
+	}
+
 	hash := ""
 	for _, c := range login.Result().Cookies() {
 		if found, ok := browser.LoginOf(c.Name, c.Value); ok {
@@ -62,8 +66,13 @@ func TestASignInFoundInTheAgentsBrowserIsToldWithWhatItAndItsTokenDid(t *testing
 		t.Fatalf("reports = %v", body)
 	}
 	did := map[string]map[string]any{}
-	for _, a := range reports[0].(map[string]any)["actions"].([]any) {
-		did[a.(map[string]any)["action"].(string)] = a.(map[string]any)
+	for _, g := range reports[0].(map[string]any)["groups"].([]any) {
+		for _, a := range g.(map[string]any)["actions"].([]any) {
+			did[a.(map[string]any)["action"].(string)] = a.(map[string]any)
+		}
+	}
+	if skill := did["skill_created"]; skill == nil || skill["personal"] != true || skill["name"] != "Title of quiet-rule" || did["routine_created"]["personal"] != false {
+		t.Errorf("the skill kept for later chats = %v", skill)
 	}
 	if did["access_token_created"] == nil || did["routine_created"] == nil || did["routine_created"]["name"] != "Weekly" {
 		t.Errorf("actions = %v", did)

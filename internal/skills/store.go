@@ -312,10 +312,11 @@ func (s *Store) write(ctx context.Context, o Owner, actor int64, fn func(tx *sql
 	return tx.Commit()
 }
 
-func (o Owner) audited() bool { return o.Scope != ScopeUser }
-
 func (o Owner) details(name string, fields []string) audit.Details {
-	d := audit.Details{"scope": string(o.Scope), "name": name}
+	d := audit.Details{"scope": string(o.Scope)}
+	if o.Scope != ScopeUser {
+		d["name"] = name
+	}
 	if o.Scope == ScopeSpace {
 		d["space_id"] = o.SpaceID
 	}
@@ -377,15 +378,13 @@ func (s *Store) create(ctx context.Context, o Owner, actor int64, in Input, guar
 		if created, err = scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM skills WHERE id = ?`, id)); err != nil {
 			return err
 		}
-		if o.audited() {
-			details := o.details(in.Name, nil)
-			if strings.HasPrefix(in.Origin, "gallery:") {
-				details["origin_gallery"] = true
-			}
-			if err := audit.Record(ctx, tx, audit.Event{Workspace: o.WorkspaceID, Actor: actor, Action: audit.SkillCreated,
-				TargetType: audit.TargetSkill, Target: id, Details: details}); err != nil {
-				return err
-			}
+		details := o.details(in.Name, nil)
+		if strings.HasPrefix(in.Origin, "gallery:") {
+			details["origin_gallery"] = true
+		}
+		if err := audit.Record(ctx, tx, audit.Event{Workspace: o.WorkspaceID, Actor: actor, Action: audit.SkillCreated,
+			TargetType: audit.TargetSkill, Target: id, Details: details}); err != nil {
+			return err
 		}
 		if after == nil {
 			return nil
@@ -402,6 +401,13 @@ func (s *Store) Update(ctx context.Context, o Owner, actor, id int64, p Patch) (
 	}
 	var updated Skill
 	err := s.write(ctx, o, actor, func(tx *sql.Tx) error {
+		before, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM skills WHERE id = ? AND `+ownerWhere, append([]any{id}, o.args()...)...))
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
 		if p.Name != nil || p.Title != nil || p.Description != nil || p.Body != nil {
 			if err := customize(ctx, tx, o, id); err != nil {
 				return err
@@ -426,13 +432,13 @@ func (s *Store) Update(ctx context.Context, o Owner, actor, id int64, p Patch) (
 		if updated, err = scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM skills WHERE id = ?`, id)); err != nil {
 			return err
 		}
-		if !o.audited() {
+		fields := audit.Changed(map[string]bool{
+			"name": before.Name != updated.Name, "title": before.Title != updated.Title, "description": before.Description != updated.Description,
+			"body": before.Body != updated.Body, "enabled": before.Enabled != updated.Enabled,
+		})
+		if len(fields) == 0 {
 			return nil
 		}
-		fields := audit.Changed(map[string]bool{
-			"name": p.Name != nil, "title": p.Title != nil, "description": p.Description != nil,
-			"body": p.Body != nil, "enabled": p.Enabled != nil,
-		})
 		return audit.Record(ctx, tx, audit.Event{Workspace: o.WorkspaceID, Actor: actor, Action: audit.SkillUpdated,
 			TargetType: audit.TargetSkill, Target: id, Details: o.details(updated.Name, fields)})
 	})
@@ -451,9 +457,6 @@ func (s *Store) Delete(ctx context.Context, o Owner, actor, id int64) error {
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM skills WHERE id = ?`, id); err != nil {
 			return err
-		}
-		if !o.audited() {
-			return nil
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: o.WorkspaceID, Actor: actor, Action: audit.SkillRemoved,
 			TargetType: audit.TargetSkill, Target: id, TargetCreated: created, Details: o.details(name, nil)})

@@ -369,6 +369,7 @@ test('the action filter contains the actions written to a workspace log', () => 
     'cli_account_connected',
     'cli_account_disconnected',
     'cli_account_location_changed',
+    'cli_account_order_changed',
     'node_pairing_created',
     'node_paired',
     'node_removed',

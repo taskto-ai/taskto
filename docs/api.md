@@ -1425,20 +1425,28 @@ session not used since its login.
 ### `GET /api/me/found-sign-ins`
 
 The sign-ins of the caller that the server found in the agent's browser and ended
-([agent-browser.md](agent-browser.md#what-the-person-is-told)), the newest first, at most 20 and none older than 180
-days. A browser session only, `no-store`:
+([agent-browser.md](agent-browser.md#what-the-person-is-told)), the newest first, 20 at a time and none older than 180
+days: while `more` is true, `?before=` with the last `id` reads on (`400` for anything but a positive number). A browser session only, `no-store`:
 
 ```json
 {"sign_ins": [{"id": 5, "browser": "Chrome", "os": "Linux", "started_at": "…", "ended_at": "…",
-  "desktop_logins_ended": 1, "access_ended": 2, "more": false,
-  "actions": [{"at": "…", "action": "invite_created", "workspace_id": 1, "workspace_left": false, "name": null, "conversation": null}]}]}
+  "desktop_logins_ended": 1, "access_ended": 2, "groups": [{"action": "invite_created", "count": 1, "actions": [
+    {"id": 812, "at": "…", "action": "invite_created", "workspace_id": 1, "workspace_left": false, "personal": false,
+     "name": null, "conversation": null}]}]}], "more": false}
 ```
 
-`actions` are the [audit events](audit.md) made with that sign-in or with what it made, where the caller is
-the actor, the newest first and at most 200 (`more` says there were others). `name` is set only for an
-access token, a routine or a conversation of the caller's that still exists, and `conversation` is that
-conversation's id. For a workspace the caller has left, `workspace_left` is true and nothing else is
+`groups` hold the [audit events](audit.md) made with that sign-in or with what it made, where the caller is
+the actor: one group per action, so many events of one kind never hide another, with their `count` and the
+newest five. The rest is the route below. `name` is set only for an access token, a routine, a conversation or a
+skill or agent of the caller's own that still exists, `conversation` is that conversation's id, and `personal`
+marks a skill or agent of the person's own. For a workspace the caller has left, `workspace_left` is true and nothing else is
 told. No address, detail or login id is returned.
+
+### `GET /api/me/found-sign-ins/{found}/actions`
+
+`?action=invite_created&before=812`: the events of one group of that report older than `before`, the newest
+first, 50 at a time, as `{"actions": [...], "more": true}`. `404 not_found` for a report that isn't the
+caller's. A browser session only, `no-store`.
 
 ### `DELETE /api/me/sessions/{session}`
 
@@ -2042,6 +2050,7 @@ to a restricted one disables REST access permanently for that token.
 Send `{"read_conversations": true, "scope_revision": "…"}` with the revision from the
 latest token list. Only the token owner can make this change. A successful update
 returns `204` and replaces the revision. Refresh the list before the next change.
+A request that asks for what the token already has is `204` too, keeps the revision and records nothing.
 A missing field returns `400`. A stale revision, a revoked token or a token outside
 the caller's account or workspace returns `404 token_not_found`.
 
@@ -2433,7 +2442,7 @@ skill removes the live link. A chat stores the selected IDs and grants no access
 `{"agents": [...]}`, personal first, then readable teams and then company. Each entry has
 `id`, `name`, `title`, `icon`, `description`, `scope` and, for teams, `space_id` and `space_name`.
 Instructions and skill selections stay out of the picker. The [audit log](audit.md) records
-only shared profile changes.
+every profile change, a personal one without its name.
 
 ## Chat preferences
 
@@ -2479,7 +2488,7 @@ Changes the fields sent and leaves the others; `null` clears one. `200` with the
 | `model` | `{"provider", "model_id"}` of a model the caller can run now: `400 model_unknown`, `403 agent_policy_model_denied` or `409 model_unavailable` otherwise. It never names one of several CLI logins, so `account` is refused. |
 | `effort` | `"low"`, `"medium"` or `"high"`. |
 | `agent_activity` | `"collapsed"` (the default), `"while_working"` or `"hidden"`: how a chat shows the agent's work. |
-| `cli_permissions` | `"ask"` (the default) or `"allow_all"`, within [these limits](agent-safety.md#a-personal-default). `403 agent_allow_all_denied` under a policy of `never`, `500` when the policy can't be read. A change is [audited](audit.md) as `chat_default_permission_changed`. |
+| `cli_permissions` | `"ask"` (the default) or `"allow_all"`, within [these limits](agent-safety.md#a-personal-default). `403 agent_allow_all_denied` under a policy of `never`, `500` when the policy can't be read. A change is [audited](audit.md) as `chat_default_permission_changed`, one of `agent_id`, `model` or `effort` as `chat_defaults_changed`. |
 
 A refused request changes nothing, also when only one of its fields is refused. `400` for an unknown field,
 a value outside the lists or an empty body.
@@ -2608,8 +2617,8 @@ The same four routes exist for each owner:
 A skill is found by its id **and** its owner in the path: the id of another owner's skill, or of
 one in another workspace or space, is `404 skill_not_found`.
 
-A change to a space's or the workspace's skills records `skill_created`, `skill_updated` or
-`skill_removed` on the audit log; a person's own skills record nothing.
+A change to a skill records `skill_created`, `skill_updated` or `skill_removed` on the audit log, a
+person's own without its name.
 
 ### Community skill reviews
 

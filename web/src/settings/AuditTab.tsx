@@ -57,6 +57,10 @@ export const AUDIT_ACTIONS = [
   'conversation_unshared',
   'conversation_held_parts_shown',
   'memory_switched',
+  'memory_note_saved',
+  'memory_note_changed',
+  'memory_notes_removed',
+  'chat_defaults_changed',
   'conversation_trashed',
   'conversation_restored',
   'provider_account_created',
@@ -101,6 +105,8 @@ export const AUDIT_ACTIONS = [
   'skill_created',
   'skill_updated',
   'skill_removed',
+  'folder_skill_allowed',
+  'folder_skill_withdrawn',
   'node_workspaces_changed',
   'node_folder_shared',
   'node_folder_unshared',
@@ -215,6 +221,7 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'notes',
   'delegation',
   'changed',
   'mapping',

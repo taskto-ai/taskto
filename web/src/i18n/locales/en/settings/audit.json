@@ -86,6 +86,10 @@
         "conversation_account_tools_changed": "Mail and calendar in a chat changed",
         "chat_default_permission_changed": "Default permission of new chats changed",
         "memory_switched": "Agent memory turned on or off",
+        "memory_note_saved": "Note saved to agent memory",
+        "memory_note_changed": "Note in agent memory changed",
+        "memory_notes_removed": "Notes deleted from agent memory",
+        "chat_defaults_changed": "Defaults for new chats changed",
         "conversation_trashed": "Conversation moved to Trash",
         "conversation_restored": "Conversation restored from Trash",
         "provider_account_created": "AI service added",
@@ -99,6 +103,7 @@
         "cli_account_connected": "Coding agent account connected",
         "cli_account_disconnected": "Coding agent account disconnected",
         "cli_account_location_changed": "Coding agent account moved to another computer",
+        "cli_account_order_changed": "Order or switching of coding agent accounts changed",
         "search_embeddings_changed": "Semantic search settings changed",
         "search_consent_changed": "A space’s semantic search consent changed",
         "dictation_settings_changed": "Dictation settings changed",
@@ -134,6 +139,8 @@
         "skill_created": "Skill added",
         "skill_updated": "Skill changed",
         "skill_removed": "Skill removed",
+        "folder_skill_allowed": "Skill from a folder allowed",
+        "folder_skill_withdrawn": "Skill from a folder no longer allowed",
         "publication_access_changed": "Published link access changed",
         "node_pairing_created": "Computer pairing started",
         "node_paired": "Computer confirmed",
@@ -264,6 +271,7 @@
         "legal_hold": "Legal hold"
       },
       "details": {
+        "notes": "Notes",
         "delegation": "Delegation",
         "automatic": "Updates itself",
         "domain_connected": "Domain connected",
@@ -457,6 +465,8 @@
         "new_member": "Added to the workspace"
       },
       "values": {
+        "agent": "Agent",
+        "effort": "Effort",
         "prompt": "Prompt",
         "precheck": "Check command",
         "schedule": "Schedule",

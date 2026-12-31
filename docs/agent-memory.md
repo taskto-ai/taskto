@@ -104,7 +104,8 @@ again. It goes when that chat is deleted.
 Nobody but the person reads their notes. (A connected assistant or access token that the person lets read
 their conversations reads the replies in them, also those that repeat a note.) An admin sees how many there are, in the
 [report of what stops](api.md#what-stops-when-a-member-leaves-or-is-disabled) when a member leaves. The
-[audit log](audit.md) records that a person turned memory on or off, and never a note. The admins'
+[audit log](audit.md) records that a person turned memory on or off, and that they saved, changed or
+deleted a note, never the note. The admins'
 [agent activity](agent-policy.md#activity) counts the agent's `propose_memory` calls per person and day, like those of
 every tool, and never shows their text.
 

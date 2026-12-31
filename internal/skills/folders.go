@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/knowledge"
 )
@@ -167,8 +168,14 @@ func (s *Store) choose(ctx context.Context, sp access.Space, user int64, in fold
 	owner := Owner{Scope: ScopeUser, WorkspaceID: sp.WorkspaceID, UserID: user}
 	if in.Enabled != nil && !*in.Enabled {
 		return s.write(ctx, owner, user, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE workspace_id=? AND user_id=? AND space_id=? AND path=?`, sp.WorkspaceID, user, sp.ID, in.Path)
-			return err
+			res, err := tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE workspace_id=? AND user_id=? AND space_id=? AND path=?`, sp.WorkspaceID, user, sp.ID, in.Path)
+			if err != nil {
+				return err
+			}
+			if n, err := res.RowsAffected(); err != nil || n == 0 {
+				return err
+			}
+			return noteFolderSkill(ctx, tx, audit.FolderSkillWithdrawn, sp.WorkspaceID, user)
 		})
 	}
 	sk, err := s.source(ctx, sp, in.Path)
@@ -208,8 +215,15 @@ func (s *Store) choose(ctx context.Context, sp access.Space, user int64, in fold
 			return tooMany()
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO folder_skills(workspace_id,user_id,space_id,generation,folder,path,digest,name) VALUES(?,?,?,?,?,?,?,?)`, sp.WorkspaceID, user, sp.ID, sp.Generation, folder, in.Path, in.Digest, name)
-		return err
+		if err != nil {
+			return err
+		}
+		return noteFolderSkill(ctx, tx, audit.FolderSkillAllowed, sp.WorkspaceID, user)
 	})
+}
+
+func noteFolderSkill(ctx context.Context, tx *sql.Tx, action string, workspace, user int64) error {
+	return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: action, TargetType: audit.TargetUser, Target: user})
 }
 
 type FolderApproval struct {
@@ -244,7 +258,10 @@ func (s *Store) Approvals(ctx context.Context, workspace, user int64) ([]FolderA
 func (s *Store) Revoke(ctx context.Context, workspace, user, id int64) error {
 	owner := Owner{Scope: ScopeUser, WorkspaceID: workspace, UserID: user}
 	return s.write(ctx, owner, user, func(tx *sql.Tx) error {
-		return exactlyOne(tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE id=? AND workspace_id=? AND user_id=?`, id, workspace, user))
+		if err := exactlyOne(tx.ExecContext(ctx, `DELETE FROM folder_skills WHERE id=? AND workspace_id=? AND user_id=?`, id, workspace, user)); err != nil {
+			return err
+		}
+		return noteFolderSkill(ctx, tx, audit.FolderSkillWithdrawn, workspace, user)
 	})
 }
 

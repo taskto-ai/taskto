@@ -100,7 +100,7 @@ func (s *Store) Install(ctx context.Context, o Owner, user, replace int64, r Rel
 			return ErrGalleryChanged
 		}
 		sk, err = scan(tx.QueryRowContext(ctx, `UPDATE skills SET title=?,description=?,body=?,origin=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? RETURNING `+columns, r.Title, r.Description, r.Body, r.origin(), replace))
-		if err != nil || !o.audited() {
+		if err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: o.WorkspaceID, Actor: user, Action: audit.SkillUpdated, TargetType: audit.TargetSkill, Target: replace, Details: o.details(sk.Name, []string{"title", "description", "body"})})

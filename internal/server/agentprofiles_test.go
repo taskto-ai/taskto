@@ -177,8 +177,11 @@ func TestAgentProfileAuditAndWriteRecheck(t *testing.T) {
 	}
 	s.hooks.BeforeBegin(func() { s.demote(s.alice.id) })
 	s.refused(s.alice.cookie, "DELETE", wide, nil, 403, "admin_only")
-	if got := [3]int64{s.auditCount("agent_profile_created"), s.auditCount("agent_profile_updated"), s.auditCount("agent_profile_removed")}; got != [3]int64{2, 1, 1} {
+	if got := [3]int64{s.auditCount("agent_profile_created"), s.auditCount("agent_profile_updated"), s.auditCount("agent_profile_removed")}; got != [3]int64{3, 2, 2} {
 		t.Fatalf("audit counts: %v", got)
+	}
+	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE target_type='agent_profile' AND json_extract(details,'$.scope')='user' AND json_extract(details,'$.name') IS NULL`); n != 3 {
+		t.Fatalf("%d events of the personal profile without its name, want 3", n)
 	}
 	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE target_type='agent_profile' AND
  (details LIKE '%guidance%' OR details LIKE '%Sales assistant%' OR target_created_at IS NULL)`); n != 0 {

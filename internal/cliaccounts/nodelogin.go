@@ -404,6 +404,12 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 			return
 		}
 	}
+	started := personalEvent(audit.CLIAccountSignInStarted, user, a)
+	started.Details["node"] = node != 0
+	if err := audit.Record(r.Context(), s.db, started); err != nil {
+		serverError(w, r, err)
+		return
+	}
 	info, err := t.api.StartLogin(user, a.cli, a.slot)
 	if err != nil {
 		workerError(w, r, a, err)
@@ -420,12 +426,6 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 	}
 	s.mu.Unlock()
 	s.watch(user, a, attempt)
-	started := personalEvent(audit.CLIAccountSignInStarted, user, a)
-	started.Details["node"] = node != 0
-	if err := audit.Record(context.WithoutCancel(r.Context()), s.db, started); err != nil {
-		serverError(w, r, err)
-		return
-	}
 	writeJSON(w, http.StatusOK, info)
 }
 

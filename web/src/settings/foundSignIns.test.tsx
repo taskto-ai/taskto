@@ -2,9 +2,9 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { FoundAction, FoundSignIn, Me, Workspace } from '../api'
+import type { FoundAction, FoundGroup, FoundSignIn, Me, Workspace } from '../api'
 import { SECTIONS } from '../router'
 import { fakeFetch } from '../test/fakes'
 import { TABS } from './areas'
@@ -22,15 +22,19 @@ const me: Me = {
   is_operator: false,
 }
 
+let lastID = 1000
 const action = (over: Partial<FoundAction>): FoundAction => ({
+  id: lastID--,
   at: '2026-12-30T10:00:00.000Z',
   action: 'invite_created',
   workspace_id: 1,
   workspace_left: false,
+  personal: false,
   name: null,
   conversation: null,
   ...over,
 })
+const group = (a: FoundAction): FoundGroup => ({ action: a.action, count: 1, actions: [a] })
 const found = (over: Partial<FoundSignIn>): FoundSignIn => ({
   id: 5,
   browser: 'Chrome',
@@ -39,15 +43,15 @@ const found = (over: Partial<FoundSignIn>): FoundSignIn => ({
   ended_at: '2026-12-30T11:00:00.000Z',
   desktop_logins_ended: 1,
   access_ended: 2,
-  actions: [],
-  more: false,
+  groups: [],
   ...over,
 })
 
-function show(signIns: FoundSignIn[]) {
+function show(signIns: FoundSignIn[], more = false, routes: Parameters<typeof fakeFetch>[0] = {}) {
   fakeFetch({
+    ...routes,
     'GET /api/me/sessions': { body: { sessions: [] } },
-    'GET /api/me/found-sign-ins': { body: { sign_ins: signIns } },
+    'GET /api/me/found-sign-ins': { body: { sign_ins: signIns, more } },
   })
   render(<SettingsPage me={me} workspace={studio} tab="sessions" />)
 }
@@ -64,15 +68,21 @@ afterEach(() => {
 test('a found sign-in lists what it did, each with where to undo it', async () => {
   show([
     found({
-      actions: [
-        action({}),
-        action({ action: 'invite_created', workspace_id: 2 }),
-        action({ action: 'password_changed', workspace_id: null }),
-        action({ action: 'conversation_shared', workspace_id: 2, conversation: 9, name: 'Plan' }),
-        action({ action: 'access_token_created' }),
-        action({ action: 'space_created', workspace_id: null, workspace_left: true }),
-        action({ action: 'data_export_started' }),
-        action({ action: 'something_new' }),
+      groups: [
+        { action: 'invite_created', count: 2, actions: [action({}), action({ workspace_id: 2 })] },
+        group(action({ action: 'password_changed', workspace_id: null })),
+        group(action({ action: 'conversation_shared', workspace_id: 2, conversation: 9, name: 'Plan' })),
+        group(action({ action: 'access_token_created' })),
+        group(action({ action: 'space_created', workspace_id: null, workspace_left: true })),
+        group(action({ action: 'data_export_started' })),
+        group(action({ action: 'something_new' })),
+        group(action({ action: 'skill_created', workspace_id: 2, personal: true, name: 'Notes' })),
+        group(action({ action: 'agent_profile_updated', workspace_id: 2, personal: true })),
+        group(action({ action: 'memory_note_changed', workspace_id: 2 })),
+        group(action({ action: 'chat_defaults_changed', workspace_id: 2 })),
+        group(action({ action: 'folder_skill_allowed', workspace_id: 2 })),
+        group(action({ action: 'cli_account_order_changed', workspace_id: null })),
+        group(action({ action: 'skill_removed', workspace_id: 1 })),
       ],
     }),
   ])
@@ -89,18 +99,48 @@ test('a found sign-in lists what it did, each with where to undo it', async () =
   expect(rows[5].textContent).toContain('no longer in')
   expect(rows[6].textContent).toContain('Cannot be undone')
   expect(rows[7].textContent).toContain('something_new')
+  expect(link(8)).toBe('/w/2/settings/skills')
+  expect(link(9)).toBe('/w/2/settings/agent-profiles')
+  expect(link(10)).toBe('/w/2/settings/memory')
+  expect(link(11)).toBe('/w/2/settings/chat-defaults')
+  expect(link(12)).toBe('/w/2/settings/skills')
+  expect(link(13)).toBe('/w/2/settings/cli-accounts')
+  expect(link(14)).toBe('/w/1/admin/skills')
   expect(screen.getByText(/What this cannot show/)).toBeTruthy()
   expect(screen.getByText(/access tokens and connected assistants: 2/)).toBeTruthy()
 })
 
 test('a report with no action does not claim nothing was done, and a person with no report sees none', async () => {
-  show([found({ more: true })])
+  show([found({})])
   expect(await screen.findByText(/That does not mean nothing was done/)).toBeTruthy()
-  expect(screen.getByText(/more actions than are shown/)).toBeTruthy()
   cleanup()
   show([])
   await screen.findByText('No other sessions.')
   expect(screen.queryByText(/What this cannot show/)).toBeNull()
+})
+
+test('the rest of a kind and older reports are read on demand, and a failure leaves what is shown', async () => {
+  const newest = action({ id: 90, action: 'access_token_scope_changed', name: 'held' })
+  const older = '/api/me/found-sign-ins/5/actions?action=access_token_scope_changed&before='
+  show([found({ groups: [{ action: newest.action, count: 3, actions: [newest] }, group(action({ id: 7 }))] })], true, {
+    [`GET ${older}90`]: { body: { actions: [{ ...newest, id: 80, name: 'second' }], more: true } },
+    [`GET ${older}80`]: { status: 500, body: { error: 'x', code: 'internal' } },
+    'GET /api/me/found-sign-ins?before=5': {
+      body: { sign_ins: [found({ id: 4, ended_at: '2026-12-01T11:00:00.000Z' })], more: false },
+    },
+  })
+  expect(await screen.findByText(/1 of 3 shown/)).toBeTruthy()
+  expect(screen.getByText('Invite created')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Show more/ }))
+  expect(await screen.findByText(/2 of 3 shown/)).toBeTruthy()
+  expect(screen.getByText(/second/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Show more/ }))
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Show more/ })).toHaveProperty('disabled', false))
+  expect(screen.getByText(/2 of 3 shown/)).toBeTruthy()
+  expect(screen.getAllByRole('heading', { name: /^Sign-in found/ })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Show older reports' }))
+  await vi.waitFor(() => expect(screen.getAllByRole('heading', { name: /^Sign-in found/ })).toHaveLength(2))
+  expect(screen.queryByRole('button', { name: 'Show older reports' })).toBeNull()
 })
 
 const NOT_UNDONE = [

@@ -368,6 +368,17 @@ func TestDeviceLoginRecordedWithoutPolling(t *testing.T) {
 	})
 }
 
+func TestASignInThatCannotBeRecordedNeverStarts(t *testing.T) {
+	e := newEnv(t, Local, nil)
+	owner, _ := e.setup()
+	if _, err := e.db.Exec(`CREATE TRIGGER fail_event BEFORE INSERT ON audit_events
+		WHEN NEW.action = 'cli_account_sign_in_started' BEGIN SELECT RAISE(ABORT, 'no event'); END`); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, owner.do(http.MethodPost, base+"/grok/login", map[string]any{}), http.StatusInternalServerError)
+	expect(t, owner.do(http.MethodGet, base+"/grok/login", nil), http.StatusNotFound)
+}
+
 func TestLoginErrors(t *testing.T) {
 	e := newEnv(t, Local, func(c *cliworker.Config) { delete(c.Bins, cliworker.Grok) })
 	owner, _ := e.setup()

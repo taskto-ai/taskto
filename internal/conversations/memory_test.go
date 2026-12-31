@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apitypes/nonnull"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/memory"
 )
@@ -176,6 +177,45 @@ func TestAnApprovalCoversOnlyTheTextThatWasShown(t *testing.T) {
 	}
 	if got := m.startedWith(m.owner, chat); len(got) != 1 || got[0].State != "changed" {
 		t.Fatalf("started with %+v", got)
+	}
+}
+
+func TestEachChangeOfTheNotesIsAuditedInItsTransactionWithoutTheirText(t *testing.T) {
+	m := newMemoryEnv(t)
+	row := func(details string) string {
+		return fmt.Sprintf("actor=%d workspace=%d user=%d %s", m.owner.id, m.ws, m.owner.id, details)
+	}
+	first := m.remember(m.owner, shortAnswers)
+	m.remember(m.owner, "Works in the mornings")
+	m.remember(m.owner, "Likes tables")
+	one := memoryPath(m.ws, fmt.Sprintf("/notes/%d", first.ID))
+	edit := func(status int, version int64, text string) {
+		t.Helper()
+		m.owner.expect(status, http.MethodPut, one, map[string]any{"text": text, "version": version})
+	}
+	waiting := m.propose(m.owner, m.owner.createBare(m.ws, allDefaults), "Waits")
+	m.exec(`CREATE TRIGGER fail_event BEFORE INSERT ON audit_events WHEN NEW.action LIKE 'memory_note%' BEGIN SELECT RAISE(ABORT, 'no event'); END`)
+	edit(http.StatusInternalServerError, 1, "Changed")
+	m.owner.expect(http.StatusInternalServerError, http.MethodDelete, one+"?version=1", nil)
+	m.owner.expect(http.StatusInternalServerError, http.MethodDelete, memoryPath(m.ws, "/notes"), nil)
+	m.owner.expect(http.StatusInternalServerError, http.MethodPost, proposalPath(m.ws, waiting, "/approve"), map[string]any{"proposed": "Waits", "text": "Waits"})
+	if notes := m.of(m.owner).Notes; len(notes) != 3 || notes[2].Text != shortAnswers {
+		t.Fatalf("a failing event left %+v", notes)
+	}
+	m.exec(`DROP TRIGGER fail_event`)
+	edit(http.StatusOK, 1, "Changed")
+	edit(http.StatusOK, 2, "Changed")
+	m.owner.expect(http.StatusOK, http.MethodDelete, one+"?version=2", nil)
+	m.owner.expect(http.StatusOK, http.MethodDelete, memoryPath(m.ws, "/notes"), nil)
+	m.owner.expect(http.StatusOK, http.MethodDelete, memoryPath(m.ws, "/notes"), nil)
+	for action, want := range map[string][]string{
+		audit.MemoryNoteSaved:    {row("{}"), row("{}"), row("{}")},
+		audit.MemoryNoteChanged:  {row("{}")},
+		audit.MemoryNotesRemoved: {row(`{"notes":1}`), row(`{"notes":2}`)},
+	} {
+		if got := m.auditRows(action); !slices.Equal(got, want) {
+			t.Errorf("%s = %v, want %v", action, got, want)
+		}
 	}
 }
 

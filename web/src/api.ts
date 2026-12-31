@@ -1019,6 +1019,8 @@ export type SpaceMember = { id: number; email: string; name: string; role: 'edit
 export type Token = Gen.Token
 export type TokenList = Gen.TokenList
 export type FoundAction = Gen.AuthFoundAction
+export type FoundGroup = Gen.AuthFoundGroup
+export type FoundActionPage = Gen.FoundActionPage
 export type FoundSignIn = Gen.AuthFoundSignIn
 export type FoundSignInList = Gen.FoundSignInList
 

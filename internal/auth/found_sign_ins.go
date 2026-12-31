@@ -4,37 +4,54 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"net/http"
+	"strconv"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 )
 
 const (
-	maxFoundSignIns = 20
-	maxFoundActions = 200
+	foundSignInPage  = 20
+	firstFoundPage   = 5
+	foundActionsPage = 50
 )
 
 type FoundSignInList struct {
 	SignIns []FoundSignIn `json:"sign_ins" apitypes:"nonnull"`
+	More    bool          `json:"more"`
 }
 
 type FoundSignIn struct {
-	ID                 int64         `json:"id"`
-	Browser            string        `json:"browser"`
-	OS                 string        `json:"os"`
-	StartedAt          string        `json:"started_at"`
-	EndedAt            string        `json:"ended_at"`
-	DesktopLoginsEnded int64         `json:"desktop_logins_ended"`
-	AccessEnded        int64         `json:"access_ended"`
-	Actions            []FoundAction `json:"actions" apitypes:"nonnull"`
-	More               bool          `json:"more"`
+	ID                 int64        `json:"id"`
+	Browser            string       `json:"browser"`
+	OS                 string       `json:"os"`
+	StartedAt          string       `json:"started_at"`
+	EndedAt            string       `json:"ended_at"`
+	DesktopLoginsEnded int64        `json:"desktop_logins_ended"`
+	AccessEnded        int64        `json:"access_ended"`
+	Groups             []FoundGroup `json:"groups" apitypes:"nonnull"`
+}
+
+type FoundGroup struct {
+	Action  string        `json:"action"`
+	Count   int64         `json:"count"`
+	Actions []FoundAction `json:"actions" apitypes:"nonnull"`
+}
+
+type FoundActionPage struct {
+	Actions []FoundAction `json:"actions" apitypes:"nonnull"`
+	More    bool          `json:"more"`
 }
 
 type FoundAction struct {
+	ID            int64   `json:"id"`
 	At            string  `json:"at"`
 	Action        string  `json:"action"`
 	WorkspaceID   *int64  `json:"workspace_id"`
 	WorkspaceLeft bool    `json:"workspace_left"`
+	Personal      bool    `json:"personal"`
 	Name          *string `json:"name"`
 	Conversation  *int64  `json:"conversation"`
 }
@@ -64,62 +81,136 @@ func (s *Service) tellFound(ctx context.Context, tx *sql.Tx, user, report int64,
 	return nil
 }
 
+func foundBefore(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	raw := r.URL.Query().Get("before")
+	if raw == "" {
+		return math.MaxInt64, true
+	}
+	before, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || before <= 0 {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "before is the id of the last one shown")
+		return 0, false
+	}
+	return before, true
+}
+
 func (s *Service) handleFoundSignIns(w http.ResponseWriter, r *http.Request) {
+	before, ok := foundBefore(w, r)
+	if !ok {
+		return
+	}
 	u, _ := UserFrom(r.Context())
-	list, err := s.foundSignIns(r.Context(), u.ID)
+	list, err := s.foundSignIns(r.Context(), u.ID, before)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, FoundSignInList{SignIns: list})
+	writeJSON(w, http.StatusOK, list)
 }
 
-func (s *Service) foundSignIns(ctx context.Context, user int64) ([]FoundSignIn, error) {
+func (s *Service) handleFoundActions(w http.ResponseWriter, r *http.Request) {
+	found, ok := pathID(w, r, "found", apierr.CodeNotFound, "report not found")
+	if !ok {
+		return
+	}
+	before, ok := foundBefore(w, r)
+	if !ok {
+		return
+	}
+	u, _ := UserFrom(r.Context())
+	page, err := s.foundActionPage(r.Context(), u.ID, found, r.URL.Query().Get("action"), before)
+	if errors.Is(err, errNotFound) {
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "report not found")
+		return
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Service) foundActionPage(ctx context.Context, user, found int64, action string, before int64) (FoundActionPage, error) {
+	page := FoundActionPage{}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, err
+		return page, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var mine bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM found_sign_ins WHERE id = ? AND user_id = ?)`, found, user).Scan(&mine); err != nil {
+		return page, err
+	}
+	if !mine {
+		return page, errNotFound
+	}
+	page.Actions, err = readFoundActions(ctx, tx, user, found, action, before, foundActionsPage+1)
+	if len(page.Actions) > foundActionsPage {
+		page.Actions, page.More = page.Actions[:foundActionsPage], true
+	}
+	return page, err
+}
+
+func (s *Service) foundSignIns(ctx context.Context, user, before int64) (FoundSignInList, error) {
+	out := FoundSignInList{SignIns: []FoundSignIn{}}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return out, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	list, err := queryAll(ctx, tx, func(rows *sql.Rows, f *FoundSignIn) error {
 		return rows.Scan(&f.ID, &f.Browser, &f.OS, &f.StartedAt, &f.EndedAt, &f.DesktopLoginsEnded, &f.AccessEnded)
 	}, `SELECT id, browser, os, started_at, ended_at, desktop_logins_ended, access_ended
-		FROM found_sign_ins WHERE user_id = ? ORDER BY id DESC LIMIT ?`, user, maxFoundSignIns)
+		FROM found_sign_ins WHERE user_id = ? AND id < ? ORDER BY id DESC LIMIT ?`, user, before, foundSignInPage+1)
+	if err != nil {
+		return out, err
+	}
+	if len(list) > foundSignInPage {
+		list, out.More = list[:foundSignInPage], true
+	}
+	for i := range list {
+		if list[i].Groups, err = readFoundGroups(ctx, tx, user, list[i].ID); err != nil {
+			return out, err
+		}
+	}
+	out.SignIns = append(out.SignIns, list...)
+	return out, nil
+}
+
+func readFoundGroups(ctx context.Context, tx *sql.Tx, user, found int64) ([]FoundGroup, error) {
+	counts, err := audit.CountFoundSignIn(ctx, tx, user, found)
 	if err != nil {
 		return nil, err
 	}
-	for i := range list {
-		if err := readFoundActions(ctx, tx, user, &list[i]); err != nil {
+	groups := make([]FoundGroup, len(counts))
+	for i, c := range counts {
+		first, err := readFoundActions(ctx, tx, user, found, c.Action, math.MaxInt64, firstFoundPage)
+		if err != nil {
+			return nil, err
+		}
+		groups[i] = FoundGroup{Action: c.Action, Count: c.Events, Actions: first}
+	}
+	return groups, nil
+}
+
+func readFoundActions(ctx context.Context, tx *sql.Tx, user, found int64, action string, before int64, limit int) ([]FoundAction, error) {
+	events, err := audit.OfFoundSignIn(ctx, tx, user, found, action, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	actions := make([]FoundAction, len(events))
+	for i, e := range events {
+		if actions[i], err = foundAction(ctx, tx, user, e); err != nil {
 			return nil, err
 		}
 	}
-	if list == nil {
-		list = []FoundSignIn{}
-	}
-	return list, nil
-}
-
-func readFoundActions(ctx context.Context, tx *sql.Tx, user int64, f *FoundSignIn) error {
-	events, err := audit.OfFoundSignIn(ctx, tx, user, f.ID, maxFoundActions+1)
-	if err != nil {
-		return err
-	}
-	if len(events) > maxFoundActions {
-		events, f.More = events[:maxFoundActions], true
-	}
-	f.Actions = make([]FoundAction, 0, len(events))
-	for _, e := range events {
-		a, err := foundAction(ctx, tx, user, e)
-		if err != nil {
-			return err
-		}
-		f.Actions = append(f.Actions, a)
-	}
-	return nil
+	return actions, nil
 }
 
 func foundAction(ctx context.Context, tx *sql.Tx, user int64, e audit.Row) (FoundAction, error) {
-	a := FoundAction{At: e.At, Action: e.Action}
+	a := FoundAction{ID: e.ID, At: e.At, Action: e.Action, Personal: e.Details["scope"] == "user"}
 	if e.WorkspaceID != nil {
 		var member bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?)`,
@@ -156,6 +247,8 @@ func foundAction(ctx context.Context, tx *sql.Tx, user int64, e audit.Row) (Foun
 
 var ownNames = map[string]string{
 	audit.TargetAccessToken:  `SELECT name FROM access_tokens WHERE id = ? AND user_id = ? AND created_at = ?`,
+	audit.TargetSkill:        `SELECT title FROM skills WHERE id = ? AND user_id = ? AND created_at = ?`,
+	audit.TargetAgentProfile: `SELECT title FROM agent_profiles WHERE id = ? AND user_id = ? AND created_at = ?`,
 	audit.TargetRoutine:      `SELECT title FROM routines WHERE id = ? AND owner_id = ? AND created_at = ?`,
 	audit.TargetConversation: `SELECT title FROM conversations WHERE id = ? AND owner_id = ? AND created_at = ?`,
 }

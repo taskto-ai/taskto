@@ -16,16 +16,25 @@ func TestEveryChoiceOfAnAssistantWidensIt(t *testing.T) {
 	held := AssistantGrant{Open: "blocked"}
 	kind := reflect.TypeFor[AssistantGrant]()
 	for i := range kind.NumField() {
-		if kind.Field(i).Type.Kind() != reflect.Bool {
-			continue
-		}
+		field := kind.Field(i)
 		wider := held
-		reflect.ValueOf(&wider).Elem().Field(i).SetBool(true)
+		value := reflect.ValueOf(&wider).Elem().Field(i)
+		widest, known := map[string]string{"CLI": "ask", "Open": "automatic", "Host": ""}[field.Name]
+		switch {
+		case field.Type.Kind() == reflect.Bool:
+			value.SetBool(true)
+		case field.Type.Kind() == reflect.String && known && widest != "":
+			value.SetString(widest)
+		case known:
+			continue
+		default:
+			t.Fatalf("%s is a %s this test doesn't know: say what widens it", field.Name, field.Type)
+		}
 		if !wider.widens(&held) {
-			t.Errorf("turning %s on asks for no password", kind.Field(i).Name)
+			t.Errorf("widening %s asks for no password", field.Name)
 		}
 		if held.widens(&wider) {
-			t.Errorf("turning %s off asks for a password", kind.Field(i).Name)
+			t.Errorf("narrowing %s asks for a password", field.Name)
 		}
 	}
 	opens := []string{"blocked", "ask", "automatic"}
@@ -87,6 +96,7 @@ func TestWideningATokenAsksForThePasswordAndNarrowingDoesNot(t *testing.T) {
 		"file tools":    {map[string]any{"file_tools": false}, map[string]any{"file_tools": true}, map[string]any{"file_tools": false}},
 		"app control":   {map[string]any{}, map[string]any{"app_control": true}, map[string]any{"app_control": false}},
 		"an assistant":  {assistant("ask"), assistant("ask", "boards"), assistant("blocked")},
+		"coding CLIs":   {assistant("ask"), map[string]any{"assistant": map[string]any{"open": "ask", "cli": "ask"}}, assistant("ask")},
 		"to an assistant": {map[string]any{}, assistant("ask"),
 			assistant("blocked", "boards", "apps", "write_docs")},
 	} {
@@ -122,6 +132,35 @@ func TestWideningATokenAsksForThePasswordAndNarrowingDoesNot(t *testing.T) {
 			}
 			expect(t, h.change(c.narrower), http.StatusNoContent)
 		})
+	}
+}
+
+func TestAChangeThatChangesNothingIsNotRecorded(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, ws := e.setup()
+	grant := map[string]any{"open": "ask", "boards": true}
+	for name, c := range map[string]struct{ made, same map[string]any }{
+		"a token":         {map[string]any{"app_control": true}, map[string]any{"app_control": true, "file_tools": true}},
+		"nothing but the": {map[string]any{}, map[string]any{}},
+		"an assistant":    {map[string]any{"assistant": grant}, map[string]any{"assistant": grant}},
+	} {
+		h := e.tokenToChange(owner, ws, c.made)
+		revision := func() string {
+			var s string
+			if err := e.db.QueryRow(`SELECT scope_revision FROM access_tokens WHERE id = ?`, h.id).Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		before := revision()
+		expect(t, h.change(c.same), http.StatusNoContent)
+		if revision() != before {
+			t.Errorf("%s: a change that changes nothing is a new revision", name)
+		}
+		if n := len(e.events(audit.AccessTokenScopeChanged)); n != 0 {
+			t.Fatalf("%s: %d events of a change that changes nothing", name, n)
+		}
+		expect(t, h.change(map[string]any{"scope_revision": "another"}), http.StatusNotFound)
 	}
 }
 

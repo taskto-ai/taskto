@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
 )
@@ -73,6 +74,38 @@ func TestSwitchingAPI(t *testing.T) {
 	}
 	if st := owner.setSwitching(map[string]any{"enabled": false}); st.Enabled || len(st.Queue) != 2 {
 		t.Fatalf("off: %+v", st)
+	}
+}
+
+func TestAChangeOfTheOrderOfAccountsIsAudited(t *testing.T) {
+	e := newEnv(t, LocalUnsafe, nil)
+	owner, _ := e.setup()
+	owner.connect(cliworker.Claude)
+	owner.connectAccount("claude-2")
+	order := func(accounts ...string) map[string]any {
+		queue := []map[string]any{}
+		for _, a := range accounts {
+			queue = append(queue, map[string]any{"account": a})
+		}
+		return map[string]any{"queue": queue}
+	}
+	owner.setSwitching(map[string]any{"enabled": false})
+	owner.setSwitching(order("claude", "claude-2"))
+	owner.setSwitching(order("claude", "claude-2"))
+	owner.setSwitching(order("claude-2", "claude"))
+	owner.setSwitching(map[string]any{"enabled": true, "wait_for_limit": true})
+	rows, err := audit.List(t.Context(), e.db, audit.Filter{Action: audit.CLIAccountOrderChanged})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, r := range rows {
+		got = append(got, fmt.Sprint(*r.ActorID == owner.id, r.WorkspaceID == nil, r.Details))
+	}
+	slices.Sort(got)
+	want := []string{"true true map[fields:[accounts]]", "true true map[fields:[accounts]]", "true true map[fields:[enabled wait_for_limit]]"}
+	if !slices.Equal(got, want) {
+		t.Errorf("events = %q", got)
 	}
 }
 

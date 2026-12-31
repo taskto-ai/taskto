@@ -87,6 +87,10 @@
         "conversation_account_tools_changed": "E-mail e agenda de uma conversa alterados",
         "chat_default_permission_changed": "Permissão padrão de novas conversas alterada",
         "memory_switched": "Memória do agente ativada ou desativada",
+        "memory_note_saved": "Nota salva na memória do agente",
+        "memory_note_changed": "Nota na memória do agente alterada",
+        "memory_notes_removed": "Notas excluídas da memória do agente",
+        "chat_defaults_changed": "Padrões de novas conversas alterados",
         "conversation_trashed": "Conversa movida para a lixeira",
         "conversation_restored": "Conversa restaurada da lixeira",
         "provider_account_created": "Serviço de IA adicionado",
@@ -100,6 +104,7 @@
         "cli_account_connected": "Conta de agente de programação conectada",
         "cli_account_disconnected": "Conta de agente de programação desconectada",
         "cli_account_location_changed": "Conta de agente de programação movida para outro computador",
+        "cli_account_order_changed": "Ordem ou troca de contas de agentes de programação alterada",
         "search_embeddings_changed": "Configurações de busca semântica alteradas",
         "search_consent_changed": "Consentimento de busca semântica de um espaço alterado",
         "dictation_settings_changed": "Configurações de ditado alteradas",
@@ -135,6 +140,8 @@
         "skill_created": "Habilidade adicionada",
         "skill_updated": "Habilidade alterada",
         "skill_removed": "Habilidade removida",
+        "folder_skill_allowed": "Habilidade de uma pasta permitida",
+        "folder_skill_withdrawn": "Habilidade de uma pasta não é mais permitida",
         "publication_access_changed": "Acesso ao link publicado alterado",
         "node_pairing_created": "Pareamento de computador iniciado",
         "node_paired": "Computador confirmado",
@@ -265,6 +272,7 @@
         "legal_hold": "Retenção legal"
       },
       "details": {
+        "notes": "Notas",
         "delegation": "Delegação",
         "automatic": "Atualiza sozinha",
         "domain_connected": "Domínio conectado",
@@ -458,6 +466,8 @@
         "new_member": "Adicionada ao espaço de trabalho"
       },
       "values": {
+        "agent": "Agente",
+        "effort": "Esforço",
         "prompt": "Prompt",
         "precheck": "Comando de verificação",
         "schedule": "Agenda",

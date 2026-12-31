@@ -497,6 +497,9 @@ func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
 		if assistant && req.AppControl != nil && *req.AppControl {
 			return errAppControlNotPlain
 		}
+		if before.keptBy(*req.ReadConversations, req.FileTools, req.AppControl, req.Assistant) {
+			return nil
+		}
 		if !proved && before.widenedBy(*req.ReadConversations, req.FileTools, req.AppControl, req.Assistant) {
 			return errTokenReauth
 		}

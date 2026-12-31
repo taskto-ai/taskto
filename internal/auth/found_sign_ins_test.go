@@ -26,10 +26,18 @@ func (e *env) found(c *client) []FoundSignIn {
 	return decode[FoundSignInList](e.t, rec).SignIns
 }
 
+func shownIn(f FoundSignIn) []FoundAction {
+	var all []FoundAction
+	for _, g := range f.Groups {
+		all = append(all, g.Actions...)
+	}
+	return all
+}
+
 func actionsOf(f FoundSignIn) []string {
-	names := make([]string, len(f.Actions))
-	for i, a := range f.Actions {
-		names[i] = a.Action
+	names := []string{}
+	for _, a := range shownIn(f) {
+		names = append(names, a.Action)
 	}
 	slices.Sort(names)
 	return names
@@ -54,7 +62,7 @@ func TestTheReportOfAFoundSignInHoldsWhatItAndWhatItMadeDidAndNothingElse(t *tes
 		t.Fatalf("%d reports, want 1", len(list))
 	}
 	got := list[0]
-	if got.DesktopLoginsEnded != 1 || got.AccessEnded != 1 || got.Browser == "" || got.OS == "" || got.StartedAt == "" || got.EndedAt == "" || got.More {
+	if got.DesktopLoginsEnded != 1 || got.AccessEnded != 1 || got.Browser == "" || got.OS == "" || got.StartedAt == "" || got.EndedAt == "" {
 		t.Errorf("report = %+v", got)
 	}
 	names := actionsOf(got)
@@ -63,7 +71,7 @@ func TestTheReportOfAFoundSignInHoldsWhatItAndWhatItMadeDidAndNothingElse(t *tes
 			t.Errorf("%s is in the report %d times, want 1: %v", want, n, names)
 		}
 	}
-	for _, a := range got.Actions {
+	for _, a := range shownIn(got) {
 		if a.Action == audit.AccessTokenCreated && a.Name != nil {
 			t.Errorf("a revoked token still has a name: %q", *a.Name)
 		}
@@ -124,7 +132,7 @@ func TestAReportIsReadByItsPersonInABrowserOnly(t *testing.T) {
 		t.Errorf("another person reads %d reports", n)
 	}
 	expect(t, e.client().do(http.MethodGet, foundPath, nil), http.StatusUnauthorized)
-	if code := e.withToken(token, http.MethodGet, foundPath, nil); code != http.StatusForbidden && code != http.StatusUnauthorized {
+	if code := e.withToken(token, http.MethodGet, foundPath, nil); code != http.StatusForbidden {
 		t.Errorf("an access token reads the reports: %d", code)
 	}
 }
@@ -136,10 +144,10 @@ func TestAReportKeepsAnotherPersonsEventsOut(t *testing.T) {
 	inBrowser := e.loginAs("owner@example.com", ownerPassword, safariIOS)
 	e.accessToken(inBrowser, ws)
 	e.endInBrowser(e.userID(owner), inBrowser)
-	before := len(e.found(owner)[0].Actions)
+	before := len(shownIn(e.found(owner)[0]))
 	e.run(`INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, details, session)
 		SELECT ?, ?, 'user', 'invite_created', 'invite', '{}', session FROM found_sign_in_sessions`, ws, e.userID(alice))
-	if n := len(e.found(owner)[0].Actions); n != before {
+	if n := len(shownIn(e.found(owner)[0])); n != before {
 		t.Errorf("%d actions with another person's event, want %d", n, before)
 	}
 }
@@ -153,7 +161,7 @@ func TestAWorkspaceThePersonLeftIsNotNamed(t *testing.T) {
 	e.accessToken(inBrowser, other)
 	e.endInBrowser(ownerID, inBrowser)
 	e.run(`DELETE FROM memberships WHERE user_id = ? AND workspace_id = ?`, ownerID, other)
-	for _, a := range e.found(owner)[0].Actions {
+	for _, a := range shownIn(e.found(owner)[0]) {
 		if a.Action == audit.AccessTokenCreated && (a.WorkspaceID != nil || !a.WorkspaceLeft || a.Name != nil) {
 			t.Errorf("action = %+v", a)
 		}
@@ -248,18 +256,106 @@ func TestEachFoundSignInIsToldOnceInTheTransactionThatEndsIt(t *testing.T) {
 	}
 }
 
-func TestALongReportSaysThereIsMore(t *testing.T) {
+func (e *env) didAlso(ws, actor int64, action string, times int) {
+	e.t.Helper()
+	e.run(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, target_id, details, session)
+		SELECT ?, ?, 'user', ?, 'access_token', n.i, '{}', s.session FROM n, (SELECT session FROM found_sign_in_sessions LIMIT 1) s`, times, ws, actor, action)
+}
+
+func (e *env) morePages(c *client, report int64, action string, before int64) []FoundAction {
+	e.t.Helper()
+	var all []FoundAction
+	for {
+		rec := c.do(http.MethodGet, fmt.Sprintf("%s/%d/actions?action=%s&before=%d", foundPath, report, action, before), nil)
+		expect(e.t, rec, http.StatusOK)
+		page := decode[FoundActionPage](e.t, rec)
+		all = append(all, page.Actions...)
+		if !page.More {
+			return all
+		}
+		before = page.Actions[len(page.Actions)-1].ID
+	}
+}
+
+func TestNoFloodOfOtherActionsHidesOneFromTheReport(t *testing.T) {
+	const flood = 1200
 	e := newEnv(t, Options{})
 	owner, ws := e.setup()
 	ownerID := e.userID(owner)
 	inBrowser := e.loginAs("owner@example.com", ownerPassword, safariIOS)
+	e.invite(inBrowser, ws, "admin@example.com", RoleAdmin)
 	e.endInBrowser(ownerID, inBrowser)
-	for range maxFoundActions + 1 {
-		e.run(`INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, details, session)
-			SELECT ?, ?, 'user', 'invite_created', 'invite', '{}', session FROM found_sign_in_sessions`, ws, ownerID)
+	e.didAlso(ws, ownerID, audit.AccessTokenScopeChanged, flood)
+	e.didAlso(ws, ownerID, audit.SkillUpdated, flood)
+	got := e.found(owner)[0]
+	if names := actionsOf(got); !slices.Contains(names, audit.InviteCreated) {
+		t.Fatalf("the invitation is hidden: %v", names)
 	}
-	if got := e.found(owner)[0]; !got.More || len(got.Actions) != maxFoundActions {
-		t.Errorf("%d actions, more = %v", len(got.Actions), got.More)
+	for _, g := range got.Groups {
+		if g.Action != audit.AccessTokenScopeChanged {
+			continue
+		}
+		if g.Count != flood || len(g.Actions) != firstFoundPage {
+			t.Fatalf("%d of %d shown first", len(g.Actions), g.Count)
+		}
+		ids := map[int64]bool{}
+		for _, a := range append(g.Actions, e.morePages(owner, got.ID, g.Action, g.Actions[firstFoundPage-1].ID)...) {
+			if a.Action != g.Action || ids[a.ID] {
+				t.Fatalf("action %+v is of another kind or comes twice", a)
+			}
+			ids[a.ID] = true
+		}
+		if len(ids) != flood {
+			t.Errorf("the pages hold %d actions, want %d", len(ids), flood)
+		}
+	}
+}
+
+func TestNoFloodOfReportsHidesAnOlderOne(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, _ := e.setup()
+	ownerID := e.userID(owner)
+	for i := range 2*foundSignInPage + 1 {
+		e.run(`INSERT INTO found_sign_ins (id, user_id, browser, os, started_at, ended_at, desktop_logins_ended, access_ended) VALUES (?, ?, '', '', 'a', 'b', 0, 0)`, i+1, ownerID)
+	}
+	seen, path := []int64{}, foundPath
+	for range 3 {
+		rec := owner.do(http.MethodGet, path, nil)
+		expect(t, rec, http.StatusOK)
+		page := decode[FoundSignInList](t, rec)
+		for _, f := range page.SignIns {
+			seen = append(seen, f.ID)
+		}
+		if !page.More {
+			break
+		}
+		path = fmt.Sprintf("%s?before=%d", foundPath, seen[len(seen)-1])
+	}
+	if len(seen) != 2*foundSignInPage+1 || seen[len(seen)-1] != 1 {
+		t.Errorf("the pages hold %v", seen)
+	}
+	expect(t, owner.do(http.MethodGet, foundPath+"?before=x", nil), http.StatusBadRequest)
+}
+
+func TestThePagesOfAReportAreItsPersonsAlone(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, ws := e.setup()
+	alice, _ := e.join(e.invite(owner, ws, "alice@example.com", RoleMember), "Alice")
+	token := e.accessToken(owner, ws)
+	inBrowser := e.loginAs("owner@example.com", ownerPassword, safariIOS)
+	e.invite(inBrowser, ws, "guest@example.com", RoleMember)
+	e.endInBrowser(e.userID(owner), inBrowser)
+	path := fmt.Sprintf("%s/%d/actions?action=%s", foundPath, e.found(owner)[0].ID, audit.InviteCreated)
+	rec := owner.do(http.MethodGet, path, nil)
+	expect(t, rec, http.StatusOK)
+	if n := len(decode[FoundActionPage](t, rec).Actions); n != 1 || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("%d actions, Cache-Control %q", n, rec.Header().Get("Cache-Control"))
+	}
+	expect(t, alice.do(http.MethodGet, path, nil), http.StatusNotFound)
+	expect(t, e.client().do(http.MethodGet, path, nil), http.StatusUnauthorized)
+	if code := e.withToken(token, http.MethodGet, path, nil); code != http.StatusForbidden {
+		t.Errorf("an access token reads a page: %d", code)
 	}
 }
 

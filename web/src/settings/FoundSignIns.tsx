@@ -1,8 +1,19 @@
-import { api, type FoundAction, type FoundSignIn, type FoundSignInList, type Me } from '../api'
+import { useState } from 'react'
+import {
+  api,
+  errorText,
+  type FoundAction,
+  type FoundActionPage,
+  type FoundGroup,
+  type FoundSignIn,
+  type FoundSignInList,
+  type Me,
+} from '../api'
 import { has, type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { SECTION_LABEL } from '../shell/nav'
+import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { Heading } from '../ui/Heading'
 import { Panel } from '../ui/Panel'
@@ -13,16 +24,52 @@ import { Alert } from './parts'
 
 export const FOUND_SIGN_INS = '/api/me/found-sign-ins'
 
+type Page<T> = { items: T[]; more: boolean }
+
+function usePages<T extends { id: number }>(first: Page<T>, older: (before: number) => Promise<Page<T>>) {
+  const [added, setAdded] = useState<Page<T> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const items = [...first.items, ...(added?.items ?? [])]
+  const showMore = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const page = await older(items[items.length - 1].id)
+      setAdded((was) => ({ items: [...(was?.items ?? []), ...page.items], more: page.more }))
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { items, more: added?.more ?? first.more, busy, error, showMore }
+}
+
+const reportsFrom = (query: string): Promise<Page<FoundSignIn>> =>
+  api<FoundSignInList>(FOUND_SIGN_INS + query).then((r) => ({ items: r.sign_ins, more: r.more }))
+
 export function FoundSignIns({ me, workspace }: { me: Me; workspace: number }) {
-  const t = useT()
-  const list = useLoad(() => api<FoundSignInList>(FOUND_SIGN_INS).then((r) => r.sign_ins), [])
+  const list = useLoad(() => reportsFrom(''), [])
   if (list.error) return <Alert error={list.error} />
-  if (!list.data?.length) return null
+  if (!list.data?.items.length) return null
+  return <Reports first={list.data} me={me} workspace={workspace} />
+}
+
+function Reports({ first, me, workspace }: { first: Page<FoundSignIn>; me: Me; workspace: number }) {
+  const t = useT()
+  const reports = usePages(first, (before) => reportsFrom(`?before=${before}`))
   return (
     <>
-      {list.data.map((found) => (
+      {reports.items.map((found) => (
         <Report key={found.id} found={found} me={me} workspace={workspace} />
       ))}
+      {reports.more && (
+        <Button disabled={reports.busy} onClick={reports.showMore}>
+          {t('settings.foundSignIns.older')}
+        </Button>
+      )}
+      {reports.error && <Alert error={reports.error} />}
       <p className="settings-muted">{t('settings.foundSignIns.unknown')}</p>
     </>
   )
@@ -50,38 +97,72 @@ function Report({ found, me, workspace }: { found: FoundSignIn; me: Me; workspac
           access: f.number(found.access_ended),
         })}
       </p>
-      {found.actions.length === 0 ? (
+      {found.groups.length === 0 ? (
         <p className="settings-text">{t('settings.foundSignIns.none')}</p>
       ) : (
         <Rows label={t('settings.foundSignIns.did', { date: f.dateTime(found.ended_at) })}>
-          {keyed(found.actions).map(([key, a]) => (
-            <ActionRow key={key} action={a} me={me} workspace={workspace} />
+          {found.groups.map((group) => (
+            <Group key={group.action} report={found.id} group={group} me={me} workspace={workspace} />
           ))}
         </Rows>
       )}
-      {found.more && <p className="settings-muted">{t('settings.foundSignIns.more')}</p>}
     </Panel>
   )
 }
 
-function keyed(actions: FoundAction[]): [string, FoundAction][] {
-  const seen = new Map<string, number>()
-  return actions.map((a) => {
-    const base = `${a.at} ${a.action}`
-    const n = seen.get(base) ?? 0
-    seen.set(base, n + 1)
-    return [`${base} ${n}`, a]
-  })
+function useActionName() {
+  const t = useT()
+  return (action: string) => {
+    const key = `settings.audit.actions.${action}`
+    return has(key) ? t(key as Key) : action
+  }
+}
+
+function Group({ report, group, me, workspace }: { report: number; group: FoundGroup; me: Me; workspace: number }) {
+  const t = useT()
+  const f = useFormat()
+  const name = useActionName()(group.action)
+  const actions = usePages({ items: group.actions, more: group.count > group.actions.length }, (before) =>
+    api<FoundActionPage>(
+      `${FOUND_SIGN_INS}/${report}/actions?action=${encodeURIComponent(group.action)}&before=${before}`,
+    ).then((r) => ({ items: r.actions, more: r.more })),
+  )
+  return (
+    <>
+      {actions.items.map((a) => (
+        <ActionRow key={a.id} action={a} me={me} workspace={workspace} />
+      ))}
+      {actions.more && (
+        <Row
+          title={t('settings.foundSignIns.shown', {
+            action: name,
+            shown: f.number(actions.items.length),
+            total: f.number(group.count),
+          })}
+          detail={actions.error ?? undefined}
+          status={
+            <Button
+              disabled={actions.busy}
+              onClick={actions.showMore}
+              aria-label={t('settings.foundSignIns.showMoreOf', { action: name })}
+            >
+              {t('settings.foundSignIns.showMore')}
+            </Button>
+          }
+        />
+      )}
+    </>
+  )
 }
 
 function ActionRow({ action, me, workspace }: { action: FoundAction; me: Me; workspace: number }) {
   const t = useT()
   const f = useFormat()
-  const key = `settings.audit.actions.${action.action}`
+  const name = useActionName()
   const at = me.workspaces.find((w) => w.id === action.workspace_id)
   return (
     <Row
-      title={has(key) ? t(key as Key) : action.action}
+      title={name(action.action)}
       detail={
         <Details
           items={[
@@ -100,7 +181,7 @@ function Undo({ action, me, workspace }: { action: FoundAction; me: Me; workspac
   const t = useT()
   if (ENDED_WITH_IT.includes(action.action)) return <Muted>{t('settings.foundSignIns.endedWithIt')}</Muted>
   if (action.workspace_left) return <Muted>{t('settings.foundSignIns.askAdmin')}</Muted>
-  const place = undoPlace(action.action, action.workspace_id !== null)
+  const place = undoPlace(action.action, action.workspace_id !== null, action.personal)
   if (!place) return <Muted>{t('settings.foundSignIns.noUndo')}</Muted>
   const id = action.workspace_id ?? workspace
   const isAdmin = me.workspaces.find((w) => w.id === id)?.role === 'admin'

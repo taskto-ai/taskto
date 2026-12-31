@@ -318,7 +318,8 @@ that, and it is never emailed. A person who is in no workspace gets the report w
 
 The report there ([`GET /api/me/found-sign-ins`](api.md#get-apimefound-sign-ins)) says when the sign-in
 was made, how many desktop sign-ins and tokens ended with it, and what it did, each action with the
-screen where it is undone or whom to ask. Nothing more is undone by the server. A report is kept for 180
+screen where it is undone or whom to ask. The actions are grouped by kind with their number, and every group
+and every older report can be read to its end, so a sign-in can't hide one action behind many others. Nothing more is undone by the server. A report is kept for 180
 days.
 
 What it did is read from the [audit log](audit.md): since migration 0407 an event keeps the internal id
@@ -329,9 +330,15 @@ ended with it, only those where the person is the actor, and names only things o
 
 It can't show everything, and says so:
 
-- anything done before the server had migration 0407, or older than the audit log is kept;
+- anything done before the server had migration 0407 or began to record that kind of action, or older than
+  the audit log is kept;
 - what was read;
-- changes that aren't audited: messages, documents, boards, files and app records;
+- changes that aren't audited: messages, documents (skills kept in folders included), boards, files, apps and
+  app records; the settings of a single chat, such as its model, account or skill folder; and the person's
+  name, language, time zone, notification choices, desktops, Home and the names of their accounts and
+  computers. What stays and changes what the agent does later is audited, without its text or name: their own
+  skills and agents, allowed folder skills, memory notes, the defaults of new chats, routines and the order of
+  their coding agent accounts;
 - what an agent, a chat or a routine started then did by itself, and what finished in the background
   later, such as a computer that completed its pairing;
 - a sign-in that was signed out, or replaced in the same browser, before the server found it: it is never

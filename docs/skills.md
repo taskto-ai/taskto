@@ -163,10 +163,11 @@ skills and the prompt stays small.
 
 ## Audit and export
 
-Making, changing and removing a space's or the workspace's skills are audit events
-(`skill_created`, `skill_updated`, `skill_removed`: the scope, the space and the skill's name,
-never its text), because they change what the agent is told for other people. A person's own
-skills are private and change nobody else's access, so they record nothing.
+Making, changing and removing a skill are audit events (`skill_created`, `skill_updated`,
+`skill_removed`: the scope, the space and the skill's name, never its text), because they change
+what the agent is told later. A person's own skill is recorded without its name: an admin sees that
+one was made, changed or removed, and never which. Allowing a [folder skill](#folder-skills) or
+stopping it is recorded in the same way (`folder_skill_allowed`, `folder_skill_withdrawn`).
 
 A person's [export](api.md#export-my-data) holds their own skills as Markdown files under
 `skills/`, disabled ones too. Skills of a space or of the workspace belong to it, not to a

@@ -21,6 +21,12 @@ func (h heldScope) widenedBy(readConversations bool, fileTools, appControl *bool
 		grant.widens(h.assistant)
 }
 
+func (h heldScope) keptBy(readConversations bool, fileTools, appControl *bool, grant *AssistantGrant) bool {
+	same := func(asked *bool, held bool) bool { return asked == nil || *asked == held }
+	return readConversations == h.readConversations && same(fileTools, h.fileTools) && same(appControl, h.appControl) &&
+		(grant == nil || h.assistant != nil && *grant == *h.assistant)
+}
+
 var plainTokenHolds = AssistantGrant{Open: "blocked", Files: true, WriteDocs: true, Boards: true, Apps: true}
 
 func (g *AssistantGrant) widens(held *AssistantGrant) bool {

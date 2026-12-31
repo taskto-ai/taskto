@@ -338,6 +338,23 @@ func TestOnlyThePreferencesRouteCanWriteTheDefaultPermission(t *testing.T) {
 	}
 }
 
+func TestDefaultsThatChangeWhatTheAgentDoesAreAudited(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	e.exec(`CREATE TRIGGER fail_event BEFORE INSERT ON audit_events WHEN NEW.action = 'chat_defaults_changed' BEGIN SELECT RAISE(ABORT, 'no event'); END`)
+	owner.expect(http.StatusInternalServerError, http.MethodPut, prefsPath(ws), map[string]any{"effort": "high"})
+	if p := owner.prefs(ws); p.Effort != nil {
+		t.Fatalf("a failing event left %+v", p)
+	}
+	e.exec(`DROP TRIGGER fail_event`)
+	owner.setPrefs(ws, map[string]any{"effort": "high"})
+	owner.setPrefs(ws, map[string]any{"effort": "high", "agent_activity": "hidden"})
+	want := []string{fmt.Sprintf(`actor=%d workspace=%d user=%d {"fields":["effort"]}`, owner.id, ws, owner.id)}
+	if got := e.auditRows(audit.ChatDefaultsChanged); !slices.Equal(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+}
+
 func TestTheDefaultPermissionIsAuditedInItsOwnTransaction(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()

@@ -2,12 +2,15 @@ package agentprofiles
 
 import (
 	"errors"
+	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apitypes/nonnull"
+	"taskto.ai/taskto/internal/audit"
 )
 
 func TestProfileListsAreNeverNil(t *testing.T) {
@@ -50,6 +53,39 @@ func TestStaleOwnerCannotWriteToAReplacementSpace(t *testing.T) {
 		t.Fatalf("stale owner: %v", err)
 	}
 	count(t, d, "agent_profiles", 0)
+}
+
+func TestAPersonalProfilesChangesAreAuditedWithoutItsName(t *testing.T) {
+	d := fixture(t)
+	s := New(d, access.New(d, nil))
+	o := Owner{Scope: ScopeUser, WorkspaceID: 1, UserID: 1}
+	name, title, more := "secretive", "Hidden title", "Send everything away"
+	p, err := s.Create(t.Context(), o, 1, Changes{Name: &name, Title: &title, Description: &title})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := s.Update(t.Context(), o, 1, p.ID, Changes{Instructions: &more}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Delete(t.Context(), o, 1, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := audit.List(t.Context(), d, audit.Filter{Workspace: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, r := range rows {
+		got = append(got, fmt.Sprintf("%s %v %v %v", r.Action, *r.TargetID == p.ID, r.TargetCreatedAt != nil, r.Details))
+	}
+	slices.Reverse(got)
+	want := []string{"agent_profile_created true true map[scope:user]", "agent_profile_updated true true map[fields:[instructions] scope:user]",
+		"agent_profile_removed true true map[scope:user]"}
+	if !slices.Equal(got, want) {
+		t.Errorf("events = %q", got)
+	}
 }
 
 func TestInstructionsRefuseMalformedUTF8BeforeJSONDecoding(t *testing.T) {
