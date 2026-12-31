@@ -139,7 +139,7 @@ test('a share that fails keeps the notice and says why', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Share with them' }))
   expect(
     await within(dialog).findByText(
-      /This conversation uses folder skills, contains private attachments or holds text read from a cloud file source, and cannot be shared\./,
+      /This conversation uses folder skills, contains private attachments or holds text read from a cloud file source or from another conversation, and cannot be shared\./,
     ),
   ).toBeTruthy()
   expect(screen.getAllByText(/Bea can’t see this conversation/).length).toBeGreaterThan(0)

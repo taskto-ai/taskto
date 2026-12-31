@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
 import { fakeFetch, fakeStreams } from '../test/fakes'
+import { readLocale } from '../test/locales'
 import { forgetDrafts } from '../uiState'
 import { ConversationView } from './ConversationView'
 import { Message } from './Message'
@@ -164,4 +165,70 @@ test('a link to a chat with mail or a calendar in it is refused in words, in bot
   fireEvent.change(screen.getByLabelText('Mensagem'), { target: { value: 'de /w/1/conversations/12' } })
   fireEvent.click(await screen.findByRole('button', { name: 'Enviar' }))
   expect(await screen.findByText(/não pode ser vinculada a outra conversa/)).toBeTruthy()
+})
+
+const ownerOnly = readLocale('en').conversations.share.ownerOnly
+
+function ownerOnlyAfterSend(send: () => { status: number; body: unknown }) {
+  let marked = false
+  fakeFetch({
+    'GET /api/workspaces/1/conversations/7': () => ({ body: { ...conversation(7), owner_only: marked || undefined } }),
+    'GET /api/workspaces/1/conversations/7/members': { body: { members: [] } },
+    'GET /api/workspaces/1/conversations/8': { body: conversation(8) },
+    'GET /api/workspaces/1/conversations/8/members': { body: { members: [] } },
+    'POST /api/workspaces/1/conversations/7/messages': () => {
+      marked = true
+      return send()
+    },
+  })
+}
+
+test.each([
+  ['is sent', { status: 202, body: { submission_id: 5 } }],
+  ['fails after the mark', { status: 503, body: { error: 'down', code: 'agent_not_ready' } }],
+])('a conversation that became owner-only says so when the message %s, and only there', async (_, answer) => {
+  ownerOnlyAfterSend(() => answer)
+  const { rerender } = render(view(7))
+  await screen.findByRole('heading', { name: 'Talk 7' })
+  expect(screen.queryByText(ownerOnly)).toBeNull()
+  fireEvent.change(box(), { target: { value: 'from /w/1/conversations/12' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(ownerOnly)
+
+  rerender(view(8))
+  await screen.findByRole('heading', { name: 'Talk 8' })
+  expect(screen.queryByText(ownerOnly)).toBeNull()
+})
+
+test('a conversation that became owner-only while the agent worked says so when the turn ends', async () => {
+  let marked = false
+  fakeFetch({
+    'GET /api/workspaces/1/conversations/7': () => ({ body: { ...conversation(7), owner_only: marked || undefined } }),
+    'GET /api/workspaces/1/conversations/7/members': { body: { members: [] } },
+  })
+  const { sources, factory } = fakeStreams()
+  render(<ConversationView workspace={1} id={7} backHref="/w/1/conversations" onChanged={() => {}} streams={factory} />)
+  await screen.findByRole('heading', { name: 'Talk 7' })
+  const source = sources.at(-1)
+  act(() => source?.open())
+  act(() => source?.send({ type: 'value', value: { entries: [], docs: { 'pi.live': { run: { taskId: 3 } } } } }))
+  await screen.findByRole('button', { name: /Stop/ })
+  expect(screen.queryByText(ownerOnly)).toBeNull()
+  marked = true
+  act(() => source?.send({ type: 'value', value: { entries: [], docs: {} } }))
+  expect(await screen.findByText(ownerOnly)).toBeTruthy()
+})
+
+test('in Portuguese the notice uses the translated words', async () => {
+  ownerOnlyAfterSend(() => ({ status: 202, body: { submission_id: 5 } }))
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  try {
+    render(view(7))
+    await screen.findByRole('heading', { name: 'Talk 7' })
+    fireEvent.change(screen.getByLabelText('Mensagem'), { target: { value: 'de /w/1/conversations/12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect(await screen.findByText(/^Só você pode ler esta conversa/)).toBeTruthy()
+  } finally {
+    await act(() => setPreferences({ user: null }))
+  }
 })

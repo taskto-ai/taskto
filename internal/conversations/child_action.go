@@ -2,10 +2,12 @@ package conversations
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"strings"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/db"
 )
 
 type ChildAction struct {
@@ -22,11 +24,25 @@ func (s *Service) actOnChild(ctx context.Context, p Principal, submission int64,
 	if s.childAccess == nil {
 		return ErrInactive
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	err := db.Durable(ctx, s.db, func(ctx context.Context, conn *sql.Conn) error {
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := s.changeChild(ctx, tx, p, submission, op, a, owner); err != nil {
+			return err
+		}
+		return tx.Commit()
+	})
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
+	s.sched.Wake()
+	return nil
+}
+
+func (s *Service) changeChild(ctx context.Context, tx *sql.Tx, p Principal, submission int64, op string, a ChildAction, owner bool) error {
 	r, err := s.familyMember(ctx, tx, p, a.ID)
 	if err != nil {
 		return err
@@ -39,7 +55,7 @@ func (s *Service) actOnChild(ctx context.Context, p Principal, submission int64,
 		return ErrChildRequest
 	}
 	if !owner && (op == "send" || op == "answer" || op == "rename") {
-		if err := inheritAccountContent(ctx, tx, p.Conversation, r.child.Conversation); err != nil {
+		if err := inheritContentMarks(ctx, tx, p.Conversation, r.child.Conversation); err != nil {
 			return err
 		}
 	}
@@ -109,14 +125,7 @@ func (s *Service) actOnChild(ctx context.Context, p Principal, submission int64,
 	default:
 		return ErrChildRequest
 	}
-	if err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	s.sched.Wake()
-	return nil
+	return err
 }
 
 func (s *Service) handleChildQuestion(op string) http.HandlerFunc {

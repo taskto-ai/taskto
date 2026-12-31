@@ -583,7 +583,7 @@ func (s *Service) searchConversations(ctx context.Context, c *call, args json.Ra
 	if err != nil {
 		return nil, err
 	}
-	results, err := s.findConversations(ctx, c, args)
+	results, err := s.conversationHits(ctx, c, args)
 	if err != nil {
 		return nil, err
 	}
@@ -594,10 +594,39 @@ func (s *Service) searchConversations(ctx context.Context, c *call, args json.Ra
 	if err != nil {
 		return nil, err
 	}
+	return s.receiveHits(ctx, p, results, refused)
+}
+
+const ownerOnlyHitsNotice = "Some of this text comes from a conversation only its owner may read, so this conversation can't be shared any more: tell the user so."
+
+func (s *Service) receiveHits(ctx context.Context, p conversations.Principal, results map[string]any, refused *Refusal) (any, error) {
+	hits, _ := results["results"].([]conversationHit)
+	sources := make([]int64, 0, len(hits))
+	for _, h := range hits {
+		sources = append(sources, h.ConversationID)
+	}
+	svc := s.conversations.Load()
+	if svc == nil {
+		return nil, errNotFound
+	}
+	got, err := svc.ReceiveText(ctx, p, sources...)
+	if err != nil {
+		return nil, err
+	}
+	if got.Refused {
+		return nil, refused
+	}
+	if got.OwnerOnly {
+		results["notice"] = ownerOnlyHitsNotice
+	}
 	return results, nil
 }
 
 func (s *Service) findConversations(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	return s.conversationHits(ctx, c, args)
+}
+
+func (s *Service) conversationHits(ctx context.Context, c *call, args json.RawMessage) (map[string]any, error) {
 	var a searchArgs
 	if err := decode(args, &a); err != nil {
 		return nil, err
@@ -668,8 +697,8 @@ func searchOffset(raw json.RawMessage) (int, error) {
 	return int(n), nil
 }
 
-func fitSearchReply[H any](hits []H, offset int, incomplete bool, next *int) (any, error) {
-	build := func(n int) any {
+func fitSearchReply[H any](hits []H, offset int, incomplete bool, next *int) (map[string]any, error) {
+	build := func(n int) map[string]any {
 		reply := map[string]any{"results": hits[:n]}
 		if incomplete {
 			reply["incomplete"] = true
@@ -685,6 +714,9 @@ func fitSearchReply[H any](hits []H, offset int, incomplete bool, next *int) (an
 		}
 		return reply
 	}
-	_, reply, err := fitting(len(hits), build)
-	return reply, err
+	n, _, err := fitting(len(hits), func(n int) any { return build(n) })
+	if err != nil {
+		return nil, err
+	}
+	return build(n), nil
 }

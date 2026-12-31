@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"taskto.ai/taskto/internal/conversations"
 )
 
 func (w *world) publishedApp(space int64, name string) int64 {
@@ -113,6 +115,7 @@ func (f *fakeTranscripts) Transcript(_ context.Context, agentID int64) (string, 
 func TestSearchConversationsIsForTheConversationsOwner(t *testing.T) {
 	w := newWorld(t)
 	src := &fakeTranscripts{text: map[int64]string{}}
+	w.tools.SetConversations(conversations.New(w.db, nil))
 	w.tools.o.Search.SetConversations(src)
 	agentOf := func(conv int64) int64 { return w.insert(`SELECT agent_id FROM conversations WHERE id = ?`, conv) }
 	src.text[agentOf(w.aliceConv)] = "alice plans the zanzibar trip\n"
@@ -185,6 +188,7 @@ func TestSearchRepliesFitMaxResult(t *testing.T) {
 	}
 
 	src := &fakeTranscripts{text: map[int64]string{}}
+	w.tools.SetConversations(conversations.New(w.db, nil))
 	w.tools.o.Search.SetConversations(src)
 	for _, conv := range []int64{w.aliceConv, w.bobConv, w.aliceConv2, w.aliceConv} {
 		src.text[w.insert(`SELECT agent_id FROM conversations WHERE id = ?`, conv)] = "nothing"
@@ -218,8 +222,7 @@ func TestFittedSearchReplyNextOffsetStaysWithinTheMaximum(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := reply.(map[string]any)
-		return reflectLen(m["results"]), m["next_offset"]
+		return reflectLen(reply["results"]), reply["next_offset"]
 	}
 	shown, got := next(0)
 	if shown == 0 || shown >= 20 || got != shown {

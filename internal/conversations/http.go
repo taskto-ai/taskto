@@ -641,8 +641,9 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	content := req.Content
 	var data json.RawMessage
 	var skipped []LinkSkip
+	var getsOwnerOnly bool
 	if suggestion == nil {
-		content, data, skipped, err = s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
+		content, data, skipped, getsOwnerOnly, err = s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	} else {
 		data, err = json.Marshal(inputData{V: 1, Author: user, SuggestedBy: suggestion.Author})
 	}
@@ -823,6 +824,20 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	if suggestion != nil && !suggestion.consume(w, r.WithContext(ctx), c) {
 		putBack()
 		return
+	}
+	if getsOwnerOnly {
+		if marked, err := markPrivate(ctx, s.db, principalOf(r, c), true); err != nil || !marked {
+			if req.Delegate && fresh {
+				s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
+			}
+			putBack()
+			if err != nil {
+				admissionError(ctx, w, r, err)
+				return
+			}
+			apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation changed while the linked ones were read: send the message again")
+			return
+		}
 	}
 	maybeSent = true
 	var sub int64

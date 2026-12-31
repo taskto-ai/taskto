@@ -4,13 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"time"
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
 )
+
+var childWithheldRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationChildWithheld,
+	Message: "this conversation is shared, so what its child conversations answered is withheld from it: its owner can read it in the child conversations"}
 
 func (s *Service) childTool(op string) tool {
 	return func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
@@ -28,6 +33,9 @@ func (s *Service) childTool(op string) tool {
 			}
 		}
 		out, err := callChild(ctx, svc, p, c.RunInputs, op, args)
+		if (op == "read" || op == "wait") && errors.Is(err, conversations.ErrShared) {
+			return nil, childWithheldRefusal
+		}
 		if errors.Is(err, conversations.ErrInactive) {
 			return nil, errInvalid("unavailable child or missing explicit delegation on this private owner turn")
 		}
@@ -86,7 +94,11 @@ func callChildAs(ctx context.Context, svc *conversations.Service, p conversation
 		if err := decode(args, &a); err != nil {
 			return nil, err
 		}
-		return svc.Children(ctx, p, []int64{a.ID})
+		family, err := svc.Children(ctx, p, []int64{a.ID})
+		if err != nil {
+			return nil, err
+		}
+		return family, svc.ReceiveChildren(ctx, p, family)
 	case "wait":
 		var a struct {
 			IDs     []int64 `json:"ids"`
@@ -120,14 +132,14 @@ func waitChildren(ctx context.Context, svc *conversations.Service, p conversatio
 		ready := 0
 		for i, c := range family.Children {
 			switch c.State {
-			case "done", "failed", "stopped", "needs_you":
+			case "done", "failed", "stopped", "needs_you", "shared", "withheld":
 				ready++
 			}
 			family.Children[i].Reply, _ = cut(c.Reply, 24000/len(ids))
 		}
 		left := time.Until(deadline)
 		if ready == len(ids) || first && ready > 0 || left <= 0 {
-			return family, nil
+			return family, svc.ReceiveChildren(ctx, p, family)
 		}
 		select {
 		case <-ctx.Done():

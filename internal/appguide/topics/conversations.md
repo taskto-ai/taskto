@@ -47,6 +47,8 @@ Any mail search, message read or calendar look-up that gets an answer changes th
 
 The owner can invite other workspace members as viewers or participants. Viewers follow the chat live. Participants can also send messages and stop a turn. Only the owner can change the model, answer permission questions or invite others.
 
+A chat that holds text only its owner may read, such as cloud files or pages of the personal browser, can't be shared. The same is true of a chat that gets that text from another one: through a link to it, a search of earlier conversations, or a conversation the agent opened. The conversation shows a notice when this is the case. The way to share is a new conversation without that link.
+
 While anyone else may post, the agent's tools are off for everyone, including the owner. A chat using a coding agent or a model on a paired computer can have viewers only.
 
 ## Finding an old one

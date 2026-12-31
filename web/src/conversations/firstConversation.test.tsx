@@ -93,6 +93,53 @@ test('typing and sending from the empty pane creates one conversation, sends the
   )
 })
 
+test('a first message whose link makes the conversation owner-only says so in the conversation it opens', async () => {
+  const { view } = setup({
+    'GET /api/workspaces/1/conversations/41': {
+      body: {
+        id: 41,
+        workspace_id: 1,
+        title: 'Follow-up',
+        archived_at: null,
+        created_at: '2026-11-18T10:00:00.000Z',
+        updated_at: '2026-11-18T10:00:00.000Z',
+        role: 'owner',
+        owner: { id: 1, name: 'Ana' },
+        cli_permissions: 'ask',
+        owner_only: true,
+      },
+    },
+    'GET /api/workspaces/1/conversations/41/members': { body: { members: [] } },
+  })
+  await screen.findByRole('heading', { name: 'Ask the agent' })
+  fireEvent.change(box(), { target: { value: 'from /w/1/conversations/12' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
+  view.rerender(<ConversationsPage workspace={1} open="41" streams={fakeStreams().factory} />)
+  expect(await screen.findByText(/^Only you can read this conversation, and it can’t be shared/)).toBeTruthy()
+})
+
+test('a first message that fails after its conversation became owner-only says so where it is sent again', async () => {
+  let tries = 0
+  setup({
+    'GET /api/workspaces/1/conversations/41': () => ({
+      body: { id: 41, workspace_id: 1, cli_permissions: 'ask', role: 'owner', owner_only: tries > 1 },
+    }),
+    'POST /api/workspaces/1/conversations/41/messages': () => {
+      tries++
+      return { status: 503, body: { error: 'down', code: 'agent_not_ready' } }
+    },
+  })
+  await screen.findByRole('heading', { name: 'Ask the agent' })
+  fireEvent.change(box(), { target: { value: 'from /w/1/conversations/12' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(tries).toBe(1))
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false))
+  expect(screen.queryByText(/^Only you can read this conversation/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByText(/^Only you can read this conversation, and it can’t be shared/)).toBeTruthy()
+})
+
 test('the draft in the empty pane survives a reload', async () => {
   const first = setup()
   await screen.findByRole('heading', { name: 'Ask the agent' })

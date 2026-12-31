@@ -85,6 +85,7 @@ export function Composer({
   restoreDelegate = false,
   childAccounts = [],
   reloadChildAccounts,
+  onSendFailed,
   onSwitching,
   meter,
   attachments,
@@ -114,6 +115,7 @@ export function Composer({
   restoreDelegate?: boolean
   childAccounts?: ChildAccount[]
   reloadChildAccounts?: () => void
+  onSendFailed?: () => void
   onSwitching?: () => () => void
   meter?: ReactNode
   attachments?: Attachments
@@ -439,6 +441,7 @@ export function Composer({
         readBack?.()
         setError(err)
         if (err instanceof ApiError && err.code === 'child_account_unavailable') reloadChildAccounts?.()
+        onSendFailed?.()
       }
     } finally {
       sending.current = false

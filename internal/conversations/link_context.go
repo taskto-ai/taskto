@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -32,7 +33,8 @@ type attachedConversation struct {
 	Conversation int64  `json:"conversation"`
 	Title        string `json:"title"`
 
-	text string
+	text      string
+	ownerOnly bool
 }
 
 type inputData struct {
@@ -100,7 +102,22 @@ func (s *Service) readLinked(ctx context.Context, workspace, user, id int64) (at
 	if strings.TrimSpace(text) == "" {
 		return attachedConversation{}, false, nil
 	}
-	return attachedConversation{Conversation: id, Title: again.Title, text: text}, true, nil
+	return attachedConversation{Conversation: id, Title: again.Title, text: text, ownerOnly: s.countsAsOwnerOnly(ctx, again)}, true, nil
+}
+
+func (s *Service) countsAsOwnerOnly(ctx context.Context, c Conversation) bool {
+	pending, marked, err := s.legacyState(ctx, c.ID)
+	if err != nil || !pending || marked {
+		return marked || err != nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.linkWait)
+	defer cancel()
+	rt, err := s.transcriptRuntime(ctx)
+	if err != nil {
+		return true
+	}
+	held, err := s.heldWithoutWriting(ctx, rt, c)
+	return held || err != nil
 }
 
 func (s *Service) attach(ctx context.Context, workspace, user, current int64, content string) ([]attachedConversation, []LinkSkip, error) {
@@ -160,30 +177,31 @@ func withContext(typed string, attached []attachedConversation) string {
 	return b.String()
 }
 
-func (s *Service) messageWithLinks(ctx context.Context, workspace, user, current int64, typed string) (string, json.RawMessage, []LinkSkip, error) {
+func (s *Service) messageWithLinks(ctx context.Context, workspace, user, current int64, typed string) (string, json.RawMessage, []LinkSkip, bool, error) {
 	var attached []attachedConversation
 	var skipped []LinkSkip
 	if probe := probeFrom(ctx); probe == nil || !probe.plain {
 		var err error
 		if attached, skipped, err = s.attach(ctx, workspace, user, current, typed); err != nil {
-			return "", nil, nil, err
+			return "", nil, nil, false, err
 		}
 	}
 	data, err := json.Marshal(inputData{V: 1, Author: user})
 	if err != nil || len(attached) == 0 {
-		return typed, data, skipped, err
+		return typed, data, skipped, false, err
 	}
 	withText, err := json.Marshal(inputData{V: 1, Author: user, Text: typed, Attached: attached})
 	if err != nil {
-		return "", nil, nil, err
+		return "", nil, nil, false, err
 	}
 	if len(withText) > maxEntryData-providerRoom {
 		for _, a := range attached {
 			skipped = append(skipped, LinkSkip{Conversation: a.Conversation, Reason: skipTooLarge})
 		}
-		return typed, data, skipped, nil
+		return typed, data, skipped, false, nil
 	}
-	return withContext(typed, attached), withText, skipped, nil
+	ownerOnly := slices.ContainsFunc(attached, func(a attachedConversation) bool { return a.ownerOnly })
+	return withContext(typed, attached), withText, skipped, ownerOnly, nil
 }
 
 func withProvider(data json.RawMessage, provider string) (json.RawMessage, error) {

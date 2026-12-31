@@ -34,6 +34,11 @@ type ChildStatus struct {
 	Disposition  string         `json:"disposition,omitempty"`
 }
 
+const (
+	childShared   = "shared"
+	childWithheld = "withheld"
+)
+
 type Family struct {
 	Parent   int64                 `json:"parent,omitempty"`
 	Children []ChildStatus         `json:"children"`
@@ -91,8 +96,16 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 			return f, err
 		}
 	}
+	holdsAccount, err := HoldsAccountContent(ctx, tx, p.Conversation)
+	if err != nil {
+		return f, err
+	}
 	for _, id := range ids {
 		r, err := s.familyMember(ctx, tx, p, id)
+		if explicit && errors.Is(err, ErrShared) {
+			f.Children = append(f.Children, ChildStatus{ID: id, Conversation: r.child.Conversation, Title: r.start.Title, State: childShared, Space: r.start.Origin.SpaceID})
+			continue
+		}
 		if err != nil {
 			if !explicit && (errors.Is(err, ErrInactive) || errors.Is(err, access.ErrNotFound)) {
 				continue
@@ -100,6 +113,17 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 			return Family{}, err
 		}
 		c := ChildStatus{ID: id, Conversation: r.child.Conversation, Title: r.start.Title, State: r.state, Space: r.start.Origin.SpaceID}
+		if explicit && !holdsAccount && c.Conversation != 0 {
+			held, err := HoldsAccountContent(ctx, tx, c.Conversation)
+			if err != nil {
+				return Family{}, err
+			}
+			if held {
+				c.State = childWithheld
+				f.Children = append(f.Children, c)
+				continue
+			}
+		}
 		var question, files string
 		err = tx.QueryRowContext(ctx, `SELECT coalesce(d.id,0),coalesce(d.answer_entry,0),coalesce(d.joined,0),b.round,b.target,b.reply,b.question,b.disposition,
     (SELECT json_group_array(path) FROM conversation_child_files WHERE child=b.id)
@@ -120,6 +144,20 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 		f.Children = append(f.Children, c)
 	}
 	return f, nil
+}
+
+func (s *Service) ReceiveChildren(ctx context.Context, p Principal, f Family) error {
+	sources := make([]int64, 0, len(f.Children))
+	for _, c := range f.Children {
+		if c.Conversation != 0 && (c.Reply != "" || c.Question != nil || len(c.Files) > 0) {
+			sources = append(sources, c.Conversation)
+		}
+	}
+	got, err := s.ReceiveText(ctx, p, sources...)
+	if err == nil && got.Refused {
+		return ErrShared
+	}
+	return err
 }
 
 func (s *Service) handleChildren(w http.ResponseWriter, r *http.Request) {

@@ -404,7 +404,7 @@ func TestTheProviderOfASendNeverPushesItsEntryPastTheLimit(t *testing.T) {
 	provider := strings.Repeat("p", maxProviderName)
 	for n := 3400; n <= maxEntryData; n++ {
 		typed := strings.Repeat("a", n) + " " + l.link(earlier.ID)
-		_, data, _, err := l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, typed)
+		_, data, _, _, err := l.svc.messageWithLinks(context.Background(), l.ws, owner.id, current.ID, typed)
 		if err != nil {
 			t.Fatal(err)
 		}
