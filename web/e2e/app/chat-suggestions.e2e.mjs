@@ -48,6 +48,11 @@ async function people(s, contextOptions) {
   }
 }
 
+const settled = (page) =>
+  page
+    .locator('.ui-dialog')
+    .evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)))
+
 async function pressOn(page, target, key = 'Enter') {
   for (let i = 0; i < 80; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return page.keyboard.press(key)
@@ -107,6 +112,19 @@ for (const [size, options] of [
       const plain = `${mention} **Bold** <b>tag</b>`
       const coded = `${mention.replace('other/', 'other/⟨U+200B⟩').replace('user:', 'user:⟨U+200B⟩')} with codes`
       const hidden = 'pay \u202ehidden part 👩‍💻'
+      await box.fill('My first idea')
+      await api(context, 'PATCH', base, { archived: true })
+      const archivedDialog = reader.getByRole('dialog', { name: 'Your suggestions' })
+      await archivedDialog.getByText(/This chat is archived.*What you wrote is kept/).waitFor({ timeout: 25_000 })
+      await capture(reader, `archived-${phone ? 'phone' : 'desktop'}`)
+      await reader.keyboard.press('Escape')
+      await archivedDialog.waitFor({ state: 'detached' })
+      assert.ok(await reader.locator('.ui-chat-transcript').evaluate((el) => el === document.activeElement))
+      await api(context, 'PATCH', base, { archived: false })
+      await mineButton.waitFor({ timeout: 25_000 })
+      await press(reader, mineButton)
+      assert.equal(await box.inputValue(), 'My first idea')
+
       await suggest(plain)
       await suggest(coded)
       await suggest(hidden)
@@ -115,6 +133,7 @@ for (const [size, options] of [
       assert.equal(await mine.getByText('Waiting for Owner').count(), 5)
       assert.deepEqual(await said(), [])
       await capture(reader, `reader-${phone ? 'phone' : 'desktop'}`)
+      await settled(reader)
       if (phone) assert.deepEqual(await smallTargets(reader, '.ui-dialog button'), [])
       await reader.keyboard.press('Escape')
       await mineDialog.waitFor({ state: 'detached' })
@@ -132,6 +151,7 @@ for (const [size, options] of [
       assert.equal(await tray.locator('a, b, strong').count(), 0)
       assert.ok(await fits(page))
       assert.ok(await fits(reader))
+      await settled(page)
       if (phone) assert.deepEqual(await smallTargets(page, '.ui-dialog button'), [])
       await capture(page, `tray-${phone ? 'phone' : 'desktop'}`)
 
@@ -207,6 +227,12 @@ for (const [size, options] of [
       await reader.getByText('From your suggestion').nth(3).waitFor()
       await capture(page, `sent-${phone ? 'phone' : 'desktop'}`)
       await capture(reader, `answered-${phone ? 'phone' : 'desktop'}`)
+
+      const again = page.waitForResponse((r) => r.url().endsWith('/messages') && r.request().method() === 'POST')
+      await press(page, page.getByRole('button', { name: 'Answer again' }))
+      assert.equal((await (await again).json()).model, undefined)
+      await sent(`${mention} List every card`)
+      await nothingMoved()
 
       const own = await api(context, 'POST', `${base}/messages`, { content: mention, request_id: 'own' })
       assert.equal(own.model?.provider, 'other')

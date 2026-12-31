@@ -15,7 +15,7 @@ import { ContinuePin, pinHolds } from './continue.js'
 import { Language } from './language.js'
 import { noticeText } from './notices.js'
 import { ModelRevision } from './revision.js'
-import { speakerLabelled, withoutFileMentions } from './speaker.js'
+import { speakerLabelled } from './speaker.js'
 import { ToolAccess } from './taskto-tools.js'
 import { classedTool } from './tool-class.js'
 
@@ -60,7 +60,33 @@ function textOf(content: unknown): string {
 
 function userTextOf(m: Message): string {
   if (m.role !== 'user') return textOf(m.content)
-  return withoutFileMentions(m.content, speakerLabelled(m.content) ?? textOf(m.content))
+  return speakerLabelled(m.content) ?? textOf(m.content)
+}
+
+const asQuoted = (text: string) => text.replace(/(?<![\p{L}\p{N}_\\])@/gu, '\\@')
+
+const ATTACHED_CONVERSATION = '\n\n---\nContext from the conversation "'
+
+const QUOTED_NOTE = 'In the text above, \\@ stands for a plain at sign.'
+
+function requestTextOf(m: Message, quoted: ReadonlySet<Message>): string {
+  const text = userTextOf(m).trim()
+  const at = quoted.has(m) ? 0 : text.indexOf(ATTACHED_CONVERSATION)
+  return at < 0 ? text : text.slice(0, at) + asQuoted(text.slice(at))
+}
+
+const TYPED_KINDS: readonly unknown[] = ['pi.user', 'taskto.input']
+
+export function quotedMessages(view: ContextView): ReadonlySet<Message> {
+  return new Set(
+    view.contributions
+      .filter((_, i) => {
+        const entry = view.entries[i]
+        const data = entry?.data as { suggested_by?: unknown; plain?: unknown } | undefined
+        return !TYPED_KINDS.includes(entry?.kind) || Boolean(data?.suggested_by) || data?.plain === true
+      })
+      .flat(),
+  )
 }
 
 export function installCliDriver(models: ReturnType<typeof createModels>, p: CliProviderConfig): void {
@@ -90,7 +116,7 @@ export function installCliDriver(models: ReturnType<typeof createModels>, p: Cli
 
 export type ContextView = {
   messages: readonly Message[]
-  entries: readonly { id: unknown }[]
+  entries: readonly { id: unknown; kind?: string; data?: unknown }[]
   contributions: readonly (readonly Message[])[]
 }
 export type MessagesOf = (conversationId: number) => Promise<ContextView>
@@ -597,7 +623,9 @@ function toolNameOf(m: Message): string {
 }
 
 function finishedWork(results: readonly Message[]): string {
-  const calls = results.slice(-MAX_LISTED_CALLS).map((m) => ({ tool: toolNameOf(m), text: textOf(m.content).trim() }))
+  const calls = results
+    .slice(-MAX_LISTED_CALLS)
+    .map((m) => ({ tool: toolNameOf(m), text: asQuoted(textOf(m.content).trim()) }))
   const skipped = results.length - calls.length
   const head = [
     'These tool calls already finished for this request. Do not run them again: use their results to answer the request.',
@@ -648,6 +676,7 @@ function continuedCLI(m: Message) {
 export function splitTurn(
   messages: readonly Message[],
   runFrom = 0,
+  quoted: ReadonlySet<Message> = new Set(),
 ): { prompt: string; history: { role: string; text: string }[] } {
   let from = messages.length
   while (from > runFrom && !isAnswer(messages[from - 1])) from--
@@ -657,24 +686,26 @@ export function splitTurn(
   const missingResult = (m: Message) => (m.details as { reason?: unknown } | undefined)?.reason === 'missing_result'
   const finished = run.filter((m) => m.role === 'toolResult' && !missingResult(m) && !continuedCLI(m))
   const stopped = run.findLast(continuedCLI)
+  const partial = (stopped?.details as { transcript?: string } | undefined)?.transcript ?? ''
+  const users = run.filter((m) => m.role === 'user')
+  const noted =
+    users.some((m) => requestTextOf(m, quoted) !== userTextOf(m).trim()) ||
+    [partial, ...finished.map((m) => textOf(m.content))].some((text) => asQuoted(text) !== text)
   const request = requestOf(
-    run
-      .filter((m) => m.role === 'user')
-      .map((m) => userTextOf(m).trim())
-      .filter(Boolean),
-    stopped ? 4352 : 0,
+    users.map((m) => requestTextOf(m, quoted)).filter(Boolean),
+    (stopped ? 4352 : 0) + (noted ? QUOTED_NOTE.length + 2 : 0),
   )
   let prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
   if (prompt && stopped) {
-    const partial = (stopped.details as { transcript?: string }).transcript
-    prompt = `The previous CLI stopped before it finished. Check what it already did before repeating any work. Continue the request:\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(partial, 4096)}` : ''}`
+    prompt = `The previous CLI stopped before it finished. Check what it already did before repeating any work. Continue the request:\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(asQuoted(partial), 4096)}` : ''}`
   }
+  if (prompt && noted) prompt = `${prompt}\n\n${QUOTED_NOTE}`
   const history: { role: string; text: string }[] = []
   let size = 0
   for (let i = start - 1; i >= 0; i--) {
     const m = messages[i]
     if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue
-    const text = userTextOf(m).trim()
+    const text = asQuoted(userTextOf(m).trim())
     if (!text) continue
     if (size + text.length > MAX_HISTORY) break
     size += text.length
@@ -966,7 +997,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       const pin = await api.snapshot(ContinuePin, api.conversationId, context)
       const pinned = pinHolds(pin, live)
       const view = await messagesOf(api.conversationId)
-      const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first))
+      const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first), quotedMessages(view))
       if (!prompt) return finish('there is no new message for the CLI', '', true)
       const language = (await api.snapshot(Language, api.conversationId, context))?.tag ?? ''
       let used: CliUsage | undefined

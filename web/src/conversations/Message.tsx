@@ -157,15 +157,19 @@ export function Message({
   if (message.role === 'user') {
     const missing = t(peopleKnown ? 'conversations.formerMember' : 'conversations.share.unknownAuthor')
     const suggested = message.suggested
-    if (suggested) {
-      const mine = suggested.by === sessionUser()
-      const name = people.find((p) => p.id === suggested.by)?.name ?? missing
+    if (message.plain) {
       return (
         <article className="ui-chat-msg" data-role="user" data-other={Boolean(label) || undefined}>
           {byline ?? <VisuallyHidden>{t('conversations.you')}</VisuallyHidden>}
-          <p className="ui-chat-suggested-by">
-            {mine ? t('conversations.suggest.sentMine') : t('conversations.suggest.sentFrom', { name })}
-          </p>
+          {suggested && (
+            <p className="ui-chat-suggested-by">
+              {suggested.by === sessionUser()
+                ? t('conversations.suggest.sentMine')
+                : t('conversations.suggest.sentFrom', {
+                    name: people.find((p) => p.id === suggested.by)?.name ?? missing,
+                  })}
+            </p>
+          )}
           <div className="ui-chat-msg-text" dir="auto">
             {showHidden(message.text)}
           </div>

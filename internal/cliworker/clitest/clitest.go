@@ -47,6 +47,7 @@ type Scenario struct {
 	ReportThenFail   bool      `json:"report_then_fail,omitempty"`
 	Warn             string    `json:"warn,omitempty"`
 	Fail             string    `json:"fail,omitempty"`
+	SaidBeforeFail   string    `json:"said_before_fail,omitempty"`
 	Garbage          bool      `json:"garbage,omitempty"`
 	Usage            string    `json:"usage,omitempty"`
 	UsageSleepMS     int       `json:"usage_sleep_ms,omitempty"`
@@ -613,6 +614,11 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 		}})
 	}
 	if f.scenario.Fail != "" {
+		if said := f.scenario.SaidBeforeFail; said != "" {
+			f.emit(map[string]any{"type": "assistant", "session_id": session, "message": map[string]any{"role": "assistant", "content": []any{
+				map[string]any{"type": "text", "text": said},
+			}}})
+		}
 		failed := map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": f.scenario.Fail, "session_id": session}
 		if f.scenario.FailWithUsage {
 			failed["usage"] = map[string]any{"input_tokens": 100, "output_tokens": 50, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 20}

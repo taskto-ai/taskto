@@ -111,10 +111,11 @@ func TestOfflineMessageGivesTheTextOfTheLastMessageOnlyWhenItsReplyFailedOffline
 	if got, err := ask(7); err != nil || got != "Plan the week" {
 		t.Fatalf("an offline failure = %q, %v", got, err)
 	}
-	suggested := json.RawMessage(`{"id":6,"kind":"taskto.input","data":{"v":1,"author":1,"suggested_by":2,"suggestion":4},"model":[{"role":"user","content":"@[C](agent:cli-claude/m-1) go"}]}`)
-	set(suggested, failure(7, "error", NodeOfflineMessage))
-	if got, err := ask(7); !errors.Is(err, ErrNotOfflineFailure) {
-		t.Fatalf("a message from a suggestion waits to be sent again as the owner's: %q, %v", got, err)
+	for _, data := range []string{`"suggested_by":2,"suggestion":4`, `"plain":true`} {
+		set(json.RawMessage(`{"id":6,"kind":"taskto.input","data":{"v":1,"author":1,`+data+`},"model":[{"role":"user","content":"@[C](agent:cli-claude/m-1) go"}]}`), failure(7, "error", NodeOfflineMessage))
+		if got, err := ask(7); !errors.Is(err, ErrNotOfflineFailure) {
+			t.Fatalf("a message whose text is plain waits to be sent again as the owner's: %q, %v", got, err)
+		}
 	}
 	set(user, failure(7, "error", NodeOfflineMessage))
 	if _, err := ask(5); !errors.Is(err, ErrNotOfflineFailure) {

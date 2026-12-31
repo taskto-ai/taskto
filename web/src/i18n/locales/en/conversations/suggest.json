@@ -42,7 +42,9 @@
       "problem": "Suggested messages need your attention.",
       "none": "No suggestions are waiting.",
       "clear": "Clear",
-      "mentions": "Mentions in a suggested message are plain text. To use one, write your own message."
+      "mentions": "Mentions in a suggested message are plain text. To use one, write your own message.",
+      "archivedReader": "This chat is archived, so you can’t suggest anything now.",
+      "archivedDraft": "This chat is archived, so you can’t suggest anything now. What you wrote is kept in case it is unarchived."
     }
   }
 }

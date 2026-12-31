@@ -145,15 +145,11 @@ export function FirstMessage({
       pending.current = { conversation, content, requestId, files, ...(delegate ? { delegate } : {}) }
       writeDraft(pendingKey, JSON.stringify(pending.current))
       try {
-        const reply = await sendMessage(
-          `${ws(workspace)}/conversations/${conversation}`,
-          content,
-          requestId,
-          undefined,
-          refs,
-          local?.headers,
+        const reply = await sendMessage(`${ws(workspace)}/conversations/${conversation}`, content, requestId, {
+          attachments: refs,
+          headers: local?.headers,
           delegate,
-        )
+        })
         if (!same()) throw new SessionEnded()
         sent.current = conversation
         return reply

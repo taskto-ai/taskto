@@ -113,9 +113,11 @@ export function SuggestBox({
   return (
     <div hidden={!line && !open}>
       <div className="ui-chat-suggest-line">
-        <Button ref={button} size="sm" onClick={() => setOpen(true)}>
-          {title}
-        </Button>
+        {line && (
+          <Button ref={button} size="sm" onClick={() => setOpen(true)}>
+            {title}
+          </Button>
+        )}
         {count}
       </div>
       <Dialog
@@ -126,6 +128,11 @@ export function SuggestBox({
       >
         <div ref={region} tabIndex={-1} className="ui-chat-suggest-region">
           {problem && <Notice tone="danger">{problem}</Notice>}
+          {archived && (
+            <Notice tone="info">
+              {t(text.trim() ? 'conversations.suggest.archivedDraft' : 'conversations.suggest.archivedReader')}
+            </Notice>
+          )}
           {!archived && (
             <form ref={form} className="ui-chat-suggest-form" onSubmit={submit} aria-busy={busy || undefined}>
               <Field

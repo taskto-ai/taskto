@@ -626,3 +626,26 @@ test('a chat opened in a hidden tab asks for suggestions only once it is seen', 
   await line()
   expect(asked()).toBe(1)
 })
+
+test('archiving elsewhere while a reader writes a first suggestion says so, keeps it and leaves the focus in the chat', async () => {
+  reader()
+  fakeFetch({
+    ...routes(() => [], { role: 'viewer' }),
+    [`GET ${url}`]: () => ({
+      body: conversation({ role: 'viewer', archived_at: archived ? '2026-11-20T10:00:00.000Z' : null }),
+    }),
+  })
+  show()
+  fireEvent.change(await openBox(), { target: { value: 'my draft' } })
+  archived = true
+  look()
+  const dialog = await screen.findByRole('dialog', { name: 'Your suggestions' })
+  expect(within(dialog).getByText(/This chat is archived.*What you wrote is kept/)).toBeTruthy()
+  expect(dialog.contains(document.activeElement)).toBe(true)
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  closed()
+  expect(document.activeElement?.className).toContain('ui-chat-transcript')
+  archived = false
+  look()
+  expect((await openBox()).value).toBe('my draft')
+})

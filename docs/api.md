@@ -11996,14 +11996,17 @@ page notices that it was archived or unarchived somewhere else. Pending text sta
 In the owner's browser session, DELETE `/{id}` dismisses the suggestion. POST
 `/{id}/send` takes `{}` or replacement `{"content":"…"}` and returns the normal send
 reply. The id identifies an exact version. The server consumes it before submission,
-so even an uncertain submission cannot be repeated. No mention in a message sent from a
+so even an uncertain submission cannot be repeated. It takes no other field, so a suggestion can't
+allow child conversations or choose an account (`400`, and the suggestion stays). No mention in a message sent from a
 suggestion takes effect, whether the viewer or the owner wrote it and whether the text was edited or
 not: it chooses no model, notifies nobody and attaches no document, card, conversation or skill. The
 server decides that from the message being a suggestion and compares no text, so the reply has no
-`model`. To use a mention, the owner writes a message of their own. For a coding CLI, which may read
-a file named as `@path`, the runtime writes such an `@` as `\@` in the prompt and in later history.
-That is as far as the server can go: the CLI is still free to open a file its text speaks of, under
-the permission rules of the chat. The offer to run a failed message when a computer is back is not
+`model`. To use a mention, the owner writes a message of their own. **Answer again** and **Try
+again** send such a text with [`plain`](#post-apiworkspacesworkspaceconversationsconversationmessages),
+so it stays plain. A coding CLI, which may read a file named as `@path`,
+[gets its `@` as text](cli-workers.md#file-mentions), now and in later history. That is as far as the
+server can go: the CLI is still free to open a file its text speaks of, under the permission rules of
+the chat. The offer to run a failed message when a computer is back is not
 made for a suggestion. The input entry records the owner as author, the viewer id in
 `suggested_by` and the suggestion's id in `suggestion`, which only the owner and that viewer
 get. No attachments. Losing the share, changing roles or trashing the chat
@@ -12476,6 +12479,11 @@ Sends a message: `{"content": "…", "when_busy": "steer", "request_id": "…", 
   shared, copied or published (`409 conversation_private_attachments`), and the message is refused
   while others can read the conversation (`409 conversation_files_shared`). A routine run whose prompt
   carries a check's output is started the same way.
+- `plain`: optional, `true` when no mention or link in the text may take effect: it chooses no model,
+  notifies nobody and attaches no conversation, and a coding CLI gets its `@` as text. It only takes
+  effects away, so any caller may send it, but not together with `delegate` or `coding_account` (`400`).
+  The entry keeps `plain`, and the web app shows the text as
+  plain text. The web app sends it when it repeats a message that came from a suggestion.
 - `when_busy`: what to do while the agent is working: `follow_up` (the default) waits for the
   current work to finish; `steer` joins the running work at its next step.
 - `request_id`: optional, up to 128 printable ASCII characters. A retry with the same ID in the

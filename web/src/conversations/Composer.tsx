@@ -413,7 +413,7 @@ export function Composer({
         pendingId.current ??= requestId()
         const reply = await (sendFirstMessage
           ? sendFirstMessage(content, pendingId.current, delegate)
-          : sendMessage(base, content, pendingId.current, whenBusy, files, undefined, delegate, false, codingAccount))
+          : sendMessage(base, content, pendingId.current, { whenBusy, attachments: files, delegate, codingAccount }))
         if (!same()) return
         if (reply?.not_notified?.length) setNotNotified({ base, ids: reply.not_notified })
         if (reply?.model) (readBack ?? onSwitching?.())?.()

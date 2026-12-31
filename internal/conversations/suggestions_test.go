@@ -114,6 +114,7 @@ func TestAMessageFromASuggestionMakesNoMentionTakeEffect(t *testing.T) {
 		return l.count("SELECT (SELECT count(*) FROM notifications WHERE kind = 'conversation_mention') + (SELECT count(*) FROM conversation_mention_bindings)")
 	}
 	edited := map[string]string{"content": mention}
+	linked := decode[Conversation](t, l.owner.expect(201, "POST", fmt.Sprintf("/api/workspaces/%d/conversations", l.ws), map[string]string{"title": "other"})).ID
 	for name, c := range map[string]struct {
 		text string
 		send map[string]string
@@ -127,15 +128,21 @@ func TestAMessageFromASuggestionMakesNoMentionTakeEffect(t *testing.T) {
 		before := len(l.inputs())
 		reply := decode[SendReply](t, l.owner.expect(202, "POST", l.suggest(c.text)+"/send", c.send))
 		sent := l.inputs()
-		if len(sent) != before+1 || sent[before].Content != mention || !sent[before].Suggested {
+		if len(sent) != before+1 || sent[before].Content != mention {
 			t.Fatalf("%s: sent %+v", name, sent[before:])
 		}
 		if model := l.rt.models[l.conv.agentIDForTest(t, l.env)]; reply.Model != nil || model.Provider != "other" || notified() != 0 {
 			t.Errorf("%s: a mention took effect: %+v, model %+v, notified %d", name, reply, model, notified())
 		}
 	}
-	reply := decode[SendReply](t, l.owner.expect(202, "POST", l.one("/messages"), map[string]string{"content": mention, "request_id": "own"}))
-	if reply.Model == nil || notified() == 0 || l.inputs()[len(l.inputs())-1].Suggested {
+	again := fmt.Sprintf("%s /w/%d/conversations/%d", mention, l.ws, linked)
+	reply := decode[SendReply](t, l.owner.expect(202, "POST", l.one("/messages"), map[string]any{"content": again, "request_id": "again", "plain": true}))
+	sent := l.inputs()[len(l.inputs())-1]
+	if reply.Model != nil || len(reply.Skipped) != 0 || notified() != 0 || sent.Content != again || !strings.Contains(string(sent.Entry.Data), `"plain":true`) {
+		t.Fatalf("a text sent again as plain took effect: %+v, notified %d, sent %+v", reply, notified(), sent)
+	}
+	reply = decode[SendReply](t, l.owner.expect(202, "POST", l.one("/messages"), map[string]string{"content": mention, "request_id": "own"}))
+	if reply.Model == nil || notified() == 0 {
 		t.Fatalf("the owner's own message lost its mentions: %+v, notified %d", reply, notified())
 	}
 }

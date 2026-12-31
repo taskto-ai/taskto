@@ -498,6 +498,7 @@ type messageRequest struct {
 	Attachments   []FileRef `json:"attachments"`
 	Private       bool      `json:"private"`
 	CodingAccount string    `json:"coding_account"`
+	Plain         bool      `json:"plain"`
 }
 
 func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
@@ -547,7 +548,13 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	mentionText := req.Content
 	if suggestion != nil {
 		requestID = fmt.Sprintf("suggestion:%d", suggestion.ID)
+	}
+	if suggestion != nil || req.Plain {
 		mentionText = ""
+	}
+	if req.Plain && (req.Delegate || req.CodingAccount != "") {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "a plain message can't delegate or choose a coding account")
+		return
 	}
 	choice, ok := s.accountChoice(w, r, req)
 	if !ok {
@@ -640,10 +647,13 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	var data json.RawMessage
 	var skipped []LinkSkip
 	var getsOwnerOnly bool
-	if suggestion == nil {
-		content, data, skipped, getsOwnerOnly, err = s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
-	} else {
+	switch {
+	case suggestion != nil:
 		data, err = json.Marshal(inputData{V: 1, Author: user, SuggestedBy: suggestion.Author, Suggestion: suggestion.ID})
+	case req.Plain:
+		data, err = json.Marshal(inputData{V: 1, Author: user, Plain: true})
+	default:
+		content, data, skipped, getsOwnerOnly, err = s.messageWithLinks(r.Context(), workspace, user, c.ID, req.Content)
 	}
 	if errors.Is(err, errAccountLink) {
 		apierr.WriteError(w, errAccountLink)
@@ -723,7 +733,6 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	if others || suggestion != nil {
 		author, _ := auth.UserFrom(r.Context())
 		in.Speaker = author.Name
-		in.Suggested = suggestion != nil
 	}
 	if s.language != nil {
 		in.Language = s.language(r, req.BrowserLocale)

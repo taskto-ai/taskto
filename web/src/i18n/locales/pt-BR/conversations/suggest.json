@@ -43,7 +43,9 @@
       "problem": "As mensagens sugeridas precisam da sua atenção.",
       "none": "Nenhuma sugestão está esperando.",
       "clear": "Limpar",
-      "mentions": "Menções em uma mensagem sugerida são só texto. Para usar uma, escreva sua própria mensagem."
+      "mentions": "Menções em uma mensagem sugerida são só texto. Para usar uma, escreva sua própria mensagem.",
+      "archivedReader": "Esta conversa está arquivada, então você não pode sugerir nada agora.",
+      "archivedDraft": "Esta conversa está arquivada, então você não pode sugerir nada agora. O que você escreveu fica guardado caso ela seja desarquivada."
     }
   }
 }

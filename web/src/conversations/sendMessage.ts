@@ -4,17 +4,18 @@ import type { FileRef } from './attachmentFiles'
 
 export type WhenBusy = 'steer' | 'follow_up'
 
-export function sendMessage(
-  base: string,
-  content: string,
-  requestId: string,
-  whenBusy?: WhenBusy,
-  attachments: FileRef[] = [],
-  headers?: Record<string, string>,
-  delegate = false,
-  isPrivate = false,
-  codingAccount?: string,
-) {
+export type SendOptions = {
+  whenBusy?: WhenBusy
+  attachments?: FileRef[]
+  headers?: Record<string, string>
+  delegate?: boolean
+  codingAccount?: string
+  isPrivate?: boolean
+  plain?: boolean
+}
+
+export function sendMessage(base: string, content: string, requestId: string, options: SendOptions = {}) {
+  const { whenBusy, attachments = [], headers, delegate, codingAccount, isPrivate, plain } = options
   return api<SendReply>(`${base}/messages`, {
     method: 'POST',
     headers,
@@ -22,6 +23,7 @@ export function sendMessage(
       content,
       ...(delegate ? { delegate: true } : {}),
       ...(codingAccount ? { coding_account: codingAccount } : {}),
+      ...(plain ? { plain: true } : {}),
       ...(isPrivate ? { private: true } : {}),
       request_id: requestId,
       browser_locale: browserLocale(),

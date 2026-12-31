@@ -444,3 +444,36 @@ test('numbers of an earlier page that answers after another person signed in are
   })
   expect(screen.queryByText(/77 output tokens/, { selector: '.ui-chat-footer-tokens' })).toBeNull()
 })
+
+test.each([
+  ['a suggestion', { suggested_by: 2, suggestion: 4 }, false, 'Answer again'],
+  ['a stopped suggestion', { suggested_by: 2, suggestion: 4 }, true, 'Try again'],
+  ['a text that was sent again', { plain: true }, false, 'Answer again'],
+])('%s is sent again as plain text', async (_, data, stopped, name) => {
+  const text = '@[Other](agent:other/m) ask @[Bo](user:2)'
+  const { calls, send } = open({
+    turns: [turn(1, 2)],
+    routes: { [`POST ${BASE}/messages`]: { status: 202, body: { submission_id: 5 } } },
+  })
+  const reply = answered(2)
+  const model = stopped ? [{ ...reply.model[0], stopReason: 'aborted' }] : reply.model
+  await send([
+    { ...asked(1, text), kind: 'taskto.input', data: { v: 1, author: 1, ...data } },
+    { ...reply, model },
+  ])
+  expect(await screen.findByText(text)).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name }))
+  await waitFor(() => expect(sendsOf(calls)).toHaveLength(1))
+  expect(sendsOf(calls)[0].body).toMatchObject({ content: text, plain: true })
+})
+
+test('an ordinary message is sent again with its mentions', async () => {
+  const { calls, send } = open({
+    turns: [turn(1, 2)],
+    routes: { [`POST ${BASE}/messages`]: { status: 202, body: { submission_id: 5 } } },
+  })
+  await send(talk)
+  fireEvent.click(await screen.findByRole('button', { name: 'Answer again' }))
+  await waitFor(() => expect(sendsOf(calls)).toHaveLength(1))
+  expect(sendsOf(calls)[0].body).not.toHaveProperty('plain')
+})

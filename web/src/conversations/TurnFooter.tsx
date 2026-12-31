@@ -34,7 +34,13 @@ export function TurnFooter({
         {group.markdown && <CopyReply markdown={group.markdown} />}
         {group.speakable.length > 0 && <SpeakTurn keys={group.speakable.map((m) => m.key)} />}
         {retryable && group.user && (
-          <Retry base={base} text={group.user.text} stopped={group.reply.stopped === true} onSent={onSent} />
+          <Retry
+            base={base}
+            text={group.user.text}
+            plain={group.user.plain === true}
+            stopped={group.reply.stopped === true}
+            onSent={onSent}
+          />
         )}
       </div>
       {turn && (
@@ -85,7 +91,19 @@ function CopyReply({ markdown }: { markdown: string }) {
   )
 }
 
-function Retry({ base, text, stopped, onSent }: { base: string; text: string; stopped: boolean; onSent: () => void }) {
+function Retry({
+  base,
+  text,
+  plain,
+  stopped,
+  onSent,
+}: {
+  base: string
+  text: string
+  plain: boolean
+  stopped: boolean
+  onSent: () => void
+}) {
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -96,7 +114,7 @@ function Retry({ base, text, stopped, onSent }: { base: string; text: string; st
     setError(null)
     const same = sameSession()
     try {
-      await sendMessage(base, text, pending.current)
+      await sendMessage(base, text, pending.current, { plain })
       pending.current = null
       if (same()) onSent()
     } catch (e) {

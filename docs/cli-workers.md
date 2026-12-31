@@ -1076,6 +1076,17 @@ rules. To roll back, restore the matching pre-upgrade backup as described in the
   the spike. The sidecar passes them with the turn, and the server uses them only when it
   starts a new session.
 
+### File mentions
+
+A CLI may read a file that its prompt names as `@path`. Only the message being sent now keeps a
+working `@`. In everything else that goes to
+a CLI, whoever wrote it, an `@` that could name a file is written as `\@`: the hand-off, copied
+messages, summaries, an attached conversation, the results of finished tool calls, the output of a CLI
+that stopped, [a suggestion](api.md#suggesting-a-message) and a message sent as `plain`. The prompt
+says that `\@` stands for a plain at sign, so addresses and code read correctly. An `@` after a letter,
+a digit or a backslash stays as it is, as in an email address. Only the CLI's copy is written this way:
+the conversation keeps its text, and other models get it as it is.
+
 ### Conversation expiry
 
 When the server deletes a claimed conversation from Trash after the runtime purge, a

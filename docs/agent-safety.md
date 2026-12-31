@@ -283,7 +283,9 @@ agent keeps its tools. The words reach the agent only as a message the owner cho
   typed it. The page says so.
 - No mention in it takes effect, not even one the owner types into it: it chooses no model, notifies
   nobody and attaches no document, card or skill. The server decides this from the message being a
-  suggestion and never by comparing texts. Coding CLIs get its `@` escaped, so they don't read a file
+  suggestion and never by comparing texts, and a text sent again with **Answer again** or **Try
+  again** stays plain. Coding CLIs get its `@` as text, like every
+  [`@` that isn't in the message sent now](cli-workers.md#file-mentions), so they don't read a file
   because the text names it that way; what they open by themselves follows the chat's permissions.
 - What the owner read is what is sent: a suggestion can't change, and it is used up before it is
   sent, so it can't go out twice.

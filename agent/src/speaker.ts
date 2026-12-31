@@ -1,12 +1,7 @@
 import { defineExtension, GenerationTask, hook } from '@earendil-works/pi-durable'
 
-export function speakerContent(text: string, speaker: string, suggested = false) {
-  return [{ type: 'text' as const, text, tasktoSpeaker: speaker, ...(suggested ? { tasktoSuggested: true } : {}) }]
-}
-
-export function withoutFileMentions(content: unknown, text: string): string {
-  const suggested = Array.isArray(content) && content.some((part) => part?.tasktoSuggested === true)
-  return suggested ? text.replace(/(?<![\p{L}\p{N}_\\])@/gu, '\\@') : text
+export function speakerContent(text: string, speaker: string) {
+  return [{ type: 'text' as const, text, tasktoSpeaker: speaker }]
 }
 
 export function speakerLabelled(content: unknown): string | undefined {

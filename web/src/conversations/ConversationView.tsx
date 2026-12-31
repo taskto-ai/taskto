@@ -581,7 +581,7 @@ export function ConversationView({
                   onContinued={onChanged}
                   onPending={setContinuing}
                 />
-                {meta.data?.role === 'owner' && cliName && !lastUserMessage?.suggested && (
+                {meta.data?.role === 'owner' && cliName && !lastUserMessage?.plain && (
                   <NodeWaitOffer
                     key={`wait-${lastEntry}`}
                     workspace={workspace}

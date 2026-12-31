@@ -460,7 +460,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       }
       const content =
         typeof body.speaker === 'string' && !images.length
-          ? speakerContent(body.content, body.speaker, body.suggested === true)
+          ? speakerContent(body.content, body.speaker)
           : userContent(body.content, images)
       const whenBusy = body.whenBusy
       if (whenBusy !== undefined && whenBusy !== 'steer' && whenBusy !== 'followUp' && whenBusy !== 'reject') {

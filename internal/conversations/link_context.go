@@ -48,6 +48,7 @@ type inputData struct {
 	Files       []FileRef              `json:"files,omitempty"`
 	Cited       bool                   `json:"cited,omitempty"`
 	Private     bool                   `json:"private,omitempty"`
+	Plain       bool                   `json:"plain,omitempty"`
 }
 
 func tail(text string, limit int) string {
