@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { owner, scenario, setUp } from '../support.mjs'
+import { owner, scenario, setUpThroughUI as setUp } from '../support.mjs'
 
 scenario('first-run setup creates the owner, and the owner can log out and back in', async (s) => {
   const { page, context, base } = s

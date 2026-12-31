@@ -583,6 +583,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The browser suite checks the complete PR diff against the merge commit's first parent.
+          fetch-depth: 2
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -610,8 +613,7 @@ jobs:
             ~/.cache/ms-playwright
             ~/.cache/playwright-apt
           key: playwright-chromium-ubuntu-24.04-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      # The tests start the server themselves, on a fresh data directory each; only the approvals
-      # scenario starts the agent runtime, with its scripted model. apt leaves a lock and a
+      # Each server has its own data directory. apt leaves a lock and a
       # directory only root can read beside the packages, which the cache can't save.
       - name: Install Chromium
         run: |

@@ -1446,7 +1446,7 @@ Compare the same account and state in both themes. Check the inline start of the
 body as you switch between related screens, then try a long label and a narrow split. Reach
 the last action with the keyboard at 200% browser zoom. Record browser zoom, simulated touch
 and physical device checks separately. For loading states, run
-`node --test web/e2e/app/loading-shift.e2e.mjs` against the built server binary. A screenshot
+`pnpm --filter @taskto/web exec playwright test loading-shift.e2e.mjs` against the built server binary. A screenshot
 of the finished page cannot show what moved while the requests were in flight.
 
 **Synthetic states.** The open conversation uses a browser-local transcript and tool result;

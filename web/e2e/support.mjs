@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright'
+import { test } from 'playwright/test'
+import { copyTemplate } from './prepare.mjs'
 
 const repo = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -43,9 +43,17 @@ export async function startServer({ pickPort = freePort, ...options } = {}) {
   }
 }
 
-async function launchServer({ pickPort, publicUrl = false, serverArgs = [], serverEnv = {} }) {
+async function launchServer({ pickPort, publicUrl = false, serverArgs = [], serverEnv = {}, template }) {
   const addr = publicUrl ? `127.0.0.1:${await pickPort()}` : '127.0.0.1:0'
   const dir = mkdtempSync(join(tmpdir(), 'tt-web-e2e-'))
+  try {
+    if (template) copyTemplate(template, join(dir, 'data'))
+    if (typeof serverArgs === 'function') serverArgs = serverArgs(dir)
+    if (typeof serverEnv === 'function') serverEnv = serverEnv(dir)
+  } catch (err) {
+    rmSync(dir, { recursive: true, force: true })
+    throw err
+  }
   const bin = process.env.TASKTO_WEB_E2E_BIN || join(repo, 'bin/taskto')
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASKTO_'))),
@@ -68,8 +76,9 @@ async function launchServer({ pickPort, publicUrl = false, serverArgs = [], serv
     },
   )
   let logs = ''
+  const diagnostics = () => logs.replace(/setup_token=\S+/g, 'setup_token=[redacted]')
   const listening = new Promise((resolve, reject) => {
-    const giveUp = setTimeout(() => reject(new Error(`the server didn't start in a minute:\n${logs}`)), 60_000)
+    const giveUp = setTimeout(() => reject(new Error(`the server didn't start in a minute:\n${diagnostics()}`)), 60_000)
     server.stderr.on('data', (b) => {
       logs += b
       const addr = logs.match(/taskto listening addr=(\S+).*web_app_built=(\w+)/)
@@ -84,11 +93,11 @@ async function launchServer({ pickPort, publicUrl = false, serverArgs = [], serv
       reject(e)
     }
     server.on('error', (e) => fail(new Error(`the server didn't start: ${e.message}`)))
-    server.on('close', (code) => fail(new Error(`the server exited (${code}):\n${logs}`)))
+    server.on('close', (code) => fail(new Error(`the server exited (${code}):\n${diagnostics()}`)))
   })
   const stop = async () => {
     server.removeAllListeners('close')
-    if (server.exitCode === null && server.signalCode === null) {
+    if (server.pid && server.exitCode === null && server.signalCode === null) {
       await new Promise((resolve) => {
         const kill = setTimeout(() => server.kill('SIGKILL'), 10_000)
         server.once('exit', () => {
@@ -103,68 +112,65 @@ async function launchServer({ pickPort, publicUrl = false, serverArgs = [], serv
   try {
     const { addr, built, token } = await listening
     assert.equal(built, 'true', 'the web app isn’t built into the binary: run make web-e2e (it builds first)')
-    return { base: `http://${addr}`, token, logs: () => logs, stop }
+    return { base: `http://${addr}`, token, dir, logs: diagnostics, stop }
   } catch (err) {
     await stop()
     throw err
   }
 }
 
-export function scenario(
-  name,
-  fn,
-  {
-    viewport = { width: 1280, height: 900 },
-    touch = false,
-    contextOptions = {},
-    publicUrl = false,
-    serverArgs = [],
-    serverEnv = {},
-  } = {},
-) {
-  test(name, { timeout: 120_000 }, async (t) => {
-    let browser
-    let context
-    let server
-    let passed = false
+const appTest = test.extend({
+  options: {},
+  server: async ({ options }, use) => {
+    const server = await startServer({ ...options, template: process.env.TASKTO_WEB_E2E_TEMPLATE })
+    try {
+      await use(server)
+    } finally {
+      await server.stop()
+    }
+  },
+  baseURL: async ({ server }, use) => use(server.base),
+  diagnostics: async ({ page, server, browser }, use, info) => {
     const messages = []
-    t.after(async () => {
-      try {
-        if (!passed && context) {
-          const slug = name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
-          const out = join(resultsDir, slug)
-          mkdirSync(out, { recursive: true })
-          await context.tracing.stop({ path: join(out, 'trace.zip') }).catch(() => {})
-          for (const [i, p] of context.pages().entries()) {
-            await p.screenshot({ path: join(out, `page-${i}.png`), fullPage: true, timeout: 5_000 }).catch(() => {})
-          }
-          console.error(
-            `${name}: page errors: ${messages.join(' | ') || 'none'}\nserver log (last lines):\n${server.logs().trim().split('\n').slice(-15).join('\n')}`,
-          )
-        }
-      } finally {
-        try {
-          await browser?.close()
-        } finally {
-          await server?.stop()
-        }
-      }
-    })
-    server = await startServer({ publicUrl, serverArgs, serverEnv })
-    browser = await chromium.launch()
-    context = await browser.newContext({ baseURL: server.base, viewport, hasTouch: touch, ...contextOptions })
-    context.setDefaultTimeout(15_000)
-    await context.tracing.start({ screenshots: true, snapshots: true, sources: false })
-    const page = await context.newPage()
     page.on('console', (m) => m.type() === 'error' && messages.push(`console: ${m.text()}`))
     page.on('pageerror', (e) => messages.push(`pageerror: ${e.message}`))
-    await fn({ page, context, browser, server, base: server.base, messages, skip: (why) => t.skip(why) })
-    await context.tracing.stop()
-    passed = true
+    await use(messages)
+    if (info.status !== info.expectedStatus) {
+      console.error(
+        `${info.title}: page errors: ${messages.join(' | ') || 'none'}\nserver log (last lines):\n${server.logs().trim().split('\n').slice(-15).join('\n')}`,
+      )
+    }
+    // Some scenarios open additional windows as other users.
+    await Promise.all(
+      browser
+        .contexts()
+        .filter((ctx) => ctx !== page.context())
+        .map((ctx) => ctx.close()),
+    )
+  },
+})
+
+export function scenario(name, fn, options = {}) {
+  const { viewport = { width: 1280, height: 900 }, touch = false, contextOptions = {} } = options
+  const run = appTest.extend({ options, viewport, hasTouch: touch, ...contextOptions })
+  run(name, async ({ page, context, browser, server, diagnostics }) => {
+    await fn({ page, context, browser, server, base: server.base, messages: diagnostics })
   })
 }
 
 export async function setUp({ page, server }, who = owner) {
+  await api(page.context(), 'POST', '/api/setup', {
+    email: who.email,
+    name: who.name,
+    password: who.password,
+    workspace_name: who.workspace,
+    setup_token: server.token,
+  })
+  await page.goto('/')
+  await waitForShell(page)
+}
+
+export async function setUpThroughUI({ page, server }, who = owner) {
   await page.goto('/')
   await page.getByRole('heading', { name: 'Set up this server' }).waitFor()
   await page.getByLabel('Setup token').fill(server.token)
@@ -173,6 +179,10 @@ export async function setUp({ page, server }, who = owner) {
   await page.getByLabel('Password', { exact: true }).fill(who.password)
   await page.getByLabel('Workspace name').fill(who.workspace)
   await page.getByRole('button', { name: 'Create account and workspace' }).click()
+  await waitForShell(page)
+}
+
+async function waitForShell(page) {
   await page
     .getByRole('navigation', { name: 'Sections' })
     .or(page.getByRole('banner', { name: 'App bar' }))

@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { api, owner, scenario, setUp } from '../support.mjs'
 
@@ -42,8 +40,7 @@ scenario(
   { publicUrl: true, serverArgs: ['-cli-workers', 'off'] },
 )
 
-const workerDir = mkdtempSync(join(tmpdir(), 'tt-worker-'))
-const workerSocket = join(workerDir, 'worker.sock')
+const workerSocket = (dir) => join(dir, 'worker.sock')
 
 scenario(
   'server switches: the CLI workers unlock once their container answers, and are on after the restart',
@@ -63,7 +60,7 @@ scenario(
       await row.getByText('Not installed', { exact: true }).waitFor()
       assert.equal(await page.getByRole('button', { name: 'Edit CLI workers' }).count(), 0)
 
-      await new Promise((resolve) => worker.listen(workerSocket, resolve))
+      await new Promise((resolve) => worker.listen(workerSocket(s.server.dir), resolve))
       await row.getByRole('button', { name: 'Check again' }).click()
       await page.getByRole('button', { name: 'Edit CLI workers' }).click()
       await page.getByRole('combobox', { name: 'CLI workers' }).selectOption('container')
@@ -78,8 +75,7 @@ scenario(
     } finally {
       worker.closeAllConnections()
       await new Promise((resolve) => worker.close(resolve))
-      rmSync(workerDir, { recursive: true, force: true })
     }
   },
-  { publicUrl: true, serverArgs: ['-cli-worker-socket', workerSocket] },
+  { publicUrl: true, serverArgs: (dir) => ['-cli-worker-socket', workerSocket(dir)] },
 )

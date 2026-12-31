@@ -11,7 +11,7 @@ Run on an unprivileged development account from the repository root.
 
 ```sh
 make build
-node --test web/e2e/agent-profiles.e2e.mjs
+pnpm --filter @taskto/web exec playwright test -c playwright.manual.config.mjs agent-profiles.e2e.mjs
 make agent-it
 make check
 make web-e2e
