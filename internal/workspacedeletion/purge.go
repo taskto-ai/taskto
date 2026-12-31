@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/legalholds"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/spacedeletion"
+	"taskto.ai/taskto/internal/unattended"
 )
 
 const Kind schedule.Kind = "workspace.purge"
@@ -29,6 +30,7 @@ const (
 	BlockedBackupUnreadable = spacedeletion.BlockedBackupUnreadable
 	BlockedFilesNotRemoved  = spacedeletion.BlockedFilesNotRemoved
 	BlockedCleanupsPending  = "cleanups_pending"
+	BlockedCLIWorkerAway    = "cli_worker_away"
 	BlockedSetupWorkspace   = "setup_workspace"
 	BlockedPurgeFailed      = "purge_failed"
 )
@@ -66,15 +68,16 @@ type Cleanups interface {
 }
 
 type PurgeOptions struct {
-	DB        *sql.DB
-	DataDir   string
-	Scheduler *schedule.Service
-	Spaces    *spacedeletion.Purger
-	Cleanups  Cleanups
-	RemoveAll func(string) error
-	Clock     func() time.Time
-	Batch     int
-	Slice     time.Duration
+	DB         *sql.DB
+	DataDir    string
+	Scheduler  *schedule.Service
+	Spaces     *spacedeletion.Purger
+	Cleanups   Cleanups
+	WorkerAway func(ctx context.Context) bool
+	RemoveAll  func(string) error
+	Clock      func() time.Time
+	Batch      int
+	Slice      time.Duration
 }
 
 type Purger struct {
@@ -301,10 +304,10 @@ func (p *Purger) run(ctx context.Context, t purgeRow) (Outcome, error) {
 	if more {
 		return OutcomeMore, nil
 	}
-	if open, err := p.outsideWorkOpen(ctx, t, guard); err != nil {
+	if waits, err := p.outsideWork(ctx, t, guard); err != nil {
 		return p.stopped(ctx, t, err)
-	} else if open {
-		return OutcomeBlocked, p.block(ctx, t.id, BlockedCleanupsPending)
+	} else if waits != "" {
+		return OutcomeBlocked, p.block(ctx, t.id, waits)
 	}
 	if err := p.removeFiles(ctx, t, guard); err != nil {
 		return p.stopped(ctx, t, err)
@@ -491,8 +494,8 @@ func (p *Purger) runCleanups(ctx context.Context, t purgeRow) {
 	}
 }
 
-func (p *Purger) outsideWorkOpen(ctx context.Context, t purgeRow, guard spacedeletion.Guard) (bool, error) {
-	var open bool
+func (p *Purger) outsideWork(ctx context.Context, t purgeRow, guard spacedeletion.Guard) (string, error) {
+	var open, forWorker bool
 	err := p.write(ctx, func(tx *sql.Tx) error {
 		if err := guard(ctx, tx); err != nil {
 			return err
@@ -502,11 +505,24 @@ func (p *Purger) outsideWorkOpen(ctx context.Context, t purgeRow, guard spacedel
 			OR node_id IN (SELECT id FROM nodes WHERE removed_at IS NOT NULL))`, t.workspace); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM node_turns WHERE workspace_id = ?)
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM node_turns WHERE workspace_id = ?)
 			OR EXISTS (SELECT 1 FROM conversation_child_aborts WHERE workspace_id = ?)
-			OR EXISTS (SELECT 1 FROM unattended_turns WHERE workspace_id = ? AND state <> 'ended')`, t.workspace, t.workspace, t.workspace).Scan(&open)
+			OR EXISTS (SELECT 1 FROM unattended_turns WHERE workspace_id = ? AND state <> 'ended')`, t.workspace, t.workspace, t.workspace).Scan(&open); err != nil {
+			return err
+		}
+		var err error
+		forWorker, err = unattended.WaitsForWorker(ctx, tx, t.workspace)
+		return err
 	})
-	return open, err
+	switch {
+	case err != nil:
+		return "", err
+	case forWorker && p.o.WorkerAway != nil && p.o.WorkerAway(ctx):
+		return BlockedCLIWorkerAway, nil
+	case open:
+		return BlockedCleanupsPending, nil
+	}
+	return "", nil
 }
 
 func (p *Purger) removeFiles(ctx context.Context, t purgeRow, guard spacedeletion.Guard) error {

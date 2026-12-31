@@ -173,6 +173,7 @@ type Service struct {
 	waits            *conversations.Service
 	assistants       AssistantPrincipals
 	unattended       []unattended.Kind
+	presence         func(ctx context.Context) cliworker.Presence
 	db               *sql.DB
 	mode             Mode
 	worker           userWorker

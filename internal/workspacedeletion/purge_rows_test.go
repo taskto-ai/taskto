@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/unattended"
 	"taskto.ai/taskto/internal/workspacedeletion"
 )
 
@@ -564,4 +565,55 @@ func TestAComputerThatWasUnpairedNoLongerKeepsThePurge(t *testing.T) {
 		t.Fatal("a turn of the workspace is left")
 	}
 	w.assertGone()
+}
+
+func TestAPurgeNamesTheTurnsOfAWorkerThatCantConfirm(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.unattendedTurn(w.target, "t1", "started")
+	w.hooks.workerAway = true
+	if out := w.purge(); out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedCLIWorkerAway {
+		t.Fatalf("outcome %v, blocked %q", out, w.blocked())
+	}
+	if w.scalar(`SELECT count(*) FROM workspaces WHERE id = ?`, w.target) != 1 || w.scalar(`SELECT count(*) FROM unattended_turns WHERE state = 'started'`) != 1 {
+		t.Fatal("the purge settled the turn or went on by itself")
+	}
+	w.hooks.workerAway = false
+	if out := w.purge(); out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedCleanupsPending {
+		t.Fatalf("with a worker that answers: outcome %v, blocked %q", out, w.blocked())
+	}
+	tx, err := w.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if n, err := unattended.DeclareGone(context.Background(), tx, func(string) unattended.Kind { return nil }, w.now); err != nil || n != 1 {
+		t.Fatalf("declared %d, err %v", n, err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if w.scalar(`SELECT count(*) FROM unattended_gone_stops`) != 1 {
+		t.Fatal("the stop owed to a worker that comes back went with the workspace")
+	}
+}
+
+func TestAWorkerThatIsAwayHoldsBackOnlyAPurgeWithItsTurns(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.hooks.workerAway = true
+	w.unattendedTurn(w.other, "t1", "started")
+	w.childAbort(w.target)
+	if out := w.purge(); out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedCleanupsPending {
+		t.Fatalf("outcome %v, blocked %q", out, w.blocked())
+	}
+	w.exec(`DELETE FROM conversation_child_aborts`)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
 }

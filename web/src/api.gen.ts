@@ -1218,6 +1218,18 @@ export type CLIWorkerStatus = {
   installation?: string
 }
 
+export type CLIWorkerTurns = {
+  turns: number
+  workspaces: number
+  on_computers: number
+  worker: string
+  unconfirmed: boolean
+}
+
+export type CLIWorkerTurnsGone = {
+  turns: number
+}
+
 export type CapacityArchiveFilesystem = {
   total: CapacityFigure
   available: CapacityFigure

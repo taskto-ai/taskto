@@ -393,6 +393,8 @@ func Roots() []Root {
 		root[loadstats.Report]("LoadReport"),
 		root[workspacedirectory.Directory]("WorkspaceDirectory"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
+		root[cliaccounts.WorkerTurns]("CLIWorkerTurns"),
+		root[cliaccounts.WorkerTurnsGone]("CLIWorkerTurnsGone"),
 		root[ReleaseNotes]("ReleaseNotes"),
 		root[search.PaletteResults]("SearchPalette"),
 		root[usageprices.Table]("UsagePrices"),

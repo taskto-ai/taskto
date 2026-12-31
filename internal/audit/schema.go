@@ -371,6 +371,8 @@ var schemas = map[string]map[string]kind{
 	WorkspaceDeletionCancelled: {},
 	WorkspacePurged:            {"members": number, "invites": number, "conversations": number, "integrations": number, "audit_events": number},
 
+	CLIWorkerTurnsGone: {"turns": number, "workspaces": number},
+
 	UploadScanChanged: {"from": scanModes, "to": scanModes},
 
 	UsageGroupBudgetChanged: {"currency": currencyCode, "cleared": boolean},

@@ -2,7 +2,14 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { Me, Workspace, WorkspaceDeletion, WorkspaceDirectory, WorkspaceDirectoryEntry } from '../api'
+import type {
+  CLIWorkerTurns,
+  Me,
+  Workspace,
+  WorkspaceDeletion,
+  WorkspaceDirectory,
+  WorkspaceDirectoryEntry,
+} from '../api'
 import { setPreferences } from '../i18n'
 import { forgetLogin } from '../offline/pendingSignOut'
 import { resetSession } from '../session'
@@ -51,6 +58,7 @@ const finance = (deletion: WorkspaceDirectoryEntry['deletion'] = null): Workspac
   shared_spaces: 0,
   deletion,
 })
+const NO_TURNS: CLIWorkerTurns = { turns: 0, workspaces: 0, on_computers: 0, worker: 'answers', unconfirmed: false }
 const pending = {
   state: 'requested',
   purge_after: '2027-01-19T09:00:00.000Z',
@@ -76,6 +84,7 @@ function server(initial: WorkspaceDirectoryEntry['deletion'], routes: Record<str
   let current = initial
   const calls = fakeFetch({
     [DIRECTORY]: () => ({ body: { workspaces: [setup, finance(current)] } satisfies WorkspaceDirectory }),
+    'GET /api/workspaces/1/cli-worker/turns': { body: NO_TURNS },
     [`GET ${DELETION}`]: () =>
       current
         ? { body: request({ state: current.state }) }
@@ -204,6 +213,11 @@ const REASONS: [string, string, string][] = [
     'alguns arquivos do espaço de trabalho ainda não',
   ],
   ['cleanups_pending', 'has not confirmed it stopped', 'ainda não confirmou que parou'],
+  [
+    'cli_worker_away',
+    'nothing can confirm that it ended: coding agents are off, or their CLI worker doesn’t answer',
+    'nada consegue confirmar que ele terminou',
+  ],
   ['setup_workspace', 'workspace the server was set up with', 'com que o servidor foi configurado'],
   ['purge_failed', 'the last pass failed for another reason', 'a última tentativa falhou por outro motivo'],
 ]
@@ -300,4 +314,91 @@ test('the dialog is in Brazilian Portuguese too', async () => {
   const dialog = await screen.findByRole('dialog', { name: 'Excluir Finance?' })
   expect(within(dialog).getByLabelText(/Digite o nome do espaço de trabalho/)).toBeTruthy()
   expect(within(dialog).getByRole('button', { name: 'Excluir espaço de trabalho' })).toBeTruthy()
+})
+
+const TURNS = '/api/workspaces/1/cli-worker/turns'
+const left = (extra: Partial<CLIWorkerTurns> = {}): CLIWorkerTurns => ({
+  turns: 3,
+  workspaces: 2,
+  on_computers: 0,
+  worker: 'away',
+  unconfirmed: true,
+  ...extra,
+})
+
+async function openGone() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Declare runs gone' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Declare these runs gone?' })
+  fireEvent.change(within(dialog).getByLabelText(/Your password/), { target: { value: 'secret' } })
+  return dialog
+}
+
+test('turns nobody can confirm are shown as counts, and declaring them gone sends the count and the password', async () => {
+  let gone = false
+  const calls = server(pending, {
+    [`GET ${TURNS}`]: () => ({ body: gone ? NO_TURNS : left() }),
+    [`POST ${TURNS}/gone`]: () => {
+      gone = true
+      return { body: { turns: 3 } }
+    },
+  })
+  expect(await screen.findByText(/not confirmed as ended: 3\. Workspaces: 2\./)).toBeTruthy()
+  const dialog = await openGone()
+  expect(within(dialog).getByText(/only when the worker was removed for good/)).toBeTruthy()
+  expect(within(dialog).getByText(/recorded as work that may have run/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Declare gone' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({
+      path: `${TURNS}/gone`,
+      body: { turns: 3, password: 'secret', code: '' },
+    }),
+  )
+  await waitFor(() => expect(screen.queryByText('Coding agent runs nobody can confirm')).toBeNull())
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('closing the dialog declares nothing', async () => {
+  const calls = server(pending, { [`GET ${TURNS}`]: { body: left() } })
+  const dialog = await openGone()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
+})
+
+test.each([
+  ['answers', 'their CLI worker still answers'],
+  ['unknown', 'can’t tell whether the worker still answers'],
+] as const)('a worker whose state is %s offers no declaration and says why', async (worker, text) => {
+  server(pending, { [`GET ${TURNS}`]: { body: left({ worker }) } })
+  expect(await screen.findByText(new RegExp(text))).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Declare runs gone' })).toBeNull()
+})
+
+test('turns the worker can still confirm need nobody, so nothing is shown', async () => {
+  server(pending, { [`GET ${TURNS}`]: { body: left({ worker: 'answers', unconfirmed: false }) } })
+  await screen.findByRole('rowheader', { name: 'Finance' })
+  expect(screen.queryByText('Coding agent runs nobody can confirm')).toBeNull()
+})
+
+test('a refused declaration is shown translated and the count is read again', async () => {
+  let reads = 0
+  server(pending, {
+    [`GET ${TURNS}`]: () => {
+      reads++
+      return { body: left({ turns: reads === 1 ? 3 : 4 }) }
+    },
+    [`POST ${TURNS}/gone`]: { status: 409, body: { error: 'changed', code: 'cli_worker_turns_changed' } },
+  })
+  const dialog = await openGone()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Declare gone' }))
+  expect(await within(dialog).findByText(/More runs are waiting than were shown/)).toBeTruthy()
+  expect(await within(dialog).findByText(/Runs: 4\./)).toBeTruthy()
+})
+
+test('the declaration is in Brazilian Portuguese too', async () => {
+  setPreferences({ user: 'pt-BR' })
+  server(pending, { [`GET ${TURNS}`]: { body: left() } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Declarar execuções perdidas' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Declarar estas execuções perdidas?' })
+  expect(within(dialog).getByRole('button', { name: 'Declarar perdidas' })).toBeTruthy()
 })

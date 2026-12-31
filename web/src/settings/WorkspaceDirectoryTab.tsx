@@ -1,5 +1,13 @@
 import { useState } from 'react'
-import { api, ME_STALE, type WorkspaceDirectory, type WorkspaceDirectoryEntry, workspaceDirectoryPath } from '../api'
+import {
+  api,
+  type CLIWorkerTurns,
+  cliWorkerTurnsPath,
+  ME_STALE,
+  type WorkspaceDirectory,
+  type WorkspaceDirectoryEntry,
+  workspaceDirectoryPath,
+} from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
@@ -7,6 +15,7 @@ import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Table } from '../ui/Table'
 import { Alert, Loading, SettingsTab } from './parts'
+import { WorkerTurns } from './WorkerTurns'
 import { CancelWorkspaceDeletionDialog, DeleteWorkspaceDialog, PendingDeletion } from './WorkspaceDeletion'
 
 export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
@@ -18,9 +27,14 @@ export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
     const answer = await api<WorkspaceDirectory>(workspaceDirectoryPath(workspace))
     return mine() ? answer : null
   }, [workspace])
+  const turns = useLoad(() => api<CLIWorkerTurns>(cliWorkerTurnsPath(workspace)), [workspace])
+  const reload = () => {
+    directory.reload()
+    turns.reload()
+  }
   const done = () => {
     setAsking(null)
-    directory.reload()
+    reload()
     window.dispatchEvent(new Event(ME_STALE))
   }
   const rows =
@@ -32,12 +46,13 @@ export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
       title={t('settings.tabs.workspaceDirectory')}
       help={t('settings.workspaceDirectory.intro')}
       actions={
-        <Button disabled={directory.loading} onClick={directory.reload}>
+        <Button disabled={directory.loading} onClick={reload}>
           {t('settings.workspaceDirectory.refresh')}
         </Button>
       }
     >
       <Alert error={directory.error} />
+      {!directory.error && <WorkerTurns workspace={workspace} turns={turns} onDone={reload} />}
       {directory.loading && <Loading lines={4} />}
       {rows && rows.length === 0 && <EmptyState title={t('settings.workspaceDirectory.empty')} />}
       {rows && rows.length > 0 && (

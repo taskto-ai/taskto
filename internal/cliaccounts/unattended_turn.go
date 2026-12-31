@@ -172,6 +172,10 @@ func (s *Service) handleUnattended(ctx context.Context, out *eventWriter, p conv
 
 func (s *Service) followUnattended(ctx context.Context, u *unattendedTurn, row unattended.Row) {
 	t, found, err := s.findSentTurn(ctx, u.p.User, u.id)
+	if gone, goneErr := unattended.IsGone(ctx, s.db, u.id); gone || goneErr != nil {
+		u.lost(ctx, "its worker was declared gone", goneErr)
+		return
+	}
 	switch {
 	case err == nil && found:
 		s.showUnattended(ctx, u, t)

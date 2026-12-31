@@ -38,6 +38,7 @@ type files struct {
 
 type hooks struct {
 	afterFiles func()
+	workerAway bool
 }
 
 func (f *files) StashSpace(sp access.Space) error {
@@ -186,7 +187,7 @@ func newWorld(t *testing.T, o options) *world {
 		Agent: func(context.Context) (conversations.Purger, error) { return w.agent, nil },
 	})
 	w.purger = workspacedeletion.NewPurger(workspacedeletion.PurgeOptions{
-		DB: d, DataDir: dir, Scheduler: w.sched, Spaces: spaces, Cleanups: w.cleanups, Clock: clock, Batch: o.batch, Slice: o.slice,
+		DB: d, DataDir: dir, Scheduler: w.sched, Spaces: spaces, Cleanups: w.cleanups, WorkerAway: func(context.Context) bool { return w.hooks.workerAway }, Clock: clock, Batch: o.batch, Slice: o.slice,
 		RemoveAll: func(path string) error {
 			err := os.RemoveAll(path)
 			if w.hooks.afterFiles != nil {

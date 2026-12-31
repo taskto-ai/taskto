@@ -515,7 +515,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		return err
 	}
 	workspacePurges := workspacedeletion.NewPurger(workspacedeletion.PurgeOptions{
-		DB: sqlDB, DataDir: cfg.DataDir, Scheduler: scheduler, Spaces: spacePurges, Cleanups: deletions,
+		DB: sqlDB, DataDir: cfg.DataDir, Scheduler: scheduler, Spaces: spacePurges, Cleanups: deletions, WorkerAway: cliAccounts.WorkerAway,
 	})
 	if err := workspacePurges.Attach(); err != nil {
 		return err
