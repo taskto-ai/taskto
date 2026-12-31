@@ -102,9 +102,12 @@ Every PR runs the secret scan and reference check. The [CI workflow](.github/wor
 uses at most six runners at once per run. Platform, packaging, browser and image workflows
 have their own runners and wait for a ready PR.
 
-- **Draft** — [Quick checks](.github/scripts/ci-quick.sh) build the server for Go edits and
-  run short tests in changed packages. The four slow packages compile and run tests in
-  changed test files. Web or agent changes get Biome, type checks and edited unit tests.
+- **Draft** — [Quick checks](.github/scripts/ci-quick.sh) build the server and run short
+  tests for changed Go packages under `cmd/` and `internal/`. Edits confined to `testdata/`,
+  `*_darwin.go`, `*_windows.go` or their `*_darwin_test.go` and `*_windows_test.go`
+  counterparts skip that build and those tests. The four slow
+  packages compile and run tests in changed test files. Web or agent changes get Biome,
+  type checks and edited unit tests.
   The draft result has its own name and cannot satisfy the required Go check.
 - **Ready for review** — Marking a PR ready runs the checks for its whole diff against
   `main`, even without a new commit. Pushing to a ready PR runs them again. Convert it
@@ -130,12 +133,13 @@ changing a web component and the worker firewall runs both sets of checks.
 
 The Go and web tests read some of each other's files, including translations and shared
 fixtures. Those changes run both sets of tests. Outside quick checks, when the Go suite
-is skipped, Lint runs the tests that check those dependencies. Files specific to Windows or macOS skip the
-Linux server integrations. Native macOS tests run in a separate workflow.
+is skipped, Lint runs the tests that check those dependencies. Files specific to Windows
+or macOS skip the Linux server integrations. Native macOS tests run in a separate workflow.
 
 Workflow changes and unknown paths select everything on a ready PR. A missing or
-empty diff always selects everything. If path selection fails, all checks run and the required `Go (test, build)` check fails. That
-check also rejects a skipped job that the path rules selected. Other jobs skipped by
+empty diff always selects everything. If path selection fails, all checks run and the
+required `Go (test, build)` check fails. That check also rejects a skipped job that the
+path rules selected. Other jobs skipped by
 their conditions still report to GitHub and satisfy their required checks.
 
 Docs and code comments explain the reasoning in the repository itself: don't refer to

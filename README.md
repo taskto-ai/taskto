@@ -102,8 +102,9 @@ git clone https://github.com/taskto-ai/taskto.git taskto && cd taskto
 | Needs a model provider | yes: you add one (below) | no: OpenCode's free models, which its service offers to anyone, answer; Claude Code, Codex and Grok Build need each person's own subscription |
 | Fits | one person or a team that brings its own AI service | people who want the official coding CLIs on their own accounts |
 
-CI starts both setups from clean volumes and checks that the server answers `/healthz`
-(`deploy/install-start-test.sh`, the `install-start` job).
+The [`worker-network` CI job](.github/workflows/ci.yml) runs
+[`deploy/install-start-test.sh`](deploy/install-start-test.sh) to start both setups
+from clean volumes and check that the server answers `/healthz`.
 
 ### Path 1: a workspace and its first chat
 
