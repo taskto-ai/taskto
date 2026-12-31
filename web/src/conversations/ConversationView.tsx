@@ -30,7 +30,7 @@ import { AgentPicker } from './AgentPicker'
 import { useAttachments } from './Attach'
 import { agentChoices } from './agentMention'
 import { ChatTranscript } from './ChatTranscript'
-import { ChildStrip, ParentBanner, useFamily } from './Children'
+import { ChildStrip, ParentBanner, useChildAccounts, useFamily } from './Children'
 import { CliPermissionsChip, CliQuestions, useCliQuestions } from './CliPermissions'
 import { Composer } from './Composer'
 import { ContextMeter, contextWindowOf, engineOfLastTurn } from './ContextMeter'
@@ -342,6 +342,8 @@ export function ConversationView({
     [offered, t],
   )
   const family = useFamily(base, privateOwner, running, onChanged)
+  const canDelegate = privateOwner && !cliName && meta.data?.origin?.kind !== 'child'
+  const childAccounts = useChildAccounts(workspace, canDelegate)
   const last = messages.at(-1)
   const reply = messages.findLast((m) => m.role !== 'note')
 
@@ -542,6 +544,8 @@ export function ConversationView({
           jobs={family.jobs}
           reload={family.reload}
           rows={rows}
+          allowed={family.accounts}
+          accounts={childAccounts}
         />
         {running && !archived && !unreadable && meta.data?.id === id && meta.data.role === 'owner' && (
           <KeyRequest key={base} base={base} user={meta.data.owner.id} />
@@ -553,7 +557,8 @@ export function ConversationView({
         )}
         {(canPost || unavailableComposer) && (
           <Composer
-            canDelegate={privateOwner && !cliName && meta.data?.origin?.kind !== 'child'}
+            canDelegate={canDelegate}
+            childAccounts={childAccounts}
             workspace={workspace}
             base={base}
             archived={archived}

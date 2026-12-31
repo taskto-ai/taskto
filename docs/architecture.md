@@ -1273,6 +1273,13 @@ checks both private identities and the authorized space generation. Only success
 writes appear in the child’s file list. The CLI, MCP, paired computers, browser,
 skills, permission answers and parent transcript are outside this grant.
 
+A child on a coding agent needs a second decision from the owner, an account chosen for that
+delegation ([api.md](api.md#a-coding-agent-account-for-child-conversations)). The choice is
+columns of `conversation_delegations`, not a setting, so it can't outlive the message. Triggers
+end it when the login, the sharing or the owner's access changes, and one more trigger stops the
+children that use it, so every way of ending it stops them. It is switched off in the server
+until such a child can run.
+
 ### Turns of a connected assistant
 
 A conversation that a connected assistant opened holds the owner's tools off

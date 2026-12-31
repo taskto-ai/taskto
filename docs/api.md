@@ -706,6 +706,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `routine_prompt_length` | 400 | A routine's `prompt` is empty or over 8000 characters. |
 | `routine_notify_mode` | 400 | `notify` is not `always`, `on_error` or `agent`. |
 | `routine_changed` | 409 | The version or model being reviewed has changed. Reload the routine before trying again. |
+| `child_account_unavailable` | 409 | The coding agent account can't be used for child conversations: it isn't the caller's own, its login changed, the choice has ended, or this server doesn't offer any. |
 | `routine_acceptance_required` | 409 | The owner must review the routine and the selected login again. |
 | `routine_busy` | 429 | The routine has already been run manually within the past minute. |
 | `routine_precheck_invalid` | 400 | A routine's `precheck` is blank, over 1000 characters, or has a control character other than a line break or a tab. |
@@ -12878,6 +12879,39 @@ stops the parent and its outstanding children. Delegated turns use server
 models. If a linked conversation subsequently uses a CLI, a pending permission
 shown in the strip still requires the owner's separate Allow or Deny action
 on that conversation.
+
+### A coding agent account for child conversations
+
+Child conversations can't run on a coding agent yet. This section describes the owner's
+permission for it, which the server keeps switched off until they can: the list below is
+empty, a choice is refused with `409 child_account_unavailable`, and the web app shows no
+control for it. `SetChildLogins` (`internal/conversations/child_account.go`) is the switch,
+and `cmd/taskto` doesn't call it. Even with it on, a child that names a coding agent is
+refused after every check has passed, and a stored one fails without starting.
+
+Allowing child conversations for a message and choosing an account are two decisions, and
+neither implies the other. A delegated message may carry `coding_account`, the exact
+selection of one of the owner's own accounts, such as `claude-2.96`. Without `delegate` it is
+`400`. An access token is refused with `403 token_refused`, and a workspace policy that denies
+the model or the `external` tool class refuses it with its own code. A refused request
+records nothing.
+
+- `GET /api/workspaces/{workspace}/conversations/child-accounts` lists the caller's accounts
+  that may be chosen: `{"accounts": [{"account", "cli", "label", "number"}]}`. They are
+  personal Claude Code and Codex logins on the container worker. Shared accounts, accounts
+  on a paired computer and the other CLIs are never listed.
+- `GET …/{conversation}/children` has `accounts`, the live choices of this conversation:
+  `[{"delegation": 4, "account": "claude-2.96"}]`, absent when there are none.
+- `POST …/{conversation}/children/withdraw-account` with `{"delegation": 4}` takes a choice
+  back (`204`), stops the children of that delegation that use a coding agent and leaves the
+  others. A choice that has already ended is `409 child_account_unavailable`.
+
+A choice belongs to one workspace, one login and one delegation. It ends when the delegation
+does, and for good when the owner takes it back, signs in again on that account, moves or
+removes it, shares the conversation, leaves the workspace or is disabled. Repeating the same
+send never brings it back, and repeating it with another account is refused. The login and the
+policy are checked again when a child is opened and on every pass while it runs. Choosing and
+taking back are [audited](audit.md), each in the transaction that makes the change.
 
 ### Folder skill discovery and private chat binding
 

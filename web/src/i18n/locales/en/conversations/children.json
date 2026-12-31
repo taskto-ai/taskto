@@ -3,6 +3,12 @@
     "children": {
       "delegate": "Allow child conversations for this message",
       "enabled": "This message can open private conversations. Describe what each one should do.",
+      "account": "Coding agent account for child conversations",
+      "noAccount": "No coding agent",
+      "accountChosen": "The agent may also use this account for the child conversations of this message. You can take it back at any time.",
+      "accountAllowed": "Child conversations may use your account {account}.",
+      "takeBack": "Take back",
+      "takeBackHelp": "Taking it back stops the child conversations that use it.",
       "joined": "Combined results ({count})",
       "progress": "Conversations ({count})",
       "queued": "Queued",

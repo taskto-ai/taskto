@@ -75,6 +75,8 @@
         "conversation_published": "Conversation snapshot published",
         "conversation_republished": "Conversation snapshot updated",
         "conversation_withdrawn": "Conversation snapshot withdrawn",
+        "child_account_chosen": "Coding agent account chosen for child conversations",
+        "child_account_withdrawn": "Coding agent account taken back from child conversations",
         "conversation_shared": "Conversation shared to read",
         "conversation_share_changed": "Conversation sharing role changed",
         "conversation_unshared": "Conversation no longer shared",
@@ -254,6 +256,7 @@
         "legal_hold": "Legal hold"
       },
       "details": {
+        "delegation": "Delegation",
         "automatic": "Updates itself",
         "domain_connected": "Domain connected",
         "indexable": "Search engines may index it",

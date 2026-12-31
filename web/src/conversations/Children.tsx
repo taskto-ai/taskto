@@ -1,5 +1,15 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { api, type CliName, type ConversationListItem, cliOfProvider, errorText, ws } from '../api'
+import {
+  api,
+  CLI_PRODUCTS,
+  type CliName,
+  type ConversationListItem,
+  cliAccountTitle,
+  cliOfProvider,
+  errorText,
+  isCliName,
+  ws,
+} from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath } from '../router'
@@ -35,7 +45,28 @@ export function groupChildren(jobs: Child[], key: (job: Child) => number) {
   return groups
 }
 
-export type Family = { parent?: number; children: Child[] | null }
+export type ChildAccount = { account: string; cli: string; label: string; number: number }
+
+export type ChildAccountList = { accounts: ChildAccount[] }
+
+export type AllowedAccount = { delegation: number; account: string }
+
+export type Family = { parent?: number; children: Child[] | null; accounts?: AllowedAccount[] | null }
+
+export function childAccountTitle(a: ChildAccount) {
+  return cliAccountTitle({ name: isCliName(a.cli) ? CLI_PRODUCTS[a.cli] : a.cli, label: a.label, slot: a.number })
+}
+
+export function useChildAccounts(workspace: number, enabled: boolean) {
+  const list = useLoad(
+    () =>
+      enabled
+        ? api<ChildAccountList>(`${ws(workspace)}/conversations/child-accounts`).then((r) => r.accounts)
+        : Promise.resolve([]),
+    [workspace, enabled],
+  )
+  return enabled && !list.error ? (list.data ?? []) : []
+}
 
 export function useFamily(base: string, enabled: boolean, running: boolean, onChanged: () => void) {
   const family = useLoad(async () => {
@@ -45,8 +76,9 @@ export function useFamily(base: string, enabled: boolean, running: boolean, onCh
   }, [base, enabled, running])
   const data = enabled && !family.error && family.data?.base === base ? family.data : undefined
   const jobs = data?.children ?? []
+  const accounts = data?.accounts ?? []
   const reload = family.reload
-  const active = running || jobs.some((c) => !c.joined)
+  const active = running || accounts.length > 0 || jobs.some((c) => !c.joined)
   useEffect(() => {
     if (!enabled) return
     const timer = window.setInterval(reload, active ? 2500 : 30000)
@@ -63,7 +95,7 @@ export function useFamily(base: string, enabled: boolean, running: boolean, onCh
     if (stamp !== previous.current && (stamp || previous.current)) changed()
     previous.current = stamp
   }, [stamp])
-  return { jobs, parent: data?.parent, reload }
+  return { jobs, accounts, parent: data?.parent, reload }
 }
 
 function link(workspace: number, id: number) {
@@ -219,18 +251,63 @@ function Permission({ url, cli, title }: { url: string; cli: CliName; title: str
   )
 }
 
+function Allowed({
+  base,
+  allowed,
+  title,
+  reload,
+}: {
+  base: string
+  allowed: AllowedAccount
+  title: string
+  reload: () => void
+}) {
+  const t = useT()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const takeBack = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api(`${base}/children/withdraw-account`, { method: 'POST', body: { delegation: allowed.delegation } })
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+      reload()
+    }
+  }
+  return (
+    <div>
+      <div className="ui-chat-child-heading">
+        <span>
+          {t('conversations.children.accountAllowed', { account: title })} {t('conversations.children.takeBackHelp')}
+        </span>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={takeBack}>
+          {t('conversations.children.takeBack')}
+        </Button>
+      </div>
+      {error && <Notice tone="danger">{error}</Notice>}
+    </div>
+  )
+}
+
 export function ChildStrip({
   base,
   workspace,
   jobs,
   reload,
   rows = [],
+  allowed = [],
+  accounts = [],
 }: {
   base: string
   workspace: number
   jobs: Child[]
   reload: () => void
   rows?: ConversationListItem[]
+  allowed?: AllowedAccount[]
+  accounts?: ChildAccount[]
 }) {
   const t = useT()
   const waiting = jobs.filter((c) => c.question)
@@ -250,10 +327,22 @@ export function ChildStrip({
       setError(errorText(e))
     }
   }
-  if (!active && !permissions.length) return null
+  if (!active && !permissions.length && !allowed.length) return null
   return (
     <div className="ui-chat-ask">
       {permissions}
+      {allowed.map((a) => {
+        const known = accounts.find((c) => c.account === a.account)
+        return (
+          <Allowed
+            key={a.delegation}
+            base={base}
+            allowed={a}
+            title={known ? childAccountTitle(known) : a.account}
+            reload={reload}
+          />
+        )
+      })}
       {active && (
         <div className="ui-chat-child-heading">
           <strong>

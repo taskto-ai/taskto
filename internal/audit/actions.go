@@ -68,6 +68,8 @@ const (
 	ConversationUnshared       = "conversation_unshared"
 	ConversationTrashed        = "conversation_trashed"
 	ConversationRestored       = "conversation_restored"
+	ChildAccountChosen         = "child_account_chosen"
+	ChildAccountWithdrawn      = "child_account_withdrawn"
 	ConversationHeldPartsShown = "conversation_held_parts_shown"
 
 	ConversationPermissionsChanged = "conversation_permissions_changed"

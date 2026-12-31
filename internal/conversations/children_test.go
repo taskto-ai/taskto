@@ -103,6 +103,7 @@ type childEnv struct {
 	runtime *childRuntime
 	sub     int64
 	sends   int
+	token   string
 }
 
 func newChildEnv(t *testing.T) *childEnv {
@@ -360,8 +361,9 @@ func TestChildrenReceiveNoApprovalOrCapability(t *testing.T) {
 	if _, err := f.svc.QueueChild(t.Context(), p, f.request("nested")); !errors.Is(err, ErrChildRequest) {
 		t.Fatal(err)
 	}
+	req = f.request("coding")
 	req.Model = agentrt.ModelRef{Provider: "cli-claude", ModelID: "model"}
-	if _, err := f.svc.QueueChild(t.Context(), f.p, req); !errors.Is(err, ErrModelUnknown) {
+	if _, err := f.svc.QueueChild(t.Context(), f.p, req); !errors.Is(err, ErrChildAccount) {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.Start(t.Context(), Start{Workspace: f.p.Workspace, User: f.p.User, Origin: Origin{Kind: "child", Key: "child:99"}, Prompt: "start", Tools: true}); !errors.Is(err, ErrOrigin) {

@@ -16,6 +16,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/providers"
 )
 
 const (
@@ -151,11 +152,14 @@ func priorChild(ctx context.Context, tx *sql.Tx, parent int64, key string, hash 
 }
 
 func (s *Service) insertChild(ctx context.Context, p Principal, r ChildRequest, hash [32]byte, expected int64) (int64, error) {
-	if r.Model.Provider == "" || r.Model.ModelID == "" || onOwnersLogin(r.Model.Provider) {
+	if r.Model.Provider == "" || r.Model.ModelID == "" || providers.IsComputer(r.Model.Provider) {
 		return 0, ErrModelUnknown
 	}
-	if err := s.usableModel(ctx, p.User, p.Workspace, r.Model.Provider, r.Model.ModelID); err != nil {
-		return 0, err
+	coding := isCLIProvider(r.Model.Provider)
+	if !coding {
+		if err := s.usableModel(ctx, p.User, p.Workspace, r.Model.Provider, r.Model.ModelID); err != nil {
+			return 0, err
+		}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -183,6 +187,12 @@ func (s *Service) insertChild(ctx context.Context, p Principal, r ChildRequest, 
 		if jobs >= delegationJobs {
 			return 0, ErrChildLimit
 		}
+	}
+	if coding {
+		if err := s.mayUseChildAccount(ctx, tx, p, r.delegation, r.Model); err != nil {
+			return 0, err
+		}
+		return 0, ErrChildCoding
 	}
 	folder := norm.NFC.String(cases.Fold().String(r.Folder))
 	if err := childRoom(ctx, tx, p, gen, folder); err != nil {

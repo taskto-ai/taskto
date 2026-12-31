@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { ConversationListItem } from '../api'
 import { fakeFetch } from '../test/fakes'
 import { type Child, ChildResults, ChildStrip } from './Children'
+import { Composer } from './Composer'
 
 afterEach(() => {
   cleanup()
@@ -80,4 +81,68 @@ test.each([
   const { container } = render(<ChildResults workspace={1} jobs={[{ ...job, state, question: undefined }]} />)
   expect(container.querySelectorAll('.ui-spinner')).toHaveLength(spinners)
   expect(container.querySelectorAll(`[data-state="${state}"] .ui-spinner`)).toHaveLength(spinners)
+})
+
+const account = { account: 'claude-2.96', cli: 'claude', label: 'Work', number: 2 }
+const composer = (accounts = [account]) => (
+  <Composer base={base} workspace={1} canDelegate childAccounts={accounts} onSent={() => {}} />
+)
+const sent = (calls: ReturnType<typeof fakeFetch>) => calls.filter((c) => c.path === `${base}/messages`)
+const box = () => document.querySelector('textarea') as HTMLTextAreaElement
+const write = () => fireEvent.change(box(), { target: { value: 'Open one' } })
+const allowChildren = () => fireEvent.click(screen.getByLabelText('Allow child conversations for this message'))
+const submit = () => fireEvent.submit(box().closest('form') as HTMLFormElement)
+
+test('allowing child conversations chooses no account, and an account is a choice of its own', async () => {
+  const calls = fakeFetch({ [`POST ${base}/messages`]: { status: 202, body: { submission_id: 1 } } })
+  render(composer())
+  expect(screen.queryByLabelText('Coding agent account for child conversations')).toBeNull()
+  write()
+  allowChildren()
+  submit()
+  await waitFor(() => expect(sent(calls)).toHaveLength(1))
+  expect(sent(calls)[0].body).toMatchObject({ delegate: true })
+  expect(sent(calls)[0].body).not.toHaveProperty('coding_account')
+
+  await waitFor(() => expect(box().value).toBe(''))
+  write()
+  allowChildren()
+  fireEvent.change(screen.getByLabelText('Coding agent account for child conversations'), {
+    target: { value: 'claude-2.96' },
+  })
+  submit()
+  await waitFor(() => expect(sent(calls)).toHaveLength(2))
+  expect(sent(calls)[1].body).toMatchObject({ delegate: true, coding_account: 'claude-2.96' })
+
+  await waitFor(() => expect(box().value).toBe(''))
+  allowChildren()
+  const again = screen.getByLabelText('Coding agent account for child conversations') as HTMLSelectElement
+  expect(again.value).toBe('')
+})
+
+test('with no account offered by the server the message box says nothing about coding agents', () => {
+  fakeFetch({})
+  render(composer([]))
+  allowChildren()
+  expect(screen.queryByLabelText('Coding agent account for child conversations')).toBeNull()
+  expect(screen.queryByText(/coding agent/i)).toBeNull()
+})
+
+test('an allowed account is named and can be taken back with no child running', async () => {
+  const calls = fakeFetch({ [`POST ${base}/children/withdraw-account`]: { status: 204 } })
+  const reload = vi.fn()
+  render(
+    <ChildStrip
+      base={base}
+      workspace={1}
+      jobs={[]}
+      reload={reload}
+      allowed={[{ delegation: 4, account: 'claude-2.96' }]}
+      accounts={[account]}
+    />,
+  )
+  expect(screen.getByText(/Child conversations may use your account .*Work/)).toBeTruthy()
+  fireEvent.click(screen.getByText('Take back'))
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  expect(calls).toEqual([{ method: 'POST', path: `${base}/children/withdraw-account`, body: { delegation: 4 } }])
 })
