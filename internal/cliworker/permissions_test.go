@@ -408,3 +408,48 @@ func TestPermissionOnAnotherAccountSlot(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyTheFirstAnswerToAQuestionCounts(t *testing.T) {
+	h := newHarness(t, nil)
+	for _, first := range []bool{true, false} {
+		name := map[bool]string{true: "allowed", false: "denied"}[first]
+		t.Run(name, func(t *testing.T) {
+			h.user(t, 1, cliworker.Claude, clitest.Scenario{Tool: touch}, true)
+			turn, _, err := h.w.Start(spec("once-"+name, 1, cliworker.Claude, "make the file"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := question(t, h.w, 1)
+			type answer struct {
+				allow bool
+				err   error
+			}
+			answers := make(chan answer, 40)
+			start := make(chan struct{})
+			for i := range cap(answers) {
+				allow := (i%2 == 0) == first
+				go func() {
+					<-start
+					answers <- answer{allow, h.w.Answer(acct(1), 7, q.ID, allow)}
+				}()
+			}
+			close(start)
+			var taken []bool
+			for range cap(answers) {
+				a := <-answers
+				if a.err == nil {
+					taken = append(taken, a.allow)
+				} else if !errors.Is(a.err, cliworker.ErrNoPermission) {
+					t.Errorf("answer: %v", a.err)
+				}
+			}
+			if len(taken) != 1 {
+				t.Fatalf("%d answers were accepted: %v", len(taken), taken)
+			}
+			ps := permissionEvents(waitDone(t, turn, 20*time.Second))
+			if len(ps) != 2 || (ps[1].Status == cliworker.PermissionAllowed) != taken[0] {
+				t.Fatalf("accepted %v, but the turn followed %+v", taken[0], ps)
+			}
+		})
+	}
+}

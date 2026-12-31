@@ -76,8 +76,11 @@ func (q PermissionRequest) TasktoInput() (string, json.RawMessage) {
 var ErrNoPermission = errors.New("no such permission question is waiting")
 
 type pending struct {
-	req    PermissionRequest
-	answer chan bool
+	req      PermissionRequest
+	answer   chan bool
+	settled  chan struct{}
+	over     bool
+	followed bool
 }
 
 const maxPermissionInput = 2 << 10
@@ -112,10 +115,11 @@ func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string, ki
 	}
 	timer := time.NewTimer(w.cfg.AskTimeout)
 	defer timer.Stop()
-	var allow bool
+	var allow, followed bool
 	var reason string
 	select {
 	case allow = <-p.answer:
+		followed = true
 		if !allow {
 			reason = "the user denied it"
 		}
@@ -130,8 +134,9 @@ func (w *Worker) askContext(ctx context.Context, t *Turn, tool, input string, ki
 		reason = "nobody answered in " + w.cfg.AskTimeout.String()
 	}
 	if ctx.Err() != nil || (t.work != nil && t.isStopping()) {
-		allow, reason = false, "the turn has ended"
+		allow, followed, reason = false, false, "the turn has ended"
 	}
+	p.followed = followed
 	t.removePending(p, allow, reason)
 	return allow, reason
 }
@@ -145,6 +150,7 @@ func (t *Turn) addPending(p *pending) bool {
 	if t.pending == nil {
 		t.pending = map[string]*pending{}
 	}
+	p.settled = make(chan struct{})
 	t.pending[p.req.ID] = p
 	if t.room() {
 		t.push(Event{Type: EventPermission, Permission: &Permission{ID: p.req.ID, Tool: p.req.Tool, Input: cut(p.req.Input, maxPermissionInput), Status: PermissionAsked}})
@@ -155,6 +161,8 @@ func (t *Turn) addPending(p *pending) bool {
 func (t *Turn) removePending(p *pending, allowed bool, reason string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	p.over = true
+	close(p.settled)
 	delete(t.pending, p.req.ID)
 	if t.done || !t.room() {
 		return
@@ -181,18 +189,30 @@ func (w *Worker) Permissions(a cliowner.Account, conversation int64) []Permissio
 
 func (w *Worker) Answer(a cliowner.Account, conversation int64, id string, allow bool) error {
 	for _, t := range w.turnsOf(a, conversation) {
-		t.mu.Lock()
-		p, ok := t.pending[id]
-		t.mu.Unlock()
-		if ok {
-			select {
-			case p.answer <- allow:
-			default:
+		if p, asked := t.claimAnswer(id, allow); asked {
+			if p == nil {
+				return ErrNoPermission
+			}
+			<-p.settled
+			if !p.followed {
+				return ErrNoPermission
 			}
 			return nil
 		}
 	}
 	return ErrNoPermission
+}
+
+func (t *Turn) claimAnswer(id string, allow bool) (claimed *pending, asked bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	p, asked := t.pending[id]
+	if !asked || p.over || t.done || t.stopping {
+		return nil, asked
+	}
+	p.over = true
+	p.answer <- allow
+	return p, true
 }
 
 func (w *Worker) turnsOf(a cliowner.Account, conversation int64) []*Turn {
