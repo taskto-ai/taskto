@@ -884,6 +884,9 @@ Compose service, not the host, its LAN or a cloud's metadata service.
   its LAN, which the firewall closes. Behind a network that allows only its own resolver, set
   it in `compose.override.yaml`; a resolver on a private address also needs an exception in
   the firewall, which it doesn't have.
+  Docker asks the servers in their order and gives each 4 seconds, so while the first is down
+  names still resolve, from the second, but every lookup takes about 4 seconds longer. If that
+  lasts, put a server that answers first.
 - **Network isolation.** The `worker-network` CI job runs `deploy/worker-network-test.sh`
   in a throwaway privileged Docker-in-Docker host. With the real `compose.yaml`, server
   and worker binaries and the install's firewall, a CLI's user reaches the internet and the proxy,

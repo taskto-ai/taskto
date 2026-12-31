@@ -149,10 +149,15 @@ const appTest = test.extend({
   },
 })
 
+async function interceptFromTheStart(page) {
+  await page.route('**/matches-no-request', (route) => route.fallback())
+}
+
 export function scenario(name, fn, options = {}) {
-  const { viewport = { width: 1280, height: 900 }, touch = false, contextOptions = {} } = options
+  const { viewport = { width: 1280, height: 900 }, touch = false, interception = true, contextOptions = {} } = options
   const run = appTest.extend({ options, viewport, hasTouch: touch, ...contextOptions })
   run(name, async ({ page, context, browser, server, diagnostics }) => {
+    if (interception) await interceptFromTheStart(page)
     await fn({
       page,
       context,
@@ -163,6 +168,10 @@ export function scenario(name, fn, options = {}) {
       skip: (why) => test.skip(true, why),
     })
   })
+}
+
+export function uninterceptedScenario(name, fn, options = {}) {
+  scenario(name, fn, { ...options, interception: false })
 }
 
 export async function setUp({ page, server }, who = owner) {
@@ -219,10 +228,6 @@ export async function inTime(promise, missing, ms = 15_000) {
 
 export async function focusOn(locator, what = 'the focus is on it') {
   await expect(locator, what).toBeFocused({ timeout: 5_000 })
-}
-
-export async function interceptFromTheStart(page) {
-  await page.route('**/matches-no-request', (route) => route.fallback())
 }
 
 export async function holdReply(page, method, matches) {

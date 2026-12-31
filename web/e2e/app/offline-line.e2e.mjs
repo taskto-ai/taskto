@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { newTab, scenario, setUp } from '../support.mjs'
+import { newTab, uninterceptedScenario as scenario, setUp } from '../support.mjs'
 
 const LINE = 'You’re offline. Changes can’t be saved until you’re back.'
 const SAVE_FAILED = /could not be saved/

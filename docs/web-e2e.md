@@ -148,12 +148,15 @@ the job fails.
   `evaluate` fails with "Execution context was destroyed" when the new one commits. Start
   waiting for the page's `framenavigated` before the click, then for its `load` after it
   (`reopenInWindow` in `apps.e2e.mjs`).
-- A scenario that holds or answers requests with `page.route` after a page has loaded calls
-  `interceptFromTheStart(page)` before `setUp(s)`. Otherwise Chromium can lose the route: when
-  the interception is first turned on at the moment the service worker takes over the page, or
-  while an already controlled page sends its first requests, that page's requests go past every
-  route to the server, with no error, until the next page load. Waiting for the worker or
-  reloading doesn't help; with the interception on before the first page there is nothing to turn on.
+- `scenario` turns Playwright's request interception on before the first page, so a `page.route` set at
+  any later moment sees its requests. Turned on later, at the moment the service worker takes over the
+  page or while an already controlled page sends its first requests, that page's requests go past every
+  route to the server, with no error, until the next page load. Waiting for the worker or reloading
+  doesn't help. This covers the scenario's own `page`: on another page, set the routes before its first
+  `goto`.
+- The interception also turns the browser's HTTP cache off. A scenario about the offline use or the
+  service worker itself, which has to see the browser as a person has it, uses
+  `uninterceptedScenario` instead and sets no `page.route`.
 - Wait for a held request with `inTime(promise, 'no save of …')` (`holdReply` does so itself), so a
   request that never comes fails in 15 seconds and says which one, not at the scenario's
   limit of two minutes.

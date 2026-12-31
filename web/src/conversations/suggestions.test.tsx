@@ -159,10 +159,12 @@ test('dismissing sends nothing and moves the focus to the ones that are left', a
   })
   show()
   const region = await tray()
-  fireEvent.click(await within(region).findByRole('button', { name: 'Dismiss suggestion 1 from Bo: one' }))
+  const dismiss = await within(region).findByRole('button', { name: 'Dismiss suggestion 1 from Bo: one' })
+  dismiss.focus()
+  fireEvent.click(dismiss)
   await waitFor(() => expect(within(region).queryByText('one')).toBeNull())
   expect(within(region).getByText('two')).toBeTruthy()
-  expect(document.activeElement?.className).toBe('ui-chat-suggest-region')
+  await waitFor(() => expect(document.activeElement?.className).toBe('ui-chat-suggest-region'))
   expect(writes(calls).map((c) => c.method)).toEqual(['DELETE'])
 })
 
@@ -332,7 +334,7 @@ test('a failed members request keeps the owner’s edit and holds every decision
   again.focus()
   fireEvent.click(again)
   await waitFor(() => expect(decisions()).toEqual([false, false, false, false]))
-  expect(document.activeElement?.className).toBe('ui-chat-suggest-region')
+  await waitFor(() => expect(document.activeElement?.className).toBe('ui-chat-suggest-region'))
   expect((within(region).getByRole('textbox') as HTMLTextAreaElement).value).toBe('List all')
   expect(writes(calls)).toEqual([])
 })
@@ -525,7 +527,7 @@ test('a list answered in another window leaves the dialog open and closing it mo
   items = []
   look()
   expect(await within(region).findByText('No suggestions are waiting.')).toBeTruthy()
-  expect(region.contains(document.activeElement)).toBe(true)
+  await waitFor(() => expect(region.contains(document.activeElement)).toBe(true))
   fireEvent.click(within(region).getAllByRole('button', { name: 'Close' })[0] as HTMLElement)
   closed()
   expect(document.activeElement?.className).toMatch(/ui-chat-(input|transcript)/)
@@ -540,7 +542,7 @@ test('a line that goes away while it has the focus hands it to the chat', async 
   items = []
   look()
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Review' })).toBeNull())
-  expect(document.activeElement?.className).toMatch(/ui-chat-(input|transcript)/)
+  await waitFor(() => expect(document.activeElement?.className).toMatch(/ui-chat-(input|transcript)/))
 })
 
 test('a reader keeps the last 20 answered, also when the chat is archived and back', async () => {

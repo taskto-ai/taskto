@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict'
-import { addExpense, api, installExpenseTracker, openAbout, scenario, setUp } from '../support.mjs'
+import {
+  addExpense,
+  api,
+  installExpenseTracker,
+  openAbout,
+  uninterceptedScenario as scenario,
+  setUp,
+} from '../support.mjs'
 
 scenario('a record added offline is kept on the device and syncs when back online', async (s) => {
   const { page, context } = s
