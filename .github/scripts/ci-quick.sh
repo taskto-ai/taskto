@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Quick feedback in the lint job. The ready run checks the whole PR again.
-set -euo pipefail
+# Bash 3.2 on macOS has no mapfile and treats empty arrays as unset.
+set -eo pipefail
+: "${RUNNER_TEMP:?}" "${WEB:?}" "${DRAFT:?}"
 git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/quick-paths"
 docs="$RUNNER_TEMP/doc-paths"
 : > "$docs"
@@ -37,11 +39,15 @@ if [[ -s "$docs" ]]; then
   matches="$RUNNER_TEMP/doc-tests"
   git grep -Flz -f "$docs" -- 'cmd/*_test.go' 'internal/*_test.go' ':!cmd/taskto/ci_*_test.go' > "$matches" || [[ $? == 1 ]]
   if [[ -s "$matches" ]]; then
-    mapfile -d '' -t files < "$matches"
-    names=$(sed -nE 's/^func (Test[A-Za-z0-9_]+)\(.*/\1/p' "${files[@]}" | paste -sd '|')
+    files=()
+    dirs=()
+    while IFS= read -r -d '' file; do
+      files+=("$file")
+      dirs+=("./${file%/*}")
+    done < "$matches"
+    names=$(sed -nE 's/^func (Test[A-Za-z0-9_]+)\(.*/\1/p' "${files[@]}" | paste -s -d '|' -)
     [[ -n "$names" ]]
-    dirs=("${files[@]%/*}")
-    go test -tags dbguard -run "^($names)$" "${dirs[@]/#/.\/}"
+    go test -tags dbguard -run "^($names)$" "${dirs[@]}"
   fi
   if [[ "$WEB" == true ]]; then
     pnpm --filter @taskto/web exec vitest run src/settings/server.test.tsx
@@ -56,7 +62,7 @@ if (( ${#slow[@]} )); then
   # Compile the slow packages and run tests from changed files only.
   pattern='^$'
   if (( ${#tests[@]} )); then
-    names=$(sed -nE 's/^func (Test[A-Za-z0-9_]+)\(.*/\1/p' "${tests[@]}" | paste -sd '|')
+    names=$(sed -nE 's/^func (Test[A-Za-z0-9_]+)\(.*/\1/p' "${tests[@]}" | paste -s -d '|' -)
     pattern="^($names)$"
   fi
   go test -tags dbguard -short -timeout 8m -run "$pattern" "${slow[@]}"
@@ -66,7 +72,8 @@ if (( ${#packages[@]} )); then
   # or a broken package still fails the build or test.
   targets=$(go list -tags dbguard -e -f '{{if or .GoFiles .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' "${packages[@]}")
   if [[ -n "$targets" ]]; then
-    mapfile -t unique < <(sort -u <<< "$targets")
+    unique=()
+    while IFS= read -r target; do unique+=("$target"); done < <(sort -u <<< "$targets")
     go test -tags dbguard -short -timeout 10m "${unique[@]}"
   fi
 fi

@@ -169,7 +169,7 @@ func TestCIChangedQuickChecksFollowTheFiles(t *testing.T) {
 	}
 	git("init", "-q")
 	write("quick", readRepoFile(t, ".github/scripts/ci-quick.sh"))
-	write("go", "#!/bin/sh\necho go \"$@\"\nexit \"${FAIL:-0}\"\n")
+	write("go", "#!/bin/sh\nif [ \"$1\" = list ]; then echo example.test/config; exit 0; fi\necho go \"$@\"\nexit \"${FAIL:-0}\"\n")
 	write("pnpm", "#!/bin/sh\necho pnpm \"$@\"\n")
 	write("internal/config/guide_test.go", "func TestGuide(t *testing.T) { read(\"../../docs/install.md\") }\n")
 	write("cmd/taskto/doc_test.go", "func TestOther(t *testing.T) { read(\"docs/other.md\") }\n")
@@ -179,7 +179,8 @@ func TestCIChangedQuickChecksFollowTheFiles(t *testing.T) {
 	commit()
 	run := func(draft, web, fail string) string {
 		t.Helper()
-		cmd := exec.Command("bash", "quick")
+		// Catch use of mapfile, absent from macOS Bash, on Linux too.
+		cmd := exec.Command("bash", "-c", "enable -n mapfile 2>/dev/null || true; source ./quick")
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "RUNNER_TEMP="+dir, "DRAFT="+draft, "WEB="+web, "FAIL="+fail)
 		out, err := cmd.CombinedOutput()
@@ -207,10 +208,11 @@ func TestCIChangedQuickChecksFollowTheFiles(t *testing.T) {
 	}
 	run("false", "true", "1")
 	write("cmd/taskto/one_test.go", "func TestOne(t *testing.T) {}\n")
+	write("internal/config/options.go", "package config")
 	write("web/src/a test.test.tsx", "")
 	commit()
 	got = run("true", "true", "0")
-	for _, want := range []string{"go build", "-tags dbguard", "^(TestOne)$", "pnpm run typecheck", "vitest run ./src/a test.test.tsx"} {
+	for _, want := range []string{"go build", "-tags dbguard", "^(TestOne)$", "-timeout 10m example.test/config", "pnpm run typecheck", "vitest run ./src/a test.test.tsx"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in %s", want, got)
 		}
