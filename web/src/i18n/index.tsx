@@ -300,6 +300,7 @@ function formats(locale: string) {
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
   const calendarDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const calendarDay = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' })
   const calendarMonth = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', timeZone: 'UTC' })
   const monthYear = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
@@ -336,6 +337,12 @@ function formats(locale: string) {
       const day = new Date(0)
       day.setUTCFullYear(y, m - 1, d)
       return calendarDate.format(day)
+    },
+    calendarDay: (ymd: string) => {
+      const [y, m, d] = ymd.split('-').map(Number)
+      const day = new Date(0)
+      day.setUTCFullYear(y, m - 1, d)
+      return calendarDay.format(day)
     },
     calendarMonth: (ym: string) => {
       const [y, m] = ym.split('-').map(Number)

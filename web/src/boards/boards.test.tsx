@@ -434,8 +434,8 @@ test('sets a card blocked by a reason and another card, then unblocks it', async
   fireEvent.change(within(form).getByLabelText('Why is it blocked?'), { target: { value: 'waiting for legal' } })
   fireEvent.click(within(form).getByLabelText('Get approval'))
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
-  expect((await within(view).findByText(/Blocked: waiting for legal/)).textContent).toBe(
-    'Blocked: waiting for legal (waiting for Get approval)',
+  expect((await within(view).findByText(/^waiting for legal \(/)).textContent).toBe(
+    'waiting for legal (waiting for Get approval)',
   )
   const todo = screen.getByRole('region', { name: 'To do' })
   await waitFor(() =>
@@ -1292,7 +1292,8 @@ test('a writer sets and clears the due date, and adds and removes labels, each o
   const due = within(view).getByLabelText('Due date') as HTMLInputElement
   expect(due.value).toBe(LATE)
   expect(due.getAttribute('aria-invalid')).toBeNull()
-  expect(within(view).getByText('Overdue: Feb 3, 2001').className).toContain('ui-badge-danger')
+  expect(within(view).getByText('Overdue').className).toContain('ui-badge-danger')
+  expect(within(view).queryByText(/Feb 3, 2001/)).toBeNull()
 
   const save = () => within(view).queryByRole('button', { name: 'Save the due date' }) as HTMLButtonElement | null
   expect(save()).toBeNull()
@@ -1431,7 +1432,8 @@ test('a viewer sees the due date and labels but cannot change them', async () =>
   server('read', withPlanning)
   render(<BoardsPage workspace={1} />)
   const view = await openCard('Write the post')
-  const due = within(view).getByText('Overdue: Feb 3, 2001')
+  expect(within(view).getByText('Feb 3, 2001')).toBeTruthy()
+  const due = within(view).getByText('Overdue')
   expect(due.className).toContain('ui-badge-danger')
   expect(within(view).getByText('design')).toBeTruthy()
   expect(within(view).queryByLabelText('Due date')).toBeNull()
@@ -1656,8 +1658,8 @@ test('another board of the space is chosen from the menu beside the board’s na
   boards.push({ ...board, id: 8, name: 'Ops' })
   render(<BoardsPage workspace={1} />)
   await screen.findByRole('heading', { level: 1, name: 'Launch' })
-  expect((await menuItems(document.body, 'Switch board')).names).toEqual(['Launch', 'Ops'])
-  await choose(document.body, 'Switch board', 'Ops')
+  expect((await menuItems(document.body, 'Switch board: Launch in Team')).names).toEqual(['Launch', 'Ops'])
+  await choose(document.body, 'Switch board: Launch in Team', 'Ops')
   await screen.findByRole('heading', { level: 1, name: 'Ops' })
   await screen.findByRole('region', { name: 'To do' })
 })
@@ -2233,7 +2235,7 @@ test('a link to a board that is gone still offers the space’s one board in the
   server('write')
   render(<BoardsPage workspace={1} open="3:55:1" />)
   await screen.findByText(/archived or no longer available/)
-  await choose(document.body, 'Switch board', 'Launch')
+  await choose(document.body, 'Switch board: Team', 'Launch')
   await screen.findByRole('heading', { level: 1, name: 'Launch' })
 })
 
@@ -2422,4 +2424,110 @@ test('a linked whiteboard shows its name without the suffix and still links to i
   expect(board.getAttribute('href')).toContain(encodeURIComponent('Roadmap.whiteboard.json'))
   expect(within(view).getByRole('link', { name: 'launch/post.md' })).toBeTruthy()
   expect(within(view).getByRole('button', { name: 'Unlink launch/Roadmap' })).toBeTruthy()
+})
+
+const personal = { ...space('write'), id: 4, kind: 'private', name: 'Ann' }
+
+function twoSpaces(name = 'Personal') {
+  const made = server('write')
+  const answered = globalThis.fetch
+  const own = { ...board, id: 9, space_id: 4, kind: 'personal', name }
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url === '/api/workspaces/1/spaces') return Response.json({ spaces: [personal, space('write')] })
+    if (url === '/api/workspaces/1/spaces/4/boards') return Response.json({ boards: [own] })
+    if (url === '/api/workspaces/1/spaces/4/boards/9/cards') return Response.json({ cards: [] })
+    if (url === '/api/workspaces/1/spaces/4/members') return Response.json({ members: [] })
+    return answered(input, init)
+  })
+  return made
+}
+
+const header = () => document.querySelector('.ui-page-header') as HTMLElement
+
+test('a personal board says its name once, and its switch leads to the other spaces and keeps the focus', async () => {
+  twoSpaces()
+  render(<BoardsPage workspace={1} />)
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
+  await screen.findByRole('region', { name: 'To do' })
+  expect(within(header()).getAllByText(/Personal/)).toHaveLength(1)
+  const { names } = await menuItems(document.body, 'Switch board')
+  expect(names).toEqual(['Personal', 'Team'])
+  await choose(document.body, 'Switch board', 'Team')
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  await screen.findByRole('region', { name: 'To do' })
+  const there = screen.getByRole('button', { name: 'Switch board: Launch in Team' })
+  await waitFor(() => expect(document.activeElement).toBe(there))
+  await choose(document.body, 'Switch board: Launch in Team', 'Personal')
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Switch board' })))
+})
+
+test('a renamed personal board says which space it is in', async () => {
+  twoSpaces('Errands')
+  render(<BoardsPage workspace={1} />)
+  await screen.findByRole('heading', { level: 1, name: 'Errands' })
+  expect(await screen.findByRole('button', { name: 'Switch board: Errands in Personal' })).toBeTruthy()
+})
+
+test('a card tells its due date, then that it is blocked and why, then its labels; only what is late is red', async () => {
+  server('read', (cards) => {
+    Object.assign(cards[0], {
+      due: '2001-02-03',
+      blocked: true,
+      blocked_reason: 'waiting for legal',
+      labels: ['launch', 'writing'],
+    })
+  })
+  render(<BoardsPage workspace={1} />)
+  const tile = await screen.findByRole('button', { name: /^Write the post/ })
+  const facts = [...(tile.querySelector('.ui-board-card-meta')?.children ?? [])].map((e) => e.textContent)
+  expect(facts).toEqual(['Overdue: Feb 3, 2001Blocked', 'waiting for legal', 'launchwriting'])
+  expect([...tile.querySelectorAll('.ui-badge-danger')].map((e) => e.textContent)).toEqual(['Overdue: Feb 3, 2001'])
+  const blocked = within(tile).getByText('Blocked')
+  expect(blocked.className).toContain('ui-badge-neutral')
+  expect(blocked.querySelector('svg')).toBeTruthy()
+})
+
+test('the fields of an open card are one list, with what can be added last', async () => {
+  server('write', (cards) => Object.assign(cards[0], { labels: ['launch'], conversations: [] }))
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  await within(view).findByText('Add', { selector: 'dt' })
+  expect(view.querySelectorAll('dl')).toHaveLength(1)
+  expect([...view.querySelectorAll('dt')].map((e) => e.textContent)).toEqual([
+    'Status',
+    'Assignee',
+    'Due date',
+    'Labels',
+    'Documents',
+    'Add',
+  ])
+})
+
+test('the empty comment box says what it is for, and keeps its name', async () => {
+  server('write')
+  render(<BoardsPage workspace={1} />)
+  const view = await openCard('Write the post')
+  const box = await within(view).findByRole('textbox', { name: 'Comment' })
+  expect(box.getAttribute('placeholder')).toBe('Write a comment…')
+})
+
+test('another space chosen over a board opened from its address shows that space’s board, not a missing link', async () => {
+  twoSpaces()
+  render(<BoardsPage workspace={1} open="3:7" />)
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  await choose(document.body, 'Switch board: Launch in Team', 'Personal')
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
+  expect(screen.queryByText(/no longer available/)).toBeNull()
+})
+
+test('a card leaves the year out of a date less than half a year away, and its name keeps it', async () => {
+  const near = localToday(new Date(Date.now() - 5 * 86_400_000))
+  server('read', (cards) => Object.assign(cards[0], { due: near }))
+  render(<BoardsPage workspace={1} />)
+  const tile = await screen.findByRole('button', { name: /^Write the post/ })
+  const year = near.slice(0, 4)
+  expect(tile.querySelector('.ui-badge-danger')?.textContent).toMatch(/^Overdue: \w{3} \d+$/)
+  expect(tile.getAttribute('aria-label')).toContain(year)
 })

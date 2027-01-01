@@ -4,6 +4,7 @@ import { useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { Field } from '../ui/Field'
+import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { useDraft } from './drafts'
 import { blockedText } from './text'
@@ -42,14 +43,15 @@ export function Blocked({
     return (
       <div className="ui-board-blocked">
         <span className="ui-board-blocked-text">
-          {blockedText(t, card.blocked_reason, f.list(card.blocked_by.map(title)))}
+          <Icon name="block" size={16} />
+          <span>{blockedText(t, card.blocked_reason, f.list(card.blocked_by.map(title)))}</span>
         </span>
         {canWrite && card.column !== 'archived' && (
           <span className="ui-board-actions">
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onEditing(true)}>
+            <Button size="sm" variant="ghost" edge="start" disabled={busy} onClick={() => onEditing(true)}>
               {t('boards.changeBlocked')}
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onSet(null, [])}>
+            <Button size="sm" variant="ghost" edge="start" disabled={busy} onClick={() => onSet(null, [])}>
               {t('boards.unblock')}
             </Button>
           </span>

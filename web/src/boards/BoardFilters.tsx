@@ -32,7 +32,7 @@ export function BoardFilters({
   const on = (label ? 1 : 0) + (overdueOnly ? 1 : 0)
   return (
     <Menu>
-      <MenuButton label={t('boards.filters')} indicator="chevron-down" data-board-filter="">
+      <MenuButton label={t('boards.filters')} indicator="chevron-down" edge="start" data-board-filter="">
         {on > 0 ? t('boards.filterButtonOn', { count: f.number(on) }) : t('boards.filterButton')}
       </MenuButton>
       <MenuList>

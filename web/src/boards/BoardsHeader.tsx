@@ -2,13 +2,19 @@ import type { ReactNode } from 'react'
 import type { Board, Space } from '../api'
 import { useT } from '../i18n'
 import { spaceLabel } from '../spaces'
-import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
+import { Menu, MenuButton, MenuGroup, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { PageHeader } from '../ui/PageHeader'
+import { Skeleton } from '../ui/Skeleton'
 
 export interface CardsView {
   archived: boolean
   onArchived: (archived: boolean) => void
 }
+
+const PERSONAL_BOARD = 'Personal'
+
+const saysItsSpace = (board: Board | undefined, space: Space) =>
+  space.kind === 'private' && (!board || board.name === PERSONAL_BOARD || board.name === spaceLabel(space))
 
 export function BoardsHeader({
   spaces,
@@ -17,6 +23,7 @@ export function BoardsHeader({
   boards,
   board,
   onBoard,
+  loading = false,
   filters,
   menu,
   add,
@@ -27,66 +34,107 @@ export function BoardsHeader({
   boards: Board[] | undefined
   board: Board | undefined
   onBoard: (id: number) => void
+  loading?: boolean
   filters?: ReactNode
   menu?: ReactNode
   add?: ReactNode
 }) {
   const t = useT()
-  const boardName = (b: Board) => (b.archived_at ? t('boards.archivedBoard', { name: b.name }) : b.name)
   return (
     <PageHeader
-      path={
-        spaces && space && spaces.length > 1 ? (
-          <Menu align="start">
-            <MenuButton size="sm" label={t('knowledge.spaces.label')} edge="start" className="ui-board-value-button">
-              {spaceLabel(space)}
-            </MenuButton>
-            <MenuList>
-              {spaces.map((s) => (
-                <MenuItem
-                  key={s.id}
-                  icon={s.id === space.id ? 'check' : undefined}
-                  onSelect={() => s.id !== space.id && onSpace(s.id)}
-                >
-                  {spaceLabel(s)}
-                </MenuItem>
-              ))}
-            </MenuList>
-          </Menu>
-        ) : (
-          space && <span>{spaceLabel(space)}</span>
-        )
-      }
       title={board?.name ?? t('shell.sections.boards')}
       titleAction={
-        boards &&
-        (boards.length > 1 || (boards.length > 0 && !board)) && (
-          <Menu align="start">
-            <MenuButton label={t('boards.switchBoard')} icon="chevron-updown" />
-            <MenuList>
-              {boards.map((b) => (
-                <MenuItem
-                  key={b.id}
-                  icon={b.id === board?.id ? 'check' : undefined}
-                  onSelect={() => b.id !== board?.id && onBoard(b.id)}
-                >
-                  {boardName(b)}
-                </MenuItem>
-              ))}
-            </MenuList>
-          </Menu>
+        space && (
+          <BoardSwitch
+            spaces={spaces ?? []}
+            space={space}
+            onSpace={onSpace}
+            boards={boards ?? []}
+            board={board}
+            onBoard={onBoard}
+          />
         )
       }
       actions={
-        (filters || menu || add) && (
-          <>
-            {add}
-            {filters}
-            {menu}
-          </>
+        loading ? (
+          <Skeleton shape="block" className="ui-board-actions-wait" />
+        ) : (
+          (filters || menu || add) && (
+            <>
+              {filters}
+              {menu}
+              {add}
+            </>
+          )
         )
       }
     />
+  )
+}
+
+function BoardSwitch({
+  spaces,
+  space,
+  onSpace,
+  boards,
+  board,
+  onBoard,
+}: {
+  spaces: Space[]
+  space: Space
+  onSpace: (id: number) => void
+  boards: Board[]
+  board: Board | undefined
+  onBoard: (id: number) => void
+}) {
+  const t = useT()
+  const place = saysItsSpace(board, space) ? undefined : spaceLabel(space)
+  const otherBoards = boards.length > 1 || (boards.length > 0 && !board)
+  const otherSpaces = spaces.length > 1
+  if (!otherBoards && !otherSpaces) return place && <span className="ui-board-place">{place}</span>
+  const boardItems = boards.map((b) => (
+    <MenuItem
+      key={b.id}
+      icon={b.id === board?.id ? 'check' : undefined}
+      onSelect={() => b.id !== board?.id && onBoard(b.id)}
+    >
+      {b.archived_at ? t('boards.archivedBoard', { name: b.name }) : b.name}
+    </MenuItem>
+  ))
+  return (
+    <Menu align="start">
+      {place ? (
+        <MenuButton
+          label={t('boards.switchBoard')}
+          full={board ? t('boards.boardInSpace', { board: board.name, space: place }) : place}
+          indicator="chevron-updown"
+          edge="start"
+          className="ui-board-value-button ui-board-place"
+          data-board-switch=""
+        >
+          {place}
+        </MenuButton>
+      ) : (
+        <MenuButton label={t('boards.switchBoard')} icon="chevron-updown" data-board-switch="" />
+      )}
+      <MenuList>
+        {otherBoards &&
+          (otherSpaces ? <MenuGroup label={t('boards.boardsGroup')}>{boardItems}</MenuGroup> : boardItems)}
+        {otherSpaces && (
+          <MenuGroup label={t('boards.spacesGroup')}>
+            {spaces.map((s) => (
+              <MenuItem
+                key={s.id}
+                icon={s.id === space.id ? 'check' : undefined}
+                onSelect={() => s.id !== space.id && onSpace(s.id)}
+              >
+                {spaceLabel(s)}
+              </MenuItem>
+            ))}
+          </MenuGroup>
+        )}
+      </MenuList>
+    </Menu>
   )
 }
 

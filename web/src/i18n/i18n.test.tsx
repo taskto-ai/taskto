@@ -267,6 +267,7 @@ describe('calendar dates', () => {
     expect(result.current.calendarDate('2011-12-30')).toBe('Dec 30, 2011')
     process.env.TZ = 'America/Los_Angeles'
     expect(result.current.calendarDate('2026-03-08')).toBe('Mar 8, 2026')
+    expect(result.current.calendarDay('2026-03-08')).toBe('Mar 8')
   })
 
   it('names a month and a weekday from the date itself, in any time zone', () => {

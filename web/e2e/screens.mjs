@@ -1038,7 +1038,7 @@ export const SCREENS = [
       await s.go(s.path('boards', `${s.ids.space}:${s.ids.board}`))
       await s.page.getByRole('button', { name: /^Audit log filters/ }).click()
     },
-    ready: (s) => [heading(s, 'Audit log filters'), text(s, 'Blocked: waiting for the audit log API')],
+    ready: (s) => [heading(s, 'Audit log filters'), s.page.getByRole('button', { name: 'Unblock' })],
   },
   {
     name: 'card-blocked-form',

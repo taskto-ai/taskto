@@ -99,6 +99,7 @@ export function Composer({
       <Textarea
         ref={field}
         aria-label={t('boards.commentField')}
+        placeholder={t('boards.commentPlaceholder')}
         rows={2}
         value={body}
         invalid={Boolean(error)}
