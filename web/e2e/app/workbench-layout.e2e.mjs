@@ -118,7 +118,7 @@ scenario(
 )
 
 scenario(
-  'the mobile update notice offers a primary reload action and gives space back when the software keyboard opens',
+  'the mobile update toast offers a reload action and hides while the software keyboard is open',
   async (s) => {
     const { page } = s
     await setUp(s)
@@ -131,15 +131,14 @@ scenario(
     })
     await page.getByRole('button', { name: 'Open the menu' }).tap()
     await page.getByRole('link', { name: 'Notifications', exact: true }).tap()
-    const warning = page.getByText(/Unsaved changes will be lost when you reload/)
+    const warning = page.locator('.ui-pinned-toast').getByText(/Reloading discards unsaved changes/)
     await warning.waitFor()
-    const later = page.getByRole('button', { name: 'Later' })
-    const reload = page.getByRole('button', { name: 'Reload to update' })
+    const later = page.getByRole('button', { name: 'Update later' })
+    const reload = page.getByRole('button', { name: 'Reload', exact: true })
     for (const button of [later, reload]) {
       const box = await button.boundingBox()
       assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= 320, JSON.stringify(box))
     }
-    assert.match(await reload.getAttribute('class'), /\bui-button-primary\b/)
     await page.evaluate(() => {
       document.documentElement.dataset.keyboard = 'open'
       document.documentElement.style.setProperty('--tt-viewport-h', '280px')

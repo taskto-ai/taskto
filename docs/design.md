@@ -90,10 +90,15 @@ what is positioned on the page.
 | `--z-scrim` | 25 | the shade behind the drawer on a phone: over the page, under the drawer |
 | `--z-drawer` | 30 | the sidebar as a drawer on a phone |
 | `--z-overlay` | 40 | what floats over the page without the top layer: a menu or a popup placed by hand |
-| `--z-toast` | 50 | a passing message, the update banner, a guard that must stay seen |
+| `--z-toast` | 50 | a tooltip, a guard that must stay seen |
 | `--z-skip` | 100 | the skip link, above everything when it has the focus |
 
-The old stylesheets' own numbers (the update banner's and the offline guards' 50) stay as they are
+The toasts are popovers, so they need no level. `toast()`'s sit at the bottom at the end side. A
+`PinnedToast` is one line at the top centre (under the app bar on a phone, where it may wrap), on
+the text's colour like a tooltip so it stands out in both themes, and never covers a message box at
+the bottom.
+
+The old stylesheets' own numbers (the offline guards' 50) stay as they are
 until those screens move onto these levels. A test keeps the levels in this order and `--z-skip` at
 or above every `z-index` in the stylesheets.
 
@@ -365,7 +370,9 @@ menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet
 - Structure: `Page`, `PageHeader`, `Heading`, `GroupLabel`, `Details`, `Toolbar`, `Panel`, `Rows` and
   `Row`, `Table`, `ScrollRegion`, `CodeBlock`, `Tabs`, `EmptyState` and `Notice`.
 - Overlays: `Menu`, `MenuButton` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
-  `Drawer`, and `toast()` with its `Toaster`.
+  `Drawer`, and `toast()` with its `Toaster`. `PinnedToast` is a toast that stays until its owner
+  takes it away, for a message that needs an answer (the update prompt): it is apart
+  from the stack, is announced once, and follows an open dialog like the others.
 
 A screen imports each file directly (`../ui/Button`); there is no index file. A screen doesn't write
 a `<button>`, an `<input>`, a `<select>` or a `<textarea>` of its own:

@@ -1,4 +1,13 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { useT } from '../i18n'
@@ -21,15 +30,23 @@ export interface ToastOptions {
   lasting?: boolean
 }
 
+export interface PinnedToastProps {
+  message: string
+  messageId: string
+  children: ReactNode
+}
+
 interface ToastItem extends Required<Omit<ToastOptions, 'action' | 'lasting'>> {
   id: number
   offline: boolean
   action?: ToastOptions['action']
 }
 
+type Said = Pick<ToastItem, 'id' | 'message' | 'tone' | 'offline'>
+
 interface State {
   items: ToastItem[]
-  said: ToastItem[]
+  said: Said[]
   owners: symbol[]
 }
 
@@ -59,9 +76,15 @@ export function toast(options: ToastOptions | string): number {
     action: o.action,
     duration: o.lasting ? LASTING_MS : (o.duration ?? (o.action || tone === 'danger' ? 10_000 : 5_000)),
   }
+  set({ items: [...state.items, item].slice(-MAX) })
+  announce(item)
+  return item.id
+}
+
+function announce(item: Said) {
   ensureToaster()
   raise?.()
-  set({ items: [...state.items, item].slice(-MAX), said: [...state.said, item] })
+  set({ said: [...state.said, item] })
   announcing.set(
     item.id,
     setTimeout(() => {
@@ -69,7 +92,6 @@ export function toast(options: ToastOptions | string): number {
       set({ said: state.said.filter((s) => s.id !== item.id) })
     }, ANNOUNCE_MS),
   )
-  return item.id
 }
 
 export function dismissToast(id: number): void {
@@ -118,36 +140,60 @@ export function Toaster() {
   return first === me ? <Stack /> : null
 }
 
-function Stack() {
-  const t = useT()
-  const { items, said } = useSyncExternalStore(subscribe, () => state)
-  const [ready, setReady] = useState(false)
-  useEffect(() => setReady(true), [])
-  const ref = useRef<HTMLElement>(null)
+function useTopLayer(): { ref: RefObject<HTMLDivElement | null>; host: HTMLElement; place: () => void } {
+  const ref = useRef<HTMLDivElement>(null)
   const [host] = useState(() => {
     const div = document.createElement('div')
     div.className = 'ui-toaster-host'
     return div
   })
-
-  useLayoutEffect(() => {
+  const place = useCallback(() => {
+    const parent = topModal() ?? document.body
+    if (host.parentNode !== parent) parent.append(host)
     const el = ref.current
-    const place = () => {
-      const parent = topModal() ?? document.body
-      if (host.parentNode !== parent) parent.append(host)
-      if (!el?.isConnected) return
-      el.hidePopover?.()
-      el.showPopover?.()
-    }
+    if (!el?.isConnected) return
+    el.hidePopover?.()
+    el.showPopover?.()
+  }, [host])
+  useLayoutEffect(() => {
     place()
-    raise = place
     const off = onModalChange(place)
     return () => {
       off()
-      if (raise === place) raise = null
       host.remove()
     }
-  }, [host])
+  }, [host, place])
+  return { ref, host, place }
+}
+
+export function PinnedToast({ message, messageId, children }: PinnedToastProps) {
+  const { ref, host } = useTopLayer()
+  const [said] = useState(message)
+  useEffect(() => announce({ id: next++, message: said, tone: 'neutral', offline: false }), [said])
+  return createPortal(
+    <div ref={ref} role="none" className="ui-pinned-toast" popover="manual">
+      <p id={messageId} className="ui-pinned-toast-message">
+        {message}
+      </p>
+      {children}
+    </div>,
+    host,
+  )
+}
+
+function Stack() {
+  const t = useT()
+  const { items, said } = useSyncExternalStore(subscribe, () => state)
+  const [ready, setReady] = useState(false)
+  useEffect(() => setReady(true), [])
+  const { ref, host, place } = useTopLayer()
+
+  useLayoutEffect(() => {
+    raise = place
+    return () => {
+      if (raise === place) raise = null
+    }
+  }, [place])
 
   const saying = ready ? said : []
   return createPortal(

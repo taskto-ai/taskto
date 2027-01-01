@@ -13,43 +13,4 @@
   .ui-app-content:focus {
     outline: none;
   }
-
-  .ui-update {
-    min-inline-size: 0;
-    max-block-size: 40dvh;
-    overflow: auto;
-    background: var(--color-info-soft);
-    border-block-start: var(--line-thin) solid var(--color-border);
-    padding-block-end: env(safe-area-inset-bottom);
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-  }
-
-  .ui-update > .ui-notice {
-    max-inline-size: var(--width-list);
-    margin-inline: auto;
-  }
-
-  .ui-update p {
-    overflow-wrap: anywhere;
-  }
-
-  :root[data-keyboard="open"] .ui-update:not(:focus-within) {
-    display: none;
-  }
-
-  .ui-update-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
-
-  .ui-update-actions > .ui-button {
-    max-inline-size: 100%;
-    min-block-size: var(--control-touch);
-    block-size: auto;
-    padding-inline: var(--space-3);
-    white-space: normal;
-  }
 }

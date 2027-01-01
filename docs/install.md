@@ -530,7 +530,7 @@ from `/api` is cached by the worker: a person's conversations, documents, boards
 always come from the server, so offline the app opens and says it can't reach it.
 
 An upgrade of the server ([Upgrade and rollback](#upgrade-and-rollback)) reaches open apps
-as a prompt, **A new version of taskto.ai is ready**, with **Reload to update** and **Later**.
+as a small prompt, **taskto.ai was updated**, with **Reload** and **×** (Update later).
 The page is never reloaded for anyone: they update when they have saved their work.
 
 ### Web Push notifications

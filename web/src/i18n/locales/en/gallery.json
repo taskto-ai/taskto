@@ -234,6 +234,8 @@
       "cardArchived": "Card archived",
       "undo": "Undo",
       "cardRestored": "Card restored",
+      "pinned": "Pinned",
+      "pinnedMessage": "This one stays until it is answered",
       "toolbar": "Filters and actions that wrap; a spacer pushes the rest to the end",
       "filters": "Filters",
       "labels": "Labels",
