@@ -60,7 +60,7 @@ scenario(
     const sales = await makeAgent(context, 'Sales helper', 'sales-helper')
 
     await page.goto('/w/1/conversations')
-    await page.getByRole('button', { name: 'Choose an agent, currently Standard assistant' }).click()
+    await page.getByRole('button', { name: 'Choose an agent, currently Assistant' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Sales helper' }).click()
     await page.getByRole('button', { name: 'Choose an agent, currently Sales helper' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Use for new chats' }).click()

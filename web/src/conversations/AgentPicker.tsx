@@ -114,9 +114,7 @@ export function AgentPicker({
         >
           <span className="ui-menu-button-text">
             <Icon name={agentIcon(agent?.icon ?? '')} size={16} />
-            <span className="ui-menu-button-value">
-              {retry ? t('conversations.profile.new') : standard ? t('conversations.profile.standardShort') : title}
-            </span>
+            <span className="ui-menu-button-value">{retry ? t('conversations.profile.new') : title}</span>
             <Icon name="chevron-down" size={16} />
           </span>
         </Button>

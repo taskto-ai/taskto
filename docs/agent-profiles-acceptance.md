@@ -44,7 +44,7 @@ and session arguments received by the process. No live service is involved.
 
 ## Skills and access
 
-The standard assistant provides the control. In the Sales space, the admin is
+The built-in assistant, **Assistant**, provides the control. In the Sales space, the admin is
 a writer and the second account is a workspace member with read access.
 
 | Skill | Source | Expected instruction |

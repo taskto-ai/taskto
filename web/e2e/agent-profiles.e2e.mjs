@@ -599,7 +599,7 @@ scenario(
     const profile = await api(member, 'POST', `${personal}/agents`, draft('draft-sales', [rate]))
     const page = await member.newPage()
     await page.goto('/w/1/conversations')
-    await button(page, 'Choose an agent, currently Standard assistant').click()
+    await button(page, 'Choose an agent, currently Assistant').click()
     await button(page, profile.title).click()
     const composer = page.getByRole('combobox', { name: 'Message' })
     await composer.fill('/')

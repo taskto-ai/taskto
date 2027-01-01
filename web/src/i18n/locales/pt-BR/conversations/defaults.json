@@ -14,7 +14,7 @@
       "readFailed": "Não foi possível ler seus padrões de conversa. Uma conversa iniciada agora começa sem eles e pergunta antes de agir.",
       "startedFailed": "Não foi possível ler a permissão da conversa já iniciada, então nada é enviado ainda. Sua mensagem foi mantida.",
       "notes": {
-        "agent_unavailable": "Seu agente padrão não está disponível. O assistente padrão é usado no lugar dele.",
+        "agent_unavailable": "Seu agente padrão não está disponível. O Assistente é usado no lugar dele.",
         "model_unavailable": "Seu modelo padrão não está disponível. Outro modelo é usado no lugar dele.",
         "model_denied": "A política de agentes deste espaço de trabalho não permite o modelo padrão.",
         "model_unreadable": "Não é possível ler os modelos agora, então o modelo de uma nova conversa não é mostrado.",

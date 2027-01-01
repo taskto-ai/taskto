@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatPreferences } from '../api'
 import { WorkspaceAdmin } from '../apps/admin'
 import { rereadChatPreferences } from '../chatPreferences'
+import { setPreferences } from '../i18n'
 import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { chatPreferences, PREFERENCES, SAVE_PREFERENCES } from '../test/chatPreferences'
@@ -124,7 +125,8 @@ beforeEach(() => {
     removeEventListener: () => {},
   }))
 })
-afterEach(() => {
+afterEach(async () => {
+  await setPreferences({ user: null })
   clearToasts()
   cleanup()
   endSession()
@@ -240,7 +242,7 @@ test('choosing another model takes the note about the default one away', async (
 
 test('an unknown note is left out', async () => {
   setup(chatPreferences({ effective: { notes: ['later_code'] } }))
-  await button('Choose an agent, currently Standard assistant')
+  await button('Choose an agent, currently Assistant')
   expect(screen.queryByText(/later_code/)).toBeNull()
 })
 
@@ -307,7 +309,7 @@ test.each([
 
 test('an agent the person picked is still refused once it is gone', async () => {
   const first = setup(chatPreferences())
-  fireEvent.click(await button('Choose an agent, currently Standard assistant'))
+  fireEvent.click(await button('Choose an agent, currently Assistant'))
   fireEvent.click(await screen.findByRole('button', { name: 'Sales' }))
   await button('Choose an agent, currently Sales')
   first.view.unmount()
@@ -335,16 +337,45 @@ test('skill suggestions come from the default agent', async () => {
   ])
 })
 
-test('the standard assistant chosen on purpose is kept apart from nothing chosen, in a saved draft too', async () => {
+test.each([
+  {
+    locale: 'en',
+    name: 'Assistant',
+    picker: 'Choose an agent, currently',
+    note: 'Your default agent isn’t available. Assistant is used instead.',
+  },
+  {
+    locale: 'pt-BR',
+    name: 'Assistente',
+    picker: 'Escolha um agente, atual',
+    note: 'Seu agente padrão não está disponível. O Assistente é usado no lugar dele.',
+  },
+])('the built-in assistant is $name in $locale, and a saved agent keeps its own name', async (words) => {
+  await setPreferences({ user: words.locale })
+  const own = { ...sales, title: 'Standard assistant' }
+  setup(chatPreferences({ agent_id: 9, effective: { agent_id: null, notes: ['agent_unavailable'] } }), {
+    'GET /api/workspaces/1/agents/available': { body: { agents: [own] } },
+  })
+  expect(await screen.findByText(words.note)).toBeTruthy()
+  const picker = await button(`${words.picker} ${words.name}`)
+  expect(picker.textContent).toBe(words.name)
+  fireEvent.click(picker)
+  const builtIn = await screen.findByRole('button', { name: words.name })
+  expect(builtIn.getAttribute('aria-current')).toBe('true')
+  fireEvent.click(await screen.findByRole('button', { name: own.title }))
+  expect((await button(`${words.picker} ${own.title}`)).textContent).toBe(own.title)
+})
+
+test('the built-in assistant chosen on purpose is kept apart from nothing chosen, in a saved draft too', async () => {
   const saved = chatPreferences({ agent_id: 9 })
   const first = setup(saved)
   fireEvent.click(await button('Choose an agent, currently Sales'))
-  fireEvent.click(await screen.findByRole('button', { name: 'Standard assistant' }))
-  await button('Choose an agent, currently Standard assistant')
+  fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }))
+  await button('Choose an agent, currently Assistant')
   fireEvent.change(box(), { target: { value: 'half' } })
   first.view.unmount()
   const again = setup(saved)
-  await button('Choose an agent, currently Standard assistant')
+  await button('Choose an agent, currently Assistant')
   send()
   await started()
   expect(creates(again.calls)).toEqual([{ defaults: 'all', standard_agent: true, cli_permissions: 'ask' }])
@@ -352,7 +383,7 @@ test('the standard assistant chosen on purpose is kept apart from nothing chosen
 
 test('a default agent that is gone falls back without stopping the chat, unlike one chosen for the draft', async () => {
   const { calls } = setup(chatPreferences({ agent_id: 9, effective: { agent_id: null, notes: ['agent_unavailable'] } }))
-  await button('Choose an agent, currently Standard assistant')
+  await button('Choose an agent, currently Assistant')
   send()
   await started()
   expect(creates(calls)).toEqual([{ defaults: 'all', cli_permissions: 'ask' }])
@@ -449,7 +480,7 @@ test('a retry waits until the permission of the chat already created is known', 
 
 test('a retry is held while the chat already created is being read', async () => {
   setup(chatPreferences(), { ...refusedSend, [`GET ${CHATS}/41`]: () => new Promise(() => {}) })
-  await button('Choose an agent, currently Standard assistant')
+  await button('Choose an agent, currently Assistant')
   send()
   await button('Choose an agent for a new chat')
   await act(async () => {})
@@ -461,10 +492,10 @@ test('a chat already created that is gone lets the message start another', async
     ...refusedSend,
     [`GET ${CHATS}/41`]: { status: 404, body: { error: 'no', code: 'conversation_not_found' } },
   })
-  await button('Choose an agent, currently Standard assistant')
+  await button('Choose an agent, currently Assistant')
   send()
   await waitFor(() => expect(calls.some((c) => c.method === 'GET' && c.path === `${CHATS}/41`)).toBe(true))
-  await button('Choose an agent, currently Standard assistant')
+  await button('Choose an agent, currently Assistant')
   await waitFor(() => expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(creates(calls)).toHaveLength(2))
@@ -486,7 +517,7 @@ test('asking chosen on any model keeps the menu and the focus, and can be undone
 
 test('an agent kept for new chats leaves the focus on what says so, and never takes it from elsewhere', async () => {
   setup(chatPreferences())
-  fireEvent.click(await button('Choose an agent, currently Standard assistant'))
+  fireEvent.click(await button('Choose an agent, currently Assistant'))
   fireEvent.click(await screen.findByRole('button', { name: 'Sales' }))
   fireEvent.click(await button('Choose an agent, currently Sales'))
   const use = await button('Use for new chats')
@@ -497,12 +528,12 @@ test('an agent kept for new chats leaves the focus on what says so, and never ta
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
   fireEvent.click(await button('Choose an agent, currently Sales'))
-  fireEvent.click(await screen.findByRole('button', { name: 'Standard assistant' }))
-  fireEvent.click(await button('Choose an agent, currently Standard assistant'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }))
+  fireEvent.click(await button('Choose an agent, currently Assistant'))
   fireEvent.click(await button('Use for new chats'))
   const search = screen.getByRole('searchbox')
   search.focus()
-  await screen.findByText('Standard assistant is used for new chats.')
+  await screen.findByText('Assistant is used for new chats.')
   expect(document.activeElement).toBe(search)
 })
 
@@ -533,7 +564,7 @@ test('a computer that always asks refuses the first message, says why, and the s
 
 test('the agent, model and effort menus each keep their choice for new chats', async () => {
   const { calls } = setup(chatPreferences({ model: thinker }))
-  fireEvent.click(await button('Choose an agent, currently Standard assistant'))
+  fireEvent.click(await button('Choose an agent, currently Assistant'))
   fireEvent.click(await screen.findByRole('button', { name: 'Sales' }))
   fireEvent.click(await button('Choose an agent, currently Sales'))
   fireEvent.click(await button('Use for new chats'))

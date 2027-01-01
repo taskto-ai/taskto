@@ -430,7 +430,7 @@ test('choosing a team agent keeps the account and model mention and only sets ag
   fireEvent.click(screen.getByRole('menuitemradio', { name: /Codex \(Work\)/ }))
   const content = '@[Codex](agent:cli-codex/default) Draft a quote'
   fireEvent.change(box(), { target: { value: content } })
-  fireEvent.click(screen.getByRole('button', { name: /Choose an agent, currently Standard assistant/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Choose an agent, currently Assistant/ }))
   const option = await screen.findByRole('button', { name: 'Estimator' })
   expect(screen.getByText('Team — Finance')).toBeTruthy()
   expect(screen.getByText('Prepare estimates')).toBeTruthy()
@@ -458,7 +458,7 @@ test('the draft slash menu checks the selected agent twice and uses the captured
     [`GET ${available}?conversation=41`]: { body: { skills: [] } },
     'POST /api/workspaces/1/conversations/41/messages': { status: 500, body: { error: 'Try again' } },
   })
-  fireEvent.click(await screen.findByRole('button', { name: /Choose an agent, currently Standard assistant/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Choose an agent, currently Assistant/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Sales' }))
   fireEvent.change(box(), { target: { value: '/' } })
   fireEvent.click(await screen.findByRole('option', { name: /quote/ }))
@@ -492,7 +492,7 @@ test('a deleted choice never silently falls back to standard, and the person can
       return { body: { id: 41 } }
     },
   })
-  fireEvent.click(await screen.findByRole('button', { name: /Choose an agent, currently Standard assistant/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Choose an agent, currently Assistant/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Quote' }))
   fireEvent.change(box(), { target: { value: 'Ten seats' } })
   const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }))
@@ -502,7 +502,7 @@ test('a deleted choice never silently falls back to standard, and the person can
   send()
   const choose = await screen.findByRole('button', { name: /currently Agent unavailable/ })
   fireEvent.click(choose)
-  fireEvent.click(await screen.findByRole('button', { name: 'Standard assistant' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }))
   send()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
   expect(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/conversations')).map((c) => c.body)).toEqual([
