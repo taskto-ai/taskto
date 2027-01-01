@@ -44,13 +44,19 @@ the entry file. Withdraw and republish to change the selection.
 
 HTML runs inside a sandboxed frame with an opaque origin, no referrer and a policy limited
 to embedded resources. Local HTML links switch pages in the copy. This supports static pages
-and classic scripts. The frame's own policy blocks remote subresources, `fetch` and form
-submissions. The page around it is served with `Content-Security-Policy: frame-src data:`, so
-the browser refuses to take the frame to another site, whether a script, a link or a refresh
-asks for it. The frame may still move to a `data:` page, which keeps the same limits.
+and classic scripts. The frame's own policy refuses images, styles, fonts and scripts from
+elsewhere, `fetch` and form submissions. The page around it is served with
+`Content-Security-Policy: frame-src data:`, so the browser refuses to show another site in the
+frame, whether a script, a link or a refresh asks for it. The frame may still move to a `data:`
+page, which keeps the same limits.
 
-**This does not make a script harmless.** No policy of the page switches off these two:
+**This does not make a script harmless: it can still reach other servers.** These are the ways
+we know of, and there may be more:
 
+- **Prerender links.** In Chrome and Chromium, a script can add a `<link rel="prerender">`. The
+  browser then requests that address, with any text the script put in it.
+- **A refused move.** Chrome and Chromium may connect to the other site before they refuse to
+  show it. No request is sent, but that server can see the visitor's IP address.
 - **WebRTC.** A script can open a WebRTC connection, which sends packets to a server it
   chooses. That server sees the visitor's IP address, and the packets can carry data.
 - **Name lookups.** A script can make the browser look up a name it chooses, and text can be
