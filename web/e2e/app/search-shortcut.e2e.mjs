@@ -70,17 +70,32 @@ scenario(
   { viewport: WIDE, touch: true, contextOptions: { isMobile: true } },
 )
 
-scenario('a browser that reports no pointer, as on a virtual screen, shows the key label', async (s) => {
-  await setUp(s)
-  const none = 'primaryPointerType=1,availablePointerTypes=1,primaryHoverType=1,availableHoverTypes=1'
-  const browser = await s.browser.browserType().launch({ args: [`--blink-settings=${none}`] })
-  try {
-    const page = await browser.newPage({ baseURL: s.base, viewport: WIDE })
-    await api(page.context(), 'POST', '/api/login', { email: owner.email, password: owner.password })
-    await page.goto('/w/1/home')
-    assert.ok(await page.evaluate(() => matchMedia('(pointer: none)').matches), 'the browser has no pointer')
-    await readable(keycap(page))
-  } finally {
-    await browser.close()
-  }
-})
+for (const { device, settings, media } of [
+  {
+    device: 'a virtual screen without a pointer',
+    settings: 'primaryPointerType=1,availablePointerTypes=1,primaryHoverType=1,availableHoverTypes=1',
+    media: '(pointer: none)',
+  },
+  {
+    device: 'a touch laptop with a trackpad',
+    settings: 'primaryPointerType=2,availablePointerTypes=6,primaryHoverType=1,availableHoverTypes=3',
+    media: '(pointer: coarse) and (hover: none) and (any-pointer: fine) and (any-hover: hover)',
+  },
+]) {
+  scenario(`the sidebar shows the key label on ${device}`, async (s) => {
+    await setUp(s)
+    const browser = await s.browser.browserType().launch({ args: [`--blink-settings=${settings}`] })
+    try {
+      const page = await browser.newPage({ baseURL: s.base, viewport: WIDE })
+      await api(page.context(), 'POST', '/api/login', { email: owner.email, password: owner.password })
+      await page.goto('/w/1/home')
+      assert.ok(await page.evaluate((query) => matchMedia(query).matches, media), device)
+      await readable(keycap(page))
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.locator('.ui-shell-bar-search').waitFor()
+      assert.equal(await page.locator('.ui-shell-bar-search .ui-shell-search-keys').isVisible(), false)
+    } finally {
+      await browser.close()
+    }
+  })
+}
