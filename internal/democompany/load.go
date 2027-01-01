@@ -3,7 +3,6 @@ package democompany
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,7 +23,7 @@ type Options struct {
 	Invite        string
 	RemoveInviter bool
 	Passwords     map[string]string
-	Gallery       fs.FS
+	Gallery       Gallery
 	Progress      io.Writer
 }
 
@@ -397,43 +396,14 @@ func (l *loader) addCard(ctx context.Context, s Space, board int64, card Card) e
 }
 
 func (l *loader) addSkills(ctx context.Context) error {
-	var manifest struct {
-		Skills []struct {
-			ID          string `json:"id"`
-			Version     int    `json:"version"`
-			Title       string `json:"title"`
-			Description string `json:"description"`
-		} `json:"skills"`
-	}
-	raw, err := fs.ReadFile(l.opts.Gallery, "manifest.json")
-	if err != nil {
-		return err
-	}
-	if err := json.Unmarshal(raw, &manifest); err != nil {
-		return err
-	}
-	added := 0
-	for _, entry := range manifest.Skills {
-		for _, wanted := range l.Skills {
-			if entry.ID != wanted {
-				continue
-			}
-			text, err := fs.ReadFile(l.opts.Gallery, fmt.Sprintf("skills/%s-%d.md", entry.ID, entry.Version))
-			if err != nil {
-				return err
-			}
-			body := map[string]any{
-				"name": strings.TrimSuffix(entry.ID, "-en"), "title": entry.Title, "description": entry.Description,
-				"body": string(text), "enabled": true,
-			}
-			if err := l.presenter().client.call(ctx, entry.ID, http.MethodPost, l.base+"/skills", body, nil); err != nil {
-				return err
-			}
-			added++
+	for _, entry := range l.opts.Gallery.skills {
+		body := map[string]any{
+			"name": strings.TrimSuffix(entry.ID, "-en"), "title": entry.Title, "description": entry.Description,
+			"body": entry.text, "enabled": true,
 		}
-	}
-	if added != len(l.Skills) {
-		return fmt.Errorf("found %d of the %d skills in the gallery", added, len(l.Skills))
+		if err := l.presenter().client.call(ctx, entry.ID, http.MethodPost, l.base+"/skills", body, nil); err != nil {
+			return err
+		}
 	}
 	return nil
 }

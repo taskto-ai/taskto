@@ -9,11 +9,18 @@ receives mail, and the loader refuses any other.
 
 ## Load it
 
-Build the tool from a checkout, then choose one of the two ways in.
+From the TaskTo checkout, build the tool and get the [official gallery](https://github.com/taskto-ai/gallery)
+at the commit used by [CI](../.github/workflows/ci.yml).
 
 ```sh
 go build -o bin/taskto-demo ./cmd/taskto-demo
+git clone https://github.com/taskto-ai/gallery.git ../gallery
+git -C ../gallery checkout --detach "$(awk '/repository: taskto-ai\/gallery/ {getline; print $2}' .github/workflows/ci.yml)"
+export TASKTO_GALLERY_SOURCE="$(cd ../gallery && pwd)"
 ```
+
+The loader reads the demo's apps and skills from this local checkout before it creates passwords
+or contacts the server. Choose one of the two ways in.
 
 **On a server that is in use**, the company gets a workspace of its own beside the others:
 
@@ -39,7 +46,8 @@ bin/taskto-demo -url http://127.0.0.1:8080 \
 | Flag | What it does |
 |---|---|
 | `-passwords` | The people's passwords, as JSON. The file is made with random ones, readable by you only, when it isn't there. Keep it outside the repository |
-| `-repo` | The checkout with `demo/` and `gallery/`. The current directory by default |
+| `-repo` | The TaskTo checkout with `demo/`. The current directory by default |
+| `-gallery` | The gallery checkout with `manifest.json`, `apps/` and `skills/`. Defaults to `TASKTO_GALLERY_SOURCE` |
 | `-today` | The day the story is told on, `YYYY-MM-DD`. Today by default |
 
 The tool speaks to the server's [API](api.md) only, as a person in a browser would. It needs `https`
@@ -108,7 +116,7 @@ you do.
 
 The content is in [`demo/alderfrost/`](../demo/alderfrost/company.json): `company.json` has the people,
 and each space has a folder with `space.json` (boards, cards, apps, records) and its documents in
-`docs/`. Apps come from the [templates](templates.md) and from [`gallery/`](../gallery/README.md).
+`docs/`. Apps come from the [templates](templates.md) and from the [official gallery](https://github.com/taskto-ai/gallery).
 
 Text can use these placeholders:
 

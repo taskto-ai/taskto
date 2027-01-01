@@ -28,12 +28,18 @@ type officialGallery struct {
 	manifest map[string]any
 }
 
-func newOfficialGallery(t *testing.T) *officialGallery {
+func officialGallerySource(t *testing.T) string {
 	t.Helper()
 	source := os.Getenv("TASKTO_GALLERY_SOURCE")
 	if source == "" {
 		t.Skip("TASKTO_GALLERY_SOURCE names no checkout of the official gallery's repository")
 	}
+	return source
+}
+
+func newOfficialGallery(t *testing.T) *officialGallery {
+	t.Helper()
+	source := officialGallerySource(t)
 	g := &officialGallery{feed: newGalleryFeed(t), dir: t.TempDir()}
 	for _, part := range []string{"manifest.json", "apps", "skills"} {
 		from := filepath.Join(source, part)

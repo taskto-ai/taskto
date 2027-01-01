@@ -130,8 +130,8 @@ release. It requires a larger sequence, checks the server formats and compares t
 whole generated file, including every size and SHA-256. The server repository's Go
 tests also rebuild the example, install both entries and rehearse renewal and key
 rotation with temporary keys. With `TASKTO_GALLERY_SOURCE` naming a checkout of the official
-gallery's repository, as in CI, they also install and use each of its entries; without it those
-tests are skipped. CI never needs the signing key. Recheck the release
+gallery's repository, as in CI, they also install and use each of its entries and load the
+[demo company](demo-company.md). Without it those tests are skipped. CI never needs the signing key. Recheck the release
 offline, then sign the exact bytes using the instructions below. For a renewal,
 advance the sequence and dates even when all entry versions stay the same.
 
