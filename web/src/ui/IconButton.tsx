@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef } from 'react'
 import { Icon, type IconName } from './Icon'
-import { Tooltip } from './Tooltip'
+import { Tooltip, type TooltipProps } from './Tooltip'
 import './IconButton.css'
 
 export type IconButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'> & {
@@ -8,6 +8,7 @@ export type IconButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children' |
   label: string
   size?: 'md' | 'sm'
   tooltip?: boolean
+  tooltipSide?: TooltipProps['side']
 }
 
 export function IconButton({
@@ -15,6 +16,7 @@ export function IconButton({
   label,
   size = 'md',
   tooltip = true,
+  tooltipSide,
   type = 'button',
   className,
   ...rest
@@ -23,7 +25,7 @@ export function IconButton({
     .filter(Boolean)
     .join(' ')
   return (
-    <Tooltip content={tooltip ? label : null} describes={false}>
+    <Tooltip content={tooltip ? label : null} describes={false} side={tooltipSide}>
       <button type={type} className={cls} aria-label={label} {...rest}>
         <Icon name={icon} size={size === 'sm' ? 16 : 18} />
       </button>

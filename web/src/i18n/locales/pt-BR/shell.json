@@ -36,6 +36,8 @@
     "phoneBar": "Barra do app",
     "openMenu": "Abrir o menu",
     "closeMenu": "Fechar o menu",
+    "collapseSidebar": "Recolher a barra lateral",
+    "expandSidebar": "Expandir a barra lateral",
     "workspace": "Espaço de trabalho",
     "newWorkspace": "Novo espaço de trabalho",
     "newWorkspaceName": "Nome do novo espaço de trabalho",

@@ -36,6 +36,8 @@ export interface SidebarProps {
   deskSlot?: Ref<HTMLDivElement>
   onDesks?: () => void
   railMenu?: { open: boolean; onToggle: () => void; buttonRef: Ref<HTMLButtonElement> }
+  collapse?: { collapsed: boolean; onToggle: () => void }
+  compact: boolean
   t: T
   shortcut: string
   onSearch: () => void
@@ -56,6 +58,8 @@ export function Sidebar({
   deskSlot,
   onDesks,
   railMenu,
+  collapse,
+  compact,
   t,
   shortcut,
   onSearch,
@@ -65,7 +69,6 @@ export function Sidebar({
   const closed = workspace.suspended === true
   const showAdmin = !closed && areasFor(me, workspace).includes('admin')
   const server = closed ? serverWorkspace(me) : undefined
-  const compact = railMenu && !railMenu.open
   const accountWorkspace = closed ? (liveWorkspaces(me)[0]?.id ?? null) : workspace.id
   const [pending, setPending] = useState(0)
   useEffect(() => {
@@ -109,9 +112,22 @@ export function Sidebar({
           onClick={railMenu.onToggle}
         />
       )}
-      <span className="ui-shell-logo ui-brand-sidebar">
-        <BrandLogo compact={compact} height={compact ? undefined : 'var(--space-8)'} />
-      </span>
+      <div className="ui-shell-head">
+        <span className="ui-shell-logo ui-brand-sidebar">
+          <BrandLogo compact={compact} height={compact ? undefined : 'var(--space-8)'} />
+        </span>
+        {collapse && (
+          <IconButton
+            icon="sidebar"
+            label={collapse.collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
+            tooltipSide="inline-end"
+            aria-expanded={!collapse.collapsed}
+            aria-controls={SIDEBAR_ID}
+            className="ui-shell-collapse"
+            onClick={collapse.onToggle}
+          />
+        )}
+      </div>
       <WorkspaceSwitcher me={me} workspace={workspace} section={route.section} onMe={onMe} t={t} />
       {!closed && (
         <Tooltip
@@ -141,7 +157,7 @@ export function Sidebar({
             label={t(n.label)}
           />
         ))}
-        <ShellOutbox user={me.user.id} workspaces={me.workspaces} phone={railMenu?.open === false} />
+        <ShellOutbox user={me.user.id} workspaces={me.workspaces} phone={compact} />
         {!closed && (
           <InboxLink workspace={workspace.id} unread={unread} current={route.section === 'notifications'} t={t} />
         )}

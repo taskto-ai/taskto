@@ -36,6 +36,8 @@
     "phoneBar": "App bar",
     "openMenu": "Open the menu",
     "closeMenu": "Close the menu",
+    "collapseSidebar": "Collapse the sidebar",
+    "expandSidebar": "Expand the sidebar",
     "workspace": "Workspace",
     "newWorkspace": "New workspace",
     "newWorkspaceName": "Name of the new workspace",

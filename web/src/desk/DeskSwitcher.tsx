@@ -16,6 +16,7 @@ import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
+import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { modalOpen } from '../ui/layers'
@@ -252,7 +253,12 @@ export function DeskMenu({
     <span className="desk-menu" onPointerDownCapture={reload} onFocusCapture={reload}>
       <Menu align="start">
         <Tooltip content={t('desk.description')}>
-          <MenuButton label={t('desk.switch')} icon="chevron-updown" size="sm">
+          <MenuButton
+            label={t('desk.switch')}
+            icon="chevron-updown"
+            size="sm"
+            mark={<Icon name="browser" size={18} className="desk-menu-mark" />}
+          >
             <span dir="auto" title={label}>
               <DeskColor color={entries.find((d) => d.id === desk)?.color} />
               {label}
@@ -332,7 +338,13 @@ export function DeskMenuPlaceholder({ main }: { main: boolean }) {
   return (
     <span className="desk-menu">
       <Menu align="start">
-        <MenuButton label={t('desk.switch')} icon="chevron-updown" size="sm" disabled>
+        <MenuButton
+          label={t('desk.switch')}
+          icon="chevron-updown"
+          size="sm"
+          disabled
+          mark={<Icon name="browser" size={18} className="desk-menu-mark" />}
+        >
           {main ? <span>{t('desk.main')}</span> : <Skeleton width="8rem" />}
         </MenuButton>
       </Menu>

@@ -31,6 +31,7 @@ import { PhoneBar } from './PhoneBar'
 import { Loading, SectionPage } from './SectionPage'
 import { Sidebar } from './Sidebar'
 import { SuspendedWorkspace } from './SuspendedWorkspace'
+import { useSidebarCollapsed } from './sidebarCollapsed'
 import { TwoFactorGate } from './TwoFactorGate'
 import { UpdateAvailable, useUpdateAvailable } from './updateAvailable'
 import { useRoleRefresh } from './useRoleRefresh'
@@ -162,6 +163,8 @@ function Frame({
   const t = useT()
   const wide = useMediaQuery(WIDE)
   const rail = useMediaQuery(RAIL)
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed()
+  const compact = (rail && !drawer) || (wide && collapsed)
   const [wideDesk, setWideDesk] = useState(wide)
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const [deskSlot, setDeskSlot] = useState<HTMLElement | null>(null)
@@ -262,7 +265,7 @@ function Frame({
     return <TwoFactorGate me={me} workspace={workspace} onLogout={onLogout} />
   const desk = !special
   return (
-    <div className="ui-shell" data-drawer={drawer ? 'open' : 'closed'}>
+    <div className="ui-shell" data-drawer={drawer ? 'open' : 'closed'} data-sidebar={compact ? 'compact' : 'full'}>
       <Button className="ui-shell-skip" onClick={() => main.current?.focus()} inert={drawer || undefined}>
         {t('shell.skipToContent')}
       </Button>
@@ -293,6 +296,8 @@ function Frame({
         sidebarRef={sidebar}
         deskSlot={setDeskSlot}
         railMenu={rail ? { open: drawer, onToggle: () => setDrawer((d) => !d), buttonRef: railMenuButton } : undefined}
+        collapse={wide ? { collapsed, onToggle: toggleCollapsed } : undefined}
+        compact={compact}
         onDesks={
           desk && !wideDesk
             ? () => {
