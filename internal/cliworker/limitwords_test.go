@@ -37,6 +37,13 @@ func TestUnrelatedFailuresAreNeverALimitOfTheAccount(t *testing.T) {
 		"disk usage limit reached on /data",
 		"write /data/x: disk quota exceeded",
 		"MCP tool search failed: status 429",
+		"MCP tool failed: team has used all available credits or reached its monthly spending limit",
+		"MCP tool failed: Error running remote compact task: You've hit your usage limit",
+		"Error running remote compact task: MCP tool search failed: status 429",
+		"tool error:\nYou've hit your session limit",
+		"API error (status 500): Your team has used all available credits or reached its monthly spending limit",
+		`Internal error: {"http_status":500,"message":"Your team has used all available credits or reached its monthly spending limit"}`,
+		`Internal error: {"http_status":403,"message":"MCP tool failed: team has used all available credits or reached its monthly spending limit"}`,
 		"MCP tool search failed: You've hit your usage limit",
 		"tool error: 429 Too Many Requests",
 		"required MCP servers failed to initialize: search: unexpected status 429",
@@ -80,5 +87,30 @@ func TestAThrottledRequestCountsOnlyBesideALimitOfTheAccount(t *testing.T) {
 		if !trail.EndedBy(done, tc.cli, true) {
 			t.Errorf("%s: %q does not count beside a stored limit", tc.cli, tc.text)
 		}
+	}
+}
+
+func TestCodexRecognisesLimitsDuringRemoteCompaction(t *testing.T) {
+	for _, reason := range []string{"You’ve hit your usage limit.", "Your workspace is out of credits."} {
+		msg := "Error running remote compact task: " + reason
+		trail, done := endOfTurn(Codex,
+			`{"type":"item.completed","item":{"type":"agent_message","text":"went on"}}`,
+			`{"type":"turn.failed","error":{"message":`+quoted(msg)+`}}`)
+		if !trail.Reported() || !trail.EndedBy(done, Codex, false) || done.Text != msg {
+			t.Errorf("missed compact failure %q", msg)
+		}
+		if done.EndedAtLimit() || saysLimit(Claude, msg) || saysLimit(Grok, msg) {
+			t.Errorf("compact failure %q should only count for an ordinary Codex chat", msg)
+		}
+	}
+}
+
+func TestEachResultErrorHasItsOwnStart(t *testing.T) {
+	trail, done := endOfTurn(Claude, `{"type":"result","is_error":true,"result":"failed","errors":["diagnostic","You've hit your session limit"]}`)
+	if !trail.Reported() || !trail.EndedBy(done, Claude, false) || done.Text != "failed\ndiagnostic\nYou've hit your session limit" {
+		t.Errorf("missed a separate limit message or changed the failure: %q", done.Text)
+	}
+	if done.EndedAtLimit() {
+		t.Error("a later message should not trigger unattended continuation")
 	}
 }

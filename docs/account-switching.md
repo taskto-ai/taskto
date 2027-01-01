@@ -395,6 +395,10 @@ is a limit; the parser's tests read all of them, and the chat's wait and switch 
 - **A bare `429` from Codex or Grok Build** ("exceeded retry limit, last status: 429", "Request failed
   (HTTP 429)") may be a short throttle. It counts only beside a limit that was reported or stored, and
   marks nothing on the account. On a shared account the proxy's own `429` decides.
+- Codex can prefix a failure with "Error running remote compact task: ". An ordinary chat checks
+  the message after that exact prefix. For Claude Code and Grok Build, the result and each separate
+  entry in the CLI's error list are checked for a spent limit. A new line within an entry does
+  not start a new check. Grok Build's team credit message must come with a provider `403`.
 - **Codex's "To use Codex with your ChatGPT plan, upgrade to Plus"** isn't a limit: waiting doesn't help.
 
 What stays uncertain:

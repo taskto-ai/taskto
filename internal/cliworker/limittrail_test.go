@@ -52,6 +52,9 @@ func TestAStandingLimitEndsATurnOnlyWhenTheEndNamesItAfterWork(t *testing.T) {
 		want bool
 	}{
 		{Codex, "Your workspace is out of credits. Add credits to continue.", true},
+		{Codex, "Error running remote compact task: You’ve hit your usage limit.", true},
+		{Codex, "Error running remote compact task: Your workspace is out of credits.", true},
+		{Grok, "MCP tool failed: team has used all available credits or reached its monthly spending limit", false},
 		{Codex, "You hit your spend cap set in your workspace. Increase your spend cap", true},
 		{Codex, "Quota exceeded. Check your plan and billing details.", true},
 		{Codex, "exceeded retry limit, last status: 429 Too Many Requests", true},

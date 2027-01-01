@@ -216,20 +216,23 @@ func (p *parser) streamJSON(typ string, b []byte) {
 			return
 		}
 		msg := e.Result
+		spent := saysAccountSpent(p.cli, msg)
 		for _, raw := range e.Errors {
 			var s string
 			if json.Unmarshal(raw, &s) == nil && s != "" {
+				spent = spent || saysAccountSpent(p.cli, s)
 				msg = strings.TrimSpace(strings.TrimSpace(msg) + "\n" + s)
 			}
 		}
 		if msg == "" {
 			msg = e.Subtype
+			spent = saysAccountSpent(p.cli, msg)
 		}
 		if (e.APIErrorStatus != nil && *e.APIErrorStatus == 401) || authFailure.MatchString(msg) {
 			p.loginRequired(msg)
 			return
 		}
-		if saysAccountSpent(p.cli, msg) {
+		if spent {
 			p.limitReached(msg)
 		}
 		p.failed = msg
