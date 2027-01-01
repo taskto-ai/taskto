@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import { type ConversationId, createRegistry, Harness } from '@earendil-works/pi-durable'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { memoryExtension, onServerModel, writeMemory } from './memory.js'
 import { withMemory, withoutMemory } from './memory-part.js'
 import { openHarnessStorage } from './storage.js'
@@ -24,14 +24,33 @@ let socketPath: string
 let asked: { url?: string; authorization?: string; provider?: string }[]
 let reply: { status: number; text: string }
 let misbehave: ((res: ServerResponse) => void) | undefined
+let limits: AbortController[]
+let onLimitStart: () => void
 
-const LIMIT_MS = 400
+const LIMIT_MS = 60_000
+const TEST_TIMEOUT_MS = 30_000
+
+const endLimit = () => limits.at(-1)?.abort(new DOMException('the limit ended', 'TimeoutError'))
+
+function holdLimits() {
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    if (ms !== LIMIT_MS) return timeout(ms)
+    const limit = new AbortController()
+    limits.push(limit)
+    onLimitStart()
+    return limit.signal
+  })
+}
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'taskto-memory-'))
   asked = []
   reply = { status: 200, text: NOTES }
   misbehave = undefined
+  limits = []
+  onLimitStart = () => {}
+  holdLimits()
   server = createServer((req, res) => {
     if (req.url !== '/memory') {
       res.end('{}')
@@ -54,6 +73,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   server.closeAllConnections()
   await new Promise((resolve) => server.close(resolve))
   rmSync(dir, { recursive: true, force: true })
@@ -114,7 +134,7 @@ async function chat(
 const firstUser = (request: Seen | undefined) =>
   JSON.stringify(request?.messages.find((message) => message.role === 'user')?.content)
 
-describe('saved notes', () => {
+describe('saved notes', { timeout: TEST_TIMEOUT_MS }, () => {
   it('go in front of the first message, are asked for again at each request and are never stored', async () => {
     const seen = await chat('anthropic', ['hello', 'again'], () => {
       reply = { status: 200, text: '' }
@@ -151,41 +171,52 @@ describe('saved notes', () => {
   it('leave the chat working when the server refuses', async () => {
     reply = { status: 500, text: NOTES }
     const seen = await chat('anthropic', ['hello'])
+    expect(asked).toHaveLength(1)
     expect(seen).toHaveLength(1)
     expect(JSON.stringify(seen)).not.toContain('Prefers tables')
   })
 
-  it.each<[string, (res: ServerResponse) => void]>([
-    ['never answers', () => {}],
+  it.each<[string, boolean, (res: ServerResponse) => void]>([
+    ['never answers', true, endLimit],
     [
       'answers a byte at a time without end',
+      true,
       (res) => {
         res.writeHead(200).write(`{"text":${JSON.stringify(NOTES)}`)
-        const drip = setInterval(() => res.write(' '), 50)
+        let drips = 0
+        const drip = setInterval(() => {
+          res.write(' ')
+          drips += 1
+          if (drips === 3) endLimit()
+        }, 50)
         res.on('close', () => clearInterval(drip))
       },
     ],
     [
       'hangs up in the middle of the notes',
+      false,
       (res) => {
         res.writeHead(200, { 'Content-Length': '900' }).write(`{"text":${JSON.stringify(NOTES)}}`)
         setTimeout(() => res.destroy(), 20)
       },
     ],
-    ['answers something else', (res) => res.writeHead(200).end(NOTES)],
-    ['answers with too much', (res) => res.writeHead(200).end(JSON.stringify({ text: NOTES + 'x'.repeat(65 << 10) }))],
-  ])('leave the chat working, without notes, when the server %s', async (_, how) => {
+    ['answers something else', false, (res) => res.writeHead(200).end(NOTES)],
+    [
+      'answers with too much',
+      false,
+      (res) => res.writeHead(200).end(JSON.stringify({ text: NOTES + 'x'.repeat(65 << 10) })),
+    ],
+  ])('leave the chat working, without notes, when the server %s', async (_, endedByLimit, how) => {
     misbehave = how
-    const began = Date.now()
     const seen = await chat('anthropic', ['hello'])
-    expect(Date.now() - began).toBeLessThan(LIMIT_MS + 3_000)
+    expect(limits.map((limit) => limit.signal.aborted)).toEqual([endedByLimit])
     expect(asked).toHaveLength(1)
     expect(seen).toHaveLength(1)
     expect(JSON.stringify(seen)).not.toContain('Prefers tables')
   })
 
   it('are asked for once in a turn whose server hangs, and again at the next message', async () => {
-    misbehave = () => {}
+    misbehave = endLimit
     const perTurn: number[] = []
     const seen = await chat(
       'anthropic',
@@ -207,7 +238,9 @@ describe('saved notes', () => {
     const seen = await chat('anthropic', ['hello', 'again'], () => {
       server.closeAllConnections()
       server.close()
+      onLimitStart = () => setTimeout(endLimit, 50)
     })
+    expect(asked).toHaveLength(1)
     expect(JSON.stringify(seen[0])).toContain('Prefers tables')
     expect(seen).toHaveLength(2)
     expect(JSON.stringify(seen[1])).not.toContain('Prefers tables')
