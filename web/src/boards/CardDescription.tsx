@@ -35,7 +35,7 @@ export function CardDescription({
           {t('boards.description')}
         </Heading>
         {canWrite && !editing && (
-          <Button size="sm" variant="ghost" icon="edit" onClick={onEdit}>
+          <Button size="sm" variant="ghost" edge="end" icon="edit" onClick={onEdit}>
             {t('boards.edit')}
           </Button>
         )}

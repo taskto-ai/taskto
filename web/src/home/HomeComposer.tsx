@@ -10,10 +10,12 @@ import { HomeCard } from './HomeCard'
 export function HomeComposer({
   workspace,
   admin = false,
+  setupExpected = false,
   suggestions,
 }: {
   workspace: number
   admin?: boolean
+  setupExpected?: boolean
   suggestions?: (fill: (text: string) => void, ready: boolean | undefined) => ReactNode
 }) {
   const t = useT()
@@ -24,7 +26,8 @@ export function HomeComposer({
         base={`${ws(workspace)}/home`}
         className="ui-home-composer"
         heading={t('home.startChat')}
-        setupHint
+        setupHint="below"
+        setupExpected={setupExpected}
         suggestions={suggestions}
       />
     </WorkspaceAdmin>

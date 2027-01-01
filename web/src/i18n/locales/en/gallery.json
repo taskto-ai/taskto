@@ -39,6 +39,7 @@
       "small": "Small",
       "regular": "Regular",
       "inARow": "In a row: one height",
+      "edge": "On the edge: the text lines up with the content",
       "withIcon": "With an icon",
       "asLink": "As a link",
       "readOnly": "Read-only",

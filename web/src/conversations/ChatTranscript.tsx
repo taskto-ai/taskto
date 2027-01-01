@@ -18,7 +18,6 @@ import { filesOfTurns } from './turnPictures'
 import { WorkingLine } from './WorkingLine'
 
 const FOLLOW_PX = 48
-const FIRST = ''
 
 export function ChatTranscript({
   jobs = [],
@@ -102,12 +101,6 @@ export function ChatTranscript({
     }
   }
   const last = messages.at(-1)
-  const noticed = started && Boolean(notice)
-  const [noticeAfter, setNoticeAfter] = useState<string | null>(null)
-  if (noticed !== (noticeAfter !== null))
-    setNoticeAfter(noticed ? (messages.findLast((m) => !m.pending)?.key ?? FIRST) : null)
-  const told = noticed && <div className="ui-chat-told">{notice}</div>
-  const toldInPlace = noticeAfter === FIRST || messages.some((m) => m.key === noticeAfter)
   const changes = turnChanges(messages)
   const files = turnFiles(messages)
   const saved = filesOfTurns(messages, files)
@@ -148,7 +141,7 @@ export function ChatTranscript({
       tabIndex={-1}
       onScroll={(e) => {
         const el = e.currentTarget
-        atBottom.current = distanceFromEnd(el) < FOLLOW_PX
+        atBottom.current = toldIn(el) !== null || distanceFromEnd(el) < FOLLOW_PX
         if (atBottom.current) setUnseen(false)
       }}
     >
@@ -162,7 +155,7 @@ export function ChatTranscript({
           </div>
         )}
         {started && !truncated && startNotes}
-        {noticeAfter === FIRST && told}
+        {started && messages.length === 0 && notice && <div className="ui-chat-told">{notice}</div>}
         {started && messages.length === 0 && empty}
         {messages.map((m) => {
           const place = placed.get(m.key)
@@ -198,18 +191,17 @@ export function ChatTranscript({
                 />
               )}
               {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
-              {m.key === noticeAfter && told}
             </Fragment>
           )
         })}
         <ChildResults jobs={groups.get(0) ?? []} workspace={workspace} accounts={childAccounts} />
-        {!toldInPlace && told}
         {footer}
         <FollowNewest
           key={JSON.stringify([
             last?.key ?? null,
             last?.text ?? null,
             Boolean(footer),
+            messages.length === 0 && Boolean(notice),
             [...placed]
               .map(([key, p]) => `${key}${p.day ? 'd' : ''}${p.footer ? (p.footer.turn ? 't' : 'f') : ''}`)
               .join(),
@@ -254,6 +246,14 @@ function heldFooter(messages: ChatMessage[]): TurnGroup {
   return group
 }
 
+const toldIn = (el: HTMLElement) => el.querySelector('.ui-chat-told')
+
+function rest(el: HTMLElement) {
+  const told = toldIn(el)
+  if (told) el.scrollTop += told.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom
+  else el.scrollTop = el.scrollHeight
+}
+
 function distanceFromEnd(el: HTMLElement) {
   return el.scrollHeight - el.scrollTop - el.clientHeight
 }
@@ -267,7 +267,7 @@ function FollowNewest({
 }) {
   useEffect(() => {
     const el = scroller.current
-    if (el && atBottom.current) el.scrollTop = el.scrollHeight
+    if (el && atBottom.current) rest(el)
   }, [scroller, atBottom])
   return null
 }
@@ -290,6 +290,10 @@ function useStickToBottom(
       const grew = inner.offsetHeight > height
       height = inner.offsetHeight
       width = inner.offsetWidth
+      if (toldIn(el)) {
+        if (!grew) rest(el)
+        return
+      }
       const now = distanceFromEnd(el)
       if (atBottom.current || now < FOLLOW_PX) {
         atBottom.current = true

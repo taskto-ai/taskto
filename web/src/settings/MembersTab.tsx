@@ -308,12 +308,12 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                             </MenuItem>
                           ))}
                         {m.two_factor && (
-                          <MenuItem onSelect={() => askClearTwoFactor(m)} disabled={action.busy}>
+                          <MenuItem icon="shield" onSelect={() => askClearTwoFactor(m)} disabled={action.busy}>
                             {t('settings.members.clearTwoFactor')}
                           </MenuItem>
                         )}
                         <MenuSeparator />
-                        <MenuItem tone="danger" onSelect={() => askRemove(m)} disabled={action.busy}>
+                        <MenuItem icon="trash" tone="danger" onSelect={() => askRemove(m)} disabled={action.busy}>
                           {t('settings.members.remove')}
                         </MenuItem>
                       </MoreMenu>

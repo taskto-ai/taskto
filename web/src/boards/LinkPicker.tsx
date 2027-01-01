@@ -95,7 +95,7 @@ export function LinkPicker({
             size="sm"
             variant="ghost"
             icon="plus"
-            className="ui-board-picker-opener"
+            edge="start"
             aria-expanded={open}
             data-focus-default
             onClick={() => (open ? close() : onOpen(true))}

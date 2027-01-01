@@ -21,7 +21,7 @@ export function FileLinks({ path, route }: { path: string; route: string }) {
       <MenuItem icon="copy" onSelect={() => void copy(path)}>
         {t('knowledge.tree.copyPath')}
       </MenuItem>
-      <MenuItem icon="copy" onSelect={() => void copy(new URL(route, window.location.origin).href)}>
+      <MenuItem icon="link" onSelect={() => void copy(new URL(route, window.location.origin).href)}>
         {t('knowledge.share.copy')}
       </MenuItem>
     </>

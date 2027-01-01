@@ -290,9 +290,6 @@ export function DeskMenu({
           <MenuItem icon="edit" disabled={isMain} onSelect={() => setDialog('rename')}>
             {t('desk.rename')}
           </MenuItem>
-          <MenuItem icon="close" tone="danger" disabled={isMain} onSelect={() => setDialog('delete')}>
-            {t('desk.delete')}
-          </MenuItem>
           <MenuItem icon="chevron-updown" disabled={named.length < 2} onSelect={() => setDialog('reorder')}>
             {t('desk.reorder')}
           </MenuItem>
@@ -315,6 +312,10 @@ export function DeskMenu({
               {t('desk.browserTab')}
             </MenuItem>
           )}
+          <MenuSeparator />
+          <MenuItem icon="trash" tone="danger" disabled={isMain} onSelect={() => setDialog('delete')}>
+            {t('desk.delete')}
+          </MenuItem>
           <MenuSeparator />
           <div role="presentation" className="desk-menu-help">
             <DeskExplanation narrow={narrow} />

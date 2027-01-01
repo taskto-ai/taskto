@@ -219,7 +219,10 @@ export function ConversationView({
     next?.focus()
   }
   const readOnly = meta.data?.role !== 'owner'
-  const notice = useFirstUseNotice(workspace, !readOnly && !archived && !unreadable)
+  const notice = useFirstUseNotice(
+    workspace,
+    !readOnly && !archived && !unreadable && Boolean(view) && messages.length === 0,
+  )
   const hideAgent = readOnly || refused || unreadable || meta.data?.id !== id || Boolean(myRole)
   const canPost = meta.data?.role === 'owner' || meta.data?.role === 'participant'
   const unavailableComposer = unreadable && !meta.data

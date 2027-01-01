@@ -429,10 +429,10 @@ for (const [width, height] of [
   [844, 390],
 ]) {
   scenario(
-    `at ${width}x${height} the members' notice scrolls with the thread, with Got it in view and gone once chosen`,
+    `at ${width}x${height} the members' notice of a chat with no message has Got it in view, and is gone once chosen`,
     async (s) => {
       const { page } = s
-      await open(s, { width, height }, { view: { entries: [user], docs: {} } })
+      await open(s, { width, height }, { view: { entries: [], docs: {} } })
       const confirm = page.getByRole('button', { name: 'Got it' })
       await page.waitForFunction(() => {
         const button = [...document.querySelectorAll('.ui-chat-told button')].find((el) => !el.disabled)
@@ -445,7 +445,7 @@ for (const [width, height] of [
       await confirm.tap()
       await confirm.waitFor({ state: 'detached' })
       await page.reload()
-      await page.locator('.ui-chat-msg').first().waitFor()
+      await page.locator('.ui-chat-transcript').waitFor()
       await page.waitForLoadState('networkidle')
       assert.equal(await confirm.count(), 0)
     },

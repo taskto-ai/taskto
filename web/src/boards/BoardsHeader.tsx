@@ -38,7 +38,7 @@ export function BoardsHeader({
       path={
         spaces && space && spaces.length > 1 ? (
           <Menu align="start">
-            <MenuButton size="sm" label={t('knowledge.spaces.label')} className="ui-board-value-button">
+            <MenuButton size="sm" label={t('knowledge.spaces.label')} edge="start" className="ui-board-value-button">
               {spaceLabel(space)}
             </MenuButton>
             <MenuList>

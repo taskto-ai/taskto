@@ -376,7 +376,7 @@ export function KnowledgePage({
                               {t('files.mine.newFolder')}
                             </MenuItem>
                           )}
-                          <MenuItem icon="sticky" onSelect={() => setAdding({ kind: 'whiteboard' })}>
+                          <MenuItem icon="whiteboard" onSelect={() => setAdding({ kind: 'whiteboard' })}>
                             {t('knowledge.newWhiteboard.label')}
                           </MenuItem>
                           <MenuItem icon="upload" onSelect={() => setAdding({ kind: 'upload' })}>
@@ -563,6 +563,10 @@ export function KnowledgePage({
                         }
                       />
                     ),
+                  deleteFile:
+                    base && canWrite && !space?.archived_at
+                      ? (doc) => ask(() => setFileAction({ base, doc, mode: 'delete' }))
+                      : undefined,
                 }}
                 onFolderAction={
                   canWrite && !space?.archived_at
@@ -853,7 +857,7 @@ function FileActions({
   doc: Doc
   route: string
   onOpen: (path: string) => void
-  onAction?: (mode: 'publish' | 'move' | 'delete') => void
+  onAction?: (mode: 'publish' | 'move') => void
 }) {
   const t = useT()
   return (
@@ -863,7 +867,7 @@ function FileActions({
       </MenuItem>
       <FileLinks path={doc.path} route={route} />
       <MenuItem
-        icon="down"
+        icon="download"
         onSelect={() => {
           const link = document.createElement('a')
           link.href = isWhiteboard(doc.path)
@@ -884,9 +888,6 @@ function FileActions({
           )}
           <MenuItem icon="move" onSelect={() => onAction('move')}>
             {t('knowledge.tree.rename')}
-          </MenuItem>
-          <MenuItem icon="trash" tone="danger" onSelect={() => onAction('delete')}>
-            {t('knowledge.doc.delete')}
           </MenuItem>
         </>
       )}

@@ -255,6 +255,7 @@ function SpaceApps({
           {writable && (
             <ButtonLink
               variant="ghost"
+              edge="end"
               icon="plus"
               href={templatesPath(workspace, space.id)}
               aria-label={t('apps.addInSpace', { space: spaceLabel(space) })}

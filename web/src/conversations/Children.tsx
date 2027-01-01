@@ -184,7 +184,7 @@ export function ParentBanner({ workspace, parent }: { workspace: number; parent:
   const t = useT()
   return (
     <div className="ui-chat-parent">
-      <ButtonLink href={link(workspace, parent)} icon="back" size="sm" variant="ghost">
+      <ButtonLink href={link(workspace, parent)} icon="back" size="sm" variant="ghost" edge="start">
         {t('conversations.origin.child')}
       </ButtonLink>
     </div>

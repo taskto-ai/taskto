@@ -284,6 +284,7 @@ export function DocView({
               )}
               <MoreMenu>
                 <MenuItem
+                  icon="restart"
                   onSelect={() =>
                     ask(() => {
                       reloadPreview((n) => n + 1)
@@ -297,7 +298,7 @@ export function DocView({
                   {t('knowledge.tree.browserTab')}
                 </MenuItem>
                 <MenuItem
-                  icon="down"
+                  icon="download"
                   onSelect={() => {
                     const a = document.createElement('a')
                     a.href = isWhiteboard(path) ? `${base}/whiteboards/${encodePath(path)}/file` : `${url}?raw=true`
@@ -308,7 +309,9 @@ export function DocView({
                   {t('knowledge.doc.download')}
                 </MenuItem>
                 {canComment && (
-                  <MenuItem onSelect={() => setCommentsOpen(true)}>{t('knowledge.comments.title')}</MenuItem>
+                  <MenuItem icon="conversations" onSelect={() => setCommentsOpen(true)}>
+                    {t('knowledge.comments.title')}
+                  </MenuItem>
                 )}
                 {canWrite && (
                   <>
@@ -326,12 +329,12 @@ export function DocView({
                       </MenuItem>
                     )}
                     {shared && (
-                      <MenuItem disabled={pin.disabled} onSelect={pin.toggle}>
+                      <MenuItem icon="pin" disabled={pin.disabled} onSelect={pin.toggle}>
                         {t(pin.pinned ? 'knowledge.landing.unpin' : 'knowledge.landing.pin')}
                       </MenuItem>
                     )}
                     <MenuSeparator />
-                    <MenuItem tone="danger" onSelect={() => setAsking('delete')}>
+                    <MenuItem icon="trash" tone="danger" onSelect={() => setAsking('delete')}>
                       {t('knowledge.doc.delete')}
                     </MenuItem>
                   </>

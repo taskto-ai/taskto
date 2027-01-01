@@ -535,7 +535,7 @@ function CheckResult({ check }: { check: RoutineCheck | null }) {
 export function BackLink({ href }: { href: string }) {
   const t = useT()
   return (
-    <ButtonLink href={href} icon="back" variant="ghost" size="sm" className="ui-routine-back">
+    <ButtonLink href={href} icon="back" variant="ghost" size="sm" edge="start" className="ui-routine-back">
       {t('routines.title')}
     </ButtonLink>
   )

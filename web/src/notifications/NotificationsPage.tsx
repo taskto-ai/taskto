@@ -146,7 +146,11 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
             <Button icon="check" loading={busy} disabled={unread === 0} onClick={markAll}>
               {t('notifications.markAllRead')}
             </Button>
-            <ButtonLink variant="ghost" href={routePath({ workspace, section: 'settings', item: 'notifications' })}>
+            <ButtonLink
+              variant="ghost"
+              edge="both"
+              href={routePath({ workspace, section: 'settings', item: 'notifications' })}
+            >
               {t('notifications.pushSettings')}
             </ButtonLink>
           </>

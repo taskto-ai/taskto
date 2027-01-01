@@ -98,8 +98,11 @@
       },
       "privacy": "Os membros são avisados, quando usam o agente pela primeira vez, cada vez que a visão por nome é ativada ou desativada e nas próprias configurações de IA e voz, de que quem administra vê essas contagens e nunca as conversas, os pedidos nem as respostas. Lá, cada membro pode ver as próprias contagens.",
       "notice": {
+        "summaryOn": "Quem administra vê, por nome, as contagens diárias do que os seus agentes fizeram e os seus gastos. Nunca vê as suas conversas, os seus pedidos nem as respostas.",
+        "summaryOff": "Quem administra vê as contagens diárias do que os agentes de todos fizeram, juntas, e os seus gastos por nome. Nunca vê as suas conversas, os seus pedidos nem as respostas.",
+        "details": "Detalhes",
         "title": "O que as pessoas administradoras do seu espaço de trabalho veem",
-        "short": "Quem administra este espaço de trabalho pode ver contagens diárias do que os agentes fizeram, como respostas, tokens, chamadas de ferramentas, chamadas recusadas, aprovações e usos de arquivos na nuvem, e quantas rotinas há. Nunca vê as suas conversas, os seus pedidos nem as respostas.",
+        "short": "Quem administra este espaço de trabalho pode ver contagens diárias do que os agentes fizeram, como respostas, tokens, chamadas de ferramentas, chamadas recusadas, aprovações e usos de arquivos na nuvem, e quantas rotinas há.",
         "byNameOn": "A visão por nome está ativada neste espaço de trabalho: quem administra vê essas contagens sobre você, por nome.",
         "byNameOff": "A visão por nome está desativada neste espaço de trabalho: quem administra vê essas contagens de todos juntos, não as suas por nome.",
         "cost": "Os seus gastos e o limite deles sempre aparecem por nome para quem administra.",

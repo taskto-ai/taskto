@@ -4,7 +4,7 @@ import { useFormat, useLocale, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
-import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
+import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { type AgentPrivate, PrivateLock, PrivateMenuItem } from './agentPrivate'
 import { docIcon, docLabel, docName, isWhiteboard } from './docs'
@@ -62,7 +62,7 @@ export function Whiteboards({
           onClick={toggle}
         >
           <Icon name={open ? 'chevron-down' : 'chevron-end'} size={16} />
-          <Icon name="sticky" size={16} />
+          <Icon name="whiteboard" size={16} />
           <span className="ui-pane-row-name kb-tree-name">{t('knowledge.whiteboards.title')}</span>
           <span className="kb-tree-count">
             <span aria-hidden="true">{f.number(sorted.length)}</span>
@@ -108,9 +108,12 @@ export function Whiteboards({
                           </MenuItem>
                         )}
                         {onDelete && (
-                          <MenuItem icon="trash" tone="danger" onSelect={() => onDelete(d)}>
-                            {t('knowledge.doc.delete')}
-                          </MenuItem>
+                          <>
+                            {(marks || onMove) && <MenuSeparator />}
+                            <MenuItem icon="trash" tone="danger" onSelect={() => onDelete(d)}>
+                              {t('knowledge.doc.delete')}
+                            </MenuItem>
+                          </>
                         )}
                       </MenuList>
                     </Menu>

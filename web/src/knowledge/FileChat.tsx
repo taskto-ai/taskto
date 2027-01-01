@@ -25,8 +25,12 @@ export function useFileChat(workspace: number, space: number | undefined, person
     const show = (pick: boolean) => setSource({ space, path, folder, pick, personal, version })
     return (
       <>
-        {!folder && <MenuItem onSelect={() => show(true)}>{t('knowledge.tree.cite')}</MenuItem>}
-        <MenuItem onSelect={() => show(false)}>
+        {!folder && (
+          <MenuItem icon="at" onSelect={() => show(true)}>
+            {t('knowledge.tree.cite')}
+          </MenuItem>
+        )}
+        <MenuItem icon="conversations" onSelect={() => show(false)}>
           {t(folder ? 'knowledge.tree.chatFolder' : 'knowledge.tree.chatFile')}
         </MenuItem>
       </>

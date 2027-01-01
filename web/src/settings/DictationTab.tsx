@@ -139,7 +139,7 @@ function Current({
           {showDownload && (
             <Button
               size="sm"
-              icon="down"
+              icon="download"
               loading={action.busy}
               onClick={() =>
                 action.run(() => api(`${dictationPath(workspace)}/warm`, { method: 'POST', body: {} })).then(onChange)

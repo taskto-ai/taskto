@@ -67,7 +67,7 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
   }, [item, showingList])
 
   const backLink = (
-    <ButtonLink href={back} icon="back" variant="ghost" size="sm">
+    <ButtonLink href={back} icon="back" variant="ghost" size="sm" edge="start">
       {t('routines.backToConversations')}
     </ButtonLink>
   )

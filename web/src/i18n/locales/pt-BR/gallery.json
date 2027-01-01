@@ -39,6 +39,7 @@
       "small": "Pequeno",
       "regular": "Normal",
       "inARow": "Em linha: uma só altura",
+      "edge": "Na borda: o texto se alinha com o conteúdo",
       "withIcon": "Com ícone",
       "asLink": "Como link",
       "readOnly": "Somente leitura",

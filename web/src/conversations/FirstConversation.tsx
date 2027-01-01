@@ -34,7 +34,7 @@ export function FirstConversation({
       heading={t('conversations.askAgent')}
       intro={<p className="ui-chat-first-intro">{t('conversations.intro')}</p>}
       suggestions={examples}
-      setupHint
+      setupHint="above"
       autoFocus={focusOnMount.current}
       onStarted={onStarted}
     />

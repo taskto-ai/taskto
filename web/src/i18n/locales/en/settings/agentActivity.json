@@ -97,8 +97,11 @@
       },
       "privacy": "Members are told, when they first use the agent, each time the view by name is turned on or off, and in their own AI and voice settings, that admins see these counts and never their conversations, prompts or replies. Each member can see their own counts there.",
       "notice": {
+        "summaryOn": "Admins see daily counts of what your agents did, and your spending, by name. They never see your conversations, prompts or replies.",
+        "summaryOff": "Admins see daily counts of what everyone’s agents did together, and your spending by name. They never see your conversations, prompts or replies.",
+        "details": "Details",
         "title": "What your workspace’s admins see",
-        "short": "Admins of this workspace can see daily counts of what agents did, such as replies, tokens, tool calls, refused calls, approvals and uses of cloud files, and how many routines there are. They never see your conversations, prompts or replies.",
+        "short": "Admins of this workspace can see daily counts of what agents did, such as replies, tokens, tool calls, refused calls, approvals and uses of cloud files, and how many routines there are.",
         "byNameOn": "The view by name is on in this workspace: admins see these counts for you, by name.",
         "byNameOff": "The view by name is off in this workspace: admins see these counts for everyone together, not for you by name.",
         "cost": "Your spending and its limit are always shown to admins by name.",

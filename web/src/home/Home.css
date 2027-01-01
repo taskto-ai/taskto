@@ -162,8 +162,7 @@
   }
 
   .ui-home-card-link.ui-button {
-    padding-inline: var(--space-2);
-    margin-inline: auto calc(var(--space-2) * -1);
+    margin-inline-start: auto;
     font-weight: 400;
     color: var(--color-text-muted);
   }
@@ -315,7 +314,7 @@
   }
 
   @container home (max-width: 28rem) {
-    .ui-home .ui-page-header .ui-button {
+    .ui-home .ui-page-header .ui-button:not([data-edge]) {
       padding-inline: var(--space-3);
     }
 

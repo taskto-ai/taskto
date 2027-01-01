@@ -115,7 +115,7 @@ export function OfflinePanel({
             <div className="ui-offline-actions">
               <Button
                 size="sm"
-                icon="down"
+                icon="download"
                 loading={busy}
                 disabled={busy || !live || unsupported.length > 0}
                 aria-label={

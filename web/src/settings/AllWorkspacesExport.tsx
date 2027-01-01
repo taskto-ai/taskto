@@ -44,7 +44,7 @@ export function AllWorkspacesButton({
   return (
     <Button
       variant={primary ? 'primary' : 'secondary'}
-      icon="down"
+      icon="download"
       className="settings-export-button"
       onClick={start}
       loading={action.busy}

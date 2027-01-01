@@ -8,6 +8,7 @@ import './Button.css'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
 export type ButtonSize = 'md' | 'sm'
+export type ButtonEdge = 'start' | 'end' | 'both'
 
 const VARIANT_CLASS = {
   primary: 'ui-button-primary',
@@ -20,7 +21,15 @@ interface Look {
   variant?: ButtonVariant
   size?: ButtonSize
   icon?: IconName
+  edge?: ButtonEdge
 }
+
+const NARROW_ICONS: ReadonlySet<IconName> = new Set(['back', 'chevron-start', 'chevron-end'])
+
+const edgeOf = (edge?: ButtonEdge, icon?: IconName) => ({
+  'data-edge': edge,
+  'data-edge-icon': edge && icon && NARROW_ICONS.has(icon) ? 'narrow' : undefined,
+})
 
 export function buttonClass({ variant = 'secondary', size = 'md', className }: Look & { className?: string } = {}) {
   return ['ui-control', 'ui-button', VARIANT_CLASS[variant], size === 'sm' ? 'ui-button-sm' : '', className ?? '']
@@ -46,6 +55,7 @@ export function Button({
   variant,
   size = 'md',
   icon,
+  edge,
   loading = false,
   type = 'button',
   className,
@@ -66,6 +76,7 @@ export function Button({
       type={type}
       className={buttonClass({ variant, size, className })}
       onClick={click}
+      {...edgeOf(edge, icon)}
       {...rest}
       {...(loading ? { 'aria-busy': true, 'aria-disabled': true } : {})}
     >
@@ -92,6 +103,7 @@ export function ButtonLink({
   variant,
   size = 'md',
   icon,
+  edge,
   plain = false,
   className,
   children,
@@ -107,6 +119,7 @@ export function ButtonLink({
     return (
       <a
         className={cls}
+        {...edgeOf(edge, icon)}
         rel={rest.target === '_blank' && rest.rel === undefined ? 'noopener noreferrer' : undefined}
         {...rest}
       >
@@ -114,7 +127,7 @@ export function ButtonLink({
       </a>
     )
   return (
-    <Link className={cls} {...rest}>
+    <Link className={cls} {...edgeOf(edge, icon)} {...rest}>
       {content}
     </Link>
   )

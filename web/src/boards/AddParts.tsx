@@ -22,6 +22,7 @@ export function AddParts({ parts, busy, onAdd }: { parts: Part[]; busy: boolean;
             key={part}
             size="sm"
             variant="ghost"
+            edge="start"
             icon="plus"
             data-focus-group={part}
             aria-label={t(WORDS[part].label)}

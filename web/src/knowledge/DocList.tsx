@@ -14,7 +14,7 @@ import { useFormat, useLocale, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { Icon } from '../ui/Icon'
-import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
+import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Skeleton } from '../ui/Skeleton'
 import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -90,6 +90,7 @@ type TreeActions = {
   drop: FolderDrop
   folder: (path: string) => ReactNode
   file: (doc: Doc) => ReactNode
+  deleteFile?: (doc: Doc) => void
 }
 
 export function DocList({
@@ -272,7 +273,7 @@ function Level({
                     </>
                   }
                   onFolderAction={onFolderAction}
-                  onDeleteFolder={onDeleteFolder}
+                  onDelete={onDeleteFolder && (() => onDeleteFolder(sub.path))}
                 />
               )}
             </div>
@@ -353,6 +354,7 @@ function Level({
                       {actions.extraFile?.(d)}
                     </>
                   }
+                  onDelete={actions.deleteFile && (() => actions.deleteFile?.(d))}
                 />
               )}
             </div>
@@ -370,7 +372,7 @@ function RowMenu({
   path,
   folder,
   onFolderAction,
-  onDeleteFolder,
+  onDelete,
 }: {
   marks?: AgentPrivate
   name: string
@@ -378,7 +380,7 @@ function RowMenu({
   folder: boolean
   items: ReactNode
   onFolderAction?: (path: string, mode: 'rename' | 'move') => void
-  onDeleteFolder?: (path: string) => void
+  onDelete?: () => void
 }) {
   const t = useT()
   return (
@@ -388,15 +390,22 @@ function RowMenu({
         {items}
         {folder && onFolderAction && (
           <>
-            <MenuItem onSelect={() => onFolderAction(path, 'rename')}>{t('knowledge.folderMove.rename')}</MenuItem>
-            <MenuItem onSelect={() => onFolderAction(path, 'move')}>{t('knowledge.folderMove.move')}</MenuItem>
+            <MenuItem icon="edit" onSelect={() => onFolderAction(path, 'rename')}>
+              {t('knowledge.folderMove.rename')}
+            </MenuItem>
+            <MenuItem icon="move" onSelect={() => onFolderAction(path, 'move')}>
+              {t('knowledge.folderMove.move')}
+            </MenuItem>
           </>
         )}
         {marks && <PrivateMenuItem marks={marks} path={path} folder={folder} />}
-        {folder && onDeleteFolder && (
-          <MenuItem icon="trash" tone="danger" onSelect={() => onDeleteFolder(path)}>
-            {t('knowledge.folderDelete.menu')}
-          </MenuItem>
+        {onDelete && (
+          <>
+            <MenuSeparator />
+            <MenuItem icon="trash" tone="danger" onSelect={onDelete}>
+              {t(folder ? 'knowledge.folderDelete.menu' : 'knowledge.doc.delete')}
+            </MenuItem>
+          </>
         )}
       </MenuList>
     </Menu>

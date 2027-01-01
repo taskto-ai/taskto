@@ -347,7 +347,7 @@ export function TemplatesPage({ workspace, destination }: { workspace: number; d
 export function BackToApps({ workspace }: { workspace: number }) {
   const t = useT()
   return (
-    <ButtonLink variant="ghost" size="sm" icon="back" href={routePath({ workspace, section: 'apps' })}>
+    <ButtonLink variant="ghost" size="sm" icon="back" edge="start" href={routePath({ workspace, section: 'apps' })}>
       {t('apps.all')}
     </ButtonLink>
   )

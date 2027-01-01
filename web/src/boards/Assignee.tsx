@@ -36,7 +36,7 @@ export function Assignee({
   const mark = (v: string) => (v === value ? ('check' as const) : undefined)
   return (
     <Menu align="start">
-      <MenuButton size="sm" label={t('boards.assignee')} disabled={busy} className="ui-board-value-button">
+      <MenuButton size="sm" label={t('boards.assignee')} disabled={busy} edge="start" className="ui-board-value-button">
         {shown}
       </MenuButton>
       <MenuList>

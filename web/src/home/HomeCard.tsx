@@ -40,7 +40,7 @@ export function HomeCard({
 
 export function HomeCardLink({ href, label, children }: { href: string; label?: string; children: ReactNode }) {
   return (
-    <ButtonLink size="sm" variant="ghost" className="ui-home-card-link" href={href} aria-label={label}>
+    <ButtonLink size="sm" variant="ghost" edge="end" className="ui-home-card-link" href={href} aria-label={label}>
       {children}
     </ButtonLink>
   )

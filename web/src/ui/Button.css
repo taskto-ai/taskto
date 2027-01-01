@@ -74,6 +74,70 @@
     background: var(--color-hover);
   }
 
+  .ui-button-ghost[data-edge] {
+    --ui-button-ground: transparent;
+    padding-inline: var(--space-2);
+    background: none;
+  }
+
+  .ui-button-ghost[data-edge]::before {
+    content: "";
+    position: absolute;
+    inset: var(--space-2);
+    border-radius: calc(var(--radius-sm) / 2);
+    background: var(--ui-button-ground);
+    box-shadow: 0 0 0 calc(var(--space-2) + var(--line-thin)) var(--ui-button-ground);
+  }
+
+  .ui-button-ghost[data-edge] > .ui-button-content {
+    position: relative;
+  }
+
+  .ui-button-ghost[data-edge]:focus-visible {
+    outline: none;
+  }
+
+  .ui-button-ghost[data-edge]:focus-visible::before {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: calc(var(--space-2) + var(--line-thin) + var(--line-focus-offset));
+  }
+
+  .ui-button-ghost:is([data-edge="start"], [data-edge="both"]) {
+    justify-content: flex-start;
+    border-inline-start-width: 0;
+    padding-inline-start: 0;
+  }
+
+  .ui-button-ghost:is([data-edge="start"], [data-edge="both"])::before {
+    inset-inline-start: 0;
+  }
+
+  .ui-button-ghost:is([data-edge="end"], [data-edge="both"]) {
+    border-inline-end-width: 0;
+    padding-inline-end: 0;
+  }
+
+  .ui-button-ghost:is([data-edge="end"], [data-edge="both"])::before {
+    inset-inline-end: 0;
+  }
+
+  .ui-button-ghost[data-edge="end"] {
+    justify-content: flex-end;
+  }
+
+  .ui-button-ghost[data-edge-icon="narrow"] > .ui-button-content {
+    margin-inline-start: calc(-1 * (var(--space-1) + var(--line-thin)));
+  }
+
+  .ui-button-ghost[data-edge]:hover {
+    --ui-button-ground: var(--color-hover);
+  }
+
+  .ui-button-ghost[data-edge]:active {
+    --ui-button-ground: var(--color-selected);
+    background-image: none;
+  }
+
   .ui-button-danger {
     border-color: color-mix(in srgb, var(--color-danger) 50%, transparent);
     background: var(--color-surface);
@@ -140,6 +204,11 @@
     background-image: none;
     color: var(--color-text-muted);
     cursor: not-allowed;
+  }
+
+  .ui-button-ghost[data-edge]:disabled {
+    --ui-button-ground: transparent;
+    background: none;
   }
 
   @media (pointer: coarse) {

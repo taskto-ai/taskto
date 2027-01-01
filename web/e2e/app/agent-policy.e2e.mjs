@@ -161,6 +161,8 @@ scenario(
       const confirm = notice.getByRole('button', { name: 'Got it' })
 
       await theirs.goto('/w/1/conversations')
+      await notice.getByText('what everyone’s agents did together').waitFor()
+      await notice.getByRole('button', { name: 'Details' }).click()
       await notice.getByText('The view by name is off in this workspace').waitFor()
       await notice.getByText('kept for 400 days').waitFor()
       await confirm.click()
@@ -168,6 +170,8 @@ scenario(
 
       await api(context, 'PUT', '/api/workspaces/1/agent-activity/settings', { by_name: true, members_told: true })
       await theirs.reload()
+      await notice.getByText('what your agents did, and your spending, by name').waitFor()
+      await notice.getByRole('button', { name: 'Details' }).click()
       await notice.getByText('The view by name is on in this workspace').waitFor()
       await notice.getByRole('link', { name: 'See your own counts' }).click()
       await theirs.getByRole('heading', { name: 'Your agent activity', level: 1 }).waitFor()

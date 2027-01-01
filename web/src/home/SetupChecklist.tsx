@@ -70,11 +70,13 @@ function useChecklist(workspace: number) {
 export function SetupChecklist({
   workspace,
   compact = false,
+  onAnswered,
   onDismissed,
   onCompleted,
 }: {
   workspace: number
   compact?: boolean
+  onAnswered?: (answer: { workspace: number; lacksService: boolean }) => void
   onDismissed?: () => void
   onCompleted?: () => void
 }) {
@@ -96,6 +98,13 @@ export function SetupChecklist({
     focusWithin.current = false
   }, [collapsed])
   const data = list.data
+  const lacksService = !!data?.items.some((i) => i.id === 'provider' && i.state !== 'done')
+  const answered = !!data || !!list.error
+  const tellAnswered = useRef(onAnswered)
+  tellAnswered.current = onAnswered
+  useLayoutEffect(() => {
+    if (answered) tellAnswered.current?.({ workspace, lacksService })
+  }, [answered, lacksService, workspace])
   const shown = !!data && !data.dismissed && hasOpenSteps(data)
 
   const wasShown = useRef(false)

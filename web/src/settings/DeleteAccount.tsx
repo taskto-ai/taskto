@@ -140,7 +140,7 @@ export function DeleteAccount({
             {!several && (
               <FormActions>
                 <Button
-                  icon="down"
+                  icon="download"
                   className="settings-export-button"
                   onClick={() => download(workspace)}
                   loading={exporting.busy}

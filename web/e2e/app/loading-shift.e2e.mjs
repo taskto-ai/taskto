@@ -4,6 +4,9 @@ import { scenario, setUp } from '../support.mjs'
 const PAGES = ['home', 'conversations', 'boards', 'knowledge', 'apps']
 const SLOW_MS = 700
 const GOOD_SHIFT = 0.1
+const STEADY_SHIFT = 0.05
+const DESKTOP = { width: 1280, height: 900 }
+const PHONE = { width: 390, height: 844 }
 
 async function watchShifts(page) {
   await page.addInitScript(() => {
@@ -61,39 +64,89 @@ scenario(
   },
 )
 
-scenario('Home stays stable when the checklist arrives before widgets and model choices', async (s) => {
-  const { page } = s
-  await setUp(s)
-  await watchShifts(page)
-  const paint = () =>
-    page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  const hold = async (path) => {
-    const { promise, resolve } = Promise.withResolvers()
-    await page.route(`**/api/workspaces/1/${path}`, async (route) => {
-      await promise
-      await route.continue()
-    })
-    return resolve
-  }
-  const showChecklist = await hold('checklist')
-  const showHome = await hold('home')
-  const showModels = await hold('models')
-  await page.goto('/w/1/home')
-  await page.locator('.ui-home-cell-skeleton').first().waitFor()
-  await paint()
-  showChecklist()
-  await page.getByRole('region', { name: 'Set up your workspace' }).waitFor()
-  await paint()
-  showHome()
-  await page.getByRole('button', { name: 'Add to Home', exact: true }).waitFor()
-  await paint()
-  showModels()
-  await page.getByRole('link', { name: 'Open Files & Docs', exact: true }).waitFor()
-  await paint()
-  const shift = await page.evaluate(() => window.__shift)
-  console.log(`layout shift on Home with the checklist first: ${shift.toFixed(3)}`)
-  assert.ok(shift < GOOD_SHIFT, `Home shifted ${shift.toFixed(3)} with the checklist first`)
-})
+const paint = (page) =>
+  page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+async function hold(page, path, json) {
+  const { promise, resolve } = Promise.withResolvers()
+  await page.route(`**/api/workspaces/1/${path}`, async (route) => {
+    await promise
+    await (json ? route.fulfill({ json }) : route.continue())
+  })
+  return resolve
+}
+
+for (const [where, viewport] of [
+  ['', DESKTOP],
+  [' on a phone', PHONE],
+]) {
+  scenario(
+    `Home stays stable when the checklist arrives before widgets and model choices${where}`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await watchShifts(page)
+      const showChecklist = await hold(page, 'checklist')
+      const showHome = await hold(page, 'home')
+      const showModels = await hold(page, 'models')
+      await page.goto('/w/1/home')
+      await page.locator('.ui-home-cell-skeleton').first().waitFor()
+      await paint(page)
+      showChecklist()
+      await page.getByRole('region', { name: 'Set up your workspace' }).waitFor()
+      await paint(page)
+      showHome()
+      await page.getByRole('button', { name: 'Add to Home', exact: true }).waitFor()
+      await paint(page)
+      const list = page.getByRole('region', { name: 'Set up your workspace' })
+      const before = await list.boundingBox()
+      showModels()
+      await page.getByRole('link', { name: 'Open Files & Docs', exact: true }).waitFor()
+      await page.getByText(/^No agent is available yet/).waitFor()
+      await paint(page)
+      assert.equal((await list.boundingBox()).y, before.y, 'the checklist stays where it was drawn')
+      const shift = await page.evaluate(() => window.__shift)
+      console.log(`layout shift on Home with the checklist first${where}: ${shift.toFixed(3)}`)
+      assert.ok(shift < STEADY_SHIFT, `Home shifted ${shift.toFixed(3)} with the checklist first`)
+    },
+    { viewport },
+  )
+
+  scenario(
+    `a setup checklist that arrives last does not push the recent conversations away${where}`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await watchShifts(page)
+      const at = '2026-01-01T10:00:00Z'
+      const conversations = [1, 2, 3].map((id) => ({
+        id,
+        workspace_id: 1,
+        title: `Plan ${id}`,
+        role: 'owner',
+        created_at: at,
+        updated_at: at,
+      }))
+      const providers = [{ provider: 'test', name: 'Test', scope: 'workspace', models: [{ id: 'm', name: 'M' }] }]
+      const showChecklist = await hold(page, 'checklist')
+      ;(await hold(page, 'models', { providers }))()
+      ;(await hold(page, 'conversations/recent', { conversations }))()
+      await page.goto('/w/1/home')
+      await page.getByRole('link', { name: 'Continue “Plan 1”' }).waitFor()
+      await page.getByRole('button', { name: 'Add to Home', exact: true }).waitFor()
+      await paint(page)
+      assert.equal(await page.locator('.ui-home-cell-skeleton').first().isVisible(), true, 'its room is held')
+      showChecklist()
+      await page.getByRole('region', { name: 'Set up your workspace' }).waitFor()
+      await page.getByRole('region', { name: 'Recent conversations' }).waitFor()
+      await paint(page)
+      const shift = await page.evaluate(() => window.__shift)
+      console.log(`layout shift on Home with the checklist last${where}: ${shift.toFixed(3)}`)
+      assert.ok(shift < STEADY_SHIFT, `Home shifted ${shift.toFixed(3)} with the checklist last`)
+    },
+    { viewport },
+  )
+}
 
 for (const name of PAGES) {
   scenario(`${name} on a slow connection shifts its layout less than ${GOOD_SHIFT}`, async (s) => {
