@@ -132,7 +132,7 @@ export function HomePins({ workspace, pins }: { workspace: number; pins: HomeIte
 }
 
 const chatPath = (workspace: number, chat?: Conversation) =>
-  routePath({ workspace, section: 'conversations', item: chat && String(chat.id) })
+  routePath({ workspace, section: 'conversations', item: chat ? String(chat.id) : undefined })
 
 export function useRecentChats(workspace: number): Loaded<Conversation[]> {
   return useLoad(
