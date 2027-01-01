@@ -15,7 +15,7 @@ import { Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
 import { choosableMonths, currentMonth, isZero, magnitude, windowEndingAt } from './invoiceMonths'
 import { decimalMoney } from './money'
-import { Alert, FormActions, Loading, Section, useAction } from './parts'
+import { Alert, Empty, FormActions, Loading, Section, useAction } from './parts'
 import './ProviderInvoices.css'
 
 const amountPattern = '[0-9]+(\\.[0-9]{1,6})?'
@@ -131,7 +131,7 @@ function Rows({
 }) {
   const t = useT()
   const f = useFormat()
-  if (report.rows.length === 0) return <p className="settings-muted">{t('settings.invoices.none')}</p>
+  if (report.rows.length === 0) return <Empty title={t('settings.invoices.none')} />
   return (
     <Table<UsageInvoiceRow>
       caption={t('settings.invoices.caption')}
@@ -274,7 +274,7 @@ function InvoiceForm({
   return (
     <Panel plain>
       <form
-        className="settings-form invoices-form"
+        className="settings-form"
         onSubmit={submit}
         aria-label={
           draft.fixed

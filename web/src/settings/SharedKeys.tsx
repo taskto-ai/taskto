@@ -11,9 +11,10 @@ import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
+import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
-import { Alert, Loading, Section, useAction } from './parts'
+import { Alert, Empty, Loading, Section, useAction } from './parts'
 
 export function SharedKeys({ workspace, user }: { workspace: number; user: number }) {
   const t = useT()
@@ -81,42 +82,44 @@ export function SharedKeys({ workspace, user }: { workspace: number; user: numbe
     >
       <Alert error={list.error ?? action.error} />
       {!list.data && !list.error && <Loading />}
-      {list.data?.keys.length === 0 && <p>{t('settings.keys.none')}</p>}
+      {list.data?.keys.length === 0 && <Empty title={t('settings.keys.none')} />}
       {!!list.data?.keys.length && (
-        <Rows label={t('settings.keys.shared')}>
-          {list.data.keys.map((entry) => {
-            const people = list.data?.members
-              .filter((m) => entry.users.includes(m.id))
-              .map((m) => m.name || m.email)
-              .join(', ')
-            return (
-              <Row
-                key={entry.id}
-                title={entry.name}
-                detail={t('settings.keys.accessList', {
-                  location: t(entry.source === 'onepassword' ? 'settings.keys.onePassword' : 'settings.keys.local'),
-                  kind: t(entry.connector ? 'settings.keys.mcp' : 'settings.keys.stored'),
-                  people: people || t('settings.keys.nobody'),
-                })}
-                actions={
-                  <>
-                    {entry.connector && (
-                      <Button size="sm" disabled={action.busy} onClick={() => toggleAnswers(entry)}>
-                        {t(entry.answers ? 'settings.keys.stopAnswers' : 'settings.keys.acceptAnswers')}
+        <Panel>
+          <Rows label={t('settings.keys.shared')}>
+            {list.data.keys.map((entry) => {
+              const people = list.data?.members
+                .filter((m) => entry.users.includes(m.id))
+                .map((m) => m.name || m.email)
+                .join(', ')
+              return (
+                <Row
+                  key={entry.id}
+                  title={entry.name}
+                  detail={t('settings.keys.accessList', {
+                    location: t(entry.source === 'onepassword' ? 'settings.keys.onePassword' : 'settings.keys.local'),
+                    kind: t(entry.connector ? 'settings.keys.mcp' : 'settings.keys.stored'),
+                    people: people || t('settings.keys.nobody'),
+                  })}
+                  actions={
+                    <>
+                      {entry.connector && (
+                        <Button size="sm" disabled={action.busy} onClick={() => toggleAnswers(entry)}>
+                          {t(entry.answers ? 'settings.keys.stopAnswers' : 'settings.keys.acceptAnswers')}
+                        </Button>
+                      )}
+                      <Button size="sm" onClick={() => setEdit(entry)}>
+                        {t('settings.keys.manage')}
                       </Button>
-                    )}
-                    <Button size="sm" onClick={() => setEdit(entry)}>
-                      {t('settings.keys.manage')}
-                    </Button>
-                    <Button size="sm" disabled={action.busy} onClick={() => remove(entry)}>
-                      {t('settings.keys.remove')}
-                    </Button>
-                  </>
-                }
-              />
-            )
-          })}
-        </Rows>
+                      <Button size="sm" disabled={action.busy} onClick={() => remove(entry)}>
+                        {t('settings.keys.remove')}
+                      </Button>
+                    </>
+                  }
+                />
+              )
+            })}
+          </Rows>
+        </Panel>
       )}
       {edit && list.data && (
         <KeyEditor

@@ -13,6 +13,7 @@ import type {
 } from '../api'
 import { type Call, fakeFetch } from '../test/fakes'
 import { shop } from '../test/integrations'
+import { pick } from '../test/select'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -225,7 +226,7 @@ test('a filter asks the server for that state, and older events continue after t
   expect(screen.getByText('Payment failed')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Show older events' })).toBeNull()
 
-  fireEvent.click(screen.getByRole('radio', { name: 'Failed' }))
+  pick(screen.getByRole('option', { name: 'Failed' }))
   const failed = await screen.findByText(/the app is switched off, not published or in an archived space/)
   expect(failed).toBeTruthy()
   expect(calls.some((c) => c.path === `${base}/events?state=failed`)).toBe(true)
@@ -319,14 +320,14 @@ test('with the Failed filter the refusal stays after the row leaves the list, an
     ...links(),
   })
   open()
-  fireEvent.click(await screen.findByRole('radio', { name: 'Failed' }))
+  pick(await screen.findByRole('option', { name: 'Failed' }))
   fireEvent.click(await screen.findByRole('button', { name: /^Retry the event/ }))
   expect(await screen.findByText('No event has failed.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /^Retry the event/ })).toBeNull()
   const refusal = screen.getByText(/Only an event that failed can be retried\./)
   expect(refusal.closest('[role="alert"]')).toBeTruthy()
   expect(refusal.textContent).toContain('“Payment received” of Nov 26, 2026')
-  fireEvent.click(screen.getByRole('radio', { name: 'All' }))
+  pick(screen.getByRole('option', { name: 'All' }))
   await waitFor(() => expect(screen.queryByText(/Only an event that failed can be retried\./)).toBeNull())
 })
 

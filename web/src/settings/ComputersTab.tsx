@@ -19,7 +19,6 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { Disclosure } from '../ui/Disclosure'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
@@ -33,7 +32,7 @@ import { ComputerModels } from './ComputerModels'
 import { ComputerTerminal } from './ComputerTerminal'
 import { inDesktopApp, pairLink } from './desktopApp'
 import { expectHere, settleHere, useComputersHere } from './hereComputer'
-import { Alert, CopyButton, FormError, Loading, SettingsTab, useAction } from './parts'
+import { Alert, CopyButton, Empty, FormError, Loading, SettingsTab, useAction } from './parts'
 import { useReauth } from './useReauth'
 import './Computers.css'
 
@@ -216,9 +215,9 @@ export function ComputersTab({
       <Alert error={nodes.error ?? action.error} />
       {!nodes.data && !nodes.error && <Loading />}
       {rows?.length === 0 && (
-        <EmptyState title={t('settings.computers.none')} actions={pairButton}>
+        <Empty title={t('settings.computers.none')} actions={pairButton}>
           {t(inApp ? 'settings.computers.connect.noneHelp' : 'settings.computers.noneHelp')}
-        </EmptyState>
+        </Empty>
       )}
       {rows && rows.length > 0 && (
         <Panel>

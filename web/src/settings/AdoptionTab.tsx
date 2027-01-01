@@ -16,14 +16,13 @@ import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { Link, routePath } from '../router'
 import { Button } from '../ui/Button'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { type Column, Table } from '../ui/Table'
 import './Adoption.css'
 import { AdoptionSettingsPanel } from './AdoptionSettingsPanel'
-import { Alert, Loading, Section, SettingsTab } from './parts'
+import { Alert, Empty, FilterRow, Loading, Section, SettingsTab } from './parts'
 
 const RANGES = [30, 90] as const
 const DEFAULT_RANGE = 30
@@ -107,15 +106,17 @@ export function AdoptionTab({ workspace }: { workspace: number }) {
     >
       <Alert error={report.error} />
       <Alert error={exportError} />
-      <Field label={t('settings.adoption.range.label')} className="adoption-range">
-        <Select value={String(range)} onChange={(e) => setRange(Number(e.target.value) as (typeof RANGES)[number])}>
-          {RANGES.map((days) => (
-            <option key={days} value={String(days)}>
-              {t('settings.adoption.range.days', { count: days })}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      <FilterRow>
+        <Field label={t('settings.adoption.range.label')}>
+          <Select value={String(range)} onChange={(e) => setRange(Number(e.target.value) as (typeof RANGES)[number])}>
+            {RANGES.map((days) => (
+              <option key={days} value={String(days)}>
+                {t('settings.adoption.range.days', { count: days })}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </FilterRow>
       <p className="settings-muted">{t('settings.adoption.export.help')}</p>
       <div aria-busy={report.loading === true}>
         {data === undefined && !report.error && <Loading lines={4} />}
@@ -131,7 +132,7 @@ function Report({ report, workspace }: { report: AdoptionReport; workspace: numb
   const f = useFormat()
   const n = f.number(report.min_group)
   return (
-    <div className="adoption">
+    <div className="settings-stack">
       <p className="settings-muted">
         {t('settings.adoption.window', { from: f.calendarDate(report.from), to: f.calendarDate(report.to) })}
       </p>
@@ -256,12 +257,12 @@ function Groups({
   return (
     <Section title={t('settings.adoption.groups.title')} help={t('settings.adoption.groups.help')}>
       {groups.length === 0 ? (
-        <EmptyState title={t('settings.adoption.groups.none')}>
+        <Empty title={t('settings.adoption.groups.none')}>
           {t('settings.adoption.groups.noneHelp')}{' '}
           <Link href={routePath({ workspace, section: 'admin', item: 'members' })}>
             {t('settings.adoption.groups.goToMembers')}
           </Link>
-        </EmptyState>
+        </Empty>
       ) : (
         <Table
           caption={t('settings.adoption.groups.title')}

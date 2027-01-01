@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { agentIcon, agentScope } from '../agentProfiles'
 import { api, type SkillScope, type Space, ws } from '../api'
 import type { AgentProfile, AgentProfileList } from '../api.gen'
@@ -19,7 +19,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
 import { AgentDialog } from './AgentDialog'
 import type { Scope } from './areas'
-import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, Empty, Loading, Section, SettingsTab, useAction } from './parts'
 
 export function AgentsTab({ workspace, scope }: { workspace: number; scope: Scope }) {
   const t = useT()
@@ -32,7 +32,7 @@ export function AgentsTab({ workspace, scope }: { workspace: number; scope: Scop
   const props = { workspace, query }
   return (
     <SettingsTab title={t('settings.agents.title')} help={t('settings.agents.help')}>
-      <div className="settings-form" key={workspace}>
+      <Fragment key={workspace}>
         <Field label={t('settings.agents.search')}>
           <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
         </Field>
@@ -55,7 +55,7 @@ export function AgentsTab({ workspace, scope }: { workspace: number; scope: Scop
           </>
         )}
         <Group {...props} scope="workspace" manage={admin} />
-      </div>
+      </Fragment>
     </SettingsTab>
   )
 }
@@ -126,7 +126,7 @@ function Group({
       ) : !matches ? (
         <Loading lines={2} />
       ) : !matches.length ? (
-        <p className="settings-muted">{t(list.data?.length ? 'settings.agents.noMatches' : 'settings.agents.empty')}</p>
+        <Empty title={t(list.data?.length ? 'settings.agents.noMatches' : 'settings.agents.empty')} />
       ) : (
         <Panel>
           <Rows label={name}>

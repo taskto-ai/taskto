@@ -27,7 +27,8 @@
         "approve": "Approve",
         "refuse": "Refuse",
         "bellApproved": "Your skill was approved. See My submissions in Skills.",
-        "bellRefused": "Your skill was refused. See My submissions in Skills."
+        "bellRefused": "Your skill was refused. See My submissions in Skills.",
+        "show": "Show"
       },
       "pack": {
         "title": "Recommended skills",

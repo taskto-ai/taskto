@@ -27,7 +27,8 @@
         "approve": "Aprovar",
         "refuse": "Recusar",
         "bellApproved": "Sua habilidade foi aprovada. Confira Meus envios em Habilidades.",
-        "bellRefused": "Sua habilidade foi recusada. Confira Meus envios em Habilidades."
+        "bellRefused": "Sua habilidade foi recusada. Confira Meus envios em Habilidades.",
+        "show": "Mostrar"
       },
       "pack": {
         "title": "Habilidades recomendadas",

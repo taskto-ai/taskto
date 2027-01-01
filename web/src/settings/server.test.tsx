@@ -151,6 +151,7 @@ test('every setting is listed once under its group, in the order the API gave, a
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
     'Address and email',
     'Accounts and sign-in',
+    'Sign-in providers',
     'Storage and retention',
     'Network access',
     'Agents and tools',
@@ -405,7 +406,9 @@ const marksIn = (name: string) =>
     .queryAllByRole('img')
     .map((mark) => mark.getAttribute('aria-label'))
 
-test('a row shows its name, its marks, its value and its action, and keeps the explanation behind its info button', async () => {
+const whenIn = (name: string) => rowOf(name).querySelector('.server-setting-when')?.textContent ?? null
+
+test('a row shows its name, its value and its action, and keeps the explanation behind its info button', async () => {
   fakeFetch({
     [route]: {
       body: {
@@ -431,21 +434,53 @@ test('a row shows its name, its marks, its value and its action, and keeps the e
   expect(about.textContent).toContain('A change needs a restart')
 })
 
-const RESTART = 'A change needs a restart'
 const HOST = 'Fixed where the server is started'
 
 test.each([
-  [true, false, []],
-  [true, true, [RESTART]],
-  [false, false, [HOST, RESTART]],
-  [false, true, [HOST, RESTART]],
-])('editable %s and restart_required %s draw the marks %j', async (editable, restart_required, marks) => {
+  [true, false, null],
+  [true, true, 'Needs a restart'],
+  [false, false, null],
+  [false, true, null],
+])('editable %s and restart_required %s say %j under the name', async (editable, restart_required, when) => {
   fakeFetch({ [route]: { body: { settings: [setting({ editable, restart_required })] } } })
   render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
   await screen.findByText('SMTP server')
-  expect(marksIn('smtp_host')).toEqual(marks)
+  expect(whenIn('smtp_host')).toBe(when)
+  expect(marksIn('smtp_host')).toEqual([])
   expect(within(rowOf('smtp_host')).queryAllByRole('button', { name: /^Edit / })).toHaveLength(editable ? 1 : 0)
   expect(within(rowOf('smtp_host')).queryByText('A saved change waits for a restart')).toBeNull()
+})
+
+test('beside rows that can be edited, a fixed row has a lock where they have Edit', async () => {
+  fakeFetch({
+    [route]: {
+      body: {
+        settings: [setting({ name: 'smtp_host', editable: true }), setting({ name: 'smtp_port', editable: false })],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('SMTP port')
+  expect(marksIn('smtp_host')).toEqual([])
+  expect(marksIn('smtp_port')).toEqual([HOST])
+})
+
+const names = ['smtp_host', 'smtp_port', 'smtp_username', 'smtp_from']
+const ALL = /^A change here takes effect after the server restarts/
+const MOST = /^Most changes here take effect after the server restarts/
+
+test.each([
+  [4, [null, null, null, null], ALL],
+  [3, [null, null, null, 'Applies at once'], MOST],
+  [2, ['Needs a restart', 'Needs a restart', null, null], null],
+])('with %i of four settings that need a restart, it is said once or on the few rows', async (count, rows, line) => {
+  const settings = names.map((name, i) => setting({ name, editable: true, restart_required: i < count }))
+  fakeFetch({ [route]: { body: { settings } } })
+  render(<ServerTab workspace={1} groups={['email']} />)
+  await screen.findByText('SMTP port')
+  expect(names.map(whenIn)).toEqual(rows)
+  expect(screen.queryAllByText(ALL)).toHaveLength(line === ALL ? 1 : 0)
+  expect(screen.queryAllByText(MOST)).toHaveLength(line === MOST ? 1 : 0)
 })
 
 test('a saved change that waits has its badge apart from the mark, whatever a change needs', async () => {
@@ -622,7 +657,7 @@ test('a saved value that fails the checks says so when nothing pins it', async (
   expect(within(rowOf('smtp_port')).getByText(/no longer passes the server’s checks/)).toBeTruthy()
 })
 
-test('one info button beside the title explains the two marks and links the plain guide', async () => {
+test('one info button beside the title explains the lock and the restart and links the plain guide', async () => {
   fakeFetch({ [route]: { body: { settings: [setting({ name: 'smtp_host', editable: false })] } } })
   render(<ServerTab workspace={1} groups={['email']} />)
   await screen.findByText('SMTP server')
@@ -635,7 +670,7 @@ test('one info button beside the title explains the two marks and links the plai
   const about = screen.getByRole('region', { name: 'About these settings' })
   expect(within(about).getByText('Fixed where the server is started')).toBeTruthy()
   expect(within(about).getByText('A change needs a restart')).toBeTruthy()
-  expect(within(about).getByText(/Without this mark, a change applies at once/)).toBeTruthy()
+  expect(within(about).getByText(/or with no note about a restart, needs none/)).toBeTruthy()
   const link = within(about).getByRole('link', { name: 'A plain guide to these settings' }) as HTMLAnchorElement
   expect(link.href).toContain('docs/server-settings.md')
 })

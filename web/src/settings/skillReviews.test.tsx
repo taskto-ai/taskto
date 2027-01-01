@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
+import { pick } from '../test/select'
 import { SkillsTab } from './SkillsTab'
 
 afterEach(() => {
@@ -165,8 +166,8 @@ test('a transient failure leaves Send available to try again', async () => {
 
 test('authors see their feedback without operator controls', async () => {
   setup(false)
-  expect(screen.queryByRole('tab', { name: 'Review queue' })).toBeNull()
-  fireEvent.click(screen.getByRole('tab', { name: 'My submissions' }))
+  expect(screen.queryByRole('option', { name: 'Review queue' })).toBeNull()
+  pick(screen.getByRole('option', { name: 'My submissions' }))
   fireEvent.click(await screen.findByText(/Refused, skill-anonymous/))
   expect(screen.getByText('Needs more detail')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
@@ -174,7 +175,7 @@ test('authors see their feedback without operator controls', async () => {
 
 test('operators must complete the checklist and give feedback before approval', async () => {
   const writes = setup(true)
-  fireEvent.click(screen.getByRole('tab', { name: 'Review queue' }))
+  pick(screen.getByRole('option', { name: 'Review queue' }))
   fireEvent.click(await screen.findByText(/Pending, skill-anonymous/))
   const approve = screen.getByRole('button', { name: 'Approve' })
   fireEvent.click(approve)

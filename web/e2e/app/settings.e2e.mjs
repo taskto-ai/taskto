@@ -80,26 +80,23 @@ scenario(
       await page.waitForTimeout(500)
       assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true)
       assert.deepEqual(await smallTargets(page, CONTROLS), [], `${path} at ${width}`)
-      const choices = await page.locator('.ui-segment').evaluateAll((els) =>
+      const choices = await page.locator('.settings-filter-row .ui-field').evaluateAll((els) =>
         els.map((el) => {
           const r = el.getBoundingClientRect()
           return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
         }),
       )
       if (path.endsWith('integration-approvals') || path.endsWith('integration-events')) {
-        assert.ok(choices.length > 1, `no filter choices on ${path} at ${width}`)
-        if (width === 320) {
-          const rows = new Set(choices.map((c) => Math.round(c.top)))
-          assert.ok(rows.size > 1, `the filter on ${path} does not wrap at ${width}`)
-        }
+        assert.ok(choices.length > 0, `no filters on ${path} at ${width}`)
+        assert.ok(
+          choices.every((c) => c.left >= 0 && c.right <= width),
+          `a filter on ${path} leaves the screen at ${width}`,
+        )
       }
       for (const a of choices)
         for (const b of choices)
           if (a !== b && a.left < b.right && b.left < a.right) {
-            assert.ok(
-              a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5,
-              `two choices of a filter overlap on ${path} at ${width}`,
-            )
+            assert.ok(a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5, `two filters overlap on ${path} at ${width}`)
           }
     }
   },
@@ -367,14 +364,12 @@ for (const [width, dir] of [
             .map((r) => `${Math.round(r.left)}–${Math.round(r.right)}`),
         )
         assert.deepEqual(outside, [], group)
-        const metaOutside = await page
-          .locator('.server-setting-marks > *, .server-setting-marks .ui-state-mark')
-          .evaluateAll((els) =>
-            els
-              .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() }))
-              .filter(({ box }) => box.left < -0.5 || box.right > window.innerWidth + 0.5)
-              .map(({ text }) => text),
-          )
+        const metaOutside = await page.locator('.server-setting-when, .server-setting-action > *').evaluateAll((els) =>
+          els
+            .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() }))
+            .filter(({ box }) => box.left < -0.5 || box.right > window.innerWidth + 0.5)
+            .map(({ text }) => text),
+        )
         assert.deepEqual(metaOutside, [], group)
         const clipped = await page
           .locator('.server-setting-value')

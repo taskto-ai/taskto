@@ -16,7 +16,6 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Email } from '../ui/Email'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
@@ -25,7 +24,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Table } from '../ui/Table'
 import { inviteLink } from './MembersTab'
-import { Alert, CopyField, day, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, CopyField, day, Empty, Loading, Section, SettingsTab, useAction } from './parts'
 
 type Role = Member['role']
 
@@ -39,9 +38,7 @@ export function OrganizationMembersTab({ me }: { me: number }) {
     <SettingsTab title={t('settings.tabs.organization')} help={t('settings.organization.membersIntro')}>
       <Alert error={view.error} />
       {view.loading && !view.data && !view.error && <Loading lines={3} />}
-      {view.data && !view.error && workspaces.length === 0 && (
-        <EmptyState title={t('settings.organization.noWorkspaces')} />
-      )}
+      {view.data && !view.error && workspaces.length === 0 && <Empty title={t('settings.organization.noWorkspaces')} />}
       {current && (
         <>
           <Field label={t('settings.organization.pickWorkspace')}>

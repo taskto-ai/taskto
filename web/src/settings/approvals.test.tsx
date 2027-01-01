@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { IntegrationApproval, Me, Space, Workspace } from '../api'
 import { setPreferences } from '../i18n'
 import { type Call, fakeFetch } from '../test/fakes'
 import { approval, mailbox, shop } from '../test/integrations'
+import { pick } from '../test/select'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -258,7 +257,7 @@ test('revoking asks first, and says what stops when the contract is the live one
     'GET /api/workspaces/1/integrations': { body: { integrations: [shop] } },
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  fireEvent.click(await screen.findByRole('radio', { name: 'Approved' }))
+  pick(await screen.findByRole('option', { name: 'Approved' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }).then((b) => b))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   expect(within(dialog).getByText('Connected to Shop.')).toBeTruthy()
@@ -357,7 +356,7 @@ function approved(over: Partial<IntegrationApproval> = {}, ...managed: number[])
 }
 
 async function askToRevoke() {
-  fireEvent.click(await screen.findByRole('radio', { name: 'Approved' }))
+  pick(await screen.findByRole('option', { name: 'Approved' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke approval' }))
@@ -432,7 +431,7 @@ test('another filter asks for that status, and a failed list says why', async ()
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
   await screen.findByText('No requests are waiting.')
-  fireEvent.click(screen.getByRole('radio', { name: 'Turned down' }))
+  pick(screen.getByRole('option', { name: 'Turned down' }))
   await waitFor(() => expect(calls.some((c) => c.path === `${queue}?status=rejected`)).toBe(true))
   expect(await screen.findByRole('alert')).toBeTruthy()
 })
@@ -453,7 +452,7 @@ test('the revoke warning says what the server holds now, not what the list said 
     'GET /api/workspaces/1/integrations': { body: { integrations: [shop] } },
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  fireEvent.click(await screen.findByRole('radio', { name: 'Approved' }))
+  pick(await screen.findByRole('option', { name: 'Approved' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke approval' }))
@@ -505,7 +504,7 @@ test('an error of an older page for a filter left behind is not shown over the c
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Show older requests' }))
-  fireEvent.click(await screen.findByRole('radio', { name: 'Approved' }))
+  pick(await screen.findByRole('option', { name: 'Approved' }))
   await waitFor(() => expect(screen.queryByText('Newer')).toBeNull())
   fail?.()
   await new Promise((r) => setTimeout(r, 20))
@@ -518,7 +517,7 @@ test('revoking needs no lookup of the workspace’s integrations, which an appro
     'GET /api/workspaces/1/integrations': { status: 500, body: { error: 'Lookup failed', code: 'internal' } },
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  fireEvent.click(await screen.findByRole('radio', { name: 'Approved' }))
+  pick(await screen.findByRole('option', { name: 'Approved' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   expect((within(dialog).getByRole('button', { name: 'Revoke approval' }) as HTMLButtonElement).disabled).toBe(false)
@@ -544,7 +543,7 @@ test('the revoke button waits while the live state is read again, so it can’t 
     },
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  fireEvent.click(await screen.findByRole('radio', { name: 'Approved' }))
+  pick(await screen.findByRole('option', { name: 'Approved' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Invoices' }))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Invoices' })
   const revoke = within(dialog).getByRole('button', { name: 'Revoke approval' }) as HTMLButtonElement
@@ -576,20 +575,9 @@ test('the tab has the settings frame: the page’s heading, the list in a panel 
 test('an approved request whose integration was switched off says so in the list, as in the dialog', async () => {
   fakeFetch(approved({ integration: { id: 7, name: 'shop', display_name: 'Shop', usable: false } }, 12))
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  fireEvent.click(await screen.findByRole('radio', { name: 'Approved' }))
+  pick(await screen.findByRole('option', { name: 'Approved' }))
   const row = within(await screen.findByRole('list', { name: 'Requests' })).getByRole('listitem')
   expect(within(row).getByText('Approved, but not usable now')).toBeTruthy()
-})
-
-test('the filter wraps its controls in a narrow settings pane', () => {
-  const css = readFileSync(resolve(__dirname, 'Approvals.css'), 'utf8')
-  const rule = /\.approvals-filters\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-  expect(rule).toMatch(/align-self:\s*flex-start/)
-  expect(rule).toMatch(/justify-self:\s*start/)
-  expect(rule).toMatch(/max-inline-size:\s*100%/)
-  expect(css).toMatch(
-    /@container settings-content \(max-width: 40rem\)\s*\{[^@]*\.approvals-filters \.ui-segmented\s*\{[^}]*flex-wrap:\s*wrap/,
-  )
 })
 
 test('a failed lookup of the spaces is said, and neither promises nor denies a way to keep the grant', async () => {

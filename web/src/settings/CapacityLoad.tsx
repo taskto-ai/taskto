@@ -9,6 +9,7 @@ import type {
 } from '../api'
 import { type Format, type T, useFormat, useT } from '../i18n'
 import { Badge } from '../ui/Badge'
+import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -190,7 +191,9 @@ export function LoadPanel({ report, stale }: { report: LoadReport; stale: boolea
         />
         <p className="settings-muted">{t('settings.capacity.load.since', { time: f.dateTime(report.since) })}</p>
         <div className="settings-title-row">
-          <h3 className="capacity-subtitle">{t('settings.capacity.load.groups.title')}</h3>
+          <Heading level={3} size="subsection">
+            {t('settings.capacity.load.groups.title')}
+          </Heading>
           <AboutTip name={t('settings.capacity.load.groups.title')}>
             <p>{t('settings.capacity.load.groups.help')}</p>
           </AboutTip>
@@ -211,7 +214,9 @@ export function LoadPanel({ report, stale }: { report: LoadReport; stale: boolea
         )}
         {(refused.length > 0 || otherLabels.length > 0) && (
           <>
-            <h3 className="capacity-subtitle">{t('settings.capacity.load.groups.refused.title')}</h3>
+            <Heading level={3} size="subsection">
+              {t('settings.capacity.load.groups.refused.title')}
+            </Heading>
             <ul className="capacity-groups">
               {refused.map((g) => {
                 const text = refusedText(t, g.name as RefusedLabel)
@@ -280,7 +285,9 @@ export function QueuesPanel({ queues, stale }: { queues: LoadQueues | null; stal
                 </li>
               ))}
             </ul>
-            <h3 className="capacity-subtitle">{t('settings.capacity.queues.jobs.title')}</h3>
+            <Heading level={3} size="subsection">
+              {t('settings.capacity.queues.jobs.title')}
+            </Heading>
             {busyKinds.length === 0 ? (
               <p className="settings-muted">{t('settings.capacity.queues.jobs.none')}</p>
             ) : (

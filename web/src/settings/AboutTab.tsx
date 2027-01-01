@@ -30,7 +30,18 @@ import { Icon } from '../ui/Icon'
 import { Notice, type NoticeTone } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { PaperPlane } from '../ui/PaperPlane'
-import { Alert, CopyButton, CopyField, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
+import {
+  Alert,
+  CopyButton,
+  CopyField,
+  Facts,
+  Fold,
+  FormActions,
+  Loading,
+  Section,
+  SettingsTab,
+  useAction,
+} from './parts'
 
 import { ReleaseHistory } from './ReleaseHistory'
 import './ServerHealth.css'
@@ -227,7 +238,7 @@ function HealthDetails({
           <strong>{title}</strong>
           {summary}
         </span>
-        <Icon name="chevron-end" />
+        <Icon name="chevron-down" size={14} />
       </summary>
       <div className="health-body">{children}</div>
     </details>
@@ -938,11 +949,10 @@ function BackupsPanel({ backups, version }: { backups: Loaded<BackupStatus>; ver
         <div className="health-failure">
           <strong>{t('settings.about.backups.lastError')}</strong> {f.dateTime(b.last_error_at)}
           {b.last_error && (
-            <details>
-              <summary>{t('settings.about.backups.errorDetails')}</summary>
+            <Fold summary={t('settings.about.backups.errorDetails')}>
               <p className="settings-muted">{t('settings.about.backups.errorIntro')}</p>
               <code>{b.last_error}</code>
-            </details>
+            </Fold>
           )}
         </div>
       )}

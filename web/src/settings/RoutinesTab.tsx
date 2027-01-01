@@ -6,11 +6,10 @@ import { routineWhen } from '../routines/fields'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Details } from '../ui/Details'
-import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { Loading, SettingsTab } from './parts'
+import { Empty, Loading, SettingsTab } from './parts'
 
 export function RoutinesTab({ workspace }: { workspace: number }) {
   const t = useT()
@@ -43,47 +42,45 @@ export function RoutinesTab({ workspace }: { workspace: number }) {
       {(list.error ?? error) && <Notice tone="danger">{list.error ?? error}</Notice>}
       {saved && <Notice tone="success">{t('routines.admin.changed')}</Notice>}
       {!list.data && !list.error && <Loading lines={3} />}
-      {list.data?.length === 0 && (
-        <Panel>
-          <EmptyState title={t('routines.admin.empty')} />
-        </Panel>
-      )}
+      {list.data?.length === 0 && <Empty title={t('routines.admin.empty')} />}
       {list.data && list.data.length > 0 && (
-        <Rows label={t('settings.tabs.routines')}>
-          {list.data.map((r) => {
-            const on = r.paused_at === null
-            return (
-              <Row
-                key={r.id}
-                title={r.title}
-                detail={
-                  <Details
-                    items={[
-                      t('routines.admin.owner', { name: r.owner_name }),
-                      routineWhen(r, f),
-                      r.has_precheck && t('routines.admin.hasCheck'),
-                      !on && r.paused_reason && t(`routines.pausedReason.${r.paused_reason}` as Key),
-                    ]}
-                  />
-                }
-                status={
-                  <Badge tone={on ? 'success' : 'neutral'}>
-                    {t(r.ended ? 'routines.ended' : on ? 'routines.admin.status.on' : 'routines.admin.status.off')}
-                  </Badge>
-                }
-                actions={
-                  <Button
-                    size="sm"
-                    disabled={busy === r.id || r.ended || r.paused_reason === 'restore'}
-                    onClick={() => void switchTo(r, !on)}
-                  >
-                    {t(on ? 'routines.admin.off' : 'routines.admin.on')}
-                  </Button>
-                }
-              />
-            )
-          })}
-        </Rows>
+        <Panel>
+          <Rows label={t('settings.tabs.routines')}>
+            {list.data.map((r) => {
+              const on = r.paused_at === null
+              return (
+                <Row
+                  key={r.id}
+                  title={r.title}
+                  detail={
+                    <Details
+                      items={[
+                        t('routines.admin.owner', { name: r.owner_name }),
+                        routineWhen(r, f),
+                        r.has_precheck && t('routines.admin.hasCheck'),
+                        !on && r.paused_reason && t(`routines.pausedReason.${r.paused_reason}` as Key),
+                      ]}
+                    />
+                  }
+                  status={
+                    <Badge tone={on ? 'success' : 'neutral'}>
+                      {t(r.ended ? 'routines.ended' : on ? 'routines.admin.status.on' : 'routines.admin.status.off')}
+                    </Badge>
+                  }
+                  actions={
+                    <Button
+                      size="sm"
+                      disabled={busy === r.id || r.ended || r.paused_reason === 'restore'}
+                      onClick={() => void switchTo(r, !on)}
+                    >
+                      {t(on ? 'routines.admin.off' : 'routines.admin.on')}
+                    </Button>
+                  }
+                />
+              )
+            })}
+          </Rows>
+        </Panel>
       )}
     </SettingsTab>
   )

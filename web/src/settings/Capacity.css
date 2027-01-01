@@ -2,13 +2,15 @@
   .capacity-overview {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-6);
+    gap: var(--space-8) var(--space-6);
+  }
+
+  .capacity-overview > .settings-section[data-level]:not(:first-child) {
+    margin-block-start: 0;
   }
 
   .capacity-overview > .settings-section {
     align-content: start;
-    border-block-start: var(--line-thin) solid var(--color-border);
-    padding-block-start: var(--space-4);
   }
 
   .capacity-overview .settings-facts {
@@ -39,12 +41,6 @@
   .capacity-extra,
   .capacity-unavailable {
     color: var(--color-text-muted);
-  }
-
-  .capacity-subtitle {
-    margin: 0;
-    font-size: var(--text-sm);
-    font-weight: 600;
   }
 
   .capacity-groups {

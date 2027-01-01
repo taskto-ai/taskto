@@ -296,7 +296,9 @@ function SpaceConsent({
       {confirmDialog}
       <header className="settings-section-head">
         <div className="settings-section-titles">
-          <Heading level={3}>{label}</Heading>
+          <Heading level={3} size="subsection">
+            {label}
+          </Heading>
         </div>
         {c?.endpoint &&
           (c.enabled ? (

@@ -298,7 +298,7 @@ function DefaultForm({
   return (
     <Section title={t('settings.budgets.defaultTitle')} help={t('settings.budgets.defaultHelp')}>
       <Panel plain>
-        <form className="settings-form budgets-form" onSubmit={submit}>
+        <form className="settings-form" onSubmit={submit}>
           <p className="settings-muted">
             {overview.default === null
               ? t('settings.budgets.defaultNone')
@@ -378,7 +378,7 @@ function PersonForm({
   return (
     <Panel plain>
       <form
-        className="settings-form budgets-form"
+        className="settings-form"
         onSubmit={submit}
         aria-label={t('settings.budgets.formFor', { name: person.name })}
       >

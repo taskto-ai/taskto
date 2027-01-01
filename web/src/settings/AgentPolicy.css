@@ -1,18 +1,7 @@
 @layer screens {
-  .agent-policy-form {
-    display: grid;
-    gap: var(--space-5);
-    max-inline-size: 44rem;
-  }
-
   .agent-policy-group {
     display: grid;
     gap: var(--space-3);
-  }
-
-  .agent-policy-group-name {
-    margin: 0;
-    font-size: var(--text-lg);
   }
 
   .agent-policy-group-models {

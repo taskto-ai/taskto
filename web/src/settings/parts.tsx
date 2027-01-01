@@ -17,12 +17,15 @@ import { sameSession } from '../session'
 import { SECTION_LABEL } from '../shell/nav'
 import { Button } from '../ui/Button'
 import { Disclosure } from '../ui/Disclosure'
+import { EmptyState, type EmptyStateProps } from '../ui/EmptyState'
 import { Heading } from '../ui/Heading'
+import { Icon } from '../ui/Icon'
 import { InfoTip } from '../ui/InfoTip'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { Panel } from '../ui/Panel'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import './Settings.css'
@@ -126,11 +129,17 @@ export function FormError({ error, code }: { error: string | null | undefined; c
 
 function SubNav({ area, tab, workspace }: { area: Area; tab: Tab; workspace: number }) {
   const t = useT()
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    row.current
+      ?.querySelector(`[aria-current="page"][href$="/${tab}"]`)
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [tab])
   const members = subTabsOf(area, tab)
   const head = members.find((x) => x.parent === undefined)
   if (!head) return null
   return (
-    <div className="settings-subnav">
+    <div ref={row} className="settings-subnav">
       <Tabs
         label={t(destinationLabel(head))}
         value={tab}
@@ -277,12 +286,46 @@ export function AboutTip({ name, size, children }: { name: string; size?: 'md' |
   )
 }
 
+export function Fold({
+  summary,
+  open,
+  className,
+  children,
+}: {
+  summary: ReactNode
+  open?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <details className={className ? `settings-fold ${className}` : 'settings-fold'} open={open}>
+      <summary>
+        <span>{summary}</span>
+        <Icon name="chevron-down" size={14} />
+      </summary>
+      <div className="settings-fold-body">{children}</div>
+    </details>
+  )
+}
+
 export function MoreAbout({ children, label }: { children: ReactNode; label: string }) {
   return (
     <Disclosure look="text" summary={label}>
       <div className="settings-more-body">{children}</div>
     </Disclosure>
   )
+}
+
+export function Empty(props: EmptyStateProps) {
+  return (
+    <Panel>
+      <EmptyState {...props} />
+    </Panel>
+  )
+}
+
+export function FilterRow({ children }: { children: ReactNode }) {
+  return <div className="settings-filter-row">{children}</div>
 }
 
 export function Loading({ lines = 3 }: { lines?: number }) {

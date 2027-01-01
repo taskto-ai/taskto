@@ -3,7 +3,7 @@
     "approvals": {
       "title": "App requests",
       "intro": "Apps ask here to use an outside service, such as taking payments.",
-      "filter": "Show requests that are",
+      "filter": "Status",
       "filters": {
         "requested": "Waiting",
         "approved": "Approved",
@@ -46,7 +46,7 @@
       "revokeSpace": "If no other approval needs it, {space} also stops being allowed for the integration, unless it is kept in the integration’s spaces.",
       "allowSpaceTemporary": "Approving also allows the integration in that space, for as long as this approval lasts. It isn’t a space you manage, so it can’t be kept after the approval ends.",
       "revokeSpaceTemporary": "If no other approval needs it, that space also stops being allowed for the integration. It isn’t a space you manage, so it can’t be kept.",
-      "queue": "Show approvals for",
+      "queue": "Kind of request",
       "queues": {
         "integrations": "Outside services",
         "sources": "Data sources"

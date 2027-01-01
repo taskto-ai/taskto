@@ -4,7 +4,6 @@ import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { Button } from '../ui/Button'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
@@ -13,7 +12,7 @@ import { Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
 import { NoPricesAfterRefusal } from './BudgetNoPrices'
 import { decimalMoney } from './money'
-import { Alert, FormActions, Loading, Section, useAction } from './parts'
+import { Alert, Empty, FormActions, Loading, Section, useAction } from './parts'
 
 const amountPattern = '[0-9]+(\\.[0-9]{1,6})?'
 
@@ -45,12 +44,12 @@ export function BudgetGroups({
       {gone && <Notice tone="warning">{gone}</Notice>}
       {list === undefined && !groups.error && <Loading lines={3} />}
       {list?.groups.length === 0 && (
-        <EmptyState title={t('settings.budgets.groups.none')}>
+        <Empty title={t('settings.budgets.groups.none')}>
           {t('settings.budgets.groups.noneHelp')}{' '}
           <Link href={routePath({ workspace, section: 'admin', item: 'members' })}>
             {t('settings.budgets.groups.goToMembers')}
           </Link>
-        </EmptyState>
+        </Empty>
       )}
       {list && list.groups.length > 0 && (
         <Table<BudgetGroupCap>
@@ -159,7 +158,7 @@ function GroupCapForm({
   return (
     <Panel plain>
       <form
-        className="settings-form budgets-form"
+        className="settings-form"
         onSubmit={submit}
         aria-label={t('settings.budgets.groups.formFor', { name: group.name })}
       >

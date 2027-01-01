@@ -170,7 +170,7 @@ scenario('community preview and local confirmation stay separate on a phone', as
   await send.click()
   await preview.getByText(/Waiting for review/).waitFor()
   await page.keyboard.press('Escape')
-  await page.getByRole('tab', { name: 'My submissions' }).click()
+  await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption({ label: 'My submissions' })
   await page.getByText(/Pending, skill-/).click()
   await page.getByText('Summarize key points', { exact: true }).waitFor()
   await noSideScroll(page, 'pending submission')

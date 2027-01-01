@@ -14,8 +14,9 @@ import { sameLogin, sessionUser, steps } from '../session'
 import { Button, ButtonLink } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { Notice } from '../ui/Notice'
+import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { AboutTip, Loading, SettingsTab } from './parts'
+import { AboutTip, Empty, Loading, SettingsTab } from './parts'
 import './Connections.css'
 
 function guard(alive: { readonly current: boolean }): () => boolean {
@@ -52,30 +53,31 @@ export function ConnectionsTab({ workspace, admin = false }: { workspace: number
       {!sources && !error && <Loading />}
       {error && <Notice tone="danger">{t('files.sourcesError')}</Notice>}
       {sources?.length === 0 && (
-        <p>
-          {t(admin ? 'settings.connections.emptyAdmin' : 'settings.connections.emptyMember')}
-          {admin && (
-            <>
-              {' '}
+        <Empty
+          title={t(admin ? 'settings.connections.emptyAdmin' : 'settings.connections.emptyMember')}
+          actions={
+            admin && (
               <Link href={routePath({ workspace, section: 'admin', item: 'integrations' })}>
                 {t('settings.connections.openIntegrations')}
               </Link>
-            </>
-          )}
-        </p>
+            )
+          }
+        />
       )}
       {sources && sources.length > 0 && (
-        <Rows>
-          {sources.map((s) => (
-            <Connection
-              key={`${workspace}:${s.id}`}
-              workspace={workspace}
-              id={s.id}
-              name={s.display_name}
-              provider={s.provider}
-            />
-          ))}
-        </Rows>
+        <Panel>
+          <Rows>
+            {sources.map((s) => (
+              <Connection
+                key={`${workspace}:${s.id}`}
+                workspace={workspace}
+                id={s.id}
+                name={s.display_name}
+                provider={s.provider}
+              />
+            ))}
+          </Rows>
+        </Panel>
       )}
     </SettingsTab>
   )

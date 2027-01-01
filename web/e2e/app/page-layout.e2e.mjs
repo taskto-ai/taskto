@@ -89,13 +89,15 @@ for (const { path, maxWidth, ready = 'p' } of [
         const outer = inner.parentElement
         const style = getComputedStyle(outer)
         const box = outer.getBoundingClientRect()
+        const sides = style.scrollbarGutter.includes('both-edges') ? 2 : Infinity
+        const gutter = (outer.offsetWidth - outer.clientWidth) / sides
         const content = outer.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
         const widest = (selector) =>
           Math.max(0, ...[...inner.querySelectorAll(selector)].map((el) => el.getBoundingClientRect().width))
         return {
           content,
           inner: inner.getBoundingClientRect().width,
-          start: inner.getBoundingClientRect().left - box.left - parseFloat(style.paddingInlineStart),
+          start: inner.getBoundingClientRect().left - box.left - gutter - parseFloat(style.paddingInlineStart),
           header: inner.querySelector('.ui-page-header').getBoundingClientRect().width,
           paragraph: widest('p'),
           field: widest('.ui-field'),

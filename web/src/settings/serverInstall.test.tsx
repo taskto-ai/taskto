@@ -195,9 +195,6 @@ test('the Installation page is a short read-only list, with the explanation behi
       .getByText(/The folder holding the server database/)
       .closest('.ui-info-tip-panel'),
   ).not.toBeNull()
-  const facts = within(row)
-    .getAllByRole('img')
-    .map((mark) => mark.getAttribute('aria-label'))
-  expect(facts).toContain('Fixed where the server is started')
-  expect(facts).toContain('A change needs a restart')
+  expect(within(row).queryByRole('img')).toBeNull()
+  expect(row.textContent).toContain('Fixed where the server is started')
 })

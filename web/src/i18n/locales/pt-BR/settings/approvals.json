@@ -3,7 +3,7 @@
     "approvals": {
       "title": "Solicitações de apps",
       "intro": "Os apps pedem aqui para usar um serviço externo, como receber pagamentos.",
-      "filter": "Mostrar pedidos",
+      "filter": "Situação",
       "filters": {
         "requested": "Aguardando",
         "approved": "Aprovados",
@@ -46,7 +46,7 @@
       "revokeSpace": "Se nenhuma outra aprovação precisar dele, {space} também deixa de ser permitido para a integração, a menos que seja mantido nos espaços da integração.",
       "allowSpaceTemporary": "Aprovar também permite a integração nesse espaço, enquanto esta aprovação durar. Não é um espaço que você gerencia, então ele não pode ser mantido depois que a aprovação terminar.",
       "revokeSpaceTemporary": "Se nenhuma outra aprovação precisar dele, esse espaço também deixa de ser permitido para a integração. Não é um espaço que você gerencia, então ele não pode ser mantido.",
-      "queue": "Mostrar aprovações de",
+      "queue": "Tipo de pedido",
       "queues": {
         "integrations": "Serviços externos",
         "sources": "Fontes de dados"

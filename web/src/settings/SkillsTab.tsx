@@ -11,18 +11,27 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
-import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
-import { Tabs, tabPanelProps } from '../ui/Tabs'
 import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import type { Scope } from './areas'
 import { FolderSkills } from './FolderSkills'
-import { AboutTip, Alert, FormActions, Loading, MoreAbout, Section, SettingsTab, useAction } from './parts'
+import {
+  AboutTip,
+  Alert,
+  Empty,
+  FilterRow,
+  FormActions,
+  Loading,
+  MoreAbout,
+  Section,
+  SettingsTab,
+  useAction,
+} from './parts'
 import { SkillReviews, SubmitSkill } from './queuedSkills'
 import { followsRelease, RecommendedSkills } from './RecommendedSkills'
 import { SkillMentions } from './SkillMentions'
@@ -31,8 +40,9 @@ import './Skills.css'
 type SkillsProps = { workspace: number; scope: Scope; operator?: boolean }
 export function SkillsTab({ workspace, scope, operator }: SkillsProps) {
   const t = useT()
-  const id = useId()
   const [tab, setTab] = useState('installed')
+  const [query, setQuery] = useState('')
+  const installed = scope === 'workspace' || tab === 'installed'
   const tabs = [
     { id: 'installed', label: t('settings.skills.review.installed') },
     { id: 'discover', label: t('settings.skills.review.discover') },
@@ -49,21 +59,35 @@ export function SkillsTab({ workspace, scope, operator }: SkillsProps) {
       }
       help={t('settings.help.skills')}
     >
-      {scope !== 'workspace' && (
-        <Tabs label={t('settings.skills.title')} id={id} items={tabs} value={tab} onChange={setTab} />
-      )}
-      <div className="settings-form" {...(scope === 'workspace' ? {} : tabPanelProps(id, tab))}>
-        {scope === 'workspace' || tab === 'installed' || tab === 'discover' ? (
-          <Library
-            workspace={workspace}
-            scope={scope}
-            discover={scope !== 'workspace' && tab === 'discover'}
-            installed={() => setTab('installed')}
-          />
-        ) : (
-          <SkillReviews key={workspace + tab} workspace={workspace} queue={tab === 'review'} />
+      <FilterRow>
+        {scope !== 'workspace' && (
+          <Field label={t('settings.skills.review.show')}>
+            <Select value={tab} onChange={(e) => setTab(e.target.value)}>
+              {tabs.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
         )}
-      </div>
+        {installed && (
+          <Field label={t('settings.skills.search')} className="settings-filter-search">
+            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </Field>
+        )}
+      </FilterRow>
+      {installed || tab === 'discover' ? (
+        <Library
+          workspace={workspace}
+          scope={scope}
+          query={query}
+          discover={scope !== 'workspace' && tab === 'discover'}
+          installed={() => setTab('installed')}
+        />
+      ) : (
+        <SkillReviews key={workspace + tab} workspace={workspace} queue={tab === 'review'} />
+      )}
     </SettingsTab>
   )
 }
@@ -71,9 +95,10 @@ export function SkillsTab({ workspace, scope, operator }: SkillsProps) {
 function Library({
   workspace,
   scope,
+  query,
   discover,
   installed,
-}: SkillsProps & { discover: boolean; installed: () => void }) {
+}: SkillsProps & { query: string; discover: boolean; installed: () => void }) {
   const admin = scope === 'workspace'
   const t = useT()
   const spaces = useLoad(
@@ -81,7 +106,6 @@ function Library({
     [workspace, admin],
   )
   const shared = spaces.data?.filter((s) => s.kind === 'shared')
-  const [query, setQuery] = useState('')
   const [gallery, setGallery] = useState(false)
   const [revision, setRevision] = useState(0)
   if (discover)
@@ -102,9 +126,6 @@ function Library({
         <Button onClick={() => setGallery(true)}>{t('settings.skills.gallery.browse')}</Button>
         {!admin && <FolderSkills key={workspace} workspace={workspace} spaces={spaces.data ?? []} />}
       </FormActions>
-      <Field label={t('settings.skills.search')}>
-        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </Field>
       {gallery && (
         <SkillGallery
           workspace={workspace}
@@ -119,21 +140,19 @@ function Library({
       )}
       {!admin && (
         <>
-          <Section title={t('settings.skills.mine.title')} help={t('settings.skills.mine.help')}>
-            <Skills
-              query={query}
-              key={`mine-${revision}`}
-              base={`/api/me/workspaces/${workspace}/skills`}
-              personal
-              manage
-              name={t('settings.skills.mine.title')}
-              showName={false}
-            />
-          </Section>
+          <Skills
+            query={query}
+            key={`mine-${revision}`}
+            base={`/api/me/workspaces/${workspace}/skills`}
+            personal
+            manage
+            name={t('settings.skills.mine.title')}
+            help={t('settings.skills.mine.help')}
+          />
           <Section title={t('settings.skills.spaces.title')} help={t('settings.skills.spaces.help')}>
             <Alert error={spaces.error} />
             {!spaces.data && !spaces.error && <Loading />}
-            {shared?.length === 0 && <p className="settings-muted">{t('settings.skills.spaces.none')}</p>}
+            {shared?.length === 0 && <Empty title={t('settings.skills.spaces.none')} />}
             {shared?.map((s) => (
               <Skills
                 query={query}
@@ -141,23 +160,20 @@ function Library({
                 base={`${ws(workspace)}/spaces/${s.id}/skills`}
                 manage={s.access === 'write'}
                 name={s.name}
-                showName
                 onRefused={spaces.reload}
               />
             ))}
           </Section>
         </>
       )}
-      <Section title={t('settings.skills.workspace.title')} help={t('settings.skills.workspace.help')}>
-        <Skills
-          query={query}
-          key={`workspace-${revision}`}
-          base={`${ws(workspace)}/skills`}
-          manage={admin}
-          name={t('settings.skills.workspace.title')}
-          showName={false}
-        />
-      </Section>
+      <Skills
+        query={query}
+        key={`workspace-${revision}`}
+        base={`${ws(workspace)}/skills`}
+        manage={admin}
+        name={t('settings.skills.workspace.title')}
+        help={t('settings.skills.workspace.help')}
+      />
     </>
   )
 }
@@ -333,7 +349,7 @@ function Skills({
   base,
   manage,
   name,
-  showName,
+  help,
   onRefused,
   personal = false,
 }: {
@@ -341,7 +357,7 @@ function Skills({
   base: string
   manage: boolean
   name: string
-  showName: boolean
+  help?: string
   onRefused?: () => void
   personal?: boolean
 }) {
@@ -375,7 +391,7 @@ function Skills({
   const settling = action.busy || !!skills.loading || !!skills.error
   const newButton = manage && (
     <Button size="sm" icon="plus" disabled={settling} onClick={() => setOpen('new')}>
-      {showName ? t('settings.skills.newIn', { name }) : t('settings.skills.new')}
+      {help ? t('settings.skills.new') : t('settings.skills.newIn', { name })}
     </Button>
   )
   const list = (skills.data ?? []).filter((skill) =>
@@ -383,29 +399,28 @@ function Skills({
   )
 
   return (
-    <div className="skills-group">
-      {(showName || newButton) && (
-        <div className="skills-head">
-          {showName ? (
-            <Heading level={3} size="subsection">
-              {name}
-            </Heading>
-          ) : personal ? null : (
-            <span />
-          )}
-          {personal && (
-            <RecommendedSkills
-              key={base}
-              base={base}
-              installed={skills.data ?? []}
-              disabled={settling}
-              reload={skills.reload}
-              error={skills.error}
-            />
-          )}
-          {newButton}
-        </div>
-      )}
+    <Section
+      title={name}
+      help={help}
+      level={help ? 2 : 3}
+      actions={
+        (personal || newButton) && (
+          <>
+            {personal && (
+              <RecommendedSkills
+                key={base}
+                base={base}
+                installed={skills.data ?? []}
+                disabled={settling}
+                reload={skills.reload}
+                error={skills.error}
+              />
+            )}
+            {newButton}
+          </>
+        )
+      }
+    >
       <Alert error={skills.error ?? action.error} />
       {skills.error && (
         <div>
@@ -416,15 +431,15 @@ function Skills({
       )}
       {!skills.data && !skills.error && <Loading lines={2} />}
       {skills.data && list.length === 0 && (
-        <p className="settings-muted">
-          {t(
+        <Empty
+          title={t(
             skills.data.length
               ? 'settings.skills.noMatches'
               : manage
                 ? 'settings.skills.noneManage'
                 : 'settings.skills.none',
           )}
-        </p>
+        />
       )}
       {list.length > 0 && (
         <Panel>
@@ -504,7 +519,7 @@ function Skills({
         />
       )}
       {confirmDialog}
-    </div>
+    </Section>
   )
 }
 

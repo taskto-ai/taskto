@@ -10,7 +10,6 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Dialog } from '../ui/Dialog'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
@@ -20,7 +19,7 @@ import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { toast } from '../ui/Toast'
 import { SpacePublications } from './PublicLinks'
-import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, Empty, Loading, Section, SettingsTab, useAction } from './parts'
 import { holdsSpace, SpaceDeletion, useSpaceDeletion } from './SpaceDeletion'
 import { SpaceHoldNote } from './SpaceHoldNote'
 import { SpaceRetention } from './SpaceRetention'
@@ -61,9 +60,7 @@ export function SpacesTab({ workspace }: { workspace: number }) {
       </Panel>
       <Alert error={spaces.error ?? requests.error} />
       {!spaces.data && !spaces.error && <Loading />}
-      {spaces.data?.length === 0 && (
-        <EmptyState title={t('settings.spaces.none')}>{t('settings.spaces.noneHelp')}</EmptyState>
-      )}
+      {spaces.data?.length === 0 && <Empty title={t('settings.spaces.none')}>{t('settings.spaces.noneHelp')}</Empty>}
       {spaces.data && spaces.data.length > 0 && (
         <Panel>
           <Rows label={t('settings.spaces.title')}>

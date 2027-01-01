@@ -147,14 +147,19 @@ export function ServerTab({
                 (EMAIL_ORDER.indexOf(b.name) < 0 ? EMAIL_ORDER.length : EMAIL_ORDER.indexOf(b.name)),
             )
           if (rows.length === 0 && !only) return null
+          const timing = timingOf(rows)
+          const allFixed = rows.every((s) => !s.editable)
           return (
             <Section key={group} title={only ? undefined : t(`settings.server.groups.${group}`)}>
+              {timing !== 'some' && <p className="settings-muted">{t(`settings.server.timing.${timing}`)}</p>}
               <Panel>
                 <ul className="server-settings">
                   {rows.map((s) => (
                     <SettingRow
                       key={s.name}
                       setting={s}
+                      timing={timing}
+                      fixed={!allFixed && !s.editable}
                       companions={(COMPANIONS[s.name] ?? [])
                         .map((name) => list.find((x) => x.name === name))
                         .filter((x): x is ServerSetting => x?.editable === true)}
@@ -227,6 +232,8 @@ function OtherHosts({ setting: s }: { setting: ServerSetting }) {
 
 function SettingRow({
   setting: s,
+  timing,
+  fixed,
   companions,
   ignoredWith,
   pinnedBy,
@@ -241,6 +248,8 @@ function SettingRow({
   onRecheck,
 }: {
   setting: ServerSetting
+  timing: Timing
+  fixed: boolean
   companions: ServerSetting[]
   ignoredWith: ServerSetting[]
   pinnedBy: string[]
@@ -315,6 +324,8 @@ function SettingRow({
   const label = settingLabel(t, s.name)
   const locksEdit = notInstalled(s) && !isTurnedOn(s) && !s.saved_ignored && s.source !== 'screen'
   const editable = s.editable && !locksEdit
+  const retryable = !s.editable && infoOf(s, s.value)?.state === 'failed'
+  const when = editable ? whenOf(s, timing) : null
   const reason = s.saved_ignored ? ignoredReason(t, s, pinnedBy, unencrypted) : null
   return (
     <li
@@ -328,12 +339,7 @@ function SettingRow({
         <div className="server-setting-title">
           <div className="server-setting-heading">
             <span className="server-setting-label">{label}</span>
-            <span className="server-setting-marks">
-              <SettingInfo setting={s} label={label} help={help} />
-              {marksOf(s).map((mark) => (
-                <StateMark key={mark} icon={MARK_ICONS[mark]} label={t(`settings.server.marks.${mark}`)} />
-              ))}
-            </span>
+            <SettingInfo setting={s} label={label} help={help} />
           </div>
           {(s.pending_restart || s.saved_ignored || s.install === 'missing') && (
             <span className="server-setting-badges">
@@ -347,6 +353,7 @@ function SettingRow({
             </span>
           )}
         </div>
+        {when && <p className="server-setting-when">{t(`settings.server.when.${when}`)}</p>}
         {s.name === 'sso_providers' && (
           <div className="server-setting-about">
             <a href={`#${providersAnchor(scope)}`} onClick={jumpTo(providersAnchor(scope))}>
@@ -369,9 +376,9 @@ function SettingRow({
           <Value setting={s} />
         </div>
       )}
-      {!open && (
+      {!open && (editable || fixed || retryable) && (
         <div className="server-setting-action">
-          {!s.editable && infoOf(s, s.value)?.state === 'failed' && (
+          {retryable && (
             <Button size="sm" disabled={locked} loading={retrying} onClick={() => void retry()}>
               {t('settings.server.model.retryButton')}
             </Button>
@@ -381,7 +388,8 @@ function SettingRow({
               ref={edit}
               size="sm"
               variant="ghost"
-              icon="edit"
+              edge="end"
+              className="server-setting-edit"
               disabled={locked}
               aria-label={t('settings.server.editSetting', { name: label })}
               onClick={() => setOpen(true)}
@@ -389,6 +397,7 @@ function SettingRow({
               {t('settings.server.edit')}
             </Button>
           )}
+          {fixed && <StateMark icon={MARK_ICONS.host} label={t('settings.server.marks.host')} />}
         </div>
       )}
       {retryError && <Alert error={retryError} />}
@@ -450,6 +459,21 @@ function ignoredReason(t: Translate, s: ServerSetting, pinnedBy: string[], unenc
   if (unencrypted && SMTP_LOGIN.includes(s.name)) return t('settings.server.ignoredReason.unencrypted', { action })
   if (pinnedBy.length > 0) return t('settings.server.ignoredReason.companion', { names: pinnedBy.join(', '), action })
   return t('settings.server.ignoredReason.checks', { action })
+}
+
+type Timing = 'all' | 'most' | 'some'
+
+function timingOf(rows: readonly ServerSetting[]): Timing {
+  const editable = rows.filter((s) => s.editable)
+  const waiting = editable.filter((s) => s.restart_required).length
+  if (waiting < 2) return 'some'
+  if (waiting === editable.length) return 'all'
+  return waiting * 2 > editable.length ? 'most' : 'some'
+}
+
+function whenOf(s: ServerSetting, timing: Timing): 'restart' | 'atOnce' | null {
+  if (timing === 'some') return s.restart_required ? 'restart' : null
+  return s.restart_required ? null : 'atOnce'
 }
 
 type Mark = 'host' | 'restart'

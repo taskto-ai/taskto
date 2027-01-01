@@ -116,10 +116,10 @@ scenario('audit uses extra table space and integration filters wrap inside a nar
   })
   await api(context, 'PATCH', '/api/me', { locale: 'pt-BR' })
   await page.goto('/w/1/admin/integration-events')
-  for (const feature of ['events', 'approvals']) {
-    const filters = page.locator(`.${feature}-filters .ui-segmented`)
-    await filters.first().waitFor()
-    assert.ok(await filters.evaluateAll((els) => els.every((el) => getComputedStyle(el).flexWrap === 'wrap')))
+  for (const feature of ['activity', 'requests']) {
+    const filters = page.locator(`[data-place="${feature}"] .settings-filter-row`)
+    await filters.waitFor()
+    assert.ok(await filters.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${feature} filters overflow`)
   }
   await assertFits(page)
 })

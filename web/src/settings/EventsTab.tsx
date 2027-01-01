@@ -21,16 +21,14 @@ import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { decimalMoney, money } from './money'
-import { CopyButton, Loading, Section, SettingsTab } from './parts'
+import { CopyButton, Empty, FilterRow, Loading, Section, SettingsTab } from './parts'
 import './Events.css'
 
 type Filter = 'all' | 'failed' | 'ignored' | 'applied' | 'pending'
@@ -65,12 +63,10 @@ export function IntegrationEventsTab({ workspace }: { workspace: number }) {
       )}
       {!list.data && !list.error && <Loading lines={3} />}
       {list.data?.length === 0 && (
-        <Panel>
-          <EmptyState
-            title={t('settings.events.noIntegrations')}
-            actions={<Link href={settings}>{t('settings.events.openIntegrations')}</Link>}
-          />
-        </Panel>
+        <Empty
+          title={t('settings.events.noIntegrations')}
+          actions={<Link href={settings}>{t('settings.events.openIntegrations')}</Link>}
+        />
       )}
       {list.data && list.data.length > 1 && (
         <Field label={t('settings.events.integration')}>
@@ -112,11 +108,7 @@ function IntegrationEvents({
   const providerKey = `settings.integrations.provider.${integration.provider}`
   const provider = has(providerKey) ? t(providerKey as Key) : integration.provider
   if (integration.kind !== 'payments') {
-    return (
-      <Panel>
-        <EmptyState title={t('settings.events.notPayments')} />
-      </Panel>
-    )
+    return <Empty title={t('settings.events.notPayments')} />
   }
   return (
     <>
@@ -196,11 +188,7 @@ function UnresolvedLinks({
       {error && <Notice tone="danger">{error}</Notice>}
       {links.error && <Notice tone="danger">{links.error}</Notice>}
       {!links.data && !links.error && <Loading lines={2} />}
-      {links.data && rows.length === 0 && (
-        <Panel>
-          <EmptyState title={t('settings.events.links.none')} />
-        </Panel>
-      )}
+      {links.data && rows.length === 0 && <Empty title={t('settings.events.links.none')} />}
       {rows.length > 0 && (
         <>
           <Notice tone="warning" title={t('settings.events.links.checkTitle', { provider })} live={false}>
@@ -424,28 +412,30 @@ function Events({ base, exponents }: { base: string; exponents: Record<string, n
 
   return (
     <Section title={t('settings.events.list.title')} help={t('settings.events.list.intro')}>
-      <div className="events-filters">
-        <SegmentedControl<Filter>
-          label={t('settings.events.filter')}
-          value={filter}
-          onChange={(v) => {
-            setNotice(null)
-            setLate(null)
-            setRefused({})
-            setFilter(v)
-          }}
-          options={FILTERS.map((v) => ({ value: v, label: t(`settings.events.filters.${v}` as Key) }))}
-        />
-      </div>
+      <FilterRow>
+        <Field label={t('settings.events.filter')}>
+          <Select
+            value={filter}
+            onChange={(e) => {
+              setNotice(null)
+              setLate(null)
+              setRefused({})
+              setFilter(e.target.value as Filter)
+            }}
+          >
+            {FILTERS.map((v) => (
+              <option key={v} value={v}>
+                {t(`settings.events.filters.${v}` as Key)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </FilterRow>
       {notice && <Notice tone="success">{notice}</Notice>}
       {late && <Notice tone="danger">{late}</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {!page && !error && <Loading lines={3} />}
-      {page && page.items.length === 0 && (
-        <Panel>
-          <EmptyState title={t(`settings.events.empty.${filter}` as Key)} />
-        </Panel>
-      )}
+      {page && page.items.length === 0 && <Empty title={t(`settings.events.empty.${filter}` as Key)} />}
       {page && page.items.length > 0 && (
         <Panel>
           <Rows label={t('settings.events.list.label')}>

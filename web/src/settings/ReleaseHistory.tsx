@@ -5,7 +5,7 @@ import { ReleaseText } from '../home/ReleaseText'
 import { useLocale, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
-import { Alert, Loading, Section } from './parts'
+import { Alert, Fold, Loading, Section } from './parts'
 
 export function ReleaseHistory({ workspace }: { workspace: number }) {
   const t = useT()
@@ -26,10 +26,13 @@ export function ReleaseHistory({ workspace }: { workspace: number }) {
       {error && <Button onClick={reload}>{t('home.release.retry')}</Button>}
       {loading && <Loading lines={2} />}
       {data?.notes?.map((note) => (
-        <details className="settings-release" key={note.version}>
-          <summary>{t('home.release.title', { version: note.version })}</summary>
+        <Fold
+          key={note.version}
+          className="settings-release"
+          summary={t('home.release.title', { version: note.version })}
+        >
           <ReleaseText note={note} locale={locale} />
-        </details>
+        </Fold>
       ))}
       <div className="settings-actions">
         {before && <Button onClick={() => setBefore('')}>{t('home.release.latest')}</Button>}

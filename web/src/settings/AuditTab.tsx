@@ -3,14 +3,13 @@ import { type AuditEntry, type AuditPage, api, type Member, ws } from '../api'
 import { type Format, has, type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { Table } from '../ui/Table'
 import { AuditRetention } from './AuditRetention'
-import { AboutTip, Alert, FormActions, Loading, SettingsTab, useAction } from './parts'
+import { AboutTip, Alert, Empty, Fold, FormActions, Loading, SettingsTab, useAction } from './parts'
 
 export const AUDIT_ACTIONS = [
   'setup_completed',
@@ -494,84 +493,82 @@ export function AuditTab({ workspace }: { workspace: number }) {
       help={t('settings.help.audit')}
     >
       <AuditRetention workspace={workspace} />
-      <Panel plain>
-        <details
-          className="settings-audit-filters"
-          open={typeof window === 'undefined' || !window.matchMedia?.('(max-width: 600px)').matches}
+      <Fold
+        className="settings-audit-filters settings-wide"
+        open={typeof window === 'undefined' || !window.matchMedia?.('(max-width: 600px)').matches}
+        summary={
+          activeFilters > 0
+            ? t('settings.audit.filters.titleActive', { count: activeFilters })
+            : t('settings.audit.filters.title')
+        }
+      >
+        <form
+          className="settings-form"
+          onSubmit={(e) => e.preventDefault()}
+          aria-label={t('settings.audit.filters.title')}
         >
-          <summary>
-            {activeFilters > 0
-              ? t('settings.audit.filters.titleActive', { count: activeFilters })
-              : t('settings.audit.filters.title')}
-          </summary>
-          <form
-            className="settings-form"
-            onSubmit={(e) => e.preventDefault()}
-            aria-label={t('settings.audit.filters.title')}
-          >
-            <div className="settings-filters">
-              <Field label={t('settings.audit.filters.action')}>
-                <Select value={filters.action} onChange={(e) => change({ action: e.target.value })}>
-                  <option value="">{t('settings.audit.filters.any')}</option>
-                  {actions.map((a) => (
-                    <option key={a} value={a}>
-                      {t(actionKey(a))}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={t('settings.audit.filters.actor')}>
-                <Select value={filters.actor} onChange={(e) => change({ actor: e.target.value })}>
-                  <option value="">{t('settings.audit.filters.anyone')}</option>
-                  {(members.data ?? []).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={t('settings.audit.filters.target')}>
-                <Select value={filters.target} onChange={(e) => change({ target: e.target.value })}>
-                  <option value="">{t('settings.audit.filters.any')}</option>
-                  {AUDIT_TARGETS.map((x) => (
-                    <option key={x} value={x}>
-                      {t(targetKey(x))}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={t('settings.audit.filters.from')}>
-                <Input
-                  type="date"
-                  value={filters.from}
-                  max={filters.to || undefined}
-                  onChange={(e) => change({ from: e.target.value })}
-                />
-              </Field>
-              <Field label={t('settings.audit.filters.to')}>
-                <Input
-                  type="date"
-                  value={filters.to}
-                  min={filters.from || undefined}
-                  onChange={(e) => change({ to: e.target.value })}
-                />
-              </Field>
-            </div>
-            <FormActions>
-              <Button variant="ghost" disabled={!filtered} onClick={() => change(NONE)}>
-                {t('settings.audit.filters.clear')}
-              </Button>
-              <Button icon="restart" onClick={refresh}>
-                {t('settings.audit.refresh')}
-              </Button>
-            </FormActions>
-          </form>
-        </details>
-      </Panel>
+          <div className="settings-filters">
+            <Field label={t('settings.audit.filters.action')}>
+              <Select value={filters.action} onChange={(e) => change({ action: e.target.value })}>
+                <option value="">{t('settings.audit.filters.any')}</option>
+                {actions.map((a) => (
+                  <option key={a} value={a}>
+                    {t(actionKey(a))}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t('settings.audit.filters.actor')}>
+              <Select value={filters.actor} onChange={(e) => change({ actor: e.target.value })}>
+                <option value="">{t('settings.audit.filters.anyone')}</option>
+                {(members.data ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t('settings.audit.filters.target')}>
+              <Select value={filters.target} onChange={(e) => change({ target: e.target.value })}>
+                <option value="">{t('settings.audit.filters.any')}</option>
+                {AUDIT_TARGETS.map((x) => (
+                  <option key={x} value={x}>
+                    {t(targetKey(x))}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t('settings.audit.filters.from')}>
+              <Input
+                type="date"
+                value={filters.from}
+                max={filters.to || undefined}
+                onChange={(e) => change({ from: e.target.value })}
+              />
+            </Field>
+            <Field label={t('settings.audit.filters.to')}>
+              <Input
+                type="date"
+                value={filters.to}
+                min={filters.from || undefined}
+                onChange={(e) => change({ to: e.target.value })}
+              />
+            </Field>
+          </div>
+          <FormActions>
+            <Button variant="ghost" disabled={!filtered} onClick={() => change(NONE)}>
+              {t('settings.audit.filters.clear')}
+            </Button>
+            <Button icon="restart" onClick={refresh}>
+              {t('settings.audit.refresh')}
+            </Button>
+          </FormActions>
+        </form>
+      </Fold>
       <Alert error={first.error ?? members.error ?? action.error} />
       {!first.data && !first.error && <Loading lines={5} />}
       {first.data && events.length === 0 && (
-        <EmptyState title={t(filtered ? 'settings.audit.noMatches' : 'settings.audit.empty')} />
+        <Empty title={t(filtered ? 'settings.audit.noMatches' : 'settings.audit.empty')} />
       )}
       {events.length > 0 && (
         <Panel>

@@ -23,7 +23,7 @@ import { Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
 import { decimalMoney } from './money'
 import { ProviderInvoices } from './ProviderInvoices'
-import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, Empty, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 import './Prices.css'
 
 type Row = {
@@ -133,7 +133,7 @@ function PriceForm({
   }
   return (
     <Panel plain>
-      <form className="settings-form prices-form" onSubmit={submit}>
+      <form className="settings-form" onSubmit={submit}>
         {seed && (
           <Notice tone="warning" title={t('settings.prices.defaultsTitle', { date: f.calendarDate(seed.checked) })}>
             {t('settings.prices.defaultsBody', { date: f.calendarDate(seed.checked) })}
@@ -176,7 +176,7 @@ function PriceForm({
           </Field>
         </div>
         <p className="settings-muted">{t('settings.prices.perMillion')}</p>
-        <ul className="prices-rows" aria-label={t('settings.prices.rowsCaption')}>
+        <ul className="prices-rows settings-wide" aria-label={t('settings.prices.rowsCaption')}>
           {rows.map((r) => (
             <li key={r.key} className="prices-row">
               <Field label={t('settings.prices.engine')} required>
@@ -287,7 +287,7 @@ function Estimate({ report, checked }: { report: UsageEstimate; checked: string 
   const t = useT()
   const f = useFormat()
   const missing = t('settings.prices.estimate.notAvailable')
-  if (report.people.length === 0) return <p className="settings-muted">{t('settings.prices.estimate.none')}</p>
+  if (report.people.length === 0) return <Empty title={t('settings.prices.estimate.none')} />
   return (
     <>
       {!report.currency && <Notice tone="info">{t('settings.prices.estimate.noPrices')}</Notice>}

@@ -15,7 +15,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
 import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
-import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, Empty, Loading, Section, SettingsTab, useAction } from './parts'
 import './Memory.css'
 
 export function MemoryTab({ workspace }: { workspace: number }) {
@@ -102,20 +102,22 @@ export function MemoryTab({ workspace }: { workspace: number }) {
             }
           >
             {memory.notes.length === 0 ? (
-              <p className="settings-muted">{t('settings.memory.empty')}</p>
+              <Empty title={t('settings.memory.empty')} />
             ) : (
-              <Rows label={t('settings.memory.notes')}>
-                {memory.notes.map((note) => (
-                  <NoteRow
-                    key={note.id}
-                    workspace={workspace}
-                    note={note}
-                    busy={action.busy}
-                    onEdit={() => setEditing(note)}
-                    onDelete={() => void remove(note)}
-                  />
-                ))}
-              </Rows>
+              <Panel>
+                <Rows label={t('settings.memory.notes')}>
+                  {memory.notes.map((note) => (
+                    <NoteRow
+                      key={note.id}
+                      workspace={workspace}
+                      note={note}
+                      busy={action.busy}
+                      onEdit={() => setEditing(note)}
+                      onDelete={() => void remove(note)}
+                    />
+                  ))}
+                </Rows>
+              </Panel>
             )}
           </Section>
         </>

@@ -9,7 +9,7 @@ import { Dialog, DialogActions } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Textarea } from '../ui/Textarea'
-import { Alert, Loading, MoreAbout, useAction } from './parts'
+import { Alert, Empty, Fold, Loading, MoreAbout, useAction } from './parts'
 
 function Copy({ data }: { data: SkillsSkillPackage }) {
   const t = useT()
@@ -99,15 +99,15 @@ export function SkillReviews({ workspace, queue }: { workspace: number; queue: b
   if (!list.data || list.loading) return <Loading />
   const { reviews, more } = list.data
   return (
-    <div className="settings-form">
-      <p>{t('settings.skills.review.process')}</p>
-      {!reviews.length && <p>{t('settings.skills.review.empty')}</p>}
+    <>
+      <p className="settings-muted">{t('settings.skills.review.process')}</p>
+      {!reviews.length && <Empty title={t('settings.skills.review.empty')} />}
       {reviews.map((item) => (
         <Review key={item.id} item={item} url={`${base}/${item.id}`} reload={list.reload} />
       ))}
       {more && <Button onClick={() => setBefore(reviews.at(-1)?.id ?? 0)}>{t('settings.skills.review.older')}</Button>}
       {before > 0 && <Button onClick={() => setBefore(0)}>{t('settings.skills.review.newest')}</Button>}
-    </div>
+    </>
   )
 }
 
@@ -128,14 +128,13 @@ function Review({ item, url, reload }: { item: SkillsReview; url: string; reload
         : 'settings.skills.review.pending',
   )
   return (
-    <details>
-      <summary>
-        {t('settings.skills.review.label', {
-          status,
-          id: item.package.id,
-          version: format.number(item.package.version),
-        })}
-      </summary>
+    <Fold
+      summary={t('settings.skills.review.label', {
+        status,
+        id: item.package.id,
+        version: format.number(item.package.version),
+      })}
+    >
       <div className="settings-form">
         {item.message && <Notice>{item.message}</Notice>}
         <Copy data={item.package} />
@@ -166,6 +165,6 @@ function Review({ item, url, reload }: { item: SkillsReview; url: string; reload
           </>
         )}
       </div>
-    </details>
+    </Fold>
   )
 }
