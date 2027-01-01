@@ -6,6 +6,7 @@ import { useFormat, useT } from '../i18n'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { type Calculated, type Calculation, calculate } from './calculations'
+import './CalculatedField.css'
 
 export const CALCULATED_FIELD = 'CalculatedField'
 
@@ -86,7 +87,7 @@ export const CalculatedFieldComponent = createComponentImplementation(Calculated
   const decimals = field?.calculation?.decimals ?? 0
   const n = value === '' || value === undefined || value === null ? Number.NaN : Number(value)
   return (
-    <Field label={label ?? ''} hint={t('apps.calculation.hint')}>
+    <Field className="ui-app-calculated" label={label ?? ''} hint={t('apps.calculation.hint')}>
       <Input
         readOnly
         value={
