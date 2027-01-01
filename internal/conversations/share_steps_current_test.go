@@ -219,7 +219,7 @@ func TestAReaderGetsOnlyTheDetailsThatAreDecided(t *testing.T) {
 	eachReader(t, func(t *testing.T, r *sharedReading) {
 		details := map[string]any{
 			"apps": []any{map[string]any{"space": teamSpace, "app": 4}}, "help": map[string]any{"reason": "login", "message": teamText},
-			"tools": []any{"mcp__taskto__" + hush}, "toolsPartial": true, "turn": hush, "limited": true, "continued": true,
+			"tools": []any{"mcp__taskto__" + hush}, "toolsPartial": true, "turn": hush, "limited": true, "continued": true, "reopened": true,
 			"transcript": hush, "files": []any{hush}, "usage": map[string]any{"input": 77123}, "reason": hush, "private": hush, "a_new_field": hush,
 		}
 		want := map[string]any{"apps": []any{map[string]any{"space": 3.0, "app": 4.0}}, "help": map[string]any{"reason": "login", "message": teamText}}
@@ -233,7 +233,7 @@ func TestAReaderGetsOnlyTheDetailsThatAreDecided(t *testing.T) {
 		got["live slot"] = r.sends(opsLine([]any{"s", liveAt("tools"), []any{slot}}))
 		got["replaced details"] = r.sends(opsLine([]any{"s", liveAt("tools", 0, "details"), details}))
 		for where, got := range got {
-			for _, withheld := range []string{hush, "toolsPartial", "limited", "continued", "77123", "a_new_field", "private"} {
+			for _, withheld := range []string{hush, "toolsPartial", "limited", "continued", "reopened", "77123", "a_new_field", "private"} {
 				if strings.Contains(got, withheld) {
 					t.Errorf("the %s carries %q: %s", where, withheld, got)
 				}

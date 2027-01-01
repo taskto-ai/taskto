@@ -21,6 +21,7 @@ import (
 func (it *routineIT) waitsForLimits() {
 	it.t.Helper()
 	it.routines.SetLimits(RoutineLimit)
+	it.routines.SetSpaces(it.svc.RoutineSpaces)
 	it.svc.SetLimitWaits(it.convs)
 	if err := it.convs.EnableSettling(it.sch); err != nil {
 		it.t.Fatal(err)

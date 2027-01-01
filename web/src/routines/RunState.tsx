@@ -10,14 +10,28 @@ const WAITS = {
   limit: { tone: 'info', label: 'routines.runs.waiting', until: 'routines.runs.limitUntil' },
 } as const
 
+const EXPIRED = { tone: 'warning', label: 'routines.runs.approvalExpired' } as const
+const UNKNOWN = { tone: 'warning', label: 'routines.runs.effectsUnknown' } as const
+const STOPPED = { tone: 'neutral', label: 'routines.runs.stopped' } as const
+const REFUSED = { tone: 'danger', label: 'routines.runs.refused' } as const
+
+const ENDINGS: Record<string, typeof EXPIRED | typeof UNKNOWN | typeof STOPPED | typeof REFUSED> = {
+  routine_approval_expired: EXPIRED,
+  routine_effects_unknown: UNKNOWN,
+  routine_stopped: STOPPED,
+  agent_approval_unavailable: REFUSED,
+  agent_policy_model_denied: REFUSED,
+}
+
 export function RunState({ run }: { run: RoutineRun }) {
   const t = useT()
   const f = useFormat()
   const reason = run.waiting === 'limit' ? 'limit' : waitsForOwner(run) ? 'approval' : null
   if (!reason) {
     if (run.waiting) return <Badge tone="info">{t('routines.runs.waiting')}</Badge>
-    if (run.error_code === 'routine_approval_expired') {
-      return <Badge tone="warning">{t('routines.runs.approvalExpired')}</Badge>
+    if (run.state === 'failed' && ENDINGS[run.error_code]) {
+      const { tone, label } = ENDINGS[run.error_code]
+      return <Badge tone={tone}>{t(label)}</Badge>
     }
     return <Badge tone={RUN_TONES[run.state]}>{t(`routines.runs.state.${run.state}` as Key)}</Badge>
   }

@@ -3242,6 +3242,17 @@ export type RoutineRun = {
   finished_at: string | null
   waiting: string
   waiting_until: string | null
+  continued: RoutinesContinued[]
+  continue_until: string | null
+}
+
+export type RoutineRunReview = {
+  run: RoutineRun
+  attempt: number
+  asked: RoutinesQuestion[]
+  unanswered: boolean
+  viewers: boolean
+  refusal: RoutinesRefusal | null
 }
 
 export type RoutineRuns = {
@@ -3255,10 +3266,28 @@ export type RoutinesAdminCheck = {
   at: string
 }
 
+export type RoutinesContinued = {
+  at: string
+  after: string
+  refused: boolean
+}
+
 export type RoutinesModel = {
   account?: string
   provider: string
   model_id: string
+}
+
+export type RoutinesQuestion = {
+  tool: string
+  kind: string
+  input: string
+  input_cut: boolean
+}
+
+export type RoutinesRefusal = {
+  code: string
+  params: Record<string, unknown> | null
 }
 
 export type SCIMMappings = {

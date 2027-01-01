@@ -20,6 +20,13 @@ func Wait(ctx context.Context, tx *sql.Tx, w Work, identity string, now time.Tim
 	return err
 }
 
+func WaitAgain(ctx context.Context, tx *sql.Tx, w Work, identity string, now time.Time) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM unattended_turns WHERE kind = ? AND item = ? AND waits = 1 AND state = 'ended'`, w.Kind, w.Item); err != nil {
+		return err
+	}
+	return Wait(ctx, tx, w, identity, now)
+}
+
 func endWait(ctx context.Context, tx *sql.Tx, w Work, now time.Time) error {
 	if w.AfterWait == "" {
 		return nil

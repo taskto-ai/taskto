@@ -99,6 +99,7 @@ export type Contract = [
   >,
   Is<Check<Gen.RoutineCodingAgentList, Api.RoutineCodingAgentList>>,
   Is<Check<Gen.RoutineRuns, Api.RoutineRuns, 'runs[].state'>>,
+  Is<Check<Gen.RoutineRunReview, Api.RoutineRunReview, 'run.state'>>,
   Is<Check<Gen.CapacityReport, Api.CapacityReport>>,
   Is<Check<Gen.UsagePrices, Api.UsagePrices>>,
   Is<Check<Gen.UsageInvoiceReport, Api.UsageInvoiceReport>>,

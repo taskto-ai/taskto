@@ -29,6 +29,9 @@ type Turn struct {
 	sessions map[string]bool
 	unnamed  bool
 	pending  map[string]*pending
+
+	unanswered []Question
+
 	gates    []*launchGate
 	launched bool
 

@@ -195,6 +195,7 @@ const (
 	RoutineUpdated        = "routine_updated"
 	RoutineRemoved        = "routine_removed"
 	RoutineCodingAccepted = "routine_coding_accepted"
+	RoutineRunContinued   = "routine_run_continued"
 	RoutineAdminSet       = "routine_admin_set"
 
 	UsagePricesChanged  = "usage_prices_changed"

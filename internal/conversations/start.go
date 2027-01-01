@@ -755,7 +755,7 @@ func (s *Service) agentConversation(ctx context.Context, ref Ref, submission sql
 	err := s.db.QueryRowContext(ctx, `SELECT agent_id FROM conversations
 		WHERE trashed_at IS NULL AND id = ? AND workspace_id = ? AND owner_id = ? AND origin = ? AND (? IS NULL OR origin_submission = ? OR EXISTS (
  SELECT 1 FROM routine_runs rr WHERE rr.conversation_id=conversations.id AND conversations.origin='routine-run:'||rr.id
- AND rr.state='running' AND rr.wait_count>0 AND rr.submission_id=?))`,
+ AND rr.state='running' AND (rr.wait_count>0 OR rr.attempt>1) AND rr.submission_id=?))`,
 		ref.Conversation, ref.Workspace, ref.User, ref.OriginKey, submission, submission, submission).Scan(&agentConversation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, errNotFound

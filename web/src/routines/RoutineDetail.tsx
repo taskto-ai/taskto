@@ -34,6 +34,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { CodingStates } from './CodingFields'
 import { CodingRules } from './CodingRules'
+import { ContinuedRun, ContinueRun } from './ContinueRun'
 import {
   accountOptions,
   agentOf,
@@ -486,9 +487,15 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
                           </Link>
                         </>
                       )}
+                      <ContinuedRun run={run} />
                     </>
                   }
                   status={<RunState run={run} />}
+                  actions={
+                    run.continue_until && (
+                      <ContinueRun workspace={workspace} routine={r} run={run} onContinued={onChanged} />
+                    )
+                  }
                 />
               ))}
             </Rows>

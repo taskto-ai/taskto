@@ -42,6 +42,8 @@ const run = (id: number, over: Partial<RoutineRun> = {}): RoutineRun => ({
   finished_at: '2026-11-30T08:01:00.000Z',
   waiting: '',
   waiting_until: null,
+  continued: [],
+  continue_until: null,
   ...over,
 })
 

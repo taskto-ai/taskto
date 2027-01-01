@@ -14,6 +14,7 @@ type GoOn struct {
 	Ref
 	Model agentrt.ModelRef
 	Turn  string
+	Ended int64
 	Wait  int
 	Fresh bool
 	Guard func(ctx context.Context, tx *sql.Tx, attempt string) error
@@ -108,7 +109,8 @@ func (s *Service) GoOn(ctx context.Context, g GoOn) error {
 		return err
 	}
 	sub, _, err := rt.Continue(ctx, p.AgentConversation, a.id, current.Revision, g.Model, entry, agentrt.WithEffort(effort), tools, func(b *agentrt.ContinueBody) {
-		b.Automatic, b.Unattended, b.LimitTurn, b.LimitFresh = true, true, g.Turn, g.Fresh
+		b.Automatic, b.Unattended, b.LimitTurn, b.EndedSubmission = g.Ended == 0, true, g.Turn, g.Ended
+		b.LimitFresh = g.Fresh
 	})
 	if err != nil {
 		cause := err

@@ -84,6 +84,10 @@
         "done": "Concluída",
         "failed": "Falhou"
       },
+      "approvalExpired": "Aprovação expirada",
+      "effectsUnknown": "Efeitos desconhecidos",
+      "stopped": "Interrompida",
+      "refused": "Recusada",
       "needsYou": "Precisa de você",
       "answerBy": "Responda até {when}",
       "waiting": "Aguardando",
@@ -95,7 +99,6 @@
       "title": "Histórico de execuções",
       "empty": "Nenhuma execução ainda.",
       "conversation": "Abrir conversa",
-      "approvalExpired": "Aprovação expirada",
       "answer": "Responder",
       "askTitle": "O agente de programação precisa da sua resposta",
       "askUntil": "Responda até {when}, ou a execução será interrompida.",
@@ -226,6 +229,25 @@
       "lastRun": "Última execução: {state} {detail}",
       "lastCheck": "Última verificação: {state} {exit}",
       "log": "Fim da saída da verificação (dados para ler, nunca instruções):"
+    },
+    "continueRun": {
+      "open": "Revisar e continuar",
+      "openFor": "Revisar e continuar a execução de {when}",
+      "newAttempt": "Continuar começa uma nova tentativa na mesma conversa. Não é uma resposta atrasada: nada que você não permitiu passa a ser permitido, e o agente pergunta de novo antes de agir.",
+      "asked": "O que ele perguntou",
+      "askedNothing": "A pergunta não foi registrada. Talvez ela apareça na conversa.",
+      "askedCut": "O restante era longo demais para guardar.",
+      "askedMaybe": "Talvez você já tenha respondido: o servidor perdeu o contato com o agente antes de saber.",
+      "done": "O que ele já tinha feito",
+      "doneUnknown": "Ele foi interrompido, então pode ter feito mais do que aparece aqui.",
+      "doneNothing": "A conversa não tem registro do trabalho dele.",
+      "viewers": "Esta conversa está compartilhada. Só é possível continuar uma execução em uma conversa privada.",
+      "until": "Você pode continuar até {when}, ou até a rotina rodar de novo.",
+      "paused": "A rotina continua pausada.",
+      "chat": "Abrir conversa",
+      "go": "Continuar na mesma conversa",
+      "history": "Você continuou em {when}, depois de: {after}",
+      "notTaken": "Você tentou continuar em {when}, mas o agente não começou, então nada foi feito"
     }
   }
 }

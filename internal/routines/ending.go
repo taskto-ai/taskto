@@ -128,6 +128,9 @@ func (s *Service) endCode(ctx context.Context, tx *sql.Tx, job schedule.Job, run
 	overdue := !out.Settled && (expired || s.withinLimit(run) != nil)
 	if code == "" && (overdue || out.Settled && !out.Succeeded()) {
 		code, _ = stopCode(turn.StopReason)
+		if run.Continued > 0 && turn.StopReason == unattended.ReasonSessionLost {
+			code = string(apierr.CodeRoutineSessionLost)
+		}
 	}
 	switch {
 	case code != "" || !overdue:

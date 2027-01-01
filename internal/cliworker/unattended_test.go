@@ -57,6 +57,9 @@ func TestAnUnattendedTurnGoesOnWithAnAnswerInTime(t *testing.T) {
 	if w.Since == nil || w.Until == nil || q.ExpiresAt == nil || !w.Until.Equal(*q.ExpiresAt) {
 		t.Fatalf("wait = %+v, question = %+v", w, q)
 	}
+	if len(w.Asked) != 1 || w.Asked[0].Tool != q.Tool || w.Asked[0].Input != q.Input || q.Input == "" {
+		t.Fatalf("asked = %+v, question = %+v", w.Asked, q)
+	}
 	if left := time.Until(*q.ExpiresAt); left < 39*time.Minute || left > 40*time.Minute {
 		t.Fatalf("the question waits %s", left)
 	}
@@ -68,7 +71,7 @@ func TestAnUnattendedTurnGoesOnWithAnAnswerInTime(t *testing.T) {
 	if done.Status != cliworker.StatusOK || done.ApprovalExpired || toolOutcome(done.Text) != "ran" {
 		t.Fatalf("done = %+v", done)
 	}
-	if w := askWait(t, turn); w.Since != nil || w.Until != nil || w.WaitedMS < 50 {
+	if w := askWait(t, turn); w.Since != nil || w.Until != nil || w.WaitedMS < 50 || len(w.Asked) != 0 {
 		t.Fatalf("after the answer = %+v", w)
 	}
 }
@@ -82,6 +85,9 @@ func TestAnUnattendedTurnEndsAtTheDeadlineAndRefusesALateAnswer(t *testing.T) {
 	}
 	if err := h.w.Answer(acct(1), 7, q.ID, true); !errors.Is(err, cliworker.ErrNoPermission) {
 		t.Fatalf("a late answer = %v", err)
+	}
+	if w := askWait(t, turn); !w.Expired || len(w.Asked) != 1 || w.Asked[0].Tool != q.Tool || w.Asked[0].Input != q.Input {
+		t.Fatalf("what nobody answered = %+v, question = %+v", w, q)
 	}
 	freed(t, h)
 }

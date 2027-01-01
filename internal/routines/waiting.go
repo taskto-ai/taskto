@@ -24,6 +24,7 @@ type Wait struct {
 	Waited time.Duration
 
 	Expired bool
+	Asked   []Question
 }
 
 type Waits interface {
@@ -86,6 +87,11 @@ func (s *Service) saveWait(ctx context.Context, tx *sql.Tx, run runRow, now Wait
 	}
 	if err != nil {
 		return err
+	}
+	if len(now.Asked) > 0 || !now.Expired {
+		if err := saveAsked(ctx, tx, run, now); err != nil {
+			return err
+		}
 	}
 	if now.Expired {
 		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET error_code = ? WHERE id = ? AND state = 'running' AND error_code = ''`,

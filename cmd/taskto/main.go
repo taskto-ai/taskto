@@ -534,6 +534,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 		routineSvc.SetLoginCheck(cliaccounts.RoutineLogin)
 		routineSvc.SetLimits(cliaccounts.RoutineLimit)
 		routineSvc.SetCodingLogins(cliAccounts.RoutineAccounts, cliaccounts.ModelsOf)
+		routineSvc.SetSpaces(cliAccounts.RoutineSpaces)
 	}
 	routineSvc.SetWaits(routineWaits{cliAccounts})
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
@@ -687,6 +688,7 @@ func serve(ctx context.Context, cfg config.Config, listening func(net.Addr), aga
 	if err := routineSvc.Reconcile(ctx); err != nil {
 		return fmt.Errorf("arming the routines: %w", err)
 	}
+	endedRuns.Go(func() { routineSvc.Maintain(endedCtx, time.Hour) })
 	if pairedComputers != nil {
 		if err := pairedComputers.Attach(scheduler); err != nil {
 			return err

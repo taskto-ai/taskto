@@ -79,6 +79,11 @@ type Run struct {
 	FinishedAt     *string `json:"finished_at"`
 	Waiting        string  `json:"waiting"`
 	WaitingUntil   *string `json:"waiting_until"`
+
+	Continued     []Continued `json:"continued" apitypes:"nonnull"`
+	ContinueUntil *string     `json:"continue_until"`
+	attempt       int
+	acceptance    string
 }
 
 type Routine struct {
@@ -169,6 +174,7 @@ type Service struct {
 	policy       agentpolicy.Admitter
 	waits        Waits
 	limits       LimitCheck
+	spaces       SpacesCheck
 	waiting      *[16]sync.Mutex
 }
 
@@ -229,6 +235,14 @@ func (s *Service) scan(row scanner) (Routine, error) {
 	return r, nil
 }
 
+func (s *Service) lastRun(ctx context.Context, q querier, r Routine) (*Run, error) {
+	runs, err := s.runsOf(ctx, q, r, 1)
+	if err != nil || len(runs) == 0 {
+		return nil, err
+	}
+	return &runs[0], nil
+}
+
 func lastRun(ctx context.Context, q querier, routine int64) (*Run, error) {
 	runs, err := listRuns(ctx, q, routine, 1)
 	if err != nil || len(runs) == 0 {
@@ -239,10 +253,18 @@ func lastRun(ctx context.Context, q querier, routine int64) (*Run, error) {
 
 var waitShown = `(wait_reason <> 'limit' OR ` + unattended.WaitsSQL(`routine_runs.conversation_id`) + `)`
 
+func (s *Service) runsOf(ctx context.Context, q querier, r Routine, limit int) ([]Run, error) {
+	runs, err := listRuns(ctx, q, r.ID, limit)
+	if err != nil || len(runs) == 0 {
+		return runs, err
+	}
+	return runs, s.offer(r, &runs[0])
+}
+
 func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, state, CASE WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.id = routine_runs.conversation_id AND c.trashed_at IS NOT NULL)
 			THEN NULL ELSE conversation_id END, error_code, error_reason, coalesce(note, ''), refused_class, started_at, finished_at,
-			CASE WHEN `+waitShown+` THEN wait_reason ELSE '' END, CASE WHEN `+waitShown+` THEN wait_until END
+			CASE WHEN `+waitShown+` THEN wait_reason ELSE '' END, CASE WHEN `+waitShown+` THEN wait_until END, continued, attempt, acceptance
 		FROM routine_runs WHERE routine_id = ? ORDER BY id DESC LIMIT ?`, routine, limit)
 	if err != nil {
 		return nil, err
@@ -251,8 +273,15 @@ func listRuns(ctx context.Context, q querier, routine int64, limit int) ([]Run, 
 	runs := []Run{}
 	for rows.Next() {
 		var r Run
-		if err := rows.Scan(&r.ID, &r.State, &r.ConversationID, &r.ErrorCode, &r.ErrorReason, &r.Note, &r.RefusedClass, &r.StartedAt, &r.FinishedAt, &r.Waiting, &r.WaitingUntil); err != nil {
+		var continued string
+		if err := rows.Scan(&r.ID, &r.State, &r.ConversationID, &r.ErrorCode, &r.ErrorReason, &r.Note, &r.RefusedClass, &r.StartedAt, &r.FinishedAt, &r.Waiting, &r.WaitingUntil, &continued, &r.attempt, &r.acceptance); err != nil {
 			return nil, err
+		}
+		if err := json.Unmarshal([]byte(continued), &r.Continued); err != nil {
+			return nil, err
+		}
+		if r.State == RunStarting || r.State == RunRunning {
+			r.FinishedAt = nil
 		}
 		runs = append(runs, r)
 	}
@@ -272,7 +301,7 @@ func (s *Service) find(ctx context.Context, q querier, workspace, user, id int64
 	if err != nil {
 		return Routine{}, err
 	}
-	r.LastRun, err = lastRun(ctx, q, r.ID)
+	r.LastRun, err = s.lastRun(ctx, q, r)
 	return r, err
 }
 
@@ -306,7 +335,7 @@ func (s *Service) List(ctx context.Context, workspace, user int64) ([]Routine, e
 		return nil, err
 	}
 	for i := range all {
-		if all[i].LastRun, err = lastRun(ctx, tx, all[i].ID); err != nil {
+		if all[i].LastRun, err = s.lastRun(ctx, tx, all[i]); err != nil {
 			return nil, err
 		}
 	}
@@ -334,14 +363,11 @@ func (s *Service) Runs(ctx context.Context, workspace, user, id int64) ([]Run, e
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var found bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM routines WHERE routines.id = ? AND `+mine+`)`, id, workspace, user).Scan(&found); err != nil {
+	r, err := s.ownedRoutine(ctx, tx, workspace, user, id)
+	if err != nil {
 		return nil, err
 	}
-	if !found {
-		return nil, ErrNotFound
-	}
-	return listRuns(ctx, tx, id, MaxRuns)
+	return s.runsOf(ctx, tx, r, MaxRuns)
 }
 
 func hasControl(text string, allowed string) bool {

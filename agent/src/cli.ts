@@ -515,6 +515,7 @@ export type CliDetails = {
   toolsPartial?: true
   continued?: boolean
   fresh?: boolean
+  reopened?: boolean
 }
 
 export function result(
@@ -686,14 +687,25 @@ export function runStartOf(view: ContextView, first: unknown): number {
   for (const message of view.contributions.slice(at).flat()) {
     if (message.role === 'system') continue
     const index = view.messages.indexOf(message)
-    if (index >= 0) return index
+    if (index >= 0) return goesOnFromEnded(view.messages.slice(0, index)) ? 0 : index
   }
   return 0
+}
+
+function goesOnFromEnded(before: readonly Message[]): boolean {
+  const last = before.findLast((m) => m.role !== 'system')
+  return last !== undefined && continuedCLI(last) && (last.details as CliDetails).reopened === true
 }
 
 function continuedCLI(m: Message) {
   return m.role === 'toolResult' && m.toolName === CLI_TOOL && (m.details as CliDetails | undefined)?.continued === true
 }
+
+const STOPPED =
+  'The previous CLI stopped before it finished. Check what it already did before repeating any work. Continue the request:'
+
+const REOPENED =
+  'The previous attempt at this request ended before it finished: a question was not answered in time, or what it did is not known. Its owner now starts a new attempt. No answer to an earlier question counts, so ask again for anything that needs permission. Check what was already done before repeating any work. Continue the request:'
 
 export function splitTurn(
   messages: readonly Message[],
@@ -720,7 +732,8 @@ export function splitTurn(
   )
   let prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
   if (prompt && stopped && !fresh) {
-    prompt = `The previous CLI stopped before it finished. Check what it already did before repeating any work. Continue the request:\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(asQuoted(partial), 4096)}` : ''}`
+    const reopened = (stopped.details as CliDetails | undefined)?.reopened === true
+    prompt = `${reopened ? REOPENED : STOPPED}\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(asQuoted(partial), 4096)}` : ''}`
   }
   if (prompt && noted) prompt = `${prompt}\n\n${QUOTED_NOTE}`
   const history: { role: string; text: string }[] = []

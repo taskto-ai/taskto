@@ -1,4 +1,14 @@
-import { type ConversationId, type Cursor, defineDoc, type EntryId, type Tx } from '@earendil-works/pi-durable'
+import type { Context } from '@earendil-works/chord/context'
+import {
+  type ContextEdit,
+  type ConversationId,
+  type Cursor,
+  defineDoc,
+  type EntryId,
+  type Storage,
+  type SubmissionId,
+  type Tx,
+} from '@earendil-works/pi-durable'
 import type { CliDetails } from './cli.js'
 import { NOTE_KIND } from './input.js'
 
@@ -90,4 +100,56 @@ export async function continueLimitedCLI(tx: Tx, conversation: ConversationId, t
       kind: 'taskto.cli-continuation',
       edits: [{ target: entry.id, action: 'replace', messages: [{ ...result, details: continued }] }],
     })
+}
+
+type Ended = NonNullable<Awaited<ReturnType<Tx['submission']>>>
+
+const placeOfEnded = (ended: Ended): number | undefined => {
+  if (ended.type === 'write' || (ended.status !== 'done' && ended.status !== 'unanswered')) return undefined
+  return ended.type === 'continue' ? Number(ended.id) : ended.entry === undefined ? undefined : Number(ended.entry)
+}
+
+async function latestTurn(storage: Storage, conversation: ConversationId, context: Context) {
+  let cursor: Cursor | undefined
+  do {
+    const page = await storage.scanSubmissions(
+      { conversationId: conversation, order: 'descending' },
+      SCAN_PAGE,
+      cursor,
+      context,
+    )
+    const turn = page.items.find((submission) => submission.type !== 'write')
+    if (turn) return Number(turn.id)
+    cursor = page.next
+  } while (cursor !== undefined)
+}
+
+export async function reopenEndedCLI(
+  tx: Tx,
+  storage: Storage,
+  conversation: ConversationId,
+  submission: number,
+  context: Context,
+) {
+  if ((await latestTurn(storage, conversation, context)) !== submission) return
+  const ended = await tx.submission(submission as SubmissionId)
+  const place = ended && placeOfEnded(ended)
+  if (place === undefined) return
+  const edits: ContextEdit[] = []
+  let cursor: Cursor | undefined
+  do {
+    const page = await tx.scanEntries({ conversationId: conversation, order: 'descending' }, SCAN_PAGE, cursor)
+    for (const entry of page.items) {
+      if (Number(entry.id) <= place) return
+      const message = entry.model?.[0]
+      if (message?.role === 'assistant') edits.push({ target: entry.id, action: 'omit' })
+      if (message?.role === 'user') return
+      if (message?.role !== 'toolResult') continue
+      if (message.toolName !== 'cli_turn' || entry.model?.length !== 1) return
+      const reopened: CliDetails = { ...(message.details as CliDetails | undefined), continued: true, reopened: true }
+      edits.push({ target: entry.id, action: 'replace', messages: [{ ...message, details: reopened }] })
+      return () => tx.appendEntry(conversation, { kind: 'taskto.cli-continuation', edits })
+    }
+    cursor = page.next
+  } while (cursor !== undefined)
 }

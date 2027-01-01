@@ -14,8 +14,9 @@ import (
 
 type codingWorld struct {
 	*runWorld
-	login int64
-	asked *fakeWaits
+	login  int64
+	spaces error
+	asked  *fakeWaits
 }
 
 func newCodingWorld(t *testing.T) *codingWorld {
@@ -24,6 +25,7 @@ func newCodingWorld(t *testing.T) *codingWorld {
 	w.svc.SetLoginCheck(func(context.Context, *sql.Tx, int64, int64, string, string, string) (int64, bool, error) {
 		return w.login, w.login != 0, nil
 	})
+	w.svc.SetSpaces(func(context.Context, *sql.Tx, int64, int64, int64) error { return w.spaces })
 	return w
 }
 

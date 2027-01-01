@@ -44,6 +44,8 @@ const run = (over: Partial<RoutineRun> = {}): RoutineRun => ({
   error_reason: '',
   started_at: '2026-11-30T08:00:00.000Z',
   finished_at: null,
+  continued: [],
+  continue_until: null,
   waiting: '',
   waiting_until: null,
   ...over,
