@@ -166,6 +166,12 @@ The old name each replaces is in brackets.
 Each is `--color-<role>`. Colour is spent where it says something: a status, a label, a column's
 kind, the primary action and the agent. It is not decoration.
 
+**On a control, green is for the main action and the selected item, and nothing else.** The screen's
+primary button and the item that is current or chosen take the accent roles. A text button, a
+menu and its items, an icon button and a quiet notice are ink (`text`, `text-soft`, `text-muted`) on a neutral ground,
+with `danger` for what deletes. Links in text, the focus ring, success and the agent's dot keep the
+roles the table gives them. They are not a reason to colour another control green.
+
 ### Light, dark and the brand
 
 **Light or dark** is the page's `color-scheme`: the system's (`light dark`, with no script) unless
@@ -591,6 +597,22 @@ and composer have their own scroll arrangements.
   everything else is a plain button, a ghost button, or, past three actions on one object, a
   `MoreMenu`. In a dialog the actions are at its foot, the primary last; in a form on the page they
   follow its fields, the primary first (`FormActions` in settings).
+- **A text button on an edge lines up with the content.** A ghost button's padding is empty until it
+  is pointed at, so at the start or the end of a line its text looks indented. Give it
+  `edge="start"` (a back link above a title, "Blocked" under a card), `edge="end"` (the last
+  action of a header) or `edge="both"` (a header action that wraps to a line of its own on a
+  phone): the text meets the edge and the hover and focus shape reaches 9px past it, inside the
+  page's gutter. The chevrons of `back`, `chevron-start` and `chevron-end` have empty sides in their grid, which the
+  button takes off too. It works for `variant="ghost"` only, keeps the 44px target on touch and follows the
+  reading direction. A screen writes no negative margin for this. The shape is painted
+  outside the button's box, so it never makes what holds the button wider or gives it a sideways scroll.
+- **A menu's labels line up, and what deletes is last.** When any item of a `Menu` has an icon, the
+  items without one leave its room (`Menu.css`), so a screen adds no spacer. Two items of one menu
+  don't share an icon: "Copy path" is `copy` and "Copy document link" is `link`. An item that
+  deletes or removes is `tone="danger"`, the last action, after a `MenuSeparator`.
+- **An icon keeps one meaning.** `download` is a download and `restart` reads something again; a
+  chevron only opens, closes or moves one step, and `clock` is time or history. A whiteboard is
+  `whiteboard` wherever it is named, and a note is `sticky`.
 - **States.** Loading is a `Skeleton` of what is coming, with "Loading" said to a screen reader;
   empty is an `EmptyState` that says what to do next, with the action; an error is a `Notice` with
   `tone="danger"` (an alert) that says what failed and what to do, from the server's code
@@ -682,6 +704,11 @@ Home (`web/src/home/`) is a greeting, the message box and a grid of cards, in th
   28rem, Customize shows its icon alone and keeps its name.
 - **The message box comes next.** One row of pills follows it: the last chat to continue, then the
   shortcuts the person chose. Release notes and the setup checklist are cards below it.
+- **What arrives late doesn't push what is there.** The row of pills keeps its height until Home's
+  answer is in. An admin's cards wait, as skeletons, for the setup checklist that goes above them.
+  The line that says no agent is available is under the message box, never above it, and its room
+  is kept only when it is expected: the checklist says no AI service is connected, or the last
+  answer in this session said so. Room is never kept for something that is usually not there.
 - **One style of card.** `HomeCard` and the widgets share `.ui-home-card`: a `Panel` with a small
   muted heading, at most one quiet link at the end of its line, then plain rows with the detail at
   the end in muted type. Rows have no hairlines, a title that doesn't fit ends in an ellipsis, and

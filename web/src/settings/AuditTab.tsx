@@ -561,7 +561,7 @@ export function AuditTab({ workspace }: { workspace: number }) {
               <Button variant="ghost" disabled={!filtered} onClick={() => change(NONE)}>
                 {t('settings.audit.filters.clear')}
               </Button>
-              <Button icon="clock" onClick={refresh}>
+              <Button icon="restart" onClick={refresh}>
                 {t('settings.audit.refresh')}
               </Button>
             </FormActions>

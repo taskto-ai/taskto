@@ -14,6 +14,7 @@ function wordsOf(language) {
     routines: read('routines').routines,
     question: read('conversations/question').conversations.question,
     errors: read('errors').errors,
+    footer: read('conversations/footer').conversations.footer,
   }
 }
 
@@ -86,6 +87,7 @@ function wholeRoutine(language, phone) {
         assert.deepEqual(proposed.model, { provider: 'cli-claude', model_id: 'default' })
         assert.ok(proposed.paused_at && !proposed.accepted_at)
 
+        await page.getByRole('button', { name: words.footer.answerAgain }).waitFor()
         await press(review)
         const screen = page.getByRole('region', { name: coding.review })
         await screen.waitFor()

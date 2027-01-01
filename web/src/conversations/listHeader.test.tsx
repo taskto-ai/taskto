@@ -280,3 +280,13 @@ test('the list blocks deletion when waiting or unknown and offers no delete acti
   await screen.findByText('Theirs')
   expect(screen.queryByRole('button', { name: 'More actions for Theirs' })).toBeNull()
 })
+
+test('a conversation’s row menu ends with Move to Trash, after a line', async () => {
+  fakeFetch(LISTS)
+  render(<Page />)
+  await screen.findByText('Own one')
+  fireEvent.click(list().getByRole('button', { name: 'More actions for Own one' }))
+  const trash = await screen.findByRole('menuitem', { name: 'Move to Trash' })
+  expect(screen.getAllByRole('menuitem').at(-1)).toBe(trash)
+  expect(trash.previousElementSibling?.tagName).toBe('HR')
+})

@@ -216,7 +216,7 @@ function AccountRow({
                 {t('settings.actions.edit')}
               </MenuItem>
               <MenuSeparator />
-              <MenuItem tone="danger" onSelect={remove} disabled={action.busy}>
+              <MenuItem icon="trash" tone="danger" onSelect={remove} disabled={action.busy}>
                 {t('settings.actions.remove')}
               </MenuItem>
             </MoreMenu>

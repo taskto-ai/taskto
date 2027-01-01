@@ -38,7 +38,8 @@ export function FirstMessage({
   heading,
   intro,
   suggestions = [],
-  setupHint = false,
+  setupHint,
+  setupExpected = false,
   autoFocus = false,
   onStarted,
   local,
@@ -49,7 +50,8 @@ export function FirstMessage({
   heading: ReactNode
   intro?: ReactNode
   suggestions?: string[] | ((fill: (text: string) => void, ready: boolean | undefined) => ReactNode)
-  setupHint?: boolean
+  setupHint?: 'above' | 'below'
+  setupExpected?: boolean
   autoFocus?: boolean
   local?: {
     count: number
@@ -193,6 +195,9 @@ export function FirstMessage({
     setNeedsModel((now) => (now && pending.current?.conversation === now.conversation ? { ...now, chosen } : now))
 
   const suggest = (text: string) => setFill((now) => ({ text, n: (now?.n ?? 0) + 1 }))
+  const hint = setupHint && !needsModel && !picked?.account && (providers.data || !providers.error) && (
+    <AgentSetupHint workspace={workspace} providers={providers.data} expected={setupExpected} />
+  )
   const start = (
     <section className={className} aria-labelledby={headingId}>
       <Heading level={2} id={headingId}>
@@ -227,9 +232,7 @@ export function FirstMessage({
       )}
       <DefaultNotes workspace={workspace} notes={retry ? notesOf(started.data) : notes} />
       {retry && started.data?.owner_only && <Notice>{t('conversations.share.ownerOnly')}</Notice>}
-      {setupHint && !needsModel && !picked?.account && providers.data && (
-        <AgentSetupHint workspace={workspace} providers={providers.data} />
-      )}
+      {setupHint === 'above' && hint}
       {needsModel && (
         <ModelSetupNotice
           workspace={workspace}
@@ -338,6 +341,7 @@ export function FirstMessage({
           />
         )}
       </Composer>
+      {setupHint === 'below' && hint}
     </section>
   )
   if (typeof suggestions !== 'function') return start

@@ -129,6 +129,7 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
           <Button
             size="sm"
             variant="ghost"
+            edge="end"
             loading={work.loading}
             onClick={() => {
               onRetry()

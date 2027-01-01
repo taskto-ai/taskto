@@ -34,6 +34,16 @@ export default function ButtonGallery() {
           {t('gallery.sample.delete')}
         </Button>
       </Specimen>
+      <Specimen caption={t('gallery.state.edge')}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', inlineSize: '100%' }}>
+          <Button variant="ghost" size="sm" icon="back" edge="start">
+            {t('gallery.sample.ghost')}
+          </Button>
+          <Button variant="ghost" edge="end">
+            {t('gallery.sample.ghost')}
+          </Button>
+        </div>
+      </Specimen>
       <Specimen caption={t('gallery.state.disabled')}>
         <Button variant="primary" disabled>
           {t('gallery.sample.primary')}

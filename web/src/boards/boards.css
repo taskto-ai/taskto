@@ -443,13 +443,8 @@
   .ui-board-add-parts {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 var(--space-1);
+    gap: 0 var(--space-3);
     min-inline-size: 0;
-    margin-inline-start: calc(-1 * var(--space-2));
-  }
-
-  .ui-board-add-parts .ui-button {
-    padding-inline: var(--space-2);
   }
 
   .ui-board-prop:has(.ui-board-add-parts) {
@@ -473,8 +468,7 @@
 
   .ui-menu:has(> .ui-board-value-button) {
     min-inline-size: 0;
-    max-inline-size: calc(100% + var(--space-3));
-    margin-inline-start: calc(-1 * var(--space-3));
+    max-inline-size: 100%;
   }
 
   .ui-board-value-button .ui-board-dot {
@@ -600,10 +594,6 @@
     display: grid;
     gap: var(--space-2);
     min-inline-size: 0;
-  }
-
-  .ui-board-picker-opener {
-    margin-inline-start: calc(-1 * var(--space-3));
   }
 
   .ui-board-picker {

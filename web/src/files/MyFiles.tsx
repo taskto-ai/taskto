@@ -26,7 +26,7 @@ import { Field } from '../ui/Field'
 import { FileDrop } from '../ui/FileDrop'
 import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
-import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
+import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { PaperPlane } from '../ui/PaperPlane'
 import { Row, Rows } from '../ui/Rows'
@@ -254,20 +254,27 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                     {space.data && <SaveDeskFolder workspace={workspace} space={space.data.id} folder={sub.path} />}
                     {personalMoveRoot(sub.path) !== sub.path &&
                       (['rename', 'move'] as const).map((mode) => (
-                        <MenuItem key={mode} onSelect={() => setDialog({ kind: 'folderAction', path: sub.path, mode })}>
+                        <MenuItem
+                          key={mode}
+                          icon={mode === 'rename' ? 'edit' : 'move'}
+                          onSelect={() => setDialog({ kind: 'folderAction', path: sub.path, mode })}
+                        >
                           {t(`knowledge.folderMove.${mode}`)}
                         </MenuItem>
                       ))}
                     {!marks.state(sub.path) && fileChat.actions(sub.path, { folder: true })}
                     <PrivateMenuItem marks={marks} path={sub.path} folder />
                     {sub.path !== chatUploads && (
-                      <MenuItem
-                        icon="trash"
-                        tone="danger"
-                        onSelect={() => setDialog({ kind: 'deleteFolder', path: sub.path })}
-                      >
-                        {t('knowledge.folderDelete.menu')}
-                      </MenuItem>
+                      <>
+                        <MenuSeparator />
+                        <MenuItem
+                          icon="trash"
+                          tone="danger"
+                          onSelect={() => setDialog({ kind: 'deleteFolder', path: sub.path })}
+                        >
+                          {t('knowledge.folderDelete.menu')}
+                        </MenuItem>
+                      </>
                     )}
                   </MenuList>
                 </Menu>
@@ -300,7 +307,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                       </MenuItem>
                       <FileLinks path={doc.path} route={open(doc.path)} />
                       <MenuItem
-                        icon="down"
+                        icon="download"
                         onSelect={() => {
                           const a = document.createElement('a')
                           a.href = raw(doc.path)
@@ -320,6 +327,7 @@ export function MyFiles(props: { workspace: number; admin: boolean; initialFolde
                       <MenuItem icon="edit" onSelect={() => setDialog({ kind: 'move', doc })}>
                         {t('files.mine.rename')}
                       </MenuItem>
+                      <MenuSeparator />
                       <MenuItem icon="trash" tone="danger" onSelect={() => setDialog({ kind: 'delete', doc })}>
                         {t('files.mine.delete')}
                       </MenuItem>

@@ -60,7 +60,7 @@ test("the recorded stream is one message from the person and the agent's reply, 
   expect(screen.getByRole('status').textContent).toBe('The agent replied.')
 })
 
-test('the members’ notice sits in the thread after the message that was last, and later messages go below it', async () => {
+test('the members’ notice shows in a conversation with no message yet, and never beside messages', async () => {
   const said = (id: number, text: string) => ({ id, kind: 'pi.user', model: [{ role: 'user', content: text }] })
   const snapshot = (...all: unknown[]) => ({ type: 'value', value: { entries: all, docs: {}, running: false } })
   const es = await show(
@@ -71,18 +71,12 @@ test('the members’ notice sits in the thread after the message that was last, 
       },
     },
   )
-  act(() => es.send(snapshot(said(1, 'First'), said(2, 'Second'))))
+  act(() => es.send(snapshot()))
   const told = (await screen.findByText('What your workspace’s admins see')).closest('.ui-chat-told') as HTMLElement
   expect(told.closest('.ui-chat-transcript')).not.toBeNull()
-  expect(document.querySelector('.ui-chat-notices')?.textContent).toBe('')
-  act(() => es.send(snapshot(said(1, 'First'), said(2, 'Second'), said(3, 'Third'))))
-  await waitFor(() => expect(articles()).toHaveLength(3))
-  const after = (el: HTMLElement) =>
-    Boolean(
-      screen.getByText('What your workspace’s admins see').compareDocumentPosition(el) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    )
-  expect(articles().map(after)).toEqual([false, false, true])
+  act(() => es.send(snapshot(said(1, 'First'))))
+  await waitFor(() => expect(articles()).toHaveLength(1))
+  expect(screen.queryByText('What your workspace’s admins see')).toBeNull()
 })
 
 const entries = [

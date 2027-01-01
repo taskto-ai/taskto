@@ -14,7 +14,7 @@ afterEach(() => {
 
 const S = '/api/workspaces/1/spaces/3'
 const BOARD = 'planning/Launch planning.whiteboard.json'
-const WHITEBOARD_ICON = 'M5 4h14v11h-8l-6 5v-5H5z'
+const WHITEBOARD_ICON = 'M3 4h18v12H3zM12 16v2M8 21l4-3 4 3M7 12c1.5-5 3-5 4-2s2.5 2 6-2'
 const version = 'a'.repeat(40)
 const entry = (path: string) => ({ path, version, size: 673, versioned: true })
 
@@ -42,7 +42,7 @@ function library(extra: Parameters<typeof fakeFetch>[0] = {}) {
 test('the helpers: a whiteboard loses its suffix and gets its own icon, a Markdown file keeps both', () => {
   expect(docName(BOARD)).toBe('Launch planning')
   expect(docLabel(BOARD)).toBe('planning/Launch planning')
-  expect(docIcon(BOARD)).toBe('sticky')
+  expect(docIcon(BOARD)).toBe('whiteboard')
   expect(docName('notes/plan.md')).toBe('plan.md')
   expect(docLabel('notes/plan.md')).toBe('notes/plan.md')
   expect(docIcon('notes/plan.md')).toBe('file')

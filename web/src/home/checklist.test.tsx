@@ -782,3 +782,30 @@ test('with nothing on Home yet the checklist shows every step and has no Show st
   expect(within(panel).getAllByRole('listitem')).toHaveLength(7)
   expect(within(panel).queryByRole('button', { name: /steps$/ })).toBeNull()
 })
+
+test('an admin’s recent conversations wait for the checklist that goes above them, also when it fails', async () => {
+  for (const reply of [{ body: list() }, { status: 500, body: { error: 'no', code: 'internal' } }]) {
+    let resolve = () => {}
+    const promise = new Promise<void>((done) => {
+      resolve = done
+    })
+    const at = '2026-01-01T10:00:00Z'
+    fakeFetch({
+      'GET /api/workspaces/1/home': { body: { ...emptyHome, built_ins: ['conversations'] } },
+      'GET /api/workspaces/1/conversations/recent': {
+        body: {
+          conversations: [{ id: 1, workspace_id: 1, title: 'Plan', role: 'owner', created_at: at, updated_at: at }],
+        },
+      },
+      'GET /api/workspaces/1/checklist': () => promise.then(() => reply),
+    })
+    const { container, unmount } = render(<Shell me={admin} onLogout={() => {}} />)
+    await screen.findByRole('link', { name: 'Continue “Plan”' })
+    expect(screen.queryByRole('region', { name: 'Recent conversations' })).toBeNull()
+    expect(container.querySelector('.ui-home-cell-skeleton')).toBeTruthy()
+    await act(async () => resolve())
+    expect(await screen.findByRole('region', { name: 'Recent conversations' })).toBeTruthy()
+    expect(container.querySelector('.ui-home-cell-skeleton')).toBeNull()
+    unmount()
+  }
+})

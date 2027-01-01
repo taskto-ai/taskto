@@ -51,7 +51,7 @@ export function DataTab({ workspace, workspaces, user }: { workspace: number; wo
           <FormActions>
             <Button
               variant={several ? 'secondary' : 'primary'}
-              icon="down"
+              icon="download"
               onClick={start}
               loading={action.busy}
               disabled={allAction.busy || deleteBusy}
@@ -83,7 +83,7 @@ export function WorkspaceExportTab({ workspace }: { workspace: number }) {
         <Notice tone="info">{t('settings.data.workspace.scope')}</Notice>
         <Alert error={wsAction.error} />
         <FormActions>
-          <Button icon="down" onClick={startWorkspace} loading={wsAction.busy}>
+          <Button icon="download" onClick={startWorkspace} loading={wsAction.busy}>
             {t('settings.data.workspace.download')}
           </Button>
         </FormActions>

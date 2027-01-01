@@ -572,6 +572,6 @@ test('a whiteboard result is named without its suffix, with the whiteboard icon 
   expect(within(results).queryByText('Launch planning.whiteboard')).toBeNull()
   const paths = (li: HTMLElement) => li.querySelector('.ui-icon path')?.getAttribute('d')
   const plan = (await within(results).findByRole('button', { name: 'Quarterly plan' })).closest('li') as HTMLElement
-  expect(paths(board)).toBe('M5 4h14v11h-8l-6 5v-5H5z')
+  expect(paths(board)).toBe('M3 4h18v12H3zM12 16v2M8 21l4-3 4 3M7 12c1.5-5 3-5 4-2s2.5 2 6-2')
   expect(paths(plan)).not.toBe(paths(board))
 })

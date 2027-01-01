@@ -462,11 +462,44 @@ test.each([
   async (on, text) => {
     fakeFetch({ 'GET /api/workspaces/1/agent-activity/notice': { body: { ...notice, by_name: on } } })
     render(<FirstUseNotice workspace={1} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details' }))
     expect(await screen.findByText(text)).toBeTruthy()
     expect(screen.getByText(/kept for 400 days/).textContent).toContain('audit log records it')
     expect(screen.getByRole('link', { name: 'See your own counts' }).getAttribute('href')).toBe(
       '/w/1/settings/agent-activity',
     )
+  },
+)
+
+test.each([
+  [false, 'Admins see daily counts of what everyone’s agents did together, and your spending by name.'],
+  [true, 'Admins see daily counts of what your agents did, and your spending, by name.'],
+])(
+  'the first-use notice is one summary that says what is seen by name (%s), with the rest behind Details',
+  async (on, seen) => {
+    fakeFetch({ 'GET /api/workspaces/1/agent-activity/notice': { body: { ...notice, by_name: on } } })
+    render(<FirstUseNotice workspace={1} />)
+    const details = await screen.findByRole('button', { name: 'Details' })
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        `${seen} They never see your conversations, prompts or replies.`,
+      ),
+    )
+    expect(details.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText(/The view by name/)).toBeNull()
+    fireEvent.click(details)
+    expect(details.getAttribute('aria-expanded')).toBe('true')
+    const more = document.getElementById(details.getAttribute('aria-controls') ?? '') as HTMLElement
+    for (const sentence of [
+      /refused calls, approvals and uses of cloud files/,
+      /The view by name is/,
+      /Your spending and its limit are always shown to admins by name/,
+      /kept for 400 days/,
+    ])
+      expect(within(more).getByText(sentence)).toBeTruthy()
+    expect(screen.getAllByText(/never see your conversations/)).toHaveLength(1)
+    fireEvent.click(details)
+    expect(screen.queryByText(/The view by name/)).toBeNull()
   },
 )
 
@@ -512,8 +545,11 @@ test('a switch turned on while the notice is open is shown before it can be conf
   render(<FirstUseNotice workspace={1} />)
   const confirm = await screen.findByRole('button', { name: 'Got it' })
   current = { ...notice, by_name: true, version: 2 }
+  await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false))
+  expect(screen.getByRole('status').textContent).toContain('everyone’s agents did together')
   fireEvent.click(confirm)
-  expect(await screen.findByText(/The view by name is on/)).toBeTruthy()
+  expect(await screen.findByText(/what your agents did, and your spending, by name/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Got it' })).toBeTruthy()
 })
 
 test('a confirmed notice is not shown, and comes back when the switch changed while the page was away', async () => {
@@ -524,7 +560,7 @@ test('a confirmed notice is not shown, and comes back when the switch changed wh
   expect(screen.queryByText('What your workspace’s admins see')).toBeNull()
   current = { ...notice, by_name: true, version: 2 }
   fireEvent(document, new Event('visibilitychange'))
-  expect(await screen.findByText(/The view by name is on/)).toBeTruthy()
+  expect(await screen.findByText(/what your agents did, and your spending, by name/)).toBeTruthy()
 })
 
 test('a notice the account says is due has its place before it is read, and nothing to confirm yet', async () => {
@@ -544,10 +580,10 @@ test('a notice the account says is due has its place before it is read, and noth
   const { unmount } = render(page)
   const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'Got it' })
   expect(confirm.disabled).toBe(true)
-  expect(screen.getByText(/view by name is/).getAttribute('aria-hidden')).toBe('true')
+  expect(screen.getByText(/Admins see daily counts/).getAttribute('aria-hidden')).toBe('true')
   answer()
   await waitFor(() => expect(confirm.disabled).toBe(false))
-  expect(screen.getByText(/view by name is off/).getAttribute('aria-hidden')).toBeNull()
+  expect(screen.getByText(/Admins see daily counts/).getAttribute('aria-hidden')).toBeNull()
   fireEvent.click(confirm)
   await waitFor(() => expect(screen.queryByText('What your workspace’s admins see')).toBeNull())
   unmount()

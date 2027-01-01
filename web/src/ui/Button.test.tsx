@@ -51,6 +51,24 @@ describe('Button', () => {
     expect(svg?.compareDocumentPosition(screen.getByText('New card')) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
+  test('lines up with an edge only when asked, and knows an icon with empty sides', () => {
+    render(
+      <>
+        <Button variant="ghost">Plain</Button>
+        <Button variant="ghost" edge="end" icon="edit">
+          Customize
+        </Button>
+        <ButtonLink variant="ghost" edge="start" icon="back" href="/w/1/apps">
+          All apps
+        </ButtonLink>
+      </>,
+    )
+    const edge = (el: HTMLElement) => [el.getAttribute('data-edge'), el.getAttribute('data-edge-icon')]
+    expect(edge(screen.getByRole('button', { name: 'Plain' }))).toEqual([null, null])
+    expect(edge(screen.getByRole('button', { name: 'Customize' }))).toEqual(['end', null])
+    expect(edge(screen.getByRole('link', { name: 'All apps' }))).toEqual(['start', 'narrow'])
+  })
+
   test('loading: says so, keeps its label and its focus, and a press does nothing', () => {
     const click = vi.fn()
     const submit = vi.fn((e: Event) => e.preventDefault())

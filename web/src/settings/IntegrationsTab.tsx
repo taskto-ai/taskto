@@ -436,12 +436,14 @@ function IntegrationRow({
             <MenuItem icon="edit" onSelect={onEdit}>
               {t('settings.actions.edit')}
             </MenuItem>
-            <MenuItem onSelect={() => setChoosing(true)}>{t('settings.integrations.whereUsed')}</MenuItem>
-            <MenuItem disabled={action.busy} onSelect={toggle}>
+            <MenuItem icon="folder" onSelect={() => setChoosing(true)}>
+              {t('settings.integrations.whereUsed')}
+            </MenuItem>
+            <MenuItem icon={i.disabled ? 'check' : 'block'} disabled={action.busy} onSelect={toggle}>
               {i.disabled ? t('settings.integrations.switchOn') : t('settings.integrations.switchOff')}
             </MenuItem>
             <MenuSeparator />
-            <MenuItem tone="danger" disabled={action.busy} onSelect={remove}>
+            <MenuItem icon="trash" tone="danger" disabled={action.busy} onSelect={remove}>
               {t('settings.actions.remove')}
             </MenuItem>
           </MoreMenu>

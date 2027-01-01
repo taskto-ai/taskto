@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useId, useState } from 'react'
 import { type AgentActivityNotice, agentActivityNoticePath, api } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -52,6 +52,8 @@ export function useFirstUseNotice(workspace: number, enabled = true): ReactNode 
     [workspace, enabled],
   )
   const [confirmed, setConfirmed] = useState<{ workspace: number; version: number } | null>(null)
+  const [open, setOpen] = useState(false)
+  const detailsId = useId()
   const saving = useAction()
   const { reload } = notice
   useEffect(() => {
@@ -84,21 +86,46 @@ export function useFirstUseNotice(workspace: number, enabled = true): ReactNode 
       for (const readAgain of shown) if (readAgain !== reload) readAgain()
     })
   return (
-    <Notice title={t('settings.agentActivity.notice.title')}>
-      <div className="agent-activity-notice">
-        <p>{t('settings.agentActivity.notice.short')}</p>
-        <NoticeFacts notice={now} />
-        <div className="agent-activity-notice-end">
+    <Notice
+      tone="neutral"
+      title={t('settings.agentActivity.notice.title')}
+      action={
+        <div className="agent-activity-notice-actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={open}
+            aria-controls={open ? detailsId : undefined}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {t('settings.agentActivity.notice.details')}
+          </Button>
           <Button size="sm" disabled={!now} loading={saving.busy} onClick={() => now && confirm(now.version)}>
             {t('settings.agentActivity.notice.confirm')}
           </Button>
-          <Link
-            className="agent-activity-notice-link"
-            href={routePath({ workspace, section: 'settings', item: 'agent-activity' })}
-          >
-            {t('settings.agentActivity.notice.own')}
-          </Link>
         </div>
+      }
+    >
+      <div className="agent-activity-notice">
+        <p
+          role="status"
+          className={now ? undefined : 'agent-activity-notice-held'}
+          aria-hidden={now ? undefined : true}
+        >
+          {now?.by_name ? t('settings.agentActivity.notice.summaryOn') : t('settings.agentActivity.notice.summaryOff')}
+        </p>
+        {open && (
+          <div id={detailsId} className="agent-activity-notice agent-activity-notice-more">
+            <p>{t('settings.agentActivity.notice.short')}</p>
+            <NoticeFacts notice={now} />
+            <Link
+              className="agent-activity-notice-link"
+              href={routePath({ workspace, section: 'settings', item: 'agent-activity' })}
+            >
+              {t('settings.agentActivity.notice.own')}
+            </Link>
+          </div>
+        )}
       </div>
       <Alert error={saving.error} code={saving.code} />
     </Notice>

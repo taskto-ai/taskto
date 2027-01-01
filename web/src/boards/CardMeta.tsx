@@ -47,7 +47,7 @@ export function Status({
     )
   return (
     <Menu align="start">
-      <MenuButton size="sm" label={t('boards.status')} disabled={busy} className="ui-board-value-button">
+      <MenuButton size="sm" label={t('boards.status')} disabled={busy} edge="start" className="ui-board-value-button">
         <StatusDot column={card.column} />
         {name}
       </MenuButton>

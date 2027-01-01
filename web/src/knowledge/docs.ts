@@ -152,7 +152,7 @@ export const docLabel = (path: string) => {
 export const docName = (path: string) => docLabel(path.split('/').pop() ?? path)
 export const documentTitle = (doc: { path: string; title?: string }) =>
   isWhiteboard(doc.path) ? docName(doc.path) : doc.title || doc.path
-export const docIcon = (path: string) => (isWhiteboard(path) ? 'sticky' : 'file')
+export const docIcon = (path: string) => (isWhiteboard(path) ? 'whiteboard' : 'file')
 export const isWord = (path: string) => /\.docx$/i.test(path)
 export const isSlides = (path: string) => /\.pptx$/i.test(path)
 export const isSpreadsheet = (path: string) => /\.xlsx$/i.test(path)

@@ -78,6 +78,7 @@ export function HomePage({
     setWelcome(false)
     customize.current?.focus()
   }
+  const [checklist, setChecklist] = useState<{ workspace: number; lacksService: boolean } | null>(null)
   const [customizing, setCustomizing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [said, setSaid] = useState('')
@@ -150,7 +151,9 @@ export function HomePage({
     : (view?.pins ?? []).filter((pin) => pin.state === 'ready' && typeof (pin.label || pin.app_name) === 'string')
   const unconfigured = !!view && !widgets.length && !builtIns.length
   const latest = recent.data?.[0]
-  const waiting = (!home.data && !home.error) || (unconfigured && !customizing && !recent.data && !recent.error)
+  const checklistPending = admin && checklist?.workspace !== workspace
+  const homePending = !home.data && !home.error
+  const waiting = homePending || (unconfigured && !customizing && !recent.data && !recent.error)
   const showRecent = builtIns.includes('conversations') || (unconfigured && !customizing && !!latest)
   const showWelcome =
     !!view &&
@@ -176,6 +179,7 @@ export function HomePage({
           <Button
             ref={customize}
             variant="ghost"
+            edge={customizing ? undefined : 'end'}
             icon={customizing ? 'check' : 'edit'}
             aria-expanded={customizing}
             aria-controls={customizing && view ? customizeId : undefined}
@@ -194,6 +198,7 @@ export function HomePage({
           key={workspace}
           workspace={workspace}
           admin={admin}
+          setupExpected={checklist?.workspace === workspace && checklist.lacksService}
           suggestions={(fill, ready) => {
             const showLibrary =
               ready === false && !showWelcome && !builtIns.includes('knowledge') && !builtIns.includes('boards')
@@ -201,7 +206,7 @@ export function HomePage({
               <>
                 <div className="ui-home-quick">
                   {latest && <ContinueChat workspace={workspace} chat={latest} />}
-                  {recent.loading && !recent.data && <Skeleton width="12rem" />}
+                  {!latest && ((recent.loading && !recent.data) || homePending) && <Skeleton width="12rem" />}
                   <HomeShortcuts workspace={workspace} selected={builtIns} />
                   {showLibrary && (
                     <ButtonLink icon="knowledge" href={routePath({ workspace, section: 'knowledge' })}>
@@ -227,14 +232,15 @@ export function HomePage({
                     <SetupChecklist
                       workspace={workspace}
                       compact={!!home.data && widgets.length > 0}
+                      onAnswered={setChecklist}
                       onDismissed={() => heading.current?.focus()}
                       onCompleted={() => heading.current?.focus()}
                     />
                   )}
-                  {pins.length > 0 && <HomePins workspace={workspace} pins={pins} />}
-                  {builtIns.includes('resume') && <HomeResume workspace={workspace} pins={pins} />}
-                  {showRecent && <RecentConversations workspace={workspace} recent={recent} />}
-                  {ready && !customizing && !waiting && unconfigured && !latest && (
+                  {!checklistPending && pins.length > 0 && <HomePins workspace={workspace} pins={pins} />}
+                  {!checklistPending && builtIns.includes('resume') && <HomeResume workspace={workspace} pins={pins} />}
+                  {!checklistPending && showRecent && <RecentConversations workspace={workspace} recent={recent} />}
+                  {ready && !checklistPending && !customizing && !waiting && unconfigured && !latest && (
                     <Starters fill={fill} pinned={pins.length > 0} />
                   )}
                   {showWelcome && <WelcomeHome workspace={workspace} onDismiss={dismissWelcome} />}
@@ -244,7 +250,7 @@ export function HomePage({
           }}
         />
       </div>
-      {waiting && <WidgetSkeletons />}
+      {(waiting || (checklistPending && !widgets.length)) && <WidgetSkeletons />}
       {widgets.length > 0 && (
         <ul className="ui-home-widgets" aria-label={t('home.widgets')}>
           {widgets.map((item) => {

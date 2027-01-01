@@ -417,6 +417,6 @@ test('a whiteboard is named without its suffix, with the whiteboard icon, and it
   )
   const notes = await screen.findByRole('option', { name: /Launch notes/ })
   const icon = (el: HTMLElement) => el.querySelector('.ui-icon path')?.getAttribute('d')
-  expect(icon(board)).toBe('M5 4h14v11h-8l-6 5v-5H5z')
+  expect(icon(board)).toBe('M3 4h18v12H3zM12 16v2M8 21l4-3 4 3M7 12c1.5-5 3-5 4-2s2.5 2 6-2')
   expect(icon(notes)).not.toBe(icon(board))
 })

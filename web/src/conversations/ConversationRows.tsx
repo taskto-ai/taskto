@@ -7,7 +7,7 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { GroupLabel } from '../ui/GroupLabel'
-import { MenuItem } from '../ui/Menu'
+import { MenuItem, MenuSeparator } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { PaneMore } from '../ui/PaneHead'
 import { Row, Rows } from '../ui/Rows'
@@ -243,14 +243,6 @@ export function ConversationRows({
                           >
                             {t('conversations.rename')}
                           </MenuItem>
-                          <MenuItem
-                            icon="trash"
-                            tone="danger"
-                            disabled={c.running || c.pending_questions > 0 || c.state_unknown}
-                            onSelect={() => trash(c)}
-                          >
-                            {t('conversations.moveToTrash')}
-                          </MenuItem>
                           {mine && (
                             <>
                               {(c.completed || canComplete(c)) && (
@@ -276,6 +268,15 @@ export function ConversationRows({
                               )}
                             </>
                           )}
+                          <MenuSeparator />
+                          <MenuItem
+                            icon="trash"
+                            tone="danger"
+                            disabled={c.running || c.pending_questions > 0 || c.state_unknown}
+                            onSelect={() => trash(c)}
+                          >
+                            {t('conversations.moveToTrash')}
+                          </MenuItem>
                         </PaneMore>
                       ) : undefined
                     }

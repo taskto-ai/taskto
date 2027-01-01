@@ -60,6 +60,34 @@ test.each([true, false])('when an agent is ready nothing is shown (admin: %s)', 
   expect(container.textContent).toBe('')
 })
 
+const pending = (workspace: number, expected?: boolean, providers?: ModelProvider[]) => (
+  <WorkspaceAdmin value={true}>
+    <AgentSetupHint workspace={workspace} providers={providers} expected={expected} />
+  </WorkspaceAdmin>
+)
+
+test('before the answer its room is kept only when it is expected, and is given back when an agent is ready', () => {
+  const { container, rerender } = render(pending(71))
+  expect(container.textContent).toBe('')
+  rerender(pending(71, true))
+  const held = container.querySelector('p')
+  expect(held?.getAttribute('aria-hidden')).toBe('true')
+  expect(held?.className).toBe('agent-setup-held')
+  rerender(pending(71, true, []))
+  expect(container.querySelector('p')?.hasAttribute('aria-hidden')).toBe(false)
+  rerender(pending(71, true, [ready]))
+  expect(container.textContent).toBe('')
+})
+
+test('the last answer of this session decides whether its room is kept', () => {
+  render(pending(72, false, [])).unmount()
+  const lacking = render(pending(72))
+  expect(lacking.container.querySelector('.agent-setup-held')).toBeTruthy()
+  lacking.unmount()
+  render(pending(72, true, [ready])).unmount()
+  expect(render(pending(72, true)).container.textContent).toBe('')
+})
+
 const emptyList = (admin: boolean, providers: ModelProvider[]) => {
   fakeFetch({
     'GET /api/workspaces/1/conversations': { body: { conversations: [] } },

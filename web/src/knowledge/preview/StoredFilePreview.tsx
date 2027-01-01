@@ -59,7 +59,7 @@ export function StoredFilePreview({ name, size, src, downloadUrl, versioned, onL
         </div>
       )}
       <div className="kb-file-download">
-        <ButtonLink plain href={downloadUrl} download icon="down">
+        <ButtonLink plain href={downloadUrl} download icon="download">
           {t('knowledge.doc.download')}
         </ButtonLink>
         <Details className="kb-preview-note" items={[extension.toUpperCase(), f.bytes(size)]} />

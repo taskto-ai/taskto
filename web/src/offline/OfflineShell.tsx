@@ -133,7 +133,13 @@ export function OfflineShell({
         )}
         {runtime && download && (
           <>
-            <Button variant="ghost" icon="back" className="ui-offline-shell-back" onClick={() => setChosen(null)}>
+            <Button
+              variant="ghost"
+              icon="back"
+              edge="start"
+              className="ui-offline-shell-back"
+              onClick={() => setChosen(null)}
+            >
               {t('offline.shell.back')}
             </Button>
             <OfflineApp
