@@ -513,6 +513,144 @@ test('a pressed Heading turns a heading of any level back into text', async () =
   expect(onChange).toHaveBeenLastCalledWith('## Plan\n')
 })
 
+const SENTENCE = 'Read the [guide](https://example.com/a "Guide") before **Monday** and `run` it.\n'
+
+async function linking(value: string, select: (at: (text: string) => number) => number | { from: number; to: number }) {
+  const opened = await visual(value)
+  const { editor, toolbar } = opened
+  const at = (text: string) => {
+    let found = -1
+    editor.state.doc.descendants((node, pos) => {
+      const index = node.isText ? (node.text ?? '').indexOf(text) : -1
+      if (index >= 0 && found < 0) found = pos + index
+    })
+    return found
+  }
+  act(() => void editor.commands.setTextSelection(select(at)))
+  const tool = within(toolbar).getByRole('button', { name: 'Link' })
+  act(() => tool.click())
+  const box = () => screen.queryByRole('dialog', { hidden: true })
+  const field = (name: string) =>
+    within(box() as HTMLElement).getByRole('textbox', { name, hidden: true }) as HTMLInputElement
+  const press = (name: string) =>
+    fireEvent.click(within(box() as HTMLElement).getByRole('button', { name, hidden: true }))
+  const enter = (address: string) => {
+    fireEvent.change(field('Address'), { target: { value: address } })
+    fireEvent.keyDown(field('Address'), { key: 'Enter' })
+  }
+  return { ...opened, tool, box, field, press, enter }
+}
+
+const word = (text: string) => (at: (text: string) => number) => ({ from: at(text), to: at(text) + text.length })
+
+test('the link box links the selected text, and gives the selection back', async () => {
+  const { editor, onChange, tool, box, field, enter } = await linking(SENTENCE, word('before'))
+  const { from, to } = editor.state.selection
+  expect(box()?.getAttribute('aria-label')).toBe('Add link')
+  expect(tool.getAttribute('aria-expanded')).toBe('true')
+  expect(document.activeElement).toBe(field('Address'))
+  expect(document.querySelector('.kb-visual-link-target')?.textContent).toBe('before')
+  expect(within(box() as HTMLElement).queryByRole('textbox', { name: 'Text', hidden: true })).toBeNull()
+  enter(' https://example.com/b ')
+  expect(onChange).toHaveBeenLastCalledWith(SENTENCE.replace('before', '[before](https://example.com/b)'))
+  expect(box()).toBeNull()
+  expect(document.querySelector('.kb-visual-link-target')).toBeNull()
+  expect([editor.state.selection.from, editor.state.selection.to]).toEqual([from, to])
+  expect(document.activeElement).toBe(editor.view.dom)
+})
+
+test('with nothing selected the link box asks for the text, and typing goes on outside the link', async () => {
+  const { editor, onChange, field, enter } = await linking('Go to \n\nMonday\n', (at) => at('Monday'))
+  fireEvent.change(field('Text'), { target: { value: 'the plan' } })
+  enter('notes/plan.md')
+  act(() => void editor.view.dispatch(editor.state.tr.insertText(' on ')))
+  expect(onChange).toHaveBeenLastCalledWith('Go to \n\n[the plan](notes/plan.md) on Monday\n')
+})
+
+test('a link with no text shows its address, and keeps the type around it', async () => {
+  const { onChange, enter } = await linking('**Monday**\n', (at) => at('Monday') + 3)
+  enter('https://example.com')
+  expect(onChange).toHaveBeenLastCalledWith('**Mon[https://example.com](https://example.com)day**\n')
+})
+
+test('the link box edits the whole link at the caret and keeps its title', async () => {
+  const { editor, onChange, box, field, enter } = await linking(SENTENCE, (at) => at('guide') + 2)
+  const caret = editor.state.selection.from
+  expect(box()?.getAttribute('aria-label')).toBe('Edit link')
+  expect(field('Address').value).toBe('https://example.com/a')
+  enter('https://example.com/c')
+  expect(onChange).toHaveBeenLastCalledWith(SENTENCE.replace('/a', '/c'))
+  expect(editor.state.selection.empty && editor.state.selection.from).toBe(caret)
+})
+
+test('the link box removes a link and leaves its text', async () => {
+  const { onChange, box, press } = await linking(SENTENCE, (at) => at('guide') + 2)
+  press('Remove link')
+  expect(onChange).toHaveBeenLastCalledWith(SENTENCE.replace('[guide](https://example.com/a "Guide")', 'guide'))
+  expect(box()).toBeNull()
+})
+
+test.each([
+  ['javascript:alert(1)', /can’t be used/],
+  ['JaVa\tScRiPt:alert(1)', /can’t be used/],
+  ['data:text/html,hi', /can’t be used/],
+  ['vbscript:x', /can’t be used/],
+  ['https://', /can’t be used/],
+  ['   ', /Enter the link’s address/],
+])('the link box refuses %j, selected text or not, and says why at the field', async (address, why) => {
+  for (const select of [word('before'), (at: (text: string) => number) => at('before')]) {
+    const { onChange, box, field, enter } = await linking(SENTENCE, select)
+    enter(address)
+    expect(box()).not.toBeNull()
+    expect(field('Address').getAttribute('aria-invalid')).toBe('true')
+    const said = field('Address').getAttribute('aria-describedby') ?? ''
+    expect(document.getElementById(said)?.textContent).toMatch(why)
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.change(field('Address'), { target: { value: 'h' } })
+    expect(field('Address').getAttribute('aria-invalid')).toBeNull()
+    cleanup()
+  }
+})
+
+test('Escape and a second press of Link close the box, change nothing and give the caret back', async () => {
+  const { editor, onChange, tool, box, field } = await linking(SENTENCE, word('before'))
+  const { from, to } = editor.state.selection
+  const closed = () => {
+    expect(box()).toBeNull()
+    expect(document.activeElement).toBe(editor.view.dom)
+    expect([editor.state.selection.from, editor.state.selection.to]).toEqual([from, to])
+  }
+  fireEvent.change(field('Address'), { target: { value: 'https://example.com/b' } })
+  fireEvent.keyDown(field('Address'), { key: 'Escape' })
+  closed()
+  fireEvent.click(tool)
+  expect(field('Address').value).toBe('')
+  fireEvent.click(tool)
+  closed()
+  fireEvent.click(tool)
+  fireEvent.pointerDown(document.body)
+  expect(box()).toBeNull()
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+test('Tab stays in the link box, and Enter while composing does not save', async () => {
+  const { onChange, box, field } = await linking(SENTENCE, word('before'))
+  const save = within(box() as HTMLElement).getByRole('button', { name: 'Save', hidden: true })
+  fireEvent.keyDown(field('Address'), { key: 'Tab', shiftKey: true })
+  expect(document.activeElement).toBe(save)
+  fireEvent.keyDown(save, { key: 'Tab' })
+  expect(document.activeElement).toBe(field('Address'))
+  fireEvent.change(field('Address'), { target: { value: 'https://example.com/b' } })
+  fireEvent.keyDown(field('Address'), { key: 'Enter', isComposing: true })
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+test('Link is off where the text can’t hold one', async () => {
+  const { tool, box } = await linking('```\nlet a\n```\n', (at) => at('let'))
+  expect(tool.getAttribute('aria-disabled')).toBe('true')
+  expect(box()).toBeNull()
+})
+
 test('the toolbar is one tab stop, and the arrows move in it in the reading direction', async () => {
   const { toolbar } = await visual('Plan\n')
   const stops = () =>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp } from '../support.mjs'
+import { api, focusOn, scenario, setUp } from '../support.mjs'
 
 const C = (id, component, props = {}) => ({ id, component, ...props })
 const text = (id, value) => C(id, 'Text', { text: value })
@@ -586,3 +586,47 @@ scenario('a failed check stays visible in Preview, beside the action it blocks',
   await page.getByRole('tabpanel', { name: 'Preview' }).getByText('Write at least five characters').waitFor()
   await page.getByRole('button', { name: 'Save' }).waitFor()
 })
+
+scenario(
+  'the field’s toolbar is one row of the document editor’s icons, next to the text, and keeps the caret',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const app = await publish(context, fieldsDefinition)
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(app.page)
+      const box = page.getByRole('textbox', { name: 'Notes' })
+      const tools = page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button')
+      await box.fill('alpha')
+      assert.deepEqual(await tools.evaluateAll((all) => all.map((b) => b.getAttribute('aria-label'))), [
+        'Bold',
+        'Italic',
+        'Heading',
+        'Bulleted list',
+        'Checklist',
+        'Link',
+      ])
+      assert.deepEqual(
+        await tools.evaluateAll((all) => all.map((b) => b.querySelectorAll('svg').length)),
+        [1, 1, 1, 1, 1, 1],
+      )
+      const spots = await Promise.all((await tools.all()).map((tool) => tool.boundingBox()))
+      assert.equal(new Set(spots.map((spot) => spot.y)).size, 1, `one row at ${width}px`)
+      const area = await box.boundingBox()
+      const label = await page.locator('.ui-app-markdown-input .ui-field-label').boundingBox()
+      const site = await page.getByRole('textbox', { name: 'Site' }).boundingBox()
+      assert.ok(label.y + label.height <= spots[0].y, `the label is above the tools at ${width}px`)
+      const gap = area.y - spots[0].y - spots[0].height
+      assert.ok(gap >= 0 && gap <= 12, `the tools are next to the text at ${width}px: ${gap}`)
+      assert.ok(Math.abs(area.width - site.width) <= 1, `the field is as wide as the others at ${width}px`)
+      await box.press('ControlOrMeta+a')
+      await tools.last().hover()
+      await page.locator('.ui-tooltip[data-open]', { hasText: 'Link' }).waitFor()
+      await page.mouse.down()
+      await focusOn(box)
+      await page.mouse.up()
+      assert.equal(await box.inputValue(), '[alpha](https://)')
+    }
+  },
+)

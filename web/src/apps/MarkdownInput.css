@@ -15,23 +15,8 @@
     display: none;
   }
 
-  .ui-app-markdown-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-  }
-
-  .ui-app-markdown-tool {
-    min-block-size: var(--control-touch);
-    min-inline-size: var(--control-touch);
-  }
-
-  .ui-app-markdown-glyph {
-    font-weight: 600;
-  }
-
-  .ui-app-markdown-glyph-italic {
-    font-style: italic;
+  .ui-app-markdown-input .ui-field {
+    max-inline-size: none;
   }
 
   .ui-app-markdown-textarea {

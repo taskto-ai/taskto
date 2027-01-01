@@ -14,7 +14,7 @@ export function useRoomForBars(form: RefObject<HTMLFormElement | null>) {
     const page = el && pageOf(el)
     if (!el || !page || typeof ResizeObserver === 'undefined') return
     const measure = () => {
-      page.style.scrollPaddingBlockStart = roomFor(el, '.kb-toolbar')
+      page.style.scrollPaddingBlockStart = roomFor(el, '.ui-editor-toolbar')
       page.style.scrollPaddingBlockEnd = roomFor(el, '.kb-editor-foot')
     }
     const observer = new ResizeObserver(measure)
