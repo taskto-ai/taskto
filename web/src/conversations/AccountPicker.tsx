@@ -22,8 +22,10 @@ import { inDesktopApp } from '../settings/desktopApp'
 import { Details } from '../ui/Details'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Meter } from '../ui/Meter'
+import { Tooltip } from '../ui/Tooltip'
 import { useComputerChoice } from './ComputerChoices'
 import type { ModelProvider } from './ModelPicker'
+import { ToolbarMark } from './ToolbarMark'
 
 export function usePersonalAccounts(workspace: number, enabled: boolean) {
   const access = useLoad(
@@ -155,11 +157,22 @@ export function AccountPicker({ accounts, reload, current, disabled, continuatio
       : last
         ? t('conversations.account.last', { name: cliAccountTitle(last) })
         : automatic
+  const named = continuation ? t('conversations.account.continue') : shown
+  const brief = selected?.label || shown
   return (
     <Menu align="start" onOpen={reload} reopen={computers?.reopen}>
-      <MenuButton className="ui-chat-toolbar-chip" label={label} disabled={disabled}>
-        {continuation ? t('conversations.account.continue') : shown}
-      </MenuButton>
+      <Tooltip content={named} describes={false}>
+        <MenuButton
+          size="sm"
+          className="ui-chat-toolbar-chip ui-chat-account"
+          label={label}
+          mark={<ToolbarMark name="person" />}
+          full={named}
+          disabled={disabled}
+        >
+          {continuation ? named : brief}
+        </MenuButton>
+      </Tooltip>
       <MenuList>
         {!continuation && (
           <MenuItem

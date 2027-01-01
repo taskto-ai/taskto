@@ -155,7 +155,7 @@ export function SuggestBox({
                 />
               </Field>
               <div className="ui-chat-suggest-actions">
-                <Button type="submit" variant="primary" icon="send" loading={busy} disabled={full || !text.trim()}>
+                <Button type="submit" variant="primary" icon="arrow-up" loading={busy} disabled={full || !text.trim()}>
                   {t('conversations.suggest.submit')}
                 </Button>
               </div>

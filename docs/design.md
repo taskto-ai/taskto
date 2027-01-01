@@ -704,11 +704,38 @@ a rule with no test is kept by review. The words (names, wording, tone, the two 
 
 ### The identity's two marks
 
-The ink line and the hard lift mark the primary action and the message box, the place where the
-person talks to the agent, and nothing else is drawn that way. The current item is soft leaf
+The ink line and the hard lift, both in `rule`, mark the message box, the place where the person
+talks to the agent, and nothing else is drawn that way. The current item is soft leaf
 (`accent-soft`): the sidebar's current page, the rail's, the drawer's and the settings menu's, with a
 destination that holds several pages marked while one of its pages is open; a tab keeps its ink
 underline. Everything else is a plain surface with a hairline.
+
+### The message box
+
+The box of a chat (`web/src/conversations/Composer.tsx`) is the same in a new chat, an existing one, a
+desk pane and the app builder.
+
+- **Green means the main action or the selected item, and nothing else.** That is Send while there is
+  something to send, and the check or the soft fill of what is chosen in a menu. The box, its lift, its
+  focus ring (`border-strong`), the icons, the context ring and the name of a mentioned agent are
+  neutral (`web/src/conversations/messageBox.test.ts`).
+- **The controls are one row on one baseline**, in line with the text above them: who answers (the
+  agent, then the account), a hairline, how (the model, the effort, the permission), and at the end the
+  tools and Send. A row that is too narrow wraps whole controls, and what the person has to read (why a
+  model has no tools, an error) stands above them. The standard assistant's name folds first, then every
+  agent's (`web/e2e/app/message-box.e2e.mjs`).
+- **A choice is an icon, a short label and a small quiet arrow.** The short label is the part that
+  tells one choice from another ("Work", "Opus 5.6"); the whole name is the control's accessible name,
+  its tooltip and its line in the menu (`MenuButton`'s `mark` and `full`).
+- **An icon says what kind of thing it is, not whose.** The agent is the paper plane drawn for small
+  sizes (`agent` in `Icon`), or the icon its maker chose; the bubble means conversations. An account is
+  a person, a coding agent a terminal, a model a sparkle, a person's computer a computer. No provider's
+  logo is drawn (`web/src/conversations/ToolbarMark.tsx`, `web/src/agentProfiles.test.ts`).
+- **The permission explains itself in its menu**, one sentence beside each choice, and the chip
+  carries the sentence of the current one as its description. "Acts without asking" is amber with a
+  shield and an exclamation mark, always with its words and never cut, and stays in view on every size.
+  A reason the person can't change, such as a coding agent that only runs that way, stays on the box.
+- **Send is an arrow up**, filled when there is something to send and a quiet outline when not.
 
 ### A page holds still
 
@@ -803,7 +830,7 @@ never the only way: the card's Move menu and the tab menus do the same with a ke
   status line during a server update, computer pairing or desktop installation. It lands when an
   update is ready or the restarted desktop app has passed its health check. Keep the words beside it.
   On startup the small plane gives way to the page skeleton. Use one spinner for the active sync
-  queue, and stop it when paused or offline. The send button's icon is a plane too. It never marks
+  queue, and stop it when paused or offline. The agent's icon is the same plane, still. The moving plane never marks
   an error, a refusal, a search with no match or something the person can't open, and content that is
   loading stays a `Skeleton`. While a reply is on its way the chat shows `PaperPlane`, one flight of 14 times
   `--duration-slow`, beside a `ShimmerText` phrase that changes every five seconds

@@ -5,7 +5,7 @@ import { useT } from '../i18n'
 import { Link, routePath } from '../router'
 import { Button } from '../ui/Button'
 import { type ConfirmOptions, useConfirm } from '../ui/ConfirmDialog'
-import { MenuGroup, MenuItem } from '../ui/Menu'
+import { MenuGroup, MenuItem, MenuSeparator } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 
 export function UseForNewChats({
@@ -110,14 +110,17 @@ export function DefaultPermissionItems({
   if (!data) return null
   const now = data.cli_permissions
   return (
-    <MenuGroup label={t('conversations.defaults.use')}>
-      <MenuItem checked={now === 'ask'} disabled={now === 'ask'} onSelect={() => onSave('ask')}>
-        {t('conversations.defaults.newAsk')}
-      </MenuItem>
-      <MenuItem checked={now === 'allow_all'} disabled={now === 'allow_all'} onSelect={() => onSave('allow_all')}>
-        {t('conversations.defaults.newAllow')}
-      </MenuItem>
-    </MenuGroup>
+    <>
+      <MenuSeparator />
+      <MenuGroup label={t('conversations.defaults.use')}>
+        <MenuItem checked={now === 'ask'} disabled={now === 'ask'} onSelect={() => onSave('ask')}>
+          {t('conversations.defaults.newAsk')}
+        </MenuItem>
+        <MenuItem checked={now === 'allow_all'} disabled={now === 'allow_all'} onSelect={() => onSave('allow_all')}>
+          {t('conversations.defaults.newAllow')}
+        </MenuItem>
+      </MenuGroup>
+    </>
   )
 }
 

@@ -15,6 +15,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
+import { Tooltip } from '../ui/Tooltip'
 import { readDraftAgent, STANDARD_AGENT, saveDraftAgent, startAgentDraft } from './agentDraft'
 import { DefaultAgent } from './NewChatDefaults'
 import type { ConversationStartRequest } from './startConversation'
@@ -92,6 +93,7 @@ export function AgentPicker({
       : draft?.unresolved
         ? t('conversations.profile.default')
         : (agent?.title ?? t('conversations.profile.standard'))
+  const standard = !agent && !draft?.waiting && !draft?.stale && !draft?.unresolved
   const choose = (next?: AvailableAgent) => {
     setOpen(false)
     if (draft) draft.choose(next)
@@ -99,18 +101,26 @@ export function AgentPicker({
   }
   return (
     <>
-      <Button
-        className="ui-chat-toolbar-chip ui-chat-profile"
-        icon={agentIcon(agent?.icon ?? '')}
-        variant="ghost"
-        size="sm"
-        aria-haspopup="dialog"
-        aria-label={draft ? t('conversations.profile.with', { title }) : t('conversations.profile.switch')}
-        disabled={disabled}
-        onClick={() => setOpen(true)}
-      >
-        {retry ? t('conversations.profile.new') : title}
-      </Button>
+      <Tooltip content={title} describes={false}>
+        <Button
+          className="ui-chat-toolbar-chip ui-chat-profile"
+          variant="ghost"
+          size="sm"
+          data-standard={standard || undefined}
+          aria-haspopup="dialog"
+          aria-label={draft ? t('conversations.profile.with', { title }) : t('conversations.profile.switch')}
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+        >
+          <span className="ui-menu-button-text">
+            <Icon name={agentIcon(agent?.icon ?? '')} size={16} />
+            <span className="ui-menu-button-value">
+              {retry ? t('conversations.profile.new') : standard ? t('conversations.profile.standardShort') : title}
+            </span>
+            <Icon name="chevron-down" size={16} />
+          </span>
+        </Button>
+      </Tooltip>
       {open && (
         <Choices
           workspace={workspace}
@@ -171,7 +181,7 @@ function Choices({
         <Panel>
           <Rows label={t('settings.agents.title')}>
             <Row
-              leading={<Icon name="conversations" />}
+              leading={<Icon name="agent" />}
               title={t('conversations.profile.standard')}
               current={!!draft && !draft.agent && !draft.stale && !draft.unresolved && !draft.waiting}
               onOpen={() => choose()}

@@ -681,6 +681,17 @@ export function ConversationView({
             }
           >
             {!hideAgent && !archived && <AgentPicker workspace={workspace} current={ownerAgent(meta.data)} />}
+            {(personal || model?.account) && model && !archived && !unreadable && (
+              <ConversationAccount
+                key={base}
+                base={base}
+                accounts={accounts.filter((a) => a.cli === cliName)}
+                reload={cli.reload}
+                current={model}
+                disabled={running || continuing}
+                claim={claimModel}
+              />
+            )}
             {(!readOnly || unavailableComposer) && offered && (model || (noModel && hasChoices)) && (
               <ModelPicker
                 workspace={workspace}
@@ -693,17 +704,6 @@ export function ConversationView({
                 ownLogins={meta.data?.role === 'owner'}
                 onAccounts={cli.reload}
                 onOpen={providers.reload}
-              />
-            )}
-            {(personal || model?.account) && model && !archived && !unreadable && (
-              <ConversationAccount
-                key={base}
-                base={base}
-                accounts={accounts.filter((a) => a.cli === cliName)}
-                reload={cli.reload}
-                current={model}
-                disabled={running || continuing}
-                claim={claimModel}
               />
             )}
             {!readOnly && meta.data && !archived && !unreadable && effortSupported(providers.data, model) && (

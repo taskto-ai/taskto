@@ -139,7 +139,7 @@ test('the box shows the agent, model, effort and permission a new chat gets, and
   )
   await button('Choose an agent, currently Sales')
   await button('Model: Thinker')
-  await button('Effort: High effort')
+  await button('Effort: High')
   await button(/^Permissions: Acts without/)
   expect(screen.getByText(/If a coding agent answers here, it runs commands/)).toBeTruthy()
   send()
@@ -360,9 +360,9 @@ test('a default agent that is gone falls back without stopping the chat, unlike 
 
 test('choices made for one chat are sent on top of the defaults', async () => {
   const { calls } = setup(chatPreferences({ agent_id: 9, model: thinker, effort: 'high' }))
-  fireEvent.click(await button('Effort: High effort'))
+  fireEvent.click(await button('Effort: High'))
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Default' }))
-  await button('Effort: Effort: default')
+  await button('Effort: Default effort')
   fireEvent.click(await button('Model: Thinker'))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: /Plain/ }))
   await button('Model: Plain')
@@ -553,7 +553,7 @@ test('the agent, model and effort menus each keep their choice for new chats', a
   fireEvent.click(await screen.findByRole('menuitemradio', { name: /Thinker/ }))
   fireEvent.click(await button(/^Effort:/))
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }))
-  fireEvent.click(await button('Effort: Low effort'))
+  fireEvent.click(await button('Effort: Low'))
   fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Use for new chats/ }))
   await waitFor(() => expect(saves(calls)).toHaveLength(3))
   expect(saves(calls)).toEqual([

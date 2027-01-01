@@ -97,6 +97,8 @@ export interface MenuButtonProps extends Omit<ButtonProps, 'onClick' | 'children
   label: string
   icon?: IconName
   children?: ReactNode
+  mark?: ReactNode
+  full?: string
   indicator?: IconName | null
 }
 
@@ -104,6 +106,8 @@ export function MenuButton({
   label,
   icon = 'more',
   children,
+  mark,
+  full,
   indicator = 'chevron-down',
   variant = 'ghost',
   size,
@@ -158,9 +162,21 @@ export function MenuButton({
         <span id={`${menu.buttonId}-label`} className="ui-visually-hidden">
           {t('ui.menuButtonName', { label })}
         </span>
-        <span id={`${menu.buttonId}-value`} className="ui-menu-button-value">
-          {children}
-        </span>
+        {mark}
+        {full === undefined ? (
+          <span id={`${menu.buttonId}-value`} className="ui-menu-button-value">
+            {children}
+          </span>
+        ) : (
+          <>
+            <span id={`${menu.buttonId}-value`} className="ui-visually-hidden">
+              {full}
+            </span>
+            <span className="ui-menu-button-value" aria-hidden="true">
+              {children}
+            </span>
+          </>
+        )}
         {indicator && <Icon name={indicator} size={16} />}
       </span>
     </Button>

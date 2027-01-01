@@ -268,7 +268,7 @@ function Suggested({
           <Button
             size="sm"
             variant="primary"
-            icon="send"
+            icon="arrow-up"
             loading={busy === 'send'}
             disabled={busy === 'dismiss' || !mayUse || !content.trim()}
             aria-label={t('conversations.suggest.sendOf', label)}

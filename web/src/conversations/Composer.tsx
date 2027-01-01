@@ -743,96 +743,101 @@ export function Composer({
             </Field>
           )}
           <div className="ui-chat-toolbar">
-            <div className="ui-chat-toolbar-tools">
-              {canDelegate && !off && !noting && !running && (
-                <IconButton
-                  size="sm"
-                  icon="split"
-                  label={t('conversations.children.delegate')}
-                  disabled={busy}
-                  aria-pressed={delegate}
-                  onClick={() => {
-                    setAllowChildren(!delegate)
-                    setPickedAccount('')
-                    pendingId.current = null
-                  }}
-                />
-              )}
-              {!off && (canNote || mode === 'note') && shortcut === null && (
-                <IconButton
-                  size="sm"
-                  icon="sticky"
-                  label={t('conversations.note.modeNote')}
-                  aria-pressed={noting}
-                  onClick={() => {
-                    setMode(noting ? 'message' : 'note')
-                    setCaret(null)
-                    pendingId.current = null
-                  }}
-                />
-              )}
-              {!noting && (
-                <IconButton
-                  size="sm"
-                  icon="at"
-                  label={t('conversations.composer.mention')}
-                  disabled={off || busy}
-                  aria-haspopup="listbox"
-                  aria-expanded={listed && !!mention}
-                  onClick={openMentions}
-                />
-              )}
-              {attachments && !noting && <AttachButton attachments={attachments} off={off || busy} />}
-            </div>
-            <div className="ui-chat-toolbar-rest">
-              <div className="ui-chat-toolbar-chips">{children}</div>
-              <div className="ui-chat-toolbar-end">
-                {running && (
-                  <IconButton icon="stop" label={t('conversations.composer.stop')} onClick={stop} disabled={stopping} />
+            <div className="ui-chat-toolbar-chips">{children}</div>
+            <div className="ui-chat-toolbar-end">
+              <div className="ui-chat-toolbar-tools">
+                {canDelegate && !off && !noting && !running && (
+                  <IconButton
+                    size="sm"
+                    icon="split"
+                    label={t('conversations.children.delegate')}
+                    disabled={busy}
+                    aria-pressed={delegate}
+                    onClick={() => {
+                      setAllowChildren(!delegate)
+                      setPickedAccount('')
+                      pendingId.current = null
+                    }}
+                  />
                 )}
-                {meter}
-                {dictation.controls}
-                {steering && !off ? (
-                  <Menu>
-                    <MenuButton
-                      variant="primary"
-                      icon="send"
-                      indicator={null}
-                      className="ui-chat-send"
-                      label={t('conversations.composer.send')}
-                      disabled={busy || empty || waiting}
-                    />
-                    <MenuList label={t('conversations.composer.send')}>
-                      <MenuItem
-                        icon="send"
-                        description={t('conversations.composer.steerDescription')}
-                        onSelect={() => send('steer')}
-                      >
-                        {t('conversations.composer.steer')}
-                      </MenuItem>
-                      <MenuItem
-                        icon="clock"
-                        description={t('conversations.composer.queueDescription')}
-                        onSelect={() => send('follow_up')}
-                      >
-                        {t('conversations.composer.queue')}
-                      </MenuItem>
-                    </MenuList>
-                  </Menu>
-                ) : (
-                  <Tooltip content={sendLabel} describes={false}>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      icon="send"
-                      className="ui-chat-send"
-                      loading={Boolean(sendFirstMessage && busy)}
-                      disabled={off || noteBlocked || busy || empty || waiting}
-                      aria-label={sendLabel}
-                    />
-                  </Tooltip>
+                {!off && (canNote || mode === 'note') && shortcut === null && (
+                  <IconButton
+                    size="sm"
+                    icon="sticky"
+                    label={t('conversations.note.modeNote')}
+                    aria-pressed={noting}
+                    onClick={() => {
+                      setMode(noting ? 'message' : 'note')
+                      setCaret(null)
+                      pendingId.current = null
+                    }}
+                  />
                 )}
+                {!noting && (
+                  <IconButton
+                    size="sm"
+                    icon="at"
+                    label={t('conversations.composer.mention')}
+                    disabled={off || busy}
+                    aria-haspopup="listbox"
+                    aria-expanded={listed && !!mention}
+                    onClick={openMentions}
+                  />
+                )}
+                {attachments && !noting && <AttachButton attachments={attachments} off={off || busy} />}
               </div>
+              {meter}
+              {dictation.controls}
+              {running && (
+                <IconButton
+                  size="sm"
+                  icon="stop"
+                  className="ui-chat-stop"
+                  label={t('conversations.composer.stop')}
+                  onClick={stop}
+                  disabled={stopping}
+                />
+              )}
+              {steering && !off ? (
+                <Menu>
+                  <MenuButton
+                    variant="primary"
+                    icon="arrow-up"
+                    indicator={null}
+                    className="ui-chat-send"
+                    label={t('conversations.composer.send')}
+                    disabled={busy || empty || waiting}
+                  />
+                  <MenuList label={t('conversations.composer.send')}>
+                    <MenuItem
+                      icon="arrow-up"
+                      description={t('conversations.composer.steerDescription')}
+                      onSelect={() => send('steer')}
+                    >
+                      {t('conversations.composer.steer')}
+                    </MenuItem>
+                    <MenuItem
+                      icon="clock"
+                      description={t('conversations.composer.queueDescription')}
+                      onSelect={() => send('follow_up')}
+                    >
+                      {t('conversations.composer.queue')}
+                    </MenuItem>
+                  </MenuList>
+                </Menu>
+              ) : (
+                <Tooltip content={sendLabel} describes={false}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    icon="arrow-up"
+                    className="ui-chat-send"
+                    loading={Boolean(sendFirstMessage && busy)}
+                    disabled={off || noteBlocked || busy || empty || waiting}
+                    aria-label={sendLabel}
+                  />
+                </Tooltip>
+              )}
             </div>
           </div>
         </div>

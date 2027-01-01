@@ -110,7 +110,7 @@
   }
 
   .ui-menu-item > .ui-menu-item-check {
-    color: var(--color-text);
+    color: var(--color-accent-edge);
   }
 
   .ui-menu-item[aria-checked="false"] > .ui-menu-item-check {

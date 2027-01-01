@@ -7,8 +7,9 @@ import { Link, routePath } from '../router'
 import { Details } from '../ui/Details'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui/Menu'
+import { Tooltip } from '../ui/Tooltip'
 import { useComputerChoice } from './ComputerChoices'
-import { cliModelName, modelName, unavailableModel } from './modelNames'
+import { cliModelName, isCliDefault, modelName, unavailableModel } from './modelNames'
 import {
   type ModelReason,
   type ModelState,
@@ -19,6 +20,7 @@ import {
   toolsOffOf,
 } from './modelReadiness'
 import { UseForNewChats } from './NewChatDefaults'
+import { ModelMark } from './ToolbarMark'
 import { useKeptTextQuestion } from './useKeptTextQuestion'
 
 export { hasModelChoices } from './modelReadiness'
@@ -94,6 +96,8 @@ export function ModelPicker({
         : m.name
   const unavailable = selected ? unavailableModel(t, selected) : (unset ?? t('conversations.model.choose'))
 
+  const named = owner && entry ? nameOf(owner, entry) : unavailable
+
   const choose = async (model: ModelRef) => {
     if (busy || disabled) return
     const body =
@@ -140,15 +144,19 @@ export function ModelPicker({
   return (
     <div className="ui-chat-model">
       <Menu align="start" onOpen={onOpen} reopen={computers.reopen}>
-        <MenuButton
-          size="sm"
-          className="ui-chat-toolbar-chip"
-          label={t('conversations.model.label')}
-          disabled={disabled}
-          aria-busy={busy || undefined}
-        >
-          {owner && entry ? nameOf(owner, entry) : unavailable}
-        </MenuButton>
+        <Tooltip content={named} describes={false}>
+          <MenuButton
+            size="sm"
+            className="ui-chat-toolbar-chip"
+            label={t('conversations.model.label')}
+            mark={<ModelMark provider={owner} model={selected} />}
+            full={named}
+            disabled={disabled}
+            aria-busy={busy || undefined}
+          >
+            {owner && entry ? (isCliDefault(owner.provider, entry.id) ? owner.name : entry.name) : unavailable}
+          </MenuButton>
+        </Tooltip>
         <MenuList describedBy={onPick ? undefined : switchHelpId}>
           <ModelMenuItems
             providers={providers}

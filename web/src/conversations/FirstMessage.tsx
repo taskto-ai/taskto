@@ -283,6 +283,15 @@ export function FirstMessage({
         }}
       >
         <AgentPicker workspace={workspace} draft={retry ? undefined : agent} disabled={creating} retry={!!retry} />
+        {!needsModel && providers.data?.some((p) => p.scope === 'cli') && !retry && (
+          <FirstAccount
+            workspace={workspace}
+            providers={providers.data}
+            current={model}
+            onChange={(m) => setPicked(m.provider ? m : undefined)}
+            disabled={creating || !!pending.current}
+          />
+        )}
         {!retry && !readingDefaults && providers.data && hasChoices && (
           <ModelPicker
             workspace={workspace}
@@ -292,15 +301,6 @@ export function FirstMessage({
             onPick={setPicked}
             disabled={creating}
             onOpen={providers.reload}
-          />
-        )}
-        {!needsModel && providers.data?.some((p) => p.scope === 'cli') && !retry && (
-          <FirstAccount
-            workspace={workspace}
-            providers={providers.data}
-            current={model}
-            onChange={(m) => setPicked(m.provider ? m : undefined)}
-            disabled={creating || !!pending.current}
           />
         )}
         {!retry && !readingDefaults && effortSupported(providers.data, model) && (

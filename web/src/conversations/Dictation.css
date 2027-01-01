@@ -5,6 +5,20 @@
     gap: var(--space-1);
   }
 
+  .ui-dictation > .ui-button {
+    padding-inline: var(--space-2);
+  }
+
+  @media (pointer: coarse) {
+    .ui-dictation {
+      gap: 0;
+    }
+
+    .ui-dictation > .ui-button {
+      padding-inline: var(--space-1);
+    }
+  }
+
   .ui-dictation-stop,
   .ui-dictation-stop:hover {
     color: var(--color-danger);

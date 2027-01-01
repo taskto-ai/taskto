@@ -2,9 +2,10 @@
   "conversations": {
     "permissions": {
       "label": "Permissions",
-      "ask": "Asks before acting",
+      "ask": "Asks first",
       "allowAll": "Acts without asking",
-      "askOption": "Ask before acting"
+      "askOption": "Ask before acting",
+      "askHelp": "You approve each command, file edit and page before it happens. Simple reads don’t ask. A change applies from the next message."
     }
   }
 }

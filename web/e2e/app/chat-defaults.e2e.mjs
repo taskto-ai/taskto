@@ -123,7 +123,10 @@ scenario(
     assert.equal(await permissionOf(open), 'allow_all')
     await page.reload()
     await permission(page, 'Acts without asking').waitFor()
-    await page.getByText('If a coding agent answers here, it runs commands').waitFor()
+    await permission(page, 'Acts without asking').focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('menu').getByText('If a coding agent answers here, it runs commands').waitFor()
+    await page.keyboard.press('Escape')
 
     await page.goto('/w/1/admin/agent-policy')
     await page.getByRole('combobox', { name: 'Acting without asking' }).selectOption('never')

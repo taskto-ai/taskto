@@ -80,11 +80,6 @@
     font: var(--type-caption);
   }
 
-  .ui-home-composer .ui-chat-toolbar :is(.ui-icon-button, .ui-chat-send) {
-    inline-size: var(--control-touch);
-    block-size: var(--control-touch);
-  }
-
   .ui-home-quick,
   .ui-home-shortcuts {
     min-block-size: var(--control-md);
