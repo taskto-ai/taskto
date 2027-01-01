@@ -28,18 +28,24 @@ const CODE = `\`\`\`\n${'const longLine = "a line of code that is wider than the
 const WIDE = Array.from({ length: 12 }, (_, i) => `a_long_column_name_${i}`)
 const TABLE = [WIDE, WIDE.map(() => '---'), WIDE].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
-async function mockConversation(page, { title = 'Plans', role = 'owner', gone = false, stream = true } = {}) {
-  let metaReads = 0
-  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => {
-    metaReads++
-    if (gone && metaReads > 1) return route.fulfill({ status: 404, json: { error: 'gone', code: 'not_found' } })
-    return route.fulfill({ json: meta(title, role) })
+async function mockConversation(page, { title = 'Plans', role = 'owner', gone = false } = {}) {
+  const NOT_FOUND = { status: 404, json: { error: 'gone', code: 'conversation_not_found' } }
+  let dropped = false
+  const opened = Promise.withResolvers()
+  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, async (route) => {
+    if (dropped) return route.fulfill(NOT_FOUND)
+    await route.fulfill({ json: meta(title, role) })
+    opened.resolve()
   })
   await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
     route.fulfill({ json: { provider: 'script', model_id: MODEL } }),
   )
-  await page.route(/\/api\/workspaces\/1\/conversations\/1\/events$/, (route) => {
-    if (!stream) return route.abort()
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/events$/, async (route) => {
+    if (gone) {
+      await opened.promise
+      dropped = true
+      return route.fulfill(NOT_FOUND)
+    }
     const value = {
       type: 'value',
       value: {
@@ -181,8 +187,8 @@ for (const width of [320, 390, 1000, 1280]) {
       `the header keeps its controls inside and the status whole at ${width}px with a ${root}px root font`,
       async (s) => {
         const { page } = s
-        await open(s, { width, root, title: LONG_TITLE, gone: true, stream: false })
-        await page.locator('.ui-chat-status').waitFor({ timeout: 20_000 })
+        await open(s, { width, root, title: LONG_TITLE, gone: true })
+        await page.locator('.ui-chat-status', { hasText: 'No longer available' }).waitFor()
         const m = await page.evaluate(() => {
           const rect = (el) => el.getBoundingClientRect()
           const head = document.querySelector('.ui-chat-head')
