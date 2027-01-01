@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CliAccount } from '../api'
 import { isNonPresencePost } from '../test/chatRequests'
 import { fakeFetch, fakeStreams } from '../test/fakes'
+import { PermissionMenu } from './CliPermissions'
 import { ConversationView } from './ConversationView'
 import { ModelPicker } from './ModelPicker'
 
@@ -300,11 +301,32 @@ test('the permissions chip is described by what it means, and the menu explains 
   within(menu).getByRole('menuitemradio', { name: /^Let Codex act without asking/, description: acts, checked: true })
 })
 
+test('asking is promised for a coding agent only: with the built-in assistant the chip and the menu say so', async () => {
+  const promise = /^You approve each command/
+  const condition = /^If a coding agent answers here, you approve each command/
+  fakeFetch({})
+  for (const [cli, says] of [
+    ['codex', promise],
+    [null, condition],
+  ] as const) {
+    const view = render(<PermissionMenu workspace={1} cli={cli} allowAll={false} disabled={false} onPick={() => {}} />)
+    const chip = await screen.findByRole('button', { name: 'Permissions: Asks first', description: says })
+    fireEvent.click(chip)
+    const menu = await screen.findByRole('menu')
+    within(menu).getByRole('menuitemradio', { name: 'Ask before acting', description: says })
+    view.unmount()
+  }
+})
+
 test('a coding agent that can’t ask says on the box why it does not run yet', async () => {
   const antigravity = { ...codex, provider: 'cli-antigravity', name: 'Antigravity' }
   setup([antigravity], { provider: 'cli-antigravity', model_id: 'default' })
-  await permissionsChip()
-  expect(screen.getByText(/It runs here only after you allow everything/).closest('[popover]')).toBeNull()
+  const needed = /It runs here only after you allow everything/
+  await screen.findByText(needed, { selector: '.ui-chat-model-note' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Permissions: Asks first', description: needed }))
+  const menu = await screen.findByRole('menu')
+  within(menu).getByRole('menuitemradio', { name: 'Ask before acting', description: needed })
+  expect(screen.queryByText(/you approve each command/i)).toBeNull()
 })
 
 test('the model chip is short on screen and keeps its full name for a screen reader and its tooltip', async () => {

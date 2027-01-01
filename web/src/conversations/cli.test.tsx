@@ -576,7 +576,9 @@ test('Antigravity says it cannot ask, and allowing everything explains why it is
   )
   const chip = await screen.findByRole('button', { name: /^Permissions:/ })
   expect(
-    await screen.findByText('Antigravity can’t ask before it acts. It runs here only after you allow everything.'),
+    await screen.findByText('Antigravity can’t ask before it acts. It runs here only after you allow everything.', {
+      selector: '.ui-chat-model-note',
+    }),
   ).toBeTruthy()
   fireEvent.click(chip)
   fireEvent.click(

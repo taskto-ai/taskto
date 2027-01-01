@@ -358,7 +358,8 @@ export function PermissionMenu({
   const t = useT()
   const forNewChats = useDefaultPermission(workspace)
   const acting = t(cli ? 'conversations.allowAll.on' : 'conversations.allowAll.anyOn')
-  const asking = t('conversations.permissions.askHelp')
+  const needed = cli === 'antigravity' ? t('conversations.allowAll.needed', { cli: CLI_PRODUCTS[cli] }) : null
+  const asking = needed ?? t(cli ? 'conversations.permissions.askHelp' : 'conversations.permissions.anyAskHelp')
   return (
     <div className="ui-chat-permissions">
       <Menu align="start">
@@ -389,9 +390,7 @@ export function PermissionMenu({
           <DefaultPermissionItems workspace={workspace} onSave={forNewChats.save} />
         </MenuList>
       </Menu>
-      {!allowAll && cli === 'antigravity' && (
-        <span className="ui-chat-model-note">{t('conversations.allowAll.needed', { cli: CLI_PRODUCTS[cli] })}</span>
-      )}
+      {!allowAll && needed && <span className="ui-chat-model-note">{needed}</span>}
       {error && (
         <span role="alert" className="ui-chat-model-note" data-tone="danger">
           {error}
