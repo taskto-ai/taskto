@@ -10,7 +10,7 @@ for it (HTTPS) and what people do is in [install.md](install.md#the-app-on-phone
 - **The manifest** (`web/public/manifest.webmanifest`): a stable identity (`id`, `start_url`
   and `scope` all `/`), `display: standalone`, the theme and background colours, and icons:
   the mark in 192 and 512 pixels, a **maskable** 512 (a full-bleed background with the mark
-  inside the central 80%, which launchers crop a shape from) and an SVG. `web/index.html`
+  inside the safe circle, 80% of the width in diameter) and an SVG. `web/index.html`
   links it, the iOS touch icon, and `theme-color`. The colours and the icons' tile are the
   product's brand ([design.md](design.md#installed-app)). The icons are drawn from one tile by
   `web/scripts/make-icons.mjs` (the PNGs are committed, so a build needs no browser). The

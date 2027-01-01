@@ -130,7 +130,7 @@ writeFileSync(join(icons, 'icon.svg'), tile({ size: 0 }))
 const pictures = [
   { file: join(icons, 'icon-192.png'), size: 192, svg: tile({ size: 192 }) },
   { file: join(icons, 'icon-512.png'), size: 512, svg: tile() },
-  { file: join(icons, 'icon-maskable-512.png'), size: 512, svg: tile({ rounded: false, scale: 5.6 }) },
+  { file: join(icons, 'icon-maskable-512.png'), size: 512, svg: tile({ rounded: false, scale: 5.2 }) },
   { file: join(icons, 'apple-touch-icon.png'), size: 180, svg: tile({ size: 180, rounded: false, scale: 5.8 }) },
   ...['connected', 'working', 'paused', 'offline', 'attention'].flatMap((state) => [
     { file: join(tray, `icon-${state}.png`), size: 64, svg: trayIcon(state) },
