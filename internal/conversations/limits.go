@@ -352,7 +352,7 @@ func lastReply(ctx context.Context, rt Runtime, id int64) (int64, error) {
 			return 0, err
 		}
 		for i := len(page.Entries) - 1; i >= 0; i-- {
-			if e := page.Entries[i]; e.Kind != "taskto.note" {
+			if e := page.Entries[i]; e.Kind != noteKind {
 				return e.ID, nil
 			}
 		}

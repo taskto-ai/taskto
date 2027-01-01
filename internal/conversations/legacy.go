@@ -49,6 +49,7 @@ type legacyScan struct {
 	sources map[int64]int64
 
 	uncheckedCopy bool
+	reads         *privateReadScan
 }
 
 type legacyEntry struct {
@@ -78,8 +79,8 @@ type cliTurnDetails struct {
 	ToolsPartial bool      `json:"toolsPartial"`
 }
 
-func newLegacyScan() *legacyScan {
-	return &legacyScan{first: math.MaxInt64, sources: map[int64]int64{}}
+func newLegacyScan(reads *privateReadScan) *legacyScan {
+	return &legacyScan{first: math.MaxInt64, sources: map[int64]int64{}, reads: reads}
 }
 
 func (l *legacyScan) note(entry int64) {
@@ -101,6 +102,7 @@ func (l *legacyScan) received(entry int64, sources []int64, known bool) {
 func (l *legacyScan) endPage() {
 	l.pages = append(l.pages, l.page)
 	l.page = nil
+	l.reads.endPage()
 }
 
 func (l *legacyScan) observe(raw json.RawMessage) {
@@ -108,8 +110,10 @@ func (l *legacyScan) observe(raw json.RawMessage) {
 	if err := json.Unmarshal(raw, &entry); err != nil {
 		id, _ := entryID(raw)
 		l.note(id)
+		l.reads.saw(unproven)
 		return
 	}
+	l.reads.observe(entry)
 	switch entry.Kind {
 	case copyKind:
 		if l.uncheckedCopy {
@@ -408,12 +412,19 @@ type pendingConversation struct {
 	id, workspace, owner, agent int64
 }
 
+const othersReadSQL = `(EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c.id)
+	OR EXISTS (SELECT 1 FROM conversation_publications p WHERE p.conversation_id = c.id AND p.token_hash IS NOT NULL))`
+
+const pendingScansSQL = `SELECT c.id, c.workspace_id, c.owner_id, c.agent_id FROM (
+			SELECT id FROM (SELECT c.id FROM conversations c
+				WHERE c.owner_only_scan = 1 AND c.id > ?1 AND ` + othersReadSQL + ` = ?2 ORDER BY c.id LIMIT ?3)
+			UNION SELECT id FROM (SELECT c.id FROM private_reads_to_settle q CROSS JOIN conversations c ON c.id = q.conversation_id
+				WHERE q.conversation_id > ?1 AND ` + othersReadSQL + ` = ?2 ORDER BY q.conversation_id LIMIT ?3)
+		) due CROSS JOIN conversations c ON c.id = due.id
+		ORDER BY c.id LIMIT ?3`
+
 func (s *Service) pendingScans(ctx context.Context, open bool, after int64) ([]pendingConversation, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.workspace_id, c.owner_id, c.agent_id FROM conversations c
-		WHERE c.owner_only_scan = 1 AND c.id > ?1
-		AND (EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c.id)
-			OR EXISTS (SELECT 1 FROM conversation_publications p WHERE p.conversation_id = c.id AND p.token_hash IS NOT NULL)) = ?2
-		ORDER BY c.id LIMIT ?3`, after, open, classifyBatch)
+	rows, err := s.db.QueryContext(ctx, pendingScansSQL, after, open, classifyBatch)
 	if err != nil {
 		return nil, err
 	}

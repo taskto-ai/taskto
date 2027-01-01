@@ -91,8 +91,8 @@ func (s *Service) classifyOne(ctx context.Context, pass *classifyPass, p pending
 	case ctx.Err() != nil:
 		return false, ctx.Err()
 	case err == nil:
-		again, _, err = s.legacyState(ctx, p.id)
-		return again, err
+		pending, queued, err := s.stillToClassify(ctx, p.id)
+		return pending || queued, err
 	case errors.As(err, &broken):
 		return false, s.countUnreadable(ctx, pass.rt, p, broken)
 	case errors.Is(err, ErrNoTranscript):
@@ -106,7 +106,16 @@ func (s *Service) classifyOne(ctx context.Context, pass *classifyPass, p pending
 
 func (s *Service) classifyHeld(ctx context.Context, rt Runtime, p pendingConversation, gateWait time.Duration) error {
 	c := p.conversation()
-	if err := s.readAhead(ctx, rt, c); err != nil {
+	pending, _, err := s.stillToClassify(ctx, p.id)
+	if err != nil {
+		return err
+	}
+	if pending {
+		err = s.readAhead(ctx, rt, c)
+	} else {
+		_, _, err = s.historyOf(ctx, rt, c)
+	}
+	if err != nil {
 		return err
 	}
 	gateCtx, cancel := context.WithTimeout(ctx, gateWait)
@@ -116,7 +125,20 @@ func (s *Service) classifyHeld(ctx context.Context, rt Runtime, p pendingConvers
 		return errClassifyBusy
 	}
 	defer release()
-	return s.classifyLegacy(ctx, rt, c)
+	err = s.settlePrivateReads(ctx, rt, c)
+	if !pending {
+		s.forgetHistory(c.ID)
+		return err
+	}
+	return errors.Join(s.classifyLegacy(ctx, rt, c), err)
+}
+
+func (s *Service) stillToClassify(ctx context.Context, id int64) (pending, queued bool, err error) {
+	if pending, _, err = s.legacyState(ctx, id); err != nil {
+		return false, false, err
+	}
+	queued, err = s.readsToSettle(ctx, id)
+	return pending, queued, err
 }
 
 func (p pendingConversation) conversation() Conversation {
@@ -132,22 +154,35 @@ func (s *Service) countUnreadable(ctx context.Context, rt Runtime, p pendingConv
 			return err
 		}
 	}
+	pending, _, err := s.stillToClassify(ctx, p.id)
+	if err != nil {
+		return err
+	}
 	s.historyMu.Lock()
 	s.unreadable[p.id]++
 	passes := s.unreadable[p.id]
 	s.historyMu.Unlock()
 	if passes < maxUnreadable {
-		if passes == 1 {
+		if passes == 1 && pending {
 			slog.WarnContext(ctx, "conversations: a conversation's history can't be read, so nobody else can read it yet", "conversation", p.id, "err", broken)
 		}
 		return nil
 	}
-	if err := s.recordVerdict(ctx, p.conversation(), legacyVerdict{first: 1, affected: true}); err != nil {
+	if err := s.recordReadsProof(ctx, p.id, unproven); err != nil {
 		return err
+	}
+	if pending {
+		if err := s.recordVerdict(ctx, p.conversation(), legacyVerdict{first: 1, affected: true}); err != nil {
+			return err
+		}
 	}
 	s.historyMu.Lock()
 	delete(s.unreadable, p.id)
 	s.historyMu.Unlock()
+	if !pending {
+		slog.WarnContext(ctx, "conversations: a conversation's history can't be read, so whether its agent read the owner's private space stays unknown", "conversation", p.id, "err", broken)
+		return nil
+	}
 	slog.WarnContext(ctx, "conversations: a conversation whose history can't be read is now only for its owner", "conversation", p.id, "passes", passes, "err", broken)
 	return nil
 }

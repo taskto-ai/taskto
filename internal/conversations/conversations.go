@@ -85,6 +85,7 @@ type Service struct {
 	fileCheck    FileCheck
 	privateSpace PrivateSpaceCheck
 	imageReader  ImageReader
+	toolReads    func(tool string) ToolReads
 	watchSession func(r *http.Request, every time.Duration) (context.Context, context.CancelFunc)
 
 	closing    context.Context
