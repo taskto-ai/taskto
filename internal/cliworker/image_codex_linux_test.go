@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -21,6 +22,9 @@ import (
 func TestImageCodexRunsToolsOnItsDefaultModel(t *testing.T) {
 	if os.Getenv("TASKTO_CLI_IMAGE_TOOLS") != "1" {
 		t.Skip("set TASKTO_CLI_IMAGE_TOOLS=1 in the CLI worker image to run its Codex against a stand-in for OpenAI's API")
+	}
+	if os.Geteuid() != 0 {
+		t.Fatal("the image test needs root to run the worker as separate users")
 	}
 	codex, err := exec.LookPath("codex")
 	if err != nil {
@@ -61,6 +65,16 @@ func TestImageCodexRunsToolsOnItsDefaultModel(t *testing.T) {
 			events := waitDone(t, turn, time.Minute)
 			if done := last(events); done.Status != cliworker.StatusOK {
 				t.Fatalf("turn: %+v", done)
+			}
+			proof := exec.CommandContext(t.Context(), "/usr/bin/find", ".", "-maxdepth", "1", "-name", "proof.txt", "-print")
+			proof.Dir = h.home(1).Conversation(7)
+			proof.SysProcAttr = &syscall.SysProcAttr{Credential: h.credential(t, 1)}
+			files, err := proof.Output()
+			if err != nil {
+				t.Fatalf("check for proof.txt as the conversation owner: %v", err)
+			}
+			if present := len(files) != 0; present != allow {
+				t.Errorf("proof.txt exists = %t, want %t", present, allow)
 			}
 			name, output := model.seen()
 			t.Logf("default model %q, tool output %s", name, output)

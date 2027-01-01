@@ -7,8 +7,8 @@
 # - A version tag (v*) publishes ghcr.io/<owner>/taskto*:<tag>, built with that version.
 #   The Release workflow (docs/releasing.md) makes the tag with its own token, which doesn't
 #   start this workflow, so it starts it by hand on the tag (workflow_dispatch, below).
-# - A pull request that changes the Dockerfile, the CLI pins or this workflow builds them,
-#   without pushing, so a broken image is caught before it merges.
+# - Pull requests that touch the Dockerfile, CLI packaging, the Codex tool check, its drivers
+#   and approval hook or this workflow build the images without pushing them.
 #
 # Tags are immutable: one already in the registry is never pushed again. Only amd64 for
 # now: arm64 would need QEMU for the CLI worker's apt-get.
@@ -32,6 +32,10 @@ on:
       - "deploy/cli-workers.sh"
       - "deploy/cli-worker-tools-test.sh"
       - "internal/cliworker/image_codex_linux_test.go"
+      - "internal/cliworker/isolation_test.go"
+      - "internal/cliworker/permissions_test.go"
+      - "internal/cliworker/approve.go"
+      - "internal/cliworker/drivers.go"
       - ".github/workflows/images.yml"
       - ".github/scripts/images.sh"
   workflow_dispatch:
