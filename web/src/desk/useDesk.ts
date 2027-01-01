@@ -10,6 +10,8 @@ import { type Change, focusedTab, type Layout, type Reason, readLayout, single, 
 
 export const SAVE_DELAY_MS = 800
 
+type Refusal = { sent: number; current: DeskReply }
+
 export type DeskState = {
   layout: Layout
   ready: boolean
@@ -37,6 +39,9 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
   const dirty = useRef(false)
   const held = useRef(false)
   const inflight = useRef(0)
+  const newest = useRef(0)
+  const accepted = useRef('')
+  const refused = useRef<Refusal | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const alive = useRef(false)
   const stopWaiting = useRef(() => {})
@@ -59,38 +64,54 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
 
   const ok = useCallback(() => alive.current && same(), [same])
 
+  const settle = useCallback(() => {
+    const refusal = refused.current
+    refused.current = null
+    if (!refusal) return
+    const { sent, current } = refusal
+    const overtaken = sent < version.current && current.version <= version.current
+    if (overtaken) return
+    version.current = current.version
+    const theirs = readLayout(current.layout, workspace)
+    if (!theirs || JSON.stringify(current.layout) === accepted.current) return
+    held.current = true
+    if (!alive.current) return
+    const adopt = () => {
+      if (!ok() || !held.current) return
+      install(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
+      dirty.current = false
+      held.current = false
+    }
+    beforeLeaving(adopt)
+    unwait.current()
+    unwait.current = whenNoGuards(adopt)
+  }, [install, ok, path, workspace])
+
   const flush = useCallback(
     (keepalive: boolean) => {
       clearTimeout(timer.current)
       if (!dirty.current || held.current || (inflight.current > 0 && !keepalive) || !same()) return
       const body = { version: version.current, layout: storable(latest.current) }
       inflight.current += 1
+      newest.current += 1
+      const order = newest.current
       dirty.current = false
       let retry = true
       const mine = sameLogin()
       api<DeskReply>(`${base}/layout`, { method: 'PUT', body, keepalive })
         .then((saved) => {
-          if (same()) version.current = Math.max(version.current, saved.version)
+          if (!same() || saved.version <= version.current) return
+          version.current = saved.version
+          accepted.current = JSON.stringify(saved.layout)
         })
         .catch((e: unknown) => {
           if (!mine()) return
-          dirty.current = true
+          if (order === newest.current) dirty.current = true
           if (e instanceof ApiError && e.code === 'desk_changed') {
-            const current = (e.body as DeskChanged).current
-            version.current = Math.max(version.current, current.version)
-            const theirs = readLayout(current.layout, workspace)
-            if (inflight.current > 1 || !theirs) return
-            held.current = true
-            if (!alive.current) return
-            const adopt = () => {
-              if (!ok() || !held.current) return
-              install(theirs.root ? theirs : single(focusedTab(latest.current)?.path ?? path))
-              dirty.current = false
-              held.current = false
+            const { current } = e.body as DeskChanged
+            if (!refused.current || current.version >= refused.current.current.version) {
+              refused.current = { sent: body.version, current }
             }
-            beforeLeaving(adopt)
-            unwait.current()
-            unwait.current = whenNoGuards(adopt)
             return
           }
           retry = false
@@ -111,12 +132,14 @@ export function useDesk(workspace: number, path: string, desk = 0): DeskState {
         })
         .finally(() => {
           inflight.current -= 1
-          if (!same() || !dirty.current || !retry || held.current) return
+          if (!same()) return
+          if (inflight.current === 0) settle()
+          if (!dirty.current || !retry || held.current) return
           if (alive.current) timer.current = setTimeout(() => flushRef.current(false), SAVE_DELAY_MS)
           else flushRef.current(false)
         })
     },
-    [base, desk, install, ok, path, same, workspace],
+    [base, desk, same, settle],
   )
   flushRef.current = flush
 
