@@ -250,7 +250,10 @@ export function ConversationRows({
                                   {t(c.completed ? 'conversations.list.reopen' : 'conversations.list.complete')}
                                 </MenuItem>
                               )}
-                              <MenuItem onSelect={() => apply(() => seen.mark([c], !unread))}>
+                              <MenuItem
+                                icon={unread ? 'read' : 'unread'}
+                                onSelect={() => apply(() => seen.mark([c], !unread))}
+                              >
                                 {t(unread ? 'conversations.list.read' : 'conversations.list.unread')}
                               </MenuItem>
                               <MenuItem icon="pin" onSelect={() => apply(() => pin([c], !pinned))}>

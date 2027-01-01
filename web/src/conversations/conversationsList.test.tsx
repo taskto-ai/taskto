@@ -404,6 +404,27 @@ test('manual unread and read affect only selected rows and a scope change drops 
   expect(calls.every((c) => c.method === 'GET')).toBe(true)
 })
 
+test('every action in a row’s menu has an icon of its own, and read and unread differ', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [item(1, 'One')] } } })
+  render(<Page />)
+  await screen.findByText('One')
+  const icons = () => {
+    button('More actions for One')
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
+    return new Map(items.map((el) => [el.textContent, el.querySelector('.ui-icon path')?.getAttribute('d')]))
+  }
+  const read = icons()
+  expect([...read.values()]).not.toContain(undefined)
+  expect(new Set(read.values()).size).toBe(read.size)
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Mark unread' }))
+  const unread = icons()
+  expect([...unread.values()]).not.toContain(undefined)
+  expect(new Set(unread.values()).size).toBe(unread.size)
+  expect(read.get('Mark unread')).toBeTruthy()
+  expect(unread.get('Mark read')).toBeTruthy()
+  expect(unread.get('Mark read')).not.toBe(read.get('Mark unread'))
+})
+
 test('a large list renders in batches and still promotes a waiting row at the end', async () => {
   const conversations = Array.from({ length: 3000 }, (_, i) => item(i + 1, `Chat ${i}`))
   conversations.push(item(3001, 'Late question', { running: true, pending_questions: 1 }))

@@ -16,8 +16,9 @@
   }
 
   .ui-pane-title.ui-heading {
-    flex: 999 1 var(--pane-title-basis, 7rem);
+    flex: 999 1 min-content;
     min-inline-size: 0;
+    overflow-wrap: break-word;
     font: var(--pane-title, var(--type-pane));
   }
 
@@ -38,7 +39,6 @@
 
   @container (max-width: 22rem) {
     .ui-pane-title.ui-heading {
-      flex-basis: 7rem;
       font: var(--type-pane);
     }
   }

@@ -197,7 +197,6 @@
 
   .ui-chat-layout[data-compact] .ui-chat-list {
     --pane-title: var(--type-page);
-    --pane-title-basis: max-content;
     border-inline-end: 0;
   }
 
