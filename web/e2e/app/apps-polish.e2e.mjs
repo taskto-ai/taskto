@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { api, openRecords, scenario, setUp, smallTargets, splitFromMenu } from '../support.mjs'
+import { api, holdReply, openRecords, scenario, setUp, smallTargets, splitFromMenu } from '../support.mjs'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const expenses = JSON.parse(readFileSync(join(repo, 'internal/apps/templates/expense-tracker.json'), 'utf8'))
@@ -356,6 +356,31 @@ scenario(
   },
 )
 
+async function reminderButtons(page) {
+  for (const name of ['Back', 'Add']) await page.getByRole('button', { name, exact: true }).waitFor()
+  return page.getByRole('button', { name: /^(Back|Add)$/ }).evaluateAll((buttons) =>
+    Object.fromEntries(
+      buttons.map((button) => {
+        const { x, y } = button.getBoundingClientRect()
+        return [button.textContent.trim(), { x, y }]
+      }),
+    ),
+  )
+}
+
+function assertSideBySide({ Back: back, Add: add }) {
+  assert.ok(Math.abs(back.y - add.y) < 2, `Back is at ${back.y} and Add at ${add.y}: they stack`)
+  assert.ok(add.x > back.x, 'Add follows Back on the same row')
+}
+
+async function arrangeReminderButtons(page, direction) {
+  await page.getByRole('button', { name: 'Back', exact: true }).evaluate((back, flexDirection) => {
+    let row = back.parentElement
+    while (!row.textContent.includes('Add')) row = row.parentElement
+    row.style.flexDirection = flexDirection
+  }, direction)
+}
+
 scenario(
   'the new reminder form keeps Back and Add side by side on a phone',
   async (s) => {
@@ -366,11 +391,24 @@ scenario(
     const app = await api(context, 'POST', `${base}/app-templates/reminders/install`, {})
     await api(context, 'POST', `${base}/apps/${app.id}/publish`, { version: app.version, acknowledge: [] })
     await page.goto(`/w/1/apps/${space.id}-${app.id}`)
+    const dictation = await holdReply(page, 'GET', /\/dictation$/)
     await page.getByRole('button', { name: 'New reminder' }).click()
-    const back = await page.getByRole('button', { name: 'Back', exact: true }).boundingBox()
-    const add = await page.getByRole('button', { name: 'Add', exact: true }).boundingBox()
-    assert.ok(Math.abs(back.y - add.y) < 2, `Back is at ${back.y} and Add at ${add.y}: they stack`)
-    assert.ok(add.x > back.x, 'Add follows Back on the same row')
+    await dictation.waitForHeld()
+    const loading = await reminderButtons(page)
+    assertSideBySide(loading)
+    dictation.release()
+    for (const field of ['What?', 'Notes'])
+      await page.getByRole('button', { name: `Dictate into ${field}`, exact: true }).waitFor()
+    const ready = await reminderButtons(page)
+    assertSideBySide(ready)
+    assert.deepEqual(ready, loading, 'the form stays still when dictation becomes ready')
+
+    await arrangeReminderButtons(page, 'column')
+    const stacked = await reminderButtons(page)
+    assert.throws(() => assertSideBySide(stacked), /they stack/)
+    await arrangeReminderButtons(page, 'row-reverse')
+    const reversed = await reminderButtons(page)
+    assert.throws(() => assertSideBySide(reversed), /Add follows Back/)
   },
   { viewport: { width: 390, height: 844 }, touch: true },
 )
