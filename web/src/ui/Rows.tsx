@@ -83,8 +83,12 @@ export function Row({
         )}
         {detail && <span className="ui-row-detail">{detail}</span>}
       </span>
-      {status && <span className="ui-row-status">{status}</span>}
-      {actions && <span className="ui-row-actions">{actions}</span>}
+      {(status || actions) && (
+        <span className="ui-row-end" data-together={(status && actions && !actionsBelow) || undefined}>
+          {status && <span className="ui-row-status">{status}</span>}
+          {actions && <span className="ui-row-actions">{actions}</span>}
+        </span>
+      )}
       {children && <div className="ui-row-more">{children}</div>}
     </li>
   )

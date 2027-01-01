@@ -195,8 +195,8 @@
     max-inline-size: 100%;
     min-block-size: var(--control-sm);
     border-radius: var(--radius-sm);
-    color: var(--color-text);
-    font: var(--type-ui-strong);
+    color: var(--color-text-soft);
+    font: var(--type-small);
     list-style: none;
     cursor: pointer;
   }

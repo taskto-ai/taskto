@@ -88,6 +88,30 @@ const measure = (field) => {
   return { faults, left: Math.round(left), right: Math.round(right), bar }
 }
 
+const rowEnds = () => {
+  const faults = []
+  let pairs = 0
+  for (const row of document.querySelectorAll(
+    '.settings-page .ui-rows:not([data-pane]) > .ui-row:not([data-actions-below])',
+  )) {
+    const part = (name) =>
+      row.querySelector(`:scope > ${name}, :scope > .ui-row-end > ${name}`)?.getBoundingClientRect()
+    const [main, status, actions] = ['.ui-row-main', '.ui-row-status', '.ui-row-actions'].map(part)
+    if (!status || !actions) continue
+    pairs += 1
+    const edge = row.getBoundingClientRect()
+    const style = getComputedStyle(row)
+    const end = style.direction === 'rtl' ? actions.left - edge.left : edge.right - actions.right
+    const name = `“${row.textContent.trim().slice(0, 30)}”`
+    if (Math.abs(end - parseFloat(style.paddingInlineEnd)) > 1)
+      faults.push(`${name}: its actions are ${end}px from the end`)
+    if (status.top >= main.bottom !== actions.top >= main.bottom)
+      faults.push(`${name}: its status and actions are split`)
+    if (row.scrollWidth > row.clientWidth + 1) faults.push(`${name}: it overflows`)
+  }
+  return { faults, pairs }
+}
+
 const settled = async () => {
   const place = () => {
     const { left, right } = document.querySelector('.settings-page > .ui-page-inner').getBoundingClientRect()
@@ -140,6 +164,7 @@ for (let first = 0; first < PAGES.length; first += PER_TEST) {
           await page.setViewportSize({ width, height: 900 })
           await page.evaluate(settled)
           const { faults, left, right, bar } = await page.evaluate(measure, FIELD)
+          faults.push(...(await page.evaluate(rowEnds)).faults)
           found.push(...faults.map((fault) => `${tab} at ${width}: ${fault}`))
           if (tab !== 'admin/audit') edges.get(width).add(`${left} to ${right}`)
           bars.add(bar > 0)
@@ -154,3 +179,25 @@ for (let first = 0; first < PAGES.length; first += PER_TEST) {
     }
   })
 }
+
+scenario('a pending invite keeps its status and its action together at the end of the row on a phone', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  await seed(context)
+  for (const locale of ['en', 'pt-BR']) {
+    await api(context, 'PATCH', '/api/me', { locale })
+    await page.goto('/w/1/admin/members')
+    await page.getByText('guest@example.com').first().waitFor()
+    for (const dir of ['ltr', 'rtl'])
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        await page.evaluate((dir) => {
+          document.documentElement.dir = dir
+        }, dir)
+        await page.evaluate(settled)
+        const { faults, pairs } = await page.evaluate(rowEnds)
+        assert.deepEqual(faults, [], `${locale} ${dir} at ${width}`)
+        assert.ok(pairs > 0, 'no row has both a status and actions')
+      }
+  }
+})
