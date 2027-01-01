@@ -122,9 +122,22 @@ server instead of the provider:
 |---|---|
 | Claude Code | `ANTHROPIC_BASE_URL=<proxy>/cli-proxy`, `ANTHROPIC_AUTH_TOKEN=<token>` |
 | Codex | a `taskto` model provider in its `config.toml`: `base_url = "<proxy>/cli-proxy/v1"`, `env_key`, `wire_api = "responses"` |
-| Grok Build | `GROK_CLI_CHAT_PROXY_BASE_URL=<proxy>/cli-proxy/v1`, `XAI_API_KEY=<token>` |
+| Grok Build | `GROK_XAI_API_BASE_URL=<proxy>/cli-proxy/v1`, `GROK_CLI_CHAT_PROXY_BASE_URL=<proxy>/cli-proxy/v1`, `XAI_API_KEY=<token>` |
 
 These are the same settings the CLI workers' gateway tests use, with the server in the gateway's place.
+
+Grok Build needs both addresses. With an API key, the pinned version (1.0.89) sends its model calls to
+the xAI API address and ignores the chat proxy's, so without `GROK_XAI_API_BASE_URL` it calls
+`api.x.ai` itself, with a token that means nothing there. `GROK_MODELS_BASE_URL` moves the model calls
+too, but the CLI then still looks up `api.x.ai`. `TestRealGrokOnASharedAccount` runs a shared account's
+turn with the real CLI against a made-up provider on loopback; run it when the pinned version changes,
+in a network namespace with loopback only:
+
+```sh
+go test -c -o /tmp/cliaccounts.test ./internal/cliaccounts
+cd internal/cliaccounts && TASKTO_GROK_IT_BIN=/path/to/grok bwrap --dev-bind / / --unshare-net \
+  /tmp/cliaccounts.test -test.run TestRealGrokOnASharedAccount -test.v
+```
 
 - **The token** is minted for one turn: the shared account, the user and their account's identity
   (`users.cli_identity`), the conversation and its workspace, and an expiry, sealed with the server key

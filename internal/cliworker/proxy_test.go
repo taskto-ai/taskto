@@ -46,7 +46,7 @@ func TestTurnThroughTheProxy(t *testing.T) {
 			want := map[cliworker.CLI][]string{
 				cliworker.Claude: {"ANTHROPIC_BASE_URL=http://taskto:8081/cli-proxy", "ANTHROPIC_AUTH_TOKEN=" + token},
 				cliworker.Codex:  {"TASKTO_PROXY_TOKEN=" + token},
-				cliworker.Grok:   {"GROK_CLI_CHAT_PROXY_BASE_URL=http://taskto:8081/cli-proxy/v1", "XAI_API_KEY=" + token},
+				cliworker.Grok:   {"GROK_XAI_API_BASE_URL=http://taskto:8081/cli-proxy/v1", "GROK_CLI_CHAT_PROXY_BASE_URL=http://taskto:8081/cli-proxy/v1", "XAI_API_KEY=" + token},
 			}[cli]
 			for _, v := range want {
 				if !slices.Contains(env, v) {
