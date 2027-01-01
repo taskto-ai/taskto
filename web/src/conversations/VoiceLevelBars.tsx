@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { REDUCED_MOTION, useMediaQuery } from '../media'
 import type { VoiceLevel } from './voiceLevel'
 import './VoiceLevelBars.css'
@@ -9,7 +9,7 @@ const KEYS = Array.from({ length: BARS }, (_, n) => n)
 export function VoiceLevelBars({ level }: { level: VoiceLevel }) {
   const still = useMediaQuery(REDUCED_MOTION)
   const row = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     let history = new Array<number>(BARS).fill(0)
     const draw = (heights: number[]) => {
       const bars = row.current?.children ?? []
