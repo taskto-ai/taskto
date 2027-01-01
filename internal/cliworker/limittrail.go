@@ -1,11 +1,6 @@
 package cliworker
 
-import (
-	"regexp"
-	"strings"
-)
-
-var namesLimit = regexp.MustCompile(`(?i)^\s*((api )?error:?\s+)?(you(['’]ve)? (hit|reached) (your|the) [a-z0-9 '’-]{0,40}(limit|spend(ing)? cap)\b|((you['’]re|your (org|organization|workspace) is) )?out of (usage credits|extra usage|usage|credits)\b|quota exceeded\. check your plan|usage balance exhausted)|\b(status|error|rejected)[: (]+429\b|subscription:free-usage-exhausted`)
+import "strings"
 
 type LimitTrail struct {
 	reported bool
@@ -53,7 +48,7 @@ func (l *LimitTrail) EndedBy(done Event, cli CLI, standing bool) bool {
 	case cli == Antigravity:
 		return done.Limited
 	}
-	return !l.wentOn(done.Text) || done.EndedAtLimit() || namesLimit.MatchString(done.Text)
+	return !l.wentOn(done.Text) || saysLimit(cli, done.Text)
 }
 
 func (l *LimitTrail) wentOn(end string) bool {

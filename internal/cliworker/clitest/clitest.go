@@ -43,6 +43,7 @@ type Scenario struct {
 	RejectedWindow   string    `json:"rejected_window,omitempty"`
 	ExtraUsageEvents int       `json:"extra_usage_events,omitempty"`
 	FailWithUsage    bool      `json:"fail_with_usage,omitempty"`
+	Recorded         []string  `json:"recorded,omitempty"`
 	CacheUsage       string    `json:"cache_usage,omitempty"`
 	ReportThenFail   bool      `json:"report_then_fail,omitempty"`
 	Warn             string    `json:"warn,omitempty"`
@@ -615,6 +616,9 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 			"status": "rejected", "rateLimitType": window, "resetsAt": time.Now().Add(time.Hour).Unix(),
 		}})
 	}
+	if len(f.scenario.Recorded) > 0 {
+		return f.replay()
+	}
 	if f.scenario.Fail != "" {
 		if said := f.scenario.SaidBeforeFail; said != "" {
 			f.emit(map[string]any{"type": "assistant", "session_id": session, "message": map[string]any{"role": "assistant", "content": []any{
@@ -728,6 +732,9 @@ func (f *fake) codexExec(args []string) int {
 		f.emit(map[string]any{"type": "item.completed", "item": item})
 	}
 	f.writeRollout(thread)
+	if len(f.scenario.Recorded) > 0 {
+		return f.replay()
+	}
 	if f.scenario.Fail != "" {
 		if said := f.scenario.SaidBeforeFail; said != "" {
 			f.emit(map[string]any{"type": "item.completed", "item": map[string]any{"id": "item_said", "type": "agent_message", "text": said}})
@@ -745,6 +752,13 @@ func (f *fake) codexExec(args []string) int {
 		f.emit(map[string]any{"type": "turn.completed", "usage": f.cacheUsage(map[string]any{"input_tokens": 10, "output_tokens": 5}, "cached_input_tokens", 3, "cache_write_input_tokens", 2)})
 	}
 	return 0
+}
+
+func (f *fake) replay() int {
+	for _, line := range f.scenario.Recorded {
+		fmt.Println(line)
+	}
+	return 1
 }
 
 func (f *fake) writeRollout(thread string) {

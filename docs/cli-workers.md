@@ -1745,22 +1745,25 @@ Shown per account in Settings and in the conversation header, "as of" the time t
     windows `five_hour` and `seven_day`.
   - They arrive only from Anthropic's API on a subscription, so they are unverified until
     a test with a real login. A gateway sends none.
-  - Fallback: a turn that fails with Claude Code's limit message ("Usage limit reached …",
-    "You've reached your … limit", "You've hit your … limit") marks the account's limit as
-    `rejected`, with the reset text the message gives.
+  - Fallback: a message Claude Code marks `rate_limit` or `billing_error`, or a turn that fails with
+    its words for a spent limit or credit, marks the account's limit as `rejected`, with the text the
+    message gives.
   - If the events turn out to be missing on a real subscription, that is the main reason to
     look at the SDK or ACP path again. The terms above still apply to any change.
 - **Codex** writes them to its session file (`token_count` events carry `rate_limits`:
   `primary` and `secondary`, each with `used_percent`, `window_minutes`, `resets_at`). After
   each turn the helper, as the user, reads the last one from that session's rollout file.
   An on-demand refresh without a turn can use `codex app-server`'s `account/rateLimits/read`
-  later.
+  later. A turn that fails with Codex's words for a usage limit, empty credits, a spend cap or a
+  spent quota marks the account's limit as `rejected`.
 - **Grok Build** reports tokens and cost per turn but no subscription limits; the UI says
   "not reported by Grok Build". A turn that fails with its limit message ("You’ve reached your free
-  Grok Build usage limit …", with a typographic apostrophe) marks the account's limit as `rejected`.
+  Grok Build usage limit …", with a typographic apostrophe), or for spent credits, marks the account's
+  limit as `rejected`.
 - **Antigravity** is read before each turn with `agy usage --json`, by [the reader in antigravity.md](antigravity.md#quota). What can't be read is unknown, never zero.
 
 Whether a reported limit also ended the turn is decided [by what came after it](account-switching.md#when-a-limit-ended-the-turn).
+The messages of the pinned versions, and what stays uncertain, are [listed there](account-switching.md#what-the-pinned-clis-say).
 
 A turn that ends on a limit (Claude's `rejected`, Codex's usage-limit error) fails with the
 reset time, and the account shows it.

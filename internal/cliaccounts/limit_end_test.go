@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
+	"taskto.ai/taskto/internal/cliworker/clitest/recorded"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -24,7 +27,17 @@ type limitEnd struct {
 	limited  bool
 }
 
-func limitEnds() []limitEnd {
+func recordedEnd(t *testing.T, cli cliworker.CLI, name string) limitEnd {
+	turn := recorded.Limit(t, string(cli), name)
+	for i, line := range turn.Lines {
+		turn.Lines[i] = strings.ReplaceAll(line, recordedReset, strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10))
+	}
+	return limitEnd{string(cli) + " recorded " + name, cli, clitest.Scenario{Recorded: turn.Lines}, turn.Limited}
+}
+
+const recordedReset = "4102444800"
+
+func limitEnds(t *testing.T) []limitEnd {
 	const unrelated = "unrelated disk failure"
 	after := func(fail string) clitest.Scenario {
 		return clitest.Scenario{RejectedWindow: "five_hour", SaidBeforeFail: "went on", Fail: fail, FailWithUsage: true}
@@ -39,11 +52,28 @@ func limitEnds() []limitEnd {
 		{"codex out of credits", cliworker.Codex, after("Your workspace is out of credits. Add credits to continue."), true},
 		{"grok unrelated", cliworker.Grok, after(unrelated), false},
 		{"grok limit", cliworker.Grok, clitest.Scenario{SaidBeforeFail: "went on", Fail: "You’ve reached your free Grok Build usage limit for now. Get SuperGrok for much higher limits, or try again later."}, true},
+		{"claude disk limit", cliworker.Claude, after("API Error: 500 disk usage limit reached; status 429 from tool"), false},
+		{"codex tool 429", cliworker.Codex, after("MCP tool search failed: status 429"), false},
+		{"codex disk limit and nothing reported", cliworker.Codex, clitest.Scenario{Fail: "disk usage limit reached on /data"}, false},
+		{"grok tool 429", cliworker.Grok, after("MCP tool search failed: status 429"), false},
+		{"grok disk limit and nothing reported", cliworker.Grok, clitest.Scenario{Fail: "disk usage limit reached on /data"}, false},
+		recordedEnd(t, cliworker.Claude, "five_hour+work"),
+		recordedEnd(t, cliworker.Claude, "credit_400+work"),
+		recordedEnd(t, cliworker.Claude, "over_org_level_disabled_until"),
+		recordedEnd(t, cliworker.Claude, "overloaded"),
+		recordedEnd(t, cliworker.Claude, "server+work"),
+		recordedEnd(t, cliworker.Codex, "quota_429+work"),
+		recordedEnd(t, cliworker.Codex, "workspace_owner_credits_depleted+work"),
+		recordedEnd(t, cliworker.Codex, "workspace_member_usage_limit_reached+work"),
+		recordedEnd(t, cliworker.Codex, "plain_429+work"),
+		recordedEnd(t, cliworker.Grok, "credits_403+work"),
+		recordedEnd(t, cliworker.Grok, "spending_402+work"),
+		recordedEnd(t, cliworker.Grok, "plain_429+work"),
 	}
 }
 
 func TestAChatSwitchesAccountOnlyWhenTheLimitEndedTheTurn(t *testing.T) {
-	for _, tc := range limitEnds() {
+	for _, tc := range limitEnds(t) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newTurnEnv(t)
 			models := &modelCalls{revision: startRevision}
@@ -72,7 +102,7 @@ func TestAChatSwitchesAccountOnlyWhenTheLimitEndedTheTurn(t *testing.T) {
 }
 
 func TestAChatWaitsOnlyWhenTheLimitEndedTheTurn(t *testing.T) {
-	for _, tc := range limitEnds() {
+	for _, tc := range limitEnds(t) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newTurnEnv(t)
 			e.waitsForLimits()
