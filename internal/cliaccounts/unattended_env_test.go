@@ -78,6 +78,7 @@ type relayWorker struct {
 	eachKnown func(ctx context.Context)
 	eachAsked func() error
 	noMark    bool
+	keepsWeb  bool
 	gone      bool
 	lostTold  bool
 	lostHow   error
@@ -219,7 +220,9 @@ func (r *relayWorker) Mark(ctx context.Context) (cliworker.Mark, error) {
 	if err := r.out(); err != nil {
 		return cliworker.Mark{}, err
 	}
-	return r.Worker.Mark(ctx)
+	m, err := r.Worker.Mark(ctx)
+	m.WebOff = m.WebOff && !get(r, &r.keepsWeb)
+	return m, err
 }
 
 func (r *relayWorker) BeginTurn(ctx context.Context, a cliowner.Account, id string, launch int, m cliworker.Mark) error {

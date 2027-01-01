@@ -2820,7 +2820,7 @@ admin can turn the routine off, and on again only when an admin turned it off.
 
 A run keeps a fingerprint of what its owner had accepted when it began. These rules hold for its turn:
 
-- **It asks before it acts.** What needs no question is [reading and, on Codex, web search](agent-safety.md#what-runs-without-a-question);
+- **It asks before it acts.** What needs no question is [reading](agent-safety.md#what-runs-without-a-question), and the coding agent's own web tools are off;
   the owner's `precheck` also runs before each scheduled run without one, and the review screen says all of it. The turn runs with permission prompts whatever the chat or the owner's default
   says, and `cli_permissions: "allow_all"` is refused with `409 routine_asks_only` while the run is open.
   The questions reach the owner as in any chat, with the same single notice per question.

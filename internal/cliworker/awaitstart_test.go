@@ -257,6 +257,11 @@ func TestTheRetryOfAMissingSessionNeedsItsOwnAuthorization(t *testing.T) {
 			if done := last(waitDone(t, turn, 20*time.Second)); done.Status != cliworker.StatusOK {
 				t.Fatalf("done = %+v", done)
 			}
+			for _, c := range clitest.Calls(t, dirs.Config(cliworker.Claude)) {
+				if !slices.Contains(c.Args, "WebFetch,WebSearch") {
+					t.Errorf("a launch kept its web tools: %q", c.Args)
+				}
+			}
 		})
 	}
 }

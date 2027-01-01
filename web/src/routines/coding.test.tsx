@@ -342,17 +342,22 @@ test('an accepted routine whose model is refused says so, and one that can run s
   expect(screen.queryByText(/any more/)).toBeNull()
 })
 
-test('the review of a routine on Codex says that it searches the web without asking, and names no check it lacks', async () => {
-  open('routines%3A5', routine({ model: { provider: 'cli-codex', model_id: 'default' } }), [agent('codex')])
-  expect(await screen.findByText(/can also search the web/)).toBeTruthy()
-  for (const other of [/git status/, /before each scheduled run/]) expect(screen.queryByText(other)).toBeNull()
-  await act(() => setPreferences({ user: 'pt-BR' }))
-  try {
-    expect(await screen.findByText(/Também pode buscar na web/)).toBeTruthy()
-  } finally {
-    await act(() => setPreferences({ user: null }))
-  }
-})
+test.each(['claude', 'codex'] as const)(
+  'the review of a routine on %s says that it never uses the web tools, in both languages',
+  async (cli) => {
+    open('routines%3A5', routine({ model: { provider: `cli-${cli}`, model_id: 'default' } }), [agent(cli)])
+    expect(await screen.findByText(/^The coding agent’s own web search and page reading/)).toBeTruthy()
+    for (const other of [/can also/, /before each scheduled run/]) expect(screen.queryByText(other)).toBeNull()
+    expect(screen.queryByText(/git status/) !== null).toBe(cli === 'claude')
+    await act(() => setPreferences({ user: 'pt-BR' }))
+    try {
+      expect(await screen.findByText(/^A busca na web e a leitura de páginas do próprio agente/)).toBeTruthy()
+      expect(screen.queryByText(/Também pode/)).toBeNull()
+    } finally {
+      await act(() => setPreferences({ user: null }))
+    }
+  },
+)
 
 function accepting(first: Routine, reply: 'given' | 'lost') {
   let stored = first

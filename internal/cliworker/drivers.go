@@ -37,6 +37,7 @@ func turnCommand(spec TurnSpec) command {
 			args = append(args, "--model", spec.Model)
 		}
 		args = append(args, effortArgs(Claude, spec.Effort)...)
+		args = append(args, webOffArgs(spec)...)
 		return command{args: args}
 	case Codex:
 		args := []string{"exec", "--json", "--skip-git-repo-check", "--dangerously-bypass-hook-trust"}
@@ -44,6 +45,7 @@ func turnCommand(spec TurnSpec) command {
 			args = append(args, "--model", spec.Model)
 		}
 		args = append(args, effortArgs(Codex, spec.Effort)...)
+		args = append(args, webOffArgs(spec)...)
 		if spec.Resume {
 			args = append(args, "resume", spec.Session)
 		}
@@ -61,6 +63,19 @@ func turnCommand(spec TurnSpec) command {
 		args = append(args, effortArgs(Grok, spec.Effort)...)
 		return command{args: args, promptFile: true}
 	}
+}
+
+func webOffArgs(spec TurnSpec) []string {
+	if !spec.AwaitsStart {
+		return nil
+	}
+	switch spec.CLI {
+	case Claude:
+		return []string{"--disallowedTools", "WebFetch,WebSearch"}
+	case Codex:
+		return []string{"-c", `web_search="disabled"`}
+	}
+	return nil
 }
 
 type Overrides struct {

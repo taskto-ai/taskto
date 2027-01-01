@@ -33,8 +33,9 @@ type launchGate struct {
 }
 
 type Mark struct {
-	Boot string        `json:"boot"`
-	At   time.Duration `json:"at"`
+	Boot   string        `json:"boot"`
+	At     time.Duration `json:"at"`
+	WebOff bool          `json:"web_off,omitempty"`
 }
 
 type Authorization struct {
@@ -43,7 +44,7 @@ type Authorization struct {
 	Mark     Mark   `json:"mark"`
 }
 
-func (w *Worker) Mark() Mark { return Mark{Boot: w.markBoot, At: time.Since(w.born)} }
+func (w *Worker) Mark() Mark { return Mark{Boot: w.markBoot, At: time.Since(w.born), WebOff: true} }
 
 func (w *Worker) goodUntil(m Mark) time.Time {
 	if m.Boot != w.markBoot || m.At > time.Since(w.born) {
