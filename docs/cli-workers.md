@@ -974,7 +974,7 @@ session was gone, says `ready` for launch 2 and waits again. A turn that gets no
 | `POST /turns/{id}/begin` `{launch, mark}` | Authorizes one launch and answers when it is decided: `204` when the process started, otherwise `not_awaiting`. Sent again for the same launch, it answers with that launch's outcome and launches nothing. |
 | `POST /turns/{id}/allow` `{question, mark}` | Allows one question of this turn. The ordinary answer route refuses an Allow for such a turn. |
 | `POST /turns/{id}/end` | Stops the turn, waits up to two seconds for it and answers `{known, over, launched, status}`. The id is remembered for an hour, also when the worker doesn't have the turn: from then on nothing is launched or allowed for it. |
-| `GET /mark` | The worker's mark: a random name for this start of the worker and the time on its monotonic clock since then. |
+| `GET /mark` | The worker's mark: a random name for this start of the worker and the time on its monotonic clock since then. `web_off` says that it runs these turns [without web tools](agent-safety.md#what-runs-without-a-question). |
 | `GET /known-turns` | The turns the worker has and whether they are over, for a server that restarted. Ids only. |
 
 The server asks for the `mark` first, then checks the work, and sends the mark with the authorization. The worker refuses a mark

@@ -124,7 +124,7 @@ func (s *Service) authorize(ctx context.Context, turn string, w reached, deliver
 
 func markOf(ctx context.Context, w reached) (cliworker.Mark, error) {
 	m, err := w.mark(ctx)
-	if errors.Is(err, cliworker.ErrNotFound) {
+	if errors.Is(err, cliworker.ErrNotFound) || err == nil && !m.WebOff {
 		return m, unattended.Refuse(unattended.ReasonOutdated, "this server's CLI worker is too old to start a coding agent on its own: update it")
 	}
 	return m, err

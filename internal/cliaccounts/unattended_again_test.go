@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -219,6 +220,35 @@ func TestAnAuthorizationThatTookLongToArriveIsRefused(t *testing.T) {
 			t.Fatalf("a start that came too late ran: %+v", d)
 		}
 	})
+}
+
+func TestAWorkerThatKeepsTheWebOnIsNeverSentTheTurn(t *testing.T) {
+	x := newErrandEnv(t, nil)
+	put(x.relay, &x.relay.keepsWeb, true)
+	x.neverRan("t1", 0, done(x.turn(x.conv, x.body("t1", 1))), unattended.ReasonOutdated)
+	if n := get(x.relay, &x.relay.starts); n != 0 {
+		t.Fatalf("the worker was sent %d turns", n)
+	}
+	if d := done(x.turn(x.conv, x.ordinary("t2"))); d.Status != cliworker.StatusOK {
+		t.Fatalf("an ordinary turn on that worker = %+v", d)
+	}
+}
+
+func TestOnlyATurnWithoutItsOwnerLosesItsWebTools(t *testing.T) {
+	x := newErrandEnv(t, nil)
+	x.runsOK("t1", 1)
+	if d := done(x.turn(x.conv, x.ordinary("t2"))); d.Status != cliworker.StatusOK {
+		t.Fatalf("the ordinary turn = %+v", d)
+	}
+	calls := turnCalls(t, x.dirs(x.owner.id).Config(cliworker.Claude))
+	if len(calls) != 2 {
+		t.Fatalf("%d turns ran", len(calls))
+	}
+	for i, off := range []bool{true, false} {
+		if slices.Contains(calls[i].Args, "WebFetch,WebSearch") != off {
+			t.Errorf("turn %d: web tools off must be %v: %q", i+1, off, calls[i].Args)
+		}
+	}
 }
 
 func TestAWorkerTooOldToGiveAMarkIsNeverSentTheTurn(t *testing.T) {

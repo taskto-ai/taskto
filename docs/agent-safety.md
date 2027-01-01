@@ -218,7 +218,8 @@ A routine's turn on Claude Code or Codex runs with nobody watching, so it is hel
 
 ### What runs without a question
 
-In `ask`, a turn on the server's CLI worker does these without a question. The screen where an owner accepts a routine on a
+In `ask`, a turn on the server's CLI worker does these without a question. On the web, a turn that
+[starts without its owner](architecture.md#turns-that-start-without-their-owner) does less. The screen where an owner accepts a routine on a
 coding agent says the same, so change both together:
 
 | What | Claude Code | Codex |
@@ -226,10 +227,33 @@ coding agent says the same, so change both together:
 | taskto's read-only tools | the person's spaces, other chats, cloud files and folders shared from their computers | the same |
 | Files in the working directory | reads | reads |
 | Commands | those Claude Code itself knows as read-only, such as `ls`, `grep` and `git status` | one program of the worker's list, such as `ls`, `cat` and `grep`, never `git` |
-| Web | pages of the documentation sites Claude Code trusts; a search or another page asks | **web search**, which is on by default |
+| Web, in a chat | pages of the documentation sites Claude Code trusts; a search or another page asks | **web search**, which is on by default |
+| Web, in a routine or a child conversation | nothing: both web tools are off | nothing: web search is off |
 
 Codex's web search runs at its provider and [never calls the hook](https://learn.chatgpt.com/docs/hooks), so the worker can't ask first or
-refuse it. A search query can carry what the agent has read.
+refuse it. A search can carry what the agent has read: with the query, Codex sends recent messages of the turn.
+
+**Without the owner, the web tools are off.** The worker adds one setting to every turn that waits for the
+server's word to start, which is every routine and every child conversation on a coding agent:
+
+- Codex gets `-c web_search="disabled"`. [Its modes](https://learn.chatgpt.com/docs/config-file/config-reference) are
+  `cached` (the default), `indexed`, `live` (the default with full access, which the worker container uses) and
+  `disabled`, which removes the tool. A `-c` setting wins over `config.toml` and a project's `.codex/config.toml`.
+- Claude Code gets `--disallowedTools WebFetch,WebSearch`. [A denied tool](https://code.claude.com/docs/en/permissions)
+  is taken out of what the model sees, and no allow rule brings it back. This also ends the unasked reading of the
+  documentation sites it trusts.
+
+Neither the prompt nor a file the agent reads can change a command line. A command such as `curl` can still reach
+the web, and asks the owner like any other command; the owner's own check command runs as before. A worker that
+doesn't say it turns the web tools off is never sent such a turn (`worker_outdated`). A routine accepted before this
+keeps its acceptance and runs with less.
+
+In an ordinary chat, and in one a connected assistant asked for, the defaults stay: Codex has no way to ask before a search.
+
+This was checked with Codex 0.169.0 and Claude Code 2.1.311 against a local stand-in for the model's API. In every
+Codex mode but `disabled` the model is offered `web.run`, and calling it sends a request to the provider's search
+endpoint, `cached` included. With the setting the function doesn't exist, also in a session that began with search on,
+over a trusted project's `live`, and over the older `features.web_search_*` switches. Check it again when the pinned versions change.
 
 ### How a CLI asks
 

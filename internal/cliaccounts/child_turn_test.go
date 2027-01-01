@@ -169,6 +169,9 @@ func TestAChildsTurnGetsNoFilesNoToolsAndNoSkills(t *testing.T) {
 			if slices.Contains(call.Args, "--mcp-config") || slices.ContainsFunc(call.Args, func(v string) bool { return strings.Contains(v, "mcp_servers") }) {
 				t.Errorf("args = %v", call.Args)
 			}
+			if off := map[cliworker.CLI]string{cliworker.Claude: "WebFetch,WebSearch", cliworker.Codex: `web_search="disabled"`}[cli]; !slices.Contains(call.Args, off) {
+				t.Errorf("the child keeps its web tools: %v", call.Args)
+			}
 			for _, v := range call.Env {
 				if strings.HasPrefix(v, "TASKTO_TOOLS_TOKEN=") || strings.Contains(v, c.capability) {
 					t.Errorf("the CLI got a token: %s", strings.SplitN(v, "=", 2)[0])

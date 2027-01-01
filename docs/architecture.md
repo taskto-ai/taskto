@@ -1342,7 +1342,7 @@ is promised: a change of access is saved at once and doesn't wait for a delivery
   tells the worker, outside every transaction. Before the check, the server asks the worker for a mark
   (`GET /mark`: the worker's start and its own clock) and sends it back with the authorization. The worker refuses a mark that is older than two seconds
   or from another start of it, at the moment it launches. So the check is never older than that, however long the
-  delivery took. A worker too old to give a mark is never sent the turn, which ends as `worker_outdated` and never ran. Each launch, also the second one after a lost CLI
+  delivery took. A worker too old to give a mark, or to say in it that it turns the [web tools](agent-safety.md#what-runs-without-a-question) off, is never sent the turn, which ends as `worker_outdated` and never ran. Each launch, also the second one after a lost CLI
   session, has the next number and is authorized on its own. A number is authorized once, so neither a
   crash nor a worker that restarted makes it usable again. A start whose reply was lost is sent again with the same number, and the
   worker answers with what that launch really did. When the outcome stays unknown, the turn is stopped and ends as `effects_unknown`.
