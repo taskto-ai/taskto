@@ -58,6 +58,15 @@ func UserLocation(ctx context.Context, q Locator, userID int64) (*time.Location,
 	return loc, nil
 }
 
+func (s *Service) Today(ctx context.Context, userID int64) string {
+	loc, err := UserLocation(ctx, s.db, userID)
+	if err != nil {
+		slog.WarnContext(ctx, "auth: reading a user's time zone for the day they are in", "user", userID, "err", err)
+		return ""
+	}
+	return time.Now().In(loc).Format(time.DateOnly)
+}
+
 type TimeZoneHook func(ctx context.Context, tx *sql.Tx, userID int64) error
 
 func (s *Service) OnTimeZoneChanged(h TimeZoneHook) { s.zoneHooks = append(s.zoneHooks, h) }

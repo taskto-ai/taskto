@@ -53,6 +53,7 @@ import { speakerContent } from './speaker.js'
 import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
 import { ToolAccess, validCapability } from './taskto-tools.js'
 import { testHooks } from './test-hooks.js'
+import { Today, validToday } from './today.js'
 import type { ToolClass } from './tool-class.js'
 import { validDeniedClasses, validOfferedTools, writeOfferedTools, writeToolPolicy } from './tool-policy.js'
 
@@ -498,6 +499,9 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       if (body.language !== undefined && !validLanguage(body.language)) {
         throw new HttpError(400, 'language must be a BCP 47 tag such as "pt-BR", or ""')
       }
+      if (body.today !== undefined && !validToday(body.today)) {
+        throw new HttpError(400, 'today must be a date such as "2027-01-31", or ""')
+      }
       if (body.agent !== undefined && !validAgent(body.agent)) {
         throw new HttpError(400, `agent must be printable text of at most ${MAX_AGENT_BYTES} bytes`)
       }
@@ -527,9 +531,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const expected = body.expectRevision === undefined ? undefined : expectedRevision(body.expectRevision)
       const by = admitBy(body.admitBy)
       const conv = await conversation(id)
-      const { capability, language, agent, skills, effort, offeredTools } = body as {
+      const { capability, language, today, agent, skills, effort, offeredTools } = body as {
         capability?: string
         language?: string
+        today?: string
         agent?: string
         skills?: string
         effort?: Effort | ''
@@ -575,6 +580,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           if (language !== undefined) {
             const lang = await tx.doc(Language, conv.id)
             if (lang.tag !== language) lang.tag = language
+          }
+          if (today !== undefined) {
+            const doc = await tx.doc(Today, conv.id)
+            if (doc.date !== today) doc.date = today
           }
           if (agent !== undefined) {
             const doc = await tx.doc(Agent, conv.id)
