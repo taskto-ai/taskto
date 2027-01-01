@@ -65,6 +65,13 @@ async function resumeBuilder(workspace: number, owner: ConversationListItem, pin
   }
 }
 
+function waitingFirst(items: ConversationListItem[]) {
+  return [
+    ...items.filter((item) => item.pending_questions > 0),
+    ...items.filter((item) => !(item.pending_questions > 0)),
+  ]
+}
+
 function ResumeRows({
   workspace,
   pins,
@@ -95,7 +102,7 @@ function ResumeRows({
     const owner = owned.find((item) => item.id === last)
     const builder = owner ? await resumeBuilder(workspace, owner, pins) : null
     return {
-      active: owned.filter((item) => item.running && item.id !== builder?.owner?.id).slice(0, 3),
+      active: waitingFirst(owned.filter((item) => item.running && item.id !== builder?.owner?.id)).slice(0, 3),
       idle: owned.every((item) => !item.running && !item.state_unknown && !item.state_unchecked),
       builder,
       last,

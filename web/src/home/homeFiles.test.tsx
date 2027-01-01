@@ -205,3 +205,22 @@ test.each([
   await screen.findByText(shown)
   expect(screen.queryByText(IDLE)).toBeNull()
 })
+
+test('Resume work lists a chat that waits for the person before three that are only running', async () => {
+  const conversations = [
+    chat({ id: 1, title: 'First', running: true, pending_questions: 0 }),
+    chat({ id: 2, title: 'Second', running: true, pending_questions: 0 }),
+    chat({ id: 3, title: 'Third', running: true, pending_questions: 0 }),
+    chat({ id: 4, title: 'Asking', running: true, pending_questions: 1 }),
+  ]
+  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations } } })
+  render(<HomeResume workspace={1} pins={[]} agents />)
+  await screen.findByText('Asking')
+  const links = screen.getAllByRole('link')
+  expect(links.map((link) => link.getAttribute('href'))).toEqual([
+    '/w/1/conversations/4',
+    '/w/1/conversations/1',
+    '/w/1/conversations/2',
+  ])
+  expect(within(screen.getAllByRole('listitem')[0]).getByText('Waiting for you')).toBeTruthy()
+})
