@@ -1637,6 +1637,14 @@
     min-inline-size: 0;
   }
 
+  :where(html[data-keyboard="open"]) .ui-chat-toolbar {
+    flex-wrap: wrap-reverse;
+  }
+
+  html[data-keyboard="open"] .ui-chat-layout {
+    scroll-padding-block-end: calc(var(--control-touch) + var(--space-5));
+  }
+
   .ui-chat-toolbar-chips {
     display: contents;
   }

@@ -98,3 +98,31 @@ scenario(
   },
   { touch: true },
 )
+
+scenario(
+  'on a narrow phone with the keyboard open, Send stays above it in a chat, a new chat and Home',
+  async (s) => {
+    const { page } = s
+    await open(s, { width: 320 })
+    await page.setViewportSize({ width: 320, height: 568 })
+    for (const path of ['/w/1/conversations/1', '/w/1/conversations', '/w/1/home']) {
+      await page.goto(path)
+      const input = page.locator('.ui-chat-input')
+      await input.fill('Keep the receipt attached to the expense.')
+      await page.evaluate(() => {
+        Object.defineProperty(window.visualViewport, 'height', { value: 250, configurable: true })
+        window.visualViewport.dispatchEvent(new Event('resize'))
+      })
+      await page.locator('html[data-keyboard="open"]').waitFor()
+      await input.press('End')
+      await page.keyboard.type('!')
+      await page.waitForTimeout(300)
+      const rect = (locator) => locator.evaluate((el) => el.getBoundingClientRect().toJSON())
+      const send = await rect(page.locator('.ui-chat-send'))
+      const field = await rect(input)
+      assert.ok(field.top >= 0, `${path}: the text starts at ${field.top}px`)
+      assert.ok(send.top >= field.bottom - 1 && send.bottom <= 250, `${path}: Send is at ${send.top}–${send.bottom}px`)
+    }
+  },
+  { touch: true },
+)

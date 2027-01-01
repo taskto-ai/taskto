@@ -715,8 +715,12 @@ underline. Everything else is a plain surface with a hairline.
 The box of a chat (`web/src/conversations/Composer.tsx`) is the same in a new chat, an existing one, a
 desk pane and the app builder.
 
+- **Send stays above the on-screen keyboard.** While it is open, the controls' rows stack the other way
+  round, so the row with Send is right under the text and the choices follow; an attached file goes below
+  them (`web/e2e/app/message-box.e2e.mjs`, `web/e2e/app/app-workbench.e2e.mjs`).
 - **Green means the main action or the selected item, and nothing else.** That is Send while there is
-  something to send, and the check or the soft fill of what is chosen in a menu. The box, its lift, its
+  something to send, and the check (`accent-edge`, at least 3:1 on the menu) or the soft fill
+  of what is chosen in a menu. The box, its lift, its
   focus ring (`border-strong`), the icons, the context ring and the name of a mentioned agent are
   neutral (`web/src/conversations/messageBox.test.ts`).
 - **The controls are one row on one baseline**, in line with the text above them: who answers (the

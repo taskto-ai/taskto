@@ -4,6 +4,10 @@
     scroll-padding-block-start: var(--space-16);
   }
 
+  html[data-keyboard="open"] .ui-home {
+    scroll-padding-block-end: calc(var(--control-touch) + var(--space-5));
+  }
+
   .ui-home > .ui-page-inner {
     gap: var(--space-4);
   }

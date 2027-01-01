@@ -207,10 +207,39 @@ async function menuFacts(page) {
       groupGap: group ? getComputedStyle(group).rowGap : null,
       sideways: list.scrollWidth - list.clientWidth,
       checkInside: c.left >= box.left && c.right <= box.right,
-      checkColour: getComputedStyle(check).color === getComputedStyle(checked).color,
       wrapped: label.height > parseFloat(getComputedStyle(long).lineHeight) * 1.5,
       roomAbove: label.top - item.top,
       roomBelow: item.bottom - label.bottom,
+    }
+  })
+}
+
+async function checkMark(page, colorScheme) {
+  await page.emulateMedia({ colorScheme })
+  return page.getByRole('menu').evaluate((list) => {
+    const role = (name) => {
+      const sample = list.appendChild(document.createElement('span'))
+      sample.style.color = `var(${name})`
+      const { color } = getComputedStyle(sample)
+      sample.remove()
+      return color
+    }
+    const luminance = (color) => {
+      const [r, g, b] = color.match(/[\d.]+/g).map((v) => {
+        const c = Number(v) / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const color = getComputedStyle(list.querySelector('[aria-checked="true"] .ui-menu-item-check')).color
+    const ground = getComputedStyle(list).backgroundColor
+    const [light, dark] = [luminance(color), luminance(ground)].sort((a, b) => b - a)
+    return {
+      color,
+      ground,
+      accent: role('--color-accent-edge'),
+      muted: role('--color-text-muted'),
+      contrast: (light + 0.05) / (dark + 0.05),
     }
   })
 }
@@ -229,7 +258,13 @@ for (const width of [390, 1440]) {
       const facts = await menuFacts(page)
       assert.equal(facts.sideways, 0, 'the menu does not scroll sideways')
       assert.ok(facts.checkInside, 'the check mark is inside the menu')
-      assert.ok(facts.checkColour, "the check mark has the item's text colour, not the icons' muted one")
+      for (const colorScheme of ['light', 'dark']) {
+        const mark = await checkMark(page, colorScheme)
+        assert.match(mark.ground, /^rgb\(/, 'the menu has a solid ground')
+        assert.equal(mark.color, mark.accent, `the check mark has the selection's colour, ${colorScheme}`)
+        assert.notEqual(mark.color, mark.muted, `the check mark has the icons' muted colour, ${colorScheme}`)
+        assert.ok(mark.contrast >= 3, `the check mark's contrast is ${mark.contrast}, ${colorScheme}`)
+      }
       assert.ok(facts.wrapped, 'the long name wraps')
       assert.equal(facts.groupGap, '1px', 'the gap between grouped items is the thin line')
       assert.ok(facts.roomAbove >= 7 && facts.roomBelow >= 7, `room around a wrapped item: ${JSON.stringify(facts)}`)
