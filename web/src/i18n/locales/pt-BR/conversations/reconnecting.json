@@ -2,7 +2,8 @@
   "conversations": {
     "reconnecting": {
       "title": "Reconectando…",
-      "text": "Nada se perde. O agente continua trabalhando, e o que ele fizer aparece aqui assim que a conexão voltar."
+      "safe": "Nada se perde.",
+      "working": "O agente continua trabalhando."
     }
   }
 }

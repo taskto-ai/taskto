@@ -828,6 +828,13 @@ desk pane and the app builder.
   and its error goes with the line, and a desk layout that can't be saved raises no toast
   (`web/e2e/app/offline-line.e2e.mjs`).
 
+- **A lost connection takes no room.** When a chat's stream drops for more than 2.5 seconds, one line
+  on the lower edge of its header says "Reconnecting… Nothing is lost.", and "The agent keeps
+  working." where the chat is wider than 36rem. It is the only place that says so, it is announced
+  once, and it lies over the page, so the transcript keeps its height and its place when the line
+  comes and goes. With the keyboard open in a short window the header is hidden and the line is at
+  the top of the chat (`web/e2e/app/connection-lost.e2e.mjs`).
+
 ### States read as what they are
 
 A failure that is final is `danger`, an alert. What is only under way or was chosen is not: a retry

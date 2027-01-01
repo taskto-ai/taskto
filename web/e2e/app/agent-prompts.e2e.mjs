@@ -325,7 +325,7 @@ for (const [width, height] of SCREENS) {
       await open(s, { width, height }, { view: longView, browser: true })
       const card = page.getByRole('region', { name: 'The agent needs you in the browser' })
       await card.waitFor()
-      await page.locator('.ui-chat-notices').getByText('Reconnecting').first().waitFor()
+      await page.locator('.ui-chat-stream').getByText('Reconnecting').waitFor()
       const answers = ['Take over', 'Done', 'Not now']
       await seenWhole(page, card, answers)
       const strip = page.locator('.ui-chat-notices')

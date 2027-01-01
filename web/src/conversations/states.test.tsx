@@ -9,7 +9,7 @@ import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { ConversationStart } from './ConversationStart'
 import { ConversationView } from './ConversationView'
 import { replyFailure } from './replyFailure'
-import { RECONNECT_NOTICE_MS, StateNotices } from './StateNotices'
+import { RECONNECT_NOTICE_MS, StreamState } from './StateNotices'
 import { transcript } from './transcript'
 
 const BASE = '/api/workspaces/1/conversations/7'
@@ -322,30 +322,43 @@ test('a conversation shared to read shows no examples to its viewer', async () =
 
 test('a lost connection says nothing is lost, only after it lasted, and goes when the stream is back', () => {
   vi.useFakeTimers()
-  const { rerender } = render(<StateNotices status="live" unreadable={false} backHref="/w/1/conversations" />)
-  rerender(<StateNotices status="reconnecting" unreadable={false} backHref="/w/1/conversations" />)
+  const { rerender } = render(<StreamState status="live" unreadable={false} />)
+  rerender(<StreamState status="reconnecting" unreadable={false} />)
   act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_MS - 1))
   expect(screen.queryByText(/Nothing is lost/)).toBeNull()
   act(() => vi.advanceTimersByTime(1))
   expect(screen.getByText('Reconnecting…')).toBeTruthy()
   expect(screen.getByText(/The agent keeps working/)).toBeTruthy()
-  rerender(<StateNotices status="live" unreadable={false} backHref="/w/1/conversations" />)
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+  rerender(<StreamState status="live" unreadable={false} />)
   expect(screen.queryByText(/Nothing is lost/)).toBeNull()
+  expect(screen.getByRole('status').textContent).toBe('Live')
 })
 
-test('a blink of reconnecting that ends before the delay shows no notice', () => {
+test('a blink after a told recovery does not say the recovery again', () => {
   vi.useFakeTimers()
-  const { rerender } = render(<StateNotices status="reconnecting" unreadable={false} backHref="/w/1/conversations" />)
-  act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_MS - 100))
-  rerender(<StateNotices status="live" unreadable={false} backHref="/w/1/conversations" />)
+  const { rerender } = render(<StreamState status="reconnecting" unreadable={false} />)
   act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_MS))
-  expect(screen.queryByText(/Nothing is lost/)).toBeNull()
+  rerender(<StreamState status="live" unreadable={false} />)
+  expect(screen.getByRole('status').textContent).toBe('Live')
+  rerender(<StreamState status="reconnecting" unreadable={false} />)
+  rerender(<StreamState status="live" unreadable={false} />)
+  expect(screen.getByRole('status').textContent).toBe('')
 })
 
-test('a browser that is offline keeps the one reconnecting notice and leaves the offline line to the shell', () => {
+test('a blink of reconnecting that ends before the delay says nothing', () => {
+  vi.useFakeTimers()
+  const { rerender } = render(<StreamState status="reconnecting" unreadable={false} />)
+  act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_MS - 100))
+  rerender(<StreamState status="live" unreadable={false} />)
+  act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_MS))
+  expect(screen.getByRole('status').textContent).toBe('')
+})
+
+test('a browser that is offline keeps the one reconnecting line and leaves the offline line to the shell', () => {
   vi.useFakeTimers()
   const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
-  render(<StateNotices status="reconnecting" unreadable={false} backHref="/w/1/conversations" />)
+  render(<StreamState status="reconnecting" unreadable={false} />)
   act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_MS))
   expect(screen.getByText('Reconnecting…')).toBeTruthy()
   expect(screen.getByText(/Nothing is lost/)).toBeTruthy()

@@ -229,7 +229,7 @@ test('the menu opens from the keyboard, Rename focuses the field and Escape retu
   await waitFor(() => expect(document.activeElement).toBe(more))
 })
 
-test('the stream state shows a badge only while it is not live and says the recovery', async () => {
+test('the stream state shows a badge while it connects, and a dropped stream leaves the head alone', async () => {
   fakeFetch({ ...MODELS, 'GET /api/workspaces/1/conversations/7': { body: conversation() } })
   const { sources, factory } = fakeStreams()
   const { container } = render(view(factory))
@@ -241,10 +241,9 @@ test('the stream state shows a badge only while it is not live and says the reco
   act(() => sources[0].open())
   expect(slot.textContent).toBe('')
   act(() => sources[0].fail(false))
-  expect(slot.querySelector('.ui-chat-status')?.textContent).toBe('Reconnecting…')
+  expect(slot.textContent).toBe('')
   act(() => sources[0].open())
-  expect(slot.querySelector('.ui-chat-status')).toBeNull()
-  expect(slot.textContent).toBe('Live')
+  expect(slot.textContent).toBe('')
 })
 
 test('the head shows the conversation model and where it came from, and no model before it is known', async () => {

@@ -38,7 +38,7 @@ function view(id: number, factory: ReturnType<typeof fakeStreams>['factory'], bu
   )
 }
 
-test('the head says the stream state in words only while it is not live', async () => {
+test('the chat says the stream state in words only while it is not live, and a lost one once', async () => {
   fakeFetch({ 'GET /api/workspaces/1/conversations/7': { body: conversation(7) } })
   const { sources, factory } = fakeStreams()
   render(view(7, factory))
@@ -50,7 +50,7 @@ test('the head says the stream state in words only while it is not live', async 
   expect(within(pane).queryByText('Live')).toBeNull()
   expect(within(pane).queryByText('Connecting…')).toBeNull()
   act(() => sources[0].fail(false))
-  expect(within(pane).getByText('Reconnecting…')).toBeTruthy()
+  expect(await within(pane).findAllByText('Reconnecting…')).toHaveLength(1)
   act(() => sources[0].open())
   expect(within(pane).queryByText('Reconnecting…')).toBeNull()
   expect(head).toBeTruthy()

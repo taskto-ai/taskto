@@ -143,6 +143,13 @@
     display: none;
   }
 
+  html[data-keyboard="open"]
+    .apps-builder[data-narrow]
+    .ui-chat-head-wrap:not(:has(.ui-chat-rename))
+    + .ui-chat-stream {
+    --ui-chat-stream-start: calc(var(--space-1) / 2);
+  }
+
   @media (max-height: 30rem) {
     .apps-builder-bar {
       padding-block: var(--space-1);
