@@ -440,6 +440,8 @@
         "accepted": "Accepted",
         "request_id": "Request ID",
         "routine_id": "Routine ID",
+        "run": "Run ID",
+        "sending": "Continuation request number",
         "action": "Requested action",
         "denied_classes": "Tool classes denied",
         "allowed_models": "Models allowed",
