@@ -75,7 +75,7 @@ test('every provider is a section named by its heading, with its logo or todayâ€
     ['Codex', 'codex', 'openai'],
     ['Grok Build', 'grok', 'grok'],
     ['OpenCode', 'opencode', 'opencode'],
-    ['Antigravity', 'antigravity', 'icon'],
+    ['Antigravity', 'antigravity', 'antigravity'],
     ['OpenAI gateway', undefined, 'icon'],
   ])
   for (const [name] of seen) expect(within(menu).getByRole('group', { name: name as string })).toBeTruthy()

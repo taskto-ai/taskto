@@ -23,3 +23,7 @@ Grok (xAI)
   grok.svg                https://grok.com/images/favicon.svg, the site's own icon, without its one
                           embedded HTML element, an empty background blur that draws nothing here
   Rules                   https://x.ai/legal/brand-guidelines and https://x.ai/legal/terms-of-service
+
+Google Antigravity (Google Antigravity and its logo are trademarks of Google LLC)
+  antigravity.svg         https://antigravity.google/assets/brand/logos/antigravity-symbol-full-color.svg
+  Rules                   https://about.google/brand-resource-center/guidance/
