@@ -5,6 +5,7 @@ import { type Key, useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
+import { AgentName } from '../ui/providerMarks/ProviderMark'
 import { Skeleton } from '../ui/Skeleton'
 import { CodingFields, CodingStates } from './CodingFields'
 import { CodingRules } from './CodingRules'
@@ -56,7 +57,9 @@ export function RoutineAcceptance({ workspace, routine, agents, names, disabled,
         <dt>{t('routines.form.notify')}</dt>
         <dd>{t(`routines.notify.${routine.notify}` as Key)}</dd>
         <dt>{t('routines.coding.agent')}</dt>
-        <dd>{agentName({ cli: cli ?? routine.model.provider })}</dd>
+        <dd>
+          <AgentName cli={cli ?? ''}>{agentName({ cli: cli ?? routine.model.provider })}</AgentName>
+        </dd>
       </dl>
       {!agents && <Skeleton shape="block" height="4rem" />}
       {agent && !ready && (

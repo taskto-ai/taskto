@@ -1593,6 +1593,10 @@
     gap: calc(var(--space-1) + var(--space-1) / 2);
   }
 
+  .ui-chat-toolbar-chip .ui-provider-mark {
+    margin-inline-end: calc(var(--space-1) / 2);
+  }
+
   .ui-chat-toolbar-chip {
     flex-shrink: 1;
     min-inline-size: 0;
@@ -1631,6 +1635,12 @@
     stroke-width: 2.25;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+
+  .ui-chat-mark[data-size="20"] {
+    inline-size: var(--space-5);
+    block-size: var(--space-5);
+    stroke-width: 2;
   }
 
   .ui-chat-mark-effort {
@@ -1708,6 +1718,7 @@
 
   .ui-chat-model-search {
     position: sticky;
+    z-index: var(--z-sticky);
     inset-block-start: calc(-1 * var(--space-1));
     padding: var(--space-1);
     background: var(--color-surface);
@@ -1715,6 +1726,7 @@
 
   .ui-chat-default {
     position: sticky;
+    z-index: var(--z-sticky);
     inset-block-end: calc(-1 * var(--space-1));
     padding-block: var(--space-1);
     border-block-start: 1px solid var(--color-border);

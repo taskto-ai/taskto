@@ -17,6 +17,7 @@ import {
 } from '../api'
 import { currentWindows, usedPercent, usedText, useUsageRefresh, windowLabel } from '../CliWindows'
 import { type Key, t as translate, useFormat, useT } from '../i18n'
+import { AgentMark } from '../ui/providerMarks/ProviderMark'
 
 export { windowLabel } from '../CliWindows'
 
@@ -354,6 +355,7 @@ function AccountCard({
       <header className="settings-section-head">
         <div className="settings-section-titles">
           <Heading level={3} className="settings-person-name">
+            <AgentMark cli={a.cli} />
             {title}
             <Badge tone={STATE_TONE[a.state] ?? 'neutral'}>
               {STATE_LABEL[a.state] ? t(STATE_LABEL[a.state]) : a.state}

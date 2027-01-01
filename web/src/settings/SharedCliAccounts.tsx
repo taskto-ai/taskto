@@ -23,6 +23,7 @@ import { Input } from '../ui/Input'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { AgentMark } from '../ui/providerMarks/ProviderMark'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { AvailabilityHelp, CliLimits } from './CliAccountsTab'
@@ -194,6 +195,7 @@ function SharedRow({
   }
   return (
     <Row
+      leading={<AgentMark cli={a.cli} />}
       title={title}
       status={
         test &&

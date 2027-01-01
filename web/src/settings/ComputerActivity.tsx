@@ -12,6 +12,7 @@ import { useFormat, useT } from '../i18n'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
 import { Details } from '../ui/Details'
+import { AgentName } from '../ui/providerMarks/ProviderMark'
 
 export const ACTIVITY_POLL_MS = 10_000
 export const ACTIVITY_DEADLINE_MS = 8_000
@@ -87,7 +88,13 @@ function useItemName() {
       const known = MODEL_PROGRAMS.find((p) => p === name)
       return known ? t(`settings.computers.activity.model.${known}`) : name
     }
-    return isCliName(name) ? CLI_PRODUCTS[name] : name
+    return isCliName(name) ? (
+      <AgentName key={name} cli={name}>
+        {CLI_PRODUCTS[name]}
+      </AgentName>
+    ) : (
+      name
+    )
   }
 }
 

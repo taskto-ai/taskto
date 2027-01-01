@@ -8,6 +8,7 @@
       "desktop/panel/placeholder/**",
       "!**/dist",
       "!**/node_modules",
+      "!web/src/ui/providerMarks/*.svg",
       "!web/src/api.gen.ts",
       "!web/src/settings/serverSettings.gen.ts"
     ]

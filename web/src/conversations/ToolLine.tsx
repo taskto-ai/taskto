@@ -7,6 +7,7 @@ import { Details } from '../ui/Details'
 import { Disclosure, DisclosureButton, useDisclosure } from '../ui/Disclosure'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
+import { AgentMark } from '../ui/providerMarks/ProviderMark'
 import { Skeleton } from '../ui/Skeleton'
 import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -170,7 +171,7 @@ function StepGroup({
 const isFailed = (tool: ToolUse) => Boolean(tool.failed) && !tool.running
 
 function GroupMark({ now, waiting }: { now?: ToolUse; waiting: boolean }) {
-  return now ? <StepMark state={waiting ? 'waiting' : 'running'} name={now.name} /> : <Icon name="agent" size={16} />
+  return now ? <StepMark state={waiting ? 'waiting' : 'running'} tool={now} /> : <Icon name="agent" size={16} />
 }
 
 function GroupLabel({
@@ -214,9 +215,10 @@ function GroupState({ tools, now, waiting }: { tools: ToolUse[]; now?: ToolUse; 
 
 const MARKS = { failed: 'alert', refused: 'block', waiting: 'clock' } as const
 
-function StepMark({ state, name }: { state: StepState; name: string }) {
+function StepMark({ state, tool }: { state: StepState; tool: ToolUse }) {
   if (state === 'running') return <Spinner size="sm" />
-  if (state === 'done') return <Icon name={stepIcon(name)} size={16} />
+  if (state === 'done')
+    return tool.cli ? <AgentMark cli={tool.cli} size={16} /> : <Icon name={stepIcon(tool.name)} size={16} />
   return (
     <span className="ui-chat-tool-mark" data-state={state}>
       <Icon name={MARKS[state]} size={16} />
@@ -280,7 +282,7 @@ export function ToolLine({
     <div className="ui-chat-tool" data-state={state}>
       <Disclosure
         state={{ open: disclosure.open, toggle }}
-        icon={<StepMark state={state} name={tool.name} />}
+        icon={<StepMark state={state} tool={tool} />}
         summary={<StepLabel text={stepText(t, tool, showToolInput, waiting)} moving={state === 'running'} />}
         end={state !== 'done' && !saysItself && <StateWord state={state} />}
         action={tool.app && !launched && <AppLink workspace={workspace} app={tool.app} />}

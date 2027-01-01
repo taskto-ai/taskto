@@ -10,6 +10,7 @@ import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { AgentMark } from '../ui/providerMarks/ProviderMark'
 import { AvailabilityHelp } from './CliAccountsTab'
 import { Alert, FormActions, useAction } from './parts'
 
@@ -56,6 +57,7 @@ export function OpenCodeCard({
       <header className="settings-section-head">
         <div className="settings-section-titles">
           <Heading level={3} className="settings-person-name">
+            <AgentMark cli={a.cli} />
             {title}
             <Badge tone={STATE_TONE[a.state]}>{t(`settings.cliAccounts.state.${a.state}`)}</Badge>
           </Heading>

@@ -343,6 +343,7 @@ export interface MenuItemProps {
   children: ReactNode
   onSelect: () => void
   icon?: IconName
+  mark?: ReactNode
   tone?: 'danger'
   disabled?: boolean
   checked?: boolean
@@ -356,6 +357,7 @@ export function MenuItem({
   children,
   onSelect,
   icon,
+  mark,
   tone,
   disabled,
   checked,
@@ -383,6 +385,7 @@ export function MenuItem({
   const content = (
     <>
       {icon && <Icon name={icon} />}
+      {mark && <span className="ui-menu-item-mark">{mark}</span>}
       <span className="ui-menu-item-label">
         {children}
         {description && (

@@ -86,7 +86,15 @@
     color: var(--color-text-muted);
   }
 
-  .ui-menu-list:has(.ui-menu-item > svg:first-child) .ui-menu-item > .ui-menu-item-label:first-child {
+  .ui-menu-item-mark {
+    flex: none;
+    display: inline-flex;
+    color: var(--color-text-muted);
+  }
+
+  .ui-menu-list:has(.ui-menu-item > :is(svg, .ui-menu-item-mark):first-child)
+    .ui-menu-item
+    > .ui-menu-item-label:first-child {
     margin-inline-start: calc(var(--space-5) + var(--space-3));
   }
 

@@ -8,6 +8,7 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { AgentName } from '../ui/providerMarks/ProviderMark'
 import { Row, Rows } from '../ui/Rows'
 import type { Bridge, Overview, RunningItem, Service } from './bridge'
 import { usePanelT } from './i18n'
@@ -291,6 +292,7 @@ const REFUSALS = ['passwordless', 'rules', 'uac', 'account', 'unchecked'] as con
 const MAY_END: string[] = ['passwordless', 'unchecked']
 
 const KINDS = ['turn', 'job', 'sign_in', 'terminal', 'browser', 'model'] as const
+const AGENTS: string[] = ['claude', 'codex', 'grok', 'opencode']
 const NAMES = [
   'claude',
   'codex',
@@ -312,7 +314,13 @@ function RunningRow({ item }: { item: RunningItem }) {
   return (
     <Row
       title={t(`panel.work.kind.${kind}`)}
-      detail={name && t(`panel.work.name.${name}`)}
+      detail={
+        name && AGENTS.includes(name) ? (
+          <AgentName cli={name}>{t(`panel.work.name.${name}`)}</AgentName>
+        ) : (
+          name && t(`panel.work.name.${name}`)
+        )
+      }
       status={
         item.since > 0 && (
           <span className="desktop-panel-hint">{t('panel.work.since', { time: f.dateTime(item.since) })}</span>

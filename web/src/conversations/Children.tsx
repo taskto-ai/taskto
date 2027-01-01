@@ -17,6 +17,7 @@ import { Link, routePath } from '../router'
 import { Button, ButtonLink } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
+import { AgentName } from '../ui/providerMarks/ProviderMark'
 import { Spinner } from '../ui/Spinner'
 import { CliQuestions, useCliQuestions } from './CliPermissions'
 
@@ -156,6 +157,7 @@ function agentOf(job: Child, accounts: ChildAccount[]) {
 function ChildHead({ job, workspace, accounts }: { job: Child; workspace: number; accounts: ChildAccount[] }) {
   const t = useT()
   const agent = agentOf(job, accounts)
+  const cli = accounts.find((a) => a.account === job.account)?.cli ?? job.cli
   return (
     <div className="ui-chat-child-heading">
       <span className="ui-chat-child-name">
@@ -166,7 +168,11 @@ function ChildHead({ job, workspace, accounts }: { job: Child; workspace: number
         ) : (
           <bdi>{job.title}</bdi>
         )}
-        {agent && <bdi className="ui-chat-child-agent">{agent}</bdi>}
+        {agent && (
+          <AgentName cli={cli ?? ''} className="ui-chat-child-agent">
+            {agent}
+          </AgentName>
+        )}
       </span>
       <span className="ui-chat-child-state" data-state={job.state}>
         {SPINS.includes(job.state) && <Spinner size="sm" />}

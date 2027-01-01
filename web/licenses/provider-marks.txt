@@ -1,0 +1,20 @@
+The logos beside the names of coding agents and model services say whose product each one is. They belong
+to their owners and are not covered by the MIT licence of taskto.ai. Showing them implies no endorsement,
+sponsorship or partnership. This project grants no right to use them: anyone who redistributes it, or a
+changed copy of it, must check their own right to use each mark, or remove it (docs/design.md says how).
+
+The files are served unmodified, and each was taken from its owner's own site:
+
+Claude (Anthropic)
+  claude.svg              https://claude.ai/favicon.svg, the site's own icon
+  Rules                   https://www.anthropic.com/legal/trademark-guidelines
+
+OpenAI Blossom (OpenAI)
+  openai-light.svg        OAI_OpenAI-Blossom_Black.svg in the logo archive linked from https://openai.com/brand/
+  openai-dark.svg         OAI_OpenAI-Blossom_White.svg in the same archive
+  Rules                   https://openai.com/brand/
+
+OpenCode (OpenCode and the OpenCode logo are trademarks of Anomaly)
+  opencode-light.svg      https://opencode.ai/brand/files/opencode-logo-transparent-light.svg
+  opencode-dark.svg       https://opencode.ai/brand/files/opencode-logo-transparent-dark.svg
+  Rules                   https://opencode.ai/brand
