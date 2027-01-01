@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 import { readPublicBranding } from './api'
 import type { Branding } from './api.gen'
+import mark from './brandMark.json'
 import { useLoad } from './load'
 import { BRAND } from './shell/nav'
 import { initials } from './ui/Avatar'
@@ -88,11 +89,9 @@ export function BrandLogo({ height, compact }: { height?: string; compact?: bool
       aria-label={name}
       focusable="false"
     >
-      <g fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M8 32h22" />
-        <path d="M24 22l10 10-10 10" />
-      </g>
-      <circle className="tt-logo-dot" cx="51" cy="32" r="9" />
+      <path className="tt-logo-fold" d={mark.rearFold} opacity="0.6" />
+      <path className="tt-logo-fold" d={mark.keel} />
+      <path d={mark.wings} fill="currentColor" />
       <path d={WORD} fill="currentColor" />
       <path className="tt-logo-dot" d={AI} />
     </svg>

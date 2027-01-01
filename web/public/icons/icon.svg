@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <title>taskto.ai</title>
   <rect width="512" height="512" rx="120" fill="#00a86b"/>
-  <g transform="translate(61.6 61.6) scale(6.08)">
-    <path d="M8 32h22" fill="none" stroke="#0b0d12" stroke-width="8" stroke-linecap="round"/>
-    <path d="M24 22l10 10-10 10" fill="none" stroke="#0b0d12" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="51" cy="32" r="9" fill="#0b0d12"/>
+  <g transform="translate(256 256) scale(6.4) translate(-32 -32)">
+    <path fill="#0b0d12" opacity=".6" d="M24 58 29 40 39 42 39 44.7Z"/>
+    <path fill="#0b0d12" d="M61 6 17 30 19 33 24 58 31 40.5 33 41Z"/>
+    <path fill="#ffffff" d="M61 6 3 23 19 33ZM61 6 31 40.5 52 51.5Z"/>
   </g>
 </svg>
