@@ -221,9 +221,12 @@ func (c Collection) sameCalculation(other Collection, name string) bool {
 	return !slices.ContainsFunc(a.Calculation.Fields, func(read string) bool { return !c.sameCalculation(other, read) })
 }
 
+func (c Collection) recalculatesFor(live *Collection) bool {
+	return live != nil && slices.ContainsFunc(c.Fields, func(f Field) bool { return f.calculated() && !c.sameCalculation(*live, f.Name) })
+}
+
 func (s *Service) recalculateRecords(ctx context.Context, tx *sql.Tx, a Actor, appID int64, before, after []Row) error {
-	stamp := now()
-	var recs *recordstore.AppRecords
+	var updates []recordstore.AppUpdate
 	for i, r := range after {
 		if sameValue(before[i].Data, r.Data) {
 			continue
@@ -232,16 +235,14 @@ func (s *Service) recalculateRecords(ctx context.Context, tx *sql.Tx, a Actor, a
 		if err != nil {
 			return err
 		}
-		if recs == nil {
-			opened, err := s.records(ctx, tx, appID)
-			if err != nil {
-				return err
-			}
-			recs = &opened
-		}
-		if err := recs.Update(ctx, r.ID, r.Revision+1, string(raw), byPerson(stamp, a, recalculatedAction)); err != nil {
-			return err
-		}
+		updates = append(updates, recordstore.AppUpdate{ID: r.ID, Version: r.Revision + 1, Data: string(raw)})
 	}
-	return nil
+	if len(updates) == 0 {
+		return nil
+	}
+	recs, err := s.records(ctx, tx, appID)
+	if err != nil {
+		return err
+	}
+	return recs.UpdateAll(ctx, updates, byPerson(now(), a, recalculatedAction))
 }

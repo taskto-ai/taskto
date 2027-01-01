@@ -322,8 +322,11 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 			base = &cur.liveDef.Collection
 		}
 		blind := acc.ReadRecords != access.ScopeAll
+		if blind && checked.Collection.recalculatesFor(base) {
+			return forbidden(capReadRecords)
+		}
 		var rows, recalculated []Row
-		if !blind || checked.Collection.calculates() {
+		if !blind {
 			if rows, err = loadRows(ctx, tx, appID, everything); err != nil {
 				return err
 			}
@@ -503,7 +506,28 @@ func breakingChanges(live *Collection, next Collection, rows, recalculated []Row
 	}
 	var out []SchemaChange
 	anyRow := func(test func(Row) bool) bool { return blind || slices.ContainsFunc(rows, test) }
-	anyRecalculated := func(test func(Row) bool) bool { return blind || slices.ContainsFunc(recalculated, test) }
+	newlyRequired := func(was, f Field) bool {
+		if f.Required || f.RequiredWhen == nil {
+			return false
+		}
+		if blind {
+			return !sameRule(f.RequiredWhen, was.RequiredWhen)
+		}
+		for i, r := range rows {
+			if !holds(r, f.Name) && next.requires(f, recalculated[i].Data) && !live.requires(was, r.Data) {
+				return true
+			}
+		}
+		return false
+	}
+	replaced := func(name string) bool {
+		for i, r := range rows {
+			if holds(r, name) && !sameValue(r.Data[name], recalculated[i].Data[name]) {
+				return true
+			}
+		}
+		return false
+	}
 	for _, was := range live.Fields {
 		nf, kept := next.field(was.Name)
 		if !kept {
@@ -513,7 +537,7 @@ func breakingChanges(live *Collection, next Collection, rows, recalculated []Row
 			continue
 		}
 		if nf.calculated() {
-			if replacesValues(*live, next, was.Name, rows, recalculated, blind) {
+			if replaced(was.Name) {
 				out = append(out, SchemaChange{ChangeFieldCalculated, was.Name})
 			}
 			continue
@@ -537,9 +561,7 @@ func breakingChanges(live *Collection, next Collection, rows, recalculated []Row
 		})) {
 			out = append(out, SchemaChange{ChangeFieldNarrowed, was.Name})
 		}
-		if !nf.Required && nf.RequiredWhen != nil && !sameRule(nf.RequiredWhen, was.RequiredWhen) && anyRecalculated(func(r Row) bool {
-			return !holds(r, was.Name) && next.requires(nf, r.Data) && !live.requires(was, r.Data)
-		}) {
+		if newlyRequired(was, nf) {
 			out = append(out, SchemaChange{ChangeFieldRequiredWhen, was.Name})
 		}
 	}
@@ -550,7 +572,10 @@ func breakingChanges(live *Collection, next Collection, rows, recalculated []Row
 		if f.Required && anyRow(func(r Row) bool { return !holds(r, f.Name) }) {
 			out = append(out, SchemaChange{ChangeFieldRequired, f.Name})
 		}
-		if !f.Required && f.RequiredWhen != nil && anyRecalculated(func(r Row) bool { return !holds(r, f.Name) && next.requires(f, r.Data) }) {
+		if f.calculated() && replaced(f.Name) {
+			out = append(out, SchemaChange{ChangeFieldCalculated, f.Name})
+		}
+		if newlyRequired(Field{}, f) {
 			out = append(out, SchemaChange{ChangeFieldRequiredWhen, f.Name})
 		}
 	}
@@ -561,18 +586,6 @@ func breakingChanges(live *Collection, next Collection, rows, recalculated []Row
 		return out[i].Change < out[j].Change
 	})
 	return out
-}
-
-func replacesValues(live, next Collection, name string, rows, recalculated []Row, blind bool) bool {
-	if blind {
-		return !live.sameCalculation(next, name)
-	}
-	for i, r := range rows {
-		if holds(r, name) && !sameValue(r.Data[name], recalculated[i].Data[name]) {
-			return true
-		}
-	}
-	return false
 }
 
 func narrower(was, next Field) bool {

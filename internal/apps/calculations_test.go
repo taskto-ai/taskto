@@ -391,21 +391,104 @@ func TestACalculationTooLargeForARecordStopsThePublish(t *testing.T) {
 	}
 }
 
-func TestAPublisherWhoCannotReadTheRecordsAcknowledgesAChangedCalculation(t *testing.T) {
-	live, next := typedTotal().Collection, orderDefinition().Collection
-	want := []SchemaChange{{ChangeFieldCalculated, "total"}}
-	if got := breakingChanges(&live, next, nil, nil, true); !slices.Equal(got, want) {
-		t.Fatalf("typed to calculated: %v", got)
+func TestAPublisherWhoCannotReadTheRecordsNeverRecalculatesThem(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	for _, stored := range []float64{5, 2000000} {
+		a := w.orders(w.alice, s, orderDefinition())
+		id := w.order(w.alice, s, a, map[string]any{"quantity": stored, "price": 1})
+		w.mustSetRoles(w.alice, s, a, grant(w.owner.id, access.AppBuilder, access.AppPublisher), grant(w.alice.id, access.AppRoles...))
+		probe := with(orderDefinition(), Field{Name: "probe", Type: TypeNumber, Calculation: calculation(CalculateMultiply, 6, "quantity", "quantity")})
+		cur := w.mustPatchDraft(w.owner, s, w.view(w.owner, s, a), probe)
+		expectForbidden(t, w.tryPublish(w.owner, s, cur), "read_records")
+		w.wantTotal(a, id, stored)
+
+		screen := orderDefinition()
+		screen.Components = append(screen.Components, json.RawMessage(`{"id":"note","component":"Text","text":"v2"}`))
+		cur = w.mustPatchDraft(w.owner, s, w.view(w.owner, s, a), screen)
+		expect(t, w.tryPublish(w.owner, s, cur), http.StatusOK)
 	}
-	if got := breakingChanges(&next, next, nil, nil, true); len(got) != 0 {
-		t.Fatalf("the same calculation: %v", got)
-	}
-	chained := with(Definition{Collection: next}, Field{Name: "twice", Type: TypeNumber, Calculation: calculation(CalculateAdd, 2, "total", "total")}).Collection
+}
+
+func TestACalculationThatReadsAChangedOneIsChanged(t *testing.T) {
+	chained := with(orderDefinition(), Field{Name: "twice", Type: TypeNumber, Calculation: calculation(CalculateAdd, 2, "total", "total")}).Collection
 	other := Collection{Fields: slices.Clone(chained.Fields)}
 	other.Fields[3].Calculation = calculation(CalculateAdd, 2, "quantity", "price")
-	want = []SchemaChange{{ChangeFieldCalculated, "total"}, {ChangeFieldCalculated, "twice"}}
-	if got := breakingChanges(&chained, other, nil, nil, true); !slices.Equal(got, want) {
-		t.Fatalf("a calculation that reads a changed one: %v", got)
+	if chained.sameCalculation(other, "twice") || !chained.sameCalculation(chained, "twice") {
+		t.Fatal("a calculation is judged without what it reads")
+	}
+}
+
+func TestBringingBackARemovedFieldAsCalculatedIsAcknowledged(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	a := w.orders(w.alice, s, typedTotal())
+	id := w.order(w.alice, s, a, map[string]any{"quantity": 2, "price": 5, "total": 7})
+	cur := w.mustPatchDraft(w.alice, s, w.view(w.alice, s, a), without(orderDefinitionWithoutSum(), "total"))
+	expect(t, w.tryPublish(w.alice, s, cur, SchemaChange{ChangeFieldRemoved, "total"}), http.StatusOK)
+	cur = w.mustPatchDraft(w.alice, s, w.view(w.alice, s, a), orderDefinition())
+	expectCode(t, w.tryPublish(w.alice, s, cur), http.StatusConflict, string(apierr.CodeAppMigrationRequired))
+	w.wantTotal(a, id, 7.0)
+	expect(t, w.tryPublish(w.alice, s, cur, SchemaChange{ChangeFieldCalculated, "total"}), http.StatusOK)
+	w.wantTotal(a, id, 10.0)
+}
+
+func TestAResultThatMakesAnotherFieldRequiredIsAcknowledged(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	approval := Field{Name: "approval", Type: TypeString, RequiredWhen: &Rule{Field: "total", Op: OpGt, Value: 9.0}}
+	a := w.orders(w.alice, s, with(typedTotal(), approval))
+	w.order(w.alice, s, a, map[string]any{"quantity": 2, "price": 5})
+	cur := w.mustPatchDraft(w.alice, s, w.view(w.alice, s, a), with(orderDefinition(), approval))
+	expectCode(t, w.tryPublish(w.alice, s, cur), http.StatusConflict, string(apierr.CodeAppMigrationRequired))
+	expect(t, w.tryPublish(w.alice, s, cur, SchemaChange{ChangeFieldRequiredWhen, "approval"}), http.StatusOK)
+}
+
+func TestARollbackToACalculationReplacesWhatWasTypedAndKeepsItInTheHistory(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	a := w.orders(w.alice, s, orderDefinition())
+	cur := w.mustPatchDraft(w.alice, s, w.view(w.alice, s, a), typedTotal())
+	expect(t, w.tryPublish(w.alice, s, cur), http.StatusOK)
+	id := w.order(w.alice, s, a, map[string]any{"quantity": 2, "price": 5, "total": 7})
+	expect(t, w.tryRollback(w.alice, s, w.view(w.alice, s, a), 1), http.StatusOK)
+	w.wantTotal(a, id, 10.0)
+	h := decode[History](t, w.history(w.alice, s, a, id))
+	if operations(h) != "2:update 1:insert" || h.History[0].Action != recalculatedAction {
+		t.Fatalf("history = %+v", h.History)
+	}
+}
+
+func TestAPublishRecalculatesMoreRecordsThanOneBatch(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	a := w.orders(w.alice, s, without(orderDefinitionWithoutSum(), "total"))
+	w.order(w.alice, s, a, map[string]any{"quantity": 2, "price": 5})
+	w.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 1200)
+		INSERT INTO records (collection_id, data, declared, created_by, created_at, updated_at)
+		SELECT r.collection_id, json_set(r.data, '$.quantity', n.i), r.declared, r.created_by, r.created_at, r.updated_at
+		FROM (SELECT * FROM records ORDER BY id DESC LIMIT 1) r, n`)
+	cur := w.mustPatchDraft(w.alice, s, w.view(w.alice, s, a), orderDefinition())
+	expect(t, w.tryPublish(w.alice, s, cur), http.StatusOK)
+	var wrong, kept, stored, counted int
+	if err := w.e.db.QueryRow(`SELECT
+		(SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id WHERE c.app_id = ? AND (r.version <> 2 OR r.data ->> '$.total' IS NOT (r.data ->> '$.quantity') * 5 OR r.updated_action IS NOT ?)),
+		(SELECT count(*) FROM record_history h CROSS JOIN records r ON r.id = h.record_id AND h.version = r.version AND h.data = r.data AND h.created_by = r.created_by WHERE h.op = 'update' AND h.action = ?),
+		(SELECT sum(length(CAST(data AS BLOB))) FROM records) + (SELECT sum(length(CAST(data AS BLOB))) FROM record_history),
+		(SELECT sum(stored_bytes) FROM record_collections)`, a.ID, recalculatedAction, recalculatedAction).Scan(&wrong, &kept, &stored, &counted); err != nil {
+		t.Fatal(err)
+	}
+	if wrong != 0 || kept != 1201 || stored != counted {
+		t.Fatalf("%d records wrong, %d in the history, %d bytes stored and %d counted", wrong, kept, stored, counted)
+	}
+}
+
+func TestASubmissionTakesACalculationDeclaredBeforeWhatItReads(t *testing.T) {
+	def := orderDefinition()
+	f := def.Collection.Fields
+	def.Collection.Fields = []Field{f[3], f[1], f[2]}
+	if _, err := submissionForm(1, def.Collection); err != nil {
+		t.Fatal(err)
 	}
 }
 

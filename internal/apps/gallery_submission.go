@@ -64,13 +64,18 @@ func submissionForm(version int64, collection Collection) (GallerySubmission, er
 		}
 		names[field.Name] = name
 		if field.calculated() {
-			clean.Calculation = field.Calculation.renamed(names)
+			clean.Calculation = field.Calculation
 		} else {
 			values[name] = value
 		}
 		def.Collection.Fields = append(def.Collection.Fields, clean)
 		children = append(children, name)
 		components = append(components, input)
+	}
+	for i, field := range def.Collection.Fields {
+		if field.calculated() {
+			def.Collection.Fields[i].Calculation = field.Calculation.renamed(names)
+		}
 	}
 	if len(children) == 0 {
 		return out, nil

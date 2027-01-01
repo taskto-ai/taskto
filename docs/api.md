@@ -7133,7 +7133,7 @@ are affected by are **schema changes that must be acknowledged**, by naming each
 | `field_required` | a field became required (or was added as required), and some row has no value for it |
 | `field_narrowed` | a field's `max_length`, `min` or `max`, or a choice's `options`, now refuses a value some row has |
 | `field_calculated` | a field's [calculation](#calculated-fields) is new or different, directly or through a calculated field it reads, and some row's stored value for it would be replaced |
-| `field_required_when` | a field gained a `required_when` rule, or its rule changed, and some row lacks the field where the new rule requires it |
+| `field_required_when` | a field gained a `required_when` rule, its rule changed, or a new result makes its rule hold, and some row lacks the field where the rule now requires it |
 
 A change no stored row is affected by (a new optional field, a looser limit, a field nobody
 filled in) needs no acknowledgement. Without the exact acknowledgement the answer is `409
@@ -7149,24 +7149,30 @@ to the live release is `409 app_nothing_to_publish`.
 worked out again with the new collection, and each record whose values change gets a new revision and
 a history entry, by the publisher, with the action `app.recalculated`. So a record never shows
 a result of an older calculation, and a device's queued edit of such a record gets the usual conflict. No
-effects run. A calculated field that no row had a value for needs no
-acknowledgement. A result too large for one record refuses the whole publish
+effects run. A calculated field needs no acknowledgement when no row has a value for it. A value kept from
+before the field was removed counts as one. The publish holds the database's write lock while it
+recalculates, so other saves on the server wait for it: a publish over tens of thousands of records is
+better done at a quiet time. A result too large for one record refuses the whole publish
 (`400 app_field_too_large`), and so does one that would change the amount of a payment link that may
 still be paid. Deleted records are recalculated when they are restored.
 
 The rows are looked at only for a publisher who reads every record (read scope `all`). For
 anyone else the publish is judged by the two collections alone, as if every row were affected:
 every removed or retyped field, every field that became (or was added as) required, and every
-tighter `max_length`, `min` or `max`, and every existing field whose calculation is new or different, is to be acknowledged, whether or not a row is affected
+tighter `max_length`, `min` or `max`, is to be acknowledged, whether or not a row is affected
 (the table above says when a change is one for a publisher who reads the rows). So the
 answer is the same for a bound that some row breaks and one that none does, and repeated
-publishes read nothing out of the data.
+publishes read nothing out of the data. A publish with a new or different calculation works out every
+record, and a result too large would tell of a stored value, so for such a publisher it is `403
+app_forbidden` (`read_records`), whatever the rows hold. The first publish of an app has no rows and is
+not refused.
 
 #### `POST …/apps/{app}/rollback`
 
 `{"version": 4, "release": 2}`. Makes an earlier release the live one: the app serves it as
 published, with the rows as they are now, and **no data is rolled back**. Calculated fields of that release are
-recalculated, as by a publish, with no acknowledgement; a field that was calculated and is not in that
+recalculated, as by a publish, with no acknowledgement: a value typed while the field wasn't calculated is
+replaced, which the web app says before it asks, and stays in the record's history. A field that was calculated and is not in that
 release keeps its last result. The draft is left
 as it is (it then differs from the live release, and publishing it makes a new release, not a
 return to the one before). A release whose collection **is the live one's** (a release that

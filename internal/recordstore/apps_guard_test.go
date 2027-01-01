@@ -139,6 +139,37 @@ func TestAnAppsIdenticalUpdateChangesNothing(t *testing.T) {
 	}
 }
 
+func TestAnAppsBatchOfUpdatesIsAllOrNothing(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.appCollection(w.openApp, emptyApp)
+	other := w.app(w.shared)
+	w.appCollection(other, emptyApp)
+	one, two, foreign := w.createApp(w.openApp, `{"title":"a"}`), w.createApp(w.openApp, `{"title":"b"}`), w.createApp(other, `{"title":"c"}`)
+	update := func(second AppUpdate) error {
+		return w.appWrite(w.openApp, nil, func(a AppRecords) error {
+			return a.UpdateAll(ctx, []AppUpdate{{ID: one, Version: 2, Data: `{"title":"<x>\n"}`}, second}, AppWrite{By: w.bob})
+		})
+	}
+	for name, second := range map[string]AppUpdate{
+		"a stale version":      {ID: two, Version: 3, Data: `{"title":"y"}`},
+		"another app's record": {ID: foreign, Version: 2, Data: `{"title":"y"}`},
+	} {
+		if err := update(second); !errors.Is(err, ErrRecordNotFound) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if n := w.scalar(`SELECT count(*) FROM records WHERE version > 1`); n != 0 {
+			t.Fatalf("%s: %d records changed", name, n)
+		}
+	}
+	if err := update(AppUpdate{ID: two, Version: 2, Data: `{"title":"y"}`}); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.row(`SELECT data FROM record_history WHERE record_id = ? AND version = 2`, one); got != `{"title":"<x>\n"}` {
+		t.Fatalf("history = %s", got)
+	}
+}
+
 func TestOpenAppRefusesAnArchivedSpaceAndAStaleGeneration(t *testing.T) {
 	w := newWorld(t)
 	archivedApp := w.app(w.archived)
