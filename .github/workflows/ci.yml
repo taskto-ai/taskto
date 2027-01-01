@@ -328,7 +328,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: taskto-ai/gallery
-          ref: f03705dd5c9f098bfa7ac783225edbc81c317c16
+          ref: ec7005b622c37c9296676e3c4d1047c77a670184
           path: gallery-source
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
