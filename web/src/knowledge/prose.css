@@ -23,16 +23,20 @@
     letter-spacing: var(--tracking-display);
   }
 
-  h2.ui-prose-heading {
+  h2.ui-prose-heading,
+  .kb-visual-prose h1.ui-prose-heading {
     font: var(--type-title);
     letter-spacing: var(--tracking-display);
   }
 
-  h3.ui-prose-heading {
+  h3.ui-prose-heading,
+  .kb-visual-prose h2.ui-prose-heading {
     font: var(--type-section);
+    letter-spacing: normal;
   }
 
-  :is(h4, h5, h6).ui-prose-heading {
+  :is(h4, h5, h6).ui-prose-heading,
+  .kb-visual-prose h3.ui-prose-heading {
     font: var(--type-ui-strong);
   }
 
@@ -69,16 +73,19 @@
     margin-inline-start: calc(var(--space-6) * -1);
   }
 
-  .ui-prose-task-label {
+  .ui-prose-task-label,
+  .kb-visual-prose .ui-prose-task {
     display: flex;
     align-items: baseline;
     gap: var(--space-2);
   }
 
-  .ui-prose-check {
+  .ui-prose-check,
+  .kb-visual-prose .ui-prose-task > label > input {
     flex: none;
     inline-size: var(--space-4);
     block-size: var(--space-4);
+    min-block-size: 0;
     margin: 0;
     accent-color: var(--color-accent);
     translate: 0 var(--line-strong);
@@ -110,7 +117,7 @@
     overflow-x: auto;
   }
 
-  .ui-prose-pre > .ui-prose-code {
+  .ui-prose-pre > code {
     padding: 0;
     background: none;
     font: var(--type-code);

@@ -1,0 +1,53 @@
+@layer screens {
+  .kb-toolbar {
+    min-inline-size: 0;
+  }
+
+  .kb-toolbar-row {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .kb-toolbar-group {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+  }
+
+  .kb-toolbar-group + .kb-toolbar-group {
+    margin-inline-start: var(--space-2);
+    padding-inline-start: var(--space-2);
+    background: linear-gradient(var(--color-border-strong), var(--color-border-strong)) no-repeat;
+    background-position: 0 50%;
+    background-size: var(--line-thin) var(--space-5);
+  }
+
+  .kb-toolbar-group + .kb-toolbar-group:dir(rtl) {
+    background-position-x: 100%;
+  }
+
+  .kb-toolbar-tool:focus-visible {
+    outline-offset: calc(-1 * var(--line-focus));
+  }
+
+  .kb-toolbar-tool[aria-pressed="true"] {
+    border-color: var(--color-border-strong);
+  }
+
+  .kb-toolbar-tool[aria-disabled="true"] {
+    color: var(--color-text-muted);
+    cursor: progress;
+  }
+
+  @media (pointer: coarse) {
+    .kb-toolbar-group {
+      gap: 0;
+    }
+
+    .kb-toolbar-group + .kb-toolbar-group {
+      margin-inline-start: var(--space-1);
+      padding-inline-start: var(--space-1);
+    }
+  }
+}

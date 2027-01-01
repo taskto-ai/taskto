@@ -28,6 +28,7 @@ import { Markdown, MarkdownImageUrl } from '../markdown'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
+import type { IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
@@ -35,6 +36,8 @@ import { Spinner } from '../ui/Spinner'
 import { Textarea } from '../ui/Textarea'
 import type { Change } from './docs'
 import { canVisualEdit, encodePath, localImageSrc } from './docs'
+import { EditorToolbar } from './EditorToolbar'
+import { useRoomForBars } from './editorBars'
 import { GuardContext } from './guard'
 import { useDraft } from './useDraft'
 import { TextDiff } from './VersionDiff'
@@ -68,13 +71,17 @@ const DISCARD_QUESTION = {
 type View = 'visual' | 'write' | 'preview' | 'split'
 type Tool = 'bold' | 'italic' | 'heading' | 'list' | 'checklist' | 'link'
 
-const SOURCE_TOOLS: readonly { tool: Tool; glyph: string }[] = [
-  { tool: 'bold', glyph: 'B' },
-  { tool: 'italic', glyph: 'I' },
-  { tool: 'heading', glyph: 'H' },
-  { tool: 'list', glyph: '•' },
-  { tool: 'checklist', glyph: '☐' },
-  { tool: 'link', glyph: '↗' },
+const SOURCE_TOOLS: readonly (readonly { name: Tool; icon: IconName }[])[] = [
+  [
+    { name: 'bold', icon: 'bold' },
+    { name: 'italic', icon: 'italic' },
+  ],
+  [
+    { name: 'heading', icon: 'heading' },
+    { name: 'list', icon: 'list' },
+    { name: 'checklist', icon: 'checklist' },
+  ],
+  [{ name: 'link', icon: 'link' }],
 ]
 
 function typeInto(el: HTMLTextAreaElement, edit: Edit) {
@@ -189,6 +196,7 @@ export function Editor({
   }, [me, dirty, busy, uploading, report])
   useEffect(() => () => dispose(me), [me, dispose])
   const form = useRef<HTMLFormElement>(null)
+  useRoomForBars(form)
   const textNow = useRef(text)
   textNow.current = text
   const measured = useRef(false)
@@ -362,25 +370,15 @@ export function Editor({
         <div className="kb-editor-panes" data-split={view === 'split' || undefined}>
           {(view === 'write' || view === 'split') && (
             <div className="kb-editor-source">
-              <div className="kb-editor-toolbar" role="toolbar" aria-label={t('knowledge.editor.toolbar')}>
-                {SOURCE_TOOLS.map(({ tool, glyph }) => (
-                  <Button
-                    key={tool}
-                    variant="ghost"
-                    size="sm"
-                    className="kb-editor-tool"
-                    aria-label={t(`knowledge.editor.${tool}`)}
-                    onClick={() => runSource(tool)}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`kb-editor-glyph ${tool === 'italic' ? 'kb-editor-glyph-italic' : ''}`}
-                    >
-                      {glyph}
-                    </span>
-                  </Button>
-                ))}
-              </div>
+              <EditorToolbar
+                groups={SOURCE_TOOLS.map((group) =>
+                  group.map((tool) => ({
+                    ...tool,
+                    label: t(`knowledge.editor.${tool.name}`),
+                    run: () => runSource(tool.name),
+                  })),
+                )}
+              />
               <Textarea
                 ref={area}
                 className="kb-editor-text"

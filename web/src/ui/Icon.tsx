@@ -72,6 +72,14 @@ const PATHS = {
   arrow: 'M5 19L19 5M19 5h-8.5M19 5v8.5',
   pen: 'M4 20l1-4L16.5 4.5l3 3L8 19zM14 7l3 3',
   text: 'M5 6V4h14v2M12 4v16M9 20h6',
+  bold: 'M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z',
+  italic: 'M10 5h7M7 19h7M14 5l-4 14',
+  heading: 'M6 5v14M18 5v14M6 12h12',
+  list: 'M10 6h10M10 12h10M10 18h10M6 6a1 1 0 1 1-2 0 1 1 0 0 1 2 0zM6 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0zM6 18a1 1 0 1 1-2 0 1 1 0 0 1 2 0z',
+  checklist: 'M5 5h14v14H5zM8.5 12l2.5 2.5 4.5-5',
+  quote: 'M10 7H5v6h5zM10 13c0 2.5-1.5 4-4 4.5M19 7h-5v6h5zM19 13c0 2.5-1.5 4-4 4.5',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14',
+  table: 'M3 5h18v14H3zM3 10h18M3 14.5h18M9 5v14M15 5v14',
   trash: 'M6 7h12l-1 13H7zM9 7V4h6v3M4 7h16M10 11v5M14 11v5',
   'to-front': 'M12 4l8 4.5-8 4.5-8-4.5zM4 15.5L12 20l8-4.5',
   'to-back': 'M12 20l8-4.5-8-4.5-8 4.5zM4 8.5L12 4l8 4.5',
@@ -81,7 +89,7 @@ export type IconName = keyof typeof PATHS
 
 export const ICON_NAMES = Object.keys(PATHS) as IconName[]
 
-const DIRECTIONAL: ReadonlySet<IconName> = new Set(['chevron-start', 'chevron-end', 'back', 'move'])
+const DIRECTIONAL: ReadonlySet<IconName> = new Set(['chevron-start', 'chevron-end', 'back', 'move', 'list'])
 
 export const isDirectional = (name: IconName) => DIRECTIONAL.has(name)
 

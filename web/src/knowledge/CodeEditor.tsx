@@ -24,6 +24,7 @@ import { useEffect, useRef } from 'react'
 import { type Key, useT } from '../i18n'
 import { SYNTAX_COLORS, SYNTAX_TAGS } from '../ui/syntax'
 import { lineEnding } from './docs'
+import { barsOver } from './editorBars'
 import './CodeEditor.css'
 
 const separatorOf = (text: string) => (lineEnding(text) === 'crlf' ? '\r\n' : '\n')
@@ -107,6 +108,7 @@ export function CodeEditor({
         syntaxHighlighting(highlightStyle, { fallback: true }),
         highlightActiveLine(),
         EditorView.lineWrapping,
+        EditorView.scrollMargins.of((view) => barsOver(view.dom)),
         EditorState.tabSize.of(2),
         search({ top: true }),
         highlightSelectionMatches(),

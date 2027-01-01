@@ -8,11 +8,15 @@ import { type Editor, EditorContent, useEditor } from '@tiptap/react'
 import { StarterKit } from '@tiptap/starter-kit'
 import { type ChangeEvent, type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '../i18n'
-import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
+import { type EditorTool, EditorToolbar } from './EditorToolbar'
+import { barsOver } from './editorBars'
+import { READING_BLOCKS, READING_LINK, READING_TASK, READING_TASK_LIST, ReadingLook, ReadingTable } from './readingLook'
 import { sameMarkdown } from './sameMarkdown'
+import './prose.css'
 import './VisualEditor.css'
 
+const CARET_ROOM = 5
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|avif)$/i
 const IMAGE_NAME = /\.(png|jpe?g|gif|webp|avif)$/i
 const isImageFile = (file: File) => IMAGE_TYPES.test(file.type) || IMAGE_NAME.test(file.name)
@@ -129,20 +133,24 @@ export function VisualEditor({
   const original = useRef(value)
   const lossless = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const [uploading, setUploading] = useState(false)
 
   const extensions = useMemo(
     () => [
-      StarterKit.configure({ link: false }),
-      DestinationLink.configure({ openOnClick: false, autolink: true }),
+      StarterKit.configure({ link: false, ...READING_BLOCKS }),
+      DestinationLink.configure({ openOnClick: false, autolink: true, ...READING_LINK }),
       Markdown,
-      TableKit,
+      TableKit.configure({ table: false }),
+      ReadingTable.configure({ View: null }),
+      ReadingLook,
       LocalImage.configure({
         resolveImage: (src: string) => resolveRef.current(src),
         missingLabel,
       }),
-      TaskList,
+      TaskList.configure(READING_TASK_LIST),
       TaskItem.configure({
+        ...READING_TASK,
         a11y: {
           checkboxLabel: (node) =>
             node.textContent
@@ -154,6 +162,20 @@ export function VisualEditor({
     [missingLabel],
   )
 
+  const pinned = useMemo(() => {
+    const over = () => (content.current ? barsOver(content.current) : { top: 0, bottom: 0 })
+    return {
+      left: CARET_ROOM,
+      right: CARET_ROOM,
+      get top() {
+        return over().top + CARET_ROOM
+      },
+      get bottom() {
+        return over().bottom + CARET_ROOM
+      },
+    }
+  }, [])
+
   const editor = useEditor({
     extensions,
     content: value,
@@ -161,12 +183,14 @@ export function VisualEditor({
     editable: true,
     shouldRerenderOnTransaction: true,
     editorProps: {
+      scrollThreshold: pinned,
+      scrollMargin: pinned,
       attributes: {
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': label,
         spellcheck: 'true',
-        class: 'kb-visual-prose',
+        class: 'ui-prose kb-visual-prose',
       },
     },
     onUpdate: ({ editor: next }) => {
@@ -247,124 +271,60 @@ export function VisualEditor({
     }
   }
 
-  const linkGlyph = '↗'
-  const tools = [
-    {
-      key: 'bold',
-      label: t('knowledge.editor.bold'),
-      glyph: 'B',
-      active: editor?.isActive('bold') ?? false,
-      run: () => (editor && focused(editor))?.toggleBold().run(),
-      className: 'kb-visual-glyph-bold',
-    },
-    {
-      key: 'italic',
-      label: t('knowledge.editor.italic'),
-      glyph: 'I',
-      active: editor?.isActive('italic') ?? false,
-      run: () => (editor && focused(editor))?.toggleItalic().run(),
-      className: 'kb-visual-glyph-italic',
-    },
-    {
-      key: 'heading',
-      label: t('knowledge.editor.heading'),
-      glyph: 'H',
-      active: editor?.isActive('heading', { level: 2 }) ?? false,
-      run: () => (editor && focused(editor))?.toggleHeading({ level: 2 }).run(),
-      className: 'kb-visual-glyph-heading',
-    },
-    {
-      key: 'list',
-      label: t('knowledge.editor.list'),
-      glyph: '•',
-      active: editor?.isActive('bulletList') ?? false,
-      run: () => (editor && focused(editor))?.toggleBulletList().run(),
-      className: '',
-    },
-    {
-      key: 'checklist',
-      label: t('knowledge.editor.checklist'),
-      glyph: '☐',
-      active: editor?.isActive('taskList') ?? false,
-      run: () => (editor && focused(editor))?.toggleTaskList().run(),
-      className: '',
-    },
-    {
-      key: 'quote',
-      label: t('knowledge.editor.quote'),
-      glyph: '❝',
-      active: editor?.isActive('blockquote') ?? false,
-      run: () => (editor && focused(editor))?.toggleBlockquote().run(),
-      className: '',
-    },
-    {
-      key: 'code',
-      label: t('knowledge.editor.codeBlock'),
-      glyph: '</>',
-      active: editor?.isActive('codeBlock') ?? false,
-      run: () => (editor && focused(editor))?.toggleCodeBlock().run(),
-      className: 'kb-visual-glyph-code',
-    },
-    {
-      key: 'table',
-      label: t('knowledge.editor.table'),
-      glyph: '▦',
-      active: editor?.isActive('table') ?? false,
-      run: () => (editor && focused(editor))?.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
-      className: '',
-    },
+  const at = (name: string) => editor?.isActive(name) ?? false
+  const tool = (name: 'bold' | 'italic' | 'heading' | 'list' | 'checklist' | 'quote' | 'table' | 'link' | 'image') => ({
+    name,
+    icon: name,
+    label: t(`knowledge.editor.${name}`),
+  })
+  const edit = (change: (chain: ReturnType<typeof focused>) => ReturnType<typeof focused>) => () => {
+    if (editor) change(focused(editor)).run()
+  }
+  const inHeading = at('heading')
+  const groups: EditorTool[][] = [
+    [
+      { ...tool('bold'), pressed: at('bold'), run: edit((c) => c.toggleBold()) },
+      { ...tool('italic'), pressed: at('italic'), run: edit((c) => c.toggleItalic()) },
+    ],
+    [
+      {
+        ...tool('heading'),
+        pressed: inHeading,
+        run: edit((c) => (inHeading ? c.setParagraph() : c.setHeading({ level: 2 }))),
+      },
+      { ...tool('list'), pressed: at('bulletList'), run: edit((c) => c.toggleBulletList()) },
+      { ...tool('checklist'), pressed: at('taskList'), run: edit((c) => c.toggleTaskList()) },
+      { ...tool('quote'), pressed: at('blockquote'), run: edit((c) => c.toggleBlockquote()) },
+    ],
+    [
+      {
+        name: 'code',
+        icon: 'code',
+        label: t('knowledge.editor.codeBlock'),
+        pressed: at('codeBlock'),
+        run: edit((c) => c.toggleCodeBlock()),
+      },
+      { ...tool('table'), run: edit((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })) },
+    ],
+    [
+      { ...tool('link'), pressed: at('link'), run: link },
+      { ...tool('image'), busy: uploading, run: () => fileInput.current?.click() },
+    ],
   ]
 
   return (
     <div className="kb-visual" onPasteCapture={onPaste} onDropCapture={onDrop}>
-      <div className="kb-visual-toolbar" role="toolbar" aria-label={t('knowledge.editor.toolbar')}>
-        {tools.map((tool) => (
-          <Button
-            key={tool.key}
-            variant="ghost"
-            size="sm"
-            className="kb-visual-tool"
-            aria-label={tool.label}
-            aria-pressed={tool.active}
-            onClick={tool.run}
-          >
-            <span aria-hidden="true" className={`kb-visual-glyph ${tool.className}`}>
-              {tool.glyph}
-            </span>
-          </Button>
-        ))}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="kb-visual-tool"
-          aria-label={t('knowledge.editor.link')}
-          aria-pressed={editor?.isActive('link') ?? false}
-          onClick={link}
-        >
-          <span aria-hidden="true" className="kb-visual-glyph">
-            {linkGlyph}
-          </span>
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="kb-visual-tool"
-          icon="upload"
-          aria-label={t('knowledge.editor.image')}
-          loading={uploading}
-          onClick={() => fileInput.current?.click()}
-        />
-        <Input
-          ref={fileInput}
-          className="kb-visual-file"
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
-          aria-label={t('knowledge.editor.image')}
-          hidden
-          onChange={pickImage}
-        />
-      </div>
-      <div className="kb-visual-content">
+      <EditorToolbar groups={groups} />
+      <Input
+        ref={fileInput}
+        className="kb-visual-file"
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
+        aria-label={t('knowledge.editor.image')}
+        hidden
+        onChange={pickImage}
+      />
+      <div ref={content} className="kb-visual-content">
         <EditorContent editor={editor} />
       </div>
     </div>

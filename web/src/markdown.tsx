@@ -590,7 +590,7 @@ function render(list: Block[], onLink: LinkHandler | undefined, tight: boolean, 
 
 const NUMBER = /^[-+−]?[$€£¥]?\s?\d[\d\s.,]*\s?(%|[$€£¥])?$/
 
-function numericColumns(b: Extract<Block, { kind: 'table' }>): boolean[] {
+export function numericColumns(b: { align: readonly unknown[]; head: readonly string[]; rows: string[][] }): boolean[] {
   return b.head.map((_, j) => {
     if (b.align[j]) return false
     const cells = b.rows.map((r) => (r[j] ?? '').trim()).filter(Boolean)

@@ -252,7 +252,6 @@
 
   .kb-doc:has(.kb-editor) {
     inline-size: min(100%, calc(2 * var(--width-reading) + var(--space-8)));
-    margin-inline: auto;
   }
 
   .kb-editor {
@@ -274,26 +273,6 @@
     min-inline-size: 0;
   }
 
-  .kb-editor-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-  }
-
-  .kb-editor-tool {
-    min-block-size: var(--control-touch);
-    min-inline-size: var(--control-touch);
-  }
-
-  .kb-editor-glyph {
-    font-weight: 600;
-    line-height: 1;
-  }
-
-  .kb-editor-glyph-italic {
-    font-style: italic;
-  }
-
   .kb-editor-panes[data-split] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto auto;
@@ -304,7 +283,7 @@
     display: contents;
   }
 
-  .kb-editor-panes[data-split] .kb-editor-toolbar {
+  .kb-editor-panes[data-split] .kb-toolbar {
     grid-column: 1;
     grid-row: 1;
   }
@@ -336,6 +315,10 @@
     font: var(--type-code);
     font-size: var(--text-md);
     line-height: var(--space-6);
+  }
+
+  .kb-editor-text:focus-visible {
+    outline-offset: calc(-1 * var(--line-focus));
   }
 
   .kb-editor-preview {
@@ -544,6 +527,39 @@
     .kb-back[data-back="list"] {
       display: inline-flex;
     }
+
+    .kb-page:has(.kb-editor) {
+      padding-block: 0;
+    }
+
+    .kb-page:has(.kb-editor) > .ui-page-inner {
+      padding-block-start: var(--space-4);
+    }
+
+    .kb-editor {
+      --kb-editor-height: clamp(10rem, calc(100cqb - 26rem), 40rem);
+    }
+
+    .kb-editor .kb-toolbar {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: var(--z-sticky);
+      background: var(--color-bg);
+    }
+
+    .kb-editor-foot {
+      margin-inline: calc(-1 * var(--kb-gutter));
+      padding: var(--space-2) var(--kb-gutter) calc(var(--space-2) + env(safe-area-inset-bottom));
+    }
+
+    @supports (field-sizing: content) {
+      .kb-editor-text {
+        field-sizing: content;
+        block-size: auto;
+        min-block-size: var(--kb-editor-height);
+        resize: none;
+      }
+    }
   }
 
   @container kb (max-width: 48rem) and (min-height: 28rem) {
@@ -551,7 +567,7 @@
       position: sticky;
       inset-block-end: 0;
       z-index: var(--z-sticky);
-      padding-block: var(--space-2);
+      border-block-start: var(--line-thin) solid var(--color-border);
       background: var(--color-bg);
     }
   }
