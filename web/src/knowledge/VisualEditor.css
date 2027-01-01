@@ -70,6 +70,11 @@
     font: var(--type-ui);
   }
 
+  .kb-visual-link-target {
+    border-radius: var(--radius-sm);
+    background: var(--color-selected);
+  }
+
   .kb-visual-prose .selectedCell::after {
     pointer-events: none;
     content: "";

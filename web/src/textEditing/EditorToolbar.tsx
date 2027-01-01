@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from 'react'
+import { type KeyboardEvent, type RefObject, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import type { IconName } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
@@ -13,6 +13,8 @@ export interface EditorTool {
   run: () => void
   pressed?: boolean
   busy?: boolean
+  disabled?: boolean
+  box?: { open: boolean; button: RefObject<HTMLButtonElement | null> }
 }
 
 export function EditorToolbar({ groups }: { groups: readonly (readonly EditorTool[])[] }) {
@@ -42,35 +44,38 @@ export function EditorToolbar({ groups }: { groups: readonly (readonly EditorToo
   }
 
   return (
-    <div className="kb-toolbar">
+    <div className="ui-editor-toolbar">
       <div
         ref={setRow}
-        className="kb-toolbar-row ui-scroll-cue"
+        className="ui-editor-toolbar-row ui-scroll-cue"
         data-more={more}
         role="toolbar"
         aria-label={t('knowledge.editor.toolbar')}
         onKeyDown={move}
       >
         {groups.map((group) => (
-          <span key={group[0].name} className="kb-toolbar-group">
+          <span key={group[0].name} className="ui-editor-toolbar-group">
             {group.map((tool) => (
               <IconButton
                 key={tool.name}
                 ref={(el) => {
                   if (el) buttons.current.set(tool.name, el)
                   else buttons.current.delete(tool.name)
+                  if (tool.box) tool.box.button.current = el
                 }}
-                className="kb-toolbar-tool"
+                className="ui-editor-toolbar-tool"
                 icon={tool.icon}
                 label={tool.label}
                 aria-pressed={tool.pressed}
                 aria-busy={tool.busy || undefined}
-                aria-disabled={tool.busy || undefined}
+                aria-disabled={tool.busy || tool.disabled || undefined}
+                aria-haspopup={tool.box && 'dialog'}
+                aria-expanded={tool.box?.open}
                 tabIndex={stop === tool.name ? 0 : -1}
                 onFocus={() => setStop(tool.name)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  if (!tool.busy) tool.run()
+                  if (!tool.busy && !tool.disabled) tool.run()
                 }}
               />
             ))}

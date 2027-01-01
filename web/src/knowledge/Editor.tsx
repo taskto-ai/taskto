@@ -13,22 +13,13 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 import { ApiError, api, type Doc, errorText } from '../api'
-import {
-  CHECKLIST_PREFIX,
-  type Edit,
-  HEADING_PREFIX,
-  LIST_PREFIX,
-  link as makeLink,
-  prefixLines,
-  splice,
-  wrap,
-} from '../apps/markdownEdit'
 import { useT } from '../i18n'
 import { Markdown, MarkdownImageUrl } from '../markdown'
+import { EditorToolbar } from '../textEditing/EditorToolbar'
+import { runSourceTool, type SourceTool, sourceShortcut, sourceToolGroups } from '../textEditing/sourceTools'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Field } from '../ui/Field'
-import type { IconName } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
@@ -36,7 +27,6 @@ import { Spinner } from '../ui/Spinner'
 import { Textarea } from '../ui/Textarea'
 import type { Change } from './docs'
 import { canVisualEdit, encodePath, localImageSrc } from './docs'
-import { EditorToolbar } from './EditorToolbar'
 import { useRoomForBars } from './editorBars'
 import { GuardContext } from './guard'
 import { useDraft } from './useDraft'
@@ -69,40 +59,6 @@ const DISCARD_QUESTION = {
 } as const
 
 type View = 'visual' | 'write' | 'preview' | 'split'
-type Tool = 'bold' | 'italic' | 'heading' | 'list' | 'checklist' | 'link'
-
-const SOURCE_TOOLS: readonly (readonly { name: Tool; icon: IconName }[])[] = [
-  [
-    { name: 'bold', icon: 'bold' },
-    { name: 'italic', icon: 'italic' },
-  ],
-  [
-    { name: 'heading', icon: 'heading' },
-    { name: 'list', icon: 'list' },
-    { name: 'checklist', icon: 'checklist' },
-  ],
-  [{ name: 'link', icon: 'link' }],
-]
-
-function typeInto(el: HTMLTextAreaElement, edit: Edit) {
-  const before = el.value
-  const { at, removed, insert } = splice(before, edit.text)
-  el.focus()
-  el.setSelectionRange(at, at + removed)
-  const done =
-    typeof document.execCommand === 'function' && document.execCommand(insert ? 'insertText' : 'delete', false, insert)
-  if (!done || el.value === before) {
-    el.setRangeText(insert, at, at + removed, 'end')
-    el.dispatchEvent(
-      new InputEvent('input', {
-        bubbles: true,
-        inputType: insert ? 'insertText' : 'deleteContentBackward',
-        data: insert || null,
-      }),
-    )
-  }
-  el.setSelectionRange(edit.start, edit.end)
-}
 
 const IMAGE_MIME_EXT: Record<string, string> = {
   'image/png': '.png',
@@ -270,18 +226,7 @@ export function Editor({
     keep()
   }
 
-  const runSource = (tool: Tool) => {
-    const el = area.current
-    if (!el) return
-    const { selectionStart: from, selectionEnd: to, value } = el
-    const apply = (edit: Edit) => typeInto(el, edit)
-    if (tool === 'bold') apply(wrap(value, from, to, '**', t('apps.markdownInput.boldSample')))
-    else if (tool === 'italic') apply(wrap(value, from, to, '_', t('apps.markdownInput.italicSample'), '*'))
-    else if (tool === 'heading') apply(prefixLines(value, from, to, HEADING_PREFIX))
-    else if (tool === 'list') apply(prefixLines(value, from, to, LIST_PREFIX))
-    else if (tool === 'checklist') apply(prefixLines(value, from, to, CHECKLIST_PREFIX))
-    else apply(makeLink(value, from, to, t('apps.markdownInput.linkSample'), 'https://'))
-  }
+  const runSource = (tool: SourceTool) => runSourceTool(tool, area.current, t)
 
   const uploadImage = useCallback(
     async (file: File): Promise<string | null> => {
@@ -370,15 +315,7 @@ export function Editor({
         <div className="kb-editor-panes" data-split={view === 'split' || undefined}>
           {(view === 'write' || view === 'split') && (
             <div className="kb-editor-source">
-              <EditorToolbar
-                groups={SOURCE_TOOLS.map((group) =>
-                  group.map((tool) => ({
-                    ...tool,
-                    label: t(`knowledge.editor.${tool.name}`),
-                    run: () => runSource(tool.name),
-                  })),
-                )}
-              />
+              <EditorToolbar groups={sourceToolGroups(t, runSource)} />
               <Textarea
                 ref={area}
                 className="kb-editor-text"
@@ -390,8 +327,7 @@ export function Editor({
                   setText(e.target.value)
                 }}
                 onKeyDown={(e) => {
-                  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
-                  const tool = e.key.toLowerCase() === 'b' ? 'bold' : e.key.toLowerCase() === 'i' ? 'italic' : null
+                  const tool = sourceShortcut(e)
                   if (!tool) return
                   e.preventDefault()
                   runSource(tool)

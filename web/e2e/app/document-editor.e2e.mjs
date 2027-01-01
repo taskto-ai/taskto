@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, scenario, setUp, smallTargets } from '../support.mjs'
+import { api, focusOn, scenario, setUp, smallTargets } from '../support.mjs'
 
 const DOC = `# Welcome
 
@@ -196,7 +196,7 @@ const bars = (page) =>
     const pane = scroller.getBoundingClientRect()
     const foot = document.querySelector('.kb-editor-foot')
     const box = foot.getBoundingClientRect()
-    const tools = document.querySelector('.kb-toolbar')?.getBoundingClientRect()
+    const tools = document.querySelector('.ui-editor-toolbar')?.getBoundingClientRect()
     return {
       pinned: getComputedStyle(foot).position === 'sticky',
       sideways: scroller.scrollWidth - scroller.clientWidth,
@@ -311,7 +311,7 @@ scenario(
       const buttons = toolbar.getByRole('button')
       await buttons.nth(tools - 1).waitFor()
       assert.equal(await buttons.count(), tools)
-      assert.deepEqual(await smallTargets(page, '.kb-toolbar button'), [])
+      assert.deepEqual(await smallTargets(page, '.ui-editor-toolbar button'), [])
       const tops = await buttons.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top))
       assert.equal(new Set(tops).size, 1, 'the tools are on one row')
       assert.ok((await bars(page)).sideways <= 0, 'the page doesn’t scroll sideways')
@@ -356,3 +356,127 @@ scenario('a formatting tool shows its name and leaves the caret in the text', as
   assert.equal(await bold.getAttribute('aria-pressed'), 'true')
   await visual.locator('strong', { hasText: 'Some text.' }).waitFor()
 })
+
+const LINKED = 'Read the [guide](https://example.com/a) before Monday.\n'
+
+const selected = (page) => page.evaluate(() => getSelection().toString())
+const typing = (page) => focusOn(page.locator('.kb-visual-prose'), 'the focus is back in the text')
+const linkBox = (page, name) => page.getByRole('dialog', { name, exact: true })
+const linkTool = (page) => page.getByRole('button', { name: 'Link', exact: true })
+
+async function save(page) {
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).waitFor()
+}
+
+scenario('the link box adds, edits and removes a link with the keyboard alone', async (s) => {
+  const { page } = s
+  await setUp(s)
+  const doc = await put(s, 'links.md', LINKED)
+  await edit(page)
+  const visual = page.locator('.kb-visual-prose')
+  await visual.press('ControlOrMeta+End')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
+  assert.equal(await selected(page), 'Monday')
+
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowLeft')
+  await focusOn(linkTool(page))
+  await page.keyboard.press('Enter')
+  const add = linkBox(page, 'Add link')
+  const address = add.getByRole('textbox', { name: 'Address' })
+  await focusOn(address)
+  assert.equal(await page.locator('.kb-visual-link-target').textContent(), 'Monday')
+  await page.keyboard.type('https://example.com/b')
+  await page.keyboard.press('Escape')
+  await add.waitFor({ state: 'detached' })
+  await typing(page)
+  assert.equal(await selected(page), 'Monday', 'Escape gives the selection back')
+
+  await linkTool(page).click()
+  await focusOn(address)
+  assert.equal(await address.inputValue(), '', 'what Escape left is gone')
+  for (const refused of ['javascript:alert(1)', 'data:text/html,hi', 'https://']) {
+    await address.fill(refused)
+    await page.keyboard.press('Enter')
+    await add.getByText('This address can’t be used.').waitFor()
+    await focusOn(address)
+    assert.equal(await address.getAttribute('aria-invalid'), 'true')
+  }
+  assert.equal(await visual.locator('a').count(), 1)
+  await address.fill('https://example.com/b')
+  await page.keyboard.press('Enter')
+  await add.waitFor({ state: 'detached' })
+  await typing(page)
+  assert.equal(await selected(page), 'Monday', 'saving gives the selection back')
+  await visual.locator('a', { hasText: 'Monday' }).waitFor()
+
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ControlOrMeta+End')
+  await linkTool(page).click()
+  await add.getByRole('textbox', { name: 'Text' }).fill('Ask')
+  await address.fill('mailto:help@example.com')
+  await page.keyboard.press('Enter')
+  await typing(page)
+  await page.keyboard.type(' first')
+
+  await visual.getByText('guide').click()
+  await linkTool(page).click()
+  const change = linkBox(page, 'Edit link')
+  const current = change.getByRole('textbox', { name: 'Address' })
+  await focusOn(current)
+  assert.equal(await current.inputValue(), 'https://example.com/a')
+  await page.keyboard.type('notes/plan.md')
+  await page.keyboard.press('Enter')
+  await typing(page)
+  await visual.getByText('Monday').click()
+  await linkTool(page).click()
+  await change.getByRole('button', { name: 'Remove link' }).click()
+  await typing(page)
+  await save(page)
+  assert.equal(
+    await doc.saved(),
+    'Read the [guide](notes/plan.md) before Monday.[Ask](mailto:help@example.com) first\n',
+  )
+})
+
+for (const width of [320, 390]) {
+  scenario(
+    `on a ${width}px phone the link box fits above the keyboard, clear of the text it is for`,
+    async (s) => {
+      const { page } = s
+      await setUp(s)
+      await put(s, 'links.md', LINKED)
+      await edit(page)
+      await show(page, 'Visual')
+      await page.locator('.kb-visual-prose').getByText('guide').tap()
+      await linkTool(page).tap()
+      const box = linkBox(page, 'Edit link')
+      await focusOn(box.getByRole('textbox', { name: 'Address' }))
+      assert.deepEqual(await smallTargets(page, '.ui-link-box :is(button, input)'), [])
+      for (const keyboard of [0, 260]) {
+        const room = await page.evaluate((hidden) => {
+          const height = innerHeight - hidden
+          Object.defineProperty(visualViewport, 'height', { value: height, configurable: true })
+          visualViewport.dispatchEvent(new Event('resize'))
+          return height
+        }, keyboard)
+        const at = await box.boundingBox()
+        const text = await page.locator('.kb-visual-link-target').boundingBox()
+        const said = JSON.stringify({ at, text, room })
+        assert.ok(at.x >= 0 && at.x + at.width <= width, `the box is inside the screen, ${said}`)
+        assert.ok(at.y >= 0 && at.y + at.height <= room, `the box is above the keyboard, ${said}`)
+        if (keyboard === 0) {
+          assert.ok(at.y >= text.y + text.height || at.y + at.height <= text.y, `the box covers the text, ${said}`)
+        }
+      }
+      assert.ok((await bars(page)).sideways <= 0, 'the page doesn’t scroll sideways')
+      await box.getByRole('button', { name: 'Cancel' }).tap()
+      await box.waitFor({ state: 'detached' })
+      await typing(page)
+    },
+    { viewport: { width, height: width === 320 ? 568 : 844 }, touch: true },
+  )
+}

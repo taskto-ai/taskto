@@ -156,6 +156,18 @@ test('the toolbar is one tab stop and the arrow keys move along it', () => {
   expect(document.activeElement).toBe(buttons[5])
 })
 
+test('the toolbar is the document editor’s: its icons, in its groups, between the label and the text', () => {
+  render(<Harness />)
+  const bar = screen.getByRole('toolbar', { name: 'Formatting' })
+  const buttons = [...bar.querySelectorAll('button')]
+  expect(buttons.map((b) => b.textContent).join('')).toBe('')
+  expect(buttons.map((b) => b.querySelectorAll('svg.ui-icon').length)).toEqual([1, 1, 1, 1, 1, 1])
+  expect([...bar.children].map((group) => group.querySelectorAll('button').length)).toEqual([2, 3, 1])
+  const follows = (a: Element, b: Element) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+  expect(follows(screen.getByText('Notes'), bar)).toBeTruthy()
+  expect(follows(bar, box())).toBeTruthy()
+})
+
 test('the preview shows formatted text with no link, no HTML, and Write brings the text back', () => {
   render(
     <Harness start={'# Plan\n\nSome **bold**, [a link](https://example.com/x) <script>alert(1)</script>\n\n- one'} />,

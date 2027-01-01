@@ -1005,11 +1005,22 @@ not how the text looks (`web/src/knowledge/`).
   collapses its spaces, a browser puts a no-break space in for one typed at the end.
 - **One edge.** A field has one border (`border-strong`), and its focus ring is drawn over it, inside the
   field. It never makes a second line.
-- **The toolbar is icons of one size in groups** (`EditorToolbar.tsx`), each an `IconButton` with its name as
+- **The toolbar is icons of one size in groups** (`web/src/textEditing/EditorToolbar.tsx`), with a quiet
+  `border` line between the groups, each an `IconButton` with its name as
   the tooltip, 44px on touch. It is one tab stop, and the arrow keys move in it. In Visual a tool is pressed
   when it is on at the caret, a tint with a `border-strong` edge. Write shows the marks themselves, so nothing
   is pressed there, and a tool that only inserts (a table, an image) never is. A row that is too narrow scrolls in
-  itself and fades where there is more.
+  itself and fades where there is more. A tool that can't work at the caret, such as Link in a code block, is
+  muted and keeps its place.
+- **An app's Markdown field has the same toolbar.** Write and the field (`web/src/apps/MarkdownInput.tsx`)
+  take their tools, order, names and shortcuts from `web/src/textEditing/sourceTools.ts`. The label is above
+  the toolbar, so the tools are next to the text they change.
+- **A link is made in the link box** (`web/src/textEditing/LinkBox.tsx`), never in the browser's own prompt. It
+  opens under the text it is for, which stays tinted, and above it where there is no room, inside the part of
+  a phone's screen the keyboard leaves free. It asks for the address, and for the text when none is selected;
+  on a link it holds the address, and a quiet **Remove link** is at the start of its foot. Enter saves, and
+  Escape, Cancel or a press outside changes nothing. Saving, removing and Escape give the focus and the selection
+  back to the text. An address the editor doesn't accept is refused with a line at the field.
 - **On a phone the page is the only thing that scrolls.** The field grows with its text, the toolbar
   stays at the top and Save and Cancel at the bottom, edge to edge, with nothing showing under them. Both
   say how much room they take in the page's `scroll-padding` (`editorBars.ts`), so the line being typed is
@@ -1017,7 +1028,7 @@ not how the text looks (`web/src/knowledge/`).
   Cancel follow the text instead.
 
 `web/e2e/app/document-editor.e2e.mjs` measures these in Chromium, and `web/src/knowledge/editor.test.tsx`
-checks the toolbar.
+checks the toolbar and the link box.
 
 ### Dragging
 
@@ -1765,6 +1776,8 @@ Settings, Workspace admin and Server admin share one layout, in `web/src/setting
 - **A server setting reads across:** its name, its value right after it, and a quiet **Edit** at the
   end, whose accessible name says which setting it edits. Names, values and actions each keep one line
   down the list; in a narrow pane the value goes under its name.
+- **A row's status and actions wrap together to the inline end** when they don't fit beside its title
+  (`.ui-row-end` in `web/src/ui/Rows.tsx`, guarded by `web/e2e/app/settings-layout.e2e.mjs`).
 - **When a change takes effect is said in words, once.** If all or most settings of a list need a
   restart, one line above the list says so and only the others say **Applies at once**. Otherwise the
   few that need one say **Needs a restart**. A lock marks a value fixed where the server is started, and

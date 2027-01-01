@@ -6,11 +6,32 @@ import { TableKit } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 import { type Editor, EditorContent, useEditor } from '@tiptap/react'
 import { StarterKit } from '@tiptap/starter-kit'
-import { type ChangeEvent, type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useT } from '../i18n'
+import { type EditorTool, EditorToolbar } from '../textEditing/EditorToolbar'
+import { LinkBox } from '../textEditing/LinkBox'
 import { Input } from '../ui/Input'
-import { type EditorTool, EditorToolbar } from './EditorToolbar'
 import { barsOver } from './editorBars'
+import {
+  acceptsAddress,
+  boxAround,
+  canLink,
+  type LinkTarget,
+  LinkTargetMark,
+  linkTarget,
+  markTarget,
+  removeLink,
+  saveLink,
+} from './links'
 import { READING_BLOCKS, READING_LINK, READING_TASK, READING_TASK_LIST, ReadingLook, ReadingTable } from './readingLook'
 import { sameMarkdown } from './sameMarkdown'
 import './prose.css'
@@ -135,6 +156,8 @@ export function VisualEditor({
   const fileInput = useRef<HTMLInputElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const [uploading, setUploading] = useState(false)
+  const linkButton = useRef<HTMLButtonElement>(null)
+  const [linking, setLinking] = useState<LinkTarget | null>(null)
 
   const extensions = useMemo(
     () => [
@@ -144,6 +167,7 @@ export function VisualEditor({
       TableKit.configure({ table: false }),
       ReadingTable.configure({ View: null }),
       ReadingLook,
+      LinkTargetMark,
       LocalImage.configure({
         resolveImage: (src: string) => resolveRef.current(src),
         missingLabel,
@@ -216,6 +240,24 @@ export function VisualEditor({
     if (editor && !editor.isDestroyed && autoFocus) focused(editor).run()
   }, [editor, autoFocus])
 
+  useEffect(() => {
+    if (!editor || !linking) return
+    markTarget(editor, linking)
+    return () => markTarget(editor, null)
+  }, [editor, linking])
+
+  const closeLink = useCallback(
+    (refocus: boolean) => {
+      setLinking(null)
+      if (refocus) editor?.view.focus()
+    },
+    [editor],
+  )
+  const aroundLink = useCallback(
+    () => (editor && linking ? boxAround(editor, linking) : { top: 0, left: 0, width: 0, height: 0 }),
+    [editor, linking],
+  )
+
   const insertImages = async (files: File[]) => {
     if (!editor || uploading || files.length === 0) return
     setUploading(true)
@@ -258,17 +300,16 @@ export function VisualEditor({
     void insertImages(files)
   }
 
-  const link = () => {
+  const openLink = () => {
     if (!editor) return
-    const href = window.prompt(t('knowledge.editor.linkPrompt'), 'https://')?.trim()
-    if (!href) return
-    if (editor.state.selection.empty) {
-      focused(editor)
-        .insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] })
-        .run()
-    } else {
-      focused(editor).extendMarkRange('link').setLink({ href }).run()
-    }
+    if (linking) closeLink(true)
+    else setLinking(linkTarget(editor))
+  }
+
+  const finishLink = (change: (on: Editor, target: LinkTarget) => void) => {
+    if (!editor || !linking) return
+    setLinking(null)
+    change(editor, linking)
   }
 
   const at = (name: string) => editor?.isActive(name) ?? false
@@ -307,26 +348,48 @@ export function VisualEditor({
       { ...tool('table'), run: edit((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })) },
     ],
     [
-      { ...tool('link'), pressed: at('link'), run: link },
+      {
+        ...tool('link'),
+        pressed: at('link'),
+        busy: uploading,
+        disabled: !editor || !canLink(editor),
+        box: { open: linking !== null, button: linkButton },
+        run: openLink,
+      },
       { ...tool('image'), busy: uploading, run: () => fileInput.current?.click() },
     ],
   ]
 
   return (
-    <div className="kb-visual" onPasteCapture={onPaste} onDropCapture={onDrop}>
-      <EditorToolbar groups={groups} />
-      <Input
-        ref={fileInput}
-        className="kb-visual-file"
-        type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
-        aria-label={t('knowledge.editor.image')}
-        hidden
-        onChange={pickImage}
-      />
-      <div ref={content} className="kb-visual-content">
-        <EditorContent editor={editor} />
+    <>
+      <div className="kb-visual" onPasteCapture={onPaste} onDropCapture={onDrop}>
+        <EditorToolbar groups={groups} />
+        <Input
+          ref={fileInput}
+          className="kb-visual-file"
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
+          aria-label={t('knowledge.editor.image')}
+          hidden
+          onChange={pickImage}
+        />
+        <div ref={content} className="kb-visual-content">
+          <EditorContent editor={editor} />
+        </div>
       </div>
-    </div>
+      {linking && (
+        <LinkBox
+          address={linking.href}
+          asksText={linking.href === null && linking.selection.empty}
+          accepts={acceptsAddress}
+          anchor={content}
+          button={linkButton}
+          around={aroundLink}
+          onSave={(address, text) => finishLink((on, target) => saveLink(on, target, address, text))}
+          onRemove={() => finishLink(removeLink)}
+          onClose={closeLink}
+        />
+      )}
+    </>
   )
 }

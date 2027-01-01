@@ -3,7 +3,7 @@
     overflow-wrap: anywhere;
   }
 
-  .ui-launched-app[data-standalone] :is(a2ui-basic-textfield, .ui-capture) {
+  .ui-launched-app[data-standalone] :is(a2ui-basic-textfield, .ui-app-markdown-input, .ui-capture) {
     max-inline-size: min(100%, var(--width-reading));
   }
 

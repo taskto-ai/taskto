@@ -1,0 +1,47 @@
+@layer screens {
+  .ui-link-box {
+    position: fixed;
+    inset: auto;
+    box-sizing: border-box;
+    inline-size: min(var(--width-toast), calc(100vw - var(--space-4)));
+    margin: 0;
+    padding: var(--space-4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: var(--line-thin) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-pop);
+    font: var(--type-ui);
+  }
+
+  .ui-link-box:popover-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .ui-link-box-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
+  .ui-link-box-remove {
+    margin-inline-end: auto;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-link-box:popover-open {
+      animation: ui-link-box-in var(--duration-fast) var(--ease-out);
+    }
+  }
+
+  @keyframes ui-link-box-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

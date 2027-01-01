@@ -283,7 +283,7 @@
     display: contents;
   }
 
-  .kb-editor-panes[data-split] .kb-toolbar {
+  .kb-editor-panes[data-split] .ui-editor-toolbar {
     grid-column: 1;
     grid-row: 1;
   }
@@ -312,6 +312,7 @@
     block-size: var(--kb-editor-height);
     min-block-size: 8rem;
     max-block-size: none;
+    padding: var(--space-4);
     font: var(--type-code);
     font-size: var(--text-md);
     line-height: var(--space-6);
@@ -540,7 +541,7 @@
       --kb-editor-height: clamp(10rem, calc(100cqb - 26rem), 40rem);
     }
 
-    .kb-editor .kb-toolbar {
+    .kb-editor .ui-editor-toolbar {
       position: sticky;
       inset-block-start: 0;
       z-index: var(--z-sticky);
