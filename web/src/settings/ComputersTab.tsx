@@ -18,6 +18,7 @@ import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
+import { Disclosure } from '../ui/Disclosure'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -62,9 +63,7 @@ function useConnection() {
 function OnlineBadge({ node }: { node: ComputerNode }) {
   const t = useT()
   return node.online ? (
-    <Badge tone="success" dot>
-      {t('settings.computers.online')}
-    </Badge>
+    <Badge tone="success">{t('settings.computers.online')}</Badge>
   ) : (
     <Badge tone="neutral">{t('settings.computers.offline')}</Badge>
   )
@@ -475,14 +474,13 @@ function ConnectHere({ made, onAsk, onClose }: { made: NodePairing; onAsk: () =>
         <p className="settings-text" role="status">
           {asked && t('settings.computers.connect.asked')}
         </p>
-        <details>
-          <summary>{t('settings.computers.connect.trouble')}</summary>
+        <Disclosure look="text" summary={t('settings.computers.connect.trouble')}>
           <p className="settings-muted">{t('settings.computers.connect.byHand', { server: window.location.origin })}</p>
           <div className="computers-code">
             <code>{made.code}</code>
             <CopyButton text={made.code} name={t('settings.computers.codeName')} />
           </div>
-        </details>
+        </Disclosure>
       </div>
     </Dialog>
   )
@@ -593,10 +591,9 @@ export function PairDialog({
     >
       <Notice tone="warning" title={t('settings.computers.consentTitle')}>
         {t('settings.computers.consent')}
-        <details>
-          <summary>{t('settings.computers.consentMore')}</summary>
+        <Disclosure look="text" summary={t('settings.computers.consentMore')}>
           <p>{t('settings.computers.consentDetails')}</p>
-        </details>
+        </Disclosure>
       </Notice>
       {expired && <Notice tone="warning">{t('settings.computers.expired')}</Notice>}
       {!here && <SetupGuide />}

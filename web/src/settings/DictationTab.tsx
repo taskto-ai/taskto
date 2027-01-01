@@ -117,9 +117,7 @@ function Current({
         ) : status.engine === 'local' && local && local.state !== 'ready' ? (
           <Badge tone="warning">{t('settings.dictation.notReadyBadge')}</Badge>
         ) : status.engine ? (
-          <Badge tone="success" dot>
-            {t('settings.dictation.onBadge')}
-          </Badge>
+          <Badge tone="success">{t('settings.dictation.onBadge')}</Badge>
         ) : (
           <Badge tone="neutral">{t('settings.dictation.offBadge')}</Badge>
         )}

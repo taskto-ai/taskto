@@ -55,7 +55,7 @@ export function ReminderDialog({ url, onClose }: { url: string; onClose: () => v
       actions={
         <>
           {current && (
-            <Button variant="ghost" disabled={busy} onClick={() => save(true)}>
+            <Button disabled={busy} onClick={() => save(true)}>
               {t('conversations.reminder.cancel')}
             </Button>
           )}

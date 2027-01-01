@@ -58,22 +58,17 @@ export const undecided = (s: SlotStatus) => s.status !== 'approved'
 
 const TONE: Record<ApprovalStatus, BadgeTone> = {
   none: 'neutral',
-  requested: 'warning',
+  requested: 'info',
   approved: 'success',
-  rejected: 'danger',
-  revoked: 'danger',
+  rejected: 'neutral',
+  revoked: 'neutral',
 }
 
 export function ApprovalBadge({ status, usable: on = true }: { status: ApprovalStatus; usable?: boolean }) {
   const t = useT()
-  if (status === 'approved' && !on)
-    return (
-      <Badge tone="warning" dot>
-        {t('apps.integrations.status.unusable')}
-      </Badge>
-    )
+  if (status === 'approved' && !on) return <Badge tone="warning">{t('apps.integrations.status.unusable')}</Badge>
   return (
-    <Badge tone={TONE[status]} dot>
+    <Badge tone={TONE[status]} icon={status === 'rejected' || status === 'revoked' ? 'block' : undefined}>
       {t(`apps.integrations.status.${status}` as Key)}
     </Badge>
   )

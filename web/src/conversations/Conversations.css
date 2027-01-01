@@ -407,7 +407,7 @@
     overflow-wrap: anywhere;
   }
 
-  .ui-chat-status .ui-badge-dot {
+  .ui-chat-status > .ui-icon {
     display: inline-block;
     margin-inline-end: var(--space-1);
     vertical-align: middle;
@@ -488,36 +488,13 @@
     overflow-wrap: anywhere;
   }
 
-  .ui-chat-share-sees {
-    color: var(--color-text-muted);
-    font: var(--type-small);
-  }
-
-  .ui-chat-share-sees > summary {
-    cursor: pointer;
-    inline-size: fit-content;
-    min-block-size: var(--control-sm);
-    display: inline-flex;
-    align-items: center;
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  .ui-chat-share-sees[open] > summary {
-    margin-block-end: var(--space-1);
-  }
-
   .ui-chat-share-sees-list {
     margin: 0;
+    color: var(--color-text-muted);
+    font: var(--type-small);
     padding-inline-start: var(--space-4);
     display: grid;
     gap: var(--space-1);
-  }
-
-  @media (pointer: coarse) {
-    .ui-chat-share-sees > summary {
-      min-block-size: var(--control-touch);
-    }
   }
 
   .ui-chat-share-note {

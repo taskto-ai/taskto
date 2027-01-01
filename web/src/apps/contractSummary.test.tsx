@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { IntegrationContract } from '../api'
 import { setPreferences } from '../i18n'
 import { contract } from '../test/integrations'
 import { ContractSummary } from './ContractSummary'
+
+const openDetails = () => fireEvent.click(screen.getByRole('button', { name: 'Show contract details' }))
 
 afterEach(async () => {
   cleanup()
@@ -115,6 +117,7 @@ test('a messages contract that sends says what is sent, how long, to whom and wh
   expect(line.textContent).toContain('only the address and channel the message came from')
   expect(line.textContent).toContain('writes the time it was sent to “sent”')
   expect(line.textContent).toMatch(/Only when /)
+  openDetails()
   const limits = screen.getByText(
     /Through a WhatsApp integration, replies go to the WhatsApp phone number or business-scoped user ID the message came from/,
   )
@@ -205,12 +208,14 @@ test('a reply contract names the channels its choice field lists, and says what 
       }}
     />,
   )
+  openDetails()
   expect(
     screen.getByText(/In the field “channel”, the channels a reply can go out on are: “instagram” and “whatsapp”/),
   ).toBeTruthy()
   expect(screen.queryByText(/accepts any text/)).toBeNull()
   unmount()
   render(<ContractSummary contract={{ ...base, fields: [{ name: 'channel', type: 'string', max_length: 20 }] }} />)
+  openDetails()
   expect(screen.getByText(/The field “channel” accepts any text.*only on WhatsApp/)).toBeTruthy()
   expect(screen.queryByText(/the channels a reply can go out on are/)).toBeNull()
 })
@@ -219,13 +224,14 @@ test('payment details retain field constraints and event rules', () => {
   render(<ContractSummary contract={contract} />)
   expect(screen.getByText(/payment link for the amount in “total”/).textContent).toContain('EUR')
   expect(screen.getByText(/only if/).textContent).toContain('status')
+  expect(screen.queryByText(/“receipt”: /)).toBeNull()
+  openDetails()
   expect(screen.getByText(/“receipt”: /).textContent).toContain('5,000,000 bytes')
   expect(screen.getByText(/“receipt”: /).textContent).toContain('2 files')
   expect(screen.getByText(/“total”: /).textContent).toContain('100,000')
   expect(screen.getByText(/“status”: /).textContent).toContain('“draft”')
   expect(screen.getByText(/“status”: /).textContent).toContain('“paid”')
   expect(screen.getByText(/“status”: /).textContent).toContain('“sent”')
-  expect(screen.getByText('Show contract details').closest('details')?.open).toBe(false)
 })
 
 test('contract detail preserves field rules, currencies, descriptions and conditional writes', () => {
@@ -258,6 +264,7 @@ test('contract detail preserves field rules, currencies, descriptions and condit
       }}
     />,
   )
+  openDetails()
   const text = document.body.textContent ?? ''
   for (const term of [
     'currency',

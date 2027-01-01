@@ -5,7 +5,7 @@ import { useFormat, useLocale, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button, ButtonLink } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
-import { Dialog } from '../ui/Dialog'
+import { Dialog, DialogActions } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Textarea } from '../ui/Textarea'
@@ -77,9 +77,11 @@ function Preview({ url, close }: { url: string; close: () => void }) {
               label={t('settings.skills.review.confirm')}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
-            <Button disabled={!confirmed || action.busy || preview.loading} onClick={send}>
-              {t('settings.skills.review.send')}
-            </Button>
+            <DialogActions>
+              <Button variant="primary" disabled={!confirmed || action.busy || preview.loading} onClick={send}>
+                {t('settings.skills.review.send')}
+              </Button>
+            </DialogActions>
           </>
         )
       )}

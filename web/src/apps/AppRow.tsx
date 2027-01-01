@@ -171,21 +171,9 @@ export function AppRow({
   const status = (
     <>
       {offline && <Badge tone="neutral">{t('apps.offlineBadge')}</Badge>}
-      {!offline && app.live && (
-        <Badge tone="success" icon="check">
-          {t('apps.stage.live', { number: app.live.number })}
-        </Badge>
-      )}
-      {!offline && !app.live && (
-        <Badge tone="warning" icon="edit">
-          {t('apps.draft')}
-        </Badge>
-      )}
-      {!offline && app.live && app.unpublished_changes && (
-        <Badge tone="warning" icon="edit">
-          {t('apps.unpublishedChanges')}
-        </Badge>
-      )}
+      {!offline && app.live && <Badge tone="success">{t('apps.stage.live', { number: app.live.number })}</Badge>}
+      {!offline && !app.live && <Badge icon="edit">{t('apps.draft')}</Badge>}
+      {!offline && app.live && app.unpublished_changes && <Badge icon="edit">{t('apps.unpublishedChanges')}</Badge>}
     </>
   )
 

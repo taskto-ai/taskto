@@ -146,11 +146,6 @@
     font: var(--type-section);
   }
 
-  .apps-group .ui-row-status {
-    justify-content: flex-end;
-    max-inline-size: 14rem;
-  }
-
   .apps-group .ui-row-actions {
     justify-content: flex-end;
   }
@@ -164,17 +159,6 @@
   .apps-group .ui-row-actions:empty,
   .apps-group .ui-row-status:empty {
     display: none;
-  }
-
-  .apps-group .ui-row-status > .ui-badge {
-    block-size: auto;
-    min-block-size: var(--space-5);
-    padding: 0;
-    background: transparent;
-    font: var(--type-small);
-    font-weight: 600;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 
   @container apps-index (inline-size >= 44rem) {
@@ -198,40 +182,63 @@
     }
   }
 
-  @container app-row (inline-size <= 40rem) {
+  @container app-row (inline-size > 52rem) {
+    .apps-group .ui-row-status {
+      inline-size: 12rem;
+    }
+
+    .apps-group .ui-row-actions {
+      min-inline-size: 16rem;
+    }
+  }
+
+  @container app-row (inline-size <= 52rem) {
+    .apps-group .ui-row-leading {
+      grid-area: 1 / 1;
+    }
+
+    .apps-group .ui-row-main {
+      grid-area: 1 / 2 / auto / 4;
+    }
+
+    .apps-group .ui-row-status {
+      grid-area: 2 / 2 / auto / 4;
+    }
+
+    .apps-group .ui-row-actions {
+      grid-area: 1 / 4 / span 2 / auto;
+    }
+  }
+
+  @container app-row (inline-size <= 34rem) {
     .apps-group .ui-row-main {
       grid-column: 2 / -1;
     }
 
     .apps-group .ui-row-status {
-      grid-area: 2 / 1 / auto / 3;
-      justify-content: flex-start;
-      margin-inline-start: 0;
-      max-inline-size: none;
+      grid-area: 2 / 2 / auto / 3;
     }
 
     .apps-group .ui-row-actions {
       grid-area: 2 / 3 / auto / -1;
     }
-  }
 
-  @container app-row (inline-size <= 34rem) {
     .apps-group .ui-row:has(.ui-badge + .ui-badge) > .ui-row-status {
       grid-column: 2 / -1;
     }
 
     .apps-group .ui-row:has(.ui-badge + .ui-badge) > .ui-row-actions {
-      grid-area: 3 / 1 / auto / -1;
+      grid-area: 3 / 2 / auto / -1;
     }
   }
 
-  @container app-row (inline-size <= 18rem) {
+  @container app-row (inline-size <= 20rem) {
     .apps-group .ui-row-status {
       grid-column: 2 / -1;
     }
 
     .apps-group .ui-row-actions {
-      grid-area: 3 / 1 / auto / -1;
+      grid-area: 3 / 2 / auto / -1;
     }
   }
 

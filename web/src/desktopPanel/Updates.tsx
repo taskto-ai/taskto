@@ -55,7 +55,11 @@ export function Updates({ bridge, update, refresh }: { bridge: Bridge; update: U
       <p className="desktop-panel-text">
         {restarted && <PaperPlane landing compact />}{' '}
         {t(restarted ? 'panel.updates.restarted' : 'panel.updates.version', { version: update.version })}{' '}
-        {available !== '' && <Badge tone="info">{t('panel.updates.available', { version: available })}</Badge>}
+        {available !== '' && (
+          <Badge tone="info" icon="download">
+            {t('panel.updates.available', { version: available })}
+          </Badge>
+        )}
       </p>
       <div role="status">
         {failed ? (

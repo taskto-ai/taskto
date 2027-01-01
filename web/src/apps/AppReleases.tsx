@@ -84,13 +84,7 @@ export function AppReleases({
                     )}
                   </>
                 }
-                status={
-                  r.live && (
-                    <Badge tone="success" dot>
-                      {t('apps.releases.live')}
-                    </Badge>
-                  )
-                }
+                status={r.live && <Badge tone="success">{t('apps.releases.live')}</Badge>}
                 actions={
                   canRollBack &&
                   !r.live && (

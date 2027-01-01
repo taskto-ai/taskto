@@ -16,6 +16,7 @@ import { useMounted } from '../mounted'
 import { sameSession } from '../session'
 import { SECTION_LABEL } from '../shell/nav'
 import { Button } from '../ui/Button'
+import { Disclosure } from '../ui/Disclosure'
 import { Heading } from '../ui/Heading'
 import { InfoTip } from '../ui/InfoTip'
 import { Input } from '../ui/Input'
@@ -278,10 +279,9 @@ export function AboutTip({ name, size, children }: { name: string; size?: 'md' |
 
 export function MoreAbout({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <details className="settings-more">
-      <summary>{label}</summary>
+    <Disclosure look="text" summary={label}>
       <div className="settings-more-body">{children}</div>
-    </details>
+    </Disclosure>
   )
 }
 

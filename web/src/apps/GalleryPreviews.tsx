@@ -5,7 +5,7 @@ import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
-import { Dialog } from '../ui/Dialog'
+import { Dialog, DialogActions } from '../ui/Dialog'
 import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { appError } from './AppPublish'
@@ -158,9 +158,15 @@ function UpdatePreview({
         </Notice>
       ))}
       {error && <Notice tone="danger">{error}</Notice>}
-      <Button disabled={busy || !data.revision || choices.includes('')} onClick={() => void apply()}>
-        {t('apps.gallery.apply')}
-      </Button>
+      <DialogActions>
+        <Button
+          variant="primary"
+          disabled={busy || !data.revision || choices.includes('')}
+          onClick={() => void apply()}
+        >
+          {t('apps.gallery.apply')}
+        </Button>
+      </DialogActions>
     </div>
   )
 }

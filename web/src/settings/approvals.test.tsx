@@ -104,11 +104,11 @@ test('the contract is said in plain words before anyone decides', async () => {
   expect(text).toContain('sets “paid_at” to the time the payment happened')
   expect(text).toContain('sets “status” to “paid”')
   expect(text).toContain('When a payment link expires:')
-  const summary = within(dialog).getByText('Show contract details', { selector: 'summary' })
-  const details = summary.closest('details') as HTMLDetailsElement
-  expect(details.open).toBe(false)
+  const summary = within(dialog).getByRole('button', { name: 'Show contract details' })
+  const details = summary.closest('.ui-disclosure') as HTMLElement
+  expect(summary.getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(summary)
-  expect(details.open).toBe(true)
+  expect(summary.getAttribute('aria-expanded')).toBe('true')
   expect(details.textContent).toContain('What each of these fields may hold.')
   expect(details.textContent).toContain('“total”: number, required, at least 1, at most 100,000.')
   expect(details.textContent).toContain(

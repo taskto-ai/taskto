@@ -71,7 +71,7 @@ export function DirectoryPanel({ workspace }: { workspace: number }) {
       {status && (
         <Panel padded className="settings-panel-body">
           <p className="settings-text">
-            <Badge tone={connected ? 'success' : 'neutral'} dot>
+            <Badge tone={connected ? 'success' : 'neutral'}>
               {t(connected ? 'settings.members.directory.statusSet' : 'settings.members.directory.statusNotSet')}
             </Badge>{' '}
             {t(connected ? 'settings.members.directory.isSet' : 'settings.members.directory.notSet')}

@@ -46,6 +46,7 @@ export const TEXT_PAIRS: readonly PairSet[] = [
   { fg: ['danger'], on: onSoft('danger-soft'), min: 4.5 },
   { fg: ['info'], on: onSoft('info-soft'), min: 4.5 },
   { fg: ['neutral', 'text'], on: onSoft('neutral-soft'), min: 4.5 },
+  { fg: ['success'], on: onSoft('neutral-soft'), min: 3 },
   { fg: ['success'], on: onSoftInRow('success-soft'), min: 4.5 },
   { fg: ['warning'], on: onSoftInRow('warning-soft'), min: 4.5 },
   { fg: ['danger'], on: onSoftInRow('danger-soft'), min: 4.5 },

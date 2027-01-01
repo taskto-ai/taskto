@@ -411,11 +411,7 @@ export function PanelApp({ bridge: app }: { bridge: Bridge }) {
         titleRef={title}
         titleAction={
           <span className="desktop-panel-state" role="status" aria-live="polite">
-            {state && (
-              <Badge tone={state.tone} dot>
-                {t(`panel.state.${state.word}`)}
-              </Badge>
-            )}
+            {state && <Badge tone={state.tone}>{t(`panel.state.${state.word}`)}</Badge>}
           </span>
         }
         actions={

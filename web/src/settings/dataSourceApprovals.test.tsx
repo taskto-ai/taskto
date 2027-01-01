@@ -130,8 +130,9 @@ test('the contract is said in plain words, with its exact contract, before anyon
   expect(text).toContain('the share of the quota used')
   expect(text).toContain('Only each person’s own data')
   expect(text).not.toContain(hash)
-  expect(within(dialog).getByText('Details of the exact contract')).toBeTruthy()
-  expect(text).toContain('used_percent')
+  expect(text).not.toContain('used_percent')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Details of the exact contract' }))
+  expect(dialog.textContent).toContain('used_percent')
 })
 
 test('approving sends the decision for that request and says the app can be published', async () => {

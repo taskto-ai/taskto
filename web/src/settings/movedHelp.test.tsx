@@ -41,8 +41,9 @@ test('the password page says what a change does beside the form, and keeps recov
   page('password')
   const consequence = await screen.findByText(/Changing your password signs you out everywhere else/)
   expect(consequence.closest('form')).not.toBeNull()
-  const recovery = screen.getByText(/recovery requires access to the server host/)
-  expect(recovery.closest('details')?.hasAttribute('open')).toBe(false)
+  expect(screen.queryByText(/recovery requires access to the server host/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'If you forget your password' }))
+  expect(screen.getByText(/recovery requires access to the server host/)).toBeTruthy()
 })
 
 test('the sessions page has no footnote, shows last use in the row and leaves the password rule to Security', async () => {
@@ -78,11 +79,11 @@ test('the data page says what is not included in a closed disclosure and the rat
     'POST /api/workspaces/1/export': { status: 429, body: { error: 'x', code: 'export_rate_limited' } },
   })
   page('data')
-  const never = await screen.findByText(/Content that stays in a team space is never in it/)
-  const disclosure = never.closest('details')
-  expect(disclosure?.querySelector('summary')?.textContent).toBe('What is not included')
-  expect(disclosure?.hasAttribute('open')).toBe(false)
-  expect(disclosure?.textContent).toMatch(/teammates’ too/)
+  const summary = await screen.findByRole('button', { name: 'What is not included' })
+  expect(screen.queryByText(/Content that stays in a team space is never in it/)).toBeNull()
+  fireEvent.click(summary)
+  const never = screen.getByText(/Content that stays in a team space is never in it/)
+  expect(never.closest('.ui-disclosure')?.textContent).toMatch(/teammates’ too/)
   expect(screen.queryByText(/If the download fails, wait a little/)).toBeNull()
   expect(screen.queryByText(/made as it is sent/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Download my data' }))

@@ -1050,6 +1050,7 @@ test('submitting the generic copy sends only the confirmed preview revision', as
   })
   render(<Routed />)
   fireEvent.click(await screen.findByRole('button', { name: 'Preview gallery submission' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Template file' }))
   await screen.findByText('generated template')
   expect(screen.getByAltText('Generic form preview, page 1')).toBeTruthy()
   expect(calls.every((c) => c.method === 'GET')).toBe(true)
@@ -1094,6 +1095,7 @@ test('a reviewer needs the checklist and a message and can only download after a
   expect(approve.disabled).toBe(true)
   fireEvent.click(screen.getByRole('checkbox'))
   fireEvent.click(approve)
+  fireEvent.click(await screen.findByRole('button', { name: /Approved/ }))
   expect((await screen.findByText('Download for offline signing')).closest('a')?.getAttribute('href')).toBe(
     `${path}/3/package`,
   )

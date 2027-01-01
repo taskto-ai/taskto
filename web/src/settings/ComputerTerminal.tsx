@@ -28,11 +28,7 @@ const STATES = ['on', 'off', 'offline', 'unsupported'] as const
 function SwitchBadge({ state }: { state: string }) {
   const t = useT()
   const known = STATES.find((s) => s === state) ?? 'unknown'
-  return (
-    <Badge tone={known === 'on' ? 'success' : 'neutral'} dot={known === 'on'}>
-      {t(`settings.computers.terminal.${known}`)}
-    </Badge>
-  )
+  return <Badge tone={known === 'on' ? 'success' : 'neutral'}>{t(`settings.computers.terminal.${known}`)}</Badge>
 }
 
 export function ComputerTerminal({ node, user, onClose }: { node: ComputerNode; user: number; onClose: () => void }) {

@@ -110,7 +110,7 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
                     key={w.id}
                     title={w.name}
                     detail={
-                      <Badge tone={w.in_organization ? 'success' : 'neutral'} dot>
+                      <Badge tone={w.in_organization ? 'success' : 'neutral'}>
                         {t(w.in_organization ? 'settings.organization.member' : 'settings.organization.notMember')}
                       </Badge>
                     }

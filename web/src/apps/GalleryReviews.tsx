@@ -3,9 +3,11 @@ import { api, errorText, ws } from '../api'
 import type { AppGalleryReviews, AppGallerySubmission, AppsGalleryReview } from '../api.gen'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
-import { Dialog } from '../ui/Dialog'
+import { Dialog, DialogActions } from '../ui/Dialog'
+import { Disclosure } from '../ui/Disclosure'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Textarea } from '../ui/Textarea'
@@ -29,16 +31,14 @@ function Package({ data }: { data: AppGallerySubmission }) {
       <strong>{t('apps.gallery.guideTitle')}</strong>
       <p>{t('apps.gallery.guide')}</p>
       {p && (
-        <details>
-          <summary>{t('apps.review.entry')}</summary>
+        <Disclosure look="text" summary={t('apps.review.entry')}>
           <pre className="apps-gallery-manifest">{p.entry}</pre>
           <p>{p.guide}</p>
-        </details>
+        </Disclosure>
       )}
-      <details>
-        <summary>{t('apps.gallery.manifest')}</summary>
+      <Disclosure look="text" summary={t('apps.gallery.manifest')}>
         <pre className="apps-gallery-manifest">{data.template}</pre>
-      </details>
+      </Disclosure>
     </>
   )
 }
@@ -67,9 +67,11 @@ export function SubmitForm({ base, data }: { base: string; data: AppGallerySubmi
       <Package data={data} />
       {error && <Notice tone="danger">{error}</Notice>}
       {data.revision && (
-        <Button disabled={busy} onClick={() => void submit()}>
-          {t('apps.review.confirm')}
-        </Button>
+        <DialogActions>
+          <Button variant="primary" disabled={busy} onClick={() => void submit()}>
+            {t('apps.review.confirm')}
+          </Button>
+        </DialogActions>
       )}
     </div>
   )
@@ -131,17 +133,20 @@ function Review({ item, path, reload }: { item: AppsGalleryReview; path: string;
   const p = item.submission.package
   if (!p) return null
   return (
-    <details>
-      <summary>
-        {t(
-          item.state === 'approved'
-            ? 'apps.review.approved'
-            : item.state === 'refused'
-              ? 'apps.review.refused'
-              : 'apps.review.pending',
-        )}{' '}
-        {p.id} {t('apps.review.version', { n: f.number(p.version) })}
-      </summary>
+    <Disclosure
+      summary={`${p.id} ${t('apps.review.version', { n: f.number(p.version) })}`}
+      end={
+        <Badge tone={item.state === 'approved' ? 'success' : item.state === 'refused' ? 'neutral' : 'info'}>
+          {t(
+            item.state === 'approved'
+              ? 'apps.review.approved'
+              : item.state === 'refused'
+                ? 'apps.review.refused'
+                : 'apps.review.pending',
+          )}
+        </Badge>
+      }
+    >
       <div className="apps-stack">
         {item.mine && <strong>{t('apps.review.mine')}</strong>}
         {item.message && <Notice>{item.message}</Notice>}
@@ -169,6 +174,6 @@ function Review({ item, path, reload }: { item: AppsGalleryReview; path: string;
           </>
         )}
       </div>
-    </details>
+    </Disclosure>
   )
 }

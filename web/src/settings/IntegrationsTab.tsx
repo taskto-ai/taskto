@@ -18,6 +18,7 @@ import { Checkbox } from '../ui/Checkbox'
 import { type ConfirmOptions, useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
+import { Disclosure } from '../ui/Disclosure'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -66,8 +67,7 @@ function PaymentNotifications({
   if (provider !== 'stripe' && provider !== 'square') return null
   const stripe = provider === 'stripe'
   return (
-    <details className="settings-text">
-      <summary>{t('settings.integrations.notificationSetup.title')}</summary>
+    <Disclosure look="text" className="settings-text" summary={t('settings.integrations.notificationSetup.title')}>
       {!available ? (
         <p>{t('settings.integrations.notificationSetup.noAddress')}</p>
       ) : !url ? (
@@ -103,7 +103,7 @@ function PaymentNotifications({
         </ol>
       )}
       {available && url && <p>{t('settings.integrations.notificationSetup.reachable')}</p>}
-    </details>
+    </Disclosure>
   )
 }
 
@@ -289,20 +289,12 @@ function IntegrationRow({
       status={
         <>
           {check?.ok && (
-            <Badge tone="success" dot>
+            <Badge tone="success">
               {t(check.remote ? 'settings.integrations.remoteBadge' : 'settings.integrations.settingsBadge')}
             </Badge>
           )}
-          {check && !check.ok && (
-            <Badge tone="danger" dot>
-              {t('settings.providers.failing')}
-            </Badge>
-          )}
-          {i.webhook_url_changed && (
-            <Badge tone="warning" dot>
-              {t('settings.integrations.webhookMoved')}
-            </Badge>
-          )}
+          {check && !check.ok && <Badge tone="danger">{t('settings.providers.failing')}</Badge>}
+          {i.webhook_url_changed && <Badge tone="warning">{t('settings.integrations.webhookMoved')}</Badge>}
           {i.disabled && <Badge>{t('settings.integrations.switchedOff')}</Badge>}
         </>
       }
@@ -657,16 +649,12 @@ function IntegrationForm({
       onClose={onCancel}
       dismissible={!action.busy}
       title={name}
+      hint={takesMoney && currencies.length === 0 ? t('settings.integrations.currencyRequired') : null}
       actions={
         <>
           <Button onClick={onCancel} disabled={action.busy}>
             {t('common.cancel')}
           </Button>
-          {takesMoney && currencies.length === 0 && (
-            <span className="settings-muted" role="status">
-              {t('settings.integrations.currencyRequired')}
-            </span>
-          )}
           <Button
             type="submit"
             form={formId}
@@ -839,9 +827,6 @@ function IntegrationForm({
                 {': '}
                 {t('settings.integrations.currenciesChosen', { count: currencies.length })}
               </legend>
-              {currencies.length === 0 && (
-                <p className="settings-muted">{t('settings.integrations.currencyRequired')}</p>
-              )}
               <div className="settings-many-choices">
                 {registry.currencies.map((c) => (
                   <Checkbox

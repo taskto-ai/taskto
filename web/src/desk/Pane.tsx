@@ -27,6 +27,7 @@ import { isRoutinesItem } from '../routines/RoutinesPage'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
 import { SECTION_LABEL } from '../shell/nav'
 import { SectionPage } from '../shell/SectionPage'
+import { PAGE_MOVED } from '../ui/useCutOff'
 import { useDeskTerminal } from './DeskTerminal'
 import {
   activate,
@@ -70,6 +71,7 @@ function placePage(slot: HTMLElement, el: HTMLElement) {
   const movable = el.isConnected && slot.isConnected && el.getRootNode() === slot.getRootNode()
   if (movable && typeof parent.moveBefore === 'function') parent.moveBefore(el, null)
   else slot.appendChild(el)
+  document.dispatchEvent(new Event(PAGE_MOVED))
 }
 
 export function usePanelSlot(panels: Panels, groupId: string) {

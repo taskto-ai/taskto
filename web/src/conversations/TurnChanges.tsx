@@ -9,10 +9,10 @@ import { type Changed, type ChangeKind, changeKey } from './changes'
 
 const TONES: Record<ChangeKind, BadgeTone> = {
   created: 'success',
-  edited: 'info',
+  edited: 'success',
   moved: 'neutral',
-  deleted: 'danger',
-  restored: 'info',
+  deleted: 'neutral',
+  restored: 'success',
   archived: 'neutral',
   commented: 'neutral',
 }

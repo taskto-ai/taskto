@@ -66,13 +66,14 @@ test('the form comes first and every condition stays reachable', async () => {
   expect(posting.previousElementSibling?.textContent).toBe('Post, agent’s tools off')
   const turnsOff = screen.getByText(/even only to read/)
   expect(turnsOff.textContent).toMatch(/your skills, your cloud files and the pages of your personal browser/)
-  expect(turnsOff.closest('details')).toBeNull()
+  expect(turnsOff.closest('.ui-disclosure')).toBeNull()
   expect(select.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-  const disclosure = screen.getByText('What they see').closest('details') as HTMLDetailsElement
-  expect(disclosure.open).toBe(false)
-  fireEvent.click(screen.getByText('What they see'))
-  expect(disclosure.open).toBe(true)
+  const summary = screen.getByRole('button', { name: 'What they see' })
+  const disclosure = summary.closest('.ui-disclosure') as HTMLElement
+  expect(summary.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(summary)
+  expect(summary.getAttribute('aria-expanded')).toBe('true')
   for (const line of [
     /read the conversation from the start, including notes, and watch the agent work live/,
     /Some tool output and diagnostics are filtered out/,

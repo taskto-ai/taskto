@@ -57,9 +57,7 @@ export function OpenCodeCard({
         <div className="settings-section-titles">
           <Heading level={3} className="settings-person-name">
             {title}
-            <Badge tone={STATE_TONE[a.state]} dot={a.state === 'connected'}>
-              {t(`settings.cliAccounts.state.${a.state}`)}
-            </Badge>
+            <Badge tone={STATE_TONE[a.state]}>{t(`settings.cliAccounts.state.${a.state}`)}</Badge>
           </Heading>
           {a.auth_method === 'free' || (a.id === 'opencode' && a.state === 'disconnected') ? (
             <p className="settings-section-help">{t('settings.cliAccounts.opencode.free')}</p>

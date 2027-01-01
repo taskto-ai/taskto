@@ -53,9 +53,7 @@ export function SearchTab({ workspace, scope }: { workspace: number; scope: Scop
         actions={
           settings.data &&
           (settings.data.embeddings ? (
-            <Badge tone="success" dot>
-              {t('settings.search.onBadge')}
-            </Badge>
+            <Badge tone="success">{t('settings.search.onBadge')}</Badge>
           ) : (
             <Badge tone="neutral">{t('settings.search.offBadge')}</Badge>
           ))
@@ -302,9 +300,7 @@ function SpaceConsent({
         </div>
         {c?.endpoint &&
           (c.enabled ? (
-            <Badge tone="success" dot>
-              {t('settings.search.consentOn')}
-            </Badge>
+            <Badge tone="success">{t('settings.search.consentOn')}</Badge>
           ) : c.given_at ? (
             <Badge tone="warning">{t('settings.search.consentPaused')}</Badge>
           ) : (

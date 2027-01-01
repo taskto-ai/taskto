@@ -392,7 +392,6 @@ function InstallDialog({
       : writableDestination(spaces, destination)
   const audience = space?.kind ?? where
   const target = parseChoice(board)
-  const reasonId = useId()
   const spaceId = space?.id
   const existing = useLoad(() => {
     if (spaceId === undefined) return Promise.resolve<Listed>({ space: spaceId, apps: [] })
@@ -461,19 +460,13 @@ function InstallDialog({
       title={t('apps.templates.useNamed', { name: gallery ? template.name : templateText(template, 'name', t) })}
       description={t('apps.templates.draftNote')}
       focusFirstField={!touch}
+      hint={reason ? t(`apps.templates.why.${reason}`) : null}
       actions={
         <>
           <Button disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button
-            variant="primary"
-            type="submit"
-            form={formId}
-            loading={busy}
-            disabled={!ready}
-            aria-describedby={reason ? reasonId : undefined}
-          >
+          <Button variant="primary" type="submit" form={formId} loading={busy} disabled={!ready}>
             {t(destination === undefined ? 'apps.templates.install' : 'apps.installInSpace')}
           </Button>
         </>
@@ -507,11 +500,6 @@ function InstallDialog({
           <BoardField choices={boards.data} value={board} onChange={setBoard} hint={t('apps.templates.boardNote')} />
         )}
         {taken && <Notice tone="warning">{t('apps.templates.nameTaken', { name: name.trim() })}</Notice>}
-        {reason && (
-          <p className="apps-note" id={reasonId}>
-            {t(`apps.templates.why.${reason}`)}
-          </p>
-        )}
         {error && <Notice tone="danger">{error}</Notice>}
       </form>
     </Dialog>

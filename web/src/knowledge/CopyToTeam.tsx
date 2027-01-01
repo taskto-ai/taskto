@@ -4,7 +4,7 @@ import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { Button } from '../ui/Button'
-import { Dialog } from '../ui/Dialog'
+import { Dialog, DialogActions } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
@@ -77,7 +77,11 @@ export function CopyToTeam({
           )}
         </>
       )}
-      {!space && <Button onClick={onCancel}>{t('common.cancel')}</Button>}
+      {!space && (
+        <DialogActions>
+          <Button onClick={onCancel}>{t('common.cancel')}</Button>
+        </DialogActions>
+      )}
     </Dialog>
   )
 }
@@ -195,19 +199,20 @@ function Destination({
         <Input value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
       </Field>
       {error && <Notice tone="danger">{error}</Notice>}
-      <div className="kb-actions">
+      <DialogActions>
         <Button type="button" disabled={busy} onClick={onCancel}>
           {t('common.cancel')}
         </Button>
         <Button
           type="submit"
+          form={form}
           variant="primary"
           loading={busy}
           disabled={busy || !docs.data || docs.loading || !audienceReady || !name.trim() || name.includes('/')}
         >
           {t('knowledge.copy.submit')}
         </Button>
-      </div>
+      </DialogActions>
     </form>
   )
 }

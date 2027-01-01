@@ -39,7 +39,7 @@
 
   .ui-textbox:focus-visible {
     outline: var(--line-focus) solid var(--color-focus);
-    outline-offset: var(--line-focus-offset);
+    outline-offset: calc(-1 * var(--line-thin));
   }
 
   .ui-textbox:disabled {

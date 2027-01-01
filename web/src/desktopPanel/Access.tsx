@@ -66,7 +66,7 @@ export function Folders({ bridge, readOnly, asked }: { bridge: Bridge; readOnly:
                     title={folder.label}
                     detail={folder.path}
                     status={
-                      <Badge tone={folder.write ? 'warning' : 'neutral'}>
+                      <Badge icon={folder.write ? 'edit' : 'lock'}>
                         {t(folder.write ? 'panel.folders.readWrite' : 'panel.folders.readOnly')}
                       </Badge>
                     }

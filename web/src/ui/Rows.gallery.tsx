@@ -45,11 +45,7 @@ export default function RowsGallery() {
               leading={<Icon name="apps" />}
               title={t('gallery.layout.equipment')}
               detail={t('gallery.layout.equipmentDetail')}
-              status={
-                <Badge tone="success" dot>
-                  {t('gallery.layout.liveRelease')}
-                </Badge>
-              }
+              status={<Badge tone="success">{t('gallery.layout.liveRelease')}</Badge>}
               actions={
                 <>
                   <Button size="sm" variant="ghost">
@@ -64,11 +60,7 @@ export default function RowsGallery() {
               leading={<Icon name="apps" />}
               title={t('gallery.layout.expenses')}
               detail={t('gallery.layout.expensesDetail')}
-              status={
-                <Badge tone="warning" dot>
-                  {t('gallery.sample.draft')}
-                </Badge>
-              }
+              status={<Badge tone="warning">{t('gallery.sample.draft')}</Badge>}
               href="#expenses"
               actions={<More />}
             />
@@ -87,11 +79,7 @@ export default function RowsGallery() {
             <Row
               leading={<Icon name="alert" />}
               title={t('gallery.layout.expenses')}
-              status={
-                <Badge tone="danger" dot>
-                  {t('gallery.state.error')}
-                </Badge>
-              }
+              status={<Badge tone="danger">{t('gallery.state.error')}</Badge>}
             >
               <Notice tone="warning">{t('gallery.layout.openedRow')}</Notice>
             </Row>
@@ -99,11 +87,7 @@ export default function RowsGallery() {
               leading={<Icon name="alert" />}
               title={t('gallery.layout.expenses')}
               detail={t('gallery.layout.actionsBelow')}
-              status={
-                <Badge tone="danger" dot>
-                  {t('gallery.state.error')}
-                </Badge>
-              }
+              status={<Badge tone="danger">{t('gallery.state.error')}</Badge>}
               actionsBelow
               actions={
                 <>

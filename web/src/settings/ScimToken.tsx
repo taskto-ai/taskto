@@ -69,7 +69,7 @@ export function ScimTokenPanel({ workspace }: { workspace: number }) {
       {state.data && (
         <Panel padded className="settings-panel-body">
           <p className="settings-text">
-            <Badge tone={isSet ? 'success' : 'neutral'} dot>
+            <Badge tone={isSet ? 'success' : 'neutral'}>
               {t(isSet ? 'settings.members.scim.statusSet' : 'settings.members.scim.statusNotSet')}
             </Badge>{' '}
             {t(isSet ? 'settings.members.scim.isSet' : 'settings.members.scim.notSet')}

@@ -595,7 +595,7 @@ and composer have their own scroll arrangements.
   its own, so there is no space chip.
 - **One primary button per screen.** The thing the screen asks you to do is `variant="primary"`;
   everything else is a plain button, a ghost button, or, past three actions on one object, a
-  `MoreMenu`. In a dialog the actions are at its foot, the primary last; in a form on the page they
+  `MoreMenu`. In a dialog the actions are [at its foot](#a-dialogs-foot), the primary last; in a form on the page they
   follow its fields, the primary first (`FormActions` in settings).
 - **A text button on an edge lines up with the content.** A ghost button's padding is empty until it
   is pointed at, so at the start or the end of a line its text looks indented. Give it
@@ -853,7 +853,7 @@ desk pane and the app builder.
 A failure that is final is `danger`, an alert. What is only under way or was chosen is not: a retry
 in progress is a `warning` notice that says "Trying again…" and is a status, not an alert, a reply
 the person stopped is a quiet line and not a notice, and speech that wasn't heard is a quiet `info`
-notice, not `danger`. A step that failed shows its mark and the word
+notice, not `danger`. An object's state is a [status label](#status-labels). A step that failed shows its mark and the word
 ([an agent's steps](#an-agents-steps)); several attempts at one failure are one notice with the count;
 an attempt that succeeds after failing shows no failure at all (`web/src/conversations/liveStates.test.tsx` checks the tool, the retries and the
 stopped reply). The action under a good reply is **Answer again**, and under a failed or a stopped
@@ -880,6 +880,55 @@ as "Details" in a request for permission.
 
 `web/src/ui/Disclosure.test.tsx` checks these. `DisclosureButton` and `useDisclosure` are its parts, for
 a list whose lines are not a plain body (the group of an agent's steps).
+
+### A dialog's foot
+
+Every dialog is a `Dialog` or a `ConfirmDialog` (`web/src/ui/Dialog.tsx`), and its actions are always in
+the same place. A dialog never lays out a row of buttons of its own.
+
+- **The actions are together at the inline end, and the main one is last**: what leaves everything as it
+  is, then what the dialog is for. There is one main action, `primary` or `danger`.
+- **Why the main action can't be used yet, or what it will do, is the `hint`**: at the inline start, on
+  the centre line of the buttons, and above them when the two don't fit. It is a polite live region and
+  describes the main action by itself, so a screen reader says it with the button. Give `null` while there
+  is nothing to say and the region stays. An error is not a hint: it is a `Notice` in the content.
+- **On a phone the reading order takes the whole width**: the hint, then the actions sharing the line.
+  They are 44px high on a touch screen.
+- **Content that holds its own actions**, such as a form that is also drawn on a page, gives them with
+  `DialogActions`, which draws them at the foot of the dialog it is in.
+- **One inset and one scrolling area.** The title, the content and the foot start at the same place, and
+  the close mark ends where the buttons do, on the title's first line. Only the content scrolls, so a list
+  in it has no height of its own. A thin line shows under the title or over the foot only while content is
+  cut off there (`useCutOff`).
+- What opens in a dialog is a [`Disclosure`](#one-disclosure), never a `<details>` with the browser's
+  triangle.
+
+`web/src/ui/Dialog.test.tsx` checks the order, the description and `DialogActions`, and
+`web/e2e/app/dialogs-and-labels.e2e.mjs` measures the rest from 1440 to 320 pixels, in light and dark.
+
+### Status labels
+
+The state of an object (an app, a person, an invitation, a request, a connection) is a `Badge`
+(`web/src/ui/Badge.tsx`), the same everywhere: a word with a mark, never colour alone.
+
+| Tone | Mark | For |
+|---|---|---|
+| `neutral` | none, or the `icon` given | a state that asks for nothing: a draft, unpublished changes, paused, off, ended |
+| `success` | a check | what works: live, connected, approved |
+| `info` | a clock | what is under way or waits for someone: starting, requested, invited |
+| `warning` | an alert | what needs a person soon, and still works |
+| `danger` | a block | what failed or is stopped |
+
+- **A healthy state is quiet.** `success` is the neutral ground with only its check in green, so a list
+  where all is well doesn't shine.
+- **A draft is not a warning.** It is where every app starts.
+- An `icon` replaces the tone's mark when one says more: the pencil of a draft, the lock of a folder.
+- In a list the labels start at one place, apart from the buttons. Where the row is narrow the label goes
+  under the name and starts with it.
+- **A count and a selection are not states**: a count is text or the sidebar's count, and the chosen item
+  has the selected ground.
+
+`web/src/ui/marks.test.tsx` and `web/e2e/app/dialogs-and-labels.e2e.mjs` check them.
 
 ### An agent's steps
 
@@ -921,7 +970,7 @@ something to say. The line opens the details.
   means goes behind the info button; why a figure is missing doesn't.
 - **A disclosure is for content, not for explaining**: a skill's instructions, what an export leaves
   out, how to recover a password, setup steps, filters. New ones are the
-  [`Disclosure`](#one-disclosure) component; `MoreAbout` and plain `<details>` are the older ones.
+  [`Disclosure`](#one-disclosure) component; `MoreAbout` is one with the settings' text, and plain `<details>` are the older ones, never in a dialog.
 - **A property with no value keeps its row where the absence says something**: a computer that serves no
   workspace, a routine that never ran, an empty field of an app's record. Only an optional property
   that a person adds, as on a card, takes no row until it has a value.

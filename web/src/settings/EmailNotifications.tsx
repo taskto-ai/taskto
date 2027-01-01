@@ -101,9 +101,7 @@ export function EmailNotifications({ workspace }: { workspace: number }) {
               <p className="settings-text settings-person-name">
                 {t('notifications.settings.emailAddress', { email: address.email })}
                 {address.state === 'verified' ? (
-                  <Badge tone="success" dot>
-                    {t('notifications.settings.emailConfirmedBadge')}
-                  </Badge>
+                  <Badge tone="success">{t('notifications.settings.emailConfirmedBadge')}</Badge>
                 ) : (
                   <Badge tone="warning">{t('notifications.settings.emailUnconfirmedBadge')}</Badge>
                 )}

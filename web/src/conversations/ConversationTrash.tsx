@@ -65,7 +65,7 @@ export function TrashDialog({ action, close, changed }: Props) {
       actions={
         target && (
           <>
-            <Button variant="ghost" disabled={busy !== null} onClick={close}>
+            <Button disabled={busy !== null} onClick={close}>
               {t('common.cancel')}
             </Button>
             <Button variant="danger" loading={busy !== null} onClick={() => submit(target.id)}>

@@ -158,8 +158,11 @@ test('the Share dialog still says that attached files stop sharing, and that sha
       /uses folder skills, contains private attachments or holds text read from cloud files or from another conversation, and can’t be shared/,
     ),
   ).toBeTruthy()
-  const disclosure = screen.getByText('What they see').closest('details') as HTMLDetailsElement
-  expect(disclosure.textContent).toMatch(/you can’t attach files and your files aren’t sent to the agent/)
+  const summary = screen.getByRole('button', { name: 'What they see' })
+  fireEvent.click(summary)
+  expect(summary.closest('.ui-disclosure')?.textContent).toMatch(
+    /you can’t attach files and your files aren’t sent to the agent/,
+  )
 })
 
 test('the dialog is read from its title with the rules as its description', async () => {

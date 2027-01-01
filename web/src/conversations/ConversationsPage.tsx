@@ -519,10 +519,8 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
         size="sm"
         actions={
           <>
-            <Button variant="ghost" onClick={() => setRenaming(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" form="conversation-rename" loading={renameBusy}>
+            <Button onClick={() => setRenaming(null)}>{t('common.cancel')}</Button>
+            <Button type="submit" form="conversation-rename" variant="primary" loading={renameBusy}>
               {t('conversations.save')}
             </Button>
           </>

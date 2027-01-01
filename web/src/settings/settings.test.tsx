@@ -1468,6 +1468,7 @@ test('the data tab starts the export with a POST, then goes to the address it an
 test('the data tab says plainly that a moved app and the conversations come with what is in them', () => {
   fakeFetch({})
   render(<SettingsPage me={me} workspace={member} tab="data" />)
+  fireEvent.click(screen.getByRole('button', { name: 'What is not included' }))
   expect(screen.getByText(/moved there from a team space/)).toBeTruthy()
   expect(screen.getByText(/teammates’ too/)).toBeTruthy()
   expect(screen.getByText(/shared documents the agent read for you/)).toBeTruthy()

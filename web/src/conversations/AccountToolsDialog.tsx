@@ -47,7 +47,7 @@ export function AccountToolsDialog({
       title={t('conversations.accountTools.title')}
       description={t('conversations.accountTools.description')}
       actions={
-        <Button variant={on ? 'ghost' : 'primary'} loading={busy} onClick={change}>
+        <Button variant={on ? 'secondary' : 'primary'} loading={busy} onClick={change}>
           {t(on ? 'conversations.accountTools.turnOff' : 'conversations.accountTools.turnOn')}
         </Button>
       }

@@ -9,6 +9,7 @@ export interface ConfirmDialogProps {
   title: ReactNode
   description?: ReactNode
   children?: ReactNode
+  hint?: ReactNode
   confirmLabel: string
   tone?: 'danger' | 'primary'
   busy?: boolean
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   title,
   description,
   children,
+  hint,
   confirmLabel,
   tone = 'primary',
   busy = false,
@@ -50,6 +52,7 @@ export function ConfirmDialog({
       size="sm"
       role="alertdialog"
       describedByBody
+      hint={hint}
       actions={
         <>
           <Button ref={cancelButton} variant="secondary" onClick={cancel} disabled={busy} data-autofocus>

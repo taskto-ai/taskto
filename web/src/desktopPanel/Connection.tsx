@@ -15,8 +15,8 @@ import { ActionError, errorText, Section, useAct } from './parts'
 
 const TUNNELS = {
   connected: 'success',
-  connecting: 'warning',
-  retrying: 'warning',
+  connecting: 'info',
+  retrying: 'info',
   no_workspaces: 'warning',
   revoked: 'danger',
   record_unusable: 'danger',
@@ -53,12 +53,12 @@ export function stateOf(view: Overview, service: ServiceView): { word: StateWord
   if (view.client === 'failed') return { word: 'failed', tone: 'danger' }
   if (view.client === 'stopping') return { word: 'stopping', tone: 'neutral' }
   if (view.client === 'stopped') return { word: view.paired ? 'stopped' : 'unpaired', tone: 'neutral' }
-  if (view.tunnel === '') return { word: 'starting', tone: 'warning' }
+  if (view.tunnel === '') return { word: 'starting', tone: 'info' }
   if (view.tunnel === 'unpaired') return { word: 'unpaired', tone: 'neutral' }
   if (!Object.hasOwn(TUNNELS, view.tunnel)) return { word: 'unknown', tone: 'neutral' }
   const word = view.tunnel as Tunnel
   if (word === 'connected' && view.refuses !== '') return { word: 'refusing', tone: 'danger' }
-  if (word === 'connected' && view.activity?.paused) return { word: 'paused', tone: 'warning' }
+  if (word === 'connected' && view.activity?.paused) return { word: 'paused', tone: 'neutral' }
   return { word, tone: TUNNELS[word] }
 }
 

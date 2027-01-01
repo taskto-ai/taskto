@@ -278,7 +278,7 @@ test('an admin connects a Stripe account: the key is sent once and the form is c
   fireEvent.change(within(form).getByLabelText('Largest amount of one payment'), { target: { value: '500000' } })
   const add = within(dialogOf(form)).getByRole('button', { name: 'Add' }) as HTMLButtonElement
   expect(add.disabled).toBe(true)
-  expect(within(dialogOf(form)).getAllByText('Choose at least one currency.')).toHaveLength(2)
+  expect(within(dialogOf(form)).getAllByText('Choose at least one currency.')).toHaveLength(1)
   fireEvent.click(within(form).getByRole('checkbox', { name: 'EUR' }))
   fireEvent.click(within(form).getByRole('checkbox', { name: 'JPY' }))
   expect(add.disabled).toBe(false)
@@ -360,7 +360,7 @@ test('clearing the last currency while editing disables Save and brings the expl
   expect(save.disabled).toBe(false)
   fireEvent.click(within(form).getByRole('checkbox', { name: 'JPY' }))
   expect(save.disabled).toBe(true)
-  expect(within(dialogOf(form)).getAllByText('Choose at least one currency.')).toHaveLength(2)
+  expect(within(dialogOf(form)).getAllByText('Choose at least one currency.')).toHaveLength(1)
   fireEvent.click(within(form).getByRole('checkbox', { name: 'JPY' }))
   expect(save.disabled).toBe(false)
   expect(within(dialogOf(form)).queryByText('Choose at least one currency.')).toBeNull()
@@ -1110,6 +1110,7 @@ test('payment notification instructions follow the selected provider and address
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Connect a service' }))
   const form = screen.getByRole('form', { name: 'Connect an outside service' })
+  fireEvent.click(within(form).getByRole('button', { name: 'Set up payment notifications' }))
   expect(within(form).getByText(/Save this account first/)).toBeTruthy()
   fireEvent.change(within(form).getByLabelText('Service'), { target: { value: 'square' } })
   expect(within(form).getByText(/Save this account first/)).toBeTruthy()
@@ -1117,6 +1118,7 @@ test('payment notification instructions follow the selected provider and address
   fakeFetch(routes())
   render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
   const row = await findRow('Shop')
+  fireEvent.click(within(row).getByRole('button', { name: 'Set up payment notifications' }))
   expect(
     within(row).getByText(/Ask the server operator to set one before setting up payment notifications/),
   ).toBeTruthy()
@@ -1129,10 +1131,11 @@ test.each(['stripe', 'square'])(
     fakeFetch(routes([{ ...shop, provider, webhook_url: url }], registry({ webhooks_available: true })))
     render(<SettingsPage me={me} workspace={admin} tab="integrations" />)
     const row = await findRow('Shop')
-    const details = row.querySelector('details') as HTMLDetailsElement
-    expect(details.open).toBe(false)
-    fireEvent.click(within(details).getByText('Set up payment notifications'))
-    expect(details.open).toBe(true)
+    const summary = within(row).getByRole('button', { name: 'Set up payment notifications' })
+    const details = summary.closest('.ui-disclosure') as HTMLElement
+    expect(summary.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(summary)
+    expect(summary.getAttribute('aria-expanded')).toBe('true')
     const field = within(details).getByLabelText('Notification URL') as HTMLInputElement
     expect(field.value).toBe(url)
     expect(field.readOnly).toBe(true)

@@ -112,9 +112,7 @@ export function AppEffects({
         </Heading>
         {(data.active > 0 || data.failed > 0) && (
           <p role="status" className="ui-effects-summary">
-            <Badge tone={data.failed > 0 ? 'danger' : 'info'} dot>
-              {summary}
-            </Badge>
+            <Badge tone={data.failed > 0 ? 'danger' : 'info'}>{summary}</Badge>
           </p>
         )}
       </div>
@@ -226,7 +224,7 @@ export function EffectItems({
                 </>
               }
               status={
-                <Badge tone={STATUS_TONE[e.status] ?? 'neutral'} dot>
+                <Badge tone={STATUS_TONE[e.status] ?? 'neutral'}>
                   {e.kind === 'run_agent' && e.status === 'pending' && !e.error
                     ? t('apps.effects.working')
                     : t(`apps.effects.status.${e.status}` as Key)}

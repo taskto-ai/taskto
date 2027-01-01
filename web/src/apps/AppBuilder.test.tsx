@@ -1298,6 +1298,8 @@ test('a local app offers only the generic submission preview with no send', asyn
   render(<Routed />)
   fireEvent.click(await screen.findByRole('button', { name: 'Preview gallery submission' }))
   await screen.findByText('Installation guide')
+  expect(screen.queryByText('{"id":"community-form"}')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Template file' }))
   expect(screen.getByText('{"id":"community-form"}')).toBeDefined()
   expect(screen.queryByRole('button', { name: 'Preview gallery update' })).toBeNull()
   expect(calls.every((call) => call.method === 'GET')).toBe(true)

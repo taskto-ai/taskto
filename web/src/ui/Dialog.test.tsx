@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { closesDelivered } from '../test/dialogEvents'
 import { Button } from './Button'
 import { ConfirmDialog, useConfirm } from './ConfirmDialog'
-import { Dialog } from './Dialog'
+import { Dialog, DialogActions } from './Dialog'
 import { modalOpen } from './layers'
 
 afterEach(cleanup)
@@ -506,4 +506,75 @@ test('a dialog that gives way to another one doesn’t report that it was closed
   expect(early).toHaveBeenCalledTimes(1)
   expect(closed).not.toHaveBeenCalled()
   early.mockRestore()
+})
+
+describe('the foot of a dialog', () => {
+  const buttons = () => [...dialog().querySelectorAll('.ui-dialog-actions button')].map((b) => b.textContent)
+
+  test('the hint comes before the actions and describes only the main one', () => {
+    render(
+      <Dialog
+        open
+        onClose={() => {}}
+        title="Connect"
+        hint="Choose a currency first."
+        actions={
+          <>
+            <Button>Cancel</Button>
+            <Button variant="primary" disabled>
+              Connect it
+            </Button>
+          </>
+        }
+      />,
+    )
+    const hint = screen.getByText('Choose a currency first.')
+    const main = screen.getByRole('button', { name: 'Connect it' })
+    expect(hint.closest('[role="status"]')?.id).toBe(main.getAttribute('aria-describedby'))
+    expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('aria-describedby')).toBe(false)
+    expect(hint.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(buttons()).toEqual(['Cancel', 'Connect it'])
+  })
+
+  test('the main action keeps a description of its own beside the hint', () => {
+    render(
+      <Dialog
+        open
+        onClose={() => {}}
+        title="Connect"
+        hint="Choose a currency first."
+        actions={
+          <Button variant="primary" aria-describedby="own">
+            Connect it
+          </Button>
+        }
+      />,
+    )
+    const described = screen.getByRole('button', { name: 'Connect it' }).getAttribute('aria-describedby')?.split(' ')
+    expect(described).toContain('own')
+    expect(described).toContain(screen.getByText('Choose a currency first.').closest('[role="status"]')?.id)
+  })
+
+  test('actions given from inside the content are drawn at the foot, and leave with it', () => {
+    const body = (shown: boolean) => (
+      <Dialog open onClose={() => {}} title="Publish">
+        <p>What it asks</p>
+        {shown && (
+          <DialogActions hint="Nothing has changed.">
+            <Button>Cancel</Button>
+            <Button variant="primary">Publish</Button>
+          </DialogActions>
+        )}
+      </Dialog>
+    )
+    const { rerender } = render(body(true))
+    expect(buttons()).toEqual(['Cancel', 'Publish'])
+    expect(dialog().querySelector('.ui-dialog-body button')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Publish' }).getAttribute('aria-describedby')).toBe(
+      screen.getByText('Nothing has changed.').closest('[role="status"]')?.id,
+    )
+    rerender(body(false))
+    expect(buttons()).toEqual([])
+    expect(dialog().querySelector<HTMLElement>('.ui-dialog-actions')?.hidden).toBe(true)
+  })
 })

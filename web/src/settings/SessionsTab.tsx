@@ -79,13 +79,7 @@ export function SessionsTab({ me, workspace }: { me: Me; workspace: number }) {
                         ]}
                       />
                     }
-                    status={
-                      s.current && (
-                        <Badge tone="success" dot>
-                          {t('settings.sessions.current')}
-                        </Badge>
-                      )
-                    }
+                    status={s.current && <Badge tone="success">{t('settings.sessions.current')}</Badge>}
                     actions={
                       !s.current && (
                         <Button

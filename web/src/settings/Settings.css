@@ -181,7 +181,6 @@
       min-block-size: var(--control-touch);
     }
 
-    .settings-more > summary,
     .settings-token-setup > summary,
     .settings-audit-filters > summary {
       align-content: center;
@@ -197,8 +196,7 @@
     min-inline-size: 0;
   }
 
-  .settings-token-setup > summary,
-  .settings-more > summary {
+  .settings-token-setup > summary {
     cursor: pointer;
     font: var(--type-ui-strong);
   }
@@ -361,8 +359,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-16) + var(--space-6)), 1fr));
     gap: var(--space-1) var(--space-3);
-    max-block-size: calc(var(--space-16) * 3);
-    overflow-y: auto;
     padding: var(--space-2) var(--space-3);
     border: var(--line-thin) solid var(--color-border);
     border-radius: var(--radius-md);

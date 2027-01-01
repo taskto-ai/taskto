@@ -34,13 +34,15 @@ for (const [path, heading] of [
       await page.goto(path)
       await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
       assert.equal(await coarse(page), true)
-      const summaries = page.locator('summary')
+      const summaries = page.locator('summary, .ui-disclosure-button')
       assert.ok((await summaries.count()) > 0, 'the page has a disclosure')
-      assert.deepEqual(await tooSmall(page, 'summary', false), [])
-      const details = page.locator('details').first()
-      const was = await details.evaluate((el) => el.open)
-      await details.locator('summary').first().click()
-      assert.equal(await details.evaluate((el) => el.open), !was, 'the disclosure still opens and closes')
+      assert.deepEqual(await tooSmall(page, 'summary, .ui-disclosure-button', false), [])
+      const first = summaries.first()
+      const isOpen = () =>
+        first.evaluate((el) => el.closest('details')?.open ?? el.getAttribute('aria-expanded') === 'true')
+      const was = await isOpen()
+      await first.click()
+      assert.equal(await isOpen(), !was, 'the disclosure still opens and closes')
     },
     { viewport: TABLET, touch: true },
   )

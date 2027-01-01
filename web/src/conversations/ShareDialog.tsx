@@ -7,6 +7,7 @@ import { sameLogin } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { Disclosure } from '../ui/Disclosure'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
@@ -239,15 +240,14 @@ export function ShareDialog({
           <dd>{t('conversations.share.participantMeans')}</dd>
         </dl>
         <p className="ui-chat-share-note">{t('conversations.share.turnsOff')}</p>
-        <details className="ui-chat-share-sees">
-          <summary>{t('conversations.share.seesTitle')}</summary>
+        <Disclosure look="text" summary={t('conversations.share.seesTitle')}>
           <ul className="ui-chat-share-sees-list">
             <li>{t('conversations.share.sees.read')}</li>
             <li>{t('conversations.share.sees.filtered')}</li>
             <li>{t('conversations.share.sees.readOnly')}</li>
             <li>{t('conversations.share.sees.attachments')}</li>
           </ul>
-        </details>
+        </Disclosure>
         {everyone.data?.some((m) => m.id === owner && m.role === 'admin') && (
           <PublicChatLink
             key={url}

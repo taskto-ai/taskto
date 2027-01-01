@@ -85,9 +85,7 @@ export function NotificationsTab({
 
   const badge =
     state === 'on' ? (
-      <Badge tone="success" dot>
-        {t('notifications.settings.onBadge')}
-      </Badge>
+      <Badge tone="success">{t('notifications.settings.onBadge')}</Badge>
     ) : state === 'denied' ? (
       <Badge tone="warning">{t('notifications.settings.blockedBadge')}</Badge>
     ) : state === null || state === 'unavailable' ? undefined : (
