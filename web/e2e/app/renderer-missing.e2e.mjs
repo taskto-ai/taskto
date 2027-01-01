@@ -44,7 +44,9 @@ scenario('a renderer that does not arrive is said in each app’s frame, and Try
     assert.equal(await widget.getByRole('button', { name: 'Try again' }).count(), 1)
   }
   assert.equal(await page.getByText('This widget couldn’t be shown.').count(), 0)
-  assert.equal(await page.getByRole('heading', { level: 1, name: 'Home' }).count(), 1)
+  const titles = page.getByRole('heading', { level: 1 })
+  assert.equal(await titles.count(), 1)
+  assert.match(await titles.textContent(), /^Good (morning|afternoon|evening), Owner$/)
   assert.ok(asked > 0, 'the renderer was asked of the network')
 
   await page.goto(`/w/1/apps/${space.id}-${ids[0]}`)
