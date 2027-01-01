@@ -65,7 +65,7 @@ func (s *Service) Gateway(next, web http.Handler) http.Handler {
 		case "/":
 			http.Redirect(w, r, "/p/site", http.StatusFound)
 		case "/p/site":
-			web.ServeHTTP(w, r)
+			serveShell(w, r, web)
 		default:
 			s.servePage(w, r, page, id)
 		}

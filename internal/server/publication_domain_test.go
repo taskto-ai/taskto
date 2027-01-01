@@ -71,6 +71,9 @@ func TestPublicationDomainRequiresLiveProofHTTPSAndThePublicAudience(t *testing.
 		if path == "/api/public/p/site" && want == 200 && (decode(rec)["content"] != "snapshot" || rec.Header().Get("X-Robots-Tag") == "" || rec.Header().Get("Set-Cookie") != "") {
 			t.Fatal("unexpected public response")
 		}
+		if policy := rec.Header().Get("Content-Security-Policy"); path == "/p/site" && want == 200 && policy != "frame-src data:" {
+			t.Fatalf("the page on its own domain has the policy %q", policy)
+		}
 	}
 	read := func(status int) { request("/api/public/p/site", host, "127.0.0.1", "https", status) }
 	read(404)

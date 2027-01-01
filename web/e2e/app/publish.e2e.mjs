@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { expect } from 'playwright/test'
 import { api, scenario, setUp } from '../support.mjs'
 
 const PLAN = '# Plan\n\nFirst copy, with [another document](other.md).\n\n'
@@ -122,33 +124,28 @@ scenario(
 )
 
 scenario(
-  'a static site uses its own script and pages without access to the parent',
+  'a static site uses its own script, styles, picture and pages without access to the parent',
   async (s) => {
     const { context, page } = s
     await setUp(s)
-    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
-    const root = `/api/workspaces/1/spaces/${spaces.find((x) => x.kind === 'private').id}`
-    for (const [name, data] of Object.entries({
-      'index.html': '<script src="main.js"></script><a href="next.html">Next</a>',
+    const url = await publishSite(context, await privateRoot(context), 'site', {
+      'index.html':
+        '<link rel="stylesheet" href="css/site.css"><script src="main.js"></script><img src="dot.gif" alt="Dot"><a href="next.html">Next</a>',
       'main.js': "try {parent.document.title='bad'} catch {document.querySelector('a').textContent='Isolated'}",
-      'next.html': '<h1>Next page</h1>',
-    })) {
-      const response = await context.request.put(`${root}/docs/site/${name}`, {
-        headers: { 'Content-Type': 'application/octet-stream' },
-        data,
-      })
-      assert.ok(response.ok(), String(response.status()))
-    }
-    const { url } = await api(context, 'POST', `${root}/publications`, {
-      kind: 'document',
-      subject: 'site/index.html',
-      assets: ['main.js', 'next.html'],
-      access: 'team',
+      'css/site.css': 'a { color: rgb(1, 2, 3) }',
+      'dot.gif': Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+      'next.html': '<h1>Next page</h1><a href="index.html">Back</a>',
     })
-    await page.goto(url)
+    const answer = await page.goto(url)
+    assert.equal(answer.headers()['content-security-policy'], 'frame-src data:')
     const frame = page.frameLocator('iframe')
-    await frame.getByText('Isolated').click({ timeout: 10000 })
-    await frame.getByText('Next page').waitFor({ timeout: 10000 })
+    const link = frame.getByText('Isolated')
+    await expect(link).toHaveCSS('color', 'rgb(1, 2, 3)')
+    await expect(frame.getByAltText('Dot')).toHaveJSProperty('naturalWidth', 1)
+    await link.click()
+    await frame.getByText('Next page').waitFor()
+    await frame.getByText('Back').click()
+    await link.waitFor()
     assert.equal(await page.title(), 'index.html')
   },
   { publicUrl: true },
@@ -225,6 +222,124 @@ scenario(
       null,
       { timeout: 10000 },
     )
+  },
+  { publicUrl: true },
+)
+
+async function publishSite(context, root, folder, files) {
+  for (const [name, data] of Object.entries(files)) {
+    const response = await context.request.put(`${root}/docs/${folder}/${name}`, {
+      headers: { 'Content-Type': 'application/octet-stream' },
+      data,
+    })
+    assert.ok(response.ok(), String(response.status()))
+  }
+  const { url } = await api(context, 'POST', `${root}/publications`, {
+    kind: 'document',
+    subject: `${folder}/index.html`,
+    assets: Object.keys(files).filter((name) => name !== 'index.html'),
+    access: 'team',
+  })
+  return url
+}
+
+async function privateRoot(context) {
+  const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+  return `/api/workspaces/1/spaces/${spaces.find((x) => x.kind === 'private').id}`
+}
+
+async function anotherSite() {
+  const requests = []
+  const server = createServer((request, response) => {
+    requests.push(request.url)
+    response.setHeader('Access-Control-Allow-Origin', '*')
+    response.setHeader('Content-Type', 'text/html')
+    response.end('<h1>Another site</h1>')
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    origin: `http://127.0.0.1:${server.address().port}`,
+    requests,
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
+
+const inScript = (code) => `<h1>Start</h1><script>${code}</script>`
+
+const addLink = (to, more = '') => `
+  const link = document.createElement('a')
+  link.href = ${JSON.stringify(to)}
+  link.textContent = 'Leave'
+  document.body.append(link)
+  ${more}`
+
+const addRefresh = (to) => `
+  const refresh = document.createElement('meta')
+  refresh.httpEquiv = 'refresh'
+  refresh.content = ${JSON.stringify(`0;url=${to}`)}
+  document.head.append(refresh)`
+
+const throughDataPage = (to) => {
+  const second = `<script>
+    const image = new Promise((done) => {
+      const img = new Image()
+      img.onload = img.onerror = done
+      img.src = ${JSON.stringify(`${to}-image`)}
+    })
+    const read = fetch(${JSON.stringify(`${to}-fetch`)}).catch(() => {})
+    Promise.all([image, read]).then(() => { location.href = ${JSON.stringify(to)} })
+  </script>`
+  return `location.href = 'data:text/html,' + encodeURIComponent(${JSON.stringify(second).replaceAll('<', '\\u003c')})`
+}
+
+const WAYS_OUT = {
+  script: (to) => inScript(`location.href = ${JSON.stringify(to)}`),
+  replace: (to) => inScript(`location.replace(${JSON.stringify(to)})`),
+  'clicked-link': (to) => inScript(addLink(to)),
+  'scripted-link': (to) => inScript(addLink(to, 'link.click()')),
+  refresh: (to) => inScript(addRefresh(to)),
+  'data-page': (to) => inScript(throughDataPage(to)),
+}
+
+scenario(
+  'a script, a link and a refresh of a published site cannot take its frame to another site',
+  async (s) => {
+    const { context, page, base } = s
+    await setUp(s)
+    const root = await privateRoot(context)
+    const other = await anotherSite()
+    try {
+      await page.addInitScript(() => {
+        window.blocked = []
+        document.addEventListener('securitypolicyviolation', (event) => {
+          window.blocked.push(`${event.effectiveDirective} ${event.blockedURI}`)
+        })
+      })
+      for (const [way, html] of Object.entries(WAYS_OUT)) {
+        const url = await publishSite(context, root, way, { 'index.html': html(`${other.origin}/${way}`) })
+        for (const address of [url, `${url}/`]) {
+          await page.goto(address)
+          if (way === 'clicked-link') await page.frameLocator('iframe').getByText('Leave').click()
+          await expect
+            .poll(
+              async () => ({
+                blocked: (await page.evaluate(() => window.blocked)).some(
+                  (entry) => entry.startsWith('frame-src ') && entry.includes(other.origin),
+                ),
+                arrived: other.requests,
+              }),
+              { message: `${way} at ${address.replace(base, '')}`, timeout: 10_000 },
+            )
+            .toEqual({ blocked: true, arrived: [] })
+          assert.equal(page.url(), address, 'the page around the frame stays')
+        }
+      }
+    } finally {
+      other.close()
+    }
   },
   { publicUrl: true },
 )

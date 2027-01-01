@@ -3284,7 +3284,9 @@ publication_rate_limited` (120 reads a minute per client address, unknown tokens
 per token whoever asks) carries `Retry-After`. **The one write of this `GET`:** a successful read
 adds one to the publication's view count and records the time of that view in the same statement.
 A failed counter write leaves the read successful. The page the web app
-serves at `/p/{token}` has `X-Robots-Tag` and `Referrer-Policy` too.
+serves at `/p/{token}` and `/p/{token}/` has `X-Robots-Tag` and `Referrer-Policy` too, and
+`Content-Security-Policy: frame-src data:`, which keeps a published site's frame from showing
+another site ([docs/publishing.md](publishing.md#file-snapshots)).
 
 ### `POST /api/public/p/{token}/submit`
 

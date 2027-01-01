@@ -25,7 +25,7 @@ func (s *Service) PublicRoutes(mux *http.ServeMux, web http.Handler, accounts *a
 	mux.HandleFunc("POST /api/public/p/{token}/unlock", func(w http.ResponseWriter, r *http.Request) { s.handleUnlock(w, r, accounts) })
 	mux.HandleFunc("POST /api/public/p/{token}/submit", func(w http.ResponseWriter, r *http.Request) { s.handleSubmit(w, r, accounts) })
 	mux.HandleFunc("GET /api/public/p/{token}", func(w http.ResponseWriter, r *http.Request) { s.handlePublic(w, r, accounts) })
-	mux.Handle("GET "+PagePrefix+"{token}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	page := func(w http.ResponseWriter, r *http.Request) {
 		harden(w)
 		token := r.PathValue("token")
 		if validToken(token) {
@@ -33,8 +33,17 @@ func (s *Service) PublicRoutes(mux *http.ServeMux, web http.Handler, accounts *a
 				w.Header().Del("X-Robots-Tag")
 			}
 		}
-		web.ServeHTTP(w, r)
-	}))
+		serveShell(w, r, web)
+	}
+	mux.HandleFunc("GET "+PagePrefix+"{token}", page)
+	mux.HandleFunc("GET "+PagePrefix+"{token}/{$}", page)
+}
+
+const framePolicy = "frame-src data:"
+
+func serveShell(w http.ResponseWriter, r *http.Request, web http.Handler) {
+	w.Header().Set("Content-Security-Policy", framePolicy)
+	web.ServeHTTP(w, r)
 }
 
 func harden(w http.ResponseWriter) {
