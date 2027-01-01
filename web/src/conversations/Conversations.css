@@ -1677,14 +1677,7 @@
   @container chat-composer (min-inline-size: 23rem) and (max-inline-size: 26rem) {
     @media (pointer: coarse) {
       .ui-chat-toolbar:not(
-          :has(
-            .ui-chat-permissions-chip,
-            .ui-chat-context,
-            .ui-chat-effort,
-            .ui-chat-account,
-            .ui-chat-model-note,
-            .ui-dictation
-          )
+          :has(.ui-chat-permissions-chip, .ui-chat-context, .ui-chat-effort, .ui-chat-account, .ui-chat-model-note)
         ) {
         flex-wrap: nowrap;
 
