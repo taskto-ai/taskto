@@ -7,20 +7,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const (
-	sharedWait  = 2 * time.Second
-	sharedPause = 5 * time.Millisecond
-)
-
 func WaitShared(use func() error) error {
 	start := time.Now()
-	for try := 0; ; try++ {
-		err := use()
-		if !mayPass(err) || time.Since(start) > sharedWait {
-			return err
-		}
-		time.Sleep(sharedPause * time.Duration(1+try%4))
-	}
+	return waitShared(use, mayPass, func() time.Duration { return time.Since(start) }, time.Sleep)
 }
 
 func mayPass(err error) bool {
