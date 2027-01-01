@@ -1527,7 +1527,11 @@
                         "type": "object",
                         "description": "number fields: the server works the value out from other number fields of the same record, on every write, and ignores any value sent for it. Read app_catalog's calculations topic first. Not with required, required_when, min or max",
                         "properties": {
-                          "op": { "type": "string", "enum": ["add", "subtract", "multiply"], "description": "subtract takes every later field from the first" },
+                          "op": {
+                            "type": "string",
+                            "enum": ["add", "subtract", "multiply"],
+                            "description": "subtract takes every later field from the first"
+                          },
                           "fields": {
                             "type": "array",
                             "minItems": 2,
@@ -1535,7 +1539,12 @@
                             "items": { "type": "string" },
                             "description": "number fields of this collection; a calculated one only if it is declared earlier"
                           },
-                          "decimals": { "type": "integer", "minimum": 0, "maximum": 6, "description": "decimal places of the result, rounded half away from zero" }
+                          "decimals": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 6,
+                            "description": "decimal places of the result, rounded half away from zero"
+                          }
                         },
                         "required": ["op", "fields", "decimals"],
                         "additionalProperties": false
@@ -2205,7 +2214,11 @@
                         "type": "object",
                         "description": "number fields: the server works the value out from other number fields of the same record, on every write, and ignores any value sent for it. Read app_catalog's calculations topic first. Not with required, required_when, min or max",
                         "properties": {
-                          "op": { "type": "string", "enum": ["add", "subtract", "multiply"], "description": "subtract takes every later field from the first" },
+                          "op": {
+                            "type": "string",
+                            "enum": ["add", "subtract", "multiply"],
+                            "description": "subtract takes every later field from the first"
+                          },
                           "fields": {
                             "type": "array",
                             "minItems": 2,
@@ -2213,7 +2226,12 @@
                             "items": { "type": "string" },
                             "description": "number fields of this collection; a calculated one only if it is declared earlier"
                           },
-                          "decimals": { "type": "integer", "minimum": 0, "maximum": 6, "description": "decimal places of the result, rounded half away from zero" }
+                          "decimals": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 6,
+                            "description": "decimal places of the result, rounded half away from zero"
+                          }
                         },
                         "required": ["op", "fields", "decimals"],
                         "additionalProperties": false
