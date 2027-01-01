@@ -202,7 +202,7 @@ type Service struct {
 	upstream      http.RoundTripper
 	testClient    *http.Client
 	tokens        map[string]string
-	proxyLimited  map[string]bool
+	proxyLimited  map[string]time.Time
 	ended         map[string]time.Time
 	tools         atomic.Pointer[Tools]
 	offlineHook   atomic.Pointer[func(ctx context.Context, user, conversation int64)]

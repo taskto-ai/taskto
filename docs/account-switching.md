@@ -163,7 +163,7 @@ These are the same settings the CLI workers' gateway tests use, with the server 
     credential of each.
   - Without a proxy, shared accounts are listed, but turns on them are refused and the reason
     is given.
-- **Usage limits.** API keys have no plan windows. The proxy records a `429` on the account,
+- **Usage limits.** API keys have no plan windows. The proxy records a model request's `429` on the account,
   with its reset time from `retry-after` or the provider's rate-limit headers, as a limit with
   window `api`. That is what the switching queue reads.
 
@@ -205,7 +205,8 @@ turns on. The turn ends with the limit's message, as before.
 - **When the account stops** in the middle of a turn, the turn goes on with the next entry that
   can run. An account stops when:
   - the CLI reports a limit as `rejected` (Claude Code's `rate_limit_event`, its limit message;
-    Codex's usage-limit error or a window at 100%), or the proxy recorded a `429`;
+    Codex's usage-limit error or a window at 100%), or the proxy recorded a `429`, and that limit
+    [ended the turn](#when-a-limit-ended-the-turn);
   - the login needs renewing (`login_required`; the account still goes to `reconnect`).
   A stop by the user, a time-out or another failure doesn't switch.
 - **Limited** means a rejected limit whose reset time is still ahead, or, without a reset time, one
@@ -350,12 +351,37 @@ Defaults taken, still open to change:
 6. **The proxy's token can't be revoked before it expires**, by design (stateless). Removing the
    account or the member stops it at once anyway.
 
+## When a limit ended the turn
+
+A CLI can report a full window and still go on, for example on paid extra usage, and then fail for
+another reason. Waiting or switching would then repeat work. So a reported limit counts for an
+ordinary chat's wait and switch only when one of these holds (`cliworker.LimitTrail`):
+
+- **nothing was done since the last refusal**: no new text, thinking or tool after it. The words of
+  the failure don't matter then, so a message TaskTo doesn't know still waits or switches. A tool that
+  had already started, and the refusal's own text repeated as the failure, are not new work;
+- **the failure names the limit**, in the words of the CLIs: "You've hit your … limit", "out of
+  extra usage", "out of credits", "You hit your spend cap", "Quota exceeded. Check your plan", a
+  status of 429, and Grok Build's "You’ve reached your free Grok Build usage limit";
+- **the provider returned a `429` for a model request** on a workspace's shared account. Any other
+  response to a model request started after that refusal supersedes it, including a server error.
+  Requests already in flight and calls that only count tokens or list models do not count.
+
+A window at 100%, which Codex gives after the turn, and a limit recorded before the turn are not
+refusals: after any work in the turn, only the failure's own words or the `429` count. An Antigravity
+turn counts only when it was refused before it started. A limit that was reported but didn't end the
+turn is logged, with the turn's id and CLI only. The limit itself is still recorded on the account.
+
+An unrelated failure right after a refusal, with no work between them, can't be told from a limit in
+unknown words, and still counts as one.
+
 ## Waiting for a limit
 
 In Settings, turn on **Wait for the usage limit to reset and continue automatically**
 to let a failed CLI reply continue while you are away. This is off by default.
 A full window or a rejection can stop the turn before the worker starts. A failure
-during a turn must carry a limit from that turn. A login failure or unrelated error
+during a turn must carry a limit from that turn, and the limit must have
+[ended it](#when-a-limit-ended-the-turn). A login failure or unrelated error
 doesn’t start a wait.
 
 A selected personal account stays selected. With switching enabled and no explicit
