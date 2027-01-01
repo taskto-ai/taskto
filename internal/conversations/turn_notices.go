@@ -265,11 +265,11 @@ func (s *Service) handleRun(ctx context.Context, c watchedChat, found agentrt.Ru
 			return err
 		}
 		var tell, waiting bool
-		if r.own && !goesOn && !told && r.ended.UnixMilli() >= c.since && r.ended.UnixMilli() > c.closed {
+		if (r.own || r.HandedOver > 0) && !goesOn && !told && r.ended.UnixMilli() >= c.since && r.ended.UnixMilli() > c.closed {
 			if tell, waiting, err = s.dueNotice(ctx, tx, c, found, r); err != nil {
 				return err
 			}
-			tell = tell && (waiting || !childAsks)
+			tell = tell && r.own && (waiting || !childAsks)
 		}
 		now := s.now().UnixMilli()
 		if _, err := tx.ExecContext(ctx, `
@@ -436,23 +436,27 @@ func (s *Service) TurnStandsNow(ctx context.Context, user int64, ref notificatio
 	if stands, err := s.TurnStands(ctx, s.db, user, ref); err != nil || !stands {
 		return false, err
 	}
-	found, err := s.runsAfter(ctx, ref.ConversationRuntime, ref.Run-1, 0)
+	if open, err := s.unanswered(ctx, user, ref.Conversation, ref.ConversationRuntime, ref.Run); err != nil || !open {
+		return false, err
+	}
+	return s.TurnStands(ctx, s.db, user, ref)
+}
+
+func (s *Service) unanswered(ctx context.Context, user, conversation, agent, run int64) (bool, error) {
+	found, err := s.runsAfter(ctx, agent, run-1, 0)
 	if errors.Is(err, ErrGone) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	at := slices.IndexFunc(found.Runs, func(r agentrt.SettledRun) bool { return r.ID == ref.Run })
+	at := slices.IndexFunc(found.Runs, func(r agentrt.SettledRun) bool { return r.ID == run })
 	if at < 0 {
 		return false, nil
 	}
-	after, err := answersFrom(ctx, s.db, ref.Conversation, found.Runs[at])
+	after, err := answersFrom(ctx, s.db, conversation, found.Runs[at])
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	if err != nil || ownerWroteAfter(found, user, after) {
-		return false, err
-	}
-	return s.TurnStands(ctx, s.db, user, ref)
+	return err == nil && !ownerWroteAfter(found, user, after), err
 }

@@ -199,7 +199,7 @@ func (s *Service) AskParent(ctx context.Context, p Principal, q ChildQuestion) e
 	if err != nil || r.child != p {
 		return ErrInactive
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE conversation_children SET question=? WHERE id=?", body, id); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE conversation_children SET question=?,asked_at=? WHERE id=?", body, s.now().UnixMilli(), id); err != nil {
 		return err
 	}
 	return tx.Commit()

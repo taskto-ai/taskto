@@ -4147,6 +4147,33 @@ export type VaultSharedList = {
   keys: VaultSharedEntry[]
 }
 
+export type WaitingItem = {
+  id: string
+  kind: string
+  title: string
+  count: number
+  since: string | null
+  until: string | null
+  target: WaitingTarget
+}
+
+export type WaitingList = {
+  items: WaitingItem[]
+  unread: WaitingUnread[]
+}
+
+export type WaitingTarget = {
+  section: string
+  item?: string
+}
+
+export type WaitingUnread = {
+  kind: string
+  title?: string
+  computer?: string
+  target?: WaitingTarget
+}
+
 export type WhiteboardImage = {
   id: string
   content_type: string

@@ -184,13 +184,8 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 	case KindAssistantRequest:
 		var name, host, raw string
 		err := r.access.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `SELECT t.name,json_extract(t.assistant,'$.host'),a.request FROM assistant_starts a
- JOIN access_tokens t ON t.id=a.token_id AND t.scope_revision=a.revision
- JOIN users u ON u.id=t.user_id AND u.disabled_at IS NULL
- JOIN memberships m ON m.user_id=t.user_id AND m.workspace_id=t.workspace_id
- WHERE a.id=? AND t.user_id=? AND t.workspace_id=? AND a.state='pending'
- AND a.expires_at>? AND (t.expires_at IS NULL OR t.expires_at>?) AND t.created_at>? AND `+AssistantRequestSQL(`t`, `a`),
-				n.ref.Approval, r.userID, n.workspaceID, r.s.now(), r.s.now(), r.s.tokenBorn()).Scan(&name, &host, &raw)
+			return tx.QueryRowContext(ctx, pendingAssistantRequestSQL(`t.name,json_extract(t.assistant,'$.host'),a.request`, ` AND a.id=?`),
+				r.userID, n.workspaceID, r.s.now(), r.s.now(), r.s.tokenBorn(), n.ref.Approval).Scan(&name, &host, &raw)
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, Target{}, false, nil

@@ -17,6 +17,8 @@ type fakeQuestions struct {
 	answered   map[string]bool
 }
 
+func (f *fakeQuestions) RunningChats(context.Context, int64) ([]int64, error) { return nil, nil }
+
 func (f *fakeQuestions) QuestionsRead(ctx context.Context, user, conv int64) ([]cliworker.PermissionRequest, bool, error) {
 	asked, err := f.Questions(ctx, user, conv)
 	return asked, err == nil, err

@@ -216,6 +216,8 @@ func (q workerQuestions) Questions(ctx context.Context, _, conversation int64) (
 	return nil, nil
 }
 
+func (workerQuestions) RunningChats(context.Context, int64) ([]int64, error) { return nil, nil }
+
 func (q workerQuestions) QuestionsRead(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, bool, error) {
 	asked, err := q.Questions(ctx, user, conversation)
 	return asked, err == nil, err

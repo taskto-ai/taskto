@@ -257,7 +257,7 @@ func (s *Service) NodeApproval(ctx context.Context, node int64, token, id string
 	return state, nil
 }
 
-const serverQuestionsQuery = `SELECT a.id, a.tool, a.summary, a.created_at, t.turn_id, t.attempt, t.cli
+const serverQuestionsQuery = `SELECT a.id, a.tool, a.summary, a.created_at, min(a.expires_at, t.deadline_at), t.turn_id, t.attempt, t.cli
 	FROM node_tool_approvals a JOIN node_turn_live t ON t.execution = a.execution
 	WHERE a.user_id = ? AND a.conversation_id = ? AND a.state = 'pending' AND a.expires_at > ? AND t.deadline_at > ?
 	ORDER BY a.created_at, a.id LIMIT ?`
@@ -273,14 +273,15 @@ func (s *Service) serverQuestions(ctx context.Context, user, conversation int64)
 	for rows.Next() {
 		var q cliworker.PermissionRequest
 		var cli string
-		var asked int64
+		var asked, expires int64
 		var turn nodeRow
-		if err := rows.Scan(&q.ID, &q.Tool, &q.Input, &asked, &turn.turnID, &turn.attempt, &cli); err != nil {
+		if err := rows.Scan(&q.ID, &q.Tool, &q.Input, &asked, &expires, &turn.turnID, &turn.attempt, &cli); err != nil {
 			return nil, err
 		}
 		turn.execution = executionOf(turn.turnID, turn.attempt)
 		q.InputCut = toolapproval.Cut(q.Input)
-		q.Turn, q.CLI, q.AskedAt = turn.wire(), cliworker.CLI(cli), time.UnixMilli(asked)
+		until := time.UnixMilli(expires).UTC()
+		q.Turn, q.CLI, q.AskedAt, q.ExpiresAt = turn.wire(), cliworker.CLI(cli), time.UnixMilli(asked), &until
 		out = append(out, q)
 	}
 	return out, rows.Err()

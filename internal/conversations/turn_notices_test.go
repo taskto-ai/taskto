@@ -25,6 +25,7 @@ type turnRuntime struct {
 	runs     []agentrt.SettledRun
 	handed   int64
 	runsErr  error
+	runsHang bool
 	queued   map[int64]bool
 	onAccept func()
 	onRefuse func()
@@ -85,7 +86,11 @@ func (r *turnRuntime) Continue(ctx context.Context, conv int64, attempt string, 
 	return sub, admitted, err
 }
 
-func (r *turnRuntime) Runs(_ context.Context, _, after, _ int64) (agentrt.Runs, error) {
+func (r *turnRuntime) Runs(ctx context.Context, _, after, _ int64) (agentrt.Runs, error) {
+	if r.runsHang {
+		<-ctx.Done()
+		return agentrt.Runs{}, ctx.Err()
+	}
 	r.lock.Lock()
 	defer r.lock.Unlock()
 	if r.runsErr != nil {

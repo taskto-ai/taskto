@@ -357,7 +357,7 @@ where to go. It answers nothing. It takes an optional `limit` (1 to 20, default 
 |---|---|---|
 | `cli` | a coding CLI's own permission prompt, for you | `conversation_id` |
 | `tool` | a taskto tool the workspace makes the agent ask about, for you | `conversation_id`, `class`, `expires_at` |
-| `computer` | a taskto tool called from a turn on your computer, for you | `conversation_id` |
+| `computer` | a taskto tool called from a turn on your computer, for you | `conversation_id`, `expires_at` |
 | `request` | what this assistant asked for in your inbox (a conversation, a coding CLI, another account, a routine), for you | `request_id`, `expires_at` |
 | `question` | a [question](#questions) of a conversation this assistant opened, for the assistant, only while its token has the Questions grant | `conversation_id` |
 
