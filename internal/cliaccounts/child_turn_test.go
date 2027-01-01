@@ -491,7 +491,7 @@ func TestAChildsTurnLeavesTheToolsOfTheOwnersTurn(t *testing.T) {
 
 func TestAnUnattendedTurnEndsAtALimitOnlyWhenTheLimitEndedIt(t *testing.T) {
 	for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex} {
-		for text, limited := range map[string]bool{"unrelated disk failure": false, "You've hit your usage limit": true} {
+		for text, limited := range map[string]bool{"unrelated disk failure": false, "MCP tool search failed: status 429": false, "Your workspace is out of credits. Add credits to continue.": false, "You've hit your usage limit": true} {
 			t.Run(string(cli)+" "+text, func(t *testing.T) {
 				a := newAssistantEnv(t, Container)
 				a.withChildren()

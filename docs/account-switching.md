@@ -360,9 +360,12 @@ ordinary chat's wait and switch only when one of these holds (`cliworker.LimitTr
 - **nothing was done since the last refusal**: no new text, thinking or tool after it. The words of
   the failure don't matter then, so a message TaskTo doesn't know still waits or switches. A tool that
   had already started, and the refusal's own text repeated as the failure, are not new work;
-- **the failure names the limit**, in the words of the CLIs: "You've hit your … limit", "out of
-  extra usage", "out of credits", "You hit your spend cap", "Quota exceeded. Check your plan", a
-  status of 429, and Grok Build's "You’ve reached your free Grok Build usage limit";
+- **the failure starts with the CLI's own words for a limit** (`internal/cliworker/limitwords.go`, a
+  list per CLI): "You've hit your … limit", "out of extra usage", "Credit balance is too low", "Your
+  workspace is out of credits", "You hit your spend cap", "Quota exceeded. Check your plan", Grok
+  Build's "You’ve reached your free Grok Build usage limit", or a request the provider refused with
+  `402` or `429`. The same words later in a message, such as a tool's "status 429" or "disk usage
+  limit reached", don't count;
 - **the provider returned a `429` for a model request** on a workspace's shared account. Any other
   response to a model request started after that refusal supersedes it, including a server error.
   Requests already in flight and calls that only count tokens or list models do not count.
@@ -374,6 +377,42 @@ turn is logged, with the turn's id and CLI only. The limit itself is still recor
 
 An unrelated failure right after a refusal, with no work between them, can't be told from a limit in
 unknown words, and still counts as one.
+
+### What the pinned CLIs say
+
+The messages were recorded from Claude Code 2.1.311, Codex 0.169.0 and Grok Build 1.0.89, run headless
+with no network against a stand-in for their provider that refused the first request, or the one after
+a tool had run. The recordings are `internal/cliworker/clitest/recorded/*.jsonl`, each with whether it
+is a limit; the parser's tests read all of them, and the chat's wait and switch tests replay a part.
+
+- **Running out of credits or reaching a spending cap is a limit by itself**, with no full window
+  reported. Claude Code marks it `billing_error`, Codex names it in `turn.failed`, and Grok Build puts
+  the provider's `402` or `403` in a JSON text after "Internal error:". It has no reset time, so a wait
+  tries again in an hour.
+- **A refusal Claude Code marks `rate_limit` or `billing_error` counts in any words.** The exception is
+  "Server is temporarily limiting requests (not your usage limit)", unless the provider also reported a
+  rejected window.
+- **A bare `429` from Codex or Grok Build** ("exceeded retry limit, last status: 429", "Request failed
+  (HTTP 429)") may be a short throttle. It counts only beside a limit that was reported or stored, and
+  marks nothing on the account. On a shared account the proxy's own `429` decides.
+- Codex can prefix a failure with "Error running remote compact task: ". An ordinary chat checks
+  the message after that exact prefix. For Claude Code and Grok Build, the result and each separate
+  entry in the CLI's error list are checked for a spent limit. A new line within an entry does
+  not start a new check. Grok Build's team credit message must come with a provider `403`.
+- **Codex's "To use Codex with your ChatGPT plan, upgrade to Plus"** isn't a limit: waiting doesn't help.
+
+What stays uncertain:
+
+- the stand-in's replies follow the codes and headers the programs look for, not replies recorded from
+  the providers. The words Codex and Claude Code make themselves are certain; Grok Build passes the
+  provider's own text on, so a new text with a `403` or a bare `429` isn't recognised;
+- Codex and Grok Build mark no refusal in their output, so new words of theirs count only beside a
+  reported limit with no work since;
+- Grok Build kept retrying a `500` for longer than the recording ran, so its final words aren't recorded;
+- a paired computer with an older node still reports a limit by that version's wider words.
+
+A turn that starts without its owner is stricter: it counts as limited only when its failure also
+starts with one of the few plan limit messages of `endlimit.go`, so credits and caps end it as a failure.
 
 ## Waiting for a limit
 

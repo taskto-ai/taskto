@@ -42,8 +42,6 @@ func newParser(cli CLI, emit func(Event)) *parser {
 
 var authFailure = regexp.MustCompile(`(?i)\b401 unauthori[sz]ed|status:? 401\b|invalid api key|please run /login|oauth token (has )?expired|(access|auth|oauth) token (has )?(expired|been revoked)|authentication_failed|not (logged|signed) in\b|(log|sign) in again|refresh token (was )?(already used|reused|expired|revoked|invalid)`)
 
-var usageLimit = regexp.MustCompile(`(?i)usage limit reached|you['’]ve (reached|hit) your [a-z '’]{0,30}limit|out of usage credits`)
-
 func (p *parser) limitReached(msg string) {
 	p.emit(Event{Type: EventUsage, Limits: []Limit{{Window: "plan", Status: "rejected", Detail: cut(msg, maxToolText)}}})
 }
@@ -136,8 +134,8 @@ func (p *parser) streamJSON(typ string, b []byte) {
 			p.loginRequired("the CLI's login was refused")
 			return
 		}
-		if e.Error == "rate_limit" {
-			p.limitReached(contentTextOf(e.Message.Content))
+		if text := contentTextOf(e.Message.Content); e.Error == "billing_error" || e.Error == "rate_limit" && !serverBusy.MatchString(text) {
+			p.limitReached(text)
 		}
 		for _, raw := range e.Message.Content {
 			p.assistantBlock(raw)
@@ -218,20 +216,23 @@ func (p *parser) streamJSON(typ string, b []byte) {
 			return
 		}
 		msg := e.Result
+		spent := saysAccountSpent(p.cli, msg)
 		for _, raw := range e.Errors {
 			var s string
 			if json.Unmarshal(raw, &s) == nil && s != "" {
+				spent = spent || saysAccountSpent(p.cli, s)
 				msg = strings.TrimSpace(strings.TrimSpace(msg) + "\n" + s)
 			}
 		}
 		if msg == "" {
 			msg = e.Subtype
+			spent = saysAccountSpent(p.cli, msg)
 		}
 		if (e.APIErrorStatus != nil && *e.APIErrorStatus == 401) || authFailure.MatchString(msg) {
 			p.loginRequired(msg)
 			return
 		}
-		if usageLimit.MatchString(msg) {
+		if spent {
 			p.limitReached(msg)
 		}
 		p.failed = msg
@@ -317,7 +318,7 @@ func (p *parser) codex(typ string, b []byte) {
 			p.loginRequired(e.Error.Message)
 			return
 		}
-		if codexLimit.MatchString(e.Error.Message) {
+		if saysAccountSpent(p.cli, e.Error.Message) {
 			p.limitReached(e.Error.Message)
 		}
 		p.failed = e.Error.Message
@@ -413,8 +414,6 @@ func (p *parser) codexItem(it codexItem, completed bool) {
 		}
 	}
 }
-
-var codexLimit = regexp.MustCompile(`(?i)usage limit|you've hit your|rate limit reached`)
 
 func contentTextOf(blocks []json.RawMessage) string {
 	var out []string

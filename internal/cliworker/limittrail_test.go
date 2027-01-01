@@ -46,34 +46,45 @@ func TestALimitEndsATurnOnlyWhenNothingWasDoneSinceOrTheEndNamesIt(t *testing.T)
 
 func TestAStandingLimitEndsATurnOnlyWhenTheEndNamesItAfterWork(t *testing.T) {
 	full := 100.0
-	for text, want := range map[string]bool{
-		"Your workspace is out of credits. Add credits to continue.":                     true,
-		"You hit your spend cap set in your workspace. Increase your spend cap":          true,
-		"Quota exceeded. Check your plan and billing details.":                           true,
-		"exceeded retry limit, last status: 429 Too Many Requests":                       true,
-		"You've hit the credit limit for your plan.":                                     true,
-		"out of credits or over your spending limit. Add credits and retry.":             true,
-		"API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\"}}":  true,
-		"You're out of extra usage · resets 3pm":                                         true,
-		"Your org is out of usage · resets 3pm":                                          true,
-		"unrelated disk failure":                                                         false,
-		"write /data/x: disk quota exceeded":                                             false,
-		"disk usage limit reached on /data":                                              false,
-		"the test failed after 429 seconds":                                              false,
-		"the build ran out of memory; the server was out of credits for the last deploy": false,
+	for _, tc := range []struct {
+		cli  CLI
+		text string
+		want bool
+	}{
+		{Codex, "Your workspace is out of credits. Add credits to continue.", true},
+		{Codex, "Error running remote compact task: You’ve hit your usage limit.", true},
+		{Codex, "Error running remote compact task: Your workspace is out of credits.", true},
+		{Grok, "MCP tool failed: team has used all available credits or reached its monthly spending limit", false},
+		{Codex, "You hit your spend cap set in your workspace. Increase your spend cap", true},
+		{Codex, "Quota exceeded. Check your plan and billing details.", true},
+		{Codex, "exceeded retry limit, last status: 429 Too Many Requests", true},
+		{Grok, "You've hit the credit limit for your plan.", true},
+		{Grok, "out of credits or over your spending limit. Add credits and retry.", true},
+		{Claude, "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\"}}", true},
+		{Claude, "You're out of extra usage · resets 3pm", true},
+		{Claude, "Your org is out of usage · resets 3pm", true},
+		{Codex, "unrelated disk failure", false},
+		{Codex, "write /data/x: disk quota exceeded", false},
+		{Codex, "disk usage limit reached on /data", false},
+		{Codex, "MCP tool search failed: status 429", false},
+		{Claude, "API Error: 500 disk usage limit reached; status 429 from tool", false},
+		{Claude, "API Error: Server is temporarily limiting requests (not your usage limit)", false},
+		{Codex, "the test failed after 429 seconds", false},
+		{Codex, "the build ran out of memory; the server was out of credits for the last deploy", false},
 	} {
+		cli, text, want := tc.cli, tc.text, tc.want
 		done := Event{Type: EventDone, Status: StatusFailed, Text: text}
 		var stored, window LimitTrail
-		stored.Follow(Event{Type: EventText, Text: "went on"}, Codex, "")
-		window.Follow(Event{Type: EventText, Text: "went on"}, Codex, "")
-		window.Follow(Event{Type: EventUsage, Limits: []Limit{{Window: "primary", UsedPercent: &full}}}, Codex, "")
-		if got := stored.EndedBy(done, Codex, true); got != want {
+		stored.Follow(Event{Type: EventText, Text: "went on"}, cli, "")
+		window.Follow(Event{Type: EventText, Text: "went on"}, cli, "")
+		window.Follow(Event{Type: EventUsage, Limits: []Limit{{Window: "primary", UsedPercent: &full}}}, cli, "")
+		if got := stored.EndedBy(done, cli, true); got != want {
 			t.Errorf("a stored limit, %q: %v", text, got)
 		}
-		if got := window.EndedBy(done, Codex, false); got != want {
+		if got := window.EndedBy(done, cli, false); got != want {
 			t.Errorf("a full window, %q: %v", text, got)
 		}
-		if stored.EndedBy(done, Codex, false) {
+		if stored.EndedBy(done, cli, false) {
 			t.Errorf("no limit at all, %q", text)
 		}
 	}
