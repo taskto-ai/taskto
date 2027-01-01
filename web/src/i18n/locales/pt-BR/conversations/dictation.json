@@ -16,7 +16,7 @@
       "consent": "O primeiro ditado baixa o modelo de fala uma única vez: {size}. Nas próximas vezes, ele já estará pronto.",
       "consentGo": "Baixar e gravar",
       "preparing": "Preparando o modelo de fala ({percent}). Pode continuar falando; o texto aparece quando ele estiver pronto.",
-      "starting": "Ligando o microfone…",
+      "starting": "Iniciando o microfone…",
       "startingHint": "O navegador pode pedir permissão.",
       "listening": "Ouvindo",
       "finish": "Transformar em texto",
