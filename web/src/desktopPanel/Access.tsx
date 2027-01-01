@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { CLI_PRODUCTS, isCliName } from '../cliProducts'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -112,8 +113,6 @@ export function Folders({ bridge, readOnly, asked }: { bridge: Bridge; readOnly:
   )
 }
 
-const CLI_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build' }
-
 const SIGN_IN_TONES: Record<SignIn['state'], BadgeTone> = {
   signed_in: 'success',
   signed_out: 'warning',
@@ -146,7 +145,7 @@ export function SignIns({ bridge }: { bridge: Bridge }) {
                   <Row
                     key={item.cli}
                     leading={<AgentMark cli={item.cli} />}
-                    title={CLI_NAMES[item.cli] ?? item.cli}
+                    title={isCliName(item.cli) ? CLI_PRODUCTS[item.cli] : item.cli}
                     status={
                       <Badge tone={item.installed ? SIGN_IN_TONES[item.state] : 'neutral'}>
                         {t(item.installed ? `panel.signIns.${item.state}` : 'panel.signIns.missing')}

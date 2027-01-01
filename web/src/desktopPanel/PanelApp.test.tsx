@@ -544,6 +544,23 @@ test('one part that fails says so and leaves the others', async () => {
   expect(within(agents).getByText('Not installed')).toBeTruthy()
 })
 
+test('each coding agent is shown by its product name, and an unknown one by its id', async () => {
+  const clis = ['claude', 'codex', 'grok', 'opencode', 'antigravity', 'some-new-agent', 'constructor']
+  show({ signIns: async () => clis.map((cli) => ({ cli, installed: true, state: 'signed_in' })) })
+  await openTab('Access')
+  const agents = await screen.findByRole('list', { name: 'Coding agents' })
+  const rows = within(agents).getAllByRole('listitem')
+  expect(rows.map((row) => row.textContent?.replace('Signed in', ''))).toEqual([
+    'Claude Code',
+    'Codex',
+    'Grok Build',
+    'OpenCode',
+    'Antigravity',
+    'some-new-agent',
+    'constructor',
+  ])
+})
+
 test('the terminal switch goes back when the change is refused', async () => {
   const setTerminal = vi.fn(async () => {
     throw new Error('node.json can’t be written')
