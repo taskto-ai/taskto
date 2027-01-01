@@ -666,6 +666,9 @@ design, so moving between them changes the content and nothing else.
 - **Green is for the main action and the selected row.** Everything else in a pane is neutral: the
   unread dot, the running plane, links in a row. A badge that asks for something keeps its tone.
 - **One width.** 320px, less when the page is narrow. The chats' pane can be dragged wider or narrower.
+  The files' pane gives way first: it takes 320px only when 50rem is left beside it, since a document
+  narrower than 720px opens without the visual editor and a whiteboard narrower than 730px gets
+  Excalidraw's phone toolbar.
 
 `web/e2e/app/list-panes.e2e.mjs` measures the three in both languages and the touch targets on a phone.
 

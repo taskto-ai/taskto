@@ -9,7 +9,7 @@
     --drop-offset: calc(var(--space-2) * -1);
     --kb-gutter: clamp(var(--space-4), 2.5cqi, var(--space-8));
     display: grid;
-    grid-template-columns: clamp(var(--width-sidebar), 32cqi, var(--width-menu-max)) minmax(0, 1fr);
+    grid-template-columns: clamp(var(--width-sidebar), 100cqi - 50rem, var(--width-menu-max)) minmax(0, 1fr);
     block-size: 100%;
     min-block-size: 0;
   }
