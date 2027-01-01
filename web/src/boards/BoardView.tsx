@@ -163,10 +163,21 @@ export function BoardView({
         <Notice tone="danger">{cards.error}</Notice>
       </div>
     )
+  const addButton = canWrite && (
+    <Button
+      variant="primary"
+      icon="plus"
+      aria-label={t('boards.addCard')}
+      className="ui-board-add-card"
+      onClick={() => setAdding(COLUMNS[0].id)}
+    >
+      {t('boards.addCard')}
+    </Button>
+  )
   if (!cards.data)
     return (
-      <div className="ui-board">
-        {header()}
+      <div ref={root} className="ui-board">
+        {header(undefined, addButton)}
         {notices}
         <BoardSkeleton />
       </div>
@@ -201,17 +212,7 @@ export function BoardView({
             {t('boards.backToBoard')}
           </Button>
         ) : (
-          canWrite && (
-            <Button
-              variant="primary"
-              icon="plus"
-              aria-label={t('boards.addCard')}
-              className="ui-board-add-card"
-              onClick={() => setAdding(COLUMNS[0].id)}
-            >
-              {t('boards.addCard')}
-            </Button>
-          )
+          addButton
         ),
         { archived: showArchived, onArchived: setShowArchived },
       )}
@@ -305,20 +306,25 @@ export function BoardView({
 export function BoardSkeleton() {
   const t = useT()
   return (
-    <div className="ui-board-columns" aria-busy="true" style={{ '--board-columns': COLUMNS.length } as CSSProperties}>
-      <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
-      {COLUMNS.map((col, i) => (
-        <div key={col.id} className="ui-board-column">
-          <div className="ui-board-column-head">
-            <Skeleton width="45%" />
+    <>
+      <div className="ui-board-column-nav" aria-hidden="true">
+        <span className="ui-board-column-nav-wait" />
+      </div>
+      <div className="ui-board-columns" aria-busy="true" style={{ '--board-columns': COLUMNS.length } as CSSProperties}>
+        <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
+        {COLUMNS.map((col, i) => (
+          <div key={col.id} className="ui-board-column">
+            <div className="ui-board-column-head">
+              <Skeleton width="45%" />
+            </div>
+            <div className="ui-board-cards">
+              {placeholders(3 - (i % 2)).map(({ key, place: n }) => (
+                <Skeleton key={key} shape="block" height={n === 0 ? '72px' : '48px'} />
+              ))}
+            </div>
           </div>
-          <div className="ui-board-cards">
-            {placeholders(3 - (i % 2)).map(({ key, place: n }) => (
-              <Skeleton key={key} shape="block" height={n === 0 ? '72px' : '48px'} />
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </>
   )
 }

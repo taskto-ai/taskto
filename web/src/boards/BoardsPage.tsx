@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type Board, errorText, ws } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -13,6 +13,7 @@ import { PaperPlane } from '../ui/PaperPlane'
 import { NewBoard, RenameBoard } from './BoardForms'
 import { BoardMenu, BoardsHeader, type CardsView } from './BoardsHeader'
 import { BoardSkeleton, BoardView } from './BoardView'
+import { focusLost } from './focus'
 import './boards.css'
 
 export function BoardsPage({ workspace, open }: { workspace: number; open?: string }) {
@@ -64,6 +65,10 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
     await changeBoard(b, { archived: !b.archived_at })
   }
 
+  const loadError = spaces.error ?? boards.error
+  const loading =
+    (spaces.data === undefined || base !== null) && boards.data === undefined && !boards.error && !spaces.error
+
   const menu = (cards?: CardsView) => (
     <BoardMenu
       board={board}
@@ -80,6 +85,8 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
       onArchive={() => board && archiveBoard(board)}
     />
   )
+  const root = useRef<HTMLDivElement>(null)
+  const switched = useRef<number | null>(null)
   const header = (filters?: ReactNode, add?: ReactNode, cards?: CardsView) => (
     <BoardsHeader
       spaces={spaces.data}
@@ -88,6 +95,8 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
         setAdding(false)
         setRenaming(false)
         setBoardError(null)
+        switched.current = boards.settled ?? 0
+        setChosen(null)
         choose(id)
       }}
       boards={boards.data}
@@ -95,17 +104,21 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
       onBoard={(id) => {
         setRenaming(false)
         setBoardError(null)
+        switched.current = -1
         setChosen(id)
       }}
+      loading={loading}
       filters={filters}
       menu={menu(cards)}
       add={add}
     />
   )
 
-  const loadError = spaces.error ?? boards.error
-  const loading =
-    (spaces.data === undefined || base !== null) && boards.data === undefined && !boards.error && !spaces.error
+  useEffect(() => {
+    if (switched.current === null) return
+    if (focusLost()) root.current?.querySelector<HTMLElement>('[data-board-switch]')?.focus()
+    if ((boards.settled ?? 0) > switched.current) switched.current = null
+  })
   const notices = (
     <>
       {loadError && <Notice tone="danger">{loadError}</Notice>}
@@ -126,7 +139,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
   )
 
   return (
-    <div className="ui-boards-pane">
+    <div ref={root} className="ui-boards-pane">
       <Page layout="workspace" className="ui-boards-page">
         {base && space && board ? (
           <BoardView
@@ -141,7 +154,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
             notices={notices}
           />
         ) : (
-          <>
+          <div className="ui-board">
             {header()}
             {notices}
             {spaces.data?.length === 0 && <EmptyState title={t('boards.noSpaces')} />}
@@ -162,7 +175,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
                 {canWrite && space?.kind === 'shared' ? t('boards.noBoardsWriter') : undefined}
               </EmptyState>
             )}
-          </>
+          </div>
         )}
         {board && renaming && (
           <RenameBoard

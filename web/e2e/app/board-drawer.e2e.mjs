@@ -53,21 +53,21 @@ scenario(
     const cut = await page
       .locator('.ui-board-value-button .ui-button-label')
       .evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth))
-    assert.deepEqual(cut, [0, 0, 0], 'the space, status and assignee buttons show their arrow whole')
+    assert.deepEqual(cut, [0, 0], 'the status and assignee buttons show their arrow whole')
 
-    const facts = await drawer.locator('.ui-board-facts > .ui-board-prop').evaluateAll((els) =>
+    const facts = await drawer.locator('.ui-board-prop').evaluateAll((els) =>
       els.map((el) => {
-        const { x, y } = el.getBoundingClientRect()
-        return { x, y }
+        const [label, value] = [...el.children].map((each) => each.getBoundingClientRect())
+        return { label: label.x, value: value.x, beside: value.y === label.y, y: label.y }
       }),
     )
-    assert.equal(facts[0].y, facts[1].y, 'status and assignee share a line')
-    assert.ok(facts[1].x > facts[0].x && facts[2].y > facts[0].y)
-
-    const lines = await drawer
-      .locator('.ui-board-add-parts .ui-button')
-      .evaluateAll((els) => new Set(els.map((el) => el.getBoundingClientRect().y)).size)
-    assert.equal(lines, 1, 'what can be added fits on one line')
+    assert.equal(facts.length, 4, 'status, assignee, due date and what can be added')
+    assert.ok(
+      facts.every((each) => each.beside),
+      'every label is beside its value',
+    )
+    assert.equal(new Set(facts.map((each) => each.label)).size, 1, 'the labels share an edge')
+    assert.equal(new Set(facts.map((each) => each.value)).size, 1, 'the values share an edge')
 
     for (const [name, row] of [
       ['Add a label', 'Labels'],

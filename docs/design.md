@@ -660,6 +660,17 @@ and composer have their own scroll arrangements.
 - **On a phone a settings page says what it is for before its buttons**, a table of people leaves out
   the avatars, and a list of a name, a state and one button is `Rows`, not a `Table`. An email address
   is written with `Email`, which lets it break before its `@`.
+- **A board's header says its name once.** The name is the title, with the switch for other boards and
+  spaces beside it. The switch shows the space's name where it differs from a personal board's own. The
+  actions end where the columns end, the primary last, and keep their place while the board loads
+  (`web/e2e/app/board-header.e2e.mjs`).
+- **A card on a board tells its facts in one order:** the title, when it is due and that it is blocked, why
+  it is blocked, its labels, and who has it at the end. A date less than half a year away leaves out its year. Overdue is `danger`, today and tomorrow are
+  `warning`, and blocked is a `neutral` badge with its icon and word, so what is late stands out first.
+  The card's own surface never changes with its state.
+- **An open card's fields are one list,** each label beside its value and all values on one edge. A field
+  says a fact once: the date is in the field and the badge beside it says only "Overdue". What can be
+  added is the list's last row.
 - **An open card** is a `Drawer` over its board, not modal: the board stays usable beside it. On a
   wide window the columns keep the width they have with the card closed and lie under it; the
   board's head (Add a card, the filters) stays clear of it; the columns' sideways scroll brings the

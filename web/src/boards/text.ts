@@ -3,7 +3,7 @@ import type { T } from '../i18n'
 
 export function blockedText(t: T, reason: string | null, cards: string): string {
   if (reason && cards) return t('boards.blockedBecauseWaiting', { reason, cards })
-  if (reason) return t('boards.blockedBecause', { reason })
+  if (reason) return reason
   if (cards) return t('boards.blockedWaiting', { cards })
   return t('boards.blocked')
 }

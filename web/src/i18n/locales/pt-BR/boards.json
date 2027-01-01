@@ -60,9 +60,8 @@
     "write": "Escrever",
     "preview": "Prévia",
     "description": "Descrição",
-    "blockedBecause": "Bloqueado: {reason}",
-    "blockedWaiting": "Bloqueado (aguardando {cards})",
-    "blockedBecauseWaiting": "Bloqueado: {reason} (aguardando {cards})",
+    "blockedWaiting": "Aguardando {cards}",
+    "blockedBecauseWaiting": "{reason} (aguardando {cards})",
     "changeBlocked": "Alterar",
     "setBlocked": "Marcar como bloqueado",
     "unblock": "Desbloquear",
@@ -160,6 +159,15 @@
     "nameOverdue": "atrasado desde {date}",
     "nameDueToday": "prazo hoje",
     "nameDueTomorrow": "prazo amanhã",
-    "nameDue": "prazo {date}"
+    "nameDue": "prazo {date}",
+    "boardInSpace": "{board} em {space}",
+    "boardsGroup": "Quadros",
+    "spacesGroup": "Espaços",
+    "commentPlaceholder": "Escreva um comentário…",
+    "dueStates": {
+      "overdue": "Atrasado",
+      "today": "Hoje",
+      "tomorrow": "Amanhã"
+    }
   }
 }

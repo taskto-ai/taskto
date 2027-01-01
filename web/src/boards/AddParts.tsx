@@ -15,7 +15,7 @@ export function AddParts({ parts, busy, onAdd }: { parts: Part[]; busy: boolean;
   const t = useT()
   if (parts.length === 0) return null
   return (
-    <Prop label={t('boards.add')} hideLabel>
+    <Prop label={t('boards.add')}>
       <div className="ui-board-add-parts">
         {parts.map((part) => (
           <Button

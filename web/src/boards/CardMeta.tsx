@@ -6,20 +6,10 @@ import type { Part } from './cardParts'
 import { COLUMN_LABELS, COLUMNS } from './columns'
 import { StatusDot } from './StatusDot'
 
-export function Prop({
-  label,
-  part,
-  hideLabel = false,
-  children,
-}: {
-  label: string
-  part?: Part
-  hideLabel?: boolean
-  children: ReactNode
-}) {
+export function Prop({ label, part, children }: { label: string; part?: Part; children: ReactNode }) {
   return (
     <div className="ui-board-prop" data-focus-group={part ?? ''}>
-      <dt className={hideLabel ? 'ui-visually-hidden' : undefined}>{label}</dt>
+      <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
   )

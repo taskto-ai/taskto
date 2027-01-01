@@ -60,9 +60,8 @@
     "write": "Write",
     "preview": "Preview",
     "description": "Description",
-    "blockedBecause": "Blocked: {reason}",
-    "blockedWaiting": "Blocked (waiting for {cards})",
-    "blockedBecauseWaiting": "Blocked: {reason} (waiting for {cards})",
+    "blockedWaiting": "Waiting for {cards}",
+    "blockedBecauseWaiting": "{reason} (waiting for {cards})",
     "changeBlocked": "Change",
     "setBlocked": "Mark as blocked",
     "unblock": "Unblock",
@@ -157,6 +156,15 @@
     "nameOverdue": "overdue since {date}",
     "nameDueToday": "due today",
     "nameDueTomorrow": "due tomorrow",
-    "nameDue": "due {date}"
+    "nameDue": "due {date}",
+    "boardInSpace": "{board} in {space}",
+    "boardsGroup": "Boards",
+    "spacesGroup": "Spaces",
+    "commentPlaceholder": "Write a comment…",
+    "dueStates": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "tomorrow": "Tomorrow"
+    }
   }
 }

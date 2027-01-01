@@ -8,7 +8,7 @@ import { Icon } from '../ui/Icon'
 import { Label } from '../ui/Label'
 import { Menu, MenuButton, MenuItem, MenuList, MenuSeparator } from '../ui/Menu'
 import { COLUMNS } from './columns'
-import { type DueState, dueState } from './due'
+import { type DueState, dueState, isNear } from './due'
 import { dropPosition } from './move'
 import { assigneeLabel } from './text'
 
@@ -58,7 +58,6 @@ export function BoardCard({
       draggable={canWrite}
       data-dragged={dragged || undefined}
       data-landing={landing}
-      data-blocked={c.blocked || undefined}
       data-current={current || undefined}
       data-movable={canWrite || undefined}
       onDragStart={(e) => {
@@ -79,16 +78,24 @@ export function BoardCard({
         <span className="ui-board-card-title">{c.title}</span>
         {meta && (
           <span className="ui-board-card-meta">
-            {c.blocked && (
-              <Badge tone="danger" icon="block">
-                {t('boards.blocked')}
-              </Badge>
+            {(due || c.blocked) && (
+              <span className="ui-board-card-state">
+                {due && c.due && <DueBadge state={due} text={dueWords(t, due, c.due, today, f)} />}
+                {c.blocked && (
+                  <Badge tone="neutral" icon="block">
+                    {t('boards.blocked')}
+                  </Badge>
+                )}
+              </span>
             )}
             {c.blocked && reason && <span className="ui-board-card-reason">{reason}</span>}
-            {due && c.due && <DueBadge state={due} text={dueWords(t, due, c.due, today, f)} />}
-            {c.labels.map((l) => (
-              <Label key={l} name={l} />
-            ))}
+            {c.labels.length > 0 && (
+              <span className="ui-board-card-labels">
+                {c.labels.map((l) => (
+                  <Label key={l} name={l} />
+                ))}
+              </span>
+            )}
             {c.assignee && (
               <span className="ui-board-card-who">
                 {c.assignee.kind === 'agent' ? (
@@ -106,10 +113,11 @@ export function BoardCard({
   )
 }
 
-export function dueWords(t: T, state: DueState, due: string, today: string, f: Format): string {
-  if (state === 'overdue') return t('boards.overdueOn', { date: f.calendarDate(due) })
+function dueWords(t: T, state: DueState, due: string, today: string, f: Format): string {
+  const date = isNear(due, today) ? f.calendarDay(due) : f.calendarDate(due)
+  if (state === 'overdue') return t('boards.overdueOn', { date })
   if (state === 'soon') return t(due === today ? 'boards.dueToday' : 'boards.dueTomorrow')
-  return t('boards.dueOn', { date: f.calendarDate(due) })
+  return t('boards.dueOn', { date })
 }
 
 function dueName(t: T, state: DueState, due: string, today: string, f: Format): string {

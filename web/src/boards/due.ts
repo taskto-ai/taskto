@@ -15,6 +15,12 @@ function nextDay(ymd: string): string {
   return localToday(new Date(y, m - 1, d + 1))
 }
 
+const HALF_YEAR_DAYS = 182
+
+export function isNear(ymd: string, today: string): boolean {
+  return Math.abs(Date.parse(ymd) - Date.parse(today)) < HALF_YEAR_DAYS * 86_400_000
+}
+
 export type DueState = 'overdue' | 'soon' | 'later'
 
 export function dueState(card: Pick<Card, 'due' | 'column'>, today: string): DueState | null {

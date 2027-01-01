@@ -45,7 +45,7 @@ for (const locale of ['en', 'pt-BR']) {
 }
 
 scenario(
-  'a sparse desktop board puts its actions by the title and lets cards drop near the bottom of its lanes',
+  'a sparse desktop board ends its actions with its columns and lets cards drop near the bottom of its lanes',
   async (s) => {
     const { page, context } = s
     await setUp(s)
@@ -59,9 +59,10 @@ scenario(
     const done = columns.getByRole('region', { name: 'Done' })
     await page.getByRole('button', { name: /^Drag card/ }).waitFor()
     assert.ok(await columns.evaluate((el) => el.scrollWidth - el.clientWidth <= 1))
-    const title = await page.getByRole('heading', { name: 'Personal', exact: true }).boundingBox()
     const add = await page.getByRole('button', { name: 'Add a card', exact: true }).boundingBox()
-    assert.ok(add.x >= title.x + title.width && add.x - title.x - title.width <= 32)
+    const title = await page.getByRole('heading', { name: 'Personal', exact: true }).boundingBox()
+    const track = await columns.boundingBox()
+    assert.ok(Math.abs(add.x + add.width - track.x - track.width) <= 1)
     assert.ok(add.y < title.y + title.height && title.y < add.y + add.height)
     const lane = await done.boundingBox()
     assert.ok(lane.height > 500 && lane.y + lane.height > 840)

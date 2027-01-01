@@ -5,10 +5,17 @@ import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
 import { Label } from '../ui/Label'
-import { DueBadge, dueWords } from './BoardCard'
+import { DueBadge } from './BoardCard'
 import type { Fields } from './card'
 import { useDraft } from './drafts'
-import { dueState, useToday } from './due'
+import { type DueState, dueState, useToday } from './due'
+
+const dueWord = (state: DueState, due: string, today: string) =>
+  state === 'overdue'
+    ? 'boards.dueStates.overdue'
+    : due === today
+      ? 'boards.dueStates.today'
+      : 'boards.dueStates.tomorrow'
 
 export function Due({
   card,
@@ -34,9 +41,18 @@ export function Due({
   const today = useToday()
   const state = dueState(card, today)
   useDraft(canWrite && due !== '' && due !== (card.due ?? ''))
-  const badge = state && card.due && <DueBadge state={state} text={dueWords(t, state, card.due, today, f)} />
+  const badge = state && state !== 'later' && card.due && (
+    <DueBadge state={state} text={t(dueWord(state, card.due, today))} />
+  )
   if (!canWrite || card.column === 'archived')
-    return badge || <span className="ui-board-muted">{t('boards.noDue')}</span>
+    return card.due ? (
+      <>
+        <span>{f.calendarDate(card.due)}</span>
+        {badge}
+      </>
+    ) : (
+      <span className="ui-board-muted">{t('boards.noDue')}</span>
+    )
 
   const saveDue = (e: FormEvent) => {
     e.preventDefault()
@@ -66,7 +82,7 @@ export function Due({
           onClick={() => onChange({ due: null })}
         />
       )}
-      {state !== 'later' && badge}
+      {badge}
     </form>
   )
 }
