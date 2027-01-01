@@ -275,7 +275,7 @@ The purge removes the account (`DELETE FROM users` in `internal/accountdeletion/
 | `found_sign_in_sessions` | the internal ids of the logins of such a report | cascade from `found_sign_ins`. Schema: `internal/db/migrations/0407_found_sign_ins.sql`. |
 | `gallery_reviews` | a person's submission of an app or skill to the gallery review | cascade from the author and the workspace; reviewer cleared with the account. Schema: `internal/db/migrations/0197_gallery_reviews.sql`. |
 | `gallery_votes` | a person's vote on a gallery app | `internal/gallery/votes.go`; cascade from the membership. Schema: `internal/db/migrations/0293_gallery_votes.sql`. |
-| `home_built_ins` | a person's Home built-in cards | `internal/apps/home_built_ins.go`; cascade from the membership. Schema: `internal/db/migrations/0147_home_resume.sql`. |
+| `home_built_ins` | a person's Home built-in cards | `internal/apps/home_built_ins.go`; cascade from the membership. Schema: `internal/db/migrations/0418_home_files.sql`. |
 | `home_hidden` | which defaults a person hid | `internal/apps/home.go`; cascade from the account. Schema: `internal/db/migrations/0027_home_widgets_pins.sql`. |
 | `home_items` | a person's Home placements | `internal/apps/home.go`; cascade from the account and the app. Schema: `internal/db/migrations/0027_home_widgets_pins.sql`. |
 | `host_checklist` | a person's host-checklist progress | `internal/server/host_checklist.go`; cascade from the account. Schema: `internal/db/migrations/0198_host_checklist.sql`. |

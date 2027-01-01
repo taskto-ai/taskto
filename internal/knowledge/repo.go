@@ -39,6 +39,7 @@ type repo struct {
 	added    []plumbing.Hash
 	collect  bool
 	touched  []Change
+	recent   []recentChange
 	hidden   func(string) bool
 	releases []func()
 	hold     *holdCheck
@@ -381,6 +382,11 @@ func (r *repo) change(head *object.Commit, edits []edit, by Author, message stri
 		return "", errors.Join(err, r.undo(head, edits))
 	}
 	r.clearPending()
+	made, err := object.GetCommit(r.st, commit)
+	if err != nil {
+		return "", err
+	}
+	r.noteRecent(edits, commitEntry(made).Time)
 	for _, e := range edits {
 		r.touched = append(r.touched, Change{Path: e.name, Version: versionOf(e.hash)})
 	}

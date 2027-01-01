@@ -152,6 +152,8 @@ type Store struct {
 
 	beforeLock func(sp access.Space)
 
+	beforeRecentCheck func()
+
 	removed          func(sp access.Space, path string) error
 	removedBatch     func(sp access.Space, paths []string) error
 	documentIdentity func(context.Context, access.Space, string) (string, error)
@@ -191,6 +193,7 @@ type spaceState struct {
 
 	cacheMu sync.Mutex
 	cache   usageCache
+	recent  *keptRecent
 }
 
 func New(dataDir string, opts Options) *Store {
@@ -1141,6 +1144,7 @@ func (s *Store) writeLocked(ctx context.Context, sp access.Space, adding int64, 
 	}
 	defer func() {
 		s.publishUsage(r)
+		st.followRecent(r)
 		for _, release := range r.releases {
 			release()
 		}

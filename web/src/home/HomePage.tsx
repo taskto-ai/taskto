@@ -15,6 +15,7 @@ import { ContinueChat, HomePins, HomeShortcuts, RecentConversations, useRecentCh
 import { HomeCard } from './HomeCard'
 import { HomeComposer, Starters } from './HomeComposer'
 import { HomeCustomize } from './HomeCustomize'
+import { HomeFiles, useHomeFiles } from './HomeFiles'
 import { HomeResume } from './HomeResume'
 import { ReleaseCard } from './ReleaseCard'
 import { SetupChecklist } from './SetupChecklist'
@@ -54,6 +55,7 @@ export function HomePage({
   const f = useFormat()
   const greeting = useGreeting(name)
   const recent = useRecentChats(workspace)
+  const files = useHomeFiles(workspace)
   const heading = useRef<HTMLHeadingElement>(null)
   const customize = useRef<HTMLButtonElement>(null)
   const customizeId = useId()
@@ -153,8 +155,11 @@ export function HomePage({
   const latest = recent.data?.[0]
   const checklistPending = admin && checklist?.workspace !== workspace
   const homePending = !home.data && !home.error
-  const waiting = homePending || (unconfigured && !customizing && !recent.data && !recent.error)
-  const showRecent = builtIns.includes('conversations') || (unconfigured && !customizing && !!latest)
+  const chosenByHome = unconfigured && !customizing
+  const listsPending = (!recent.data && !recent.error) || (!files.data && !files.error)
+  const waiting = homePending || (chosenByHome && listsPending)
+  const showRecent = builtIns.includes('conversations') || (chosenByHome && !listsPending && !!latest)
+  const showFiles = builtIns.includes('files') || (chosenByHome && !listsPending && !!files.data?.length)
   const showWelcome =
     !!view &&
     !customizing &&
@@ -164,6 +169,7 @@ export function HomePage({
     !pins.length &&
     !waiting &&
     !showRecent &&
+    !showFiles &&
     !builtIns.includes('resume')
   const showAdd = unconfigured && !pins.length && !customizing && !showWelcome
   const own = widgets.filter((i) => i.source === 'personal')
@@ -238,8 +244,11 @@ export function HomePage({
                     />
                   )}
                   {!checklistPending && pins.length > 0 && <HomePins workspace={workspace} pins={pins} />}
-                  {!checklistPending && builtIns.includes('resume') && <HomeResume workspace={workspace} pins={pins} />}
+                  {!checklistPending && builtIns.includes('resume') && (
+                    <HomeResume workspace={workspace} pins={pins} agents={ready === true} />
+                  )}
                   {!checklistPending && showRecent && <RecentConversations workspace={workspace} recent={recent} />}
+                  {!checklistPending && showFiles && <HomeFiles workspace={workspace} files={files} />}
                   {ready && !checklistPending && !customizing && !waiting && unconfigured && !latest && (
                     <Starters fill={fill} pinned={pins.length > 0} />
                   )}

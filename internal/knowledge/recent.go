@@ -21,57 +21,31 @@ type RecentDocumentList struct {
 	Docs []RecentDocument `json:"docs" apitypes:"nonnull"`
 }
 
+const (
+	recentShown   = 10
+	recentKept    = 30
+	recentCommits = 200
+)
+
+type recentChange struct {
+	path, time string
+	hash       plumbing.Hash
+}
+
 func (s *Store) RecentDocuments(ctx context.Context, sp access.Space) ([]RecentDocument, error) {
 	docs := []RecentDocument{}
 	err := s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
-		head, err := r.head()
-		if err != nil || head == nil {
+		changes, _, err := r.recentChanges(ctx, recentShown)
+		if err != nil {
 			return err
 		}
-		seen := map[string]bool{}
-		for c, n := head, 0; c != nil && n < 200 && len(docs) < 10; n++ {
-			parent, err := r.parent(c)
+		for _, c := range changes {
+			entry, _, err := r.describe(c.path, c.hash)
 			if err != nil {
 				return err
 			}
-			from := plumbing.ZeroHash
-			if parent != nil {
-				from = parent.TreeHash
-			}
-			var changes []Change
-			if err := r.diff(ctx, from, c.TreeHash, "", &changes); err != nil {
-				return err
-			}
-			slices.SortFunc(changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
-			for _, change := range changes {
-				if seen[change.Path] || r.isHidden(change.Path) {
-					continue
-				}
-				seen[change.Path] = true
-				if change.Version == "" {
-					continue
-				}
-				current, err := r.entryAt(head, change.Path)
-				if errors.Is(err, ErrNotFound) {
-					continue
-				}
-				if err != nil {
-					return err
-				}
-				if current.Mode == filemode.Dir || current.Hash.String() != change.Version {
-					continue
-				}
-				entry, _, err := r.describe(change.Path, current.Hash)
-				if err != nil {
-					return err
-				}
-				docs = append(docs, RecentDocument{Entry: entry, Time: commitEntry(c).Time})
-				if len(docs) == 10 {
-					break
-				}
-			}
-			c = parent
+			docs = append(docs, RecentDocument{Entry: entry, Time: c.time})
 		}
 		return nil
 	})
@@ -79,4 +53,53 @@ func (s *Store) RecentDocuments(ctx context.Context, sp access.Space) ([]RecentD
 		err = nil
 	}
 	return docs, err
+}
+
+func (r *repo) recentChanges(ctx context.Context, limit int) (found []recentChange, more bool, err error) {
+	head, err := r.head()
+	if err != nil || head == nil {
+		return nil, false, err
+	}
+	seen := map[string]bool{}
+	c := head
+	for n := 0; c != nil && n < recentCommits && len(found) < limit; n++ {
+		parent, err := r.parent(c)
+		if err != nil {
+			return nil, false, err
+		}
+		from := plumbing.ZeroHash
+		if parent != nil {
+			from = parent.TreeHash
+		}
+		var changes []Change
+		if err := r.diff(ctx, from, c.TreeHash, "", &changes); err != nil {
+			return nil, false, err
+		}
+		slices.SortFunc(changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
+		for _, change := range changes {
+			if seen[change.Path] || r.isHidden(change.Path) {
+				continue
+			}
+			seen[change.Path] = true
+			if change.Version == "" {
+				continue
+			}
+			current, err := r.entryAt(head, change.Path)
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, false, err
+			}
+			if current.Mode == filemode.Dir || current.Hash.String() != change.Version {
+				continue
+			}
+			if len(found) == limit {
+				return found, true, nil
+			}
+			found = append(found, recentChange{path: change.Path, time: commitEntry(c).Time, hash: current.Hash})
+		}
+		c = parent
+	}
+	return found, c != nil, nil
 }

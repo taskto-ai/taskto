@@ -3570,6 +3570,17 @@ retained Git changes, newest change first. Each entry has the same document meta
 list, plus `time`, the timestamp of its latest retained change. The scan covers up to 200
 commits. Deleted documents and folders are omitted.
 
+### `GET /api/workspaces/{workspace}/recent-files`
+
+The files that changed last across the spaces the caller can read, newest first, at most 50:
+`{"files": [{"space_id", "space_name", "space_kind", "path", "time"}]}`. A browser session of a
+member only. Home uses it. Archived spaces and the files of My files are left out, and access is
+asked again after the list is made, so a space the caller has just lost, or one that replaced a
+removed space, gives no name. The server keeps the last 30 changed files of each space in memory and
+follows each commit, so a request reads no history of a space it has. It reads a space (up to 200
+commits) in the background after a start, when deletions have used the kept files up, or at the
+first request for it. One request reads at most eight spaces this way and leaves the others out.
+
 ### Shared document pins
 
 `GET /api/workspaces/{workspace}/spaces/{space}/document-pins` lists pinned current files
@@ -7213,7 +7224,8 @@ replaces the same default. `hidden` are the defaults they hid.
 
 Add or remove one of the caller's own built-in items. Available kinds are `conversations`
 (recent conversations), `knowledge` (a shortcut to the knowledge base), `boards` (a shortcut
-to task boards), and `resume` (active conversations and the last builder session on this browser).
+to task boards), `files` (the files used last, from
+[`recent-files`](#get-apiworkspacesworkspacerecent-files)), and `resume` (active conversations and the last builder session on this browser).
 Both operations return `204`, including repeats, and an unknown kind returns
 `404`. The selected kinds appear in `built_ins` and are kept per workspace membership separately
 from app placements. The usual access rules apply to every destination they open.

@@ -22,7 +22,7 @@ phone they take the whole screen, and the link above the title goes back to the 
 On a wide screen, Personal shows **Recent files** while no document is open: up to ten documents and
 whiteboards, by when each was last edited or viewed. Edits come from the space's history. Views are
 kept in this browser only, per person, and are never sent to the server. Files in My files are not
-in this list.
+in this list. Home's Recent files card shows three files the same way, across every space you can read.
 
 Use **Attach from My files** in an unshared conversation to select an existing file.
 The choice adds a draft chip without making another copy. Sending the message gives

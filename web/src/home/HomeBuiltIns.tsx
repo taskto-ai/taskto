@@ -18,11 +18,18 @@ import { HomeCard, HomeCardLink, RowsSkeleton } from './HomeCard'
 import type { Run } from './HomePage'
 import { itemKey } from './WidgetCard'
 
-const builtIns = ['conversations', 'knowledge', 'boards', 'resume'] as const
-const icons = { conversations: 'conversations', knowledge: 'knowledge', boards: 'boards', resume: 'clock' } as const
+const builtIns = ['conversations', 'files', 'knowledge', 'boards', 'resume'] as const
+const icons = {
+  conversations: 'conversations',
+  files: 'file',
+  knowledge: 'knowledge',
+  boards: 'boards',
+  resume: 'clock',
+} as const
 const labels = {
   resume: 'home.resume.title',
   conversations: 'home.recentChats',
+  files: 'home.recentFiles',
   knowledge: 'shell.sections.knowledge',
   boards: 'shell.sections.boards',
 } as const

@@ -218,6 +218,19 @@
     white-space: nowrap;
   }
 
+  .ui-home-file-status {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  .ui-home-file-space {
+    max-inline-size: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .ui-home-rows-skeleton {
     display: grid;
   }

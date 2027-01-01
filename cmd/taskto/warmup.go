@@ -54,6 +54,12 @@ func startKnowledgeWarmUp(ctx context.Context, kb *knowledge.Store, list func(co
 			slog.Warn("counting the spaces' storage at start failed; each space is counted at its first change or read", "err", err)
 		}
 		ready.Done(readiness.KnowledgeCounters, err)
+		if err != nil {
+			return
+		}
+		if err := kb.WarmRecent(ctx, list); err != nil && ctx.Err() == nil {
+			slog.Warn("reading the spaces' recent files at start failed; each space is read when its files are first asked for", "err", err)
+		}
 	}()
 	var once sync.Once
 	return func() (result error) {
