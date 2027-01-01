@@ -12,7 +12,7 @@ import { makerOfCli, makerOfEndpoint, markFiles } from './providers'
 
 afterEach(cleanup)
 
-const OFFICIAL: Record<string, string> = {
+const REVIEWED: Record<string, string> = {
   'claude.svg': 'b150888bc7257af83e3b85d3c2be4294f88986026f8168f6c12fc1fde6697350',
   'grok.svg': '1cba91592be1921bde6c1fd5984e789a6077def2bd23ed5d7b595d15e70f2137',
   'antigravity.svg': '5702c3b196363948b950b853f98d773c6cb37d34bef6dff8e54dd742a5101c1f',
@@ -22,12 +22,12 @@ const OFFICIAL: Record<string, string> = {
   'opencode-light.svg': '8fb1cffb7171c85d4c12a8219250f31a397e316b53e94ca14c171452eb3efed7',
 }
 
-test('the files are the ones their owners publish, byte for byte, and only draw shapes', () => {
+test('the files are the reviewed ones, byte for byte, and only draw shapes', () => {
   const files = readdirSync(import.meta.dirname).filter((name) => name.endsWith('.svg'))
-  expect(files.sort()).toEqual(Object.keys(OFFICIAL).sort())
+  expect(files.sort()).toEqual(Object.keys(REVIEWED).sort())
   for (const name of files) {
     const svg = readFileSync(join(import.meta.dirname, name))
-    expect(createHash('sha256').update(svg).digest('hex'), name).toBe(OFFICIAL[name])
+    expect(createHash('sha256').update(svg).digest('hex'), name).toBe(REVIEWED[name])
     const text = svg.toString('utf8').replace('xmlns="http://www.w3.org/2000/svg"', '')
     expect(text, name).not.toMatch(/<(script|foreignObject|image|use|style|a)\b|\bon\w+=|href|https?:/i)
   }
@@ -100,6 +100,12 @@ test('the name beside a logo is what is read', () => {
   const { container } = render(<AgentName cli="opencode">OpenCode</AgentName>)
   expect(container.textContent).toBe('OpenCode')
   expect(container.querySelector('.ui-provider-mark[aria-hidden="true"]')).toBeTruthy()
+})
+
+test('a name with a logo stands on the baseline of its line, whatever the logo’s size', () => {
+  const css = readFileSync(join(import.meta.dirname, 'ProviderMark.css'), 'utf8')
+  expect(css).toMatch(/\.ui-agent-name \{[^}]*align-items: baseline;/)
+  expect(css).toMatch(/\.ui-agent-name > :is\(\.ui-icon, \.ui-provider-mark\) \{[^}]*align-self: center;/)
 })
 
 test('each coding agent has a colour of its own, never the green of what is selected', () => {

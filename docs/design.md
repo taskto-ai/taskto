@@ -830,20 +830,22 @@ it is, through one component, `ProviderMark` (and `AgentMark` and `AgentName` fo
 `web/src/ui/providerMarks/`. Anything else keeps its icon: a terminal for a coding agent, a server or a
 sparkle for a model service.
 
-- **What counts as certain.** A coding agent is known by its CLI's name (`claude`, `codex`, `opencode`, `grok`,
-  `antigravity`),
-  also with a shared account or on a person's computer. A model service is known by its address, only
-  over `https` and only at its maker's own host (`api.openai.com`, `api.anthropic.com`). An
-  OpenAI-compatible address is not OpenAI, and a model's or an account's name proves nothing. The chat's
-  menu isn't told a service's address, so a service keeps the sparkle there. A coding agent that runs
-  several makers' models keeps its own logo. taskto's own agent is the paper plane.
+- **What counts as certain.** A coding agent is known by its CLI's name (`claude`, `codex`, `opencode`,
+  `grok`, `antigravity`), also with a shared account or on a person's computer. Each of them has a logo
+  today; one added without a logo shows the terminal, and a test asks for that choice. A model service is
+  known by its address, only over `https` and only at its maker's own host (`api.openai.com`,
+  `api.anthropic.com`). An OpenAI-compatible address is not OpenAI, and a model's or an account's name
+  proves nothing. The chat's menu isn't told a service's address, so a service keeps the sparkle there. A
+  coding agent that runs several makers' models keeps its own logo. taskto's own agent is the paper plane.
 - **The files are the owners'.** They are unmodified, with their own light and dark versions where there
-  are any, and are served by the app itself. Never redraw, recolour, crop or stretch one, or take it from
-  a third party. The slot is the size of an icon (16 or 20 px); the Blossom's image is larger than the
-  slot because its clear space is part of the file, and OpenCode's is never under 16 by 20 px. At least
-  8 px stand between a logo and its name. The logo is hidden from screen readers, since the name is
-  beside it. Where there is no room for that (a badge, a list's small print, a sentence, a `<select>`),
-  the name stands alone.
+  are any, and are served by the app itself. The one exception is Grok's: an embedded HTML element that
+  draws nothing was taken out, because a logo's file may only draw shapes, and it looks the same without
+  it. Never redraw, recolour, crop or stretch one, or take it from a third party. The slot is the size of
+  an icon (16 or 20 px); the Blossom's image is larger than the slot because its clear space is part of the
+  file, and OpenCode's is never under 16 by 20 px. At least 8 px stand between a logo and its name, and
+  the name stays on the baseline of its line. The logo is hidden from screen readers, since the name is
+  beside it. Where there is no room for that (a badge, a list's small print, a sentence, a `<select>`), the
+  name stands alone.
 - **They belong to their owners** and are not under the repository's licence. They identify a product and
   imply no endorsement. `web/licenses/provider-marks.txt` says so, with where each file came from and its
   owner's rules, and the build puts it in `/assets/THIRD_PARTY_NOTICES.txt`. A new logo is added there,
