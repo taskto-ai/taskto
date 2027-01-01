@@ -165,7 +165,7 @@ func (c *citationScan) entryCites(ctx context.Context, owner int64, e entryView)
 		if json.Unmarshal(e.Data, &input) == nil && (input.Cited || input.Private) {
 			return true, nil
 		}
-	case "taskto.note":
+	case noteKind:
 		var note struct {
 			Author int64  `json:"author"`
 			Text   string `json:"text"`

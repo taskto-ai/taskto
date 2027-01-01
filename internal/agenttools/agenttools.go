@@ -117,7 +117,10 @@ type Service struct {
 	control       atomic.Pointer[AppControl]
 }
 
-func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
+func (s *Service) SetConversations(service *conversations.Service) {
+	service.SetToolReads(HistoryReads)
+	s.conversations.Store(service)
+}
 
 type tool func(ctx context.Context, c *call, args json.RawMessage) (any, error)
 

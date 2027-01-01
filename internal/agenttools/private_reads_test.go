@@ -2,11 +2,14 @@ package agenttools
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/knowledge"
@@ -240,4 +243,93 @@ func TestAToolWithNoRuleIsRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.wantPrivateReads(w.aliceConv, 2, name)
+}
+
+func TestEveryToolSaysWhatItsRecordedStepProves(t *testing.T) {
+	want := map[privateRule]conversations.ToolReads{
+		readsSpace: conversations.ToolReadsNamedSpace, writesSpace: conversations.ToolReadsNamedSpace, findsInSpaces: conversations.ToolReadsFoundSpaces,
+		followsChats: conversations.ToolReadsChats, returnsNothingRead: conversations.ToolReadsNoSpace, ownerOnlyText: conversations.ToolReadsNoSpace, notSpaceText: conversations.ToolReadsNoSpace,
+	}
+	named := 0
+	for _, d := range Definitions() {
+		expected := want[privateRules[d.Name]]
+		if slices.Contains(childChatTools, d.Name) {
+			named++
+			expected = conversations.ToolReadsChats
+		}
+		if got := HistoryReads(d.Name); got != expected || got == conversations.ToolReadsUnknown {
+			t.Errorf("%s = %d, want %d", d.Name, got, expected)
+		}
+		if strings.HasSuffix(d.Name, "_conversation") && HistoryReads(d.Name) != conversations.ToolReadsChats {
+			t.Errorf("%s works on another chat and is taken for a tool that brings no text of one", d.Name)
+		}
+	}
+	if named != len(childChatTools) {
+		t.Errorf("%d of the %d tools of child chats exist", named, len(childChatTools))
+	}
+	for _, gone := range []string{"insert_app_rows", "cli_turn", "team_answer_1", ""} {
+		if got := HistoryReads(gone); got != conversations.ToolReadsUnknown {
+			t.Errorf("%q, which no rule names, = %d", gone, got)
+		}
+	}
+}
+
+type olderChats struct {
+	conversations.Runtime
+	entries map[int64][]any
+}
+
+func (o olderChats) Busy(context.Context, int64) (bool, error) { return false, nil }
+
+func (o olderChats) Entries(_ context.Context, agent, _ int64, _ int) (json.RawMessage, error) {
+	return json.Marshal(map[string]any{"entries": o.entries[agent]})
+}
+
+func TestTheServersRulesSettleWhatItsToolsReallyReturned(t *testing.T) {
+	w := newWorld(t)
+	w.privateReadsFixture()
+	rt := olderChats{entries: map[int64][]any{}}
+	svc := conversations.New(w.db, func(context.Context) (conversations.Runtime, error) { return rt, nil })
+	t.Cleanup(func() { _ = svc.Close(context.Background()) })
+	w.tools.SetConversations(svc)
+	wanted := map[int64]int64{}
+	older := func(want int64, tool string, args map[string]any) {
+		conv := w.recorded(w.one, w.alice)
+		text, err := json.Marshal(w.ok(conv, tool, args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		message := func(role string, more map[string]any) map[string]any {
+			more["role"] = role
+			return more
+		}
+		agent := w.insert(`SELECT agent_id FROM conversations WHERE id = ?`, conv)
+		rt.entries[agent] = []any{
+			map[string]any{"id": 1, "kind": "pi.assistant", "model": []any{message("assistant", map[string]any{"content": []any{map[string]any{"type": "toolCall", "id": "c", "name": tool, "arguments": args}}})}},
+			map[string]any{"id": 2, "kind": "pi.tool-result", "model": []any{message("toolResult", map[string]any{"toolCallId": "c", "toolName": tool, "isError": false, "content": []any{map[string]any{"type": "text", "text": string(text)}}})}},
+		}
+		w.exec(`DELETE FROM conversation_private_reads WHERE conversation_id = ?`, conv)
+		w.exec(`INSERT INTO private_reads_to_settle (conversation_id) VALUES (?)`, conv)
+		wanted[conv] = want
+	}
+	older(0, "read_doc", map[string]any{"space_id": w.shared, "path": "note.md"})
+	older(2, "read_doc", map[string]any{"space_id": w.alicePrivate, "path": "note.md"})
+	for _, tool := range []string{"search_docs", "search_cards", "search_records"} {
+		older(2, tool, map[string]any{"query": "kumquat"})
+		older(0, tool, map[string]any{"query": "nowhere to be found"})
+	}
+	older(0, "search_docs", map[string]any{"query": "papaya"})
+	older(0, "write_doc", map[string]any{"space_id": w.alicePrivate, "path": "new.md", "content": "mine"})
+
+	svc.StartLegacyClassification()
+	deadline := time.Now().Add(20 * time.Second)
+	for w.insert(`SELECT count(*) FROM private_reads_to_settle`) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the older chats were not settled")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for conv, want := range wanted {
+		w.wantPrivateReads(conv, want, fmt.Sprint(rt.entries[w.insert(`SELECT agent_id FROM conversations WHERE id = ?`, conv)]))
+	}
 }

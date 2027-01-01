@@ -125,6 +125,9 @@ the enforcement, and the list is only what the model is told.
   ([api.md](api.md#get-apiworkspacesworkspaceconversationsconversationshare-availability)). The server
   refuses a share or a snapshot whose owner wasn't shown the current warning yet. A chat shared
   earlier gets no new warning when the agent reads there later, until the owner opens **Share** again.
+  A chat from before the reads were recorded is settled once from its recorded steps, to "read" or to
+  no warning, and keeps "may have" on any doubt
+  ([api.md](api.md#older-conversations-and-private-reads)).
   The warning covers taskto's tools and the working folder, not the person's own skills, folders of
   their computer, or text that they or an assistant they connected wrote in the chat. Also, a guest's copy of a shared chat has no reference to the
   chat it came from. It was checked when it was made and is judged by what is in the copy, so a copy of

@@ -11,6 +11,7 @@ import (
 const (
 	cliTool        = "cli_turn"
 	compactionKind = "pi.compaction"
+	noteKind       = "taskto.note"
 	fileSummaryKey = "files"
 )
 

@@ -26,6 +26,7 @@ type history struct {
 	first   int64
 	newest  int64
 	sources map[int64]int64
+	reads   readsProof
 }
 
 func (h history) private() bool { return h.first != math.MaxInt64 }
@@ -145,7 +146,11 @@ func (s *Service) readHistory(ctx context.Context, rt Runtime, c Conversation) (
 }
 
 func (s *Service) readEntries(ctx context.Context, rt Runtime, c Conversation) (history, error) {
-	scan, citations := newLegacyScan(), s.newCitationScan(c.WorkspaceID)
+	reads, err := s.newPrivateReadScan(ctx, c)
+	if err != nil {
+		return history{}, err
+	}
+	scan, citations := newLegacyScan(reads), s.newCitationScan(c.WorkspaceID)
 	if err := s.observeRecord(ctx, scan, citations, c); err != nil {
 		return history{}, err
 	}
@@ -169,7 +174,7 @@ func (s *Service) readEntries(ctx context.Context, rt Runtime, c Conversation) (
 		scan.endPage()
 		if !more {
 			first, _ := scan.firstAffected()
-			return history{first: first, newest: newest, sources: scan.sources}, nil
+			return history{first: first, newest: newest, sources: scan.sources, reads: reads.verdict()}, nil
 		}
 		if len(entries) == 0 {
 			return history{}, &UnreadableHistory{c.ID, errBrokenHistory}

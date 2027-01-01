@@ -132,6 +132,26 @@ var privateRules = map[string]privateRule{
 	"update_workspace_settings": notSpaceText,
 }
 
+var childChatTools = []string{"open_conversation", "stop_conversation", "send_conversation", "answer_question",
+	"rename_conversation", "adopt_conversation", "conclude_conversation"}
+
+func HistoryReads(tool string) conversations.ToolReads {
+	if slices.Contains(childChatTools, tool) {
+		return conversations.ToolReadsChats
+	}
+	switch privateRules[tool] {
+	case readsSpace, writesSpace:
+		return conversations.ToolReadsNamedSpace
+	case findsInSpaces:
+		return conversations.ToolReadsFoundSpaces
+	case followsChats:
+		return conversations.ToolReadsChats
+	case returnsNothingRead, ownerOnlyText, notSpaceText:
+		return conversations.ToolReadsNoSpace
+	}
+	return conversations.ToolReadsUnknown
+}
+
 func (s *Service) entered(ctx context.Context, c *call, sp access.Space) error {
 	if sp.Kind != access.Private {
 		return nil

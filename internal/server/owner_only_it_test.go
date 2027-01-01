@@ -289,3 +289,29 @@ func TestRealAgentOlderConversationsAreClosedToOthersBeforeAndAfterTheirClassifi
 	r.closedToBob(private)
 	r.openToBob(ordinary, "walrus")
 }
+
+func TestRealAgentAnOlderChatIsSettledFromWhatTheRuntimeKept(t *testing.T) {
+	r := newRealChats(t)
+	reading := func(space int64) string { return fmt.Sprintf(`tool:list_docs {"space_id":%d}`, space) }
+	plain := r.saying("the walrus sleeps")
+	want := map[int64]string{
+		plain:                              "none",
+		r.saying(reading(r.team)):          "none",
+		r.saying(reading(r.alice.private)): "read",
+		r.saying(`tool:search_conversations {"query":"walrus"}`):          "possible",
+		r.saying(fmt.Sprintf("see /w/%d/conversations/%d", r.one, plain)): "possible",
+	}
+	parent := r.saying("a parent")
+	want[r.childOf(parent, "walrus")], want[parent] = "possible", "possible"
+
+	r.exec(`DELETE FROM conversation_private_reads`)
+	r.exec(`INSERT INTO private_reads_to_settle (conversation_id) SELECT id FROM conversations`)
+	r.svc.StartLegacyClassification()
+	r.until("every older chat is settled", func() bool { return r.scalar(`SELECT count(*) FROM private_reads_to_settle`) == 0 })
+	for conversation, level := range want {
+		code, out := r.browser(r.alice.cookie, http.MethodGet, r.at(conversation, "/share-availability"), nil)
+		if code != http.StatusOK || out["private_reads"] != level {
+			t.Errorf("share-availability = %d %v, want %s: %s", code, out, level, r.rawEntries(conversation))
+		}
+	}
+}

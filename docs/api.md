@@ -12703,7 +12703,7 @@ never forbids a share: the share dialog warns with it that the agent's replies m
 
 | `private_reads` | Meaning |
 | --- | --- |
-| `none` | Nothing recorded, in a conversation that was recorded from its start |
+| `none` | Nothing recorded, in a conversation that was recorded from its start, or an older one whose history [proves it](#older-conversations-and-private-reads) |
 | `possible` | It can't be told, for the reasons in `private_reads_causes` |
 | `read` | A tool returned text of the space (a document, a list, a search result, a card, an app or a record), or was about to when it changed something there, or an app started the conversation in that space or with a prompt written there |
 
@@ -12712,7 +12712,7 @@ never forbids a share: the share dialog warns with it that the agent's replies m
 | Cause | Meaning |
 | --- | --- |
 | `files_sent` | A coding agent had a copy of the space's files in its working folder. Which ones it opened isn't known |
-| `unrecorded` | The conversation has text from before this was recorded |
+| `unrecorded` | The conversation has text from before this was recorded, and its history doesn't settle it, or hasn't been looked at yet |
 
 The server writes it before the text reaches the agent, for the built-in agent and for coding agents
 alike. For a tool that only reads, that is after it ran and before its result is released: a result
@@ -12724,8 +12724,8 @@ is in `internal/agenttools/private_reads.go`, and a test fails for a tool withou
 files that can't be recorded are left out.
 
 It is kept in `conversation_private_reads`. A trigger gives each new conversation its row, and a
-conversation with no row is one from before the table: `possible`, never `none`. The value only goes
-up, and stays when the text later moves to a shared space or is deleted. It follows the text into a
+conversation with no row is one from before the table: `possible`, never `none`, until its history is
+looked at. What was recorded only goes up, and stays when the text later moves to a shared space or is deleted. It follows the text into a
 linked conversation, a child, a parent that reads the child's answer and a conversation that finds it
 with `search_conversations`. A guest's copy starts at `none`: the private space there is the guest's
 own. Nothing names the documents, and no other reply has the value, so a reader or participant
@@ -12735,6 +12735,31 @@ Sharing with a person, changing their access and publishing or updating a snapsh
 `private_reads` the owner was shown. When the conversation's value is higher by then, or is not `none`
 and the request sends nothing, the answer is `409 conversation_private_reads_unseen` and nothing is
 changed or recorded. Read this route again, show the owner the new value and send that.
+
+##### Older conversations and private reads
+
+A conversation from before the record is settled once from the steps the agent runtime kept. The
+background pass that classifies older histories does it, with one read of the history for both
+questions, those that other people read first. The upgrade only queues the conversations
+(`private_reads_to_settle`), and the server doesn't wait for the pass to start. Until a conversation's
+turn comes it is `possible`.
+
+- **`read`**: a tool returned text of the owner's private space, by the same rule for each tool as
+  above: a successful call that names the space, or a search with a result in it. An app of that space
+  that started the conversation counts too. Nothing else in the history takes this back.
+- **`none`**: only when the whole history was read, the conversation was quiet, its last entry was
+  still the last one under the lock that sharing and sending use, and every step is accounted for.
+- **`possible`**, as before, on any doubt: a coding agent's turn, a child conversation or a parent of
+  one, a linked conversation, a search of conversations, any other app as its origin (where its prompt
+  was written wasn't recorded), a skill folder, attached or cited files, a call to the private space
+  that failed, a search that failed or whose results can't be read, a tool no rule names, a call
+  without its result or a result without its call, an entry of a kind the server doesn't know or can't
+  read, no entries although messages were sent, no private space to compare with, or a history that
+  can't be read in three passes.
+
+What was recorded since the upgrade stays: settling removes only the cause `unrecorded`. A
+conversation that received the text of an older one before that one was settled keeps what it was
+given then. Each conversation is looked at once, so one left `possible` stays so.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/file-reads`
 
