@@ -48,38 +48,42 @@ async function seed(s, locale) {
 }
 
 for (const locale of ['en', 'pt-BR']) {
-  scenario(`the chats, files and routines lists share one header, edge and selected row, ${locale}`, async (s) => {
-    const { page } = s
-    const panes = await seed(s, locale)
-    const found = []
-    for (const { path, current, text } of panes) {
-      await page.goto(path)
-      const row = page.locator(current)
-      await row.waitFor()
-      await page.mouse.move(1279, 1)
-      await page.evaluate(() => document.fonts.ready)
-      found.push(
-        await row.evaluate((el, inner) => {
-          const title = document.querySelector('.ui-pane-title')
-          const bar = document.querySelector('.ui-pane-bar')
-          const actions = document.querySelector('.ui-pane-actions')
-          const style = getComputedStyle(el)
-          const at = (x) => x.getBoundingClientRect()
-          return {
-            title: [at(title).left, at(title).height, getComputedStyle(title).font],
-            bar: [at(bar).top, at(bar).height],
-            end: at(actions).right,
-            row: [at(el).left, at(el).right, style.borderRadius, style.backgroundColor, style.borderBlockEndWidth],
-            text: inner ? at(el.querySelector(inner)).left : at(title).left,
-          }
-        }, text),
-      )
-    }
-    assert.deepEqual(found[1], found[0])
-    assert.deepEqual(found[2], found[0])
-    assert.equal(found[0].text, found[0].title[0], 'the rows’ text starts where the title does')
-    assert.equal(found[0].title[1], 24, 'the title is on one line')
-  })
+  scenario(
+    `the chats, files and routines lists share one header, edge and selected row, ${locale}`,
+    async (s) => {
+      const { page } = s
+      const panes = await seed(s, locale)
+      const found = []
+      for (const { path, current, text } of panes) {
+        await page.goto(path)
+        const row = page.locator(current)
+        await row.waitFor()
+        await page.mouse.move(1439, 1)
+        await page.evaluate(() => document.fonts.ready)
+        found.push(
+          await row.evaluate((el, inner) => {
+            const title = document.querySelector('.ui-pane-title')
+            const bar = document.querySelector('.ui-pane-bar')
+            const actions = document.querySelector('.ui-pane-actions')
+            const style = getComputedStyle(el)
+            const at = (x) => x.getBoundingClientRect()
+            return {
+              title: [at(title).left, at(title).height, getComputedStyle(title).font],
+              bar: [at(bar).top, at(bar).height],
+              end: at(actions).right,
+              row: [at(el).left, at(el).right, style.borderRadius, style.backgroundColor, style.borderBlockEndWidth],
+              text: inner ? at(el.querySelector(inner)).left : at(title).left,
+            }
+          }, text),
+        )
+      }
+      assert.deepEqual(found[1], found[0])
+      assert.deepEqual(found[2], found[0])
+      assert.equal(found[0].text, found[0].title[0], 'the rows’ text starts where the title does')
+      assert.equal(found[0].title[1], 24, 'the title is on one line')
+    },
+    { viewport: { width: 1440, height: 900 } },
+  )
 }
 
 scenario(

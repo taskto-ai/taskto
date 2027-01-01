@@ -670,7 +670,7 @@ design, so moving between them changes the content and nothing else.
   narrower than 720px opens without the visual editor and a whiteboard narrower than 730px gets
   Excalidraw's phone toolbar.
 
-`web/e2e/app/list-panes.e2e.mjs` measures the three in both languages and the touch targets on a phone.
+`web/e2e/app/list-panes.e2e.mjs` measures the three in both languages at 1440px and the touch targets on a phone.
 
 ## Home
 
