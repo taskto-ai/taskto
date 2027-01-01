@@ -45,6 +45,7 @@
     "shortcuts": "Atalhos do espaço de trabalho",
     "recentChats": "Conversas recentes",
     "recentFiles": "Arquivos recentes",
+    "noRecentFiles": "Nenhum arquivo recente.",
     "allFiles": "Todos os arquivos",
     "resume": {
       "title": "Retomar trabalho",

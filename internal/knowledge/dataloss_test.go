@@ -108,7 +108,7 @@ func TestCommitsOutsideMainAreNotFound(t *testing.T) {
 	head := must[*object.Commit](t)(r.head())
 	blob := must[plumbing.Hash](t)(r.storeBlob([]byte("never committed")))
 	tree := must[plumbing.Hash](t)(r.setPath(head.TreeHash, []string{"ghost.md"}, "ghost.md", blob, 1))
-	dangling, _, err := r.newCommit(head, tree, alice, "dangling")
+	dangling, _, _, err := r.newCommit(head, tree, alice, "dangling")
 	r.close()
 	if err != nil {
 		t.Fatal(err)

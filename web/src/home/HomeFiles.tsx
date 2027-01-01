@@ -38,7 +38,6 @@ export function useHomeFiles(workspace: number): Loaded<KnowledgeRecentFile[]> {
 export function HomeFiles({ workspace, files }: { workspace: number; files: Loaded<KnowledgeRecentFile[]> }) {
   const t = useT()
   const shown = files.data
-  if (shown?.length === 0) return null
   return (
     <HomeCard
       title={t('home.recentFiles')}
@@ -48,9 +47,10 @@ export function HomeFiles({ workspace, files }: { workspace: number; files: Load
     >
       {files.error && <Notice tone="danger">{files.error}</Notice>}
       {!shown && !files.error && <RowsSkeleton widths={['60%', '50%', '40%']} />}
-      {shown && (
+      {shown?.length === 0 && <p className="ui-home-quiet">{t('home.noRecentFiles')}</p>}
+      {Boolean(shown?.length) && (
         <Rows label={t('home.recentFiles')}>
-          {shown.map((file) => (
+          {shown?.map((file) => (
             <Row
               key={documentItem(file.space_id, file.path)}
               href={routePath({ workspace, section: 'knowledge', item: documentItem(file.space_id, file.path) })}

@@ -16,6 +16,10 @@ for (const viewport of [
       await page.getByRole('button', { name: 'Add to Home', exact: true }).waitFor()
       const card = page.getByRole('region', { name: 'Recent files' })
       assert.equal(await card.count(), 0, 'no card without files')
+      await api(context, 'PUT', `${base}/home/built-ins/files`, {})
+      await page.reload()
+      await card.getByText('No recent files.', { exact: true }).waitFor()
+      await api(context, 'DELETE', `${base}/home/built-ins/files`, {})
 
       const { spaces } = await api(context, 'GET', `${base}/spaces`)
       const personal = spaces.find((space) => space.kind === 'private')

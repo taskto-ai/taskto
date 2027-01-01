@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -368,7 +369,7 @@ func (r *repo) change(head *object.Commit, edits []edit, by Author, message stri
 	if err := r.keepWhiteboards(edits); err != nil {
 		return "", err
 	}
-	commit, old, err := r.newCommit(head, root, by, message)
+	commit, old, at, err := r.newCommit(head, root, by, message)
 	if err != nil {
 		return "", err
 	}
@@ -382,11 +383,7 @@ func (r *repo) change(head *object.Commit, edits []edit, by Author, message stri
 		return "", errors.Join(err, r.undo(head, edits))
 	}
 	r.clearPending()
-	made, err := object.GetCommit(r.st, commit)
-	if err != nil {
-		return "", err
-	}
-	r.noteRecent(edits, commitEntry(made).Time)
+	r.noteRecent(edits, at.Format(timeFormat))
 	for _, e := range edits {
 		r.touched = append(r.touched, Change{Path: e.name, Version: versionOf(e.hash)})
 	}
@@ -482,8 +479,9 @@ func (r *repo) storeTree(entries []object.TreeEntry) (plumbing.Hash, error) {
 	return r.store(obj)
 }
 
-func (r *repo) newCommit(parent *object.Commit, tree plumbing.Hash, by Author, message string) (plumbing.Hash, *plumbing.Reference, error) {
-	author := object.Signature{Name: sigText(by.Name), Email: sigText(by.Email), When: now().UTC()}
+func (r *repo) newCommit(parent *object.Commit, tree plumbing.Hash, by Author, message string) (plumbing.Hash, *plumbing.Reference, time.Time, error) {
+	at := now().UTC().Truncate(time.Second)
+	author := object.Signature{Name: sigText(by.Name), Email: sigText(by.Email), When: at}
 	committer := author
 	if by.Agent != "" {
 		committer.Name = sigText(by.Agent)
@@ -496,10 +494,10 @@ func (r *repo) newCommit(parent *object.Commit, tree plumbing.Hash, by Author, m
 	}
 	obj := r.st.NewEncodedObject()
 	if err := c.Encode(obj); err != nil {
-		return plumbing.ZeroHash, nil, err
+		return plumbing.ZeroHash, nil, time.Time{}, err
 	}
 	h, err := r.store(obj)
-	return h, old, err
+	return h, old, at, err
 }
 
 func (r *repo) setMain(h plumbing.Hash, old *plumbing.Reference) error {

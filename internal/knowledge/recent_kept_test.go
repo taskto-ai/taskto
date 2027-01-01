@@ -2,10 +2,18 @@ package knowledge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/go-git/go-billy/v5"
+	"github.com/go-git/go-git/v5/plumbing/cache"
+	"github.com/go-git/go-git/v5/storage/filesystem"
 
 	"taskto.ai/taskto/internal/access"
 )
@@ -34,7 +42,56 @@ func keptPaths(t *testing.T, s *Store, sp access.Space) []keptChange {
 	return slices.Clone(changes)
 }
 
+type unreadableOnceSaved struct {
+	rootFS
+	saved *bool
+}
+
+func (f unreadableOnceSaved) OpenFile(name string, flag int, perm os.FileMode) (billy.File, error) {
+	if strings.HasSuffix(name, branch.String()) && flag&os.O_RDWR != 0 {
+		*f.saved = true
+	}
+	return f.rootFS.OpenFile(name, flag, perm)
+}
+
+func (f unreadableOnceSaved) Open(name string) (billy.File, error) {
+	if *f.saved && strings.HasPrefix(name, "objects/") {
+		return nil, errors.New("the disk can't be read")
+	}
+	return f.rootFS.Open(name)
+}
+
+func TestASavedChangeNeedsNoReadToSucceed(t *testing.T) {
+	s, dir := newStore(t, Options{})
+	sp := writable(1)
+	must[Result](t)(s.Put(ctx, sp, "a.md", []byte("one"), "", alice, ""))
+	r := must[*repo](t)(openRepo(dir, sp, s.state(sp.ID), false))
+	defer r.close()
+	saved := false
+	r.st = filesystem.NewStorage(unreadableOnceSaved{rootFS: rootFS{root: r.root, prefix: gitDir}, saved: &saved}, cache.NewObjectLRUDefault())
+	head, err := r.head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	blob, err := r.storeBlob([]byte("two"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.change(head, []edit{{name: "b.md", hash: blob}}, alice, "b"); err != nil {
+		t.Fatalf("a saved change was reported as failed: %v", err)
+	}
+	if !saved {
+		t.Fatal("the test never saw the branch move")
+	}
+	if len(r.touched) != 1 || r.touched[0].Path != "b.md" || len(r.recent) != 1 {
+		t.Fatalf("touched = %v, recent = %v", r.touched, r.recent)
+	}
+}
+
 func TestKeptRecentFilesFollowEveryChangeWithoutAWalk(t *testing.T) {
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 987_000_000, time.UTC)
+	now = func() time.Time { clock = clock.Add(700 * time.Millisecond); return clock }
+	t.Cleanup(func() { now = time.Now })
 	s, dir := newStore(t, Options{LargeFileSize: 100})
 	sp := writable(1)
 	keptPaths(t, s, sp)

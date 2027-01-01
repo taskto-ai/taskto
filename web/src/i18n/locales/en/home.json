@@ -45,6 +45,7 @@
     "shortcuts": "Workspace shortcuts",
     "recentChats": "Recent conversations",
     "recentFiles": "Recent files",
+    "noRecentFiles": "No recent files.",
     "allFiles": "All files",
     "resume": {
       "title": "Resume work",

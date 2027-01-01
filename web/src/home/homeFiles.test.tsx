@@ -93,12 +93,17 @@ test.each([
   expect(screen.queryByRole('region', { name: 'Recent files' })).toBeNull()
 })
 
-test('Recent files placed by the person is not drawn empty either', async () => {
-  const calls = serve(home(['boards', 'files']), { body: { files: [] } })
+test.each([
+  ['beside other items', ['boards', 'files']],
+  ['as the only thing on Home', ['files']],
+])('Recent files placed by the person %s says in one line that there are none', async (_, placed) => {
+  serve(home(placed), { body: { files: [] } })
   render(<Shell me={me} onLogout={() => {}} />)
-  await screen.findByRole('navigation', { name: 'Workspace shortcuts' })
-  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/recent-files'))).toBe(true))
-  await waitFor(() => expect(screen.queryByRole('region', { name: 'Recent files' })).toBeNull())
+  const placedCard = within(await card())
+  expect((await placedCard.findByText('No recent files.')).className).toBe('ui-home-quiet')
+  expect(placedCard.queryByRole('list')).toBeNull()
+  expect(placedCard.getByRole('link', { name: 'All files' })).toBeTruthy()
+  expect(screen.queryByText('Start with Files & Docs')).toBeNull()
 })
 
 test('chats wait for the files, so the two cards arrive together', async () => {

@@ -717,8 +717,8 @@ Home (`web/src/home/`) is a greeting, the message box and a grid of cards, in th
 - **Green is for the main action.** The send button and the checklist's next step are the only
   green that Home draws. Its meter, marks and links are neutral. What an app draws inside its
   widget is the app's own.
-- **Nothing empty is large.** A card with nothing to show says so in one muted line. Recent files is
-  not drawn at all without files.
+- **Nothing empty is large.** A card with nothing to show says so in one muted line. That holds
+  for Recent files when the person placed it. While Home chooses, it is left out without files.
 - **Recent files are three files to reopen**, across the spaces the person can read, by when each last
   changed or was last opened in this browser. A shared space's name is beside the date. While Home
   chooses, this card and the recent chats wait for each other, so neither resizes the other.
