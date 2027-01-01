@@ -12273,7 +12273,7 @@ without querying the agent runtime for live state.
 
 ### `POST /api/workspaces/{workspace}/conversations`
 
-Creates one with optional `title`, `model` and `agent_id`. Omit `agent_id` for the standard
+Creates one with optional `title`, `model` and `agent_id`. Omit `agent_id` for the built-in
 assistant (or, with `"defaults": "all"`, for the caller's default agent). A missing, disabled or
 inaccessible profile returns `404 agent_profile_not_found`.
 The server saves a snapshot of the chosen profile in the same transaction as the conversation.
