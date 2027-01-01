@@ -12,7 +12,7 @@ func TestSendCarriesTheSendersDay(t *testing.T) {
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	msgs := path(ws, fmt.Sprintf("/%d/messages", c.ID))
-	for _, zone := range []string{"Pacific/Kiritimati", "Pacific/Pago_Pago"} {
+	for _, zone := range []string{"", "Pacific/Kiritimati", "Pacific/Pago_Pago"} {
 		loc, err := time.LoadLocation(zone)
 		if err != nil {
 			t.Fatal(err)

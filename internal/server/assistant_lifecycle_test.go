@@ -257,7 +257,7 @@ func TestAssistantAskAcceptAndFollowUp(t *testing.T) {
 	}
 	state := s.toolOK(raw, "conversation_request", map[string]any{"request_id": req})
 	conv := id(state["conversation_id"])
-	if rt.made != 1 || len(rt.inputs) != 1 || rt.inputs[0].Content != "review me" || rt.inputs[0].Effort != "high" || rt.inputs[0].Capability != "" {
+	if rt.made != 1 || len(rt.inputs) != 1 || rt.inputs[0].Content != "review me" || rt.inputs[0].Effort != "high" || rt.inputs[0].Capability != "" || rt.inputs[0].Today == "" {
 		t.Fatal(rt.inputs)
 	}
 	args := map[string]any{"conversation_id": conv}
@@ -269,7 +269,7 @@ func TestAssistantAskAcceptAndFollowUp(t *testing.T) {
 	}
 	s.toolOK(raw, "send_message", map[string]any{"conversation_id": conv, "prompt": "again"})
 	s.toolOK(raw, "stop_conversation", args)
-	if rt.aborted != 901 || len(rt.inputs) != 2 || rt.inputs[1].Capability != "" {
+	if rt.aborted != 901 || len(rt.inputs) != 2 || rt.inputs[1].Capability != "" || rt.inputs[1].Today == "" {
 		t.Fatal(rt.inputs)
 	}
 	other, _ := s.makeAssistant("automatic")

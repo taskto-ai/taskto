@@ -21,11 +21,11 @@ export function validToday(value: unknown): value is string {
   return typeof value === 'string' && (value === '' || dayOf(value) !== undefined)
 }
 
-export function todayInstructions(date: string): string {
+export function todayInstructions(date: string): string | undefined {
   const day = dayOf(date)
-  if (!day) return ''
+  if (!day) return undefined
   const weekday = new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: 'UTC' }).format(day)
-  return `The user's last message was sent on ${weekday}, ${date}, in their time zone. Count days such as "today", "tomorrow" and "next Monday" from that date, without asking for it.`
+  return `The user's last message was sent on ${weekday}, ${date}. Count days such as "today", "tomorrow" and "next Monday" from that date, without asking for it.`
 }
 
 export const TodaySection = defineExtension({

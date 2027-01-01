@@ -581,7 +581,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             const lang = await tx.doc(Language, conv.id)
             if (lang.tag !== language) lang.tag = language
           }
-          if (today !== undefined) {
+          if (!existing && today !== undefined) {
             const doc = await tx.doc(Today, conv.id)
             if (doc.date !== today) doc.date = today
           }

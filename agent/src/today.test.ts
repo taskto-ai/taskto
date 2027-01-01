@@ -21,6 +21,6 @@ describe('todayInstructions', () => {
   })
 
   it('says nothing when the day is unknown', () => {
-    expect(todayInstructions('')).toBe('')
+    expect(todayInstructions('')).toBeUndefined()
   })
 })
