@@ -59,6 +59,11 @@ export const TEXT_PAIRS: readonly PairSet[] = [
   { fg: ['label-amber'], on: onSoft('label-amber-soft'), min: 4.5 },
   { fg: ['label-teal'], on: onSoft('label-teal-soft'), min: 4.5 },
   {
+    fg: ['label-amber', 'label-violet', 'label-pink', 'label-blue', 'provider-sky'],
+    on: ['surface'],
+    min: 4.5,
+  },
+  {
     fg: ['text', 'text-soft', 'link'],
     on: (['info-soft', 'success-soft', 'warning-soft', 'danger-soft', 'neutral-soft'] as const).flatMap((soft) =>
       (['bg', 'surface'] as const).map((g): Ground => [soft, g]),

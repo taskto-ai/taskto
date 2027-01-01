@@ -160,6 +160,7 @@ The old name each replaces is in brackets.
 | `info`, `info-soft` | `#1c4f9c`, `#e1ebfa` | `#9cc2ff`, blue at 16% | information |
 | `neutral`, `neutral-soft` | `#53645a`, `#e4e8dc` | `#aba89f`, cream at 4% | what is off or inactive |
 | `label-<hue>`, `label-<hue>-soft` | see the contrast table | | a board label, by a hue picked from its name: `green`, `blue`, `violet`, `pink`, `amber`, `teal` |
+| `provider-sky` | `#0b5a78` | `#8fdcff` | OpenCode's section in a menu; the other providers use label roles ([Logos and colours of providers](#logos-and-colours-of-providers)) |
 | `column-todo`, `-doing`, `-review`, `-done` | `#2f6fde`, `#b86e00`, `#7c5ce0`, `#0e8a58` | `#7aa7ff`, `#ffb04d`, `#b9a5ff`, mint | the dot beside a board column's name |
 | `diff-add`, `diff-add-soft`, `diff-add-text`; `diff-del`, `diff-del-soft`, `diff-del-text` | `#a9e8c0`, `#e2f6e9`, `#0a3d22`; `#f6b9b2`, `#fde8e5`, `#5a0e07` | green and red at 34% and 14%, `#e1fcee`; red at 36% and 15%, `#ffe6e3` | a document history's diff: the soft role is a changed line, the plain one the words that changed inside it, the text role is the text on both (4.5:1, checked on every ground); the meaning is also in the markup (`ins`, `del` and a hidden word), never in the colour alone |
 
@@ -376,7 +377,7 @@ menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet
   `VisuallyHidden`.
 - Structure: `Page`, `PageHeader`, `PaneHead` (with `PaneLink` and `PaneMore`), `Heading`, `GroupLabel`, `Details`, `Disclosure`, `Toolbar`, `Panel`, `Rows` and
   `Row`, `Table`, `ScrollRegion`, `CodeBlock`, `Tabs`, `EmptyState` and `Notice`.
-- Overlays: `Menu`, `MenuButton` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
+- Overlays: `Menu`, `MenuButton`, `MenuSection` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
   `Drawer`, and `toast()` with its `Toaster`. `PinnedToast` is a toast that stays until its owner
   takes it away, for a message that needs an answer (the update prompt): it is apart
   from the stack, is announced once, and follows an open dialog like the others.
@@ -822,7 +823,7 @@ desk pane and the app builder.
   A reason the person can't change, such as a coding agent that only runs that way, stays on the box.
 - **Send is an arrow up**, filled when there is something to send and a quiet outline when not.
 
-### Logos of providers
+### Logos and colours of providers
 
 A coding agent or a model service is shown with its maker's logo where the app knows for certain whose
 it is, through one component, `ProviderMark` (and `AgentMark` and `AgentName` for a coding agent), in
@@ -849,6 +850,14 @@ sparkle for a model service.
 - **To remove a logo**, delete its `.svg` files from `web/src/ui/providerMarks/`: every place falls back to
   its icon, with no other change to the app. Then take its lines out of `provider-marks.txt` and its
   entries out of `providers.ts` and the tests. With no `.svg` left, the notice is left out too.
+- **A provider's colour** marks its section in a menu (`MenuSection`): a thin edge at the inline start and
+  the name, never the logo. `ProviderMark.css` gives each coding agent one role as `--provider-color`:
+  amber for Claude Code, violet for Codex, sky for OpenCode, pink for Grok Build, blue for Antigravity. Any
+  other provider, and a person's computer, is neutral. None is green or teal, which would read as
+  selected, and the name always says what the colour does.
+- **A section** has a divider only between it and the one before. What every provider of a kind has in
+  common is said once, before the first of them, and describes each of their models; what is true of one
+  provider stays in its section (`web/src/conversations/modelSections.test.tsx`).
 
 ### A page holds still
 

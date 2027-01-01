@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react'
 import { api, CLI_PRODUCTS, CLI_SWITCHING, type CliSwitching, cliOfProvider, errorText, type ModelRef } from '../api'
 import { CliWindows, useUsageRefresh } from '../CliWindows'
 import { useFormat, useT } from '../i18n'
@@ -6,7 +6,7 @@ import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { Details } from '../ui/Details'
 import { Input } from '../ui/Input'
-import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui/Menu'
+import { Menu, MenuButton, MenuItem, MenuLink, MenuList, MenuSection } from '../ui/Menu'
 import { Tooltip } from '../ui/Tooltip'
 import { useComputerChoice } from './ComputerChoices'
 import { cliModelName, isCliDefault, modelName, unavailableModel } from './modelNames'
@@ -47,6 +47,17 @@ export type ModelProvider = {
 
 export const MODEL_SEARCH_FROM = 8
 export const LISTED_ROWS_SHOWN = 50
+
+type Kind = 'service' | 'coding' | 'computer'
+
+const SHARED_HELP = {
+  service: 'conversations.model.serviceHelp',
+  coding: 'conversations.model.codingHelp',
+  computer: undefined,
+} as const
+
+const kindOf = (p: ModelProvider): Kind =>
+  onComputer(p) ? 'computer' : cliOfProvider(p.provider) ? 'coding' : 'service'
 
 const modelKey = (m: ModelRef) => JSON.stringify([m.provider, m.model_id])
 
@@ -262,6 +273,9 @@ function ModelMenuItems({
       }
     })
     .filter((g) => g.models.length + g.listed.length > 0)
+  const ordered = [...new Set(groups.map((g) => kindOf(g.p)))].flatMap((kind) =>
+    groups.filter((g) => kindOf(g.p) === kind),
+  )
   const matched = groups.reduce((n, g) => n + g.models.length + g.listed.length + g.hidden, 0)
 
   const searchKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -296,8 +310,11 @@ function ModelMenuItems({
           {unavailable}
         </MenuItem>
       )}
-      {groups.map(({ p, models, listed, hidden }, index) => {
-        const helpId = `${helpPrefix}-${index}`
+      {ordered.map(({ p, models, listed, hidden }, index) => {
+        const kind = kindOf(p)
+        const sharedHelp = SHARED_HELP[kind]
+        const startsKind = index === 0 || kindOf(ordered[index - 1].p) !== kind
+        const helpId = `${helpPrefix}-${sharedHelp ? kind : index}`
         const reasons = [...models, ...listed].map((m) => reasonOf(p, m))
         const anyReady = [...models, ...listed].some((m) => stateOf(p, m) === 'ready')
         const signIn = anyReady
@@ -332,34 +349,42 @@ function ModelMenuItems({
           )
         }
         return (
-          <MenuGroup
-            key={p.provider}
-            label={onComputer(p) ? t('conversations.model.yourComputer', { computer: p.name }) : p.name}
-          >
-            <p id={helpId} className="ui-chat-model-help">
-              {onComputer(p)
-                ? t('conversations.model.computerHelp', { computer: p.name })
-                : t(cliOfProvider(p.provider) ? 'conversations.model.codingHelp' : 'conversations.model.serviceHelp')}
-              {p.program === 'lmstudio' && ` ${t('conversations.model.linkHelp')}`}
-              {p.program === 'other' && ` ${t('conversations.model.cloudHelp')}`}
-            </p>
-            {!usage.error &&
-              usage.data?.available
-                .filter(
-                  (a) => a.kind === 'own' && a.cli === cliOfProvider(p.provider) && a.connected && a.limits?.length,
-                )
-                .map((a) => (
-                  <span className="ui-chat-model-help ui-chat-model-item" key={a.id}>
-                    <CliWindows account={a} named />
-                  </span>
-                ))}
-            {models.map((m) => row(m, false))}
-            {listed.map((m) => row(m, true))}
-            {hidden > 0 && (
-              <p className="ui-chat-model-listed-more">{t('conversations.model.listedMore', { count: hidden })}</p>
+          <Fragment key={p.provider}>
+            {sharedHelp && startsKind && (
+              <p id={helpId} className="ui-chat-model-help ui-menu-section-intro">
+                {t(sharedHelp)}
+              </p>
             )}
-            {signIn && <MenuLink href={settingsHref}>{t(`conversations.model.${signIn}`, { cli: p.name })}</MenuLink>}
-          </MenuGroup>
+            <MenuSection
+              provider={cliOfProvider(p.provider) ?? undefined}
+              mark={<ModelMark provider={p} model={p} size={20} />}
+              label={onComputer(p) ? t('conversations.model.yourComputer', { computer: p.name }) : p.name}
+            >
+              {kind === 'computer' && (
+                <p id={helpId} className="ui-chat-model-help">
+                  {t('conversations.model.computerHelp', { computer: p.name })}
+                  {p.program === 'lmstudio' && ` ${t('conversations.model.linkHelp')}`}
+                  {p.program === 'other' && ` ${t('conversations.model.cloudHelp')}`}
+                </p>
+              )}
+              {!usage.error &&
+                usage.data?.available
+                  .filter(
+                    (a) => a.kind === 'own' && a.cli === cliOfProvider(p.provider) && a.connected && a.limits?.length,
+                  )
+                  .map((a) => (
+                    <span className="ui-chat-model-help ui-chat-model-item" key={a.id}>
+                      <CliWindows account={a} named />
+                    </span>
+                  ))}
+              {models.map((m) => row(m, false))}
+              {listed.map((m) => row(m, true))}
+              {hidden > 0 && (
+                <p className="ui-chat-model-listed-more">{t('conversations.model.listedMore', { count: hidden })}</p>
+              )}
+              {signIn && <MenuLink href={settingsHref}>{t(`conversations.model.${signIn}`, { cli: p.name })}</MenuLink>}
+            </MenuSection>
+          </Fragment>
         )
       })}
       {searchable && (

@@ -93,7 +93,7 @@ test('a model shows its context window and whether it reasons, in the language o
   expect(
     within(menu).getByRole('menuitemradio', {
       name: 'Plain',
-      description: 'AI service: responds using taskto.ai’s tools.',
+      description: 'AI services respond using taskto.ai’s tools.',
     }),
   ).toBeTruthy()
   const meta = (name: string) =>

@@ -453,6 +453,31 @@ export function MenuGroup({ label, children }: { label: string; children: ReactN
   )
 }
 
+export function MenuSection({
+  label,
+  mark,
+  provider,
+  children,
+}: {
+  label: string
+  mark: ReactNode
+  provider?: string
+  children: ReactNode
+}) {
+  const id = useId()
+  return (
+    <fieldset aria-labelledby={id} className="ui-menu-group ui-menu-section" data-provider={provider}>
+      <div className="ui-menu-section-head">
+        <span className="ui-menu-section-mark">{mark}</span>
+        <span id={id} className="ui-menu-section-name">
+          {label}
+        </span>
+      </div>
+      {children}
+    </fieldset>
+  )
+}
+
 export function MenuSeparator() {
   return <hr className="ui-menu-separator" />
 }

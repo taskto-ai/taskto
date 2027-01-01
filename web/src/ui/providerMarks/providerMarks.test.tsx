@@ -93,3 +93,16 @@ test('the name beside a logo is what is read', () => {
   expect(container.textContent).toBe('OpenCode')
   expect(container.querySelector('.ui-provider-mark[aria-hidden="true"]')).toBeTruthy()
 })
+
+test('each coding agent has a colour of its own, never the green of what is selected', () => {
+  const css = readFileSync(join(import.meta.dirname, 'ProviderMark.css'), 'utf8')
+  const colours = new Map(
+    [...css.matchAll(/\[data-provider="(\w+)"\] \{\s*--provider-color: var\(--color-([\w-]+)\);\s*\}/g)].map((m) => [
+      m[1],
+      m[2],
+    ]),
+  )
+  expect([...colours.keys()].sort()).toEqual(Object.keys(CLI_PRODUCTS).sort())
+  expect(new Set(colours.values()).size).toBe(colours.size)
+  for (const role of colours.values()) expect(role).not.toMatch(/green|teal|accent|success/)
+})

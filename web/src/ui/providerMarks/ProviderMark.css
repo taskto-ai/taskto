@@ -1,4 +1,24 @@
 @layer components {
+  [data-provider="claude"] {
+    --provider-color: var(--color-label-amber);
+  }
+
+  [data-provider="codex"] {
+    --provider-color: var(--color-label-violet);
+  }
+
+  [data-provider="opencode"] {
+    --provider-color: var(--color-provider-sky);
+  }
+
+  [data-provider="grok"] {
+    --provider-color: var(--color-label-pink);
+  }
+
+  [data-provider="antigravity"] {
+    --provider-color: var(--color-label-blue);
+  }
+
   .ui-provider-mark {
     --mark-slot: var(--space-5);
     flex: none;
