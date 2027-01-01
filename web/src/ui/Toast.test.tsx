@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Dialog } from './Dialog'
-import { ANNOUNCE_MS, dismissToast, resetToasts, Toaster, toast } from './Toast'
+import { ANNOUNCE_MS, dismissToast, PinnedToast, resetToasts, Toaster, toast } from './Toast'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -282,6 +282,48 @@ describe('Toast', () => {
     expect(stack().hasAttribute('data-popover-open')).toBe(true)
     expect(polite().textContent).toBe('')
     expect(shown().getByText('Saved')).toBeTruthy()
+  })
+
+  const pinned = (message = 'A new version is ready') => (
+    <PinnedToast message={message} messageId="pinned">
+      <button type="button">Later</button>
+    </PinnedToast>
+  )
+  const pill = () => document.querySelector('.ui-pinned-toast')
+
+  test('a pinned toast is apart from the stack, outlasts it and goes only with its owner', () => {
+    render(<Toaster />)
+    const owner = render(pinned())
+    act(() => {
+      toast('Saved')
+    })
+    expect(stack().contains(pill())).toBe(false)
+    expect(pill()?.hasAttribute('data-popover-open')).toBe(true)
+    act(() => vi.advanceTimersByTime(48 * 60 * 60_000))
+    act(() => resetToasts())
+    expect(shown().queryByText('Saved')).toBeNull()
+    expect(pill()?.textContent).toContain('A new version is ready')
+    owner.unmount()
+    expect(pill()).toBeNull()
+    expect(document.querySelectorAll('.ui-toaster-host')).toHaveLength(1)
+  })
+
+  test('a pinned toast is said once: not again when its words change or a dialog opens', () => {
+    render(<Toaster />)
+    const owner = render(pinned())
+    expect(polite().textContent).toBe('A new version is ready')
+    expect(pill()?.closest('[role="status"], [aria-live]')).toBeNull()
+    act(() => vi.advanceTimersByTime(ANNOUNCE_MS))
+    owner.rerender(pinned('A new version of Oak is ready'))
+    expect(pill()?.textContent).toContain('A new version of Oak is ready')
+    expect(polite().textContent).toBe('')
+    const dialog = render(<Dialog open onClose={() => {}} title="Move the card" />)
+    expect(pill()?.closest('dialog')).toBe(document.querySelector('dialog'))
+    expect(pill()?.hasAttribute('data-popover-open')).toBe(true)
+    expect(polite().textContent).toBe('')
+    dialog.unmount()
+    expect(pill()?.isConnected).toBe(true)
+    expect(pill()?.closest('dialog')).toBeNull()
   })
 
   test('a second Toaster draws and says nothing, and takes over when the first goes', () => {

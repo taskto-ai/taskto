@@ -6,9 +6,9 @@
       "unreceived": "Este compartilhamento não foi recebido porque o app ainda não terminou de atualizar. Recarregue para atualizar e compartilhe de novo."
     },
     "update": {
-      "message": "Uma nova versão do {brand} está pronta. As alterações não salvas serão perdidas ao recarregar.",
-      "reload": "Recarregar para atualizar",
-      "later": "Depois"
+      "message": "O {brand} foi atualizado. Recarregar descarta alterações não salvas.",
+      "reload": "Recarregar",
+      "later": "Atualizar depois"
     },
     "install": {
       "title": "Instalar o app",

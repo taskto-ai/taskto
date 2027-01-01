@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { focusOn, scenario, setUp } from '../support.mjs'
 
 scenario(
-  'the update notice reserves space on desktop and phone and Later restores keyboard focus',
+  'the update toast sits at the top, takes no space from the workspace, and Update later restores keyboard focus',
   async (s) => {
     const { page } = s
     await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, 'serviceWorker'))
@@ -18,21 +18,15 @@ scenario(
     const before = await shell.boundingBox()
     version = 'v1.1.0'
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Notifications' }).click()
-    const later = page.getByRole('button', { name: 'Later' })
-    const reload = page.getByRole('button', { name: 'Reload to update' })
-    const notice = page.locator('.ui-update')
+    const later = page.getByRole('button', { name: 'Update later' })
+    const reload = page.getByRole('button', { name: 'Reload', exact: true })
+    const notice = page.locator('.ui-pinned-toast')
     await reload.waitFor()
-    const plane = notice.locator('.ui-plane-landing .ui-plane-body')
-    const motion = () =>
-      plane.evaluate((wing) => {
-        const style = getComputedStyle(wing)
-        return [style.animationName, style.animationIterationCount, style.offsetDistance]
-      })
-    assert.deepEqual((await motion()).slice(0, 2), ['ui-plane-fly', '1'])
+    const motion = () => notice.evaluate((toast) => getComputedStyle(toast).animationName)
+    assert.equal(await motion(), 'ui-pinned-toast-in')
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    assert.deepEqual(await motion(), ['none', '1', '100%'])
-    await plane.waitFor({ state: 'visible' })
-    assert.ok((await shell.boundingBox()).height < before.height, 'the workspace gives the notice its own space')
+    assert.equal(await motion(), 'none')
+    assert.deepEqual(await shell.boundingBox(), before, 'the toast takes no space from the workspace')
     for (const viewport of [
       { width: 1920, height: 925 },
       { width: 320, height: 568 },
@@ -41,9 +35,14 @@ scenario(
     ]) {
       await page.setViewportSize(viewport)
       const work = await shell.boundingBox()
-      const banner = await notice.boundingBox()
-      assert.ok(work.y + work.height <= banner.y + 1, 'the notice sits below the workspace')
-      assert.ok(banner.y + banner.height <= viewport.height + 1, 'the notice fits the viewport')
+      const toast = await notice.boundingBox()
+      assert.ok(Math.abs(work.height - viewport.height) < 1, 'the workspace keeps the full height')
+      const bar = viewport.width <= 768 ? await page.getByRole('banner', { name: 'App bar' }).boundingBox() : null
+      const top = bar ? bar.y + bar.height : 0
+      assert.ok(toast.y >= top && toast.y <= top + 16, 'the toast is at the top, under a phone’s app bar')
+      assert.ok(toast.height <= (viewport.width > 640 ? 64 : 120), `a ${toast.height}px toast is small`)
+      assert.ok(toast.x >= 0 && toast.x + toast.width <= viewport.width, 'the toast fits the width')
+      assert.ok(Math.abs(toast.x + toast.width / 2 - viewport.width / 2) <= 1, 'the toast is centred')
       for (const button of [later, reload]) {
         const box = await button.boundingBox()
         assert.ok(box.x >= 0 && box.x + box.width <= viewport.width + 1)
@@ -56,7 +55,6 @@ scenario(
     await page.keyboard.press('Space')
     await notice.waitFor({ state: 'detached' })
     await focusOn(settings)
-    assert.ok(Math.abs((await shell.boundingBox()).height - 1440) < 1, 'the workspace recovers the full height')
   },
   { viewport: { width: 1920, height: 925 }, touch: true },
 )

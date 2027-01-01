@@ -202,9 +202,17 @@ scenario('a browser with the previous service worker shows the new name, and off
   previous = false
   await page.goto('/w/1/home')
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update())
-  const reloaded = page.waitForEvent('load')
-  await page.getByRole('button', { name: 'Reload to update' }).click()
-  await reloaded
+  let reloads = 0
+  page.on('load', () => reloads++)
+  await eventually('the new worker takes over', () =>
+    page.evaluate(async () => {
+      const { active, installing, waiting } = await navigator.serviceWorker.getRegistration()
+      const kept = (await caches.keys()).filter((name) => name.startsWith('taskto-shell-'))
+      return active?.state === 'activated' && !installing && !waiting && kept.length === 2
+    }),
+  )
+  assert.equal(await page.locator('.ui-pinned-toast').count(), 0, 'the page is already this build')
+  assert.equal(reloads, 0, 'and is not reloaded')
   await offlineCopySays(page, 'Oak & Pine')
   const after = await installedApp(cdp)
   assert.equal(after.manifest.name, 'Oak & Pine')

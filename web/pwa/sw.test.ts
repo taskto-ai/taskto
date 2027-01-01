@@ -164,6 +164,34 @@ test('an update waits: it does not take over by itself, and does when asked', as
   expect(sw.self.skipWaiting).toHaveBeenCalledOnce()
 })
 
+const asks = async (w: ReturnType<typeof boot>, assets: unknown) => {
+  const port = { postMessage: vi.fn() }
+  await w.emit('message', { data: { type: 'IS_BUILD', assets }, ports: [port] })
+  return port.postMessage.mock.calls.map(([answer]) => answer)
+}
+
+test('a page is of this build only when every file it names is in the precache', async () => {
+  expect(await asks(sw, ['/assets/index-abc123.js'])).toEqual([true])
+  expect(await asks(sw, ['/assets/index-abc123.js', '/assets/AppsPage-def456.js'])).toEqual([true])
+  expect(await asks(sw, ['/assets/index-abc123.js', '/assets/index-old.css'])).toEqual([false])
+  expect(await asks(sw, ['/assets/index-old.js'])).toEqual([false])
+  expect(await asks(sw, [])).toEqual([false])
+  expect(await asks(sw, undefined)).toEqual([false])
+  expect(sw.self.skipWaiting).not.toHaveBeenCalled()
+})
+
+test('asked to take over quietly, it waits while a window may still have a share to collect', async () => {
+  const windows = (...paths: string[]) =>
+    sw.self.clients.matchAll.mockResolvedValue(paths.map((path) => ({ url: `https://tasks.example.com${path}` })))
+  windows('/w/1/home', '/share')
+  await sw.emit('message', { data: { type: 'TAKE_OVER' } })
+  expect(sw.self.skipWaiting).not.toHaveBeenCalled()
+  expect(sw.self.clients.matchAll).toHaveBeenCalledWith({ type: 'window', includeUncontrolled: true })
+  windows('/w/1/home', '/share?unreceived=1')
+  await sw.emit('message', { data: { type: 'TAKE_OVER' } })
+  expect(sw.self.skipWaiting).toHaveBeenCalledOnce()
+})
+
 test('activate keeps this version and the previous active one, drops older ones, and claims', async () => {
   const caches = new FakeCaches()
   for (const old of ['taskto-shell-v0', 'taskto-shell-v1']) {

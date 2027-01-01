@@ -234,6 +234,8 @@
       "cardArchived": "Cartão arquivado",
       "undo": "Desfazer",
       "cardRestored": "Cartão restaurado",
+      "pinned": "Fixo",
+      "pinnedMessage": "Este fica até receber uma resposta",
       "toolbar": "Filtros e ações que quebram a linha; um espaçador empurra o resto para o fim",
       "filters": "Filtros",
       "labels": "Etiquetas",

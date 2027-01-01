@@ -69,10 +69,26 @@ async function cleanUp() {
   await self.clients.claim()
 }
 
+function isThisBuild(assets) {
+  return Array.isArray(assets) && assets.length > 0 && assets.every((url) => PRECACHE.includes(url))
+}
+
+function awaitsShare(client) {
+  const { pathname, searchParams } = new URL(client.url)
+  return pathname === '/share' && searchParams.get('unreceived') !== '1'
+}
+
+async function takeOver() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  if (!windows.some(awaitsShare)) await self.skipWaiting()
+}
+
 self.addEventListener('message', (event) => {
   const data = event.data
   if (!data) return
   if (data.type === 'TAKE_SHARE') takeShare(event)
+  if (data.type === 'IS_BUILD') event.ports[0]?.postMessage(isThisBuild(data.assets))
+  if (data.type === 'TAKE_OVER') event.waitUntil(takeOver())
   if (data.type === 'SKIP_WAITING') self.skipWaiting()
   if (data.type === 'BRAND') event.waitUntil(syncBrand())
   if (data.type === 'PUSH_STRINGS') event.waitUntil(keepStrings(data.strings))

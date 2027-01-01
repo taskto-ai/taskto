@@ -74,6 +74,76 @@
     overflow-wrap: anywhere;
   }
 
+  .ui-pinned-toast {
+    position: fixed;
+    inset-block: calc(var(--space-3) + env(safe-area-inset-top)) auto;
+    inset-inline: var(--space-4);
+    margin: 0 auto;
+    inline-size: fit-content;
+    max-inline-size: var(--width-reading);
+    padding-block: var(--space-2);
+    padding-inline: var(--space-4) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--color-text);
+    color: var(--color-bg);
+    box-shadow: var(--shadow-pop);
+    font: var(--type-ui);
+  }
+
+  .ui-pinned-toast:popover-open {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    animation: ui-pinned-toast-in var(--duration-base) var(--ease-out);
+  }
+
+  @keyframes ui-pinned-toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(calc(-1 * var(--space-2)));
+    }
+  }
+
+  .ui-pinned-toast-message {
+    min-inline-size: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-pinned-toast .ui-button,
+  .ui-pinned-toast .ui-icon-button {
+    color: inherit;
+  }
+
+  .ui-pinned-toast .ui-button-label {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  .ui-pinned-toast :is(.ui-button, .ui-icon-button):is(:hover, :active) {
+    background: color-mix(in srgb, currentColor 16%, transparent);
+  }
+
+  .ui-pinned-toast :is(.ui-button, .ui-icon-button):focus-visible {
+    outline-color: currentColor;
+  }
+
+  .ui-pinned-toast .ui-icon-button:disabled {
+    background: transparent;
+    opacity: 0.5;
+  }
+
+  :root[data-keyboard="open"] .ui-pinned-toast:not(:focus-within) {
+    display: none;
+  }
+
+  @media (max-width: 48rem) {
+    .ui-pinned-toast {
+      inset-block-start: calc(var(--control-touch) + var(--space-4) + env(safe-area-inset-top));
+    }
+  }
+
   @media (max-width: 40rem) {
     .ui-toaster {
       inset-inline: var(--space-4);
@@ -82,7 +152,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .ui-toast {
+    .ui-toast,
+    .ui-pinned-toast:popover-open {
       animation: none;
     }
   }

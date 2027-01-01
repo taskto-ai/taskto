@@ -109,8 +109,8 @@ What an app that is already installed does after a change or a reset:
 
 A browser that still has the service worker from before this feature shows the new name with a
 connection, since that worker lets the page through. It answers the manifest from its own cache, so
-the installed app's name, the offline copy and the pushes stay `taskto.ai` until the person chooses
-**Reload to update**.
+the installed app's name, the offline copy and the pushes stay `taskto.ai` until the new
+worker takes over: at the next page load, or when the person chooses **Reload**.
 
 ## Sharing to the installed app
 
@@ -136,7 +136,7 @@ never admits it. If a retried Send finds its own earlier upload already saved (a
 response), it takes the stored file as saved only when its size and bytes equal the draft's,
 and otherwise stops with the error.
 
-An installed app keeps its old worker until the update is applied, while the browser may have read
+An installed app keeps its old worker until [the new one takes over](#updates), while the browser may have read
 the new manifest already. Until then a share is posted to the server, not to the worker. The
 server answers `POST /share-target` (`internal/webui`) without reading, parsing, logging or
 storing the body, closes the connection, and redirects with `303` to `/share?unreceived=1`,
@@ -174,15 +174,41 @@ the spinner has text to translate.
 ## Updates
 
 A new version of the app installs in the background, then **waits**: the worker doesn't call
-`skipWaiting()` by itself, and the page doesn't reload by itself. `UpdateBanner` says *A new
-version of taskto.ai is ready* with **Reload to update** and **Later**. Only **Reload to update**
-sends the worker a `SKIP_WAITING` message. The button shows a small plane while the worker
+`skipWaiting()` by itself, and the page doesn't reload by itself. `UpdateBanner` says *taskto.ai
+was updated. Reloading discards unsaved changes.* with **Reload** and **×** (Update later), in a small
+toast at the top centre that stays until it is answered (`PinnedToast`). On a phone it is
+just under the app bar, so the menu and the search stay free. It lies over the page and takes no
+space from it, leaves the message box free, works over an open dialog, and hides while a
+phone's keyboard is open. **Reload** sends the worker a `SKIP_WAITING` message. The button shows a small plane while the worker
 takes over (`controllerchange`). Only the page that asked reloads. If the worker hasn't taken
 over after 15 seconds, the buttons become available again. A late response won't reload the
-page while someone is editing. **Later** hides the prompt until the page is opened again. An open
+page while someone is editing. **×** hides the prompt until the page is opened again. An open
 installed app checks for a new version when it comes back to the foreground (at most every
 half hour); the browser checks at each navigation too. Another open tab is never reloaded for
 a tab that updated.
+
+### A page that is already the new build
+
+Navigations go to the network first, so a page opened or reloaded after an upgrade is the new build
+already, while the browser still installs the worker that came with it. Asking that page to reload
+would change nothing. So when a worker is waiting, the page first sends it `IS_BUILD` with the
+scripts and stylesheets under `/assets/` that its own `index.html` named (read when the app starts,
+before a lazy chunk adds its own), and the worker answers whether its precache has all of them:
+
+- **All of them:** the page is that build. It sends `TAKE_OVER`, and the worker takes over with no
+  prompt and no reload.
+- **Not all, or no answer in 3 seconds** (a worker from before this check): the page prompts.
+
+`TAKE_OVER` does nothing while any window of the app is at `/share`: the files of a share are in the
+memory of the worker in charge ([Sharing](#sharing-to-the-installed-app)) and would be lost with it.
+The new worker then waits for the next page load, which asks again. `/share?unreceived=1` has
+nothing to collect and holds nothing back.
+
+An older tab beside that page isn't reloaded, and its chunks stay in the previous cache. When the
+worker in charge changes without the tab having asked, it sends the new one `IS_BUILD` too, and
+prompts, or keeps its prompt, when the answer is no. **Reload** then only reloads. As
+before, only one previous build is kept: a tab left open across two takeovers may no longer find a
+chunk it hasn't loaded yet.
 
 Registration happens after the page has loaded, in production builds, in a secure context
 only. `vite dev` serves no worker.
@@ -203,9 +229,11 @@ read as `VITE_TASKTO_VERSION`), so a page from the precache that meets an alread
 prompts at its first reply, and a rollback to the page's own release prompts nothing. A build with
 no version (a development server, a plain `make build`) takes the first version it sees as its own.
 
-A reply whose version differs shows the same **A new version of taskto.ai is ready** prompt as a
-waiting worker. **Reload to update** asks a waiting worker to take over, as above, and otherwise
-reloads the page, which the server answers with the new app. **Later** hides the prompt for that
+A reply whose version differs shows the same **taskto.ai was updated** prompt as a
+waiting worker. **Reload** asks a waiting worker to take over, as above, and otherwise
+reloads the page, which the server answers with the new app. The new worker that arrives after that
+reload finds [a page of its own build](#a-page-that-is-already-the-new-build) and doesn't prompt
+a second time. **×** hides the prompt for that
 release, whether the waiting worker or a reply raised it and whichever comes second, until a still
 newer version is seen; a server that is back at the page's own version withdraws the prompt.
 
