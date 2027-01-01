@@ -107,6 +107,7 @@
     --tt-logo-dot: var(--shell-highlight);
     flex: none;
     color: var(--shell-text);
+    --tt-logo-fold: var(--shell-fold);
   }
 
   .ui-shell-switcher {

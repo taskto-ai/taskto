@@ -16,6 +16,7 @@
     --tt-focus: var(--color-focus);
     --tt-link: var(--color-link);
     --tt-logo-dot: var(--color-logo);
+    --tt-logo-fold: var(--color-logo);
 
     --tt-font: var(--font-sans);
     --tt-display: var(--font-display);

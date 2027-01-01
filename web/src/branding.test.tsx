@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import { AuthLayout } from './auth/AuthLayout'
-import { BrandProvider, defaultBrand } from './BrandLogo'
+import { BrandLogo, BrandProvider, defaultBrand } from './BrandLogo'
+import mark from './brandMark.json'
 import { OfflineShell } from './offline/OfflineShell'
 import { ServerTab } from './settings/ServerTab'
 import { fakeFetch } from './test/fakes'
@@ -147,11 +150,11 @@ test('with no connection the page keeps the name and icon the server wrote into 
       </BrandProvider>,
     )
     await screen.findByRole('img', { name: 'taskto.ai' })
+    await waitFor(() => expect(postMessage).toHaveBeenCalledWith({ type: 'BRAND' }))
     expect(tag('link[rel="icon"]', 'href')).toBe('/icons/icon.svg')
     expect(tag('link[rel="apple-touch-icon"]', 'href')).toBe('/icons/apple-touch-icon.png')
     expect(tag('meta[name="application-name"]', 'content')).toBe('taskto.ai')
     expect(tag('meta[name="apple-mobile-web-app-title"]', 'content')).toBe('taskto')
-    await waitFor(() => expect(postMessage).toHaveBeenCalledWith({ type: 'BRAND' }))
   } finally {
     document.head.innerHTML = head
   }
@@ -165,4 +168,23 @@ test('the offline page introduces itself with the server name', async () => {
     </BrandProvider>,
   )
   expect(await screen.findByText(/^<em>Oak & Pine<\/em> can’t reach the server\. /)).toBeTruthy()
+})
+
+test.each([
+  ['full', false],
+  ['compact', true],
+])('the %s logo draws the paper plane, with its keel in the green', (_, compact) => {
+  render(<BrandLogo compact={compact} />)
+  const logo = screen.getByRole('img', { name: 'taskto.ai' })
+  const drawn = (selector: string) => Array.from(logo.querySelectorAll(selector), (path) => path.getAttribute('d'))
+  expect(drawn('path').slice(0, 3)).toEqual([mark.rearFold, mark.keel, mark.wings])
+  expect(drawn('.tt-logo-fold')).toEqual([mark.rearFold, mark.keel])
+  expect(drawn('[fill="currentColor"]')).toContain(mark.wings)
+})
+
+test('the favicon draws the same paper plane as the logo', () => {
+  const source = readFileSync(resolve(__dirname, '../public/icons/icon.svg'), 'utf8')
+  const icon = new DOMParser().parseFromString(source, 'image/svg+xml')
+  const paths = Array.from(icon.querySelectorAll('path'), (path) => path.getAttribute('d'))
+  expect(paths).toEqual([mark.rearFold, mark.keel, mark.wings])
 })

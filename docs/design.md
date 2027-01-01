@@ -153,7 +153,7 @@ The old name each replaces is in brackets.
 | `focus` | leaf `#145736` | mint | the focus ring (2.5px, offset 2px) and any thin line meaning "current" |
 | `link` | leaf `#145736` | mint | links |
 | `node`, `node-edge` | mint, `#1fc98a` | the same | the agent's dot and its ring |
-| `logo` (`--tt-logo-dot`) | `#00a86b` | the same | the logo's green, in the logo only |
+| `logo` (`--tt-logo-dot`, `--tt-logo-fold`) | `#00a86b` | the same | the logo's green, in the logo only |
 | `success`, `success-soft` | `#006b45`, `#dcfceb` | mint, mint at 14% | live, done, saved |
 | `warning`, `warning-soft` | `#9a4700`, `#fbeccb` | `#ffb04d`, at 15% | due soon, a draft |
 | `danger`, `danger-soft`, `on-danger` | `#b42318`, `#fde5e1`, white | `#ff8a82`, at 15%, night | overdue, errors, what deletes |
@@ -1647,11 +1647,14 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
 
 ## The logo
 
-The sidebar, the phone's bar and the login screens show the website's logo
-(`web/src/BrandLogo.tsx`, drawn from its `/logo.svg`): an arrow handing off to a dot, then
-"taskto.ai". The website's rule is that the logo stands in for the name, so the app shows it too,
-with its own name as the image's label. The arrow and the name take the page's text colour (ink on
-paper, cream on night, as the website's `logo-dark.svg`); the dot and ".ai" are the logo's green.
+The sidebar, the phone's bar and the login screens show the logo (`web/src/BrandLogo.tsx`): a folded
+paper plane, as in the website's illustrations, then "taskto.ai". The plane's shape is written once, in
+`web/src/brandMark.json`, on a square of 64 units: two wings, the keel that hangs between them and the
+small fold behind it, with the two creases for a drawing in one colour. The website's rule is that the logo stands in for the name, so the app shows it too,
+with its own name as the image's label. The wings and the name take the page's text colour (ink on
+paper, cream on night); the keel and ".ai" are the logo's green, and the fold behind the keel is that green at 60%.
+On the pine sidebar and the phone's bar ".ai" takes the lighter `--shell-highlight`, and the keel keeps the logo's green
+(`--shell-fold`), so that the fold stays clear between the pale wings.
 The rail and the phone's bar show the mark alone: a square box crops the drawing to its first 64
 units.
 
@@ -1721,9 +1724,11 @@ in dark mode. The metas follow the OS through their media queries in the System 
 When the person picks Light or Dark in the account menu, `web/src/theme.ts` sets both metas to that
 theme's colour (and System puts back each one's own), so the browser's address bar and status bar
 follow the app's choice, not the OS's. The two colours are `THEME_COLOR` there, which a test keeps
-equal to the default brand's `--color-bg`, the metas and the manifest. The icons are the website's app tile (its `favicon.svg` and apple touch icon): a logo-green
-(`#00a86b`) square with the logo's arrow and dot in ink, drawn by `web/scripts/make-icons.mjs` from
-the same geometry as `icon.svg`. The phone's bar is light, so the iOS status bar is the default one (dark
+equal to the default brand's `--color-bg`, the metas and the manifest. The icons are one app tile: a logo-green
+(`#00a86b`) square with the logo's plane, its wings white and its keel in ink.
+`node web/scripts/make-icons.mjs` draws them all from `web/src/brandMark.json`: `icon.svg`, the PNGs beside it, the
+desktop app's tray pictures (`desktop/tray/`, where the macOS templates are one colour with the creases cut out) and the
+Windows installer's `taskto.ico`. Run it after a change to the shape, and commit what it writes. The phone's bar is light, so the iOS status bar is the default one (dark
 text), not `black-translucent`, whose white text it would hide.
 
 ## Capturing the screens

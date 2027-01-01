@@ -9,3 +9,7 @@
 .tt-logo .tt-logo-dot {
   fill: var(--tt-logo-dot);
 }
+
+.tt-logo .tt-logo-fold {
+  fill: var(--tt-logo-fold);
+}

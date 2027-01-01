@@ -5,6 +5,7 @@
     --shell-muted: #a1bfb3;
     --shell-update: #ffda63;
     --shell-highlight: #79edb8;
+    --shell-fold: #00a86b;
     --shell-current: #244c3e;
     --shell-hover: #1d4035;
     --shell-divider: color-mix(in srgb, var(--shell-muted) 25%, transparent);
