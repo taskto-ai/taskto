@@ -15,7 +15,7 @@ export interface PaneHeadProps {
 
 export function PaneHead({ title, level = 1, titleRef, actions, children }: PaneHeadProps) {
   return (
-    <header className="ui-pane-head">
+    <div className="ui-pane-head">
       <div className="ui-pane-bar">
         <Heading ref={titleRef} level={level} size="title" tabIndex={-1} className="ui-pane-title">
           {title}
@@ -23,7 +23,7 @@ export function PaneHead({ title, level = 1, titleRef, actions, children }: Pane
         {actions && <div className="ui-pane-actions">{actions}</div>}
       </div>
       {children}
-    </header>
+    </div>
   )
 }
 
