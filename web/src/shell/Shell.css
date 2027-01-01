@@ -105,9 +105,9 @@
   .ui-shell-sidebar > .ui-shell-logo,
   .ui-shell-bar > .ui-shell-bar-mark {
     --tt-logo-dot: var(--shell-highlight);
-    --tt-logo-fold: var(--shell-fold);
     flex: none;
     color: var(--shell-text);
+    --tt-logo-fold: var(--shell-fold);
   }
 
   .ui-shell-switcher {

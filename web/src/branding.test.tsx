@@ -150,11 +150,11 @@ test('with no connection the page keeps the name and icon the server wrote into 
       </BrandProvider>,
     )
     await screen.findByRole('img', { name: 'taskto.ai' })
+    await waitFor(() => expect(postMessage).toHaveBeenCalledWith({ type: 'BRAND' }))
     expect(tag('link[rel="icon"]', 'href')).toBe('/icons/icon.svg')
     expect(tag('link[rel="apple-touch-icon"]', 'href')).toBe('/icons/apple-touch-icon.png')
     expect(tag('meta[name="application-name"]', 'content')).toBe('taskto.ai')
     expect(tag('meta[name="apple-mobile-web-app-title"]', 'content')).toBe('taskto')
-    await waitFor(() => expect(postMessage).toHaveBeenCalledWith({ type: 'BRAND' }))
   } finally {
     document.head.innerHTML = head
   }
