@@ -114,7 +114,16 @@ export function Sidebar({
       </span>
       <WorkspaceSwitcher me={me} workspace={workspace} section={route.section} onMe={onMe} t={t} />
       {!closed && (
-        <Tooltip content={t('palette.open')} describes={false} side="inline-end">
+        <Tooltip
+          content={
+            <span className="ui-shell-search-tip">
+              {t('palette.open')}
+              <kbd className="ui-shell-search-tip-keys">{t('palette.shortcut', { keys: shortcut })}</kbd>
+            </span>
+          }
+          describes={false}
+          side="inline-end"
+        >
           <Button variant="secondary" icon="search" className="ui-shell-search" onClick={onSearch}>
             <span className="ui-shell-search-label">{t('palette.open')}</span>
             <kbd className={keyboardHint('ui-shell-search-keys')}>{t('palette.shortcut', { keys: shortcut })}</kbd>

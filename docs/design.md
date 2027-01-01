@@ -1355,7 +1355,9 @@ tab is hidden or access can no longer be verified. See [search limits](api.md#se
 Ctrl+K, or ⌘K on a Mac, opens a search from anywhere in the shell (`web/src/palette/`). It does not
 open while a dialog is already open, and it takes the shortcut before the browser uses Ctrl+K for
 its own search. The same search is a button under the workspace switcher, and on the phone bar, so
-it can be opened without a keyboard. The hint reads ⌘K or Ctrl+K from the browser's platform.
+it can be opened without a keyboard. The hint reads ⌘K or Ctrl+K from the browser's platform: a
+keycap inside the button, and again in the button's tooltip, on hover and on keyboard focus, which is
+where the icon rail shows it.
 
 ### Keyboard hints
 
@@ -1367,6 +1369,11 @@ element carries the shared class `ui-keyboard-hint`, which `keyboardHint(classNa
 media query again. The shortcuts themselves are not tied to the device: a hardware keyboard on a
 tablet or a phone still uses them, and a hidden label never changes a control's accessible name.
 `web/src/ui/keyboardHint.test.ts` checks the rule and the elements that carry the class.
+
+The sidebar's search keycap is the one exception, in `web/src/shell/Shell.css`: above 48rem it also
+shows where the browser reports no pointer at all (`pointer: none`, as on a virtual screen) and on a
+touch laptop that has a mouse or a trackpad too. A device with touch alone still hides it. The
+tooltip's keycap needs no rule, since a tooltip ignores touch.
 
 The dialog is a combobox: the field and a list of options grouped as Actions, Apps, Boards, Spaces,
 Documents, Cards, Records and Conversations. Arrow keys move through the options and wrap, Home and
