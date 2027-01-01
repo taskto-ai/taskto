@@ -17,6 +17,7 @@ const PATHS = {
   mail: 'M3 5h18v14H3zM3 7l9 7 9-7',
   bell: 'M6 17h12l-1.5-2v-5a4.5 4.5 0 0 0-9 0v5L6 17zM10 20h4',
   browser: 'M3 5h18v14H3zM3 9h18M6 7h.01M9 7h.01',
+  sidebar: 'M3 5h18v14H3zM9 5v14',
   split: 'M3 5h18v14H3zM12 5v14',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
@@ -89,7 +90,7 @@ export type IconName = keyof typeof PATHS
 
 export const ICON_NAMES = Object.keys(PATHS) as IconName[]
 
-const DIRECTIONAL: ReadonlySet<IconName> = new Set(['chevron-start', 'chevron-end', 'back', 'move', 'list'])
+const DIRECTIONAL: ReadonlySet<IconName> = new Set(['chevron-start', 'chevron-end', 'back', 'move', 'list', 'sidebar'])
 
 export const isDirectional = (name: IconName) => DIRECTIONAL.has(name)
 

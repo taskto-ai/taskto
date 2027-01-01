@@ -34,7 +34,7 @@ export interface TooltipProps {
 function fromOwnPopup(control: Element, from: EventTarget | null): boolean {
   const controlled = control.getAttribute('aria-controls')
   const popup = controlled ? document.getElementById(controlled) : null
-  return from instanceof Node && popup !== null && popup.contains(from)
+  return from instanceof Node && popup !== null && !popup.contains(control) && popup.contains(from)
 }
 
 function placeBeside(el: HTMLElement, target: Element, side: NonNullable<TooltipProps['side']>) {

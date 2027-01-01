@@ -90,6 +90,107 @@ scenario(
   { viewport: { width: 820, height: 1100 }, touch: true, contextOptions: { isMobile: true } },
 )
 
+scenario('the page has the full phone width at 768px and shares it with the rail at 769px', async (s) => {
+  const { page } = s
+  await setUp(s)
+  const main = page.getByRole('main')
+  const railMenu = page.locator('.ui-shell-rail-menu')
+  const bar = page.locator('.ui-shell-bar')
+  await page.setViewportSize({ width: 769, height: 900 })
+  await railMenu.waitFor()
+  assert.equal(await bar.isVisible(), false)
+  const rail = await page.locator('.ui-shell-sidebar').boundingBox()
+  assert.ok(rail.width > 0 && rail.width < 80)
+  assert.equal((await main.boundingBox()).width, 769 - rail.width)
+
+  await page.setViewportSize({ width: 768, height: 900 })
+  await bar.waitFor()
+  await railMenu.waitFor({ state: 'detached' })
+  assert.equal((await main.boundingBox()).width, 768)
+  await bar.getByRole('button', { name: 'Open the menu' }).click()
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Close the menu' }).count(), 1)
+})
+
+scenario(
+  'the desktop sidebar collapses to a rail by keyboard, the page takes its width and keeps its text, also after a reload',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.goto('/w/1/settings/skills')
+    await page.getByRole('button', { name: 'New skill' }).first().waitFor()
+    const sidebar = page.locator('.ui-shell-sidebar')
+    const main = page.getByRole('main')
+    const widths = async () => ({
+      sidebar: (await sidebar.boundingBox()).width,
+      main: (await main.boundingBox()).width,
+    })
+    const full = await widths()
+    const node = await main.elementHandle()
+    const search = page.getByRole('searchbox').first()
+    await search.fill('token')
+
+    const collapse = page.getByRole('button', { name: 'Collapse the sidebar' })
+    const expand = page.getByRole('button', { name: 'Expand the sidebar' })
+    await sidebar.locator('.ui-shell-switcher-button').focus()
+    await page.keyboard.press('Shift+Tab')
+    await focusOn(collapse)
+    await sidebar.locator('.ui-shell-head .ui-tooltip[data-open]').waitFor()
+    await page.keyboard.press('Enter')
+    await expand.waitFor()
+    await focusOn(expand)
+    const compact = await widths()
+    assert.ok(compact.sidebar < 80, `the rail is ${compact.sidebar}px wide`)
+    assert.equal(Math.round(compact.main - full.main), Math.round(full.sidebar - compact.sidebar))
+    assert.ok(compact.main - full.main > 150, `the page grew by ${compact.main - full.main}px`)
+    assert.equal(await search.inputValue(), 'token')
+    assert.equal(await node.evaluate((el) => el.isConnected), true, 'the page is the node that was there')
+    assert.equal(await sidebar.evaluate((el) => el.scrollWidth - el.clientWidth), 0)
+
+    const centres = await sidebar
+      .locator(
+        '.ui-shell-collapse svg, .ui-shell-search svg, .ui-shell-link > svg, .ui-shell-desk-slot .desk-menu-mark',
+      )
+      .evaluateAll((nodes) =>
+        nodes.map((el) => {
+          const { x, width } = el.getBoundingClientRect()
+          return x + width / 2
+        }),
+      )
+    assert.ok(Math.max(...centres) - Math.min(...centres) < 1.5, centres.join(', '))
+    const mark = await sidebar.locator('.ui-shell-logo').boundingBox()
+    assert.ok(mark.width >= 24 && mark.height >= 24, `the logo's mark is whole: ${mark.width}x${mark.height}`)
+
+    await sidebar.locator('.ui-shell-desk-slot button').click()
+    await page.getByRole('menu').waitFor()
+    await page.keyboard.press('Escape')
+    await sidebar.locator('.ui-shell-search').click()
+    await page.getByRole('dialog').waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+
+    await page.reload()
+    await expand.waitFor()
+    assert.equal((await sidebar.boundingBox()).width, compact.sidebar)
+
+    await page.setViewportSize({ width: 820, height: 900 })
+    await page.getByRole('button', { name: 'Open the menu' }).click()
+    await page.waitForFunction(() => document.querySelector('.ui-shell-sidebar').getBoundingClientRect().width > 200)
+    assert.equal(await expand.count(), 0, 'the tablet keeps its own menu button')
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('.ui-shell-bar').waitFor()
+    assert.equal(await page.locator('.ui-shell').getAttribute('data-sidebar'), 'full')
+    assert.equal(await expand.count(), 0, 'the phone keeps its drawer')
+    await page.setViewportSize({ width: 1280, height: 900 })
+
+    await expand.focus()
+    await page.keyboard.press('Space')
+    await focusOn(collapse)
+    assert.deepEqual(await widths(), full)
+  },
+)
+
 scenario(
   'on a phone, a link in the menu takes the keyboard to the new page; Settings says its name above the tab',
   async (s) => {

@@ -9,7 +9,7 @@ export const SHORT_LANDSCAPE = '(orientation: landscape) and (max-height: 30rem)
 
 export const LOW = '(max-height: 37.5rem)'
 
-export const RAIL = '(min-width: 48.0001rem) and (max-width: 56.25rem)'
+export const RAIL = '(48rem < width <= 56.25rem)'
 
 export const WIDE = '(width > 56.25rem)'
 

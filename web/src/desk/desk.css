@@ -450,6 +450,11 @@
     max-inline-size: 100%;
   }
 
+  .desk-menu-tip-name,
+  .desk-menu-mark {
+    display: none;
+  }
+
   .desk-menu-help {
     max-inline-size: 16rem;
     padding: var(--space-2) var(--space-3);

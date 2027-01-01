@@ -1262,12 +1262,18 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
   the same. A thing drawn outside the page, in a drawer, is sized by the viewport, which is the
   right box for it: a rule for what a drawer holds stays a media query.
 
-- **Wide** (over 56.25rem, 900px): the whole sidebar, `--width-sidebar` wide.
-- **Tablet** (48rem to 56.25rem): a rail of icons, about 60px, every target 44px. Each link's
+- **Wide** (over 56.25rem, 900px): the whole sidebar, `--width-sidebar` wide. A button
+  beside the logo collapses it to the tablet's rail, and the page takes the width that is freed; the
+  same button, then at the top of the rail, brings it back. It is one element in both states, so it
+  keeps the focus, and nothing in the page is mounted again. The choice is kept in this browser
+  (`taskto.sidebar`, `web/src/shell/sidebarCollapsed.ts`), not in the account, and has no effect on a
+  tablet or a phone. The change is immediate, with no motion. The rail's look is one set of rules for
+  both, `.ui-shell[data-sidebar="compact"]` in `Shell.css`.
+- **Tablet** (over 48rem through 56.25rem): a rail of icons, about 60px, every target 44px. Each link's
   label is hidden from sight only, so it stays the link's name, and its tooltip, shown beside the
-  rail (at its end; at its start right to left) and only here (wider, it would repeat what is
-  written), says the same. The switcher is its avatar and the account its avatar, both named by
-  their own labels, and the inbox's count sits on the bell's corner. A pinned app is its avatar,
+  rail, says the same. This also applies to a collapsed desktop, where the desktop switcher's
+  tooltip starts with the name of the active desktop. The workspace switcher and the account show
+  their avatars and keep their labels. The inbox count sits on the bell's corner. A pinned app is its avatar,
   with letters of its own (`initialsAmong`: "Equipment" and "Expenses" are EQ and EX), since a
   touch screen shows no tooltip and two hues alone mustn't be the difference. At 820px the rail
   gives a page with its own list and detail (conversations, the knowledge base, settings) the
