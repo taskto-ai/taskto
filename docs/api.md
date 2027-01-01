@@ -3887,6 +3887,48 @@ A move or rename of a file or folder through the knowledge base carries the mark
 new path, and deleting a file removes its mark. The agent tools answer a private path as not found, the same
 as a path that isn't there ([agent-tools.md](agent-tools.md#private-paths)).
 
+## What waits for you
+
+### `GET /api/workspaces/{workspace}/waiting`
+
+Everything in the workspace that waits for the caller and nobody else, read from what exists at that
+moment. Nothing is stored for it, so what is answered, expires or is taken away is gone from the next
+reply. A member's browser session only (an access token is refused); `no-store`; `403
+workspace_suspended` while the workspace is suspended.
+
+```json
+{"items": [{"id": "permission:12", "kind": "permission", "title": "Quarterly report", "count": 2,
+  "since": "2026-12-01T09:00:00Z", "until": "2026-12-01T09:20:00Z",
+  "target": {"section": "conversations", "item": "12"}}],
+ "unread": [{"kind": "permission", "title": "On my laptop", "computer": "laptop",
+  "target": {"section": "conversations", "item": "15"}}]}
+```
+
+| `kind` | What waits | `title` | `target` |
+|---|---|---|---|
+| `permission` | permission questions of the caller's chats, from a coding agent, a turn on their computer or the built-in agent. A child's whose round runs is shown on its parent | the chat's | the chat |
+| `child_question` | questions child conversations asked their owner | the parent chat's | the parent chat |
+| `assistant_request` | what a connected assistant asked for in the inbox | the connection's name | the inbox (`notifications`) |
+| `routine_acceptance` | a routine on a coding agent its owner never accepted. One whose dates are over, or that an admin turned off, is left out | the routine's | the routine |
+| `suggestion` | messages readers of a shared chat suggested | the chat's | the chat |
+| `browser` | a chat whose agent handed its browser over, until the owner writes again | the chat's | the chat |
+
+- There is one item for each chat and kind, with how many wait in `count`; a request and a routine
+  have an item each. `id` is stable while the item waits.
+- `since` is when the oldest of them began to wait, `null` when that isn't known (a suggestion or a
+  child's question from before the server recorded it). `until` is when the first of them expires,
+  `null` when none does. What expires comes first, the soonest first, then the longest wait, and
+  what has no time last.
+- `title` is empty for a chat with no title. A question's tool, command, path or text is never in the
+  reply, nor a message's or a suggestion's.
+- `target` has the shape of a notification's. A client ignores a `kind` it doesn't know: more may come.
+- `unread` is what couldn't be read, so an empty list with an entry here doesn't mean that nothing
+  waits. An entry with a `target` is one chat, with its `title` and, when its turn runs on a computer
+  that doesn't answer, the `computer`'s name; one with only a `kind` is that whole kind. Neither hides
+  the others. The workers are asked for at most three seconds in all.
+- Only chats the caller owns are read, active ones, however old. Access is checked on every read, and
+  again after the workers answered.
+
 ## The app's windows
 
 ### `GET /api/workspaces/{workspace}/app-windows/live`
@@ -12882,6 +12924,8 @@ a private space, and `operation` an app action. Missing names are unavailable. A
 lookup and missing access look the same. A client that doesn't know the kind, or gets no
 action, keeps the ordinary prompt. These fields describe the request and never change
 what an answer allows.
+
+An `na_` question has `expires_at`, the sooner of 20 minutes after `asked_at` and its turn's deadline.
 
 A `ta_` question is a call of the built-in agent's tool whose class the workspace's [agent policy](agent-policy.md#approval-classes) makes
 mandatory to approve. It has `class` (`write`, `destructive`, `external`, `browser` or `computer`) and

@@ -116,28 +116,8 @@ func (s *Service) CheckPermissions(ctx context.Context) error {
 }
 
 func (s *Service) checkPermissions(ctx context.Context) error {
-	p := &s.permissions
-	targets := make(map[chat]bool)
-	p.mu.Lock()
-	for c := range p.active {
-		targets[c] = true
-	}
-	p.mu.Unlock()
-	rows, err := s.db.QueryContext(ctx, `SELECT user_id,conversation_id FROM agent_tool_approvals WHERE state='pending' AND expires_at>?
- UNION SELECT user_id,conversation_id FROM node_tool_approvals WHERE state='pending' AND expires_at>?
- UNION SELECT user_id,conversation_id FROM node_turns WHERE ended_at IS NULL`, s.clock().UnixMilli(), s.clock().UnixMilli())
+	targets, err := s.questionChats(ctx)
 	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var c chat
-		if err = rows.Scan(&c.user, &c.id); err != nil {
-			rows.Close()
-			return err
-		}
-		targets[c] = true
-	}
-	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	var failures error
@@ -157,6 +137,48 @@ func (s *Service) checkPermissions(ctx context.Context) error {
 		}
 	}
 	return failures
+}
+
+func (s *Service) QuestionChats(ctx context.Context, user int64) ([]int64, error) {
+	targets, err := s.questionChats(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for c := range targets {
+		if c.user == user {
+			ids = append(ids, c.id)
+		}
+	}
+	return ids, nil
+}
+
+func (s *Service) questionChats(ctx context.Context) (map[chat]bool, error) {
+	p := &s.permissions
+	targets := make(map[chat]bool)
+	p.mu.Lock()
+	for c := range p.active {
+		targets[c] = true
+	}
+	p.mu.Unlock()
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id,conversation_id FROM agent_tool_approvals WHERE state='pending' AND expires_at>?
+ UNION SELECT user_id,conversation_id FROM node_tool_approvals WHERE state='pending' AND expires_at>?
+ UNION SELECT user_id,conversation_id FROM node_turns WHERE ended_at IS NULL`, s.clock().UnixMilli(), s.clock().UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var c chat
+		if err = rows.Scan(&c.user, &c.id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		targets[c] = true
+	}
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	return targets, nil
 }
 
 type pendingQuestions struct {

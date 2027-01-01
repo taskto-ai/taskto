@@ -57,6 +57,7 @@ import (
 	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/vault"
+	"taskto.ai/taskto/internal/waiting"
 	"taskto.ai/taskto/internal/whiteboard"
 	"taskto.ai/taskto/internal/workspacedeletion"
 	"taskto.ai/taskto/internal/workspacedirectory"
@@ -422,6 +423,7 @@ func Roots() []Root {
 		root[auditretention.Window]("AuditRetention"),
 		root[auditretention.Preview]("AuditRetentionPreview"),
 		root[uploadscan.Setting]("UploadScanSetting"),
+		root[waiting.List]("WaitingList"),
 		root[linkpreview.Card]("LinkPreview"),
 		root[starterpacks.Plan]("StarterPackPlan"),
 		root[starterpacks.Result]("StarterPackResult"),

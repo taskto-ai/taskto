@@ -76,6 +76,7 @@ import (
 	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/vault"
+	"taskto.ai/taskto/internal/waiting"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
 	"taskto.ai/taskto/internal/workspacedeletion"
@@ -353,6 +354,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Conversations != nil {
 		opts.Conversations.Routes(mux, accounts)
 	}
+	waiting.New(waitingSources(opts)...).Routes(mux, accounts)
 	if opts.CLIAccounts != nil {
 		policy.OnSaved(opts.CLIAccounts.PolicySaved)
 		opts.CLIAccounts.Routes(mux, accounts)

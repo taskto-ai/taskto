@@ -15,6 +15,7 @@ var kept = map[string]struct {
 	"taskto.ai/taskto/internal/knowledge": {"knowledge/recent_test.go", []string{"TestRecentDocuments", "TestRecentFilesAreThoseThePersonCanReadNow"}},
 	"taskto.ai/taskto/internal/dictation": {"dictation/nonnull_test.go", []string{"TestStatusListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/auth":      {"auth/nonnull_test.go", []string{"TestMeWorkspacesAreNeverNil", "TestOrganizationListsAreNeverNil"}},
+	"taskto.ai/taskto/internal/waiting":   {"waiting/waiting_test.go", []string{"TestWaitingListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/boards":    {"boards/nonnull_test.go", []string{"TestCardListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/conversations": {
 		"conversations/nonnull_test.go", []string{"TestEntriesPageListsAreNeverNil", "TestQuestionListIsNeverNil"},

@@ -96,9 +96,9 @@ func (s *Service) suggestions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := Suggestion{Author: user, Content: req.Content}
-	err = tx.QueryRowContext(ctx, `INSERT INTO conversation_suggestions(conversation_id,author_id,content)
- SELECT ?1,?2,?3 WHERE (SELECT count(*) FROM conversation_suggestions WHERE conversation_id=?1)<50
- AND (SELECT count(*) FROM conversation_suggestions WHERE conversation_id=?1 AND author_id=?2)<5 RETURNING id`, c.ID, user, v.Content).Scan(&v.ID)
+	err = tx.QueryRowContext(ctx, `INSERT INTO conversation_suggestions(conversation_id,author_id,content,created_at)
+ SELECT ?1,?2,?3,?4 WHERE (SELECT count(*) FROM conversation_suggestions WHERE conversation_id=?1)<50
+ AND (SELECT count(*) FROM conversation_suggestions WHERE conversation_id=?1 AND author_id=?2)<5 RETURNING id`, c.ID, user, v.Content, s.now().UnixMilli()).Scan(&v.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		suggestionFull(w)
 		return
