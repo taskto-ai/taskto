@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -55,11 +56,14 @@ type Source struct {
 	Read func(ctx context.Context, workspace, user int64) (List, error)
 }
 
+const sourceWait = 5 * time.Second
+
 type Service struct {
-	sources []Source
+	sources    []Source
+	sourceWait time.Duration
 }
 
-func New(sources ...Source) *Service { return &Service{sources: sources} }
+func New(sources ...Source) *Service { return &Service{sources: sources, sourceWait: sourceWait} }
 
 func Chat(id int64) Target {
 	return Target{Section: "conversations", Item: strconv.FormatInt(id, 10)}
@@ -80,22 +84,33 @@ func Milliseconds(at int64) *time.Time {
 }
 
 func (s *Service) List(ctx context.Context, workspace, user int64) (List, error) {
+	found := make([]List, len(s.sources))
+	var wg sync.WaitGroup
+	for i, source := range s.sources {
+		wg.Go(func() { found[i] = s.read(ctx, source, workspace, user) })
+	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		return List{}, ctx.Err()
+	}
 	out := List{Items: []Item{}, Unread: []Unread{}}
-	for _, source := range s.sources {
-		found, err := source.Read(ctx, workspace, user)
-		if ctx.Err() != nil {
-			return List{}, ctx.Err()
-		}
-		if err != nil {
-			slog.WarnContext(ctx, "waiting: a source could not be read", "kind", source.Kind, "workspace", workspace, "err", err)
-			out.Unread = append(out.Unread, Unread{Kind: source.Kind})
-			continue
-		}
-		out.Items = append(out.Items, found.Items...)
-		out.Unread = append(out.Unread, found.Unread...)
+	for _, part := range found {
+		out.Items = append(out.Items, part.Items...)
+		out.Unread = append(out.Unread, part.Unread...)
 	}
 	slices.SortStableFunc(out.Items, soonestFirst)
 	return out, nil
+}
+
+func (s *Service) read(ctx context.Context, source Source, workspace, user int64) List {
+	ctx, cancel := context.WithTimeout(ctx, s.sourceWait)
+	defer cancel()
+	found, err := source.Read(ctx, workspace, user)
+	if err != nil {
+		slog.WarnContext(ctx, "waiting: a source could not be read", "kind", source.Kind, "workspace", workspace, "err", err)
+		return List{Unread: []Unread{{Kind: source.Kind}}}
+	}
+	return found
 }
 
 func soonestFirst(a, b Item) int {
@@ -115,17 +130,20 @@ func compareTimes(a, b *time.Time) int {
 }
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
-	mux.Handle("GET /api/workspaces/{workspace}/waiting", accounts.RequireMember(http.HandlerFunc(s.handleList)))
+	mux.Handle("GET /api/workspaces/{workspace}/waiting", accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		m, _ := auth.MembershipFrom(r.Context())
+		list, err := s.List(r.Context(), m.WorkspaceID, u.ID)
+		if err != nil {
+			apierr.Internal(w)
+			return
+		}
+		stillMember := accounts.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { write(w, list) }))
+		stillMember.ServeHTTP(w, r)
+	})))
 }
 
-func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
-	u, _ := auth.UserFrom(r.Context())
-	m, _ := auth.MembershipFrom(r.Context())
-	list, err := s.List(r.Context(), m.WorkspaceID, u.ID)
-	if err != nil {
-		apierr.Internal(w)
-		return
-	}
+func write(w http.ResponseWriter, list List) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(list)

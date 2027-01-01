@@ -173,6 +173,20 @@ func (s *Service) QuestionsRead(ctx context.Context, user, conversation int64) (
 	return append(append(asked, mine...), chat...), whole, nil
 }
 
+func (s *Service) RunningChats(ctx context.Context, user int64) ([]int64, error) {
+	known, err := s.workersTurns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var chats []int64
+	for _, t := range known {
+		if t.User == user && !t.Over && t.Conversation != 0 {
+			chats = append(chats, t.Conversation)
+		}
+	}
+	return chats, nil
+}
+
 func withoutServerIDs(list []cliworker.PermissionRequest, ownWorker bool) []cliworker.PermissionRequest {
 	list = slices.DeleteFunc(list, func(q cliworker.PermissionRequest) bool { return isApprovalID(q.ID) || toolapproval.IsID(q.ID) })
 	for i := range list {

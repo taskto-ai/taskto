@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -68,8 +69,6 @@ type questionsOf struct {
 }
 
 func (s *Service) questionsIn(ctx context.Context, user int64, chats []askingChat) map[int64]questionsOf {
-	ctx, cancel := context.WithTimeout(ctx, s.listWait)
-	defer cancel()
 	out := make(map[int64]questionsOf, len(chats))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -100,19 +99,30 @@ func (s *Service) waitingPermissions(ctx context.Context, workspace, user int64,
 		return waiting.List{}, nil
 	}
 	ids, err := asking(ctx, user)
-	if err != nil || len(ids) == 0 {
+	if err != nil {
 		return waiting.List{}, err
+	}
+	askCtx, cancel := context.WithTimeout(ctx, s.listWait)
+	defer cancel()
+	var out waiting.List
+	running, err := s.questions.RunningChats(askCtx, user)
+	workerAway := err != nil
+	if workerAway {
+		slog.WarnContext(ctx, "waiting: the worker's turns could not be read", "err", err)
+		out.Unread = append(out.Unread, waiting.Unread{Kind: waiting.KindPermission})
+	}
+	if ids = append(ids, running...); len(ids) == 0 {
+		return out, nil
 	}
 	before, err := s.askingChats(ctx, workspace, user, ids)
-	if err != nil || len(before) == 0 {
+	if err != nil {
 		return waiting.List{}, err
 	}
-	read := s.questionsIn(ctx, user, before)
+	read := s.questionsIn(askCtx, user, before)
 	chats, err := s.askingChats(ctx, workspace, user, ids)
 	if err != nil {
 		return waiting.List{}, err
 	}
-	var out waiting.List
 	at := map[int64]int{}
 	now := s.now()
 	for _, c := range chats {
@@ -121,6 +131,9 @@ func (s *Service) waitingPermissions(ctx context.Context, workspace, user int64,
 			continue
 		}
 		if !found.whole {
+			if workerAway {
+				c.computer = ""
+			}
 			out.Unread = append(out.Unread, c.unread())
 		}
 		for _, q := range found.asked {
@@ -176,13 +189,25 @@ func (s *Service) waitingBrowsers(ctx context.Context, workspace, user int64) (w
 	}
 	type place struct{ chat, run int64 }
 	over, unknown := map[place]bool{}, map[place]bool{}
+	askCtx, cancel := context.WithTimeout(ctx, s.listWait)
+	defer cancel()
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, listLiveWorkers)
 	for _, b := range waits {
 		if !b.wroteSince {
 			continue
 		}
-		stands, err := s.unanswered(ctx, user, b.chat, b.agent, b.run)
-		over[place{b.chat, b.run}], unknown[place{b.chat, b.run}] = err == nil && !stands, err != nil
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			stands, err := s.unanswered(askCtx, user, b.chat, b.agent, b.run)
+			mu.Lock()
+			defer mu.Unlock()
+			over[place{b.chat, b.run}], unknown[place{b.chat, b.run}] = err == nil && !stands, err != nil
+		})
 	}
+	wg.Wait()
 	if len(over) > 0 {
 		if waits, err = s.browserWaits(ctx, workspace, user); err != nil {
 			return waiting.List{}, err

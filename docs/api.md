@@ -3909,25 +3909,29 @@ workspace_suspended` while the workspace is suspended.
 | `permission` | permission questions of the caller's chats, from a coding agent, a turn on their computer or the built-in agent. A child's whose round runs is shown on its parent | the chat's | the chat |
 | `child_question` | questions child conversations asked their owner | the parent chat's | the parent chat |
 | `assistant_request` | what a connected assistant asked for in the inbox | the connection's name | the inbox (`notifications`) |
-| `routine_acceptance` | a routine on a coding agent its owner never accepted. One whose dates are over, or that an admin turned off, is left out | the routine's | the routine |
+| `routine_acceptance` | a routine on a coding agent that its owner hasn't accepted, or whose acceptance ended. One whose dates are over, or that an admin turned off, is left out | the routine's | the routine |
 | `suggestion` | messages readers of a shared chat suggested | the chat's | the chat |
-| `browser` | a chat whose agent handed its browser over, until the owner writes again | the chat's | the chat |
+| `browser` | a chat whose agent handed its browser over, until the owner writes again, also in a run of a routine, which sends no notice | the chat's | the chat |
 
 - There is one item for each chat and kind, with how many wait in `count`; a request and a routine
   have an item each. `id` is stable while the item waits.
-- `since` is when the oldest of them began to wait, `null` when that isn't known (a suggestion or a
-  child's question from before the server recorded it). `until` is when the first of them expires,
-  `null` when none does. What expires comes first, the soonest first, then the longest wait, and
+- `since` is when the oldest of them began to wait, `null` when that isn't known (a suggestion, a
+  child's question or a routine from before the server recorded it). `until` is when the first of them
+  expires, `null` when none does; a request ends with its connection's token when that is sooner. What expires comes first, the soonest first, then the longest wait, and
   what has no time last.
 - `title` is empty for a chat with no title. A question's tool, command, path or text is never in the
   reply, nor a message's or a suggestion's.
 - `target` has the shape of a notification's. A client ignores a `kind` it doesn't know: more may come.
 - `unread` is what couldn't be read, so an empty list with an entry here doesn't mean that nothing
   waits. An entry with a `target` is one chat, with its `title` and, when its turn runs on a computer
-  that doesn't answer, the `computer`'s name; one with only a `kind` is that whole kind. Neither hides
-  the others. The workers are asked for at most three seconds in all.
-- Only chats the caller owns are read, active ones, however old. Access is checked on every read, and
-  again after the workers answered.
+  that couldn't be read, the `computer`'s name; one with only a `kind` is that whole kind, or the part
+  of it that nobody could name (a CLI worker that is away can't say which chats it runs). Neither hides
+  the others.
+- The kinds are read at the same time. The workers and the agent runtime are asked for at most three
+  seconds each, and a kind that takes more than five is `unread`.
+- Only chats the caller owns are read, active ones, however old. The turns that run are the workers'
+  own answer, so a question is found after a restart of the server too. Access is checked on every
+  read, and the session and the membership again before the reply is written.
 
 ## The app's windows
 

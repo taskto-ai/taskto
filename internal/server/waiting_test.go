@@ -356,3 +356,40 @@ func TestARequestAboutARoutineThatChangedSinceIsNotListed(t *testing.T) {
 		t.Fatalf("changed since: %+v", got)
 	}
 }
+
+func TestAccessLostWhileTheListIsReadEndsTheReply(t *testing.T) {
+	w := newNeedsYouStack(t)
+	w.workspaceTwoTeam(w.bob, w.carol)
+	w.oneOfEach(w.two, w.bob, w.carol.id)
+	w.worker.onAsk = func(int64) {
+		w.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, w.two, w.bob.id)
+	}
+	if code, reply := w.browser(w.bob.cookie, http.MethodGet, w.waitingPath(w.two), nil); code != http.StatusNotFound || reply["items"] != nil {
+		t.Fatalf("got %d %v", code, reply)
+	}
+}
+
+func TestARequestEndsWithItsTokenWhenThatIsSooner(t *testing.T) {
+	w := newNeedsYouStack(t)
+	w.assistantAsks(w.one, w.bob)
+	until := func() time.Time {
+		t.Helper()
+		got := w.needs(w.bob, w.one)
+		if len(got.Items) != 1 || got.Items[0].Until == nil || got.Items[0].Since == nil || time.Since(*got.Items[0].Since).Abs() > time.Minute {
+			t.Fatalf("got %+v", got)
+		}
+		return *got.Items[0].Until
+	}
+	about := func(want time.Duration) bool { return (time.Until(until()) - want).Abs() < time.Minute }
+	if !about(24 * time.Hour) {
+		t.Fatalf("its own life: %s", until())
+	}
+	w.notifier.SetTokenCap(func() time.Duration { return 2 * time.Hour })
+	if !about(2 * time.Hour) {
+		t.Fatalf("the cap on a token's age: %s", until())
+	}
+	w.exec(`UPDATE access_tokens SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+1 hour') WHERE id = (SELECT max(id) FROM access_tokens)`)
+	if !about(time.Hour) {
+		t.Fatalf("the token's end: %s", until())
+	}
+}

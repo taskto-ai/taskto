@@ -48,3 +48,19 @@ func TestASourceThatFailsIsNamedAndHidesNoOther(t *testing.T) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
+
+func TestASourceThatHangsIsUnreadAfterOneWaitForAll(t *testing.T) {
+	hangs := func(kind string) Source {
+		return Source{Kind: kind, Read: func(ctx context.Context, _, _ int64) (List, error) {
+			<-ctx.Done()
+			return List{}, ctx.Err()
+		}}
+	}
+	s := New(hangs("a"), hangs("b"), hangs("c"), reads("d", List{Items: []Item{{ID: "d:1"}}}, nil))
+	s.sourceWait = 200 * time.Millisecond
+	started := time.Now()
+	got, err := s.List(t.Context(), 1, 1)
+	if took := time.Since(started); err != nil || len(got.Items) != 1 || len(got.Unread) != 3 || took > 2*s.sourceWait {
+		t.Fatalf("got %+v, %v after %s", got, err, took)
+	}
+}

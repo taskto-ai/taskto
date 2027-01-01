@@ -20,6 +20,13 @@ type askedQuestions struct {
 	waits  map[int64]int
 	asked  []int64
 	asking []int64
+
+	running    []int64
+	runningErr error
+}
+
+func (a *askedQuestions) RunningChats(context.Context, int64) ([]int64, error) {
+	return a.running, a.runningErr
 }
 
 func (a *askedQuestions) Questions(ctx context.Context, user, conv int64) ([]cliworker.PermissionRequest, error) {

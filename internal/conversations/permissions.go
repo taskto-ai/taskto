@@ -16,6 +16,7 @@ import (
 
 type CLIQuestions interface {
 	Questions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error)
+	RunningChats(ctx context.Context, user int64) ([]int64, error)
 	QuestionsRead(ctx context.Context, user, conversation int64) (asked []cliworker.PermissionRequest, whole bool, err error)
 	Answer(ctx context.Context, user, conversation int64, id string, allow bool) error
 }

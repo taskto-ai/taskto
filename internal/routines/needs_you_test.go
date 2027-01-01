@@ -2,6 +2,7 @@ package routines
 
 import (
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/waiting"
 )
@@ -59,5 +60,44 @@ func TestARoutineWaitsForItsOwnerUntilItIsAccepted(t *testing.T) {
 	w.exec(`UPDATE routines SET accepted_at = updated_at, accepted_by = owner_id, accepted_login = 7 WHERE id = ?`, r.ID)
 	if got := titles(w.bob); len(got) != 0 {
 		t.Fatalf("accepted: %v", got)
+	}
+}
+
+func TestARoutineWaitsSinceItsAcceptanceWasNeeded(t *testing.T) {
+	w := newRunWorld(t)
+	w.coding(true, claudeAccount())
+	r, err := w.propose("claude", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := func() *time.Time {
+		t.Helper()
+		got, err := w.svc.WaitingSource().Read(t.Context(), w.ws, w.bob)
+		if err != nil || len(got.Items) != 1 {
+			t.Fatalf("got %+v, %v", got, err)
+		}
+		return got.Items[0].Since
+	}
+	now := func() bool { at := since(); return at != nil && time.Since(*at).Abs() < time.Minute }
+	if !now() {
+		t.Fatalf("made: %v", since())
+	}
+	w.exec(`UPDATE routines SET unaccepted_since = 1000 WHERE id = ?`, r.ID)
+	w.exec(`UPDATE routines SET notify = 'on_error', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, r.ID)
+	if at := since(); at == nil || at.UnixMilli() != 1000 {
+		t.Fatalf("another change moved it to %v", at)
+	}
+	w.exec(`UPDATE routines SET cli_account = 'claude.1' WHERE id = ?`, r.ID)
+	if !now() {
+		t.Fatalf("an account chosen: %v", since())
+	}
+	w.exec(`UPDATE routines SET accepted_at = updated_at, accepted_by = owner_id, accepted_login = 7, unaccepted_since = 1000 WHERE id = ?`, r.ID)
+	w.exec(`UPDATE routines SET accepted_at = NULL, accepted_by = NULL, accepted_login = NULL WHERE id = ?`, r.ID)
+	if !now() {
+		t.Fatalf("its acceptance ended: %v", since())
+	}
+	w.exec(`UPDATE routines SET unaccepted_since = NULL WHERE id = ?`, r.ID)
+	if since() != nil {
+		t.Fatalf("one from before the upgrade: %v", since())
 	}
 }

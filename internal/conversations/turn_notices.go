@@ -265,11 +265,11 @@ func (s *Service) handleRun(ctx context.Context, c watchedChat, found agentrt.Ru
 			return err
 		}
 		var tell, waiting bool
-		if r.own && !goesOn && !told && r.ended.UnixMilli() >= c.since && r.ended.UnixMilli() > c.closed {
+		if (r.own || r.HandedOver > 0) && !goesOn && !told && r.ended.UnixMilli() >= c.since && r.ended.UnixMilli() > c.closed {
 			if tell, waiting, err = s.dueNotice(ctx, tx, c, found, r); err != nil {
 				return err
 			}
-			tell = tell && (waiting || !childAsks)
+			tell = tell && r.own && (waiting || !childAsks)
 		}
 		now := s.now().UnixMilli()
 		if _, err := tx.ExecContext(ctx, `

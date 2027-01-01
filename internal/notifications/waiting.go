@@ -32,7 +32,7 @@ func (s *Service) waitingRequests(ctx context.Context, workspace, user int64) (w
 	if suspended, err := suspension.Is(ctx, s.db, workspace); err != nil || suspended {
 		return waiting.List{}, err
 	}
-	rows, err := s.db.QueryContext(ctx, pendingAssistantRequestSQL(`a.id,t.name,a.expires_at`, routineAsItWas), user, workspace, s.now(), s.now(), s.tokenBorn())
+	rows, err := s.db.QueryContext(ctx, pendingAssistantRequestSQL(`a.id,t.name,min(a.expires_at,coalesce(t.expires_at,a.expires_at)),a.expires_at,t.created_at`, routineAsItWas), user, workspace, s.now(), s.now(), s.tokenBorn())
 	if err != nil {
 		return waiting.List{}, err
 	}
@@ -40,16 +40,29 @@ func (s *Service) waitingRequests(ctx context.Context, workspace, user int64) (w
 	var out waiting.List
 	for rows.Next() {
 		var id int64
-		var expires string
+		var expires, requestEnds, tokenMade string
 		item := waiting.Item{Kind: waiting.KindAssistantRequest, Count: 1, Target: waiting.Target{Section: "notifications"}}
-		if err := rows.Scan(&id, &item.Title, &expires); err != nil {
+		if err := rows.Scan(&id, &item.Title, &expires, &requestEnds, &tokenMade); err != nil {
 			return waiting.List{}, err
 		}
 		until, err := time.Parse(time.RFC3339, expires)
 		if err != nil {
 			return waiting.List{}, err
 		}
-		since := until.Add(-assistantRequestLife)
+		ends, err := time.Parse(time.RFC3339, requestEnds)
+		if err != nil {
+			return waiting.List{}, err
+		}
+		if age := s.tokenAge(); age > 0 {
+			made, err := time.Parse(time.RFC3339, tokenMade)
+			if err != nil {
+				return waiting.List{}, err
+			}
+			if over := made.Add(age); over.Before(until) {
+				until = over
+			}
+		}
+		since := ends.Add(-assistantRequestLife)
 		item.ID, item.Since, item.Until = waiting.ItemID(item.Kind, id), &since, &until
 		out.Items = append(out.Items, item)
 	}

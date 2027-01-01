@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/waiting"
 )
 
@@ -120,5 +121,63 @@ func TestASuggestionWaitsForTheOwnerWithTheTimeItWasMade(t *testing.T) {
 	l.owner.expect(204, "DELETE", url, nil)
 	if got := l.waitsFor(waiting.KindSuggestion, l.ws, l.owner.id); len(got.Items) != 1 || got.Items[0].Count != 1 {
 		t.Fatalf("after one was dismissed: %+v", got)
+	}
+}
+
+func TestAHandOverOfARoutinesRunWaitsWithoutANotice(t *testing.T) {
+	e := newTurnEnv(t)
+	if err := e.svc.watchRuns(t.Context(), e.db, e.c.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.turns.accept(1, agentrt.RunMessage{Author: e.owner.id, ByServer: true, RequestID: "origin:routine-run:41"})
+	e.handOver()
+	e.end(turnDone, time.Second, 1)
+	e.look()
+	e.want()
+	if got := e.browsers(); len(got.Items) != 1 || got.Items[0].Target != waiting.Chat(e.c.ID) {
+		t.Fatalf("handed over: %+v", got)
+	}
+	e.clock.advance(time.Minute)
+	e.send(e.owner)
+	e.look()
+	if got := e.browsers(); e.waiting() != 0 || len(got.Items)+len(got.Unread) != 0 {
+		t.Fatalf("answered: %+v", got)
+	}
+}
+
+func TestHandOversShareOneWaitForARuntimeThatHangs(t *testing.T) {
+	e := newTurnEnv(t)
+	e.svc.listWait = 300 * time.Millisecond
+	const chats = 12
+	now := e.clock.now().UnixMilli()
+	for i := range chats {
+		e.exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, ?, 'handed over')`, e.ws, e.owner.id, 7000+i)
+		id := e.count("SELECT max(id) FROM conversations")
+		e.exec(`INSERT INTO conversation_run_notices (conversation_id, run_id, handled_at, ended_at, ran_ms, own, handed_over, goes_on, waiting_since)
+			VALUES (?1, 5, ?2, ?2, 1, 1, 3, 0, ?2)`, id, now)
+		e.exec(`INSERT INTO conversation_run_state (conversation_id, watched, since, marked_at) VALUES (?1, 1, ?2, ?2)`, id, now)
+	}
+	e.turns.runsHang = true
+	started := time.Now()
+	got := e.browsers()
+	if took := time.Since(started); len(got.Unread) != chats || len(got.Items) != 0 || took > 4*e.svc.listWait {
+		t.Fatalf("%d unread, %d listed in %s", len(got.Unread), len(got.Items), took)
+	}
+}
+
+func TestAQuestionNobodyFollowsIsFoundThroughTheWorkersTurns(t *testing.T) {
+	f := newChildEnv(t)
+	chat := f.p.Conversation
+	asked := &askedQuestions{waits: map[int64]int{chat: 1}, running: []int64{chat}}
+	f.svc.SetCLIQuestions(asked)
+	if got := f.waitsFor(waiting.KindPermission, f.p.Workspace, f.owner.id); len(got.Items) != 1 || got.Items[0].Target != waiting.Chat(chat) || got.Items[0].Count != 1 {
+		t.Fatalf("got %+v", got)
+	}
+	if got := f.waitsFor(waiting.KindPermission, f.p.Workspace, f.owner.id, chat); len(got.Items) != 1 || got.Items[0].Count != 1 {
+		t.Fatalf("a chat named twice: %+v", got)
+	}
+	asked.running, asked.runningErr = nil, errors.New("away")
+	if got := f.waitsFor(waiting.KindPermission, f.p.Workspace, f.owner.id); len(got.Items) != 0 || len(got.Unread) != 1 || got.Unread[0] != (waiting.Unread{Kind: waiting.KindPermission}) {
+		t.Fatalf("a worker that doesn't say what runs: %+v", got)
 	}
 }

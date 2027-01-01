@@ -2,6 +2,7 @@ package cliaccounts
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -42,5 +43,30 @@ func TestAnOfflineComputersChatIsUnreadAndItsServerQuestionStillListed(t *testin
 	}
 	if got := read(); len(got.Items) != 1 || got.Items[0].Until == nil || !got.Items[0].Until.Equal(until) || len(got.Unread) != 1 {
 		t.Fatalf("offline with a question of the server's own: %+v", got)
+	}
+}
+
+type workerWithTurns struct {
+	Worker
+	known []cliworker.KnownTurn
+	err   error
+}
+
+func (c workerWithTurns) KnownTurns(context.Context) ([]cliworker.KnownTurn, error) {
+	return c.known, c.err
+}
+
+func TestThePersonsRunningChatsComeFromTheWorkerAfterARestart(t *testing.T) {
+	e := newTurnEnv(t)
+	mine := e.owner.id
+	e.svc.worker = accountWorker{s: e.svc, w: workerWithTurns{known: []cliworker.KnownTurn{
+		{ID: "a", User: mine, Conversation: 11}, {ID: "b", User: mine, Conversation: 12, Over: true}, {ID: "c", User: mine + 1, Conversation: 13}, {ID: "d", User: mine},
+	}}}
+	if got, err := e.svc.RunningChats(t.Context(), mine); err != nil || !slices.Equal(got, []int64{11}) {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	e.svc.worker = accountWorker{s: e.svc, w: workerWithTurns{err: cliworker.ErrUnreachable}}
+	if _, err := e.svc.RunningChats(t.Context(), mine); err == nil {
+		t.Fatal("a worker that is away said that nothing runs")
 	}
 }
