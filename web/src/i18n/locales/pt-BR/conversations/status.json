@@ -3,7 +3,6 @@
     "status": {
       "connecting": "Conectando…",
       "live": "Ao vivo",
-      "reconnecting": "Reconectando…",
       "gone": "Não está mais disponível"
     }
   }

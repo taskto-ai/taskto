@@ -60,7 +60,7 @@ async function openBuilder(s) {
   await page.route(`**/api/workspaces/1/conversations/${conversation.id}/events`, (route) =>
     route.fulfill({
       contentType: 'text/event-stream',
-      body: `data: ${JSON.stringify({ type: 'value', value: { entries, docs: { 'pi.live': {} } } })}\n\n`,
+      body: `retry: 600000\ndata: ${JSON.stringify({ type: 'value', value: { entries, docs: { 'pi.live': {} } } })}\n\n`,
     }),
   )
   await page.evaluate(
@@ -105,7 +105,7 @@ scenario(
     await page.waitForFunction(() => document.querySelectorAll('.desk-pane').length === 2)
     const build = page.getByRole('region', { name: 'Build', exact: true })
     await page.getByRole('radiogroup', { name: 'Builder view' }).getByRole('radio', { name: 'Build' }).check()
-    const notice = build.getByRole('status').filter({ hasText: 'Reconnecting…' })
+    const notice = build.getByText('Reconnecting…')
     for (const width of [250, 200, 300, 400]) {
       await fitPane(page, width)
       await notice.waitFor({ timeout: 15_000 })
@@ -131,7 +131,8 @@ scenario(
     await openBuilder(s)
     await page.setViewportSize({ width: 390, height: 844 })
     const build = page.getByRole('region', { name: 'Build', exact: true })
-    await build.getByRole('status').filter({ hasText: 'Reconnecting…' }).waitFor({ timeout: 15_000 })
+    const notice = build.getByText('Reconnecting…')
+    await notice.waitFor({ timeout: 15_000 })
     await build.getByPlaceholder('Message the agent').fill('Keep the receipt attached to the expense.')
     await page.evaluate(() => {
       const viewport = window.visualViewport
@@ -140,6 +141,8 @@ scenario(
     })
     const send = await build.getByRole('button', { name: 'Send', exact: true }).boundingBox()
     assert.ok(send.y >= 0 && send.y + send.height <= 250, JSON.stringify(send))
+    const line = await notice.boundingBox()
+    assert.ok(line.y >= 0 && line.y + line.height <= send.y, JSON.stringify(line))
   },
   { touch: true },
 )

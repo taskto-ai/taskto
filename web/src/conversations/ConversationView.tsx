@@ -55,7 +55,7 @@ import { cliModelName } from './modelNames'
 import { beingRead, withoutComputers } from './modelReadiness'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
-import { StateNotices } from './StateNotices'
+import { StateNotices, StreamState } from './StateNotices'
 import { SuggestBox } from './SuggestBox'
 import { SuggestionTray } from './SuggestionTray'
 import { lastSavedApp, liveApps } from './savedApps'
@@ -424,6 +424,7 @@ export function ConversationView({
           onToggleVoice={() => setVoiceOpen((open) => !open)}
           modelName={modelLabel(t, providers.data, model)}
         />
+        <StreamState key={base} status={status} unreadable={unreadable} />
         <div className="ui-chat-notices">
           {help && !archived && !readOnly && (
             <HelpCard
@@ -452,7 +453,7 @@ export function ConversationView({
               {mayDecide && <div ref={setTraySlot} className="ui-chat-tray-slot" />}
             </div>
           )}
-          <StateNotices status={status} unreadable={unreadable} backHref={backHref} />
+          <StateNotices unreadable={unreadable} backHref={backHref} />
           {meta.error && !unreadable && (
             <Notice
               tone="danger"

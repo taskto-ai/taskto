@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { api, type ConversationDetail, errorText, type ModelRef } from '../api'
 import { readBuilderSession } from '../apps/builderSession'
 import { type T, useT } from '../i18n'
@@ -11,7 +11,6 @@ import { Input } from '../ui/Input'
 import { MenuItem, MenuLink, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
-import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { AccountToolsDialog } from './AccountToolsDialog'
 import { CloudSourcesDialog } from './CloudSources'
 import type { ModelProvider } from './ModelPicker'
@@ -23,19 +22,10 @@ import { StartedNotesDialog } from './StartedNotes'
 import { conversationListTitle } from './title'
 import type { StreamStatus } from './useConversationStream'
 
-const STATUS_LABEL = {
-  connecting: 'conversations.status.connecting',
-  live: 'conversations.status.live',
-  reconnecting: 'conversations.status.reconnecting',
-  gone: 'conversations.status.gone',
-} as const satisfies Record<StreamStatus, string>
-
-const STATUS_TONE = {
-  connecting: 'neutral',
-  live: 'success',
-  reconnecting: 'warning',
-  gone: 'danger',
-} as const satisfies Record<StreamStatus, BadgeTone>
+const STATUS_BADGE = {
+  connecting: { label: 'conversations.status.connecting', tone: 'neutral' },
+  gone: { label: 'conversations.status.gone', tone: 'danger' },
+} as const satisfies Partial<Record<StreamStatus, { label: string; tone: BadgeTone }>>
 
 export function modelLabel(t: T, providers: ModelProvider[] | undefined, model: ModelRef | undefined) {
   if (!model) return undefined
@@ -93,12 +83,7 @@ export function ConversationHead({
   const [error, setError] = useState<string | null>(null)
   const renameButton = useRef<HTMLButtonElement>(null)
   const saving = useRef(false)
-  const lastStatus = useRef(status)
-  const [recovered, setRecovered] = useState(false)
-  useEffect(() => {
-    setRecovered(status === 'live' && (lastStatus.current === 'reconnecting' || lastStatus.current === 'gone'))
-    lastStatus.current = status
-  }, [status])
+  const badge = status === 'connecting' || status === 'gone' ? STATUS_BADGE[status] : null
   const startEditing = () => {
     if (!conversation) return
     setTitle(conversation.title)
@@ -207,13 +192,11 @@ export function ConversationHead({
           </span>
         )}
         <span className="ui-chat-status-slot" aria-live="polite">
-          {status !== 'live' ? (
-            <Badge tone={STATUS_TONE[status]} dot className="ui-chat-status">
-              {t(STATUS_LABEL[status])}
+          {badge && (
+            <Badge tone={badge.tone} dot className="ui-chat-status">
+              {t(badge.label)}
             </Badge>
-          ) : recovered ? (
-            <VisuallyHidden>{t(STATUS_LABEL.live)}</VisuallyHidden>
-          ) : null}
+          )}
         </span>
         {conversation && !reader && !editing && (
           <span className="ui-chat-actions">

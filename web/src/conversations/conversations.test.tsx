@@ -46,6 +46,12 @@ function Page({ streams }: { streams: ReturnType<typeof fakeStreams>['factory'] 
   return <ConversationsPage workspace={1} open={route?.item} streams={streams} />
 }
 
+const said = () =>
+  screen
+    .getAllByRole('status')
+    .map((region) => region.textContent)
+    .filter(Boolean)
+
 test('the list reports its title to its place, and the archived list its own', async () => {
   fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [] } } })
   const titles: (string | null)[] = []
@@ -763,7 +769,7 @@ test('screen readers hear the agent start and reply, not each streamed word', as
   act(() => {
     for (const event of stream) sources[0].send(event)
   })
-  expect(screen.getByRole('status').textContent).toBe('The agent replied.')
+  expect(said()).toEqual(['The agent replied.'])
 })
 
 const entry = (id: number, role: 'user' | 'assistant', text: string) => ({

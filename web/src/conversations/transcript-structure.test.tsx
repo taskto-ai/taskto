@@ -44,6 +44,12 @@ async function show(props: { embedApps?: boolean } = {}, routes: Parameters<type
 
 const articles = () => screen.getAllByRole('article')
 
+const said = () =>
+  screen
+    .getAllByRole('status')
+    .map((region) => region.textContent)
+    .filter(Boolean)
+
 test("the recorded stream is one message from the person and the agent's reply, in order", async () => {
   const es = await show()
   act(() => {
@@ -56,7 +62,7 @@ test("the recorded stream is one message from the person and the agent's reply, 
   expect(within(reply).getByText('Agent:')).toBeTruthy()
   expect(within(reply).getByText('echo: Hello there, agent')).toBeTruthy()
   expect(reply.getAttribute('aria-busy')).toBeNull()
-  expect(screen.getByRole('status').textContent).toBe('The agent replied.')
+  expect(said()).toEqual(['The agent replied.'])
 })
 
 test('the members’ notice shows in a conversation with no message yet, and never beside messages', async () => {
@@ -174,6 +180,6 @@ test('every kind of entry shows as its own part, in order', async () => {
 
   expect(pending.getAttribute('aria-busy')).toBe('true')
   expect(within(pending).getByText('The agent is working…')).toBeTruthy()
-  expect(screen.getByRole('status').textContent).toBe('The agent is working.')
+  expect(said()).toEqual(['The agent is working.'])
   expect(screen.getAllByText('The agent is working…')).toHaveLength(1)
 })

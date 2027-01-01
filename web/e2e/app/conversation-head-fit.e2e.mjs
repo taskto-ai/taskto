@@ -68,16 +68,12 @@ for (const locale of ['en', 'pt-BR']) {
 
 const LABELS = {
   connecting: { en: 'Connecting…', 'pt-BR': 'Conectando…' },
-  reconnecting: { en: 'Reconnecting…', 'pt-BR': 'Reconectando…' },
   gone: { en: 'No longer available', 'pt-BR': 'Não está mais disponível' },
 }
 
 const STATES = {
   connecting: async (page) => {
     await page.route('**/api/workspaces/1/conversations/1/events', () => {})
-  },
-  reconnecting: async (page) => {
-    await page.route('**/api/workspaces/1/conversations/1/events', (route) => route.abort())
   },
   gone: async (page) => {
     let dropped = false
