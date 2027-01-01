@@ -161,7 +161,9 @@ func TestRealCLIs(t *testing.T) {
 			if done := last(events); done.Status != cliworker.StatusLoginRequired {
 				t.Fatalf("turn with a refused key: %+v", done)
 			}
-			if e, _ := find(events, cliworker.EventLoginRequired); !strings.Contains(e.Text, "401") && !strings.Contains(e.Text, "authentication_failed") {
+			e, _ := find(events, cliworker.EventLoginRequired)
+			grokRefused := cli == cliworker.Grok && strings.HasPrefix(e.Text, "Not signed in.")
+			if !grokRefused && !strings.Contains(e.Text, "401") && !strings.Contains(e.Text, "authentication_failed") {
 				t.Errorf("login_required for another reason: %+v", events)
 			}
 			t.Logf("refused after %s: %+v", time.Since(start), events)
