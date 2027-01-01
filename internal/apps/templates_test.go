@@ -99,7 +99,7 @@ func TestBundledTemplatesAreValid(t *testing.T) {
 	if !byID["inspection"].NeedsBoard || byID["expense-tracker"].NeedsBoard || byID["equipment-checkout"].NeedsBoard {
 		t.Fatalf("needs_board = %+v", byID)
 	}
-	if got := strings.Join(byID["inspection"].Captures, ","); got != "location,signature" {
+	if got := strings.Join(byID["inspection"].Captures, ","); got != "attachment,location,signature" {
 		t.Fatalf("inspection captures = %s", got)
 	}
 	if got := strings.Join(byID["expense-tracker"].Captures, ","); got != "attachment" {

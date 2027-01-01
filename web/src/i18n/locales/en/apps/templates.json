@@ -69,7 +69,7 @@
         },
         "inspection": {
           "name": "Inspection",
-          "description": "Walk a site, record pass or fail with the place and a signature, and have every failure become a card on a board you choose."
+          "description": "Walk a site, record pass or fail with photos, the place and a signature, and have every failure become a card on a board you choose."
         },
         "inbox": {
           "name": "Inbox",

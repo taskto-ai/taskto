@@ -18,6 +18,7 @@ import { noticeText } from './notices.js'
 import { ModelRevision } from './revision.js'
 import { speakerLabelled } from './speaker.js'
 import { ToolAccess } from './taskto-tools.js'
+import { Today, todayInstructions } from './today.js'
 import { classedTool } from './tool-class.js'
 
 export const CLI_TOOL = 'cli_turn'
@@ -711,6 +712,7 @@ export function splitTurn(
   messages: readonly Message[],
   runFrom = 0,
   quoted: ReadonlySet<Message> = new Set(),
+  today = '',
 ): { prompt: string; history: { role: string; text: string }[] } {
   let from = messages.length
   while (from > runFrom && !isAnswer(messages[from - 1])) from--
@@ -726,15 +728,17 @@ export function splitTurn(
   const noted =
     users.some((m) => requestTextOf(m, quoted) !== userTextOf(m).trim()) ||
     [partial, ...finished.map((m) => textOf(m.content))].some((text) => asQuoted(text) !== text)
+  const day = todayInstructions(today)
   const request = requestOf(
     users.map((m) => requestTextOf(m, quoted)).filter(Boolean),
-    (stopped && !fresh ? 4352 : 0) + (noted ? QUOTED_NOTE.length + 2 : 0),
+    (stopped && !fresh ? 4352 : 0) + (noted ? QUOTED_NOTE.length + 2 : 0) + (day ? bytesOf(day) + 2 : 0),
   )
   let prompt = request && finished.length > 0 ? `${request}\n\n${finishedWork(finished)}` : request
   if (prompt && stopped && !fresh) {
     const reopened = (stopped.details as CliDetails | undefined)?.reopened === true
     prompt = `${reopened ? REOPENED : STOPPED}\n\n${prompt}${partial ? `\n\nPrevious partial output:\n${cutBytes(asQuoted(partial), 4096)}` : ''}`
   }
+  if (prompt && day) prompt = `${day}\n\n${prompt}`
   if (prompt && noted) prompt = `${prompt}\n\n${QUOTED_NOTE}`
   const history: { role: string; text: string }[] = []
   let size = 0
@@ -1039,7 +1043,13 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       const pin = await api.snapshot(ContinuePin, api.conversationId, context)
       const pinned = pinHolds(pin, live)
       const view = await messagesOf(api.conversationId)
-      const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first), quotedMessages(view))
+      const today = await api.snapshot(Today, api.conversationId, context)
+      const { prompt, history } = splitTurn(
+        view.messages,
+        runStartOf(view, live?.run?.first),
+        quotedMessages(view),
+        today?.date,
+      )
       if (!prompt) return finish('there is no new message for the CLI', '', true)
       const language = (await api.snapshot(Language, api.conversationId, context))?.tag ?? ''
       let used: CliUsage | undefined

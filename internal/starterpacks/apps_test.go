@@ -218,7 +218,7 @@ func sameRoles(got []string, want []access.AppRole) bool {
 func TestATemplateWithNoRolesIsRefusedNotWidened(t *testing.T) {
 	w := newWorld(t)
 	w.withApps()
-	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 3, "team-tasks"), true, nil }
+	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 4, "team-tasks"), true, nil }
 	plan := w.preview(w.ann, w.ws, "team", "team-tasks", "app-one")
 	wantState(t, plan, "app-one", StateRefused, ReasonTemplateNoRoles)
 	r := w.mustRun(w.ann, w.ws, "team", "team-tasks", "app-one")
@@ -304,7 +304,7 @@ func TestAppApplyChoosesThePacksOwnBoard(t *testing.T) {
 	rec := &boardRecorder{w: w}
 	w.svc.WithApps(rec)
 	w.svc.templates = boardTemplates(t)
-	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 3, "team-tasks"), true, nil }
+	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 4, "team-tasks"), true, nil }
 	r := w.mustRun(w.ann, w.ws, "team", "team-tasks", "app-one")
 	if r.state(t, "app-one").State != StateCreated || len(rec.got) != 1 {
 		t.Fatalf("result = %+v, %d installs", r, len(rec.got))
@@ -324,7 +324,7 @@ func TestAppWithANeededBoardIsRefusedWhenTheBoardIsNotInThePlan(t *testing.T) {
 	rec := &boardRecorder{w: w}
 	w.svc.WithApps(rec)
 	w.svc.templates = boardTemplates(t)
-	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 3, "team-tasks"), true, nil }
+	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 4, "team-tasks"), true, nil }
 	plan := w.preview(w.ann, w.ws, "team", "app-one")
 	if it := plan.item(t, "app-one"); it.State != StateRefused || it.Reason != ReasonNeedsItem || !slices.Equal(it.Missing, []string{"team-tasks"}) {
 		t.Fatalf("app = %+v", it)
@@ -333,7 +333,7 @@ func TestAppWithANeededBoardIsRefusedWhenTheBoardIsNotInThePlan(t *testing.T) {
 	if r.state(t, "app-one").State != StateRefused || len(rec.got) != 0 || w.appRows() != 0 {
 		t.Fatalf("result = %+v, %d installs", r, len(rec.got))
 	}
-	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 3, ""), true, nil }
+	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 4, ""), true, nil }
 	plan = w.preview(w.ann, w.ws, "team", "app-one")
 	wantState(t, plan, "app-one", StateRefused, ReasonNeedsBoard)
 }
@@ -627,7 +627,7 @@ func realBoardService(t *testing.T, w *world) *apps.Service {
 		WithTemplates(boardTemplates(t))
 	w.svc.WithApps(s)
 	w.svc.templates = boardTemplates(t)
-	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 3, "team-tasks"), true, nil }
+	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 4, "team-tasks"), true, nil }
 	return s
 }
 

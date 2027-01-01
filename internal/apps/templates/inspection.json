@@ -1,9 +1,9 @@
 {
   "template_version": 1,
   "id": "inspection",
-  "version": 3,
+  "version": 4,
   "name": "Inspection",
-  "description": "Walk a site, record pass or fail with the place and a signature, and have every failure become a card on a board you choose.",
+  "description": "Walk a site, record pass or fail with photos, the place and a signature, and have every failure become a card on a board you choose.",
   "recommended_space": "shared",
   "definition": {
     "screens": [
@@ -44,7 +44,7 @@
           {
             "id": "new-root",
             "component": "Column",
-            "children": ["new-title", "new-site", "new-result", "new-notes", "new-place", "new-signed", "new-actions"]
+            "children": ["new-title", "new-site", "new-result", "new-notes", "new-photos", "new-place", "new-signed", "new-actions"]
           },
           { "id": "new-title", "component": "Text", "text": "New inspection", "variant": "h2" },
           { "id": "new-site", "component": "TextField", "label": "Site or item", "value": { "path": "/draft/site" } },
@@ -61,6 +61,7 @@
             "value": { "path": "/draft/result" }
           },
           { "id": "new-notes", "component": "TextField", "label": "Notes (needed when it fails)", "variant": "longText", "value": { "path": "/draft/notes" } },
+          { "id": "new-photos", "component": "PhotoInput", "field": "photos", "label": "Photos", "value": { "path": "/draft/photos" } },
           { "id": "new-place", "component": "LocationInput", "field": "place", "label": "Where you are", "value": { "path": "/draft/place" } },
           { "id": "new-signed", "component": "SignatureInput", "field": "signed", "label": "Inspector's signature", "value": { "path": "/draft/signed" } },
           { "id": "new-actions", "component": "Row", "children": ["new-back", "new-save"] },
@@ -86,6 +87,7 @@
                   "site": { "path": "/draft/site" },
                   "result": { "path": "/draft/result" },
                   "notes": { "path": "/draft/notes" },
+                  "photos": { "path": "/draft/photos" },
                   "place": { "path": "/draft/place" },
                   "signed": { "path": "/draft/signed" }
                 }
@@ -102,11 +104,12 @@
           {
             "id": "detail-root",
             "component": "Column",
-            "children": ["detail-title", "detail-result", "detail-notes", "detail-place", "detail-signed", "detail-resolve-when", "detail-back"]
+            "children": ["detail-title", "detail-result", "detail-notes", "detail-photos", "detail-place", "detail-signed", "detail-resolve-when", "detail-back"]
           },
           { "id": "detail-title", "component": "Text", "text": { "path": "/record/site" }, "variant": "h2" },
           { "id": "detail-result", "component": "Stat", "label": "Result", "value": { "path": "/record/_labels/result" } },
           { "id": "detail-notes", "component": "Stat", "label": "Notes", "value": { "path": "/record/notes" } },
+          { "id": "detail-photos", "component": "Photos", "label": "Photos", "value": { "path": "/record/photos" } },
           { "id": "detail-place", "component": "LocationInput", "field": "place", "label": "Where", "readOnly": true, "value": { "path": "/record/place" } },
           { "id": "detail-signed", "component": "Photos", "label": "Signature", "value": { "path": "/record/signed" } },
           {
@@ -152,6 +155,7 @@
           "max_length": 1000,
           "required_when": { "field": "result", "op": "eq", "value": "fail" }
         },
+        { "name": "photos", "type": "attachment", "max_files": 5 },
         { "name": "place", "type": "location", "capture": "submit", "required": true },
         { "name": "signed", "type": "signature", "required": true },
         { "name": "status", "type": "choice", "options": ["open", "closed"], "option_labels": { "open": "Open", "closed": "Closed" } }

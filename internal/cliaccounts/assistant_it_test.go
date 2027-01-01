@@ -53,6 +53,7 @@ func TestRealAgentRunsAnAssistantsCLIOnlyAfterAcceptanceAndAsksTheOwner(t *testi
 	if len(rt.made) != 0 || a.claudeRuns() != 0 {
 		t.Fatal("something ran before the owner accepted")
 	}
+	before := a.accounts.Today(t.Context(), a.owner.id)
 	expect(t, a.decide(a.owner, asked.Request, true), http.StatusNoContent)
 	state, err := a.convs.AssistantStatus(t.Context(), who, asked.Request)
 	if err != nil || state.State != "started" {
@@ -85,6 +86,12 @@ func TestRealAgentRunsAnAssistantsCLIOnlyAfterAcceptanceAndAsksTheOwner(t *testi
 	calls := turnCalls(t, a.claudeConfig())
 	if len(calls) != 2 || !strings.Contains(calls[1].Prompt, `see \@~/private.md`) || strings.Contains(calls[1].Prompt, " @~/private.md") {
 		t.Fatalf("a file an assistant names is not written as text: %+v", calls)
+	}
+	after := a.accounts.Today(t.Context(), a.owner.id)
+	for _, call := range calls {
+		if before == "" || after == "" || (!strings.Contains(call.Prompt, before) && !strings.Contains(call.Prompt, after)) {
+			t.Errorf("the CLI prompt lacks the owner's day: %q", call.Prompt)
+		}
 	}
 	if !slices.Contains(calls[1].Args, "--resume") {
 		t.Fatalf("%d calls, the last with %v", len(calls), calls[len(calls)-1].Args)

@@ -45,6 +45,16 @@ describe('the prompt the production registry builds', () => {
   })
 })
 
+describe('the day the production registry tells the agent', () => {
+  it('is the day of the last message', async () => {
+    const today = installed({ toolsSocket: undefined })
+      .flatMap((e) => e.sections ?? [])
+      .find((s) => s.key === 'today')
+    const input = { conversationId: 1, read: { snapshot: async () => ({ date: '2027-01-01' }) } }
+    expect(await today?.render(input as never, {} as never)).toContain('Friday, 2027-01-01')
+  })
+})
+
 describe('the tools the production registry installs', () => {
   it.each([
     { spikeTools: true, browser: true },

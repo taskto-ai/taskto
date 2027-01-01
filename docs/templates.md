@@ -111,7 +111,7 @@ role). Once the app has a builder again, the admin has only the roles assigned t
 ### Inspection (for a shared space, with a board)
 
 A site, a result (*pass* or *fail*), notes that are **required when it fails** (`required_when`),
-the **place** (a location taken when you submit) and the inspector's **signature**. A failed
+up to five **photos**, the **place** (a location taken when you submit) and the inspector's **signature**. A failed
 inspection runs an **effect** that makes exactly one card, in the *To do* column of the board you
 chose at install time, with the site, the notes and the record's number: however often the
 submit is repeated, and never for a pass. A **Home widget** counts the open failures and the

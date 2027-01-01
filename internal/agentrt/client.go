@@ -44,6 +44,7 @@ type Input struct {
 	HiddenTools    []string     `json:"hiddenTools,omitempty"`
 	Memory         *bool        `json:"memory,omitempty"`
 	Language       string       `json:"language"`
+	Today          string       `json:"today"`
 	Effort         string       `json:"effort"`
 	Agent          string       `json:"agent"`
 	Skills         string       `json:"skills"`

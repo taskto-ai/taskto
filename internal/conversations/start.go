@@ -200,6 +200,9 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if s.userLanguage != nil {
 		in.Language = s.userLanguage(ctx, st.User)
 	}
+	if s.userToday != nil {
+		in.Today = s.userToday(ctx, st.User)
+	}
 	if st.Tools && s.capability != nil {
 		in.Capability = s.capability(conversation.ID, conversation.agentID)
 	}

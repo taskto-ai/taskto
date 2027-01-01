@@ -21,6 +21,7 @@ func TestStartIsIdempotentAndKeepsOriginPrivate(t *testing.T) {
 		return fmt.Sprintf("cap:%d:%d", conversation, agentConversation)
 	}
 	e.svc.userLanguage = func(context.Context, int64) string { return "pt-BR" }
+	e.svc.userToday = func(context.Context, int64) string { return "2027-01-01" }
 	st := Start{
 		Workspace: workspace,
 		User:      owner.id,
@@ -47,7 +48,7 @@ func TestStartIsIdempotentAndKeepsOriginPrivate(t *testing.T) {
 		t.Fatalf("created=%v inputs=%v", e.rt.created, e.rt.inputs)
 	}
 	input := e.rt.inputs[first.Conversation.agentID][0]
-	if input.RequestID != "origin:app-effect:12" || input.Capability != "" || input.Language != "pt-BR" {
+	if input.RequestID != "origin:app-effect:12" || input.Capability != "" || input.Language != "pt-BR" || input.Today != "2027-01-01" {
 		t.Fatalf("input = %+v", input)
 	}
 	st.Tools = true

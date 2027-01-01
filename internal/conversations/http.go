@@ -36,6 +36,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 		}
 		return locale
 	}
+	s.userToday = a.Today
 	s.watchSession = a.WatchSession
 	s.assistantCLIs.ready(a)
 	member := func(h http.HandlerFunc) http.Handler { return a.RequireMember(h) }
@@ -757,6 +758,9 @@ func (s *Service) sendMessage(w http.ResponseWriter, r *http.Request, c Conversa
 	}
 	if s.language != nil {
 		in.Language = s.language(r, req.BrowserLocale)
+	}
+	if s.userToday != nil {
+		in.Today = s.userToday(ctx, user)
 	}
 	held, err := s.toolsHeld(ctx, c.ID)
 	if err != nil {

@@ -81,6 +81,7 @@ type Service struct {
 	loads        ComputerLoads
 	language     func(r *http.Request, browser string) string
 	userLanguage func(ctx context.Context, user int64) string
+	userToday    func(ctx context.Context, user int64) string
 	skillIndex   func(ctx context.Context, workspace, user, conversation int64) string
 	fileCheck    FileCheck
 	privateSpace PrivateSpaceCheck

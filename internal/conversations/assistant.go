@@ -260,6 +260,9 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if s.userLanguage != nil {
 		in.Language = s.userLanguage(ctx, a.User)
 	}
+	if s.userToday != nil {
+		in.Today = s.userToday(ctx, a.User)
+	}
 	if in.Effort, err = s.effortNow(ctx, id); err != nil {
 		return AssistantResult{}, err
 	}

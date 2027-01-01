@@ -80,6 +80,22 @@ an [AI service](agent-providers.md) in the workspace.
 
 Tom can't open Sales or Finance. The loader checks that at the end of every run.
 
+The story in five steps, about ten minutes with the talking:
+
+1. **Ask.** As Maya, in a new chat: "What do we know about the cooler at Juniper Street?"
+2. **Act.** In the same chat: "Make a job for Tom tomorrow and draft a message to the customer." Then open
+   Boards and choose **Service jobs**: Boards opens on Maya's own empty board the first time.
+3. **See it on site.** As Tom, on a phone: Inspections → New inspection. Choose Fail, add a photo and sign.
+   The failure becomes a card on Service jobs.
+4. **Build.** As Maya: Apps → Build an app, "I need an app to log refrigerant refills", in the team space
+   Service. The draft takes about a minute.
+5. **Trust.** As Tom: Finance isn't listed, and "What is our margin on the Juniper Street job?" finds nothing.
+
+Keep the order: after step 3 the agent may update the failed inspection's card in step 2 instead of adding
+a job. Sign Maya in on one browser only, because her open pages follow her to every browser she uses. A few
+more real questions beforehand fill her list of conversations, such as "Which invoices are still open, and
+which one should Sam chase first?"
+
 ## Start fresh
 
 Dates in the content are relative, so the bistro always opens two weeks after the day it was loaded.

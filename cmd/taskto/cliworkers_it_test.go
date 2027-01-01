@@ -189,13 +189,20 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 		return out
 	}
 	const workingFolderNote = "echo: Knowledge base documents are in files/"
-	withoutFilesNote := func(answer string) string {
+	const dayNote = "The user's last message was sent on "
+	withoutPromptNotes := func(answer string) string {
 		if !strings.HasPrefix(answer, workingFolderNote) {
 			return answer
 		}
 		_, rest, ok := strings.Cut(answer, "\n\n")
 		if !ok {
 			return answer
+		}
+		if strings.HasPrefix(rest, dayNote) {
+			_, rest, ok = strings.Cut(rest, "\n\n")
+			if !ok {
+				return answer
+			}
 		}
 		return "echo: " + rest
 	}
@@ -207,7 +214,7 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 			got = answers(a, conv)
 			return len(got) > before
 		})
-		return withoutFilesNote(got[len(got)-1])
+		return withoutPromptNotes(got[len(got)-1])
 	}
 	claudeCalls := func(user int64) int {
 		home, ok := homeIfAny(t, layout, user)
@@ -218,11 +225,18 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 	}
 
 	conv := newConversation(owner, "cli-claude")
+	beforeDay := time.Now().UTC().Format("Monday, 2006-01-02")
 	if got := ask(owner, conv, "hello from the test"); got != "echo: hello from the test" {
 		t.Fatalf("answer = %q", got)
 	}
-	if got := answers(owner, conv); !strings.HasPrefix(got[len(got)-1], workingFolderNote) {
-		t.Fatalf("the turn was not told where the files are: %q", got[len(got)-1])
+	afterDay := time.Now().UTC().Format("Monday, 2006-01-02")
+	first := answers(owner, conv)
+	echo := first[len(first)-1]
+	if !strings.HasPrefix(echo, workingFolderNote) {
+		t.Fatalf("the turn was not told where the files are: %q", echo)
+	}
+	if !strings.Contains(echo, dayNote+beforeDay) && !strings.Contains(echo, dayNote+afterDay) {
+		t.Fatalf("the turn was not told the day: %q", echo)
 	}
 	if got := ask(owner, conv, "and again"); got != "echo: and again (turn 2 of this session)" {
 		t.Fatalf("second answer = %q", got)
@@ -295,7 +309,7 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 		got = answers(owner, conv)
 		return len(got) > n
 	})
-	if last := withoutFilesNote(got[len(got)-1]); !strings.HasPrefix(last, "echo: after the expiry") {
+	if last := withoutPromptNotes(got[len(got)-1]); !strings.HasPrefix(last, "echo: after the expiry") {
 		t.Fatalf("answer after the Reconnect = %q", last)
 	}
 
@@ -317,7 +331,7 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 		got = answers(owner, conv)
 		return len(got) > n
 	})
-	if last := withoutFilesNote(got[len(got)-1]); !strings.HasPrefix(last, "echo: slow work") {
+	if last := withoutPromptNotes(got[len(got)-1]); !strings.HasPrefix(last, "echo: slow work") {
 		t.Fatalf("answer after the restart = %q", last)
 	}
 	if calls := claudeCalls(ownerID); calls != before+1 {

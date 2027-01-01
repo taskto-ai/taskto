@@ -32,6 +32,13 @@ function finished(prompt: string): Finished[] {
 const bytes = (text: string) => Buffer.byteLength(text)
 
 describe('splitTurn', () => {
+  it('gives the CLI the day of the request without turning a date alone into a request', () => {
+    const { prompt } = splitTurn([user('tomorrow')], 0, new Set(), '2027-01-01')
+    expect(prompt).toContain('Friday, 2027-01-01')
+    expect(prompt.endsWith('\n\ntomorrow')).toBe(true)
+    expect(splitTurn([], 0, new Set(), '2027-01-01').prompt).toBe('')
+  })
+
   it('takes the latest user messages as the prompt and the earlier text as history', () => {
     const { prompt, history } = splitTurn([user('one'), answer('two'), user('three'), cliCall, missing])
     expect(prompt).toBe('three')
