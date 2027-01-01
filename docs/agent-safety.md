@@ -248,7 +248,9 @@ the web, and asks the owner like any other command; the owner's own check comman
 doesn't say it turns the web tools off is never sent such a turn (`worker_outdated`). A routine accepted before this
 keeps its acceptance and runs with less.
 
-In an ordinary chat, and in one a connected assistant asked for, the defaults stay: Codex has no way to ask before a search.
+Ordinary chats and chats requested by a connected assistant keep the CLI's default web tools. This includes
+an ordinary chat that resumes automatically after a usage limit resets, if the owner turned on that option.
+Codex can search without asking in those chats.
 
 This was checked with Codex 0.169.0 and Claude Code 2.1.311 against a local stand-in for the model's API. In every
 Codex mode but `disabled` the model is offered `web.run`, and calling it sends a request to the provider's search

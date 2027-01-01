@@ -979,8 +979,12 @@ session was gone, says `ready` for launch 2 and waits again. A turn that gets no
 
 The server asks for the `mark` first, then checks the work, and sends the mark with the authorization. The worker refuses a mark
 older than two seconds, or one that another start of the worker gave. It checks that, and the stop, under the lock that starts
-the process or claims the question, after every wait, so time spent on the way counts too. An older worker doesn't know the routes and answers `404`, so it can't run such a turn
-unasked. What the server does around these calls is in
+the process or claims the question, after every wait, so time spent on the way counts too.
+
+Update the server and worker together. If the worker has no mark route or its mark lacks `web_off`, the server
+refuses to start an unattended turn (`worker_outdated`). It also checks the mark when the owner answers a
+question. Choosing **Allow** on a turn still running on an older worker stops that turn.
+What the server does around these calls is in
 [architecture.md](architecture.md#turns-that-start-without-their-owner).
 
 Such a turn whose work has no files runs in `work/c<conversation>-apart`, not in `work/c<conversation>`, where an
