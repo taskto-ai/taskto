@@ -219,6 +219,7 @@ export function useDictation({
           {t('common.cancel')}
         </Button>
         <IconButton
+          size="sm"
           icon="stop"
           className="ui-dictation-stop"
           label={t('conversations.dictation.stop')}
@@ -227,6 +228,7 @@ export function useDictation({
       </span>
     ) : (
       <IconButton
+        size="sm"
         icon="mic"
         onClick={start}
         disabled={disabled || phase !== 'idle' || unavailable !== undefined}

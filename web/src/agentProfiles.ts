@@ -4,7 +4,7 @@ import type { T } from './i18n'
 import { ICON_NAMES } from './ui/Icon'
 
 export function agentIcon(icon: string) {
-  return ICON_NAMES.find((name) => name === icon) ?? 'conversations'
+  return ICON_NAMES.find((name) => name === icon && name !== 'conversations') ?? 'agent'
 }
 
 export function agentScope(t: T, scope: string, name?: string) {

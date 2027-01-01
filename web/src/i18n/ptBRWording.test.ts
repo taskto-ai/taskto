@@ -30,6 +30,7 @@ function plain(text: string) {
     .replace(/\S*@\S*/g, '')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/Google Workspace/g, '')
+    .replace(/\bavi(?:ão|ões) de papel(?![\p{L}])/giu, '')
     .replace(/\.agents\/skills/g, '')
 }
 
@@ -94,6 +95,14 @@ for (const [name, pattern] of variants) {
     expect(found(pattern)).toEqual([])
   })
 }
+
+test('the paper of a paper plane is not a role, and papel for a role is still caught', () => {
+  const papel = variants.find(([name]) => name === 'papel for role')?.[1] as RegExp
+  expect(papel.test(plain('Avião de papel'))).toBe(false)
+  for (const role of ['Papel', 'O papel de leitor', 'Dois papéis', 'Avião de papel com o papel de leitor']) {
+    expect(papel.test(plain(role)), role).toBe(true)
+  }
+})
 
 test('pt-BR reads the text of the bundled starter packs too', () => {
   expect(bundled.length).toBeGreaterThan(10)

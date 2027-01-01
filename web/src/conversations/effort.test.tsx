@@ -97,21 +97,21 @@ async function pick(name: string) {
 
 test('the owner picks an effort: one PATCH, the chip shows what the server says, and Default clears it', async () => {
   const { calls } = setup()
-  expect(value(await chip())).toBe('Effort: default')
+  expect(value(await chip())).toBe('Default effort')
 
   await pick('High')
-  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('High effort'))
+  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('High'))
   expect(patches(calls).map((c) => c.body)).toEqual([{ effort: 'high' }])
 
   await pick('Default')
-  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('Effort: default'))
+  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('Default effort'))
   expect(patches(calls).map((c) => c.body)).toEqual([{ effort: 'high' }, { effort: 'default' }])
 })
 
 test('the menu marks the current effort and picking it again sends nothing', async () => {
   const { calls } = setup(undefined, { effort: 'medium' })
   const button = await chip()
-  expect(value(button)).toBe('Medium effort')
+  expect(value(button)).toBe('Medium')
   fireEvent.click(button)
   const menu = await screen.findByRole('menu')
   const current = within(menu).getByRole('menuitemradio', {
@@ -157,10 +157,10 @@ test('a refused change shows the error, a retry works without a reload, and the 
   )
   await pick('High')
   expect((await screen.findByRole('alert')).textContent).toContain('Something unexpected happened (error 500)')
-  expect(value(await chip())).toBe('Effort: default')
+  expect(value(await chip())).toBe('Default effort')
 
   await pick('High')
-  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('Medium effort'))
+  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('Medium'))
   expect(screen.queryByRole('alert')).toBeNull()
   expect(patches(calls)).toHaveLength(2)
 })
@@ -228,7 +228,7 @@ test('a change that finishes after the person opened another conversation does n
   expect(reads(calls, other)).toBe(afterOpen)
   expect(patches(calls).every((c) => c.path === base)).toBe(true)
   const button = await chip()
-  expect(value(button)).toBe('Effort: default')
+  expect(value(button)).toBe('Default effort')
 })
 
 test('a saved effort that another session has since replaced does not stay on the chip', async () => {
@@ -243,7 +243,7 @@ test('a saved effort that another session has since replaced does not stay on th
   await act(async () => {
     await new Promise((r) => setTimeout(r, 20))
   })
-  expect(value(await chip())).toBe('Low effort')
+  expect(value(await chip())).toBe('Low')
 })
 
 test('a saved effort stays on the chip until the conversation read is newer than it', async () => {
@@ -255,7 +255,7 @@ test('a saved effort stays on the chip until the conversation read is newer than
   const older = conversation(7, { effort: 'low', updated_at: '2026-12-06T10:01:00Z' }) as unknown as Conversation
   render(<EffortChip conversation={older} url={base} disabled={false} onChanged={() => {}} />)
   await pick('High')
-  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('High effort'))
+  await waitFor(() => expect(value(screen.getByRole('button', { name: /^Effort:/ }))).toBe('High'))
 })
 
 test('a saved effort yields when another session replaces it in the same millisecond', async () => {
@@ -271,5 +271,5 @@ test('a saved effort yields when another session replaces it in the same millise
     save.resolve({ body: conversation(7, { effort: 'high', updated_at: '2026-12-06T10:05:00.123Z' }) })
     await new Promise((r) => setTimeout(r, 20))
   })
-  expect(value(await chip())).toBe('Low effort')
+  expect(value(await chip())).toBe('Low')
 })

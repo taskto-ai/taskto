@@ -518,16 +518,16 @@ test('allowing everything in a conversation asks first, and only for that conver
     fireEvent.click(chip)
     fireEvent.click(await screen.findByRole('menuitemradio', { name }))
   }
-  expect(mode()).toBe('Asks before acting')
+  expect(mode()).toBe('Asks first')
 
   const ask = () => screen.findByRole('alertdialog', { name: 'Let Codex act without asking?' })
   await choose('Let Codex act without asking in this conversation')
   const question = await ask()
   expect(question.textContent).toContain('without asking you first')
-  expect(mode()).toBe('Asks before acting')
+  expect(mode()).toBe('Asks first')
   fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(mode()).toBe('Asks before acting')
+  expect(mode()).toBe('Asks first')
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
 
   await choose('Let Codex act without asking in this conversation')
@@ -536,7 +536,7 @@ test('allowing everything in a conversation asks first, and only for that conver
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ cli_permissions: 'allow_all' }])
 
   await choose('Ask before acting')
-  await waitFor(() => expect(mode()).toBe('Asks before acting'))
+  await waitFor(() => expect(mode()).toBe('Asks first'))
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
     { cli_permissions: 'allow_all' },
@@ -576,7 +576,9 @@ test('Antigravity says it cannot ask, and allowing everything explains why it is
   )
   const chip = await screen.findByRole('button', { name: /^Permissions:/ })
   expect(
-    await screen.findByText('Antigravity can’t ask before it acts. It runs here only after you allow everything.'),
+    await screen.findByText('Antigravity can’t ask before it acts. It runs here only after you allow everything.', {
+      selector: '.ui-chat-model-note',
+    }),
   ).toBeTruthy()
   fireEvent.click(chip)
   fireEvent.click(

@@ -24,6 +24,16 @@ describe('Icon', () => {
     for (const w of widths) expect(w).toBeCloseTo(1.5)
   })
 
+  test('draws the agent as its own plane, apart from a conversation and from Send', () => {
+    const path = (name: 'agent' | 'conversations' | 'arrow-up') =>
+      render(<Icon name={name} />)
+        .container.querySelector('path')
+        ?.getAttribute('d')
+    expect(new Set([path('agent'), path('conversations'), path('arrow-up')]).size).toBe(3)
+    expect(isDirectional('agent')).toBe(false)
+    expect(isDirectional('arrow-up')).toBe(false)
+  })
+
   test("has the prototype's icons", () => {
     for (const name of [
       'chevron-down',
@@ -61,7 +71,6 @@ describe('Icon', () => {
   test('arrows along the line are mirrored right to left, others are not', () => {
     expect(isDirectional('back')).toBe(true)
     expect(isDirectional('chevron-end')).toBe(true)
-    expect(isDirectional('send')).toBe(true)
     expect(isDirectional('chevron-down')).toBe(false)
     expect(isDirectional('upload')).toBe(false)
     const { container } = render(<Icon name="back" />)

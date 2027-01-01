@@ -10,7 +10,7 @@ export const queryModelChip = () => screen.queryByRole('button', MODEL_BUTTON) a
 
 export async function modelPicker(models: PickerModel[]) {
   const chip = (await screen.findByRole('button', MODEL_BUTTON)) as HTMLButtonElement
-  const shown = () => chip.querySelector('.ui-menu-button-value')?.textContent ?? ''
+  const shown = () => chip.querySelector('[id$="-value"]')?.textContent ?? ''
   return {
     chip,
     get value() {

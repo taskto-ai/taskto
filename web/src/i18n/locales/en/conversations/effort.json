@@ -2,7 +2,7 @@
   "conversations": {
     "effort": {
       "label": "Effort",
-      "unset": "Effort: default",
+      "unset": "Default effort",
       "low": "Low effort",
       "medium": "Medium effort",
       "high": "High effort",

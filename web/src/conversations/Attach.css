@@ -6,7 +6,7 @@
 
   .ui-chat-box[data-dropping] {
     border-style: dashed;
-    border-color: var(--color-focus);
+    border-color: var(--color-border-strong);
     background: var(--color-hover);
     box-shadow: none;
   }
@@ -15,6 +15,11 @@
     display: grid;
     gap: var(--space-1);
     min-inline-size: 0;
+    padding-inline: var(--space-2);
+  }
+
+  html[data-keyboard="open"] .ui-chat-attach {
+    order: 1;
   }
 
   .ui-chat-attach-note {

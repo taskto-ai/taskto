@@ -1,5 +1,5 @@
 import { type FormEvent, useId, useState } from 'react'
-import { agentScope, availableSkills } from '../agentProfiles'
+import { agentIcon, agentScope, availableSkills } from '../agentProfiles'
 import { api, type SkillList, type SkillScope, ws } from '../api'
 import type { AgentProfile } from '../api.gen'
 import { useT } from '../i18n'
@@ -83,7 +83,7 @@ export function AgentDialog(props: Props) {
               return (
                 <Row
                   key={name}
-                  leading={<Icon name={icon} />}
+                  leading={<Icon name={agentIcon(icon)} />}
                   title={title}
                   detail={detail}
                   onOpen={() =>
@@ -207,7 +207,7 @@ function Editor(props: Props & { initial: Copy }) {
               onChange={setIcon}
               options={starters.map(([, , value]) => ({
                 value,
-                icon: value,
+                icon: agentIcon(value),
                 label: null,
                 accessibleName: t(`settings.agents.icons.${value}`),
               }))}

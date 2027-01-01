@@ -59,7 +59,7 @@
     --mark-node: 10px;
 
     --lift-press: 2px;
-    --shadow-lift: 0 var(--lift-press) 0 var(--color-accent-edge);
+    --shadow-lift: 0 var(--lift-press) 0 var(--color-rule);
     --shadow-pop: 0 12px 32px -12px var(--color-shadow);
     --shadow-dialog: 0 24px 64px -24px var(--color-shadow);
 

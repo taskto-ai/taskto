@@ -2,9 +2,11 @@
   "conversations": {
     "permissions": {
       "label": "Permissões",
-      "ask": "Pergunta antes de agir",
+      "ask": "Pergunta antes",
       "allowAll": "Age sem perguntar",
-      "askOption": "Perguntar antes de agir"
+      "askOption": "Perguntar antes de agir",
+      "askHelp": "Você aprova cada comando, edição de arquivo e página antes de acontecer. Leituras simples não perguntam. Uma mudança vale a partir da próxima mensagem.",
+      "anyAskHelp": "Se um agente de programação responder aqui, você aprova cada comando, edição de arquivo e página antes de acontecer. Leituras simples não perguntam. Uma mudança vale a partir da próxima mensagem."
     }
   }
 }

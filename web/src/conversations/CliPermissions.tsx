@@ -17,8 +17,10 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { Tooltip } from '../ui/Tooltip'
 import { DefaultPermissionItems, useDefaultPermission } from './NewChatDefaults'
 import { type AskingChild, controlOf, ToolApprovalCard } from './ToolApprovalCard'
+import { ToolbarMark } from './ToolbarMark'
 import type { ToolUse } from './transcript'
 
 export const QUESTIONS_POLL_MS = 10_000
@@ -355,25 +357,31 @@ export function PermissionMenu({
 }) {
   const t = useT()
   const forNewChats = useDefaultPermission(workspace)
+  const acting = t(cli ? 'conversations.allowAll.on' : 'conversations.allowAll.anyOn')
+  const needed = cli === 'antigravity' ? t('conversations.allowAll.needed', { cli: CLI_PRODUCTS[cli] }) : null
+  const asking = needed ?? t(cli ? 'conversations.permissions.askHelp' : 'conversations.permissions.anyAskHelp')
   return (
     <div className="ui-chat-permissions">
       <Menu align="start">
-        <MenuButton
-          size="sm"
-          className="ui-chat-toolbar-chip ui-chat-permissions-chip"
-          data-mode={allowAll ? 'allow_all' : 'ask'}
-          label={t('conversations.permissions.label')}
-          disabled={disabled}
-          aria-busy={busy || undefined}
-        >
-          {allowAll ? t('conversations.permissions.allowAll') : t('conversations.permissions.ask')}
-        </MenuButton>
+        <Tooltip content={allowAll ? acting : asking}>
+          <MenuButton
+            size="sm"
+            className="ui-chat-toolbar-chip ui-chat-permissions-chip"
+            data-mode={allowAll ? 'allow_all' : 'ask'}
+            label={t('conversations.permissions.label')}
+            mark={<ToolbarMark name={allowAll ? 'acts' : 'asks'} />}
+            disabled={disabled}
+            aria-busy={busy || undefined}
+          >
+            {allowAll ? t('conversations.permissions.allowAll') : t('conversations.permissions.ask')}
+          </MenuButton>
+        </Tooltip>
         <MenuList>
-          <MenuItem checked={!allowAll} onSelect={() => onPick(false)}>
+          <MenuItem checked={!allowAll} description={asking} onSelect={() => onPick(false)}>
             {t('conversations.permissions.askOption')}
           </MenuItem>
           {mayAllow && (
-            <MenuItem checked={allowAll} onSelect={() => onPick(true)}>
+            <MenuItem checked={allowAll} description={acting} onSelect={() => onPick(true)}>
               {cli
                 ? t('conversations.allowAll.label', { cli: CLI_PRODUCTS[cli] })
                 : t('conversations.allowAll.anyLabel')}
@@ -382,14 +390,7 @@ export function PermissionMenu({
           <DefaultPermissionItems workspace={workspace} onSave={forNewChats.save} />
         </MenuList>
       </Menu>
-      {allowAll && (
-        <span className="ui-chat-model-note">
-          {t(cli ? 'conversations.allowAll.on' : 'conversations.allowAll.anyOn')}
-        </span>
-      )}
-      {!allowAll && cli === 'antigravity' && (
-        <span className="ui-chat-model-note">{t('conversations.allowAll.needed', { cli: CLI_PRODUCTS[cli] })}</span>
-      )}
+      {!allowAll && needed && <span className="ui-chat-model-note">{needed}</span>}
       {error && (
         <span role="alert" className="ui-chat-model-note" data-tone="danger">
           {error}

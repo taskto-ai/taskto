@@ -12,7 +12,8 @@
       "unavailable": "Agente indisponível",
       "details": "Dados salvos do agente {title}",
       "privacy": "Só você pode ver estas instruções salvas. Enquanto a conversa estiver compartilhada, o assistente ignora estas orientações e habilidades.",
-      "search": "Buscar agentes disponíveis"
+      "search": "Buscar agentes disponíveis",
+      "standardShort": "Assistente"
     }
   }
 }

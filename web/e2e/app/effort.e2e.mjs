@@ -110,7 +110,7 @@ for (const [width, dir, scheme] of [
       await page.getByRole('menuitemradio', { name: 'High', exact: true }).click()
       await page
         .getByRole('button', { name: /^Effort:/ })
-        .filter({ hasText: 'High effort' })
+        .filter({ hasText: 'High' })
         .waitFor()
       assert.deepEqual(patches, [{ effort: 'high' }])
       assert.deepEqual(await inside(page, '.ui-chat-toolbar, .ui-chat-toolbar button'), [])

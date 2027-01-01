@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CliAccount } from '../api'
 import { isNonPresencePost } from '../test/chatRequests'
 import { fakeFetch, fakeStreams } from '../test/fakes'
+import { PermissionMenu } from './CliPermissions'
 import { ConversationView } from './ConversationView'
 import { ModelPicker } from './ModelPicker'
 
@@ -205,7 +206,7 @@ test('only the owner of the conversation gets the model and permissions chips, a
   const cli = [many, codex]
   const current = { provider: 'cli-codex', model_id: 'default' }
   const opened = setup(cli, current)
-  expect(value(await permissionsChip())).toBe('Asks before acting')
+  expect(value(await permissionsChip())).toBe('Asks first')
   opened.unmount()
 
   for (const [meta, why] of [
@@ -233,12 +234,12 @@ test('Allow all stays unchosen until it is confirmed, and Cancel puts focus back
     await screen.findByRole('menuitemradio', { name: 'Let Codex act without asking in this conversation' }),
   )
   const dialog = await screen.findByRole('alertdialog')
-  expect(value(chip)).toBe('Asks before acting')
+  expect(value(chip)).toBe('Asks first')
   fireEvent.keyDown(dialog, { key: 'Escape' })
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
   expect(document.activeElement).toBe(chip)
-  expect(value(chip)).toBe('Asks before acting')
+  expect(value(chip)).toBe('Asks first')
 })
 
 test('a confirmation left open on one conversation does nothing once another is shown', async () => {
@@ -258,7 +259,7 @@ test('a confirmation left open on one conversation does nothing once another is 
   await screen.findByRole('alertdialog')
   rerender(<ConversationView {...props} id={8} />)
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(value(await permissionsChip())).toBe('Asks before acting')
+  expect(value(await permissionsChip())).toBe('Asks first')
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
 })
 
@@ -278,19 +279,84 @@ test('a failed change tells the owner and leaves the chip on what the server hol
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Allow everything' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1))
   expect((await screen.findByRole('alert')).textContent).not.toBe('')
-  expect(value(chip)).toBe('Asks before acting')
+  expect(value(chip)).toBe('Asks first')
   expect((chip as HTMLButtonElement).disabled).toBe(false)
 })
 
-test('the permissions chip shows the warning line only while everything is allowed', async () => {
+test('the permissions chip is described by what it means, and the menu explains each choice', async () => {
   const asking = setup([codex], { provider: 'cli-codex', model_id: 'default' })
-  expect(value(await permissionsChip())).toBe('Asks before acting')
+  expect(value(await permissionsChip())).toBe('Asks first')
   expect(screen.queryByText(/It runs commands, edits files and fetches pages without asking/)).toBeNull()
+  await screen.findByRole('button', { name: 'Permissions: Asks first', description: /You approve each command/ })
   asking.unmount()
 
   setup([codex], { provider: 'cli-codex', model_id: 'default' }, {}, { cli_permissions: 'allow_all' })
-  expect(value(await permissionsChip())).toBe('Acts without asking')
-  expect(screen.getByText(/It runs commands, edits files and fetches pages without asking/)).toBeTruthy()
+  const acts = /It runs commands, edits files and fetches pages without asking/
+  const chip = await screen.findByRole('button', { name: 'Permissions: Acts without asking', description: acts })
+  expect(value(chip)).toBe('Acts without asking')
+  expect(chip.querySelector('svg.ui-chat-mark')).toBeTruthy()
+  fireEvent.click(chip)
+  const menu = await screen.findByRole('menu')
+  within(menu).getByRole('menuitemradio', { name: 'Ask before acting', description: /You approve each command/ })
+  within(menu).getByRole('menuitemradio', { name: /^Let Codex act without asking/, description: acts, checked: true })
+})
+
+test('asking is promised for a coding agent only: with the built-in assistant the chip and the menu say so', async () => {
+  const promise = /^You approve each command/
+  const condition = /^If a coding agent answers here, you approve each command/
+  fakeFetch({})
+  for (const [cli, says] of [
+    ['codex', promise],
+    [null, condition],
+  ] as const) {
+    const view = render(<PermissionMenu workspace={1} cli={cli} allowAll={false} disabled={false} onPick={() => {}} />)
+    const chip = await screen.findByRole('button', { name: 'Permissions: Asks first', description: says })
+    fireEvent.click(chip)
+    const menu = await screen.findByRole('menu')
+    within(menu).getByRole('menuitemradio', { name: 'Ask before acting', description: says })
+    view.unmount()
+  }
+})
+
+test('a coding agent that can’t ask says on the box why it does not run yet', async () => {
+  const antigravity = { ...codex, provider: 'cli-antigravity', name: 'Antigravity' }
+  setup([antigravity], { provider: 'cli-antigravity', model_id: 'default' })
+  const needed = /It runs here only after you allow everything/
+  await screen.findByText(needed, { selector: '.ui-chat-model-note' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Permissions: Asks first', description: needed }))
+  const menu = await screen.findByRole('menu')
+  within(menu).getByRole('menuitemradio', { name: 'Ask before acting', description: needed })
+  expect(screen.queryByText(/you approve each command/i)).toBeNull()
+})
+
+test('the model chip is short on screen and keeps its full name for a screen reader and its tooltip', async () => {
+  setup([codex], { provider: 'cli-codex', model_id: 'default' })
+  const chip = await screen.findByRole('button', { name: 'Model: Codex: default model' })
+  expect(value(chip)).toBe('Codex')
+  expect(screen.getAllByText('Codex: default model').some((el) => el.getAttribute('role') === 'tooltip')).toBe(true)
+})
+
+test('who answers comes before how: account, then model, then permissions, and the tools after them', async () => {
+  setup(
+    [codex],
+    { provider: 'cli-codex', model_id: 'default' },
+    {
+      'GET /api/workspaces/1/cli-accounts': { body: { mode: 'own' } },
+      'GET /api/me/cli-accounts': {
+        body: { enabled: true, mode: 'local', accounts: [{ ...connected, label: 'Work', selection: 'own:codex:1' }] },
+      },
+    },
+  )
+  const account = await screen.findByRole('button', { name: /^Account:/ })
+  const order = [
+    account,
+    await modelChip(),
+    await permissionsChip(),
+    screen.getByRole('button', { name: /^Mention/ }),
+    screen.getByRole('button', { name: 'Send' }),
+  ]
+  for (const [i, el] of order.slice(1).entries())
+    expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('a choice from a menu that was open when the picker was disabled sends nothing', async () => {

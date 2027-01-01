@@ -36,6 +36,23 @@ test('a note and a disabled box are flat, so they differ from a message box', ()
   expect(rule('.ui-chat-box[data-disabled]')).toMatch(/box-shadow:\s*none/)
 })
 
+test('green is left to Send and the selected item: the box, its lift and its focus ring are neutral', () => {
+  const tokens = readFileSync(resolve(__dirname, '../ui/tokens.css'), 'utf8')
+  expect(tokens).toMatch(/--shadow-lift:\s*0 var\(--lift-press\) 0 var\(--color-rule\);/)
+  const green = /--color-(accent|accent-edge|accent-soft|link|focus|node)\b/
+  for (const selector of [
+    '.ui-chat-box',
+    '.ui-chat-box:focus-within',
+    '.ui-chat-input-agent-name',
+    '.ui-chat-toolbar-chip',
+    '.ui-chat-mark',
+  ]) {
+    expect(rule(selector), selector).not.toBe('')
+    expect(rule(selector), selector).not.toMatch(green)
+  }
+  expect(rule('.ui-chat-box:focus-within')).toMatch(/var\(--color-border-strong\)/)
+})
+
 test('the message box adds no motion', () => {
   const box = rule('.ui-chat-box')
   expect(box).not.toMatch(/transition|animation|transform/)

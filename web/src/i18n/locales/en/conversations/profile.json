@@ -12,7 +12,8 @@
       "unavailable": "Agent unavailable",
       "details": "Saved agent details for {title}",
       "privacy": "Only you can see these saved instructions. While this chat is shared, the assistant skips this guidance and its skills.",
-      "search": "Search available agents"
+      "search": "Search available agents",
+      "standardShort": "Assistant"
     }
   }
 }

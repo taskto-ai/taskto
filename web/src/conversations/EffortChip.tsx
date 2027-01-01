@@ -5,6 +5,7 @@ import { useChanged } from '../memo'
 import { sameLogin } from '../session'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { UseForNewChats } from './NewChatDefaults'
+import { EffortMark } from './ToolbarMark'
 
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high']
 
@@ -121,10 +122,11 @@ export function EffortMenu({
         className="ui-chat-toolbar-chip"
         data-effort={current ?? 'default'}
         label={t('conversations.effort.label')}
+        mark={<EffortMark effort={current} />}
         disabled={disabled}
         aria-busy={busy || undefined}
       >
-        {name(current)}
+        {current ? option(current) : name(null)}
       </MenuButton>
       <MenuList>
         <p id={helpId} className="ui-chat-model-help">
