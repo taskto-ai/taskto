@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -279,6 +280,38 @@ func TestAChatInUseIsNotSettledAsNoneUntilItIsQuiet(t *testing.T) {
 	s.wantSettled(conv, PrivateReadsNone)
 }
 
+func TestAnOpenReadInABusyChatWaitsForItsResult(t *testing.T) {
+	s := newSettleEnv(t)
+	for _, tc := range []struct {
+		space int64
+		want  PrivateReads
+	}{
+		{s.shared, PrivateReadsNone},
+		{s.private, PrivateReadsRead},
+	} {
+		entries := step("read_doc", noteIn(tc.space), "text", false)
+		conv := s.old(entries[:2]...)
+		s.busy(conv, true)
+		s.sweep()
+		if got := s.privateReads(conv.ID); got != PrivateReadsPossible || !s.queued(conv.ID) {
+			t.Fatalf("open read = %s, queued %v; want it to wait", got, s.queued(conv.ID))
+		}
+		s.transcript(conv, entries...)
+		s.busy(conv, false)
+		s.sweep()
+		s.wantSettled(conv, tc.want)
+	}
+}
+
+func TestAConfirmedPrivateReadCountsWhileTheChatIsBusy(t *testing.T) {
+	s := newSettleEnv(t)
+	entries := step("read_doc", noteIn(s.private), "text", false)
+	conv := s.old(entries[:3]...)
+	s.busy(conv, true)
+	s.sweep()
+	s.wantSettled(conv, PrivateReadsRead)
+}
+
 func TestAHistoryThatGrewWhileItWasReadIsNotSettledAsNone(t *testing.T) {
 	s := newSettleEnv(t)
 	conv := s.old(legacyQuestion(1), legacyReply(2, "hello"))
@@ -409,8 +442,8 @@ func TestTheShareDialogStopsWarningAboutASettledChat(t *testing.T) {
 	s.owner.expectCode(http.StatusConflict, "conversation_private_reads_unseen", http.MethodPut, to, body)
 }
 
-func TestALongQueueIsWalkedInOrderAndEachBatchIsQuick(t *testing.T) {
-	const chats, limit = 50_000, 4 * time.Second
+func TestALongQueueIsWalkedInOrderInBoundedBatches(t *testing.T) {
+	const chats = 50_000
 	s := newSettleEnv(t)
 	s.run(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?3)
 		INSERT INTO conversations (workspace_id, owner_id, agent_id, title, owner_only_scan) SELECT ?1, ?2, 1000000 + i, 'Older', i % 2 FROM n`, s.ws, s.owner.id, chats)
@@ -428,6 +461,9 @@ func TestALongQueueIsWalkedInOrderAndEachBatchIsQuick(t *testing.T) {
 		if len(batch) == 0 {
 			break
 		}
+		if len(batch) > classifyBatch {
+			t.Fatalf("listed %d chats in one batch, want at most %d", len(batch), classifyBatch)
+		}
 		for _, p := range batch {
 			if p.id <= after || seen[p.id] {
 				t.Fatalf("conversation %d came again or out of order", p.id)
@@ -440,7 +476,31 @@ func TestALongQueueIsWalkedInOrderAndEachBatchIsQuick(t *testing.T) {
 		t.Fatalf("%d of %d chats were listed", len(seen), want)
 	}
 	t.Logf("%d chats listed in %s", want, took)
-	if took > limit {
-		t.Fatalf("listing took %s, want at most %s", took, limit)
+}
+
+func TestPendingScansSeekPastTheCursorInBothQueues(t *testing.T) {
+	s := newSettleEnv(t)
+	rows, err := s.db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+pendingScansSQL, 1000, false, classifyBatch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var steps []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		steps = append(steps, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	plan := strings.Join(steps, "\n")
+	for _, seek := range []string{"conversations_owner_only_scan (id>?)", "SEARCH q USING INTEGER PRIMARY KEY (rowid>?)"} {
+		if !strings.Contains(plan, seek) {
+			t.Errorf("missing %q in the query plan:\n%s", seek, plan)
+		}
 	}
 }

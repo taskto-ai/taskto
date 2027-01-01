@@ -263,7 +263,7 @@ func (s *Service) privateReadsProof(ctx context.Context, rt Runtime, c Conversat
 		if err != nil {
 			return unproven, false, err
 		}
-		if h.reads != provenNone {
+		if h.reads == provenRead {
 			return h.reads, true, nil
 		}
 		if h.newest == 0 {
@@ -272,12 +272,12 @@ func (s *Service) privateReadsProof(ctx context.Context, rt Runtime, c Conversat
 				return unproven, false, err
 			}
 			if spoken {
-				return unproven, true, nil
+				h.reads = unproven
 			}
 		}
 		settled, err := s.historyEndsAt(ctx, rt, c, h.newest)
 		if err != nil || settled {
-			return provenNone, settled, err
+			return h.reads, settled, err
 		}
 		s.forgetHistory(c.ID)
 		if !kept {

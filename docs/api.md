@@ -12759,7 +12759,9 @@ turn comes it is `possible`.
 
 What was recorded since the upgrade stays: settling removes only the cause `unrecorded`. A
 conversation that received the text of an older one before that one was settled keeps what it was
-given then. Each conversation is looked at once, so one left `possible` stays so.
+given then. A confirmed read counts immediately. Otherwise, if the agent is busy or the history
+has grown during the scan, the conversation stays queued for another look. Once settled, a
+conversation left at `possible` keeps its warning.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/file-reads`
 
