@@ -3,7 +3,7 @@ to their owners and are not covered by the MIT licence of taskto.ai. Showing the
 sponsorship or partnership. This project grants no right to use them: anyone who redistributes it, or a
 changed copy of it, must check their own right to use each mark, or remove it (docs/design.md says how).
 
-The files are served unmodified, and each was taken from its owner's own site:
+The files are served unmodified unless a line below says otherwise, and each was taken from its owner's own site:
 
 Claude (Anthropic)
   claude.svg              https://claude.ai/favicon.svg, the site's own icon
@@ -18,3 +18,12 @@ OpenCode (OpenCode and the OpenCode logo are trademarks of Anomaly)
   opencode-light.svg      https://opencode.ai/brand/files/opencode-logo-transparent-light.svg
   opencode-dark.svg       https://opencode.ai/brand/files/opencode-logo-transparent-dark.svg
   Rules                   https://opencode.ai/brand
+
+Grok (xAI)
+  grok.svg                https://grok.com/images/favicon.svg, the site's own icon, without its one
+                          embedded HTML element, an empty background blur that draws nothing here
+  Rules                   https://x.ai/legal/brand-guidelines and https://x.ai/legal/terms-of-service
+
+Google Antigravity (Google Antigravity and its logo are trademarks of Google LLC)
+  antigravity.svg         https://antigravity.google/assets/brand/logos/antigravity-symbol-full-color.svg
+  Rules                   https://about.google/brand-resource-center/guidance/
