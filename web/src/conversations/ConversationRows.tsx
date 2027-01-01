@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type ConversationListItem, errorText, ws } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useMounted } from '../mounted'
@@ -7,10 +7,12 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { GroupLabel } from '../ui/GroupLabel'
-import { MenuItem, MoreMenu } from '../ui/Menu'
+import { MenuItem } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { PaneMore } from '../ui/PaneHead'
 import { Row, Rows } from '../ui/Rows'
 import { Spinner } from '../ui/Spinner'
+import { Toolbar } from '../ui/Toolbar'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { listGroups, usePins } from './listGroups'
 import { cliDefaultName } from './modelNames'
@@ -30,6 +32,8 @@ type Props = {
   openConversation: (href: string) => void
   trash: (c: ConversationListItem) => void
   rename: (c: ConversationListItem) => void
+  selection: ReadonlySet<number> | null
+  setSelection: (next: ReadonlySet<number> | null) => void
 }
 
 function RowMark({ c, unread }: { c: ConversationListItem; unread: boolean }) {
@@ -61,6 +65,8 @@ export function ConversationRows({
   openConversation,
   trash,
   rename,
+  selection,
+  setSelection,
 }: Props) {
   const t = useT()
   const f = useFormat()
@@ -68,9 +74,13 @@ export function ConversationRows({
   const pinnedIds = new Set(mine ? pins : [])
   const groups = mine ? listGroups(rows, seen.state, pins) : [{ name: null, items: rows }]
   const [limits, setLimits] = useState<Record<string, number>>({})
-  const [selection, setSelection] = useState<Set<number> | null>(null)
   const selected = selection ? rows.filter((c) => selection.has(c.id)) : []
   const mounted = useMounted()
+  const selecting = selection !== null
+  const cancel = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (selecting) cancel.current?.focus()
+  }, [selecting])
   const [expanded, setExpanded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -122,53 +132,53 @@ export function ConversationRows({
   }
   return (
     <div className="ui-chat-rows">
-      {mine && (
+      {mine && (selecting || saving || failed || error) && (
         <div className="ui-chat-selection">
           {failed && <Notice tone="danger">{t('conversations.list.saveFailed')}</Notice>}
           {error && <Notice tone="danger">{error}</Notice>}
           {saving ? (
             <span role="status">{t('app.loading')}</span>
-          ) : selection ? (
-            <>
-              <Button size="sm" variant="ghost" onClick={() => setSelection(null)}>
-                {t('common.cancel')}
-              </Button>
-              <span role="status">{t('conversations.list.selected', { count: f.number(selected.length) })}</span>
-              {selected.length > 0 && (
-                <>
-                  <Button size="sm" onClick={() => apply(() => seen.mark(selected, false))}>
-                    {t('conversations.list.read')}
-                  </Button>
-                  <Button size="sm" onClick={() => apply(() => seen.mark(selected, true))}>
-                    {t('conversations.list.unread')}
-                  </Button>
-                  {selected.every(canComplete) && (
-                    <Button size="sm" onClick={() => complete(selected, true)}>
-                      {t('conversations.list.complete')}
-                    </Button>
-                  )}
-                  {selected.every((c) => c.completed) && (
-                    <Button size="sm" onClick={() => complete(selected, false)}>
-                      {t('conversations.list.reopen')}
-                    </Button>
-                  )}
-                  {selected.some((c) => !pinnedIds.has(c.id)) && (
-                    <Button size="sm" onClick={() => apply(() => pin(selected, true))}>
-                      {t('conversations.list.pin')}
-                    </Button>
-                  )}
-                  {selected.some((c) => pinnedIds.has(c.id)) && (
-                    <Button size="sm" onClick={() => apply(() => pin(selected, false))}>
-                      {t('conversations.list.unpin')}
-                    </Button>
-                  )}
-                </>
-              )}
-            </>
           ) : (
-            <Button size="sm" variant="ghost" onClick={() => setSelection(new Set())}>
-              {t('conversations.list.select')}
-            </Button>
+            selecting && (
+              <>
+                <div className="ui-chat-selection-bar">
+                  <span role="status">{t('conversations.list.selected', { count: f.number(selected.length) })}</span>
+                  <Button ref={cancel} size="sm" variant="ghost" onClick={() => setSelection(null)}>
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+                {selected.length > 0 && (
+                  <Toolbar>
+                    <Button size="sm" onClick={() => apply(() => seen.mark(selected, false))}>
+                      {t('conversations.list.read')}
+                    </Button>
+                    <Button size="sm" onClick={() => apply(() => seen.mark(selected, true))}>
+                      {t('conversations.list.unread')}
+                    </Button>
+                    {selected.every(canComplete) && (
+                      <Button size="sm" onClick={() => complete(selected, true)}>
+                        {t('conversations.list.complete')}
+                      </Button>
+                    )}
+                    {selected.every((c) => c.completed) && (
+                      <Button size="sm" onClick={() => complete(selected, false)}>
+                        {t('conversations.list.reopen')}
+                      </Button>
+                    )}
+                    {selected.some((c) => !pinnedIds.has(c.id)) && (
+                      <Button size="sm" onClick={() => apply(() => pin(selected, true))}>
+                        {t('conversations.list.pin')}
+                      </Button>
+                    )}
+                    {selected.some((c) => pinnedIds.has(c.id)) && (
+                      <Button size="sm" onClick={() => apply(() => pin(selected, false))}>
+                        {t('conversations.list.unpin')}
+                      </Button>
+                    )}
+                  </Toolbar>
+                )}
+              </>
+            )
           )}
         </div>
       )}
@@ -180,6 +190,7 @@ export function ConversationRows({
           <Button
             size="sm"
             variant="ghost"
+            className="ui-chat-rows-button"
             aria-expanded={expanded}
             icon={expanded ? 'down' : 'chevron-end'}
             onClick={() => setExpanded(!expanded)}
@@ -196,7 +207,7 @@ export function ConversationRows({
                   {label}
                 </GroupLabel>
               ))}
-            <Rows label={label}>
+            <Rows label={label} pane>
               {items.slice(0, limit).map((c, i) => {
                 const unread = isUnread(seen.state, c)
                 const pinned = pinnedIds.has(c.id)
@@ -210,7 +221,7 @@ export function ConversationRows({
                     open={openConversation}
                     current={c.id === openId}
                     title={<bdi className={c.parent_id ? 'ui-chat-nested' : undefined}>{conversationListTitle(c)}</bdi>}
-                    leading={<RowMark c={c} unread={unread} />}
+                    status={<RowMark c={c} unread={unread} />}
                     actions={
                       selection ? (
                         <Checkbox
@@ -224,7 +235,7 @@ export function ConversationRows({
                           onChange={() => toggle(c.id)}
                         />
                       ) : c.role === 'owner' ? (
-                        <MoreMenu label={t('conversations.moreNamed', { name: conversationListTitle(c) })}>
+                        <PaneMore label={t('conversations.moreNamed', { name: conversationListTitle(c) })}>
                           <MenuItem
                             icon="edit"
                             label={t('conversations.renameNamed', { name: conversationListTitle(c) })}
@@ -265,7 +276,7 @@ export function ConversationRows({
                               )}
                             </>
                           )}
-                        </MoreMenu>
+                        </PaneMore>
                       ) : undefined
                     }
                     detail={
@@ -300,7 +311,12 @@ export function ConversationRows({
               })}
             </Rows>
             {items.length > limit && (
-              <Button size="sm" variant="ghost" onClick={() => setLimits({ ...limits, [key]: limit + batch })}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ui-chat-rows-button"
+                onClick={() => setLimits({ ...limits, [key]: limit + batch })}
+              >
                 {t('conversations.list.more', { group: label })}
               </Button>
             )}

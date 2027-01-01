@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Composer } from '../conversations/Composer'
@@ -181,14 +179,13 @@ test('the pane header is the title, one New menu and the More menu, on one row',
   kb('write')
   render(<KnowledgePage workspace={1} />)
   await screen.findByRole('list', { name: 'Documents' })
-  const head = document.querySelector('.kb-side-head') as HTMLElement
+  const head = document.querySelector('.ui-pane-head') as HTMLElement
   expect(within(head).getAllByRole('button').length).toBe(2)
   expect(within(head).getByRole('heading', { level: 2 })).toBeTruthy()
   expect(within(head).queryByRole('button', { name: 'Upload' })).toBeNull()
   expect(within(head).queryByRole('button', { name: 'New whiteboard' })).toBeNull()
-  const css = readFileSync(join(import.meta.dirname, 'knowledge.css'), 'utf8')
-  const rule = css.slice(css.indexOf('.kb-side-head {'), css.indexOf('}', css.indexOf('.kb-side-head {')))
-  expect(rule).toContain('flex-wrap: nowrap')
+  const bar = head.querySelector('.ui-pane-bar') as HTMLElement
+  expect(within(bar).getAllByRole('button').length).toBe(2)
 })
 
 test('the New menu holds a document, a whiteboard and an upload, each starting its own form, by keyboard too', async () => {

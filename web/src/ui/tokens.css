@@ -32,6 +32,7 @@
     --type-page-section: 690 clamp(1.125rem, 1rem + 0.8cqi, 1.375rem) / 1.25 var(--font-display);
     --type-section: 600 var(--text-lg) / 24px var(--font-sans);
     --type-title: 700 var(--text-xl) / 26px var(--font-display);
+    --type-pane: 700 var(--text-lg) / 24px var(--font-display);
     --type-display: 750 var(--text-2xl) / 30px var(--font-display);
     --type-code: 400 var(--text-sm) / 20px var(--font-mono);
     --tracking-display: -0.02em;

@@ -6,16 +6,16 @@ import { isPersonalPath, personalFilePath } from '../files/personalPaths'
 import { useT } from '../i18n'
 import { canPublishFile, PublishDialog } from '../publish/PublishDialog'
 import { Published } from '../publish/Published'
-import { documentItem, Link, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
+import { documentItem, parseDocumentItem, routePath, useBeforeLeave, useNavigate, usePlaceTitle } from '../router'
 import { SearchBox, type SearchQuery, SearchResults } from '../search/Search'
 import { onSessionChange, sessionUser } from '../session'
 import { spaceLabel, useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
-import { Heading } from '../ui/Heading'
-import { Menu, MenuButton, MenuItem, MenuList, MoreMenu } from '../ui/Menu'
+import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
+import { PaneHead, PaneLink, PaneMore } from '../ui/PaneHead'
 import { PaperPlane } from '../ui/PaperPlane'
 import { Select } from '../ui/Select'
 import { PrivateNotes, useAgentPrivate } from './agentPrivate'
@@ -276,7 +276,7 @@ export function KnowledgePage({
     if (!browseFocus.current) return
     browseFocus.current = false
     const target = browsing
-      ? side.current?.querySelector<HTMLElement>('.kb-side-head .ui-heading')
+      ? side.current?.querySelector<HTMLElement>('.ui-pane-title')
       : main.current?.querySelector<HTMLElement>('.kb-landing .ui-page-header-title')
     target?.focus()
   }, [browsing])
@@ -305,7 +305,7 @@ export function KnowledgePage({
       (open ? main.current?.querySelector<HTMLElement>('article .ui-page-header-title') : null) ??
       (treeVisible ? item : null) ??
       main.current?.querySelector<HTMLElement>('.kb-landing .ui-page-header-title') ??
-      side.current?.querySelector<HTMLElement>('.kb-side-head .ui-heading')
+      side.current?.querySelector<HTMLElement>('.ui-pane-title')
     to?.focus()
   }, [open, query, deleted, showResults])
 
@@ -352,50 +352,53 @@ export function KnowledgePage({
             data-open={files || open || query || landing ? 'main' : 'list'}
           >
             <div {...(files ? drop.dropProps : {})} className="kb-side kb-droppable" ref={side}>
-              <div className="kb-side-head">
-                <Heading level={files || open || landing ? 2 : 1} size="title" tabIndex={-1}>
-                  {spaceName}
-                </Heading>
-                {base && canWrite && (
-                  <Menu>
-                    <MenuButton
-                      label={t('knowledge.newMenuLabel', { space: spaceName })}
-                      variant={editing || files || open || (listing && empty) ? 'secondary' : 'primary'}
-                      size="sm"
-                    >
-                      {t('knowledge.new')}
-                    </MenuButton>
-                    <MenuList>
-                      <MenuItem icon="file" onSelect={() => setAdding({ kind: 'new' })}>
-                        {t('knowledge.newDoc.label')}
-                      </MenuItem>
-                      {!space?.archived_at && (
-                        <MenuItem icon="folder" onSelect={() => setAdding({ kind: 'folder' })}>
-                          {t('files.mine.newFolder')}
+              <PaneHead
+                level={files || open || landing ? 2 : 1}
+                title={spaceName}
+                actions={
+                  <>
+                    {base && canWrite && (
+                      <Menu>
+                        <MenuButton
+                          label={t('knowledge.newMenuLabel', { space: spaceName })}
+                          variant={editing || files || open || (listing && empty) ? 'secondary' : 'primary'}
+                          size="sm"
+                          indicator={null}
+                        >
+                          {t('knowledge.new')}
+                        </MenuButton>
+                        <MenuList>
+                          <MenuItem icon="file" onSelect={() => setAdding({ kind: 'new' })}>
+                            {t('knowledge.newDoc.label')}
+                          </MenuItem>
+                          {!space?.archived_at && (
+                            <MenuItem icon="folder" onSelect={() => setAdding({ kind: 'folder' })}>
+                              {t('files.mine.newFolder')}
+                            </MenuItem>
+                          )}
+                          <MenuItem icon="sticky" onSelect={() => setAdding({ kind: 'whiteboard' })}>
+                            {t('knowledge.newWhiteboard.label')}
+                          </MenuItem>
+                          <MenuItem icon="upload" onSelect={() => setAdding({ kind: 'upload' })}>
+                            {t('knowledge.upload')}
+                          </MenuItem>
+                        </MenuList>
+                      </Menu>
+                    )}
+                    {base && (
+                      <PaneMore label={t('knowledge.deletedList.menuLabel', { space: spaceName })}>
+                        <MenuItem icon="share" onSelect={() => setPublished(true)}>
+                          {t('publish.list.title')}
                         </MenuItem>
-                      )}
-                      <MenuItem icon="sticky" onSelect={() => setAdding({ kind: 'whiteboard' })}>
-                        {t('knowledge.newWhiteboard.label')}
-                      </MenuItem>
-                      <MenuItem icon="upload" onSelect={() => setAdding({ kind: 'upload' })}>
-                        {t('knowledge.upload')}
-                      </MenuItem>
-                    </MenuList>
-                  </Menu>
-                )}
-                {base && (
-                  <MoreMenu label={t('knowledge.deletedList.menuLabel', { space: spaceName })}>
-                    <MenuItem icon="share" onSelect={() => setPublished(true)}>
-                      {t('publish.list.title')}
-                    </MenuItem>
-                    <MenuItem icon="trash" onSelect={() => setListingDeleted(true)}>
-                      {t('knowledge.deletedList.menu')}
-                    </MenuItem>
-                  </MoreMenu>
-                )}
-              </div>
+                        <MenuItem icon="trash" onSelect={() => setListingDeleted(true)}>
+                          {t('knowledge.deletedList.menu')}
+                        </MenuItem>
+                      </PaneMore>
+                    )}
+                  </>
+                }
+              />
               {listing && drop.status}
-              {space?.kind === 'shared' && <Link href={routePath({ workspace, section: 'knowledge' })}>{library}</Link>}
               {spaces.data && spaces.data.length > 1 && (
                 <Select
                   aria-label={t('knowledge.spaces.label')}
@@ -418,17 +421,6 @@ export function KnowledgePage({
                   ))}
                 </Select>
               )}
-              {space?.kind === 'shared' && browsing && !open && !query && (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    browseFocus.current = true
-                    setBrowsing(false)
-                  }}
-                >
-                  {t('knowledge.landing.back')}
-                </Button>
-              )}
               {spaces.data && spaces.data.length > 0 && (
                 <SearchBox
                   space={space}
@@ -440,6 +432,22 @@ export function KnowledgePage({
                     setTyped({ base, text: '' })
                   }}
                 />
+              )}
+              {space?.kind === 'shared' && (
+                <PaneLink icon="back" href={routePath({ workspace, section: 'knowledge' })}>
+                  {library}
+                </PaneLink>
+              )}
+              {space?.kind === 'shared' && browsing && !open && !query && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    browseFocus.current = true
+                    setBrowsing(false)
+                  }}
+                >
+                  {t('knowledge.landing.back')}
+                </Button>
               )}
               {spaces.error && (
                 <Notice

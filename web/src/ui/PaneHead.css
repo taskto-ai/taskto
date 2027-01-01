@@ -1,0 +1,45 @@
+@layer components {
+  .ui-pane-head {
+    container-type: inline-size;
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .ui-pane-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    min-block-size: var(--control-md);
+  }
+
+  .ui-pane-title.ui-heading {
+    flex: 999 1 var(--pane-title-basis, 7rem);
+    min-inline-size: 0;
+    font: var(--pane-title, var(--type-pane));
+  }
+
+  .ui-pane-title.ui-heading:focus-visible {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: var(--line-focus-offset);
+    border-radius: var(--radius-sm);
+  }
+
+  .ui-pane-actions {
+    flex: 1 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    max-inline-size: 100%;
+  }
+
+  @container (max-width: 22rem) {
+    .ui-pane-title.ui-heading {
+      flex-basis: 7rem;
+      font: var(--type-pane);
+    }
+  }
+}

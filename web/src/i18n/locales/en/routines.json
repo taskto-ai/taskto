@@ -47,6 +47,7 @@
     "backToConversations": "Conversations",
     "list": "Your routines",
     "new": "New routine",
+    "newShort": "New",
     "newTitle": "New routine",
     "none": "No routines yet",
     "noneHelp": "A routine sends a message to the agent on a schedule, for example every morning at 8. Each run opens its own conversation that you can read afterwards.",

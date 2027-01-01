@@ -5,13 +5,14 @@ import './Rows.css'
 export interface RowsProps {
   label?: string
   ordered?: boolean
+  pane?: boolean
   children: ReactNode
 }
 
-export function Rows({ label, ordered = false, children }: RowsProps) {
+export function Rows({ label, ordered = false, pane = false, children }: RowsProps) {
   const List = ordered ? 'ol' : 'ul'
   return (
-    <List className="ui-rows" role="list" aria-label={label}>
+    <List className="ui-rows" role="list" aria-label={label} data-pane={pane || undefined}>
       {children}
     </List>
   )

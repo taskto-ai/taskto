@@ -1762,8 +1762,8 @@ test('a row of a shared conversation has no menu and so no Rename', async () => 
   const viewer = { ...conversation(9, 'Theirs'), role: 'viewer', owner: { id: 2, name: 'Bea' } }
   fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations: [viewer] } } })
   render(<Page streams={fakeStreams().factory} />)
-  await screen.findByRole('link', { name: 'Theirs' })
-  expect(screen.queryByRole('button', { name: /More actions for/ })).toBeNull()
+  const row = (await screen.findByRole('link', { name: 'Theirs' })).closest('li') as HTMLElement
+  expect(within(row).queryByRole('button')).toBeNull()
   expect(screen.queryByRole('menuitem', { name: /Rename/ })).toBeNull()
 })
 

@@ -53,11 +53,17 @@ export function Whiteboards({
   if (sorted.length === 0) return null
   return (
     <section className="kb-boards" aria-label={t('knowledge.whiteboards.title')}>
-      <div className="kb-tree-row">
-        <Button variant="ghost" size="sm" className="kb-tree-item" aria-expanded={open} onClick={toggle}>
+      <div className="ui-pane-row kb-tree-row">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ui-pane-row-open kb-tree-item"
+          aria-expanded={open}
+          onClick={toggle}
+        >
           <Icon name={open ? 'chevron-down' : 'chevron-end'} size={16} />
           <Icon name="sticky" size={16} />
-          <span className="kb-tree-name">{t('knowledge.whiteboards.title')}</span>
+          <span className="ui-pane-row-name kb-tree-name">{t('knowledge.whiteboards.title')}</span>
           <span className="kb-tree-count">
             <span aria-hidden="true">{f.number(sorted.length)}</span>
             <VisuallyHidden>{t('knowledge.whiteboards.count', { count: sorted.length })}</VisuallyHidden>
@@ -71,18 +77,18 @@ export function Whiteboards({
             const folder = folderOf(d.path)
             return (
               <li key={d.path}>
-                <div className="kb-tree-row">
+                <div className="ui-pane-row kb-tree-row">
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="kb-tree-item kb-board-item"
+                    className="ui-pane-row-open kb-tree-item kb-board-item"
                     data-path={d.path}
                     aria-current={d.path === current || undefined}
                     onClick={() => onOpen(d.path)}
                   >
                     <Icon name={docIcon(d.path)} size={16} />
                     <span className="kb-board-text">
-                      <span className="kb-tree-name">{docName(d.path)}</span>
+                      <span className="ui-pane-row-name kb-tree-name">{docName(d.path)}</span>
                       {folder && <span className="kb-board-folder">{folder}</span>}
                     </span>
                     {marks && <PrivateLock state={marks.state(d.path)} shared={marks.shared} />}

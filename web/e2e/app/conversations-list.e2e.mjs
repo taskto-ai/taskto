@@ -181,7 +181,10 @@ scenario('visible conversation panes share a list and keep separate transcripts 
   await second.getByRole('textbox', { name: 'Title', exact: true }).fill('Renamed chat')
   await second.getByRole('button', { name: 'Save', exact: true }).click()
   await firstList.getByRole('link', { name: 'Renamed chat' }).waitFor()
-  await firstList.locator('.ui-row', { hasText: 'Renamed chat' }).locator('[data-state="none"]').waitFor()
+  await firstList
+    .locator('.ui-row', { hasText: 'Renamed chat' })
+    .locator('[data-state="none"]')
+    .waitFor({ state: 'attached' })
 
   await second.getByRole('tab', { name: 'Conversations', exact: true }).click()
   await secondList.getByRole('link', { name: 'Third chat' }).waitFor()

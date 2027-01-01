@@ -197,6 +197,35 @@ describe('Table', () => {
   })
 })
 
+describe('Rows in a list pane', () => {
+  const css = readFileSync(join(__dirname, 'Rows.css'), 'utf8')
+  const body = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split('}')[0]
+
+  test('are rounded with no rule between them, and only a list that asks is one', () => {
+    const { container } = render(
+      <>
+        <Rows label="Pane" pane>
+          <Row title="One" />
+        </Rows>
+        <Rows label="Page">
+          <Row title="Two" />
+        </Rows>
+      </>,
+    )
+    expect([...container.querySelectorAll('.ui-rows')].map((l) => l.hasAttribute('data-pane'))).toEqual([true, false])
+    expect(body('.ui-rows[data-pane] > .ui-row')).toContain('border-radius: var(--radius-md)')
+    expect(body('.ui-rows[data-pane] > .ui-row')).toContain('border-block-end: 0')
+  })
+
+  test('the current row is soft leaf in a list and in a tree, also under the pointer', () => {
+    const rule = css.match(/([^{}]*)\{\s*background: var\(--color-accent-soft\);\s*\}/)
+    for (const s of ['.ui-row[data-current]', '.ui-row[data-current]:hover', '.ui-pane-row:has([aria-current])'])
+      expect(rule?.[1]).toContain(s)
+    expect(css.indexOf(rule?.[0] ?? '')).toBeGreaterThan(css.indexOf('.ui-pane-row:hover'))
+    expect(css).not.toContain('--color-selected')
+  })
+})
+
 describe('Row, actions below', () => {
   test('its actions go on a line of their own that wraps, and other rows keep theirs beside the title', () => {
     render(

@@ -6,7 +6,7 @@
   }
 
   .ui-routines-list {
-    flex: 0 0 clamp(var(--width-sidebar), 30%, var(--width-menu-max));
+    flex: 0 0 clamp(var(--width-sidebar), 32%, var(--width-menu-max));
     min-block-size: 0;
     min-inline-size: 0;
     border-inline-end: var(--line-thin) solid var(--color-border);
@@ -17,25 +17,30 @@
     border-inline-end: 0;
   }
 
+  .ui-routines-list .ui-page[data-layout="workspace"] {
+    padding: var(--space-4) clamp(var(--space-4), var(--page-gutter-fluid), var(--space-8));
+  }
+
   .ui-routines-list .ui-page[data-layout="workspace"] > .ui-page-inner {
-    gap: var(--space-2);
+    gap: var(--space-3);
   }
 
-  .ui-routines-list .ui-row-main {
-    flex-basis: 8rem;
+  .ui-routines-list :is(.ui-rows[data-pane], .ui-pane-head > .ui-pane-row) {
+    margin-inline: calc(-1 * var(--space-2));
   }
 
-  .ui-routines-list-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
+  .ui-routines-list .ui-row-detail a {
+    color: inherit;
   }
 
-  .ui-routines-title {
-    flex-basis: 100%;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
+  @container routines (max-width: 30rem) {
+    .ui-routines-list .ui-rows:not([data-pane]) {
+      margin-inline: calc(-1 * var(--space-2));
+    }
+
+    .ui-routines-list .ui-rows:not([data-pane]) > .ui-row {
+      padding-inline: var(--space-2);
+    }
   }
 
   .ui-routines-loading {

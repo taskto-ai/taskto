@@ -27,7 +27,7 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--space-3);
     min-block-size: 0;
     padding: var(--space-4) clamp(var(--space-4), var(--page-gutter-fluid), var(--space-8))
       calc(var(--space-4) + env(safe-area-inset-bottom));
@@ -35,50 +35,12 @@
     overflow-y: auto;
   }
 
-  .ui-chat-list-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-    padding: var(--space-1) 0 var(--space-2);
-  }
-
-  .ui-chat-list-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .ui-chat-list-title {
-    flex: 1 0 max-content;
-    max-inline-size: 100%;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .ui-chat-layout[data-compact] .ui-chat-list-head {
-    container-type: inline-size;
-  }
-
-  .ui-chat-layout[data-compact] .ui-chat-list-title {
-    font: var(--type-page);
-    letter-spacing: var(--tracking-display);
-  }
-
-  .ui-chat-list-views {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .ui-chat-routines {
-    flex: 0 0 auto;
+  .ui-chat-list .ui-pane-head > .ui-pane-row {
+    margin-inline: calc(-1 * var(--space-2));
   }
 
   .ui-chat-switch {
     display: flex;
-    flex: 1 1 12rem;
     min-inline-size: 0;
     block-size: auto;
   }
@@ -119,51 +81,43 @@
   .ui-chat-list-loading {
     display: grid;
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
+  }
+
+  .ui-chat-rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    margin-inline: calc(-1 * var(--space-2));
   }
 
   .ui-chat-selection {
     position: sticky;
     inset-block-start: 0;
     z-index: var(--z-sticky);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: var(--space-2);
     background: var(--color-bg);
     font: var(--type-small);
   }
 
+  .ui-chat-selection-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-block-size: var(--control-sm);
+    font: var(--type-ui-strong);
+  }
+
   .ui-chat-group {
-    padding: var(--space-2);
+    padding: var(--space-1) var(--space-2);
     overflow-wrap: anywhere;
   }
 
-  .ui-chat-rows .ui-row {
-    flex-wrap: nowrap;
-    gap: var(--space-2);
-    min-block-size: var(--control-touch);
-    padding: var(--space-2);
-  }
-
-  .ui-chat-rows .ui-row[data-current] {
-    background: var(--color-accent-soft);
-    border-radius: var(--radius-md);
-  }
-
-  .ui-chat-rows .ui-row-main {
-    flex-basis: calc(var(--space-16) + var(--space-4));
-  }
-
-  .ui-chat-rows .ui-row-title {
-    font: var(--type-ui);
-  }
-
-  .ui-chat-rows .ui-row-title > bdi {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .ui-chat-rows-button {
+    padding-inline: var(--space-2);
   }
 
   .ui-chat-dot {
@@ -175,13 +129,15 @@
 
   .ui-chat-flying {
     display: inline-flex;
-    margin-inline: calc((var(--mark-dot) - var(--space-4)) / 2);
-    color: var(--color-link);
+    color: var(--color-text-muted);
   }
 
   .ui-chat-dot[data-state="unread"] {
-    background: var(--color-accent);
-    box-shadow: 0 0 0 var(--line-focus-offset) var(--color-text);
+    background: var(--color-text);
+  }
+
+  .ui-row-status:has(> .ui-chat-dot[data-state="none"]) {
+    display: none;
   }
 
   .ui-chat-rows .ui-row-detail {
@@ -206,10 +162,6 @@
     border-radius: var(--radius-sm);
     color: var(--color-text-muted);
     font: var(--type-caption);
-  }
-
-  .ui-chat-rows .ui-row[data-current] .ui-row-title {
-    font: var(--type-ui-strong);
   }
 
   .ui-chat {
@@ -244,6 +196,8 @@
   }
 
   .ui-chat-layout[data-compact] .ui-chat-list {
+    --pane-title: var(--type-page);
+    --pane-title-basis: max-content;
     border-inline-end: 0;
   }
 
@@ -2125,9 +2079,8 @@
     padding-inline: var(--ui-chat-gutter);
   }
 
-  .ui-chat-nested {
-    padding-inline-start: var(--space-3);
-    border-inline-start: var(--line-thin) solid var(--color-border);
+  .ui-chat-rows .ui-row:has(.ui-chat-nested) {
+    padding-inline-start: var(--space-6);
   }
 
   .ui-chat-children {

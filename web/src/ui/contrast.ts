@@ -26,6 +26,7 @@ const CARD_GROUNDS: readonly ColorRole[] = ['surface', 'bg-sunken', 'bg']
 
 const ROW_STATES: readonly (readonly [ColorRole, readonly ColorRole[]])[] = [
   ['selected', CARD_GROUNDS],
+  ['accent-soft', CARD_GROUNDS],
   ['hover', [...CARD_GROUNDS, 'surface-own']],
 ]
 

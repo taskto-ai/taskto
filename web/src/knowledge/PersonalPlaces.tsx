@@ -3,7 +3,7 @@ import { sourcePath, sourceRoute } from '../files/FilesPage'
 import { useFileSources } from '../files/sources'
 import { useT } from '../i18n'
 import { routePath } from '../router'
-import { ButtonLink } from '../ui/Button'
+import { PaneLink } from '../ui/PaneHead'
 
 export function PersonalPlaces({
   workspace,
@@ -32,17 +32,14 @@ export function PersonalPlaces({
       <ul className="kb-tree">
         {places.map((place) => (
           <li key={place.key}>
-            <ButtonLink
-              variant="ghost"
-              size="sm"
+            <PaneLink
               icon="folder"
-              className="kb-tree-item"
               href={place.href}
               aria-current={place.key === here ? 'page' : undefined}
               onClick={onOpen}
             >
-              <span className="kb-tree-name">{place.name}</span>
-            </ButtonLink>
+              {place.name}
+            </PaneLink>
           </li>
         ))}
       </ul>
