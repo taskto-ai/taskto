@@ -12,7 +12,7 @@ show it. Members can install gallery skills as editable copies.
 
 TaskTo's own apps and skills, in English and Brazilian Portuguese, are in
 [taskto-ai/gallery](https://github.com/taskto-ai/gallery). Its address is
-`https://gallery.taskto.ai/`. Until its first catalog is signed and published, nothing answers there.
+`https://gallery.taskto.ai/`.
 
 No server uses it unless its operator turns it on. To do that, in **Server admin →
 Network access**, edit the app gallery and fill in:
@@ -23,13 +23,23 @@ Network access**, edit the app gallery and fill in:
   [`public-keys.txt`](https://github.com/taskto-ai/gallery/blob/main/public-keys.txt);
 - the egress policy `public`, or leave it empty, which means the same.
 
-**The public keys: there are none yet.** They are listed here, and in `public-keys.txt`, before the
-first catalog is published. They are in two repositories on purpose, so that someone who can change
+**The public keys**, the one that signs now first:
+
+```text
+uRkLQ1lirZTOOzBmVHZ95Vq8BFZwGlwzmxogE5USu7c=
+5ytCloDchoIX5/mcGkosNICc9LQ/ogfEHqlvNOy+JYo=
+```
+
+They are in two repositories on purpose, so that someone who can change
 only the gallery's can't hand you a key of their own. If the two places differ, or one has no keys,
 don't turn the gallery on. A server that already has it on trusts only the keys its operator typed in,
 whatever either place says later. The two keys are meant to stay as they are: the gallery's own checks
-refuse any change of its list, and its owner may sign with either. They are replaced only if a private
+refuse any change of its list, and either may sign. They are replaced only if a private
 key was exposed or both were lost. This page then says so, and every operator has to put in the new ones.
+
+The private keys are not kept offline. They are encrypted in the project's secret store, never on GitHub,
+and the project's agents sign and renew the catalog on one machine. The gallery's README says
+[what that protects against and what it doesn't](https://github.com/taskto-ai/gallery#what-protects-the-keys-and-what-doesnt).
 
 Your password is asked again, and the server checks the catalog before it saves. Restart the server to
 apply it. On the host, set `TASKTO_APP_GALLERY_URL` and `TASKTO_APP_GALLERY_KEY` instead
@@ -101,7 +111,7 @@ floor. To turn the gallery off, clear the address, the keys and the policy in on
 ## Building an unsigned catalog
 
 Keep the source in a separate, reviewed repository, as the official gallery does in
-[taskto-ai/gallery](https://github.com/taskto-ai/gallery). Its README has the owner's steps for making
+[taskto-ai/gallery](https://github.com/taskto-ai/gallery). Its README has the steps for making
 the keys, signing and renewing, and its scripts can serve another gallery as an example.
 Publish just the versioned files, catalog and signature on a static HTTPS host.
 Change them together by switching the published directory atomically. Keep the URL
