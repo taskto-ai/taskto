@@ -269,3 +269,39 @@ test('the trap is inert, so no keyboard, pointer or screen reader user can land 
   await screen.findByLabelText('Your name')
   expect((container.querySelector('.pub-trap input') as HTMLInputElement).closest('[inert]')).not.toBeNull()
 })
+
+test('a calculated field follows the answers, can’t be typed in, and its value is not sent', async () => {
+  const number = (name: string) => ({ name, type: 'number', required: false })
+  const input = (name: string, label: string) => ({
+    id: name,
+    component: 'TextField',
+    variant: 'number',
+    label,
+    value: { path: `/draft/${name}` },
+  })
+  const page = form()
+  page.body.form.fields = [
+    number('price'),
+    number('quantity'),
+    { ...number('total'), calculation: { op: 'multiply', fields: ['quantity', 'price'], decimals: 2 } },
+  ] as never
+  const context = Object.fromEntries(['price', 'quantity', 'total'].map((n) => [n, { path: `/draft/${n}` }]))
+  page.body.form.components = [
+    { id: 'layout', component: 'Column', children: ['quantity', 'price', 'total', 'submit'] },
+    input('quantity', 'Quantity'),
+    input('price', 'Price'),
+    input('total', 'Total'),
+    { id: 'label', component: 'Text', text: 'Send' },
+    { id: 'submit', component: 'Button', child: 'label', action: { event: { name: 'save', context } } },
+  ] as never
+  fakeFetch({ [`GET ${PATH}`]: page, [SUBMIT]: { status: 201, body: {} } })
+  render(<PublicPageScreen token="token-one" />)
+  const total = (await screen.findByLabelText('Total')) as HTMLInputElement
+  expect(total.readOnly).toBe(true)
+  fireEvent.input(screen.getByLabelText('Quantity'), { target: { value: '3' } })
+  fireEvent.input(screen.getByLabelText('Price'), { target: { value: '2.5' } })
+  await waitFor(() => expect(total.value).toBe('7.50'))
+  await send()
+  await screen.findByText('Thank you')
+  expect(Object.keys(sentBody().values).sort()).toEqual(['price', 'quantity'])
+})

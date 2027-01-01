@@ -21,7 +21,9 @@ import (
 	"taskto.ai/taskto/internal/auth"
 )
 
-const TemplateVersion = 1
+const TemplateVersion = 2
+
+const calculationsTemplateVersion = 2
 
 //go:embed templates/*.json templates/pt-BR/*.json
 var templatesFS embed.FS
@@ -149,6 +151,9 @@ func ParseTemplate(raw []byte) (Template, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Template{}, errors.New("the template has more than one JSON value")
 	}
+	if t.TemplateVersion < calculationsTemplateVersion && (t.Definition.DefinitionVersion >= calculationsVersion || t.Definition.Collection.calculates()) {
+		return Template{}, fmt.Errorf("template_version is %d: a calculation, or definition_version %d, needs %d, so an older server leaves the app out", t.TemplateVersion, calculationsVersion, calculationsTemplateVersion)
+	}
 	if err := t.check(); err != nil {
 		return Template{}, err
 	}
@@ -171,8 +176,8 @@ func SummarizeTemplate(raw []byte) (TemplateInfo, []string, error) {
 }
 
 func (t *Template) check() error {
-	if t.TemplateVersion != TemplateVersion {
-		return fmt.Errorf("template_version is %d: this server reads %d", t.TemplateVersion, TemplateVersion)
+	if t.TemplateVersion < 1 || t.TemplateVersion > TemplateVersion {
+		return fmt.Errorf("template_version is %d: this server reads up to %d", t.TemplateVersion, TemplateVersion)
 	}
 	if !templateID.MatchString(t.ID) || t.Version < 1 {
 		return fmt.Errorf("an id is lowercase letters, digits and -, and a version is from 1")

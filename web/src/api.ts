@@ -627,7 +627,10 @@ export type AppField = {
   capture?: 'button' | 'submit'
   format?: string
   editable?: boolean
+  calculation?: Calculation
 }
+
+export type Calculation = Gen.AppsCalculation
 
 export type AppDefinition = {
   components?: unknown[]
@@ -1228,6 +1231,7 @@ export type ContractField = {
   editable?: boolean
   max_files?: number
   max_bytes?: number
+  calculation?: Calculation
 }
 export type ContractTruncate = { field: string; max_length: number }
 
@@ -2109,6 +2113,7 @@ export type PublicFormField = {
   max?: number
   options?: string[]
   option_labels?: Record<string, string>
+  calculation?: Calculation
 }
 export type PublicFormView = { root: string; revision: number; components: unknown[]; fields: PublicFormField[] }
 export type PublicFormList = Gen.PublicFormList

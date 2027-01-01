@@ -14,6 +14,7 @@ import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { calculate, calculatedFields } from './calculations'
 import { isLocation } from './capture'
 import { toText } from './explorer'
 import { LocationField } from './LocationInput'
@@ -113,8 +114,11 @@ export function RecordDetail({
   }
 
   const base0: Record<string, unknown> = conflict?.data ?? record.data
+  const calculated = calculate(calculatedFields(fields), { ...base0, ...edits }).values
   const textOf = (name: string) => edits[name] ?? toText(base0[name])
   const touched = Object.keys(edits)
+  const shownOf = (field: AppField) =>
+    field.calculation && touched.length > 0 ? toText(calculated.get(field.name)) : textOf(field.name)
   const revision = conflict?.revision ?? record.revision
 
   const send = async (name: string, context: Record<string, unknown>) =>
@@ -311,7 +315,7 @@ export function RecordDetail({
               base={base}
               field={field}
               label={labelOf(field.name)}
-              text={textOf(field.name)}
+              text={shownOf(field)}
               raw={base0[field.name]}
               editable={editable}
               gone={!!record.deleted_at && !mayRestore}
@@ -410,7 +414,7 @@ function FieldRow({
       </div>
     )
   }
-  if (!editable || !known) {
+  if (!editable || !known || field.calculation) {
     const photos = field.type === 'attachment' ? photoIds(text.split(',')) : []
     return (
       <div className="ui-record-readonly">
@@ -423,6 +427,7 @@ function FieldRow({
               t('apps.explorer.empty')}
           </p>
         )}
+        {editable && field.calculation && <p className="ui-record-meta">{t('apps.calculation.hint')}</p>}
       </div>
     )
   }

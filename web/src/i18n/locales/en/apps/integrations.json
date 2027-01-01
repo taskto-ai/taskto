@@ -83,6 +83,7 @@
           "required": "required",
           "requiredWhen": "required when {rule}",
           "optional": "may be left empty",
+          "calculated": "calculated: {rule}",
           "maxLength_one": "up to {count} character",
           "maxLength_other": "up to {count} characters",
           "min": "at least {value}",

@@ -235,7 +235,7 @@ func Capabilities() []string {
 		all = append(all, capability)
 	}
 	all = append(all, slotCapabilities...)
-	all = append(all, SummaryMonthCapability, SummaryDayCapability, ItemsDayCapability, SeriesCapability, LabelsCapability, IconPathCapability, DataSourcesCapability, SchedulesCapability, RemindersCapability, ShowItemCapability)
+	all = append(all, SummaryMonthCapability, SummaryDayCapability, ItemsDayCapability, SeriesCapability, LabelsCapability, IconPathCapability, DataSourcesCapability, SchedulesCapability, RemindersCapability, ShowItemCapability, CalculationsCapability)
 	sort.Strings(all)
 	return all
 }
@@ -409,6 +409,9 @@ func (c *screenCheck) component(id string, obj map[string]any) error {
 			return err
 		}
 	}
+	if err := c.calculatedInput(name, obj); err != nil {
+		return err
+	}
 	if want, isInput := inputFields[name]; isInput {
 		field, _ := obj["field"].(string)
 		if f, ok := c.collection.field(field); !ok || f.Type != want {
@@ -418,6 +421,23 @@ func (c *screenCheck) component(id string, obj map[string]any) error {
 			if err := markdownBinding(field, obj["value"], c.record); err != nil {
 				return fmt.Errorf("%s: value: %w", name, err)
 			}
+		}
+	}
+	return nil
+}
+
+func (c *screenCheck) calculatedInput(name string, obj map[string]any) error {
+	if name != "Slider" && name != "TextField" && name != "ChoicePicker" && name != "DateTimeInput" && name != "CheckBox" {
+		return nil
+	}
+	if name == "TextField" && obj["variant"] == "number" {
+		return nil
+	}
+	bound, _ := obj["value"].(map[string]any)
+	path, _ := bound["path"].(string)
+	for _, root := range []string{"/" + DraftKey + "/", "/" + RecordKey + "/"} {
+		if field, found := strings.CutPrefix(path, root); found && c.collection.isCalculated(field) {
+			return fmt.Errorf("%s: value: %q is worked out by the server: show it in a Text, or in a TextField with the variant number, which is then read-only", name, field)
 		}
 	}
 	return nil

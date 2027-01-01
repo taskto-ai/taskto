@@ -44,6 +44,7 @@
     "effect.update_card",
     "field.attachment",
     "field.barcode",
+    "field.calculation",
     "field.location",
     "field.signature",
     "function.and",
@@ -266,7 +267,7 @@
       "weight"
     ]
   },
-  "definition_version": 5,
+  "definition_version": 6,
   "functions": [
     "and",
     "email",

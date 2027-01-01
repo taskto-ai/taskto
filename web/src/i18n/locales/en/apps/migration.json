@@ -3,11 +3,13 @@
     "migration": {
       "title": "This publish may change how your app treats its data",
       "intro": "Nothing is deleted or rewritten, but the live app may treat stored rows differently. Every change that could affect a row is listed.",
+      "introCalculated": "Most of this leaves stored rows as they are: nothing is deleted, and only a field that becomes calculated has its values replaced. Every change that could affect a row is listed.",
       "field_removed": "“{field}” is removed. Rows that have a value for it, if any, keep it stored, unseen.",
       "field_type_changed": "“{field}” changes type. Rows that have a value for it, if any, keep it stored, but it isn’t shown.",
       "field_required": "“{field}” becomes required. Rows that lack it, if any, will be refused when they are changed.",
       "field_narrowed": "The limits or options of “{field}” change, and may refuse values that stored rows have.",
       "field_required_when": "“{field}” becomes required under a condition. Rows that meet it and lack the field, if any, will be refused when they are changed.",
+      "field_calculated": "“{field}” is calculated from now on, or in another way. The value each row has for it is replaced by the calculated one, or removed when a field it reads is empty.",
       "confirm": "I understand these changes",
       "publish": "Publish with these changes"
     }

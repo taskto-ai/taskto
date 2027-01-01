@@ -474,6 +474,13 @@ like an insert does. What is defined, and why:
   change's values and a revision they were not made on; and what the server acknowledged shows
   only if no newer copy of the record is held (a no-op that left no revision of its own never
   covers a newer download).
+- **Calculated fields are worked out on the device too** (`web/src/apps/calculations.ts`, the same exact
+  arithmetic as the server's, held to it by cases both test suites read,
+  `internal/apps/testdata/calculations.json`). A record added or changed offline shows its new result at
+  once, in the lists and totals as well. It is only what is shown: the queue never decides the value, the server
+  works it out again when the change arrives, with the calculation of the live release, and its
+  answer replaces what was shown. A calculated field is never asked for when a change is repaired, and the conflict
+  screen shows the result my change would give.
 - **Several changes of one action to one record are one item while none was sent**, on the same
   base ([versions](#versions-what-makes-two-tabs-agree)). The later values win; the item keeps its
   place in the queue and the revision it was first based on, and is sent under a new operation key

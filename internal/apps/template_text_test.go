@@ -218,7 +218,9 @@ func TestTheCardOfAPortugueseInspectionIsInPortuguese(t *testing.T) {
 
 func TestAGalleryAppHasNoOtherLanguage(t *testing.T) {
 	w := newWorld(t)
-	w.e.s.WithGallery(fakeGallery{"expense-tracker": json.RawMessage(mustJSON(t, bundledTemplate(t, "expense-tracker")))})
+	tpl := bundledTemplate(t, "expense-tracker")
+	tpl.TemplateVersion = TemplateVersion
+	w.e.s.WithGallery(fakeGallery{"expense-tracker": json.RawMessage(mustJSON(t, tpl))})
 	path := fmt.Sprintf("/api/workspaces/%d/spaces/%d/app-gallery/expense-tracker/install", w.ws, w.alicePrivate.ID)
 	expect(t, w.alice.do(http.MethodPost, path, map[string]any{"locale": "pt-BR"}), http.StatusBadRequest)
 	rec := w.alice.do(http.MethodPost, path, map[string]any{})

@@ -118,7 +118,7 @@ func TestATemplateThatDoesNotCheckIsNotLoaded(t *testing.T) {
 		t.Fatalf("the good one: %v", err)
 	}
 	for name, mutate := range map[string]func(*Template){
-		"a future format":      func(t *Template) { t.TemplateVersion = 2 },
+		"a future format":      func(t *Template) { t.TemplateVersion = TemplateVersion + 1 },
 		"a bad id":             func(t *Template) { t.ID = "Bad Id" },
 		"no description":       func(t *Template) { t.Description = " " },
 		"no space":             func(t *Template) { t.RecommendedSpace = "" },

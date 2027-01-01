@@ -1,0 +1,27 @@
+{
+  "fields": [
+    { "name": "quantity", "type": "number" },
+    { "name": "price", "type": "number" },
+    { "name": "discount", "type": "number" },
+    { "name": "subtotal", "type": "number", "calculation": { "op": "multiply", "fields": ["quantity", "price"], "decimals": 2 } },
+    { "name": "total", "type": "number", "calculation": { "op": "subtract", "fields": ["subtotal", "discount"], "decimals": 2 } },
+    { "name": "whole", "type": "number", "calculation": { "op": "add", "fields": ["quantity", "price", "discount"], "decimals": 0 } },
+    { "name": "square", "type": "number", "calculation": { "op": "multiply", "fields": ["quantity", "quantity"], "decimals": 6 } }
+  ],
+  "cases": [
+    { "name": "two whole numbers", "row": { "quantity": 3, "price": 4 }, "want": { "subtotal": 12, "square": 9 } },
+    { "name": "a chain of calculations", "row": { "quantity": 3, "price": 4.5, "discount": 1.25 }, "want": { "subtotal": 13.5, "total": 12.25, "whole": 9, "square": 9 } },
+    { "name": "no value without every field", "row": { "price": 4, "discount": 1 }, "want": {} },
+    { "name": "zero is a value", "row": { "quantity": 0, "price": 4, "discount": 0 }, "want": { "subtotal": 0, "total": 0, "whole": 4, "square": 0 } },
+    { "name": "what was sent is ignored", "row": { "quantity": 2, "price": 5, "subtotal": 999, "total": 7 }, "want": { "subtotal": 10, "square": 4 } },
+    { "name": "a half rounds away from zero as written", "row": { "quantity": 1, "price": 1.005 }, "want": { "subtotal": 1.01, "square": 1 } },
+    { "name": "a negative half rounds away from zero", "row": { "quantity": -1, "price": 1.005 }, "want": { "subtotal": -1.01, "square": 1 } },
+    { "name": "below a half rounds down", "row": { "quantity": 1, "price": 1.0049999 }, "want": { "subtotal": 1, "square": 1 } },
+    { "name": "no binary noise", "row": { "quantity": 0.1, "price": 0.2, "discount": 0.3 }, "want": { "subtotal": 0.02, "total": -0.28, "whole": 1, "square": 0.01 } },
+    { "name": "a later calculation reads the rounded one", "row": { "quantity": 0.5, "price": 0.01, "discount": 0.005 }, "want": { "subtotal": 0.01, "total": 0.01, "whole": 1, "square": 0.25 } },
+    { "name": "never a negative zero", "row": { "quantity": -0.001, "price": 1 }, "want": { "subtotal": 0, "square": 0.000001 } },
+    { "name": "small numbers in exponent form", "row": { "quantity": 1e-7, "price": 3e7 }, "want": { "subtotal": 3, "square": 0 } },
+    { "name": "only the result with too many digits is refused", "row": { "quantity": 90071992547409.91, "price": 1 }, "want_error": "square" },
+    { "name": "a result too large", "row": { "quantity": 1e300, "price": 1e300 }, "want_error": "subtotal" }
+  ]
+}

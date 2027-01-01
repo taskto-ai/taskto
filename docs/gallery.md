@@ -137,7 +137,12 @@ meet the same limits as a manually created skill.
 
 Every field is required and an unknown field is refused. At most 200 apps; `catalog.json` is at
 most 1 MiB, the signature 1 KiB and each app file 1 MiB. `path` is exactly `apps/<id>-<version>.json`.
-Each app is listed once. `categories` are at most eight words of lowercase letters, digits and `-`.
+Each app is listed once. `min_template_version` is the app file's `template_version`. It is `1`, or `2` for an
+app with a [calculated field](api.md#calculated-fields) or one that states `definition_version` 6; a file that says
+`1` and has either is refused. A server that doesn't know calculated fields reads `1` only, so it leaves such
+an app out of its catalog and keeps every other app. If it has an earlier version of the app installed, that copy keeps
+working and is offered no update until the server is upgraded, when the same catalog is looked at again.
+`categories` are at most eight words of lowercase letters, digits and `-`.
 
 ### Updating a signed skill
 

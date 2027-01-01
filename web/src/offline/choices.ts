@@ -1,7 +1,7 @@
 import { ApiError, api } from '../api'
 import { assertSignedIn } from './account'
 import { downloadApp } from './download'
-import { applyUpdate, fieldsOf, parseField, parseInsert, parseUpdate, requireFields, withRecord } from './local'
+import { applyUpdate, fieldsOf, parseField, parseInsert, parseUpdate, requireFields, settle, withRecord } from './local'
 import type { Runtime } from './runtime'
 import {
   CopyChanged,
@@ -210,6 +210,7 @@ export function problemsOf(
       out.push({ field: name, code: 'offline_field_removed' })
       continue
     }
+    if (f.calculation) continue
     try {
       const v = parseField(f, raw)
       if (v === undefined) delete values[name]
@@ -219,7 +220,7 @@ export function problemsOf(
     }
   }
   try {
-    requireFields(def, values)
+    requireFields(def, settle(def, values))
   } catch (e) {
     if (e instanceof ApiError && !out.some((p) => p.field === (e.params as { field?: string } | undefined)?.field)) {
       out.push({
@@ -247,7 +248,7 @@ export function contextFor(
 ): Record<string, unknown> {
   const context: Record<string, unknown> = { ...kept }
   for (const f of def.collection.fields) {
-    if (f.type === 'attachment') continue
+    if (f.type === 'attachment' || f.calculation) continue
     const value = form[f.name]
     if (kind === 'insert') {
       if (value !== undefined && value !== '' && value !== null) context[f.name] = value

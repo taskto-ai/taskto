@@ -172,22 +172,34 @@ func (a AppRecords) Delete(ctx context.Context, id, version int64, w AppWrite) e
 }
 
 func (a AppRecords) Restore(ctx context.Context, id, version int64, w AppWrite) error {
-	by, err := a.by(ctx, w)
-	if err != nil {
-		return err
-	}
 	raw, err := a.current(ctx, id, version, true)
 	if err != nil {
 		return err
 	}
-	if err := a.reserved(len(raw)); err != nil {
+	return a.RestoreAs(ctx, id, version, raw, w)
+}
+
+func (a AppRecords) RestoreAs(ctx context.Context, id, version int64, raw string, w AppWrite) error {
+	by, err := a.by(ctx, w)
+	if err != nil {
 		return err
 	}
-	return a.changed(ctx, id, version, "restore", by, `UPDATE records SET version = ?, deleted_at = NULL, deleted_by = NULL,
+	old, err := a.current(ctx, id, version, true)
+	if err != nil {
+		return err
+	}
+	size := len(raw)
+	if raw != old {
+		size = 2 * len(raw)
+	}
+	if err := a.reserved(size); err != nil {
+		return err
+	}
+	return a.changed(ctx, id, version, "restore", by, `UPDATE records SET declared = CASE WHEN data = ? THEN declared ELSE ? END, data = ?, version = ?, deleted_at = NULL, deleted_by = NULL,
 		deleted_via = NULL, deleted_token = NULL, deleted_action = NULL, updated_at = ?,
 		updated_by = ?, updated_via = ?, updated_token = ?, updated_action = ?, updated_system = ?, updated_effect = ?
 		WHERE id = ? AND collection_id = ? AND version = ? AND deleted_at IS NOT NULL RETURNING created_by, data`,
-		version, by.at, by.user, by.via, by.token, by.action, by.system, by.effect, id, a.collection, version-1)
+		raw, a.version, raw, version, by.at, by.user, by.via, by.token, by.action, by.system, by.effect, id, a.collection, version-1)
 }
 
 func (a AppRecords) changed(ctx context.Context, id, version int64, op string, by who, query string, args ...any) error {

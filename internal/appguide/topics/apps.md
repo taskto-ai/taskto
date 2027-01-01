@@ -15,6 +15,10 @@ Tools: `app_catalog` says what an app may be made of, and `create_app` and `upda
 
 Changes are saved to the **draft**. People use the **live release**, which changes only when someone who may publish the app publishes the draft. For outside services or data sources, the publisher asks for approval under **Publish**. A workspace admin reviews the exact request in **Workspace admin → App requests**. Server metrics require an approver who is also the server operator. A change to the requested access needs fresh approval.
 
+## Calculated numbers
+
+A number field can be calculated from other number fields of the same record: added, subtracted or multiplied, such as quantity times price. Ask the agent for it in the builder. The server works out the value each time a record is saved, so it can't be typed, and it stays empty while a number it needs is missing. Publishing a new or changed calculation also updates the records that exist. Free formulas, and totals over other records in a field, are not available; a summary shows a total of all records.
+
 ## Starting from something
 
 **Browse templates** (`run_app_command` with `browse_templates`) lists the bundled starter templates. The gallery lists verified apps when the server's operator has set one up. Both install a draft in a space you can write to. If the app needs a board, choose a writable board when installing.

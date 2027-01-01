@@ -523,6 +523,27 @@ test('a publish that changes the data’s schema asks for the acknowledgement fi
   ])
 })
 
+test('a publish that replaces values with calculated ones says so before it asks', async () => {
+  narrowScreen(true)
+  const changes = [{ change: 'field_calculated', field: 'total' }]
+  builderRoutes({
+    [`GET ${apps}`]: { body: app({ live: release(), version: 5 }) },
+    [`POST ${apps}/publish`]: {
+      status: 409,
+      body: { code: 'app_migration_required', error: 'x', params: { changes } },
+    },
+  })
+  await openBuilder()
+  fireEvent.click(screen.getByRole('radio', { name: 'Preview' }))
+  const section = await within(panel('preview')).findByRole('region', { name: 'Publish' })
+  fireEvent.click(await within(section).findByRole('button', { name: 'Publish' }))
+  const notice = await screen.findByRole('dialog', {
+    name: 'This publish may change how your app treats its data',
+  })
+  expect(within(notice).getByText(/“total” is calculated from now on, or in another way/)).toBeTruthy()
+  expect(within(notice).queryByText(/Nothing is deleted or rewritten/)).toBeNull()
+})
+
 test('permission errors are said in the user’s language, not as the server wrote them', async () => {
   narrowScreen(true)
   builderRoutes({

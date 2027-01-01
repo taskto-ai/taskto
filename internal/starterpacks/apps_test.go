@@ -288,6 +288,7 @@ func boardTemplates(t *testing.T) func() ([]apps.Template, error) {
 		t.Fatal(err)
 	}
 	doc["roles"] = map[string]any{"installer": []string{"builder", "publisher", "data_manager"}}
+	doc["template_version"] = apps.TemplateVersion
 	raw, _ = json.Marshal(doc)
 	tmpl, err := apps.ParseTemplate(raw)
 	if err != nil {

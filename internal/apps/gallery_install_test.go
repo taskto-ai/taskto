@@ -33,6 +33,7 @@ func TestGalleryInstallChecksAccessAndStoredDefinition(t *testing.T) {
 	}
 	gallery := fakeGallery{}
 	for _, tpl := range templates {
+		tpl.TemplateVersion = TemplateVersion
 		raw, err := json.Marshal(tpl)
 		if err != nil {
 			t.Fatal(err)
@@ -52,6 +53,7 @@ func TestGalleryInstallChecksAccessAndStoredDefinition(t *testing.T) {
 	expect(t, w.alice.do(http.MethodPost, path("expense-tracker"), body), http.StatusInternalServerError)
 	for _, tpl := range templates {
 		if tpl.ID == "expense-tracker" {
+			tpl.TemplateVersion = TemplateVersion
 			gallery[tpl.ID], _ = json.Marshal(tpl)
 		}
 	}
@@ -76,6 +78,7 @@ func TestParseTemplateRejectsInvalidRoles(t *testing.T) {
 		for _, role := range []access.AppRole{"unknown", access.AppBuilder} {
 			t.Run(list+"/"+string(role), func(t *testing.T) {
 				tpl := all[0]
+				tpl.TemplateVersion = TemplateVersion
 				tpl.Roles = &TemplateRoles{
 					Installer: []access.AppRole{access.AppBuilder, access.AppPublisher},
 					Members:   []access.AppRole{access.AppBuilder},
@@ -100,7 +103,7 @@ func TestParseTemplateRejectsInvalidRoles(t *testing.T) {
 func TestPermissionTemplateNameUsesTheInstalledSource(t *testing.T) {
 	w := newWorld(t)
 	tpl := bundledTemplate(t, "reminders")
-	tpl.Name = "From the gallery"
+	tpl.Name, tpl.TemplateVersion = "From the gallery", TemplateVersion
 	raw, err := json.Marshal(tpl)
 	if err != nil {
 		t.Fatal(err)

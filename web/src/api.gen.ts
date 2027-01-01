@@ -547,6 +547,12 @@ export type AppsBoundIntegration = {
   usable: boolean
 }
 
+export type AppsCalculation = {
+  op: string
+  fields: string[]
+  decimals: number | null
+}
+
 export type AppsCollection = {
   fields: AppsField[]
 }
@@ -580,6 +586,7 @@ export type AppsContractField = {
   editable?: boolean
   max_files?: number
   max_bytes?: number
+  calculation?: AppsCalculation
 }
 
 export type AppsContractHandler = {
@@ -739,6 +746,7 @@ export type AppsField = {
   capture?: string
   format?: string
   editable?: boolean
+  calculation?: AppsCalculation
 }
 
 export type AppsFormField = {
@@ -750,6 +758,7 @@ export type AppsFormField = {
   max?: number
   options?: string[]
   option_labels?: Record<string, string>
+  calculation?: AppsCalculation
 }
 
 export type AppsGalleryChange = {

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { t as translate, useFormat } from '../i18n'
 import { Markdown as MarkdownText } from '../markdown'
 import { BarcodeField } from './BarcodeInput'
+import { CalculatedFieldComponent } from './CalculatedField'
 import { CalendarComponent } from './CalendarView'
 import { ChartComponent } from './Chart'
 import { type CaptureInfo, isLocation } from './capture'
@@ -324,6 +325,7 @@ export const appsCatalog = new Catalog(
     ...(TextField ? [TextField] : []),
     ...(List ? [List] : []),
     Icon,
+    CalculatedFieldComponent,
     Stat,
     ChartComponent,
     KanbanComponent,

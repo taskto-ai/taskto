@@ -5354,7 +5354,7 @@ The server checks every definition when it is saved, strictly, and refuses it (`
 saying what is wrong) unless:
 
 - **definition_version** is the version of the definition's own format, taskto.ai's,
-  independent of the A2UI protocol's version: `4` today (left out, it is the server's
+  independent of the A2UI protocol's version: `6` today (left out, it is the server's
   current). A higher one is refused (`app_definition_version`), and a client that finds a
   release in a version it doesn't read asks to be updated instead of drawing it. **Version 1**
   (one screen; `string`, `number`, `boolean` and `date` fields; `insert`, `update` and
@@ -5366,6 +5366,7 @@ saying what is wrong) unless:
   says `1` or `2` can't declare them or use the `create_payment_link` effect (`400`). **Version 4** adds
   [schedules](#schedules-of-an-app): a definition that says `1`, `2` or `3` can't declare them (`400`).
   **Version 5** adds the [`run_agent` effect](#agent-turns): a definition that says `1` to `4` can't use it (`400`).
+  **Version 6** adds [calculated fields](#calculated-fields): a definition that says `1` to `5` can't have one (`400`).
 - **series** declares up to 10 count, sum or average aggregates grouped by a choice, boolean, text or
   date field. A date group needs a `day`, `week` or `month` bucket; it keeps the latest 12 buckets by
   default, or 1–90 when `last` is set. A series can filter rows with `where` and split into one line
@@ -5537,7 +5538,8 @@ saying what is wrong) unless:
   value reads to people; the data model below says how a screen shows it), `max_files`
   (an attachment field's: 1–10, 1 when left out) and `max_bytes` (each file's size: at most 16 MiB,
   8 MiB when left out; a signature field's: 1 MiB when left out), and `capture`, `format` and `editable`
-  (a location's, a barcode's, and a location's or signature's). An attachment field is version 2, and no
+  (a location's, a barcode's, and a location's or signature's), and `calculation` (a number's,
+  [below](#calculated-fields)). An attachment field is version 2, and no
   rule can read it; neither can a rule read a location or a signature.
 - **actions**, 1–50, map an event name to its `kind`: `insert` adds a row from the
   event's context; `update` changes the fields the context gives of the row whose `id` it
@@ -5596,7 +5598,7 @@ An app with attachment fields also has `/_files/<field>`, `{"max_files", "max_by
 photo input and the signature pad show (a signature field has `max_files` 1).
 An app with location, signature or barcode fields also has `/_fields/<field>`: `{"capture"}` (a location's: `"button"`
 or `"submit"`), `{"format"}` (a barcode's, `""` for any), and for each `{"required", "editable"}`, which the inputs
-follow. A choice field is there too: `{"options": [{"value", "label"}]}` in the field's option order (`label` is the
+follow. A calculated field is there too, with its `calculation` and `editable` false. A choice field is there too: `{"options": [{"value", "label"}]}` in the field's option order (`label` is the
 option's label, or the stored text where none is set), with the same `required` and `editable`.
 An app with a `delete` action also has `/_confirm`, the sorted names of its delete actions. The web app asks
 "Delete this record?" before it sends one of them, online and offline (the offline copy is also asked from the
@@ -5662,6 +5664,40 @@ release's screen sent it and whether it came from a person or the agent: a missi
 app_field_required_when`. The `Show` component, `{"when": rule, "source": "draft" | "record" | "item",
 "child": id}`, draws its child while the rule holds of the form (`/draft`, the default) of
 the record a screen shows, or of the current row in a List template. This changes presentation only.
+
+#### Calculated fields
+
+A number field may be worked out from other number fields of the same record:
+
+```json
+{"name": "total", "type": "number",
+ "calculation": {"op": "multiply", "fields": ["quantity", "price"], "decimals": 2}}
+```
+
+- `op` is `add`, `subtract` (every later field taken from the first) or `multiply`. `fields` names 2 to
+  8 number fields of the collection, and may name one twice. `decimals`, 0 to 6, is required. There is
+  no formula, no constant and no code; an unknown key or `op` is refused (`400`).
+- A calculated field may read another only if that one is declared before it, so there are no cycles.
+- It takes no `required`, `required_when`, `min` or `max`: those go on the fields it reads. Rules,
+  summaries, series, effects, filters and sorting read it like any number.
+- **The server alone decides the value**, on every path that writes a record: a screen's action,
+  the agent's `run_app_action`, a queued offline change, a schedule, a public form, a restore, and the
+  server's own writes (integrations and agent effects). A value sent for it is ignored, without an
+  error, so an older screen keeps working. An action's `writes`, a schedule's `values` and an
+  integration's `set` may not name it.
+- **A field it reads that is empty means no value**, never zero.
+- The arithmetic is exact, on the decimal text of each number, and only the result is rounded, half
+  away from zero (`1.005` is `1.01`). A later calculation reads the rounded result. A result
+  that, with its decimals, is beyond 2^53−1 in size refuses the write (`app_field_too_large`,
+  `app_field_too_small`).
+- A screen shows it with a `Text`, or with a `TextField` of variant `number`, which the web app draws
+  read-only and keeps up to date while the person types. Any other input bound to it is refused.
+- While a payment link made from a calculated amount may still be paid, a change that would alter
+  the amount is refused (`app_payment_link_open`), whichever field it changes.
+- A definition with one requires the capability `field.calculation`.
+
+What a publish does to the records that exist is under
+[publish](#post-appsapppublish). Only fields of the same record can be read.
 
 An app's records have no count or size of their own: they are kept in the record store and
 count toward the space's and the workspace's [storage quota](quotas.md) (`507` with
@@ -5996,7 +6032,7 @@ of its definition (version 4, strictly checked when saved; the release then `req
 - The `action` is an `insert` action. `values` name fields of the collection with a value of the
   field's type, `today_fields` name `date` fields that get the day of the run in the calendar's
   zone (`YYYY-MM-DD`); an attachment, a signature or a location can't be set, because only a
-  person can capture one. The record the schedule would insert must pass the collection's checks
+  person can capture one, and neither can a calculated field. The record the schedule would insert must pass the collection's checks
   (required fields and rules) when the definition is saved, with the day of its next run in the
   calendar's zone in the `today_fields`, so a rule that depends on the date is checked as the run
   will meet it. A `today_fields` entry is named once and is not also in `values`. Publishing and
@@ -7096,6 +7132,7 @@ are affected by are **schema changes that must be acknowledged**, by naming each
 | `field_type_changed` | a field's type changed, and some row has a value for it; **a field that becomes a location or a signature field** is always one, whatever the rows hold, since what it takes from then on is locked once stored |
 | `field_required` | a field became required (or was added as required), and some row has no value for it |
 | `field_narrowed` | a field's `max_length`, `min` or `max`, or a choice's `options`, now refuses a value some row has |
+| `field_calculated` | a field's [calculation](#calculated-fields) is new or different, directly or through a calculated field it reads, and some row's stored value for it would be replaced |
 | `field_required_when` | a field gained a `required_when` rule, or its rule changed, and some row lacks the field where the new rule requires it |
 
 A change no stored row is affected by (a new optional field, a looser limit, a field nobody
@@ -7103,15 +7140,24 @@ filled in) needs no acknowledgement. Without the exact acknowledgement the answe
 app_migration_required` with `params.changes`, the list of `{change, field}` the publish makes
 (never rows or values), and nothing is published; acknowledging a change the publish doesn't
 make is `409 app_migration_unneeded`, and a malformed list `400 app_migration_invalid`. The
-acknowledgement is the whole migration: **rows are never rewritten**. Rows that don't fit the
+acknowledgement is the whole migration: **rows are never rewritten**, except for calculated fields, below. Rows that don't fit the
 new collection stay as they are: a value of another type than its field's is left out of what
 the app shows, and an update of such a row must give the fields that don't fit. A draft equal
 to the live release is `409 app_nothing_to_publish`.
 
+**Calculated fields are recalculated by the publish.** In its own transaction, every live record is
+worked out again with the new collection, and each record whose values change gets a new revision and
+a history entry, by the publisher, with the action `app.recalculated`. So a record never shows
+a result of an older calculation, and a device's queued edit of such a record gets the usual conflict. No
+effects run. A calculated field that no row had a value for needs no
+acknowledgement. A result too large for one record refuses the whole publish
+(`400 app_field_too_large`), and so does one that would change the amount of a payment link that may
+still be paid. Deleted records are recalculated when they are restored.
+
 The rows are looked at only for a publisher who reads every record (read scope `all`). For
 anyone else the publish is judged by the two collections alone, as if every row were affected:
 every removed or retyped field, every field that became (or was added as) required, and every
-tighter `max_length`, `min` or `max` is to be acknowledged, whether or not a row is affected
+tighter `max_length`, `min` or `max`, and every existing field whose calculation is new or different, is to be acknowledged, whether or not a row is affected
 (the table above says when a change is one for a publisher who reads the rows). So the
 answer is the same for a bound that some row breaks and one that none does, and repeated
 publishes read nothing out of the data.
@@ -7119,7 +7165,9 @@ publishes read nothing out of the data.
 #### `POST …/apps/{app}/rollback`
 
 `{"version": 4, "release": 2}`. Makes an earlier release the live one: the app serves it as
-published, with the rows as they are now, and **no data is rolled back**. The draft is left
+published, with the rows as they are now, and **no data is rolled back**. Calculated fields of that release are
+recalculated, as by a publish, with no acknowledgement; a field that was calculated and is not in that
+release keeps its last result. The draft is left
 as it is (it then differs from the live release, and publishing it makes a new release, not a
 return to the one before). A release whose collection **is the live one's** (a release that
 changed only the screen, actions or summaries) is never judged by the rows, for anyone: nothing

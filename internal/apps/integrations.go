@@ -348,6 +348,9 @@ func (h IntegrationHandler) check(c Collection, kind, event string, currencies [
 		if !ok {
 			return fmt.Errorf("set: %q is not a field of the collection", name)
 		}
+		if f.calculated() {
+			return fmt.Errorf("set: %q is worked out by the server, so an integration can't write it", name)
+		}
 		if !writable(f) {
 			return fmt.Errorf("set: %q is a %s field, which an integration can't write", name, f.Type)
 		}
@@ -472,18 +475,19 @@ type ContractMessage struct {
 }
 
 type ContractField struct {
-	Name         string   `json:"name"`
-	Type         string   `json:"type"`
-	Required     bool     `json:"required,omitempty"`
-	RequiredWhen *Rule    `json:"required_when,omitempty"`
-	MaxLength    int      `json:"max_length,omitempty"`
-	Min          *float64 `json:"min,omitempty"`
-	Max          *float64 `json:"max,omitempty"`
-	Options      []string `json:"options,omitempty"`
-	Format       string   `json:"format,omitempty"`
-	Editable     bool     `json:"editable,omitempty"`
-	MaxFiles     int      `json:"max_files,omitempty"`
-	MaxBytes     int      `json:"max_bytes,omitempty"`
+	Name         string       `json:"name"`
+	Type         string       `json:"type"`
+	Required     bool         `json:"required,omitempty"`
+	RequiredWhen *Rule        `json:"required_when,omitempty"`
+	MaxLength    int          `json:"max_length,omitempty"`
+	Min          *float64     `json:"min,omitempty"`
+	Max          *float64     `json:"max,omitempty"`
+	Options      []string     `json:"options,omitempty"`
+	Format       string       `json:"format,omitempty"`
+	Editable     bool         `json:"editable,omitempty"`
+	MaxFiles     int          `json:"max_files,omitempty"`
+	MaxBytes     int          `json:"max_bytes,omitempty"`
+	Calculation  *Calculation `json:"calculation,omitempty"`
 }
 
 type ContractLink struct {
@@ -670,10 +674,15 @@ func (d Definition) contract(slot string) Contract {
 	for grew := true; grew; {
 		grew = false
 		for _, f := range d.Collection.Fields {
-			if f.RequiredWhen == nil {
+			var deps []string
+			switch {
+			case f.calculated():
+				deps = f.Calculation.Fields
+			case f.RequiredWhen != nil:
+				deps = ruleFields(*f.RequiredWhen)
+			default:
 				continue
 			}
-			deps := ruleFields(*f.RequiredWhen)
 			if named[f.Name] {
 				for _, dep := range deps {
 					if !named[dep] {
@@ -692,7 +701,7 @@ func (d Definition) contract(slot string) Contract {
 		}
 		c.Fields = append(c.Fields, ContractField{Name: f.Name, Type: f.Type, Required: f.Required, RequiredWhen: f.RequiredWhen,
 			MaxLength: f.MaxLength, Min: f.Min, Max: f.Max, Options: sortedCopy(f.Options),
-			Format: f.Format, Editable: f.Editable, MaxFiles: f.MaxFiles, MaxBytes: f.MaxBytes})
+			Format: f.Format, Editable: f.Editable, MaxFiles: f.MaxFiles, MaxBytes: f.MaxBytes, Calculation: f.Calculation})
 	}
 	if s.Kind == KindMessages {
 		c.Operations = []string{OperationReceive}

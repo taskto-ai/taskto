@@ -1,4 +1,4 @@
-export const DEFINITION_VERSION = 5
+export const DEFINITION_VERSION = 6
 
 export const EFFECT_KINDS = [
   'create_card',
@@ -65,6 +65,7 @@ export const catalogCapabilities: ReadonlySet<string> = new Set([
   'field.location',
   'field.signature',
   'field.barcode',
+  'field.calculation',
   'summary.month_of',
   'summary.day_of',
   'data.items_day_of',

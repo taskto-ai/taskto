@@ -110,6 +110,9 @@ func (s *Service) systemWriteTx(ctx context.Context, tx *sql.Tx, w SystemWrite, 
 			if !ok {
 				return &systemFieldError{field: name, why: "isn't in the app any more"}
 			}
+			if f.calculated() {
+				return &systemFieldError{field: name, why: "is worked out by the server"}
+			}
 			switch f.Type {
 			case TypeAttachment, TypeSignature, TypeLocation:
 				return &systemFieldError{field: name, why: "is captured by a person"}
@@ -162,7 +165,10 @@ func (s *Service) systemWriteTx(ctx context.Context, tx *sql.Tx, w SystemWrite, 
 	if w.Expected != nil && *w.Expected != revision {
 		return SystemResult{}, conflict(w.RecordID, liveRecord{revision: revision, fields: fields}, creator, everything, def)
 	}
-	next := merged(fields, set)
+	next, err := def.Collection.settle(merged(fields, set))
+	if err != nil {
+		return SystemResult{}, err
+	}
 	if err := paymentMoneyLocked(ctx, tx, s.platform.Payments, w.AppID, w.RecordID, def, fields, next); err != nil {
 		return SystemResult{}, err
 	}
@@ -248,6 +254,7 @@ func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsert
 		for _, field := range form.Fields {
 			declared = append(declared, field.Name)
 		}
+		set = def.Collection.withoutCalculated(set)
 	}
 	if len(set) == 0 {
 		return 0, invalidf("a system insert sets at least one field")
@@ -260,6 +267,9 @@ func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsert
 		if !ok {
 			return 0, &systemFieldError{field: name, why: "isn't in the app any more"}
 		}
+		if f.calculated() {
+			return 0, &systemFieldError{field: name, why: "is worked out by the server"}
+		}
 		if !writable(f) {
 			return 0, &systemFieldError{field: name, why: "is captured by a person"}
 		}
@@ -269,6 +279,9 @@ func (s *Service) systemInsertTx(ctx context.Context, tx *sql.Tx, w SystemInsert
 		if row, err = def.Collection.readAnswers(set); err != nil {
 			return 0, err
 		}
+	}
+	if row, err = def.Collection.settle(row); err != nil {
+		return 0, err
 	}
 	if err := def.Collection.Fits(row); err != nil {
 		return 0, err

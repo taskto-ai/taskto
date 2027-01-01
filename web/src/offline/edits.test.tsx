@@ -942,6 +942,37 @@ test('the screen: a deleted record leaves the list as pending, and a conflict sh
   expect(itemsOf(copy, [])[0]).toMatchObject({ id: 1, _revision: 2, amount: 20 })
 })
 
+test('the screen: a conflict shows the result my change gives, and repairing it shows the field for reading only', async () => {
+  const calculated = { op: 'multiply', fields: ['amount', 'amount'], decimals: 1 }
+  const { runtime, transport } = await setup({
+    definition: {
+      ...definition,
+      collection: {
+        fields: [...definition.collection.fields, { name: 'squared', type: 'number', calculation: calculated }],
+      },
+    },
+  })
+  await transport.act(press('edit_expense', { id: 1, amount: '9' }, 1))
+  const server = fakeServer()
+  const row = server.rows.get(1) as Row
+  Object.assign(row, { rev: 2, data: { description: 'Coffee', amount: 20, squared: 400 } })
+  runtime.engine.gate = true
+  await runtime.engine.run()
+  render(<Harness runtime={runtime} />)
+  const list = (await screen.findByText(/Expenses: change to Coffee/)).closest('li') as HTMLElement
+  fireEvent.click(within(list).getByRole('button', { name: /Review/ }))
+  const review = await within(list).findByRole('region', { name: /Review/ })
+  const line = (await within(review).findByRole('rowheader', { name: 'squared' })).closest('tr') as HTMLElement
+  expect(within(line).getByText('81')).toBeTruthy()
+  expect(within(line).getByText('400')).toBeTruthy()
+  fireEvent.click(within(review).getByRole('button', { name: 'Edit before retrying' }))
+  const result = (await within(review).findByLabelText('squared')) as HTMLInputElement
+  expect(result.readOnly).toBe(true)
+  expect(result.value).toBe('81')
+  fireEvent.change(within(review).getByLabelText('Amount'), { target: { value: '3' } })
+  expect(result.value).toBe('9')
+})
+
 test('the screen: a record deleted meanwhile says so, offers to restore it and apply the change, or to discard it', async () => {
   const { store, runtime, transport } = await setup()
   await transport.act(press('edit_expense', { id: 1, amount: '9' }, 1))
