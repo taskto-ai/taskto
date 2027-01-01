@@ -137,8 +137,13 @@ func replaceFile(path string, data []byte) error {
 	}
 	_, err = file.Write(data)
 	err = errors.Join(err, file.Sync(), file.Close())
+	return takePlace(temp, path, err, renameFile)
+}
+
+func takePlace(temp, target string, written error, rename func(from, to string) error) error {
+	err := written
 	if err == nil {
-		err = os.Rename(temp, path)
+		err = rename(temp, target)
 	}
 	if err != nil {
 		_ = os.Remove(temp)
@@ -207,12 +212,5 @@ func copyFile(from, to string, mode os.FileMode) error {
 
 func putInPlace(from, target string, mode os.FileMode) error {
 	temp := filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".taskto-new")
-	err := copyFile(from, temp, mode)
-	if err == nil {
-		err = os.Rename(temp, target)
-	}
-	if err != nil {
-		_ = os.Remove(temp)
-	}
-	return err
+	return takePlace(temp, target, copyFile(from, temp, mode), renameFile)
 }

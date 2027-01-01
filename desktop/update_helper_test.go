@@ -377,3 +377,35 @@ func TestAFileIsPutInPlaceWhole(t *testing.T) {
 		t.Fatalf("%d files left", len(left))
 	}
 }
+
+func TestAFileThatCantTakeItsPlaceLeavesTheOldOne(t *testing.T) {
+	failed, unwritten := errors.New("held"), errors.New("no room")
+	for name, c := range map[string]struct{ written, want error }{
+		"the rename fails": {nil, failed},
+		"the write failed": {unwritten, unwritten},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			temp, target := filepath.Join(dir, "target.new"), filepath.Join(dir, "target")
+			for path, text := range map[string]string{temp: "new", target: "old"} {
+				if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			renamed := false
+			err := takePlace(temp, target, c.written, func(string, string) error {
+				renamed = true
+				return failed
+			})
+			if !errors.Is(err, c.want) || renamed != (c.written == nil) {
+				t.Errorf("%v, renamed %v", err, renamed)
+			}
+			if data, err := os.ReadFile(target); err != nil || string(data) != "old" {
+				t.Errorf("the old file is %q, %v", data, err)
+			}
+			if _, err := os.Stat(temp); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the new file was left: %v", err)
+			}
+		})
+	}
+}

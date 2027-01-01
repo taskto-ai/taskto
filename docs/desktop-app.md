@@ -902,6 +902,11 @@ A journal in the app's settings folder (on Windows `%LOCALAPPDATA%\taskto-deskto
 update got, so the next start finishes or undoes one that was cut off. The pairing, the settings and the web
 session are in other folders, which no step touches.
 
+On Windows a program that has a file open, such as a virus scanner or another process of the app, can refuse its replacement for a
+moment. So the rename that puts the journal, the other small files and the settings in place, and each file of the earlier version when it is put back,
+is tried again for 2 seconds while the system says that access is denied or the file is in use. Any other error fails at once. Until the
+rename succeeds the old file stays as it was.
+
 | Package | What is replaced |
 |---|---|
 | AppImage | the file it was started from, by one rename |
@@ -1239,6 +1244,7 @@ CI builds and tests it on all three (`.github/workflows/desktop.yml`).
 | What fails on quit or at a start leaves an app that opens, and nothing loops | `TestAnInstallationThatFailsOnQuitOpensNothingAndTheNextStartSaysWhy`, `TestAVersionInstalledOnQuitThatDoesNotStartGoesBackAndOpensTheEarlierOne`, `TestAnInstallationThatCantBeginLeavesTheAppUsable`, `TestANewVersionThatNobodyWatchesIsTriedTwiceAtMost`, `TestAHelperThatCantStartNeverKeepsTheAppFromOpening` |
 | A start during an installation opens the app after it | `TestAStartDuringTheInstallationOnQuitOpensTheAppAfterIt`, `TestAStartThatWaitedForTheHelperTakesOverFromIt` |
 | An installation the system cuts off is not the version's fault | `TestAnInstallationOnQuitThatTheSystemCutsOffIsTriedAgainLater` |
+| On Windows a file that is briefly in use is replaced once it is free, within a limit, and the old one stays until then | `TestAFileThatIsReadIsReplacedOnceTheReaderLetsGo`, `TestARenameThatCantPassIsTriedOnce`, `TestAFileThatCantTakeItsPlaceLeavesTheOldOne`; `internal/winsec`: `TestAHeldFileIsTriedAgainUntilItIsFree`, `TestAnyOtherFailureEndsTheWaitAtOnce`, `TestAFileThatStaysHeldEndsTheWaitWithItsOwnError` |
 | A failed or interrupted update returns to the earlier version | `TestAFailedUpdateReturnsToTheEarlierVersion`, `TestAnInterruptedReplacementIsUndone`, `TestWhatTheNextStartDoesWithAnUnfinishedUpdate`, `TestAnAppImageIsReplacedAndABrokenOneIsTakenBack` |
 | A real package updates itself and comes back from a broken version, keeping the pairing and settings | `desktop/packaging/check/update.sh` and `windows.ps1` with `.github/scripts/updatecheck`, on each system in CI |
 | A `.deb` is never touched | `TestADebIsOnlyExplained` |
