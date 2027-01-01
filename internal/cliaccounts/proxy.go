@@ -223,10 +223,13 @@ func (s *Service) handleProxy(w http.ResponseWriter, r *http.Request) {
 		FlushInterval: -1,
 		ModifyResponse: func(res *http.Response) error {
 			res.Header.Del("Set-Cookie")
-			if res.StatusCode == http.StatusTooManyRequests {
-				s.recordProxyLimit(a, res)
+			switch strings.TrimSuffix(rest, "/") {
+			case "/v1/messages", "/v1/responses", "/v1/chat/completions":
+				s.noteProxyAnswer(c, started, res.StatusCode)
+				if res.StatusCode == http.StatusTooManyRequests {
+					s.recordProxyLimit(a, res)
+				}
 			}
-			s.noteProxyAnswer(c, rest, started, res.StatusCode)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
@@ -244,12 +247,7 @@ func (s *Service) handleProxy(w http.ResponseWriter, r *http.Request) {
 		"method", r.Method, "path", rest, "status", rec.status, "took", time.Since(started).Round(time.Millisecond))
 }
 
-type proxyRefusal struct {
-	path string
-	at   time.Time
-}
-
-func (s *Service) noteProxyAnswer(c proxyClaims, path string, asked time.Time, status int) {
+func (s *Service) noteProxyAnswer(c proxyClaims, asked time.Time, status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.tokens[proxyTokenPurpose+" "+c.Turn] != c.Nonce {
@@ -259,10 +257,10 @@ func (s *Service) noteProxyAnswer(c proxyClaims, path string, asked time.Time, s
 	switch {
 	case status == http.StatusTooManyRequests:
 		if s.proxyLimited == nil {
-			s.proxyLimited = map[string]proxyRefusal{}
+			s.proxyLimited = map[string]time.Time{}
 		}
-		s.proxyLimited[c.Turn] = proxyRefusal{path: path, at: time.Now()}
-	case refused && status < http.StatusMultipleChoices && path == last.path && asked.After(last.at):
+		s.proxyLimited[c.Turn] = time.Now()
+	case refused && asked.After(last):
 		delete(s.proxyLimited, c.Turn)
 	}
 }

@@ -163,7 +163,7 @@ These are the same settings the CLI workers' gateway tests use, with the server 
     credential of each.
   - Without a proxy, shared accounts are listed, but turns on them are refused and the reason
     is given.
-- **Usage limits.** API keys have no plan windows. The proxy records a `429` on the account,
+- **Usage limits.** API keys have no plan windows. The proxy records a model request's `429` on the account,
   with its reset time from `retry-after` or the provider's rate-limit headers, as a limit with
   window `api`. That is what the switching queue reads.
 
@@ -363,8 +363,9 @@ ordinary chat's wait and switch only when one of these holds (`cliworker.LimitTr
 - **the failure names the limit**, in the words of the CLIs: "You've hit your … limit", "out of
   extra usage", "out of credits", "You hit your spend cap", "Quota exceeded. Check your plan", a
   status of 429, and Grok Build's "You’ve reached your free Grok Build usage limit";
-- **the provider's last answer to the turn was a `429`**, for a workspace's shared account. A later
-  success on the same path takes it back.
+- **the provider returned a `429` for a model request** on a workspace's shared account. Any other
+  response to a model request started after that refusal supersedes it, including a server error.
+  Requests already in flight and calls that only count tokens or list models do not count.
 
 A window at 100%, which Codex gives after the turn, and a limit recorded before the turn are not
 refusals: after any work in the turn, only the failure's own words or the `429` count. An Antigravity

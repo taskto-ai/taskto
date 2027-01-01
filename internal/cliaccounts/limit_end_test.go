@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -112,34 +113,95 @@ func (e *turnEnv) limitWaits() int {
 	return n
 }
 
-func TestA429TheProviderTookBackIsNotTheEndOfATurn(t *testing.T) {
-	e := newTurnEnv(t)
-	p := newProvider(t)
-	a := e.owner.addShared(e.ws, cliworker.Claude, p.URL)
-	token, err := e.svc.mintToken(proxyClaims{Account: a.ID, User: e.owner.id, Identity: e.acct(e.owner.id).Identity, Workspace: e.ws, Conversation: e.conversation(e.owner), Turn: "c1-t"})
-	if err != nil {
-		t.Fatal(err)
+type proxyTurnWorker struct {
+	Worker
+	request func(string)
+}
+
+func (w proxyTurnWorker) StartTurn(spec cliworker.TurnSpec) (Turn, bool, error) {
+	if spec.Proxy != nil {
+		w.request(spec.Proxy.Token)
 	}
-	for _, step := range []struct {
-		status  int
-		path    string
+	return w.Worker.StartTurn(spec)
+}
+
+func TestSharedChatWaitsOrSwitchesOnlyForAFinalModel429(t *testing.T) {
+	const messages = "/v1/messages"
+	const count = messages + "/count_tokens"
+	type answer struct {
+		path   string
+		status int
+	}
+	refused := answer{messages, http.StatusTooManyRequests}
+	ok := answer{messages, http.StatusOK}
+	for _, tc := range []struct {
+		name    string
+		answers []answer
 		limited bool
 	}{
-		{http.StatusTooManyRequests, "/v1/messages", true},
-		{0, "/v1/messages/count_tokens", true},
-		{http.StatusInternalServerError, "/v1/messages", true},
-		{0, "/v1/messages", false},
-		{http.StatusTooManyRequests, "/v1/messages", true},
+		{"final refusal", []answer{ok, refused}, true},
+		{"later success", []answer{refused, ok}, false},
+		{"later server error", []answer{refused, {messages, http.StatusInternalServerError}}, false},
+		{"token count refused", []answer{{count, http.StatusTooManyRequests}, ok}, false},
+		{"token count after refusal", []answer{refused, {count, http.StatusOK}}, true},
 	} {
-		p.mu.Lock()
-		p.status = step.status
-		p.mu.Unlock()
-		proxyCall(t, e, token, "/cli-proxy"+step.path)
-		e.svc.mu.Lock()
-		_, limited := e.svc.proxyLimited["c1-t"]
-		e.svc.mu.Unlock()
-		if limited != step.limited {
-			t.Fatalf("after %d on %s: limited = %v", step.status, step.path, limited)
+		for _, action := range []string{"wait", "switch"} {
+			t.Run(action+"/"+tc.name, func(t *testing.T) {
+				e := newTurnEnv(t)
+				p := newProvider(t)
+				a := e.owner.addShared(e.ws, cliworker.Claude, p.URL)
+				e.swappable().use(proxyTurnWorker{LocalWorker(e.worker), func(token string) {
+					for _, step := range tc.answers {
+						p.mu.Lock()
+						p.status = step.status
+						p.mu.Unlock()
+						if res := proxyCall(t, e, token, "/cli-proxy"+step.path); res.StatusCode != step.status {
+							t.Fatalf("proxy %s = %d, want %d", step.path, res.StatusCode, step.status)
+						}
+					}
+				}})
+				e.waitsForLimits()
+				e.owner.connect(cliworker.Codex)
+				e.owner.setSwitching(map[string]any{"enabled": action == "switch", "wait_for_limit": action == "wait",
+					"queue": []map[string]any{{"shared": a.ID}, {"account": "codex"}}})
+				slot := sharedSlot(a.ID)
+				dir := e.dirsSlot(e.owner.id, cliworker.Claude, slot).ConfigOf(cliworker.Claude, slot)
+				fail := "unrelated disk failure"
+				if tc.limited {
+					fail = "come back later"
+				}
+				clitest.WriteScenario(t, dir, clitest.Scenario{SaidBeforeFail: "went on", Fail: fail, FailWithUsage: true})
+				d := done(e.turn(e.conversation(e.owner), turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}))
+				if got := len(p.requests()); got != len(tc.answers) {
+					t.Fatalf("provider got %d requests, want %d", got, len(tc.answers))
+				}
+				want, waits, switches := cliworker.StatusFailed, 0, 0
+				if tc.limited && action == "wait" {
+					waits = 1
+				} else if tc.limited {
+					want, switches = cliworker.StatusOK, 1
+				}
+				ran := 0
+				for _, call := range clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Codex)) {
+					if call.Prompt != "" {
+						ran++
+					}
+				}
+				if n := e.limitWaits(); n != waits || ran != switches || d.Status != want || d.Limited != (waits == 1) {
+					t.Fatalf("%d waits, %d switches, done = %+v", n, ran, d)
+				}
+			})
 		}
+	}
+}
+
+func TestAnOverlappingModelReplyCannotClearALaterRefusal(t *testing.T) {
+	c := proxyClaims{Turn: "t1", Nonce: "current"}
+	s := Service{tokens: map[string]string{proxyTokenPurpose + " " + c.Turn: c.Nonce}}
+	started := time.Now()
+	s.noteProxyAnswer(c, started, http.StatusTooManyRequests)
+	s.noteProxyAnswer(c, started, http.StatusOK)
+	if _, limited := s.proxyLimited[c.Turn]; !limited {
+		t.Fatal("a request already in flight cleared the refusal")
 	}
 }
