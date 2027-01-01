@@ -496,6 +496,7 @@
     display: none;
   }
 
+  .ui-shell[data-sidebar="compact"] .ui-shell-desk-slot .desk-menu-tip-name,
   .ui-shell[data-sidebar="compact"] .ui-shell-desk-slot .desk-menu-mark {
     display: block;
   }

@@ -1271,9 +1271,9 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
   both, `.ui-shell[data-sidebar="compact"]` in `Shell.css`.
 - **Tablet** (48rem to 56.25rem): a rail of icons, about 60px, every target 44px. Each link's
   label is hidden from sight only, so it stays the link's name, and its tooltip, shown beside the
-  rail (at its end; at its start right to left) and only here (wider, it would repeat what is
-  written), says the same. The switcher is its avatar and the account its avatar, both named by
-  their own labels, and the inbox's count sits on the bell's corner. A pinned app is its avatar,
+  rail, says the same. This also applies to a collapsed desktop, where the desktop switcher's
+  tooltip starts with the name of the active desktop. The workspace switcher and the account show
+  their avatars and keep their labels. The inbox count sits on the bell's corner. A pinned app is its avatar,
   with letters of its own (`initialsAmong`: "Equipment" and "Expenses" are EQ and EX), since a
   touch screen shows no tooltip and two hues alone mustn't be the difference. At 820px the rail
   gives a page with its own list and detail (conversations, the knowledge base, settings) the

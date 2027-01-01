@@ -450,6 +450,7 @@
     max-inline-size: 100%;
   }
 
+  .desk-menu-tip-name,
   .desk-menu-mark {
     display: none;
   }

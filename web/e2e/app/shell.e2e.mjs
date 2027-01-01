@@ -110,7 +110,10 @@ scenario(
 
     const collapse = page.getByRole('button', { name: 'Collapse the sidebar' })
     const expand = page.getByRole('button', { name: 'Expand the sidebar' })
-    await collapse.focus()
+    await sidebar.locator('.ui-shell-switcher-button').focus()
+    await page.keyboard.press('Shift+Tab')
+    await focusOn(collapse)
+    await sidebar.locator('.ui-shell-head .ui-tooltip[data-open]').waitFor()
     await page.keyboard.press('Enter')
     await expand.waitFor()
     await focusOn(expand)
@@ -154,6 +157,8 @@ scenario(
     assert.equal(await expand.count(), 0, 'the tablet keeps its own menu button')
     await page.keyboard.press('Escape')
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('.ui-shell-bar').waitFor()
+    assert.equal(await page.locator('.ui-shell').getAttribute('data-sidebar'), 'full')
     assert.equal(await expand.count(), 0, 'the phone keeps its drawer')
     await page.setViewportSize({ width: 1280, height: 900 })
 

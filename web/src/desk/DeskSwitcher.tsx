@@ -252,7 +252,19 @@ export function DeskMenu({
   return (
     <span className="desk-menu" onPointerDownCapture={reload} onFocusCapture={reload}>
       <Menu align="start">
-        <Tooltip content={t('desk.description')}>
+        <Tooltip
+          side={tabs ? 'inline-end' : 'block'}
+          content={
+            <>
+              {tabs && (
+                <bdi className="desk-menu-tip-name" aria-hidden="true">
+                  {label}
+                </bdi>
+              )}
+              {t('desk.description')}
+            </>
+          }
+        >
           <MenuButton
             label={t('desk.switch')}
             icon="chevron-updown"

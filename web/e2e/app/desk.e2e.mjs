@@ -154,6 +154,24 @@ scenario('a collapsed pane stays mounted and can be restored after reloading the
   assert.equal(new URL(page.url()).pathname, '/w/1/conversations/browser')
 })
 
+scenario('the collapsed sidebar names the current desktop beside its icon', async (s) => {
+  const { page } = s
+  await setUp(s)
+  await deskReady(page)
+  const switcher = page.locator('.ui-shell-desk-slot button')
+  await switcher.click()
+  await page.getByRole('menuitem', { name: 'New empty desktop' }).click()
+  await page.getByRole('textbox', { name: 'Desktop name' }).fill('Acme')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await switcher.filter({ hasText: 'Acme' }).waitFor()
+  await page.getByRole('button', { name: 'Collapse the sidebar' }).click()
+  await switcher.hover()
+  const tip = page.locator('.ui-shell-desk-slot .ui-tooltip[data-open]')
+  await tip.waitFor()
+  assert.match(await tip.innerText(), /^Acme/)
+  assert.equal(await tip.getAttribute('data-side'), 'inline-end')
+})
+
 scenario(
   'a named desk saved from the open layout comes back with the same tabs in another browser, and the main desk is its own',
   async (s) => {
