@@ -193,13 +193,13 @@ export function SetupChecklist({
   }
   return (
     <>
-      <Panel as="section" className="ui-checklist" aria-labelledby="ui-checklist-title">
-        <div className="ui-checklist-head">
+      <Panel as="section" className="ui-home-card ui-home-card-wide ui-checklist" aria-labelledby="ui-checklist-title">
+        <div className="ui-home-card-head">
           <div className="ui-checklist-titles">
-            <Heading level={2} id="ui-checklist-title" ref={title} tabIndex={-1}>
+            <Heading level={2} size="subsection" id="ui-checklist-title" ref={title} tabIndex={-1}>
               {t('checklist.title')}
             </Heading>
-            {!collapsed && <p className="ui-home-help">{t('checklist.intro')}</p>}
+            {!collapsed && <p className="ui-home-quiet">{t('checklist.intro')}</p>}
           </div>
           <div className="ui-checklist-actions">
             {compact && (

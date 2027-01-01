@@ -1,5 +1,13 @@
 {
   "home": {
+    "greeting": {
+      "morning": "Bom dia, {name}",
+      "morningPlain": "Bom dia",
+      "afternoon": "Boa tarde, {name}",
+      "afternoonPlain": "Boa tarde",
+      "evening": "Boa noite, {name}",
+      "eveningPlain": "Boa noite"
+    },
     "release": {
       "title": "Novidades da versão {version}",
       "read": "Ver o que mudou",
@@ -17,7 +25,7 @@
     "startChat": "O que vem agora?",
     "yourApps": "Seus apps",
     "allApps": "Todos os apps",
-    "open": "Abrir app",
+    "open": "Abrir",
     "viewAll": "Ver todas",
     "task": "Comece com uma tarefa",
     "examples": "Por onde começar",
@@ -116,6 +124,7 @@
       "unpinned": "{name} removido da barra lateral",
       "defaultSet": "{name} agora é um padrão do espaço",
       "defaultUnset": "{name} não é mais um padrão do espaço"
-    }
+    },
+    "continue": "Continuar “{title}”"
   }
 }

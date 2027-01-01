@@ -460,7 +460,9 @@ scenario('a refused Back across panes leaves the address, the focus and the hist
   await nav(page, 'Files & Docs').click()
   await place(page, 'tb').waitFor()
   await draft(page)
-  await place(page, 'ta').getByRole('heading', { name: 'Home', exact: true }).click()
+  await place(page, 'ta')
+    .getByRole('heading', { name: /^Good .+, Owner$/ })
+    .click()
   await page.waitForFunction(() => location.pathname === '/w/1/home')
   const where = () =>
     page.evaluate(() => ({

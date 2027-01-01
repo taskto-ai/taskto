@@ -1,5 +1,13 @@
 {
   "home": {
+    "greeting": {
+      "morning": "Good morning, {name}",
+      "morningPlain": "Good morning",
+      "afternoon": "Good afternoon, {name}",
+      "afternoonPlain": "Good afternoon",
+      "evening": "Good evening, {name}",
+      "eveningPlain": "Good evening"
+    },
     "release": {
       "title": "What’s new in {version}",
       "read": "See what changed",
@@ -17,7 +25,7 @@
     "startChat": "What’s next?",
     "yourApps": "Your apps",
     "allApps": "All apps",
-    "open": "Open app",
+    "open": "Open",
     "viewAll": "View all",
     "task": "Start with a task",
     "examples": "Try a starting point",
@@ -116,6 +124,7 @@
       "unpinned": "{name} removed from the sidebar",
       "defaultSet": "{name} is now a default for the space",
       "defaultUnset": "{name} is no longer a default for the space"
-    }
+    },
+    "continue": "Continue “{title}”"
   }
 }

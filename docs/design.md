@@ -530,6 +530,7 @@ layout when the screen can share the same measure for its header, navigation and
 
 - `layout="form"` centres a focused task or form at up to `--width-reading` (760px).
 - `layout="collection"` centres a directory or list at up to `--width-list` (1,040px).
+  Home uses it too: its message box and its cards share that width ([Home](#home)).
   Apps, templates and launched apps share this measure. At 84rem of available content width, four apps
   in a group or three shared spaces can use two columns and expand to 2,080px.
   The audit log gives its filters and table up to 1,272px. Other settings forms stay within
@@ -539,9 +540,7 @@ layout when the screen can share the same measure for its header, navigation and
   in total. In smaller panes the preview follows the list. Closing it refocuses the file.
 - `layout="workspace"` uses the pane's width with shared gutters. Fields
   and copy controls keep the reading measure, and prose wraps at about 70 characters.
-  Tables, canvases and other wide content can use the available space. Home centres the composer at up to 760px.
-  At 84rem it can expand to 1,328px with supporting sections or 1,848px with widgets.
-  A checklist or a selected section can occupy the second column even without a model provider. A plain `Page`
+  Tables, canvases and other wide content can use the available space. A plain `Page`
   gives screens such as boards and document editors room for their own layout and scrolling.
   When the Files & Docs editor has at least 1,120px it offers **Side by side** alongside **Write**
   and **Preview**. Each side takes up to 760px. Narrowing the pane hides the live preview
@@ -608,7 +607,7 @@ and composer have their own scroll arrangements.
   is the card's Move menu, which needs no mark. A warning, a note or something unavailable uses a
   solid border, a tone or a sunken background.
 - **A card is a thing, and a section is not.** A surface with an edge and a radius is for what can
-  be picked up, opened or moved as a unit: a board card, an app in the list, a widget on Home. The
+  be picked up, opened or moved as a unit: a board card, an app in the list, a card on Home. The
   sections of a page are a heading and space, so a form, a value or a block of text sits on the
   page's own background under its `Heading` (`<Panel plain>`, which draws no edge). A list of rows
   or a table keeps one `Panel` with an edge around it, its rows told apart by hairlines. That edge
@@ -641,6 +640,28 @@ and composer have their own scroll arrangements.
   last one out from under it; the open card's tile, and a tile that takes the keyboard, are scrolled
   beside it. Up to 1,024px the drawer takes the screen.
 
+## Home
+
+Home (`web/src/home/`) is a greeting, the message box and a grid of cards, in that order.
+
+- **One title.** The page's `h1` greets the person by first name for the time of day
+  (`greeting.tsx`), and the date is the one line under it. The tab, the sidebar and the window keep
+  the name Home. The message box has its own heading, for screen readers only. In a pane under
+  28rem, Customize shows its icon alone and keeps its name.
+- **The message box comes next.** One row of pills follows it: the last chat to continue, then the
+  shortcuts the person chose. Release notes and the setup checklist are cards below it.
+- **One style of card.** `HomeCard` and the widgets share `.ui-home-card`: a `Panel` with a small
+  muted heading, at most one quiet link at the end of its line, then plain rows with the detail at
+  the end in muted type. Rows have no hairlines, a title that doesn't fit ends in an ellipsis, and
+  the full one is the link's name. Cards in a row have the same height, and every gap is `--space-4`.
+- **Green is for the main action.** The send button and the checklist's next step are the only
+  green that Home draws. Its meter, marks and links are neutral. What an app draws inside its
+  widget is the app's own.
+- **Nothing empty is large.** A card with nothing to show says so in one muted line.
+- **Until a person arranges it, Home chooses.** With nothing placed it lists the recent chats, or a
+  few starting points when there are none. The first built-in item or widget a person places turns
+  that off, and from then on Home shows only what was placed.
+
 ## The rules of the interface review
 
 The rules the interface was reviewed against, so the next screen follows them and a reviewer can
@@ -653,7 +674,7 @@ a rule with no test is kept by review. The words (names, wording, tone, the two 
 
 - **The work comes first.** A page starts with its content, and chrome that only repeats the page's
   title is not drawn. The desk's name row and tab strip appear with the second tab ([the desk's own
-  rows](#the-desk)), Home opens with its widgets, a starter app opens with its content and not with
+  rows](#the-desk)), Home opens with a greeting and the message box, a starter app opens with its content and not with
   its own name and icon again, and a published document shows its title once.
 - **One short line of help per page at most.** What explains a first use is in the empty state, what
   explains a control is on the control or behind its [info button](#explanations-and-state-marks), and what must stay long sits behind a disclosure: a
@@ -778,7 +799,7 @@ never the only way: the card's Move menu and the tab menus do the same with a ke
   in the colour of the text around it: a busy button, a running tool, a conversation or a child at
   work, an upload. `PaperPlane` is the long flight, for a wait that has the space to itself (signing
   out, a restarting server, a voice reply). `PaperPlane landing` flies in once and stays, as the icon
-  of an `EmptyState` where nothing exists yet, including the Home welcome. The compact flight fits a
+  of an `EmptyState` where nothing exists yet. The compact flight fits a
   status line during a server update, computer pairing or desktop installation. It lands when an
   update is ready or the restarted desktop app has passed its health check. Keep the words beside it.
   On startup the small plane gives way to the page skeleton. Use one spinner for the active sync

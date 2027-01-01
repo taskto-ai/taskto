@@ -13,7 +13,7 @@ scenario('Home offers the running release once and About retains the approved te
     assert.deepEqual(notes, [])
   }
   await page.goto('/w/1/home')
-  await page.getByRole('heading', { name: 'Home', exact: true }).waitFor()
+  await page.getByRole('heading', { name: /^Good .+, Owner$/ }).waitFor()
   const read = page.getByRole('button', { name: 'See what changed' })
   if (!notes.length) {
     assert.equal(await read.count(), 0)
@@ -31,7 +31,7 @@ scenario('Home offers the running release once and About retains the approved te
     .click()
   await read.waitFor({ state: 'hidden' })
   await page.reload()
-  await page.getByRole('heading', { name: 'Home', exact: true }).waitFor()
+  await page.getByRole('heading', { name: /^Good .+, Owner$/ }).waitFor()
   assert.equal(await read.count(), 0)
   assert.deepEqual((await api(context, 'GET', '/api/workspaces/1/releases')).notes, [])
   await page.goto('/w/1/settings/about')
