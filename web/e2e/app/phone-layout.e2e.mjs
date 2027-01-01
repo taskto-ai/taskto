@@ -37,20 +37,23 @@ async function mockConversation(page, { running = false } = {}) {
   await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
     route.fulfill({ json: { provider: 'script', model_id: 'Scripted' } }),
   )
-  await page.route(/\/api\/workspaces\/1\/conversations\/1\/events$/, (route) => {
-    const value = {
-      type: 'value',
-      value: {
-        entries: [entry(1, 'user', 'Hello'), entry(2, 'assistant', 'Hi there')],
-        docs: { 'pi.live': running ? { run: { taskId: 3 } } : {} },
-      },
+  const value = {
+    entries: [entry(1, 'user', 'Hello'), entry(2, 'assistant', 'Hi there')],
+    docs: { 'pi.live': running ? { run: { taskId: 3 } } : {} },
+  }
+  await page.addInitScript((value) => {
+    const Real = window.EventSource
+    window.EventSource = function EventSource(url, init) {
+      if (!String(url).endsWith('/conversations/1/events')) return new Real(url, init)
+      const source = { readyState: 0, close: () => clearTimeout(opening) }
+      const opening = setTimeout(() => {
+        source.readyState = 1
+        source.onopen?.(new Event('open'))
+        source.onmessage?.({ data: JSON.stringify({ type: 'value', value }) })
+      }, 0)
+      return source
     }
-    return route.fulfill({
-      status: 200,
-      headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
-      body: `data: ${JSON.stringify(value)}\n\n`,
-    })
-  })
+  }, value)
 }
 
 async function openConversation(s, { width, height, running = false }) {

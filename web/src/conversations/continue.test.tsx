@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { beginSession, endSession } from '../session'
 import { isNonPresencePost, isNonPresenceWrite } from '../test/chatRequests'
@@ -108,10 +108,9 @@ async function show(entries: unknown[], extra: Extra = {}, options: { archived?:
 const note = () => document.querySelector('.ui-chat-continue-note')?.textContent
 const writes = (calls: Call[]) => calls.filter(isNonPresenceWrite).map((c) => `${c.method} ${c.path}`)
 const continues = (calls: Call[]) => calls.filter(isNonPresencePost).map((c) => c.body)
-const choose = (label: string) => {
+const choose = async (label: string) => {
   const select = screen.getByLabelText('Answer with another model…') as HTMLSelectElement
-  const option = Array.from(select.options).find((o) => o.textContent === label)
-  if (!option) throw new Error(`no option ${label}`)
+  const option = await within(select).findByRole<HTMLOptionElement>('option', { name: label })
   fireEvent.change(select, { target: { value: option.value } })
 }
 const accepted = (call: Call) => ({
@@ -139,7 +138,7 @@ test('a missing model explains the failure and lets the owner retry the unanswer
   const docs = { 'pi.live': { runFailure: { reason: 'no_model' } } }
   act(() => stream?.send({ type: 'value', value: { entries: [asked], docs } }))
   await screen.findByText(/The selected model is unavailable/)
-  choose('Scripted: T')
+  await choose('Scripted: T')
   await waitFor(() =>
     expect(continues(calls)).toEqual([{ model: { provider: 'script', model_id: 't' }, after_entry: 1 }]),
   )
@@ -203,7 +202,7 @@ test('Try again continues on the same model, tied to the failure it answers', as
 
 test('choosing another model sends it with the continue, in one request', async () => {
   const calls = await show([asked, failed], { [`POST ${BASE}/continue`]: accepted })
-  choose('Scripted: T')
+  await choose('Scripted: T')
   await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/continue`]))
   expect(continues(calls)).toEqual([{ model: { provider: 'script', model_id: 't' }, after_entry: 2 }])
   expect((await modelPicker(PICKER)).value).toBe(JSON.stringify(['script', 't']))
@@ -215,7 +214,7 @@ test('a model the server refuses is not shown as chosen, and the list is read ag
   })
   const listings = () => calls.filter((c) => c.path === `${BASE}/continue-models`).length
   expect(listings()).toBe(1)
-  choose('Claude Code: default model')
+  await choose('Claude Code: default model')
   await waitFor(() => expect(note()).toBe('That model can’t be used right now: connect its account or choose another.'))
   expect((await modelPicker(PICKER)).value).toBe(JSON.stringify(['script', 's']))
   await waitFor(() => expect(listings()).toBe(2))
@@ -301,7 +300,7 @@ test('a sign-out while the continue is in flight does not mark the model as chos
         release = () => done(accepted(call))
       }),
   })
-  choose('Scripted: T')
+  await choose('Scripted: T')
   await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/continue`]))
   endSession()
   beginSession(2)
@@ -319,7 +318,7 @@ test('the model picker is disabled while a continue is in flight, so its model i
   })
   const picker = await modelPicker(PICKER)
   expect(picker.disabled).toBe(false)
-  choose('Scripted: T')
+  await choose('Scripted: T')
   await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/continue`]))
   expect(picker.disabled).toBe(true)
   await act(async () => release())
@@ -337,7 +336,7 @@ test('after a model chosen in the picker, a continue on another model is what th
   await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`]))
   await waitFor(() => expect(picker.disabled).toBe(false))
   expect(picker.value).toBe(JSON.stringify(['script', 't']))
-  choose('Scripted: S')
+  await choose('Scripted: S')
   await waitFor(() =>
     expect(continues(calls)).toEqual([{ model: { provider: 'script', model_id: 's' }, after_entry: 2 }]),
   )
@@ -351,7 +350,7 @@ test('the picker shows the model the server says the run was admitted on, not th
       body: { submission_id: 5, model: { provider: 'script', model_id: 's' } },
     },
   })
-  choose('Scripted: T')
+  await choose('Scripted: T')
   const picker = await modelPicker(PICKER)
   await waitFor(() => expect(picker.disabled).toBe(false))
   expect(picker.value).toBe(JSON.stringify(['script', 's']))
@@ -387,7 +386,7 @@ test('a picker response that arrives after a later continue does not replace the
   const picker = await modelPicker(PICKER)
   await picker.choose(JSON.stringify(['script', 't']))
   await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`]))
-  choose('Claude Code: default model')
+  await choose('Claude Code: default model')
   await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`, `POST ${BASE}/continue`]))
   await act(async () => releasePut())
   await waitFor(() => expect(picker.disabled).toBe(false))
@@ -420,7 +419,7 @@ test('a model chosen in the picker stays when a later continue fails', async () 
   await picker.choose(JSON.stringify(['script', 't']))
   await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`]))
   await waitFor(() => expect(picker.disabled).toBe(false))
-  choose('Claude Code: default model')
+  await choose('Claude Code: default model')
   await waitFor(() => expect(note()).toBe('That model can’t be used right now: connect its account or choose another.'))
   expect(picker.value).toBe(JSON.stringify(['script', 't']))
 })
@@ -441,7 +440,7 @@ test('a picker change that lands while a continue is failing stays shown', async
   const picker = await modelPicker(PICKER)
   await picker.choose(JSON.stringify(['script', 't']))
   await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`]))
-  choose('Claude Code: default model')
+  await choose('Claude Code: default model')
   await waitFor(() => expect(writes(calls)).toEqual([`PUT ${BASE}/model`, `POST ${BASE}/continue`]))
   await act(async () => failContinue())
   await waitFor(() => expect(note()).toBeTruthy())
@@ -477,7 +476,7 @@ test('a mention read back that arrives after a later continue does not replace t
   const picker = await modelPicker(PICKER)
   await send(mentionOfT)
   await waitFor(() => expect(reads).toBe(3))
-  choose('Claude Code: default model')
+  await choose('Claude Code: default model')
   await waitFor(() => expect(picker.value).toBe(JSON.stringify(['cli-claude', 'default'])))
   expect(writes(calls)).toEqual([`POST ${BASE}/messages`, `POST ${BASE}/continue`])
   await act(async () => {
@@ -503,7 +502,7 @@ test('a continue reply that arrives after a later mention read back does not rep
       }),
   })
   const picker = await modelPicker(PICKER)
-  choose('Claude Code: default model')
+  await choose('Claude Code: default model')
   await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/continue`]))
   await send(mentionOfT)
   await waitFor(() => expect(picker.value).toBe(JSON.stringify(['script', 't'])))
@@ -553,7 +552,7 @@ test.each([
     await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/messages`]))
     act(() => stream?.send({ type: 'value', value: { entries: [asked, failed], docs: {} } }))
     await screen.findByLabelText('Answer with another model…')
-    choose('Claude Code: default model')
+    await choose('Claude Code: default model')
     await waitFor(() => expect(writes(calls)).toEqual([`POST ${BASE}/messages`, `POST ${BASE}/continue`]))
     await act(async () => releaseSend())
     await waitFor(() => expect(reads).toBe(3))
