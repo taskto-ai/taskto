@@ -162,7 +162,7 @@ func (e *Engine) Start(req Request) (Info, error) {
 		return Info{}, fmt.Errorf("%w: %w", ErrStart, err)
 	}
 	if err := e.spawn(dir, spec.ID); err != nil {
-		if !claimed(dir) {
+		if errors.Is(err, errUnsettled) || !claimed(dir) {
 			_ = os.RemoveAll(dir)
 		}
 		if errors.Is(err, ErrNoScope) {
@@ -211,35 +211,50 @@ func (e *Engine) launchAndWait(dir, exe string, args, env []string) error {
 	if err != nil {
 		return err
 	}
+	if decided, err := e.awaitState(dir, exited); decided {
+		return err
+	}
+	e.at("limit")
+	if claim(dir) {
+		return e.giveUp(dir, cmd, exited)
+	}
+	_, err = e.awaitState(dir, exited)
+	return err
+}
+
+func (e *Engine) awaitState(dir string, exited <-chan struct{}) (decided bool, err error) {
 	timeout := time.After(e.cfg.StartWait)
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		if _, err := readState(dir); err == nil {
-			return nil
+			return true, nil
 		}
 		select {
 		case <-exited:
 			if _, err := readState(dir); err == nil {
-				return nil
+				return true, nil
 			}
-			return errNotStarted
+			return true, errNotStarted
 		case <-timeout:
-			if cmd != nil && cmd.Process != nil {
-				_ = cmd.Process.Kill()
-			}
-			select {
-			case <-exited:
-			case <-time.After(e.cfg.StartWait):
-				return errUnsettled
-			}
-			if _, err := readState(dir); err == nil {
-				return nil
-			}
-			return errNotStarted
+			return false, nil
 		case <-tick.C:
 		}
 	}
+}
+
+func (e *Engine) giveUp(dir string, cmd *exec.Cmd, exited <-chan struct{}) error {
+	e.at("giveup")
+	if cmd != nil && cmd.Process != nil {
+		_ = cmd.Process.Kill()
+	}
+	select {
+	case <-exited:
+	case <-time.After(e.cfg.StartWait):
+		return errUnsettled
+	}
+	_ = os.Remove(filepath.Join(dir, claimName))
+	return errNotStarted
 }
 
 func (e *Engine) Get(id string, tail int) (Info, error) { return e.get(id, tail) }

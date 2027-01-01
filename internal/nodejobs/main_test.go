@@ -27,6 +27,13 @@ func TestMain(m *testing.M) {
 func testHold() func() {
 	if path := os.Getenv("TASKTO_TEST_HOLD"); path != "" {
 		_ = os.WriteFile(path+".held", []byte("held"), 0o600)
+		if until := os.Getenv("TASKTO_TEST_HOLD_UNTIL"); until != "" {
+			for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+				if _, err := os.Stat(until); err == nil {
+					break
+				}
+			}
+		}
 		return func() { _ = os.WriteFile(path+".released", []byte("released"), 0o600) }
 	}
 	return func() {}

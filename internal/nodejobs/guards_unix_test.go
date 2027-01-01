@@ -428,4 +428,7 @@ func TestAFirstLaunchThatCannotBeStoppedIsNotFollowedBySecond(t *testing.T) {
 	if launches.Load() != 1 {
 		t.Fatalf("%d launches", launches.Load())
 	}
+	if _, err := e.Get(req.ID, 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the job that did not start is %v", err)
+	}
 }

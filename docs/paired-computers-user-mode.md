@@ -573,10 +573,15 @@ alone decides when a job starts or stops, and only for a command its owner appro
   `claim` with `O_EXCL`; one that doesn't get the lock or win the claim exits without running
   anything, and one that finds a state already written exits too, and before it writes its own end
   it reads the state again under the lock and leaves an end that is already there, so a late
-  supervisor can neither run the command again nor overwrite an end. When the
-  first launch is slow (the scope on Linux), the node kills it, waits for it to be gone and only
-  then starts the second, which then wins the claim; if the first cannot be stopped, or it
-  claimed the job and still wrote no state, the node starts no second one. The node
+  supervisor can neither run the command again nor overwrite an end. When a
+  launch has written no state within five seconds, the node tries to take `claim` itself. If it gets
+  it, no supervisor can run the command any more, so the node kills the launch, waits for it to be
+  gone, gives the claim back and reports the job as not started; only where a direct start may follow
+  the scope does it then start the second, which then wins the claim. If a supervisor already has the
+  claim, the job is that supervisor's and the node never kills it: it waits five seconds more for the
+  state, reports the job as not started when the supervisor ends without one, and as running
+  otherwise. If the launch cannot be stopped, or it claimed the job and ended with no state, no
+  second one runs the command. The node
   records an unstarted job, or one whose supervisor is gone, as `lost` only while it holds the
   same lock (and, for an unstarted one, after taking the claim), and reads the state again under
   it, so a job that ended or began meanwhile is never overwritten and such a job never runs later.
