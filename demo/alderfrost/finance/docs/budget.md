@@ -2,16 +2,16 @@
 
 | | Plan for the year |
 |---|---:|
-| New kitchens | $410,000 |
+| New kitchens | $520,000 |
 | Service and repairs | $185,000 |
 | Contracts | $42,000 |
-| **Income** | **$637,000** |
-| Equipment and parts | $298,000 |
-| People | $236,000 |
+| **Income** | **$747,000** |
+| Equipment and parts | $330,000 |
+| People | $318,000 |
 | Vans, rent, insurance | $51,000 |
 | Everything else | $17,000 |
-| **Costs** | **$602,000** |
-| **Left over** | **$35,000** |
+| **Costs** | **$716,000** |
+| **Left over** | **$31,000** |
 
 ## Two decisions
 

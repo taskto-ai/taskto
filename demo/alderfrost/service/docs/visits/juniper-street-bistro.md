@@ -2,7 +2,7 @@
 
 **Technician:** Tom
 **Unit:** Norrvik WR-24 walk-in cooler, serial WR24-07731, handed over on {{day:-23}}
-**Called by:** Nora Lindqvist, {{day:-3}}, 17:45
+**Called by:** Nora Lindqvist, {{day:-2}}, 7:40
 
 ## What I found
 

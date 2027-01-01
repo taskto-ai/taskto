@@ -21,7 +21,7 @@ A new kitchen for Nora Lindqvist's first restaurant: 48 seats, lunch and dinner.
 
 ## What could go wrong
 
-1. **The walk-in cooler.** The inspector wants to see 41 °F or below for 48 hours before the visit. If the cooler isn't steady by {{day:+6}}, we lose the inspection date, and the next free one is after the opening.
+1. **The walk-in cooler.** The inspector wants to see 41 °F or below for 48 hours before the visit. If the cooler isn't steady by {{day:+5}}, we lose the inspection date, and the next free one is after the opening.
 2. **The dishwasher drain.** The plumber moved it. Tom has the longer hose.
 3. **The lamps** over the pass are late. Nora is handling it. The kitchen works without them.
 

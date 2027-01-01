@@ -104,8 +104,9 @@ func (d *demoServer) spaces(cookie string, workspace int64) map[string]int64 {
 func TestTheDemoCompanyFillsANewWorkspaceAndNothingElse(t *testing.T) {
 	d := newDemoServer(t)
 	before := d.spaces(d.alice.cookie, d.one)
-	workspace, invite := d.workspace("Alderfrost")
+	workspace, invite := d.workspace(d.company.Name)
 	d.opts.Invite, d.opts.RemoveInviter = invite, true
+	d.opts.Progress = whenDone{step: "the boards", then: func() { d.addSomeone(workspace) }}
 	result, err := democompany.Load(t.Context(), d.company, d.opts)
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +148,9 @@ func TestTheDemoCompanyFillsANewWorkspaceAndNothingElse(t *testing.T) {
 	if code, body := d.browser(d.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/members", workspace), nil); code == http.StatusOK {
 		t.Errorf("the inviter is still in the demo: %v", body)
 	}
+	if code, body := d.browser(d.carol.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/members", workspace), nil); code != http.StatusOK {
+		t.Errorf("someone who joined during the run was removed: %d %v", code, body)
+	}
 	if code, body := d.browser(maya, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/members", d.one), nil); code == http.StatusOK {
 		t.Errorf("the presenter is in the other workspace: %v", body)
 	}
@@ -157,12 +161,12 @@ func TestTheDemoCompanyFillsANewWorkspaceAndNothingElse(t *testing.T) {
 
 func TestTheDemoCompanyStartsFreshBesideTheOldOne(t *testing.T) {
 	d := newDemoServer(t)
-	first, invite := d.workspace("Alderfrost")
+	first, invite := d.workspace(d.company.Name)
 	d.opts.Invite = invite
 	if _, err := democompany.Load(t.Context(), d.company, d.opts); err != nil {
 		t.Fatal(err)
 	}
-	second, invite := d.workspace("Alderfrost")
+	second, invite := d.workspace(d.company.Name)
 	d.opts.Invite = invite
 	result, err := democompany.Load(t.Context(), d.company, d.opts)
 	if err != nil || result.Workspace != second || second == first {
@@ -173,14 +177,80 @@ func TestTheDemoCompanyStartsFreshBesideTheOldOne(t *testing.T) {
 	}
 }
 
-func TestTheDemoCompanyRefusesAWorkspaceInUse(t *testing.T) {
+func (d *demoServer) refuses(workspace int64, role, reason string) {
+	d.t.Helper()
+	members := d.members(workspace)
+	before := d.spaces(d.alice.cookie, workspace)
+	d.opts.Invite, d.opts.RemoveInviter = d.invite(workspace, role), true
+	result, err := democompany.Load(d.t.Context(), d.company, d.opts)
+	if err == nil || !strings.Contains(err.Error(), reason) {
+		d.t.Errorf("error = %v, want %q", err, reason)
+	}
+	if result != (democompany.Result{}) {
+		d.t.Errorf("a refused workspace is reported as filled: %+v", result)
+	}
+	if after := d.spaces(d.alice.cookie, workspace); len(after) != len(before) {
+		d.t.Errorf("the workspace had %v, now %v", before, after)
+	}
+	if role == "admin" {
+		if after := d.members(workspace); after != members {
+			d.t.Errorf("the workspace had %d members, now %d", members, after)
+		}
+	}
+}
+
+func (d *demoServer) members(workspace int64) int {
+	d.t.Helper()
+	code, got := d.browser(d.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/members", workspace), nil)
+	if code != http.StatusOK {
+		d.t.Fatalf("members = %d %v", code, got)
+	}
+	return len(got["members"].([]any))
+}
+
+func (d *demoServer) addSomeone(workspace int64) {
+	d.t.Helper()
+	if _, err := d.db.ExecContext(d.t.Context(), "INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')", workspace, d.carol.id); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+type whenDone struct {
+	step string
+	then func()
+}
+
+func (w whenDone) Write(line []byte) (int, error) {
+	if strings.Contains(string(line), w.step) {
+		w.then()
+	}
+	return len(line), nil
+}
+
+func TestTheDemoCompanyRefusesAWorkspaceOfAnotherName(t *testing.T) {
 	d := newDemoServer(t)
-	before := d.spaces(d.alice.cookie, d.one)
-	d.opts.Invite = d.invite(d.one, "admin")
-	if _, err := democompany.Load(t.Context(), d.company, d.opts); err == nil || !strings.Contains(err.Error(), "empty one") {
-		t.Errorf("a workspace in use: %v", err)
+	workspace, _ := d.workspace("Someone's own")
+	d.refuses(workspace, "admin", "another workspace")
+}
+
+func TestTheDemoCompanyRefusesAWorkspaceWithSharedSpaces(t *testing.T) {
+	d := newDemoServer(t)
+	workspace, _ := d.workspace(d.company.Name)
+	if code, body := d.browser(d.alice.cookie, http.MethodPost, fmt.Sprintf("/api/workspaces/%d/spaces", workspace), map[string]any{"name": "Plans"}); code != http.StatusCreated {
+		t.Fatalf("make a space = %d %v", code, body)
 	}
-	if after := d.spaces(d.alice.cookie, d.one); len(after) != len(before) {
-		t.Errorf("the workspace had %v, now %v", before, after)
-	}
+	d.refuses(workspace, "admin", "shared spaces")
+}
+
+func TestTheDemoCompanyRefusesAWorkspaceWithOtherMembers(t *testing.T) {
+	d := newDemoServer(t)
+	workspace, _ := d.workspace(d.company.Name)
+	d.addSomeone(workspace)
+	d.refuses(workspace, "admin", "other members")
+}
+
+func TestTheDemoCompanyNeedsAnAdminsInvitation(t *testing.T) {
+	d := newDemoServer(t)
+	workspace, _ := d.workspace(d.company.Name)
+	d.refuses(workspace, "member", "as an admin")
 }

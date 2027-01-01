@@ -82,7 +82,7 @@
           "labels": ["site visit"]
         },
         {
-          "title": "Wrenfield Elementary: yearly service",
+          "title": "Wrenfield Elementary: service visit",
           "column": "done",
           "assignee": "tom",
           "labels": ["contract"],
@@ -227,7 +227,7 @@
             "site": "Wrenfield Elementary School, cafeteria",
             "result": "pass",
             "notes": "Milk fridge gasket is worn. New one at the next visit.",
-            "place": { "lat": 43.75, "lon": -69.88, "accuracy_m": 15, "source": "device", "captured_at": "{{at:-9 18:20}}" },
+            "place": { "lat": 43.75, "lon": -69.88, "accuracy_m": 15, "source": "device", "captured_at": "{{at:-9 20:40}}" },
             "signed": "{{signature}}",
             "status": "closed"
           }

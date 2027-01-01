@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -75,14 +76,21 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	}
 	result, err := democompany.Load(ctx, company, opts)
 	if err != nil {
-		if result.Workspace != 0 {
-			return fmt.Errorf("%w\nworkspace %d is only partly filled: delete it and start again with a new one", err, result.Workspace)
-		}
-		return err
+		return unfinished(err, result, opts.SetupToken != "")
 	}
 	_, err = fmt.Fprintf(out, "%s is in workspace %d: %d documents, %d cards, %d records. The passwords are in %s.\n",
 		company.Name, result.Workspace, result.Docs, result.Cards, result.Records, *passwords)
 	return err
+}
+
+func unfinished(err error, result democompany.Result, newServer bool) error {
+	switch {
+	case result.Workspace == 0:
+		return err
+	case newServer:
+		return fmt.Errorf("%w\nthe new server is only partly filled: start again with an empty data directory", err)
+	}
+	return fmt.Errorf("%w\nworkspace %d, which this run began to fill, is only partly filled: delete it and start again with a new one", err, result.Workspace)
 }
 
 func readFile(name string) ([]byte, error) {
@@ -113,6 +121,13 @@ func readPasswords(name string, company *democompany.Company) (map[string]string
 		return nil, err
 	case json.Unmarshal(raw, &known) != nil:
 		return nil, fmt.Errorf("%s is not a list of addresses and passwords", name)
+	case known == nil:
+		return nil, fmt.Errorf("%s has no passwords: remove it to get a new one", name)
+	}
+	if err == nil {
+		if err := onlyMine(name); err != nil {
+			return nil, err
+		}
 	}
 	missing := false
 	for _, p := range company.People {
@@ -128,9 +143,31 @@ func readPasswords(name string, company *democompany.Company) (map[string]string
 	if raw, err = json.MarshalIndent(known, "", "  "); err != nil {
 		return nil, err
 	}
-	temp := name + ".new"
-	if err := os.WriteFile(temp, append(raw, '\n'), 0o600); err != nil {
-		return nil, err
+	return known, replace(name, append(raw, '\n'))
+}
+
+func onlyMine(name string) error {
+	info, err := os.Stat(name)
+	if err != nil {
+		return err
 	}
-	return known, os.Rename(temp, name)
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("other accounts can read %s: make it yours only, with chmod 600", name)
+	}
+	return nil
+}
+
+func replace(name string, content []byte) error {
+	temp, err := os.CreateTemp(filepath.Dir(name), ".passwords-*")
+	if err != nil {
+		return err
+	}
+	_, err = temp.Write(content)
+	if err = errors.Join(err, temp.Close()); err == nil {
+		err = os.Rename(temp.Name(), name)
+	}
+	if err != nil {
+		return errors.Join(err, os.Remove(temp.Name()))
+	}
+	return nil
 }

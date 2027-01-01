@@ -1,7 +1,7 @@
 # Wrenfield Elementary School, {{day:-9}}
 
 **Technician:** Tom
-**Reason:** yearly service, part of their contract
+**Reason:** service visit, part of their contract
 
 | Unit | Result |
 |---|---|

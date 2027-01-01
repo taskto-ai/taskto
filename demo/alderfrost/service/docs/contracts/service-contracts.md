@@ -2,7 +2,7 @@
 
 | Customer | Visits a year | Next visit | Ends | Covers |
 |---|---:|---|---|---|
-| Wrenfield Elementary School | 1 | In eleven months | {{day:+42}} | 5 units |
+| Wrenfield Elementary School | 4 | {{day:+82}}, if they renew | {{day:+42}} | 5 units |
 | Saltmarsh Hotel | 2 | {{day:+2}} | {{day:+210}} | 9 units, with yearly descaling |
 | Harbour & Pine Café | 1 | {{day:+90}} | {{day:+320}} | 3 units |
 

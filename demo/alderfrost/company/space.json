@@ -137,7 +137,7 @@
             "phone": "555-0133",
             "email": "trade@calora.example",
             "status": "active",
-            "terms": "Trade price less 18%. Ovens take four to six weeks.",
+            "terms": "14 days. Parts in a week, ovens in four to six weeks.",
             "review_on": "{{date:+75}}"
           }
         },
@@ -159,8 +159,8 @@
             "supplies": "A third van when both are out",
             "person": "Front desk",
             "phone": "555-0158",
-            "status": "trial",
-            "terms": "Daily rate, no contract. Used twice so far.",
+            "status": "active",
+            "terms": "$95 a day, no contract. Book before noon for the next day.",
             "review_on": "{{date:+25}}"
           }
         },
@@ -217,8 +217,8 @@
         { "by": "priya", "fields": { "description": "Printer paper and labels", "amount": 41.75, "spent_on": "{{date:-10}}", "category": "supplies" } },
         { "by": "tom", "fields": { "description": "Silicone and hose clamps", "amount": 36.4, "spent_on": "{{date:-9}}", "category": "supplies" } },
         { "by": "lucia", "fields": { "description": "Lunch with Grace from Saltmarsh Hotel", "amount": 62.5, "spent_on": "{{date:-7}}", "category": "food" } },
-        { "by": "daniel", "fields": { "description": "Train to the trade fair", "amount": 128, "spent_on": "{{date:-6}}", "category": "transport" } },
-        { "by": "daniel", "fields": { "description": "Hotel, one night, trade fair", "amount": 189, "spent_on": "{{date:-5}}", "category": "lodging" } },
+        { "by": "daniel", "fields": { "description": "Train to the trade fair", "amount": 128, "spent_on": "{{date:-10}}", "category": "transport" } },
+        { "by": "daniel", "fields": { "description": "Hotel, one night, trade fair", "amount": 189, "spent_on": "{{date:-9}}", "category": "lodging" } },
         { "by": "tom", "fields": { "description": "Diesel, Van 1", "amount": 79.9, "spent_on": "{{date:-3}}", "category": "transport" } },
         { "by": "maya", "fields": { "description": "Coffee for the weekly meeting", "amount": 23.8, "spent_on": "{{date:-2}}", "category": "food" } },
         { "by": "tom", "fields": { "description": "Ice scraper and drip trays for Juniper Street", "amount": 27.3, "spent_on": "{{date:-2}}", "category": "supplies" } },

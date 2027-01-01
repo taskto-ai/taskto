@@ -26,7 +26,7 @@
           "comments": [{ "by": "daniel", "body": "Keep the second phase as an option with its own price. {{mention:lucia}}" }]
         },
         {
-          "title": "Kestrel Brewpub: first visit",
+          "title": "Tin Heron Brewpub: first visit",
           "body": "Imani is taking over the old laundry next door. No gas in the building yet.",
           "column": "todo",
           "assignee": "lucia",
@@ -43,7 +43,7 @@
         },
         {
           "title": "Wrenfield Elementary: renew the service contract",
-          "body": "It ends in six weeks. Offer two years at this year's price.",
+          "body": "It ends in six weeks. Q-1051 is with Denise: two years at this year's price. Ask if the district has it.",
           "column": "todo",
           "assignee": "lucia",
           "due": "{{date:+15}}",
@@ -78,13 +78,13 @@
           "fields": { "title": "Breakfast kitchen, two phases", "client": "Saltmarsh Hotel", "contact": "Grace Adeyemi, 555-0173", "value": 72000, "currency": "USD", "stage": "negotiation", "next_step": "Send the second proposal", "next_step_on": "{{date:+3}}", "notes": "The hotel must stay open during the work." }
         },
         {
-          "fields": { "title": "New brewpub kitchen", "client": "Kestrel Brewpub", "contact": "Imani Brooks, 555-0181", "value": 55000, "currency": "USD", "stage": "lead", "next_step": "First visit", "next_step_on": "{{date:+2}}" }
+          "fields": { "title": "New brewpub kitchen", "client": "Tin Heron Brewpub", "contact": "Imani Brooks, 555-0181", "value": 55000, "currency": "USD", "stage": "lead", "next_step": "First visit", "next_step_on": "{{date:+2}}" }
         },
         {
           "fields": { "title": "New dish area", "client": "Lakeside Care Home", "contact": "Peter Hale, 555-0190", "value": 18500, "currency": "USD", "stage": "lead", "next_step": "Measurements, then the quote", "next_step_on": "{{date:+5}}" }
         },
         {
-          "fields": { "title": "Service contract, two more years", "client": "Wrenfield Elementary School", "contact": "Denise Cole, 555-0139", "value": 9600, "currency": "USD", "stage": "proposal", "next_step": "Call Denise about the renewal", "next_step_on": "{{date:+6}}" }
+          "fields": { "title": "Service contract, two more years", "client": "Wrenfield Elementary School", "contact": "Denise Cole, 555-0139", "value": 5120, "currency": "USD", "stage": "proposal", "next_step": "Call Denise about the renewal", "next_step_on": "{{date:+6}}" }
         },
         {
           "fields": { "title": "Second deck oven", "client": "Otto's Bakery", "contact": "Otto Brandt, 555-0164", "value": 14200, "currency": "USD", "stage": "proposal", "next_step": "Ask if the bank said yes", "next_step_on": "{{date:+4}}" }
@@ -116,7 +116,7 @@
           "fields": { "name": "Wrenfield Elementary School", "person": "Denise Cole", "phone": "555-0139", "email": "denise@wrenfield.example", "status": "active", "last_contact": "{{date:-9}}", "next_contact": "{{date:+6}}", "next_topic": "Renewing the service contract" }
         },
         {
-          "fields": { "name": "Harbour & Pine Café", "person": "Elliot Marsh", "phone": "555-0128", "email": "elliot@harbourpine.example", "status": "active", "last_contact": "{{date:-5}}", "next_contact": "{{date:+2}}", "next_topic": "Does the dishwasher drain well now?" }
+          "fields": { "name": "Harbour & Pine Café", "person": "Elliot Marsh", "phone": "555-0128", "email": "elliot@harbourpine.example", "status": "active", "last_contact": "{{date:-5}}", "next_contact": "{{date:+2}}", "next_topic": "Does the old dishwasher still drain, and a date for the new one" }
         },
         {
           "fields": { "name": "The Copper Ladle", "person": "Anton Varga", "phone": "555-0151", "email": "anton@copperladle.example", "status": "active", "last_contact": "{{date:-3}}", "next_contact": "{{date:+10}}", "next_topic": "A service contract would suit them" }
@@ -125,7 +125,7 @@
           "fields": { "name": "Otto's Bakery", "person": "Otto Brandt", "phone": "555-0164", "email": "otto@ottosbakery.example", "status": "active", "last_contact": "{{date:-4}}", "next_contact": "{{date:+4}}", "next_topic": "The second deck oven" }
         },
         {
-          "fields": { "name": "Kestrel Brewpub", "person": "Imani Brooks", "phone": "555-0181", "email": "imani@kestrel.example", "status": "prospect", "last_contact": "{{date:-6}}", "next_contact": "{{date:+2}}", "next_topic": "First visit to the old laundry" }
+          "fields": { "name": "Tin Heron Brewpub", "person": "Imani Brooks", "phone": "555-0181", "email": "imani@tinheron.example", "status": "prospect", "last_contact": "{{date:-6}}", "next_contact": "{{date:+2}}", "next_topic": "First visit to the old laundry" }
         },
         {
           "fields": { "name": "Lakeside Care Home", "person": "Peter Hale", "phone": "555-0190", "email": "peter@lakeside.example", "status": "prospect", "last_contact": "{{date:-8}}", "next_contact": "{{date:+5}}", "next_topic": "When can Tom measure the dish area?" }
@@ -153,7 +153,7 @@
           "fields": { "number": "Q-1049", "client": "Otto's Bakery", "contact": "Otto Brandt", "title": "Second deck oven", "included": "Deck oven with two chambers, gas connection, old hose replaced.", "total": 14200, "currency": "USD", "valid_until": "{{date:+12}}", "status": "sent" }
         },
         {
-          "fields": { "number": "Q-1051", "client": "Wrenfield Elementary School", "contact": "Denise Cole", "title": "Service contract, two years", "included": "Two visits a year, filters, and a call-out within one working day.", "total": 9600, "currency": "USD", "valid_until": "{{date:+25}}", "status": "sent" }
+          "fields": { "number": "Q-1051", "client": "Wrenfield Elementary School", "contact": "Denise Cole", "title": "Service contract, two years", "included": "Four visits a year for five units, $640 each, with filters.\nSomeone on site within one working day.", "total": 5120, "currency": "USD", "valid_until": "{{date:+25}}", "status": "sent" }
         },
         {
           "fields": { "number": "Q-1052", "client": "Saltmarsh Hotel", "contact": "Grace Adeyemi", "title": "Breakfast kitchen, first phase", "included": "Combi oven line and new hood. The second phase is an option with its own price.", "total": 41500, "currency": "USD", "valid_until": "{{date:+30}}", "status": "draft", "notes": "Daniel reads it before it goes out." }

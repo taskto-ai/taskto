@@ -10,7 +10,7 @@ Prices are in US dollars, without tax. Lucía keeps this page current.
 | Call-out, within Port Ellery | $80 |
 | Call-out, up to 40 miles | $130 |
 | Emergency call-out, evenings and weekends | $220 |
-| Yearly service, up to 5 units | $640 |
+| Service visit, up to 5 units | $640 |
 | Each unit more | $90 |
 
 ## What we don't charge for

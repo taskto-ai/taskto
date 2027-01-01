@@ -5,9 +5,9 @@ What was left of each job after equipment, parts and hours. We aim for 25%.
 | Job | Price | Cost | Left | Margin |
 |---|---:|---:|---:|---:|
 | Juniper Street Bistro, kitchen | $48,600 | $38,400 | $10,200 | 21% |
-| Harbour & Pine Café, dishwasher | $6,900 | $4,900 | $2,000 | 29% |
+| Harbour & Pine Café, dishwasher (planned) | $6,900 | $4,900 | $2,000 | 29% |
 | Saltmarsh Hotel, hood repair | $3,150 | $2,080 | $1,070 | 34% |
-| Wrenfield, yearly service | $640 | $390 | $250 | 39% |
+| Wrenfield, one service visit | $640 | $390 | $250 | 39% |
 
 ## Juniper Street
 

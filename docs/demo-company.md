@@ -17,7 +17,7 @@ go build -o bin/taskto-demo ./cmd/taskto-demo
 
 **On a server that is in use**, the company gets a workspace of its own beside the others:
 
-1. Create a new workspace.
+1. Create a new workspace named exactly `Alderfrost Kitchen Services`, and leave it empty.
 2. In it, invite `maya@alderfrost.example` as an **admin**, and copy the link.
 3. Save the link in a file, and run:
 
@@ -47,20 +47,22 @@ for a server on another machine.
 
 ## What the loader never does
 
-- It fills **new, empty workspaces only**. One with a shared space or with other members is refused
-  before anything is written to it.
+- It fills **new, empty workspaces only**. One with another name, a shared space or other members is
+  refused: nothing is added to it, and Maya, who had to join to look, leaves it again. Her account stays.
+- It removes **only the person who was there when it began**, and only with `-remove-inviter`.
 - It never changes or deletes an earlier copy.
 - It sends no mail, and adds no AI service, coding agent or computer.
 
 For the invented people only, it confirms the notice about what admins see and closes the setup checklist, so
 neither covers the first screen.
 
-If it stops half way, delete that workspace and start again with a new one.
+If it stops half way, delete that workspace and start again with a new one. On a new server, whose first
+workspace can't be deleted, start again with an empty data directory.
 
 ## Show it
 
 Sign in as **Maya Okafor**, the operations manager, in a browser profile of its own. She belongs to
-the demo workspace only, so nothing else on the server can appear on the screen.
+demo workspaces only, so nothing else on the server can appear on the screen.
 
 | Person | Role | Spaces |
 |---|---|---|
@@ -83,7 +85,8 @@ Tom can't open Sales or Finance. The loader checks that at the end of every run.
 Dates in the content are relative, so the bistro always opens two weeks after the day it was loaded.
 The server stamps everything with the time it was loaded, so load a new copy before showing it again
 after a while: create another workspace, invite Maya, and use the **same passwords file**. Then
-[delete the old workspace](install.md#deleting-a-workspace).
+[delete the old workspace](install.md#deleting-a-workspace). Maya sees both in the workspace switcher until
+you do.
 
 ## Change the content
 

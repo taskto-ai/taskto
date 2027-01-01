@@ -51,6 +51,7 @@ type loader struct {
 	boards    map[string]int64
 	appIDs    map[string]int64
 	appSpaces map[string]int64
+	inviter   int64
 	result    Result
 }
 
@@ -63,10 +64,13 @@ type account struct {
 	User struct {
 		ID int64 `json:"id"`
 	} `json:"user"`
-	Workspaces []struct {
-		ID   int64  `json:"id"`
-		Role string `json:"role"`
-	} `json:"workspaces"`
+	Workspaces []workspace `json:"workspaces"`
+}
+
+type workspace struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
 }
 
 func Load(ctx context.Context, company *Company, opts Options) (Result, error) {
@@ -137,25 +141,38 @@ func (l *loader) enter(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		l.join(m, me)
 		l.enterWorkspace(me.Workspaces[0].ID)
-	} else {
-		joined, workspace, err := l.accept(ctx, client, p, l.opts.Invite)
-		if err != nil {
-			return err
-		}
-		me = joined
-		l.enterWorkspace(workspace)
+		l.result.Workspace = me.Workspaces[0].ID
+		return nil
+	}
+	me, joined, err := l.accept(ctx, client, p, l.opts.Invite)
+	if err != nil {
+		return err
 	}
 	l.join(m, me)
-	return l.checkEmpty(ctx)
+	l.enterWorkspace(joined.ID)
+	if err := l.checkNew(ctx, joined); err != nil {
+		return l.leave(ctx, joined, err)
+	}
+	l.result.Workspace = joined.ID
+	return nil
 }
 
 func (l *loader) enterWorkspace(id int64) {
-	l.result.Workspace = id
 	l.base = fmt.Sprintf("/api/workspaces/%d", id)
 }
 
-func (l *loader) accept(ctx context.Context, client *Client, p Person, token string) (account, int64, error) {
+func (l *loader) leave(ctx context.Context, joined workspace, reason error) error {
+	m := l.presenter()
+	path := fmt.Sprintf("%s/members/%d", l.base, m.id)
+	if err := m.client.call(context.WithoutCancel(ctx), "leave the workspace", http.MethodDelete, path, nil, nil); err != nil {
+		return fmt.Errorf("%w\nnothing was added to the workspace %q, but %s is still a member: remove them in its settings (%w)", reason, joined.Name, m.Email, err)
+	}
+	return fmt.Errorf("%w\nnothing was added to the workspace %q, and %s has left it again", reason, joined.Name, m.Email)
+}
+
+func (l *loader) accept(ctx context.Context, client *Client, p Person, token string) (account, workspace, error) {
 	var before, after account
 	login := map[string]string{"email": p.Email, "password": l.opts.Passwords[p.Email]}
 	err := client.call(ctx, "sign in", http.MethodPost, "/api/login", login, &before)
@@ -163,10 +180,10 @@ func (l *loader) accept(ctx context.Context, client *Client, p Person, token str
 	if refused := (*APIError)(nil); errors.As(err, &refused) && refused.Status == http.StatusUnauthorized {
 		body["name"], body["password"] = p.Name, l.opts.Passwords[p.Email]
 	} else if err != nil {
-		return after, 0, fmt.Errorf("%s: %w", p.Email, err)
+		return after, workspace{}, fmt.Errorf("%s: %w", p.Email, err)
 	}
 	if err := client.call(ctx, "accept the invitation", http.MethodPost, "/api/invites/accept", body, &after); err != nil {
-		return after, 0, fmt.Errorf("%s: %w", p.Email, err)
+		return after, workspace{}, fmt.Errorf("%s: %w", p.Email, err)
 	}
 	old := map[int64]bool{}
 	for _, w := range before.Workspaces {
@@ -174,13 +191,19 @@ func (l *loader) accept(ctx context.Context, client *Client, p Person, token str
 	}
 	for _, w := range after.Workspaces {
 		if !old[w.ID] {
-			return after, w.ID, nil
+			return after, w, nil
 		}
 	}
-	return after, 0, fmt.Errorf("%s: the invitation led to no new workspace", p.Email)
+	return after, workspace{}, fmt.Errorf("%s: the invitation led to no new workspace", p.Email)
 }
 
-func (l *loader) checkEmpty(ctx context.Context) error {
+func (l *loader) checkNew(ctx context.Context, joined workspace) error {
+	if joined.Name != l.Name {
+		return fmt.Errorf("the invitation is to another workspace: make a new one named exactly %q", l.Name)
+	}
+	if joined.Role != "admin" {
+		return errors.New("invite the presenter as an admin of the new workspace")
+	}
 	var found struct {
 		Spaces []struct {
 			Kind string `json:"kind"`
@@ -189,9 +212,6 @@ func (l *loader) checkEmpty(ctx context.Context) error {
 	}
 	c := l.presenter().client
 	if err := c.call(ctx, "list the spaces", http.MethodGet, l.base+"/spaces?all=true", nil, &found); err != nil {
-		if refused := (*APIError)(nil); errors.As(err, &refused) && refused.Status == http.StatusForbidden {
-			return errors.New("invite the presenter as an admin of the new workspace")
-		}
 		return err
 	}
 	for _, s := range found.Spaces {
@@ -204,6 +224,11 @@ func (l *loader) checkEmpty(ctx context.Context) error {
 	}
 	if len(found.Members) > 2 {
 		return errors.New("this workspace already has other members: make a new, empty one for the demo company")
+	}
+	for _, m := range found.Members {
+		if m.ID != l.presenter().id {
+			l.inviter = m.ID
+		}
 	}
 	return nil
 }
@@ -473,26 +498,9 @@ func (l *loader) checkHidden(ctx context.Context) error {
 }
 
 func (l *loader) removeInviter(ctx context.Context) error {
-	if !l.opts.RemoveInviter {
+	if !l.opts.RemoveInviter || l.inviter == 0 {
 		return nil
 	}
-	var found struct {
-		Members []identified `json:"members"`
-	}
-	c := l.presenter().client
-	if err := c.call(ctx, "list the members", http.MethodGet, l.base+"/members", nil, &found); err != nil {
-		return err
-	}
-	ours := map[int64]bool{}
-	for _, m := range l.members {
-		ours[m.id] = true
-	}
-	for _, m := range found.Members {
-		if !ours[m.ID] {
-			if err := c.call(ctx, "remove", http.MethodDelete, fmt.Sprintf("%s/members/%d", l.base, m.ID), nil, nil); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	path := fmt.Sprintf("%s/members/%d", l.base, l.inviter)
+	return l.presenter().client.call(ctx, "remove", http.MethodDelete, path, nil, nil)
 }
