@@ -1082,49 +1082,54 @@ describe('runPurge', () => {
 
   it('does not truncate while another checkpoint is copying the log', async () => {
     const { writer, reader } = fixture()
-    reader.exec('COMMIT')
-    const more = writer.prepare('INSERT INTO entries (conversation_id, text) VALUES (2, ?)')
-    writer.exec('BEGIN')
-    for (let i = 0; i < 300_000; i++) more.run('q'.repeat(400))
-    writer.exec('COMMIT')
-    const times = new Float64Array(new SharedArrayBuffer(16))
-    const flag = new Int32Array(new SharedArrayBuffer(4))
+    writer.exec("INSERT INTO entries (conversation_id, text) VALUES (2, 'after the reader started')")
+    const db = new DatabaseSync(path, { timeout: 0 })
     const other = new Worker(
       `const { DatabaseSync } = require('node:sqlite')
        const { workerData } = require('node:worker_threads')
-       const db = new DatabaseSync(workerData.path, { timeout: 0 })
-       workerData.times[0] = performance.timeOrigin + performance.now()
-       Atomics.store(workerData.flag, 0, 1)
-       Atomics.notify(workerData.flag, 0)
-       db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get()
-       workerData.times[1] = performance.timeOrigin + performance.now()
-       db.close()`,
-      { eval: true, workerData: { path, times, flag } },
+       const db = new DatabaseSync(workerData.path, { timeout: 30_000 })
+       const row = db.prepare('PRAGMA wal_checkpoint(FULL)').get()
+       db.close()
+       if (row.busy) process.exitCode = 1`,
+      { eval: true, workerData: { path } },
     )
-    const ended = new Promise((resolve) => other.once('exit', resolve))
-    Atomics.wait(flag, 0, 0, 5000)
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5)
-    const db = new DatabaseSync(path, { timeout: 1000 })
-    const rounds: { backlog: number; began: number; ended: number }[] = []
-    const truncated: number[] = []
+    const ended = new Promise<number | Error>((resolve) => {
+      other.once('error', resolve)
+      other.once('exit', resolve)
+    })
+    let outcome: number | Error
     try {
+      const deadline = performance.now() + 10_000
+      for (;;) {
+        try {
+          db.exec('BEGIN IMMEDIATE; ROLLBACK')
+        } catch (error) {
+          if (!isContention(error)) throw error
+          break
+        }
+        if (performance.now() > deadline) throw new Error('the checkpoint never took the writer lock')
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+      const rounds: number[] = []
+      const truncated: number[] = []
       truncateWalWithin(db, 20_000, {
-        round: (backlog, ms) => {
-          const now = performance.timeOrigin + performance.now()
-          rounds.push({ backlog, began: now - ms, ended: now })
+        round: (backlog) => {
+          rounds.push(backlog)
+          if (rounds.length === 2) reader.exec('COMMIT')
         },
-        truncating: () => truncated.push(pending()),
+        truncating: (backlog) => truncated.push(backlog),
       })
-      const inside = rounds.filter((r) => r.began >= times[0] + 5 && r.ended <= times[1])
-      for (const r of inside) expect(r.backlog).toBe(Number.POSITIVE_INFINITY)
-      for (const p of truncated) expect(p).toBeLessThanOrEqual(64)
+      expect(rounds.slice(0, 2)).toEqual([Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY])
+      expect(truncated).toEqual([0])
       expect(log()).toBe('')
     } finally {
-      await ended
       db.close()
       reader.close()
       writer.close()
+      outcome = await ended
     }
+    if (outcome instanceof Error) throw outcome
+    expect(outcome).toBe(0)
   }, 60_000)
 
   it('ends a transaction when its time is up, by the clock it is given', () => {
