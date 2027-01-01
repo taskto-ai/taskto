@@ -14,6 +14,7 @@ afterEach(cleanup)
 
 const OFFICIAL: Record<string, string> = {
   'claude.svg': 'b150888bc7257af83e3b85d3c2be4294f88986026f8168f6c12fc1fde6697350',
+  'grok.svg': '1cba91592be1921bde6c1fd5984e789a6077def2bd23ed5d7b595d15e70f2137',
   'openai-dark.svg': '01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285',
   'openai-light.svg': '75c1e9fffa5e8c437bec1d67197a73992bca45d166c6ff23215185dea8fae92a',
   'opencode-dark.svg': '502ff18efbef0432d8a702481669767c0738d744d18c45d6c3bd3b776d2d6a8e',
@@ -33,7 +34,7 @@ test('the files are the ones their owners publish, byte for byte, and only draw 
 
 test('a coding agent gets its maker’s logo, and one without a logo gets none', () => {
   const makers = Object.fromEntries(Object.keys(CLI_PRODUCTS).map((cli) => [cli, makerOfCli(cli)]))
-  expect(makers).toEqual({ claude: 'claude', codex: 'openai', opencode: 'opencode', grok: null, antigravity: null })
+  expect(makers).toEqual({ claude: 'claude', codex: 'openai', opencode: 'opencode', grok: 'grok', antigravity: null })
   for (const name of ['', null, undefined, 'Claude', 'openai', 'gpt-5', 'constructor'])
     expect(makerOfCli(name)).toBeNull()
 })
@@ -71,7 +72,7 @@ test('a logo is decoration, in its light and dark versions where its owner has b
 
 test('without a logo the icon of today stays', () => {
   const terminal = render(<Icon name="terminal" />).container.innerHTML
-  expect(render(<AgentMark cli="grok" />).container.innerHTML).toBe(terminal)
+  expect(render(<AgentMark cli="" />).container.innerHTML).toBe(terminal)
   expect(render(<AgentMark cli="something-new" />).container.innerHTML).toBe(terminal)
   const { container } = render(<ProviderMark maker={null} fallback={<Icon name="server" />} />)
   expect(container.querySelector('img')).toBeNull()

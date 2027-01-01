@@ -830,7 +830,7 @@ it is, through one component, `ProviderMark` (and `AgentMark` and `AgentName` fo
 `web/src/ui/providerMarks/`. Anything else keeps its icon: a terminal for a coding agent, a server or a
 sparkle for a model service.
 
-- **What counts as certain.** A coding agent is known by its CLI's name (`claude`, `codex`, `opencode`),
+- **What counts as certain.** A coding agent is known by its CLI's name (`claude`, `codex`, `opencode`, `grok`),
   also with a shared account or on a person's computer. A model service is known by its address, only
   over `https` and only at its maker's own host (`api.openai.com`, `api.anthropic.com`). An
   OpenAI-compatible address is not OpenAI, and a model's or an account's name proves nothing. The chat's

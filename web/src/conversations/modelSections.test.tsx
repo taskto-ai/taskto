@@ -73,7 +73,7 @@ test('every provider is a section named by its heading, with its logo or todayâ€
   expect(seen).toEqual([
     ['Claude Code', 'claude', 'claude'],
     ['Codex', 'codex', 'openai'],
-    ['Grok Build', 'grok', 'icon'],
+    ['Grok Build', 'grok', 'grok'],
     ['OpenCode', 'opencode', 'opencode'],
     ['Antigravity', 'antigravity', 'icon'],
     ['OpenAI gateway', undefined, 'icon'],

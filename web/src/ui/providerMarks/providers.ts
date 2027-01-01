@@ -1,6 +1,6 @@
 import type { CliName } from '../../api'
 
-export type Maker = 'claude' | 'openai' | 'opencode'
+export type Maker = 'claude' | 'openai' | 'opencode' | 'grok'
 export type MarkFiles = { light: string; dark: string }
 
 const FILES = import.meta.glob<string>('./*.svg', { eager: true, query: '?no-inline', import: 'default' })
@@ -9,6 +9,7 @@ const CLI_MAKERS = new Map<string | null | undefined, Maker>([
   ['claude', 'claude'],
   ['codex', 'openai'],
   ['opencode', 'opencode'],
+  ['grok', 'grok'],
 ] satisfies [CliName, Maker][])
 
 const HOST_MAKERS = new Map<string, Maker>([
