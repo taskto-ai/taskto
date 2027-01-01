@@ -396,7 +396,7 @@ test('dismissing the last suggestion of an archived chat moves the focus to the 
   button.focus()
   fireEvent.click(button)
   await waitFor(closed)
-  expect(document.activeElement?.className).toContain('ui-chat-transcript')
+  await waitFor(() => expect(document.activeElement?.className).toContain('ui-chat-transcript'))
 })
 
 test('a hidden page asks for no suggestions, not even when the chat gets an entry', async () => {
@@ -645,7 +645,7 @@ test('archiving elsewhere while a reader writes a first suggestion says so, keep
   look()
   const dialog = await screen.findByRole('dialog', { name: 'Your suggestions' })
   expect(within(dialog).getByText(/This chat is archived.*What you wrote is kept/)).toBeTruthy()
-  expect(dialog.contains(document.activeElement)).toBe(true)
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
   fireEvent(dialog, new Event('cancel', { cancelable: true }))
   closed()
   expect(document.activeElement?.className).toContain('ui-chat-transcript')
