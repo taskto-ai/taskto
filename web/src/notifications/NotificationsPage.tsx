@@ -143,7 +143,7 @@ export function NotificationsPage({ workspace }: { workspace: number }) {
         help={t('notifications.intro')}
         actions={
           <>
-            <Button icon="check" loading={busy} disabled={unread === 0} onClick={markAll}>
+            <Button icon="read" loading={busy} disabled={unread === 0} onClick={markAll}>
               {t('notifications.markAllRead')}
             </Button>
             <ButtonLink

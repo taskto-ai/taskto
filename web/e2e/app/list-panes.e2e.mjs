@@ -111,3 +111,44 @@ scenario(
   },
   { viewport: { width: 390, height: 844 }, touch: true },
 )
+
+for (const locale of ['en', 'pt-BR']) {
+  scenario(
+    `on a phone the actions of the chats and files lists stay beside the title, ${locale}`,
+    async (s) => {
+      const { page } = s
+      await seed(s, locale)
+      for (const path of ['/w/1/conversations', '/w/1/knowledge']) {
+        await page.goto(path)
+        await page.locator('.ui-pane-row').first().waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        for (const dir of ['ltr', 'rtl']) {
+          for (const width of [320, 390, 430]) {
+            await page.setViewportSize({ width, height: 844 })
+            const m = await page.evaluate((to) => {
+              document.documentElement.dir = to
+              const title = document.querySelector('.ui-pane-title')
+              const actions = document.querySelector('.ui-pane-actions').getBoundingClientRect()
+              const text = title.firstChild
+              const broken = [...text.data.matchAll(/\S+/g)].filter((word) => {
+                const range = document.createRange()
+                range.setStart(text, word.index)
+                range.setEnd(text, word.index + word[0].length)
+                return range.getClientRects().length > 1
+              })
+              const { top, bottom, left, right } = title.getBoundingClientRect()
+              return {
+                beside:
+                  actions.top < bottom && actions.bottom > top && (actions.left >= right || actions.right <= left),
+                broken: broken.map(([word]) => word),
+                clipped: title.scrollWidth > title.clientWidth,
+              }
+            }, dir)
+            assert.deepEqual(m, { beside: true, broken: [], clipped: false }, `${path} at ${width}px, ${dir}`)
+          }
+        }
+      }
+    },
+    { viewport: { width: 390, height: 844 }, touch: true },
+  )
+}

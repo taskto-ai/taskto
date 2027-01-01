@@ -514,7 +514,6 @@
 
     .kb-side {
       --pane-title: var(--type-page);
-      --pane-title-basis: max-content;
       padding-inline: var(--kb-gutter);
       border-inline-end: 0;
       overflow: visible;

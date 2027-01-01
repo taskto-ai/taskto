@@ -612,7 +612,8 @@ and composer have their own scroll arrangements.
   deletes or removes is `tone="danger"`, the last action, after a `MenuSeparator`.
 - **An icon keeps one meaning.** `download` is a download and `restart` reads something again; a
   chevron only opens, closes or moves one step, and `clock` is time or history. A whiteboard is
-  `whiteboard` wherever it is named, and a note is `sticky`.
+  `whiteboard` wherever it is named, and a note is `sticky`. `read` (two ticks) and `unread` (a ring
+  with a dot) mark something read or unread; `check` completes, chooses or turns on.
 - **States.** Loading is a `Skeleton` of what is coming, with "Loading" said to a screen reader;
   empty is an `EmptyState` that says what to do next, with the action; an error is a `Notice` with
   `tone="danger"` (an alert) that says what failed and what to do, from the server's code
@@ -674,9 +675,9 @@ design, so moving between them changes the content and nothing else.
   Then the ways to another place, each a `PaneLink`: Routines under the chats, My files and the
   connected sources under the files, and the way back. In Conversations, **Select conversations** and
   **Trash** are in the menu. Routines is not: a feature people have to find stays in view. A title
-  too long for its row wraps beside the actions; in a pane too narrow for both, the actions take the
-  row below as one group. Where the list is the whole page the title takes the page's size, until the
-  header is narrower than 352px.
+  too long for its row wraps between words beside the actions, at either size; only in a pane too
+  narrow for its longest word and the actions do these take the row below, as one group. Where the
+  list is the whole page the title takes the page's size, until the header is narrower than 352px.
 - **One edge.** The title, the filter, the section labels and the rows' text start 16px from the
   pane's edge, and the "…" of the header and of every row end on one line. A row's ground reaches 8px
   further on both sides. In a tree the arrow or the icon of the first level is on that edge. A mark
