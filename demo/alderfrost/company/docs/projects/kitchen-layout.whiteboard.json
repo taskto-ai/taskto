@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "shapes": [
+    {
+      "id": "title",
+      "type": "text",
+      "x": 40,
+      "y": 0,
+      "w": 320,
+      "h": 40,
+      "rotation": 0,
+      "color": "teal",
+      "text": "Juniper Street Bistro: kitchen layout"
+    },
+    {
+      "id": "walkin",
+      "type": "rect",
+      "x": 40,
+      "y": 60,
+      "w": 220,
+      "h": 180,
+      "rotation": 0,
+      "color": "blue",
+      "text": "Walk-in cooler\nNorrvik WR-24"
+    },
+    {
+      "id": "dry",
+      "type": "rect",
+      "x": 40,
+      "y": 260,
+      "w": 220,
+      "h": 120,
+      "rotation": 0,
+      "color": "green",
+      "text": "Dry store"
+    },
+    {
+      "id": "range",
+      "type": "rect",
+      "x": 300,
+      "y": 60,
+      "w": 260,
+      "h": 90,
+      "rotation": 0,
+      "color": "amber",
+      "text": "Range line, six burners"
+    },
+    {
+      "id": "combi",
+      "type": "rect",
+      "x": 580,
+      "y": 60,
+      "w": 120,
+      "h": 90,
+      "rotation": 0,
+      "color": "amber",
+      "text": "Combi oven"
+    },
+    {
+      "id": "prep",
+      "type": "rect",
+      "x": 300,
+      "y": 200,
+      "w": 400,
+      "h": 80,
+      "rotation": 0,
+      "color": "green",
+      "text": "Prep table"
+    },
+    {
+      "id": "handsink",
+      "type": "rect",
+      "x": 720,
+      "y": 200,
+      "w": 90,
+      "h": 80,
+      "rotation": 0,
+      "color": "teal",
+      "text": "Hand sink"
+    },
+    {
+      "id": "dish",
+      "type": "rect",
+      "x": 300,
+      "y": 330,
+      "w": 180,
+      "h": 90,
+      "rotation": 0,
+      "color": "violet",
+      "text": "Dishwasher"
+    },
+    {
+      "id": "sink",
+      "type": "rect",
+      "x": 500,
+      "y": 330,
+      "w": 200,
+      "h": 90,
+      "rotation": 0,
+      "color": "violet",
+      "text": "Two-bowl sink"
+    },
+    {
+      "id": "pass",
+      "type": "rect",
+      "x": 840,
+      "y": 60,
+      "w": 90,
+      "h": 360,
+      "rotation": 0,
+      "color": "teal",
+      "text": "Pass"
+    },
+    {
+      "id": "n1",
+      "type": "sticky",
+      "x": 40,
+      "y": 430,
+      "w": 190,
+      "h": 120,
+      "rotation": 0,
+      "color": "pink",
+      "text": "E4 on the cooler twice.\nWatch the temperature\nbefore the inspection."
+    },
+    {
+      "id": "n2",
+      "type": "sticky",
+      "x": 300,
+      "y": 450,
+      "w": 190,
+      "h": 120,
+      "rotation": 0,
+      "color": "amber",
+      "text": "Drain is 20 inches\nfurther left than\non the plan."
+    },
+    {
+      "id": "n3",
+      "type": "sticky",
+      "x": 560,
+      "y": 450,
+      "w": 190,
+      "h": 120,
+      "rotation": 0,
+      "color": "amber",
+      "text": "Keep 36 inches free\nin front of the range."
+    }
+  ]
+}

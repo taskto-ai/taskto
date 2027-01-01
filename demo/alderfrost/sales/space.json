@@ -1,0 +1,168 @@
+{
+  "name": "Sales",
+  "author": "lucia",
+  "members": { "maya": "editor", "daniel": "editor", "lucia": "editor" },
+  "docs": [
+    { "file": "how-we-price.md", "by": "daniel", "pinned": true },
+    { "file": "templates/proposal-template.md" },
+    { "file": "customers/juniper-street-bistro.md" },
+    { "file": "customers/saltmarsh-hotel.md" },
+    { "file": "customers/wrenfield-school.md" },
+    { "file": "quotes/q-1042-juniper-street-bistro.md", "path": "quotes/Q-1042 Juniper Street Bistro.md" }
+  ],
+  "boards": [
+    {
+      "key": "kitchens",
+      "name": "New kitchens",
+      "cards": [
+        {
+          "title": "Saltmarsh Hotel: second proposal for the breakfast kitchen",
+          "body": "Grace wants it in two phases, so the hotel never closes.",
+          "column": "doing",
+          "assignee": "lucia",
+          "due": "{{date:+3}}",
+          "labels": ["proposal"],
+          "docs": ["customers/saltmarsh-hotel.md", "templates/proposal-template.md"],
+          "comments": [{ "by": "daniel", "body": "Keep the second phase as an option with its own price. {{mention:lucia}}" }]
+        },
+        {
+          "title": "Tin Heron Brewpub: first visit",
+          "body": "Imani is taking over the old laundry next door. No gas in the building yet.",
+          "column": "todo",
+          "assignee": "lucia",
+          "due": "{{date:+2}}",
+          "labels": ["lead"]
+        },
+        {
+          "title": "Lakeside Care Home: quote for a new dish area",
+          "column": "todo",
+          "assignee": "lucia",
+          "due": "{{date:+9}}",
+          "labels": ["quote"],
+          "blocked": "Needs Tom's measurements first"
+        },
+        {
+          "title": "Wrenfield Elementary: renew the service contract",
+          "body": "It ends in six weeks. Q-1051 is with Denise: two years at this year's price. Ask if the district has it.",
+          "column": "todo",
+          "assignee": "lucia",
+          "due": "{{date:+15}}",
+          "labels": ["contract"],
+          "docs": ["customers/wrenfield-school.md"]
+        },
+        {
+          "title": "Ask Nora for a few words for the website after the opening",
+          "column": "backlog",
+          "assignee": "lucia",
+          "due": "{{date:+21}}",
+          "labels": ["marketing"]
+        },
+        {
+          "title": "Juniper Street Bistro: contract signed",
+          "column": "done",
+          "assignee": "lucia",
+          "labels": ["won"],
+          "docs": ["quotes/Q-1042 Juniper Street Bistro.md"]
+        }
+      ]
+    }
+  ],
+  "apps": [
+    {
+      "key": "sales-pipeline",
+      "template": "sales-pipeline",
+      "by": "lucia",
+      "add": "add_deal",
+      "records": [
+        {
+          "fields": { "title": "Breakfast kitchen, two phases", "client": "Saltmarsh Hotel", "contact": "Grace Adeyemi, 555-0173", "value": 72000, "currency": "USD", "stage": "negotiation", "next_step": "Send the second proposal", "next_step_on": "{{date:+3}}", "notes": "The hotel must stay open during the work." }
+        },
+        {
+          "fields": { "title": "New brewpub kitchen", "client": "Tin Heron Brewpub", "contact": "Imani Brooks, 555-0181", "value": 55000, "currency": "USD", "stage": "lead", "next_step": "First visit", "next_step_on": "{{date:+2}}" }
+        },
+        {
+          "fields": { "title": "New dish area", "client": "Lakeside Care Home", "contact": "Peter Hale, 555-0190", "value": 18500, "currency": "USD", "stage": "lead", "next_step": "Measurements, then the quote", "next_step_on": "{{date:+5}}" }
+        },
+        {
+          "fields": { "title": "Service contract, two more years", "client": "Wrenfield Elementary School", "contact": "Denise Cole, 555-0139", "value": 5120, "currency": "USD", "stage": "proposal", "next_step": "Call Denise about the renewal", "next_step_on": "{{date:+6}}" }
+        },
+        {
+          "fields": { "title": "Second deck oven", "client": "Otto's Bakery", "contact": "Otto Brandt, 555-0164", "value": 14200, "currency": "USD", "stage": "proposal", "next_step": "Ask if the bank said yes", "next_step_on": "{{date:+4}}" }
+        },
+        {
+          "fields": { "title": "New kitchen", "client": "Juniper Street Bistro", "contact": "Nora Lindqvist, 555-0142", "value": 48600, "currency": "USD", "stage": "won", "closed_on": "{{date:-62}}", "instalments": 2, "instalments_paid": 1, "notes": "The second half is due on the opening day." }
+        },
+        {
+          "fields": { "title": "Dishwasher and dosing", "client": "Harbour & Pine Café", "contact": "Elliot Marsh, 555-0128", "value": 6900, "currency": "USD", "stage": "won", "closed_on": "{{date:-5}}", "instalments": 1, "instalments_paid": 1 }
+        },
+        {
+          "fields": { "title": "Food truck fit-out", "client": "Rolling Dumpling", "value": 21000, "currency": "USD", "stage": "lost", "closed_on": "{{date:-18}}", "notes": "Went with a cheaper offer. Ask again in a year." }
+        }
+      ]
+    },
+    {
+      "key": "customers",
+      "gallery": "customers-en-1",
+      "by": "lucia",
+      "add": "add_customer",
+      "records": [
+        {
+          "fields": { "name": "Juniper Street Bistro", "person": "Nora Lindqvist", "phone": "555-0142", "email": "nora@juniperstreet.example", "status": "active", "last_contact": "{{date:-1}}", "next_contact": "{{date:+1}}", "next_topic": "Is the cooler holding its temperature?", "notes": "Opens on {{day:+14}}. Prefers a call to an email." }
+        },
+        {
+          "fields": { "name": "Saltmarsh Hotel", "person": "Grace Adeyemi", "phone": "555-0173", "email": "grace@saltmarsh.example", "status": "active", "last_contact": "{{date:-7}}", "next_contact": "{{date:+3}}", "next_topic": "Second proposal for the breakfast kitchen" }
+        },
+        {
+          "fields": { "name": "Wrenfield Elementary School", "person": "Denise Cole", "phone": "555-0139", "email": "denise@wrenfield.example", "status": "active", "last_contact": "{{date:-9}}", "next_contact": "{{date:+6}}", "next_topic": "Renewing the service contract" }
+        },
+        {
+          "fields": { "name": "Harbour & Pine Café", "person": "Elliot Marsh", "phone": "555-0128", "email": "elliot@harbourpine.example", "status": "active", "last_contact": "{{date:-5}}", "next_contact": "{{date:+2}}", "next_topic": "Does the old dishwasher still drain, and a date for the new one" }
+        },
+        {
+          "fields": { "name": "The Copper Ladle", "person": "Anton Varga", "phone": "555-0151", "email": "anton@copperladle.example", "status": "active", "last_contact": "{{date:-3}}", "next_contact": "{{date:+10}}", "next_topic": "A service contract would suit them" }
+        },
+        {
+          "fields": { "name": "Otto's Bakery", "person": "Otto Brandt", "phone": "555-0164", "email": "otto@ottosbakery.example", "status": "active", "last_contact": "{{date:-4}}", "next_contact": "{{date:+4}}", "next_topic": "The second deck oven" }
+        },
+        {
+          "fields": { "name": "Tin Heron Brewpub", "person": "Imani Brooks", "phone": "555-0181", "email": "imani@tinheron.example", "status": "prospect", "last_contact": "{{date:-6}}", "next_contact": "{{date:+2}}", "next_topic": "First visit to the old laundry" }
+        },
+        {
+          "fields": { "name": "Lakeside Care Home", "person": "Peter Hale", "phone": "555-0190", "email": "peter@lakeside.example", "status": "prospect", "last_contact": "{{date:-8}}", "next_contact": "{{date:+5}}", "next_topic": "When can Tom measure the dish area?" }
+        },
+        {
+          "fields": { "name": "Rolling Dumpling", "status": "past", "last_contact": "{{date:-18}}", "notes": "Chose someone else for the truck." }
+        }
+      ]
+    },
+    {
+      "key": "quotes",
+      "gallery": "quotes-en-1",
+      "by": "lucia",
+      "add": "add_quote",
+      "records": [
+        {
+          "fields": { "number": "Q-1042", "client": "Juniper Street Bistro", "contact": "Nora Lindqvist", "title": "New kitchen", "included": "Range line and hood, Norrvik WR-24 walk-in cooler, Calora C-10 combi oven, Tidewell DW-60 dishwasher, tables and sinks, installation and training.\nTwelve months of parts and labour on everything we install, from the handover.", "total": 48600, "currency": "USD", "valid_until": "{{date:-45}}", "status": "sent" },
+          "then": [{ "action": "record_answer", "fields": { "status": "accepted", "decided_on": "{{date:-62}}" } }]
+        },
+        {
+          "fields": { "number": "Q-1047", "client": "Harbour & Pine Café", "contact": "Elliot Marsh", "title": "Dishwasher and dosing", "included": "Tidewell DW-60, dosing pump, removal of the old machine.", "total": 6900, "currency": "USD", "valid_until": "{{date:+10}}", "status": "sent" },
+          "then": [{ "action": "record_answer", "fields": { "status": "accepted", "decided_on": "{{date:-5}}" } }]
+        },
+        {
+          "fields": { "number": "Q-1049", "client": "Otto's Bakery", "contact": "Otto Brandt", "title": "Second deck oven", "included": "Deck oven with two chambers, gas connection, old hose replaced.", "total": 14200, "currency": "USD", "valid_until": "{{date:+12}}", "status": "sent" }
+        },
+        {
+          "fields": { "number": "Q-1051", "client": "Wrenfield Elementary School", "contact": "Denise Cole", "title": "Service contract, two years", "included": "Four visits a year for five units, $640 each, with filters.\nSomeone on site within one working day.", "total": 5120, "currency": "USD", "valid_until": "{{date:+25}}", "status": "sent" }
+        },
+        {
+          "fields": { "number": "Q-1052", "client": "Saltmarsh Hotel", "contact": "Grace Adeyemi", "title": "Breakfast kitchen, first phase", "included": "Combi oven line and new hood. The second phase is an option with its own price.", "total": 41500, "currency": "USD", "valid_until": "{{date:+30}}", "status": "draft", "notes": "Daniel reads it before it goes out." }
+        },
+        {
+          "fields": { "number": "Q-1044", "client": "Rolling Dumpling", "title": "Food truck fit-out", "included": "Two-burner range, griddle, small hood, under-counter fridge.", "total": 21000, "currency": "USD", "valid_until": "{{date:-10}}", "status": "sent" },
+          "then": [{ "action": "record_answer", "fields": { "status": "declined", "decided_on": "{{date:-18}}" } }]
+        }
+      ]
+    }
+  ]
+}
