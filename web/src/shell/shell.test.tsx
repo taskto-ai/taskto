@@ -861,6 +861,25 @@ test('the search buttons name the shortcut of the platform in the shared keyboar
     expect(button.textContent).toContain('Search')
 })
 
+test.each([
+  ['Win32', 'Ctrl+K'],
+  ['MacIntel', '⌘K'],
+])('on %s keyboard focus on the sidebar search shows %s in its tooltip', async (platform, keys) => {
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
+  vi.stubGlobal('navigator', { platform, language: 'en' })
+  const { container } = render(<App />)
+  await waitForFirstConversation()
+  const search = container.querySelector('.ui-shell-search') as HTMLElement
+  const tip = search.parentElement?.querySelector('[role="tooltip"]') as HTMLElement
+  expect(tip.hasAttribute('data-open')).toBe(false)
+  fireEvent.keyDown(document, { key: 'Tab' })
+  act(() => search.focus())
+  await waitFor(() => expect(tip.hasAttribute('data-open')).toBe(true))
+  expect(tip.textContent).toBe(`Search${keys}`)
+  expect(tip.querySelector('kbd')?.textContent).toBe(keys)
+})
+
 test('with a tooltip showing in the drawer, the first Escape closes only the tooltip, the next one the drawer', async () => {
   window.history.replaceState(null, '', '/w/1/conversations')
   fakeFetch({ 'GET /api/setup': { body: { needed: false } }, 'GET /api/me': { body: me }, ...pages })
