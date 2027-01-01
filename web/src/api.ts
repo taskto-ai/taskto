@@ -1,10 +1,13 @@
 import type * as Gen from './api.gen'
 import type { Rule } from './apps/rules'
 import { browserTimeZone } from './browserZone'
+import { type CliName, isCliName } from './cliProducts'
 import { has, hasLocal, type Key, type Params, t } from './i18n'
 import { announceSecretFindings } from './knowledge/secretFindings'
 import { noteServerVersion, SERVER_VERSION_HEADER } from './pwa/update'
 import { endSession, loginReplaced, sameSession, sessionUser } from './session'
+
+export { CLI_PRODUCTS, type CliName, isCliName } from './cliProducts'
 
 export class ApiError extends Error {
   constructor(
@@ -1367,8 +1370,6 @@ export type Consent = {
   given_at: string | null
 }
 
-export type CliName = 'claude' | 'codex' | 'grok' | 'opencode' | 'antigravity'
-
 export type SharedCliName = Exclude<CliName, 'opencode' | 'antigravity'>
 
 export type TermsCliName = Exclude<CliName, 'opencode'>
@@ -1506,17 +1507,6 @@ export function cliAccountTitle(a: Pick<CliAccount, 'name' | 'label' | 'slot'>):
   if (a.label) return t('settings.cliAccounts.accountLabeled', { name: a.name, label: a.label })
   return a.slot > 1 ? t('settings.cliAccounts.accountNumber', { name: a.name, number: a.slot }) : a.name
 }
-
-export const CLI_PRODUCTS: Record<CliName, string> = {
-  claude: 'Claude Code',
-  codex: 'Codex',
-  grok: 'Grok Build',
-  opencode: 'OpenCode',
-  antigravity: 'Antigravity',
-}
-
-export const isCliName = (v: unknown): v is CliName =>
-  v === 'claude' || v === 'codex' || v === 'grok' || v === 'opencode' || v === 'antigravity'
 
 export function cliOfProvider(provider: string | undefined): CliName | null {
   const name = provider?.startsWith('cli-') ? provider.slice(4) : null
