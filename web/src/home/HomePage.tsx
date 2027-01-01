@@ -17,6 +17,7 @@ import { HomeComposer, Starters } from './HomeComposer'
 import { HomeCustomize } from './HomeCustomize'
 import { HomeFiles, useHomeFiles } from './HomeFiles'
 import { HomeResume } from './HomeResume'
+import { NeedsYou, WorkingNow } from './HomeWaiting'
 import { ReleaseCard } from './ReleaseCard'
 import { SetupChecklist } from './SetupChecklist'
 import { homeChanged, homeVersion, useHomeLoad, useHomeVersion } from './store'
@@ -226,6 +227,7 @@ export function HomePage({
                   )}
                 </div>
                 <div className="ui-home-sections">
+                  <NeedsYou key={`needs:${workspace}`} workspace={workspace} />
                   {user !== undefined && (
                     <ReleaseCard
                       key={user}
@@ -244,6 +246,9 @@ export function HomePage({
                     />
                   )}
                   {!checklistPending && pins.length > 0 && <HomePins workspace={workspace} pins={pins} />}
+                  {!checklistPending && (
+                    <WorkingNow key={`working:${workspace}`} workspace={workspace} agents={ready === true} />
+                  )}
                   {!checklistPending && builtIns.includes('resume') && (
                     <HomeResume workspace={workspace} pins={pins} agents={ready === true} />
                   )}

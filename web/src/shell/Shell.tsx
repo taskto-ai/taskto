@@ -21,6 +21,7 @@ import { modalOpen } from '../ui/layers'
 import { Notice } from '../ui/Notice'
 import { Page as PageFrame } from '../ui/Page'
 import { Toaster } from '../ui/Toast'
+import { useWaiting, WaitingContext } from '../waiting/useWaiting'
 import { ErrorBoundary } from './ErrorBoundary'
 import { liveWorkspaces } from './liveWorkspace'
 import type { StartWorkspace } from './NewWorkspace'
@@ -193,6 +194,7 @@ function Frame({
   const closed = me.workspaces.some((w) => w.id === shown && w.suspended)
   closedNow.current = closed
   const unread = useUnread(closed ? undefined : shown, me.session)
+  const waiting = useWaiting(closed ? undefined : shown, me.session)
   const updates = useUpdateAvailable(me, closed ? undefined : shown)
   useEffect(() => {
     if (shown && !closed) rememberWorkspace(shown)
@@ -285,6 +287,7 @@ function Frame({
         }
       />
       <Sidebar
+        waiting={waiting.list?.items.length ?? 0}
         updateAvailable={updates.available}
         me={me}
         workspace={workspace}
@@ -334,29 +337,31 @@ function Frame({
           inert={drawer || undefined}
           key={special ? path : desk ? `desk/${workspace.id}` : `${workspace.id}/${route.section}`}
         >
-          <UpdateAvailable.Provider value={updates}>
-            <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
-              {workspace.suspended ? (
-                <SuspendedWorkspace name={workspace.name} />
-              ) : special ? (
-                special.page
-              ) : desk && target ? (
-                <Desk
-                  me={me}
-                  workspace={workspace}
-                  path={target}
-                  failed={<PageFailed />}
-                  narrow={!wideDesk}
-                  barSlot={barSlot}
-                  deskSlot={deskSlot}
-                  desksOpen={desksOpen}
-                  onDesksClose={() => setDesksOpen(false)}
-                />
-              ) : (
-                <SectionPage route={route} me={me} workspace={workspace} />
-              )}
-            </ErrorBoundary>
-          </UpdateAvailable.Provider>
+          <WaitingContext.Provider value={waiting}>
+            <UpdateAvailable.Provider value={updates}>
+              <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
+                {workspace.suspended ? (
+                  <SuspendedWorkspace name={workspace.name} />
+                ) : special ? (
+                  special.page
+                ) : desk && target ? (
+                  <Desk
+                    me={me}
+                    workspace={workspace}
+                    path={target}
+                    failed={<PageFailed />}
+                    narrow={!wideDesk}
+                    barSlot={barSlot}
+                    deskSlot={deskSlot}
+                    desksOpen={desksOpen}
+                    onDesksClose={() => setDesksOpen(false)}
+                  />
+                ) : (
+                  <SectionPage route={route} me={me} workspace={workspace} />
+                )}
+              </ErrorBoundary>
+            </UpdateAvailable.Provider>
+          </WaitingContext.Provider>
         </main>
       </div>
     </div>

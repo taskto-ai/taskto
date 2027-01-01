@@ -50,7 +50,7 @@
     "resume": {
       "title": "Retomar trabalho",
       "retry": "Tentar novamente",
-      "empty": "Nenhuma conversa ativa ou criação de app para retomar.",
+      "empty": "Nenhuma criação de app para retomar.",
       "offline": "Não é possível retomar o trabalho offline.",
       "unavailable": "Não foi possível verificar parte do trabalho.",
       "builder": "Criador de apps",
@@ -61,7 +61,7 @@
     },
     "builtInHelp": {
       "files": "Reabra os arquivos que você usou ou que mudaram por último.",
-      "resume": "Mostre suas conversas ativas e a última criação de app na página inicial.",
+      "resume": "Mostre sua última criação de app na página inicial.",
       "conversations": "Continue de onde parou.",
       "knowledge": "Abra os arquivos e documentos do seu espaço de trabalho.",
       "boards": "Vá direto aos seus quadros de tarefas."
@@ -130,6 +130,44 @@
       "defaultSet": "{name} agora é um padrão do espaço",
       "defaultUnset": "{name} não é mais um padrão do espaço"
     },
-    "continue": "Continuar “{title}”"
+    "continue": "Continuar “{title}”",
+    "waiting": {
+      "title": "Precisa de você",
+      "titleCount": "Precisa de você ({count})",
+      "all_one": "Mostrar tudo ({count})",
+      "all_many": "Mostrar tudo ({count})",
+      "all_other": "Mostrar tudo ({count})",
+      "fewer": "Mostrar menos",
+      "assistant": "Assistente conectado",
+      "expires": "Expira {when}",
+      "offline": "Não é possível verificar offline o que espera por você.",
+      "failed": "Não foi possível verificar o que espera por você.",
+      "computers": "Um computador seu está offline ou não respondeu, então as perguntas dele não aparecem aqui.",
+      "partly": "Não foi possível verificar parte do que espera por você.",
+      "kinds": {
+        "permission_one": "Pede permissão",
+        "permission_many": "Pede permissão {count} vezes",
+        "permission_other": "Pede permissão {count} vezes",
+        "child_question_one": "Uma conversa filha faz uma pergunta",
+        "child_question_many": "Conversas filhas fazem {count} perguntas",
+        "child_question_other": "Conversas filhas fazem {count} perguntas",
+        "assistant_request_one": "Pede para iniciar uma conversa",
+        "assistant_request_many": "Pede para iniciar {count} conversas",
+        "assistant_request_other": "Pede para iniciar {count} conversas",
+        "routine_acceptance_one": "Rotina: aceite para começar",
+        "routine_acceptance_many": "Rotina: aceite para começar",
+        "routine_acceptance_other": "Rotina: aceite para começar",
+        "suggestion_one": "Uma mensagem sugerida",
+        "suggestion_many": "{count} mensagens sugeridas",
+        "suggestion_other": "{count} mensagens sugeridas",
+        "browser_one": "Passou o navegador para você",
+        "browser_many": "Passou o navegador para você",
+        "browser_other": "Passou o navegador para você"
+      }
+    },
+    "working": {
+      "title": "Trabalhando agora",
+      "titleCount": "Trabalhando agora ({count})"
+    }
   }
 }

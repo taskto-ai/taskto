@@ -168,7 +168,7 @@ const chat = (over = {}) => ({
   ...over,
 })
 const IDLE = 'No agent is working now.'
-const EMPTY = 'No active conversations or app builds to resume.'
+const EMPTY = 'No app builds to resume.'
 
 test('Resume work says that no agent is working only once the server has answered', async () => {
   let answer!: () => void
@@ -189,13 +189,8 @@ test('Resume work says that no agent is working only once the server has answere
 })
 
 test.each([
-  ['an agent is running', { body: { conversations: [chat({ running: true })] } }, true, 'Running'],
-  [
-    'the state of a chat is unknown',
-    { body: { conversations: [chat({ state_unknown: true })] } },
-    true,
-    /could not be/,
-  ],
+  ['an agent is running', { body: { conversations: [chat({ running: true })] } }, true, EMPTY],
+  ['the state of a chat is unknown', { body: { conversations: [chat({ state_unknown: true })] } }, true, EMPTY],
   ['the state of a chat was not read', { body: { conversations: [chat({ state_unchecked: true })] } }, true, EMPTY],
   ['the request failed', { status: 503, body: { error: 'unavailable' } }, true, /could not be/],
   ['the person has no agent', { body: { conversations: [] } }, false, EMPTY],

@@ -138,7 +138,7 @@ test('a member who chose Resume work sees it instead of the first-visit prompts'
   })
   render(<Shell me={member} onLogout={() => {}} />)
   const resume = within(await screen.findByRole('region', { name: 'Resume work' }))
-  expect(await resume.findByText('No active conversations or app builds to resume.')).toBeTruthy()
+  expect(await resume.findByText('No app builds to resume.')).toBeTruthy()
   expect(screen.queryByText('Start with Files & Docs')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Add to Home' })).toBeNull()
 })
@@ -794,7 +794,7 @@ test('only ready pins fill a Home without widgets, in order and on the pinned sc
   expect(await screen.findByRole('heading', { name: 'Start with a task' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Add to Home' })).toBeNull()
   expect(calls.filter((c) => c.path.endsWith('/conversations/recent'))).toHaveLength(1)
-  expect(calls.some((c) => c.path.endsWith('/conversations'))).toBe(false)
+  expect(calls.filter((c) => c.path.endsWith('/conversations'))).toHaveLength(1)
 })
 
 test('a chosen recent list stays beside the pins and replaces the examples', async () => {
