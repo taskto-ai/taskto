@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Profiler } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { DictationStatus } from '../api'
+import { REDUCED_MOTION } from '../media'
 import { parseRoute, usePath } from '../router'
 import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
@@ -14,13 +16,17 @@ const recorded = vi.hoisted(() => ({
   cancelled: 0,
   started: 0,
   deny: false,
+  waitFor: null as Promise<void> | null,
+  frame: null as ((frame: Float32Array) => void) | null,
 }))
 vi.mock('./recorder', async (original) => {
   const real = await original<typeof import('./recorder')>()
   return {
     ...real,
-    startRecording: async (): Promise<Recording> => {
+    startRecording: async (onFrame?: (frame: Float32Array) => void): Promise<Recording> => {
       recorded.started++
+      recorded.frame = onFrame ?? null
+      await recorded.waitFor
       if (recorded.deny) throw new DOMException('no', 'NotAllowedError')
       return {
         seconds: () => 1,
@@ -32,6 +38,27 @@ vi.mock('./recorder', async (original) => {
     },
   }
 })
+
+const panel = () => screen.queryByRole('group', { name: 'Dictation' })
+const announced = () =>
+  screen
+    .getAllByRole('status')
+    .filter((el) => el.classList.contains('ui-visually-hidden') && el.textContent)
+    .map((el) => el.textContent)
+const mic = () => screen.findByRole('button', { name: 'Dictate into the message box' })
+const covered = () => document.querySelector('.ui-chat-box')?.hasAttribute('inert')
+const heights = () =>
+  [...document.querySelectorAll<HTMLElement>('.ui-voice-level > span')].map((bar) =>
+    Number(bar.style.getPropertyValue('--level')),
+  )
+
+function hold() {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { held, release }
+}
 
 const status = (over: Partial<DictationStatus> = {}): DictationStatus => ({
   engine: 'local',
@@ -69,6 +96,8 @@ beforeEach(() => {
   recorded.cancelled = 0
   recorded.started = 0
   recorded.deny = false
+  recorded.waitFor = null
+  recorded.frame = null
 })
 afterEach(() => {
   cleanup()
@@ -96,7 +125,7 @@ test('dictation puts the text where the cursor is, to edit before sending', asyn
   box.setSelectionRange(6, 6)
 
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
-  const stop = await screen.findByRole('button', { name: 'Stop dictation' })
+  const stop = await screen.findByRole('button', { name: 'Turn into text' })
   expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/dictation/warm'))).toBe(true)
   expect(screen.getByRole('timer').textContent).toContain('/ 10:00')
   fireEvent.click(stop)
@@ -113,7 +142,7 @@ test('no speech heard is a quiet status, not an alert', async () => {
   routes(() => ({ body: { text: '  ', engine: 'local' } }))
   render(<Page />)
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn into text' }))
   const notice = (await screen.findByText('No speech was heard.')).closest('.ui-notice')
   expect(notice?.getAttribute('role')).toBe('status')
   expect(screen.queryByRole('alert')).toBeNull()
@@ -123,7 +152,7 @@ test('a failing engine is an alert, and the recording can be sent again', async 
   routes(() => ({ status: 500, body: { error: 'engine broke', code: 'dictation_failed' } }))
   render(<Page />)
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn into text' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Dictation failed')
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
 })
@@ -163,7 +192,7 @@ test('a model still downloading says so, and the recording can be sent again', a
   render(<Page />)
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn into text' }))
   const notice = (await screen.findByText(/downloading \(40%\)/)).closest('.ui-notice')
   expect(notice?.getAttribute('role')).toBe('status')
   expect(screen.queryByRole('alert')).toBeNull()
@@ -199,7 +228,7 @@ test('the first dictation says what it will download before it records or downlo
 
   fireEvent.click(screen.getByRole('button', { name: 'Dictate into the message box' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Download and record' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn into text' }))
   expect(warmed(calls)).toBe(true)
   expect(recorded.started).toBe(1)
   await waitFor(() => expect(box.value).toBe('hello there'))
@@ -219,8 +248,8 @@ test('accepting the download shows its progress from the server while recording'
   render(<Page />)
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Download and record' }))
-  await screen.findByRole('button', { name: 'Stop dictation' })
-  expect((await screen.findByText(/Getting the speech model ready \(10%\)/)).closest('.ui-notice')).toBeTruthy()
+  await screen.findByRole('button', { name: 'Turn into text' })
+  expect((await screen.findByText(/Getting the speech model ready \(10%\)/)).closest('fieldset')).toBe(panel())
 })
 
 test('a failed download asks again before it starts another', async () => {
@@ -249,9 +278,12 @@ test('a model that is downloading shows its progress while recording, and the re
   render(<Page />)
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
-  const stop = await screen.findByRole('button', { name: 'Stop dictation' })
-  const line = (await screen.findByText(/Getting the speech model ready \(40%\)/)).closest('.ui-notice')
-  expect(line?.getAttribute('data-tone')).toBe('info')
+  const stop = await screen.findByRole('button', { name: 'Turn into text' })
+  expect((await screen.findByText(/Getting the speech model ready \(40%\)/)).closest('fieldset')).toBe(panel())
+  expect(announced()).toEqual([
+    'Listening. Enter turns your speech into text.',
+    'Getting the speech model ready. You can keep talking.',
+  ])
   expect(screen.queryByText(/downloads the speech model once/)).toBeNull()
   expect(warmed(calls)).toBe(true)
   fireEvent.click(stop)
@@ -274,15 +306,15 @@ test('the progress line follows the download and goes away when the model is rea
   current = localStatus('downloading', 0.7)
   await screen.findByText(/ready \(70%\)/)
   current = localStatus('ready')
-  await waitFor(() => expect(screen.queryByText(/Getting the speech model ready/)).toBeNull())
-  expect(screen.getByRole('button', { name: 'Stop dictation' })).toBeTruthy()
+  await waitFor(() => expect(screen.getByText(/ready \(70%\)/).hasAttribute('data-over')).toBe(true))
+  expect(screen.getByRole('button', { name: 'Turn into text' })).toBeTruthy()
 })
 
 test('a model that is ready, or a hosted engine, records at once with no extra step', async () => {
   const ready = routes(() => ({ body: { text: 'x', engine: 'local' } }), localStatus('ready'))
   const first = render(<Page />)
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
-  await screen.findByRole('button', { name: 'Stop dictation' })
+  await screen.findByRole('button', { name: 'Turn into text' })
   expect(screen.queryByText(/downloads the speech model once/)).toBeNull()
   expect(warmed(ready)).toBe(true)
   first.unmount()
@@ -291,7 +323,7 @@ test('a model that is ready, or a hosted engine, records at once with no extra s
   routes(() => ({ body: { text: 'x', engine: 'api' } }), localStatus('not_downloaded', undefined, 'api'))
   render(<Page />)
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
-  await screen.findByRole('button', { name: 'Stop dictation' })
+  await screen.findByRole('button', { name: 'Turn into text' })
   expect(screen.queryByText(/downloads the speech model once/)).toBeNull()
   expect(recorded.started).toBe(2)
 })
@@ -352,7 +384,7 @@ test('a recording whose session ended while it was made ready to send is not sen
   render(<Page />)
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
-  const stop = await screen.findByRole('button', { name: 'Stop dictation' })
+  const stop = await screen.findByRole('button', { name: 'Turn into text' })
   fireEvent.click(stop)
   endSession()
   await new Promise((r) => setTimeout(r, 50))
@@ -373,10 +405,241 @@ test('dictation that arrives after a link was added lands after the link, never 
   render(<Page />)
   const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn into text' }))
   fireEvent.change(box, { target: { value: card } })
   box.setSelectionRange(box.value.length, box.value.length)
   release()
   await waitFor(() => expect(box.value).toBe(` Fix login hello`))
   expect(document.querySelectorAll('.ui-chat-link-chip')).toHaveLength(1)
+})
+
+const keyLine = () => document.querySelector('.ui-chat-composer-hint > [aria-hidden="true"]')?.textContent
+
+function watchText(element: Element) {
+  let changes = 0
+  const observer = new MutationObserver((records) => {
+    changes += records.length
+  })
+  observer.observe(element, { childList: true, characterData: true, subtree: true })
+  return () => changes + observer.takeRecords().length
+}
+
+test('each phase shows over the message box and is announced once, and the text comes back with the focus', async () => {
+  const opening = hold()
+  const reply = hold()
+  recorded.waitFor = opening.held
+  routes(async () => {
+    await reply.held
+    return { body: { text: 'spoken', engine: 'local' } }
+  })
+  render(<Page />)
+  const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
+  fireEvent.change(box, { target: { value: 'Typed first' } })
+  expect(panel()).toBeNull()
+  expect(covered()).toBe(false)
+
+  fireEvent.click(await mic())
+  const description = document.getElementById(panel()?.getAttribute('aria-describedby') ?? '')
+  const described = watchText(description as Element)
+  expect(description?.textContent).toBe('Esc cancels.')
+  expect(keyLine()).toBe('Esc cancels.')
+  expect(announced()).toEqual(['Starting the microphone…'])
+  expect(screen.queryByText('Listening')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Turn into text' })).toBeNull()
+  expect(covered()).toBe(true)
+  expect(document.activeElement).toBe(panel())
+
+  opening.release()
+  await screen.findByRole('button', { name: 'Turn into text' })
+  expect(announced()).toEqual(['Listening. Enter turns your speech into text.'])
+  expect(keyLine()).toBe('Enter turns your speech into text. Esc cancels.')
+  expect(screen.getByRole('timer').closest('[role="status"]')).toBeNull()
+  expect(document.querySelector('.ui-voice-level')?.getAttribute('aria-hidden')).toBe('true')
+  expect(document.activeElement).toBe(panel())
+
+  const finish = screen.getByRole('button', { name: 'Turn into text' })
+  finish.focus()
+  fireEvent.click(finish)
+  expect(announced()).toEqual(['Turning speech into text…'])
+  expect(keyLine()).toBe('Esc cancels.')
+  expect(document.getElementById(panel()?.getAttribute('aria-describedby') ?? '')).toBe(description)
+  expect(described()).toBe(0)
+  expect(document.querySelector('.ui-voice-level')).toBeNull()
+  expect(panel()?.querySelector('.ui-plane')).toBeTruthy()
+  expect(document.activeElement).toBe(panel())
+  expect(box.value).toBe('Typed first')
+
+  reply.release()
+  await waitFor(() => expect(box.value).toBe('Typed first spoken'))
+  await waitFor(() => expect(panel()).toBeNull())
+  expect(covered()).toBe(false)
+  expect(announced()).toEqual([])
+  expect(document.activeElement).toBe(box)
+})
+
+test('a microphone that opens after Cancel is released at once and never records', async () => {
+  const opening = hold()
+  recorded.waitFor = opening.held
+  const calls = routes(() => ({ body: { text: 'never', engine: 'local' } }))
+  render(<Page />)
+  const box = await screen.findByLabelText('Message')
+  fireEvent.click(await mic())
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(panel()).toBeNull()
+  expect(document.activeElement).toBe(box)
+  expect(recorded.cancelled).toBe(0)
+  await act(async () => opening.release())
+  expect(recorded.cancelled).toBe(1)
+  expect(panel()).toBeNull()
+  expect(calls.some((c) => c.path.endsWith('/transcriptions'))).toBe(false)
+})
+
+test('a microphone refused after Cancel shows no error', async () => {
+  const opening = hold()
+  recorded.waitFor = opening.held.then(() => {
+    throw new DOMException('no', 'NotAllowedError')
+  })
+  routes(() => ({ body: { text: 'never', engine: 'local' } }))
+  render(<Page />)
+  fireEvent.click(await mic())
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await act(async () => opening.release())
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('Cancel while the speech becomes text aborts the request, and a late reply adds nothing', async () => {
+  const reply = hold()
+  const calls = routes(async () => {
+    await reply.held
+    return { body: { text: 'too late', engine: 'local' } }
+  })
+  render(<Page />)
+  const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
+  fireEvent.change(box, { target: { value: 'Typed first' } })
+  fireEvent.click(await mic())
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn into text' }))
+  const sent = () => calls.find((c) => c.path.endsWith('/transcriptions'))
+  await waitFor(() => expect(sent()).toBeTruthy())
+  expect(sent()?.signal?.aborted).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(sent()?.signal?.aborted).toBe(true)
+  expect(panel()).toBeNull()
+  await act(async () => reply.release())
+  expect(box.value).toBe('Typed first')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(document.activeElement).toBe(box)
+})
+
+test('a cancelled recording never ends the one started after it', async () => {
+  const first = hold()
+  recorded.waitFor = first.held
+  routes(() => ({ body: { text: 'second', engine: 'local' } }))
+  render(<Page />)
+  fireEvent.click(await mic())
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  recorded.waitFor = null
+  fireEvent.click(await mic())
+  await screen.findByRole('button', { name: 'Turn into text' })
+  await act(async () => first.release())
+  expect(recorded.cancelled).toBe(1)
+  expect(screen.getByRole('button', { name: 'Turn into text' })).toBeTruthy()
+})
+
+test('Escape cancels every phase and goes no further', async () => {
+  const opening = hold()
+  const reply = hold()
+  const heard = vi.fn()
+  document.addEventListener('keydown', heard)
+  routes(async () => {
+    await reply.held
+    return { body: { text: 'never', engine: 'local' } }
+  })
+  render(<Page />)
+  const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
+  const pressEscape = () => {
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(box)
+  }
+  recorded.waitFor = opening.held
+  fireEvent.click(await mic())
+  pressEscape()
+  recorded.waitFor = null
+  fireEvent.click(await mic())
+  await screen.findByRole('button', { name: 'Turn into text' })
+  pressEscape()
+  expect(recorded.cancelled).toBe(1)
+  fireEvent.click(await mic())
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn into text' }))
+  pressEscape()
+  expect(heard).not.toHaveBeenCalled()
+  document.removeEventListener('keydown', heard)
+  expect(box.value).toBe('')
+})
+
+test('Enter finishes the recording, and neither a held Enter nor the form sends the message', async () => {
+  const opening = hold()
+  recorded.waitFor = opening.held
+  const calls = routes(() => ({ body: { text: 'spoken', engine: 'local' } }))
+  render(<Page />)
+  const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
+  fireEvent.change(box, { target: { value: 'Typed first' } })
+  fireEvent.click(await mic())
+  fireEvent.keyDown(panel() as Element, { key: 'Enter' })
+  expect(announced()).toEqual(['Starting the microphone…'])
+  await act(async () => opening.release())
+  fireEvent.keyDown(panel() as Element, { key: 'Enter', repeat: true })
+  expect(announced()).toEqual(['Listening. Enter turns your speech into text.'])
+  fireEvent.submit(box.form as HTMLFormElement)
+  fireEvent.keyDown(panel() as Element, { key: 'Enter' })
+  await waitFor(() => expect(box.value).toBe('Typed first spoken'))
+  await waitFor(() => expect(panel()).toBeNull())
+  fireEvent.keyDown(box, { key: 'Enter', repeat: true })
+  await act(async () => {})
+  expect(calls.some((c) => c.path.endsWith('/messages'))).toBe(false)
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/messages'))).toBe(true))
+})
+
+test('the level follows the microphone without drawing the message box again', async () => {
+  routes(() => ({ body: { text: 'x', engine: 'local' } }))
+  const commits = vi.fn()
+  render(
+    <Profiler id="page" onRender={commits}>
+      <Page />
+    </Profiler>,
+  )
+  fireEvent.click(await mic())
+  await screen.findByRole('button', { name: 'Turn into text' })
+  expect(Math.max(...heights())).toBe(0)
+  commits.mockClear()
+  recorded.frame?.(new Float32Array(4096))
+  expect(Math.max(...heights())).toBe(0)
+  recorded.frame?.(new Float32Array(4096).fill(0.2))
+  expect(heights().at(-1)).toBeGreaterThan(0.8)
+  expect(heights()[0]).toBe(0)
+  recorded.frame?.(new Float32Array(4096))
+  expect(heights().at(-1)).toBe(0)
+  expect(heights().at(-3)).toBeGreaterThan(0.8)
+  expect(commits).not.toHaveBeenCalled()
+})
+
+test('with reduced motion the level fills in place and nothing moves along', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === REDUCED_MOTION,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  routes(() => ({ body: { text: 'x', engine: 'local' } }))
+  render(<Page />)
+  fireEvent.click(await mic())
+  await screen.findByRole('button', { name: 'Turn into text' })
+  recorded.frame?.(new Float32Array(4096).fill(0.05))
+  const filled = heights()
+  expect(filled[0]).toBe(1)
+  expect(filled.at(-1)).toBe(0)
+  recorded.frame?.(new Float32Array(4096).fill(0.05))
+  expect(heights()).toEqual(filled)
+  recorded.frame?.(new Float32Array(4096))
+  expect(Math.max(...heights())).toBe(0)
 })

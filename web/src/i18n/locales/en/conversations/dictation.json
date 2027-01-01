@@ -15,7 +15,17 @@
       "cantRecord": "This browser can’t record here: it needs HTTPS, or localhost.",
       "consent": "The first dictation downloads the speech model once: {size}. After that it’s ready every time.",
       "consentGo": "Download and record",
-      "preparing": "Getting the speech model ready ({percent}). You can keep talking; the text appears when it’s ready."
+      "preparing": "Getting the speech model ready ({percent}). You can keep talking; the text appears when it’s ready.",
+      "starting": "Starting the microphone…",
+      "startingHint": "Your browser may ask for permission.",
+      "listening": "Listening",
+      "finish": "Turn into text",
+      "transcribingHint": "You can check it before you send.",
+      "panel": "Dictation",
+      "keys": "Enter turns your speech into text. Esc cancels.",
+      "keysCancel": "Esc cancels.",
+      "listeningStarted": "Listening. Enter turns your speech into text.",
+      "preparingStarted": "Getting the speech model ready. You can keep talking."
     }
   }
 }

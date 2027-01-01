@@ -39,12 +39,12 @@ try {
           await page.waitForTimeout(600)
         } else if (s === 'dictation-preparing') {
           await page.getByRole('button', { name: 'Dictate into the message box' }).click()
-          await page.getByRole('button', { name: 'Stop dictation' }).waitFor()
+          await page.getByRole('button', { name: 'Turn into text' }).waitFor()
           await page.waitForTimeout(1200)
         } else if (s.startsWith('dictation')) {
           await page.getByRole('button', { name: 'Dictate into the message box' }).click()
           await page.waitForTimeout(1200)
-          await page.getByRole('button', { name: 'Stop dictation' }).click()
+          await page.getByRole('button', { name: 'Turn into text' }).click()
           await page.waitForTimeout(800)
         }
         await page.evaluate(() => document.fonts.ready)

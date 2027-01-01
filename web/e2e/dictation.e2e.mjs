@@ -176,7 +176,7 @@ async function dictate(clip) {
     const box = page.getByRole('textbox', { name: 'Message', exact: true })
     const alerts = page.getByRole('region', { name: 'Conversation' }).getByRole('alert')
     await page.getByRole('button', { name: 'Dictate' }).click()
-    const stop = page.getByRole('button', { name: 'Stop dictation' })
+    const stop = page.getByRole('button', { name: 'Turn into text' })
     await stop.waitFor({ timeout: 30_000 })
 
     const timer = page.getByRole('timer')

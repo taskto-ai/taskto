@@ -250,9 +250,66 @@ const microphone = () => {
   }
 }
 
+const layoutIn = (page, container, parts) =>
+  page.evaluate(
+    ({ container, parts }) => {
+      const within = (rect, outer) =>
+        rect.left >= outer.left - 0.5 &&
+        rect.right <= outer.right + 0.5 &&
+        rect.top >= outer.top - 0.5 &&
+        rect.bottom <= outer.bottom + 0.5
+      const meet = (a, b) =>
+        a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+      const shortened = (el) => el.scrollWidth > el.clientWidth
+      const reached = (el, rect) =>
+        [
+          [rect.left + 4, rect.top + rect.height / 2],
+          [rect.left + rect.width / 2, rect.top + rect.height / 2],
+          [rect.right - 4, rect.top + rect.height / 2],
+        ].every(([x, y]) => el.contains(document.elementFromPoint(x, y)))
+      const box = document.querySelector('.ui-chat-box').getBoundingClientRect()
+      const root = document.querySelector(container)
+      const shown = [...root.querySelectorAll(['button', ...parts].join())]
+        .map((el) => ({
+          el,
+          name: el.getAttribute('aria-label') || el.textContent.trim() || el.className || 'level bar',
+          rect: el.getBoundingClientRect(),
+        }))
+        .filter(({ rect }) => rect.width > 0)
+      const buttons = shown.filter(({ el }) => el.matches('button'))
+      return {
+        containerInside: within(root.getBoundingClientRect(), box),
+        buttons: buttons.map(({ name }) => name),
+        parts: parts.map((part) => root.querySelectorAll(part).length),
+        outside: shown.filter(({ rect }) => !within(rect, box)).map(({ name }) => name),
+        cut: buttons
+          .filter(
+            ({ el, rect }) => [el, ...el.querySelectorAll('.ui-button-label')].some(shortened) || !reached(el, rect),
+          )
+          .map(({ name }) => name),
+        overlap: shown.flatMap((one, i) =>
+          shown
+            .slice(i + 1)
+            .filter((other) => meet(one.rect, other.rect))
+            .map((other) => `${one.name} and ${other.name}`),
+        ),
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }
+    },
+    { container, parts },
+  )
+
+function assertFits(m, what) {
+  assert.ok(m.containerInside, `${what} is inside the chat box`)
+  assert.deepEqual(m.outside, [], `${what}: outside the chat box`)
+  assert.deepEqual(m.cut, [], `${what}: buttons cut off or covered`)
+  assert.deepEqual(m.overlap, [], `${what}: overlapping`)
+  assert.equal(m.overflow, 0, `${what}: the page scrolls sideways`)
+}
+
 for (const width of [320, 360, 412]) {
   scenario(
-    `while a run is active and dictation records, every chat box control stays inside the box at ${width}px`,
+    `while a run is active, every chat box control stays inside the box at ${width}px, before dictation and while it records`,
     async (s) => {
       const { page } = s
       await page.addInitScript(microphone)
@@ -261,31 +318,25 @@ for (const width of [320, 360, 412]) {
       )
       await page.route('**/api/workspaces/1/dictation/warm', (route) => route.fulfill({ json: {} }))
       await openConversation(s, { width, height: 800, running: true })
-      await page.getByRole('button', { name: 'Dictate' }).click()
+      const mic = page.getByRole('button', { name: 'Dictate into the message box' })
+      await mic.waitFor()
+      const toolbar = await layoutIn(page, '.ui-chat-toolbar', [])
+      assert.ok(toolbar.buttons.length >= 7, `${toolbar.buttons.length} controls in the toolbar`)
+      for (const name of ['Dictate into the message box', 'Stop', 'Send']) {
+        assert.ok(toolbar.buttons.includes(name), `${name} is in the toolbar: ${toolbar.buttons}`)
+      }
+      assertFits(toolbar, 'the toolbar')
+
+      await mic.click()
       await page.getByRole('timer').waitFor()
-      const m = await page.evaluate(() => {
-        const box = document.querySelector('.ui-chat-box').getBoundingClientRect()
-        const controls = [...document.querySelectorAll('.ui-chat-toolbar button')]
-          .map((el) => ({
-            name: el.getAttribute('aria-label') || el.textContent.trim(),
-            rect: el.getBoundingClientRect(),
-          }))
-          .filter(({ rect }) => rect.width > 0)
-        const outside = controls
-          .filter(({ rect }) => rect.left < box.left - 0.5 || rect.right > box.right + 0.5)
-          .map(({ name }) => name)
-        const timer = document.querySelector('.ui-chat-toolbar [role="timer"]').getBoundingClientRect()
-        return {
-          count: controls.length,
-          outside,
-          timerInside: timer.left >= box.left - 0.5 && timer.right <= box.right + 0.5,
-          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        }
-      })
-      assert.ok(m.count >= 7, `${m.count} controls in the toolbar`)
-      assert.deepEqual(m.outside, [], 'controls outside the chat box')
-      assert.ok(m.timerInside, 'the recording clock is inside the chat box')
-      assert.equal(m.overflow, 0, 'the page scrolls sideways')
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('.ui-voice-level > span')].some((bar) => bar.offsetHeight > 12),
+      )
+      const panel = await layoutIn(page, '.ui-dictation-panel', ['[role="timer"]', '.ui-voice-level > span'])
+      assert.deepEqual(panel.buttons, ['Cancel', 'Turn into text'])
+      assert.equal(panel.parts[0], 1, 'the clock is in the panel')
+      assert.ok(panel.parts[1] > 1, 'the level is in the panel')
+      assertFits(panel, 'the dictation panel')
     },
     { touch: true, contextOptions: { isMobile: true } },
   )

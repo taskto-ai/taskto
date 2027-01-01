@@ -6,8 +6,15 @@ send it. Nothing is sent to the agent until you press Send.
 
 ## What it does
 
-- The chat box has a microphone button. Press it to record, press it again to stop (or
-  Cancel). A recording is at most **10 minutes**; at 10 minutes it stops by itself.
+- The chat box has a microphone button. Press it and a panel covers the box: it says that the
+  microphone is starting, then that it is listening, with the level of your voice and the
+  clock, then that the speech is being turned into text. **Turn into text** or Enter ends the
+  recording. A recording is at most **10 minutes**; at 10 minutes it stops by itself
+  ([the design](design.md#the-message-box)).
+- **Cancel** or Escape works in each of those steps and leaves the text in the box as it was. A
+  microphone that opens after it is released at once, and a transcription on its way is
+  aborted, so a late reply adds nothing. The level is worked out in the page from the sound
+  being recorded and is neither kept nor sent.
 - The browser records, downmixes to mono and resamples to 16 kHz, and sends the audio as a
   16-bit PCM WAV, base64 in a JSON body (the CSRF rules allow only JSON; uploads to the
   knowledge base work the same way). Ten minutes is 19.2 MB of WAV, about 26 MB of JSON.
@@ -30,7 +37,7 @@ send it. Nothing is sent to the agent until you press Send.
   size the server reports for this platform (`size_bytes`, never a number in the web app),
   and offers **Download and record** or **Cancel**. Only the first starts the recording and
   the download (`warm`). While the model is `downloading` (this person's first use, or an
-  admin's save on Server admin), a recording shows an info line with the progress, read from the status every
+  admin's save on Server admin), a recording shows a line with the progress (in the chat, inside the panel), read from the status every
   few seconds while the page is visible, and the recording is kept and transcribed when the
   model is ready; stopping early gives the quiet "still downloading" notice with **Try
   again**. A hosted engine, an add-on and a model that is `ready` have no extra step. The

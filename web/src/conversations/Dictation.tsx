@@ -7,7 +7,6 @@ import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import './Dictation.css'
 import { steps } from '../session'
-import { RecordingClock } from './RecordingClock'
 import { encodeWav, type Recording, type StartRecording, startRecording, toBase64 } from './recorder'
 
 type Phase = 'idle' | 'starting' | 'recording' | 'transcribing'
@@ -50,6 +49,7 @@ export function useDictation({
   disabled,
   onText,
   record = startRecording,
+  onFrame,
   shareStatus,
   name,
 }: {
@@ -57,6 +57,7 @@ export function useDictation({
   disabled?: boolean
   onText: (text: string) => void
   record?: StartRecording
+  onFrame?: (frame: Float32Array) => void
   shareStatus?: boolean
   name?: { label: string; title: string }
 }): { controls: ReactNode; message: ReactNode; unavailable?: string; state?: DictationState } {
@@ -74,6 +75,8 @@ export function useDictation({
   const [unsent, setUnsent] = useState<Int16Array | null>(null)
   const [asking, setAsking] = useState(false)
   const recording = useRef<Recording | null>(null)
+  const attempt = useRef(0)
+  const request = useRef<AbortController | null>(null)
   const max = status.data?.max_seconds ?? 600
 
   const alive = useRef(true)
@@ -82,27 +85,34 @@ export function useDictation({
     return () => {
       alive.current = false
       recording.current?.cancel()
+      request.current?.abort()
     }
   }, [])
 
   const transcribe = async (samples: Int16Array) => {
+    const mine = ++attempt.current
+    const controller = new AbortController()
+    request.current = controller
     setPhase('transcribing')
     setError(null)
     const s = steps(alive)
     try {
       const audio = await toBase64(encodeWav(samples))
       s.check(undefined)
+      if (attempt.current !== mine) return
       const reply = s.check(
         await api<{ text: string }>(`${dictationPath(workspace)}/transcriptions`, {
           method: 'POST',
           body: { audio_base64: audio, browser_locale: browserLocale() },
+          signal: controller.signal,
         }),
       )
+      if (attempt.current !== mine) return
       setUnsent(null)
       if (reply.text.trim()) onText(reply.text.trim())
       else setError(t('conversations.dictation.noSpeech'), true)
     } catch (e) {
-      if (!s.ok()) return
+      if (!s.ok() || attempt.current !== mine) return
       setUnsent(samples)
       const notReady = e instanceof ApiError && e.status === 503
       const downloading = e instanceof ApiError && e.code === 'dictation_local_downloading'
@@ -112,7 +122,10 @@ export function useDictation({
         status.reload()
       }
     } finally {
-      setPhase('idle')
+      if (attempt.current === mine) {
+        request.current = null
+        setPhase('idle')
+      }
     }
   }
 
@@ -157,6 +170,7 @@ export function useDictation({
   }, [downloading, waiting, workspace, reloadStatus])
 
   const begin = async () => {
+    const mine = ++attempt.current
     setAsking(false)
     setError(null)
     setUnsent(null)
@@ -170,8 +184,8 @@ export function useDictation({
       })
       .catch(() => {})
     try {
-      const r = await record()
-      if (!alive.current) {
+      const r = await record(onFrame)
+      if (!alive.current || attempt.current !== mine) {
         r.cancel()
         return
       }
@@ -179,6 +193,7 @@ export function useDictation({
       setElapsed(0)
       setPhase('recording')
     } catch (e) {
+      if (attempt.current !== mine) return
       setPhase('idle')
       setError(
         e instanceof DOMException && e.name === 'NotAllowedError'
@@ -198,8 +213,12 @@ export function useDictation({
   }
 
   const cancel = () => {
+    attempt.current++
     recording.current?.cancel()
     recording.current = null
+    request.current?.abort()
+    request.current = null
+    setUnsent(null)
     setPhase('idle')
   }
 
@@ -211,37 +230,20 @@ export function useDictation({
         : t('conversations.dictation.notSetUp')
       : undefined
 
-  const controls =
-    phase === 'recording' ? (
-      <span className="ui-dictation" data-recording="">
-        <RecordingClock elapsed={elapsed} max={max} />
-        <Button size="sm" variant="ghost" onClick={cancel}>
-          {t('common.cancel')}
-        </Button>
-        <IconButton
-          size="sm"
-          icon="stop"
-          className="ui-dictation-stop"
-          label={t('conversations.dictation.stop')}
-          onClick={stop}
-        />
-      </span>
-    ) : (
-      <IconButton
-        size="sm"
-        icon="mic"
-        onClick={start}
-        disabled={disabled || phase !== 'idle' || unavailable !== undefined}
-        label={name?.label ?? t('conversations.dictation.dictate')}
-        title={unavailable ?? name?.title}
-      />
-    )
+  const controls = (
+    <IconButton
+      size="sm"
+      icon="mic"
+      onClick={start}
+      disabled={disabled || phase !== 'idle' || unavailable !== undefined}
+      label={name?.label ?? t('conversations.dictation.dictate')}
+      title={unavailable ?? name?.title}
+    />
+  )
 
   let message: ReactNode = null
   const preparing = downloading && waiting ? Math.round((local?.progress ?? 0) * 100) / 100 : undefined
-  if (phase === 'transcribing')
-    message = <p className="ui-dictation-progress">{t('conversations.dictation.transcribing')}</p>
-  else if (asking && local && needsConsent)
+  if (asking && local && needsConsent)
     message = (
       <Notice
         action={
@@ -257,10 +259,6 @@ export function useDictation({
       >
         {t('conversations.dictation.consent', { size: f.bytes(local.size_bytes) })}
       </Notice>
-    )
-  else if (preparing !== undefined)
-    message = (
-      <Notice>{t('conversations.dictation.preparing', { percent: f.number(preparing, { style: 'percent' }) })}</Notice>
     )
   else if (error)
     message = (

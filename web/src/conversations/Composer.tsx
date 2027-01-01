@@ -36,6 +36,7 @@ import { type Chip, chipView, editThroughChips, withoutChip } from './chips'
 import { takeCitation } from './citation'
 import { useCredentialPaste } from './credentialPaste'
 import { useDictation } from './Dictation'
+import { DictationAnnouncer, DictationKeys, DictationPanel } from './DictationPanel'
 import { MentionMenu, optionId } from './MentionMenu'
 import {
   activeMention,
@@ -52,6 +53,7 @@ import { useCardPicker } from './useCardPicker'
 import { useMentionSearch } from './useMentionSearch'
 import { useRecentFiles } from './useRecentFiles'
 import { type SkillContext, useSkillPicker } from './useSkillPicker'
+import { VoiceLevel } from './voiceLevel'
 
 type Mode = 'message' | 'note'
 
@@ -364,15 +366,24 @@ export function Composer({
     })
     pendingId.current = null
     setCaret(null)
-    el?.focus()
   }
   const insertNow = useRef(insert)
   insertNow.current = insert
+  const [level] = useState(() => new VoiceLevel())
   const dictation = useDictation({
     workspace,
     disabled: off || Boolean(sendFirstMessage && busy),
     onText: (spoken) => insertNow.current(spoken),
+    onFrame: level.push,
   })
+  const dictating = dictation.state !== undefined && dictation.state.phase !== 'idle'
+  const wasDictating = useRef(false)
+  useLayoutEffect(() => {
+    const ended = wasDictating.current && !dictating
+    wasDictating.current = dictating
+    const resting = !document.activeElement || document.activeElement === document.body
+    if (ended && resting) box.current?.focus()
+  }, [dictating])
 
   const sentFiles = noting ? [] : (attachments?.refs ?? [])
   const waiting = held || (!noting && Boolean(attachments?.blocking))
@@ -382,7 +393,7 @@ export function Composer({
   }, [attachmentVersion])
 
   const send = async (whenBusy?: WhenBusy) => {
-    if (noteBlocked) return
+    if (noteBlocked || dictating) return
     const files = sentFiles
     if (paste.blocked() || off || (!content && files.length === 0 && !local?.chips) || sending.current || waiting)
       return
@@ -523,7 +534,7 @@ export function Composer({
     }
     if (!local && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      send(running && !noting ? 'steer' : undefined)
+      if (!e.repeat) send(running && !noting ? 'steer' : undefined)
     }
   }
   const stop = async () => {
@@ -585,8 +596,11 @@ export function Composer({
           />
         )}
         {!local && !off && !noting && (
-          <p className={keyboardHint('ui-chat-composer-hint')}>
-            {t('conversations.composer.keyboard')} {canNote && t('conversations.note.shortcut')}
+          <p className={keyboardHint('ui-chat-composer-hint')} data-dictating={dictating || undefined}>
+            <span>
+              {t('conversations.composer.keyboard')} {canNote && t('conversations.note.shortcut')}
+            </span>
+            {dictating && dictation.state && <DictationKeys phase={dictation.state.phase} />}
           </p>
         )}
         {paste.dialog((value, start, end) => {
@@ -600,246 +614,251 @@ export function Composer({
         })}
         {dictation.message}
         {voice}
-        <div
-          className="ui-chat-box"
-          data-disabled={off || undefined}
-          data-mode={noting ? 'note' : 'message'}
-          {...(attachments && !noting && !off ? attachments.dropProps : {})}
-        >
-          <VisuallyHidden>
-            <label htmlFor={id}>{t('conversations.composer.message')}</label>
-          </VisuallyHidden>
-          <div className="ui-chat-input-wrap">
-            {lead && !noting && (
-              <span className="ui-chat-input-agent">
-                <span
-                  className="ui-chat-agent-chip ui-chat-input-agent-name"
-                  id={`${id}-agent`}
-                  dir="auto"
-                  title={t('conversations.composer.agentTo', { agent: lead.label })}
-                >
-                  {`@${lead.label}`}
-                  <VisuallyHidden>{t('conversations.composer.agentTo', { agent: lead.label })}</VisuallyHidden>
-                </span>
-                <IconButton
-                  size="sm"
-                  icon="close"
-                  className="ui-chat-input-agent-remove"
-                  label={t('conversations.composer.removeAgent', { agent: lead.label })}
-                  disabled={off || busy}
-                  onClick={dropAgent}
-                />
-              </span>
-            )}
-            <div className="ui-chat-input-stack">
-              {chips.chips.length > 0 && <ChipMirror view={chips} mirror={mirror} />}
-              <Textarea
-                id={id}
-                ref={box}
-                rows={2}
-                className="ui-chat-input"
-                value={chips.display}
-                placeholder={t(noting ? 'conversations.note.placeholder' : 'conversations.composer.placeholder')}
-                onChange={(e) => {
-                  const el = e.target
-                  const replaced = beforeEdit.current
-                  beforeEdit.current = null
-                  const edit =
-                    chips.chips.length > 0
-                      ? editThroughChips(shown, chips, el.value, el.selectionStart, replaced)
-                      : null
-                  const body = edit ? edit.body : el.value
-                  const raw = (edit ? edit.caret : el.selectionStart) + shift
-                  const next = text.slice(0, shift) + body
-                  setText(next)
-                  setCaret(raw)
-                  setRemoved(null)
-                  setDismissed(null)
-                  setActive(null)
-                  pendingId.current = null
-                  if (chipView(body, noting ? null : workspace).display !== el.value) placeCaret(raw, next)
-                }}
-                onFocus={(e) => setCaret(chips.toRaw(settle(e.currentTarget)) + shift)}
-                onBlur={() => setCaret(null)}
-                onSelect={(e) => setCaret(chips.toRaw(settle(e.currentTarget)) + shift)}
-                onScroll={(e) => {
-                  if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
-                }}
-                onKeyDown={keyDown}
-                onPaste={(e) => {
-                  if (!paste.intercept(e) && !noting) attachments?.pasteProps.onPaste(e)
-                }}
-                disabled={off}
-                readOnly={readOnly}
-                aria-describedby={
-                  [
-                    hint ? `${id}-hint` : '',
-                    workingNote ? `${id}-working` : '',
-                    lead && !noting ? `${id}-agent` : '',
-                    chips.chips.length > 0 ? `${id}-chips` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                }
-                {...(noting
-                  ? {}
-                  : {
-                      role: 'combobox',
-                      'aria-autocomplete': 'list' as const,
-                      'aria-expanded': listed,
-                      'aria-controls': listed ? `${id}-menu` : undefined,
-                      'aria-activedescendant': listed ? optionId(id, current) : undefined,
-                    })}
-              />
-            </div>
-          </div>
-          {chips.chips.length > 0 && (
+        {dictation.state && <DictationAnnouncer state={dictation.state} />}
+        <div className="ui-chat-box-stack">
+          <div
+            className="ui-chat-box"
+            inert={dictating}
+            data-disabled={off || undefined}
+            data-mode={noting ? 'note' : 'message'}
+            {...(attachments && !noting && !off ? attachments.dropProps : {})}
+          >
             <VisuallyHidden>
-              <span id={`${id}-chips`}>
-                {t('conversations.composer.chipsIn', { chips: format.list(chips.chips.map(chipName)) })}
-              </span>
+              <label htmlFor={id}>{t('conversations.composer.message')}</label>
             </VisuallyHidden>
-          )}
-          {removed && (
-            <VisuallyHidden status>
-              {t('conversations.composer.chipRemoved', { chip: chipName(removed) })}
-            </VisuallyHidden>
-          )}
-          {menuOpen && (
-            <MentionMenu
-              id={id}
-              label={menuLabel}
-              note={note}
-              items={matches}
-              current={current}
-              onChoose={chooseMention}
-              onDismiss={() => setDismissed(text)}
-            />
-          )}
-          {local?.chips?.(busy)}
-          {attachments && !noting && <AttachChips attachments={attachments} />}
-          {delegate && !noting && <div role="status">{t('conversations.children.enabled')}</div>}
-          {delegate && !noting && childAccounts.length > 0 && (
-            <Field
-              label={t('conversations.children.account')}
-              hint={codingAccount && t('conversations.children.accountChosen')}
-            >
-              <Select
-                size="sm"
-                value={codingAccount ?? ''}
-                disabled={busy}
-                onChange={(e) => {
-                  setPickedAccount(e.target.value)
-                  pendingId.current = null
-                }}
-              >
-                <option value="">{t('conversations.children.noAccount')}</option>
-                {childAccounts.map((a) => (
-                  <option key={a.account} value={a.account}>
-                    {childAccountTitle(a)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-          <div className="ui-chat-toolbar">
-            <div className="ui-chat-toolbar-chips">{children}</div>
-            <div className="ui-chat-toolbar-end">
-              <div className="ui-chat-toolbar-tools">
-                {canDelegate && !off && !noting && !running && (
+            <div className="ui-chat-input-wrap">
+              {lead && !noting && (
+                <span className="ui-chat-input-agent">
+                  <span
+                    className="ui-chat-agent-chip ui-chat-input-agent-name"
+                    id={`${id}-agent`}
+                    dir="auto"
+                    title={t('conversations.composer.agentTo', { agent: lead.label })}
+                  >
+                    {`@${lead.label}`}
+                    <VisuallyHidden>{t('conversations.composer.agentTo', { agent: lead.label })}</VisuallyHidden>
+                  </span>
                   <IconButton
                     size="sm"
-                    icon="split"
-                    label={t('conversations.children.delegate')}
-                    disabled={busy}
-                    aria-pressed={delegate}
-                    onClick={() => {
-                      setAllowChildren(!delegate)
-                      setPickedAccount('')
-                      pendingId.current = null
-                    }}
-                  />
-                )}
-                {!off && (canNote || mode === 'note') && shortcut === null && (
-                  <IconButton
-                    size="sm"
-                    icon="sticky"
-                    label={t('conversations.note.modeNote')}
-                    aria-pressed={noting}
-                    onClick={() => {
-                      setMode(noting ? 'message' : 'note')
-                      setCaret(null)
-                      pendingId.current = null
-                    }}
-                  />
-                )}
-                {!noting && (
-                  <IconButton
-                    size="sm"
-                    icon="at"
-                    label={t('conversations.composer.mention')}
+                    icon="close"
+                    className="ui-chat-input-agent-remove"
+                    label={t('conversations.composer.removeAgent', { agent: lead.label })}
                     disabled={off || busy}
-                    aria-haspopup="listbox"
-                    aria-expanded={listed && !!mention}
-                    onClick={openMentions}
+                    onClick={dropAgent}
+                  />
+                </span>
+              )}
+              <div className="ui-chat-input-stack">
+                {chips.chips.length > 0 && <ChipMirror view={chips} mirror={mirror} />}
+                <Textarea
+                  id={id}
+                  ref={box}
+                  rows={2}
+                  className="ui-chat-input"
+                  value={chips.display}
+                  placeholder={t(noting ? 'conversations.note.placeholder' : 'conversations.composer.placeholder')}
+                  onChange={(e) => {
+                    const el = e.target
+                    const replaced = beforeEdit.current
+                    beforeEdit.current = null
+                    const edit =
+                      chips.chips.length > 0
+                        ? editThroughChips(shown, chips, el.value, el.selectionStart, replaced)
+                        : null
+                    const body = edit ? edit.body : el.value
+                    const raw = (edit ? edit.caret : el.selectionStart) + shift
+                    const next = text.slice(0, shift) + body
+                    setText(next)
+                    setCaret(raw)
+                    setRemoved(null)
+                    setDismissed(null)
+                    setActive(null)
+                    pendingId.current = null
+                    if (chipView(body, noting ? null : workspace).display !== el.value) placeCaret(raw, next)
+                  }}
+                  onFocus={(e) => setCaret(chips.toRaw(settle(e.currentTarget)) + shift)}
+                  onBlur={() => setCaret(null)}
+                  onSelect={(e) => setCaret(chips.toRaw(settle(e.currentTarget)) + shift)}
+                  onScroll={(e) => {
+                    if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
+                  }}
+                  onKeyDown={keyDown}
+                  onPaste={(e) => {
+                    if (!paste.intercept(e) && !noting) attachments?.pasteProps.onPaste(e)
+                  }}
+                  disabled={off}
+                  readOnly={readOnly}
+                  aria-describedby={
+                    [
+                      hint ? `${id}-hint` : '',
+                      workingNote ? `${id}-working` : '',
+                      lead && !noting ? `${id}-agent` : '',
+                      chips.chips.length > 0 ? `${id}-chips` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  }
+                  {...(noting
+                    ? {}
+                    : {
+                        role: 'combobox',
+                        'aria-autocomplete': 'list' as const,
+                        'aria-expanded': listed,
+                        'aria-controls': listed ? `${id}-menu` : undefined,
+                        'aria-activedescendant': listed ? optionId(id, current) : undefined,
+                      })}
+                />
+              </div>
+            </div>
+            {chips.chips.length > 0 && (
+              <VisuallyHidden>
+                <span id={`${id}-chips`}>
+                  {t('conversations.composer.chipsIn', { chips: format.list(chips.chips.map(chipName)) })}
+                </span>
+              </VisuallyHidden>
+            )}
+            {removed && (
+              <VisuallyHidden status>
+                {t('conversations.composer.chipRemoved', { chip: chipName(removed) })}
+              </VisuallyHidden>
+            )}
+            {menuOpen && (
+              <MentionMenu
+                id={id}
+                label={menuLabel}
+                note={note}
+                items={matches}
+                current={current}
+                onChoose={chooseMention}
+                onDismiss={() => setDismissed(text)}
+              />
+            )}
+            {local?.chips?.(busy)}
+            {attachments && !noting && <AttachChips attachments={attachments} />}
+            {delegate && !noting && <div role="status">{t('conversations.children.enabled')}</div>}
+            {delegate && !noting && childAccounts.length > 0 && (
+              <Field
+                label={t('conversations.children.account')}
+                hint={codingAccount && t('conversations.children.accountChosen')}
+              >
+                <Select
+                  size="sm"
+                  value={codingAccount ?? ''}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setPickedAccount(e.target.value)
+                    pendingId.current = null
+                  }}
+                >
+                  <option value="">{t('conversations.children.noAccount')}</option>
+                  {childAccounts.map((a) => (
+                    <option key={a.account} value={a.account}>
+                      {childAccountTitle(a)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            <div className="ui-chat-toolbar">
+              <div className="ui-chat-toolbar-chips">{children}</div>
+              <div className="ui-chat-toolbar-end">
+                <div className="ui-chat-toolbar-tools">
+                  {canDelegate && !off && !noting && !running && (
+                    <IconButton
+                      size="sm"
+                      icon="split"
+                      label={t('conversations.children.delegate')}
+                      disabled={busy}
+                      aria-pressed={delegate}
+                      onClick={() => {
+                        setAllowChildren(!delegate)
+                        setPickedAccount('')
+                        pendingId.current = null
+                      }}
+                    />
+                  )}
+                  {!off && (canNote || mode === 'note') && shortcut === null && (
+                    <IconButton
+                      size="sm"
+                      icon="sticky"
+                      label={t('conversations.note.modeNote')}
+                      aria-pressed={noting}
+                      onClick={() => {
+                        setMode(noting ? 'message' : 'note')
+                        setCaret(null)
+                        pendingId.current = null
+                      }}
+                    />
+                  )}
+                  {!noting && (
+                    <IconButton
+                      size="sm"
+                      icon="at"
+                      label={t('conversations.composer.mention')}
+                      disabled={off || busy}
+                      aria-haspopup="listbox"
+                      aria-expanded={listed && !!mention}
+                      onClick={openMentions}
+                    />
+                  )}
+                  {attachments && !noting && <AttachButton attachments={attachments} off={off || busy} />}
+                </div>
+                {meter}
+                {dictation.controls}
+                {running && (
+                  <IconButton
+                    size="sm"
+                    icon="stop"
+                    className="ui-chat-stop"
+                    label={t('conversations.composer.stop')}
+                    onClick={stop}
+                    disabled={stopping}
                   />
                 )}
-                {attachments && !noting && <AttachButton attachments={attachments} off={off || busy} />}
-              </div>
-              {meter}
-              {dictation.controls}
-              {running && (
-                <IconButton
-                  size="sm"
-                  icon="stop"
-                  className="ui-chat-stop"
-                  label={t('conversations.composer.stop')}
-                  onClick={stop}
-                  disabled={stopping}
-                />
-              )}
-              {steering && !off ? (
-                <Menu>
-                  <MenuButton
-                    variant="primary"
-                    icon="arrow-up"
-                    indicator={null}
-                    className="ui-chat-send"
-                    label={t('conversations.composer.send')}
-                    disabled={busy || empty || waiting}
-                  />
-                  <MenuList label={t('conversations.composer.send')}>
-                    <MenuItem
+                {steering && !off ? (
+                  <Menu>
+                    <MenuButton
+                      variant="primary"
                       icon="arrow-up"
-                      description={t('conversations.composer.steerDescription')}
-                      onSelect={() => send('steer')}
-                    >
-                      {t('conversations.composer.steer')}
-                    </MenuItem>
-                    <MenuItem
-                      icon="clock"
-                      description={t('conversations.composer.queueDescription')}
-                      onSelect={() => send('follow_up')}
-                    >
-                      {t('conversations.composer.queue')}
-                    </MenuItem>
-                  </MenuList>
-                </Menu>
-              ) : (
-                <Tooltip content={sendLabel} describes={false}>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    icon="arrow-up"
-                    className="ui-chat-send"
-                    loading={Boolean(sendFirstMessage && busy)}
-                    disabled={off || noteBlocked || busy || empty || waiting}
-                    aria-label={sendLabel}
-                  />
-                </Tooltip>
-              )}
+                      indicator={null}
+                      className="ui-chat-send"
+                      label={t('conversations.composer.send')}
+                      disabled={busy || empty || waiting}
+                    />
+                    <MenuList label={t('conversations.composer.send')}>
+                      <MenuItem
+                        icon="arrow-up"
+                        description={t('conversations.composer.steerDescription')}
+                        onSelect={() => send('steer')}
+                      >
+                        {t('conversations.composer.steer')}
+                      </MenuItem>
+                      <MenuItem
+                        icon="clock"
+                        description={t('conversations.composer.queueDescription')}
+                        onSelect={() => send('follow_up')}
+                      >
+                        {t('conversations.composer.queue')}
+                      </MenuItem>
+                    </MenuList>
+                  </Menu>
+                ) : (
+                  <Tooltip content={sendLabel} describes={false}>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      icon="arrow-up"
+                      className="ui-chat-send"
+                      loading={Boolean(sendFirstMessage && busy)}
+                      disabled={off || noteBlocked || busy || empty || waiting}
+                      aria-label={sendLabel}
+                    />
+                  </Tooltip>
+                )}
+              </div>
             </div>
           </div>
+          {dictating && dictation.state && <DictationPanel state={dictation.state} level={level} />}
         </div>
       </div>
     </form>

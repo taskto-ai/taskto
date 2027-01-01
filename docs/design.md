@@ -822,6 +822,23 @@ desk pane and the app builder.
   shield and an exclamation mark, always with its words and never cut, and stays in view on every size.
   A reason the person can't change, such as a coding agent that only runs that way, stays on the box.
 - **Send is an arrow up**, filled when there is something to send and a quiet outline when not.
+- **Dictation covers the box, never the page** (`web/src/conversations/DictationPanel.tsx`), from the press
+  of the microphone to the text, so the conversation stays readable. One panel changes in place through
+  three states that differ in words, colour and picture: *Starting the microphone…* with a grey microphone,
+  never "listening" before it is; *Listening* with a red one, the clock and the level; *Turning speech into
+  text…* with the small paper plane. The box keeps its height from one to the next. **Turn into text** is
+  the one green thing, and Cancel is in the same place in all three.
+  - The box under it is `inert`, so Tab can't reach it and nothing in it can be sent. Focus is on the
+    panel: Enter finishes the recording and Escape cancels. The line above the box gives the keys that work
+    in that state in place of its usual ones: Enter only while listening, Escape in all three. When the
+    panel closes, the focus is back in the text.
+  - A state is announced once, by a status region outside the panel, and *Listening* is announced with what
+    Enter does. The panel's own description is "Esc cancels." in every state, because a screen reader may
+    read a description again when it changes under the focus. The clock and the level are silent.
+  - The level (`VoiceLevelBars.tsx`) is the microphone's own signal: dots in silence, bars that move along
+    with speech. It is drawn outside React's state, so the box isn't drawn again for each frame. With reduced
+    motion the bars stay where they are and fill from the start as the voice gets louder, and the plane is
+    still.
 
 ### Logos and colours of providers
 
