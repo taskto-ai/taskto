@@ -90,6 +90,28 @@ scenario(
   { viewport: { width: 820, height: 1100 }, touch: true, contextOptions: { isMobile: true } },
 )
 
+scenario('the page has the full phone width at 768px and shares it with the rail at 769px', async (s) => {
+  const { page } = s
+  await setUp(s)
+  const main = page.getByRole('main')
+  const railMenu = page.locator('.ui-shell-rail-menu')
+  const bar = page.locator('.ui-shell-bar')
+  await page.setViewportSize({ width: 769, height: 900 })
+  await railMenu.waitFor()
+  assert.equal(await bar.isVisible(), false)
+  const rail = await page.locator('.ui-shell-sidebar').boundingBox()
+  assert.ok(rail.width > 0 && rail.width < 80)
+  assert.equal((await main.boundingBox()).width, 769 - rail.width)
+
+  await page.setViewportSize({ width: 768, height: 900 })
+  await bar.waitFor()
+  await railMenu.waitFor({ state: 'detached' })
+  assert.equal((await main.boundingBox()).width, 768)
+  await bar.getByRole('button', { name: 'Open the menu' }).click()
+  await page.getByRole('navigation', { name: 'Sections' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Close the menu' }).count(), 1)
+})
+
 scenario(
   'the desktop sidebar collapses to a rail by keyboard, the page takes its width and keeps its text, also after a reload',
   async (s) => {

@@ -1269,7 +1269,7 @@ shell, or later a pane of the desk, gives it, and never assumes it is the only p
   (`taskto.sidebar`, `web/src/shell/sidebarCollapsed.ts`), not in the account, and has no effect on a
   tablet or a phone. The change is immediate, with no motion. The rail's look is one set of rules for
   both, `.ui-shell[data-sidebar="compact"]` in `Shell.css`.
-- **Tablet** (48rem to 56.25rem): a rail of icons, about 60px, every target 44px. Each link's
+- **Tablet** (over 48rem through 56.25rem): a rail of icons, about 60px, every target 44px. Each link's
   label is hidden from sight only, so it stays the link's name, and its tooltip, shown beside the
   rail, says the same. This also applies to a collapsed desktop, where the desktop switcher's
   tooltip starts with the name of the active desktop. The workspace switcher and the account show

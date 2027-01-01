@@ -602,7 +602,7 @@
     padding: 0;
   }
 
-  @media (min-width: 48.0001rem) and (max-width: 56.25rem) {
+  @media (48rem < width <= 56.25rem) {
     .ui-shell {
       grid-template-columns: var(--shell-rail) minmax(0, 1fr);
     }
