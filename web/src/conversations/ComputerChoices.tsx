@@ -14,10 +14,13 @@ import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { inDesktopApp } from '../settings/desktopApp'
 import { useComputersHere } from '../settings/hereComputer'
-import { MenuGroup, MenuItem } from '../ui/Menu'
+import { MenuItem, MenuSection } from '../ui/Menu'
+import { AgentMark } from '../ui/providerMarks/ProviderMark'
 import { ComputerStep, computerAgentsPath, type PickedAccount, type Step } from './ComputerStep'
+import { ToolbarMark } from './ToolbarMark'
 
 const WAITING_POLL_MS = 5000
+const COMPUTER = <ToolbarMark name="computer" size={20} />
 
 export function useComputerChoice({
   workspace,
@@ -100,20 +103,20 @@ function ComputerItems({
 
   if (!list.data) {
     return (
-      <MenuGroup label={t('conversations.computers.menu')}>
+      <MenuSection mark={COMPUTER} label={t('conversations.computers.menu')}>
         <p className="ui-chat-model-help" role="status">
           {t(list.error ? 'conversations.computers.readFailed' : 'conversations.computers.reading')}
         </p>
-      </MenuGroup>
+      </MenuSection>
     )
   }
   const { blocked } = list.data
   if (blocked) {
     if (!inApp) return null
     return (
-      <MenuGroup label={t('conversations.computers.menu')}>
+      <MenuSection mark={COMPUTER} label={t('conversations.computers.menu')}>
         <p className="ui-chat-model-help">{t(`conversations.computers.blocked.${blocked}`)}</p>
-      </MenuGroup>
+      </MenuSection>
     )
   }
   return (
@@ -131,7 +134,7 @@ function ComputerItems({
         />
       ))}
       {inApp && here === null && (
-        <MenuGroup label={t('conversations.computers.menu')}>
+        <MenuSection mark={COMPUTER} label={t('conversations.computers.menu')}>
           <MenuItem
             icon="plus"
             description={t(
@@ -141,7 +144,7 @@ function ComputerItems({
           >
             {t('conversations.computers.connect')}
           </MenuItem>
-        </MenuGroup>
+        </MenuSection>
       )}
     </>
   )
@@ -168,18 +171,18 @@ function ComputerGroup({
   if (c.state !== 'ready') {
     const state = c.state
     return (
-      <MenuGroup label={label}>
+      <MenuSection mark={COMPUTER} label={label}>
         <MenuItem
           description={t(`conversations.computers.stateHelp.${state}`)}
           onSelect={() => onStep({ kind: 'computer', computer: { ...c, state }, here })}
         >
           {t(`conversations.computers.state.${state}`)}
         </MenuItem>
-      </MenuGroup>
+      </MenuSection>
     )
   }
   return (
-    <MenuGroup label={label}>
+    <MenuSection mark={COMPUTER} label={label}>
       {c.restricted && <p className="ui-chat-model-help">{t('conversations.computers.restricted')}</p>}
       {c.agents.map((a) => (
         <AgentItem
@@ -192,7 +195,7 @@ function ComputerGroup({
           }
         />
       ))}
-    </MenuGroup>
+    </MenuSection>
   )
 }
 
@@ -211,6 +214,7 @@ function AgentItem({
   const connected = a.state === 'connected' && a.selection !== ''
   return (
     <MenuItem
+      mark={<AgentMark cli={a.cli} />}
       checked={connected ? selected === a.selection : undefined}
       disabled={a.state === 'not_allowed' || a.state === 'no_room'}
       onSelect={onSelect}

@@ -4,6 +4,7 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { AgentMark } from '../ui/providerMarks/ProviderMark'
 import { Row, Rows } from '../ui/Rows'
 import { AGENT_NAMES, type Bridge, type LocalAgents as Found, type LocalAgent } from './bridge'
 import { usePanelT } from './i18n'
@@ -146,6 +147,7 @@ export function LocalAgents({ bridge }: { bridge: Bridge }) {
                   return (
                     <Row
                       key={agent.agent}
+                      leading={<AgentMark cli={agent.agent} />}
                       title={name}
                       detail={about(agent)}
                       status={<Badge tone={TONES[agent.state]}>{t(`panel.agents.state.${agent.state}`)}</Badge>}

@@ -343,6 +343,7 @@ export interface MenuItemProps {
   children: ReactNode
   onSelect: () => void
   icon?: IconName
+  mark?: ReactNode
   tone?: 'danger'
   disabled?: boolean
   checked?: boolean
@@ -356,6 +357,7 @@ export function MenuItem({
   children,
   onSelect,
   icon,
+  mark,
   tone,
   disabled,
   checked,
@@ -383,6 +385,7 @@ export function MenuItem({
   const content = (
     <>
       {icon && <Icon name={icon} />}
+      {mark && <span className="ui-menu-item-mark">{mark}</span>}
       <span className="ui-menu-item-label">
         {children}
         {description && (
@@ -445,6 +448,31 @@ export function MenuGroup({ label, children }: { label: string; children: ReactN
       <GroupLabel as="div" id={id} role="presentation" className="ui-menu-group-label">
         {label}
       </GroupLabel>
+      {children}
+    </fieldset>
+  )
+}
+
+export function MenuSection({
+  label,
+  mark,
+  provider,
+  children,
+}: {
+  label: string
+  mark: ReactNode
+  provider?: string
+  children: ReactNode
+}) {
+  const id = useId()
+  return (
+    <fieldset aria-labelledby={id} className="ui-menu-group ui-menu-section" data-provider={provider}>
+      <div className="ui-menu-section-head">
+        <span className="ui-menu-section-mark">{mark}</span>
+        <span id={id} className="ui-menu-section-name">
+          {label}
+        </span>
+      </div>
       {children}
     </fieldset>
   )

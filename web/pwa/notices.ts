@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import { excalidrawPackage } from './excalidraw.ts'
@@ -9,6 +9,8 @@ export const FONT_PACKAGES = [
   '@fontsource-variable/bricolage-grotesque',
   '@fontsource-variable/jetbrains-mono',
 ] as const
+
+const MARKS_FOLDER = 'src/ui/providerMarks'
 
 const rule = '='.repeat(78)
 
@@ -51,6 +53,16 @@ ${copyright}
 
 The Word preview's renderer is licensed under the Apache License, Version 2.0, reproduced above
 with the notice of ZXing-C++. It is used unmodified, and it loads the first time a Word file is opened.
+`
+}
+
+export function markNotice(root: string): string {
+  if (!readdirSync(join(root, MARKS_FOLDER)).some((name) => name.endsWith('.svg'))) return ''
+  return `${rule}
+Names and logos of other companies
+${rule}
+
+${readFileSync(join(root, 'licenses/provider-marks.txt'), 'utf8').trim()}
 `
 }
 
@@ -103,6 +115,7 @@ Xiaolai and Liberation Sans are left out.
 
 ${readFileSync(join(root, 'licenses/excalidraw-fonts.txt'), 'utf8').trim()}
 `)
+  parts.push(markNotice(root))
   return parts.join('\n')
 }
 
@@ -121,7 +134,7 @@ export function fontNotices(root: string): Plugin {
     name: 'taskto-font-notices',
     apply: 'build',
     generateBundle() {
-      const source = FONT_PACKAGES.map((name) => packageNotice(root, name)).join('\n')
+      const source = [...FONT_PACKAGES.map((name) => packageNotice(root, name)), markNotice(root)].join('\n')
       this.emitFile({ type: 'asset', fileName: 'assets/THIRD_PARTY_NOTICES.txt', source })
     },
   }

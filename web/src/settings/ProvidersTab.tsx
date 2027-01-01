@@ -20,9 +20,12 @@ import { Checkbox } from '../ui/Checkbox'
 import { type ConfirmOptions, useConfirm } from '../ui/ConfirmDialog'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
+import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
 import { Panel } from '../ui/Panel'
+import { ProviderMark } from '../ui/providerMarks/ProviderMark'
+import { makerOfEndpoint } from '../ui/providerMarks/providers'
 import { Row, Rows } from '../ui/Rows'
 import { Textarea } from '../ui/Textarea'
 import { MemberNotice } from './AgentActivityNotice'
@@ -150,6 +153,7 @@ function AccountRow({
 
   return (
     <Row
+      leading={<ProviderMark maker={makerOfEndpoint(a.base_url)} fallback={<Icon name="server" />} />}
       title={a.display_name}
       status={
         <>

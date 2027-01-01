@@ -21,6 +21,7 @@ import { Field } from '../ui/Field'
 import { IconButton } from '../ui/IconButton'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
+import { AgentMark } from '../ui/providerMarks/ProviderMark'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { CLI_TERMS } from './CliAccountsTab'
@@ -214,6 +215,7 @@ export function SwitchingPanel({ workspace }: { workspace?: number }) {
                 <li key={key(a)} className="settings-queue-item" aria-label={title}>
                   <span className="settings-person-text">
                     <span className="settings-person-name">
+                      <AgentMark cli={a.cli} />
                       {t('settings.switching.position', { position: i + 1, name: title })}
                       {a.limited && <Badge tone="warning">{t('settings.switching.limitedBadge')}</Badge>}
                     </span>

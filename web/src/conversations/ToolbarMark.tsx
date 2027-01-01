@@ -1,6 +1,6 @@
 import type { Effort, ModelRef } from '../api'
 import { cliOfProvider } from '../api'
-import { Icon } from '../ui/Icon'
+import { AgentMark, type MarkSize } from '../ui/providerMarks/ProviderMark'
 import type { ModelProvider } from './ModelPicker'
 import { onComputer } from './modelReadiness'
 
@@ -12,17 +12,26 @@ const PATHS = {
   acts: 'M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM12 8v4.5M12 16h.01',
 } as const
 
-export function ToolbarMark({ name }: { name: keyof typeof PATHS }) {
+export function ToolbarMark({ name, size = 16 }: { name: keyof typeof PATHS; size?: MarkSize }) {
   return (
-    <svg className="ui-chat-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg className="ui-chat-mark" data-size={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d={PATHS[name]} />
     </svg>
   )
 }
 
-export function ModelMark({ provider, model }: { provider?: ModelProvider; model?: ModelRef }) {
-  if (cliOfProvider(model?.provider)) return <Icon name="terminal" size={16} />
-  return <ToolbarMark name={provider && onComputer(provider) ? 'computer' : 'model'} />
+export function ModelMark({
+  provider,
+  model,
+  size = 16,
+}: {
+  provider?: ModelProvider
+  model?: Pick<ModelRef, 'provider'>
+  size?: MarkSize
+}) {
+  const cli = cliOfProvider(model?.provider)
+  if (cli) return <AgentMark cli={cli} size={size} />
+  return <ToolbarMark name={provider && onComputer(provider) ? 'computer' : 'model'} size={size} />
 }
 
 const BARS = ['M5 20v-5', 'M12 20v-10', 'M19 20V4'] as const

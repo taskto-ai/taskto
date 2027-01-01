@@ -22,6 +22,7 @@ import { inDesktopApp } from '../settings/desktopApp'
 import { Details } from '../ui/Details'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Meter } from '../ui/Meter'
+import { AgentMark } from '../ui/providerMarks/ProviderMark'
 import { Tooltip } from '../ui/Tooltip'
 import { useComputerChoice } from './ComputerChoices'
 import type { ModelProvider } from './ModelPicker'
@@ -116,7 +117,12 @@ function Choices({
     }
   }, [reload])
   return accounts.map((a) => (
-    <MenuItem key={a.selection} checked={selected === a.selection} onSelect={() => onPick(a)}>
+    <MenuItem
+      key={a.selection}
+      mark={<AgentMark cli={a.cli} />}
+      checked={selected === a.selection}
+      onSelect={() => onPick(a)}
+    >
       <span className="ui-chat-model-item">
         {cliAccountTitle(a)}
         <Limits account={a} />

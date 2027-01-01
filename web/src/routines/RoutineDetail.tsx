@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   api,
+  cliOfProvider,
   codeText,
   errorText,
   forAccount,
@@ -30,6 +31,7 @@ import { Heading } from '../ui/Heading'
 import { MenuItem, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { PageHeader } from '../ui/PageHeader'
+import { AgentName } from '../ui/providerMarks/ProviderMark'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { CodingStates } from './CodingFields'
@@ -410,12 +412,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
               <dd>{r.prompt}</dd>
               <dt>{t('routines.form.model')}</dt>
               <dd>
-                {r.model.provider
-                  ? t('routines.summary.modelOn', {
-                      model: modelRefName(t, r.model),
-                      provider: providerRefName(r.model.provider),
-                    })
-                  : t('routines.form.modelDefault')}
+                <RoutineModel model={r.model} />
               </dd>
               {r.model.account && (
                 <>
@@ -563,4 +560,15 @@ function refusedParams(run: RoutineRun, t: T): Parameters<typeof codeText>[1] {
   return run.refused_class
     ? { class: t(`settings.agentActivity.approvals.classes.${run.refused_class}` as Key) }
     : undefined
+}
+
+function RoutineModel({ model }: { model: Routine['model'] }) {
+  const t = useT()
+  if (!model.provider) return t('routines.form.modelDefault')
+  const named = t('routines.summary.modelOn', {
+    model: modelRefName(t, model),
+    provider: providerRefName(model.provider),
+  })
+  const cli = cliOfProvider(model.provider)
+  return cli ? <AgentName cli={cli}>{named}</AgentName> : named
 }

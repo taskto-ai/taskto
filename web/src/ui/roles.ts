@@ -49,6 +49,7 @@ export const COLOR_ROLES = [
   'label-amber-soft',
   'label-teal',
   'label-teal-soft',
+  'provider-sky',
   'column-todo',
   'column-doing',
   'column-review',

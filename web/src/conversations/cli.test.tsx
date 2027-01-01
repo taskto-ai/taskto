@@ -194,7 +194,7 @@ test('a CLI’s turn shows as that CLI’s work, in steps, with the raw output o
     '<img src=x onerror=alert(1)> not bold',
   ])
   expect(work.querySelector('strong')?.textContent).toBe('not bold')
-  expect(document.querySelector('img')).toBeNull()
+  expect([...document.images].filter((img) => !img.closest('.ui-provider-mark'))).toEqual([])
   expect(screen.queryByRole('region', { name: /^Output:/ })).toBeNull()
   fireEvent.click(screen.getByText('Show raw output'))
   const raw = await screen.findByRole('region', { name: 'Output: Claude Code is working' })

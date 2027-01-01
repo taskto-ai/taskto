@@ -160,6 +160,7 @@ The old name each replaces is in brackets.
 | `info`, `info-soft` | `#1c4f9c`, `#e1ebfa` | `#9cc2ff`, blue at 16% | information |
 | `neutral`, `neutral-soft` | `#53645a`, `#e4e8dc` | `#aba89f`, cream at 4% | what is off or inactive |
 | `label-<hue>`, `label-<hue>-soft` | see the contrast table | | a board label, by a hue picked from its name: `green`, `blue`, `violet`, `pink`, `amber`, `teal` |
+| `provider-sky` | `#0b5a78` | `#8fdcff` | OpenCode's section in a menu; the other providers use label roles ([Logos and colours of providers](#logos-and-colours-of-providers)) |
 | `column-todo`, `-doing`, `-review`, `-done` | `#2f6fde`, `#b86e00`, `#7c5ce0`, `#0e8a58` | `#7aa7ff`, `#ffb04d`, `#b9a5ff`, mint | the dot beside a board column's name |
 | `diff-add`, `diff-add-soft`, `diff-add-text`; `diff-del`, `diff-del-soft`, `diff-del-text` | `#a9e8c0`, `#e2f6e9`, `#0a3d22`; `#f6b9b2`, `#fde8e5`, `#5a0e07` | green and red at 34% and 14%, `#e1fcee`; red at 36% and 15%, `#ffe6e3` | a document history's diff: the soft role is a changed line, the plain one the words that changed inside it, the text role is the text on both (4.5:1, checked on every ground); the meaning is also in the markup (`ins`, `del` and a hidden word), never in the colour alone |
 
@@ -372,11 +373,11 @@ menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet
 
 - Controls: `Icon`, `Button` and `ButtonLink`, `IconButton`, `Tooltip`, `InfoTip`, `StateMark`, `Field` with `Input`,
   `Textarea`, `Select` and `FileDrop` (with `useFileDrop`), `Checkbox`, `Switch`, `SegmentedControl`, `Badge`, `Label` (and
-  `labelHue`, the hue a label's name picks), `Avatar`, `AgentDot`, `Skeleton`, `Spinner` and
+  `labelHue`, the hue a label's name picks), `Avatar`, `AgentDot`, `ProviderMark`, `Skeleton`, `Spinner` and
   `VisuallyHidden`.
 - Structure: `Page`, `PageHeader`, `PaneHead` (with `PaneLink` and `PaneMore`), `Heading`, `GroupLabel`, `Details`, `Disclosure`, `Toolbar`, `Panel`, `Rows` and
   `Row`, `Table`, `ScrollRegion`, `CodeBlock`, `Tabs`, `EmptyState` and `Notice`.
-- Overlays: `Menu`, `MenuButton` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
+- Overlays: `Menu`, `MenuButton`, `MenuSection` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
   `Drawer`, and `toast()` with its `Toaster`. `PinnedToast` is a toast that stays until its owner
   takes it away, for a message that needs an answer (the update prompt): it is apart
   from the stack, is announced once, and follows an open dialog like the others.
@@ -813,13 +814,50 @@ desk pane and the app builder.
   its tooltip and its line in the menu (`MenuButton`'s `mark` and `full`).
 - **An icon says what kind of thing it is, not whose.** The agent is the paper plane drawn for small
   sizes (`agent` in `Icon`), or the icon its maker chose; the bubble means conversations. An account is
-  a person, a coding agent a terminal, a model a sparkle, a person's computer a computer. No provider's
-  logo is drawn (`web/src/conversations/ToolbarMark.tsx`, `web/src/agentProfiles.test.ts`).
+  a person, a coding agent a terminal, a model a sparkle, a person's computer a computer
+  (`web/src/conversations/ToolbarMark.tsx`, `web/src/agentProfiles.test.ts`). The one exception is the
+  logo of a coding agent's or a model service's maker, below.
 - **The permission explains itself in its menu**, one sentence beside each choice, and the chip
   carries the sentence of the current one as its description. "Acts without asking" is amber with a
   shield and an exclamation mark, always with its words and never cut, and stays in view on every size.
   A reason the person can't change, such as a coding agent that only runs that way, stays on the box.
 - **Send is an arrow up**, filled when there is something to send and a quiet outline when not.
+
+### Logos and colours of providers
+
+A coding agent or a model service is shown with its maker's logo where the app knows for certain whose
+it is, through one component, `ProviderMark` (and `AgentMark` and `AgentName` for a coding agent), in
+`web/src/ui/providerMarks/`. Anything else keeps its icon: a terminal for a coding agent, a server or a
+sparkle for a model service.
+
+- **What counts as certain.** A coding agent is known by its CLI's name (`claude`, `codex`, `opencode`),
+  also with a shared account or on a person's computer. A model service is known by its address, only
+  over `https` and only at its maker's own host (`api.openai.com`, `api.anthropic.com`). An
+  OpenAI-compatible address is not OpenAI, and a model's or an account's name proves nothing. The chat's
+  menu isn't told a service's address, so a service keeps the sparkle there. A coding agent that runs
+  several makers' models keeps its own logo. taskto's own agent is the paper plane.
+- **The files are the owners'.** They are unmodified, with their own light and dark versions where there
+  are any, and are served by the app itself. Never redraw, recolour, crop or stretch one, or take it from
+  a third party. The slot is the size of an icon (16 or 20 px); the Blossom's image is larger than the
+  slot because its clear space is part of the file, and OpenCode's is never under 16 by 20 px. At least
+  8 px stand between a logo and its name. The logo is hidden from screen readers, since the name is
+  beside it. Where there is no room for that (a badge, a list's small print, a sentence, a `<select>`),
+  the name stands alone.
+- **They belong to their owners** and are not under the repository's licence. They identify a product and
+  imply no endorsement. `web/licenses/provider-marks.txt` says so, with where each file came from and its
+  owner's rules, and the build puts it in `/assets/THIRD_PARTY_NOTICES.txt`. A new logo is added there,
+  after reading its owner's rules.
+- **To remove a logo**, delete its `.svg` files from `web/src/ui/providerMarks/`: every place falls back to
+  its icon, with no other change to the app. Then take its lines out of `provider-marks.txt` and its
+  entries out of `providers.ts` and the tests. With no `.svg` left, the notice is left out too.
+- **A provider's colour** marks its section in a menu (`MenuSection`): a thin edge at the inline start and
+  the name, never the logo. `ProviderMark.css` gives each coding agent one role as `--provider-color`:
+  amber for Claude Code, violet for Codex, sky for OpenCode, pink for Grok Build, blue for Antigravity. Any
+  other provider, and a person's computer, is neutral. None is green or teal, which would read as
+  selected, and the name always says what the colour does.
+- **A section** has a divider only between it and the one before. What every provider of a kind has in
+  common is said once, before the first of them, and describes each of their models; what is true of one
+  provider stays in its section (`web/src/conversations/modelSections.test.tsx`).
 
 ### A page holds still
 

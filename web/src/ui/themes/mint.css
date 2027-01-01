@@ -58,6 +58,8 @@
     --color-label-teal: light-dark(#0b5f5a, #8be6de);
     --color-label-teal-soft: light-dark(#d5f1ee, rgba(90, 220, 210, 0.15));
 
+    --color-provider-sky: light-dark(#0b5a78, #8fdcff);
+
     --color-column-todo: light-dark(#2f6fde, #7aa7ff);
     --color-column-doing: light-dark(#b86e00, #ffb04d);
     --color-column-review: light-dark(#7c5ce0, #b9a5ff);

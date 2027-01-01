@@ -5,6 +5,7 @@ import { Checkbox } from '../ui/Checkbox'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Panel } from '../ui/Panel'
+import { AgentMark } from '../ui/providerMarks/ProviderMark'
 import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
 import type { Bridge, Folder, SignIn } from './bridge'
@@ -144,6 +145,7 @@ export function SignIns({ bridge }: { bridge: Bridge }) {
                 {list.map((item) => (
                   <Row
                     key={item.cli}
+                    leading={<AgentMark cli={item.cli} />}
                     title={CLI_NAMES[item.cli] ?? item.cli}
                     status={
                       <Badge tone={item.installed ? SIGN_IN_TONES[item.state] : 'neutral'}>

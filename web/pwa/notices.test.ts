@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { DEVICE_FONTS, excalidrawPackage } from './excalidraw'
-import { FONT_PACKAGES, PACKAGES, thirdPartyNotices } from './notices'
+import { FONT_PACKAGES, markNotice, PACKAGES, thirdPartyNotices } from './notices'
 
 const root = join(import.meta.dirname, '..')
 
@@ -62,4 +62,14 @@ test('every font the whiteboard is built with has its licence in the notices', (
   const folders = readdirSync(join(excalidrawPackage(root).root, 'dist/prod/fonts'))
   expect(Object.keys(licences)).toEqual(folders.filter((name) => !DEVICE_FONTS.includes(name)).sort())
   for (const copyright of Object.values(licences)) expect(text).toContain(copyright)
+})
+
+test('the notices say whose the logos are, that the licence does not cover them, and where each file came from', () => {
+  const text = thirdPartyNotices(root)
+  expect(text).toContain('not covered by the MIT licence')
+  expect(text).toContain('implies no endorsement')
+  expect(text).toContain('OpenCode and the OpenCode logo are trademarks of Anomaly')
+  for (const file of readdirSync(join(root, 'src/ui/providerMarks')).filter((name) => name.endsWith('.svg')))
+    expect(text).toContain(file)
+  expect(text).toContain(markNotice(root))
 })
