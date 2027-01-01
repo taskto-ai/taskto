@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -217,13 +218,17 @@ func TestArchiveWithoutMemberIsSeenThroughAQueryString(t *testing.T) {
 }
 
 func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
+	type pin struct {
+		URL    string `json:"url"`
+		SHA256 string `json:"sha256"`
+		Member string `json:"member"`
+	}
 	var manifest struct {
 		CLIs map[string]struct {
 			Version   string `json:"version"`
 			Platforms map[string]struct {
-				URL    string `json:"url"`
-				SHA256 string `json:"sha256"`
-				Member string `json:"member"`
+				pin
+				Helpers map[string]pin `json:"helpers"`
 			} `json:"platforms"`
 		} `json:"clis"`
 	}
@@ -247,6 +252,14 @@ func TestCLIWorkerIsPinnedAndHardened(t *testing.T) {
 			}
 			if archiveWithoutMember(p.URL, p.Member) {
 				t.Errorf("%s %s: an archive with no member to install", cli, arch)
+			}
+			if cli != "codex" {
+				continue
+			}
+			h := p.Helpers["codex-code-mode-host"]
+			want := strings.Replace(p.URL, "/codex-", "/codex-code-mode-host-", 1)
+			if h.URL != want || !sum.MatchString(h.SHA256) || h.Member != strings.TrimSuffix(path.Base(want), ".tar.gz") {
+				t.Errorf("codex %s: the program that runs its tools is pinned as %+v, want the one of the same release, %s", arch, h, want)
 			}
 		}
 	}

@@ -30,6 +30,8 @@ on:
       - ".dockerignore"
       - "deploy/cli-workers.json"
       - "deploy/cli-workers.sh"
+      - "deploy/cli-worker-tools-test.sh"
+      - "internal/cliworker/image_codex_linux_test.go"
       - ".github/workflows/images.yml"
       - ".github/scripts/images.sh"
   workflow_dispatch:
@@ -69,6 +71,19 @@ jobs:
           highlights=$(printf '%s\n' "$body" | bash .github/scripts/release-highlights.sh body) || fail "the release of $VERSION has no highlights that can be read"
           [ "$(printf '%s' "$highlights" | bash .github/scripts/release-digest.sh)" = "$expected" ] || fail "the highlights in the release of $VERSION aren't the ones Release approved"
           jq -n --arg version "$VERSION" --argjson highlights "$highlights" '{version: $version, highlights: $highlights}' > internal/server/release.json
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # docs/cli-workers.md#testing-without-real-subscriptions: before anything is pushed, the
+      # pinned Codex runs one harmless command on its default model in the built image, with no
+      # network. The next step builds the same image from BuildKit's cache.
+      - name: The worker image's Codex runs tools
+        env:
+          VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || github.sha }}
+        run: |
+          docker buildx build --load --platform linux/amd64 --target cli-worker --build-arg VERSION="$VERSION" -t taskto-cli-worker:tools-test .
+          sh deploy/cli-worker-tools-test.sh taskto-cli-worker:tools-test
+          docker image rm taskto-cli-worker:tools-test
       - name: Build, and push when allowed
         env:
           REGISTRY: ghcr.io

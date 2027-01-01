@@ -1,5 +1,5 @@
 {
-  "comment": "The CLIs the worker image installs (docs/cli-workers.md#versions-and-updates). Only a product release changes these: deploy/cli-workers.sh bump fills in new versions and checksums, and the drivers' fixture tests are recorded again from them. Claude Code's sha256 is Anthropic's release manifest's; Codex's is GitHub's digest of its release asset; OpenCode's is GitHub's digest of its release asset, the same as its SHA256SUMS file; Grok Build publishes none, so its sha256 is ours, taken when the version was bumped. Antigravity publishes a sha512 in a per-platform manifest; its sha256 is ours, taken when the version was bumped and checked against that sha512.",
+  "comment": "The CLIs the worker image installs (docs/cli-workers.md#versions-and-updates). Only a product release changes these: deploy/cli-workers.sh bump fills in new versions and checksums, and the drivers' fixture tests are recorded again from them. Claude Code's sha256 is Anthropic's release manifest's; Codex's is GitHub's digest of its release asset, and so is that of its helper, codex-code-mode-host, which Codex starts from its own directory to run tools; OpenCode's is GitHub's digest of its release asset, the same as its SHA256SUMS file; Grok Build publishes none, so its sha256 is ours, taken when the version was bumped. Antigravity publishes a sha512 in a per-platform manifest; its sha256 is ours, taken when the version was bumped and checked against that sha512.",
   "clis": {
     "claude": {
       "version": "2.1.311",
@@ -20,12 +20,26 @@
         "amd64": {
           "url": "https://github.com/openai/codex/releases/download/rust-v0.169.0/codex-x86_64-unknown-linux-musl.tar.gz",
           "sha256": "9af4d751fce183faedea629437d5252dbf458eeb04130cf4f97be844621ea985",
-          "member": "codex-x86_64-unknown-linux-musl"
+          "member": "codex-x86_64-unknown-linux-musl",
+          "helpers": {
+            "codex-code-mode-host": {
+              "url": "https://github.com/openai/codex/releases/download/rust-v0.169.0/codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz",
+              "sha256": "cbed6a8d25e8268792b757767fbc76d4c62e84bcf8ee4a63f97547f0de3aaceb",
+              "member": "codex-code-mode-host-x86_64-unknown-linux-musl"
+            }
+          }
         },
         "arm64": {
           "url": "https://github.com/openai/codex/releases/download/rust-v0.169.0/codex-aarch64-unknown-linux-musl.tar.gz",
           "sha256": "97b97d87eea075c5cb7709c7f6156a451622a7667953ecda40e0276637196f3f",
-          "member": "codex-aarch64-unknown-linux-musl"
+          "member": "codex-aarch64-unknown-linux-musl",
+          "helpers": {
+            "codex-code-mode-host": {
+              "url": "https://github.com/openai/codex/releases/download/rust-v0.169.0/codex-code-mode-host-aarch64-unknown-linux-musl.tar.gz",
+              "sha256": "059397e4d5beda7a7acc7441a6a56457d0f79e1001d129976ac0d26b0e6ee04c",
+              "member": "codex-code-mode-host-aarch64-unknown-linux-musl"
+            }
+          }
         }
       }
     },
