@@ -134,8 +134,7 @@ export function ComputerActivity({
       )}
       {report.paused && (
         <p className="settings-text">
-          <Badge tone="warning">{t('settings.computers.activity.paused')}</Badge>{' '}
-          {t('settings.computers.activity.pausedHelp')}
+          <Badge>{t('settings.computers.activity.paused')}</Badge> {t('settings.computers.activity.pausedHelp')}
         </p>
       )}
       {report.app && (

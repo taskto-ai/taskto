@@ -1,6 +1,7 @@
 import type { AnchorHTMLAttributes, ComponentPropsWithRef, MouseEvent, ReactNode } from 'react'
 import { useT } from '../i18n'
 import { Link } from '../router'
+import { useDialogHint } from './dialogHint'
 import { Icon, type IconName } from './Icon'
 import { Spinner } from './Spinner'
 import { VisuallyHidden } from './VisuallyHidden'
@@ -64,6 +65,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const t = useT()
+  const describedBy = useDialogHint(variant, rest['aria-describedby'])
   const click = (e: MouseEvent<HTMLButtonElement>) => {
     if (loading) {
       e.preventDefault()
@@ -78,6 +80,7 @@ export function Button({
       onClick={click}
       {...edgeOf(edge, icon)}
       {...rest}
+      aria-describedby={describedBy}
       {...(loading ? { 'aria-busy': true, 'aria-disabled': true } : {})}
     >
       <Content icon={icon} size={size}>

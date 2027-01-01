@@ -1,7 +1,20 @@
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { useT } from '../i18n'
+import { DialogHintContext } from './dialogHint'
 import { IconButton } from './IconButton'
 import { focusables, modalClosed, modalOpened, modalReopened, refocus } from './layers'
+import { useCutOff } from './useCutOff'
 import './Dialog.css'
 
 export interface DialogProps {
@@ -11,6 +24,7 @@ export interface DialogProps {
   description?: ReactNode
   children?: ReactNode
   actions?: ReactNode
+  hint?: ReactNode
   size?: 'sm' | 'md' | 'lg'
   role?: 'dialog' | 'alertdialog'
   dismissible?: boolean
@@ -18,6 +32,36 @@ export interface DialogProps {
   focusFirstField?: boolean
   bare?: boolean
   describedByBody?: boolean
+}
+
+interface Foot {
+  slot: HTMLElement | null
+  join: () => () => void
+}
+
+const FootContext = createContext<Foot | null>(null)
+
+function FootContent({ hint, children }: { hint?: ReactNode; children: ReactNode }) {
+  const id = useId()
+  return (
+    <>
+      {hint !== undefined && (
+        <div id={id} className="ui-dialog-hint" role="status">
+          {hint}
+        </div>
+      )}
+      <div className="ui-dialog-buttons">
+        <DialogHintContext.Provider value={hint ? id : undefined}>{children}</DialogHintContext.Provider>
+      </div>
+    </>
+  )
+}
+
+export function DialogActions({ hint, children }: { hint?: ReactNode; children: ReactNode }) {
+  const foot = useContext(FootContext)
+  const join = foot?.join
+  useLayoutEffect(() => join?.(), [join])
+  return foot?.slot ? createPortal(<FootContent hint={hint}>{children}</FootContent>, foot.slot) : null
 }
 
 export function Dialog(props: DialogProps) {
@@ -63,6 +107,7 @@ function OpenDialog({
   description,
   children,
   actions,
+  hint,
   size = 'md',
   role,
   dismissible = true,
@@ -73,6 +118,15 @@ function OpenDialog({
 }: DialogProps) {
   const t = useT()
   const ref = useRef<HTMLDialogElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [joined, setJoined] = useState(0)
+  const [join] = useState(() => () => {
+    setJoined((n) => n + 1)
+    return () => setJoined((n) => n - 1)
+  })
+  const foot = useMemo(() => ({ slot, join }), [slot, join])
+  useCutOff(body, ref, !!children)
   const id = useId()
   const close = useRef(onClose)
   const canClose = useRef(dismissible)
@@ -178,11 +232,13 @@ function OpenDialog({
         {dismissible && <IconButton icon="close" label={t('ui.close')} onClick={() => close.current()} />}
       </div>
       {children && (
-        <div id={`${id}-body`} className="ui-dialog-body">
-          {children}
+        <div ref={body} id={`${id}-body`} className="ui-dialog-body">
+          <FootContext.Provider value={foot}>{children}</FootContext.Provider>
         </div>
       )}
-      {actions && <footer className="ui-dialog-actions">{actions}</footer>}
+      <footer ref={setSlot} className="ui-dialog-actions" hidden={!actions && joined === 0}>
+        {actions && <FootContent hint={hint}>{actions}</FootContent>}
+      </footer>
     </dialog>
   )
 }

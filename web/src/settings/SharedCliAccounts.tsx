@@ -201,13 +201,9 @@ function SharedRow({
       status={
         test &&
         (test.ok ? (
-          <Badge tone="success" dot>
-            {t('settings.sharedCli.accepted')}
-          </Badge>
+          <Badge tone="success">{t('settings.sharedCli.accepted')}</Badge>
         ) : (
-          <Badge tone="danger" dot>
-            {t('settings.sharedCli.refused')}
-          </Badge>
+          <Badge tone="danger">{t('settings.sharedCli.refused')}</Badge>
         ))
       }
       detail={

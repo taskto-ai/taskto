@@ -249,11 +249,7 @@ export function HomeCustomize({
                         detail={t(`home.kind.${w.kind}` as Key)}
                         status={
                           <>
-                            {placed && (
-                              <Badge tone="success" dot>
-                                {t('home.added')}
-                              </Badge>
-                            )}
+                            {placed && <Badge tone="success">{t('home.added')}</Badge>}
                             {def && <Badge>{t('home.defaultBadge')}</Badge>}
                           </>
                         }
@@ -290,11 +286,7 @@ export function HomeCustomize({
                     detail={t('home.kind.pin')}
                     status={
                       <>
-                        {pin && (
-                          <Badge tone="success" dot>
-                            {t('home.pinned')}
-                          </Badge>
-                        )}
+                        {pin && <Badge tone="success">{t('home.pinned')}</Badge>}
                         {pinDefault && <Badge>{t('home.defaultBadge')}</Badge>}
                       </>
                     }

@@ -12,11 +12,11 @@ import { type FileOutcome, type FilesChange, type FilesSkip, MAX_SECRET_FINDINGS
 
 const TONES: Record<FileOutcome, BadgeTone> = {
   saved: 'success',
-  deleted: 'danger',
+  deleted: 'neutral',
   moved: 'neutral',
   copied: 'warning',
   kept: 'neutral',
-  restored: 'info',
+  restored: 'success',
   refused: 'danger',
 }
 

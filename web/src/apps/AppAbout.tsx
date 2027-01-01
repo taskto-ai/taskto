@@ -71,9 +71,7 @@ export function AppAbout({
         </Heading>
         {names.length > 0 && (
           <p role="status" className="ui-about-attention">
-            <Badge tone="warning" dot>
-              {t('apps.about.attention')}
-            </Badge>
+            <Badge tone="warning">{t('apps.about.attention')}</Badge>
             <span className="ui-about-names">{names.join(', ')}</span>
           </p>
         )}

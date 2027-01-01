@@ -66,7 +66,7 @@ export function OrganizationDefaults({
   const quotaWords = (bytes: number) => (bytes === 0 ? t('settings.server.words.unlimited') : sizeText(bytes))
   const modeWords = (mode: string) => t(`settings.server.choice.${mode}` as Key)
   const sourceBadge = (force: InForce<unknown>) => (
-    <Badge tone={force.source === 'organization' ? 'info' : 'neutral'} dot>
+    <Badge>
       {t(
         force.source === 'organization'
           ? 'settings.organization.defaults.fromOrganization'

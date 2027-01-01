@@ -20,6 +20,7 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
+import { Disclosure } from '../ui/Disclosure'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
@@ -402,10 +403,9 @@ function ReviewDialog({
           </div>
           <p className="approvals-note">{t('settings.approvals.seen')}</p>
           <ContractSummary contract={a.contract} />
-          <details>
-            <summary>{t('settings.approvals.exactDetails')}</summary>
+          <Disclosure look="text" summary={t('settings.approvals.exactDetails')}>
             <pre>{JSON.stringify(a.contract, null, 2)}</pre>
-          </details>
+          </Disclosure>
           {a.integration && a.status === 'approved' && (
             <p className="approvals-note">
               {t(a.integration.usable ? 'apps.integrations.connectedTo' : 'apps.integrations.connectedUnusable', {

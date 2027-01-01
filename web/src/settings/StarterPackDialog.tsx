@@ -105,6 +105,13 @@ export function StarterPackDialog({
       size="lg"
       onClose={action.busy ? () => {} : onClose}
       title={t('settings.starterPacks.dialogTitle', { pack: pack.name })}
+      hint={
+        applied
+          ? undefined
+          : selected.size === 0
+            ? t('settings.starterPacks.nothingSelected')
+            : t('settings.starterPacks.selectedCount', { count: creatable })
+      }
       actions={
         applied ? (
           <Button variant="primary" onClick={onClose}>
@@ -172,11 +179,6 @@ export function StarterPackDialog({
                 ))}
               </ul>
             )}
-            <p className="settings-muted">
-              {selected.size === 0
-                ? t('settings.starterPacks.nothingSelected')
-                : t('settings.starterPacks.selectedCount', { count: creatable })}
-            </p>
             <FormError error={action.error} code={action.code} />
           </>
         )}

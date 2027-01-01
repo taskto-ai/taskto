@@ -172,7 +172,7 @@ test('update asks the server for a new copy and shows the time it answers', asyn
   state.live = [pub({ updated_at: '2026-11-30T12:00:00Z' })]
   const update = screen.getByRole('button', { name: 'Update to the current text' })
   const footer = update.closest('footer')
-  expect(footer?.lastElementChild).toBe(update)
+  expect([...(footer?.querySelectorAll('button') ?? [])].at(-1)).toBe(update)
   expect(footer && within(footer).getByRole('button', { name: 'Close' })).toBeTruthy()
   fireEvent.click(update)
   await waitFor(() => expect(screen.getByText(/Nov 30, 2026/)).toBeTruthy())

@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useId, useRef, useState } from 'react'
 import { api, ws } from '../api'
 import type { Memory, MemoryNote } from '../api.gen'
 import { noteDraft } from '../conversations/MemoryProposal'
@@ -15,7 +15,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Switch } from '../ui/Switch'
 import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
-import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 import './Memory.css'
 
 export function MemoryTab({ workspace }: { workspace: number }) {
@@ -219,14 +219,36 @@ function EditNote({
   onSave: (text: string) => Promise<void>
 }) {
   const t = useT()
+  const form = useId()
   const [text, setText] = useState(note.text)
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void onSave(text)
   }
   return (
-    <Dialog open onClose={onClose} title={t('settings.memory.editTitle')} description={t('settings.memory.editHelp')}>
-      <form className="settings-form" onSubmit={submit}>
+    <Dialog
+      open
+      onClose={onClose}
+      title={t('settings.memory.editTitle')}
+      description={t('settings.memory.editHelp')}
+      actions={
+        <>
+          <Button onClick={onClose} disabled={busy}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form={form}
+            variant="primary"
+            loading={busy}
+            disabled={text.trim() === '' || text === note.text}
+          >
+            {t('settings.memory.save')}
+          </Button>
+        </>
+      }
+    >
+      <form id={form} className="settings-form" onSubmit={submit}>
         <Field label={t('settings.memory.note')}>
           <Textarea
             dir="auto"
@@ -237,14 +259,6 @@ function EditNote({
           />
         </Field>
         <Alert error={error} />
-        <FormActions>
-          <Button type="submit" variant="primary" loading={busy} disabled={text.trim() === '' || text === note.text}>
-            {t('settings.memory.save')}
-          </Button>
-          <Button onClick={onClose} disabled={busy}>
-            {t('common.cancel')}
-          </Button>
-        </FormActions>
       </form>
     </Dialog>
   )

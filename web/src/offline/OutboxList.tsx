@@ -144,11 +144,7 @@ export function OutboxList({
               <Row
                 key={item.id}
                 title={name}
-                status={
-                  <Badge tone={toneOf(item)} dot>
-                    {t(`offline.state.${item.state}`)}
-                  </Badge>
-                }
+                status={<Badge tone={toneOf(item)}>{t(`offline.state.${item.state}`)}</Badge>}
                 detail={
                   <>
                     {lines.map((line) => (

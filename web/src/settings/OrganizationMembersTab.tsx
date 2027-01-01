@@ -181,11 +181,7 @@ function WorkspaceMembers({ workspace, name, me }: { workspace: number; name: st
                         ]}
                       />
                     }
-                    status={
-                      <Badge tone="warning" dot>
-                        {t('settings.members.pending')}
-                      </Badge>
-                    }
+                    status={<Badge tone="info">{t('settings.members.pending')}</Badge>}
                     actions={
                       <Button
                         variant="ghost"
@@ -227,7 +223,7 @@ function WorkspaceMembers({ workspace, name, me }: { workspace: number; name: st
                         <span className="settings-person-name">
                           {m.name}
                           {m.id === me && <Badge>{t('settings.members.youBadge')}</Badge>}
-                          {m.disabled && <Badge tone="warning">{t('settings.members.disabled')}</Badge>}
+                          {m.disabled && <Badge icon="block">{t('settings.members.disabled')}</Badge>}
                         </span>
                         <span className="settings-muted">
                           <Email address={m.email} />

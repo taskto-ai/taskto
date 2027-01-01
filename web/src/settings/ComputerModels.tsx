@@ -186,7 +186,7 @@ export function ComputerModels({ node, user, onClose }: { node: ComputerNode; us
                 program: programName,
               })}
               status={
-                <Badge tone={offered ? 'success' : said === 'off' ? 'neutral' : 'warning'} dot={offered}>
+                <Badge tone={offered ? 'success' : said === 'off' ? 'neutral' : 'warning'}>
                   {t(`settings.computers.models.state.${said}.badge`)}
                 </Badge>
               }
@@ -221,7 +221,7 @@ export function ComputerModels({ node, user, onClose }: { node: ComputerNode; us
                 { name: node.name },
               )}
               status={
-                <Badge tone={now.on ? 'success' : 'neutral'} dot={now.on}>
+                <Badge tone={now.on ? 'success' : 'neutral'}>
                   {t(now.on ? 'settings.computers.models.on' : 'settings.computers.models.off')}
                 </Badge>
               }

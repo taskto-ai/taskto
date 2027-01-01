@@ -30,7 +30,7 @@ const isActive = (job: NodeJob) => ACTIVE.includes(job.state)
 
 function StateBadge({ job }: { job: NodeJob }) {
   const t = useT()
-  if (isActive(job) && job.stopping) return <Badge tone="warning">{t('settings.computers.jobs.state.stopping')}</Badge>
+  if (isActive(job) && job.stopping) return <Badge tone="info">{t('settings.computers.jobs.state.stopping')}</Badge>
   const state = KNOWN.find((k) => k === job.state)
   const tone = job.state === 'exited' && job.exit !== 0 ? 'danger' : (TONES[job.state] ?? 'neutral')
   return <Badge tone={tone}>{state ? t(`settings.computers.jobs.state.${state}`) : job.state}</Badge>

@@ -355,7 +355,7 @@ function AccountCard({
         <div className="settings-section-titles">
           <Heading level={3} className="settings-person-name">
             {title}
-            <Badge tone={STATE_TONE[a.state] ?? 'neutral'} dot={a.state === 'connected'}>
+            <Badge tone={STATE_TONE[a.state] ?? 'neutral'}>
               {STATE_LABEL[a.state] ? t(STATE_LABEL[a.state]) : a.state}
             </Badge>
           </Heading>

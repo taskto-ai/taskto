@@ -20,7 +20,7 @@ import { PublishFormDialog } from '../publish/PublishFormDialog'
 import { spaceLabel } from '../spaces'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
-import { Dialog } from '../ui/Dialog'
+import { Dialog, DialogActions } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
@@ -379,7 +379,16 @@ export function PublishPanel({
     if (!busy) setReviewed(null)
   }
 
-  const offlineNote = !online && <p className="apps-note">{t('offline.needsConnection')}</p>
+  const offline = online ? null : t('offline.needsConnection')
+  const buttons = (children: ReactNode) =>
+    inDialog ? (
+      <DialogActions hint={offline}>{children}</DialogActions>
+    ) : (
+      <div className="apps-actions">
+        {children}
+        {offline && <p className="apps-note">{offline}</p>}
+      </div>
+    )
   let action: ReactNode = null
   if (app.needs_board) action = <p className="apps-note">{t('apps.templates.publishNeedsBoard')}</p>
   else if (!mayPublish)
@@ -393,12 +402,11 @@ export function PublishPanel({
   else if (gated)
     action =
       waitingOn.length === 0 || sourcesUnknown ? null : admin && broken.length === 0 ? (
-        <div className="apps-actions">
+        buttons(
           <Button ref={actionButton} variant="primary" disabled={!online} onClick={() => setApproving(app.version)}>
             {t('apps.integrations.approveAndPublish')}
-          </Button>
-          {offlineNote}
-        </div>
+          </Button>,
+        )
       ) : (
         <p className="apps-note">
           {t(broken.length > 0 ? 'apps.integrations.publishBroken' : 'apps.integrations.publishWaits', {
@@ -407,56 +415,51 @@ export function PublishPanel({
         </p>
       )
   else if (personal)
-    action = (
-      <div className="apps-actions">
-        <Button
-          ref={actionButton}
-          variant="primary"
-          loading={busy}
-          disabled={!online}
-          onClick={() => run(app.version, [])}
-        >
-          {t('apps.builder.publish.now')}
-        </Button>
-        {offlineNote}
-      </div>
+    action = buttons(
+      <Button
+        ref={actionButton}
+        variant="primary"
+        loading={busy}
+        disabled={!online}
+        onClick={() => run(app.version, [])}
+      >
+        {t('apps.builder.publish.now')}
+      </Button>,
     )
   else if (confirming && inDialog)
     action = (
-      <div className="apps-stack">
+      <>
         <p id={confirmTextId}>{confirmText}</p>
-        <div className="apps-actions">
-          {confirmButton}
-          <Button
-            disabled={busy}
-            onClick={() => {
-              cancelConfirm()
-              setRefocus((n) => n + 1)
-            }}
-          >
-            {t('common.cancel')}
-          </Button>
-          {offlineNote}
-        </div>
-      </div>
+        {buttons(
+          <>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                cancelConfirm()
+                setRefocus((n) => n + 1)
+              }}
+            >
+              {t('common.cancel')}
+            </Button>
+            {confirmButton}
+          </>,
+        )}
+      </>
     )
   else
-    action = (
-      <div className="apps-actions">
-        <Button
-          ref={actionButton}
-          variant="primary"
-          disabled={confirming || !online}
-          onClick={() => {
-            setMoved(false)
-            setReviewed(app.version)
-            if (inDialog) setRefocus((n) => n + 1)
-          }}
-        >
-          {t('apps.builder.publish.review')}
-        </Button>
-        {offlineNote}
-      </div>
+    action = buttons(
+      <Button
+        ref={actionButton}
+        variant="primary"
+        disabled={confirming || !online}
+        onClick={() => {
+          setMoved(false)
+          setReviewed(app.version)
+          if (inDialog) setRefocus((n) => n + 1)
+        }}
+      >
+        {t('apps.builder.publish.review')}
+      </Button>,
     )
 
   const body = (
@@ -619,6 +622,7 @@ export function PublishPanel({
           onClose={cancelConfirm}
           title={t('apps.builder.publish.confirm', { space: spaceLabel(space) })}
           size="sm"
+          hint={offline}
           actions={
             <>
               <Button disabled={busy} onClick={cancelConfirm} data-autofocus>

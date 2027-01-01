@@ -108,11 +108,11 @@ test('the panel says what the app asks of an outside service in words, and where
   expect(section.textContent).toContain('sets “status” to “paid”')
   expect(section.textContent).toContain('When the action “send” (it changes a record) runs')
   expect(section.textContent).toContain('The description it sends names “customer”, “number”, and the record’s number.')
-  const summary = within(section).getByText('Show contract details', { selector: 'summary' })
-  const details = summary.closest('details') as HTMLDetailsElement
-  expect(details.open).toBe(false)
+  const summary = within(section).getByRole('button', { name: 'Show contract details' })
+  const details = summary.closest('.ui-disclosure') as HTMLElement
+  expect(summary.getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(summary)
-  expect(details.open).toBe(true)
+  expect(summary.getAttribute('aria-expanded')).toBe('true')
   expect(details.textContent).toContain('“total”: number, required, at least 1, at most 100,000.')
   expect(details.textContent).toContain('“status”: choice, required, one of “draft”, “paid”, and “sent”.')
   expect(details.textContent).toContain('“pay_url”: text, may be left empty, up to 2,048 characters.')

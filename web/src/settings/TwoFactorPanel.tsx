@@ -35,9 +35,7 @@ export function TwoFactorPanel({ allowStart = true, onEnabled }: { allowStart?: 
       actions={
         status.data &&
         (status.data.enabled ? (
-          <Badge tone="success" dot>
-            {t('settings.twoFactor.onBadge')}
-          </Badge>
+          <Badge tone="success">{t('settings.twoFactor.onBadge')}</Badge>
         ) : (
           <Badge tone="neutral">{t('settings.twoFactor.offBadge')}</Badge>
         ))

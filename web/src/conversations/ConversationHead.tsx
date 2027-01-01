@@ -193,7 +193,7 @@ export function ConversationHead({
         )}
         <span className="ui-chat-status-slot" aria-live="polite">
           {badge && (
-            <Badge tone={badge.tone} dot className="ui-chat-status">
+            <Badge tone={badge.tone} className="ui-chat-status">
               {t(badge.label)}
             </Badge>
           )}

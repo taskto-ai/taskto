@@ -59,8 +59,7 @@ export function stateText(t: T, state: string, reason?: string, code?: string): 
 }
 
 export const stateTone = (state: string) => {
-  if (state === 'create' || state === 'created' || state === 'adopted') return 'info' as const
-  if (state === 'applied') return 'success' as const
+  if (state === 'created' || state === 'adopted' || state === 'applied') return 'success' as const
   if (state === 'refused') return 'danger' as const
   return 'neutral' as const
 }

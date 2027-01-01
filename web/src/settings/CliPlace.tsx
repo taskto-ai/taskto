@@ -86,7 +86,7 @@ export function PlaceStatus({ place, name, onRefresh }: { place: Place; name: st
   if (place.kind === 'gone') return <Notice tone="warning">{t('settings.cliAccounts.place.goneNotice')}</Notice>
   return (
     <div className="cli-place-status">
-      <Badge tone={place.online ? 'success' : 'warning'} dot={place.online}>
+      <Badge tone={place.online ? 'success' : 'warning'}>
         {t(place.online ? 'settings.cliAccounts.place.online' : 'settings.cliAccounts.place.offline', {
           name: place.name,
         })}

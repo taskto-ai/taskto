@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
+import { Disclosure } from '../ui/Disclosure'
 import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
@@ -231,10 +232,9 @@ function ReviewDialog({
           <DataSourceSummary contract={a.contract} />
           <p className="approvals-note">{t('settings.approvals.dataSources.ownValues')}</p>
           <p className="approvals-note">{t('settings.approvals.contractScope')}</p>
-          <details>
-            <summary>{t('settings.approvals.exactDetails')}</summary>
+          <Disclosure look="text" summary={t('settings.approvals.exactDetails')}>
             <pre>{JSON.stringify(a.contract, null, 2)}</pre>
-          </details>
+          </Disclosure>
           {a.decided_by && a.decided_at && (
             <p className="approvals-note">
               {t('settings.approvals.decidedBy', { who: a.decided_by.name, when: f.dateTime(a.decided_at) })}

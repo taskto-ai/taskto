@@ -473,23 +473,9 @@ function BuilderSession({
 function DraftMarker({ app }: { app: App }) {
   const t = useT()
   if (app.archived_at) return <Badge tone="neutral">{t('apps.offlineBadge')}</Badge>
-  if (!app.live)
-    return (
-      <Badge tone="warning" dot>
-        {t('apps.notPublished')}
-      </Badge>
-    )
-  if (app.unpublished_changes)
-    return (
-      <Badge tone="warning" dot>
-        {t('apps.unpublishedChanges')}
-      </Badge>
-    )
-  return (
-    <Badge tone="success" dot>
-      {t('apps.stage.live', { number: app.live.number })}
-    </Badge>
-  )
+  if (!app.live) return <Badge icon="edit">{t('apps.notPublished')}</Badge>
+  if (app.unpublished_changes) return <Badge icon="edit">{t('apps.unpublishedChanges')}</Badge>
+  return <Badge tone="success">{t('apps.stage.live', { number: app.live.number })}</Badge>
 }
 
 function BuilderPreview({

@@ -202,11 +202,7 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                         ]}
                       />
                     }
-                    status={
-                      <Badge tone="warning" dot>
-                        {t('settings.members.pending')}
-                      </Badge>
-                    }
+                    status={<Badge tone="info">{t('settings.members.pending')}</Badge>}
                     actions={
                       <Button
                         variant="ghost"
@@ -256,7 +252,7 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                               {t('settings.members.deletionPending', { date: f.date(m.deletion_at) })}
                             </Badge>
                           ) : (
-                            m.disabled && <Badge tone="warning">{t('settings.members.disabled')}</Badge>
+                            m.disabled && <Badge icon="block">{t('settings.members.disabled')}</Badge>
                           )}
                         </span>
                         <span className="settings-muted">

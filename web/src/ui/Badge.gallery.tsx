@@ -8,18 +8,11 @@ export default function BadgeGallery() {
   const t = useT()
   return (
     <Specimen caption={t('gallery.state.tones')}>
-      <Badge tone="success" dot>
-        {t('gallery.sample.live')}
-      </Badge>
-      <Badge tone="warning" dot>
-        {t('gallery.sample.draft')}
-      </Badge>
-      <Badge tone="danger" icon="clock">
-        {t('gallery.sample.overdueBadge')}
-      </Badge>
-      <Badge tone="info" dot>
-        {t('gallery.sample.syncing')}
-      </Badge>
+      <Badge tone="success">{t('gallery.sample.live')}</Badge>
+      <Badge icon="edit">{t('gallery.sample.draft')}</Badge>
+      <Badge tone="info">{t('gallery.sample.syncing')}</Badge>
+      <Badge tone="warning">{t('gallery.sample.needsReview')}</Badge>
+      <Badge tone="danger">{t('gallery.sample.overdueBadge')}</Badge>
       <Badge icon="offline">{t('gallery.sample.offline')}</Badge>
     </Specimen>
   )

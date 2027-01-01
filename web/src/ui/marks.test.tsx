@@ -120,14 +120,10 @@ describe('Label', () => {
 })
 
 describe('Badge', () => {
-  test('says its status in words, with the dot hidden', () => {
-    const { container } = render(
-      <Badge tone="success" dot>
-        Live
-      </Badge>,
-    )
+  test('says its state in words and a mark, and a working one is quiet', () => {
+    const { container } = render(<Badge tone="success">Live</Badge>)
     expect(screen.getByText('Live').className).toContain('ui-badge-success')
-    expect(container.querySelector('.ui-badge-dot')?.getAttribute('aria-hidden')).toBe('true')
+    expect(container.querySelector('.ui-badge > .ui-icon')?.getAttribute('aria-hidden')).toBe('true')
   })
 
   test('is neutral by default', () => {

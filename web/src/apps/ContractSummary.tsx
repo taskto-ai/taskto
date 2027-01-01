@@ -1,6 +1,7 @@
 import type { ContractField, IntegrationContract } from '../api'
 import { byPlace } from '../byPlace'
 import { type Format, has, type Key, useFormat, useT } from '../i18n'
+import { Disclosure } from '../ui/Disclosure'
 import { ruleText, valueText } from './effectLines'
 import './Integrations.css'
 
@@ -111,8 +112,7 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
             })}
           </ul>
         )}
-        <details>
-          <summary>{t('apps.integrations.contract.details')}</summary>
+        <Disclosure look="text" summary={t('apps.integrations.contract.details')}>
           <div className="apps-contract">
             {byPlace(contract.messages ?? []).map(({ key, item: m }) => {
               const channel = (contract.fields ?? []).find((field) => field.name === m.channel_field)
@@ -143,7 +143,7 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
             </ul>
             <p className="apps-contract-note">{t('apps.integrations.contract.limits')}</p>
           </div>
-        </details>
+        </Disclosure>
       </div>
     )
   }
@@ -218,8 +218,7 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
           })}
         </ul>
       )}
-      <details>
-        <summary>{t('apps.integrations.contract.details')}</summary>
+      <Disclosure look="text" summary={t('apps.integrations.contract.details')}>
         <div className="apps-contract">
           {fields.length > 0 && <p>{t('apps.integrations.contract.fieldsIntro')}</p>}
           {fields.length > 0 && (
@@ -236,7 +235,7 @@ export function ContractSummary({ contract }: { contract: IntegrationContract })
           )}
           <p className="apps-contract-note">{t('apps.integrations.contract.limits')}</p>
         </div>
-      </details>
+      </Disclosure>
     </div>
   )
 }

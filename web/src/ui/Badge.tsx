@@ -12,18 +12,24 @@ const TONE_CLASS = {
   neutral: 'ui-badge-neutral',
 } as const
 
+const TONE_MARK: Record<BadgeTone, IconName | undefined> = {
+  success: 'check',
+  warning: 'alert',
+  danger: 'block',
+  info: 'clock',
+  neutral: undefined,
+}
+
 export interface BadgeProps {
   tone?: BadgeTone
-  dot?: boolean
   icon?: IconName
   className?: string
   children: ReactNode
 }
 
-export function Badge({ tone = 'neutral', dot = false, icon, className, children }: BadgeProps) {
+export function Badge({ tone = 'neutral', icon = TONE_MARK[tone], className, children }: BadgeProps) {
   return (
     <span className={['ui-badge', TONE_CLASS[tone], className ?? ''].filter(Boolean).join(' ')}>
-      {dot && <span className="ui-badge-dot" aria-hidden="true" />}
       {icon && <Icon name={icon} size={12} />}
       {children}
     </span>

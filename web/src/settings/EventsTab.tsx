@@ -234,15 +234,11 @@ function UnresolvedLinks({
                     }
                     status={
                       l.can_confirm ? (
-                        <Badge tone="warning" dot>
-                          {t('settings.events.links.needsYou')}
-                        </Badge>
+                        <Badge tone="warning">{t('settings.events.links.needsYou')}</Badge>
                       ) : l.waiting ? (
                         <Badge tone="info">{t('settings.events.links.looking')}</Badge>
                       ) : (
-                        <Badge tone="danger" dot>
-                          {t('settings.events.links.stopped')}
-                        </Badge>
+                        <Badge tone="danger">{t('settings.events.links.stopped')}</Badge>
                       )
                     }
                     actions={
@@ -511,9 +507,7 @@ function EventRow({
     <Row
       title={kind}
       status={
-        <Badge tone={special?.tone ?? tone} dot>
-          {t(special?.label ?? (`settings.events.state.${e.state}` as Key))}
-        </Badge>
+        <Badge tone={special?.tone ?? tone}>{t(special?.label ?? (`settings.events.state.${e.state}` as Key))}</Badge>
       }
       detail={
         <span className="events-facts">

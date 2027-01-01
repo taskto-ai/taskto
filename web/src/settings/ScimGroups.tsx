@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { api, type ScimMappings, type Space, ws } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
-import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { EmptyState } from '../ui/EmptyState'
@@ -104,7 +103,7 @@ function GroupCard({
     <Section
       title={group.name}
       level={3}
-      actions={<Badge>{t('settings.members.groups.people', { count: group.members })}</Badge>}
+      actions={<span className="settings-muted">{t('settings.members.groups.people', { count: group.members })}</span>}
     >
       <Panel padded className="settings-panel-body">
         <Field

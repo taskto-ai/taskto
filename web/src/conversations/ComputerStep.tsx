@@ -127,6 +127,7 @@ function CheckAgainDialog({
       open
       onClose={onClose}
       title={title}
+      hint={still ? t('conversations.computers.still') : null}
       actions={
         <>
           <ButtonLink variant="ghost" href={routePath({ workspace, section: 'settings', item: 'computers' })}>
@@ -140,9 +141,6 @@ function CheckAgainDialog({
     >
       <div className="settings-form">
         {children}
-        <p className="settings-muted" role="status">
-          {still && t('conversations.computers.still')}
-        </p>
         {error && <Notice tone="danger">{error}</Notice>}
       </div>
     </Dialog>

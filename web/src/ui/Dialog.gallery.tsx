@@ -20,6 +20,7 @@ export default function DialogGallery() {
         onClose={() => setOpen(false)}
         title={t('gallery.layout.renameApp')}
         description={t('gallery.layout.renameHelp')}
+        hint={t('gallery.layout.renameHint')}
         actions={
           <>
             <Button variant="secondary" onClick={() => setOpen(false)}>

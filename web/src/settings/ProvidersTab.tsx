@@ -156,16 +156,8 @@ function AccountRow({
       title={a.display_name}
       status={
         <>
-          {check?.ok && (
-            <Badge tone="success" dot>
-              {t('settings.providers.answered')}
-            </Badge>
-          )}
-          {check && !check.ok && (
-            <Badge tone="danger" dot>
-              {t('settings.providers.failing')}
-            </Badge>
-          )}
+          {check?.ok && <Badge tone="success">{t('settings.providers.answered')}</Badge>}
+          {check && !check.ok && <Badge tone="danger">{t('settings.providers.failing')}</Badge>}
           {a.api_key === 'set' ? (
             <Badge>{t('settings.providers.keySet')}</Badge>
           ) : (

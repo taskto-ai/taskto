@@ -64,7 +64,7 @@ export function AppStage({
   return (
     <div className="apps-stage" data-stage={draft ? 'draft' : 'live'}>
       <div className="apps-stage-head">
-        <Badge tone={draft ? 'warning' : 'success'} dot>
+        <Badge tone={draft ? 'neutral' : 'success'} icon={draft ? 'edit' : undefined}>
           {draft ? t('apps.stage.draft') : t('apps.stage.live', { number: live?.number ?? 0 })}
         </Badge>
         {!draft && live && !Number.isNaN(Date.parse(live.published_at)) && (

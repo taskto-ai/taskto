@@ -10,21 +10,16 @@
     padding-inline: var(--space-2);
     border-radius: var(--radius-pill);
     font: var(--type-caption);
-    font-weight: 600;
-    line-height: 1;
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
 
-  .ui-badge-dot {
-    flex: none;
-    inline-size: var(--mark-dot);
-    block-size: var(--mark-dot);
-    border-radius: var(--radius-pill);
-    background: currentColor;
+  .ui-badge-success {
+    background: var(--color-neutral-soft);
+    color: var(--color-neutral);
   }
 
-  .ui-badge-success {
-    background: var(--color-success-soft);
+  .ui-badge-success > .ui-icon {
     color: var(--color-success);
   }
 
