@@ -225,6 +225,21 @@ test('Working now has the running chats of the person, without the one that wait
   card.getByRole('button', { name: 'Show fewer' })
 })
 
+test('Working now lists a chat that waits for the person first when Needs you could not be read', async () => {
+  const running = [1, 2, 3, 4, 5].map((id) => chat(id, `Chat ${id}`))
+  serve(
+    () => ({ status: 503, body: { error: 'unavailable' } }),
+    () => ({ body: { conversations: [...running, chat(6, 'Asking', { pending_questions: 1 })] } }),
+  )
+  render(<Shell me={me} onLogout={() => {}} />)
+  const card = within(await screen.findByRole('region', { name: 'Working now (6)' }))
+  expect(card.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    'Asking',
+    ...[1, 2, 3, 4].map((id) => `Chat ${id}`),
+  ])
+  within(card.getAllByRole('listitem')[0]).getByText('Waiting for you')
+})
+
 test('Working now says when the state of a chat is unknown', async () => {
   serve(lists({}), () => ({ body: { conversations: [chat(8, 'Plan', { running: false, state_unknown: true })] } }))
   render(<Shell me={me} onLogout={() => {}} />)

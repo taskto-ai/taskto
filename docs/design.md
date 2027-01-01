@@ -742,7 +742,8 @@ Home (`web/src/home/`) is a greeting, the message box and a grid of cards, in th
   answer is given; nothing is answered in the list. It can't be removed, and with nothing waiting it
   isn't drawn. What couldn't be checked is named there, so a list with a gap never looks empty.
 - **Working now is the person's running chats**, in a card after it, without those that Needs you
-  already lists. It isn't drawn when nothing runs. Both cards show five rows and a Show all button.
+  already lists. One that waits for the person and isn't listed there yet comes first. It isn't drawn
+  when nothing runs. Both cards show five rows and a Show all button.
 - **No agent is working** is one muted line in Resume work. It shows only when the server has answered
   for every chat and the person has an agent to use.
 - **The number beside Conversations in the sidebar is the number of rows in Needs you.** The bell keeps

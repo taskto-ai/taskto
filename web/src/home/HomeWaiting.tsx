@@ -143,6 +143,13 @@ export function NeedsYou({ workspace }: { workspace: number }) {
   )
 }
 
+function waitingFirst(items: ConversationListItem[]) {
+  return [
+    ...items.filter((item) => item.pending_questions > 0),
+    ...items.filter((item) => !(item.pending_questions > 0)),
+  ]
+}
+
 export function WorkingNow({ workspace, agents }: { workspace: number; agents: boolean }) {
   const t = useT()
   const online = useOnline()
@@ -168,7 +175,7 @@ export function WorkingNow({ workspace, agents }: { workspace: number; agents: b
   const owned = (work.data ?? []).filter(
     (item) => item.workspace_id === workspace && item.role === 'owner' && !item.archived_at,
   )
-  const running = owned.filter((item) => item.running && !asks.has(String(item.id)))
+  const running = waitingFirst(owned.filter((item) => item.running && !asks.has(String(item.id))))
   const unknown = agents && (work.error !== null || owned.some((item) => item.state_unknown))
   if (running.length === 0 && !unknown) return null
   return (
