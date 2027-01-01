@@ -137,6 +137,10 @@
     border-block-end: var(--line-thin) solid var(--color-border);
   }
 
+  .apps-group .ui-row-end {
+    display: contents;
+  }
+
   .apps-group .ui-row-leading > .ui-avatar {
     inline-size: var(--control-touch);
     block-size: var(--control-touch);
@@ -223,11 +227,11 @@
       grid-area: 2 / 3 / auto / -1;
     }
 
-    .apps-group .ui-row:has(.ui-badge + .ui-badge) > .ui-row-status {
+    .apps-group .ui-row:has(.ui-badge + .ui-badge) > .ui-row-end > .ui-row-status {
       grid-column: 2 / -1;
     }
 
-    .apps-group .ui-row:has(.ui-badge + .ui-badge) > .ui-row-actions {
+    .apps-group .ui-row:has(.ui-badge + .ui-badge) > .ui-row-end > .ui-row-actions {
       grid-area: 3 / 2 / auto / -1;
     }
   }

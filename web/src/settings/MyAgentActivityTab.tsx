@@ -4,10 +4,9 @@ import { useClock } from '../clock'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
-import { EmptyState } from '../ui/EmptyState'
 import { MemberNotice } from './AgentActivityNotice'
 import { Figures, firstDay, hasActivity, MembersTable, type Range, RangeField } from './AgentActivityTab'
-import { Alert, Loading, Section, SettingsTab } from './parts'
+import { Alert, Empty, Loading, Section, SettingsTab } from './parts'
 
 export function MyAgentActivityTab({ workspace }: { workspace: number }) {
   const t = useT()
@@ -33,12 +32,12 @@ export function MyAgentActivityTab({ workspace }: { workspace: number }) {
       <RangeField range={range} onChange={setRange} />
       {!report && !mine.error && <Loading lines={4} />}
       {report && (
-        <div className="agent-activity">
+        <div className="settings-stack">
           <Section title={title}>
             {hasActivity(report.member) ? (
               <MembersTable members={[report.member]} caption={title} />
             ) : (
-              <EmptyState title={t('settings.agentActivity.members.empty')} />
+              <Empty title={t('settings.agentActivity.members.empty')} />
             )}
           </Section>
           <Figures members={[report.member]} tools={report.member.days} recorded={report.denials_recorded} own />

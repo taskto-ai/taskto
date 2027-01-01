@@ -50,11 +50,7 @@
   }
 
   .health-details[open] > summary > .ui-icon {
-    rotate: 90deg;
-  }
-
-  .health-details[open] > summary > .ui-icon:dir(rtl) {
-    rotate: -90deg;
+    rotate: 180deg;
   }
 
   .health-description {

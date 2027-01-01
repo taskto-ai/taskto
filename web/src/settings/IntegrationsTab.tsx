@@ -19,7 +19,6 @@ import { type ConfirmOptions, useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { Disclosure } from '../ui/Disclosure'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
@@ -33,6 +32,7 @@ import {
   CopyButton,
   CopyField,
   EgressMessage,
+  Empty,
   FormError,
   Loading,
   Section,
@@ -150,11 +150,7 @@ export function IntegrationsTab({
       <Section title={title} actions={!empty && add} headingRef={refocus.heading}>
         <Alert error={registry.error ?? list.error ?? spaces.error} />
         {!list.data && !list.error && <Loading lines={2} />}
-        {empty && (
-          <Panel>
-            <EmptyState title={t('settings.integrations.none')} actions={add} />
-          </Panel>
-        )}
+        {empty && <Empty title={t('settings.integrations.none')} actions={add} />}
         {list.data && list.data.length > 0 && registry.data && (
           <Panel>
             <Rows label={title}>

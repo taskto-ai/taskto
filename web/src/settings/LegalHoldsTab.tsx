@@ -14,7 +14,6 @@ import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
@@ -22,7 +21,7 @@ import { Select } from '../ui/Select'
 import { type Column, Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
 import './LegalHolds.css'
-import { Alert, FormError, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, Empty, FormError, Loading, Section, SettingsTab, useAction } from './parts'
 import { useReauth } from './useReauth'
 
 type Choice = AgentPolicySpaces['spaces'][number]
@@ -78,11 +77,9 @@ export function LegalHoldsTab({ workspace }: { workspace: number }) {
       {holds.data === undefined && !holds.error && <Loading lines={4} />}
       {inForce && released && (
         <>
-          <Section title={t('settings.legalHolds.inForce', { count: inForce.length })} level={3}>
+          <Section title={t('settings.legalHolds.inForce', { count: inForce.length })}>
             {inForce.length === 0 ? (
-              <EmptyState title={t('settings.legalHolds.noneInForce')}>
-                {t('settings.legalHolds.noneInForceBody')}
-              </EmptyState>
+              <Empty title={t('settings.legalHolds.noneInForce')}>{t('settings.legalHolds.noneInForceBody')}</Empty>
             ) : (
               <HoldTable
                 caption={t('settings.legalHolds.inForceCaption')}
@@ -93,7 +90,7 @@ export function LegalHoldsTab({ workspace }: { workspace: number }) {
             )}
           </Section>
           {released.length > 0 && (
-            <Section title={t('settings.legalHolds.releasedTitle', { count: released.length })} level={3}>
+            <Section title={t('settings.legalHolds.releasedTitle', { count: released.length })}>
               <HoldTable caption={t('settings.legalHolds.releasedCaption')} rows={released} spaces={choices.data} />
             </Section>
           )}

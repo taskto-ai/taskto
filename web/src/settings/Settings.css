@@ -96,7 +96,7 @@
   }
 
   .settings-page {
-    scrollbar-gutter: stable;
+    scrollbar-gutter: stable both-edges;
   }
 
   .settings-page > .ui-page-inner {
@@ -132,7 +132,7 @@
       display: block;
       overflow-y: auto;
       overscroll-behavior: contain;
-      scrollbar-gutter: stable;
+      --settings-gutter-end: max(0px, calc(var(--space-4) - (100cqi - 100%)));
     }
 
     .settings-nav-heading,
@@ -142,7 +142,8 @@
 
     .settings-picker {
       display: block;
-      padding: var(--space-2) var(--space-4) var(--space-3);
+      padding-block: var(--space-2) var(--space-3);
+      padding-inline: var(--space-4) var(--settings-gutter-end);
       border-block-end: var(--line-thin) solid var(--color-border);
       background: var(--color-bg);
     }
@@ -156,7 +157,7 @@
       overflow: visible;
       scrollbar-gutter: auto;
       padding-block: var(--space-4) var(--space-8);
-      padding-inline: var(--space-4);
+      padding-inline: var(--space-4) var(--settings-gutter-end);
     }
 
     .settings-page .ui-page-header-path:has(> .settings-path) {
@@ -180,36 +181,70 @@
       align-items: center;
       min-block-size: var(--control-touch);
     }
+  }
 
-    .settings-token-setup > summary,
-    .settings-audit-filters > summary {
-      align-content: center;
+  .settings-fold {
+    min-inline-size: 0;
+  }
+
+  .settings-fold > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    min-block-size: var(--control-sm);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-soft);
+    font: var(--type-small);
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .settings-fold > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .settings-fold > summary:focus-visible {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: var(--line-focus-offset);
+  }
+
+  .settings-fold > summary > .ui-icon {
+    flex: none;
+    color: var(--color-text-muted);
+    transition: rotate var(--duration-fast) var(--ease-out);
+  }
+
+  .settings-fold[open] > summary > .ui-icon {
+    rotate: 180deg;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .settings-fold > summary > .ui-icon {
+      transition: none;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .settings-fold > summary {
       min-block-size: var(--control-touch);
       min-inline-size: var(--control-touch);
     }
   }
 
-  .settings-token-setup {
+  .settings-fold-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     min-inline-size: 0;
-  }
-
-  .settings-token-setup > summary {
-    cursor: pointer;
-    font: var(--type-ui-strong);
-  }
-
-  .settings-token-setup[open] > summary {
-    margin-block-end: var(--space-3);
+    padding-block-start: var(--space-2);
   }
 
   .settings-more-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
-    margin-block-start: var(--space-2);
     font: var(--type-small);
     color: var(--color-text-muted);
   }
@@ -233,11 +268,26 @@
     margin-block-end: var(--space-2);
   }
 
+  .settings-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    min-inline-size: 0;
+  }
+
+  .settings-section[data-level="2"]:not(:first-child) {
+    margin-block-start: var(--space-2);
+  }
+
   .settings-section-head {
     display: flex;
     flex-wrap: wrap;
-    align-items: end;
+    align-items: start;
     gap: var(--space-2) var(--space-4);
+  }
+
+  .settings-section-head:not(:has(.settings-section-help)) {
+    align-items: center;
   }
 
   .settings-section-titles {
@@ -281,8 +331,56 @@
     min-inline-size: 0;
   }
 
-  .settings-page .settings-form:not(.settings-audit-filters > form) {
+  .settings-page
+    :is(
+      p,
+      .ui-field,
+      .settings-form,
+      .settings-copy,
+      .settings-form-row,
+      .settings-facts,
+      .settings-switch-row,
+      .chat-defaults,
+      .settings-filter-row,
+      .ui-switch
+    ):not(.settings-wide, .settings-wide *, .settings-form:has(.settings-wide), .ui-dialog *, .ui-info-tip-panel *) {
+    max-inline-size: var(--width-field);
+  }
+
+  .settings-page .ui-notice-body {
     max-inline-size: var(--width-reading);
+  }
+
+  .settings-page .ui-empty-title {
+    font: var(--type-ui-strong);
+  }
+
+  .settings-page .ui-empty-title:not(:has(~ .ui-empty-body)) {
+    font: var(--type-ui);
+    color: var(--color-text-muted);
+  }
+
+  .settings-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .settings-filter-row > .ui-field {
+    flex: 0 1 calc(var(--space-16) * 3 + var(--space-6));
+    min-inline-size: 0;
+  }
+
+  .settings-filter-row > .settings-filter-search {
+    flex-grow: 1;
+  }
+
+  @container settings-content (width < 36rem) {
+    .settings-filter-row > .ui-field {
+      flex: 1 1 calc(var(--space-10) * 4);
+    }
   }
 
   :is(.settings-page > .ui-page-inner, .settings-section, .settings-panel-body, .settings-form) > .ui-button {
@@ -458,6 +556,11 @@
     color: var(--color-text-muted);
   }
 
+  .settings-stack > .settings-muted + .settings-muted,
+  .settings-page > .ui-page-inner > .settings-muted + .settings-muted {
+    margin-block-start: calc(var(--space-2) - var(--space-6));
+  }
+
   .settings-export-button {
     max-inline-size: 100%;
     block-size: auto;
@@ -562,10 +665,6 @@
   .settings-form-row > .settings-field-narrow {
     flex: 0 1 calc(var(--space-10) * 4);
   }
-
-  .settings-panel-note {
-    padding: var(--space-3) var(--space-4);
-  }
 }
 
 @layer screens {
@@ -592,15 +691,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-10) * 4)), 1fr));
     gap: var(--space-3);
-  }
-
-  .settings-audit-filters > summary {
-    cursor: pointer;
-    font: var(--type-ui-strong);
-  }
-
-  .settings-audit-filters > form {
-    margin-block-start: var(--space-3);
   }
 
   .settings-audit-event {
@@ -651,12 +741,6 @@
   .settings-audit-details dd {
     margin: 0;
     color: var(--color-text-soft);
-  }
-
-  .settings-storage-total {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
   }
 
   .settings-cli-account,

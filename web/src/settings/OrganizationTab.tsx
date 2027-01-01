@@ -19,7 +19,7 @@ import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { OrganizationDefaults } from './OrganizationDefaults'
-import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, Empty, Loading, Section, SettingsTab, useAction } from './parts'
 
 export function OrganizationTab({ workspace, email }: { workspace: number; email: string }) {
   const t = useT()
@@ -170,36 +170,38 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
                   )}
                 </div>
               </form>
-              {data.admins.length === 0 && <p className="settings-muted">{t('settings.organization.noAdmins')}</p>}
+              {data.admins.length === 0 && <Empty title={t('settings.organization.noAdmins')} />}
               {data.admins.length > 0 && (
-                <Rows label={t('settings.organization.adminsList')}>
-                  {data.admins.map((a) => (
-                    <Row
-                      key={a.user_id}
-                      leading={<Avatar name={a.name} size="sm" decorative />}
-                      title={a.name}
-                      detail={
-                        <Details
-                          items={[a.email, t('settings.organization.granted', { date: f.date(a.granted_at) })]}
-                        />
-                      }
-                      actions={
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={t('common.labelFor', {
-                            label: t('settings.organization.removeAdmin'),
-                            name: a.name,
-                          })}
-                          disabled={action.busy}
-                          onClick={() => withdraw(a)}
-                        >
-                          {t('settings.organization.removeAdmin')}
-                        </Button>
-                      }
-                    />
-                  ))}
-                </Rows>
+                <Panel>
+                  <Rows label={t('settings.organization.adminsList')}>
+                    {data.admins.map((a) => (
+                      <Row
+                        key={a.user_id}
+                        leading={<Avatar name={a.name} size="sm" decorative />}
+                        title={a.name}
+                        detail={
+                          <Details
+                            items={[a.email, t('settings.organization.granted', { date: f.date(a.granted_at) })]}
+                          />
+                        }
+                        actions={
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={t('common.labelFor', {
+                              label: t('settings.organization.removeAdmin'),
+                              name: a.name,
+                            })}
+                            disabled={action.busy}
+                            onClick={() => withdraw(a)}
+                          >
+                            {t('settings.organization.removeAdmin')}
+                          </Button>
+                        }
+                      />
+                    ))}
+                  </Rows>
+                </Panel>
               )}
             </Panel>
           </Section>

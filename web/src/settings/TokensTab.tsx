@@ -7,7 +7,6 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Heading } from '../ui/Heading'
 import { Input } from '../ui/Input'
@@ -17,7 +16,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Switch } from '../ui/Switch'
 import { AssistantGrant, type Grant, restricted } from './AssistantGrant'
-import { Alert, CopyButton, CopyField, day, FormActions, Loading, SettingsTab, useAction } from './parts'
+import { Alert, CopyButton, CopyField, day, Empty, Fold, FormActions, Loading, SettingsTab, useAction } from './parts'
 import { useReauth } from './useReauth'
 
 type Made = TokenCreated
@@ -158,9 +157,9 @@ export function TokensTab({
       <Alert error={tokens.error ?? action.error} />
       {!tokens.data && !tokens.error && <Loading />}
       {empty && (
-        <EmptyState title={t('settings.tokens.none')} actions={createButton}>
+        <Empty title={t('settings.tokens.none')} actions={createButton}>
           {t('settings.tokens.noneHelp')}
-        </EmptyState>
+        </Empty>
       )}
       {tokens.data && tokens.data.length > 0 && (
         <Panel>
@@ -273,10 +272,9 @@ export function TokensTab({
         </Panel>
       )}
 
-      <details open={made ? true : undefined} className="settings-token-setup">
-        <summary>{t('settings.tokens.connect')}</summary>
+      <Fold open={made ? true : undefined} summary={t('settings.tokens.connect')}>
         <Setup token={made?.token} />
-      </details>
+      </Fold>
       {creating && !held && (
         <CreateToken
           open

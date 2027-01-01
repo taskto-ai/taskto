@@ -9,7 +9,7 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { Alert, useAction } from './parts'
+import { Alert, Empty, Section, useAction } from './parts'
 
 const POLL_MS = 10_000
 const ACTIVE = ['starting', 'running']
@@ -78,13 +78,9 @@ export function ComputerJobs({ user }: { user: number }) {
   }
 
   return (
-    <section className="computers-jobs" aria-labelledby="computers-jobs-title">
-      <h3 id="computers-jobs-title" className="computers-jobs-title">
-        {t('settings.computers.jobs.title')}
-      </h3>
-      <p className="settings-muted">{t('settings.computers.jobs.help')}</p>
+    <Section title={t('settings.computers.jobs.title')} help={t('settings.computers.jobs.help')}>
       <Alert error={jobs.error ?? action.error} />
-      {rows?.length === 0 && <p className="settings-muted">{t('settings.computers.jobs.none')}</p>}
+      {rows?.length === 0 && <Empty title={t('settings.computers.jobs.none')} />}
       {rows && rows.length > 0 && (
         <Panel>
           <Rows label={t('settings.computers.jobs.title')}>
@@ -148,6 +144,6 @@ export function ComputerJobs({ user }: { user: number }) {
         </Panel>
       )}
       {confirmDialog}
-    </section>
+    </Section>
   )
 }

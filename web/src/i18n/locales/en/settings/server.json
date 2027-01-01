@@ -36,7 +36,7 @@
       "about": {
         "title": "About these settings",
         "host": "This page can’t change it. To manage it here instead, remove it there and start the server again.",
-        "restart": "After you save one, this page offers to restart the server for you. Without this mark, a change applies at once.",
+        "restart": "After you save one, this page offers to restart the server for you. A setting marked “Applies at once”, or with no note about a restart, needs none.",
         "guide": "A plain guide to these settings"
       },
       "restart": "Takes effect after the server restarts. You can restart it here once this is saved.",
@@ -506,6 +506,14 @@
         "check": "Check again",
         "guide": "How to install it",
         "notFound": "Still not found. The container can take a moment to start."
+      },
+      "timing": {
+        "all": "A change here takes effect after the server restarts. You can restart it here once it is saved.",
+        "most": "Most changes here take effect after the server restarts. You can restart it here once they are saved."
+      },
+      "when": {
+        "restart": "Needs a restart",
+        "atOnce": "Applies at once"
       }
     }
   }

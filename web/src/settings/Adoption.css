@@ -1,20 +1,4 @@
 @layer screens {
-  .adoption {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-6);
-  }
-
-  .adoption > .settings-section {
-    align-content: start;
-    border-block-start: var(--line-thin) solid var(--color-border);
-    padding-block-start: var(--space-4);
-  }
-
-  .adoption-range {
-    max-inline-size: 16rem;
-  }
-
   .adoption-figures {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

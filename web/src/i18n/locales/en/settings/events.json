@@ -7,7 +7,7 @@
       "integration": "Integration",
       "noIntegrations": "There is no integration to show events for.",
       "openIntegrations": "Open outside services",
-      "filter": "Show events that are",
+      "filter": "Status",
       "filters": {
         "all": "All",
         "failed": "Failed",

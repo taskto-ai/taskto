@@ -8,32 +8,37 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { Disclosure } from '../ui/Disclosure'
-import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { SegmentedControl } from '../ui/SegmentedControl'
-import { FILTERS, type Filter, type Seed, useApprovalList } from './approvalList'
-import { Loading } from './parts'
+import { type Filter, type Seed, useApprovalList } from './approvalList'
+import { Empty, Loading } from './parts'
 import './Approvals.css'
 
 const STALE = ['app_integration_not_pending', 'app_integration_not_approved']
 
 export function DataSourceApprovals({
   workspace,
+  filter,
   seed,
   waiting,
 }: {
   workspace: number
+  filter: Filter
   seed: Seed<DataSourceApprovalList> | null
   waiting: boolean
 }) {
   const t = useT()
   const f = useFormat()
-  const [filter, setFilter] = useState<Filter>('requested')
   const [reviewing, setReviewing] = useState<DataSourceApproval | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [told, setTold] = useState(filter)
+  if (told !== filter) {
+    setTold(filter)
+    setNotice(null)
+    setProblem(null)
+  }
   const { list, error, reread } = useApprovalList<DataSourceApprovalList>(
     workspace,
     'data-source-approvals',
@@ -58,27 +63,11 @@ export function DataSourceApprovals({
 
   return (
     <>
-      <div className="approvals-filters">
-        <SegmentedControl<Filter>
-          label={t('settings.approvals.filter')}
-          value={filter}
-          onChange={(v) => {
-            setNotice(null)
-            setProblem(null)
-            setFilter(v)
-          }}
-          options={FILTERS.map((v) => ({ value: v, label: t(`settings.approvals.filters.${v}` as Key) }))}
-        />
-      </div>
       {notice && <Notice tone="success">{notice}</Notice>}
       {problem && <Notice tone="danger">{problem}</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {!items && !error && <Loading lines={3} />}
-      {items && items.length === 0 && (
-        <Panel>
-          <EmptyState title={t(`settings.approvals.empty.${filter}` as Key)} />
-        </Panel>
-      )}
+      {items && items.length === 0 && <Empty title={t(`settings.approvals.empty.${filter}` as Key)} />}
       {items && items.length > 0 && (
         <Panel>
           <Rows label={t('settings.approvals.list')}>

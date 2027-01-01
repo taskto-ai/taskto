@@ -17,11 +17,10 @@ import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
-import { Panel } from '../ui/Panel'
 import { Switch } from '../ui/Switch'
 import { useReauth } from './ComputersTab'
 import { requestSettingFocus } from './focusRequest'
-import { Alert, CopyField, Loading } from './parts'
+import { Alert, CopyField, Empty, Loading, Section } from './parts'
 import { refusalText } from './ServerEdit'
 import { CHANGED_CODE } from './serverSettings'
 
@@ -112,10 +111,11 @@ export function SignInProviders({
 
   return (
     <div ref={box} id={providersAnchor(scope)} className="server-providers">
-      <Panel plain className="server-providers-body">
-        <div className="server-providers-head">
-          <h3 className="server-providers-title">{t('settings.server.providers.title')}</h3>
-          {pinned === '' && (
+      <Section
+        title={t('settings.server.providers.title')}
+        help={t('settings.server.providers.intro')}
+        actions={
+          pinned === '' && (
             <Button
               size="sm"
               data-provider-add
@@ -126,9 +126,9 @@ export function SignInProviders({
             >
               {t('settings.server.providers.add')}
             </Button>
-          )}
-        </div>
-        <p className="settings-muted">{t('settings.server.providers.intro')}</p>
+          )
+        }
+      >
         <a href={`#${providersFileAnchor(scope)}`} onClick={jumpTo(providersFileAnchor(scope))}>
           {t('settings.server.providers.fileDetails')}
         </a>
@@ -158,9 +158,7 @@ export function SignInProviders({
           <Notice tone="warning">{t('settings.server.providers.urlPending')}</Notice>
         )}
         {list?.pending_restart && <Badge tone="warning">{t('settings.server.pending')}</Badge>}
-        {list && list.providers.length === 0 && pinned === '' && (
-          <p className="settings-muted">{t('settings.server.providers.none')}</p>
-        )}
+        {list && list.providers.length === 0 && pinned === '' && <Empty title={t('settings.server.providers.none')} />}
         {editing?.mode === 'add' && (
           <ProviderForm
             key="add"
@@ -210,7 +208,7 @@ export function SignInProviders({
             ))}
           </ul>
         )}
-      </Panel>
+      </Section>
     </div>
   )
 }

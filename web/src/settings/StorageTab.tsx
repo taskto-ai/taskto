@@ -4,12 +4,11 @@ import { type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
 import { Details } from '../ui/Details'
-import { EmptyState } from '../ui/EmptyState'
 import { Meter as UsageBar } from '../ui/Meter'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import type { Scope } from './areas'
-import { Alert, Loading, Section, SettingsTab } from './parts'
+import { Alert, Empty, Loading, Section, SettingsTab } from './parts'
 
 export function StorageTab({ workspace, scope, admin }: { workspace: number; scope: Scope; admin: boolean }) {
   return scope === 'workspace' ? (
@@ -34,23 +33,17 @@ function AdminStorage({ workspace }: { workspace: number }) {
       <Alert error={report.error} />
       {!r && !report.error && <Loading />}
       {r && (
-        <Panel plain className="settings-panel-body">
-          <div className="settings-storage-total">
-            <span className="settings-person-name">
-              {t('settings.storage.workspace')}
-              {fullness(t, r.total, r.quota.workspace)}
-            </span>
-            <Meter
-              label={t('settings.storage.workspace')}
-              used={r.total}
-              limit={r.quota.workspace}
-              text={
-                r.quota.workspace > 0
-                  ? t('settings.storage.usedOf', { used: f.bytes(r.total), limit: f.bytes(r.quota.workspace) })
-                  : t('settings.storage.usedNoLimit', { used: f.bytes(r.total) })
-              }
-            />
-          </div>
+        <Section title={t('settings.storage.workspace')} actions={fullness(t, r.total, r.quota.workspace)}>
+          <Meter
+            label={t('settings.storage.workspace')}
+            used={r.total}
+            limit={r.quota.workspace}
+            text={
+              r.quota.workspace > 0
+                ? t('settings.storage.usedOf', { used: f.bytes(r.total), limit: f.bytes(r.quota.workspace) })
+                : t('settings.storage.usedNoLimit', { used: f.bytes(r.total) })
+            }
+          />
           <p className="settings-muted">
             {r.quota.user > 0
               ? t('settings.storage.userQuota', { limit: f.bytes(r.quota.user) })
@@ -59,7 +52,7 @@ function AdminStorage({ workspace }: { workspace: number }) {
           {usesOrganization(r.quota_sources) && (
             <p className="settings-muted">{t('settings.storage.organizationLimit')}</p>
           )}
-        </Panel>
+        </Section>
       )}
       {r &&
         ((r.quota.workspace > 0 && r.total >= r.quota.workspace) ||
@@ -67,8 +60,7 @@ function AdminStorage({ workspace }: { workspace: number }) {
           <p className="settings-muted">{t('settings.storage.fullHelp')}</p>
         )}
       {r && (
-        <Section title={t('settings.storage.spaces')}>
-          <p className="settings-muted">{t('settings.storage.spacesHelp')}</p>
+        <Section title={t('settings.storage.spaces')} help={t('settings.storage.spacesHelp')}>
           {spaces.length > 0 ? (
             <Panel>
               <Rows label={t('settings.storage.spaces')}>
@@ -78,7 +70,7 @@ function AdminStorage({ workspace }: { workspace: number }) {
               </Rows>
             </Panel>
           ) : (
-            <EmptyState title={t('settings.storage.noSpaces')} />
+            <Empty title={t('settings.storage.noSpaces')} />
           )}
         </Section>
       )}
@@ -95,7 +87,7 @@ function MemberStorage({ workspace, admin }: { workspace: number; admin: boolean
     <SettingsTab title={t('settings.storage.title')} help={t('settings.storage.yoursIntro')}>
       <Alert error={mine.error} />
       {!m && !mine.error && <Loading />}
-      {m && !m.space && <EmptyState title={t('settings.storage.noPrivate')} />}
+      {m && !m.space && <Empty title={t('settings.storage.noPrivate')} />}
       {m?.space && (
         <Panel>
           <Rows>

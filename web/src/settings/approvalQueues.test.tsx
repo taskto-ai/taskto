@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { DataSourceApproval, Me, Workspace } from '../api'
 import { type Call, fakeFetch } from '../test/fakes'
 import { approval } from '../test/integrations'
+import { isPicked, pick } from '../test/select'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -62,6 +63,8 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
+const kind = () => within(screen.getByRole('combobox', { name: 'Kind of request' }))
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -70,8 +73,7 @@ afterEach(() => {
 const open = (workspace: Workspace = admin) =>
   render(<SettingsPage me={me} workspace={workspace} tab="integration-approvals" />)
 
-const queueIs = (name: 'Outside services' | 'Data sources') =>
-  (screen.getByRole('radio', { name }) as HTMLInputElement).checked
+const queueIs = (name: 'Outside services' | 'Data sources') => isPicked(kind().getByRole('option', { name }))
 
 test('with requests in both queues the services queue stays selected and shows its first page', async () => {
   fakeFetch({
@@ -112,8 +114,8 @@ test('a queue the admin chose before the first reads came back is not switched a
     ...sourceList('requested', [sourceApproval()]),
   })
   open()
-  fireEvent.click(screen.getByRole('radio', { name: 'Data sources' }))
-  fireEvent.click(screen.getByRole('radio', { name: 'Outside services' }))
+  pick(screen.getByRole('option', { name: 'Data sources' }))
+  pick(kind().getByRole('option', { name: 'Outside services' }))
   slow.resolve({ body: { approvals: [], next_cursor: null } })
   expect(await screen.findByText('No requests are waiting.')).toBeTruthy()
   expect(queueIs('Outside services')).toBe(true)
@@ -216,9 +218,9 @@ test('a services list that failed says why, is not read as empty, and is read ag
   expect(screen.queryByText('No requests are waiting.')).toBeNull()
   expect(queueIs('Outside services')).toBe(true)
   failing = false
-  fireEvent.click(screen.getByRole('radio', { name: 'Approved' }))
+  pick(screen.getByRole('option', { name: 'Approved' }))
   await screen.findByText('Nothing is approved.')
-  fireEvent.click(screen.getByRole('radio', { name: 'Waiting' }))
+  pick(screen.getByRole('option', { name: 'Waiting' }))
   expect(await screen.findByRole('button', { name: 'Review the request of Invoices' })).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
 })
@@ -234,13 +236,13 @@ test('a sources list that failed says why and is read again by switching the fil
     ...sourceList('approved'),
   })
   open()
-  fireEvent.click(await screen.findByRole('radio', { name: 'Data sources' }))
+  pick(await screen.findByRole('option', { name: 'Data sources' }))
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.queryByText('No requests are waiting.')).toBeNull()
   failing = false
-  fireEvent.click(screen.getByRole('radio', { name: 'Approved' }))
+  pick(screen.getByRole('option', { name: 'Approved' }))
   await screen.findByText('Nothing is approved.')
-  fireEvent.click(screen.getByRole('radio', { name: 'Waiting' }))
+  pick(screen.getByRole('option', { name: 'Waiting' }))
   expect(await screen.findByRole('button', { name: 'Review the request of Storage' })).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
 })
@@ -262,10 +264,10 @@ test('opening the sources queue by hand reads its waiting list', async () => {
   })
   open()
   await screen.findByRole('button', { name: 'Review the request of Invoices' })
-  fireEvent.click(screen.getByRole('radio', { name: 'Data sources' }))
+  pick(screen.getByRole('option', { name: 'Data sources' }))
   expect(await screen.findByRole('button', { name: 'Review the request of Storage' })).toBeTruthy()
   expect(screen.queryByText('Invoices')).toBeNull()
-  fireEvent.click(screen.getByRole('radio', { name: 'Outside services' }))
+  pick(kind().getByRole('option', { name: 'Outside services' }))
   expect(await screen.findByRole('button', { name: 'Review the request of Invoices' })).toBeTruthy()
 })
 
@@ -315,8 +317,8 @@ test('an answer for a filter left behind, arriving late, is never shown over the
   })
   open()
   await screen.findByText('No requests are waiting.')
-  fireEvent.click(screen.getByRole('radio', { name: 'Approved' }))
-  fireEvent.click(screen.getByRole('radio', { name: 'Turned down' }))
+  pick(screen.getByRole('option', { name: 'Approved' }))
+  pick(screen.getByRole('option', { name: 'Turned down' }))
   expect(await screen.findByText('Turned')).toBeTruthy()
   late.resolve({ body: { approvals: [approval({ id: 9, app_name: 'Approved late' })], next_cursor: null } })
   await new Promise((r) => setTimeout(r, 20))
@@ -334,8 +336,8 @@ test('the sources queue also drops the answer of a filter left behind', async ()
   })
   open()
   await screen.findByRole('button', { name: 'Review the request of Storage' })
-  fireEvent.click(screen.getByRole('radio', { name: 'Approved' }))
-  fireEvent.click(screen.getByRole('radio', { name: 'Turned down' }))
+  pick(screen.getByRole('option', { name: 'Approved' }))
+  pick(screen.getByRole('option', { name: 'Turned down' }))
   expect(await screen.findByText('Turned')).toBeTruthy()
   late.resolve({ body: { approvals: [sourceApproval({ id: 9, app_name: 'Approved late', status: 'approved' })] } })
   await new Promise((r) => setTimeout(r, 20))
@@ -402,10 +404,10 @@ test('coming back to the waiting filter reads the list again rather than showing
   })
   open()
   await screen.findByText('Old')
-  fireEvent.click(screen.getByRole('radio', { name: 'Approved' }))
+  pick(screen.getByRole('option', { name: 'Approved' }))
   await screen.findByText('Nothing is approved.')
   returned = true
-  fireEvent.click(screen.getByRole('radio', { name: 'Waiting' }))
+  pick(screen.getByRole('option', { name: 'Waiting' }))
   expect(await screen.findByText('New')).toBeTruthy()
   expect(screen.queryByText('Old')).toBeNull()
   expect(reads(calls, `${services()}?status=requested`)).toHaveLength(2)
@@ -469,9 +471,9 @@ test('leaving the waiting filter before the first read arrives drops it, and com
     ...sourceList('requested'),
   })
   open()
-  fireEvent.click(screen.getByRole('radio', { name: 'Approved' }))
+  pick(screen.getByRole('option', { name: 'Approved' }))
   await screen.findByText('Nothing is approved.')
-  fireEvent.click(screen.getByRole('radio', { name: 'Waiting' }))
+  pick(screen.getByRole('option', { name: 'Waiting' }))
   expect(await screen.findByText('New')).toBeTruthy()
   slow.resolve({ body: { approvals: [approval({ id: 9, app_name: 'Old' })], next_cursor: null } })
   await new Promise((r) => setTimeout(r, 20))

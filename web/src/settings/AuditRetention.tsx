@@ -49,7 +49,7 @@ export function AuditRetention({ workspace }: { workspace: number }) {
   const setting = current.data
 
   return (
-    <Section title={t('settings.audit.retention.title')} help={t('settings.audit.retention.help')} level={3}>
+    <Section title={t('settings.audit.retention.title')} help={t('settings.audit.retention.help')}>
       <Alert error={current.error} />
       {setting === undefined && !current.error && <Loading lines={3} />}
       {setting && (

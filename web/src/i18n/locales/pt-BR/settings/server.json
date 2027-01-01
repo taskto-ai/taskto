@@ -36,7 +36,7 @@
       "about": {
         "title": "Sobre estas configurações",
         "host": "Esta página não pode alterá-la. Para gerenciá-la aqui, remova-a de lá e inicie o servidor de novo.",
-        "restart": "Depois que você salva uma delas, esta página oferece reiniciar o servidor para você. Sem esta marca, a mudança vale na hora.",
+        "restart": "Depois que você salva uma delas, esta página oferece reiniciar o servidor para você. Uma configuração com “Vale na hora”, ou sem aviso de reinício, não precisa disso.",
         "guide": "Um guia simples destas configurações"
       },
       "restart": "Vale depois que o servidor reiniciar. Você pode reiniciá-lo aqui depois de salvar.",
@@ -512,6 +512,14 @@
         "check": "Verificar de novo",
         "guide": "Como instalar",
         "notFound": "Ainda não encontrado. O contêiner pode levar um momento para iniciar."
+      },
+      "timing": {
+        "all": "Uma mudança aqui vale depois que o servidor reiniciar. Você pode reiniciá-lo aqui depois de salvar.",
+        "most": "A maioria das mudanças aqui vale depois que o servidor reiniciar. Você pode reiniciá-lo aqui depois de salvar."
+      },
+      "when": {
+        "restart": "Exige reiniciar",
+        "atOnce": "Vale na hora"
       }
     }
   }

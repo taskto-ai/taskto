@@ -98,7 +98,7 @@ function SettingsForm({
   }
 
   return (
-    <form className="settings-form adoption-settings" onSubmit={submit} noValidate>
+    <form className="settings-form" onSubmit={submit} noValidate>
       <Field
         label={t('settings.adoption.settings.minGroup.label')}
         hint={t('settings.adoption.settings.minGroup.hint', {

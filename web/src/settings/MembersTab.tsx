@@ -31,7 +31,7 @@ import { Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
 import { DirectoryPanel } from './DirectoryPanel'
 import { OffboardingReport } from './OffboardingReport'
-import { Alert, CopyField, day, Loading, Section, SettingsTab, useAction } from './parts'
+import { Alert, CopyField, day, Empty, Loading, Section, SettingsTab, useAction } from './parts'
 import { ScimGroupsPanel } from './ScimGroups'
 import { ScimTokenPanel } from './ScimToken'
 
@@ -345,12 +345,10 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
 
       {operator && (
         <Section title={t('settings.members.deletions')} help={t('settings.members.deletionsHelp')}>
-          <Panel>
-            <Alert error={deletions.error} />
-            {deletions.data?.length === 0 && (
-              <p className="settings-muted settings-panel-note">{t('settings.members.noDeletions')}</p>
-            )}
-            {deletions.data && deletions.data.length > 0 && (
+          <Alert error={deletions.error} />
+          {deletions.data?.length === 0 && <Empty title={t('settings.members.noDeletions')} />}
+          {deletions.data && deletions.data.length > 0 && (
+            <Panel>
               <Rows label={t('settings.members.deletions')}>
                 {deletions.data.map((d) => (
                   <Row
@@ -386,8 +384,8 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
                   />
                 ))}
               </Rows>
-            )}
-          </Panel>
+            </Panel>
+          )}
         </Section>
       )}
 

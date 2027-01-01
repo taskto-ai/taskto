@@ -19,7 +19,6 @@ import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { type ConfirmOptions, useConfirm } from '../ui/ConfirmDialog'
 import { Dialog } from '../ui/Dialog'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
@@ -29,7 +28,7 @@ import { Textarea } from '../ui/Textarea'
 import { MemberNotice } from './AgentActivityNotice'
 import type { Scope } from './areas'
 import { ModelChooser } from './ModelChooser'
-import { Alert, EgressMessage, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
+import { Alert, EgressMessage, Empty, Loading, Section, SettingsTab, useAction, useRefocus } from './parts'
 
 export function ProvidersTab({ workspace, scope }: { workspace: number; scope: Scope }) {
   const admin = scope === 'workspace'
@@ -82,11 +81,9 @@ function Accounts({ title, base, editable, intro }: { title: string; base: strin
       <Alert error={accounts.error} />
       {!accounts.data && !accounts.error && <Loading lines={2} />}
       {empty && (
-        <Panel>
-          <EmptyState title={t('settings.providers.none')} actions={editable && add}>
-            {editable && t('settings.providers.noneHelp')}
-          </EmptyState>
-        </Panel>
+        <Empty title={t('settings.providers.none')} actions={editable && add}>
+          {editable && t('settings.providers.noneHelp')}
+        </Empty>
       )}
       {accounts.data && accounts.data.length > 0 && (
         <Panel>

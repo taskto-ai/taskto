@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, expect, test, vi } from 'vitest'
 import type { DataSourceApproval, Me, Workspace } from '../api'
 import { type Call, fakeFetch } from '../test/fakes'
+import { isPicked, pick } from '../test/select'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -43,6 +44,8 @@ const listed = (status: string, ...items: DataSourceApproval[]) => ({
   [`GET ${queue}?status=${status}`]: { body: { approvals: items } },
 })
 
+const kind = () => within(screen.getByRole('combobox', { name: 'Kind of request' }))
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -53,14 +56,14 @@ const sent = (calls: Call[], method: string, path: string) =>
 
 async function openDataSources(workspace: Workspace = admin) {
   render(<SettingsPage me={me} workspace={workspace} tab="integration-approvals" />)
-  fireEvent.click(await screen.findByRole('radio', { name: 'Data sources' }))
+  pick(await screen.findByRole('option', { name: 'Data sources' }))
 }
 
 test('a member sees no approvals tab, and the data source queue is never asked for', async () => {
   const calls = fakeFetch({ ...listed('requested', approval()) })
   render(<SettingsPage me={me} workspace={member} tab="integration-approvals" />)
   expect(screen.queryByRole('link', { name: 'App requests' })).toBeNull()
-  expect(screen.queryByRole('radio', { name: 'Data sources' })).toBeNull()
+  expect(screen.queryByRole('option', { name: 'Data sources' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('data-source-approvals'))).toEqual([])
 })
 
@@ -71,7 +74,7 @@ test('the queue opens on data sources when only that queue has waiting requests'
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
   expect(await screen.findByRole('button', { name: 'Review the request of Storage' })).toBeTruthy()
-  expect((screen.getByRole('radio', { name: 'Data sources' }) as HTMLInputElement).checked).toBe(true)
+  expect(isPicked(screen.getByRole('option', { name: 'Data sources' }))).toBe(true)
   expect(calls.filter((c) => c.path.includes('data-source-approvals')).length).toBeGreaterThan(0)
 })
 
@@ -81,15 +84,15 @@ test('switching queues keeps the switch itself in place, so a keyboard user stay
     ...listed('requested'),
   })
   render(<SettingsPage me={me} workspace={admin} tab="integration-approvals" />)
-  const sources = await screen.findByRole('radio', { name: 'Data sources' })
-  const services = screen.getByRole('radio', { name: 'Outside services' })
-  fireEvent.click(sources)
+  const sources = await screen.findByRole('option', { name: 'Data sources' })
+  const services = kind().getByRole('option', { name: 'Outside services' })
+  pick(sources)
   await screen.findByText('No requests are waiting.')
-  expect(screen.getByRole('radio', { name: 'Data sources' })).toBe(sources)
-  fireEvent.click(services)
+  expect(screen.getByRole('option', { name: 'Data sources' })).toBe(sources)
+  pick(services)
   await screen.findByText('No requests are waiting.')
-  expect(screen.getByRole('radio', { name: 'Outside services' })).toBe(services)
-  expect((services as HTMLInputElement).checked).toBe(true)
+  expect(kind().getByRole('option', { name: 'Outside services' })).toBe(services)
+  expect(isPicked(services)).toBe(true)
 })
 
 test('a request is listed by app, space, requester and date, and a personal space is only said to be private', async () => {
@@ -111,11 +114,11 @@ test('each state has its own list, and an empty one says so', async () => {
   })
   await openDataSources()
   expect(await screen.findByText('No requests are waiting.')).toBeTruthy()
-  fireEvent.click(screen.getByRole('radio', { name: 'Approved' }))
+  pick(screen.getByRole('option', { name: 'Approved' }))
   expect(await within(await screen.findByRole('list', { name: 'Requests' })).findByText('Approved')).toBeTruthy()
-  fireEvent.click(screen.getByRole('radio', { name: 'Turned down' }))
+  pick(screen.getByRole('option', { name: 'Turned down' }))
   expect(await screen.findByText('Nothing was turned down.')).toBeTruthy()
-  fireEvent.click(screen.getByRole('radio', { name: 'Revoked' }))
+  pick(screen.getByRole('option', { name: 'Revoked' }))
   expect(await within(await screen.findByRole('list', { name: 'Requests' })).findByText('Revoked')).toBeTruthy()
 })
 
@@ -174,7 +177,7 @@ test('revoking asks first, and nothing is sent when the admin declines', async (
     [`POST ${queue}/4/revoke`]: { body: approval() },
   })
   await openDataSources()
-  fireEvent.click(await screen.findByRole('radio', { name: 'Approved' }))
+  pick(await screen.findByRole('option', { name: 'Approved' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Review the request of Storage' }))
   const dialog = await screen.findByRole('dialog', { name: 'Request of Storage' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke approval' }))

@@ -1,8 +1,4 @@
 @layer screens {
-  .budgets-form {
-    max-inline-size: var(--width-reading);
-  }
-
   .budgets-usage {
     display: grid;
     grid-template-columns: minmax(calc(var(--space-12) * 2), 1fr) auto;

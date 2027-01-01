@@ -4,13 +4,12 @@ import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { toast } from '../ui/Toast'
-import { Alert, Loading, Section, useAction } from './parts'
+import { Alert, Empty, Loading, Section, useAction } from './parts'
 
 type GroupMapping = ScimMappings['groups'][number]
 
@@ -56,7 +55,7 @@ export function ScimGroupsPanel({ workspace }: { workspace: number }) {
       <Alert error={mappings.error ?? spaces.error ?? action.error} />
       {!mappings.data && !mappings.error && <Loading lines={2} />}
       {mappings.data?.groups.length === 0 && (
-        <EmptyState title={t('settings.members.groups.none')}>{t('settings.members.groups.noneHelp')}</EmptyState>
+        <Empty title={t('settings.members.groups.none')}>{t('settings.members.groups.noneHelp')}</Empty>
       )}
       {mappings.data?.groups.map((group) => (
         <GroupCard

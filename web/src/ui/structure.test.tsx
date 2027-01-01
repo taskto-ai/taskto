@@ -238,9 +238,31 @@ describe('Row, actions below', () => {
     expect(coffee.dataset.actionsBelow).toBe('true')
     expect(tea.dataset.actionsBelow).toBeUndefined()
     const css = readFileSync(join(__dirname, 'Rows.css'), 'utf8')
-    const rule = /\.ui-row\[data-actions-below\] > \.ui-row-actions \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    const rule =
+      /\.ui-row\[data-actions-below\] > :where\(\.ui-row-end\) > \.ui-row-actions \{([^}]*)\}/.exec(css)?.[1] ?? ''
     expect(rule).toMatch(/flex: 1 1 100%/)
     expect(rule).toMatch(/flex-wrap: wrap/)
+  })
+})
+
+describe('Row, status and actions', () => {
+  test('they share one end part only when a row has both, and a status that comes later keeps the button', () => {
+    const row = (status?: string, below = false) => (
+      <Rows label="Queue">
+        <Row title="Coffee" status={status} actionsBelow={below} actions={<Button size="sm">Open</Button>} />
+      </Rows>
+    )
+    const { rerender, container } = render(row())
+    const end = () => container.querySelector<HTMLElement>('.ui-row-end')
+    const button = screen.getByRole('button', { name: 'Open' })
+    expect(end()?.dataset.together).toBeUndefined()
+    button.focus()
+    rerender(row('Pending'))
+    expect(end()?.dataset.together).toBe('true')
+    expect([...(end()?.children ?? [])].map((part) => part.textContent)).toEqual(['Pending', 'Open'])
+    expect(document.activeElement).toBe(button)
+    rerender(row('Pending', true))
+    expect(end()?.dataset.together).toBeUndefined()
   })
 })
 

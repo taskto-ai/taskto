@@ -21,16 +21,14 @@ import { useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { Disclosure } from '../ui/Disclosure'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { FILTERS, type Filter, readFirstPage, type Seed, useApprovalList } from './approvalList'
 import { DataSourceApprovals } from './DataSourceApprovals'
-import { Loading, SettingsTab } from './parts'
+import { Empty, FilterRow, Loading, SettingsTab } from './parts'
 import './Approvals.css'
 
 const STALE = ['app_integration_not_pending', 'app_integration_not_approved']
@@ -46,6 +44,7 @@ const PENDING: Initial = { integrations: undefined, sources: undefined }
 export function ApprovalsTab({ workspace }: { workspace: number }) {
   const t = useT()
   const [queue, setQueue] = useState<Queue>('integrations')
+  const [filter, setFilter] = useState<Filter>('requested')
   const [initial, setInitial] = useState<Initial>(PENDING)
   const [seen, setSeen] = useState(workspace)
   if (seen !== workspace) {
@@ -75,32 +74,46 @@ export function ApprovalsTab({ workspace }: { workspace: number }) {
       title={t('settings.approvals.title')}
       help={t(queue === 'sources' ? 'settings.approvals.dataSources.intro' : 'settings.approvals.intro')}
     >
-      <div className="approvals-filters">
-        <SegmentedControl<Queue>
-          label={t('settings.approvals.queue')}
-          value={queue}
-          onChange={(value) => {
-            chosenQueue.current = true
-            setQueue(value)
-            setInitial((i) => ({
-              integrations: i.integrations === undefined ? undefined : null,
-              sources: i.sources === undefined ? undefined : null,
-            }))
-          }}
-          options={[
-            { value: 'integrations', label: t('settings.approvals.queues.integrations') },
-            { value: 'sources', label: t('settings.approvals.queues.sources') },
-          ]}
-        />
-      </div>
+      <FilterRow>
+        <Field label={t('settings.approvals.queue')}>
+          <Select
+            value={queue}
+            onChange={(e) => {
+              chosenQueue.current = true
+              setQueue(e.target.value as Queue)
+              setInitial((i) => ({
+                integrations: i.integrations === undefined ? undefined : null,
+                sources: i.sources === undefined ? undefined : null,
+              }))
+            }}
+          >
+            {(['integrations', 'sources'] as const).map((v) => (
+              <option key={v} value={v}>
+                {t(`settings.approvals.queues.${v}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t('settings.approvals.filter')}>
+          <Select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+            {FILTERS.map((v) => (
+              <option key={v} value={v}>
+                {t(`settings.approvals.filters.${v}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </FilterRow>
       {queue === 'sources' ? (
         <DataSourceApprovals
+          filter={filter}
           workspace={workspace}
           seed={initial.sources ?? null}
           waiting={initial.sources === undefined}
         />
       ) : (
         <IntegrationApprovals
+          filter={filter}
           workspace={workspace}
           seed={initial.integrations ?? null}
           waiting={initial.integrations === undefined}
@@ -112,20 +125,27 @@ export function ApprovalsTab({ workspace }: { workspace: number }) {
 
 function IntegrationApprovals({
   workspace,
+  filter,
   seed,
   waiting,
 }: {
   workspace: number
+  filter: Filter
   seed: Seed<IntegrationApprovalList> | null
   waiting: boolean
 }) {
   const t = useT()
   const f = useFormat()
-  const [filter, setFilter] = useState<Filter>('requested')
   const [more, setMore] = useState(false)
   const [reviewing, setReviewing] = useState<IntegrationApproval | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [told, setTold] = useState(filter)
+  if (told !== filter) {
+    setTold(filter)
+    setNotice(null)
+    setProblem(null)
+  }
   const {
     list: page,
     setList: setPage,
@@ -167,27 +187,11 @@ function IntegrationApprovals({
 
   return (
     <>
-      <div className="approvals-filters">
-        <SegmentedControl<Filter>
-          label={t('settings.approvals.filter')}
-          value={filter}
-          onChange={(v) => {
-            setNotice(null)
-            setProblem(null)
-            setFilter(v)
-          }}
-          options={FILTERS.map((v) => ({ value: v, label: t(`settings.approvals.filters.${v}` as Key) }))}
-        />
-      </div>
       {notice && <Notice tone="success">{notice}</Notice>}
       {problem && <Notice tone="danger">{problem}</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {!page && !error && <Loading lines={3} />}
-      {page && page.approvals.length === 0 && (
-        <Panel>
-          <EmptyState title={t(`settings.approvals.empty.${filter}` as Key)} />
-        </Panel>
-      )}
+      {page && page.approvals.length === 0 && <Empty title={t(`settings.approvals.empty.${filter}` as Key)} />}
       {page && page.approvals.length > 0 && (
         <Panel>
           <Rows label={t('settings.approvals.list')}>

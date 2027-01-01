@@ -16,13 +16,12 @@ import { useLoad } from '../load'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { type Column, Table } from '../ui/Table'
 import './AgentActivity.css'
-import { AboutTip, Alert, Loading, Section, SettingsTab, useAction } from './parts'
+import { AboutTip, Alert, Empty, FilterRow, Loading, Section, SettingsTab, useAction } from './parts'
 
 const RANGES = [7, 30, 90] as const
 const DAY = 86_400_000
@@ -34,15 +33,17 @@ export const firstDay = (now: number, range: Range) => new Date(now - (range - 1
 export function RangeField({ range, onChange }: { range: Range; onChange: (range: Range) => void }) {
   const t = useT()
   return (
-    <Field label={t('settings.agentActivity.range.label')} className="agent-activity-range">
-      <Select value={String(range)} onChange={(e) => onChange(Number(e.target.value) as Range)}>
-        {RANGES.map((days) => (
-          <option key={days} value={String(days)}>
-            {t('settings.agentActivity.range.days', { count: days })}
-          </option>
-        ))}
-      </Select>
-    </Field>
+    <FilterRow>
+      <Field label={t('settings.agentActivity.range.label')}>
+        <Select value={String(range)} onChange={(e) => onChange(Number(e.target.value) as Range)}>
+          {RANGES.map((days) => (
+            <option key={days} value={String(days)}>
+              {t('settings.agentActivity.range.days', { count: days })}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    </FilterRow>
   )
 }
 
@@ -231,13 +232,13 @@ function Report({ report }: { report: AgentActivity }) {
   const totalsTitle = t('settings.agentActivity.totals.title')
   const membersTitle = t('settings.agentActivity.members.title')
   return (
-    <div className="agent-activity">
+    <div className="settings-stack">
       <p className="settings-muted">{t('settings.agentActivity.privacy')}</p>
       <Section title={totalsTitle}>
         {hasActivity(everyone) ? (
           <MembersTable members={[everyone]} caption={totalsTitle} />
         ) : (
-          <EmptyState title={t('settings.agentActivity.members.empty')} />
+          <Empty title={t('settings.agentActivity.members.empty')} />
         )}
       </Section>
       {members.length > 0 && (
@@ -361,7 +362,7 @@ function Refused({ members }: { members: AgentActivityMember[] }) {
       count,
     })),
   )
-  if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.refused.none')} />
+  if (rows.length === 0) return <Empty title={t('settings.agentActivity.refused.none')} />
   rows.sort(byCount(f.compare))
   const columns: Column<Count & { member: string }>[] = [
     { key: 'member', header: t('settings.agentActivity.members.name'), rowHeader: true, cell: (r) => r.member },
@@ -384,7 +385,7 @@ function Approvals({ members }: { members: AgentActivityMember[] }) {
       return a ? [{ ...a, key: `${m.id}:${c}`, member: m.name }] : []
     }),
   )
-  if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.approvals.none')} />
+  if (rows.length === 0) return <Empty title={t('settings.agentActivity.approvals.none')} />
   const number = (pick: (r: ApprovalRow) => number) => (r: ApprovalRow) => f.number(pick(r))
   const columns: Column<ApprovalRow>[] = [
     { key: 'member', header: t('settings.agentActivity.members.name'), rowHeader: true, cell: (r) => r.member },
@@ -448,7 +449,7 @@ function CloudFiles({ members }: { members: AgentActivityMember[] }) {
       return c ? [{ ...c, key: `${m.id}:${source}`, member: m.name }] : []
     }),
   )
-  if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.cloudFiles.none')} />
+  if (rows.length === 0) return <Empty title={t('settings.agentActivity.cloudFiles.none')} />
   const number = (pick: (r: CloudFileRow) => number) => (r: CloudFileRow) => f.number(pick(r))
   const columns: Column<CloudFileRow>[] = [
     { key: 'member', header: t('settings.agentActivity.members.name'), rowHeader: true, cell: (r) => r.member },
@@ -481,7 +482,7 @@ function ToolsTable({ days }: { days: AgentActivityDay[] }) {
   const t = useT()
   const f = useFormat()
   const rows: Count[] = [...toolsOf(days)].map(([tool, count]) => ({ key: tool, label: tool, count }))
-  if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.tools.none')} />
+  if (rows.length === 0) return <Empty title={t('settings.agentActivity.tools.none')} />
   rows.sort(byCount(f.compare))
   const columns: Column<Count>[] = [
     { key: 'tool', header: t('settings.agentActivity.tools.tool'), rowHeader: true, cell: (r) => r.label },

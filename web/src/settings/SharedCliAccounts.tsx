@@ -18,7 +18,6 @@ import { type ConfirmOptions, useConfirm } from '../ui/ConfirmDialog'
 import { Details } from '../ui/Details'
 import { Dialog } from '../ui/Dialog'
 import { Email } from '../ui/Email'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
@@ -27,7 +26,7 @@ import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { AvailabilityHelp, CliLimits } from './CliAccountsTab'
-import { Alert, Loading, Section, useAction } from './parts'
+import { Alert, Empty, Loading, Section, useAction } from './parts'
 
 export const SHARED_TERMS: Record<SharedCliName, { label: Key; href: string }[]> = {
   claude: [
@@ -112,11 +111,9 @@ export function SharedCliAccountsPanel({
       {!admin && list.data && !runtimeOff && <Notice tone="info">{t(YOURS[list.data.mode])}</Notice>}
       {!list.data && !list.error && <Loading lines={2} />}
       {empty && (
-        <Panel>
-          <EmptyState title={t('settings.sharedCli.none')} actions={canAdd && add}>
-            {canAdd && t('settings.sharedCli.noneHelp')}
-          </EmptyState>
-        </Panel>
+        <Empty title={t('settings.sharedCli.none')} actions={canAdd && add}>
+          {canAdd && t('settings.sharedCli.noneHelp')}
+        </Empty>
       )}
       {list.data && list.data.accounts.length > 0 && (
         <Panel>

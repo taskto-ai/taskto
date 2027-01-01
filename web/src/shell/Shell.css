@@ -14,14 +14,6 @@
     font: var(--type-ui);
   }
 
-  .settings-release > summary {
-    display: list-item;
-    min-block-size: var(--control-touch);
-    padding-block: var(--space-3);
-    cursor: pointer;
-    font: var(--type-ui);
-  }
-
   .ui-shell-skip {
     position: absolute;
     inset-inline-start: var(--space-2);

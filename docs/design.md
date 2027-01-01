@@ -75,7 +75,7 @@ palette and scales. New CSS uses the roles and scales. The file goes with the la
 | Elevation | `--shadow-lift` (the message box), `--shadow-pop` (a menu, a popover), `--shadow-dialog` |
 | Motion | `--duration-fast` 120ms, `-base` 160, `-slow` 240; `--ease-out`, `--ease-in-out`; all of it stops under `prefers-reduced-motion` |
 | Stacking | the `--z-*` levels, below |
-| Width | `--width-reading` 760px (the measure of running text and of a form's field), `--width-list` 1,040px (the most a document's video or audio takes), `--width-sidebar` 232px; a page and a conversation take the whole width the shell leaves, a conversation's prose takes at most the reading measure and its chat box at most the list measure; a board is the window's width, its columns at least `--width-board-column` 248px |
+| Width | `--width-reading` 760px (the measure of running text and of a form's field), `--width-field` 560px (the same in [settings](#a-settings-page)), `--width-list` 1,040px (the most a document's video or audio takes), `--width-sidebar` 232px; a page and a conversation take the whole width the shell leaves, a conversation's prose takes at most the reading measure and its chat box at most the list measure; a board is the window's width, its columns at least `--width-board-column` 248px |
 
 ### Stacking
 
@@ -540,8 +540,8 @@ layout when the screen can share the same measure for its header, navigation and
   Home uses it too: its message box and its cards share that width ([Home](#home)).
   Apps, templates and launched apps share this measure. At 84rem of available content width, four apps
   in a group or three shared spaces can use two columns and expand to 2,080px.
-  The audit log gives its filters and table up to 1,272px. Other settings forms stay within
-  the reading measure. App requests and service activity wrap filters to fit their pane.
+  The audit log gives its filters and table up to 1,272px. Everything else in settings follows
+  [A settings page](#a-settings-page).
   In connected files, selecting a file puts its preview next to the list at 70rem of available
   width. The list takes two fifths of the space and the preview takes the rest, up to 1,832px
   in total. In smaller panes the preview follows the list. Closing it refocuses the file.
@@ -970,7 +970,8 @@ something to say. The line opens the details.
   means goes behind the info button; why a figure is missing doesn't.
 - **A disclosure is for content, not for explaining**: a skill's instructions, what an export leaves
   out, how to recover a password, setup steps, filters. New ones are the
-  [`Disclosure`](#one-disclosure) component; `MoreAbout` is one with the settings' text, and plain `<details>` are the older ones, never in a dialog.
+  [`Disclosure`](#one-disclosure) component, and `MoreAbout` is one with the settings' text. On a
+  settings page a [`Fold`](#a-settings-page) keeps what is closed in the page; never in a dialog.
 - **A property with no value keeps its row where the absence says something**: a computer that serves no
   workspace, a routine that never ran, an empty field of an app's record. Only an optional property
   that a person adds, as on a card, takes no row until it has a value.
@@ -982,8 +983,8 @@ something to say. The line opens the details.
   `Tooltip` stays for a short name or hint: it ignores touch and can't hold a control.
 - **A lasting state is a `StateMark`**: an icon with a name, never colour alone. A touch screen has no
   tooltip and a mark is not a tab stop, so the row's info panel names its marks in words. In the
-  settings, `restart` means a change needs a restart and `lock` that the value is fixed where the
-  server is started.
+  settings, `lock` means that the value is fixed where the server is started; a restart is said
+  [in words](#a-settings-page).
 - **Never behind an info button:** an error, a warning, a change that waits for a restart, why a saved
   value is ignored, "Not installed" and how to fix it, the words of a consent, and a list of what is
   shared, approved or lost (`web/src/settings/server.test.tsx`, `web/src/settings/movedHelp.test.tsx`).
@@ -1744,6 +1745,38 @@ When you add a screen, add it to `SCREENS` in the script with its `ready` check;
 are unique, that every screen has a ready check and that every Settings tab is there. The same test
 covers starting and stopping the server against fake server processes, the cleanup on a signal, the
 HTTP client's error text and what is left in the output folder.
+
+## A settings page
+
+Settings, Workspace admin and Server admin share one layout, in `web/src/settings/Settings.css` and
+`parts.tsx`, so no page sets its own widths, gaps or markers.
+
+- **One edge.** The title, the row of pages, headings, filters, cards, notices and lines of text start
+  at the same line. Cards, notices, tables and the row's rule also end at one line, the page's.
+- **One width for what is read or typed.** Text, fields, forms and filters take up to `--width-field`
+  (560px), by one rule. A form as wide as its table, such as the audit log's filters, has the class
+  `settings-wide`.
+- **Equal gutters, scrollbar included.** From the menu's width up the page keeps the scrollbar's room on
+  both sides (`scrollbar-gutter: stable both-edges`). Folded, where the menu is a picker, the scrollbar
+  takes its room out of the end gutter (`--settings-gutter-end`), so the content stays centred and
+  doesn't move when a page gets long enough to scroll.
+- **One level of pages, then one line of filters.** Under the row of pages comes a `FilterRow` of
+  labelled `Select`s and a search field, never a second row of tabs or a segmented control.
+- **A server setting reads across:** its name, its value right after it, and a quiet **Edit** at the
+  end, whose accessible name says which setting it edits. Names, values and actions each keep one line
+  down the list; in a narrow pane the value goes under its name.
+- **When a change takes effect is said in words, once.** If all or most settings of a list need a
+  restart, one line above the list says so and only the others say **Applies at once**. Otherwise the
+  few that need one say **Needs a restart**. A lock marks a value fixed where the server is started, and
+  only in a list that has values to edit.
+- **What folds is a `Fold`:** our chevron, never the browser's triangle, 44px high on a touch screen. Its
+  content stays in the page, so a form in it keeps what was typed.
+- **An empty list is an `Empty`:** a card with one line, or a title, a line and the action that adds the
+  first one.
+- **Headings are sizes of `Section`:** level 2 for a part of the page, level 3 inside one.
+
+`web/e2e/app/settings-layout.e2e.mjs` measures these on every page at 1440, 1024, 768, 390 and 320px,
+with a scrollbar that takes room.
 
 ## Settings areas
 

@@ -5,13 +5,13 @@ import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
-import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
+import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
-import { Alert, FormActions, Loading, Section, useAction } from './parts'
+import { Alert, Empty, FormActions, Loading, Section, useAction } from './parts'
 
 export function AgentPolicyGroupsPanel({
   workspace,
@@ -34,12 +34,12 @@ export function AgentPolicyGroupsPanel({
       {gone && <Notice tone="warning">{gone}</Notice>}
       {groups.data === undefined && !groups.error && <Loading lines={3} />}
       {groups.data?.groups.length === 0 && (
-        <EmptyState title={t('settings.agentPolicy.groups.none')}>
+        <Empty title={t('settings.agentPolicy.groups.none')}>
           {t('settings.agentPolicy.groups.noneHelp')}{' '}
           <Link href={routePath({ workspace, section: 'admin', item: 'members' })}>
             {t('settings.agentPolicy.groups.goToMembers')}
           </Link>
-        </EmptyState>
+        </Empty>
       )}
       {groups.data?.groups.map((group) => (
         <GroupModels
@@ -110,11 +110,13 @@ function GroupModels({
   return (
     <Panel plain>
       <form
-        className="settings-form agent-policy-form"
+        className="settings-form"
         onSubmit={submit}
         aria-label={t('settings.agentPolicy.groups.formFor', { name: group.name })}
       >
-        <h3 className="agent-policy-group-name">{group.name}</h3>
+        <Heading level={3} size="subsection">
+          {group.name}
+        </Heading>
         <p className="settings-muted">{t('settings.agentPolicy.groups.people', { count: group.members })}</p>
         <Field
           label={t('settings.agentPolicy.groups.label', { name: group.name })}

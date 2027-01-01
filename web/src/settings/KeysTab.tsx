@@ -5,8 +5,9 @@ import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
-import { Alert, Loading, SettingsTab, useAction } from './parts'
+import { Alert, Empty, Loading, SettingsTab, useAction } from './parts'
 import { KeyEditor } from './SharedKeys'
 
 export function KeysTab({ workspace, user }: { workspace: number; user: number }) {
@@ -34,27 +35,29 @@ export function KeysTab({ workspace, user }: { workspace: number; user: number }
       {add && <KeyEditor path={path} user={user} close={() => setAdd(false)} reload={keys.reload} />}
       <Alert error={keys.error ?? action.error} />
       {!keys.data && !keys.error && <Loading />}
-      {keys.data?.length === 0 && <p>{t('settings.keys.empty')}</p>}
+      {keys.data?.length === 0 && <Empty title={t('settings.keys.empty')} />}
       {keys.data && keys.data.length > 0 && (
-        <Rows label={t('settings.keys.title')}>
-          {keys.data.map((entry) => (
-            <Row
-              key={entry.id}
-              title={entry.name}
-              detail={t('settings.keys.access')}
-              actions={
-                <Button
-                  size="sm"
-                  disabled={action.busy}
-                  onClick={() => remove(entry)}
-                  aria-label={t('settings.keys.removeNamed', { name: entry.name })}
-                >
-                  {t('settings.keys.remove')}
-                </Button>
-              }
-            />
-          ))}
-        </Rows>
+        <Panel>
+          <Rows label={t('settings.keys.title')}>
+            {keys.data.map((entry) => (
+              <Row
+                key={entry.id}
+                title={entry.name}
+                detail={t('settings.keys.access')}
+                actions={
+                  <Button
+                    size="sm"
+                    disabled={action.busy}
+                    onClick={() => remove(entry)}
+                    aria-label={t('settings.keys.removeNamed', { name: entry.name })}
+                  >
+                    {t('settings.keys.remove')}
+                  </Button>
+                }
+              />
+            ))}
+          </Rows>
+        </Panel>
       )}
       {dialog}
     </SettingsTab>

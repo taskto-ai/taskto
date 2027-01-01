@@ -130,7 +130,7 @@ function PolicyForm({
 
   return (
     <Panel plain>
-      <form className="settings-form agent-policy-form" onSubmit={submit}>
+      <form className="settings-form" onSubmit={submit}>
         <p className="settings-muted">{t('settings.agentPolicy.applies')}</p>
         <p className="settings-muted">
           {policy.updated_at

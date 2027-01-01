@@ -12,9 +12,8 @@ import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
-import { EmptyState } from '../ui/EmptyState'
 import { Table } from '../ui/Table'
-import { Alert, Loading, SettingsTab } from './parts'
+import { Alert, Empty, Loading, SettingsTab } from './parts'
 import { WorkerTurns } from './WorkerTurns'
 import { CancelWorkspaceDeletionDialog, DeleteWorkspaceDialog, PendingDeletion } from './WorkspaceDeletion'
 
@@ -54,7 +53,7 @@ export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
       <Alert error={directory.error} />
       {!directory.error && <WorkerTurns workspace={workspace} turns={turns} onDone={reload} />}
       {directory.loading && <Loading lines={4} />}
-      {rows && rows.length === 0 && <EmptyState title={t('settings.workspaceDirectory.empty')} />}
+      {rows && rows.length === 0 && <Empty title={t('settings.workspaceDirectory.empty')} />}
       {rows && rows.length > 0 && (
         <Table
           caption={t('settings.workspaceDirectory.caption')}
