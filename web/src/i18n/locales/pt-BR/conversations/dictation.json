@@ -15,7 +15,15 @@
       "cantRecord": "Este navegador não consegue gravar aqui: é preciso HTTPS ou localhost.",
       "consent": "O primeiro ditado baixa o modelo de fala uma única vez: {size}. Nas próximas vezes, ele já estará pronto.",
       "consentGo": "Baixar e gravar",
-      "preparing": "Preparando o modelo de fala ({percent}). Pode continuar falando; o texto aparece quando ele estiver pronto."
+      "preparing": "Preparando o modelo de fala ({percent}). Pode continuar falando; o texto aparece quando ele estiver pronto.",
+      "starting": "Ligando o microfone…",
+      "startingHint": "O navegador pode pedir permissão.",
+      "listening": "Ouvindo",
+      "finish": "Transformar em texto",
+      "transcribingHint": "Você pode conferir antes de enviar.",
+      "panel": "Ditado",
+      "keys": "Enter transforma sua fala em texto. Esc cancela.",
+      "preparingStarted": "Preparando o modelo de fala. Pode continuar falando."
     }
   }
 }

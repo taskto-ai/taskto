@@ -1,0 +1,24 @@
+@layer screens {
+  .ui-voice-level {
+    --bar: calc(var(--space-1) * 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    inline-size: 100%;
+    max-inline-size: calc(var(--space-16) * 4);
+    block-size: var(--space-8);
+    color: var(--color-text);
+  }
+
+  .ui-voice-level > span {
+    flex: none;
+    inline-size: var(--bar);
+    block-size: max(var(--bar), calc(var(--level, 0) * 100%));
+    border-radius: var(--radius-pill);
+    background: currentColor;
+  }
+
+  .ui-voice-level[data-still] > span {
+    block-size: max(var(--bar), calc(var(--level, 0) * 60%));
+  }
+}

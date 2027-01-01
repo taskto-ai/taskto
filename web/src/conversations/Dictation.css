@@ -1,30 +1,4 @@
 @layer screens {
-  .ui-dictation {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-  }
-
-  .ui-dictation > .ui-button {
-    padding-inline: var(--space-2);
-  }
-
-  @media (pointer: coarse) {
-    .ui-dictation {
-      gap: 0;
-    }
-
-    .ui-dictation > .ui-button {
-      padding-inline: var(--space-1);
-    }
-  }
-
-  .ui-dictation-stop,
-  .ui-dictation-stop:hover {
-    color: var(--color-danger);
-    border: var(--line-thin) solid var(--color-danger);
-  }
-
   .ui-dictation-progress {
     margin: 0;
     font: var(--type-small);
