@@ -6,7 +6,9 @@
       "tools_one": "Used {count} tool",
       "tools_other": "Used {count} tools",
       "failed_one": "{count} didn’t work",
-      "failed_other": "{count} didn’t work"
+      "failed_other": "{count} didn’t work",
+      "steps_one": "{count} step",
+      "steps_other": "{count} steps"
     }
   }
 }

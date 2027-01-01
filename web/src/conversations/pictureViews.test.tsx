@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EXPECTED_USER_HEADER } from '../api'
 import { MAX_PREVIEW_BYTES } from '../knowledge/preview/bytes'
 import { beginSession, endSession, resetSession } from '../session'
+import { toggle } from '../test/disclosure'
 import { ChatTranscript } from './ChatTranscript'
 import type { ChatMessage, ToolUse } from './transcript'
 
@@ -152,7 +153,8 @@ test('a saved SVG is drawn above the closed list, from the turn’s version and 
     `/w/1/knowledge/${encodeURIComponent('1:art/penguin.svg')}`,
   )
   expect(asked).toEqual([{ path: at('art/penguin.svg'), user: '7' }])
-  const list = container.querySelector('details.ui-chat-changes, .ui-chat-changes details')
+  const list = container.querySelector('.ui-chat-files')
+  expect(list).not.toBeNull()
   expect(list?.contains(images()[0])).toBe(false)
   expect((group() as HTMLElement).compareDocumentPosition(list as Node) & 4).toBe(4)
 })
@@ -188,6 +190,8 @@ test.each([
   expect(asked).toHaveLength(requests)
   expect(images()).toHaveLength(0)
   expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText('secret.svg')).toBeNull()
+  toggle(document.querySelector('.ui-chat-files'))
   expect(screen.getAllByText('secret.svg')).toHaveLength(1)
 })
 

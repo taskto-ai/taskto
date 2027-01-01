@@ -3,6 +3,7 @@ import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { type T, useT } from '../i18n'
 import { boardItem, documentItem, Link, routePath } from '../router'
 import { Badge, type BadgeTone } from '../ui/Badge'
+import { Disclosure } from '../ui/Disclosure'
 import { Icon, type IconName } from '../ui/Icon'
 import { type Changed, type ChangeKind, changeKey } from './changes'
 
@@ -66,14 +67,18 @@ function linkOf(workspace: number, c: Changed): string {
 export function TurnChanges({ changes, workspace }: { changes: Changed[]; workspace: number }) {
   const t = useT()
   return (
-    <details className="ui-chat-changes" open>
-      <summary className="ui-chat-changes-title">{t('conversations.changes.title', { count: changes.length })}</summary>
+    <Disclosure
+      className="ui-chat-changes"
+      opensByItself
+      icon={<Icon name="edit" size={16} />}
+      summary={t('conversations.changes.title', { count: changes.length })}
+    >
       <ul className="ui-chat-changes-list">
         {changes.map((c) => {
           const row = rowOf(t, workspace, c)
           return (
             <li key={changeKey(c)} className="ui-chat-changes-row">
-              <Icon name={row.icon} size={14} className="ui-chat-changes-icon" />
+              <Icon name={row.icon} size={16} className="ui-chat-changes-icon" />
               <span className="ui-chat-changes-name">
                 {row.href ? (
                   <Link className="ui-chat-tool-link" href={row.href}>
@@ -90,6 +95,6 @@ export function TurnChanges({ changes, workspace }: { changes: Changed[]; worksp
           )
         })}
       </ul>
-    </details>
+    </Disclosure>
   )
 }

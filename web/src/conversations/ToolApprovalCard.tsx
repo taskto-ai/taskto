@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import type { CliQuestion } from '../api'
 import { type T, useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
+import { Disclosure } from '../ui/Disclosure'
 import { Notice } from '../ui/Notice'
 import { wholeRequest } from './approvalCall'
 import type { ToolUse } from './transcript'
@@ -45,14 +46,16 @@ function CutRequest({ question, calls, child }: { question: CliQuestion; calls: 
         {whole === null ? t('conversations.approval.cutElsewhere') : t('conversations.approval.cutHere')}
       </p>
       {whole !== null && (
-        <details>
-          <summary aria-label={controlOf(t, child)(t('conversations.approval.whole'))}>
-            {t('conversations.approval.whole')}
-          </summary>
+        <Disclosure
+          look="text"
+          opensByItself
+          label={controlOf(t, child)(t('conversations.approval.whole'))}
+          summary={t('conversations.approval.whole')}
+        >
           <pre className="ui-chat-output" dir="ltr">
             {whole}
           </pre>
-        </details>
+        </Disclosure>
       )}
     </>
   )

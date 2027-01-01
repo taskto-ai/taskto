@@ -3,6 +3,7 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
+import { disclosureButton, toggle } from '../test/disclosure'
 import { fakeFetch } from '../test/fakes'
 import { ChatTranscript } from './ChatTranscript'
 import { ToolRuns } from './ToolLine'
@@ -17,23 +18,24 @@ const tool = (id: string, extra: Partial<ToolUse> = {}): ToolUse => ({ id, key: 
 
 const lines = () => [...document.querySelectorAll('.ui-chat-tool')] as HTMLElement[]
 
-test('a tool that is running shows a spinner, not a check and not a failure', () => {
+test('a tool that is running shows a spinner, and says it runs', () => {
   render(<ToolRuns tools={[tool('a', { running: true })]} workspace={1} apps={new Set()} />)
   const [line] = lines()
-  expect(line.querySelector('.ui-chat-tool-check')).toBeNull()
-  expect(line.querySelector('.ui-chat-tool-failed')).toBeNull()
+  expect(line.dataset.state).toBe('running')
   expect(line.querySelector('.ui-spinner')).not.toBeNull()
+  expect(within(line).getByText('running')).toBeTruthy()
 })
 
-test('a tool that worked shows the check and no failure word', () => {
+test('a tool that worked shows what kind of step it was and no state', () => {
   render(<ToolRuns tools={[tool('a')]} workspace={1} apps={new Set()} />)
   const [line] = lines()
-  expect(line.querySelector('.ui-chat-tool-check')).not.toBeNull()
-  expect(line.querySelector('.ui-chat-tool-failed')).toBeNull()
-  expect(line.textContent).not.toContain('didn’t work')
+  expect(line.dataset.state).toBe('done')
+  expect(line.querySelector('.ui-disclosure-icon svg')).not.toBeNull()
+  expect(line.querySelector('.ui-chat-tool-state')).toBeNull()
+  expect(line.querySelector('.ui-spinner')).toBeNull()
 })
 
-test('a tool that failed shows the mark and the word instead of the check, and the reason in its details', () => {
+test('a tool that failed shows the mark and the word and the reason in its details', () => {
   render(
     <ToolRuns
       tools={[tool('a', { failed: true, reason: 'Validation failed for tool' })]}
@@ -43,11 +45,13 @@ test('a tool that failed shows the mark and the word instead of the check, and t
     />,
   )
   const [line] = lines()
-  expect(line.querySelector('.ui-chat-tool-check')).toBeNull()
-  expect(line.querySelector('svg.ui-chat-tool-failed')).not.toBeNull()
-  expect(within(line).getByText('didn’t work')).toBeTruthy()
-  expect(line.querySelector('p')?.textContent).toContain('Search Files & Docs')
-  expect(line.querySelector('p')?.textContent).toContain('didn’t work')
+  expect(line.dataset.state).toBe('failed')
+  expect(line.querySelector('.ui-chat-tool-mark svg')).not.toBeNull()
+  expect(disclosureButton(line).textContent).toContain('Search Files & Docs')
+  expect(disclosureButton(line).textContent).toContain('didn’t work')
+  expect(line.textContent).not.toContain('Validation failed for tool')
+  toggle(line)
+  expect(line.textContent).toContain('Validation failed for tool')
 })
 
 test('a tool that failed while its result is not known to be an error stays unmarked', () => {
@@ -63,12 +67,12 @@ test('a fold says how many of its tools failed', () => {
       apps={new Set()}
     />,
   )
-  expect(document.querySelector('.ui-chat-fold summary')?.textContent).toContain('2 didn’t work')
+  expect(disclosureButton(document).textContent).toContain('2 didn’t work')
 })
 
 test('a fold with no failed tool says nothing about failures', () => {
   render(<ToolRuns tools={[tool('a'), tool('b')]} workspace={1} apps={new Set()} />)
-  expect(document.querySelector('.ui-chat-fold summary')?.textContent).not.toContain('didn’t work')
+  expect(disclosureButton(document).textContent).not.toContain('didn’t work')
 })
 
 const attempt = (id: number, errorMessage: string) => ({

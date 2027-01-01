@@ -6,6 +6,7 @@ import { secretText } from '../knowledge/secretFindings'
 import { documentItem, Link, routePath } from '../router'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { Details } from '../ui/Details'
+import { Disclosure } from '../ui/Disclosure'
 import { Icon } from '../ui/Icon'
 import { type FileOutcome, type FilesChange, type FilesSkip, MAX_SECRET_FINDINGS, type TurnFiles } from './cliFiles'
 
@@ -179,8 +180,11 @@ export function TurnFilesLine({
   )
   return (
     <div className="ui-chat-changes">
-      <details className="ui-chat-files">
-        <summary className="ui-chat-changes-title">{filesTitle(t, (items) => f.list(items, 'unit'), files)}</summary>
+      <Disclosure
+        className="ui-chat-files"
+        icon={<Icon name="file" size={16} />}
+        summary={filesTitle(t, (items) => f.list(items, 'unit'), files)}
+      >
         <p className="ui-chat-files-more">{t('conversations.files.explanation')}</p>
         {files.unavailable.length > 0 && (
           <ul className="ui-chat-files-notes">
@@ -191,7 +195,7 @@ export function TurnFilesLine({
         )}
         <Rows rows={rows} />
         {files.more > 0 && <p className="ui-chat-files-more">{t('conversations.files.more', { count: files.more })}</p>}
-      </details>
+      </Disclosure>
       <Rows rows={[...said]} />
     </div>
   )
@@ -203,7 +207,7 @@ function Rows({ rows }: { rows: Row[] }) {
     <ul className="ui-chat-changes-list">
       {rows.map((row) => (
         <li key={row.key} className="ui-chat-changes-row ui-chat-files-row">
-          <Icon name="file" size={14} className="ui-chat-changes-icon" />
+          <Icon name="file" size={16} className="ui-chat-changes-icon" />
           <span className="ui-chat-changes-name">
             {row.href ? (
               <Link className="ui-chat-tool-link" href={row.href}>

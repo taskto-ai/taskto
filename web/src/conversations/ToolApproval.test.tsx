@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
+import { disclosureOf, isOpen } from '../test/disclosure'
 import { fakeFetch } from '../test/fakes'
 import { CliQuestions, type useCliQuestions } from './CliPermissions'
 import type { ToolUse } from './transcript'
@@ -155,7 +156,8 @@ test('a cut request says so and shows all of the very call that waits, with hidd
   show(cutRequest(), [other, call(CUT_ARGS)])
   expect(screen.getByText('Part of this request isn’t shown above.')).toBeTruthy()
   const summary = await screen.findByText('The whole request')
-  const whole = summary.parentElement?.querySelector('pre')
+  expect(isOpen(disclosureOf(summary))).toBe(true)
+  const whole = disclosureOf(summary)?.querySelector('pre')
   expect(whole?.textContent).toContain('and then <b>delete</b> \\u202e\\u2028 it')
   expect(whole?.querySelector('b')).toBeNull()
   expect(screen.queryByText(/something harmless/)).toBeNull()

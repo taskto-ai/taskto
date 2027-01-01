@@ -283,8 +283,9 @@ for (const [width, height] of SCREENS) {
       const text = region.locator('.ui-chat-output')
       assert.ok(await text.evaluate((el) => el.scrollHeight > el.clientHeight && el.clientHeight > 0))
       await text.evaluate((el) => el.scrollTo(0, el.scrollHeight))
-      await region.locator('summary').focus()
-      assert.ok((await visible(page, region.locator('summary'))).tappable, 'the focused Details is covered')
+      const details = region.getByRole('button', { name: 'Details' })
+      await details.focus()
+      assert.ok((await visible(page, details)).tappable, 'the focused Details is covered')
       await seenWhole(page, region, ['Allow this request', 'Deny'])
     },
     phone,

@@ -30,7 +30,7 @@ import { availableAccounts, ConversationAccount, usePersonalAccounts } from './A
 import { AgentPicker } from './AgentPicker'
 import { useAttachments } from './Attach'
 import { agentChoices } from './agentMention'
-import { runningCalls } from './approvalCall'
+import { runningCalls, waitingSteps } from './approvalCall'
 import { ChatTranscript } from './ChatTranscript'
 import { ChildStrip, ParentBanner, useChildAccounts, useFamily } from './Children'
 import { CliPermissionsChip, CliQuestions, useCliQuestions } from './CliPermissions'
@@ -344,6 +344,10 @@ export function ConversationView({
   useChatPresence(base, askable && meta.data?.id === id, chatElement)
   const waitingCalls = useMemo(() => runningCalls(messages), [messages])
   const questions = useCliQuestions(base, `${questionLines}-${running}`, running, Boolean(cliName) || askable)
+  const waiting = useMemo(
+    () => (askable ? waitingSteps(waitingCalls, questions.data?.requests ?? []) : undefined),
+    [askable, waitingCalls, questions.data],
+  )
   const asking = Boolean(cliName) && (questions.data?.requests.length ?? 0) > 0
 
   const browser = useLoad(() => api<BrowserStatus>(BROWSER), [])
@@ -550,6 +554,7 @@ export function ConversationView({
           running={running}
           truncated={truncated}
           apps={apps}
+          waiting={waiting}
           sends={sends}
           onLoadEarlier={older.loadEarlier}
           loadingEarlier={older.loading}

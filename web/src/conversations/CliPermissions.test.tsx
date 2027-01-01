@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
+import { disclosureOf, isOpen, toggle } from '../test/disclosure'
 import { CliQuestions, type useCliQuestions } from './CliPermissions'
 
 afterEach(async () => {
@@ -38,24 +39,27 @@ test.each([
     'Detalhes',
     'Ferramenta: OtherTool',
   ],
-])('%s describes %s and retains its input', async (locale, tool, input, lead, details, toolLabel) => {
-  await act(() => setPreferences({ user: locale }))
-  const questions = { data: { requests: [{ id: 'q1', tool, input }] }, reload: vi.fn() } as unknown as ReturnType<
-    typeof useCliQuestions
-  >
-  render(<CliQuestions url="/test" cli="claude" questions={questions} />)
-  const region = screen.getByRole('region')
-  expect(within(region).getByText(lead)).toBeTruthy()
-  const disclosure = within(region).getByText(details).closest('details')
-  if (!disclosure) throw new Error('Missing disclosure')
-  expect(disclosure.open).toBe(false)
-  fireEvent.click(within(region).getByText(details))
-  expect(disclosure.open).toBe(true)
-  expect(within(disclosure).getByText(toolLabel)).toBeTruthy()
-  const shown = within(region).getByText(input)
-  expect(shown.textContent).toBe(input)
-  expect(disclosure.contains(shown)).toBe(tool !== 'Bash')
-})
+])(
+  '%s describes %s and shows its whole input before anything is opened',
+  async (locale, tool, input, lead, details, toolLabel) => {
+    await act(() => setPreferences({ user: locale }))
+    const questions = { data: { requests: [{ id: 'q1', tool, input }] }, reload: vi.fn() } as unknown as ReturnType<
+      typeof useCliQuestions
+    >
+    render(<CliQuestions url="/test" cli="claude" questions={questions} />)
+    const region = screen.getByRole('region')
+    expect(within(region).getByText(lead)).toBeTruthy()
+    const shown = within(region).getByText(input)
+    expect(shown.textContent).toBe(input)
+    expect(disclosureOf(shown)).toBeNull()
+    const disclosure = disclosureOf(within(region).getByText(details))
+    expect(isOpen(disclosure)).toBe(false)
+    expect(within(region).queryByText(toolLabel)).toBeNull()
+    toggle(disclosure)
+    expect(isOpen(disclosure)).toBe(true)
+    expect(disclosure?.contains(within(region).getByText(toolLabel))).toBe(true)
+  },
+)
 
 function renderQuestion(request: Record<string, unknown>, cli: 'claude' | 'opencode' = 'opencode') {
   const questions = { data: { requests: [{ id: 'q1', ...request }] }, reload: vi.fn() } as unknown as ReturnType<
@@ -69,7 +73,7 @@ test('an OpenCode command request shows the command before the buttons', () => {
   const region = renderQuestion({ tool: 'Run a tool', kind: 'command', input: 'pwd' })
   expect(within(region).getByText('OpenCode wants to run a command.')).toBeTruthy()
   const command = within(region).getByText('pwd')
-  expect(command.closest('details')).toBeNull()
+  expect(disclosureOf(command)).toBeNull()
   const allow = within(region).getByRole('button', { name: 'Allow this request' })
   expect(command.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
@@ -77,7 +81,7 @@ test('an OpenCode command request shows the command before the buttons', () => {
 test('the kind decides the prompt over the tool name', () => {
   const region = renderQuestion({ tool: 'Bash', kind: 'web', input: 'https://example.com' })
   expect(within(region).getByText('OpenCode wants to open a web page.')).toBeTruthy()
-  expect(within(region).getByText('https://example.com').closest('details')).not.toBeNull()
+  expect(disclosureOf(within(region).getByText('https://example.com'))).toBeNull()
 })
 
 test('a request with no kind falls back to the tool name', () => {
@@ -90,9 +94,10 @@ test('one line of help comes before the buttons, and the rest of it is in Detail
   const explanation = within(region).getByText('Allow permits it once; Deny refuses it.')
   const allow = within(region).getByRole('button', { name: 'Allow this request' })
   expect(explanation.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(explanation.closest('details')).toBeNull()
+  expect(disclosureOf(explanation)).toBeNull()
+  toggle(region)
   const setting = within(region).getByText('The conversation’s permission setting is separate.')
-  expect(setting.closest('details')).not.toBeNull()
+  expect(disclosureOf(setting)).not.toBeNull()
 })
 
 test('Allow is the one primary button and Deny the quiet one', () => {
@@ -108,7 +113,7 @@ test('the buttons sit after the command and Details, in a row of their own', () 
   const region = renderQuestion({ tool: 'Bash', kind: 'command', input: 'ls' })
   const row = within(region).getByRole('button', { name: 'Allow this request' }).parentElement
   expect(row?.className).toBe('ui-chat-question-actions')
-  const details = within(region).getByText('Details').closest('details')
+  const details = disclosureOf(within(region).getByText('Details'))
   if (!details) throw new Error('Missing disclosure')
   expect(details.compareDocumentPosition(row as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
@@ -136,13 +141,14 @@ test.each([
   )
   expect(region.getAttribute('aria-label')).toBe(title)
   expect(within(region).getByText(title)).toBeTruthy()
-  const disclosure = within(region).getByText(details).closest('details')
-  expect(disclosure?.open).toBe(false)
+  const disclosure = disclosureOf(within(region).getByText(details))
+  expect(isOpen(disclosure)).toBe(false)
+  toggle(disclosure)
   expect(disclosure?.querySelector('pre')?.textContent).toBe(input)
   expect(disclosure?.textContent).toContain(tool)
   const text = region.querySelector('.ui-notice-text > p')
   expect(text?.textContent).toBe(line)
-  expect(text?.closest('details')).toBeNull()
+  expect(disclosureOf(text)).toBeNull()
 })
 
 test.each(['en', 'pt-BR'])('%s names each Taskto mutation in plain words', async (locale) => {
@@ -215,7 +221,8 @@ test.each(['en', 'pt-BR'])('%s isolates hostile and long names without changing 
   expect(line?.textContent).not.toMatch(/[\p{Bidi_Control}\n�]/u)
   expect(Array.from(line?.textContent ?? '').length).toBeLessThan(150)
   expect(line?.querySelector('button, img')).toBeNull()
-  expect(region.querySelector('details pre')?.textContent).toBe(input)
+  toggle(region)
+  expect(region.querySelector('.ui-disclosure pre')?.textContent).toBe(input)
 })
 
 test.each([
@@ -240,7 +247,8 @@ test('a command always comes first, and input or a future action cannot invent a
     action: { kind: 'create_card', name: 'Fake' },
   })
   expect(region.querySelector('pre')?.textContent).toBe(command)
-  expect(region.querySelector('details pre')).toBeNull()
+  toggle(region)
+  expect(region.querySelector('.ui-disclosure pre')).toBeNull()
   expect(region.textContent).not.toContain('Fake')
   cleanup()
   for (const action of [undefined, { kind: 'future' }]) {

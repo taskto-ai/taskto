@@ -94,6 +94,9 @@ function SentPreviews({ text, workspace }: { text: string; workspace: number }) 
 
 export function Message({
   message,
+  steps = message.tools,
+  live,
+  waiting,
   people = [],
   peopleKnown = true,
   workspace,
@@ -108,6 +111,9 @@ export function Message({
   retrying = false,
 }: {
   message: ChatMessage
+  steps?: ToolUse[]
+  live?: boolean
+  waiting?: ReadonlySet<string>
   people?: MentionPerson[]
   peopleKnown?: boolean
   workspace: number
@@ -221,11 +227,11 @@ export function Message({
       </article>
     )
   }
-  const shown = shownTools(message.tools, activity)
-  const hides = shown.length < message.tools.length
+  const shown = shownTools(steps, activity)
+  const hides = shownTools(message.tools, activity).length < message.tools.length
   const working = message.pending && (!message.text || (hides && message.tools.some((tool) => tool.running)))
   const nothing = !message.text && !message.pending && !message.stopped && !message.error && !changes && !files
-  if (hides && shown.length === 0 && nothing) return null
+  if (shown.length === 0 && nothing) return null
   return (
     <article className="ui-chat-msg" data-role="assistant" aria-busy={message.pending || undefined}>
       <div className="ui-chat-msg-body">
@@ -238,7 +244,9 @@ export function Message({
           </NamedPictures>
         )}
         <ToolRuns
-          tools={message.tools}
+          tools={steps}
+          live={live}
+          waiting={waiting}
           workspace={workspace}
           apps={apps}
           showToolInput={showToolInput}

@@ -2,6 +2,7 @@
 
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { toggle } from '../test/disclosure'
 import { ChatTranscript } from './ChatTranscript'
 import type { ChatMessage } from './transcript'
 
@@ -103,4 +104,26 @@ test('sending a message jumps to the newest even when the reader had scrolled up
   grow(1300)
   resize(column)
   expect(el.scrollTop).toBe(1300)
+})
+
+test('opening a step at the bottom leaves the page where it is, and what comes later is followed again only at the end', async () => {
+  const step: ChatMessage = { ...message('2', 'More'), tools: [{ id: 'a', key: 'a', name: 'read_doc' }] }
+  const { container } = render(transcript(0, [message('1', 'Hello'), step]))
+  const el = container.querySelector('.ui-chat-transcript') as HTMLDivElement
+  const column = container.querySelector('.ui-chat-column') as HTMLDivElement
+  const grow = sized(el)
+  el.scrollTop = 800
+  fireEvent.scroll(el)
+  toggle(container)
+  grow(1400)
+  resize(column)
+  expect(el.scrollTop).toBe(800)
+  grow(1500)
+  resize(column)
+  expect(el.scrollTop).toBe(800)
+  el.scrollTop = 1300
+  fireEvent.scroll(el)
+  grow(1700)
+  resize(column)
+  expect(el.scrollTop).toBe(1700)
 })

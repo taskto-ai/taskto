@@ -402,3 +402,110 @@ for (const [home, width] of [
     { viewport: { width, height: home ? 900 : 568 }, touch: !home },
   )
 }
+
+const called = (id, steps) => ({
+  id,
+  kind: 'pi.assistant',
+  model: [
+    {
+      role: 'assistant',
+      content: steps.map(([call, path]) => ({
+        type: 'toolCall',
+        id: call,
+        name: 'read_doc',
+        arguments: { space_id: 1, path },
+      })),
+      timestamp: START + 1000,
+    },
+  ],
+})
+const gave = (id, call, isError = false) => ({
+  id,
+  kind: 'pi.tool-result',
+  model: [
+    {
+      role: 'toolResult',
+      toolCallId: call,
+      toolName: 'read_doc',
+      isError,
+      content: [{ type: 'text', text: isError ? 'no such file' : 'ok' }],
+    },
+  ],
+})
+const PATH = 'plans/2027/launch/partners-and-press/launch-plan-with-a-long-name.md'
+const before = [asked(1, 'Read the plans'), answered(2, paragraphs(12)), asked(3, 'And the launch')]
+const steps = [called(4, [['a', 'a.md']]), gave(5, 'a'), called(6, [['b', PATH]])]
+const working = { entries: [...before, ...steps], turns: [turn(1, 2)], docs: { 'pi.live': { run: { taskId: 3 } } } }
+const ended = {
+  entries: [...before, ...steps, gave(7, 'b'), answered(8, 'All read.')],
+  turns: [turn(1, 2), turn(3, 8)],
+  docs: { 'pi.live': {} },
+}
+
+for (const [width, touch] of [
+  [390, true],
+  [1440, false],
+]) {
+  scenario(
+    `an agent’s steps are one line that opens in place, with the keyboard too, at ${width}px`,
+    async (s) => {
+      const { page } = s
+      const feed = await open(s, { width })
+      await feed.emit(working)
+      const group = page.locator('.ui-chat-steps-head .ui-disclosure-button')
+      await group.waitFor()
+      const top = () => group.evaluate((el) => Math.round(el.getBoundingClientRect().top))
+      const height = () => group.evaluate((el) => Math.round(el.getBoundingClientRect().height))
+      const tall = await height()
+      if (touch) assert.ok(tall >= 44, `the line is ${tall}px high on a touch screen`)
+      else assert.ok(tall <= 32, `the line is ${tall}px high with a mouse`)
+      await feed.emit(ended)
+      await page.getByText('All read.').waitFor()
+      assert.equal(await height(), tall, 'the line changed its height when the turn ended')
+      assert.equal(await page.locator('.ui-chat-tool').count(), 0)
+
+      const still = await top()
+      await group.focus()
+      await page.keyboard.press('Enter')
+      assert.equal(await group.getAttribute('aria-expanded'), 'true')
+      const lines = page.locator('.ui-chat-tool .ui-disclosure-button')
+      assert.equal(await lines.count(), 2)
+      await page.waitForTimeout(200)
+      assert.equal(await top(), still, 'opening the group moved it')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      assert.ok(await lines.nth(1).evaluate((el) => el === document.activeElement))
+      const line = await lines.nth(1).evaluate((el) => Math.round(el.getBoundingClientRect().top))
+      await page.keyboard.press('Space')
+      const details = page.getByRole('region', { name: /^Details:/ })
+      await details.waitFor()
+      assert.ok((await details.textContent()).includes(PATH), 'the whole path is in the details')
+      await page.waitForTimeout(200)
+      assert.equal(
+        await lines.nth(1).evaluate((el) => Math.round(el.getBoundingClientRect().top)),
+        line,
+        'opening a step moved it',
+      )
+      const wide = await page.locator('.ui-chat-transcript').evaluate((el) => el.scrollWidth - el.clientWidth)
+      assert.equal(wide, 0, `the transcript scrolls sideways by ${wide}px`)
+      await page.keyboard.press('Space')
+      await details.waitFor({ state: 'detached' })
+      assert.ok(await lines.nth(1).evaluate((el) => el === document.activeElement), 'the line lost the focus')
+    },
+    { touch },
+  )
+}
+
+scenario('a failed step stays in view while its group is closed', async (s) => {
+  const { page } = s
+  const feed = await open(s, { width: 1440 })
+  await feed.emit({ ...ended, entries: ended.entries.map((e) => (e.id === 7 ? gave(7, 'b', true) : e)) })
+  await page.getByText('All read.').waitFor()
+  const group = page.locator('.ui-chat-steps-head .ui-disclosure-button')
+  assert.equal(await group.getAttribute('aria-expanded'), 'false')
+  assert.match(await group.textContent(), /1 didn’t work/)
+  const lines = page.locator('.ui-chat-tool')
+  assert.equal(await lines.count(), 1)
+  assert.equal(await lines.getAttribute('data-state'), 'failed')
+  await lines.getByText('didn’t work').waitFor()
+})

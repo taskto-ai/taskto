@@ -1,5 +1,5 @@
 import type { CliQuestion } from '../api'
-import type { ChatMessage, ToolUse } from './transcript'
+import { type ChatMessage, CLI_TOOL, HELP_TOOL, type ToolUse } from './transcript'
 
 const HASH_SHOWN = /args sha256: ([0-9a-f]{8})$/
 const HIDDEN = /[\p{Cf}\u2028\u2029]/gu
@@ -7,6 +7,14 @@ const LINE_ENDS = /[\u2028\u2029]/g
 
 export function runningCalls(messages: ChatMessage[]): ToolUse[] {
   return messages.flatMap((m) => m.tools.filter((tool) => tool.running && tool.input !== undefined))
+}
+
+export function waitingSteps(calls: ToolUse[], questions: CliQuestion[]): ReadonlySet<string> {
+  const asked = new Set(questions.map((q) => q.tool))
+  const named = calls.filter((call) => asked.has(call.name))
+  const turn = named.length === 0 && questions.length > 0 ? calls.filter((call) => call.name === CLI_TOOL) : []
+  const keys = [named, turn].flatMap((found) => (found.length === 1 ? [found[0].key] : []))
+  return new Set([...keys, ...calls.filter((call) => call.name === HELP_TOOL).map((call) => call.key)])
 }
 
 function sorted(value: unknown): unknown {

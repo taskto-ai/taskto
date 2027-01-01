@@ -260,6 +260,11 @@
     "fileDrop": {
       "label": "Attachment",
       "chosen": "With chosen files"
+    },
+    "disclosure": {
+      "line": "The whole line opens it, with a state or a time at its end",
+      "text": "On its own, beside other text",
+      "more": "Details"
     }
   }
 }

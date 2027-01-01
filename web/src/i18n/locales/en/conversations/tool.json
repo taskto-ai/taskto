@@ -117,7 +117,10 @@
       "outputFor": "Output: {activity}",
       "searchQuery": "Search Files & Docs for “{query}”",
       "filePath": "{action}: {path}",
-      "failed": "didn’t work"
+      "failed": "didn’t work",
+      "running": "running",
+      "refused": "refused",
+      "waiting": "waiting for you"
     }
   }
 }

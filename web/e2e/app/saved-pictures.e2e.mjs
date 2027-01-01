@@ -75,7 +75,8 @@ scenario(
     assert.ok(await picture.evaluate((img) => img.complete && img.naturalWidth > 0))
     const drawn = await picture.getAttribute('src')
     assert.match(drawn, /^data:image\/svg\+xml;base64,/)
-    assert.equal(await page.locator('.ui-chat-column details[open]').count(), 0)
+    assert.equal(await page.locator('.ui-chat-files [aria-expanded="true"]').count(), 0)
+    assert.equal(await page.locator('.ui-chat-files [aria-expanded="false"]').count(), 1)
 
     const [read] = reads
     assert.match(read.search, /^\?raw=true&at=[0-9a-f]{40}&version=[0-9a-f]{40}$/)

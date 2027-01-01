@@ -374,7 +374,7 @@ menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet
   `Textarea`, `Select` and `FileDrop` (with `useFileDrop`), `Checkbox`, `Switch`, `SegmentedControl`, `Badge`, `Label` (and
   `labelHue`, the hue a label's name picks), `Avatar`, `AgentDot`, `Skeleton`, `Spinner` and
   `VisuallyHidden`.
-- Structure: `Page`, `PageHeader`, `PaneHead` (with `PaneLink` and `PaneMore`), `Heading`, `GroupLabel`, `Details`, `Toolbar`, `Panel`, `Rows` and
+- Structure: `Page`, `PageHeader`, `PaneHead` (with `PaneLink` and `PaneMore`), `Heading`, `GroupLabel`, `Details`, `Disclosure`, `Toolbar`, `Panel`, `Rows` and
   `Row`, `Table`, `ScrollRegion`, `CodeBlock`, `Tabs`, `EmptyState` and `Notice`.
 - Overlays: `Menu`, `MenuButton` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
   `Drawer`, and `toast()` with its `Toaster`. `PinnedToast` is a toast that stays until its owner
@@ -833,11 +833,60 @@ desk pane and the app builder.
 A failure that is final is `danger`, an alert. What is only under way or was chosen is not: a retry
 in progress is a `warning` notice that says "Trying again…" and is a status, not an alert, a reply
 the person stopped is a quiet line and not a notice, and speech that wasn't heard is a quiet `info`
-notice, not `danger`. A tool that failed shows its mark and the word, never the check; several
-attempts at one failure are one notice with the count; an attempt that succeeds after failing shows
-no failure at all (`web/src/conversations/liveStates.test.tsx` checks the tool, the retries and the
+notice, not `danger`. A step that failed shows its mark and the word
+([an agent's steps](#an-agents-steps)); several attempts at one failure are one notice with the count;
+an attempt that succeeds after failing shows no failure at all (`web/src/conversations/liveStates.test.tsx` checks the tool, the retries and the
 stopped reply). The action under a good reply is **Answer again**, and under a failed or a stopped
 one **Try again** (`liveStates.test.tsx`, `web/src/conversations/turnFooter.test.tsx`).
+
+### One disclosure
+
+What opens and closes in place is a `Disclosure` (`web/src/ui/Disclosure.tsx`), so it looks and works
+the same everywhere. The whole line is one button: an icon, the summary, what it ends with (a state, a
+count), and a chevron at the end that turns over when it is open. There is no "Details" pill and no
+second target. `look="line"` is a row as wide as its place; `look="text"` is a small text control, such
+as "Details" in a request for permission.
+
+- The button has `aria-expanded`, and `aria-controls` while it is open. What is closed is not in the
+  page, so it isn't read, tabbed to or found. Enter and Space work, and the focus stays on the line.
+- A link or a button that belongs to the line is its `action`, beside the button and never inside it.
+- One that opens by itself (`opensByItself`) follows its reason until the person opens or closes it;
+  then their choice stays.
+- Its hover and focus shape is painted 8px outside its box, like a button's `edge`, so the icon and the
+  chevron meet the content's edges and nothing that holds it gets wider.
+- It is 44px high on a touch screen, and with reduced motion the chevron doesn't turn slowly.
+- **Nothing a person must see is only inside one:** not an error, not a question, not what is being
+  approved.
+
+`web/src/ui/Disclosure.test.tsx` checks these. `DisclosureButton` and `useDisclosure` are its parts, for
+a list whose lines are not a plain body (the group of an agent's steps).
+
+### An agent's steps
+
+What an agent did is quieter than what it says. Each step is one line (`ToolLine.tsx`): an icon for the
+kind of thing it was, what was done in plain words, its target, and its state at the end when there is
+something to say. The line opens the details.
+
+- **A target is cut, never lost.** A file's path gives up its folder first and keeps the file's name;
+  other text is cut at the end. The whole of it is the line's title, what a screen reader reads, and in
+  the details.
+- **A state is a mark and a word, never colour alone:** running (a spinner), waiting for you (a clock),
+  didn't work (an alert) and refused (a block). A step that worked says nothing more.
+- **Steps in a row are one group** from the second step on, also when they came in several replies with
+  no words between them (`stepRuns.ts`). While it works the group's line names the current step, and when
+  the turn is over it says how many tools were used, at the same height, so the page doesn't move.
+- **A failed step stays in view** under its group's closed line. So do an app, a proposal and a request
+  for help, which are never in a group.
+- **What a reader may not see stays withheld and says so.** A private step is a line of its own with a
+  lock and nothing to open, and a reader of a shared conversation is shown what was done and not its
+  target.
+- **A question is not a step.** A request for permission is always open above the message box, with the
+  command, the target or the whole input in view before the buttons. Only what repeats it is behind
+  Details.
+- Opening a line keeps it where it is, also at the end of the transcript, where new text is followed.
+
+`web/src/conversations/toolFolds.test.tsx`, `liveStates.test.tsx`, `stepRuns.test.ts`,
+`CliPermissions.test.tsx` and `web/e2e/app/conversation-steady.e2e.mjs` check them.
 
 ### Explanations and state marks
 
@@ -850,8 +899,9 @@ one **Try again** (`liveStates.test.tsx`, `web/src/conversations/turnFooter.test
   (`web/src/settings/infoButtons.test.tsx`).
 - **The one line under a title stays in view**: it says what the page or section is for. What a figure
   means goes behind the info button; why a figure is missing doesn't.
-- **A disclosure (`MoreAbout`, `<details>`) is for content, not for explaining**: a skill's
-  instructions, what an export leaves out, how to recover a password, setup steps, filters.
+- **A disclosure is for content, not for explaining**: a skill's instructions, what an export leaves
+  out, how to recover a password, setup steps, filters. New ones are the
+  [`Disclosure`](#one-disclosure) component; `MoreAbout` and plain `<details>` are the older ones.
 - **A property with no value keeps its row where the absence says something**: a computer that serves no
   workspace, a routine that never ran, an empty field of an app's record. Only an optional property
   that a person adds, as on a card, takes no row until it has a value.
@@ -1297,7 +1347,7 @@ the desks API ([api.md](api.md#desks)), so it comes back on reload and on anothe
   760px. A reply's code and tables start there too: code is as wide as the composer, and a table can
   reach the end of the transcript. A tool's details can use the full transcript width. A coding agent's
   work is a list of steps at the reading width: its narration as Markdown, each tool as an icon
-  and one line, long input folded. The steps are read from the output's text, so they say what
+  and one line, long input folded ([An agent's steps](#an-agents-steps)). The steps are read from the output's text, so they say what
   the output says and never that something was approved or failed. The lines the product itself writes there (a
   question, an answer, a sign-in, a restart, a switch of account) are stored in English and shown in the reader's
   language, only when the whole line is one the product writes (`web/src/conversations/cliNotices.ts`); the agent's words, tool names, input
