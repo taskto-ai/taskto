@@ -280,7 +280,10 @@ test('a model that is downloading shows its progress while recording, and the re
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
   const stop = await screen.findByRole('button', { name: 'Turn into text' })
   expect((await screen.findByText(/Getting the speech model ready \(40%\)/)).closest('fieldset')).toBe(panel())
-  expect(announced()).toEqual(['Listening', 'Getting the speech model ready. You can keep talking.'])
+  expect(announced()).toEqual([
+    'Listening. Enter turns your speech into text.',
+    'Getting the speech model ready. You can keep talking.',
+  ])
   expect(screen.queryByText(/downloads the speech model once/)).toBeNull()
   expect(warmed(calls)).toBe(true)
   fireEvent.click(stop)
@@ -410,6 +413,17 @@ test('dictation that arrives after a link was added lands after the link, never 
   expect(document.querySelectorAll('.ui-chat-link-chip')).toHaveLength(1)
 })
 
+const keyLine = () => document.querySelector('.ui-chat-composer-hint > [aria-hidden="true"]')?.textContent
+
+function watchText(element: Element) {
+  let changes = 0
+  const observer = new MutationObserver((records) => {
+    changes += records.length
+  })
+  observer.observe(element, { childList: true, characterData: true, subtree: true })
+  return () => changes + observer.takeRecords().length
+}
+
 test('each phase shows over the message box and is announced once, and the text comes back with the focus', async () => {
   const opening = hold()
   const reply = hold()
@@ -425,6 +439,10 @@ test('each phase shows over the message box and is announced once, and the text 
   expect(covered()).toBe(false)
 
   fireEvent.click(await mic())
+  const description = document.getElementById(panel()?.getAttribute('aria-describedby') ?? '')
+  const described = watchText(description as Element)
+  expect(description?.textContent).toBe('Esc cancels.')
+  expect(keyLine()).toBe('Esc cancels.')
   expect(announced()).toEqual(['Starting the microphone…'])
   expect(screen.queryByText('Listening')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Turn into text' })).toBeNull()
@@ -433,7 +451,8 @@ test('each phase shows over the message box and is announced once, and the text 
 
   opening.release()
   await screen.findByRole('button', { name: 'Turn into text' })
-  expect(announced()).toEqual(['Listening'])
+  expect(announced()).toEqual(['Listening. Enter turns your speech into text.'])
+  expect(keyLine()).toBe('Enter turns your speech into text. Esc cancels.')
   expect(screen.getByRole('timer').closest('[role="status"]')).toBeNull()
   expect(document.querySelector('.ui-voice-level')?.getAttribute('aria-hidden')).toBe('true')
   expect(document.activeElement).toBe(panel())
@@ -442,6 +461,9 @@ test('each phase shows over the message box and is announced once, and the text 
   finish.focus()
   fireEvent.click(finish)
   expect(announced()).toEqual(['Turning speech into text…'])
+  expect(keyLine()).toBe('Esc cancels.')
+  expect(document.getElementById(panel()?.getAttribute('aria-describedby') ?? '')).toBe(description)
+  expect(described()).toBe(0)
   expect(document.querySelector('.ui-voice-level')).toBeNull()
   expect(panel()?.querySelector('.ui-plane')).toBeTruthy()
   expect(document.activeElement).toBe(panel())
@@ -567,7 +589,7 @@ test('Enter finishes the recording, and neither a held Enter nor the form sends 
   expect(announced()).toEqual(['Starting the microphone…'])
   await act(async () => opening.release())
   fireEvent.keyDown(panel() as Element, { key: 'Enter', repeat: true })
-  expect(announced()).toEqual(['Listening'])
+  expect(announced()).toEqual(['Listening. Enter turns your speech into text.'])
   fireEvent.submit(box.form as HTMLFormElement)
   fireEvent.keyDown(panel() as Element, { key: 'Enter' })
   await waitFor(() => expect(box.value).toBe('Typed first spoken'))

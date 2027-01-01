@@ -23,6 +23,8 @@
       "transcribingHint": "Você pode conferir antes de enviar.",
       "panel": "Ditado",
       "keys": "Enter transforma sua fala em texto. Esc cancela.",
+      "keysCancel": "Esc cancela.",
+      "listeningStarted": "Ouvindo. Enter transforma sua fala em texto.",
       "preparingStarted": "Preparando o modelo de fala. Pode continuar falando."
     }
   }

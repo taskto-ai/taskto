@@ -23,6 +23,8 @@
       "transcribingHint": "You can check it before you send.",
       "panel": "Dictation",
       "keys": "Enter turns your speech into text. Esc cancels.",
+      "keysCancel": "Esc cancels.",
+      "listeningStarted": "Listening. Enter turns your speech into text.",
       "preparingStarted": "Getting the speech model ready. You can keep talking."
     }
   }

@@ -16,12 +16,23 @@ const LABELS = {
   transcribing: 'conversations.dictation.transcribing',
 } as const
 
+const ANNOUNCEMENTS = { ...LABELS, recording: 'conversations.dictation.listeningStarted' } as const
+
+export function DictationKeys({ phase }: { phase: DictationState['phase'] }) {
+  const t = useT()
+  return (
+    <span aria-hidden="true">
+      {t(phase === 'recording' ? 'conversations.dictation.keys' : 'conversations.dictation.keysCancel')}
+    </span>
+  )
+}
+
 export function DictationAnnouncer({ state }: { state: DictationState }) {
   const t = useT()
   const { phase, preparing } = state
   return (
     <>
-      <VisuallyHidden status>{phase === 'idle' ? '' : t(LABELS[phase])}</VisuallyHidden>
+      <VisuallyHidden status>{phase === 'idle' ? '' : t(ANNOUNCEMENTS[phase])}</VisuallyHidden>
       <VisuallyHidden status>
         {preparing === undefined ? '' : t('conversations.dictation.preparingStarted')}
       </VisuallyHidden>
@@ -69,7 +80,7 @@ export function DictationPanel({ state, level }: { state: DictationState; level:
       onKeyDown={keyDown}
     >
       <VisuallyHidden>
-        <span id={keys}>{t('conversations.dictation.keys')}</span>
+        <span id={keys}>{t('conversations.dictation.keysCancel')}</span>
       </VisuallyHidden>
       <div className="ui-dictation-status">
         <span className="ui-dictation-mark">

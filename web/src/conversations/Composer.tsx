@@ -36,7 +36,7 @@ import { type Chip, chipView, editThroughChips, withoutChip } from './chips'
 import { takeCitation } from './citation'
 import { useCredentialPaste } from './credentialPaste'
 import { useDictation } from './Dictation'
-import { DictationAnnouncer, DictationPanel } from './DictationPanel'
+import { DictationAnnouncer, DictationKeys, DictationPanel } from './DictationPanel'
 import { MentionMenu, optionId } from './MentionMenu'
 import {
   activeMention,
@@ -600,7 +600,7 @@ export function Composer({
             <span>
               {t('conversations.composer.keyboard')} {canNote && t('conversations.note.shortcut')}
             </span>
-            {dictating && <span aria-hidden="true">{t('conversations.dictation.keys')}</span>}
+            {dictating && dictation.state && <DictationKeys phase={dictation.state.phase} />}
           </p>
         )}
         {paste.dialog((value, start, end) => {

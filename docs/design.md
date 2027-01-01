@@ -829,9 +829,12 @@ desk pane and the app builder.
   text…* with the small paper plane. The box keeps its height from one to the next. **Turn into text** is
   the one green thing, and Cancel is in the same place in all three.
   - The box under it is `inert`, so Tab can't reach it and nothing in it can be sent. Focus is on the
-    panel: Enter finishes the recording, Escape cancels, and the line above the box says so in place of its
-    usual keys. When the panel closes, the focus is back in the text.
-  - A state is announced once, by a status region outside the panel. The clock and the level are silent.
+    panel: Enter finishes the recording and Escape cancels. The line above the box gives the keys that work
+    in that state in place of its usual ones: Enter only while listening, Escape in all three. When the
+    panel closes, the focus is back in the text.
+  - A state is announced once, by a status region outside the panel, and *Listening* is announced with what
+    Enter does. The panel's own description is "Esc cancels." in every state, because a screen reader may
+    read a description again when it changes under the focus. The clock and the level are silent.
   - The level (`VoiceLevelBars.tsx`) is the microphone's own signal: dots in silence, bars that move along
     with speech. It is drawn outside React's state, so the box isn't drawn again for each frame. With reduced
     motion the bars stay where they are and fill from the start as the voice gets louder, and the plane is
