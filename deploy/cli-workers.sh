@@ -12,6 +12,26 @@ manifest="${CLI_WORKERS_MANIFEST:-$here/cli-workers.json}"
 
 die() { echo "cli-workers: $*" >&2; exit 1; }
 
+# fetch <name> <pin> <dir>: downloads what the pin (url, sha256, member) names, checks its
+# sha256 and installs it as <dir>/<name>, in install_clis' $tmp.
+fetch() {
+	name=$1 pin=$2 dir=$3
+	url=$(echo "$pin" | jq -r '.url // ""')
+	sum=$(echo "$pin" | jq -r '.sha256 // ""')
+	member=$(echo "$pin" | jq -r '.member // ""')
+	[ -n "$url" ] && [ -n "$sum" ] || die "$name has no $arch build in the manifest"
+	curl -fsSL --retry 3 -o "$tmp/$name.download" "$url"
+	echo "$sum  $tmp/$name.download" | sha256sum -c - >/dev/null || die "$name: the download's sha256 isn't the manifest's"
+	if [ -n "$member" ]; then
+		tar -xzf "$tmp/$name.download" -C "$tmp" "$member"
+		mv "$tmp/$member" "$tmp/$name.bin"
+	else
+		mv "$tmp/$name.download" "$tmp/$name.bin"
+	fi
+	# Root-owned and read-only to everyone else: no CLI user can write over it.
+	install -m 0755 "$tmp/$name.bin" "$dir/$name"
+}
+
 install_clis() {
 	arch=$1 dir=$2
 	case "$arch" in amd64|arm64) ;; *) die "unknown architecture $arch" ;; esac
@@ -19,21 +39,13 @@ install_clis() {
 	tmp=$(mktemp -d)
 	trap 'rm -rf "$tmp"' EXIT
 	for cli in $(jq -r '.clis | keys[]' "$manifest"); do
-		url=$(jq -r --arg c "$cli" --arg a "$arch" '.clis[$c].platforms[$a].url' "$manifest")
-		sum=$(jq -r --arg c "$cli" --arg a "$arch" '.clis[$c].platforms[$a].sha256' "$manifest")
-		member=$(jq -r --arg c "$cli" --arg a "$arch" '.clis[$c].platforms[$a].member // ""' "$manifest")
-		[ "$url" != null ] && [ "$sum" != null ] || die "$cli has no $arch build in the manifest"
 		echo "cli-workers: $cli $(jq -r --arg c "$cli" '.clis[$c].version' "$manifest") ($arch)" >&2
-		curl -fsSL --retry 3 -o "$tmp/$cli.download" "$url"
-		echo "$sum  $tmp/$cli.download" | sha256sum -c - >/dev/null || die "$cli: the download's sha256 isn't the manifest's"
-		if [ -n "$member" ]; then
-			tar -xzf "$tmp/$cli.download" -C "$tmp" "$member"
-			mv "$tmp/$member" "$tmp/$cli.bin"
-		else
-			mv "$tmp/$cli.download" "$tmp/$cli.bin"
-		fi
-		# Root-owned and read-only to everyone else: no CLI user can write over it.
-		install -m 0755 "$tmp/$cli.bin" "$dir/$cli"
+		pins=$(jq -c --arg c "$cli" --arg a "$arch" '.clis[$c].platforms[$a] // {}' "$manifest")
+		fetch "$cli" "$pins" "$dir"
+		# A program the CLI starts from its own directory, such as Codex's code mode host.
+		for helper in $(echo "$pins" | jq -r '.helpers // {} | keys[]'); do
+			fetch "$helper" "$(echo "$pins" | jq -c --arg h "$helper" '.helpers[$h]')" "$dir"
+		done
 	done
 }
 
@@ -41,6 +53,7 @@ sha_of() { curl -fsSL --retry 3 "$1" | sha256sum | cut -d' ' -f1; }
 
 bump() {
 	cli=$1 version=$2
+	helpers=""
 	case "$cli" in
 	claude)
 		base="https://downloads.claude.ai/claude-code-releases/$version"
@@ -56,6 +69,12 @@ bump() {
 		set -- \
 			amd64 "$dl/codex-x86_64-unknown-linux-musl.tar.gz" "$(digest codex-x86_64-unknown-linux-musl.tar.gz)" codex-x86_64-unknown-linux-musl \
 			arm64 "$dl/codex-aarch64-unknown-linux-musl.tar.gz" "$(digest codex-aarch64-unknown-linux-musl.tar.gz)" codex-aarch64-unknown-linux-musl
+		# Codex runs its default model's tools in this program, which its own archive doesn't have.
+		for pair in amd64:x86_64 arm64:aarch64; do
+			asset=codex-code-mode-host-${pair##*:}-unknown-linux-musl
+			helpers="$helpers${pair%%:*} codex-code-mode-host $dl/$asset.tar.gz $(digest "$asset.tar.gz") $asset
+"
+		done
 		;;
 	opencode)
 		rel=$(curl -fsSL "https://api.github.com/repos/anomalyco/opencode/releases/tags/v$version")
@@ -112,6 +131,14 @@ bump() {
 		out=$(echo "$out" | jq --arg c "$cli" --arg a "$arch" --arg u "$url" --arg s "$sum" --arg m "$member" \
 			'.clis[$c].platforms[$a] = ({url: $u, sha256: $s} + (if $m == "" then {} else {member: $m} end))')
 	done
+	while read -r arch name url sum member; do
+		[ -n "$arch" ] || continue
+		echo "$sum" | grep -Eq '^[0-9a-f]{64}$' || die "$name $version $arch: no sha256"
+		out=$(echo "$out" | jq --arg c "$cli" --arg a "$arch" --arg n "$name" --arg u "$url" --arg s "$sum" --arg m "$member" \
+			'.clis[$c].platforms[$a].helpers[$n] = {url: $u, sha256: $s, member: $m}')
+	done <<-EOF
+	$helpers
+	EOF
 	echo "$out" > "$manifest"
 	echo "cli-workers: $cli is now $version; record the drivers' fixtures again (internal/cliworker/testdata)" >&2
 }

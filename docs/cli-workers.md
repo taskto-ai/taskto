@@ -1797,7 +1797,12 @@ reset time, and the account shows it.
     the same check its installer makes. It comes from the same origin as the binary, so it
     catches corruption, not a compromised origin.
   - **Codex:** the exact npm version, `@openai/codex`, whose tarball has an integrity hash
-    in the registry. We record the sha256 of the platform tarball we install.
+    in the registry. We record the sha256 of the platform tarball we install. Its default
+    model runs every tool through a second program, `codex-code-mode-host`, which Codex starts
+    from its own directory and which the release ships as an archive of its own. Without it
+    every tool call fails. The manifest pins it under `helpers`, per platform and from the
+    same release, `bump` moves both together, and the image installs it beside `codex`. Each
+    call inside Code Mode still goes through the `PreToolUse` hook, so the owner is asked.
   - **Grok Build:** xAI publishes no checksum, so the sha256 is ours, taken when the
     version is bumped. That is trust on first use.
   - **Antigravity:** Google publishes a sha512 per platform in the release manifest its installer reads; `bump` downloads the archive, checks that sha512 and records the sha256 we install. The archive's one member is installed as `antigravity`.
@@ -1886,6 +1891,10 @@ watches the stream ([above](#how-opencodes-approvals-are-enforced)).
   them call taskto's tools ([cli-tools.md](cli-tools.md)) on a stand-in endpoint: no account, key
   or network. It checks the settings the worker writes, the names their permission hook asks
   under, and the token they send.
+- **The image's Codex on its default model.** `deploy/cli-worker-tools-test.sh <image>` runs the
+  worker in the built CLI worker image, with no network and a stand-in for OpenAI's API that
+  asks for one harmless command: it must run when the owner allows it, and not when they refuse.
+  The Images workflow runs it before it pushes an image.
 - **Isolation in `container` mode** is tested as root on Linux. They run in CI when its job
   is root, and locally through `docker run`. One user's turn tries to read, signal
   and connect to another user's files, processes and the worker socket, and must fail.
